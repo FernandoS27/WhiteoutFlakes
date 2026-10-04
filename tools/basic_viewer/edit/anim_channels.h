@@ -91,4 +91,26 @@ TrackRow RowOfChannel(const wem::Document& document, u32 model, const wem::AnimC
 /// A target no row names, spelled out for the Other group.
 std::string DescribeTarget(const wem::TrackTarget& target);
 
+/// The clips of a model that key one channel, and how many keys each holds.
+struct ChannelKeying {
+    struct Clip {
+        u32 clip = 0;
+        u32 keys = 0;
+    };
+    /// Animations with a key inside their own window, in clip order.
+    std::vector<Clip> animations;
+    /// Global loops with any key, listed apart: they play under every animation.
+    std::vector<Clip> loops;
+
+    u32 Keys() const;
+    bool Keyed() const {
+        return !animations.empty() || !loops.empty();
+    }
+};
+
+/// The clips of @p model keying @p channel, in any container. A key counts only
+/// inside its clip's window, so an imported clip's bracket keys, which belong to
+/// its neighbours, never count it.
+ChannelKeying ClipsKeying(const wem::Document& document, u32 model, u32 channel);
+
 } // namespace whiteout::flakes::edit

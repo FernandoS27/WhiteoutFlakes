@@ -3,6 +3,7 @@
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/effect_edits.h"
 #include "edit/extent_edits.h"
 #include "edit/anim_layers.h"
 #include "edit/anim_mix.h"
@@ -554,6 +555,14 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
         if (state.restorePlaying)
             playback_.SetPaused(false);
         break;
+    // The stage stops with the workspace; the model plays again, and the
+    // rebuild below catches it up with every edit made there (§2.3).
+    case Workspace::Effects:
+        if (actor)
+            actor->holdClothDeform = false;
+        if (state.restorePlaying)
+            playback_.SetPaused(false);
+        break;
     case Workspace::Materials:
     case Workspace::Profiles:
     // The preview a Workshop left up goes at the next tick, which sees it is
@@ -680,6 +689,23 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
         ResolveTimelineClip(state);
         state.timelinePose = {};
         StampNodeMap(state);
+        break;
+    // The view shows the stage, not the model (EDIT_MODE_EFFECTS_DESIGN.md
+    // §2.2): the model's clock stops and its cloth holds, its rebuilds wait
+    // for the way out (`Tick`), and the selection resolves to an effect.
+    case Workspace::Effects:
+        state.restorePlaying = !playback_.IsPaused();
+        playback_.SetPaused(true);
+        if (model::Actor* actor = playback_.FocusActor())
+            actor->holdClothDeform = true;
+        if (state.edit) {
+            edit::EditSession& session = *state.edit;
+            const u32 primary = session.Selection().Primary();
+            const u32 effect = edit::ResolveEffect(session.Document(), session.ModelIndex(), session.DrawnProfile(),
+                                                   primary);
+            if (effect != wem::kInvalidNode && effect != primary)
+                session.FollowSelection(effect);
+        }
         break;
     // Profiles neither stops nor rests the model: a set is judged the way it
     // draws, animated.
@@ -2288,6 +2314,10 @@ void EditService::Tick(f32 dt) {
         RefreshReposeReport();
     }
 
+    // The stage is what the view shows in Effects: the model's rebuilds, all
+    // five of them, wait for the way out (EDIT_MODE_EFFECTS_PLAN.md C1).
+    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Effects)
+        return;
     // The Workshop's preview is a view too: built when it changes, dropped
     // when the workspace goes.
     if (WantedWorkshopPreview(state) != state.workshop.builtPreview) {

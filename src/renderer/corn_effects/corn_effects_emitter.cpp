@@ -18,7 +18,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -30,40 +29,6 @@ std::atomic<u64> g_nextEffectId{1};
 
 ::whiteout::cornflakes::EffectId NextEffectId() {
     return ::whiteout::cornflakes::EffectId{g_nextEffectId.fetch_add(1, std::memory_order_relaxed)};
-}
-
-bool CaseInsensitiveContains(const std::string& haystack, const std::string& needle) {
-    if (needle.empty())
-        return true;
-    if (haystack.size() < needle.size())
-        return false;
-    for (size_t i = 0; i + needle.size() <= haystack.size(); ++i) {
-        bool match = true;
-        for (size_t j = 0; j < needle.size(); ++j) {
-            const char a =
-                static_cast<char>(std::tolower(static_cast<unsigned char>(haystack[i + j])));
-            const char b = static_cast<char>(std::tolower(static_cast<unsigned char>(needle[j])));
-            if (a != b) {
-                match = false;
-                break;
-            }
-        }
-        if (match)
-            return true;
-    }
-    return false;
-}
-
-bool CaseInsensitiveEqual(const std::string& a, const std::string& b) {
-    if (a.size() != b.size())
-        return false;
-    for (size_t i = 0; i < a.size(); ++i) {
-        const char x = static_cast<char>(std::tolower(static_cast<unsigned char>(a[i])));
-        const char y = static_cast<char>(std::tolower(static_cast<unsigned char>(b[i])));
-        if (x != y)
-            return false;
-    }
-    return true;
 }
 
 std::string_view FindExternalBySuffix(const ::whiteout::cornflakes::LayerProgram& lp,
@@ -282,51 +247,10 @@ void CornEffectsEmitter::SetOwningAgentVisibility(bool visible) {
         simFlags_ &= ~SimFlag_OwningAgentIsVisible;
 }
 
-// `ParseAnimationStates` (0x14031C610): comma tokens, `always[=on|off]` the
-// default (on unless a value other than "on" follows), `name` or `name=on` the
-// on-list, `name=<anything else>` the off-list. Only the list opposite the
-// default is ever searched, so a bare name does nothing without `always=off`.
+// `ParseAnimationStates` (0x14031C610), in corn_guide.h.
 void CornEffectsEmitter::ParseAnimVisibilityGuide() {
-    defaultAnimEnabled_ = true;
-    enabledAnimNames_.clear();
-    disabledAnimNames_.clear();
-
-    std::stringstream ss(animVisibilityGuide_);
-    std::string token;
-    while (std::getline(ss, token, ',')) {
-        size_t lo = 0;
-        while (lo < token.size() && std::isspace(static_cast<unsigned char>(token[lo])))
-            ++lo;
-        token.erase(0, lo);
-        while (!token.empty() && std::isspace(static_cast<unsigned char>(token.back())))
-            token.pop_back();
-        if (token.empty())
-            continue;
-
-        bool enabled = true;
-        const auto eq = token.find('=');
-        if (eq != std::string::npos) {
-            std::string val = token.substr(eq + 1);
-            token = token.substr(0, eq);
-            while (!token.empty() && std::isspace(static_cast<unsigned char>(token.back())))
-                token.pop_back();
-            size_t vlo = 0;
-            while (vlo < val.size() && std::isspace(static_cast<unsigned char>(val[vlo])))
-                ++vlo;
-            val.erase(0, vlo);
-            while (!val.empty() && std::isspace(static_cast<unsigned char>(val.back())))
-                val.pop_back();
-            enabled = CaseInsensitiveEqual(val, "on");
-        }
-        if (CaseInsensitiveEqual(token, "always")) {
-            defaultAnimEnabled_ = enabled;
-        } else if (enabled) {
-            enabledAnimNames_.push_back(token);
-        } else {
-            disabledAnimNames_.push_back(token);
-        }
-    }
-    if (!defaultAnimEnabled_)
+    guide_ = CornGuide::Parse(animVisibilityGuide_);
+    if (!guide_.defaultOn)
         simFlags_ |= SimFlag_SystemDead;
 }
 
@@ -353,15 +277,8 @@ void CornEffectsEmitter::SetCurrentAnimationName(const char* name) {
         return;
     currentAnimName_ = newName;
 
-    bool enabled = defaultAnimEnabled_;
-    const auto& searchList = enabled ? disabledAnimNames_ : enabledAnimNames_;
-    for (const auto& s : searchList) {
-        if (CaseInsensitiveContains(currentAnimName_, s)) {
-            enabled = !enabled;
-            break;
-        }
-    }
-    sequenceScoped_ = enabled && !defaultAnimEnabled_;
+    const bool enabled = guide_.Allows(currentAnimName_);
+    sequenceScoped_ = enabled && !guide_.defaultOn;
     if (enabled) {
         simFlags_ &= ~SimFlag_SystemDead;
     } else {
@@ -447,7 +364,8 @@ bool CornEffectsEmitter::TrySpawn() {
     const auto effectId = NextEffectId();
     // Distinct per instance (so two copies of the same effect don't move in
     // lockstep) but reproducible across runs, unlike an address-derived seed.
-    const u32 rngSeed = static_cast<u32>(effectId.value * 2654435761ull) ^ 0xC0FFEE00u;
+    const u32 rngSeed =
+        fixedSeed_ ? *fixedSeed_ : static_cast<u32>(effectId.value * 2654435761ull) ^ 0xC0FFEE00u;
     auto rt = std::make_unique<::whiteout::cornflakes::EffectRuntime>(
         *assetModel_, effectId, *bindArena, *frameArena_, issues, meshProvider_,
         textureProvider_, vectorFieldProvider_);
@@ -749,14 +667,19 @@ void CornEffectsEmitter::Update(f32 dt, bool paused) {
 
     // A dying instance is scaled by the node whatever popcornScaling says, as
     // `InternalUpdate` passes it.
+    // A zero step simulates nothing, so it is no evidence an instance is done:
+    // a paused view renders any number of them.
+    const bool stepped = dt > 0.0f;
     for (RuntimeBundle& b : dying_) {
         TickBundle(b, false, dt, hostScale_, visible || b.forceVisible);
-        b.emptyTicks = HasDrawnParticles(*b.runtime) ? 0 : static_cast<u8>(b.emptyTicks + 1);
+        if (stepped)
+            b.emptyTicks = HasDrawnParticles(*b.runtime) ? 0 : static_cast<u8>(b.emptyTicks + 1);
     }
 
     if (live_.runtime) {
         TickBundle(live_, true, dt, GetQuadScale(), visible);
-        live_.emptyTicks = HasAnyParticles(*live_.runtime) ? 0 : static_cast<u8>(live_.emptyTicks + 1);
+        if (stepped)
+            live_.emptyTicks = HasAnyParticles(*live_.runtime) ? 0 : static_cast<u8>(live_.emptyTicks + 1);
         if (live_.emptyTicks >= kEmptyTicksToFinish) {
             simFlags_ |= SimFlag_KilledByEffect;
             live_ = RuntimeBundle{};

@@ -87,6 +87,9 @@ inline ModelRenderState FoldModelRenderState(const ModelRenderState& own,
 
 struct Actor {
     u32 handle = 0;
+    /// The scene it was spawned in. Handles count from 1 in every scene, so a
+    /// service-wide registry tells two actors apart by both.
+    u32 scene = 0;
 
     Matrix44f worldTransform = Matrix44f::identity();
 

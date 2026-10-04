@@ -92,6 +92,31 @@ void CornEffectsService::RemoveModel(ActorId model) {
     }
 }
 
+std::vector<std::pair<i32, std::unique_ptr<CornEffectsEmitter>>> CornEffectsService::DetachModel(ActorId model) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<std::pair<i32, std::unique_ptr<CornEffectsEmitter>>> out;
+    for (auto it = emitters_.begin(); it != emitters_.end();) {
+        if (it->first.model != model) {
+            ++it;
+            continue;
+        }
+        RetireMeshChildren(it->first);
+        out.emplace_back(it->first.id, std::move(it->second));
+        it = emitters_.erase(it);
+    }
+    return out;
+}
+
+bool CornEffectsService::RemoveEmitter(ActorId model, i32 emitterId) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = emitters_.find({model, emitterId});
+    if (it == emitters_.end())
+        return false;
+    RetireMeshChildren(it->first);
+    emitters_.erase(it);
+    return true;
+}
+
 void CornEffectsService::Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     for (const auto& [k, e] : emitters_)
@@ -240,6 +265,34 @@ bool CornEffectsService::ComputeWorldParticleBounds(ActorId model, i32 emitterId
         gameToCornEffectsScale_ > 0.0f ? (1.0f / gameToCornEffectsScale_) : 1.0f;
     outMin = {lo.x * cornToGame, lo.y * cornToGame, lo.z * cornToGame};
     outMax = {hi.x * cornToGame, hi.y * cornToGame, hi.z * cornToGame};
+    return true;
+}
+
+bool CornEffectsService::CollectWorldPoints(ActorId model, i32 emitterId,
+                                            std::vector<std::pair<u32, Vector3f>>& out) const {
+    namespace cf = ::whiteout::cornflakes;
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = emitters_.find({model, emitterId});
+    if (it == emitters_.end())
+        return false;
+    const auto* rt = it->second->LiveRuntime();
+    if (!rt)
+        return false;
+    // As ComputeWorldParticleBounds: the draw-time scale about the pivot, then
+    // corn space to game units.
+    const Vector4f pivot = it->second->LivePivot();
+    const f32 w = std::max(pivot.w, 0.0f);
+    const f32 cornToGame = gameToCornEffectsScale_ > 0.0f ? (1.0f / gameToCornEffectsScale_) : 1.0f;
+    for (const auto& pkt : rt->lastPackets()) {
+        const auto posBytes = pkt.slots[static_cast<std::size_t>(cf::RenderSlot::Position)];
+        const std::size_t n = std::min<std::size_t>(pkt.particleCount, posBytes.size() / sizeof(cf::Float3));
+        const auto* pos = reinterpret_cast<const cf::Float3*>(posBytes.data());
+        for (std::size_t p = 0; p < n; ++p) {
+            const Vector3f at{pivot.x + (pos[p].x - pivot.x) * w, pivot.y + (pos[p].y - pivot.y) * w,
+                              pivot.z + (pos[p].z - pivot.z) * w};
+            out.emplace_back(pkt.layer.value, at * cornToGame);
+        }
+    }
     return true;
 }
 

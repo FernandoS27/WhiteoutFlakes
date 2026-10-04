@@ -93,6 +93,9 @@ f32 ChromeBottom(const ViewerApp& app) {
         return LayerStripHeights(app).total();
     if (s.workspace == Workspace::Physics && app.Edit().PhysicsSimulating())
         return PhysicsStripHeights(app).total();
+    // The stage's playback strip.
+    if (s.workspace == Workspace::Effects)
+        return TimelineRowHeights().controls;
     return 0.0f;
 }
 
@@ -111,12 +114,17 @@ Rect ViewportRect(const ViewerApp& app) {
 }
 
 void FrameWorldBounds(ViewerApp& app, const Vector3f& lo, const Vector3f& hi) {
+    FrameWorldBounds(app, app.Service().Scene().Camera(), lo, hi, /*clearPreset=*/true);
+}
+
+void FrameWorldBounds(ViewerApp& app, renderer::Camera& camera, const Vector3f& lo, const Vector3f& hi,
+                      bool clearPreset) {
     if (!(lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z))
         return;
     // The free camera is what moves: a model camera preset puts it in direct
     // mode, where a target does nothing (C31).
-    app.Playback().ActivateCameraPreset(std::nullopt);
-    renderer::Camera& camera = app.Service().Scene().Camera();
+    if (clearPreset)
+        app.Playback().ActivateCameraPreset(std::nullopt);
     const Vector3f centre{(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
     const f32 radius = std::max(0.5f * (hi - lo).length(), 1.0f);
     // The camera keeps a diagonal field of view: the narrower of the view's

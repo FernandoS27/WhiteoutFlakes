@@ -13,12 +13,18 @@
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "documents/playback_controller.h"
+#include "edit/anim_channels.h"
 #include "edit/anim_edits.h"
 #include "edit/corn_guide.h"
 #include "edit/edit_session.h"
+#include "edit/effect_edits.h"
 #include "export/texture_io.h"
 #include "localization.h"
+#include "texture_thumbnail_cache.h"
+#include "ui/curve_editor.h"
 #include "ui/file_dialogs.h"
+#include "ui/texture_view.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
 
@@ -26,7 +32,10 @@
 #include <imgui_stdlib.h>
 
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <type_traits>
 #include <span>
 #include <string>
 #include <utility>
@@ -448,7 +457,33 @@ public:
                 std::snprintf(buffer, sizeof(buffer), "[%u]", i);
             return std::string(buffer);
         };
-        Index(key, texture, static_cast<u32>(textures.size()), label);
+        // Each row with its picture, as Materials draws it.
+        Discrete(key, texture, [&](u32& v) {
+            bool changed = false;
+            const f32 thumb = ImGui::GetFrameHeight();
+            const std::string preview = v < textures.size() ? label(v) : std::string(T("edit.panel.none"));
+            if (ImGui::BeginCombo(T(key), preview.c_str())) {
+                if (ImGui::Selectable(T("edit.panel.none"), v == wem::kInvalidIndex)) {
+                    v = wem::kInvalidIndex;
+                    changed = true;
+                }
+                for (u32 i = 0; i < textures.size(); ++i) {
+                    ImGui::PushID(static_cast<i32>(i));
+                    const ImVec2 at = ImGui::GetCursorScreenPos();
+                    ui::DrawThumbnail(ImGui::GetWindowDrawList(), panel_.Thumbnails(), panel_.thumbnailsFrame_,
+                                      session_.Document(), i, panel_.ctx_.app.Playback().FocusActor(), at,
+                                      ImVec2(at.x + thumb, at.y + thumb));
+                    ImGui::SetCursorScreenPos(ImVec2(at.x + thumb + 6.0f, at.y));
+                    if (ImGui::Selectable(label(i).c_str(), v == i, 0, ImVec2(0.0f, thumb))) {
+                        v = i;
+                        changed = true;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            return changed;
+        });
     }
     /// A node index. @p kind limits it to the kind the link has to point at
     /// (`EmitterLink`'s rule); `Count` takes any node.
@@ -478,28 +513,29 @@ public:
         });
     }
 
-    /// A PopcornFX effect's path: typed, or browsed for on disk or in storage.
-    void Effect(const char* key, std::string& path) {
+    /// A file's path: typed, or browsed for on disk or in storage. A PopcornFX
+    /// effect's, or the model a `PREM` emits.
+    void Browsed(const char* key, std::string& path, NodeInspector::Browse kind) {
         Text(key, path);
         const char* refusal = panel_.DiskFolder().empty() ? "tex.pick.no_folder" : nullptr;
         ImGui::BeginDisabled(refusal != nullptr);
         if (ImGui::SmallButton(T("edit.field.effect.disk")))
-            panel_.PickEffectFromDisk(node_);
+            panel_.PickFromDisk(node_, kind);
         ImGui::EndDisabled();
         if (refusal && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", T(refusal));
         ImGui::SameLine();
         if (ImGui::SmallButton(T("edit.field.effect.storage")))
-            panel_.PickEffectFromStorage(node_);
-        if (panel_.effectArrived_ && panel_.effectNode_ == node_) {
-            panel_.effectArrived_ = false;
-            Discrete("##effectpick", path, [&](std::string& v) {
-                v = panel_.pickedEffect_;
+            panel_.PickFromStorage(node_, kind);
+        if (panel_.pickArrived_ && panel_.pickNode_ == node_) {
+            panel_.pickArrived_ = false;
+            Discrete("##pick", path, [&](std::string& v) {
+                v = panel_.picked_;
                 return true;
             });
         }
-        if (panel_.effectNotice_ && panel_.effectNode_ == node_)
-            ImGui::TextWrapped("%s", T(panel_.effectNotice_));
+        if (panel_.pickNotice_ && panel_.pickNode_ == node_)
+            ImGui::TextWrapped("%s", T(panel_.pickNotice_));
     }
 
     /// The animation-visibility guide as the Max exporter's rollout edits it: a
@@ -628,7 +664,87 @@ private:
         }
         if (ImGui::IsItemDeactivated())
             panel_.EndGesture(session_, tree_);
+        KeyedChip(id, field);
         ImGui::PopID();
+    }
+
+    /// A field's track with keys, by the form's key: `TrackRow::nameKey` names
+    /// the same field (§7.4).
+    struct Keyed {
+        const char* key;
+        u32 channel;
+        u32 animations;
+    };
+    const Keyed* KeyedOf(const char* key) {
+        if (!keyedRead_) {
+            keyedRead_ = true;
+            const wem::Document& document = session_.Document();
+            for (const edit::TrackRow& row : edit::NodeTracks(document, session_.ModelIndex(), node_)) {
+                if (row.channel == edit::kNoChannel || !*row.nameKey)
+                    continue;
+                const edit::ChannelKeying keying = edit::ClipsKeying(document, session_.ModelIndex(), row.channel);
+                if (keying.Keyed())
+                    keyed_.push_back({row.nameKey, row.channel,
+                                      static_cast<u32>(keying.animations.size() + keying.loops.size())});
+            }
+        }
+        for (const Keyed& keyed : keyed_)
+            if (std::strcmp(keyed.key, key) == 0)
+                return &keyed;
+        return nullptr;
+    }
+
+    /// `keyed · n animations` after a field with a track: the field is the
+    /// base value, and plays only where no animation keys it. Right-click
+    /// scales the whole track (effect_edits), or opens it in the Curve Editor.
+    template <class V>
+    void KeyedChip(const char* key, V& field) {
+        const Keyed* keyed = KeyedOf(key);
+        if (!keyed)
+            return;
+        ImGui::Indent(ImGui::GetStyle().IndentSpacing * 0.5f);
+        char chip[96];
+        std::snprintf(chip, sizeof(chip), T("effects.keyed.chip"), keyed->animations);
+        ImGui::TextDisabled("%s", chip);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("effects.keyed.tip"));
+        if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+            panel_.trackFactor_ = 1.0f;
+            ImGui::OpenPopup("##keyed");
+        }
+        ImGui::Unindent(ImGui::GetStyle().IndentSpacing * 0.5f);
+        if (!ImGui::BeginPopup("##keyed"))
+            return;
+        if constexpr (std::is_same_v<V, f32>) {
+            ImGui::SetNextItemWidth(90.0f);
+            ImGui::InputFloat("##factor", &panel_.trackFactor_, 0.0f, 0.0f, "%.3f");
+            ImGui::SameLine();
+            const f32 k = panel_.trackFactor_;
+            ImGui::BeginDisabled(!std::isfinite(k) || k == 1.0f);
+            if (ImGui::Button(T("effects.keyed.scale"))) {
+                const u32 model = session_.ModelIndex();
+                edit::NodeProps before = edit::CaptureNodeProps(tree_, node_);
+                const edit::TrackCapture capture = edit::CaptureTrack(session_.Document(), model, keyed->channel);
+                edit::ScaleChannelTrack(session_.Document(), model, k, capture);
+                field = field * k;
+                edit::EffectValueEdit scaled = edit::FinishTrackEdit(
+                    session_.Document(), model, capture, edit::MakePropsEdit(tree_, node_, std::move(before)));
+                if (!scaled.empty())
+                    session_.Commit(std::move(scaled));
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndDisabled();
+        }
+        // Where the Curve Editor is up: Animations, and Effects.
+        const Workspace workspace = panel_.ctx_.app.Documents().ActiveState().workspace;
+        if (ImGui::MenuItem(T("effects.keyed.curves"), nullptr, false,
+                            workspace == Workspace::Animations || workspace == Workspace::Effects))
+            for (const edit::TrackRow& row : edit::NodeTracks(session_.Document(), session_.ModelIndex(), node_))
+                if (row.channel == keyed->channel) {
+                    panel_.curves_.OpenTool(std::span<const edit::TrackRow>(&row, 1));
+                    break;
+                }
+        ImGui::EndPopup();
     }
 
     template <class V, class Widget>
@@ -671,10 +787,12 @@ private:
     edit::EditSession& session_;
     wem::NodeTree& tree_;
     u32 node_;
+    std::vector<Keyed> keyed_;
+    bool keyedRead_ = false;
 };
 
 // ============================================================================
-// Browsing for a PopcornFX effect
+// Browsing for a PopcornFX effect, or a PREM's model
 // ============================================================================
 
 std::filesystem::path NodeInspector::DiskFolder() const {
@@ -685,39 +803,41 @@ std::filesystem::path NodeInspector::DiskFolder() const {
     return model.parent_path();
 }
 
-void NodeInspector::PickEffectFromDisk(u32 node) {
+void NodeInspector::PickFromDisk(u32 node, Browse kind) {
     const std::filesystem::path folder = DiskFolder();
     if (folder.empty())
         return;
-    effectNode_ = node;
-    effectNotice_ = nullptr;
-    const std::optional<std::filesystem::path> picked = PickEffectFile(folder);
+    pickNode_ = node;
+    pickNotice_ = nullptr;
+    const std::optional<std::filesystem::path> picked =
+        kind == Browse::Model ? PickModelFile(folder) : PickEffectFile(folder);
     if (!picked)
         return;
     // Relative to the model's folder, as a texture picked from disk is: a model
     // stores a path the game can find, never a drive path.
     const std::optional<std::string> relative = RelativeToModelFolder(*picked, folder);
     if (!relative) {
-        effectNotice_ = "tex.pick.outside_folder";
+        pickNotice_ = "tex.pick.outside_folder";
         return;
     }
-    pickedEffect_ = *relative;
-    effectArrived_ = true;
+    picked_ = *relative;
+    pickArrived_ = true;
 }
 
-void NodeInspector::PickEffectFromStorage(u32 node) {
+void NodeInspector::PickFromStorage(u32 node, Browse kind) {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
-    effectNode_ = node;
-    effectNotice_ = "edit.field.effect.pick_storage";
+    pickNode_ = node;
+    pickNotice_ = kind == Browse::Model ? "edit.field.spawn_model.pick_storage" : "edit.field.effect.pick_storage";
     ctx_.app.Explorer().BeginPick(
         [this](const std::string& path) {
-            pickedEffect_ = path;
-            effectArrived_ = true;
-            effectNotice_ = nullptr;
+            picked_ = path;
+            pickArrived_ = true;
+            pickNotice_ = nullptr;
         },
-        StorageExplorerHost::PickKind::Effect, session->Profile());
+        kind == Browse::Model ? StorageExplorerHost::PickKind::Model : StorageExplorerHost::PickKind::Effect,
+        session->Profile());
 }
 
 // ============================================================================
@@ -837,7 +957,7 @@ void Wc3Particle1Form(Fields& f, wem::Wc3ParticleEmitter1Payload& pe) {
         f.End();
     }
     if (f.Begin("edit.section.particle", true)) {
-        f.Text("edit.field.spawn_model", pe.spawnModel.path);
+        f.Browsed("edit.field.spawn_model", pe.spawnModel.path, NodeInspector::Browse::Model);
         f.Check("edit.field.uses_mdl", pe.usesMdl);
         f.Check("edit.field.uses_tga", pe.usesTga);
         f.End();
@@ -933,7 +1053,7 @@ void Wc3CornForm(Fields& f, wem::Wc3CornEmitterPayload& corn) {
     if (f.Begin("edit.section.effect", true)) {
         // The `.pkb` the game loads, and a guide named inside it: both are the
         // effect's, which WEM holds by name only.
-        f.Effect("edit.field.effect", corn.effect.path);
+        f.Browsed("edit.field.effect", corn.effect.path, NodeInspector::Browse::Effect);
         f.UInt("edit.field.replaceable_id", corn.replaceableId);
         f.VisibilityGuide(corn.animVisibilityGuide);
         f.End();

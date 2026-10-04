@@ -36,6 +36,7 @@ class OpenDialog;
 class ProfilePanel;
 class UvRibbon;
 class PhysicsRibbon;
+class EffectRibbon;
 class SettingsWindow;
 class WowAppearance;
 struct UiContext;
@@ -51,7 +52,8 @@ public:
            NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
            AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
            MeshOverlay& meshOverlay, ElementOverlay& elementOverlay, SkinOverlay& skinOverlay,
-           ProfilePanel& profilePanel, UvRibbon& uvRibbon, PhysicsRibbon& physicsRibbon);
+           ProfilePanel& profilePanel, UvRibbon& uvRibbon, PhysicsRibbon& physicsRibbon,
+           EffectRibbon& effectRibbon);
 
     void Build();
 
@@ -174,6 +176,7 @@ private:
     /// The UV workspace's groups, which live beside its panel and overlay.
     UvRibbon& uvRibbon_;
     PhysicsRibbon& physicsRibbon_;
+    EffectRibbon& effectRibbon_;
     /// Whether Rigid per Island drops the "a whole island goes to one bone"
     /// rule. Ribbon state, not the document's: it is how the menu is set, not
     /// how the model is.

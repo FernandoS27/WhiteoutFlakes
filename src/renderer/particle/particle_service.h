@@ -38,6 +38,11 @@ public:
     /// anything: a caller that wants the children gone restarts the emitter
     /// before calling this, which is what queues the deaths.
     bool RemoveEmitter(ModelId model, ParticleOutput output, i32 emitterId);
+    /// @brief Take every emitter of @p model out, alive — pool, carry, RNG
+    ///        position — for a respawn under the same handle to adopt through
+    ///        AddEmitter. What they queued for the actor layer is harvested
+    ///        first, as RemoveEmitter does.
+    std::vector<std::pair<EmitterKey, std::unique_ptr<ParticleEmitter>>> DetachModel(ModelId model);
     void Clear();
     /// @brief Restart every emitter without deregistering any, which is what a
     ///        rewind wants — Clear() would leave the model without particles

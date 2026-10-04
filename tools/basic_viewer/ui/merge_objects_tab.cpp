@@ -143,6 +143,24 @@ void SceneMergeWindow::BuildObjects(edit::EditSession& session, WorkshopState& w
     ImGui::SameLine();
     ImGui::Checkbox(T("merge.objects.changed_only"), &changedOnly_);
     Tip("merge.objects.changed_only.tip");
+    // Every node and mesh of the donor at once, whatever the filter lists.
+    const auto all = [&](wem::MergeNodeAction action) {
+        for (edit::MergeNodeChoice& choice : plan.nodes) {
+            choice.action = action;
+            choice.byDefault = false;
+        }
+        for (edit::MergeMeshChoice& mesh : plan.meshes)
+            mesh = {action == wem::MergeNodeAction::Add, false};
+        Touched(ws);
+    };
+    ImGui::SameLine();
+    if (ImGui::Button(T("merge.objects.add_all")))
+        all(wem::MergeNodeAction::Add);
+    Tip("merge.objects.add_all.tip");
+    ImGui::SameLine();
+    if (ImGui::Button(T("merge.objects.skip_all")))
+        all(wem::MergeNodeAction::Skip);
+    Tip("merge.objects.skip_all.tip");
 
     shownRows_.clear();
     const f32 bulk = ImGui::GetFrameHeightWithSpacing() * 2.2f;
@@ -166,7 +184,6 @@ void SceneMergeWindow::BuildObjects(edit::EditSession& session, WorkshopState& w
                 BuildObjectRow(session, ws, ObjectRow{true, m}, 0);
         ImGui::EndTable();
     }
-    (void)plan;
     BuildObjectBulk(session, ws);
 }
 

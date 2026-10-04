@@ -6,6 +6,7 @@
 #include "capture/export_ini.h"
 #include "capture/export_recipe.h"
 #include "export/archive_commit.h"
+#include "harness/effect_stage_check.h"
 #include "harness/material_preview_check.h"
 #include "harness/ui_shot.h"
 #include "localization.h"
@@ -43,6 +44,8 @@ const char* ModelFlagOf(RunMode mode) {
         return "--list-clips";
     case RunMode::MaterialPreviewCheck:
         return "--material-preview-check";
+    case RunMode::EffectStageCheck:
+        return "--effect-stage-check";
     case RunMode::ExportWem:
         return "--export-wem";
     case RunMode::ExportMdx:
@@ -507,6 +510,8 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
         CloseAndExit(app, RunFrameBench(app, options.bench));
     case RunMode::MaterialPreviewCheck:
         CloseAndExit(app, RunMaterialPreviewCheck(app));
+    case RunMode::EffectStageCheck:
+        CloseAndExit(app, RunEffectStageCheck(app, options.effectStageCase));
     case RunMode::ExportWem:
     case RunMode::ExportMdx:
     case RunMode::ExportM3:

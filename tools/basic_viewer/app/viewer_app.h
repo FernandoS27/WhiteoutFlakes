@@ -156,6 +156,13 @@ public:
     /// closing the last tab leaves the viewer empty.
     void CloseDocument(i32 index);
 
+    /// Which scene the main view shows (EDIT_MODE_EFFECTS_DESIGN.md §3.2): the
+    /// harness's hidden one, else the Effects stage's while the active
+    /// document is in Effects, else the document's. The one chokepoint: the
+    /// active scene during the UI frame stays the document's, so a rebuild
+    /// never lands on the stage.
+    renderer::SceneId ViewScene() const;
+
 private:
     // Tick's stages after the UI frame.
     void UpdateEngine();

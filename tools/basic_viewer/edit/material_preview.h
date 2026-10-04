@@ -87,6 +87,13 @@ std::optional<::whiteout::models::wem::Document> BuildMaterialPreviewDocument(
     const ::whiteout::models::wem::Document& source, u32 model,
     ::whiteout::models::wem::ProfileId profile, u32 slot, const MaterialPreviewOptions& options);
 
+/// The checker backdrop (§9.3) appended to @p model of @p document: an inward
+/// box of half-side @p radius on a slot of its own, riding @p rigidNode, its two
+/// greys tinted by static geoset colours, wearing an unlit white material in
+/// @p profile's set (made when the model has none) for MDX @p version.
+void AppendCheckerBackdrop(::whiteout::models::wem::Document& document, ::whiteout::models::wem::Model& model,
+                           ::whiteout::models::wem::ProfileId profile, u32 version, f32 radius, u32 rigidNode);
+
 /// The sample surface alone, as a mesh with one section on slot 0 drawn by
 /// @p profile. What G13 measures (§14).
 ::whiteout::models::wem::Mesh BuildPreviewSample(PreviewShape shape, u32 uvSets, u32 tiling,

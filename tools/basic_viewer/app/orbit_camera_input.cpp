@@ -48,6 +48,14 @@ void PanWithPointer(renderer::Camera& cam, f64 dx, f64 dy) {
 OrbitCameraInput::OrbitCameraInput(renderer::RenderService& service, const PlaybackController& playback)
     : service_(service), playback_(playback) {}
 
+renderer::Camera& OrbitCameraInput::ViewCam() {
+    return viewCamera_ ? *viewCamera_ : service_.Scene().Camera();
+}
+
+bool OrbitCameraInput::Locked() const {
+    return !viewCamera_ && playback_.CameraLocked();
+}
+
 void OrbitCameraInput::OnMouseButton(i32 button, i32 action, f64 x, f64 y) {
     if (ImGuiWantsMouse()) {
         // Forget any drag in flight, so releasing the button outside a panel
@@ -80,10 +88,10 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
     lastMouseX_ = x;
     lastMouseY_ = y;
 
-    if (playback_.CameraLocked() || ImGuiWantsMouse())
+    if (Locked() || ImGuiWantsMouse())
         return;
 
-    auto& cam = service_.Scene().Camera();
+    auto& cam = ViewCam();
     // Re-checked here as well as at the press: the editor can claim the button
     // mid-drag (the pointer crossing a marker), and a pan that kept running
     // under a gizmo would fight it.
@@ -116,12 +124,12 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
 }
 
 void OrbitCameraInput::Update(f32 dt) {
-    auto& cam = service_.Scene().Camera();
+    auto& cam = ViewCam();
     // The clip planes follow the zoom: a model zoomed out of is never cut by
     // the far plane, nor one zoomed into by a near plane sized for the whole.
-    if (!playback_.CameraLocked() && cam.GetMode() == renderer::Camera::Mode::Orbital)
+    if (!Locked() && cam.GetMode() == renderer::Camera::Mode::Orbital)
         tools::FitOrbitClip(cam);
-    if (!rmbDown_ || playback_.CameraLocked() || ImGui::GetIO().WantTextInput)
+    if (!rmbDown_ || Locked() || ImGui::GetIO().WantTextInput)
         return;
     using hotkeys::Hotkey;
     const auto axis = [](Hotkey plus, Hotkey minus) {
@@ -139,9 +147,9 @@ void OrbitCameraInput::Update(f32 dt) {
 }
 
 void OrbitCameraInput::OnScroll(f64 yoffset) {
-    if (playback_.CameraLocked() || ImGuiWantsMouse() || editorScroll_ || !ImGui::GetCurrentContext())
+    if (Locked() || ImGuiWantsMouse() || editorScroll_ || !ImGui::GetCurrentContext())
         return;
-    auto& cam = service_.Scene().Camera();
+    auto& cam = ViewCam();
     if (cam.GetMode() != renderer::Camera::Mode::Orbital)
         return;
     // Toward what is under the pointer, fractional notches and all.

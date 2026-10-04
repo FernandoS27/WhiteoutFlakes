@@ -70,7 +70,30 @@ void SceneMergeWindow::BuildAnimations(edit::EditSession& session, WorkshopState
     const u32 model = session.ModelIndex();
     const f32 dpi = ImGuiDpiScale();
 
-    // The bulk buttons.
+    // The presets: a click sets every row, and the one marked is the next
+    // merge's default. Parts only leaves every animation behind.
+    ImGui::BeginDisabled(plan.intent == edit::MergeIntent::PartsOnly);
+    struct Preset {
+        edit::ClipPreset preset;
+        const char* label;
+        const char* tip;
+    };
+    static constexpr Preset kPresets[] = {
+        {edit::ClipPreset::StretchAndAdd, "merge.anims.preset.stretch_add", "merge.anims.preset.stretch_add.tip"},
+        {edit::ClipPreset::StretchOnly, "merge.anims.preset.stretch_only", "merge.anims.preset.stretch_only.tip"},
+        {edit::ClipPreset::None, "merge.anims.preset.none", "merge.anims.preset.none.tip"},
+    };
+    for (const Preset& p : kPresets) {
+        if (ImGui::RadioButton(T(p.label), plan.clipPreset == p.preset)) {
+            edit::ApplyClipPreset(ours, model, ws.mergeOptions.donor, plan, p.preset);
+            ws.mergeOptions.clipPreset = p.preset;
+            use_ = -1;
+            Touched(ws);
+        }
+        Tip(plan.intent == edit::MergeIntent::PartsOnly ? "merge.anims.preset.parts_only.tip" : p.tip);
+        ImGui::SameLine();
+    }
+    ImGui::EndDisabled();
     if (ImGui::Button(T("merge.anims.all_new"))) {
         for (u32 u = 0; u < plan.clips.size(); ++u) {
             edit::MergeClipUse& use = plan.clips[u];
@@ -81,32 +104,6 @@ void SceneMergeWindow::BuildAnimations(edit::EditSession& session, WorkshopState
         Touched(ws);
     }
     Tip("merge.anims.all_new.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("merge.anims.same_name"))) {
-        for (u32 u = 0; u < plan.clips.size(); ++u) {
-            edit::MergeClipUse& use = plan.clips[u];
-            const std::string& name = donor.clips[use.donorClip].name;
-            for (const wem::Clip& clip : ours.clips)
-                if (IsAnimation(clip, model) && Lower(clip.name) == Lower(name)) {
-                    use.becomes = edit::ClipBecomes::Into;
-                    use.into = clip.name;
-                    use.fit = edit::ClipFit::Stretch;
-                    use.byDefault = false;
-                }
-        }
-        Touched(ws);
-    }
-    Tip("merge.anims.same_name.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("merge.anims.skip_all"))) {
-        for (edit::MergeClipUse& use : plan.clips) {
-            use.becomes = edit::ClipBecomes::Skip;
-            use.byDefault = false;
-        }
-        Touched(ws);
-    }
-    Tip("merge.anims.skip_all.tip");
-    ImGui::SameLine();
     if (ImGui::Checkbox(T("merge.anims.clear_unfed"), &plan.clearUnfed))
         Touched(ws);
     Tip("merge.anims.clear_unfed.tip");

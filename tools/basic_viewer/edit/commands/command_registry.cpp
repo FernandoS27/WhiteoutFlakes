@@ -92,6 +92,7 @@ const CommandRegistry& Registry() {
         RegisterRigCommands(r);
         RegisterSkinCommands(r);
         RegisterPoseCommands(r);
+        RegisterEffectCommands(r);
         return r;
     }();
     return registry;

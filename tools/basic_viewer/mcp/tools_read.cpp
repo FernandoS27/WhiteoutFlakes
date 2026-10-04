@@ -82,6 +82,8 @@ const char* WorkspaceName(Workspace w) {
         return "workshop";
     case Workspace::Physics:
         return "physics";
+    case Workspace::Effects:
+        return "effects";
     }
     return "?";
 }

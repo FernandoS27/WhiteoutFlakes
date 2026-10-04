@@ -360,6 +360,50 @@ wem::Mesh BuildPreviewSample(PreviewShape shape, u32 uvSets, u32 tiling, wem::Pr
     return std::move(outcome.mesh);
 }
 
+void AppendCheckerBackdrop(wem::Document& document, wem::Model& model, wem::ProfileId profile, u32 version,
+                           f32 radius, u32 rigidNode) {
+    const u32 slot = static_cast<u32>(model.materialSlots.size());
+    model.materialSlots.push_back("backdrop");
+
+    geom::MeshBuilder builder;
+    u32 sections[2];
+    for (u32 s = 0; s < 2; ++s) {
+        wem::MeshSection section;
+        section.name = s == 0 ? "checker dark" : "checker light";
+        section.materialSlot = slot;
+        section.profiles = wem::ProfileBit(profile);
+        section.rigidNode = rigidNode;
+        // A static geoset colour, which `toMdx` writes as a GEOA.
+        const f32 grey = s == 0 ? kCheckerDark : kCheckerLight;
+        static const wem::MdxConverter converter;
+        wem::GeosetTint tint;
+        tint.color = Vector3f{grey, grey, grey};
+        converter.setGeosetTint(section, tint);
+        sections[s] = builder.addSection(std::move(section));
+    }
+    Backdrop(builder, sections[0], sections[1], radius);
+    geom::MeshBuilder::BuildOutcome outcome = builder.build();
+    outcome.mesh.name = "backdrop";
+    model.meshes.push_back(std::move(outcome.mesh));
+
+    wem::TextureRef white;
+    white.path = kBackdropTexture;
+    white.flags = 0x3u;
+    document.textures.push_back(white);
+    wem::ProfileMaterialSet* set = model.setFor(profile);
+    if (!set) {
+        wem::ProfileMaterialSet fresh;
+        fresh.profile = profile;
+        fresh.looks = wem::LookTable::Single();
+        model.profileSets.push_back(std::move(fresh));
+        set = &model.profileSets.back();
+    }
+    const u32 material = static_cast<u32>(set->materials.size());
+    set->materials.push_back(BackdropMaterial(profile, static_cast<u32>(document.textures.size() - 1), version));
+    set->resizeBindings(model.materialSlots.size());
+    set->slotBindings[slot].byLook.assign(set->looks.size(), material);
+}
+
 std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& source, u32 model,
                                                           wem::ProfileId profile, u32 slot,
                                                           const MaterialPreviewOptions& options) {
@@ -392,34 +436,8 @@ std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& s
     root.payload = wem::BonePayload{};
     target.nodes.add(root);
 
-    const bool checker = options.backdrop == PreviewBackdrop::Checker;
     target.materialSlots = {from.materialSlots[slot]};
-    if (checker)
-        target.materialSlots.push_back("backdrop");
-
     target.meshes.push_back(BuildPreviewSample(options.shape, WidestUvSets(from), options.tiling, profile));
-    if (checker) {
-        geom::MeshBuilder builder;
-        u32 sections[2];
-        for (u32 s = 0; s < 2; ++s) {
-            wem::MeshSection section;
-            section.name = s == 0 ? "checker dark" : "checker light";
-            section.materialSlot = 1;
-            section.profiles = wem::ProfileBit(profile);
-            section.rigidNode = 0;
-            // A static geoset colour, which `toMdx` writes as a GEOA.
-            const f32 grey = s == 0 ? kCheckerDark : kCheckerLight;
-            static const wem::MdxConverter converter;
-            wem::GeosetTint tint;
-            tint.color = Vector3f{grey, grey, grey};
-            converter.setGeosetTint(section, tint);
-            sections[s] = builder.addSection(std::move(section));
-        }
-        Backdrop(builder, sections[0], sections[1], kPreviewRadius * 6.0f);
-        geom::MeshBuilder::BuildOutcome outcome = builder.build();
-        outcome.mesh.name = "backdrop";
-        target.meshes.push_back(std::move(outcome.mesh));
-    }
 
     wem::ProfileMaterialSet set;
     set.profile = profile;
@@ -427,21 +445,15 @@ std::optional<wem::Document> BuildMaterialPreviewDocument(const wem::Document& s
     // A copy, not a re-derive: the preview shows the document, not a second
     // reading of it.
     set.materials.push_back(*material);
-    if (checker) {
+    set.resizeBindings(target.materialSlots.size());
+    set.slotBindings[0].byLook.assign(set.looks.size(), 0);
+    target.profileSets.push_back(std::move(set));
+    if (options.backdrop == PreviewBackdrop::Checker) {
         u32 version = 800;
         if (const auto* block = std::get_if<wem::native::MdxMaterial>(&material->Native()))
             version = block->sourceVersion;
-        wem::TextureRef white;
-        white.path = kBackdropTexture;
-        white.flags = 0x3u;
-        preview.textures.push_back(white);
-        set.materials.push_back(
-            BackdropMaterial(profile, static_cast<u32>(preview.textures.size() - 1), version));
+        AppendCheckerBackdrop(preview, target, profile, version, kPreviewRadius * 6.0f, 0);
     }
-    set.resizeBindings(target.materialSlots.size());
-    for (u32 i = 0; i < set.materials.size(); ++i)
-        set.slotBindings[i].byLook.assign(set.looks.size(), i);
-    target.profileSets.push_back(std::move(set));
 
     // The channels on the slot, retargeted to slot 0. Nothing else in this
     // document has a channel for an id to collide with.

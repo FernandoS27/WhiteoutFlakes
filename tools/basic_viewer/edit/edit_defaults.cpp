@@ -16,7 +16,7 @@ namespace {
 /// The session's options by reference, in `EditDefaults`' shape, so one list
 /// of fields walks both.
 template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class KeyReduce,
-          class Physics>
+          class Physics, class Effects>
 struct Refs {
     Gizmo& gizmo;
     Nodes& nodes;
@@ -26,6 +26,7 @@ struct Refs {
     Uv& uv;
     KeyReduce& keyReduce;
     Physics& physics;
+    Effects& effects;
 };
 
 template <class S>
@@ -38,9 +39,11 @@ auto RefsOf(S& session) {
                 std::remove_reference_t<decltype(brush)>,
                 std::remove_reference_t<decltype(session.UvView())>,
                 std::remove_reference_t<decltype(session.KeyReduce())>,
-                std::remove_reference_t<decltype(session.PhysicsView())>>{
+                std::remove_reference_t<decltype(session.PhysicsView())>,
+                std::remove_reference_t<decltype(session.EffectView())>>{
         session.Gizmo(), session.View(),   session.Timeline(),  session.SkinView(),
-        brush,           session.UvView(), session.KeyReduce(), session.PhysicsView()};
+        brush,           session.UvView(), session.KeyReduce(), session.PhysicsView(),
+        session.EffectView()};
 }
 
 /// Every saved field, once: its key, and the same field of @p a and @p b. An
@@ -151,6 +154,23 @@ void Visit(A& a, B& b, F&& f) {
     f("PhysicsBlastRadius", a.physics.test.blastRadius, b.physics.test.blastRadius, 0u);
     f("PhysicsBlastHeight", a.physics.test.blastHeight, b.physics.test.blastHeight, 0u);
     f("PhysicsBlastChannel", a.physics.test.blastChannel, b.physics.test.blastChannel, 8u);
+
+    f("EffectsMotion", a.effects.motion, b.effects.motion, static_cast<u32>(EffectMotion::Count));
+    f("EffectsMotionSet", a.effects.motionSet, b.effects.motionSet, 0u);
+    f("EffectsShow", a.effects.show, b.effects.show, static_cast<u32>(EffectShow::Count));
+    f("EffectsEmit", a.effects.emit, b.effects.emit, static_cast<u32>(EffectEmit::Count));
+    f("EffectsSpeed", a.effects.speed, b.effects.speed, 4u);
+    f("EffectsTick", a.effects.tick, b.effects.tick, 3u);
+    f("EffectsWarm", a.effects.warm, b.effects.warm, 0u);
+    f("EffectsBackdrop", a.effects.backdrop, b.effects.backdrop, static_cast<u32>(EffectBackdrop::Count));
+    f("EffectsGrid", a.effects.grid, b.effects.grid, 0u);
+    f("EffectsLenses", a.effects.lenses, b.effects.lenses, kLensAll + 1u);
+    f("EffectsAllShapes", a.effects.allShapes, b.effects.allShapes, 0u);
+    f("EffectsFollow", a.effects.follow, b.effects.follow, 0u);
+    f("EffectsRadius", a.effects.radius, b.effects.radius, 0u);
+    f("EffectsPeriod", a.effects.period, b.effects.period, 0u);
+    f("EffectsFullTurn", a.effects.fullTurn, b.effects.fullTurn, 0u);
+    f("EffectsTurn", a.effects.turn, b.effects.turn, 3u);
 }
 
 template <class T>

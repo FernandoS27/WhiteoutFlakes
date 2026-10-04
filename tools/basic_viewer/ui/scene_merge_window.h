@@ -127,7 +127,8 @@ private:
     };
     std::set<Cell> cells_;
     Cell cellAnchor_;
-    bool showOurs_ = true;
+    /// Ours are not added: the policy holds them unless asked.
+    bool showOurs_ = false;
     bool showDonor_ = true;
     bool overridesOnly_ = false;
 

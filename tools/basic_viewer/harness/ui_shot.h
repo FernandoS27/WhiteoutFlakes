@@ -166,6 +166,9 @@
 // 40 %, with the layer strip under the view), edit-workshop-layers-menu (the
 // third bar's menu held open) and edit-workshop-layers-baked (it all, baked),
 // edit-workshop-rescale (the Scene Rescaler at x2, previewed) and
+// edit-effects (the Effects workspace on the first effect, or on the one
+// WDX_EFFECT_NAME names, its stage advanced WDX_EFFECT_ADVANCE seconds past the
+// warm start, 1 by default), edit-effects-empty (a model with no effect),
 // edit-workshop-rescaled (that applied), edit-workshop-merge (the Scene Merger
 // with the model's own file, or WDX_WORKSHOP_DONOR's, merged and selected) and
 // edit-workshop-merge-placed (that group beside the model, turned, halved),

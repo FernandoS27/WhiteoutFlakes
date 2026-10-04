@@ -51,6 +51,15 @@ public:
     ///        described neither runtime it runs.
     void AddEmitter(ModelId model, i32 emitterId, const RibbonDesc& desc);
     void RemoveModel(ModelId model);
+
+    /// One emitter out of the map, edges and all.
+    using Detached = std::map<EmitterKey, RibbonEmitter>::node_type;
+    /// @brief Take every emitter of @p model out, alive, for a respawn under
+    ///        the same handle: Adopt puts one back, and AddEmitter then
+    ///        re-describes it with its edges kept.
+    std::vector<Detached> DetachModel(ModelId model);
+    void Adopt(Detached emitter);
+    bool RemoveEmitter(ModelId model, i32 emitterId);
     void Clear();
     /// @brief Drop every live trail without deregistering the emitters, which
     ///        is what a rewind wants — Clear() would leave the model with no

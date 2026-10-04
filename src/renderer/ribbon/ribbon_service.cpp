@@ -19,6 +19,29 @@ void RibbonService::RemoveModel(ModelId model) {
     owed_.erase(model);
 }
 
+std::vector<RibbonService::Detached> RibbonService::DetachModel(ModelId model) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<Detached> out;
+    auto it = emitters_.lower_bound({model, kBeforeFirstEmitterId});
+    while (it != emitters_.end() && it->first.model == model)
+        out.push_back(emitters_.extract(it++));
+    owed_.erase(model);
+    return out;
+}
+
+void RibbonService::Adopt(Detached emitter) {
+    if (emitter.empty())
+        return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    emitters_.erase(emitter.key());
+    emitters_.insert(std::move(emitter));
+}
+
+bool RibbonService::RemoveEmitter(ModelId model, i32 emitterId) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return emitters_.erase({model, emitterId}) != 0;
+}
+
 void RibbonService::Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     emitters_.clear();

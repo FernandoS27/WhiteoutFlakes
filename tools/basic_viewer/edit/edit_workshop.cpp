@@ -537,6 +537,7 @@ namespace {
 edit::MergePlan PlanFor(const edit::EditSession& session, const WorkshopState& ws, const edit::DonorModel& donor) {
     edit::MergePlan plan = edit::DefaultMergePlan(session.Document(), session.ModelIndex(), donor,
                                                   edit::MergeIntent::Everything);
+    edit::ApplyClipPreset(session.Document(), session.ModelIndex(), donor, plan, ws.mergeOptions.clipPreset);
     plan.matchUnits = ws.mergeMatchUnits;
     plan.profile = session.DrawnProfile();
     // The bake's settings start as the Anim Transfer's, so both tools agree.

@@ -239,6 +239,7 @@ void ViewerApp::Tick(f32 dt) {
     // glfwPollEvents before the ImGui frame that decides (§7.1).
     cameraInput_.SetEditorCapture(ui_->EditorWantsMouse());
     cameraInput_.SetEditorScroll(ui_->EditorWantsScroll());
+    cameraInput_.SetViewCamera(ui_->Effects().ViewCamera());
     cameraInput_.Update(dt);
 
     // After the frame, whose viewport menu may have changed the set.
@@ -282,14 +283,25 @@ void ViewerApp::UpdateEngine() {
     service_.SetActiveScene(documents_.ActiveScene());
 }
 
+renderer::SceneId ViewerApp::ViewScene() const {
+    if (sceneHiddenForCapture_)
+        return service_.DefaultSceneId();
+    if (const renderer::SceneId stage = ui_ ? ui_->Effects().ViewScene() : 0)
+        return stage;
+    return documents_.ActiveScene();
+}
+
 void ViewerApp::RenderViewport() {
     // RenderViewport names the scene explicitly, so a document on a non-default
     // scene composites correctly.
     Viewport vp;
-    vp.scene = sceneHiddenForCapture_ ? service_.DefaultSceneId() : documents_.ActiveScene();
+    vp.scene = ViewScene();
     vp.target = window_.Target();
     vp.camera = &service_.SceneAt(vp.scene).Camera();
+    // The stage's own debug view, grid and backdrop, around this render only.
+    ui_->Effects().BeginMainView();
     service_.Pipeline().RenderViewport(vp);
+    ui_->Effects().EndMainView();
     service_.Pipeline().Present(window_.Target());
 }
 

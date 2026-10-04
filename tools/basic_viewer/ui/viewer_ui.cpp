@@ -1,4 +1,5 @@
 #include "ui/viewer_ui.h"
+#include "edit/effect_stage_doc.h"
 #include "edit/uv_edits.h"
 
 #include "app/viewer_app.h"
@@ -148,7 +149,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       portraitOverlay_(ctx_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
-      nodeInspector_(ctx_, nodeOverlay_),
+      nodeInspector_(ctx_, nodeOverlay_, curveEditor_),
       nodeList_(ctx_),
       nodeWheel_(ctx_, nodeOverlay_, nodeList_, animationTimeline_),
       skinWheel_(ctx_, skinOverlay_),
@@ -159,9 +160,11 @@ ViewerUI::ViewerUI(ViewerApp& app)
       animationTimeline_(ctx_, animationManager_, keyProperties_), layerStrip_(ctx_), physicsTimeline_(ctx_),
       meshPanel_(ctx_, meshOverlay_, elementOverlay_, curveEditor_), skinPanel_(ctx_, skinOverlay_),
       poseStrip_(ctx_, skinOverlay_), transformBar_(ctx_, elementOverlay_), profilePanel_(ctx_), workshopPanel_(ctx_),
+      effectStage_(app), effectOverlay_(ctx_, effectStage_), effectPanel_(ctx_, effectStage_, nodeInspector_), effectRibbon_(ctx_, effectStage_, effectPanel_),
+      effectStrip_(ctx_, effectStage_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
-              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_, uvRibbon_, physicsRibbon_) {
+              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_, uvRibbon_, physicsRibbon_, effectRibbon_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -189,6 +192,8 @@ void ViewerUI::BuildFrame() {
     profilePanel_.Build();
     physicsPanel_.Build();
     workshopPanel_.Build();
+    effectPanel_.Build();
+    effectStrip_.Build();
     animationPanel_.Build();
     animationTimeline_.Build();
     layerStrip_.Build();
@@ -242,6 +247,7 @@ void ViewerUI::BuildFrame() {
     if (nodeWheel_.IsOpen())
         nodeOverlay_.BlockForFrame();
     nodeOverlay_.Build();
+    effectOverlay_.Build();
     // And after it: the wheel is LAST in the right button's queue, so it reads
     // the overlay's own claim on it (Create armed, Link picking) this frame
     // rather than a frame late (EDIT_MODE_WHEEL_PLAN.md §1).
@@ -509,7 +515,9 @@ void ViewerUI::HandleShortcuts() {
     // Cancel, and the timeline's Delete is not also run
     // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §10).
     CurveWindow* curves =
-        editing && state.workspace == Workspace::Animations ? curveEditor_.KeyFocus() : nullptr;
+        editing && (state.workspace == Workspace::Animations || state.workspace == Workspace::Effects)
+            ? curveEditor_.KeyFocus()
+            : nullptr;
     if (editing && Pressed(Hotkey::Delete)) {
         bool ran = true;
         if (state.workspace == Workspace::Nodes)
@@ -533,7 +541,10 @@ void ViewerUI::HandleShortcuts() {
             physicsTimeline_.DeleteSelected();
         else if (state.workspace == Workspace::Physics)
             physicsRibbon_.Delete();
-        else
+        else if (state.workspace == Workspace::Effects && effectStage_.Effect() < session->Nodes()->size()) {
+            session->Selection().Set(effectStage_.Effect());
+            session->RemoveSelected();
+        } else
             ran = false;
         if (ran)
             return;
@@ -555,6 +566,44 @@ void ViewerUI::HandleShortcuts() {
     if (editing && state.workspace == Workspace::Materials && Pressed(Hotkey::Rename)) {
         materialPanel_.BeginRename();
         return;
+    }
+    // The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md §2.6): the stage's
+    // transport, the list's walk and the stage's speed.
+    if (editing && state.workspace == Workspace::Effects) {
+        edit::EffectViewOptions& view = session->EffectView();
+        bool ran = true;
+        if (Pressed(Hotkey::Rename))
+            effectPanel_.BeginRename();
+        else if (Pressed(Hotkey::PlayPause))
+            effectStage_.PlayPause();
+        else if (Pressed(Hotkey::GoToStart))
+            effectStage_.Restart();
+        else if (Pressed(Hotkey::StepBack, true))
+            effectStage_.StepBack();
+        else if (Pressed(Hotkey::StepForward, true))
+            effectStage_.Step();
+        else if (Pressed(Hotkey::Frame))
+            effectStage_.Frame();
+        else if (Pressed(Hotkey::EffectsPrevious, true))
+            effectPanel_.SelectAdjacent(-1);
+        else if (Pressed(Hotkey::EffectsNext, true))
+            effectPanel_.SelectAdjacent(1);
+        else if (Pressed(Hotkey::EffectsSlower))
+            view.speed = view.speed > 0 ? view.speed - 1 : 0;
+        else if (Pressed(Hotkey::EffectsFaster))
+            view.speed = std::min(view.speed + 1, 3u);
+        else if (Pressed(Hotkey::EffectsTool1))
+            view.tool = 0;
+        else if (Pressed(Hotkey::EffectsTool2))
+            view.tool = 1;
+        else if (Pressed(Hotkey::EffectsTool3))
+            view.tool = 2;
+        else if (Pressed(Hotkey::EffectsTool4))
+            view.tool = 3;
+        else
+            ran = false;
+        if (ran)
+            return;
     }
     // Move, Rotate and Scale, 3ds Max's W, E and R. Nodes takes the first two
     // for its own tools, and has no Scale (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4).
@@ -1343,7 +1392,8 @@ void ViewerUI::BuildViewCube() {
     // Against the 3D view, not the window: in the Nodes workspace the inspector
     // owns the right edge, and a cube anchored there would be drawn over it.
     const ui::Rect view = ui::ViewportRect(ctx_.app);
-    tools::DrawViewCube(ctx_.app.Service().Scene().Camera(), view.min, view.max);
+    renderer::Camera* stage = effectStage_.ViewCamera();
+    tools::DrawViewCube(stage ? *stage : ctx_.app.Service().Scene().Camera(), view.min, view.max);
 }
 
 bool ViewerUI::RequestQuit() {
@@ -1485,6 +1535,80 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     };
 
     ViewerApp& app = ctx_.app;
+    // The Effects workspace (EDIT_MODE_EFFECTS_PLAN.md P1 step 19): on the
+    // effect WDX_EFFECT_NAME names, else the first; -empty wants a model with none.
+    if (panel.rfind("edit-effects", 0) == 0) {
+        if (!app.Edit().Enter())
+            return false;
+        app.Edit().SetWorkspace(Workspace::Effects);
+        edit::EditSession* session = app.Edit().Session();
+        if (!session)
+            return false;
+        const std::vector<u32> effects =
+            edit::EffectNodes(session->Document(), session->ModelIndex(), session->DrawnProfile());
+        if (panel == "edit-effects-empty")
+            return effects.empty();
+        if (effects.empty())
+            return false;
+        u32 pick = effects.front();
+        // -ribbon-*, -lens-edges: the model's first ribbon; -corn: its first
+        // PopcornFX effect; -prem*: its first PREM.
+        const bool corn = panel == "edit-effects-corn";
+        const bool prem = panel.rfind("edit-effects-prem", 0) == 0;
+        if (panel.find("ribbon") != std::string::npos || panel == "edit-effects-lens-edges" || corn || prem)
+            for (auto it = effects.rbegin(); it != effects.rend(); ++it)
+                if (session->Document().models[session->ModelIndex()].nodes.nodes[*it].kind ==
+                    (corn   ? wem::NodeKind::Wc3CornEmitter
+                     : prem ? wem::NodeKind::Wc3ParticleEmitter1
+                            : wem::NodeKind::Wc3RibbonEmitter))
+                    pick = *it;
+        if (corn)
+            session->EffectView().lenses = edit::kLensPoints | edit::kLensBounds;
+        if (const char* name = std::getenv("WDX_EFFECT_NAME"))
+            for (const u32 n : effects)
+                if (session->Document().models[session->ModelIndex()].nodes.nodes[n].name == name)
+                    pick = n;
+        session->Selection().Set(pick);
+        // -area, -spread, -flight: that tool up (§5.3); a ribbon's -length;
+        // -prem is a PREM's Spread, -prem-flight its Flight; -aim, Aim.
+        if (panel == "edit-effects-spread" || panel == "edit-effects-ribbon-length" || panel == "edit-effects-prem")
+            session->EffectView().tool = 1;
+        else if (panel == "edit-effects-flight" || panel == "edit-effects-keyed" ||
+                 panel == "edit-effects-ribbon-fall" || panel == "edit-effects-prem-flight")
+            session->EffectView().tool = 2;
+        else if (panel == "edit-effects-aim")
+            session->EffectView().tool = 3;
+        else
+            session->EffectView().tool = 0;
+        // -siblings, -all: Show ▾ (§3.6).
+        if (panel == "edit-effects-siblings")
+            session->EffectView().show = edit::EffectShow::Siblings;
+        else if (panel == "edit-effects-all")
+            session->EffectView().show = edit::EffectShow::All;
+        // -ribbon-orbit, -ribbon-hand: that motion (§3.4).
+        if (panel == "edit-effects-ribbon-orbit") {
+            session->EffectView().motion = edit::EffectMotion::Orbit;
+            session->EffectView().motionSet = true;
+        } else if (panel == "edit-effects-ribbon-hand") {
+            session->EffectView().motion = edit::EffectMotion::Hand;
+            session->EffectView().motionSet = true;
+        }
+        if (panel == "edit-effects-numbers")
+            effectPanel_.ScrollToNumbersForShot();
+        if (panel == "edit-effects-menu")
+            viewportMenu_.HoldOpenForShot(ViewportMenu::ShotSubmenu::Stage);
+        if (panel == "edit-effects-lens-paths")
+            session->EffectView().lenses = edit::kLensPaths | edit::kLensAge;
+        else if (panel == "edit-effects-lens-quads")
+            session->EffectView().lenses = edit::kLensQuads | edit::kLensCells | edit::kLensBounds;
+        else if (panel == "edit-effects-lens-edges")
+            session->EffectView().lenses = edit::kLensEdges | edit::kLensAge | edit::kLensRoute;
+        // Backdrop ▾ by its index (Auto, Dark, Grey, Checker, Scene).
+        if (const char* backdrop = std::getenv("WDX_EFFECT_BACKDROP"))
+            session->EffectView().backdrop = static_cast<edit::EffectBackdrop>(
+                std::clamp(std::atoi(backdrop), 0, static_cast<int>(edit::EffectBackdrop::Count) - 1));
+        return true;
+    }
     if (panel == "icons" || panel == "icons-2") {
         iconSheet_ = true;
         iconSheetPage_ = panel == "icons" ? 0 : 1;
@@ -3820,6 +3944,16 @@ bool ViewerUI::ReposeAfterSettleForShot(std::string_view panel) {
 //                          `edit-skin-influences`, the shipped weights in the
 //                          same view, they are S7's numbers as a picture.
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
+    if (panel.rfind("edit-effects", 0) == 0 && panel != "edit-effects-empty") {
+        f32 seconds = 1.0f;
+        if (const char* advance = std::getenv("WDX_EFFECT_ADVANCE"))
+            seconds = static_cast<f32>(std::atof(advance));
+        effectStage_.AdvanceForShot(seconds);
+        // -curves: the Curve Editor on the effect, once the stage has its animation.
+        if (panel == "edit-effects-curves")
+            curveEditor_.OpenTool({}, true);
+        return true;
+    }
     if (panel == "edit-nodes-repose-free-move" || panel == "edit-nodes-repose-apply" ||
         panel == "edit-nodes-repose-clip")
         return ReposeAfterSettleForShot(panel);

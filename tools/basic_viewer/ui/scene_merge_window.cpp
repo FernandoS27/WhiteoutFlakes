@@ -344,6 +344,8 @@ void SceneMergeWindow::BuildFooter(edit::EditSession& session, WorkshopState& ws
         edit::MergePlan& plan = ws.mergeOptions.plan;
         edit::MergePlan fresh = edit::DefaultMergePlan(session.Document(), session.ModelIndex(), ws.mergeOptions.donor,
                                                        plan.intent);
+        // The marked preset is a default too.
+        edit::ApplyClipPreset(session.Document(), session.ModelIndex(), ws.mergeOptions.donor, fresh, plan.clipPreset);
         fresh.matchUnits = plan.matchUnits;
         fresh.profile = plan.profile;
         fresh.transfer = plan.transfer;

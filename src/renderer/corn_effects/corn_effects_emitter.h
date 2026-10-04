@@ -1,6 +1,7 @@
 #pragma once
 
 #include "renderer/corn_effects/corn_effects_gfx_backend.h"
+#include "renderer/corn_effects/corn_guide.h"
 #include "renderer/types.h"
 #include "whiteout/flakes/types.h"
 
@@ -104,6 +105,18 @@ public:
     const std::string& PkbPath() const {
         return pkbPath_;
     }
+    /// Whether an emitter made from these constructor arguments would be this
+    /// one: the guide and the scaling flag cannot change after it is made.
+    bool Matches(const std::string& pkbPath, const std::string& guide, i32 replaceableId, bool scaling) const {
+        return pkbPath == pkbPath_ && guide == animVisibilityGuide_ && replaceableId == replaceableId_ &&
+               scaling == cornEffectsScaling_;
+    }
+    /// The seed every instance spawns with from now on, in place of the
+    /// process-wide counter's: a restart replays the same effect. None restores
+    /// the counter.
+    void SetFixedSeed(std::optional<u32> seed) {
+        fixedSeed_ = seed;
+    }
     ::whiteout::cornflakes::EffectRuntime* LiveRuntime() const {
         return live_.runtime.get();
     }
@@ -199,14 +212,13 @@ private:
     std::string animVisibilityGuide_;
     bool cornEffectsScaling_ = false;
     i32 replaceableId_ = 0;
+    std::optional<u32> fixedSeed_;
     const ::whiteout::cornflakes::EffectAssetModel* assetModel_ = nullptr;
 
-    bool defaultAnimEnabled_ = true;
+    CornGuide guide_;
     bool sequenceScoped_ = false;
     // -1 = unsynced (first sync just records the count without resetting).
     i32 lastSeenCycle_ = -1;
-    std::vector<std::string> enabledAnimNames_;
-    std::vector<std::string> disabledAnimNames_;
     std::string currentAnimName_;
 
     Matrix44f modelToWorld_ = Matrix44f::identity();

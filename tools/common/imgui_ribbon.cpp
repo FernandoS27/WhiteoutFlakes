@@ -2491,6 +2491,25 @@ void DrawPhysicsGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
         }
         dl->AddCircleFilled(c, dot * 1.8f, col);
         break;
+    case Icon::Effects: {
+        // Not Blast, Create's PopcornFX glyph: the tab is all four systems.
+        const auto spark = [&](f32 x, f32 y, f32 s) {
+            const f32 w = 0.28f * s;
+            dl->PathLineTo(at(x, y - s));
+            dl->PathLineTo(at(x + w, y - w));
+            dl->PathLineTo(at(x + s, y));
+            dl->PathLineTo(at(x + w, y + w));
+            dl->PathLineTo(at(x, y + s));
+            dl->PathLineTo(at(x - w, y + w));
+            dl->PathLineTo(at(x - s, y));
+            dl->PathLineTo(at(x - w, y - w));
+            dl->PathStroke(col, ImDrawFlags_Closed, th);
+        };
+        spark(-0.18f, 0.18f, 0.78f);
+        spark(0.62f, -0.58f, 0.3f);
+        spark(0.8f, 0.36f, 0.18f);
+        break;
+    }
     default:
         break;
     }
@@ -2777,6 +2796,7 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Cone:
     case Icon::Wind:
     case Icon::Blast:
+    case Icon::Effects:
         DrawPhysicsGlyph(dl, icon, centre, size, col);
         break;
     default:
@@ -2814,9 +2834,9 @@ constexpr const char* kIconNames[] = {
     "Sphere", "PhysBox", "Cylinder", "Hull", "TriMesh", "ConeTwist", "JointHinge", "JointBall", "JointWeld",
     "JointSlider", "JointDistance", "Padlock", "Ragdoll", "PickBones", "PickBodies", "PickJoints", "Drop", "Tilt",
     "Kick", "ForceField", "ForceDirectional", "ForceRadial", "ForceDrag", "ForceVortex", "Hemisphere", "Cone",
-    "Wind", "Blast",
+    "Wind", "Blast", "Effects",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Blast) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Effects) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

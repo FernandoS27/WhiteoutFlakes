@@ -4,6 +4,7 @@
 
 #include "edit/commands/command_args.h"
 
+#include "edit/effect_edits.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 #include "edit/pose_stage_edits.h"
@@ -25,6 +26,10 @@ constexpr std::pair<std::string_view, CreateTool> kKinds[] = {
     {"collision_box", CreateTool::Box},
     {"collision_sphere", CreateTool::Sphere},
     {"collision_cylinder", CreateTool::Cylinder},
+    {"particle_emitter_2", CreateTool::Particle2},
+    {"ribbon_emitter", CreateTool::Ribbon},
+    {"popcorn_emitter", CreateTool::Corn},
+    {"particle_emitter", CreateTool::Particle},
 };
 
 constexpr std::pair<std::string_view, wem::RigRole> kRoles[] = {
@@ -86,7 +91,8 @@ CommandResult NodeAdd(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
     const CreateTool tool = args.Enum("kind", {kKinds[0], kKinds[1], kKinds[2], kKinds[3], kKinds[4], kKinds[5],
-                                               kKinds[6], kKinds[7], kKinds[8]},
+                                               kKinds[6], kKinds[7], kKinds[8], kKinds[9], kKinds[10], kKinds[11],
+                                               kKinds[12]},
                                       CreateTool::Bone);
     const std::optional<u32> parent = args.OptionalHandle(HandleKind::Node, "parent");
     const std::optional<Vector3f> position = args.Vec3("position");
@@ -101,6 +107,8 @@ CommandResult NodeAdd(CommandContext& context, const json::Value& json) {
         return CommandResult::Fail(std::string("A ") + NameOf(kKinds, tool) + " is not a node " +
                                    wem::ToString(session.DrawnProfile()) + " can hold.");
     NodeDraft draft = BeginDraft(tool, *tree, parent.value_or(wem::kInvalidNode), name);
+    // An effect gets the sizes the Effects workspace's New gives it.
+    SeedEffectMedians(draft);
     // Placed in document space: at the parent unless a position is given, and
     // turned only as asked. The draft's parent is what its local composes on.
     const wem::Transform parentWorld =
@@ -436,11 +444,13 @@ CommandResult IkAddFromRig(CommandContext& context, const json::Value&) {
 } // namespace
 
 void RegisterNodeCommands(CommandRegistry& r) {
-    r.Add("node_add", "Add a node (bone, helper, attachment, event, light, camera, collider) at a document-space "
+    r.Add("node_add", "Add a node (bone, helper, attachment, event, light, camera, collider, or an effect: "
+                      "particle emitter 2, ribbon, PopcornFX emitter, particle emitter) at a document-space "
                       "position under a parent.",
           R"({"type":"object","properties":{
             "kind":{"type":"string","enum":["bone","helper","attachment","event","light","camera","collision_box",
-                    "collision_sphere","collision_cylinder"]},
+                    "collision_sphere","collision_cylinder","particle_emitter_2","ribbon_emitter",
+                    "popcorn_emitter","particle_emitter"]},
             "name":{"type":"string","maxLength":79},
             "parent":{"type":"string","description":"A node handle; the root when omitted."},
             "position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,

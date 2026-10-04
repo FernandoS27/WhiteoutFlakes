@@ -39,6 +39,10 @@ struct BuildGeometryInput {
     D3VertexStream* d3 = nullptr;
 };
 
+/// Where the Warcraft III build draws @p p: a model-space emitter's particle
+/// moved into the world, then out of the emitter's coordinate space.
+void ResolveParticleWorld(const Emitter2& emitter, const Particle2& p, Vector3f& outPos, Vector3f& outVel);
+
 i32 BuildEmitterGeometry(const Emitter2& emitter, const BuildGeometryInput& in,
                          std::vector<Vertex>& out);
 

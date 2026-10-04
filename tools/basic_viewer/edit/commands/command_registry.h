@@ -105,6 +105,7 @@ void RegisterUvCommands(CommandRegistry& registry);
 void RegisterRigCommands(CommandRegistry& registry);
 void RegisterSkinCommands(CommandRegistry& registry);
 void RegisterPoseCommands(CommandRegistry& registry);
+void RegisterEffectCommands(CommandRegistry& registry);
 
 /// A teaching error for a handle, and a JSON value of a list of handles.
 json::Value HandleList(const EditSession& session, HandleKind kind, const std::vector<u32>& indices);

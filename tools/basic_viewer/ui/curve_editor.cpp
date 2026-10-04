@@ -3,10 +3,14 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
+#include "edit/anim_edits.h"
 #include "edit/edit_session.h"
+#include "edit/effect_stage_doc.h"
 #include "ui/curve_tree.h"
 #include "ui/curve_window.h"
+#include "ui/effect_stage.h"
 #include "ui/ui_context.h"
+#include "ui/viewer_ui.h"
 
 #include <algorithm>
 
@@ -61,6 +65,19 @@ void CurveEditor::OpenTool(std::span<const edit::TrackRow> rows, bool followSele
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
+    // In Effects it edits the animation the stage plays, else the first, as
+    // Animations would have chosen on entry.
+    if (ctx_.app.Documents().ActiveState().workspace == Workspace::Effects) {
+        const wem::Document& document = session->Document();
+        const u32 model = session->ModelIndex();
+        u32 clip = edit::ClipOfSequence(document, model, ctx_.app.Ui().Effects().Sequence());
+        if (!edit::IsModelClip(document, model, clip))
+            clip = session->Timeline().clip;
+        for (u32 c = 0; c < document.clips.size() && !edit::IsModelClip(document, model, clip); ++c)
+            clip = c;
+        if (edit::IsModelClip(document, model, clip) && clip != session->Timeline().clip)
+            ctx_.app.Edit().SetTimelineClip(clip);
+    }
     CurveWindow* tool = ToolWindow();
     if (!tool) {
         windows_.push_back(std::make_unique<CurveWindow>(ctx_, keyProperties_, *this, *session));
@@ -93,15 +110,16 @@ void CurveEditor::Build() {
     keyFocus_ = nullptr;
     const DocumentState& state = documents.ActiveState();
     edit::EditSession* session = app.Edit().Session();
-    const bool shown = state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations && session;
+    const bool shown = state.mode == ViewerMode::Edit &&
+                       (state.workspace == Workspace::Animations || state.workspace == Workspace::Effects) && session;
     std::vector<CurveWindow*> closed;
     // By index: a window can open another while it is drawn (Show in Curve
     // Editor), which moves the vector but not the windows.
     for (usize w = 0; w < windows_.size(); ++w) {
         CurveWindow* window = windows_[w].get();
         if (!shown || window->Session() != session) {
-            // Drawn only while its document is active and in Animations; it
-            // keeps its state while hidden.
+            // Drawn only while its document is active and in Animations or
+            // Effects; it keeps its state while hidden.
             const auto it = std::find(live.begin(), live.end(), window->Session());
             window->Hide(it != live.end() ? *it : nullptr);
             continue;

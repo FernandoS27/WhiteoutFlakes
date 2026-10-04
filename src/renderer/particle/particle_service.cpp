@@ -102,6 +102,19 @@ void ParticleService::ForEachEmitter(
     }
 }
 
+std::vector<std::pair<EmitterKey, std::unique_ptr<ParticleEmitter>>> ParticleService::DetachModel(ModelId model) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<std::pair<EmitterKey, std::unique_ptr<ParticleEmitter>>> out;
+    auto it = emitters_.lower_bound(FirstKeyOf(model));
+    while (it != emitters_.end() && it->first.model == model) {
+        it->second->CollectOutputEvents(childEvents_);
+        out.emplace_back(it->first, std::move(it->second));
+        it = emitters_.erase(it);
+    }
+    owed_.erase(model);
+    return out;
+}
+
 bool ParticleService::RemoveEmitter(ModelId model, ParticleOutput output, i32 emitterId) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = emitters_.find(EmitterKey{model, output, emitterId});

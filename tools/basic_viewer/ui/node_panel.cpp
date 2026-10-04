@@ -13,6 +13,7 @@
 #include "edit/profile_mask.h"
 #include "edit/tpose_edits.h"
 #include "localization.h"
+#include "texture_thumbnail_cache.h"
 #include "ui/file_dialogs.h"
 #include "ui/node_glyphs.h"
 #include "ui/node_overlay.h"
@@ -125,8 +126,39 @@ const char* NodeKindKey(wem::NodeKind kind) {
     return index < std::size(kKindKeys) ? kKindKeys[index] : "edit.kind.helper";
 }
 
-NodeInspector::NodeInspector(UiContext& ctx, NodeOverlay& overlay)
-    : ctx_(ctx), overlay_(overlay) {}
+NodeInspector::NodeInspector(UiContext& ctx, NodeOverlay& overlay, CurveEditor& curves)
+    : ctx_(ctx), overlay_(overlay), curves_(curves) {}
+
+NodeInspector::~NodeInspector() = default;
+
+tools::TextureThumbnailCache* NodeInspector::Thumbnails() {
+    const Document* doc = ctx_.app.Documents().Active();
+    const void* provider = doc ? doc->provider.get() : nullptr;
+    if (!thumbnails_ || thumbnailsProvider_ != provider) {
+        thumbnails_.reset();
+        thumbnailsProvider_ = provider;
+        // The document's provider, so a texture missing from the model is
+        // missing in the combo too.
+        if (doc && doc->provider)
+            thumbnails_ = std::make_unique<tools::TextureThumbnailCache>(ctx_.app.Service(), doc->provider, 64, 64);
+    }
+    const u64 frame = static_cast<u64>(ImGui::GetFrameCount());
+    if (thumbnails_ && thumbnailsFrame_ != frame) {
+        thumbnailsFrame_ = frame;
+        thumbnails_->BeginFrame(frame);
+    }
+    return thumbnails_.get();
+}
+
+void NodeInspector::RenderOffscreen() {
+    if (thumbnails_)
+        thumbnails_->EndFrame();
+}
+
+void NodeInspector::Shutdown() {
+    thumbnails_.reset();
+    thumbnailsProvider_ = nullptr;
+}
 
 std::string NodeInspector::NodeLabel(const wem::NodeTree& tree, u32 node) {
     if (node >= tree.size())
@@ -851,7 +883,7 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
 
 // ---- Edit -------------------------------------------------------------------
 
-void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree, u32 node) {
+void NodeInspector::GuardGesture(edit::EditSession& session, const wem::NodeTree& tree, u32 node) {
     // A change can arrive with no widget ever activated — a colour picker's
     // popup writes the swatch it was opened from — and the gesture it opened
     // then has no deactivation to close it. Nothing held is nothing being
@@ -859,14 +891,9 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
     if (gesture_ != Gesture::None && !ImGui::IsAnyItemActive())
         EndGesture(session, tree);
     SyncScratch(tree, node);
+}
 
-    ImGui::Spacing();
-    ImGui::PushItemWidth(-kLabelWidth);
-    BuildIdentity(session, tree, node);
-    BuildProfiles(session, tree);
-    BuildTransform(session, tree, node);
-    BuildFlags(session, tree, node);
-    ImGui::SeparatorText(T(kKindKeys[static_cast<usize>(tree.nodes[node].kind)]));
+void NodeInspector::BuildKindForm(edit::EditSession& session, wem::NodeTree& tree, u32 node) {
     // A node the drawn profile writes as a helper is one there: what its kind
     // holds is the other profiles', and not this one's to edit.
     if (session.PresenceOf(node) == wem::NodePresence::Placement) {
@@ -878,7 +905,31 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
     } else {
         BuildPayload(session, tree, node);
     }
+}
+
+void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree, u32 node) {
+    GuardGesture(session, tree, node);
+
+    ImGui::Spacing();
+    ImGui::PushItemWidth(-kLabelWidth);
+    BuildIdentity(session, tree, node);
+    BuildProfiles(session, tree);
+    BuildTransform(session, tree, node);
+    BuildFlags(session, tree, node);
+    ImGui::SeparatorText(T(kKindKeys[static_cast<usize>(tree.nodes[node].kind)]));
+    BuildKindForm(session, tree, node);
     BuildConstraints(session, tree, node);
+    ImGui::PopItemWidth();
+}
+
+void NodeInspector::BuildEmbeddedForm(u32 node) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    if (!tree || node >= tree->size())
+        return;
+    GuardGesture(*session, *tree, node);
+    ImGui::PushItemWidth(-kLabelWidth);
+    BuildKindForm(*session, *tree, node);
     ImGui::PopItemWidth();
 }
 

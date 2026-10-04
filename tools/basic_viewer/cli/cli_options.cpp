@@ -181,6 +181,11 @@ constexpr std::array kOptions = {
     Option{"--material-preview-check", "", "", Group::Viewer, "",
         "render every material through the Materials preview in a hidden window, check it, and exit",
         ROW_FLAG(materialPreviewCheck)},
+    Option{"--effect-stage-check", "", "", Group::Viewer, "",
+        "run the Effects workspace's engine and stage checks in a hidden window, and exit",
+        ROW_FLAG(effectStageCheck)},
+    Option{"--effect-stage-case", "", "s", Group::Viewer, "<text>",
+        "--effect-stage-check: only the cases whose name holds this", ROW_STRING(effectStageCase)},
     Option{"--mcp-http", "", "", Group::Viewer, "",
         "serve AI agents over MCP on 127.0.0.1 for this run (Preferences sets the port)", ROW_FLAG(mcpHttp)},
     Option{"--mcp-port", "", "i", Group::Viewer, "<n>", "--mcp-http's port; 0 takes any free one (13390)",
@@ -930,6 +935,8 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::FrameBench;
     if (o.materialPreviewCheck)
         return RunMode::MaterialPreviewCheck;
+    if (o.effectStageCheck)
+        return RunMode::EffectStageCheck;
     if (!o.convert.wemPath.empty())
         return RunMode::ExportWem;
     if (!o.convert.mdxPath.empty())

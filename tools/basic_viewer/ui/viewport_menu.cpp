@@ -260,6 +260,22 @@ void ViewportMenu::BuildItems() {
     ImGui::SeparatorText(i18n::tr("viewport.section.view"));
     BuildView();
 
+    // The stage is the view in Effects: its options, and none of the model's
+    // geometry, which the stage does not draw.
+    if (edit::EditSession* session = EffectsShown()) {
+        if (shotSubmenu_ == ShotSubmenu::Stage)
+            ImGui::OpenPopup(i18n::tr("effects.stage"), ImGuiPopupFlags_NoReopen);
+        if (ImGui::BeginMenu(i18n::tr("effects.stage"))) {
+            BuildStage(*session);
+            ImGui::EndMenu();
+        }
+        ImGui::SeparatorText(i18n::tr("viewport.section.show"));
+        BuildShow();
+        ImGui::SeparatorText(i18n::tr("viewport.section.graphics"));
+        BuildGraphics();
+        return;
+    }
+
     ImGui::SeparatorText(i18n::tr("viewport.section.geometry"));
     BuildGeometry();
     // X-Ray used to hang here as a lone boolean. It is one of three depth modes
@@ -305,6 +321,56 @@ void ViewportMenu::BuildItems() {
 
     ImGui::SeparatorText(i18n::tr("viewport.section.graphics"));
     BuildGraphics();
+}
+
+edit::EditSession* ViewportMenu::EffectsShown() {
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Effects ? session : nullptr;
+}
+
+void ViewportMenu::BuildStage(edit::EditSession& session) {
+    edit::EffectViewOptions& view = session.EffectView();
+    ImGui::SeparatorText(i18n::tr("effects.backdrop"));
+    constexpr const char* kBackdropKeys[] = {"effects.backdrop.auto", "effects.backdrop.dark",
+                                             "effects.backdrop.grey", "effects.backdrop.checker",
+                                             "effects.backdrop.scene"};
+    for (u8 b = 0; b < static_cast<u8>(edit::EffectBackdrop::Count); ++b)
+        if (ImGui::MenuItem(i18n::tr(kBackdropKeys[b]), nullptr, view.backdrop == static_cast<edit::EffectBackdrop>(b)))
+            view.backdrop = static_cast<edit::EffectBackdrop>(b);
+    ImGui::MenuItem(i18n::tr("effects.grid"), nullptr, &view.grid);
+
+    // Lenses: any combination; Edges for a ribbon and Points for PopcornFX.
+    ImGui::SeparatorText(i18n::tr("effects.lenses"));
+    struct Lens {
+        u32 bit;
+        const char* key;
+    };
+    constexpr Lens kLenses[] = {
+        {edit::kLensRoute, "effects.lens.route"}, {edit::kLensPaths, "effects.lens.paths"},
+        {edit::kLensAge, "effects.lens.age"},     {edit::kLensQuads, "effects.lens.quads"},
+        {edit::kLensCells, "effects.lens.cells"}, {edit::kLensBounds, "effects.lens.bounds"},
+        {edit::kLensEdges, "effects.lens.edges"}, {edit::kLensPoints, "effects.lens.points"},
+    };
+    for (const Lens& lens : kLenses) {
+        bool on = (view.lenses & lens.bit) != 0;
+        if (ImGui::MenuItem(i18n::tr(lens.key), nullptr, &on))
+            view.lenses = on ? view.lenses | lens.bit : view.lenses & ~lens.bit;
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr((std::string(lens.key) + ".tip").c_str()));
+    }
+
+    ImGui::SeparatorText(i18n::tr("effects.shapes"));
+    if (ImGui::MenuItem(i18n::tr("effects.shapes.active"), nullptr, !view.allShapes))
+        view.allShapes = false;
+    if (ImGui::MenuItem(i18n::tr("effects.shapes.all"), nullptr, view.allShapes))
+        view.allShapes = true;
+
+    ImGui::SeparatorText(i18n::tr("effects.camera"));
+    if (ImGui::MenuItem(i18n::tr("effects.camera.fixed"), nullptr, !view.follow))
+        view.follow = false;
+    if (ImGui::MenuItem(i18n::tr("effects.camera.follow"), nullptr, view.follow))
+        view.follow = true;
 }
 
 edit::EditSession* ViewportMenu::WeightsShown() {
@@ -430,6 +496,8 @@ void ViewportMenu::BuildView() {
     const std::optional<i32> active = playback.ActiveCameraPreset();
     if (ImGui::MenuItem(i18n::tr("viewport.view.perspective"), nullptr, !active) && active)
         playback.ActivateCameraPreset(std::nullopt);
+    if (EffectsShown())
+        return;
     // The model's own cameras, in one submenu as 3ds Max's Cameras. The view
     // holds on one until Perspective is picked again; orbiting it would move a
     // camera nobody is looking through.
@@ -615,12 +683,16 @@ void ViewportMenu::BuildShow() {
     auto& render = ctx_.app.Service().Settings();
     DisplayFlags df = render.GetDisplayFlags();
     bool changed = false;
-    changed |= ImGui::MenuItem(i18n::tr("menu.view.grid"), nullptr, &df.showGrid);
+    const bool effects = EffectsShown() != nullptr;
+    if (!effects)
+        changed |= ImGui::MenuItem(i18n::tr("menu.view.grid"), nullptr, &df.showGrid);
     // The viewer's own widget rather than a render setting, so saved apart.
     if (ImGui::MenuItem(i18n::tr("menu.view.viewcube"), nullptr, &showViewCube_))
         SaveShowViewCube(showViewCube_);
-    changed |= ImGui::MenuItem(i18n::tr("menu.view.particles"), nullptr, &df.showParticles);
-    changed |= ImGui::MenuItem(i18n::tr("menu.view.ribbons"), nullptr, &df.showRibbons);
+    if (!effects) {
+        changed |= ImGui::MenuItem(i18n::tr("menu.view.particles"), nullptr, &df.showParticles);
+        changed |= ImGui::MenuItem(i18n::tr("menu.view.ribbons"), nullptr, &df.showRibbons);
+    }
     changed |= ImGui::MenuItem(i18n::tr("menu.view.events"), nullptr, &df.showEvents);
     // Not where the node bodies draw (Nodes, Animations), whose filters draw the
     // colliders and lights per kind; everywhere else they are the only way to

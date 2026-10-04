@@ -334,6 +334,10 @@ struct CliOptions {
     bool listClips = false;
     /// G14: every material through the Materials preview, checked (harness/material_preview_check.h).
     bool materialPreviewCheck = false;
+    /// The Effects workspace's device-level gates (harness/effect_stage_check.h), and
+    /// the text a case's name must hold to run (all when empty).
+    bool effectStageCheck = false;
+    std::string effectStageCase;
     /// Force the collision-shape overlay on, so a headless capture shows it.
     bool showCollisions = false;
 
@@ -391,6 +395,7 @@ enum class RunMode : u8 {
     UiShot,
     FrameBench,
     MaterialPreviewCheck,
+    EffectStageCheck,
     ExportWem,
     ExportMdx,
     ExportM3,

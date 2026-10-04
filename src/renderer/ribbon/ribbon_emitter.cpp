@@ -204,6 +204,7 @@ void RibbonEmitter::EmitWc3(TickCtx& t) {
                     currPos_.y - currVertical_.y * below,
                     currPos_.z - currVertical_.z * below};
         head.age = 0;
+        head.byTick = true;
         edges_.push_back(head);
         t.emittedHead = true;
         headPending_ = desc_.behavior.headEdgeIsProvisional;

@@ -656,6 +656,7 @@ Actor* ModelLoader::SpawnChild(Actor& parent, ActorRole role, std::shared_ptr<Mo
 
     const u32 childH = forceHandle != 0 ? forceHandle : rs_.Scene().AllocActorId();
     auto child = std::make_unique<Actor>();
+    child->scene = rs_.ActiveSceneId();
     child->handle = childH;
     child->parent = parent.handle;
     child->role = role;
@@ -761,6 +762,30 @@ void ModelLoader::LinkSourceChild(Actor& parent, Actor& child, ActorRole role) {
     // the cap generous.
     if (role == ActorRole::PE1)
         rs_.Scene().IncrementPE1Instances();
+}
+
+struct ModelLoader::KeptEffects {
+    std::vector<std::pair<particle::EmitterKey, std::unique_ptr<particle::ParticleEmitter>>> particles;
+    std::vector<ribbon::RibbonService::Detached> ribbons;
+    std::vector<std::pair<i32, std::unique_ptr<corn_effects::CornEffectsEmitter>>> corn;
+};
+
+Actor* ModelLoader::RespawnWemDocument(u32 handle, const io::WemDocument& document, wem::ProfileId profile,
+                                       const Matrix44f& initialTm, const io::WemMdxOptions& mdx, bool oneSet,
+                                       bool keepEffects, std::optional<u32> cornSeed) {
+    // Out of the services before the destroy, whose RemoveModel would free them.
+    KeptEffects kept;
+    if (keepEffects) {
+        kept.particles = rs_.Particles().DetachModel(handle);
+        kept.ribbons = rs_.Ribbons().DetachModel(handle);
+        kept.corn = rs_.CornEffects().DetachModel(handle);
+    }
+    DestroyActor(handle);
+    respawn_ = {handle, keepEffects ? &kept : nullptr, cornSeed};
+    Actor* actor = SpawnWemDocument(document, profile, initialTm, mdx, oneSet);
+    respawn_ = {};
+    // What no emitter of the new document took dies with `kept`.
+    return actor;
 }
 
 void ModelLoader::DestroyActor(u32 handle) {
@@ -1257,6 +1282,7 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
     u32 handle = (forceHandle != 0) ? forceHandle : rs_.Scene().AllocActorId();
     auto mi = std::make_unique<Actor>();
     mi->handle = handle;
+    mi->scene = rs_.ActiveSceneId();
     // Same stamp StageActor applies, because this path never reaches it: a
     // live IModelSource has no ModelTemplate, so SpawnUnitFromSource builds
     // the actor here instead. Missing it left every M2 at scale 1 while the
@@ -1354,12 +1380,28 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
 
     const particle::ParticleBehavior particleBehavior =
         rs_.Pipeline().LoadTimeProfile().Particles();
+    KeptEffects* kept = respawn_.handle == handle ? respawn_.kept : nullptr;
     for (usize i = 0; i < particleConfigs.size(); i++) {
         const auto& pcfg = particleConfigs[i];
-        rs_.Particles().AddEmitter(
-            handle, (i32)i,
-            particle::EmitterFactory::Create(particle::DescFromWc3Config(pcfg), particleBehavior,
-                                             particle::MixSeed(handle, (u32)i)));
+        auto desc = particle::DescFromWc3Config(pcfg);
+        std::unique_ptr<particle::ParticleEmitter> emitter;
+        if (kept) {
+            for (auto& [key, held] : kept->particles) {
+                particle::Emitter2* e2 = held ? held->AsEmitter2() : nullptr;
+                if (!e2 || key.id != (i32)i || key.output != particle::ParticleOutput::Billboard)
+                    continue;
+                // A new desc on the live pool, as a skin's restyle does: SetDesc
+                // re-arms the squirt, which the emitter had not asked for.
+                const bool squirt = e2->SquirtPending();
+                e2->SetDesc(desc);
+                e2->SetSquirtPending(squirt);
+                emitter = std::move(held);
+                break;
+            }
+        }
+        if (!emitter)
+            emitter = particle::EmitterFactory::Create(desc, particleBehavior, particle::MixSeed(handle, (u32)i));
+        rs_.Particles().AddEmitter(handle, (i32)i, std::move(emitter));
     }
     mi->render.pe2State.resize(particleConfigs.size());
 
@@ -1367,6 +1409,12 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
     for (usize i = 0; i < ribbonConfigs.size(); i++) {
         ribbon::RibbonDesc desc = ribbon::DescFromWc3Config(ribbonConfigs[i]);
         desc.behavior = ribbonBehavior;
+        if (kept)
+            for (auto& held : kept->ribbons)
+                if (!held.empty() && held.key().id == (i32)i) {
+                    rs_.Ribbons().Adopt(std::move(held));
+                    break;
+                }
         rs_.Ribbons().AddEmitter(handle, (i32)i, desc);
     }
 
@@ -1435,6 +1483,7 @@ u32 ModelLoader::AddModelByPath(const std::string& mdxPath, const Matrix44f& ini
         handle = rs_.Scene().AllocActorId();
         auto mi = std::make_unique<Actor>();
         mi->handle = handle;
+        mi->scene = rs_.ActiveSceneId();
         mi->worldTransform = initialTm;
         StageActor(mi.get(), tmpl);
         for (auto& cs : tmpl->collisionConfigs) {
@@ -2339,7 +2388,7 @@ Actor* ModelLoader::SpawnWemDocument(const io::WemDocument& document, wem::Profi
             files->SetGame(built.assetProduct);
     }
 
-    Actor* actor = SpawnUnitFromSource(built.source, initialTm);
+    Actor* actor = SpawnUnitFromSource(built.source, initialTm, respawn_.handle);
     if (!actor)
         return nullptr;
     // Restamped, because the spawn read it off the ACTIVE profile and this is
@@ -2620,12 +2669,26 @@ Actor* ModelLoader::SpawnUnitFromData(const std::shared_ptr<IModelSource>& sourc
             ((actor->teamColor >> 16) & 0xFF) / 255.0f,
             1.0f,
         };
+        KeptEffects* kept = respawn_.handle == actor->handle ? respawn_.kept : nullptr;
         for (const auto& cinit : data.cornEmitterInits) {
             if (cinit.pkbPath.empty())
                 continue;
-            auto em = std::make_unique<corn_effects::CornEffectsEmitter>(
-                rs_.Assets(), cinit.pkbPath, cinit.animVisibilityGuide, cinit.replaceableId,
-                cinit.cornEffectsScaling);
+            std::unique_ptr<corn_effects::CornEffectsEmitter> em;
+            if (kept)
+                for (auto& [id, held] : kept->corn)
+                    if (held && id == cinit.emitterId &&
+                        held->Matches(cinit.pkbPath, cinit.animVisibilityGuide, cinit.replaceableId,
+                                      cinit.cornEffectsScaling)) {
+                        em = std::move(held);
+                        break;
+                    }
+            if (!em) {
+                em = std::make_unique<corn_effects::CornEffectsEmitter>(
+                    rs_.Assets(), cinit.pkbPath, cinit.animVisibilityGuide, cinit.replaceableId,
+                    cinit.cornEffectsScaling);
+                if (respawn_.handle == actor->handle && respawn_.cornSeed)
+                    em->SetFixedSeed(respawn_.cornSeed);
+            }
             em->SetEmissionRateMultiplier(cinit.defaultEmissionRate);
             em->SetLifeSpanMultiplier(cinit.defaultLifeSpan);
             em->SetSpeedMultiplier(cinit.defaultSpeed);

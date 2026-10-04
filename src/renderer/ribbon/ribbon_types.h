@@ -54,6 +54,9 @@ struct RibbonElement {
     Vector4f color3[ColorStop::kCount] = {{1, 1, 1, 1}, {1, 1, 1, 1}, {1, 1, 1, 1}};
     Vector3f rotation3 = {0, 0, 0};
     f32 invMass = 1.0f;
+    /// Laid by the tick rather than by the rate (Warcraft III): for a host that
+    /// shows what each lays. The build never reads it.
+    bool byTick = false;
 };
 
 /// @brief Per-frame values sampled from the model's animation tracks.

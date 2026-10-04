@@ -79,9 +79,9 @@ void StorageExplorerHost::MakePicker() {
     ApplyGameKeys(*picker_);
     picker_->SetGameLocked(true);
     picker_->SetTypesLocked(true);
-    // Walked once for both kinds, so a texture pick after an effect pick
+    // Walked once for every kind, so a texture pick after an effect pick
     // re-filters rather than reopens.
-    picker_->SetOpenTypes(io::BrowseType::Textures | io::BrowseType::Effects);
+    picker_->SetOpenTypes(io::BrowseType::Textures | io::BrowseType::Effects | io::BrowseType::Models);
     // The tree: a pick is a search for one file, and its preview is big enough
     // to tell two textures apart.
     picker_->SetView(tools::ExplorerView::Tree);
@@ -95,8 +95,9 @@ void StorageExplorerHost::BeginPick(std::function<void(const std::string& listin
     pickHeroes_ = profile == models::wem::ProfileId::Heroes;
     if (!picker_)
         MakePicker();
-    picker_->SetWindowTitle(std::string(i18n::tr(kind == PickKind::Effect ? "storage.picker.effect"
-                                                                          : "storage.picker.texture")) +
+    picker_->SetWindowTitle(std::string(i18n::tr(kind == PickKind::Effect  ? "storage.picker.effect"
+                                                 : kind == PickKind::Model ? "storage.picker.model"
+                                                                           : "storage.picker.texture")) +
                             "###StoragePicker");
     picker_->SetActivateLabel(i18n::tr("storage.picker.use"));
     pickerOpen_ = true;
@@ -147,7 +148,10 @@ void StorageExplorerHost::Route(const tools::ActivatedFile& file) {
 }
 
 void StorageExplorerHost::RoutePick(const tools::ActivatedFile& file) {
-    const bool wanted = pickKind_ == PickKind::Effect ? file.kind == tools::StorageFileKind::Pkb : file.isTexture;
+    const bool wanted =
+        pickKind_ == PickKind::Effect  ? file.kind == tools::StorageFileKind::Pkb
+        : pickKind_ == PickKind::Model ? file.kind == tools::StorageFileKind::Mdx || file.kind == tools::StorageFileKind::Mdl
+                                       : file.isTexture;
     if (!pick_ || !wanted)
         return;
     // Stored as the game names it: the CASC-native form carries the mod
@@ -164,8 +168,9 @@ void StorageExplorerHost::NewFrame(f32 dt) {
         // storage; a no-op after that.
         FollowPickGame();
         if (picker_->IsOpen() && !picker_->Opening())
-            picker_->SetBrowseTypes(pickKind_ == PickKind::Effect ? io::BrowseType::Effects
-                                                                  : io::BrowseType::Textures);
+            picker_->SetBrowseTypes(pickKind_ == PickKind::Effect  ? io::BrowseType::Effects
+                                    : pickKind_ == PickKind::Model ? io::BrowseType::Models
+                                                                   : io::BrowseType::Textures);
         picker_->NewFrame(dt);
     }
     if (!open_ || !explorer_)

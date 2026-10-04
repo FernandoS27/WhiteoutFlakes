@@ -53,8 +53,10 @@ void MenuBar::BuildStrip() {
             }
             if (ImGui::MenuItem(i18n::tr("menu.tools.recompute_extents")))
                 ctx_.app.Edit().RecomputeExtents();
-            if (ImGui::MenuItem(i18n::tr("menu.tools.curve_editor"), nullptr, false, animations))
-                curveEditor_.OpenTool();
+            // In Effects, rooted at the effect: the selection it follows.
+            const bool effects = ctx_.app.Documents().ActiveState().workspace == Workspace::Effects;
+            if (ImGui::MenuItem(i18n::tr("menu.tools.curve_editor"), nullptr, false, animations || effects))
+                curveEditor_.OpenTool({}, effects);
         }
         ImGui::Separator();
         ImGui::MenuItem(i18n::tr("menu.debug.log_console"), nullptr, &showLogConsole_);

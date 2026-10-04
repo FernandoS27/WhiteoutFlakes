@@ -4,7 +4,8 @@
 // The Storage Explorer panel embedded in the viewer (Tools ▸ Storage Explorer):
 // created on first show, fed each product's install keys, persisted to the
 // `[StorageExplorer]` ini section once its state settles. Beside it, the
-// Storage Picker: a second panel that texture and effect fields browse with.
+// Storage Picker: a second panel that texture, effect and model fields browse
+// with.
 // ============================================================================
 
 #include "whiteout/flakes/enums.h"
@@ -72,8 +73,9 @@ public:
     // the game names it (the mod chain dropped: `ToListingPath`), and the
     // picker closes. Closing it cancels the pick.
 
-    /// What a pick takes.
-    enum class PickKind : u8 { Texture, Effect };
+    /// What a pick takes: a texture, a PopcornFX effect, or a Warcraft III
+    /// model (a `PREM`'s).
+    enum class PickKind : u8 { Texture, Effect, Model };
 
     /// Arm a pick and show the picker on @p profile's game. A second pick
     /// replaces the first.

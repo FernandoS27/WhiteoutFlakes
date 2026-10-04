@@ -186,6 +186,15 @@ enum class Hotkey : u16 {
     FlyRight,
     FlyDown,
     FlyUp,
+    // The Effects workspace, appended likewise.
+    EffectsTool1,
+    EffectsTool2,
+    EffectsTool3,
+    EffectsTool4,
+    EffectsPrevious,
+    EffectsNext,
+    EffectsSlower,
+    EffectsFaster,
     Count,
 };
 
@@ -205,11 +214,12 @@ enum Scope : u16 {
     /// The camera's, while the right button is held in the view: the keys are
     /// its alone then, whatever they do elsewhere.
     kFly = 1u << 10,
+    kEffects = 1u << 11,
     kEverywhere = 0xFFFFu,
 };
 
 /// The Hotkeys window's headings, in its order.
-enum class Group : u8 { General, Transform, View, Selection, Levels, Animation, Mesh, Uv, Skin, Physics, Count };
+enum class Group : u8 { General, Transform, View, Selection, Levels, Animation, Mesh, Uv, Skin, Physics, Effects, Count };
 
 /// One key and its modifiers (Ctrl and Shift; Alt is the camera's), or a typed
 /// character, which follows the keyboard layout: `/` is Shift+7 on a German

@@ -47,6 +47,12 @@ enum class MergeMotion : u8 {
 
 /// What a use of a donor clip becomes (§9.4).
 enum class ClipBecomes : u8 { New, Into, Skip };
+/// The Animations tab's presets: what every row starts as.
+enum class ClipPreset : u8 {
+    StretchAndAdd, ///< Same-named into ours, stretched; the rest new.
+    StretchOnly,   ///< Same-named into ours, stretched; the rest left behind.
+    None,          ///< Every clip left behind.
+};
 enum class ClipFit : u8 {
     Stretch, ///< The donor's span over ours.
     AsIs,    ///< Its own times, from an offset; what runs past ours is cut.
@@ -141,6 +147,8 @@ struct MergePlan {
     bool skipUnused = true;
     /// Remove our animations no donor clip lands on (Anim Transfer's Replace).
     bool clearUnfed = false;
+    /// What the clips the hand left default to (Parts only leaves them all).
+    ClipPreset clipPreset = ClipPreset::StretchAndAdd;
     wem::ProfileId profile = wem::ProfileId::Wc3Reforged;
     /// The equivalence's hand picks, Anim Transfer's shape: our node's name,
     /// the donor node that drives it.
@@ -162,6 +170,12 @@ struct MergePlan {
 /// choices stay.
 MergePlan DefaultMergePlan(const wem::Document& ours, u32 model, const DonorModel& donor, MergeIntent intent,
                            const MergePlan* keep = nullptr);
+
+/// Every animation row of @p plan set again by @p preset, hand choices
+/// included, one row per donor clip (all left behind under Parts only); the
+/// global loops stay as they are.
+void ApplyClipPreset(const wem::Document& ours, u32 model, const DonorModel& donor, MergePlan& plan,
+                     ClipPreset preset);
 
 /// Our node named @p name in @p model, or `kInvalidNode`.
 u32 OurNodeNamed(const wem::Model& model, const std::string& name);

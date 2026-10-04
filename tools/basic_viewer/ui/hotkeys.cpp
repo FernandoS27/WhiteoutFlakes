@@ -40,9 +40,9 @@ constexpr Command kCommands[] = {
     {H::Undo, "undo", G::General, kEverywhere, {K(kCtrl | ImGuiKey_Z)}},
     // Windows expects the first, everything that grew up on a Mac the second.
     {H::Redo, "redo", G::General, kEverywhere, {K(kCtrl | ImGuiKey_Y), K(kCtrl | kShift | ImGuiKey_Z)}},
-    {H::Delete, "delete", G::General, kNodes | kAnimations | kMesh | kMaterials | kProfiles | kWorkshop | kPhysics,
-     {K(ImGuiKey_Delete)}},
-    {H::Rename, "rename", G::General, kMaterials, {K(ImGuiKey_F2)}},
+    {H::Delete, "delete", G::General,
+     kNodes | kAnimations | kMesh | kMaterials | kProfiles | kWorkshop | kPhysics | kEffects, {K(ImGuiKey_Delete)}},
+    {H::Rename, "rename", G::General, kMaterials | kEffects, {K(ImGuiKey_F2)}},
     {H::Apply, "apply", G::General, kMesh | kSkin | kUv | kPhysics | kWorkshop,
      {K(ImGuiKey_Enter), K(ImGuiKey_KeypadEnter)}},
     {H::ApplyRepeat, "apply_repeat", G::General, kMesh,
@@ -57,7 +57,7 @@ constexpr Command kCommands[] = {
     {H::Hide, "hide", G::View, kRig | kMesh | kSkin | kPhysics, {K(ImGuiKey_H)}},
     {H::Isolate, "isolate", G::View, kRig | kMesh | kSkin | kPhysics, {K(kShift | ImGuiKey_H)}},
     {H::ShowAll, "show_all", G::View, kRig | kMesh | kSkin | kPhysics, {K(kCtrl | ImGuiKey_H)}},
-    {H::Frame, "frame", G::View, kPreview | kEditing | kWorkshop, {K(ImGuiKey_Z)}},
+    {H::Frame, "frame", G::View, kPreview | kEditing | kWorkshop | kEffects, {K(ImGuiKey_Z)}},
     {H::FrameWindow, "frame_window", G::View, kAnimations | kUv, {K(ImGuiKey_F)}},
     {H::IsolateHold, "isolate_hold", G::View, kRig, {K(ImGuiKey_Q)}, 0, true},
     {H::CycleDepth, "cycle_depth", G::View, kRig, {K(ImGuiKey_X)}},
@@ -91,11 +91,11 @@ constexpr Command kCommands[] = {
     {H::ChainShorter, "chain_shorter", G::Animation, kAnimations, {K(ImGuiKey_PageDown)}},
     {H::SetKey, "set_key", G::Animation, kAnimations, {K(ImGuiKey_K)}},
     // Physics' preview: back to rest, and play or hold.
-    {H::GoToStart, "go_to_start", G::Animation, kAnimations | kWorkshop | kPhysics, {K(ImGuiKey_Home)}},
+    {H::GoToStart, "go_to_start", G::Animation, kAnimations | kWorkshop | kPhysics | kEffects, {K(ImGuiKey_Home)}},
     {H::GoToEnd, "go_to_end", G::Animation, kAnimations | kWorkshop | kPhysics, {K(ImGuiKey_End)}},
-    {H::PlayPause, "play_pause", G::Animation, kAnimations | kWorkshop | kPhysics, {C('/')}},
-    {H::StepBack, "step_back", G::Animation, kAnimations | kWorkshop | kPhysics, {C(',')}},
-    {H::StepForward, "step_forward", G::Animation, kAnimations | kWorkshop | kPhysics, {C('.')}},
+    {H::PlayPause, "play_pause", G::Animation, kAnimations | kWorkshop | kPhysics | kEffects, {C('/')}},
+    {H::StepBack, "step_back", G::Animation, kAnimations | kWorkshop | kPhysics | kEffects, {C(',')}},
+    {H::StepForward, "step_forward", G::Animation, kAnimations | kWorkshop | kPhysics | kEffects, {C('.')}},
     {H::PreviousKey, "previous_key", G::Animation, kAnimations | kPhysics, {C('<')}},
     {H::NextKey, "next_key", G::Animation, kAnimations | kPhysics, {C('>')}},
 
@@ -206,6 +206,14 @@ constexpr Command kCommands[] = {
     {H::FlyRight, "fly_right", G::View, kFly, {K(ImGuiKey_D)}, kShift, true},
     {H::FlyDown, "fly_down", G::View, kFly, {K(ImGuiKey_Q)}, kShift, true},
     {H::FlyUp, "fly_up", G::View, kFly, {K(ImGuiKey_E)}, kShift, true},
+    {H::EffectsTool1, "effects_tool_1", G::Effects, kEffects, {K(ImGuiKey_1)}},
+    {H::EffectsTool2, "effects_tool_2", G::Effects, kEffects, {K(ImGuiKey_2)}},
+    {H::EffectsTool3, "effects_tool_3", G::Effects, kEffects, {K(ImGuiKey_3)}},
+    {H::EffectsTool4, "effects_tool_4", G::Effects, kEffects, {K(ImGuiKey_4)}},
+    {H::EffectsPrevious, "effects_previous", G::Effects, kEffects, {K(ImGuiKey_PageUp)}},
+    {H::EffectsNext, "effects_next", G::Effects, kEffects, {K(ImGuiKey_PageDown)}},
+    {H::EffectsSlower, "effects_slower", G::Effects, kEffects, {C('[')}},
+    {H::EffectsFaster, "effects_faster", G::Effects, kEffects, {C(']')}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

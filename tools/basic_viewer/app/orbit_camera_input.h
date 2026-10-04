@@ -28,8 +28,9 @@
 #include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes::renderer {
+class Camera;
 class RenderService;
-}
+} // namespace whiteout::flakes::renderer
 
 namespace whiteout::flakes {
 
@@ -69,9 +70,20 @@ public:
         editorScroll_ = on;
     }
 
+    /// The camera the view shows when it is not the active scene's — the
+    /// Effects stage's (EDIT_MODE_EFFECTS_DESIGN.md §3.2) — or null. Published
+    /// per frame; a model camera preset locks only the document's camera.
+    void SetViewCamera(renderer::Camera* camera) {
+        viewCamera_ = camera;
+    }
+
 private:
+    renderer::Camera& ViewCam();
+    bool Locked() const;
+
     renderer::RenderService& service_;
     const PlaybackController& playback_;
+    renderer::Camera* viewCamera_ = nullptr;
     bool editorCapture_ = false;
     bool editorScroll_ = false;
     bool lmbDown_ = false;

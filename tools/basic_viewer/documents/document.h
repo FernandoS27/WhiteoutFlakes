@@ -50,7 +50,7 @@ enum class ViewerMode : u8 { Preview, Edit };
 /// (modelling, UV mapping, Looks) append here. The rail's order is
 /// `kWorkspaces`' (ribbon.cpp), not this one: Mesh sits between Nodes and
 /// Materials there.
-enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh, Skin, Profiles, Uv, Workshop, Physics };
+enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh, Skin, Profiles, Uv, Workshop, Physics, Effects };
 
 /// The Skin workspace's first entry has set the node view to bones in x-ray
 /// (EDIT_MODE_SKIN_DESIGN.md §2.2). Per tab, like every other view option, and
@@ -311,6 +311,8 @@ struct WorkshopState {
         /// Moves with every change of the plan: what the review and the
         /// Result preview are cached on.
         u32 revision = 1;
+        /// The Animations tab's preset last marked: the next merge's default.
+        edit::ClipPreset clipPreset = edit::ClipPreset::StretchAndAdd;
         edit::DonorModel lastDonor;
         std::string lastFrom;
         edit::MergePlan lastPlan;

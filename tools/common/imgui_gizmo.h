@@ -55,7 +55,7 @@ inline void AlignToView(GizmoFrame& frame, const CameraProjection& camera) {
 /// same frame: the node overlay stands down in the Mesh workspace on the very
 /// frames the element overlay is dragging through. Naming the host is what
 /// keeps one overlay's stand-down from dropping another's drag.
-enum class GizmoOwner : u8 { Nodes, Elements, Skin, Physics, Uv, Workshop };
+enum class GizmoOwner : u8 { Nodes, Elements, Skin, Physics, Uv, Workshop, Effects };
 
 struct GizmoOptions {
     GizmoMode mode = GizmoMode::Move;

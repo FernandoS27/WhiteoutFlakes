@@ -8,6 +8,11 @@
 
 #include "capture/export_window.h"
 #include "ui/animation_manager.h"
+#include "ui/effect_overlay.h"
+#include "ui/effect_panel.h"
+#include "ui/effect_ribbon.h"
+#include "ui/effect_stage.h"
+#include "ui/effect_strip.h"
 #include "ui/animation_panel.h"
 #include "ui/animation_timeline.h"
 #include "ui/layer_strip.h"
@@ -84,12 +89,23 @@ public:
         // The UV window's backdrop decodes after the frame that asked for it.
         uvWindow_.EndFrame();
         const bool materials = materialPanel_.RenderOffscreen(dt);
-        return sceneMergeWindow_.RenderOffscreen(dt) || materials;
+        nodeInspector_.RenderOffscreen();
+        const bool still = effectPanel_.RenderOffscreen(dt);
+        const bool effects = effectStage_.RenderOffscreen(dt);
+        return sceneMergeWindow_.RenderOffscreen(dt) || materials || still || effects;
     }
     /// Free what the panels hold on the device, while it is alive.
     void Shutdown() {
         materialPanel_.Shutdown();
         sceneMergeWindow_.Shutdown();
+        nodeInspector_.Shutdown();
+        effectPanel_.Shutdown();
+        effectStage_.Shutdown();
+    }
+
+    /// The Effects workspace's stage, which the main view shows while it is up.
+    EffectStage& Effects() {
+        return effectStage_;
     }
 
     /// The window's close button: true when nothing is unsaved and the viewer
@@ -123,7 +139,8 @@ public:
     bool EditorWantsMouse() const {
         return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse() ||
                elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || uvOverlay_.WantsMouse() ||
-               physicsOverlay_.WantsMouse() || sceneMergeOverlay_.WantsMouse() || portraitOverlay_.WantsMouse();
+               physicsOverlay_.WantsMouse() || sceneMergeOverlay_.WantsMouse() || portraitOverlay_.WantsMouse() ||
+               effectOverlay_.WantsMouse();
     }
     /// The wheel, which only the element levels ever take, and only while a
     /// Connect or Loop Cut preview is reading it as a segment count
@@ -284,6 +301,13 @@ private:
     ProfilePanel profilePanel_;
     /// The Workshop workspace's: the Anim Transfer and its equivalence tree.
     WorkshopPanel workshopPanel_;
+    /// The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): its stage, its
+    /// panel, its ribbon groups and its playback strip.
+    EffectStage effectStage_;
+    EffectOverlay effectOverlay_;
+    EffectPanel effectPanel_;
+    EffectRibbon effectRibbon_;
+    EffectStrip effectStrip_;
     /// Last: it hosts the menus and drives every panel above it.
     Ribbon ribbon_;
     /// Whether the KEY is what turned focus mode on, so releasing it turns off

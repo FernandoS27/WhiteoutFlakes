@@ -170,6 +170,58 @@ bool BringsAnimation(const MergePlan& plan) {
                        [](const MergeClipUse& use) { return use.becomes != ClipBecomes::Skip; });
 }
 
+/// @p plan's clip rows and loops: @p keep's hand-made rows, then one row per
+/// donor clip left, by @p preset.
+void DeriveClips(const wem::Document& ours, u32 model, const DonorModel& donor, MergePlan& plan, const MergePlan* keep,
+                 ClipPreset preset) {
+    const wem::Document& theirs = *donor.document;
+    plan.clips.clear();
+    std::set<std::string> taken;
+    std::map<std::string, std::string> oursByLower;
+    for (const wem::Clip& clip : ours.clips)
+        if (IsAnimation(clip, model)) {
+            taken.insert(Lower(clip.name));
+            oursByLower.emplace(Lower(clip.name), clip.name);
+        }
+    plan.loops.assign(theirs.clips.size(), 0);
+    if (keep)
+        for (const MergeClipUse& use : keep->clips)
+            if (!use.byDefault && use.donorClip < theirs.clips.size()) {
+                plan.clips.push_back(use);
+                if (use.becomes == ClipBecomes::New)
+                    taken.insert(Lower(use.name));
+            }
+    for (u32 c = 0; c < theirs.clips.size(); ++c) {
+        const wem::Clip& clip = theirs.clips[c];
+        if (clip.model != donor.model)
+            continue;
+        if (wem::IsGlobalLoop(clip)) {
+            plan.loops[c] = keep && c < keep->loops.size() ? keep->loops[c] : 1;
+            continue;
+        }
+        if (std::any_of(plan.clips.begin(), plan.clips.end(),
+                        [&](const MergeClipUse& use) { return use.donorClip == c; }))
+            continue;
+        MergeClipUse use;
+        use.donorClip = c;
+        use.name = clip.name;
+        const auto same = oursByLower.find(Lower(clip.name));
+        if (preset == ClipPreset::None) {
+            use.becomes = ClipBecomes::Skip;
+        } else if (same != oursByLower.end()) {
+            use.becomes = ClipBecomes::Into;
+            use.into = same->second;
+        } else if (preset == ClipPreset::StretchOnly) {
+            use.becomes = ClipBecomes::Skip;
+        } else {
+            use.becomes = ClipBecomes::New;
+            use.name = UniqueClipName(taken, clip.name);
+            taken.insert(Lower(use.name));
+        }
+        plan.clips.push_back(use);
+    }
+}
+
 } // namespace
 
 u32 OurNodeNamed(const wem::Model& model, const std::string& name) {
@@ -320,51 +372,21 @@ MergePlan DefaultMergePlan(const wem::Document& ours, u32 model, const DonorMode
         if (keep && s < keep->nodes.size() && !keep->nodes[s].byDefault)
             plan.nodes[s] = keep->nodes[s];
 
-    // Clips: one use each, into ours of the same name, else new.
-    std::set<std::string> taken;
-    std::map<std::string, std::string> oursByLower;
-    for (const wem::Clip& clip : ours.clips)
-        if (IsAnimation(clip, model)) {
-            taken.insert(Lower(clip.name));
-            oursByLower.emplace(Lower(clip.name), clip.name);
-        }
-    plan.loops.assign(theirs.clips.size(), 0);
-    if (keep)
-        for (const MergeClipUse& use : keep->clips)
-            if (!use.byDefault && use.donorClip < theirs.clips.size()) {
-                plan.clips.push_back(use);
-                if (use.becomes == ClipBecomes::New)
-                    taken.insert(Lower(use.name));
-            }
-    for (u32 c = 0; c < theirs.clips.size(); ++c) {
-        const wem::Clip& clip = theirs.clips[c];
-        if (clip.model != donor.model)
-            continue;
-        if (wem::IsGlobalLoop(clip)) {
-            plan.loops[c] = keep && c < keep->loops.size() ? keep->loops[c] : 1;
-            continue;
-        }
-        if (std::any_of(plan.clips.begin(), plan.clips.end(),
-                        [&](const MergeClipUse& use) { return use.donorClip == c; }))
-            continue;
-        MergeClipUse use;
-        use.donorClip = c;
-        const auto same = oursByLower.find(Lower(clip.name));
-        if (intent == MergeIntent::PartsOnly) {
-            use.becomes = ClipBecomes::Skip;
-            use.name = clip.name;
-        } else if (same != oursByLower.end()) {
-            use.becomes = ClipBecomes::Into;
-            use.into = same->second;
-            use.name = clip.name;
-        } else {
-            use.becomes = ClipBecomes::New;
-            use.name = UniqueClipName(taken, clip.name);
-            taken.insert(Lower(use.name));
-        }
-        plan.clips.push_back(use);
-    }
+    // Clips: one use each, as the preset says.
+    DeriveClips(ours, model, donor, plan, keep,
+                intent == MergeIntent::PartsOnly ? ClipPreset::None : plan.clipPreset);
     return plan;
+}
+
+void ApplyClipPreset(const wem::Document& ours, u32 model, const DonorModel& donor, MergePlan& plan,
+                     ClipPreset preset) {
+    plan.clipPreset = preset;
+    if (!donor.ok() || model >= ours.models.size())
+        return;
+    // Only the loops are kept: every row goes back to the preset.
+    MergePlan kept;
+    kept.loops = plan.loops;
+    DeriveClips(ours, model, donor, plan, &kept, plan.intent == MergeIntent::PartsOnly ? ClipPreset::None : preset);
 }
 
 // ---- The visibility grid ------------------------------------------------------------

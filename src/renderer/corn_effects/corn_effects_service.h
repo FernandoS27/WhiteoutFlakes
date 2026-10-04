@@ -81,11 +81,16 @@ public:
 
     void SetFrameInputs(const CornEffectsFrameInputs& fi);
 
-    void SetPendingDt(f32 dt) {
-        pendingDt_ = dt;
+    /// The ticks since the last simulate add up, and the simulate takes them:
+    /// two ticks before one render advance twice, and two renders of one tick
+    /// advance once.
+    void AddPendingDt(f32 dt) {
+        pendingDt_ += dt;
     }
-    f32 PendingDt() const {
-        return pendingDt_;
+    f32 TakePendingDt() {
+        const f32 dt = pendingDt_;
+        pendingDt_ = 0.0f;
+        return dt;
     }
 
     // Rewind every live effect to its first frame, keeping the emitters
@@ -96,6 +101,11 @@ public:
 
     void AddCornEmitter(ActorId model, i32 emitterId, std::unique_ptr<CornEffectsEmitter> emitter);
     void RemoveModel(ActorId model);
+    /// @brief Take every emitter of @p model out with its runtime, for a
+    ///        respawn under the same handle to adopt through AddCornEmitter.
+    ///        Its mesh children are retired: they died with the actor.
+    std::vector<std::pair<i32, std::unique_ptr<CornEffectsEmitter>>> DetachModel(ActorId model);
+    bool RemoveEmitter(ActorId model, i32 emitterId);
     void Clear();
 
     CornEffectsEmitter* GetEmitter(ActorId model, i32 emitterId);
@@ -104,6 +114,10 @@ public:
     // by per-particle billboard size. Returns false when the emitter is missing
     // or has no live particles. Render-packet positions are corn-space, so the
     // bounds are converted by 1/gameToCornEffectsScale before returning.
+    /// Every particle the effect last drew, in world units, with the id of its
+    /// layer: what ComputeWorldParticleBounds bounds, point by point.
+    bool CollectWorldPoints(ActorId model, i32 emitterId, std::vector<std::pair<u32, Vector3f>>& out) const;
+
     bool ComputeWorldParticleBounds(ActorId model, i32 emitterId, Vector3f& outMin,
                                     Vector3f& outMax) const;
 

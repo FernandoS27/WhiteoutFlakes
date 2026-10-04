@@ -79,10 +79,18 @@ public:
     // (the legacy single-scene path).
     void Tick(f32 dt);
 
+    struct TickOptions {
+        /// No sound from the events it fires.
+        bool silent = false;
+        /// Skip the bone palettes: a run of ticks writes them on its last one.
+        bool palettes = true;
+    };
+
     // Ticks a SPECIFIC scene: publishes it as the active scene, then runs the
     // per-frame update (actors, animation, particles, PE1, ribbons) against it.
     // RenderService::TickScenes calls this for every scene each frame.
     void Tick(SceneManager& scene, f32 dt);
+    void Tick(SceneManager& scene, f32 dt, const TickOptions& options);
 
     // Externally-driven actors (Max plugin) bypass Tick and use
     // Actor::EvaluateAndApply directly.
@@ -93,6 +101,7 @@ public:
     void UploadPalette(model::Actor& actor);
 
 private:
+    TickOptions options_;
     // This frame's WoW vegetation pushers (EvaluateActorTree).
     std::vector<animation::VegetationPusher> pushers_;
 

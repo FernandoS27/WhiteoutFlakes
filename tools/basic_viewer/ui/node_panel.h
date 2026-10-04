@@ -38,6 +38,7 @@
 #include <whiteout/models/wem/anim/pose_stage.h>
 
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -45,9 +46,14 @@ namespace whiteout::flakes::edit {
 class EditSession;
 }
 
+namespace whiteout::flakes::tools {
+class TextureThumbnailCache;
+}
+
 namespace whiteout::flakes {
 
 class NodeOverlay;
+class CurveEditor;
 struct UiContext;
 
 /// The i18n key naming a node of @p kind, as the inspector's header shows it.
@@ -56,7 +62,8 @@ const char* NodeKindKey(::whiteout::models::wem::NodeKind kind);
 class NodeInspector {
 public:
     /// @p overlay is where a picked type waits for its clicks.
-    NodeInspector(UiContext& ctx, NodeOverlay& overlay);
+    NodeInspector(UiContext& ctx, NodeOverlay& overlay, CurveEditor& curves);
+    ~NodeInspector();
 
     /// One frame. Draws nothing outside the Nodes workspace.
     ///
@@ -78,6 +85,16 @@ public:
         shotTPoseOpen_ = true;
     }
 
+    /// The kind's own form for @p node, drawn into the caller's current
+    /// window: the Effects panel hosts the same form (EDIT_MODE_EFFECTS_PLAN.md
+    /// C11). Never drawn in the frame `Build` draws, so one gesture serves both.
+    void BuildEmbeddedForm(u32 node);
+
+    /// After the frame: the texture combo's thumbnails it asked for decode.
+    void RenderOffscreen();
+    /// Free them while the device is alive.
+    void Shutdown();
+
     /// A node as a list entry: its name (or its kind, for one with none) and
     /// its index, because plenty of nodes have no name and several share one.
     static std::string NodeLabel(const edit::wem::NodeTree& tree, u32 node);
@@ -86,6 +103,8 @@ public:
     /// (node_payload_forms.cpp). Public only so that file's per-kind form
     /// functions can take one; nothing else has a way to build one.
     class Fields;
+    /// What a field browses for: a PopcornFX effect, or the model a `PREM` emits.
+    enum class Browse : u8 { Effect, Model };
 
 private:
     /// What a gesture in flight is writing, and therefore what it journals when
@@ -108,6 +127,12 @@ private:
     void BuildProfiles(edit::EditSession& session, const edit::wem::NodeTree& tree);
     /// The kind's own values. In node_payload_forms.cpp, with the forms.
     void BuildPayload(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// `BuildPayload`, or the note saying the drawn profile writes @p node as
+    /// a helper.
+    void BuildKindForm(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// The two safety nets every host of the form runs first: a gesture no
+    /// widget holds any more ends, and one opened on another node is dropped.
+    void GuardGesture(edit::EditSession& session, const edit::wem::NodeTree& tree, u32 node);
     /// The constraints driving @p node, and a new one. In node_constraints.cpp.
     void BuildConstraints(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     /// Constraint @p index's fields; true when an edit changed the list, which
@@ -166,21 +191,32 @@ private:
     std::vector<edit::NodeRestState> gestureRest_;
     edit::NodeProps gestureProps_;
 
-    // ---- A PopcornFX effect being browsed for (node_payload_forms.cpp) ----
-    /// The Browse buttons: a `.pkb` from disk, relative to the model's folder,
-    /// or from the Storage Explorer, which answers a frame or more later. Either
-    /// lands in `pickedEffect_` for @p node, which its form then commits.
-    void PickEffectFromDisk(u32 node);
+    // ---- A file being browsed for (node_payload_forms.cpp) ----
+    /// The Browse buttons: a file from disk, relative to the model's folder,
+    /// or from the Storage Picker, which answers a frame or more later. Either
+    /// lands in `picked_` for @p node, which its form then commits.
+    void PickFromDisk(u32 node, Browse kind);
     /// The model's folder on disk, or empty for one opened from storage.
     std::filesystem::path DiskFolder() const;
-    void PickEffectFromStorage(u32 node);
-    u32 effectNode_ = edit::wem::kInvalidNode;
-    bool effectArrived_ = false;
-    std::string pickedEffect_;
-    /// Why the last pick came to nothing, or what the explorer is waiting for.
-    const char* effectNotice_ = nullptr;
+    void PickFromStorage(u32 node, Browse kind);
+    u32 pickNode_ = edit::wem::kInvalidNode;
+    bool pickArrived_ = false;
+    std::string picked_;
+    /// Why the last pick came to nothing, or what the picker is waiting for.
+    const char* pickNotice_ = nullptr;
     /// The Visibility guide's free-text exception being typed.
     std::string guideName_;
+
+    // ---- The forms' texture thumbnails and keyed chips (EDIT_MODE_EFFECTS_DESIGN.md §7.4) ----
+    /// The thumbnail cache, begun for the frame on its first use in it.
+    tools::TextureThumbnailCache* Thumbnails();
+    std::unique_ptr<tools::TextureThumbnailCache> thumbnails_;
+    const void* thumbnailsProvider_ = nullptr;
+    u64 thumbnailsFrame_ = 0;
+    /// Scale the track's factor, as typed.
+    f32 trackFactor_ = 1.0f;
+    /// Where a keyed chip opens its track.
+    CurveEditor& curves_;
 
     // ---- The Constraints section (node_constraints.cpp) ----
     /// The constraint whose weight is being dragged, as it stands mid-drag.

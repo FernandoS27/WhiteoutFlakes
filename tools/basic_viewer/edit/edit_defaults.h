@@ -24,6 +24,7 @@ struct EditDefaults {
     UvViewOptions uv;
     KeyReduceSettings keyReduce;
     PhysicsViewOptions physics;
+    EffectViewOptions effects;
 };
 
 /// The ini's, over the built-in ones where a key is missing or unreadable.

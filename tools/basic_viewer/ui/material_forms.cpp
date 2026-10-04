@@ -21,15 +21,14 @@
 #include "export/texture_io.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
-#include "renderer/model/model_source_utils.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/curve_editor.h"
 #include "ui/file_dialogs.h"
 #include "ui/material_preview_pool.h"
+#include "ui/texture_view.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/path_utf8.h"
-#include "whiteout/flakes/util/replaceable_paths.h"
 
 #include <whiteout/models/wem/converters.h>
 
@@ -163,51 +162,10 @@ std::string TextureName(const wem::Document& document, u32 texture) {
     return buffer;
 }
 
-/// Where the image of @p texture comes from: its path as the loader keys it,
-/// or the file a tileset replaceable resolves to. Empty for a replaceable no
-/// file backs.
-std::string ImageKey(const wem::TextureRef& texture) {
-    if (texture.replaceableId != 0) {
-        const char* path = ReplaceableCanonicalPath(static_cast<i32>(texture.replaceableId));
-        return path ? renderer::model::NormalizeTextureKey(std::string_view(path)) : std::string();
-    }
-    return renderer::model::NormalizeTextureKey(std::string_view(texture.path));
-}
-
-/// Team colour and glow are the owning player's swatch: nothing to decode.
-bool IsTeamReplaceable(u32 id) {
-    return id == 1 || id == 2;
-}
-
-/// Checkers under a picture with alpha: a 2D image composites in ImGui, so here
-/// ImGui's checker is the right tool (§8.2).
-void DrawCheckers(ImDrawList* dl, ImVec2 a, ImVec2 b, f32 cell) {
-    const ImU32 dark = IM_COL32(60, 60, 60, 255);
-    const ImU32 light = IM_COL32(100, 100, 100, 255);
-    dl->AddRectFilled(a, b, dark);
-    for (f32 y = a.y; y < b.y; y += cell)
-        for (f32 x = a.x; x < b.x; x += cell) {
-            const int ix = static_cast<int>((x - a.x) / cell);
-            const int iy = static_cast<int>((y - a.y) / cell);
-            if ((ix + iy) % 2 == 0)
-                dl->AddRectFilled(ImVec2(x, y), ImVec2(std::min(x + cell, b.x), std::min(y + cell, b.y)),
-                                  light);
-        }
-}
-
-/// @p image fitted inside (@p a, @p b), aspect kept.
-void DrawFitted(ImDrawList* dl, gfx::TextureHandle texture, int width, int height, ImVec2 a, ImVec2 b) {
-    if (width <= 0 || height <= 0)
-        return;
-    const f32 boxW = b.x - a.x;
-    const f32 boxH = b.y - a.y;
-    const f32 scale = std::min(boxW / static_cast<f32>(width), boxH / static_cast<f32>(height));
-    const f32 w = static_cast<f32>(width) * scale;
-    const f32 h = static_cast<f32>(height) * scale;
-    const ImVec2 at(a.x + (boxW - w) * 0.5f, a.y + (boxH - h) * 0.5f);
-    dl->AddImage(static_cast<ImTextureID>(static_cast<std::uint64_t>(texture)), at,
-                 ImVec2(at.x + w, at.y + h));
-}
+using ui::DrawCheckers;
+using ui::DrawFitted;
+using ui::ImageKey;
+using ui::IsTeamReplaceable;
 
 u32 BoundMaterial(const wem::Model& model, wem::ProfileId profile, u32 slot) {
     const wem::ProfileMaterialSet* set = model.setFor(profile);
@@ -808,28 +766,8 @@ void MaterialPanel::EnsureCaches() {
 
 void MaterialPanel::DrawTextureThumbnail(const wem::Document& document, u32 texture, f32 x, f32 y,
                                          f32 size) {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 a(x, y);
-    const ImVec2 b(x + size, y + size);
-    if (texture < document.textures.size() && rowCache_) {
-        const wem::TextureRef& ref = document.textures[texture];
-        if (IsTeamReplaceable(ref.replaceableId)) {
-            const renderer::model::Actor* actor = ctx_.app.Playback().FocusActor();
-            const u32 bgr = actor ? actor->teamColor : 0x000000FFu;
-            dl->AddRectFilled(a, b, IM_COL32(bgr & 0xFF, (bgr >> 8) & 0xFF, (bgr >> 16) & 0xFF, 255), 3.0f);
-            return;
-        }
-        const std::string key = ImageKey(ref);
-        if (!key.empty()) {
-            const tools::TextureThumbnail& image = rowCache_->Acquire(key, frame_);
-            if (image.ok) {
-                DrawCheckers(dl, a, b, 4.0f);
-                DrawFitted(dl, image.texture, image.width, image.height, a, b);
-                return;
-            }
-        }
-    }
-    dl->AddRect(a, b, ImGui::GetColorU32(ImGuiCol_Border), 3.0f);
+    ui::DrawThumbnail(ImGui::GetWindowDrawList(), rowCache_.get(), frame_, document, texture,
+                      ctx_.app.Playback().FocusActor(), ImVec2(x, y), ImVec2(x + size, y + size));
 }
 
 void MaterialPanel::BuildTexturePane(edit::EditSession& session, u32 texture) {
@@ -863,11 +801,9 @@ void MaterialPanel::BuildTexturePane(edit::EditSession& session, u32 texture) {
 
     if (IsTeamReplaceable(ref.replaceableId)) {
         // What the model wears: the focus actor's team colour.
-        const renderer::model::Actor* actor = ctx_.app.Playback().FocusActor();
-        const u32 bgr = actor ? actor->teamColor : 0x000000FFu;
         dl->AddRectFilled(ImVec2(a.x + width * 0.25f, a.y + kPaneHeight * 0.2f),
                           ImVec2(a.x + width * 0.75f, a.y + kPaneHeight * 0.8f),
-                          IM_COL32(bgr & 0xFF, (bgr >> 8) & 0xFF, (bgr >> 16) & 0xFF, 255), 4.0f);
+                          ui::TeamSwatch(ctx_.app.Playback().FocusActor()), 4.0f);
         return;
     }
     const std::string key = ImageKey(ref);

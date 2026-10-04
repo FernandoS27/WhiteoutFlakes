@@ -265,6 +265,7 @@ enum class Icon {
     Cone,             ///< A cone from its apex.
     Wind,             ///< Three streaks, curling at their ends.
     Blast,            ///< A burst of rays.
+    Effects,          ///< A four-point spark, two smaller ones trailing it.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

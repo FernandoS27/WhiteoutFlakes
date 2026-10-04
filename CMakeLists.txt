@@ -2309,6 +2309,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/commands/selection_commands.cpp
     tools/basic_viewer/edit/commands/selection_query.cpp
     tools/basic_viewer/edit/commands/uv_commands.cpp
+    tools/basic_viewer/edit/commands/effect_commands.cpp
     tools/basic_viewer/edit/rig_edits.cpp
     tools/basic_viewer/edit/tpose_edits.cpp
     tools/basic_viewer/edit/repose_edits.cpp
@@ -2328,6 +2329,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/pose_sheet.cpp
     tools/basic_viewer/edit/anim_cycle.cpp
     tools/basic_viewer/edit/material_preview.cpp
+    # The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): its stage document
+    # and its clock.
+    tools/basic_viewer/edit/effect_stage_doc.cpp
+    tools/basic_viewer/edit/effect_clock.cpp
+    tools/basic_viewer/edit/effect_edits.cpp
+    tools/basic_viewer/edit/effect_field_edit.cpp
+    tools/basic_viewer/edit/effect_gizmo_math.cpp
+    tools/basic_viewer/edit/effect_inspect.cpp
     # Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): the job a task runs.
     tools/basic_viewer/edit/retopo_edits.cpp
     # The Skin workspace (EDIT_MODE_SKIN_DESIGN.md): the posed cast over the
@@ -2430,6 +2439,16 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/node_constraints.cpp
     tools/basic_viewer/ui/material_panel.cpp
     tools/basic_viewer/ui/material_forms.cpp
+    tools/basic_viewer/ui/texture_view.cpp
+    # The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): the stage, its panel,
+    # its ribbon groups and its playback strip.
+    tools/basic_viewer/ui/effect_stage.cpp
+    tools/basic_viewer/ui/effect_overlay.cpp
+    tools/basic_viewer/ui/effect_aids.cpp
+    tools/basic_viewer/ui/effect_lenses.cpp
+    tools/basic_viewer/ui/effect_panel.cpp
+    tools/basic_viewer/ui/effect_ribbon.cpp
+    tools/basic_viewer/ui/effect_strip.cpp
     tools/basic_viewer/ui/material_preview_pool.cpp
     tools/basic_viewer/ui/node_glyphs.cpp
     tools/basic_viewer/ui/node_list_window.cpp
@@ -2526,6 +2545,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/harness/frame_bench.cpp
     # `--material-preview-check`: the Materials preview rendered and checked (G14).
     tools/basic_viewer/harness/material_preview_check.cpp
+    tools/basic_viewer/harness/effect_stage_check.cpp
     # Every extension the viewer opens and what it is: the dialogs, the loader
     # and the game follow read this one table.
     tools/basic_viewer/documents/model_formats.cpp

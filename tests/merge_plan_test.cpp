@@ -20,6 +20,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -481,6 +482,63 @@ TEST_CASE("Merge plan: a change of intent keeps a hand's choice", "[merge-plan][
     CHECK_FALSE(again.meshes[0].bring);
 }
 
+TEST_CASE("Merge plan presets: stretch and add, stretch alone, none", "[merge-plan][defaults]") {
+    mdx::Model variant = UnitWithCorpse();
+    variant.sequences[2].name = "Slam"; // Attack, under a name we lack
+    const wem::Document ours = Import(UnitWithCorpse());
+    const edit::DonorModel donor = Donor(variant, "variant");
+    const wem::Document& theirs = *donor.document;
+    const usize animations = static_cast<usize>(std::count_if(
+        theirs.clips.begin(), theirs.clips.end(),
+        [&](const wem::Clip& clip) { return clip.model == donor.model && !wem::IsGlobalLoop(clip); }));
+    edit::MergePlan plan = edit::DefaultMergePlan(ours, 0, donor, edit::MergeIntent::Everything);
+    CHECK(plan.clipPreset == edit::ClipPreset::StretchAndAdd);
+    CHECK(plan.clips[UseOf(plan, theirs, "Slam")].becomes == edit::ClipBecomes::New);
+    CHECK(plan.clips[UseOf(plan, theirs, "Death")].becomes == edit::ClipBecomes::Into);
+
+    // A preset sets every row: a hand's choice and a second row go.
+    edit::MergeClipUse& hand = plan.clips[UseOf(plan, theirs, "Death")];
+    hand.reverse = true;
+    hand.byDefault = false;
+    plan.clips.push_back(plan.clips.front());
+    edit::ApplyClipPreset(ours, 0, donor, plan, edit::ClipPreset::StretchOnly);
+    CHECK(plan.clipPreset == edit::ClipPreset::StretchOnly);
+    CHECK(plan.clips.size() == animations);
+    CHECK(plan.clips[UseOf(plan, theirs, "Slam")].becomes == edit::ClipBecomes::Skip);
+    const edit::MergeClipUse& death = plan.clips[UseOf(plan, theirs, "Death")];
+    CHECK(death.becomes == edit::ClipBecomes::Into);
+    CHECK(death.into == "Death");
+    CHECK(death.fit == edit::ClipFit::Stretch);
+    CHECK_FALSE(death.reverse);
+
+    // A change of intent derives by the preset marked.
+    const edit::MergePlan again = edit::DefaultMergePlan(ours, 0, donor, edit::MergeIntent::AnimationsOnly, &plan);
+    CHECK(again.clipPreset == edit::ClipPreset::StretchOnly);
+    CHECK(again.clips[UseOf(again, theirs, "Slam")].becomes == edit::ClipBecomes::Skip);
+
+    edit::ApplyClipPreset(ours, 0, donor, plan, edit::ClipPreset::None);
+    for (const edit::MergeClipUse& use : plan.clips)
+        CHECK(use.becomes == edit::ClipBecomes::Skip);
+
+    // Parts only leaves every row behind, whatever the preset.
+    edit::MergePlan parts = edit::DefaultMergePlan(ours, 0, donor, edit::MergeIntent::PartsOnly);
+    edit::ApplyClipPreset(ours, 0, donor, parts, edit::ClipPreset::StretchAndAdd);
+    CHECK(parts.clipPreset == edit::ClipPreset::StretchAndAdd);
+    for (const edit::MergeClipUse& use : parts.clips)
+        CHECK(use.becomes == edit::ClipBecomes::Skip);
+}
+
+TEST_CASE("Merge plan presets: none leaves the global loops brought", "[merge-plan][defaults]") {
+    const wem::Document ours = Import(UnitWithCorpse());
+    const edit::DonorModel donor = Donor(EffectDonor(), "acid");
+    edit::MergePlan plan = edit::DefaultMergePlan(ours, 0, donor, edit::MergeIntent::Everything);
+    const std::vector<u8> loops = plan.loops;
+    REQUIRE(std::count(loops.begin(), loops.end(), 1) == 1);
+    edit::ApplyClipPreset(ours, 0, donor, plan, edit::ClipPreset::None);
+    CHECK(plan.loops == loops);
+    CHECK(plan.clips[UseOf(plan, *donor.document, "Birth")].becomes == edit::ClipBecomes::Skip);
+}
+
 TEST_CASE("Merge plan grid: the acid only where Birth lands, gore as in Stand", "[merge-plan][grid]") {
     const wem::Document ours = Import(UnitWithCorpse());
     const edit::DonorModel donor = Donor(EffectDonor(), "acid");
@@ -654,6 +712,42 @@ TEST_CASE("Merge plan: As is from an offset, cut at our end", "[merge-plan][appl
     const u32 skull = NodeNamed(ours.models[0], "acid Skull");
     CHECK(Near(ReadVec(ours, attack, skull, 500), Vector3f{0, 0, 0}, 1e-3f));
     CHECK(Near(ReadVec(ours, attack, skull, 1000), Vector3f{0, 0, 20}, 1e-3f));
+}
+
+TEST_CASE("Merge plan: every object added, or none, merges and exports", "[merge-plan][apply]") {
+    for (const wem::MergeNodeAction action : {wem::MergeNodeAction::Add, wem::MergeNodeAction::Skip}) {
+        wem::Document ours = Import(UnitWithCorpse());
+        const edit::DonorModel donor = Donor(EffectDonor(), "acid");
+        edit::MergePlan plan = edit::DefaultMergePlan(ours, 0, donor, edit::MergeIntent::Everything);
+        // What the Objects tab's Add All and Skip All write.
+        for (edit::MergeNodeChoice& choice : plan.nodes) {
+            choice.action = action;
+            choice.byDefault = false;
+        }
+        for (edit::MergeMeshChoice& mesh : plan.meshes)
+            mesh = {action == wem::MergeNodeAction::Add, false};
+        const usize meshes = ours.models[0].meshes.size();
+        const edit::MergeOutcome outcome = edit::ApplyMergePlanTo(ours, 0, donor, plan);
+        REQUIRE(outcome.ok);
+        const wem::Model& model = ours.models[0];
+        u32 cameras = 0;
+        u32 donors = 0;
+        for (const wem::Node& node : model.nodes.nodes) {
+            cameras += !node.removed && node.kind == wem::NodeKind::Camera;
+            donors += !node.removed && node.name.rfind("acid ", 0) == 0;
+        }
+        if (action == wem::MergeNodeAction::Add) {
+            CHECK(model.meshes.size() == meshes + 2);
+            CHECK(cameras == 1); // the portrait camera too, as a camera
+            CHECK(donors >= 4);
+        } else {
+            CHECK(model.meshes.size() == meshes);
+            CHECK(cameras == 0);
+            CHECK(donors == 0);
+        }
+        CHECK_FALSE(wem::Validate(ours, wem::ValidateLevel::Structural).hasErrors());
+        CHECK(Export(ours).sequences.size() >= 4);
+    }
 }
 
 TEST_CASE("Merge plan: the merge undoes to the byte", "[merge-plan][apply]") {

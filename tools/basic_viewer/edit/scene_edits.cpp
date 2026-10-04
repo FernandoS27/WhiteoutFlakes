@@ -76,13 +76,8 @@ SceneImageEdit MergeSceneEdit(wem::Document& document, u32 model, wem::Document 
     return edit;
 }
 
-ScenePlaceEdit PlaceGroupEdit(wem::Document& document, u32 model, u32 root, const wem::Placement& placement,
-                              wem::PlaceResult* result) {
+ScenePlaceEdit BeginPlacementCapture(const wem::Document& document, u32 model, const std::vector<u32>& nodes) {
     ScenePlaceEdit edit;
-    if (model >= document.models.size() || root >= document.models[model].nodes.size() || !placement.moves())
-        return edit;
-    const u32 roots[] = {root};
-    const std::vector<u32> nodes = wem::SubtreeNodes(document.models[model].nodes, roots);
     std::vector<u8> member(document.models[model].nodes.size(), 0);
     for (const u32 n : nodes)
         member[n] = 1;
@@ -115,7 +110,27 @@ ScenePlaceEdit PlaceGroupEdit(wem::Document& document, u32 model, u32 root, cons
     }
     for (const u32 c : touched)
         edit.clipsBefore.emplace_back(c, document.clips[c]);
+    return edit;
+}
 
+void EndPlacementCapture(ScenePlaceEdit& edit, const wem::Document& document) {
+    const wem::Model& after = document.models[edit.model];
+    for (const auto& [n, node] : edit.nodesBefore)
+        edit.nodesAfter.emplace_back(n, after.nodes.nodes[n]);
+    for (MeshGeometryEdit::Change& change : edit.meshes)
+        change.after = std::make_shared<const wem::Mesh>(after.meshes[change.mesh]);
+    edit.channelsAfter = after.animChannels;
+    for (const auto& [c, clip] : edit.clipsBefore)
+        edit.clipsAfter.emplace_back(c, document.clips[c]);
+    edit.appended.assign(document.clips.begin() + edit.clipCount, document.clips.end());
+}
+
+ScenePlaceEdit PlaceGroupEdit(wem::Document& document, u32 model, u32 root, const wem::Placement& placement,
+                              wem::PlaceResult* result) {
+    if (model >= document.models.size() || root >= document.models[model].nodes.size() || !placement.moves())
+        return {};
+    const u32 roots[] = {root};
+    ScenePlaceEdit edit = BeginPlacementCapture(document, model, wem::SubtreeNodes(document.models[model].nodes, roots));
     wem::PlaceResult placed = wem::PlaceNodes(document, model, roots, placement);
     if (result)
         *result = placed;
@@ -123,15 +138,7 @@ ScenePlaceEdit PlaceGroupEdit(wem::Document& document, u32 model, u32 root, cons
         Undo(document, edit, model);
         return {};
     }
-    const wem::Model& after = document.models[model];
-    for (const u32 n : nodes)
-        edit.nodesAfter.emplace_back(n, after.nodes.nodes[n]);
-    for (MeshGeometryEdit::Change& change : edit.meshes)
-        change.after = std::make_shared<const wem::Mesh>(after.meshes[change.mesh]);
-    edit.channelsAfter = after.animChannels;
-    for (const u32 c : touched)
-        edit.clipsAfter.emplace_back(c, document.clips[c]);
-    edit.appended.assign(document.clips.begin() + edit.clipCount, document.clips.end());
+    EndPlacementCapture(edit, document);
     return edit;
 }
 

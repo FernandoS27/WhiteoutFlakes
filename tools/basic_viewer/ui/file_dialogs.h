@@ -19,4 +19,7 @@ std::optional<std::filesystem::path> PickTextureFile(const std::filesystem::path
 /// A PopcornFX effect (`.pkb`) for a PopcornFX emitter, opening in @p folder.
 std::optional<std::filesystem::path> PickEffectFile(const std::filesystem::path& folder);
 
+/// A Warcraft III model (`.mdx`, `.mdl`) for a particle emitter to emit, opening in @p folder.
+std::optional<std::filesystem::path> PickModelFile(const std::filesystem::path& folder);
+
 } // namespace whiteout::flakes

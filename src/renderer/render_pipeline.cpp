@@ -4336,6 +4336,9 @@ void RenderPipeline::RenderTransparentScene() {
         PrepareRibbons(ribbonUnits, ribbonFrame);
 
     // --- Corn (PopcornFX): tick + consolidate into the shared buffers ---
+    // Taken whether or not effects draw: a frame with them off drops its step,
+    // and never hands a later frame a backlog.
+    const f32 cornDt = rs_.CornEffects().TakePendingDt();
     std::vector<corn_effects::CornDrawUnit> cornUnits;
     if (drawEffects && rs_.Settings().ShowParticles()) {
         const f32 aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
@@ -4361,7 +4364,7 @@ void RenderPipeline::RenderTransparentScene() {
         // setter early-outs when it hasn't changed.
         rs_.CornEffects().SetContentProvider(rs_.Scene().ActiveContentProvider());
         rs_.CornEffects().SetFrameInputs(fi);
-        rs_.CornEffects().Simulate(rs_.CornEffects().PendingDt());
+        rs_.CornEffects().Simulate(cornDt);
         rs_.CornEffects().PrepareInterleavedDraws(cornUnits);
     }
 

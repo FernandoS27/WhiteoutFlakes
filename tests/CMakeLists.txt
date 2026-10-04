@@ -748,6 +748,28 @@ target_link_libraries(physics_forces_test PRIVATE WhiteoutFlakesConvert)
 # one material, exported through toMdx and read back (§9.1, §9.2).
 wdx_add_test(material_preview_test material_preview_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_preview.cpp")
+# ---- Edit Mode: the Effects workspace (EDIT_MODE_EFFECTS_PLAN.md) ----
+# G1 and the clock: the stage document and the helpers the stage, the panel
+# and the keyed drags share, device-free.
+wdx_add_test(effect_stage_test effect_stage_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_clock.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_stage_doc.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_preview.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_create.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp")
+# G5 — the gizmos' math against the particle runtime itself: the area's axes,
+# the cone's latitude, the line emitter's fan, the flight path and the squares;
+# G9 — the Paths lens's back-projected birth against the sim.
+wdx_add_test(effect_gizmo_test effect_gizmo_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_gizmo_math.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_inspect.cpp")
 # ---- Edit Mode: the Mesh workspace (EDIT_MODE_MESH_DESIGN.md §14) ----
 # G15 — a mesh's colour, alpha, flags, name and LOD, each read in the exported
 # model on the record found by geosetId, and merge: its result, its refusals
@@ -1553,6 +1575,14 @@ set(WDX_COMMAND_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/selection_commands.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/selection_query.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/uv_commands.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/effect_commands.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_clock.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_edits.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_field_edit.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/scene_edits.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/workshop_donor.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_stage_doc.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_preview.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_scope.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/edit_session.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/handle_table.cpp"
@@ -1769,7 +1799,7 @@ foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove
                    node_link_test node_pick_test node_shapes_test node_emphasis_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test material_preview_test profile_edits_test
-                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test merge_plan_test portrait_test profile_mask_test
+                   anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test merge_plan_test portrait_test profile_mask_test effect_stage_test effect_gizmo_test
                    timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_tune_test physics_problems_test physics_cloth_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
@@ -2315,6 +2345,12 @@ if(WDX_ENABLE_MCP)
     # stale ids refused, and meshes from arrays, headless.
     wdx_add_test(mesh_commands_test mesh_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    # The Effects workspace's commands (EDIT_MODE_EFFECTS_PLAN.md §1.1 item 15).
+    wdx_add_test(effect_commands_test effect_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    # G6: a drag is one entry and Esc puts it back; a keyed one moves the
+    # whole track, detaches no clip, and undoes byte for byte.
+    wdx_add_test(effect_edits_test effect_edits_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES})
     # G-M3: rig templates read back as meant, IK and the T-pose from them.
     wdx_add_test(rig_template_test rig_template_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
@@ -2333,11 +2369,11 @@ if(WDX_ENABLE_MCP)
     # The commands reach Quick unwrap's charts through the converters, as
     # uv_edits_test does.
     foreach(_mcp_test mcp_schema_test command_registry_test mesh_commands_test rig_template_test skin_commands_test
-                      pose_tools_test)
+                      pose_tools_test effect_commands_test effect_edits_test)
         target_link_libraries(${_mcp_test} PRIVATE WhiteoutFlakesConvert)
     endforeach()
     foreach(_mcp_test mcp_protocol_test mcp_schema_test mcp_guard_test command_registry_test mesh_commands_test
-                      rig_template_test skin_commands_test pose_tools_test)
+                      rig_template_test skin_commands_test pose_tools_test effect_commands_test effect_edits_test)
         target_include_directories(${_mcp_test} PRIVATE
                                    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                    "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

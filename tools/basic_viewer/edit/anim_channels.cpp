@@ -1,5 +1,6 @@
 #include "edit/anim_channels.h"
 
+#include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/native/mdx_native.h>
 #include <whiteout/models/wem/nodes/fields.h>
 
@@ -449,6 +450,36 @@ std::string DescribeTarget(const wem::TrackTarget& target) {
     }
     out += " sub " + std::to_string(target.sub) + " " + wem::ToString(target.channel);
     return out;
+}
+
+u32 ChannelKeying::Keys() const {
+    u32 keys = 0;
+    for (const Clip& clip : animations)
+        keys += clip.keys;
+    for (const Clip& clip : loops)
+        keys += clip.keys;
+    return keys;
+}
+
+ChannelKeying ClipsKeying(const wem::Document& document, u32 model, u32 channel) {
+    ChannelKeying keying;
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        const wem::Clip& clip = document.clips[c];
+        if (clip.model != model)
+            continue;
+        const bool loop = wem::IsGlobalLoop(clip);
+        u32 keys = 0;
+        for (const wem::SubTrackContainer& container : clip.containers)
+            for (const wem::SubTrack& track : container.subTracks) {
+                if (track.channel != channel)
+                    continue;
+                for (const f32 t : track.times)
+                    keys += loop || (t >= -1e-4f && t <= clip.duration + 1e-4f) ? 1u : 0u;
+            }
+        if (keys != 0)
+            (loop ? keying.loops : keying.animations).push_back({c, keys});
+    }
+    return keying;
 }
 
 } // namespace whiteout::flakes::edit

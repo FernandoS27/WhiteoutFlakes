@@ -113,6 +113,7 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
     ImGui::Checkbox(T("merge.vis.show_donor"), &showDonor_);
     ImGui::SameLine();
     ImGui::Checkbox(T("merge.vis.show_ours"), &showOurs_);
+    Tip("merge.vis.show_ours.tip");
     ImGui::SameLine();
     ImGui::Checkbox(T("merge.vis.overrides_only"), &overridesOnly_);
     Tip("merge.vis.overrides_only.tip");
@@ -138,6 +139,10 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
                 continue;
         }
         rows.push_back(r);
+    }
+    if (rows.empty() && !showOurs_) {
+        Note("merge.vis.ours_hidden");
+        return;
     }
 
     const ImGuiTableFlags flags = ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg |

@@ -13,6 +13,9 @@
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/model_types.h"
 #include "whiteout/flakes/sound_emitter.h"
+#include "effect_inspect.h"
+
+#include <span>
 
 // Tool code (and a few subsystem .cpps) historically reaches DncService /
 // ShadowService through this header. The renderer's own private state
@@ -148,6 +151,30 @@ public:
     // deferred consumer (asset pump, corn respawns, event-data reads, DNC
     // re-resolve) already runs bracketed by an activation.
     void SetActiveScene(SceneId id);
+
+    struct AdvanceOptions {
+        /// No sound from events, and the bone palettes written on the last
+        /// step only.
+        bool silent = false;
+    };
+    /// @brief Advance @p scene by @p stepsMs, each a whole number of
+    ///        milliseconds, without drawing it: per step its clocks
+    ///        (SceneManager::Update), the ticker, and its PopcornFX sim, which
+    ///        otherwise runs only inside a render, read through the scene's own
+    ///        camera. The caller's active scene is restored. Never call it
+    ///        inside an ImGui frame: a tick can spawn actors.
+    void AdvanceScene(SceneId id, std::span<const i32> stepsMs, const AdvanceOptions& options = {});
+
+    /// @brief Read emitter @p id of @p kind of actor @p actor in scene @p scene
+    ///        (E3): its particles as the build places them, its quads as built
+    ///        for @p worldToView, a ribbon's edges, a PopcornFX effect's live
+    ///        count, the bounds — whatever @p what (`InspectWhat`) asks for.
+    ///        Never switches the active scene. False for an unknown scene or
+    ///        emitter: a dead id is never read as the default scene.
+    bool InspectEmitter(SceneId scene, u32 actor, EffectKind kind, i32 id, const Matrix44f& worldToView, u32 what,
+                        EffectInspect& out);
+    /// The scene Scene() and the spawn paths act on.
+    SceneId ActiveSceneId() const;
     void SetActiveScene(SceneManager& scene); // by-reference overload
     SceneManager& ActiveScene();
 

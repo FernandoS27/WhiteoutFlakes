@@ -19,6 +19,10 @@ namespace whiteout::flakes {
 class ViewerApp;
 }
 
+namespace whiteout::flakes::renderer {
+class Camera;
+}
+
 namespace whiteout::flakes::ui {
 
 struct Rect {
@@ -98,5 +102,9 @@ Rect ViewportRect(const ViewerApp& app);
 /// fourth that solved the field of view its own way would frame differently
 /// from the other three.
 void FrameWorldBounds(ViewerApp& app, const Vector3f& lo, const Vector3f& hi);
+/// The same for @p camera: the Effects stage's, whose scene has no presets to
+/// drop (@p clearPreset false).
+void FrameWorldBounds(ViewerApp& app, renderer::Camera& camera, const Vector3f& lo, const Vector3f& hi,
+                      bool clearPreset);
 
 } // namespace whiteout::flakes::ui

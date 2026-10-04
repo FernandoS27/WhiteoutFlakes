@@ -156,6 +156,26 @@ void EmitQuad(std::vector<Vertex>& out, const Vector3f& centre, const Vector3f& 
 // squared-magnitude floor and does not.
 constexpr f32 kTailMinPlaneLength = 1.0f / 36.0f;
 
+} // namespace
+
+void ResolveParticleWorld(const Emitter2& emitter, const Particle2& p, Vector3f& outPos, Vector3f& outVel) {
+    const CoordSpace emSpace = emitter.Desc().coordSpace;
+    Vector3f pos = p.position;
+    Vector3f vel = p.velocity;
+    if (emitter.Desc().modelSpace) {
+        pos = whiteout::transform_point(pos, emitter.ModelToWorld());
+        vel = whiteout::transform_normal(vel, emitter.ModelToWorld());
+    }
+    if (emSpace != CoordinateSystem::Default()) {
+        pos = CoordinateSystem::ToDefault(emSpace, pos);
+        vel = CoordinateSystem::ToDefaultDir(emSpace, vel);
+    }
+    outPos = pos;
+    outVel = vel;
+}
+
+namespace {
+
 i32 BuildWc3Geometry(const Emitter2& emitter, const BuildGeometryInput& in,
                      std::vector<Vertex>& out) {
     const ParticlePool& pool = emitter.Pool();
@@ -181,18 +201,7 @@ i32 BuildWc3Geometry(const Emitter2& emitter, const BuildGeometryInput& in,
     const bool needsConvert = (emSpace != CoordinateSystem::Default());
 
     auto resolveWorld = [&](const Particle2& p, Vector3f& outPos, Vector3f& outVel) {
-        Vector3f pos = p.position;
-        Vector3f vel = p.velocity;
-        if (modelSpace) {
-            pos = whiteout::transform_point(pos, emitter.ModelToWorld());
-            vel = whiteout::transform_normal(vel, emitter.ModelToWorld());
-        }
-        if (needsConvert) {
-            pos = CoordinateSystem::ToDefault(emSpace, pos);
-            vel = CoordinateSystem::ToDefaultDir(emSpace, vel);
-        }
-        outPos = pos;
-        outVel = vel;
+        ResolveParticleWorld(emitter, p, outPos, outVel);
     };
 
     const std::vector<DrawRecord>& order =

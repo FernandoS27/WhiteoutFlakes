@@ -38,7 +38,7 @@ public:
     }
 
     /// A submenu the `--ui-shot` harness holds open under the menu.
-    enum class ShotSubmenu { None, Nodes, Geosets, Weights };
+    enum class ShotSubmenu { None, Nodes, Geosets, Weights, Stage };
 
     /// The `--ui-shot` harness: hold the menu open — re-requested every frame,
     /// because a window appearing takes focus and closes popups — and
@@ -79,6 +79,10 @@ private:
     /// The session whose node bodies the view draws: the Nodes or Animations
     /// workspace's, or null anywhere else.
     edit::EditSession* NodesShown();
+    /// The session while the Effects workspace is up: Stage ▸ shows, and what
+    /// the stage does not draw hides (EDIT_MODE_EFFECTS_DESIGN.md §2.5).
+    edit::EditSession* EffectsShown();
+    void BuildStage(edit::EditSession& session);
     /// The session while the Skin workspace is up, which is the only place
     /// Weights ▸ appears; null otherwise.
     edit::EditSession* WeightsShown();

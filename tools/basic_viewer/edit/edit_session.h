@@ -22,6 +22,7 @@
 #include "edit/anim_edits.h"
 #include "edit/edit_scope.h"
 #include "edit/edit_step.h"
+#include "edit/effect_view.h"
 #include "edit/element_selection.h"
 #include "edit/handle_table.h"
 #include "edit/index_selection.h"
@@ -807,6 +808,19 @@ public:
     const PhysicsViewOptions& PhysicsView() const {
         return physicsView_;
     }
+    /// What the Effects workspace's stage shows and how (EDIT_MODE_EFFECTS_DESIGN.md §8).
+    EffectViewOptions& EffectView() {
+        return effectView_;
+    }
+    const EffectViewOptions& EffectView() const {
+        return effectView_;
+    }
+    /// Select @p node as a workspace's own doing rather than the user's: no
+    /// undo step records it (the Effects workspace opening on an effect, §2.2).
+    void FollowSelection(u32 node) {
+        selection_.Set(node);
+        ++selectionFollowed_;
+    }
     /// Which tool the left button is, and the Pose gizmo's mode (§2.6, §11.2).
     SkinToolState& SkinTools() {
         return skinTool_;
@@ -1242,6 +1256,7 @@ private:
     MeshViewOptions meshView_;
     UvViewOptions uvView_;
     PhysicsViewOptions physicsView_;
+    EffectViewOptions effectView_;
     PhysicsCommit physicsCommit_ = nullptr;
     PhysicsSelection physicsPicks_;
     KeyReduceSettings keyReduce_;

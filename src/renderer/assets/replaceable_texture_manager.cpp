@@ -121,15 +121,13 @@ void ReplaceableTextureManager::RegisterModelSlot(Actor& mi, i32 textureId, i32 
     if (!isTeamColor && !isTeamGlow && !isCanonical)
         return;
 
-    auto& entry = slots_[mi.handle];
+    auto& entry = slots_[KeyOf(mi)];
     if (entry.actor && entry.actor != &mi) {
-        // Handles are per-scene (each scene counts from 1), but this manager
-        // is service-wide — so a document actor and a thumbnail-cell actor
-        // legitimately collide on the same handle. The standing entry
-        // describes the OTHER actor's staged textures; deduping against it
-        // would skip the bake that paints this actor's slots (they stayed
-        // white until a team-color change rebaked them). Start the entry
-        // over for the new actor, cancelling loads addressed to the old one.
+        // A new actor under a key still held: a respawn under a live handle.
+        // The standing entry describes the OTHER actor's staged textures;
+        // deduping against it would skip the bake that paints this actor's
+        // slots. Start the entry over for the new actor, cancelling loads
+        // addressed to the old one.
         if (contentProvider_) {
             for (auto& s : entry.slots)
                 if (s.pendingLoad != io::kInvalidRequestId)
@@ -158,14 +156,12 @@ void ReplaceableTextureManager::RegisterModelSlot(Actor& mi, i32 textureId, i32 
 }
 
 void ReplaceableTextureManager::UnregisterModel(Actor& mi) {
-    auto it = slots_.find(mi.handle);
+    auto it = slots_.find(KeyOf(mi));
     if (it == slots_.end())
         return;
-    // Same handle-aliasing rule as RegisterModelSlot: if another actor has
-    // since taken this handle's entry (a document actor colliding with a
-    // thumbnail-cell actor), the entry — and its pending loads — belong to
-    // that actor now. Erasing it here would silently disable the live
-    // actor's team-color rebakes.
+    // Same rule as RegisterModelSlot: if another actor has since taken this
+    // key's entry, the entry — and its pending loads — belong to that actor
+    // now. Erasing it here would silently disable its team-color rebakes.
     if (it->second.actor && it->second.actor != &mi)
         return;
     // Cancel any in-flight canonical-asset loads so the completion callback
@@ -236,7 +232,7 @@ void ReplaceableTextureManager::BakeSlot(Actor& mi, i32 textureId, i32 replaceab
 
     // Locate the matching Slot to attach the new request id. RegisterModelSlot
     // pushes the entry before calling BakeSlot, so it must exist.
-    auto it = slots_.find(mi.handle);
+    auto it = slots_.find(KeyOf(mi));
     if (it == slots_.end())
         return;
     Slot* slot = nullptr;
@@ -251,14 +247,14 @@ void ReplaceableTextureManager::BakeSlot(Actor& mi, i32 textureId, i32 replaceab
     if (slot->pendingLoad != io::kInvalidRequestId)
         contentProvider_->Cancel(slot->pendingLoad);
 
-    const u32 owner = mi.handle;
+    const u64 owner = KeyOf(mi);
     slot->pendingLoad = contentProvider_->Request(
         canon, [this, owner, textureId, replaceableId](io::RequestResult&& r) {
             OnCanonicalAssetLoaded(owner, textureId, replaceableId, std::move(r));
         });
 }
 
-void ReplaceableTextureManager::OnCanonicalAssetLoaded(u32 owner, i32 textureId,
+void ReplaceableTextureManager::OnCanonicalAssetLoaded(u64 owner, i32 textureId,
                                                        i32 replaceableId, io::RequestResult&& r) {
     // The actor may have been unregistered (and possibly destroyed) between
     // request submission and this callback. UnregisterModel cancels pending

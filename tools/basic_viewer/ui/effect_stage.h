@@ -1,0 +1,151 @@
+#pragma once
+
+// ============================================================================
+// The Effects workspace's stage (EDIT_MODE_EFFECTS_DESIGN.md §3): a scene of
+// its own holding the stage document (edit/effect_stage_doc.h), which the main
+// viewport draws in place of the document's (ViewerApp::ViewScene), on a
+// fixed-step clock (edit/effect_clock.h).
+//
+// One per document in Edit Mode, keyed by the document's scene: made on the
+// first entry, kept while the document stays in Edit Mode, destroyed when it
+// leaves or its tab closes. A closed tab never passes through SetWorkspace, so
+// the stage asks the documents every frame, as the material preview pool does.
+//
+// Everything that spawns or ticks runs in RenderOffscreen, outside the ImGui
+// frame, and the document's scene is published again after it.
+// ============================================================================
+
+#include "edit/effect_clock.h"
+#include "edit/effect_stage_doc.h"
+#include "renderer/effect_inspect.h"
+#include "whiteout/flakes/display.h"
+#include "whiteout/flakes/enums.h"
+#include "whiteout/flakes/types.h"
+
+#include <memory>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace whiteout::flakes::renderer {
+class Camera;
+using SceneId = u32;
+} // namespace whiteout::flakes::renderer
+
+namespace whiteout::flakes {
+
+class ViewerApp;
+struct Document;
+
+class EffectStage {
+public:
+    explicit EffectStage(ViewerApp& app);
+    ~EffectStage();
+    EffectStage(const EffectStage&) = delete;
+    EffectStage& operator=(const EffectStage&) = delete;
+
+    /// After ImGui::Render, before the main pass: drop the stages of documents
+    /// gone from Edit Mode, bring the active document's up to date, and advance
+    /// its clock. True when it changed the active scene.
+    bool RenderOffscreen(f32 dt);
+    /// Free every stage while the device is alive.
+    void Shutdown();
+
+    /// The stage's scene while the active document is in Effects, else 0.
+    renderer::SceneId ViewScene() const;
+    /// The view's camera while the stage is up, else null.
+    renderer::Camera* ViewCamera();
+
+    /// Around the main view's render only: the stage's debug view (off), its
+    /// grid and its backdrop, and the user's back after (§3.7). The ini never
+    /// sees them, because it is written inside the ImGui frame.
+    void BeginMainView();
+    void EndMainView();
+
+    // ---- What the panel, the ribbon, the strip and the keys act on ----
+    /// The effect the stage shows: the session's primary node when it is one.
+    u32 Effect() const;
+    bool Playing() const;
+    /// The effect travels on the stage (any Motion but Still): its handles are
+    /// offered only while it is held (§5.1).
+    bool Travelling() const;
+    void PlayPause();
+    void Step();
+    void StepBack();
+    void Restart();
+    /// Z: fit the effect's reach, keeping the camera's angle.
+    void Frame();
+    /// Animation ▾: a sequence of the model, which the stage plays from its
+    /// start.
+    void SetSequence(i32 sequence);
+    i32 Sequence() const;
+    /// Per clip of the model, whether the effect emits in it (§3.5).
+    const std::vector<u8>& Emits() const;
+    f32 TimeSeconds() const;
+    f32 DurationSeconds() const;
+    bool Loading() const;
+    bool Warming() const;
+    /// No animation emits, so the stage plays Always (§3.5).
+    bool ForcedAlways() const;
+    /// The motion the stage plays: the user's, or the kind's default.
+    edit::EffectMotion Motion() const;
+    /// A path's radius and period as built; 0 off a path.
+    f32 PathRadius() const;
+    f32 PathPeriod() const;
+    /// The last catching-up rebuild's time, and whether it was past the budget
+    /// (§3.11), so the stage follows edits on release only.
+    f32 RebuildMs() const;
+    bool OverBudget() const;
+    /// The stage's actor and scene, for the overlay and the lenses.
+    u32 Actor() const;
+    /// The id the runtime gives @p effect (its index among the stage's effects
+    /// of its kind), or -1 when the stage does not hold it.
+    i32 RuntimeId(u32 effect) const;
+    /// The runtime list an effect of @p kind is read from (E3).
+    static renderer::EffectKind InspectKind(::whiteout::models::wem::NodeKind kind);
+    /// What the stage document is, for the overlay's frames.
+    const edit::StageDocument* Stage() const;
+
+    // ---- Hand (§3.4): the pointer carries the emitter ----
+    /// A drag begins: the stage restarts, the emitter at @p offset from its
+    /// rest (render space), and plays while the drag lasts.
+    void HandBegin(const Vector3f& offset);
+    /// Where the pointer is now; the steps between place the emitter along
+    /// the way.
+    void HandMove(const Vector3f& offset);
+    /// The stroke becomes the loop, the effect kept running.
+    void HandEnd();
+    bool Handling() const;
+
+    /// `--ui-shot` only: shots tick at no time, so the stage is held and
+    /// replayed @p seconds on, past its warm start.
+    void AdvanceForShot(f32 seconds);
+
+private:
+    struct State;
+    /// Advance the stage @p steps, its actor's global loops pinned to the
+    /// stage's own clock, so a path's loop starts where the stage does.
+    void Advance(State& state, std::span<const i32> steps, bool silent = false);
+    State* Active();
+    const State* Active() const;
+    void KeepOnly();
+    void Destroy(State& state);
+    void Setup(State& state, const Document& doc);
+    /// Build the document and spawn it: @p restart starts the clock over (a
+    /// warm start), else the edit reaches the running effect (§3.10).
+    void Rebuild(State& state, bool restart);
+    bool Spawn(State& state, bool keep);
+    void PlayFrom(State& state, i32 ms);
+    void Replay(State& state, u64 steps);
+    void FrameReach(State& state);
+
+    ViewerApp& app_;
+    std::vector<std::unique_ptr<State>> states_;
+    // The user's settings while the main view draws the stage.
+    bool guarding_ = false;
+    DebugView savedView_ = DebugView::Off;
+    DisplayFlags savedFlags_;
+    u32 savedBackground_ = 0;
+};
+
+} // namespace whiteout::flakes

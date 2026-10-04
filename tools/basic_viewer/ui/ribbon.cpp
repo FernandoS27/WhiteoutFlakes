@@ -21,6 +21,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "ui/animation_manager.h"
+#include "ui/effect_ribbon.h"
 #include "ui/animation_window.h"
 #include "ui/curve_editor.h"
 #include "ui/export_dialogs.h"
@@ -78,8 +79,21 @@ struct WorkspaceTab {
     const char* id;
     ui::Icon icon;
     const char* key;
+    /// Whether a session may have this tab; null for always.
+    bool (*offered)(const edit::EditSession&) = nullptr;
 };
-constexpr std::array<WorkspaceTab, 10> kWorkspaces = {{
+
+/// Effects is offered when Create would make one of the four kinds for the
+/// drawn profile: one chokepoint answers both (EDIT_MODE_EFFECTS_DESIGN.md §1.4).
+bool EffectsOffered(const edit::EditSession& session) {
+    for (const wem::NodeKind kind : {wem::NodeKind::Wc3ParticleEmitter1, wem::NodeKind::Wc3ParticleEmitter2,
+                                     wem::NodeKind::Wc3RibbonEmitter, wem::NodeKind::Wc3CornEmitter})
+        if (edit::CreatableNodeKind(session.DrawnProfile(), kind))
+            return true;
+    return false;
+}
+
+constexpr std::array<WorkspaceTab, 11> kWorkspaces = {{
     {Workspace::Preview, ViewerMode::Preview, "##mode.preview", ui::Icon::Cube, "ribbon.mode.preview"},
     {Workspace::Nodes, ViewerMode::Edit, "##mode.nodes", ui::Icon::Nodes, "ribbon.mode.nodes"},
     // Between Nodes and Materials: the mesh wears the material, so picking a
@@ -95,6 +109,9 @@ constexpr std::array<WorkspaceTab, 10> kWorkspaces = {{
     {Workspace::Physics, ViewerMode::Edit, "##mode.physics", ui::Icon::Physics, "ribbon.mode.physics"},
     {Workspace::Materials, ViewerMode::Edit, "##mode.materials", ui::Icon::Material,
      "ribbon.mode.materials"},
+    // After Materials: look development, beside the materials.
+    {Workspace::Effects, ViewerMode::Edit, "##mode.effects", ui::Icon::Effects, "ribbon.mode.effects",
+     EffectsOffered},
     {Workspace::Animations, ViewerMode::Edit, "##mode.animations", ui::Icon::Animation,
      "ribbon.mode.animations"},
     // Last: which material set every other workspace edits, a choice about the
@@ -167,13 +184,14 @@ Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow,
                NodeOverlay& nodeOverlay, NodeListWindow& nodeList, MaterialPanel& materialPanel,
                AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
                MeshOverlay& meshOverlay, ElementOverlay& elementOverlay, SkinOverlay& skinOverlay,
-               ProfilePanel& profilePanel, UvRibbon& uvRibbon, PhysicsRibbon& physicsRibbon)
+               ProfilePanel& profilePanel, UvRibbon& uvRibbon, PhysicsRibbon& physicsRibbon,
+               EffectRibbon& effectRibbon)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       nodeOverlay_(nodeOverlay), nodeList_(nodeList), materialPanel_(materialPanel),
       animationManager_(animationManager), curveEditor_(curveEditor), meshPanel_(meshPanel),
       meshOverlay_(meshOverlay), elementOverlay_(elementOverlay), skinOverlay_(skinOverlay),
-      profilePanel_(profilePanel), uvRibbon_(uvRibbon), physicsRibbon_(physicsRibbon),
+      profilePanel_(profilePanel), uvRibbon_(uvRibbon), physicsRibbon_(physicsRibbon), effectRibbon_(effectRibbon),
       bonePicker_(skinOverlay) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
@@ -284,6 +302,9 @@ void Ribbon::Build() {
             if (!ctx_.app.Edit().PhysicsSimulating())
                 BuildCompactTransformGroup();
             physicsRibbon_.BuildTrailing();
+        } else if (workspace == Workspace::Effects) {
+            // The stage's own: the model is not on screen (EDIT_MODE_EFFECTS_DESIGN.md §2.4).
+            effectRibbon_.Build();
         } else if (workspace == Workspace::Materials) {
             // The model keeps playing in this workspace (§2.2), so the
             // transport stays.
@@ -336,8 +357,11 @@ void Ribbon::BuildRail() {
         const ViewerMode mode = Mode();
         if (mode == ViewerMode::Edit) {
             const Workspace active = ActiveWorkspace();
+            const edit::EditSession* session = ctx_.app.Edit().Session();
             for (const WorkspaceTab& tab : kWorkspaces) {
                 if (tab.needs == ViewerMode::Edit && mode != ViewerMode::Edit)
+                    continue;
+                if (tab.offered && (!session || !tab.offered(*session)))
                     continue;
                 if (ui::RailTab(tab.id, tab.icon, i18n::tr(tab.key), active == tab.workspace))
                     ctx_.app.Edit().SetWorkspace(tab.workspace);

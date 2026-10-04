@@ -193,7 +193,16 @@ void FrameTicker::Tick(f32 dt) {
 }
 
 void FrameTicker::Tick(SceneManager& scene, f32 dt) {
+    Tick(scene, dt, TickOptions{});
+}
+
+void FrameTicker::Tick(SceneManager& scene, f32 dt, const TickOptions& options) {
     WDX_CPU_ZONE("FrameTicker::Tick");
+    options_ = options;
+    struct ResetOptions {
+        TickOptions* options;
+        ~ResetOptions() { *options = TickOptions{}; }
+    } resetOptions{&options_};
     // Publish the scene being ticked so Scene()/Particles()/CornEffects()/Spn()
     // and MakeActorEvalContext() resolve to it, then restore the default scene.
     rs_.SetActiveScene(scene);
@@ -448,6 +457,8 @@ void FrameTicker::DriveD3Attachments() {
 
 void FrameTicker::EvaluateActorTree(f32 dt) {
     ActorEvalContext ctx = rs_.MakeActorEvalContext();
+    if (options_.silent)
+        ctx.sound = nullptr;
     // The *unscaled* delta on purpose: a rate-limited IK goal and a turret's
     // slew are real-world motion, so a paused actor's feet still settle onto
     // the ground instead of freezing mid-step.
@@ -913,7 +924,7 @@ void FrameTicker::UpdateAnimation() {
             ++skinnedActors;
         // Not animated this frame (EvaluateActorTreeRec): only a viewport whose
         // cull draws it uploads its palette.
-        if (mi->viewCulled && mi->shadowCulled)
+        if ((mi->viewCulled && mi->shadowCulled) || !options_.palettes)
             continue;
         UploadPalette(*mi);
         if (mi->paletteFresh)
@@ -1029,7 +1040,7 @@ void FrameTicker::UpdateParticles(f32 dt) {
     // draws from inside its SimulateAndRender pass, which must run
     // inside an active render pass. RenderPipeline calls
     // CornEffects().SimulateAndRender(dt); we just stash dt for it.
-    rs_.CornEffects().SetPendingDt(dt);
+    rs_.CornEffects().AddPendingDt(dt);
 }
 
 void FrameTicker::DriveChildModels() {

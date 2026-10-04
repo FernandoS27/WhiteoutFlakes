@@ -40,6 +40,7 @@
 #endif
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -165,6 +166,25 @@ public:
         ::whiteout::models::wem::ProfileId profile = ::whiteout::models::wem::ProfileId::Count,
         const Matrix44f& initialTm = Matrix44f::identity(), const io::WemMdxOptions& mdx = {},
         bool oneSet = true);
+
+    /// @brief SpawnWemDocument again, under actor @p handle's own handle.
+    ///
+    /// With @p keepEffects, every particle, ribbon and PopcornFX emitter whose
+    /// id the new document still has keeps its object across the respawn —
+    /// pool, RNG position, carry, pending squirt, edges, runtime — and takes
+    /// the new desc, so an edit reaches a running effect without restarting
+    /// it. A PopcornFX emitter is kept only when its effect, replaceable id,
+    /// guide and scaling flag are unchanged. Without it, the respawn is a
+    /// restart: the same handle seeds the same particles. @p cornSeed fixes
+    /// the PopcornFX seed of every emitter made new.
+    ///
+    /// The old actor is destroyed first (everything it owns is released), so
+    /// the new one starts at its playhead's beginning: restoring it is the
+    /// caller's. Null when the spawn fails; the old actor is gone either way.
+    Actor* RespawnWemDocument(u32 handle, const io::WemDocument& document,
+                              ::whiteout::models::wem::ProfileId profile, const Matrix44f& initialTm,
+                              const io::WemMdxOptions& mdx, bool oneSet, bool keepEffects,
+                              std::optional<u32> cornSeed = std::nullopt);
 
     // Schedule every actor in the scene for destruction at the next
     // CommitPendingUploads() pass (which runs at the start of RenderFrame).
@@ -401,6 +421,16 @@ private:
 
 public:
 private:
+    /// What a respawn hands its registration (RespawnWemDocument): the handle
+    /// it spawns under, the emitters it detached, and the PopcornFX seed.
+    struct KeptEffects;
+    struct Respawn {
+        u32 handle = 0;
+        KeptEffects* kept = nullptr;
+        std::optional<u32> cornSeed;
+    };
+    Respawn respawn_;
+
     u32 AddModel(const std::vector<MeshData>& meshes, const std::vector<TextureData>& textures,
                  const std::vector<MaterialData>& materials, const SkeletonData& skeleton,
                  const std::vector<SkinWeightData>& skinWeights,

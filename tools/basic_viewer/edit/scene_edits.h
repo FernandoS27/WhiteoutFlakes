@@ -146,6 +146,13 @@ SceneImageEdit RescaleSceneEdit(wem::Document& document, u32 model, f32 factor,
 SceneImageEdit MergeSceneEdit(wem::Document& document, u32 model, wem::Document donor, u32 from,
                               const wem::MergeOptions& options, wem::MergeResult* result = nullptr);
 
+/// The before of a placement of @p nodes (ascending) in @p model: the nodes,
+/// the meshes riding them, the channel table, and the clips it can write.
+ScenePlaceEdit BeginPlacementCapture(const wem::Document& document, u32 model, const std::vector<u32>& nodes);
+
+/// @p edit's after, read from @p document as the placement left it.
+void EndPlacementCapture(ScenePlaceEdit& edit, const wem::Document& document);
+
 /// @p root's subtree, and what rides it, placed (`wem::PlaceNodes`), as one
 /// entry; empty when nothing moved.
 ScenePlaceEdit PlaceGroupEdit(wem::Document& document, u32 model, u32 root, const wem::Placement& placement,

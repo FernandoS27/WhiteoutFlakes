@@ -11,7 +11,13 @@
 #include "renderer/core/surface_table.h"
 #include "renderer/profiles/wc3/wc3_surface_table.h"
 #include "renderer/core/render_profile.h"
+#include "renderer/corn_effects/corn_effects_emitter.h"
 #include "renderer/corn_effects/corn_effects_service.h"
+#include "renderer/particle/base/particle2_emitter.h"
+#include "renderer/particle/output/particle_geometry.h"
+#include "renderer/ribbon/ribbon_emitter.h"
+
+#include <cornflakes/interface/sim/effect_runtime.hpp>
 #include "renderer/dnc/dnc_service.h"
 #include "renderer/physics/ground_plane.h"
 #include "renderer/imgui/imgui_renderer.h"
@@ -110,7 +116,7 @@ void RenderService::DestroyScene(SceneId id) {
     }
     if (scene) {
         // Unregister every actor from the GLOBAL replaceable-texture manager
-        // (keyed by Actor*) before the scene's actors are freed — otherwise its
+        // (keyed by scene and handle) before the scene's actors are freed — otherwise its
         // dirty-actor list keeps dangling pointers and the next RebakeDirtyActors
         // dereferences freed memory. Per-scene services (particle/corn/splat/spn)
         // are destroyed with the scene, so they need no explicit unregister.
@@ -153,6 +159,172 @@ SceneManager& RenderService::DefaultScene() {
 
 SceneId RenderService::DefaultSceneId() const {
     return impl_->defaultSceneId_;
+}
+
+SceneId RenderService::ActiveSceneId() const {
+    return impl_->activeSceneId_;
+}
+
+void RenderService::AdvanceScene(SceneId id, std::span<const i32> stepsMs, const AdvanceOptions& options) {
+    auto it = impl_->scenes_.find(id);
+    if (it == impl_->scenes_.end() || stepsMs.empty())
+        return;
+    SceneManager& scene = *it->second;
+    const SceneId caller = impl_->activeSceneId_;
+    // What the render hands corn before it simulates: the provider, and the
+    // eye a camera-facing layer is built for. A scene never rendered has
+    // neither, and corn's default view puts the eye at the origin (NaN).
+    const Camera& camera = scene.Camera();
+    const f32 width = static_cast<f32>(std::max(impl_->pipeline_ ? impl_->pipeline_->Width() : 0, 1));
+    const f32 height = static_cast<f32>(std::max(impl_->pipeline_ ? impl_->pipeline_->Height() : 0, 1));
+    corn_effects::CornEffectsFrameInputs inputs;
+    inputs.view = camera.ViewLH();
+    inputs.projection = camera.ProjectionLH(width / height);
+    inputs.viewportRect = {width, height, 0.0f, 0.0f};
+    for (usize i = 0; i < stepsMs.size(); ++i) {
+        const f32 dt = static_cast<f32>(stepsMs[i]) * 0.001f;
+        FrameTicker::TickOptions tick;
+        tick.silent = options.silent;
+        tick.palettes = !options.silent || i + 1 == stepsMs.size();
+        scene.Update(dt);
+        Ticker().Tick(scene, dt, tick);
+        SetActiveScene(id);
+        corn_effects::CornEffectsService& corn = CornEffects();
+        corn.SetContentProvider(scene.ActiveContentProvider());
+        inputs.effectTime = static_cast<f32>(scene.GetAnimationTime()) * 0.001f;
+        corn.SetFrameInputs(inputs);
+        corn.Simulate(corn.TakePendingDt());
+    }
+    SetActiveScene(caller);
+}
+
+bool RenderService::InspectEmitter(SceneId scene, u32 actor, EffectKind kind, i32 id,
+                                   const Matrix44f& worldToView, u32 what, EffectInspect& out) {
+    out = EffectInspect{};
+    const auto it = impl_->sceneServices_.find(scene);
+    if (it == impl_->sceneServices_.end())
+        return false;
+    SceneServices& services = *it->second;
+    const bool bounds = (what & kInspectBounds) != 0;
+    const auto grow = [&](const Vector3f& p) {
+        if (!out.hasBounds) {
+            out.boundsMin = out.boundsMax = p;
+            out.hasBounds = true;
+            return;
+        }
+        out.boundsMin = {std::min(out.boundsMin.x, p.x), std::min(out.boundsMin.y, p.y), std::min(out.boundsMin.z, p.z)};
+        out.boundsMax = {std::max(out.boundsMax.x, p.x), std::max(out.boundsMax.y, p.y), std::max(out.boundsMax.z, p.z)};
+    };
+    switch (kind) {
+    case EffectKind::Particle:
+    case EffectKind::ModelParticle: {
+        const bool models = kind == EffectKind::ModelParticle;
+        particle::ParticleEmitter* emitter = services.particles.GetEmitter(
+            actor, models ? particle::ParticleOutput::ChildModel : particle::ParticleOutput::Billboard, id);
+        const particle::Emitter2* e2 = emitter ? emitter->AsEmitter2() : nullptr;
+        if (!e2)
+            return false;
+        const particle::EmitterDesc& desc = e2->Desc();
+        out.lifespan = desc.lifeSpan;
+        const f32 perSecond = desc.lifeSpan > 0.0f ? 1.0f / desc.lifeSpan : 0.0f;
+        const particle::ParticlePool& pool = e2->Pool();
+        out.alive = static_cast<i32>(pool.AliveCount());
+        if (what & (kInspectParticles | kInspectBounds)) {
+            for (usize i = 0; i < pool.AliveCount(); ++i) {
+                const particle::Particle2& p = pool[pool.AliveAt(i)];
+                EffectInspect::Particle q;
+                particle::ResolveParticleWorld(*e2, p, q.position, q.velocity);
+                q.age = p.age;
+                // The cell the build evaluates, by the build's own curves.
+                q.headCell = desc.curves.headCells.Evaluate(perSecond * p.age, p.Cursor());
+                q.tailCell = desc.curves.tailCells.Evaluate(perSecond * p.age, p.Cursor());
+                if (bounds)
+                    grow(q.position);
+                if (what & kInspectParticles)
+                    out.particles.push_back(q);
+            }
+        }
+        if ((what & kInspectQuads) && !models) {
+            particle::BuildGeometryInput input;
+            input.worldToView = &worldToView;
+            particle::BuildEmitterGeometry(*e2, input, out.quads);
+        }
+        return true;
+    }
+    case EffectKind::Ribbon: {
+        const ribbon::RibbonEmitter* emitter = services.ribbons.GetEmitter(actor, id);
+        if (!emitter)
+            return false;
+        out.trailLife = emitter->SimLifespan();
+        for (const ribbon::RibbonElement& e : emitter->Edges()) {
+            if (what & kInspectEdges)
+                out.edges.push_back({e.top, e.bot, e.age, e.byTick});
+            if (bounds) {
+                grow(e.top);
+                grow(e.bot);
+            }
+        }
+        return true;
+    }
+    case EffectKind::Corn: {
+        corn_effects::CornEffectsEmitter* emitter = services.corn.GetEmitter(actor, id);
+        if (!emitter)
+            return false;
+        out.alive = emitter->TotalAlive();
+        if (const auto* runtime = emitter->LiveRuntime()) {
+            out.instance = reinterpret_cast<std::uintptr_t>(runtime);
+            for (std::size_t l = 0; l < runtime->layerCount(); ++l)
+                out.spawned += runtime->spawnedTotal(l);
+            if (const auto* plan = runtime->plan()) {
+                // The lanes the layer programs bind, by the name the emitter sets.
+                constexpr std::pair<std::string_view, u32> kLanes[] = {
+                    {"Game.LifespanMultiplier", kCornLaneLifespan},
+                    {"Game.EmissionRateMultiplier", kCornLaneRate},
+                    {"Game.SpeedMultiplier", kCornLaneSpeed},
+                    {"Game.ColorMultiplier", kCornLaneColour},
+                };
+                for (const auto& layer : plan->layers)
+                    for (const auto& scope : ::whiteout::cornflakes::layerScopeExternals(layer))
+                        for (const auto& binding : scope)
+                            for (const auto& [name, bit] : kLanes)
+                                if (binding.name.find(name) != std::string_view::npos)
+                                    out.cornReads |= bit;
+                if (what & (kInspectLayers | kInspectParticles)) {
+                    out.layers.resize(plan->layers.size());
+                    for (std::size_t l = 0; l < plan->layers.size(); ++l) {
+                        const auto& layer = plan->layers[l];
+                        EffectInspect::CornLayer& into = out.layers[l];
+                        into.name = std::string(layer.name);
+                        for (const auto& renderer : layer.renderers)
+                            into.renderers |= 1u << static_cast<u32>(renderer.cls);
+                        for (const auto& sampler : layer.samplers)
+                            if (!sampler.texture.textureResource.empty())
+                                into.textures.emplace_back(sampler.texture.textureResource);
+                        into.alive = l < runtime->layerCount() ? static_cast<i32>(runtime->aliveCount(l)) : 0;
+                        into.spawned = l < runtime->layerCount() ? runtime->spawnedTotal(l) : 0;
+                    }
+                    if (what & kInspectParticles) {
+                        std::vector<std::pair<u32, Vector3f>> points;
+                        services.corn.CollectWorldPoints(actor, id, points);
+                        for (const auto& [layerId, at] : points)
+                            for (std::size_t l = 0; l < plan->layers.size(); ++l)
+                                if (plan->layers[l].id.value == layerId) {
+                                    out.layers[l].points.push_back(at);
+                                    break;
+                                }
+                    }
+                }
+            }
+        }
+        Vector3f lo, hi;
+        if (bounds && services.corn.ComputeWorldParticleBounds(actor, id, lo, hi)) {
+            grow(lo);
+            grow(hi);
+        }
+        return true;
+    }
+    }
+    return false;
 }
 
 void RenderService::SetActiveScene(SceneId id) {

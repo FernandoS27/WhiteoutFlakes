@@ -95,15 +95,20 @@ private:
         // so the callback never writes into a destroyed actor's pixels.
         io::RequestId pendingLoad = io::kInvalidRequestId;
     };
-    // Keyed on the actor handle, not on Actor* — a heap pointer's value is an
+    // Keyed on (scene, handle), not on Actor* — a heap pointer's value is an
     // allocator artifact, so both the map's iteration order and (with a hashed
-    // container) its bucket layout varied run to run. The pointer rides along
-    // in the value because the bake paths need the actor itself.
+    // container) its bucket layout varied run to run. Not on the handle alone:
+    // handles count from 1 in every scene, and a preview cell's actor would
+    // take the document actor's entry. The pointer rides along in the value
+    // because the bake paths need the actor itself.
     struct ActorSlots {
         model::Actor* actor = nullptr;
         std::vector<Slot> slots;
     };
-    std::map<u32, ActorSlots> slots_;
+    static u64 KeyOf(const model::Actor& actor) {
+        return (static_cast<u64>(actor.scene) << 32) | actor.handle;
+    }
+    std::map<u64, ActorSlots> slots_;
 
     io::IContentProvider* contentProvider_ = nullptr;
 
@@ -116,7 +121,7 @@ private:
     // by handle at completion rather than captured.
     void CancelPendingRequests();
 
-    void OnCanonicalAssetLoaded(u32 actor, i32 textureId, i32 replaceableId,
+    void OnCanonicalAssetLoaded(u64 actor, i32 textureId, i32 replaceableId,
                                 io::RequestResult&& r);
 };
 
