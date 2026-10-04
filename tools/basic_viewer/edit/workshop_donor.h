@@ -54,4 +54,8 @@ DonorModel LoadDonorModel(const std::filesystem::path& file, io::IContentProvide
 DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider& provider,
                             bool needNodes = true);
 
+/// A copy of @p document — an open tab's edit buffer, unsaved edits and all —
+/// read as a donor named @p name, exactly as a file of it would be.
+DonorModel DonorFromDocument(const wem::Document& document, std::string name, bool needNodes = true);
+
 } // namespace whiteout::flakes::edit

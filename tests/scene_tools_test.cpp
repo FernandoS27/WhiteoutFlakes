@@ -17,6 +17,7 @@
 #include "edit/scene_edits.h"
 #include "edit/workshop_donor.h"
 #include "io/mdx_animation.h"
+#include "scene_fixtures.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/anim/track_read.h>
@@ -42,71 +43,11 @@ using namespace whiteout;
 using namespace whiteout::flakes;
 namespace wem = ::whiteout::models::wem;
 using Catch::Approx;
+using namespace scene_fixtures;
 
 namespace {
 
 constexpr f32 kPi = 3.14159265f;
-
-template <class T>
-mdx::Track<T> MakeTrack(std::vector<u32> times, std::vector<T> keys, u32 global = 0xFFFFFFFFu) {
-    mdx::Track<T> track;
-    track.isUsed = true;
-    track.interpolationType = mdx::InterpolationType::Linear;
-    track.keyCount = times.size();
-    track.timestamps = std::move(times);
-    track.keys_data = std::move(keys);
-    track.globalSequenceId = global;
-    return track;
-}
-
-mdx::Node MakeNode(const std::string& name, u32 id, u32 parent) {
-    mdx::Node node;
-    node.name = name;
-    node.objectId = id;
-    node.parentId = parent;
-    return node;
-}
-
-/// One geoset of @p positions, each bound to the bone of @p bones (object ids)
-/// at the same index, fanned into triangles.
-mdx::Geoset Geoset(const std::string& name, const std::vector<Vector3f>& positions, const std::vector<u32>& bones,
-                   u32 material) {
-    mdx::Geoset geoset;
-    geoset.lodName = name;
-    geoset.vertexPositions = positions;
-    std::vector<Vector2f> uv;
-    for (usize v = 0; v < positions.size(); ++v) {
-        geoset.vertexNormals.push_back(Vector3f{0, 0.6f, 0.8f});
-        uv.push_back(Vector2f{static_cast<f32>(v) * 0.1f, 0.5f});
-    }
-    geoset.textureCoordinateSets.push_back(uv);
-    for (u16 v = 1; v + 1 < positions.size(); ++v)
-        geoset.faces.insert(geoset.faces.end(), {0, v, static_cast<u16>(v + 1)});
-    std::vector<u32> distinct = bones;
-    std::sort(distinct.begin(), distinct.end());
-    distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
-    for (const u32 bone : distinct) {
-        geoset.matrixGroups.push_back(1);
-        geoset.matrixIndices.push_back(bone);
-    }
-    for (const u32 bone : bones)
-        geoset.vertexGroups.push_back(static_cast<u8>(std::find(distinct.begin(), distinct.end(), bone) - distinct.begin()));
-    geoset.materialId = material;
-    return geoset;
-}
-
-void Texture(mdx::Model& model, const std::string& file) {
-    mdx::Texture texture;
-    texture.fileName = file;
-    model.textures.push_back(texture);
-    mdx::Material material;
-    mdx::Layer layer;
-    layer.filterMode = mdx::Layer::FilterMode::None;
-    layer.textureId = static_cast<u32>(model.textures.size() - 1);
-    layer.textureAnimationId = 0xFFFFFFFF;
-    material.layers.push_back(layer);
-    model.materials.push_back(material);
-}
 
 /// Ours: a root and a spine keyed in Walk, a helper turning on a 500 ms loop,
 /// a mesh on the two bones, a PE2 and a PopcornFX leaf with its scale keyed
@@ -216,73 +157,6 @@ mdx::Model Sword() {
     model.pivotPoints = {Vector3f{5, 0, 0}, Vector3f{5, 0, 20}, Vector3f{5, 0, 30}, Vector3f{5, 0, 45},
                          Vector3f{5, 0, 42}};
     return model;
-}
-
-wem::Document Import(const mdx::Model& model) {
-    wem::MdxConverter converter;
-    wem::Result<wem::Document> result = converter.fromMdx(model);
-    REQUIRE(result.ok());
-    wem::Document document = std::move(*result.value);
-    for (wem::Model& m : document.models)
-        wem::EnsureRig(m);
-    return document;
-}
-
-mdx::Model Export(const wem::Document& document) {
-    wem::MdxConverter converter;
-    wem::Result<mdx::Model> result = converter.toMdx(document, document.defaultProfile);
-    REQUIRE(result.ok());
-    return std::move(*result.value);
-}
-
-std::vector<u8> Bytes(const wem::Document& document) {
-    wem::Writer writer;
-    return writer.write(document);
-}
-
-u32 NodeNamed(const wem::Model& model, const std::string& name) {
-    for (u32 n = 0; n < model.nodes.size(); ++n)
-        if (model.nodes.nodes[n].name == name)
-            return n;
-    FAIL("no node named " << name);
-    return wem::kInvalidNode;
-}
-
-u32 ClipNamed(const wem::Document& document, const std::string& name) {
-    for (u32 c = 0; c < document.clips.size(); ++c)
-        if (document.clips[c].name == name)
-            return c;
-    FAIL("no clip named " << name);
-    return wem::kInvalidIndex;
-}
-
-/// Every vertex of every mesh, skinned by the sampler at @p when.
-std::vector<Vector3f> Skinned(const wem::Document& document, const edit::PoseTime& when) {
-    const std::vector<Matrix44f> skin = edit::PoseAt(document, 0, when);
-    std::vector<Vector3f> out;
-    for (const wem::Mesh& mesh : document.models[0].meshes) {
-        const std::span<const Vector3f> positions =
-            mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
-        const std::vector<u32> owners = wem::VertexOwners(mesh);
-        for (u32 v = 0; v < positions.size(); ++v) {
-            Vector3f sum{0, 0, 0};
-            f32 total = 0.0f;
-            if (!mesh.skin.empty() && v < mesh.skin.vertexCount() && !mesh.skin.forVertex(v).empty()) {
-                for (const wem::geom::Influence& influence : mesh.skin.forVertex(v)) {
-                    sum = sum + transform_point(positions[v], skin[influence.bone]) * influence.weight;
-                    total += influence.weight;
-                }
-                out.push_back(sum * (1.0f / total));
-            } else {
-                out.push_back(owners[v] < skin.size() ? transform_point(positions[v], skin[owners[v]]) : positions[v]);
-            }
-        }
-    }
-    return out;
-}
-
-bool Near(const Vector3f& a, const Vector3f& b, f32 tolerance) {
-    return std::abs(a.x - b.x) <= tolerance && std::abs(a.y - b.y) <= tolerance && std::abs(a.z - b.z) <= tolerance;
 }
 
 /// @p node's frame in the export, as the renderer composes it at @p ms of the
@@ -520,6 +394,243 @@ TEST_CASE("Scene Merger leaves everything outside the group where it was", "[sce
     CHECK(result.verticesPlaced == 0);
     CHECK(edit.meshes.empty());
     CHECK(document.models[0].nodes.nodes[NodeNamed(document.models[0], "Root")].pivot == rootPivot);
+}
+
+// ---- The Merger's choices (EDIT_MODE_SCENE_MERGER_PLAN.md P1) ----------------
+
+namespace {
+
+/// The sword with a swing event on its blade, as `SNDxSWNG` fires in Attack.
+mdx::Model SwordWithEvent() {
+    mdx::Model model = Sword();
+    mdx::EventObject swing;
+    swing.node = MakeNode("SNDxSWNG", 5, 1);
+    swing.eventTrackTimes = {400};
+    model.eventObjects.push_back(swing);
+    model.pivotPoints.push_back(Vector3f{5, 0, 25});
+    return model;
+}
+
+/// Options naming every donor node Add, every mesh brought and no clip.
+wem::MergeOptions Choosing(const wem::Document& ours, const wem::Document& donor) {
+    wem::MergeOptions options;
+    options.name = "Sword";
+    options.profile = ours.defaultProfile;
+    options.nodes.assign(donor.models[0].nodes.size(), wem::MergeNodeAction::Add);
+    options.into.assign(donor.models[0].nodes.size(), wem::kInvalidNode);
+    options.clips.assign(donor.clips.size(), 0);
+    return options;
+}
+
+} // namespace
+
+TEST_CASE("Scene Merger: Skip folds a bone's weights into its kept parent", "[scene]") {
+    wem::Document ours = Import(Ours());
+    const wem::Document donor = Import(Sword());
+    wem::MergeOptions options = Choosing(ours, donor);
+    const u32 blade = NodeNamed(donor.models[0], "Blade");
+    options.nodes[blade] = wem::MergeNodeAction::Skip;
+    const wem::MergeResult merged = wem::MergeModel(ours, 0, donor, 0, options);
+    REQUIRE(merged.ok);
+    const wem::Model& model = ours.models[0];
+    const u32 hilt = NodeNamed(model, "Sword Hilt");
+    CHECK(merged.nodeOf[blade] == wem::kInvalidNode);
+    CHECK(merged.nodeOf[NodeNamed(donor.models[0], "Hilt")] == hilt);
+    // Its children hang from the hilt, and its vertices ride it.
+    CHECK(model.nodes.nodes[NodeNamed(model, "Sword Glow")].parent == hilt);
+    const wem::Mesh& mesh = model.meshes.back();
+    for (u32 v = 0; v < mesh.skin.vertexCount(); ++v) {
+        REQUIRE(mesh.skin.forVertex(v).size() == 1);
+        CHECK(mesh.skin.forVertex(v)[0].bone == hilt);
+        CHECK(mesh.skin.forVertex(v)[0].weight == Approx(1.0f));
+    }
+    CHECK_FALSE(wem::Validate(ours, wem::ValidateLevel::Structural).hasErrors());
+}
+
+TEST_CASE("Scene Merger: Into re-points skin, children and clip events to our node", "[scene]") {
+    // Our event a node later than the donor's, so a number left alone shows.
+    mdx::Model withEvent = Ours();
+    mdx::Attachment chest;
+    chest.node = MakeNode("Chest Ref", 5, 0);
+    withEvent.attachments.push_back(chest);
+    mdx::EventObject ownSwing;
+    ownSwing.node = MakeNode("SNDxSWNG", 6, 0);
+    withEvent.eventObjects.push_back(ownSwing);
+    withEvent.pivotPoints.push_back(Vector3f{0, 0, 40});
+    withEvent.pivotPoints.push_back(Vector3f{0, 0, 0});
+    wem::Document ours = Import(withEvent);
+    const wem::Document donor = Import(SwordWithEvent());
+    wem::MergeOptions options = Choosing(ours, donor);
+    const wem::Model& theirs = donor.models[0];
+    const u32 root = NodeNamed(ours.models[0], "Root");
+    const u32 ourEvent = NodeNamed(ours.models[0], "SNDxSWNG");
+    options.nodes[NodeNamed(theirs, "Hilt")] = wem::MergeNodeAction::Into;
+    options.into[NodeNamed(theirs, "Hilt")] = root;
+    options.nodes[NodeNamed(theirs, "SNDxSWNG")] = wem::MergeNodeAction::Into;
+    options.into[NodeNamed(theirs, "SNDxSWNG")] = ourEvent;
+    const u32 attack = ClipNamed(donor, "Attack");
+    options.clips[attack] = 1;
+    const usize nodes = ours.models[0].nodes.size();
+
+    const wem::MergeResult merged = wem::MergeModel(ours, 0, donor, 0, options);
+    REQUIRE(merged.ok);
+    const wem::Model& model = ours.models[0];
+    // The group, and the blade, glow, spark and flame: the hilt and the event became ours.
+    CHECK(model.nodes.size() == nodes + 1 + 4);
+    CHECK(merged.nodeOf[NodeNamed(theirs, "Hilt")] == root);
+    CHECK(model.nodes.nodes[NodeNamed(model, "Sword Blade")].parent == root);
+    const wem::Mesh& mesh = model.meshes.back();
+    CHECK(mesh.skin.forVertex(0)[0].bone == root);
+    // The hilt's turn in Attack stays behind with it: not a pair.
+    for (const wem::AnimChannel& channel : model.animChannels.channels)
+        CHECK_FALSE((channel.target.kind == wem::TrackTarget::Kind::Node && channel.target.node == root &&
+                     channel.target.channel == wem::Channel::Rotation));
+    // Attack's swing fires on our event.
+    const wem::Clip& brought = ours.clips[merged.clipOf[attack]];
+    REQUIRE(brought.events.size() == 1);
+    CHECK(brought.events[0].node == ourEvent);
+}
+
+TEST_CASE("Scene Merger: a pair lands the donor's keys on our channel", "[scene]") {
+    wem::Document ours = Import(Ours());
+    const wem::Document donor = Import(Sword());
+    wem::MergeOptions options = Choosing(ours, donor);
+    const u32 spine = NodeNamed(ours.models[0], "Spine");
+    const u32 hilt = NodeNamed(donor.models[0], "Hilt");
+    options.nodes[hilt] = wem::MergeNodeAction::Into;
+    options.into[hilt] = spine;
+    options.pair.assign(donor.models[0].nodes.size(), 0);
+    options.pair[hilt] = 1;
+    const u32 attack = ClipNamed(donor, "Attack");
+    options.clips[attack] = 1;
+    u32 spineTurns = 0;
+    u32 spineTurn = 0;
+    for (const wem::AnimChannel& channel : ours.models[0].animChannels.channels)
+        if (channel.target.kind == wem::TrackTarget::Kind::Node && channel.target.node == spine &&
+            channel.target.channel == wem::Channel::Rotation) {
+            ++spineTurns;
+            spineTurn = channel.id;
+        }
+    REQUIRE(spineTurns == 1);
+
+    const wem::MergeResult merged = wem::MergeModel(ours, 0, donor, 0, options);
+    REQUIRE(merged.ok);
+    u32 after = 0;
+    for (const wem::AnimChannel& channel : ours.models[0].animChannels.channels)
+        after += channel.target.kind == wem::TrackTarget::Kind::Node && channel.target.node == spine &&
+                 channel.target.channel == wem::Channel::Rotation;
+    CHECK(after == 1);
+    const wem::Clip& brought = ours.clips[merged.clipOf[attack]];
+    const wem::SubTrack* track = wem::FindSubTrack(brought, spineTurn);
+    REQUIRE(track != nullptr);
+    CHECK(track->times.size() >= 2);
+}
+
+TEST_CASE("Scene Merger: a brought clip is windowless, named, and keeps its events", "[scene]") {
+    wem::Document ours = Import(Ours());
+    const wem::Document donor = Import(SwordWithEvent());
+    wem::MergeOptions options = Choosing(ours, donor);
+    options.keepName.assign(donor.models[0].nodes.size(), 0);
+    options.keepName[NodeNamed(donor.models[0], "SNDxSWNG")] = 1;
+    const u32 attack = ClipNamed(donor, "Attack");
+    options.clips[attack] = 1;
+    options.clipNames.assign(donor.clips.size(), std::string());
+    options.clipNames[attack] = "Swing";
+    const wem::MergeResult merged = wem::MergeModel(ours, 0, donor, 0, options);
+    REQUIRE(merged.ok);
+    CHECK(merged.clips == 1);
+    CHECK(merged.clipsLeft == 0);
+    CHECK(merged.loops == 0);
+    const u32 swing = ClipNamed(ours, "Swing");
+    CHECK(merged.clipOf[attack] == swing);
+    const wem::Clip& clip = ours.clips[swing];
+    CHECK(clip.model == 0);
+    CHECK_FALSE(wem::IsGlobalLoop(clip));
+    CHECK_FALSE(wem::KeepsWindow(clip));
+    CHECK(clip.duration == Approx(0.8f));
+    // The event keeps its code, and fires on it.
+    const u32 event = NodeNamed(ours.models[0], "SNDxSWNG");
+    REQUIRE(clip.events.size() == 1);
+    CHECK(clip.events[0].node == event);
+    // Laid after ours on export, not over Stand.
+    const mdx::Model exported = Export(ours);
+    const wem::MdxExportMap map = wem::MdxExportMapOf(ours, 0, ours.defaultProfile);
+    const mdx::Sequence& laid = exported.sequences[map.clipSequence[swing]];
+    for (const mdx::Sequence& sequence : exported.sequences)
+        if (&sequence != &laid)
+            CHECK((laid.intervalStart > sequence.intervalEnd || laid.intervalEnd < sequence.intervalStart));
+}
+
+TEST_CASE("Scene Merger: a channel only a left-behind clip keyed is not added", "[scene]") {
+    wem::Document ours = Import(Ours());
+    const wem::Document donor = Import(Sword());
+    const wem::MergeResult merged = wem::MergeModel(ours, 0, donor, 0, Choosing(ours, donor));
+    REQUIRE(merged.ok);
+    const u32 hilt = NodeNamed(ours.models[0], "Sword Hilt");
+    for (const wem::AnimChannel& channel : ours.models[0].animChannels.channels)
+        CHECK_FALSE((channel.target.kind == wem::TrackTarget::Kind::Node && channel.target.node == hilt));
+    // No loop asked for, none brought.
+    CHECK(merged.loops == 0);
+}
+
+TEST_CASE("Scene Merger: once chosen, a camera stays one unless asked", "[scene]") {
+    mdx::Model withCamera = Sword();
+    mdx::Camera camera;
+    camera.name = "Portrait";
+    camera.position = Vector3f{100, 0, 30};
+    camera.targetPosition = Vector3f{0, 0, 30};
+    camera.fieldOfView = 0.9f;
+    withCamera.cameras.push_back(camera);
+    const wem::Document donor = Import(withCamera);
+    const u32 shot = NodeNamed(donor.models[0], "Portrait");
+    REQUIRE(donor.models[0].nodes.nodes[shot].kind == wem::NodeKind::Camera);
+    {
+        wem::Document ours = Import(Ours());
+        wem::MergeOptions options = Choosing(ours, donor);
+        options.asHelper.assign(donor.models[0].nodes.size(), 0);
+        const wem::MergeResult merged = wem::MergeModel(ours, 0, donor, 0, options);
+        REQUIRE(merged.ok);
+        CHECK(ours.models[0].nodes.nodes[merged.nodeOf[shot]].kind == wem::NodeKind::Camera);
+    }
+    {
+        wem::Document ours = Import(Ours());
+        wem::MergeOptions options = Choosing(ours, donor);
+        options.asHelper.assign(donor.models[0].nodes.size(), 0);
+        options.asHelper[shot] = 1;
+        const wem::MergeResult merged = wem::MergeModel(ours, 0, donor, 0, options);
+        REQUIRE(merged.ok);
+        CHECK(ours.models[0].nodes.nodes[merged.nodeOf[shot]].kind == wem::NodeKind::Helper);
+    }
+}
+
+TEST_CASE("Scene Merger: a mesh left out takes its unused slot and material with it", "[scene]") {
+    wem::Document ours = Import(Ours());
+    const wem::Document donor = Import(Sword());
+    wem::MergeOptions options = Choosing(ours, donor);
+    options.meshes.assign(donor.models[0].meshes.size(), 0);
+    const usize slots = ours.models[0].materialSlots.size();
+    std::vector<usize> materials;
+    for (const wem::ProfileMaterialSet& set : ours.models[0].profileSets)
+        materials.push_back(set.materials.size());
+    const usize meshes = ours.models[0].meshes.size();
+    const wem::MergeResult merged = wem::MergeModel(ours, 0, donor, 0, options);
+    REQUIRE(merged.ok);
+    CHECK(ours.models[0].meshes.size() == meshes);
+    CHECK(merged.meshOf[0] == wem::kInvalidIndex);
+    CHECK(ours.models[0].materialSlots.size() == slots);
+    for (usize s = 0; s < materials.size(); ++s)
+        CHECK(ours.models[0].profileSets[s].materials.size() == materials[s]);
+}
+
+TEST_CASE("Scene Merger: the group hangs from our node when asked", "[scene]") {
+    wem::Document ours = Import(Ours());
+    const wem::Document donor = Import(Sword());
+    wem::MergeOptions options = Choosing(ours, donor);
+    const u32 spine = NodeNamed(ours.models[0], "Spine");
+    options.groupParent = spine;
+    const wem::MergeResult merged = wem::MergeModel(ours, 0, donor, 0, options);
+    REQUIRE(merged.ok);
+    CHECK(ours.models[0].nodes.nodes[merged.group].parent == spine);
 }
 
 TEST_CASE("Scene Rescaler restates every length, a PopcornFX emitter's frame included", "[scene]") {

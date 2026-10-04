@@ -169,6 +169,13 @@
 // edit-workshop-rescaled (that applied), edit-workshop-merge (the Scene Merger
 // with the model's own file, or WDX_WORKSHOP_DONOR's, merged and selected) and
 // edit-workshop-merge-placed (that group beside the model, turned, halved),
+// edit-workshop-merge-options (the Merge Options window on that donor, its
+// first node picked), edit-workshop-merge-options-anims (its Animations tab,
+// the first row), edit-workshop-merge-options-vis (its Visibility grid) and
+// edit-workshop-merge-options-summary (its Summary),
+// edit-workshop-merge-options-mesh (its first mesh picked, marked in the preview) and
+// edit-workshop-merge-options-emitter (its first particle system picked, alone
+// in the preview),
 // edit-workshop-portrait (the Portrait Maker as it opens: the viewfinder
 // through the model's first camera, in the portrait's lighting) and
 // edit-workshop-portrait-new (a new portrait camera on the subject) and

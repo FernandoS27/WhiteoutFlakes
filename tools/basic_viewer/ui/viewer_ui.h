@@ -37,6 +37,7 @@
 #include "ui/physics_wheel.h"
 #include "ui/portrait_overlay.h"
 #include "ui/scene_merge_overlay.h"
+#include "ui/scene_merge_window.h"
 #include "ui/node_overlay.h"
 #include "ui/create_key_dialog.h"
 #include "ui/mesh_wheel.h"
@@ -82,11 +83,13 @@ public:
     bool RenderOffscreen(f32 dt) {
         // The UV window's backdrop decodes after the frame that asked for it.
         uvWindow_.EndFrame();
-        return materialPanel_.RenderOffscreen(dt);
+        const bool materials = materialPanel_.RenderOffscreen(dt);
+        return sceneMergeWindow_.RenderOffscreen(dt) || materials;
     }
     /// Free what the panels hold on the device, while it is alive.
     void Shutdown() {
         materialPanel_.Shutdown();
+        sceneMergeWindow_.Shutdown();
     }
 
     /// The window's close button: true when nothing is unsaved and the viewer
@@ -233,6 +236,8 @@ private:
     SkinOverlay skinOverlay_;
     /// The Workshop's Scene Merger view: its groups picked and placed.
     SceneMergeOverlay sceneMergeOverlay_;
+    /// Its Merge Options window, and the preview cell inside it.
+    SceneMergeWindow sceneMergeWindow_;
     /// The Workshop's Portrait Maker view: the viewfinder through the portrait
     /// camera, and the portrait's lighting while it is up.
     PortraitOverlay portraitOverlay_;

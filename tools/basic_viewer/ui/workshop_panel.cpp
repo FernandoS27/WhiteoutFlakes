@@ -11,6 +11,7 @@
 #include "localization.h"
 #include "storage_explorer.h"
 #include "ui/file_dialogs.h"
+#include "ui/merge_window_common.h"
 #include "ui/node_filter_bar.h"
 #include "ui/node_glyphs.h"
 #include "ui/ui_context.h"
@@ -205,6 +206,9 @@ void WorkshopPanel::BuildDonor(edit::EditSession& session) {
             PickDonorFromStorage(app);
     }
     Tip(picking ? "workshop.donor.storage.cancel" : "workshop.donor.storage.tip");
+    ImGui::SameLine();
+    if (const i32 tab = merge_ui::OpenTabPicker("##donortab", app.Documents()); tab >= 0)
+        app.Edit().PickWorkshopDonorFromTab(tab);
     if (picking) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
         ImGui::TextWrapped("%s", T("workshop.donor.storage.waiting"));

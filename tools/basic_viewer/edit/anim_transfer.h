@@ -26,6 +26,7 @@
 
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -58,6 +59,12 @@ bool TransfersNode(const wem::Node& node);
 /// Our nodes against the donor's. One to one: a donor node drives at most one
 /// of ours. Both models' rig records are read as they stand.
 NodeEquivalence MatchNodes(const wem::Model& target, const wem::Model& source);
+
+/// `MatchNodes`, with the hand's picks laid over it: each `{our node's name,
+/// donor node}`, a donor node out of range clearing the match. The one
+/// equivalence the Anim Transfer and the Scene Merger both use.
+NodeEquivalence EquivalenceWithManual(const wem::Model& target, const wem::Model& source,
+                                      std::span<const std::pair<std::string, u32>> manual);
 
 /// The words a name reads as for matching: split at separators, case changes
 /// and digit edges, lowercased, with the side as `l`/`r` and the wrappers
@@ -93,6 +100,17 @@ struct AnimTransferOptions {
     /// Keys a straight line (a slerp) between their neighbours reproduces to
     /// within this many degrees, or this share of the rig's height, are dropped.
     f32 reduceDegrees = 0.1f;
+    /// Per clip of @ref clips: an existing clip of ours to write into instead
+    /// of landing one as @ref mode says, sampled over its length — its name,
+    /// window, events and every channel the bake does not drive stay. Or
+    /// `kInvalidIndex`. Needs @ref clips.
+    std::vector<u32> into;
+    /// Per clip of @ref clips with a destination: whether our channels it
+    /// leaves unkeyed are carried in from our same-named clip or Stand, as a
+    /// landed clip's are. Off for a clip of ours that already plays.
+    std::vector<u8> carryInto;
+    /// Whether visibility, alpha and colour are carried with the rest.
+    bool carryVisibility = true;
 };
 
 struct AnimTransferReport {

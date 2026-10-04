@@ -559,12 +559,12 @@ void Ribbon::BuildWorkshopGroup() {
         // The Scene Merger takes a model in; every other tool, a donor.
         if (merging) {
             if (ui::RibbonButton("##workshop.merge", ui::Icon::Open, i18n::tr("merge.pick"), true, false))
-                SceneMergeEditor::PickModel(app);
+                SceneMergeEditor::PickModel(app, ImGui::GetIO().KeyShift);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", i18n::tr("merge.pick.tip"));
             if (ui::RibbonButton("##workshop.merge.storage", ui::Icon::Storage, i18n::tr("merge.storage"), true,
                                  app.Explorer().PickingModel()))
-                SceneMergeEditor::PickModelFromStorage(app);
+                SceneMergeEditor::PickModelFromStorage(app, ImGui::GetIO().KeyShift);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", i18n::tr("merge.storage.tip"));
             return;

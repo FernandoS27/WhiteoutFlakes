@@ -375,13 +375,33 @@ public:
     /// emitters' included, as one journal entry; the outcome in the state's
     /// `rescaleStatus`.
     bool RescaleScene(f32 factor);
-    /// Scene Merger: @p file merged into the model under a group of its own,
-    /// which is then the selected one, as one journal entry; the outcome in
-    /// the state's `mergeStatus`.
-    bool MergeSceneModel(const std::filesystem::path& file);
+    /// Scene Merger: @p file read, and the Merge Options window opened on it;
+    /// with @p quick (Shift at the pick) merged at once on the window's
+    /// defaults, under a group of its own that is then the selected one, as one
+    /// journal entry. The outcome in the state's `mergeStatus`.
+    bool MergeSceneModel(const std::filesystem::path& file, bool quick = false);
     /// The same for a model out of a storage, read through @p provider.
     bool MergeSceneModelFromStorage(const std::string& archivePath,
-                                    const std::shared_ptr<io::IContentProvider>& provider);
+                                    const std::shared_ptr<io::IContentProvider>& provider, bool quick = false);
+    /// The same for document tab @p tab: its edit buffer, unsaved edits and
+    /// all, else its file (EDIT_MODE_SCENE_MERGER_DESIGN.md §9.1).
+    bool MergeSceneTab(i32 tab, bool quick = false);
+    /// Tab @p tab as the Anim Transfer's donor.
+    bool PickWorkshopDonorFromTab(i32 tab);
+    /// Tab @p tab read as a donor.
+    edit::DonorModel DonorFromTab(i32 tab, bool needNodes) const;
+
+    // ---- Merge Options (EDIT_MODE_SCENE_MERGER_DESIGN.md §9) ----
+    /// The window's plan merged, as one journal entry; the window closes.
+    bool ApplyMergeOptions();
+    void CancelMergeOptions();
+    /// The plan changed: the review and the Result preview follow.
+    void TouchMergeOptions();
+    /// Whether the last merge can go back into the window: it is the newest
+    /// step of this tab, and nothing has written the document since.
+    bool CanReopenMergeOptions() const;
+    /// Undo the last merge and open the window on its donor and plan again.
+    bool ReopenMergeOptions();
     /// The selected group moved by @p placement (document space), one entry.
     bool PlaceSceneGroup(const ::whiteout::models::wem::Placement& placement);
 
@@ -524,8 +544,11 @@ private:
     /// Both picks' second half: the donor read, or its refusal said; @p from is
     /// what the panel's tooltip names it by.
     bool AdoptWorkshopDonor(edit::DonorModel donor, const std::string& from);
-    /// The Scene Merger's picks' second half: the model merged, or why not.
-    bool MergeSceneDonor(edit::DonorModel donor, const std::string& from);
+    /// The Scene Merger's picks' second half: the window opened on the donor,
+    /// or with @p quick the model merged on its defaults; or why not.
+    bool MergeSceneDonor(edit::DonorModel donor, const std::string& from, bool quick);
+    /// @p plan of @p donor merged, one journal entry, the status said.
+    bool CommitMergePlan(const edit::DonorModel& donor, const edit::MergePlan& plan, const std::string& from);
     /// The Scene Merger's drag as @p actor's override on the group's helper,
     /// while it runs and until the rebuild after its commit lands; false
     /// when there is none.

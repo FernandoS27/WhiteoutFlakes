@@ -10,6 +10,7 @@
 #include "storage_explorer.h"
 #include "ui/file_dialogs.h"
 #include "ui/hotkeys.h"
+#include "ui/merge_window_common.h"
 #include "ui/scene_merge_overlay.h"
 #include "ui/ui_context.h"
 
@@ -53,14 +54,14 @@ void Note(const char* key) {
 
 SceneMergeEditor::SceneMergeEditor(UiContext& ctx) : ctx_(ctx) {}
 
-void SceneMergeEditor::PickModel(ViewerApp& app) {
+void SceneMergeEditor::PickModel(ViewerApp& app, bool quick) {
     if (const std::optional<std::filesystem::path> file = PickModelToOpen())
-        app.Edit().MergeSceneModel(*file);
+        app.Edit().MergeSceneModel(*file, quick);
 }
 
-void SceneMergeEditor::PickModelFromStorage(ViewerApp& app) {
-    app.Explorer().BeginModelPick([&app](const tools::ActivatedFile& file) {
-        app.Edit().MergeSceneModelFromStorage(file.path, file.provider);
+void SceneMergeEditor::PickModelFromStorage(ViewerApp& app, bool quick) {
+    app.Explorer().BeginModelPick([&app, quick](const tools::ActivatedFile& file) {
+        app.Edit().MergeSceneModelFromStorage(file.path, file.provider, quick);
     });
 }
 
@@ -75,8 +76,10 @@ void SceneMergeEditor::BuildModel(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     WorkshopState& ws = app.Edit().Workshop();
     ImGui::SeparatorText(T("merge.model"));
+    // Shift at the press merges at once, on the window's defaults.
+    const bool quick = ImGui::GetIO().KeyShift;
     if (ImGui::Button(T("merge.pick")))
-        PickModel(app);
+        PickModel(app, quick);
     Tip("merge.pick.tip");
     ImGui::SameLine();
     const bool picking = app.Explorer().PickingModel();
@@ -84,9 +87,17 @@ void SceneMergeEditor::BuildModel(edit::EditSession& session) {
         if (picking)
             app.Explorer().CancelPick();
         else
-            PickModelFromStorage(app);
+            PickModelFromStorage(app, quick);
     }
     Tip(picking ? "workshop.donor.storage.cancel" : "merge.storage.tip");
+    ImGui::SameLine();
+    if (const i32 tab = merge_ui::OpenTabPicker("##mergetab", app.Documents()); tab >= 0)
+        app.Edit().MergeSceneTab(tab, quick);
+    if (app.Edit().CanReopenMergeOptions()) {
+        if (ImGui::Button(T("merge.reopen")))
+            app.Edit().ReopenMergeOptions();
+        Tip("merge.reopen.tip");
+    }
     ImGui::Checkbox(T("merge.match_units"), &ws.mergeMatchUnits);
     Tip("merge.match_units.tip");
     if (picking) {

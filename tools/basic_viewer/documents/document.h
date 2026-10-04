@@ -14,6 +14,7 @@
 #include "edit/anim_transfer.h"
 #include "edit/edit_session.h"
 #include "edit/key_reduce_tool.h"
+#include "edit/merge_plan.h"
 #include "render_target.h"
 #include "whiteout/flakes/display.h"
 #include "whiteout/flakes/types.h"
@@ -298,6 +299,26 @@ struct WorkshopState {
     /// commit lands, so the group never jumps back between the two.
     std::optional<Matrix44f> mergeDrag;
     bool mergeDragging = false;
+    /// The Merge Options window (EDIT_MODE_SCENE_MERGER_DESIGN.md §9): the
+    /// donor it is open on and the plan it edits. And the last merge's, kept
+    /// while that merge is the newest step, so Reopen can take it back into
+    /// the window.
+    struct MergeOptions {
+        bool open = false;
+        edit::DonorModel donor;
+        std::string from;
+        edit::MergePlan plan;
+        /// Moves with every change of the plan: what the review and the
+        /// Result preview are cached on.
+        u32 revision = 1;
+        edit::DonorModel lastDonor;
+        std::string lastFrom;
+        edit::MergePlan lastPlan;
+        /// The session, journal cursor and generation right after it.
+        u64 lastSession = 0;
+        usize lastCursor = 0;
+        u32 lastGeneration = 0;
+    } mergeOptions;
 
     /// Portrait Maker (edit/portrait.h): the camera the viewfinder looks
     /// through, a node index checked every frame (none: the first camera); how

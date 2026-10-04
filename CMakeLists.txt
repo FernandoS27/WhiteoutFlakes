@@ -2345,6 +2345,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/skin_motion.cpp
     tools/basic_viewer/edit/skin_brush.cpp
     tools/basic_viewer/edit/anim_layers.cpp
+    tools/basic_viewer/edit/anim_mirror.cpp
     tools/basic_viewer/edit/anim_mix.cpp
     tools/basic_viewer/edit/pose_feed.cpp
     tools/basic_viewer/edit/skin_pose.cpp
@@ -2387,6 +2388,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/key_reduce_tool.cpp
     tools/basic_viewer/edit/portrait.cpp
     tools/basic_viewer/edit/scene_edits.cpp
+    tools/basic_viewer/edit/merge_plan.cpp
     tools/basic_viewer/edit/anim_curves.cpp
     tools/basic_viewer/edit/anim_sample.cpp
     tools/basic_viewer/edit/anim_channels.cpp
@@ -2478,6 +2480,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/portrait_overlay.cpp
     tools/basic_viewer/ui/scene_merge_editor.cpp
     tools/basic_viewer/ui/scene_merge_overlay.cpp
+    # The Merge Options window (EDIT_MODE_SCENE_MERGER_DESIGN.md): its shell,
+    # its three tabs, what they share, and its preview cell.
+    tools/basic_viewer/ui/scene_merge_window.cpp
+    tools/basic_viewer/ui/merge_objects_tab.cpp
+    tools/basic_viewer/ui/merge_animations_tab.cpp
+    tools/basic_viewer/ui/merge_visibility_tab.cpp
+    tools/basic_viewer/ui/merge_window_common.cpp
+    tools/basic_viewer/ui/merge_preview.cpp
     tools/basic_viewer/ui/layer_strip.cpp
     # The UV workspace: its 3D view, its window, its panel and its wheel.
     tools/basic_viewer/ui/uv_overlay.cpp

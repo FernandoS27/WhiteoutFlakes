@@ -181,4 +181,8 @@ DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider
     return LoadDonorBytes(archivePath, std::span<const u8>(bytes->data(), bytes->size()), &provider, needNodes);
 }
 
+DonorModel DonorFromDocument(const wem::Document& document, std::string name, bool needNodes) {
+    return Finish(document, std::move(name), needNodes);
+}
+
 } // namespace whiteout::flakes::edit

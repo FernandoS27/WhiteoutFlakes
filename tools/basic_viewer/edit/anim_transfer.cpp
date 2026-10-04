@@ -407,11 +407,15 @@ u32 OurStand(const wem::Document& document, u32 model) {
 /// unmatched bones. Unkeyed, a channel keyed elsewhere shows its rest, which
 /// is none of those. A same-named @p reference is copied stretched to the new
 /// length, so a Death keeps its timing; any other is held at its first frame.
-void CarryOwnChannels(wem::Document& document, u32 model, u32 clip, const wem::Clip& reference, bool sameNamed) {
+void CarryOwnChannels(wem::Document& document, u32 model, u32 clip, const wem::Clip& reference, bool sameNamed,
+                      bool visibility) {
     const f32 stretch = reference.duration > 0.0f ? document.clips[clip].duration / reference.duration : 1.0f;
     const std::vector<wem::AnimChannel> channels = document.models[model].animChannels.channels;
     for (const wem::AnimChannel& channel : channels) {
         if (FindSubTrack(document.clips[clip], channel.id) || !KeyedAnywhere(document, model, channel.id))
+            continue;
+        const wem::Channel kind = channel.target.channel;
+        if (!visibility && (kind == wem::Channel::Visibility || kind == wem::Channel::Alpha || kind == wem::Channel::Color))
             continue;
         const wem::SubTrack* keyed = FindSubTrack(reference, channel.id);
         if (!keyed)
@@ -729,6 +733,22 @@ NodeEquivalence MatchNodes(const wem::Model& target, const wem::Model& source) {
     return out;
 }
 
+NodeEquivalence EquivalenceWithManual(const wem::Model& target, const wem::Model& source,
+                                      std::span<const std::pair<std::string, u32>> manual) {
+    NodeEquivalence map = MatchNodes(target, source);
+    for (const auto& [name, picked] : manual) {
+        for (u32 n = 0; n < target.nodes.size(); ++n) {
+            if (target.nodes.nodes[n].name != name)
+                continue;
+            const bool valid = picked < source.nodes.size();
+            map.source[n] = valid ? picked : wem::kInvalidNode;
+            map.how[n] = valid ? NodeMatch::Manual : NodeMatch::None;
+            break;
+        }
+    }
+    return map;
+}
+
 // ---- The transfer --------------------------------------------------------------------
 
 std::vector<u32> TransferableClips(const wem::Document& source, u32 sourceModel) {
@@ -755,13 +775,27 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
     const u32 ourCount = target.models[model].nodes.size();
 
     std::vector<u32> clips;
+    // Per clip brought: the clip of ours it is written into, if any, and
+    // whether our own channels are carried into that one.
+    std::vector<u32> destinations;
+    std::vector<u8> carries;
     const std::vector<u32> offered = TransferableClips(source, sourceModel);
     if (options.clips.empty())
         clips = offered;
     else
-        for (const u32 c : options.clips)
-            if (std::find(offered.begin(), offered.end(), c) != offered.end())
-                clips.push_back(c);
+        for (u32 p = 0; p < options.clips.size(); ++p) {
+            const u32 c = options.clips[p];
+            if (std::find(offered.begin(), offered.end(), c) == offered.end())
+                continue;
+            u32 into = p < options.into.size() ? options.into[p] : wem::kInvalidIndex;
+            if (into >= target.clips.size() || target.clips[into].model != model || IsGlobalLoop(target.clips[into]))
+                into = wem::kInvalidIndex;
+            clips.push_back(c);
+            destinations.push_back(into);
+            carries.push_back(p < options.carryInto.size() ? options.carryInto[p] : 1);
+        }
+    destinations.resize(clips.size(), wem::kInvalidIndex);
+    carries.resize(clips.size(), 1);
     if (clips.empty()) {
         report.refusal = "workshop.refused.no_clips";
         return report;
@@ -873,9 +907,13 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
         travels[r] = 1;
 
     const f32 step = 1000.0f / static_cast<f32>(std::max<u32>(options.fps, 1));
-    for (const u32 c : clips) {
+    for (u32 n = 0; n < clips.size(); ++n) {
+        const u32 c = clips[n];
+        const u32 destination = destinations[n];
         const wem::Clip& from = source.clips[c];
-        const u32 durationMs = Milliseconds(from.duration);
+        // A destination is sampled over its own length: the donor's was fitted to it.
+        const u32 durationMs =
+            Milliseconds(destination != wem::kInvalidIndex ? target.clips[destination].duration : from.duration);
 
         std::vector<u32> ms;
         for (f32 at = 0.0f; at < static_cast<f32>(durationMs); at += step)
@@ -896,41 +934,61 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
         for (const u32 at : ms)
             theirPoses.push_back(PoseNodes(source, sourceModel, PoseTime{c, at, static_cast<i32>(at)}));
 
-        // The clip itself, landed where the mode puts it.
-        wem::Clip made;
-        made.name = from.name;
-        made.model = model;
-        made.duration = static_cast<f32>(durationMs) / 1000.0f;
-        made.looping = from.looping;
-        // New keys, written for the main profile's game.
-        made.readRule = wem::RuleOf(wem::GameOf(target.defaultProfile));
-        made.containers.emplace_back();
-        wem::SetClipRarity(made, wem::ClipRarity(from));
-        wem::SetClipMoveSpeed(made, wem::ClipMoveSpeed(from) * (options.rootMotion ? report.heightRatio : 1.0f));
-        // What our own channels play in it: our animation of that name, else
-        // our Stand, taken before a Union writes over it.
-        const u32 named = SameNamed(target, model, from.name);
-        const u32 stand = named != wem::kInvalidIndex ? named : OurStand(target, model);
-        const std::optional<wem::Clip> reference =
-            stand != wem::kInvalidIndex ? std::optional<wem::Clip>(target.clips[stand]) : std::nullopt;
-        // A donor with two of one name lands the second beside the first.
-        const bool broughtHere = std::find(report.landed.begin(), report.landed.end(), named) != report.landed.end();
-        u32 landed = options.mode != TransferMode::Add && !broughtHere ? named : wem::kInvalidIndex;
-        if (landed != wem::kInvalidIndex) {
-            // The animation's place, and the track sets it plays, stay ours.
-            made.trackSets = target.clips[landed].trackSets;
-            target.clips[landed] = std::move(made);
+        u32 landed = wem::kInvalidIndex;
+        std::optional<wem::Clip> reference;
+        bool sameNamed = false;
+        if (destination != wem::kInvalidIndex) {
+            // Written into as it is: what our channels play there is the caller's.
+            landed = destination;
             ++report.replaced;
+            if (carries[n] != 0) {
+                u32 named = SameNamed(target, model, from.name);
+                if (named == destination)
+                    named = wem::kInvalidIndex;
+                const u32 stand = named != wem::kInvalidIndex ? named : OurStand(target, model);
+                if (stand != wem::kInvalidIndex && stand != destination)
+                    reference = target.clips[stand];
+                sameNamed = named != wem::kInvalidIndex;
+            }
         } else {
-            landed = static_cast<u32>(target.clips.size());
-            target.clips.push_back(std::move(made));
-            ++report.added;
+            // The clip itself, landed where the mode puts it.
+            wem::Clip made;
+            made.name = from.name;
+            made.model = model;
+            made.duration = static_cast<f32>(durationMs) / 1000.0f;
+            made.looping = from.looping;
+            // New keys, written for the main profile's game.
+            made.readRule = wem::RuleOf(wem::GameOf(target.defaultProfile));
+            made.containers.emplace_back();
+            wem::SetClipRarity(made, wem::ClipRarity(from));
+            wem::SetClipMoveSpeed(made, wem::ClipMoveSpeed(from) * (options.rootMotion ? report.heightRatio : 1.0f));
+            // What our own channels play in it: our animation of that name, else
+            // our Stand, taken before a Union writes over it.
+            const u32 named = SameNamed(target, model, from.name);
+            const u32 stand = named != wem::kInvalidIndex ? named : OurStand(target, model);
+            if (stand != wem::kInvalidIndex)
+                reference = target.clips[stand];
+            sameNamed = named != wem::kInvalidIndex;
+            // A donor with two of one name lands the second beside the first.
+            const bool broughtHere =
+                std::find(report.landed.begin(), report.landed.end(), named) != report.landed.end();
+            landed = options.mode != TransferMode::Add && !broughtHere ? named : wem::kInvalidIndex;
+            if (landed != wem::kInvalidIndex) {
+                // The animation's place, and the track sets it plays, stay ours.
+                made.trackSets = target.clips[landed].trackSets;
+                target.clips[landed] = std::move(made);
+                ++report.replaced;
+            } else {
+                landed = static_cast<u32>(target.clips.size());
+                target.clips.push_back(std::move(made));
+                ++report.added;
+            }
         }
         report.landed.push_back(landed);
         // First, so each driven bone is solved under the parents it will play
         // with; the bake then writes over the channels it drives.
         if (reference)
-            CarryOwnChannels(target, model, landed, *reference, named != wem::kInvalidIndex);
+            CarryOwnChannels(target, model, landed, *reference, sameNamed, options.carryVisibility);
 
         std::vector<Baked> turns(driven.size());
         std::vector<Baked> scales(driven.size());

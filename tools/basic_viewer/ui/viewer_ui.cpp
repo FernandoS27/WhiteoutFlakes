@@ -144,6 +144,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       physicsWheel_(ctx_, physicsOverlay_, physicsList_, physicsPanel_, physicsRibbon_),
       skinOverlay_(ctx_),
       sceneMergeOverlay_(ctx_),
+      sceneMergeWindow_(ctx_),
       portraitOverlay_(ctx_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
@@ -201,6 +202,8 @@ void ViewerUI::BuildFrame() {
     hotkeys_.Build();
     animationWindow_.Build();
     animationManager_.Build();
+    // The Scene Merger's options float over the view, which stays usable.
+    sceneMergeWindow_.Build();
     // The curve windows float over the view as Key Properties does, which a
     // double-click in them opens (§3.3, §11.3).
     curveEditor_.Build();
@@ -2584,13 +2587,49 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
             PortraitOverlay::NewCamera(app);
         return true;
     }
+    // The Merge Options window on the donor, at a tab: Objects with the first
+    // node picked, Animations with the first use, Visibility, Summary.
+    if (panel.rfind("edit-workshop-merge-options", 0) == 0) {
+        WorkshopState& ws = app.Edit().Workshop();
+        ws.tool = WorkshopState::Tool::SceneMerge;
+        const char* named = std::getenv("WDX_WORKSHOP_DONOR");
+        const std::filesystem::path donor =
+            named && *named ? FsPathFromUtf8(named) : app.Documents().ActiveState().modelPath;
+        if (!app.Edit().MergeSceneModel(donor, /*quick=*/false))
+            return false;
+        const std::string_view tail = panel.substr(std::string_view("edit-workshop-merge-options").size());
+        // The donor's first particle system, for the emitter's solo preview.
+        i32 emitter = -1;
+        if (const edit::DonorModel& donor = ws.mergeOptions.donor; donor.ok()) {
+            const ::whiteout::models::wem::NodeTree& tree = donor.document->models[donor.model].nodes;
+            for (u32 n = 0; n < tree.size() && emitter < 0; ++n)
+                if (edit::FamilyOf(tree.nodes[n].kind) == edit::NodeFamily::Particles)
+                    emitter = static_cast<i32>(n);
+        }
+        if (tail == "-anims")
+            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Animations, 1);
+        else if (tail == "-vis")
+            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Visibility, 1);
+        else if (tail == "-summary")
+            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Summary, -1);
+        else if (tail == "-mesh")
+            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Objects, 0, /*mesh=*/true);
+        else if (tail == "-emitter" && emitter >= 0)
+            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Objects, emitter);
+        else if (tail.empty())
+            sceneMergeWindow_.ShowForShot(SceneMergeWindow::Tab::Objects, 1);
+        else
+            return false;
+        return true;
+    }
     if (panel == "edit-workshop-merge" || panel == "edit-workshop-merge-placed") {
         WorkshopState& ws = app.Edit().Workshop();
         ws.tool = WorkshopState::Tool::SceneMerge;
         const char* named = std::getenv("WDX_WORKSHOP_DONOR");
         const std::filesystem::path donor =
             named && *named ? FsPathFromUtf8(named) : app.Documents().ActiveState().modelPath;
-        if (!app.Edit().MergeSceneModel(donor))
+        // Quick: merged at once on the window's defaults.
+        if (!app.Edit().MergeSceneModel(donor, /*quick=*/true))
             return false;
         if (panel == "edit-workshop-merge")
             return true;

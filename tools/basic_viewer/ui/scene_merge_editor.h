@@ -2,10 +2,11 @@
 
 // ============================================================================
 // The Workshop's Scene Merger (edit/scene_edits.h), drawn in the Workshop
-// panel: another model of any format merged into this one under a group of its
-// own — its rest pose and global loops, not its animations — the groups merged,
-// and the selected one's place, typed or reached by the viewport's gizmo
-// (`SceneMergeOverlay`). Each merge and each placement is one undo step.
+// panel: another model of any format picked, the Merge Options window
+// (ui/scene_merge_window.h) opened on it — or with Shift merged at once on its
+// defaults — under a group of its own; the groups merged, and the selected
+// one's place, typed or reached by the viewport's gizmo (`SceneMergeOverlay`).
+// Each merge and each placement is one undo step.
 // ============================================================================
 
 #include "edit/scene_edits.h"
@@ -27,10 +28,10 @@ public:
     void Build(edit::EditSession& session);
 
     /// The file dialog, then the merge: the panel's button and the ribbon's.
-    static void PickModel(ViewerApp& app);
+    static void PickModel(ViewerApp& app, bool quick = false);
     /// The Storage Explorer, armed so the next model double-clicked in it is
     /// merged rather than opened.
-    static void PickModelFromStorage(ViewerApp& app);
+    static void PickModelFromStorage(ViewerApp& app, bool quick = false);
 
 private:
     void BuildModel(edit::EditSession& session);

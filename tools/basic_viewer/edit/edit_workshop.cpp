@@ -10,6 +10,7 @@
 #include "edit/scene_edits.h"
 #include "edit/skin_pose.h"
 #include "edit/workshop_donor.h"
+#include "io/wem/wem_import.h"
 #include "io/file_resolver.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
@@ -45,17 +46,7 @@ const edit::NodeEquivalence& EnsureMap(WorkshopState& ws, const edit::EditSessio
         return ws.map;
     const wem::Model& ours = session.Document().models[session.ModelIndex()];
     const wem::Model& donor = ws.donor->models[ws.donorModel];
-    ws.map = edit::MatchNodes(ours, donor);
-    for (const auto& [name, source] : ws.manual) {
-        for (u32 n = 0; n < ours.nodes.size(); ++n) {
-            if (ours.nodes.nodes[n].name != name)
-                continue;
-            const bool valid = source < donor.nodes.size();
-            ws.map.source[n] = valid ? source : wem::kInvalidNode;
-            ws.map.how[n] = valid ? edit::NodeMatch::Manual : edit::NodeMatch::None;
-            break;
-        }
-    }
+    ws.map = edit::EquivalenceWithManual(ours, donor, ws.manual);
     ws.mapSession = session.Serial();
     ws.mapNumbering = session.Numbering();
     return ws.map;
@@ -483,7 +474,7 @@ bool EditService::RescaleScene(f32 factor) {
     return true;
 }
 
-bool EditService::MergeSceneModel(const std::filesystem::path& file) {
+bool EditService::MergeSceneModel(const std::filesystem::path& file, bool quick) {
     edit::DonorModel donor =
         edit::LoadDonorModel(file, service_.Scene().ActiveContentProvider(), /*needNodes=*/false);
     // Its loose textures, where the edited model's folder finds them.
@@ -492,51 +483,131 @@ bool EditService::MergeSceneModel(const std::filesystem::path& file) {
         RebaseDonorTextures(*rebased, file, doc->state.modelPath);
         donor.document = std::move(rebased);
     }
-    return MergeSceneDonor(std::move(donor), io::PathToUtf8(file));
+    return MergeSceneDonor(std::move(donor), io::PathToUtf8(file), quick);
 }
 
 bool EditService::MergeSceneModelFromStorage(const std::string& archivePath,
-                                             const std::shared_ptr<io::IContentProvider>& provider) {
+                                             const std::shared_ptr<io::IContentProvider>& provider, bool quick) {
     if (!provider)
         return false;
-    return MergeSceneDonor(edit::LoadStorageDonor(archivePath, *provider, /*needNodes=*/false), archivePath);
+    return MergeSceneDonor(edit::LoadStorageDonor(archivePath, *provider, /*needNodes=*/false), archivePath, quick);
 }
 
-bool EditService::MergeSceneDonor(edit::DonorModel donor, const std::string& from) {
+edit::DonorModel EditService::DonorFromTab(i32 tab, bool needNodes) const {
+    const Document* doc = documents_.At(tab);
+    if (!doc)
+        return {};
+    // The buffer as it stands, edits unsaved or not; then what the tab was
+    // opened from.
+    if (doc->state.edit)
+        return edit::DonorFromDocument(doc->state.edit->Document(), doc->title, needNodes);
+    if (doc->state.interchangeDocument)
+        return edit::DonorFromDocument(doc->state.interchangeDocument->document, doc->title, needNodes);
+    std::error_code error;
+    if (!std::filesystem::exists(doc->state.modelPath, error) && doc->provider)
+        return edit::LoadStorageDonor(io::PathToUtf8(doc->state.modelPath), *doc->provider, needNodes);
+    return edit::LoadDonorModel(doc->state.modelPath, doc->provider.get(), needNodes);
+}
+
+bool EditService::MergeSceneTab(i32 tab, bool quick) {
+    const Document* from = documents_.At(tab);
+    if (!from)
+        return false;
+    edit::DonorModel donor = DonorFromTab(tab, /*needNodes=*/false);
+    const Document* doc = documents_.Active();
+    std::error_code error;
+    if (doc && donor.ok() && std::filesystem::exists(from->state.modelPath, error)) {
+        auto rebased = std::make_shared<wem::Document>(*donor.document);
+        RebaseDonorTextures(*rebased, from->state.modelPath, doc->state.modelPath);
+        donor.document = std::move(rebased);
+    }
+    return MergeSceneDonor(std::move(donor), from->title, quick);
+}
+
+bool EditService::PickWorkshopDonorFromTab(i32 tab) {
+    const Document* from = documents_.At(tab);
+    if (!from)
+        return false;
+    return AdoptWorkshopDonor(DonorFromTab(tab, /*needNodes=*/true), from->title);
+}
+
+namespace {
+
+/// The plan the window opens on: the defaults, in the tab's settings.
+edit::MergePlan PlanFor(const edit::EditSession& session, const WorkshopState& ws, const edit::DonorModel& donor) {
+    edit::MergePlan plan = edit::DefaultMergePlan(session.Document(), session.ModelIndex(), donor,
+                                                  edit::MergeIntent::Everything);
+    plan.matchUnits = ws.mergeMatchUnits;
+    plan.profile = session.DrawnProfile();
+    // The bake's settings start as the Anim Transfer's, so both tools agree.
+    plan.transfer = ws.options;
+    plan.transfer.clips.clear();
+    plan.transfer.into.clear();
+    plan.transfer.carryInto.clear();
+    return plan;
+}
+
+} // namespace
+
+bool EditService::MergeSceneDonor(edit::DonorModel donor, const std::string& from, bool quick) {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit)
         return false;
     edit::EditSession& session = *doc->state.edit;
     WorkshopState& ws = doc->state.workshop;
     if (!donor.ok()) {
-        ws.mergeStatus = i18n::tr(donor.refusal);
+        ws.mergeStatus = i18n::tr(donor.refusal ? donor.refusal : "merge.refused.failed");
         if (!donor.detail.empty())
             ws.mergeStatus += ": " + donor.detail;
         std::fprintf(stderr, "[viewer] Workshop: merging %s refused: %s\n", from.c_str(), ws.mergeStatus.c_str());
         return false;
     }
+    edit::MergePlan plan = PlanFor(session, ws, donor);
+    if (quick)
+        return CommitMergePlan(donor, plan, from);
+    WorkshopState::MergeOptions& options = ws.mergeOptions;
+    options.donor = std::move(donor);
+    options.from = from;
+    options.plan = std::move(plan);
+    options.open = true;
+    ++options.revision;
+    ws.mergeStatus.clear();
+    std::printf("[viewer] Workshop: Merge Options open on %s\n", from.c_str());
+    return true;
+}
+
+bool EditService::CommitMergePlan(const edit::DonorModel& donor, const edit::MergePlan& plan, const std::string& from) {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    edit::EditSession& session = *doc->state.edit;
+    WorkshopState& ws = doc->state.workshop;
     session.Settle();
-    wem::MergeOptions options;
-    options.name = donor.name.empty() ? std::string("Merged") : donor.name;
-    options.matchUnits = ws.mergeMatchUnits;
-    options.profile = session.DrawnProfile();
-    wem::MergeResult result;
-    edit::SceneImageEdit step = edit::MergeSceneEdit(session.Document(), session.ModelIndex(), *donor.document,
-                                                     donor.model, options, &result);
+    edit::MergeOutcome outcome;
+    edit::SceneImageEdit step = edit::ApplyMergePlan(session.Document(), session.ModelIndex(), donor, plan, &outcome);
     if (step.empty()) {
-        ws.mergeStatus = i18n::tr("merge.refused.failed");
+        ws.mergeStatus = i18n::tr(outcome.refusal ? outcome.refusal : "merge.refused.failed");
         std::fprintf(stderr, "[viewer] Workshop: merging %s failed\n", from.c_str());
         return false;
     }
     session.Commit(edit::EditStep{std::move(step)});
     const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const wem::MergeResult& result = outcome.parts;
     const std::string group = model.nodes.nodes[result.group].name;
     std::erase(ws.groups, group);
     ws.groups.push_back(group);
     ws.group = group;
+    u32 added = 0;
+    u32 into = 0;
+    for (u32 u = 0; u < plan.clips.size() && u < outcome.landed.size(); ++u) {
+        if (outcome.landed[u] == wem::kInvalidIndex)
+            continue;
+        added += plan.clips[u].becomes == edit::ClipBecomes::New;
+        into += plan.clips[u].becomes == edit::ClipBecomes::Into;
+    }
     char line[320];
-    std::snprintf(line, sizeof(line), i18n::tr("merge.done"), group.c_str(), result.nodes, result.meshes,
-                  result.loops, result.clipsLeft);
+    std::snprintf(line, sizeof(line), i18n::tr("merge.done"), group.c_str(), result.nodes, result.meshes, added,
+                  into, result.loops);
     ws.mergeStatus = line;
     if (result.unitScale != 1.0f) {
         std::snprintf(line, sizeof(line), i18n::tr("merge.units"), static_cast<double>(result.unitScale));
@@ -548,7 +619,77 @@ bool EditService::MergeSceneDonor(edit::DonorModel donor, const std::string& fro
         ws.mergeStatus += ' ';
         ws.mergeStatus += line;
     }
+    // Reopen takes it back into the window while it is the newest step.
+    WorkshopState::MergeOptions& options = ws.mergeOptions;
+    options.lastDonor = donor;
+    options.lastPlan = plan;
+    options.lastFrom = from;
+    options.lastSession = session.Serial();
+    options.lastCursor = session.JournalCursor();
+    options.lastGeneration = session.Generation();
     std::printf("[viewer] Workshop: merged %s: %s\n", from.c_str(), ws.mergeStatus.c_str());
+    TouchWorkshop();
+    return true;
+}
+
+bool EditService::ApplyMergeOptions() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    WorkshopState::MergeOptions& options = doc->state.workshop.mergeOptions;
+    if (!options.open)
+        return false;
+    // Copied out: the commit writes the state the window reads.
+    const edit::DonorModel donor = options.donor;
+    const edit::MergePlan plan = options.plan;
+    const std::string from = options.from;
+    if (!CommitMergePlan(donor, plan, from))
+        return false;
+    options.open = false;
+    options.donor = {};
+    return true;
+}
+
+void EditService::CancelMergeOptions() {
+    WorkshopState::MergeOptions& options = Workshop().mergeOptions;
+    options.open = false;
+    options.donor = {};
+}
+
+void EditService::TouchMergeOptions() {
+    ++Workshop().mergeOptions.revision;
+}
+
+bool EditService::CanReopenMergeOptions() const {
+    const Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    const edit::EditSession& session = *doc->state.edit;
+    const WorkshopState::MergeOptions& options = doc->state.workshop.mergeOptions;
+    return !options.open && options.lastDonor.ok() && options.lastSession == session.Serial() &&
+           options.lastCursor != 0 && session.JournalCursor() >= options.lastCursor &&
+           session.Generation() == options.lastGeneration;
+}
+
+bool EditService::ReopenMergeOptions() {
+    if (!CanReopenMergeOptions())
+        return false;
+    Document* doc = documents_.Active();
+    edit::EditSession& session = *doc->state.edit;
+    WorkshopState& ws = doc->state.workshop;
+    WorkshopState::MergeOptions& options = ws.mergeOptions;
+    // Back past the merge, and the selections made after it.
+    while (session.JournalCursor() >= options.lastCursor)
+        if (!session.Undo())
+            break;
+    options.donor = std::move(options.lastDonor);
+    options.plan = std::move(options.lastPlan);
+    options.from = std::move(options.lastFrom);
+    options.lastDonor = {};
+    options.lastSession = 0;
+    options.open = true;
+    ++options.revision;
+    ws.mergeStatus.clear();
     TouchWorkshop();
     return true;
 }

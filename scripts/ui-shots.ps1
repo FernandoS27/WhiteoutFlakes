@@ -129,6 +129,13 @@ $shots = @(
     @{ panel = "edit-workshop-rescaled"; args = @() },
     @{ panel = "edit-workshop-merge";    args = @() },
     @{ panel = "edit-workshop-merge-placed"; args = @() },
+    # The Merge Options window on each tab.
+    @{ panel = "edit-workshop-merge-options";         args = @() },
+    @{ panel = "edit-workshop-merge-options-anims";   args = @() },
+    @{ panel = "edit-workshop-merge-options-vis";     args = @() },
+    @{ panel = "edit-workshop-merge-options-summary"; args = @() },
+    @{ panel = "edit-workshop-merge-options-emitter"; args = @() },
+    @{ panel = "edit-workshop-merge-options-mesh";    args = @() },
     # The Portrait Maker's viewfinder, through the model's camera and a new one.
     @{ panel = "edit-workshop-portrait";     args = @() },
     @{ panel = "edit-workshop-portrait-new"; args = @() },

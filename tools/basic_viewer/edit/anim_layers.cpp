@@ -1,5 +1,6 @@
 #include "edit/anim_layers.h"
 
+#include "edit/anim_mirror.h"
 #include "edit/node_edits.h"
 
 #include <whiteout/models/wem/anim/crossing.h>
@@ -81,61 +82,6 @@ void KeyTimes(const wem::Clip& clip, const wem::SubTrack& track, std::set<i32>& 
 bool Reads(const wem::Clip& clip, const wem::SubTrack& track, const wem::AnimChannel& channel) {
     return !track.times.empty() && track.wellSized(channel.valueType) &&
            wem::ReadTrack(clip, track, channel.valueType, wem::ClipWindow(clip, 0, -1)).has_value();
-}
-
-/// What reflecting a channel's value does.
-enum Reflect : u8 { kKeep, kTranslation, kRotation };
-
-/// Per channel of @p model, the channel its value lands on when mirrored, and
-/// what the landing does to it. A node paired by the Skin workspace's rule
-/// lands on its pair's channel of the same kind, reflected if it is a
-/// translation or rotation; a node on the plane lands on itself, reflected; a
-/// node with no mirror, or whose pair has no such channel, stays where it is,
-/// as it was.
-void MirrorChannels(const wem::Model& model, wem::skinning::MirrorAxis axis, std::vector<u32>& to,
-                    std::vector<u8>& reflect) {
-    const std::vector<wem::AnimChannel>& channels = model.animChannels.channels;
-    const std::vector<wem::skinning::BoneMirror> pairs = wem::skinning::BuildBoneMirror(model.nodes, axis);
-    std::map<std::tuple<u32, u32, wem::Channel>, u32> byTarget;
-    for (u32 c = 0; c < channels.size(); ++c)
-        if (channels[c].target.kind == wem::TrackTarget::Kind::Node)
-            byTarget.emplace(std::tuple{channels[c].target.node, channels[c].target.sub, channels[c].target.channel}, c);
-    to.resize(channels.size());
-    reflect.assign(channels.size(), kKeep);
-    for (u32 c = 0; c < channels.size(); ++c) {
-        to[c] = c;
-        const wem::TrackTarget& target = channels[c].target;
-        if (target.kind != wem::TrackTarget::Kind::Node || target.node >= pairs.size() ||
-            pairs[target.node].source == wem::skinning::MirrorSource::None)
-            continue;
-        const auto found = byTarget.find(std::tuple{pairs[target.node].node, target.sub, target.channel});
-        if (found == byTarget.end() || channels[found->second].valueType != channels[c].valueType)
-            continue;
-        to[c] = found->second;
-        if (target.channel == wem::Channel::Translation && channels[c].valueType == wem::geom::AttrType::F32x3)
-            reflect[c] = kTranslation;
-        else if (target.channel == wem::Channel::Rotation && channels[c].valueType == wem::geom::AttrType::Quat)
-            reflect[c] = kRotation;
-    }
-}
-
-std::vector<u8> ReflectedValue(u8 reflect, wem::skinning::MirrorAxis axis, const std::vector<u8>& value) {
-    wem::Transform transform;
-    if (reflect == kTranslation && value.size() == sizeof(Vector3f)) {
-        std::memcpy(&transform.translation, value.data(), sizeof(Vector3f));
-        transform = MirroredTransform(transform, axis);
-        std::vector<u8> out(sizeof(Vector3f));
-        std::memcpy(out.data(), &transform.translation, sizeof(Vector3f));
-        return out;
-    }
-    if (reflect == kRotation && value.size() == sizeof(Quaternion)) {
-        std::memcpy(&transform.rotation, value.data(), sizeof(Quaternion));
-        transform = MirroredTransform(transform, axis);
-        std::vector<u8> out(sizeof(Quaternion));
-        std::memcpy(out.data(), &transform.rotation, sizeof(Quaternion));
-        return out;
-    }
-    return value;
 }
 
 u32 ClipMsOf(const wem::Document& document, u32 clip) {
