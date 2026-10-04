@@ -50,10 +50,10 @@ Vector3f Corner(const Vector3f& lo, const Vector3f& hi, int i) {
     return {(i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z};
 }
 
-// The box to frame, in world units: the source's for @p sequence, else the
-// bounds stamped at spawn. Through the transform the actor is drawn with, all
-// eight corners re-min/maxed, since a basis change can swap which corner is
-// the minimum.
+} // namespace
+
+// Through the transform the actor is drawn with, all eight corners
+// re-min/maxed, since a basis change can swap which corner is the minimum.
 ModelBounds WorldFramingBox(renderer::model::Actor* hero, i32 sequence) {
     ModelBounds b;
     if (!hero)
@@ -81,15 +81,8 @@ ModelBounds WorldFramingBox(renderer::model::Actor* hero, i32 sequence) {
     return out;
 }
 
-// How far from the box's centre an orbit at @p yaw / @p pitch must stand for
-// every corner to fall inside half-angle tangents @p tanH and @p tanV.
-f32 FitDistance(const Vector3f& lo, const Vector3f& hi, f32 yaw, f32 pitch, f32 tanH, f32 tanV) {
-    const f32 cosP = std::cos(pitch), sinP = std::sin(pitch);
-    const f32 cosY = std::cos(yaw), sinY = std::sin(yaw);
-    // Camera's own basis: the eye sits at target + (cosP·cosY, cosP·sinY, sinP)·d.
-    const Vector3f forward{-cosP * cosY, -cosP * sinY, -sinP};
-    const Vector3f right{-sinY, cosY, 0.0f};
-    const Vector3f up{-sinP * cosY, -sinP * sinY, cosP};
+f32 FitDistance(const Vector3f& lo, const Vector3f& hi, const Vector3f& forward, const Vector3f& right,
+                const Vector3f& up, f32 tanH, f32 tanV) {
     const Vector3f centre = (lo + hi) * 0.5f;
     f32 d = 0.0f;
     for (int i = 0; i < 8; ++i) {
@@ -99,6 +92,19 @@ f32 FitDistance(const Vector3f& lo, const Vector3f& hi, f32 yaw, f32 pitch, f32 
         d = (std::max)({d, std::abs(rel.dot(right)) / tanH - depth, std::abs(rel.dot(up)) / tanV - depth});
     }
     return d;
+}
+
+namespace {
+
+// The same for an orbit at @p yaw / @p pitch.
+f32 FitDistance(const Vector3f& lo, const Vector3f& hi, f32 yaw, f32 pitch, f32 tanH, f32 tanV) {
+    const f32 cosP = std::cos(pitch), sinP = std::sin(pitch);
+    const f32 cosY = std::cos(yaw), sinY = std::sin(yaw);
+    // Camera's own basis: the eye sits at target + (cosP·cosY, cosP·sinY, sinP)·d.
+    const Vector3f forward{-cosP * cosY, -cosP * sinY, -sinP};
+    const Vector3f right{-sinY, cosY, 0.0f};
+    const Vector3f up{-sinP * cosY, -sinP * sinY, cosP};
+    return tools::FitDistance(lo, hi, forward, right, up, tanH, tanV);
 }
 
 } // namespace

@@ -1,6 +1,8 @@
 #include "edit/element_edits.h"
 
+#include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/geometry/primitives.h>
+#include <whiteout/models/wem/geometry/triangulation.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 
 #include "edit/element_selection.h"
@@ -1088,13 +1090,13 @@ ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::In
                           });
 }
 
-ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level) {
+ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level, const wem::geom::ChamferParams& params) {
     if (level != MeshLevel::Edge)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     return OpenAmountTool(scope, level, LiveTool::Chamfer,
                           [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
                               return geom::PlanChamferEdges(mesh, skinning::BuildPointTable(mesh),
-                                                            SelectionSetOf(picks, m, level));
+                                                            SelectionSetOf(picks, m, level), params);
                           });
 }
 
@@ -1608,6 +1610,24 @@ void AppendMesh(EditSession& session, MeshGeometryEdit& edit, wem::Mesh made) {
     edit.changes.push_back({at, nullptr, std::make_shared<const wem::Mesh>(meshes.back())});
 }
 
+/// Every vertex of @p made bound to @p bone, or to the model's first BONE
+/// when that is invalid: a geoset whose vertices name no bone is one the file
+/// has no palette to write and the game has nothing to draw it with.
+void BindWhole(const wem::Model& model, wem::Mesh& made, u32 bone) {
+    if (bone >= model.nodes.nodes.size()) {
+        bone = wem::kInvalidIndex;
+        for (u32 n = 0; n < model.nodes.nodes.size() && bone == wem::kInvalidIndex; ++n)
+            if (model.nodes.nodes[n].kind == wem::NodeKind::Bone)
+                bone = n;
+    }
+    if (bone == wem::kInvalidIndex)
+        return;
+    const geom::Influence one{bone, 1.0f};
+    made.skin.reset(made.vertexCount());
+    for (u32 v = 0; v < made.vertexCount(); ++v)
+        made.skin.assignVertex(v, std::span<const geom::Influence>(&one, 1));
+}
+
 } // namespace
 
 ToolRefusal RunDetach(const ElementScope& scope, MeshLevel level, DetachTo to) {
@@ -1907,13 +1927,18 @@ ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis,
 
 ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
                          const wem::geom::PrimitiveParams& params, const Vector3f& at, PrimitiveTo to) {
+    return RunMadeMesh(scope,
+                       kind == PrimitiveKind::Box        ? geom::MakeBox(params)
+                       : kind == PrimitiveKind::Plane    ? geom::MakePlane(params)
+                       : kind == PrimitiveKind::Cylinder ? geom::MakeCylinder(params)
+                       : kind == PrimitiveKind::Cone     ? geom::MakeCone(params)
+                                                         : geom::MakeSphere(params),
+                       at, to);
+}
+
+ToolRefusal RunMadeMesh(const ElementScope& scope, wem::Mesh made, const Vector3f& at, PrimitiveTo to) {
     EditSession& session = scope.session;
     session.Settle();
-    wem::Mesh made = kind == PrimitiveKind::Box        ? geom::MakeBox(params)
-                     : kind == PrimitiveKind::Plane    ? geom::MakePlane(params)
-                     : kind == PrimitiveKind::Cylinder ? geom::MakeCylinder(params)
-                     : kind == PrimitiveKind::Cone     ? geom::MakeCone(params)
-                                                       : geom::MakeSphere(params);
     if (made.faceCount() == 0)
         return {.model = wem::geom::ModelRefusal::WouldFold};
     // It is built round the origin and put where the gizmo is (§3.16).
@@ -2020,27 +2045,11 @@ ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
     // nobody asked for, and one that reads as a choice already made.
     if (!made.sections.empty())
         made.sections.front().materialSlot = wem::kInvalidIndex;
-    // It is bound to something, though: a geoset whose vertices name no bone is
-    // one the file has no palette to write and the game has nothing to draw it
-    // with -- the shell path says the same about a shell that would "sit still
-    // while the model moved". The model's first BONE, which is the one the Skin
-    // workspace opens on and where this is changed.
-    {
-        const wem::Model& model = ModelOf(session);
-        bool found = false;
-        u32 bone = 0;
-        for (u32 n = 0; n < model.nodes.nodes.size() && !found; ++n)
-            if (model.nodes.nodes[n].kind == wem::NodeKind::Bone) {
-                bone = n;
-                found = true;
-            }
-        if (found) {
-            const geom::Influence one{bone, 1.0f};
-            made.skin.reset(made.vertexCount());
-            for (u32 v = 0; v < made.vertexCount(); ++v)
-                made.skin.assignVertex(v, std::span<const geom::Influence>(&one, 1));
-        }
-    }
+    // It is bound to something, though -- the shell path says the same about a
+    // shell that would "sit still while the model moved". The model's first
+    // BONE, which is the one the Skin workspace opens on and where this is
+    // changed.
+    BindWhole(ModelOf(session), made, wem::kInvalidIndex);
     MeshGeometryEdit edit;
     edit.level = session.Level();
     edit.selectionBefore = session.ElementPicks();
@@ -2048,6 +2057,103 @@ ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
     edit.selectionAfter = edit.selectionBefore;
     session.Commit(EditStep(std::move(edit)));
     return {};
+}
+
+CreateMeshOutcome RunCreateMesh(const ElementScope& scope, const MeshArrays& arrays, f32 creaseAngle) {
+    EditSession& session = scope.session;
+    CreateMeshOutcome outcome;
+    const u32 points = static_cast<u32>(arrays.positions.size());
+    usize corners = 0;
+    if (points < 3 || arrays.faces.empty()) {
+        outcome.error = "a mesh needs three positions and one face at least";
+        return outcome;
+    }
+    // Every index checked before anything is built, so the error can name it.
+    for (usize f = 0; f < arrays.faces.size(); ++f) {
+        const std::vector<u32>& face = arrays.faces[f];
+        if (face.size() < 3) {
+            outcome.error = "faces[" + std::to_string(f) + "] has " + std::to_string(face.size()) +
+                            " corners; a face needs three or more";
+            return outcome;
+        }
+        for (usize c = 0; c < face.size(); ++c) {
+            if (face[c] >= points) {
+                outcome.error = "faces[" + std::to_string(f) + "][" + std::to_string(c) + "] is " +
+                                std::to_string(face[c]) + ", past the " + std::to_string(points) +
+                                " positions (indices start at 0)";
+                return outcome;
+            }
+            for (usize d = 0; d < c; ++d)
+                if (face[d] == face[c]) {
+                    outcome.error = "faces[" + std::to_string(f) + "] visits vertex " + std::to_string(face[c]) +
+                                    " twice";
+                    return outcome;
+                }
+        }
+        corners += face.size();
+    }
+    const bool uvPerCorner = !arrays.uvs.empty() && arrays.uvs.size() == corners && corners != points;
+    if (!arrays.uvs.empty() && arrays.uvs.size() != points && arrays.uvs.size() != corners) {
+        outcome.error = "uvs has " + std::to_string(arrays.uvs.size()) + " entries; give one per position (" +
+                        std::to_string(points) + ") or one per face corner (" + std::to_string(corners) + ")";
+        return outcome;
+    }
+    if (!arrays.normals.empty() && arrays.normals.size() != corners) {
+        outcome.error = "normals has " + std::to_string(arrays.normals.size()) + " entries; give one per face corner (" +
+                        std::to_string(corners) + ")";
+        return outcome;
+    }
+    session.Settle();
+    geom::MeshBuilder builder;
+    std::vector<geom::VertexId> ids;
+    ids.reserve(points);
+    for (const Vector3f& p : arrays.positions)
+        ids.push_back(builder.addVertex(p));
+    wem::MeshSection section;
+    section.name = arrays.name;
+    section.materialSlot = arrays.material;
+    builder.addSection(std::move(section));
+    const std::string uvName = geom::names::uv(0);
+    usize corner = 0;
+    for (const std::vector<u32>& face : arrays.faces) {
+        std::vector<geom::VertexId> loop;
+        for (const u32 v : face)
+            loop.push_back(ids[v]);
+        const geom::FaceId made = builder.addFace(loop, 0);
+        for (u32 c = 0; c < face.size(); ++c, ++corner) {
+            if (!arrays.uvs.empty())
+                builder.setCornerAttr(made, c, uvName, uvPerCorner ? arrays.uvs[corner] : arrays.uvs[face[c]]);
+            if (!arrays.normals.empty())
+                builder.setCornerAttr(made, c, geom::names::kNormal, arrays.normals[corner].normalized());
+        }
+    }
+    geom::MeshBuilder::BuildOutcome built = builder.build(geom::RepairPolicy::RepairAndRecord);
+    if (built.refused || built.mesh.faceCount() == 0) {
+        outcome.refusal = {.model = wem::geom::ModelRefusal::WouldFold};
+        return outcome;
+    }
+    outcome.repairs = built.repairStats;
+    wem::Mesh mesh = std::move(built.mesh);
+    mesh.name = arrays.name;
+    // Prepared as a first edit prepares a file's mesh: coincident corners
+    // welded into one surface, seams and hard edges marked where the arrays'
+    // corner values part.
+    outcome.verticesWelded = geom::PrepareForModelling(mesh).verticesWelded;
+    mesh.ensureConnectivity();
+    if (arrays.normals.empty())
+        geom::RecomputeNormals(mesh, creaseAngle);
+    geom::Canonicalize(mesh);
+    geom::MaterialiseRows(mesh);
+    mesh.recomputeBounds();
+    BindWhole(ModelOf(session), mesh, arrays.bone);
+    MeshGeometryEdit edit;
+    edit.level = session.Level();
+    edit.selectionBefore = session.ElementPicks();
+    outcome.mesh = static_cast<u32>(ModelOf(session).meshes.size());
+    AppendMesh(session, edit, std::move(mesh));
+    edit.selectionAfter = edit.selectionBefore;
+    session.Commit(EditStep(std::move(edit)));
+    return outcome;
 }
 
 // ---- The rest of the Topology group ---------------------------------------------------
@@ -2098,6 +2204,53 @@ ToolRefusal RunToPolygons(const ElementScope& scope, MeshLevel level, const wem:
 ToolRefusal RunRetriangulate(const ElementScope& scope, MeshLevel level) {
     return PressOverMeshes(scope, level, false, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
         return geom::PlanRetriangulate(mesh, faces);
+    });
+}
+
+ToolRefusal RunSubdivide(const ElementScope& scope, MeshLevel level, const wem::geom::SubdivideParams& params) {
+    if (level != MeshLevel::Mesh && level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
+        return geom::PlanSubdivide(mesh, faces, params);
+    });
+}
+
+ToolRefusal RunSmooth(const ElementScope& scope, MeshLevel level, const wem::geom::SmoothParams& params) {
+    const auto plan = [&](wem::Mesh& mesh, const geom::ElementSet& set) { return geom::PlanSmooth(mesh, set, params); };
+    if (level == MeshLevel::Vertex)
+        return PressOverSelection(scope, level, false, plan);
+    if (level != MeshLevel::Mesh && level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return PressOverMeshes(scope, level, false, plan);
+}
+
+ToolRefusal RunNormals(const ElementScope& scope, MeshLevel level, bool outside, f32 angle) {
+    if (level != MeshLevel::Mesh && level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return PressOverMeshes(scope, level, outside, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
+        wem::geom::ModelPlan plan;
+        plan.renumbers = false;
+        if (outside) {
+            plan = geom::PlanOrientOutward(mesh, faces);
+            if (plan.refused())
+                return plan;
+        }
+        // Every face asked for is re-shaded, whether or not it turned.
+        const geom::Topology& topology = std::as_const(mesh).topology();
+        std::vector<u8> asked(topology.faceCount(), faces.faces.empty() ? 1 : 0);
+        for (const u32 f : faces.faces)
+            if (f < asked.size())
+                asked[f] = 1;
+        std::vector<geom::FaceId> shaded;
+        for (u32 f = 0; f < topology.faceCount(); ++f)
+            if (asked[f] && !topology.isDeleted(geom::FaceId(f)))
+                shaded.push_back(geom::FaceId(f));
+        geom::RecomputeNormals(mesh, shaded, angle);
+        for (const geom::FaceId f : shaded)
+            plan.changedFaces.push_back(f.value());
+        std::sort(plan.changedFaces.begin(), plan.changedFaces.end());
+        plan.changedFaces.erase(std::unique(plan.changedFaces.begin(), plan.changedFaces.end()), plan.changedFaces.end());
+        return plan;
     });
 }
 

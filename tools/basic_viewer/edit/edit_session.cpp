@@ -102,6 +102,9 @@ u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
 
 void EditJournal::Clear() {
     entries_.clear();
+    groups_.clear();
+    labels_.clear();
+    openGroup_ = 0;
     cursor_ = 0;
     // The document keeps whatever the entries did to it; whether that is what
     // the file holds is no longer known, so the safe answer is "no".
@@ -114,8 +117,36 @@ void EditJournal::Push(JournalEntry entry) {
     if (savePoint_ > cursor_)
         savePoint_ = savePoint_ <= entries_.size() && OnlySelections(cursor_, savePoint_) ? cursor_ : kLostSavePoint;
     entries_.resize(cursor_);
+    groups_.resize(cursor_);
     entries_.push_back(std::move(entry));
+    groups_.push_back(openGroup_);
     cursor_ = entries_.size();
+}
+
+void EditJournal::OpenGroup(u32 group, std::string label) {
+    openGroup_ = group;
+    if (group != 0)
+        labels_.emplace_back(group, std::move(label));
+}
+
+const std::string& EditJournal::LabelOf(u32 group) const {
+    static const std::string kNone;
+    if (group == 0)
+        return kNone;
+    for (const auto& [id, label] : labels_)
+        if (id == group)
+            return label;
+    return kNone;
+}
+
+void EditJournal::Truncate(usize size) {
+    if (size >= entries_.size())
+        return;
+    entries_.resize(size);
+    groups_.resize(size);
+    cursor_ = std::min(cursor_, size);
+    if (savePoint_ != kLostSavePoint && savePoint_ > size)
+        savePoint_ = kLostSavePoint;
 }
 
 const JournalEntry* EditJournal::Undo(wem::Document& document, u32 model) {
@@ -686,7 +717,18 @@ void EditSession::SetPrimaryBone(u32 node) {
     primaryBone_ = node;
 }
 
+std::string EditSession::Remover() const {
+    const std::string& label = journal_.LabelOf(journal_.OpenGroupId());
+    return label.empty() ? "an edit or an undo in the editor" : "'" + label + "'";
+}
+
+const HandleTable& EditSession::Handles() const {
+    handles_.Sync(document_, model_, Remover());
+    return handles_;
+}
+
 void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
+    handles_.Remap(HandleKind::Node, remap, Remover());
     FollowPoseNodes(poseStrip_, [&remap](u32 node) {
         return node < remap.size() ? remap[node] : wem::kInvalidNode;
     });
@@ -715,6 +757,10 @@ void EditSession::PruneNodeIndices(u32 count) {
 }
 
 void EditSession::FollowMaterials(const EditStep& step, bool forward) {
+    if (const auto* remove = std::get_if<MaterialRemoveEdit>(&step))
+        handles_.Remap(HandleKind::Material, forward ? remove->remap : InverseRemap(remove->remap), Remover());
+    if (const auto* remove = std::get_if<TextureRemoveEdit>(&step))
+        handles_.Remap(HandleKind::Texture, forward ? remove->remap : InverseRemap(remove->remap), Remover());
     if (const auto* add = std::get_if<MaterialAddEdit>(&step); add && forward)
         materialPicks_.slot = add->slot;
     if (const auto* remove = std::get_if<MaterialRemoveEdit>(&step))
@@ -729,6 +775,15 @@ void EditSession::FollowMaterials(const EditStep& step, bool forward) {
 }
 
 void EditSession::FollowClips(const EditStep& step, bool forward) {
+    // A removal shifts every clip after it down one, and its undo back up.
+    if (const auto* remove = std::get_if<ClipRemoveEdit>(&step)) {
+        const usize held = handles_.Of(HandleKind::Clip).size();
+        std::vector<u32> remap(held);
+        for (u32 c = 0; c < held; ++c)
+            remap[c] = forward ? (c < remove->index ? c : c == remove->index ? wem::kInvalidIndex : c - 1)
+                               : (c < remove->index ? c : c + 1);
+        handles_.Remap(HandleKind::Clip, remap, Remover());
+    }
     // The Skin pose strip's Animation base names a clip the same way: a removal
     // renumbers it, and a strip on the removed clip goes back to Rest rather
     // than onto whichever animation slid into its index (§11.1).
@@ -827,6 +882,7 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
             if (remap[from] < through.size())
                 through[remap[from]] = from;
     }
+    handles_.Remap(HandleKind::Mesh, through, Remover());
     if (meshRemapSinceBuild_.empty()) {
         meshRemapSinceBuild_.resize(through.size());
         for (u32 i = 0; i < meshRemapSinceBuild_.size(); ++i)
@@ -934,6 +990,36 @@ bool EditSession::UnlinkSelected() {
     return LinkSelected(wem::kInvalidNode);
 }
 
+bool EditSession::RemoveNodeSet(const std::vector<u32>& nodes) {
+    NodeRemoveEdit remove = RemoveNodes(document_, model_, nodes);
+    if (remove.empty())
+        return false;
+    FollowNodeIndices(remove.remap);
+    return Commit(std::move(remove));
+}
+
+bool EditSession::LinkNodeSet(const std::vector<u32>& nodes, u32 parent) {
+    NodeLinkEdit link = LinkNodes(document_, model_, nodes, parent);
+    if (link.empty())
+        return false;
+    if (!link.remap.empty())
+        FollowNodeIndices(link.remap);
+    return Commit(std::move(link));
+}
+
+bool EditSession::CopyNodeSet(const std::vector<u32>& nodes, std::optional<MirrorAxis> mirror,
+                              std::vector<u32>* made) {
+    NodeCopyEdit copy = CopyNodes(document_, model_, nodes, mirror);
+    if (copy.empty())
+        return false;
+    if (made) {
+        made->resize(copy.nodes.size());
+        for (usize i = 0; i < made->size(); ++i)
+            (*made)[i] = copy.first + static_cast<u32>(i);
+    }
+    return Commit(std::move(copy));
+}
+
 bool EditSession::MergeSelectedMeshes() {
     MeshMergeEdit merge = MergeMeshes(document_, model_, meshPicks_);
     if (merge.empty())
@@ -964,6 +1050,67 @@ bool EditSession::Undo() {
     // Under a gesture, Undo cancels it and nothing else (§5.4).
     if (CancelLive() || CancelHost())
         return true;
+    const u32 group = journal_.UndoGroup();
+    if (!UndoOne())
+        return false;
+    while (group != 0 && journal_.UndoGroup() == group)
+        if (!UndoOne())
+            break;
+    return true;
+}
+
+bool EditSession::Redo() {
+    if (CancelLive() || CancelHost())
+        return true;
+    const u32 group = journal_.RedoGroup();
+    if (!RedoOne())
+        return false;
+    while (group != 0 && journal_.RedoGroup() == group)
+        if (!RedoOne())
+            break;
+    return true;
+}
+
+void EditSession::BeginGroup(std::string label) {
+    if (GroupOpen())
+        EndGroup();
+    Settle();
+    // The user's own held selection is theirs, not the group's.
+    JournalHeldSelection();
+    groupStart_ = journal_.Cursor();
+    journal_.OpenGroup(nextGroup_++, std::move(label));
+}
+
+void EditSession::EndGroup() {
+    if (!GroupOpen())
+        return;
+    Settle();
+    journal_.CloseGroup();
+}
+
+void EditSession::AbortGroup() {
+    if (!GroupOpen())
+        return;
+    CancelLive();
+    CancelHost();
+    while (journal_.Cursor() > groupStart_ && UndoOne()) {
+    }
+    // Only the group's own entries go: a group that pushed nothing leaves the
+    // redo branch past it, which is the user's.
+    const bool pushed = journal_.GroupAt(groupStart_) == journal_.OpenGroupId();
+    journal_.CloseGroup();
+    if (pushed)
+        journal_.Truncate(groupStart_);
+}
+
+void EditSession::SetSelectionAsStep(const std::function<void()>& change) {
+    Settle();
+    RecordSelection(/*acted=*/false, /*held=*/false);
+    change();
+    RecordSelection(/*acted=*/true, /*held=*/false);
+}
+
+bool EditSession::UndoOne() {
     heldSelection_.reset();
     wem::NodeTree* tree = Nodes();
     const JournalEntry* stepped = tree ? journal_.Undo(document_, model_) : nullptr;
@@ -1012,9 +1159,7 @@ bool EditSession::Undo() {
     return true;
 }
 
-bool EditSession::Redo() {
-    if (CancelLive() || CancelHost())
-        return true;
+bool EditSession::RedoOne() {
     heldSelection_.reset();
     wem::NodeTree* tree = Nodes();
     const JournalEntry* stepped = tree ? journal_.Redo(document_, model_) : nullptr;

@@ -3,6 +3,9 @@
 #include "ui/settings_window.h"
 
 #include "app/viewer_app.h"
+#if WDX_HAVE_MCP
+#include "ui/mcp_approval.h"
+#endif
 #include "backend_names.h"
 #include "color_pack.h"
 #include "export/corn_effect_build.h"
@@ -613,6 +616,10 @@ void SettingsWindow::BuildGeneralPage() {
 
     ImGui::Separator();
     BuildToolsSection();
+#if WDX_HAVE_MCP
+    ImGui::Separator();
+    ui::BuildMcpSection(ctx_.app);
+#endif
 }
 
 // Written on change, like the tools path: the next conversion reads it, and

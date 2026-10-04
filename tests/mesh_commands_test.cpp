@@ -1,0 +1,393 @@
+// ============================================================================
+// The modelling commands an agent calls (MCP_SERVER_PLAN.md G-M2 items 3-4):
+// selection by query on primitives, every mesh_op taken back whole by one
+// Undo, refusals in the editor's English, stale element ids refused, and a
+// mesh from arrays with its bad index named. Headless: a session over a new
+// document, no device.
+// ============================================================================
+
+#include "edit/commands/command_registry.h"
+#include "edit/model_create.h"
+#include "localization.h"
+#include "mcp/command_batch.h"
+
+#include <whiteout/models/wem/reflect_bytes.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+namespace commands = ::whiteout::flakes::edit::commands;
+namespace json = ::whiteout::models::gltf::json;
+
+namespace {
+
+edit::EditSession NewSession() {
+    edit::NewModelSpec spec;
+    spec.profile = wem::ProfileId::Wc3Classic;
+    spec.name = "agent";
+    return edit::EditSession(edit::NewModelDocument(spec), spec.profile);
+}
+
+json::Value Parsed(const std::string& text) {
+    json::ParseResult parsed = json::Parse(text);
+    INFO(text);
+    REQUIRE(parsed.ok());
+    return *parsed.value;
+}
+
+commands::CommandResult Call(edit::EditSession& session, const char* command, const std::string& args) {
+    const commands::CommandSpec* spec = commands::Registry().Get(command);
+    REQUIRE(spec != nullptr);
+    return mcp::RunGrouped(session, *spec, Parsed(args), std::string("MCP: ") + command);
+}
+
+commands::CommandResult Ok(edit::EditSession& session, const char* command, const std::string& args) {
+    commands::CommandResult r = Call(session, command, args);
+    INFO(command << " " << args << ": " << r.error);
+    REQUIRE(r.ok);
+    return r;
+}
+
+std::vector<u8> Bytes(const edit::EditSession& session) {
+    return wem::ReflectBytes(session.Document());
+}
+
+const wem::Mesh& MeshNamed(const edit::EditSession& session, const char* handle) {
+    const edit::HandleTable::Lookup found = session.Handles().Resolve(edit::HandleKind::Mesh, handle);
+    INFO(found.error);
+    REQUIRE(found.Found());
+    return session.Document().models[session.ModelIndex()].meshes[found.index];
+}
+
+/// How many elements the last `select` matched.
+f64 Matched(const commands::CommandResult& r) {
+    f64 total = 0;
+    const json::Value& meshes = r.data.arrayOf("meshes");
+    for (usize i = 0; i < meshes.size(); ++i)
+        total += meshes.at(i).numberOf("matched");
+    return total;
+}
+
+/// A UV result's Check rows.
+const json::Value& Rows(const commands::CommandResult& r) {
+    const json::Value* rows = r.data.find("rows");
+    REQUIRE(rows != nullptr);
+    REQUIRE(rows->isObject());
+    return *rows;
+}
+
+const char* kTop = R"({"normal":{"dir":[0,0,1],"within_deg":5}})";
+
+} // namespace
+
+TEST_CASE("A box's faces by normal: exactly one faces +Z", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    const commands::CommandResult made = Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    CHECK(made.data.stringOf("mesh") == "Box");
+    CHECK(MeshNamed(session, "Box").faceCount() == 6);
+    const commands::CommandResult top =
+        Ok(session, "select", std::string(R"({"target":"faces","mesh":"Box","where":)") + kTop + "}");
+    CHECK(Matched(top) == 1);
+    // Sides: four faces whose normal is level.
+    const commands::CommandResult sides = Ok(
+        session, "select",
+        R"({"target":"faces","mesh":"Box","where":{"not":{"any":[{"normal":{"dir":[0,0,1],"within_deg":5}},{"normal":{"dir":[0,0,-1],"within_deg":5}}]}}})");
+    CHECK(Matched(sides) == 4);
+    // The top's four corners are eight points' worth of nothing: one point each.
+    const commands::CommandResult corners =
+        Ok(session, "select", R"({"target":"vertices","mesh":"Box","where":{"position":{"axis":"z","above":9}}})");
+    CHECK(Matched(corners) >= 4);
+    const commands::CommandResult nearest =
+        Ok(session, "select", R"({"target":"faces","mesh":"Box","where":{"nearest":{"point":[30,0,0]}}})");
+    CHECK(Matched(nearest) == 1);
+    // One Undo puts the selection before the last select back: the four sides,
+    // which the vertex-level select in between left alone.
+    REQUIRE(session.Undo());
+    CHECK(session.ElementPicks().CountAt(edit::MeshLevel::Polygon).first == 4);
+}
+
+TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
+    struct Case {
+        const char* primitive;
+        const char* command;
+        std::string args;
+    };
+    const std::string top = std::string(R"("where":)") + kTop;
+    const std::string topEdges = R"("level":"edges","where":{"all":[{"position":{"axis":"z","above":9}},{"border":false}]})";
+    const Case cases[] = {
+        {"box", "mesh_extrude", "{" + top + R"(,"amount":5})"},
+        {"box", "mesh_inset", "{" + top + R"(,"amount":2})"},
+        {"box", "mesh_chamfer", "{" + topEdges + R"(,"amount":1})"},
+        {"box", "mesh_bevel", "{" + topEdges + R"(,"amount":1,"segments":3})"},
+        {"box", "mesh_delete", "{" + top + "}"},
+        {"box", "mesh_flip", "{" + top + "}"},
+        {"box", "mesh_soft", "{" + topEdges + "}"},
+        {"box", "mesh_divide", "{" + topEdges + R"(,"segments":3})"},
+        {"box", "mesh_slice", R"({"axis":"z","origin":[0,0,2]})"},
+        {"box", "mesh_triangulate", "{}"},
+        {"box", "mesh_detach", "{" + top + R"(,"to":"new_mesh"})"},
+        {"box", "mesh_duplicate", "{" + top + "}"},
+        {"box", "mesh_collapse", R"({"level":"vertices","where":{"position":{"axis":"z","above":9}}})"},
+        {"box", "mesh_mirror", R"({"axis":"x","copy":true})"},
+        {"cylinder", "mesh_loop_cut", R"({"near":[10,0,0]})"},
+        {"box", "mesh_subdivide", "{}"},
+        {"box", "mesh_subdivide", R"({"scheme":"linear","levels":2})"},
+        {"sphere", "mesh_smooth", R"({"iterations":3,"scheme":"taubin"})"},
+        {"plane", "mesh_hinge", R"({"where":{"nearest":{"point":[5,5,0]}},"angle_deg":30,"hinge_near":[10,5,0]})"},
+    };
+    for (const Case& c : cases) {
+        edit::EditSession session = NewSession();
+        const std::string create = std::string(R"({"name":"Shape","size":10,"segments":2,"primitive":")") +
+                                   c.primitive + "\"}";
+        Ok(session, "mesh_create", create);
+        const std::vector<u8> before = Bytes(session);
+        std::string args = c.args;
+        args.insert(1, R"("mesh":"Shape")" + std::string(args.size() > 2 ? "," : ""));
+        const commands::CommandResult r = Ok(session, c.command, args);
+        INFO(c.command << ": " << r.text);
+        const std::vector<u8> after = Bytes(session);
+        CHECK(after != before);
+        REQUIRE(session.Undo());
+        CHECK(Bytes(session) == before);
+        REQUIRE(session.Redo());
+        CHECK(Bytes(session) == after);
+    }
+}
+
+TEST_CASE("An extrude grows the box by its walls and selects the new top", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    const commands::CommandResult r =
+        Ok(session, "mesh_extrude", std::string(R"({"mesh":"Box","where":)") + kTop + R"(,"amount":5})");
+    CHECK(MeshNamed(session, "Box").faceCount() == 10);
+    CHECK(MeshNamed(session, "Box").bounds.maximum.z == 15.0f);
+    CHECK(session.ElementPicks().CountAt(edit::MeshLevel::Polygon).first == 1);
+    CHECK(r.text.find("6 -> 10 faces") != std::string::npos);
+}
+
+TEST_CASE("Loop on a cut 12-sided cylinder selects its 12 edges", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"cylinder","size":[10,10,10],"sides":12,"name":"Can"})");
+    CHECK(MeshNamed(session, "Can").faceCount() == 14);
+    Ok(session, "mesh_loop_cut", R"({"mesh":"Can","near":[10,0,0]})");
+    CHECK(MeshNamed(session, "Can").faceCount() == 26);
+    // The new ring's edge from 0 to 30 degrees, at the cut's height.
+    const commands::CommandResult ring =
+        Ok(session, "select", R"({"target":"edges","mesh":"Can","where":{"loop":{"near":[9.33,2.5,0]}}})");
+    CHECK(Matched(ring) == 12);
+    // ring {near} on an upright edge walks across the band: 12 of them.
+    const commands::CommandResult across =
+        Ok(session, "select", R"({"target":"edges","mesh":"Can","where":{"ring":{"near":[10,0,5]}}})");
+    CHECK(Matched(across) == 12);
+}
+
+TEST_CASE("A stale topology_rev is refused, a fresh one runs", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    const commands::CommandResult first =
+        Ok(session, "select", std::string(R"({"target":"faces","mesh":"Box","where":)") + kTop + "}");
+    const u32 rev = static_cast<u32>(first.data.arrayOf("meshes").at(0).numberOf("topology_rev"));
+    const u32 id = first.data.arrayOf("meshes").at(0).arrayOf("ids").at(0).asU32();
+    Ok(session, "select",
+       R"({"target":"faces","mesh":"Box","topology_rev":)" + std::to_string(rev) + R"(,"where":{"ids":[)" +
+           std::to_string(id) + "]}}");
+    Ok(session, "mesh_extrude", std::string(R"({"mesh":"Box","where":)") + kTop + R"(,"amount":5})");
+    const commands::CommandResult stale =
+        Call(session, "select",
+             R"({"target":"faces","mesh":"Box","topology_rev":)" + std::to_string(rev) + R"(,"where":{"ids":[)" +
+                 std::to_string(id) + "]}}");
+    REQUIRE_FALSE(stale.ok);
+    CHECK(stale.error.find("stale") != std::string::npos);
+    const commands::CommandResult past =
+        Call(session, "select", R"({"target":"faces","mesh":"Box","where":{"ids":[999]}})");
+    REQUIRE_FALSE(past.ok);
+    CHECK(past.error.find("999") != std::string::npos);
+}
+
+TEST_CASE("A refusal reads in the editor's English and changes nothing", "[mcp][mesh]") {
+    i18n::Localizer::instance().load(WDX_LANG_DIR, i18n::Language::German);
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    const std::vector<u8> before = Bytes(session);
+    // Nothing selected: the editor's own sentence, in English though the UI is German.
+    const commands::CommandResult r = Call(session, "mesh_delete", R"({"mesh":"Box"})");
+    REQUIRE_FALSE(r.ok);
+    CHECK(r.error.find("Select something first.") != std::string::npos);
+    CHECK(Bytes(session) == before);
+    // A closed box has no border to cap.
+    const commands::CommandResult cap = Call(session, "mesh_cap", R"({"mesh":"Box"})");
+    REQUIRE_FALSE(cap.ok);
+    CHECK(Bytes(session) == before);
+    // A level the op does not run on is named.
+    const commands::CommandResult level = Call(session, "mesh_inset", R"({"mesh":"Box","level":"edges"})");
+    REQUIRE_FALSE(level.ok);
+    CHECK(level.error.find("faces") != std::string::npos);
+    i18n::Localizer::instance().load(WDX_LANG_DIR, i18n::Language::English);
+}
+
+TEST_CASE("A mesh from arrays welds its corners; a bad index is named", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    // A cube as six separate quads: 24 positions, every corner its own.
+    std::string positions;
+    std::string faces;
+    const f32 s = 10.0f;
+    const f32 corners[8][3] = {{-s, -s, -s}, {s, -s, -s}, {s, s, -s}, {-s, s, -s},
+                               {-s, -s, s},  {s, -s, s},  {s, s, s},  {-s, s, s}};
+    const u32 quads[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}};
+    u32 next = 0;
+    for (const auto& quad : quads) {
+        faces += std::string(faces.empty() ? "" : ",") + "[";
+        for (u32 c = 0; c < 4; ++c) {
+            const f32* p = corners[quad[c]];
+            positions += std::string(positions.empty() ? "" : ",") + "[" + std::to_string(p[0]) + "," +
+                         std::to_string(p[1]) + "," + std::to_string(p[2]) + "]";
+            faces += (c ? "," : "") + std::to_string(next++);
+        }
+        faces += "]";
+    }
+    const commands::CommandResult made =
+        Ok(session, "mesh_create", R"({"name":"Crate","positions":[)" + positions + R"(],"faces":[)" + faces + "]}");
+    const wem::Mesh& crate = MeshNamed(session, "Crate");
+    CHECK(crate.faceCount() == 6);
+    CHECK(crate.vertexCount() <= 24);
+    CHECK(made.data.numberOf("welded") > 0);
+    // One Undo takes it away.
+    const usize meshes = session.Document().models[0].meshes.size();
+    REQUIRE(session.Undo());
+    CHECK(session.Document().models[0].meshes.size() == meshes - 1);
+
+    const commands::CommandResult bad = Call(
+        session, "mesh_create", R"({"positions":[[0,0,0],[1,0,0],[0,1,0]],"faces":[[0,1,2],[0,2,7]]})");
+    REQUIRE_FALSE(bad.ok);
+    CHECK(bad.error.find("faces[1][2] is 7") != std::string::npos);
+    CHECK(session.Document().models[0].meshes.size() == meshes - 1);
+
+    // Redone, it is one closed part that passes validate.
+    REQUIRE(session.Redo());
+    const commands::CommandResult checked = Ok(session, "validate_mesh", R"({"mesh":"Crate"})");
+    INFO(checked.text);
+    CHECK(checked.data.boolOf("ok"));
+    const json::Value& row = checked.data.arrayOf("meshes").at(0);
+    CHECK(row.numberOf("open_edges") == 0);
+    CHECK(row.numberOf("non_manifold_edges") == 0);
+    CHECK(row.numberOf("parts") == 1);
+}
+
+TEST_CASE("mesh_bevel rounds a box's rim; a lathe turns a closed vase", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    const commands::CommandResult rim = Ok(
+        session, "mesh_bevel",
+        R"({"mesh":"Box","level":"edges","where":{"all":[{"position":{"axis":"z","above":9}},{"border":false}]},"amount":2,"segments":3})");
+    // Six faces and the rim's four edges, three strips each; the corners'
+    // strips meet along a shared chain, so no patch.
+    CHECK(MeshNamed(session, "Box").faceCount() == 18);
+    CHECK(MeshNamed(session, "Box").vertexCount() == 20);
+    CHECK(rim.data.numberOf("amount", 0) == 2.0);
+    const commands::CommandResult box = Ok(session, "mesh_info", R"({"mesh":"Box"})");
+    CHECK(box.data.arrayOf("meshes").at(0).numberOf("open_edges", -1) == 0);
+
+    // A pole below, three bands, a cap on top; placed at its `at`.
+    const commands::CommandResult vase = Ok(
+        session, "mesh_create",
+        R"({"primitive":"lathe","name":"Vase","profile":[[0,0],[6,0],[9,8],[4,16],[5,20]],"sides":10,"at":[30,0,0]})");
+    CHECK(MeshNamed(session, "Vase").faceCount() == 10 + 30 + 1);
+    const json::Value* bounds = vase.data.find("made") ? vase.data.find("made")->find("bounds") : nullptr;
+    REQUIRE(bounds != nullptr);
+    CHECK(bounds->find("max")->at(2).asF32() == 20.0f);
+    CHECK(bounds->find("min")->at(0).asF32() > 20.9f);
+    CHECK(bounds->find("max")->at(0).asF32() < 39.1f);
+    CHECK(Ok(session, "mesh_info", R"({"mesh":"Vase"})").data.arrayOf("meshes").at(0).numberOf("open_edges", -1) == 0);
+    // About X: the profile's height runs along +X.
+    const commands::CommandResult barrel =
+        Ok(session, "mesh_create", R"({"primitive":"lathe","name":"Barrel","profile":[[4,0],[5,5],[4,10]],"axis":"x"})");
+    const json::Value* along = barrel.data.find("made")->find("bounds");
+    CHECK(along->find("max")->at(0).asF32() == 10.0f);
+    CHECK(along->find("min")->at(0).asF32() == 0.0f);
+    // A pinch on the axis is refused and named, and nothing is made.
+    const usize meshes = session.Document().models[session.ModelIndex()].meshes.size();
+    const commands::CommandResult pinch =
+        Call(session, "mesh_create", R"({"primitive":"lathe","profile":[[5,0],[0,5],[5,10]]})");
+    CHECK_FALSE(pinch.ok);
+    CHECK(pinch.error.find("touches the axis") != std::string::npos);
+    CHECK(session.Document().models[session.ModelIndex()].meshes.size() == meshes);
+}
+
+TEST_CASE("mesh_info and validate read a box with a hole", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    const commands::CommandResult closed = Ok(session, "mesh_info", R"({"mesh":"Box"})");
+    const json::Value& before = closed.data.arrayOf("meshes").at(0);
+    CHECK(before.numberOf("faces") == 6);
+    CHECK(before.numberOf("quads") == 6);
+    CHECK(before.numberOf("open_edges") == 0);
+    CHECK(before.numberOf("parts") == 1);
+    Ok(session, "mesh_delete", std::string(R"({"mesh":"Box","where":)") + kTop + "}");
+    const commands::CommandResult open = Ok(session, "validate_mesh", R"({"mesh":"Box"})");
+    CHECK(open.data.arrayOf("meshes").at(0).numberOf("open_edges") == 4);
+    CHECK(open.data.numberOf("warnings") >= 1);
+    // Cap closes it again.
+    Ok(session, "mesh_cap", R"({"mesh":"Box","where":{"border":true}})");
+    CHECK(Ok(session, "mesh_info", R"({"mesh":"Box"})").data.arrayOf("meshes").at(0).numberOf("open_edges") == 0);
+}
+
+TEST_CASE("uv_unwrap asks before replacing a placed map, then lays one with no overlaps", "[mcp][uv]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    // The box comes with each side on the whole square: six islands stacked,
+    // which Check counts as a stack, not an overlap.
+    const commands::CommandResult stacked = Ok(session, "validate_uv", R"({"mesh":"Box"})");
+    CHECK(Rows(stacked).find("overlapping") != nullptr);
+    const commands::CommandResult asked = Call(session, "uv_unwrap", R"({"mesh":"Box"})");
+    REQUIRE_FALSE(asked.ok);
+    CHECK(asked.error.find("replace") != std::string::npos);
+    const std::vector<u8> before = Bytes(session);
+    const commands::CommandResult laid = Ok(session, "uv_unwrap", R"({"mesh":"Box","replace":true})");
+    INFO(laid.text);
+    CHECK(Rows(laid).numberOf("overlapping", -1) == 0);
+    CHECK(Rows(laid).numberOf("outside", -1) == 0);
+    // One Undo, as every call.
+    REQUIRE(session.Undo());
+    CHECK(Bytes(session) == before);
+    // Seams by angle, Unwrap and Pack: the same result by the other road.
+    const commands::CommandResult seams = Ok(session, "uv_unwrap", R"({"mesh":"Box","method":"seams"})");
+    INFO(seams.text);
+    CHECK(Rows(seams).numberOf("overlapping", -1) == 0);
+}
+
+TEST_CASE("mesh_normals turns an inside-out mesh to face out, one Undo", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    // A cube wound inward: each quad's corners clockwise seen from outside.
+    Ok(session, "mesh_create",
+       R"({"name":"Inside","positions":[[-10,-10,-10],[10,-10,-10],[10,10,-10],[-10,10,-10],[-10,-10,10],[10,-10,10],[10,10,10],[-10,10,10]],
+           "faces":[[0,1,2,3],[7,6,5,4],[4,5,1,0],[5,6,2,1],[6,7,3,2],[7,4,0,3]]})");
+    const std::vector<u8> before = Bytes(session);
+    const commands::CommandResult r = Ok(session, "mesh_normals", R"({"mesh":"Inside"})");
+    INFO(r.text);
+    CHECK(Bytes(session) != before);
+    // Turned once, a second call has nothing left to turn but re-shades alike.
+    const std::vector<u8> turned = Bytes(session);
+    Ok(session, "mesh_normals", R"({"mesh":"Inside"})");
+    CHECK(Bytes(session) == turned);
+    REQUIRE(session.Undo());
+    CHECK(Bytes(session) == before);
+}
+
+TEST_CASE("transform moves the selected faces about their centre", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    const std::vector<u8> before = Bytes(session);
+    Ok(session, "transform",
+       std::string(R"({"target":"faces","mesh":"Box","where":)") + kTop + R"(,"translate":[0,0,5]})");
+    CHECK(MeshNamed(session, "Box").bounds.maximum.z == 15.0f);
+    CHECK(MeshNamed(session, "Box").faceCount() == 6);
+    Ok(session, "transform", std::string(R"({"target":"faces","mesh":"Box","where":)") + kTop + R"(,"scale":0.5})");
+    CHECK(MeshNamed(session, "Box").bounds.maximum.z == 15.0f);
+    REQUIRE(session.Undo());
+    REQUIRE(session.Undo());
+    CHECK(Bytes(session) == before);
+}

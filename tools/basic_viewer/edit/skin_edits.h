@@ -617,6 +617,22 @@ SkinRun ApplyEnvelopes(wem::Model& model, const SkinSelection& picks,
                        std::span<const wem::skinning::PointTable> points,
                        std::span<const u32> bones);
 
+// ---- Rigid per Island (§8.3) ---------------------------------------------
+
+/// What Rigid per Island wrote: the entry, and the counts its line shows.
+struct RigidIslandRun {
+    SkinRun run;
+    u32 islands = 0;
+    u32 unreached = 0;
+};
+
+/// Each island of the selection's meshes, or of every mesh with nothing
+/// selected, wholly to one bone -- or each point to its own nearest bone with
+/// @p splitIslands. A generator captures whole bindings (§8.1): it touches
+/// most of a mesh anyway. The caller commits `run.edit`.
+RigidIslandRun RunRigidPerIsland(wem::Model& model, const SkinSelection& picks,
+                                 std::span<const wem::skinning::PointTable> points, bool splitIslands);
+
 // ---- Heat and Geodesic (§8.4-8.5) ----------------------------------------
 
 /// The generators that take seconds and so run as a task (§8.1).

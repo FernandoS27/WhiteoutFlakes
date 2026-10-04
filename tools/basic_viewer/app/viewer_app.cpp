@@ -2,6 +2,9 @@
 
 #include "app/viewer_tuning.h"
 #include "io/file_content_provider.h"
+#if WDX_HAVE_MCP
+#include "mcp/mcp_host.h"
+#endif
 #include "storage_explorer.h"
 #include "ui/ui_metrics.h"
 #include "ui/viewer_ui.h"
@@ -82,6 +85,12 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
 }
 
 void ViewerApp::Close() {
+    // First: its renders hold a target on the device, and a call waiting on
+    // the main thread is answered before the thread stops ticking.
+#if WDX_HAVE_MCP
+    if (mcp_)
+        mcp_->Shutdown();
+#endif
     explorer_.Shutdown();
     if (ui_)
         ui_->Shutdown();
@@ -90,6 +99,45 @@ void ViewerApp::Close() {
 
 bool ViewerApp::ShouldClose() const {
     return window_.ShouldClose();
+}
+
+bool ViewerApp::StartMcp(const mcp::McpOptions& options, std::string& error) {
+#if WDX_HAVE_MCP
+    if (mcp_)
+        mcp_->Shutdown();
+    mcp_ = std::make_shared<mcp::McpHost>(*this);
+    if (mcp_->Start(options, error))
+        return true;
+    mcp_.reset();
+    return false;
+#else
+    (void)options;
+    error = "this build has no MCP server (WDX_ENABLE_MCP=OFF)";
+    return false;
+#endif
+}
+
+bool ViewerApp::StartMcpHttp(u16 port, std::string& error) {
+#if WDX_HAVE_MCP
+    if (!mcp_) {
+        mcp::McpOptions options;
+        options.http = true;
+        options.port = port;
+        return StartMcp(options, error);
+    }
+    return mcp_->StartHttp(port, error);
+#else
+    (void)port;
+    error = "this build has no MCP server (WDX_ENABLE_MCP=OFF)";
+    return false;
+#endif
+}
+
+void ViewerApp::StopMcpHttp() {
+#if WDX_HAVE_MCP
+    if (mcp_)
+        mcp_->StopHttp();
+#endif
 }
 
 // ---- Tabs ------------------------------------------------------------------------
@@ -139,9 +187,24 @@ void ViewerApp::Tick(f32 dt) {
     // Before the UI frame, so the modal opens in the frame the task is submitted.
     loader_.OpenNextQueued(tasks_.Busy());
 
-    // The rest of the frame waits out a minimised window.
-    if (!window_.SyncFramebufferSize())
+    // The rest of the frame waits out a minimised window -- but an agent's
+    // calls do not: an offscreen pass needs no ImGui frame (MCP_SERVER_PLAN.md F7).
+    if (!window_.SyncFramebufferSize()) {
+#if WDX_HAVE_MCP
+        if (mcp_ && !mcp_->Idle()) {
+            static bool told = false;
+            if (!told)
+                std::fprintf(stderr, "[mcp] the window is minimised; calls still run\n");
+            told = true;
+            mcp_->Drain();
+            edit_.Tick(dt);
+            UpdateEngine();
+            if (mcp_->RenderParked())
+                service_.SetActiveScene(documents_.ActiveScene());
+        }
+#endif
         return;
+    }
 
     // A document on its own scene needs its clock ticked here; inactive tabs keep
     // theirs, so switching back resumes where they left off.
@@ -150,6 +213,12 @@ void ViewerApp::Tick(f32 dt) {
 
     playback_.AdvanceWalkDrift(dt);
 
+    // The agent's calls, right before the edit tick and for the same reason:
+    // a call may rebuild the actor, which the frame must not see (R§5.3).
+#if WDX_HAVE_MCP
+    if (mcp_)
+        mcp_->Drain();
+#endif
     // Outside the ImGui frame, deliberately: a rebuild from the edit buffer
     // destroys and respawns the actor, and the frame build must not see that
     // happen under it (§10).
@@ -186,6 +255,10 @@ void ViewerApp::Tick(f32 dt) {
         service_.SetActiveScene(documents_.ActiveScene());
     if (ui_->RenderOffscreen(dt))
         service_.SetActiveScene(documents_.ActiveScene());
+#if WDX_HAVE_MCP
+    if (mcp_ && mcp_->RenderParked())
+        service_.SetActiveScene(documents_.ActiveScene());
+#endif
 
     RenderViewport();
     UpdateTitle(dt);

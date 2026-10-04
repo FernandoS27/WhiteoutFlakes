@@ -739,3 +739,143 @@ TEST_CASE("selecting after a save leaves the document saved", "[edit][selection]
     REQUIRE(session.Undo());
     CHECK(session.Unsaved());
 }
+
+// ---------------------------------------------------------------------------
+// Journal groups (MCP_SERVER_PLAN.md M1.1): one agent call is one Undo.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("three commits in one group undo and redo as one", "[edit][groups]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    const std::vector<f32> original = Fingerprint(*tree);
+    session.BeginGroup("MCP: node_edit");
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(80.0f))));
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 2, Moved(10.0f))));
+    CHECK(session.GroupSize() == 3);
+    session.EndGroup();
+    const std::vector<f32> edited = Fingerprint(*tree);
+    CHECK(session.UndoLabel() == "MCP: node_edit");
+
+    REQUIRE(session.Undo());
+    CHECK(Fingerprint(*tree) == original);
+    CHECK_FALSE(session.CanUndo());
+    CHECK(session.RedoLabel() == "MCP: node_edit");
+    REQUIRE(session.Redo());
+    CHECK(Fingerprint(*tree) == edited);
+    CHECK_FALSE(session.CanRedo());
+    // A plain entry after it steps on its own, and names no group.
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(5.0f))));
+    CHECK(session.UndoLabel().empty());
+    REQUIRE(session.Undo());
+    CHECK(Fingerprint(*tree) == edited);
+}
+
+TEST_CASE("a removal inside a group undoes with its indices followed", "[edit][groups]") {
+    edit::EditSession session = MakeSession();
+    session.View().hidden.Add(2);
+    session.BeginGroup("MCP: node_edit remove");
+    session.Selection().Set(1);
+    REQUIRE(session.RemoveSelected());
+    REQUIRE(session.Commit(edit::SetNodeLocal(*session.Nodes(), 1, Moved(30.0f))));
+    session.EndGroup();
+    CHECK(session.Nodes()->size() == 2);
+    CHECK(session.View().hidden.Nodes() == std::vector<u32>{1});
+    REQUIRE(session.Undo());
+    CHECK(session.Nodes()->size() == 3);
+    CHECK(session.View().hidden.Nodes() == std::vector<u32>{2});
+    CHECK_FALSE(session.CanUndo());
+}
+
+TEST_CASE("a selection a group sets undoes with the group", "[edit][groups]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    session.RecordSelection(false, false);
+    session.BeginGroup("MCP: select");
+    session.SetSelectionAsStep([&] { session.Selection().Set(2); });
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 2, Moved(20.0f))));
+    session.EndGroup();
+    // The frame's own record afterwards adds nothing.
+    session.RecordSelection(true, false);
+    CHECK(session.JournalSize() == 2);
+    REQUIRE(session.Undo());
+    CHECK(session.Selection().Empty());
+    CHECK_FALSE(session.CanUndo());
+    REQUIRE(session.Redo());
+    CHECK(session.Selection().Primary() == 2);
+}
+
+TEST_CASE("an empty group leaves nothing behind", "[edit][groups]") {
+    edit::EditSession session = MakeSession();
+    session.BeginGroup("MCP: nothing");
+    session.EndGroup();
+    CHECK(session.JournalSize() == 0);
+    CHECK_FALSE(session.CanUndo());
+    CHECK_FALSE(session.GroupOpen());
+}
+
+TEST_CASE("an aborted group restores the document and leaves no redo", "[edit][groups]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    const std::vector<f32> before = Fingerprint(*tree);
+    session.BeginGroup("MCP: edit_batch");
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(90.0f))));
+    session.Selection().Set(1);
+    REQUIRE(session.RemoveSelected());
+    session.AbortGroup();
+    CHECK(Fingerprint(*session.Nodes()) == before);
+    CHECK(session.JournalSize() == 1);
+    CHECK_FALSE(session.CanRedo());
+    CHECK_FALSE(session.GroupOpen());
+    // The user's own entry before it still undoes.
+    REQUIRE(session.Undo());
+    CHECK_FALSE(session.CanUndo());
+}
+
+TEST_CASE("an aborted group that pushed nothing keeps the user's redo", "[edit][groups]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    REQUIRE(session.Undo());
+    REQUIRE(session.CanRedo());
+    // A call refused before it wrote anything.
+    session.BeginGroup("MCP: refused");
+    session.AbortGroup();
+    CHECK(session.CanRedo());
+    REQUIRE(session.Redo());
+    CHECK(session.JournalSize() == 1);
+}
+
+TEST_CASE("the user's held selection stays outside the group", "[edit][groups]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    session.RecordSelection(false, false);
+    session.Selection().Set(1);
+    session.RecordSelection(false, true); // a marquee still held
+    CHECK(session.HoldsSelection());
+    session.BeginGroup("MCP: node_edit");
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 2, Moved(20.0f))));
+    session.EndGroup();
+    CHECK(session.JournalSize() == 2);
+    // One Undo takes back the call; the user's selection is the next one.
+    REQUIRE(session.Undo());
+    CHECK(session.Selection().Primary() == 1);
+    REQUIRE(session.Undo());
+    CHECK(session.Selection().Empty());
+}
+
+TEST_CASE("a group keeps the save point", "[edit][groups]") {
+    edit::EditSession session = MakeSession();
+    wem::NodeTree* tree = session.Nodes();
+    session.MarkSaved("footman.wem");
+    session.BeginGroup("MCP: node_edit");
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    REQUIRE(session.Commit(edit::SetNodeLocal(*tree, 2, Moved(30.0f))));
+    session.EndGroup();
+    CHECK(session.Unsaved());
+    REQUIRE(session.Undo());
+    CHECK_FALSE(session.Unsaved());
+    REQUIRE(session.Redo());
+    CHECK(session.Unsaved());
+}

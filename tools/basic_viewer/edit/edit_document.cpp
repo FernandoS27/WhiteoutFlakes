@@ -246,6 +246,14 @@ Workspace EditService::ActiveWorkspace() const {
     return state.mode == ViewerMode::Edit ? state.workspace : Workspace::Preview;
 }
 
+bool EditService::Enter(const ConversionOptimize& optimize) {
+    const ConversionOptimize saved = optimize_;
+    optimize_ = optimize;
+    const bool entered = Enter();
+    optimize_ = saved;
+    return entered;
+}
+
 bool EditService::Enter() {
     Document* doc = documents_.Active();
     if (!doc)

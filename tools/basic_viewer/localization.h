@@ -85,6 +85,9 @@ public:
     /// Translate @p key: active catalog -> English fallback -> @p key verbatim.
     /// The returned pointer is valid until the next load()/setLanguage().
     const char* tr(const char* key) const;
+    /// @p key in the English catalog whatever the active language: what an
+    /// agent reads (MCP_SERVER_PLAN.md M2.3).
+    const char* english(const char* key) const;
 
 private:
     Localizer() = default;
@@ -110,6 +113,9 @@ private:
 /// Terse free-function form: i18n::tr("menu.file.open").
 inline const char* tr(const char* key) {
     return Localizer::instance().tr(key);
+}
+inline const char* English(const char* key) {
+    return Localizer::instance().english(key);
 }
 
 } // namespace whiteout::flakes::i18n

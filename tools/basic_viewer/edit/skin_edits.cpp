@@ -1759,6 +1759,33 @@ SkinRun ApplyEnvelopes(wem::Model& model, const SkinSelection& picks,
 
 // ---- Heat and Geodesic (§8.4-8.5) ----------------------------------------
 
+RigidIslandRun RunRigidPerIsland(wem::Model& model, const SkinSelection& picks,
+                                 std::span<const wem::skinning::PointTable> points, bool splitIslands) {
+    RigidIslandRun out;
+    std::vector<u32> meshes;
+    for (u32 m = 0; m < model.meshes.size(); ++m)
+        if (picks.Empty() || !picks.Of(m).Items().empty())
+            meshes.push_back(m);
+    if (meshes.empty())
+        return out;
+    SkinCapture capture = CaptureSkinWhole(model, meshes);
+    wem::skinning::GenerateOptions options;
+    options.splitIslands = splitIslands;
+    for (const u32 m : meshes) {
+        if (m >= points.size())
+            continue;
+        // The selection is the scope, and an empty one is the whole mesh.
+        const std::vector<u32> scope = ScopeOf(picks, m, points);
+        const wem::skinning::GenerateResult one =
+            wem::skinning::RigidPerIsland(model.meshes[m], model.nodes, points[m], scope, options);
+        out.run.result += one.weights;
+        out.islands += one.islands;
+        out.unreached += one.unreached;
+    }
+    out.run.edit = MakeSkinEdit(model, std::move(capture));
+    return out;
+}
+
 SkinGenerateJob PrepareSkinGenerate(const wem::Model& model, const SkinSelection& picks,
                                     std::span<const skinning::PointTable> points,
                                     SkinGenerator method, u32 revision) {

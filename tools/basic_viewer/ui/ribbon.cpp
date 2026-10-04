@@ -1,6 +1,9 @@
 #include "ui/ribbon.h"
 
 #include "app/viewer_app.h"
+#if WDX_HAVE_MCP
+#include "ui/mcp_approval.h"
+#endif
 #include "capture/export_window.h"
 #include "color_pack.h"
 #include "edit/edit_document.h"
@@ -141,6 +144,22 @@ void Tip(const char* key, Hotkey hotkey = Hotkey::Count) {
         ui::Tooltip(TipText(i18n::tr(key), hotkey).c_str());
 }
 
+// Undo and Redo name the group they would step, when it is one: an agent's
+// call, "MCP: mesh_op extrude" (MCP_SERVER_PLAN.md M1.1). A token, not a
+// printf format, since the label is not ours to trust.
+void StepTip(const char* plainKey, const char* labelledKey, const std::string& label, Hotkey hotkey) {
+    if (!ImGui::IsItemHovered())
+        return;
+    if (label.empty()) {
+        ui::Tooltip(TipText(i18n::tr(plainKey), hotkey).c_str());
+        return;
+    }
+    std::string text = i18n::tr(labelledKey);
+    if (const usize at = text.find("{label}"); at != std::string::npos)
+        text.replace(at, 7, label);
+    ui::Tooltip(TipText(text.c_str(), hotkey).c_str());
+}
+
 } // namespace
 
 Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
@@ -197,6 +216,11 @@ void Ribbon::Build() {
             // Background work nobody asked for — the client-database prewarm —
             // reports here instead of taking the screen.
             tools::DrawProgressStatus(ctx_.app.Tasks());
+#if WDX_HAVE_MCP
+            // An agent connected says so here, and the click opens its log.
+            if (ui::DrawMcpIndicator(ctx_.app))
+                ctx_.mcpLogRequested = true;
+#endif
             // The one place the whole path of what is loaded is written out; the
             // document tabs carry the file name alone. In Edit Mode the entry's
             // own one-line summary takes precedence: what the conversion cost is
@@ -496,13 +520,13 @@ void Ribbon::BuildEditGroup() {
             skinOverlay_.SettleLive();
             session->Undo();
         }
-        Tip("edit.undo.tip", Hotkey::Undo);
+        StepTip("edit.undo.tip", "edit.undo.labelled", session ? session->UndoLabel() : std::string{}, Hotkey::Undo);
         if (ui::RibbonSmallButton("##redo", ui::Icon::Redo, i18n::tr("edit.redo"),
                                   session && session->CanRedo(), false, w)) {
             skinOverlay_.SettleLive();
             session->Redo();
         }
-        Tip("edit.redo.tip", Hotkey::Redo);
+        StepTip("edit.redo.tip", "edit.redo.labelled", session ? session->RedoLabel() : std::string{}, Hotkey::Redo);
 
         ui::EndRibbonRows();
     });

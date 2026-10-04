@@ -1,0 +1,108 @@
+#include "edit/commands/command_registry.h"
+
+#include <algorithm>
+#include <cctype>
+
+namespace whiteout::flakes::edit::commands {
+
+namespace {
+
+std::string Lower(std::string_view s) {
+    std::string out(s);
+    for (char& c : out)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+std::vector<std::string> Words(std::string_view text) {
+    std::vector<std::string> words;
+    std::string word;
+    for (const char c : text) {
+        if (std::isalnum(static_cast<unsigned char>(c))) {
+            word += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        } else if (!word.empty()) {
+            words.push_back(std::move(word));
+            word.clear();
+        }
+    }
+    if (!word.empty())
+        words.push_back(std::move(word));
+    return words;
+}
+
+} // namespace
+
+void CommandRegistry::Add(std::string name, std::string summary, std::string_view schema, CommandHints hints,
+                          CommandRun run) {
+    json::ParseResult parsed = json::Parse(schema);
+    if (!parsed.ok()) {
+        errors_.push_back(name + ": schema is not JSON: " + parsed.error);
+        return;
+    }
+    CommandSpec spec;
+    spec.name = std::move(name);
+    spec.summary = std::move(summary);
+    spec.schema = std::move(*parsed.value);
+    spec.hints = hints;
+    spec.run = run;
+    commands_.push_back(std::move(spec));
+}
+
+const CommandSpec* CommandRegistry::Get(std::string_view name) const {
+    for (const CommandSpec& spec : commands_)
+        if (spec.name == name)
+            return &spec;
+    return nullptr;
+}
+
+std::vector<const CommandSpec*> CommandRegistry::Find(std::string_view query, usize limit) const {
+    const std::vector<std::string> words = Words(query);
+    std::vector<std::pair<i32, const CommandSpec*>> scored;
+    for (const CommandSpec& spec : commands_) {
+        const std::string name = Lower(spec.name);
+        const std::string summary = Lower(spec.summary);
+        i32 score = 0;
+        for (const std::string& w : words) {
+            if (name.find(w) != std::string::npos)
+                score += 3;
+            if (summary.find(w) != std::string::npos)
+                score += 1;
+        }
+        if (words.empty() || score > 0)
+            scored.emplace_back(score, &spec);
+    }
+    // Stable: equal scores keep the registry's order.
+    std::stable_sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<const CommandSpec*> out;
+    for (usize i = 0; i < scored.size() && i < limit; ++i)
+        out.push_back(scored[i].second);
+    return out;
+}
+
+const CommandRegistry& Registry() {
+    static const CommandRegistry registry = [] {
+        CommandRegistry r;
+        RegisterSelectionCommands(r);
+        RegisterNodeCommands(r);
+        RegisterMaterialCommands(r);
+        RegisterAnimCommands(r);
+        RegisterMeshCommands(r);
+        RegisterCheckCommands(r);
+        RegisterUvCommands(r);
+        RegisterRigCommands(r);
+        RegisterSkinCommands(r);
+        RegisterPoseCommands(r);
+        return r;
+    }();
+    return registry;
+}
+
+json::Value HandleList(const EditSession& session, HandleKind kind, const std::vector<u32>& indices) {
+    const HandleTable& handles = session.Handles();
+    json::Value list = json::Value::array();
+    for (const u32 i : indices)
+        list.push(json::Value::string(handles.HandleOf(kind, i)));
+    return list;
+}
+
+} // namespace whiteout::flakes::edit::commands

@@ -37,6 +37,11 @@ namespace whiteout::flakes::renderer {
 class RenderService;
 }
 
+namespace whiteout::flakes::mcp {
+class McpHost;
+struct McpOptions;
+} // namespace whiteout::flakes::mcp
+
 namespace whiteout::flakes {
 
 class ViewerUI;
@@ -131,6 +136,17 @@ public:
     ViewerUI& Ui() {
         return *ui_;
     }
+    /// The MCP server (MCP_SERVER_PLAN.md M0.5), or null while none runs and
+    /// in a build without one.
+    mcp::McpHost* Mcp() {
+        return mcp_.get();
+    }
+    /// Starts the server as @p options say; false, with @p error, when it
+    /// could not, or the build has none.
+    bool StartMcp(const mcp::McpOptions& options, std::string& error);
+    /// Preferences' toggle: HTTP on @p port, the server made first if needed.
+    bool StartMcpHttp(u16 port, std::string& error);
+    void StopMcpHttp();
 
     // ---- Tabs ----
     /// Make document @p index active and re-apply the render mode its scene
@@ -168,6 +184,11 @@ private:
     // The title bar's frame counter.
     f64 fpsAccum_ = 0.0;
     i32 fpsFrames_ = 0;
+
+    // Declared before the task runner, so it is destroyed after it: a job a
+    // call started is joined while the call's slot is still alive. Shared, not
+    // unique, so this header compiles in a build without the server.
+    std::shared_ptr<mcp::McpHost> mcp_;
 
     // LAST member, deliberately. Members are destroyed in reverse declaration
     // order, so declaring it here is what makes it the FIRST thing torn down —

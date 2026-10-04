@@ -153,6 +153,18 @@ void SaveConversionOptimize(const ConversionOptimize& optimize);
 bool LoadShowViewCube();
 void SaveShowViewCube(bool show);
 
+// `[Mcp] Enabled= Port= Allowed= Roots=`: Preferences ▸ General ▸ MCP server
+// (MCP_SERVER_PLAN.md M0.7). `Allowed` lists the clients the user chose to
+// always allow, and `Roots` the folders saves may write into, `|`-separated.
+struct McpSettings {
+    bool enabled = false;
+    u16 port = 13390;
+    std::vector<std::string> allowed;
+    std::vector<std::string> roots;
+};
+McpSettings LoadMcpSettings();
+void SaveMcpSettings(const McpSettings& settings);
+
 // Point @p provider at @p game and apply that game's saved overrides. Startup
 // and the Settings profile panel both go through here so a provider is
 // configured identically whether the user picked the game now or last week.

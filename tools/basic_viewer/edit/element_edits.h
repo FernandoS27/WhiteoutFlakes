@@ -21,6 +21,7 @@
 #include <whiteout/models/wem/geometry/lattice.h>
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/geometry/primitives.h>
+#include <whiteout/models/wem/geometry/refine.h>
 
 #include <optional>
 #include <span>
@@ -270,8 +271,8 @@ ToolRefusal BeginHinge(const ElementScope& scope, MeshLevel level, u32 hingeMesh
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type);
 
 /// Chamfer at the Edge level (§3.9): a strip per selected edge, opened as a
-/// preview like the others.
-ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level);
+/// preview like the others. @p params' segments and profile make it a bevel.
+ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level, const wem::geom::ChamferParams& params = {});
 
 // ---- Adding topology by hand (§3.14, §5.4) --------------------------------------
 
@@ -360,6 +361,49 @@ ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, u32 axis,
 ToolRefusal RunPrimitive(const ElementScope& scope, PrimitiveKind kind,
                          const wem::geom::PrimitiveParams& params, const Vector3f& at,
                          PrimitiveTo to = PrimitiveTo::NewMesh);
+/// A shape built elsewhere (a lathe), born finished as a primitive is, placed
+/// and added as `RunPrimitive` adds one. An empty @p made is refused.
+ToolRefusal RunMadeMesh(const ElementScope& scope, wem::Mesh made, const Vector3f& at,
+                        PrimitiveTo to = PrimitiveTo::NewMesh);
+
+/// Subdivide (MCP_SERVER_PLAN.md M2.4) at the Mesh level, or over the selected
+/// polygons: one press.
+ToolRefusal RunSubdivide(const ElementScope& scope, MeshLevel level, const wem::geom::SubdivideParams& params);
+/// Smooth over the selected vertices, or every vertex of the meshes or the
+/// selected polygons: one press, positions only.
+ToolRefusal RunSmooth(const ElementScope& scope, MeshLevel level, const wem::geom::SmoothParams& params);
+/// Normals: with @p outside every part turned to face out first
+/// (`PlanOrientOutward`), then the faces re-shaded at @p angle (radians). The
+/// Mesh level's meshes or the selected polygons; one press.
+ToolRefusal RunNormals(const ElementScope& scope, MeshLevel level, bool outside, f32 angle);
+
+/// A mesh given as arrays (MCP_SERVER_PLAN.md M2.4): what an agent builds a
+/// shape from when no primitive is it.
+struct MeshArrays {
+    std::vector<Vector3f> positions;
+    std::vector<std::vector<u32>> faces; ///< Corner lists, counter-clockwise seen from outside.
+    /// One per position, or one per corner in face order; empty for none.
+    std::vector<Vector2f> uvs;
+    /// One per corner in face order; empty to shade by `creaseAngle`.
+    std::vector<Vector3f> normals;
+    u32 material = wem::kInvalidIndex;
+    u32 bone = wem::kInvalidIndex; ///< Bound whole to it; invalid for the model's first bone.
+    std::string name;
+};
+
+struct CreateMeshOutcome {
+    ToolRefusal refusal;
+    /// A bad index or a count that does not fit, named: nothing was built.
+    std::string error;
+    u32 mesh = wem::kInvalidIndex; ///< The new mesh.
+    u32 verticesWelded = 0;        ///< Coincident vertices the prepare merged.
+    wem::geom::RepairLog::Stats repairs;
+};
+
+/// @p arrays checked, built through `geom::MeshBuilder` (which repairs what
+/// is not a manifold, and says so), prepared for modelling as a primitive is,
+/// and appended as `RunPrimitive` appends: one entry, which adds it.
+CreateMeshOutcome RunCreateMesh(const ElementScope& scope, const MeshArrays& arrays, f32 creaseAngle);
 
 /// Cut (§3.14): the chain's first click opens one gesture, so the whole cut is
 /// one journal entry; each pair of clicks cuts its own segment into it, and

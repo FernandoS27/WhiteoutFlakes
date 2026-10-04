@@ -7,6 +7,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
+#include "edit/mesh_stats.h"
 #include "edit/mesh_steps.h"
 #include "export/lod_simplify.h"
 #include "export/retopo_quantize.h"
@@ -78,11 +79,7 @@ u32 SlotOf(const wem::Mesh& mesh) {
 }
 
 u32 Triangles(const wem::Mesh& mesh) {
-    const wem::geom::FaceSet& faces = mesh.faceSet();
-    u32 count = 0;
-    for (const u32 valence : faces.faceValence)
-        count += valence >= 3 ? valence - 2 : 0;
-    return count;
+    return edit::TriangleCount(mesh);
 }
 
 /// How many animations of the model key @p channel.
@@ -776,52 +773,24 @@ void MeshPanel::BuildStatistics(edit::EditSession& session, const std::vector<u3
     // edits Generic, which is no `.mdx` profile (C54).
     const wem::ProfileId profile =
         session.Profile() == wem::ProfileId::Generic ? session.DrawnProfile() : session.Profile();
-    u32 vertices = 0, triangles = 0;
-    std::set<u32> bones;
-    u32 uvSets = 0;
-    bool tangents = true;
-    for (const u32 m : meshes) {
-        if (m >= model.meshes.size())
-            continue;
-        const wem::Mesh& mesh = model.meshes[m];
-        vertices += mesh.vertexCount();
-        triangles += Triangles(mesh);
-        for (u32 v = 0; v < mesh.skin.vertexCount(); ++v)
-            for (const auto& influence : mesh.skin.forVertex(v))
-                if (influence.weight > 0.0f)
-                    bones.insert(influence.bone);
-        u32 sets = 0;
-        while (mesh.attributes.has(wem::geom::names::uv(sets), wem::geom::Domain::Halfedge))
-            ++sets;
-        uvSets = std::max(uvSets, sets);
-        tangents = tangents && mesh.attributes.has(wem::geom::names::kTangent, wem::geom::Domain::Halfedge);
-    }
+    const edit::MeshStats stats = edit::CountMeshes(model, meshes, false);
     // What `toMdx` writes after splitting at seams: the export's own path,
     // once per selection change or commit.
     if (statsFor_ != meshes || statsRevision_ != session.Generation()) {
         statsFor_ = meshes;
         statsRevision_ = session.Generation();
-        writtenVertices_ = 0;
-        static const wem::MdxConverter converter;
-        for (const u32 m : meshes) {
-            if (m >= model.meshes.size())
-                continue;
-            u32 written = 0;
-            converter.checkGeoset(session.Document(), session.ModelIndex(), model.meshes[m], profile,
-                                  io::MdxVersionForWemProfile(profile), &written);
-            writtenVertices_ += written;
-        }
+        writtenVertices_ = edit::WrittenVertices(session.Document(), session.ModelIndex(), meshes, profile);
     }
     char line[160];
-    ImGui::Text("%s: %u", T("edit.mesh.stats.vertices"), vertices);
+    ImGui::Text("%s: %u", T("edit.mesh.stats.vertices"), stats.vertices);
     std::snprintf(line, sizeof(line), T("edit.mesh.stats.vertices_written"),
                   static_cast<int>(writtenVertices_));
     ImGui::SameLine();
     ImGui::TextDisabled("%s", line);
-    ImGui::Text("%s: %u", T("edit.mesh.stats.triangles"), triangles);
-    ImGui::Text("%s: %zu", T("edit.mesh.stats.bones"), bones.size());
-    ImGui::Text("%s: %u", T("edit.mesh.stats.uv_sets"), uvSets);
-    ImGui::Text("%s: %s", T("edit.mesh.stats.tangents"), T(tangents ? "app.yes" : "app.no"));
+    ImGui::Text("%s: %u", T("edit.mesh.stats.triangles"), stats.triangles);
+    ImGui::Text("%s: %zu", T("edit.mesh.stats.bones"), stats.bones.size());
+    ImGui::Text("%s: %u", T("edit.mesh.stats.uv_sets"), stats.uvSets);
+    ImGui::Text("%s: %s", T("edit.mesh.stats.tangents"), T(stats.tangents ? "app.yes" : "app.no"));
 }
 
 // ---- An element level's sections (EDIT_MODE_MODELLING_DESIGN.md §5.5) ----------------

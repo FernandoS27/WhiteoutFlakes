@@ -1,0 +1,80 @@
+#include "ui/mcp_log_window.h"
+
+#include "app/viewer_app.h"
+#include "localization.h"
+#include "mcp/mcp_host.h"
+
+#include <imgui.h>
+
+#include <cstdio>
+
+namespace whiteout::flakes::ui {
+
+void DrawMcpLog(ViewerApp& app, bool* open) {
+    if (!open || !*open)
+        return;
+    ImGui::SetNextWindowSize(ImVec2(820, 320), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(i18n::tr("mcp.log.title"), open)) {
+        ImGui::End();
+        return;
+    }
+    mcp::McpHost* host = app.Mcp();
+    if (!host) {
+        ImGui::TextDisabled("%s", i18n::tr("mcp.log.off"));
+        ImGui::End();
+        return;
+    }
+    ImGui::BeginDisabled(!host->Busy());
+    if (ImGui::Button(i18n::tr("mcp.log.stop")))
+        host->StopCalls();
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("mcp.log.stop.tip"));
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("mcp.log.clear")))
+        host->ClearLog();
+    ImGui::Separator();
+
+    constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
+                                       ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
+    if (ImGui::BeginTable("##mcp.log", 6, kFlags)) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn(i18n::tr("mcp.log.time"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(i18n::tr("mcp.log.client"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(i18n::tr("mcp.log.tool"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(i18n::tr("mcp.log.arguments"), ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn(i18n::tr("mcp.log.result"), ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn(i18n::tr("mcp.log.ms"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableHeadersRow();
+        const auto& rows = host->Log();
+        // Newest first: what the user opens this to see is the last call.
+        for (auto it = rows.rbegin(); it != rows.rend(); ++it) {
+            const mcp::CallRecord& row = *it;
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(row.time.c_str());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(row.client.c_str());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(row.tool.c_str());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(row.arguments.c_str());
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", row.arguments.c_str());
+            ImGui::TableNextColumn();
+            if (row.error)
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.94f, 0.45f, 0.40f, 1.0f));
+            ImGui::TextUnformatted(row.outcome.c_str());
+            if (row.error)
+                ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", row.outcome.c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text("%.0f", static_cast<double>(row.ms));
+        }
+        ImGui::EndTable();
+    }
+    ImGui::End();
+}
+
+} // namespace whiteout::flakes::ui

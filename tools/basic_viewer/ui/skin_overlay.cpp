@@ -2146,38 +2146,12 @@ void SkinOverlay::RigidPerIsland(bool splitIslands) {
         return;
     SettleEnvelopePreview();
     wem::Model& model = session->Document().models[session->ModelIndex()];
-    const std::span<const skinning::PointTable> points = session->AllPoints();
-    const edit::SkinSelection& picks = session->SkinPicks();
-
-    // A generator captures whole bindings, as §8.1 asks: it touches most of a
-    // mesh anyway, and a vertex list of 60,000 entries is the larger record.
-    std::vector<u32> meshes;
-    for (u32 m = 0; m < model.meshes.size(); ++m) {
-        if (picks.Empty() || !picks.Of(m).Items().empty())
-            meshes.push_back(m);
-    }
-    if (meshes.empty())
-        return;
-
-    edit::SkinCapture capture = edit::CaptureSkinWhole(model, meshes);
-    skinning::GenerateOptions options;
-    options.splitIslands = splitIslands;
-    skinning::GenerateResult total;
-    for (const u32 m : meshes) {
-        if (m >= points.size())
-            continue;
-        // The selection is the scope, and an empty one is the whole mesh.
-        const std::vector<u32> scope = edit::ScopeOf(picks, m, points);
-        const skinning::GenerateResult one =
-            skinning::RigidPerIsland(model.meshes[m], model.nodes, points[m], scope, options);
-        total.weights += one.weights;
-        total.islands += one.islands;
-        total.unreached += one.unreached;
-    }
-    lastResult_ = total.weights;
+    edit::RigidIslandRun done =
+        edit::RunRigidPerIsland(model, session->SkinPicks(), session->AllPoints(), splitIslands);
+    lastResult_ = done.run.result;
     lastOp_ = edit::SkinOp::Rigid;
 
-    edit::SkinEdit entry = edit::MakeSkinEdit(model, std::move(capture));
+    edit::SkinEdit entry = std::move(done.run.edit);
     if (entry.empty())
         return;
     const std::vector<u32> touched = MeshesOf(entry);

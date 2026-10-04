@@ -33,6 +33,10 @@ public:
     bool& ShowLogConsole() {
         return showLogConsole_;
     }
+    /// Tools ▸ MCP Log, beside it (MCP_SERVER_PLAN.md M1.8).
+    bool& ShowMcpLog() {
+        return showMcpLog_;
+    }
 
     /// The `--ui-shot` harness: hold the menu labelled by @p key open.
     void HoldMenuOpen(const char* key) {
@@ -49,6 +53,7 @@ private:
     CurveEditor& curveEditor_;
     HotkeysWindow& hotkeys_;
     bool showLogConsole_ = false;
+    bool showMcpLog_ = false;
     const char* shotMenuKey_ = nullptr;
 };
 

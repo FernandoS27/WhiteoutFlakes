@@ -643,9 +643,6 @@ private:
     u32 mapsSerial_ = 0;
     u32 publishedActor_ = 0;
     u32 facesFor_ = ~0u; ///< The maps' serial the face ids were sent for.
-    // SkinPrint is taken once per generation.
-    u32 printGeneration_ = ~0u;
-    std::vector<u64> prints_;
     // The shots': prepare on the spot, and select a loop once the views are up.
     bool prepareNow_ = false;
     bool shotLoop_ = false;

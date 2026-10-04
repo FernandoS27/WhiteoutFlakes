@@ -360,6 +360,60 @@ void SaveShowViewCube(bool show) {
     ini.Save(file);
 }
 
+namespace {
+
+std::vector<std::string> SplitBars(const std::string& text) {
+    std::vector<std::string> out;
+    usize start = 0;
+    while (start <= text.size()) {
+        usize bar = text.find('|', start);
+        if (bar == std::string::npos)
+            bar = text.size();
+        if (bar > start)
+            out.push_back(text.substr(start, bar - start));
+        start = bar + 1;
+    }
+    return out;
+}
+
+std::string JoinBars(const std::vector<std::string>& items) {
+    std::string out;
+    for (const std::string& item : items)
+        out += (out.empty() ? "" : "|") + item;
+    return out;
+}
+
+} // namespace
+
+McpSettings LoadMcpSettings() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    McpSettings settings;
+    if (const std::string* s = ini.Get("Mcp.Enabled"))
+        ParseBool(*s, settings.enabled);
+    if (const std::string* s = ini.Get("Mcp.Port")) {
+        const long port = std::strtol(s->c_str(), nullptr, 10);
+        if (port > 0 && port < 65536)
+            settings.port = static_cast<u16>(port);
+    }
+    if (const std::string* s = ini.Get("Mcp.Allowed"))
+        settings.allowed = SplitBars(*s);
+    if (const std::string* s = ini.Get("Mcp.Roots"))
+        settings.roots = SplitBars(*s);
+    return settings;
+}
+
+void SaveMcpSettings(const McpSettings& settings) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Mcp.Enabled", settings.enabled ? "1" : "0");
+    ini.Set("Mcp.Port", std::to_string(settings.port));
+    ini.Set("Mcp.Allowed", JoinBars(settings.allowed));
+    ini.Set("Mcp.Roots", JoinBars(settings.roots));
+    ini.Save(file);
+}
+
 void ApplyIoPathOverrides(io::FileContentProvider& provider, ProductId game) {
     const IoPathOverrides o = LoadIoPathOverrides(game);
     // Game first: every setting below belongs to one product's slot, so

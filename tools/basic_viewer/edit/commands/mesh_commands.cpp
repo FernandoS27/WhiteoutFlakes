@@ -1,0 +1,958 @@
+// The Mesh workspace's verbs as commands (MCP_SERVER_PLAN.md M2.3, M2.4):
+// `mesh_op`'s ops, `transform` on elements, and `mesh_create`. Each runs the
+// editor's own command (element_edits.h) over the session's views, on the
+// default tool options plus its own arguments, so one call is what one press
+// of the tool is: one journal entry, with its output selected.
+
+#include "edit/commands/command_args.h"
+#include "edit/commands/element_offer.h"
+#include "edit/commands/selection_query.h"
+#include "edit/material_edits.h"
+#include "edit/mesh_edits.h"
+
+#include <whiteout/models/wem/geometry/ops.h>
+
+#include <array>
+#include <cmath>
+#include <functional>
+#include <utility>
+
+namespace whiteout::flakes::edit::commands {
+
+namespace {
+
+constexpr f32 kDegrees = 0.0174532925f;
+
+constexpr u8 Bit(MeshLevel level) {
+    return static_cast<u8>(1u << static_cast<u8>(level));
+}
+constexpr u8 kVertices = Bit(MeshLevel::Vertex);
+constexpr u8 kEdges = Bit(MeshLevel::Edge);
+constexpr u8 kBorders = Bit(MeshLevel::Border);
+constexpr u8 kFaces = Bit(MeshLevel::Polygon);
+constexpr u8 kMeshes = Bit(MeshLevel::Mesh);
+
+std::string LevelsIn(u8 allowed) {
+    std::string out;
+    for (const MeshLevel level : {MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Border, MeshLevel::Polygon,
+                                  MeshLevel::Mesh})
+        if (allowed & Bit(level))
+            out += (out.empty() ? "" : ", ") + std::string(LevelName(level));
+    return out;
+}
+
+/// What a body hands back besides its refusal: the amount an opened gesture
+/// is applied at.
+struct OpRun {
+    std::optional<f32> amount;
+};
+
+using OpBody = std::function<ToolRefusal(Args& args, Offer& offer, MeshLevel level, OpRun& run)>;
+
+/// @p where made the selection at @p level in the offered meshes, as one
+/// selection step. The count it selected, or an error.
+std::optional<usize> SelectWhere(EditSession& session, Offer& offer, MeshLevel level, const json::Value& where,
+                                 std::string& error) {
+    std::vector<std::pair<u32, std::vector<u32>>> found;
+    usize count = 0;
+    for (const u32 m : offer.Meshes()) {
+        const PreparedMesh* view = offer.View(m);
+        if (!view)
+            continue;
+        found.emplace_back(m, QueryElements(session, *view, m, level, where, error));
+        if (!error.empty())
+            return std::nullopt;
+        count += found.back().second.size();
+    }
+    session.SetSelectionAsStep([&] {
+        ElementSelections& picks = session.ElementPicksToChange();
+        picks.ClearAt(level);
+        for (const auto& [m, ids] : found)
+            picks.Of(m).At(level).SetAll(ids);
+    });
+    return count;
+}
+
+/// Every op's frame: its meshes and level, `where` selecting first, the tool
+/// options at their defaults, the body, then an opened gesture applied at its
+/// amount -- one press, one entry, as the panel's button is.
+CommandResult RunOp(CommandContext& context, const json::Value& json, std::string_view name, MeshLevel natural,
+                    u8 allowed, const OpBody& body) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> meshes = MeshesArg(args, session);
+    MeshLevel level = natural;
+    if (args.Has("level")) {
+        const std::string named = args.String("level");
+        const std::optional<MeshLevel> wanted = LevelNamed(named);
+        if (!wanted || !(allowed & Bit(*wanted)))
+            return CommandResult::Fail(std::string(name) + " runs on " + LevelsIn(allowed) + "; not '" + named + "'.");
+        level = *wanted;
+    }
+    if (!args.Ok())
+        return args.Failed();
+    if (meshes.empty())
+        return CommandResult::Fail("no mesh has faces; make one with mesh_create first.");
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    const u32 meshCount = static_cast<u32>(model.meshes.size());
+    std::vector<std::pair<u32, u32>> before;
+    for (const u32 m : meshes)
+        before.emplace_back(model.meshes[m].vertexCount(), model.meshes[m].faceCount());
+    ToolOptionsScope options(session);
+    Offer offer(context, meshes);
+    if (const json::Value* where = args.Raw("where"); where && !where->isNull()) {
+        if (level == MeshLevel::Mesh)
+            return CommandResult::Fail(std::string(name) + " at the meshes level takes mesh, not where.");
+        std::string error;
+        const std::optional<usize> chosen = SelectWhere(session, offer, level, *where, error);
+        if (!chosen)
+            return CommandResult::Fail(error);
+        if (*chosen == 0)
+            return CommandResult::Fail("where matched no " + std::string(LevelName(level)) + "; " + std::string(name) +
+                                       " did not run. Read the mesh with mesh_info, or loosen the clause.");
+    }
+    OpRun run;
+    const ToolRefusal refused = body(args, offer, level, run);
+    if (!args.Ok() || refused.Refused()) {
+        session.CancelLive();
+        if (!args.Ok())
+            return args.Failed();
+        return CommandResult::Fail(RefusalText(refused) + " (" + std::string(name) + " on " + LevelName(level) +
+                                   "; select with select {target:\"" + LevelName(level) + "\"} or pass where.)");
+    }
+    std::optional<f32> landed;
+    if (session.HasLive()) {
+        if (run.amount)
+            landed = SetLiveAmount(session, *run.amount);
+        session.ApplyLive();
+    }
+    if (level != MeshLevel::Mesh)
+        session.SetLevel(level);
+    CommandResult result;
+    json::Value rows = json::Value::array();
+    std::string counts;
+    for (usize i = 0; i < meshes.size(); ++i) {
+        const u32 m = meshes[i];
+        json::Value row = MeshSummary(session, m, level);
+        row.set("vertices_before", Num(before[i].first));
+        row.set("faces_before", Num(before[i].second));
+        if (m < model.meshes.size() && (model.meshes[m].faceCount() != before[i].second ||
+                                        model.meshes[m].vertexCount() != before[i].first))
+            counts += (counts.empty() ? " " : "; ") + std::string(session.Handles().HandleOf(HandleKind::Mesh, m)) +
+                      ": " + std::to_string(before[i].second) + " -> " +
+                      std::to_string(model.meshes[m].faceCount()) + " faces";
+        rows.push(std::move(row));
+    }
+    result.data.set("meshes", std::move(rows));
+    std::vector<u32> made;
+    for (u32 m = meshCount; m < model.meshes.size(); ++m)
+        made.push_back(m);
+    if (!made.empty())
+        result.data.set("made", HandleList(session, HandleKind::Mesh, made));
+    const auto [selected, in] = session.ElementPicks().CountAt(level);
+    result.text = std::string(name) + " ran on " + LevelName(level) + "." + counts;
+    if (landed) {
+        result.data.set("amount", Num(*landed));
+        if (std::abs(*landed - *run.amount) > 1e-5f)
+            result.text += " The amount was clamped to " + std::to_string(*landed) + ", the most the tool allows here.";
+    }
+    if (!made.empty())
+        result.text += " New mesh(es): " + std::to_string(made.size()) + ".";
+    if (level != MeshLevel::Mesh)
+        result.text += " " + std::to_string(selected) + " " + LevelName(level) + " selected now.";
+    return result;
+}
+
+u32 AxisIndex(Args& args, std::string_view key, u32 fallback, bool fit) {
+    const std::string axis = args.String(key);
+    if (axis.empty())
+        return fallback;
+    if (axis == "x" || axis == "y" || axis == "z")
+        return static_cast<u32>(axis[0] - 'x');
+    if (fit && axis == "fit")
+        return 3;
+    args.Fail(std::string(key) + " '" + axis + "' is not one of: x, y, z" + (fit ? ", fit" : ""));
+    return fallback;
+}
+
+Vector3f AxisVector(u32 axis) {
+    return axis == 0 ? Vector3f{1, 0, 0} : axis == 1 ? Vector3f{0, 1, 0} : Vector3f{0, 0, 1};
+}
+
+/// A required, non-zero amount.
+std::optional<f32> AmountArg(Args& args, std::string_view key, std::string_view what, bool positive) {
+    if (!args.Has(key)) {
+        args.Fail(std::string(key) + " is required: " + std::string(what) + ".");
+        return std::nullopt;
+    }
+    const f32 amount = args.Number(key, 0.0f);
+    if (amount == 0.0f || (positive && amount < 0.0f)) {
+        args.Fail(std::string(key) + " must be " + (positive ? "above 0" : "non-zero") + ": " + std::string(what) +
+                  ".");
+        return std::nullopt;
+    }
+    return amount;
+}
+
+// ---- The ops -------------------------------------------------------------------
+
+ToolRefusal OpExtrude(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
+    run.amount = AmountArg(args, "amount", "the distance in model units, negative pushes in", false);
+    const wem::geom::ExtrudeType type = args.Enum("type",
+                                                  {{"group", wem::geom::ExtrudeType::Group},
+                                                   {"local_normal", wem::geom::ExtrudeType::LocalNormal},
+                                                   {"by_polygon", wem::geom::ExtrudeType::ByPolygon}},
+                                                  wem::geom::ExtrudeType::Group);
+    if (!args.Ok())
+        return {};
+    return level == MeshLevel::Polygon ? BeginExtrude(offer.Scope(), level, type)
+                                       : BeginExtrudeBorder(offer.Scope(), level);
+}
+
+ToolRefusal OpInset(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
+    run.amount = AmountArg(args, "amount", "how far the new rim moves in, in model units", true);
+    const wem::geom::InsetType type = args.Enum(
+        "type", {{"group", wem::geom::InsetType::Group}, {"by_polygon", wem::geom::InsetType::ByPolygon}},
+        wem::geom::InsetType::Group);
+    if (!args.Ok())
+        return {};
+    return BeginInset(offer.Scope(), level, type);
+}
+
+ToolRefusal OpChamfer(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
+    run.amount = AmountArg(args, "amount", "how far each new edge moves from the old one, in model units", true);
+    if (!args.Ok())
+        return {};
+    return BeginChamfer(offer.Scope(), level);
+}
+
+ToolRefusal OpBevel(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
+    run.amount = AmountArg(args, "amount", "how far each new edge moves from the old one, in model units", true);
+    wem::geom::ChamferParams params;
+    params.segments = static_cast<u32>(std::clamp(args.Number("segments", 2.0f), 1.0f, 64.0f));
+    params.profile = std::clamp(args.Number("profile", 0.5f), 0.0f, 1.0f);
+    if (!args.Ok())
+        return {};
+    return BeginChamfer(offer.Scope(), level, params);
+}
+
+ToolRefusal OpHinge(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
+    run.amount = AmountArg(args, "angle_deg", "the swing in degrees", false);
+    const std::optional<Vector3f> near = args.Vec3("hinge_near");
+    if (!near)
+        args.Fail("hinge_near is required: a point on the edge to swing about, on the selection's border.");
+    if (!args.Ok())
+        return {};
+    const ElementScope scope = offer.Scope();
+    const std::vector<u32> meshes = SelectedMeshes(scope, level);
+    if (meshes.size() != 1)
+        return {.model = meshes.empty() ? wem::geom::ModelRefusal::EmptySelection
+                                        : wem::geom::ModelRefusal::DifferentMeshes};
+    const PreparedMesh* view = offer.View(meshes.front());
+    const u32 edge = view ? NearestEdgeOf(*view, *near, false) : wem::kInvalidIndex;
+    return BeginHinge(scope, level, meshes.front(), edge);
+}
+
+ToolRefusal OpLoopCut(Args& args, Offer& offer, MeshLevel, OpRun& run) {
+    const std::optional<Vector3f> near = args.Vec3("near");
+    if (!near)
+        args.Fail("near is required: a point on an edge the cut crosses; the loop runs round its ring.");
+    wem::geom::ConnectParams params;
+    params.segments = static_cast<u32>(std::clamp(args.Number("segments", 1.0f), 1.0f, 64.0f));
+    if (args.Has("slide"))
+        run.amount = args.Number("slide", 0.0f);
+    if (!args.Ok())
+        return {};
+    u32 mesh = wem::kInvalidIndex;
+    u32 edge = wem::kInvalidIndex;
+    f32 closest = 0.0f;
+    for (const u32 m : offer.Meshes()) {
+        const PreparedMesh* view = offer.View(m);
+        f32 distance = 0.0f;
+        const u32 e = view ? NearestEdgeOf(*view, *near, false, &distance) : wem::kInvalidIndex;
+        if (e != wem::kInvalidIndex && (mesh == wem::kInvalidIndex || distance < closest)) {
+            mesh = m;
+            edge = e;
+            closest = distance;
+        }
+    }
+    if (mesh == wem::kInvalidIndex)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return BeginLoopCut(offer.Scope(), mesh, edge, params);
+}
+
+ToolRefusal OpConnect(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
+    wem::geom::ConnectParams params;
+    params.segments = static_cast<u32>(std::clamp(args.Number("segments", 1.0f), 1.0f, 64.0f));
+    if (args.Has("slide"))
+        run.amount = args.Number("slide", 0.0f);
+    return RunConnect(offer.Scope(), level, params);
+}
+
+ToolRefusal OpWeld(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    return RunWeld(offer.Scope(), level, (std::max)(0.0f, args.Number("threshold", 0.0f)));
+}
+
+ToolRefusal OpCollapse(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunCollapse(offer.Scope(), level);
+}
+
+ToolRefusal OpDissolve(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    offer.Scope().session.ElementToolState().cleanVertices = args.Bool("clean_vertices", false);
+    return RunRemove(offer.Scope(), level);
+}
+
+ToolRefusal OpDelete(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunDelete(offer.Scope(), level);
+}
+
+ToolRefusal OpCap(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunCap(offer.Scope(), level);
+}
+
+ToolRefusal OpFlip(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunFlip(offer.Scope(), level);
+}
+
+ToolRefusal OpHard(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunSharpen(offer.Scope(), level, true);
+}
+
+ToolRefusal OpSoft(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunSharpen(offer.Scope(), level, false);
+}
+
+ToolRefusal OpDivide(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    return RunDivide(offer.Scope(), level, static_cast<u32>(std::clamp(args.Number("segments", 2.0f), 2.0f, 64.0f)));
+}
+
+ToolRefusal OpSlice(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    wem::geom::SliceParams params;
+    params.origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
+    const u32 axis = AxisIndex(args, "axis", 2, false);
+    params.normal = args.Vec3("normal").value_or(AxisVector(axis));
+    params.mode = args.Enum("mode",
+                            {{"cut", wem::geom::SliceMode::Cut},
+                             {"split", wem::geom::SliceMode::Split},
+                             {"remove", wem::geom::SliceMode::Remove}},
+                            wem::geom::SliceMode::Cut);
+    params.keepPositive = args.Bool("keep_positive", true);
+    if (!args.Ok())
+        return {};
+    if (params.normal.length() <= 0.0f) {
+        args.Fail("normal must not be zero.");
+        return {};
+    }
+    params.normal = params.normal.normalized();
+    return RunSlice(offer.Scope(), level, params);
+}
+
+ToolRefusal OpDetach(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    const DetachTo to = args.Enum(
+        "to", {{"new_mesh", DetachTo::NewMesh}, {"clone", DetachTo::Clone}, {"element", DetachTo::Element}},
+        DetachTo::NewMesh);
+    if (!args.Ok())
+        return {};
+    return RunDetach(offer.Scope(), level, to);
+}
+
+ToolRefusal OpDuplicate(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunDuplicate(offer.Scope(), level);
+}
+
+ToolRefusal OpPolygon(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunCreatePolygon(offer.Scope(), level);
+}
+
+ToolRefusal OpBridge(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunBridge(offer.Scope(), level);
+}
+
+ToolRefusal OpSymmetrize(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    // Y by default: a WC3 model's left and right.
+    const u32 axis = AxisIndex(args, "axis", 1, false);
+    const bool fromPositive = args.Bool("from_positive", true);
+    const Vector3f origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
+    if (!args.Ok())
+        return {};
+    return RunSymmetrize(offer.Scope(), level, axis, fromPositive, origin,
+                         args.Has("origin") ? AxisVector(axis) : Vector3f{0, 0, 0});
+}
+
+ToolRefusal OpMirror(Args& args, Offer& offer, MeshLevel, OpRun&) {
+    const u32 axis = AxisIndex(args, "axis", 1, false);
+    const Vector3f origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
+    const bool copy = args.Bool("copy", false);
+    const bool bones = args.Bool("bones", false);
+    if (!args.Ok())
+        return {};
+    // Mirror reflects the selected meshes: these, for this call.
+    EditSession& session = offer.Scope().session;
+    session.SetSelectionAsStep([&] { session.MeshPicks().SetAll(offer.Meshes()); });
+    return RunMirror(offer.Scope(), origin, AxisVector(axis), axis, copy, bones);
+}
+
+ToolRefusal OpPlanar(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    const u32 axis = AxisIndex(args, "axis", 3, true);
+    const std::optional<Vector3f> origin = args.Vec3("origin");
+    const std::optional<Vector3f> normal = args.Vec3("normal");
+    if (!args.Ok())
+        return {};
+    return RunMakePlanar(offer.Scope(), level, axis, origin.value_or(Vector3f{0, 0, 0}),
+                         normal ? normal->normalized() : Vector3f{0, 0, 0});
+}
+
+ToolRefusal OpTriangulate(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunTriangulate(offer.Scope(), level);
+}
+
+ToolRefusal OpRetriangulate(Args&, Offer& offer, MeshLevel level, OpRun&) {
+    return RunRetriangulate(offer.Scope(), level);
+}
+
+ToolRefusal OpToQuads(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    wem::geom::JoinTrianglesParams params;
+    params.faceAngle = args.Number("face_angle_deg", 40.0f) * kDegrees;
+    params.shapeAngle = args.Number("shape_angle_deg", 40.0f) * kDegrees;
+    return BeginToQuads(offer.Scope(), level, params);
+}
+
+ToolRefusal OpToPolygons(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    wem::geom::LimitedDissolveParams params;
+    params.angle = args.Number("angle_deg", 5.0f) * kDegrees;
+    return RunToPolygons(offer.Scope(), level, params);
+}
+
+ToolRefusal OpSubdivide(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    wem::geom::SubdivideParams params;
+    params.levels = static_cast<u32>(std::clamp(args.Number("levels", 1.0f), 1.0f, 4.0f));
+    params.scheme = args.Enum("scheme",
+                              {{"catmull_clark", wem::geom::SubdivideScheme::CatmullClark},
+                               {"linear", wem::geom::SubdivideScheme::Linear}},
+                              wem::geom::SubdivideScheme::CatmullClark);
+    params.creases = args.Bool("creases", true);
+    if (!args.Ok())
+        return {};
+    return RunSubdivide(offer.Scope(), level, params);
+}
+
+ToolRefusal OpSmooth(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    wem::geom::SmoothParams params;
+    params.iterations = static_cast<u32>(std::clamp(args.Number("iterations", 1.0f), 1.0f, 100.0f));
+    params.factor = std::clamp(args.Number("factor", 0.5f), 0.0f, 1.0f);
+    params.scheme = args.Enum(
+        "scheme", {{"laplacian", wem::geom::SmoothScheme::Laplacian}, {"taubin", wem::geom::SmoothScheme::Taubin}},
+        wem::geom::SmoothScheme::Laplacian);
+    params.pinBorders = args.Bool("pin_borders", true);
+    if (!args.Ok())
+        return {};
+    return RunSmooth(offer.Scope(), level, params);
+}
+
+ToolRefusal OpNormals(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    return RunNormals(offer.Scope(), level, args.Bool("outside", true), args.Number("angle_deg", 60.0f) * kDegrees);
+}
+
+struct OpEntry {
+    const char* command;
+    const char* summary;
+    MeshLevel natural;
+    u8 allowed;
+    const char* schema; ///< The op's own properties, beside mesh, level and where.
+    ToolRefusal (*body)(Args&, Offer&, MeshLevel, OpRun&);
+    CommandHints hints;
+};
+
+constexpr CommandHints kWrites{};
+constexpr CommandHints kRemoves{false, true, false, false};
+
+const OpEntry kOps[] = {
+    {"mesh_extrude", "Extrude the selected faces (or border edges) by a distance; the new faces are selected.",
+     MeshLevel::Polygon, kFaces | kBorders | kEdges,
+     R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"})",
+     OpExtrude, kWrites},
+    {"mesh_inset", "Inset the selected faces: a rim of new faces, the inner ones selected.", MeshLevel::Polygon,
+     kFaces, R"("amount":{"type":"number","minimum":0},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"})",
+     OpInset, kWrites},
+    {"mesh_chamfer", "Chamfer the selected edges: each becomes a strip of the given width.", MeshLevel::Edge, kEdges,
+     R"("amount":{"type":"number","minimum":0})", OpChamfer, kWrites},
+    {"mesh_bevel", "Bevel the selected edges: each becomes segments strips across a curve (profile 0.5 round, "
+                   "0.25 flat, toward 1 square); corners close with a fan.",
+     MeshLevel::Edge, kEdges,
+     R"("amount":{"type":"number","minimum":0},"segments":{"type":"integer","minimum":1,"maximum":64,"default":2},"profile":{"type":"number","minimum":0,"maximum":1,"default":0.5})",
+     OpBevel, kWrites},
+    {"mesh_hinge", "Swing the selected faces about an edge on their border, building the walls.", MeshLevel::Polygon,
+     kFaces, R"("angle_deg":{"type":"number"},"hinge_near":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})",
+     OpHinge, kWrites},
+    {"mesh_loop_cut", "Cut a loop round the ring of the edge nearest a point; slide moves it toward one side.",
+     MeshLevel::Edge, kEdges | kFaces | kVertices | kMeshes,
+     R"("near":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"slide":{"type":"number"})",
+     OpLoopCut, kWrites},
+    {"mesh_connect", "Connect: split each face between its selected vertices, or join selected edges' midpoints.",
+     MeshLevel::Edge, kEdges | kVertices,
+     R"("segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"slide":{"type":"number"})", OpConnect,
+     kWrites},
+    {"mesh_weld", "Weld selected points closer than threshold (0: the mesh's own tolerance).", MeshLevel::Vertex,
+     kVertices | kBorders, R"("threshold":{"type":"number","minimum":0,"default":0})", OpWeld, kRemoves},
+    {"mesh_collapse", "Collapse each connected part of the selection to its centre.", MeshLevel::Vertex,
+     kVertices | kEdges | kFaces, "", OpCollapse, kRemoves},
+    {"mesh_dissolve", "Dissolve the selected edges (or vertices), merging the faces either side.", MeshLevel::Edge,
+     kEdges | kVertices, R"("clean_vertices":{"type":"boolean","default":false})", OpDissolve, kRemoves},
+    {"mesh_delete", "Delete the selected faces, leaving a hole.", MeshLevel::Polygon, kFaces, "", OpDelete, kRemoves},
+    {"mesh_cap", "Close each selected border loop with one face.", MeshLevel::Border, kBorders, "", OpCap, kWrites},
+    {"mesh_flip", "Reverse the selected faces' winding.", MeshLevel::Polygon, kFaces, "", OpFlip, kWrites},
+    {"mesh_hard", "Mark the selected edges sharp: hard shading across them.", MeshLevel::Edge, kEdges, "", OpHard,
+     kWrites},
+    {"mesh_soft", "Clear the selected edges' sharp flag: smooth shading across them.", MeshLevel::Edge, kEdges, "",
+     OpSoft, kWrites},
+    {"mesh_divide", "Divide each selected edge into equal segments.", MeshLevel::Edge, kEdges,
+     R"("segments":{"type":"integer","minimum":2,"maximum":64,"default":2})", OpDivide, kWrites},
+    {"mesh_slice", "Slice the meshes (or the selected faces) with a plane: cut, split or remove one side.",
+     MeshLevel::Mesh, kMeshes | kFaces,
+     R"("origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"axis":{"type":"string","enum":["x","y","z","fit"]},"mode":{"type":"string","enum":["cut","split","remove"],"default":"cut"},"keep_positive":{"type":"boolean","default":true})",
+     OpSlice, kWrites},
+    {"mesh_detach", "Detach the selected faces to a new mesh, a copy, or a separate element in place.",
+     MeshLevel::Polygon, kFaces, R"("to":{"type":"string","enum":["new_mesh","clone","element"],"default":"new_mesh"})",
+     OpDetach, kWrites},
+    {"mesh_duplicate", "Copy the selected faces in place as a shell of their own.", MeshLevel::Polygon, kFaces, "",
+     OpDuplicate, kWrites},
+    {"mesh_polygon", "Make one face over the selected border vertices, in border order.", MeshLevel::Vertex,
+     kVertices | kBorders, "", OpPolygon, kWrites},
+    {"mesh_bridge", "Bridge two selected border loops (or two faces) with a band of quads.", MeshLevel::Border,
+     kBorders | kFaces, "", OpBridge, kWrites},
+    {"mesh_symmetrize", "Make one side the mirror of the other across an axis plane (y: left and right).",
+     MeshLevel::Mesh, kMeshes | kVertices | kEdges | kFaces,
+     R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"from_positive":{"type":"boolean","default":true},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})",
+     OpSymmetrize, kWrites},
+    {"mesh_mirror", "Reflect whole meshes in an axis plane, in place or as copies; bones crosses the skin over.",
+     MeshLevel::Mesh, kMeshes,
+     R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"copy":{"type":"boolean","default":false},"bones":{"type":"boolean","default":false})",
+     OpMirror, kWrites},
+    {"mesh_planar", "Flatten the selection onto a plane: an axis plane through its centre, the best fit, or one given.",
+     MeshLevel::Polygon, kFaces | kVertices | kEdges,
+     R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"fit"},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})",
+     OpPlanar, kWrites},
+    {"mesh_triangulate", "Cut every face (of the meshes, or the selected ones) into triangles.", MeshLevel::Mesh,
+     kMeshes | kFaces, "", OpTriangulate, kWrites},
+    {"mesh_retriangulate", "Re-cut each polygon's triangles for the best shape; no face count changes.",
+     MeshLevel::Mesh, kMeshes | kFaces, "", OpRetriangulate, kWrites},
+    {"mesh_to_quads", "Join triangle pairs into quads where the shape allows.", MeshLevel::Mesh, kMeshes | kFaces,
+     R"("face_angle_deg":{"type":"number","minimum":0,"maximum":180,"default":40},"shape_angle_deg":{"type":"number","minimum":0,"maximum":180,"default":40})",
+     OpToQuads, kWrites},
+    {"mesh_to_polygons", "Dissolve the edges between nearly flat faces into larger polygons.", MeshLevel::Mesh,
+     kMeshes | kFaces, R"("angle_deg":{"type":"number","minimum":0,"maximum":180,"default":5})", OpToPolygons,
+     kWrites},
+    {"mesh_subdivide", "Subdivide the meshes (or the selected faces): one quad per corner; Catmull-Clark rounds, "
+                       "linear keeps the shape. Sharp edges hold with creases.",
+     MeshLevel::Mesh, kMeshes | kFaces,
+     R"("levels":{"type":"integer","minimum":1,"maximum":4,"default":1},"scheme":{"type":"string","enum":["catmull_clark","linear"],"default":"catmull_clark"},"creases":{"type":"boolean","default":true})",
+     OpSubdivide, kWrites},
+    {"mesh_smooth", "Smooth vertices toward their neighbours (laplacian; taubin does not shrink); borders pinned.",
+     MeshLevel::Mesh, kMeshes | kFaces | kVertices,
+     R"("iterations":{"type":"integer","minimum":1,"maximum":100,"default":1},"factor":{"type":"number","minimum":0,"maximum":1,"default":0.5},"scheme":{"type":"string","enum":["laplacian","taubin"],"default":"laplacian"},"pin_borders":{"type":"boolean","default":true})",
+     OpSmooth, kWrites},
+    {"mesh_normals", "Recalculate normals: every part turned to face outside first (outside), then shaded hard "
+                     "past angle_deg.",
+     MeshLevel::Mesh, kMeshes | kFaces,
+     R"("outside":{"type":"boolean","default":true},"angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60})",
+     OpNormals, kWrites},
+};
+
+std::string OpSchema(const char* own) {
+    std::string schema = R"({"type":"object","properties":{)"
+                         R"("mesh":{"description":"A mesh handle or a list; every mesh when absent."},)"
+                         R"("level":{"type":"string","enum":["vertices","edges","borders","faces","meshes"]},)"
+                         R"("where":{"type":"object","description":"Selects at the op's level first, as select's where does."})";
+    if (own && *own)
+        schema += std::string(",") + own;
+    return schema + R"(},"additionalProperties":false})";
+}
+
+template <usize I>
+CommandResult RunEntry(CommandContext& context, const json::Value& args) {
+    const OpEntry& entry = kOps[I];
+    return RunOp(context, args, entry.command, entry.natural, entry.allowed, entry.body);
+}
+
+template <usize... I>
+constexpr std::array<CommandRun, sizeof...(I)> Runs(std::index_sequence<I...>) {
+    return {&RunEntry<I>...};
+}
+
+// ---- transform, on elements ----------------------------------------------------
+
+/// The row-vector matrix of the affine map @p f: what `MoveTo` takes.
+Matrix44f MatrixOf(const std::function<Vector3f(const Vector3f&)>& f) {
+    Matrix44f m = Matrix44f::identity();
+    const Vector3f o = f(Vector3f{0, 0, 0});
+    const Vector3f axes[3] = {f(Vector3f{1, 0, 0}) - o, f(Vector3f{0, 1, 0}) - o, f(Vector3f{0, 0, 1}) - o};
+    for (u32 r = 0; r < 3; ++r) {
+        m.data[r][0] = axes[r].x;
+        m.data[r][1] = axes[r].y;
+        m.data[r][2] = axes[r].z;
+        m.data[r][3] = 0.0f;
+    }
+    m.data[3][0] = o.x;
+    m.data[3][1] = o.y;
+    m.data[3][2] = o.z;
+    m.data[3][3] = 1.0f;
+    return m;
+}
+
+CommandResult TransformElements(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::string target = args.String("target");
+    const std::optional<MeshLevel> named = target.empty() ? std::nullopt : LevelNamed(target);
+    const MeshLevel level = named ? *named
+                            : session.Level() != MeshLevel::Mesh ? session.Level()
+                                                                 : MeshLevel::Polygon;
+    if (level == MeshLevel::Mesh)
+        return CommandResult::Fail("transform on elements: target vertices, edges, borders or faces.");
+    const std::vector<u32> meshes = MeshesArg(args, session);
+    const std::optional<Vector3f> translate = args.Vec3("translate");
+    const std::optional<Quaternion> rotate = args.Rotation("rotate");
+    std::optional<Vector3f> scale;
+    if (const json::Value* s = args.Raw("scale"); s && s->isNumber())
+        scale = Vector3f{s->asF32(), s->asF32(), s->asF32()};
+    else
+        scale = args.Vec3("scale");
+    std::optional<Vector3f> point = args.Vec3("pivot_point");
+    const std::string pivot = args.String("pivot", point ? "point" : "centre");
+    const std::optional<u32> space = args.OptionalHandle(HandleKind::Node, "space_node");
+    if (!args.Ok())
+        return args.Failed();
+    if (!translate && !rotate && !scale)
+        return CommandResult::Fail("Give translate, rotate or scale.");
+    if (pivot != "centre" && pivot != "origin" && pivot != "point")
+        return CommandResult::Fail("pivot '" + pivot + "' is not one of: centre, origin, point.");
+    if (pivot == "point" && !point)
+        return CommandResult::Fail("pivot point needs pivot_point [x, y, z].");
+    ToolOptionsScope options(session);
+    Offer offer(context, meshes);
+    if (const json::Value* where = args.Raw("where"); where && !where->isNull()) {
+        std::string error;
+        const std::optional<usize> chosen = SelectWhere(session, offer, level, *where, error);
+        if (!chosen)
+            return CommandResult::Fail(error);
+        if (*chosen == 0)
+            return CommandResult::Fail("where matched no " + std::string(LevelName(level)) + "; nothing moved.");
+    }
+    const ElementScope scope = offer.Scope();
+    const SelectionFrame frame = FrameOfSelection(scope, level, false);
+    if (!frame.any)
+        return CommandResult::Fail("Nothing is selected at the " + std::string(LevelName(level)) +
+                                   " level; pass where, or select first.");
+    const Vector3f about = pivot == "origin" ? Vector3f{0, 0, 0} : pivot == "point" ? *point : frame.origin;
+    // A node's frame turns the axes the numbers are read along; the pivot
+    // stays where it is in the document.
+    Quaternion turn = Quaternion::identity();
+    if (space)
+        turn = session.Nodes()->worldBind(*space).rotation;
+    const Quaternion back = turn.inverse();
+    const Matrix44f delta = MatrixOf([&](const Vector3f& v) {
+        Vector3f local = back.rotate_vector(v - about);
+        if (scale)
+            local = Vector3f{local.x * scale->x, local.y * scale->y, local.z * scale->z};
+        if (rotate)
+            local = rotate->rotate_vector(local);
+        if (translate)
+            local = local + *translate;
+        return turn.rotate_vector(local) + about;
+    });
+    MoveDrag drag;
+    const ToolRefusal began = BeginMove(scope, level, drag, wem::kInvalidIndex, wem::kInvalidIndex);
+    if (began.Refused()) {
+        session.CancelLive();
+        return CommandResult::Fail(RefusalText(began));
+    }
+    MoveTo(session, drag, delta, std::nullopt, true);
+    const ToolRefusal ended = EndMove(scope, drag, false);
+    if (ended.Refused())
+        return CommandResult::Fail(RefusalText(ended));
+    usize moved = 0;
+    for (const MoveDrag::Part& part : drag.parts)
+        moved += part.vertices.size();
+    offer.Refresh();
+    const SelectionFrame now = FrameOfSelection(offer.Scope(), level, false);
+    CommandResult result;
+    json::Value rows = json::Value::array();
+    for (const u32 m : meshes)
+        rows.push(MeshSummary(session, m, level));
+    result.data.set("meshes", std::move(rows));
+    result.data.set("moved_vertices", Num(static_cast<f64>(moved)));
+    if (now.any)
+        result.data.set("centre", Vec(now.origin));
+    result.text = "Moved " + std::to_string(moved) + " vertices of the selected " + LevelName(level) + ", about " +
+                  pivot + (space ? " in the node's axes" : "") + ".";
+    return result;
+}
+
+/// `transform`'s one command: nodes when it names them, elements otherwise.
+CommandResult Transform(CommandContext& context, const json::Value& json) {
+    const std::string& target = json.stringOf("target");
+    const bool nodes = target == "nodes" || (target.empty() && json.find("nodes"));
+    if (nodes) {
+        json::Value rest = json::Value::object();
+        for (usize i = 0; i < json.size(); ++i)
+            if (json.memberAt(i).key != "target")
+                rest.set(json.memberAt(i).key, json.memberAt(i).value);
+        return Registry().Get("transform_nodes")->run(context, rest);
+    }
+    return TransformElements(context, json);
+}
+
+// ---- mesh_create ---------------------------------------------------------------
+
+void RenameMesh(EditSession& session, u32 mesh, const std::string& name) {
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    std::vector<MeshPropsEdit::Change> captured = CaptureMeshPropsOf(model, {mesh});
+    WriteMeshProps(model, {mesh}, [&](MeshProps& props) { props.name = name; });
+    MeshPropsEdit edit = MakeMeshPropsEdit(model, std::move(captured));
+    if (!edit.empty())
+        session.Commit(std::move(edit));
+}
+
+std::optional<std::vector<Vector3f>> Triples(Args& args, const json::Value* list, std::string_view key) {
+    std::vector<Vector3f> out;
+    if (!list || list->isNull())
+        return out;
+    for (usize i = 0; i < list->size(); ++i) {
+        const json::Value& v = list->at(i);
+        if (!v.isArray() || v.size() != 3) {
+            args.Fail(std::string(key) + "[" + std::to_string(i) + "] must be [x, y, z]");
+            return std::nullopt;
+        }
+        out.push_back(Vector3f{v.at(0).asF32(), v.at(1).asF32(), v.at(2).asF32()});
+    }
+    return out;
+}
+
+/// `profile`'s [radius, height] pairs for a lathe, or an error named.
+std::optional<std::vector<Vector2f>> LatheProfile(Args& args) {
+    std::vector<Vector2f> out;
+    const json::Value* list = args.Raw("profile");
+    if (!list || !list->isArray() || list->size() < 2) {
+        args.Fail("lathe needs profile: two or more [radius, height] points, in order; radius 0 sits on the axis.");
+        return std::nullopt;
+    }
+    for (usize i = 0; i < list->size(); ++i) {
+        const json::Value& p = list->at(i);
+        if (!p.isArray() || p.size() != 2 || !p.at(0).isNumber() || !p.at(1).isNumber()) {
+            args.Fail("profile[" + std::to_string(i) + "] must be [radius, height]");
+            return std::nullopt;
+        }
+        if (p.at(0).asF32() < 0.0f) {
+            args.Fail("profile[" + std::to_string(i) + "] has radius " + std::to_string(p.at(0).asF32()) +
+                      "; a radius is 0 or more.");
+            return std::nullopt;
+        }
+        out.push_back(Vector2f{p.at(0).asF32(), p.at(1).asF32()});
+    }
+    return out;
+}
+
+/// The lathe's shape about @p axis: built about Z, its coordinates turned
+/// round so Z lands on the axis (a cyclic turn, so the winding holds).
+void TurnToAxis(wem::Mesh& mesh, u32 axis) {
+    if (axis == 2)
+        return;
+    const std::span<Vector3f> places =
+        mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    for (Vector3f& p : places)
+        p = axis == 0 ? Vector3f{p.z, p.x, p.y} : Vector3f{p.y, p.z, p.x};
+    wem::geom::RecomputeNormals(mesh);
+    mesh.recomputeBounds();
+}
+
+CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::string primitive = args.String("primitive");
+    const std::string name = args.String("name");
+    const std::optional<u32> material = args.OptionalHandle(HandleKind::Material, "material");
+    const std::optional<u32> bone = args.OptionalHandle(HandleKind::Node, "bone");
+    if (!args.Ok())
+        return args.Failed();
+    if (primitive.empty() == !args.Has("positions"))
+        return CommandResult::Fail("Give primitive (box, plane, cylinder, cone, sphere, lathe) or positions and "
+                                   "faces, not both.");
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    ToolOptionsScope options(session);
+    u32 made = wem::kInvalidIndex;
+    CommandResult result;
+    if (primitive == "lathe") {
+        wem::geom::LatheParams params;
+        const std::optional<std::vector<Vector2f>> profile = LatheProfile(args);
+        params.sides = static_cast<u32>(std::clamp(args.Number("sides", 12.0f), 3.0f, 256.0f));
+        params.angle = std::clamp(args.Number("angle_deg", 360.0f), 1.0f, 360.0f) * kDegrees;
+        params.caps = args.Bool("caps", true);
+        const u32 axis = AxisIndex(args, "axis", 2, false);
+        const Vector3f at = args.Vec3("at").value_or(Vector3f{0, 0, 0});
+        const std::optional<u32> into = args.OptionalHandle(HandleKind::Mesh, "into");
+        if (!args.Ok())
+            return args.Failed();
+        params.profile = *profile;
+        wem::Mesh shape = wem::geom::MakeLathe(params);
+        if (shape.faceCount() == 0)
+            return CommandResult::Fail("lathe made no surface: the profile touches the axis (radius 0) somewhere "
+                                       "but its ends, or has fewer than two distinct points. Nothing was made.");
+        TurnToAxis(shape, axis);
+        const u32 before = static_cast<u32>(model.meshes.size());
+        Offer offer(context, into ? std::vector<u32>{*into} : std::vector<u32>{});
+        const ToolRefusal refused =
+            RunMadeMesh(offer.Scope(), std::move(shape), at, into ? PrimitiveTo::Shell : PrimitiveTo::NewMesh);
+        if (refused.Refused())
+            return CommandResult::Fail(RefusalText(refused));
+        made = into ? *into : before;
+        if (!into && !name.empty())
+            RenameMesh(session, made, name);
+    } else if (!primitive.empty()) {
+        const PrimitiveKind kind = args.Enum("primitive",
+                                             {{"box", PrimitiveKind::Box},
+                                              {"plane", PrimitiveKind::Plane},
+                                              {"cylinder", PrimitiveKind::Cylinder},
+                                              {"cone", PrimitiveKind::Cone},
+                                              {"sphere", PrimitiveKind::Sphere}},
+                                             PrimitiveKind::Box);
+        wem::geom::PrimitiveParams params;
+        params.size = Vector3f{10.0f, 10.0f, 10.0f};
+        if (const json::Value* size = args.Raw("size"); size && size->isNumber())
+            params.size = Vector3f{size->asF32(), size->asF32(), size->asF32()};
+        else if (const std::optional<Vector3f> given = args.Vec3("size"))
+            params.size = *given;
+        params.sides = static_cast<u32>(std::clamp(args.Number("sides", 12.0f), 3.0f, 256.0f));
+        params.segments = static_cast<u32>(std::clamp(args.Number("segments", 1.0f), 1.0f, 256.0f));
+        const Vector3f at = args.Vec3("at").value_or(Vector3f{0, 0, 0});
+        const std::optional<u32> into = args.OptionalHandle(HandleKind::Mesh, "into");
+        if (!args.Ok())
+            return args.Failed();
+        const u32 before = static_cast<u32>(model.meshes.size());
+        Offer offer(context, into ? std::vector<u32>{*into} : std::vector<u32>{});
+        const ToolRefusal refused =
+            RunPrimitive(offer.Scope(), kind, params, at, into ? PrimitiveTo::Shell : PrimitiveTo::NewMesh);
+        if (refused.Refused())
+            return CommandResult::Fail(RefusalText(refused));
+        made = into ? *into : before;
+        if (!into && !name.empty())
+            RenameMesh(session, made, name);
+    } else {
+        MeshArrays arrays;
+        const std::optional<std::vector<Vector3f>> positions = Triples(args, args.Raw("positions"), "positions");
+        const std::optional<std::vector<Vector3f>> normals = Triples(args, args.Raw("normals"), "normals");
+        if (!args.Ok())
+            return args.Failed();
+        arrays.positions = *positions;
+        arrays.normals = *normals;
+        if (const json::Value* faces = args.Raw("faces"))
+            for (usize f = 0; f < faces->size(); ++f) {
+                std::vector<u32> loop;
+                for (usize c = 0; c < faces->at(f).size(); ++c)
+                    loop.push_back(faces->at(f).at(c).asU32(~0u));
+                arrays.faces.push_back(std::move(loop));
+            }
+        if (const json::Value* uvs = args.Raw("uvs"))
+            for (usize i = 0; i < uvs->size(); ++i)
+                arrays.uvs.push_back(Vector2f{uvs->at(i).at(0).asF32(), uvs->at(i).at(1).asF32()});
+        arrays.material = material.value_or(wem::kInvalidIndex);
+        arrays.bone = bone.value_or(wem::kInvalidIndex);
+        arrays.name = name;
+        Offer offer(context, {});
+        const CreateMeshOutcome outcome =
+            RunCreateMesh(offer.Scope(), arrays, args.Number("crease_angle_deg", 60.0f) * kDegrees);
+        if (!outcome.error.empty())
+            return CommandResult::Fail("mesh_create: " + outcome.error + ". Nothing was made.");
+        if (outcome.refusal.Refused())
+            return CommandResult::Fail(RefusalText(outcome.refusal));
+        made = outcome.mesh;
+        result.data.set("welded", Num(outcome.verticesWelded));
+        result.data.set("repaired_vertices", Num(outcome.repairs.verticesAdded));
+        result.data.set("dropped_faces", Num(outcome.repairs.facesDropped));
+        if (outcome.repairs.verticesAdded || outcome.repairs.facesDropped)
+            result.text = "The faces were not a manifold surface: " + std::to_string(outcome.repairs.verticesAdded) +
+                          " vertices were split and " + std::to_string(outcome.repairs.facesDropped) +
+                          " faces dropped to make one. ";
+    }
+    if (material && !primitive.empty() && made < model.meshes.size()) {
+        std::vector<SectionRef> sections;
+        for (u32 s = 0; s < model.meshes[made].sections.size(); ++s)
+            sections.push_back({made, s});
+        SectionMaterialEdit edit = SetSectionMaterials(session.Document(), session.ModelIndex(), sections, *material);
+        if (!edit.empty())
+            session.Commit(std::move(edit));
+    }
+    const wem::Mesh& mesh = model.meshes[made];
+    json::Value summary = MeshSummary(session, made, MeshLevel::Mesh);
+    json::Value bounds = json::Value::object();
+    bounds.set("min", Vec(mesh.bounds.minimum));
+    bounds.set("max", Vec(mesh.bounds.maximum));
+    summary.set("bounds", std::move(bounds));
+    result.data.set("mesh", Str(session.Handles().HandleOf(HandleKind::Mesh, made)));
+    result.data.set("made", std::move(summary));
+    result.text += "Made mesh '" + std::string(session.Handles().HandleOf(HandleKind::Mesh, made)) + "': " +
+                   std::to_string(mesh.vertexCount()) + " vertices, " + std::to_string(mesh.faceCount()) + " faces.";
+    return result;
+}
+
+} // namespace
+
+void RegisterMeshCommands(CommandRegistry& r) {
+    static constexpr std::array<CommandRun, std::size(kOps)> kRuns = Runs(std::make_index_sequence<std::size(kOps)>{});
+    for (usize i = 0; i < std::size(kOps); ++i)
+        r.Add(kOps[i].command, kOps[i].summary, OpSchema(kOps[i].schema), kOps[i].hints, kRuns[i]);
+    r.Add("transform_elements", "Move, turn or scale the selected vertices, edges, borders or faces, about their "
+                                "centre, the origin or a point, in document axes or a node's.",
+          R"({"type":"object","properties":{
+            "target":{"type":"string","enum":["vertices","edges","borders","faces"]},
+            "mesh":{"description":"A mesh handle or a list; every mesh when absent."},
+            "where":{"type":"object","description":"Selects at the target level first, as select's where does."},
+            "translate":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+            "rotate":{"description":"[x, y, z] degrees (XYZ), {euler_deg} or {quat}."},
+            "scale":{"description":"A number or [x, y, z]."},
+            "pivot":{"type":"string","enum":["centre","origin","point"],"default":"centre"},
+            "pivot_point":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+            "space_node":{"type":"string","description":"Read translate, rotate and scale along this node's axes."}},
+            "additionalProperties":false})",
+          {}, TransformElements);
+    r.Add("transform", "Move, turn or scale nodes (target nodes, with nodes) or the selected mesh elements "
+                       "(target vertices, edges, borders or faces), about a stated pivot.",
+          R"({"type":"object","properties":{
+            "target":{"type":"string","enum":["nodes","vertices","edges","borders","faces"]},
+            "nodes":{"description":"Nodes: a node handle or a list."},
+            "mesh":{"description":"Elements: a mesh handle or a list; every mesh when absent."},
+            "where":{"type":"object","description":"Elements: selects at the target level first."},
+            "translate":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+            "rotate":{"description":"[x, y, z] degrees (XYZ), {euler_deg} or {quat}."},
+            "scale":{"description":"Nodes: [x, y, z]. Elements: a number or [x, y, z]."},
+            "pivot":{"type":"string","enum":["centre","each","origin","point"],"default":"centre"},
+            "pivot_point":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+            "space_node":{"type":"string","description":"Elements: read the numbers along this node's axes."}},
+            "additionalProperties":false})",
+          {}, Transform);
+    r.Add("mesh_create", "Make a mesh: a primitive (box, plane, cylinder, cone, sphere; UV'd), a lathe of a "
+                         "profile, or from arrays of positions and faces (with optional uvs and normals). New "
+                         "meshes bind whole to a bone.",
+          R"({"type":"object","properties":{
+            "primitive":{"type":"string","enum":["box","plane","cylinder","cone","sphere","lathe"]},
+            "profile":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},"minItems":2,"description":"Lathe: [radius, height] points in order, turned about axis; radius 0 sits on the axis (a pole), and a last point equal to the first closes a loop (a torus)."},
+            "angle_deg":{"type":"number","minimum":1,"maximum":360,"default":360,"description":"Lathe: the sweep; under 360 leaves it open."},
+            "caps":{"type":"boolean","default":true,"description":"Lathe: close a full turn's ends that stop off the axis."},
+            "axis":{"type":"string","enum":["x","y","z"],"default":"z","description":"Lathe: the axis it turns about."},
+            "size":{"description":"Box and plane: half-extents [x, y, z] or one number. Cylinder, cone, sphere: [radius, radius, height]."},
+            "sides":{"type":"integer","minimum":3,"maximum":256,"default":12},
+            "segments":{"type":"integer","minimum":1,"maximum":256,"default":1},
+            "at":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+            "into":{"type":"string","description":"Primitive only: add it to this mesh as a shell."},
+            "positions":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3}},
+            "faces":{"type":"array","items":{"type":"array","items":{"type":"integer","minimum":0},"minItems":3},"description":"Corner lists into positions, counter-clockwise seen from outside."},
+            "uvs":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},"description":"One per position, or one per face corner in face order."},
+            "normals":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"description":"One per face corner; absent shades by crease_angle_deg."},
+            "crease_angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60},
+            "name":{"type":"string"},
+            "material":{"type":"string","description":"A material handle."},
+            "bone":{"type":"string","description":"Bind the mesh whole to this node; the first bone when absent."}},
+            "additionalProperties":false})",
+          {}, MeshCreate);
+}
+
+} // namespace whiteout::flakes::edit::commands

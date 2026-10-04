@@ -66,6 +66,9 @@ public:
     /// the frame loop is stopped, and what keeps the window alive meanwhile.
     bool PollEscape();
     void SetTitle(const char* title);
+    /// Minimise the window: what `--mcp-test-iconify` checks the agent's
+    /// renders survive (MCP_SERVER_PLAN.md F7).
+    void Iconify();
 
     GLFWwindow* Handle() const {
         return window_;

@@ -9,6 +9,9 @@
 #include "harness/harness.h"
 #include "io/file_content_provider.h"
 #include "log_console.h"
+#if WDX_HAVE_MCP
+#include "mcp/stdio_fds.h"
+#endif
 #include "platform/platform_paths.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
@@ -20,6 +23,12 @@
 namespace wf = whiteout::flakes;
 
 int main(int argc, char* argv[]) {
+#if WDX_HAVE_MCP
+    // `--mcp-stdio` keeps stdin/stdout for the protocol BEFORE the Log Console
+    // takes them, and points fd 1 at stderr: the console echoes what it
+    // captures to the stdout it saved (MCP_SERVER_PLAN.md F1).
+    wf::mcp::TakeStdioFds(argc, argv);
+#endif
     // Before anything logs, so startup output reaches the in-app Log Console:
     // in Release the exe has no console window, and this is the only dev log.
     wf::tools::LogConsole::Instance().Begin();

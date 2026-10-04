@@ -140,4 +140,10 @@ const char* Localizer::tr(const char* key) const {
     return key; // Fallback: show the key itself (keys are string literals).
 }
 
+const char* Localizer::english(const char* key) const {
+    if (auto it = english_.find(std::string_view{key}); it != english_.end())
+        return it->second.c_str();
+    return key;
+}
+
 } // namespace whiteout::flakes::i18n

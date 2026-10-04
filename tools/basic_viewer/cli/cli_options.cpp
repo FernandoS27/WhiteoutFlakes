@@ -181,6 +181,29 @@ constexpr std::array kOptions = {
     Option{"--material-preview-check", "", "", Group::Viewer, "",
         "render every material through the Materials preview in a hidden window, check it, and exit",
         ROW_FLAG(materialPreviewCheck)},
+    Option{"--mcp-http", "", "", Group::Viewer, "",
+        "serve AI agents over MCP on 127.0.0.1 for this run (Preferences sets the port)", ROW_FLAG(mcpHttp)},
+    Option{"--mcp-port", "", "i", Group::Viewer, "<n>", "--mcp-http's port; 0 takes any free one (13390)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const i32 port = Int(v[0]);
+            if (port < 0 || port > 65535)
+                return Usage("--mcp-port", "expected 0 to 65535, got '" + v[0] + "'");
+            o.mcpPort = port;
+            return Status{};
+        }},
+    Option{"--mcp-stdio", "", "", Group::Viewer, "",
+        "run hidden as an MCP server on stdin/stdout until the client closes them", ROW_FLAG(mcpStdio)},
+    Option{"--mcp-test-no-token", "", "", Group::Gates, "",
+        "--mcp-stdio --mcp-http: accept HTTP calls with no token (the conformance suite)",
+        ROW_FLAG(mcpTestNoToken)},
+    Option{"--mcp-test-iconify", "", "", Group::Gates, "",
+        "--mcp-stdio: minimise the window first (calls must still run and render)", ROW_FLAG(mcpTestIconify)},
+    Option{"--mcp-root", "", "s", Group::Viewer, "<dir>",
+        "a folder MCP saves may write into besides the document's own (repeatable)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.mcpRoots.push_back(Path(v[0]));
+            return Status{};
+        }},
     Option{"--help", "-h", "", Group::Viewer, "", "print this help and exit",
         [](CliOptions&, Values, std::vector<std::string>&) { return Status{0, HelpText(), false}; }},
 
@@ -929,6 +952,8 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::CommitM3;
     if (o.capture.enabled)
         return RunMode::CaptureAnimation;
+    if (o.mcpStdio)
+        return RunMode::McpStdio;
     return RunMode::Interactive;
 }
 

@@ -1,0 +1,118 @@
+#include "edit/element_refresh.h"
+
+#include "edit/element_pick.h"
+#include "edit/skin_print.h"
+
+#include <whiteout/models/wem/geometry/modelling.h>
+
+namespace whiteout::flakes::edit {
+
+ElementViews& SessionElementViews(EditSession& session) {
+    ElementViews* views = session.ElementCache().Get<ElementViews>();
+    return views ? *views : session.ElementCache().Set(new ElementViews());
+}
+
+RefreshOutcome RefreshElementViews(EditSession& session, ElementViews& views, std::span<const u8> offered,
+                                   const RefreshOptions& options) {
+    RefreshOutcome outcome;
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    const u32 meshCount = static_cast<u32>(model.meshes.size());
+    // A merge or its undo renumbered the meshes: every view is of a mesh that
+    // may have moved, and so is every selection (§4.3).
+    if (views.meshNumbering != session.MeshNumbering()) {
+        views = ElementViews{};
+        views.meshNumbering = session.MeshNumbering();
+        session.ElementPicksToChange() = ElementSelections{};
+        outcome.changed = true;
+    }
+    views.views.resize(meshCount);
+    views.pending.resize(meshCount);
+    views.preparing.resize(meshCount, 0);
+    views.wanted.resize(meshCount);
+    // The skin prints, which the weld reads, once per generation.
+    if (views.printGeneration != session.Generation() || views.prints.size() != meshCount) {
+        const u64 skeleton = SkeletonPrint(model.nodes);
+        views.prints.resize(meshCount);
+        for (u32 m = 0; m < meshCount; ++m)
+            views.prints[m] = SkinPrint(model.meshes[m], skeleton, session.TopologyNumbering(m));
+        views.printGeneration = session.Generation();
+    }
+    // A view made again keeps its mesh's selection only where §4.3 says so.
+    const auto stampedAt = [&](u32 m, const ViewKey& key) {
+        return session.SelectionStamp(m) == std::pair<u32, u32>{key.topology, key.positions};
+    };
+    const auto made = [&](u32 m, const PreparedMesh* had, const ViewKey& key, bool modelled) {
+        // The UV selection is in the view's numbering too, and keeps it by the
+        // same rule (EDIT_MODE_UV_DESIGN.md §11.3).
+        if (!had || !SelectionSurvives(had->key, key, modelled, stampedAt(m, key))) {
+            session.ElementPicksToChange().Of(m).Clear();
+            session.UvPicksToChange().Of(m).Clear();
+        }
+        outcome.changed = true;
+    };
+    for (u32 m = 0; m < meshCount && m < offered.size(); ++m) {
+        if (!offered[m])
+            continue;
+        const ViewKey key{session.MeshNumbering(), session.TopologyNumbering(m), session.PositionNumbering(m),
+                          views.prints[m]};
+        views.wanted[m] = key;
+        std::unique_ptr<PreparedMesh>& have = views.views[m];
+        if (have && have->key == key)
+            continue;
+        wem::Mesh& document = model.meshes[m];
+        // A live drag moved only positions: the cast is refit and the point
+        // table kept, since the drag's points were fixed at its start (§4.2).
+        if (have && !have->copy && session.HasLive() && wem::geom::IsModelled(document) &&
+            have->key.meshNumbering == key.meshNumbering && have->key.topology == key.topology &&
+            have->key.skinPrint == key.skinPrint) {
+            RefitElementCast(have->cast, document);
+            have->key = key;
+            continue;
+        }
+        if (wem::geom::IsModelled(document)) {
+            // Its own view, at once: nothing is prepared.
+            std::unique_ptr<PreparedMesh> had = std::move(have);
+            have = std::make_unique<PreparedMesh>(ModelledView(document, key));
+            made(m, had.get(), key, true);
+            continue;
+        }
+        // Unmodelled: the view's numbering is the weld's, so a selection in it
+        // survives only an unmoved key (§4.3).
+        if (views.preparing[m] && views.pending[m] == key) {
+            outcome.preparing = true;
+            continue;
+        }
+        if (document.faceSet().faceCount() < options.taskFaces || options.prepareNow) {
+            std::unique_ptr<PreparedMesh> had = std::move(have);
+            have = std::make_unique<PreparedMesh>(PrepareView(document, key));
+            made(m, had.get(), key, false);
+            ++outcome.prepared;
+            continue;
+        }
+        views.preparing[m] = 1;
+        views.pending[m] = key;
+        outcome.preparing = true;
+        outcome.deferred.emplace_back(m, key);
+    }
+    return outcome;
+}
+
+bool AdoptPreparedView(EditSession& session, ElementViews& views, u32 mesh, const ViewKey& key,
+                       PreparedMesh view) {
+    if (mesh >= views.preparing.size() || !(views.pending[mesh] == key))
+        return false;
+    views.preparing[mesh] = 0;
+    // Made for a key that has moved since: dropped, and the next refresh asks again.
+    if (!(views.wanted[mesh] == key))
+        return false;
+    std::unique_ptr<PreparedMesh> had = std::move(views.views[mesh]);
+    views.views[mesh] = std::make_unique<PreparedMesh>(std::move(view));
+    const bool stamped = session.SelectionStamp(mesh) == std::pair<u32, u32>{key.topology, key.positions};
+    if (!had || !SelectionSurvives(had->key, key, false, stamped)) {
+        session.ElementPicksToChange().Of(mesh).Clear();
+        session.UvPicksToChange().Of(mesh).Clear();
+    }
+    return true;
+}
+
+} // namespace whiteout::flakes::edit

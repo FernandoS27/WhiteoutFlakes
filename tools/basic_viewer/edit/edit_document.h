@@ -83,6 +83,10 @@ public:
     /// copy the one it was opened from — open the buffer and respawn the actor
     /// from it. False leaves the document in Preview and says why in @ref Status.
     bool Enter();
+    /// The same with @p optimize in place of the settings' for this entry
+    /// alone: what an agent's `doc_open` passes, every step off unless it asks,
+    /// so its handles match the file it opened (MCP_SERVER_PLAN.md C10).
+    bool Enter(const ConversionOptimize& optimize);
     /// A `.wem` or glTF tab just opened: enter when §1.1 allows it AND the
     /// entry draws what the tab already shows. One opened as a profile the
     /// editor does not edit — StarCraft II beside a Warcraft III set — was

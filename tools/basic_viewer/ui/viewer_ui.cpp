@@ -2,6 +2,10 @@
 #include "edit/uv_edits.h"
 
 #include "app/viewer_app.h"
+#if WDX_HAVE_MCP
+#include "ui/mcp_approval.h"
+#include "ui/mcp_log_window.h"
+#endif
 #include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
@@ -218,6 +222,15 @@ void ViewerUI::BuildFrame() {
     exportWindow_.Build();
     app.Explorer().BuildWindow();
     tools::LogConsole::Instance().DrawUi(&menuBar_.ShowLogConsole());
+#if WDX_HAVE_MCP
+    // A new HTTP client's first call waits on this (MCP_SERVER_PLAN.md M0.7).
+    ui::DrawMcpApproval(app);
+    if (ctx_.mcpLogRequested) {
+        ctx_.mcpLogRequested = false;
+        menuBar_.ShowMcpLog() = true;
+    }
+    ui::DrawMcpLog(app, &menuBar_.ShowMcpLog());
+#endif
     // The viewport overlay comes after every panel: it draws into the background
     // draw list (under all of them) and hit-tests against what they claimed.
     // The wheel is built after the overlay but claims the mouse ahead of it:

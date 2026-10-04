@@ -349,6 +349,31 @@ TEST_CASE("Run modes follow the old dispatch order", "[viewer][cli]") {
     CHECK_FALSE(NeedsWindow(RunMode::MaterialPreviewCheck));
 }
 
+TEST_CASE("The MCP flags: a port, stdio, and both at once", "[viewer][cli][mcp]") {
+    const ParseResult http = Parse(std::vector<std::string>{"m.mdx", "--mcp-http", "--mcp-port", "0"});
+    REQUIRE_FALSE(http.exitCode);
+    CHECK(http.options.mcpHttp);
+    CHECK(http.options.mcpPort == 0);
+    CHECK(SelectRunMode(http.options) == RunMode::Interactive);
+
+    const ParseResult both = Parse(std::vector<std::string>{"--mcp-stdio", "--mcp-http", "--mcp-root", "out"});
+    REQUIRE_FALSE(both.exitCode);
+    CHECK(both.options.mcpStdio);
+    CHECK(both.options.mcpHttp);
+    REQUIRE(both.options.mcpRoots.size() == 1);
+    CHECK(SelectRunMode(both.options) == RunMode::McpStdio);
+    CHECK_FALSE(NeedsWindow(RunMode::McpStdio));
+    // A scripted mode still wins: the stdio server is the run's last resort.
+    CHECK(SelectRunMode(Parse(std::vector<std::string>{"m.mdx", "--mcp-stdio", "--export-wem", "o.wem"}).options) ==
+          RunMode::ExportWem);
+
+    // No `=` form (MCP_SERVER_PLAN.md F2): the port is its own value.
+    CHECK(Parse(std::vector<std::string>{"--mcp-port"}).exitCode == kUsageExitCode);
+    CHECK(Parse(std::vector<std::string>{"--mcp-port", "http"}).exitCode == kUsageExitCode);
+    CHECK(Parse(std::vector<std::string>{"--mcp-port", "70000"}).exitCode == kUsageExitCode);
+    CHECK(HelpText().find("--mcp-stdio") != std::string::npos);
+}
+
 TEST_CASE("The help lists every option", "[viewer][cli]") {
     const std::string help = HelpText();
     for (const char* flag : {"--export-wem", "--draw-trace-anim-switch", "--particle-diff",

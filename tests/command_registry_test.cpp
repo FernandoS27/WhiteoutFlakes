@@ -1,0 +1,236 @@
+// ============================================================================
+// The command registry and the calls an agent makes through it
+// (MCP_SERVER_PLAN.md G-M1 item 2): a five-bone chain built and posed one call
+// at a time, each taken back whole by one Undo; edit_batch's atomic, dry-run
+// and `$ref` behaviour; and handles that outlive the edits that renumber.
+// Headless: a session over a new document, no device.
+// ============================================================================
+
+#include "edit/commands/command_registry.h"
+#include "edit/model_create.h"
+#include "mcp/command_batch.h"
+#include "mcp/schema_check.h"
+
+#include <whiteout/models/wem/reflect_bytes.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <set>
+#include <string>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+namespace commands = ::whiteout::flakes::edit::commands;
+namespace json = ::whiteout::models::gltf::json;
+
+namespace {
+
+edit::EditSession NewSession() {
+    edit::NewModelSpec spec;
+    spec.profile = wem::ProfileId::Wc3Classic;
+    spec.name = "agent";
+    return edit::EditSession(edit::NewModelDocument(spec), spec.profile);
+}
+
+json::Value Args(const char* text) {
+    json::ParseResult parsed = json::Parse(text);
+    REQUIRE(parsed.ok());
+    return *parsed.value;
+}
+
+commands::CommandResult Call(edit::EditSession& session, const char* command, const char* args) {
+    const commands::CommandSpec* spec = commands::Registry().Get(command);
+    REQUIRE(spec != nullptr);
+    return mcp::RunGrouped(session, *spec, Args(args), std::string("MCP: ") + command);
+}
+
+/// The node a handle names now.
+u32 NodeOf(const edit::EditSession& session, const char* handle) {
+    const edit::HandleTable::Lookup found = session.Handles().Resolve(edit::HandleKind::Node, handle);
+    INFO(found.error);
+    REQUIRE(found.Found());
+    return found.index;
+}
+
+std::vector<u8> Bytes(const edit::EditSession& session) {
+    return wem::ReflectBytes(session.Document());
+}
+
+/// One call, then: one Undo puts the bytes back exactly, and Redo again.
+void UndoesWhole(edit::EditSession& session, const char* command, const char* args) {
+    INFO(command << " " << args);
+    const std::vector<u8> before = Bytes(session);
+    const commands::CommandResult r = Call(session, command, args);
+    INFO(r.error);
+    REQUIRE(r.ok);
+    const std::vector<u8> after = Bytes(session);
+    CHECK(after != before);
+    REQUIRE(session.Undo());
+    CHECK(Bytes(session) == before);
+    REQUIRE(session.Redo());
+    CHECK(Bytes(session) == after);
+}
+
+} // namespace
+
+TEST_CASE("Every command's schema keeps to the checker's subset", "[mcp][commands]") {
+    const commands::CommandRegistry& registry = commands::Registry();
+    CHECK(registry.Errors().empty());
+    REQUIRE(registry.All().size() >= 25);
+    std::set<std::string> names;
+    for (const commands::CommandSpec& spec : registry.All()) {
+        INFO(spec.name);
+        CHECK(names.insert(spec.name).second);
+        CHECK(mcp::CheckSchemaSubset(spec.schema).empty());
+        CHECK(spec.run != nullptr);
+        CHECK(!spec.summary.empty());
+    }
+    const auto found = registry.Find("add bone", 3);
+    REQUIRE(!found.empty());
+    CHECK(found.front()->name == "node_add");
+}
+
+TEST_CASE("A five-bone chain built and posed by commands, each call one Undo", "[mcp][commands]") {
+    edit::EditSession session = NewSession();
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B0","position":[0,0,0]})");
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B1","parent":"B0","position":[0,0,10]})");
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B2","parent":"B1","position":[0,0,20]})");
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B3","parent":"B2","position":[0,0,30]})");
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B4","parent":"B3","position":[0,0,40]})");
+    // A new model starts with a root bone of its own (model_create.cpp).
+    const wem::NodeTree& tree = *session.Nodes();
+    REQUIRE(tree.size() == 6);
+    CHECK(tree.nodes[NodeOf(session, "B4")].parent == NodeOf(session, "B3"));
+    CHECK(tree.worldBind(NodeOf(session, "B4")).translation.z == 40.0f);
+
+    UndoesWhole(session, "node_set_local", R"({"node":"B2","translate":[5,0,25],"space":"world"})");
+    CHECK(session.Nodes()->worldBind(NodeOf(session, "B2")).translation.x == 5.0f);
+    // The child moved with it.
+    CHECK(session.Nodes()->worldBind(NodeOf(session, "B4")).translation.x == 5.0f);
+
+    UndoesWhole(session, "clip_add", R"({"name":"Walk","duration_ms":1000})");
+    UndoesWhole(session, "key_set", R"({"clip":"Walk","node":"B1","ms":500,"rotate":[0,0,45]})");
+    UndoesWhole(session, "key_set", R"({"clip":"Walk","node":"B3","ms":250,"translate":[0,2,0]})");
+    UndoesWhole(session, "node_rename", R"({"node":"B4","name":"Tip"})");
+    UndoesWhole(session, "transform_nodes", R"({"nodes":["B0"],"translate":[0,0,5]})");
+    UndoesWhole(session, "node_mirror", R"({"nodes":"B1","axis":"x"})");
+    UndoesWhole(session, "node_remove", R"({"nodes":["B3"]})");
+}
+
+TEST_CASE("A refused command leaves nothing and says why", "[mcp][commands]") {
+    edit::EditSession session = NewSession();
+    const std::vector<u8> before = Bytes(session);
+    const commands::CommandResult missing = Call(session, "node_add", R"({"kind":"bone","parent":"Nobody"})");
+    CHECK_FALSE(missing.ok);
+    CHECK(missing.error.find("Nobody") != std::string::npos);
+    const commands::CommandResult range = Call(session, "clip_add", R"({"name":"Walk","duration_ms":0})");
+    CHECK_FALSE(range.ok);
+    CHECK(range.error.find("duration_ms") != std::string::npos);
+    CHECK(Bytes(session) == before);
+    CHECK(session.JournalSize() == 0);
+}
+
+TEST_CASE("edit_batch: atomic, dry run and references", "[mcp][batch]") {
+    edit::EditSession session = NewSession();
+    const std::vector<u8> before = Bytes(session);
+
+    const mcp::BatchOutcome failed = mcp::RunBatch(session, Args(R"([
+        {"tool":"node_edit","args":{"op":"add","kind":"bone","name":"Hip"}},
+        {"tool":"node_edit","args":{"op":"add","kind":"bone","name":"Spine","parent":"Nowhere"}}])"),
+                                                   /*atomic=*/true, /*dryRun=*/false, "MCP: edit_batch");
+    CHECK_FALSE(failed.applied);
+    CHECK(failed.error.find("op 1") != std::string::npos);
+    CHECK(Bytes(session) == before);
+    CHECK(session.JournalSize() == 0);
+
+    const mcp::BatchOutcome dry = mcp::RunBatch(session, Args(R"([
+        {"tool":"node_edit","args":{"op":"add","kind":"bone","name":"Hip"}},
+        {"command":"node_add","args":{"kind":"helper","name":"Root"}}])"),
+                                                true, /*dryRun=*/true, "MCP: edit_batch");
+    CHECK_FALSE(dry.applied);
+    CHECK(dry.ran == 2);
+    CHECK(dry.after.numberOf("nodes") == dry.before.numberOf("nodes") + 2);
+    CHECK(Bytes(session) == before);
+    CHECK(session.JournalSize() == 0);
+
+    const mcp::BatchOutcome refs = mcp::RunBatch(session, Args(R"([
+        {"id":"hip","tool":"node_edit","args":{"op":"add","kind":"bone","name":"Hip","position":[0,0,40]}},
+        {"id":"spine","tool":"node_edit","args":{"op":"add","kind":"bone","name":"Spine","parent":"$hip.handle",
+          "position":[0,0,60]}},
+        {"tool":"select","args":{"target":"nodes","where":{"handles":["$spine.handle"]}}}])"),
+                                                 true, false, "MCP: edit_batch");
+    INFO(refs.error);
+    REQUIRE(refs.applied);
+    const wem::NodeTree& tree = *session.Nodes();
+    REQUIRE(tree.size() == 3);
+    CHECK(tree.nodes[NodeOf(session, "Spine")].parent == NodeOf(session, "Hip"));
+    CHECK(session.Selection().Primary() == NodeOf(session, "Spine"));
+    // The whole batch is one Undo, selection and all.
+    REQUIRE(session.Undo());
+    CHECK(session.Nodes()->size() == 1);
+    CHECK(session.Selection().Empty());
+    CHECK(Bytes(session) == before);
+}
+
+TEST_CASE("Handles outlive removals and renames", "[mcp][handles]") {
+    edit::EditSession session = NewSession();
+    REQUIRE(Call(session, "node_add", R"({"kind":"bone","name":"Bone"})").ok);
+    REQUIRE(Call(session, "node_add", R"({"kind":"bone","name":"Bone"})").ok);
+    REQUIRE(Call(session, "node_add", R"({"kind":"bone","name":"Bone","position":[0,0,30]})").ok);
+    // Index 0 is the new model's own root bone.
+    const edit::HandleTable& handles = session.Handles();
+    REQUIRE(handles.Of(edit::HandleKind::Node).size() == 4);
+    CHECK(handles.HandleOf(edit::HandleKind::Node, 1) == "Bone");
+    const std::string third = handles.HandleOf(edit::HandleKind::Node, 3);
+    CHECK(third != "Bone");
+
+    // The first one goes: the third keeps its handle at its new index.
+    REQUIRE(Call(session, "node_remove", R"({"nodes":"Bone"})").ok);
+    const edit::HandleTable::Lookup moved = session.Handles().Resolve(edit::HandleKind::Node, third);
+    REQUIRE(moved.Found());
+    CHECK(moved.index == 2);
+    CHECK(session.Nodes()->worldBind(moved.index).translation.z == 30.0f);
+    const edit::HandleTable::Lookup gone = session.Handles().Resolve(edit::HandleKind::Node, "Bone");
+    CHECK_FALSE(gone.Found());
+    CHECK(gone.error.find("removed by") != std::string::npos);
+
+    // A rename answers to the new name, and the old one still finds it.
+    const std::string second = session.Handles().HandleOf(edit::HandleKind::Node, 1);
+    const std::string renameArgs = R"({"node":")" + second + R"(","name":"Arm"})";
+    REQUIRE(Call(session, "node_rename", renameArgs.c_str()).ok);
+    CHECK(session.Handles().HandleOf(edit::HandleKind::Node, 1) == "Arm");
+    CHECK(session.Handles().Resolve(edit::HandleKind::Node, second).index == 1);
+
+    // An undone removal gives the node its handle back.
+    REQUIRE(session.Undo()); // the rename
+    REQUIRE(session.Undo()); // the removal
+    CHECK(session.Handles().Resolve(edit::HandleKind::Node, "Bone").index == 1);
+    CHECK(session.Handles().Resolve(edit::HandleKind::Node, third).index == 3);
+
+    const edit::HandleTable::Lookup unknown = session.Handles().Resolve(edit::HandleKind::Node, "Bonee");
+    CHECK_FALSE(unknown.Found());
+    CHECK(unknown.error.find("Nearest: Bone") != std::string::npos);
+}
+
+TEST_CASE("select takes a where clause and is one journal entry", "[mcp][select]") {
+    edit::EditSession session = NewSession();
+    REQUIRE(Call(session, "node_add", R"({"kind":"bone","name":"L_Arm"})").ok);
+    REQUIRE(Call(session, "node_add", R"({"kind":"bone","name":"R_Arm"})").ok);
+    REQUIRE(Call(session, "node_add", R"({"kind":"helper","name":"L_Hand_Ref"})").ok);
+    session.RecordSelection(false, false);
+    const usize journal = session.JournalSize();
+    const commands::CommandResult r =
+        Call(session, "select", R"({"where":{"all":[{"name":"l_*"},{"kind":"bone"}]}})");
+    INFO(r.error);
+    REQUIRE(r.ok);
+    CHECK(session.Selection().Items() == std::vector<u32>{NodeOf(session, "L_Arm")});
+    CHECK(session.JournalSize() == journal + 1);
+    REQUIRE(Call(session, "select", R"({"mode":"add","where":{"not":{"kind":"bone"}}})").ok);
+    CHECK(session.Selection().Count() == 2); // and L_Hand_Ref, the only helper
+    REQUIRE(session.Undo());
+    CHECK(session.Selection().Count() == 1);
+    const commands::CommandResult bad = Call(session, "select", R"({"where":{"colour":"red"}})");
+    CHECK_FALSE(bad.ok);
+    CHECK(bad.error.find("colour") != std::string::npos);
+}

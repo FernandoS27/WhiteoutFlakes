@@ -58,6 +58,9 @@ void MenuBar::BuildStrip() {
         }
         ImGui::Separator();
         ImGui::MenuItem(i18n::tr("menu.debug.log_console"), nullptr, &showLogConsole_);
+#if WDX_HAVE_MCP
+        ImGui::MenuItem(i18n::tr("menu.tools.mcp_log"), nullptr, &showMcpLog_);
+#endif
         ImGui::EndMenu();
     }
 

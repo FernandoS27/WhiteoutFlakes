@@ -337,6 +337,22 @@ struct CliOptions {
     /// Force the collision-shape overlay on, so a headless capture shows it.
     bool showCollisions = false;
 
+    /// The MCP server (MCP_SERVER_PLAN.md C1): `--mcp-http` serves this run
+    /// over loopback HTTP, on `--mcp-port` (0 = any free port) or the
+    /// settings' port; `--mcp-stdio` is a hidden instance a client starts and
+    /// talks to over its pipes, and with `--mcp-http` serves both.
+    bool mcpHttp = false;
+    std::optional<i32> mcpPort;
+    bool mcpStdio = false;
+    /// `--mcp-test-no-token`: the hidden instance's HTTP side takes requests
+    /// with no bearer token, for the conformance suite, which cannot send one.
+    bool mcpTestNoToken = false;
+    /// `--mcp-test-iconify`: the hidden instance minimises its window first, so
+    /// a probe can check that calls still run and render meanwhile.
+    bool mcpTestIconify = false;
+    /// Folders `doc_save` may write into besides the document's own.
+    std::vector<std::filesystem::path> mcpRoots;
+
     bool headlessTest = false;
     bool multiSceneTest = false;
     bool childModelCheck = false;
@@ -386,6 +402,9 @@ enum class RunMode : u8 {
     CommitMdx,
     CommitM3,
     CaptureAnimation,
+    /// `--mcp-stdio`: the hidden window serves the client on its pipes until
+    /// the client closes them.
+    McpStdio,
 };
 
 RunMode SelectRunMode(const CliOptions& options);

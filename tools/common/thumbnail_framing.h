@@ -6,6 +6,7 @@
 
 #include "renderer/types.h" // u32
 #include "whiteout/flakes/display.h" // CameraPreset
+#include "whiteout/flakes/model_source.h" // ModelBounds
 
 #include <optional>
 #include <vector>
@@ -58,6 +59,17 @@ struct FrameOptions {
 // planes sized to the model.
 void FrameCameraToModel(renderer::Camera& cam, renderer::model::Actor* hero, f32 aspect,
                         const FrameOptions& options = {});
+
+// The box to frame, in world units: the source's for @p sequence, else the
+// bounds stamped at spawn, through the transform the actor is drawn with.
+// Invalid when the actor has none.
+ModelBounds WorldFramingBox(renderer::model::Actor* hero, i32 sequence);
+
+// How far from the box's centre a view along @p forward, with @p right and
+// @p up its screen axes, must stand for every corner to fall inside half-angle
+// tangents @p tanH and @p tanV.
+f32 FitDistance(const Vector3f& lo, const Vector3f& hi, const Vector3f& forward, const Vector3f& right,
+                const Vector3f& up, f32 tanH, f32 tanV);
 
 // The clip planes for the orbit where it is now: the far plane well past the
 // framed model, the near plane at the share of it the defaults (1, 10000)

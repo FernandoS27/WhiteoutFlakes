@@ -1,0 +1,261 @@
+// ============================================================================
+// The MCP methods in both eras (MCP_SERVER_PLAN.md G-M0 item 1): the legacy
+// handshake, 2026-07-28's discover and per-request `_meta`, the error codes, and
+// a tool call's two failure shapes. No device and no transport: the server is
+// driven with a fake tool table and a backend that records what reached it.
+// ============================================================================
+
+#include "mcp/mcp_server.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <vector>
+
+using namespace whiteout::flakes;
+using namespace whiteout::flakes::mcp;
+
+namespace {
+
+struct FakeBackend : ToolBackend {
+    std::vector<std::string> called;
+    std::vector<std::string> cancelled;
+    ToolResult CallTool(const ToolDef& tool, json::Value arguments, CallInfo& info) override {
+        called.push_back(tool.name + " " + json::Write(arguments) + (info.modern ? " modern" : " legacy"));
+        return TextResult("ran " + tool.name);
+    }
+    void Cancel(Transport, const json::Value& requestId) override {
+        cancelled.push_back(json::Write(requestId));
+    }
+    bool ReadResource(std::string_view uri, std::string& mimeType, std::string& text) override {
+        if (uri != "whiteout://manual/overview")
+            return false;
+        mimeType = "text/markdown";
+        text = "# Overview";
+        return true;
+    }
+};
+
+ToolDef Tool(std::string name, const char* schema) {
+    ToolDef t;
+    t.name = std::move(name);
+    t.description = "a test tool";
+    t.inputSchema = *json::Parse(schema).value;
+    return t;
+}
+
+std::vector<ToolDef> Tools() {
+    return {Tool("echo", R"({"type":"object","properties":{},"additionalProperties":false})"),
+            Tool("sized", R"({"type":"object","properties":{"size":{"type":"integer","minimum":512,"maximum":1568}},
+                             "required":["size"],"additionalProperties":false})")};
+}
+
+std::vector<ResourceDef> Resources() {
+    ResourceDef r;
+    r.uri = "whiteout://manual/overview";
+    r.name = "overview";
+    return {r};
+}
+
+// A reference: a pointer `find` returns must point into the reply, not a copy.
+const json::Value& Body(const Reply& reply) {
+    return reply.body;
+}
+
+std::string Modern(const std::string& method, const std::string& params = "{}") {
+    std::string p = params;
+    const std::string meta = R"("_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+        "io.modelcontextprotocol/clientInfo":{"name":"probe","version":"1"},
+        "io.modelcontextprotocol/clientCapabilities":{}})";
+    p.insert(1, p.size() > 2 ? meta + "," : meta);
+    return R"({"jsonrpc":"2.0","id":7,"method":")" + method + R"(","params":)" + p + "}";
+}
+
+std::string Legacy(const std::string& method, const std::string& params = "{}") {
+    return R"({"jsonrpc":"2.0","id":3,"method":")" + method + R"(","params":)" + params + "}";
+}
+
+} // namespace
+
+TEST_CASE("initialize answers a legacy client in its own revision", "[mcp][protocol]") {
+    FakeBackend backend;
+    McpServer server({}, Tools(), Resources(), backend);
+    RequestContext context;
+    const Reply reply = server.Handle(
+        Legacy("initialize", R"({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"cc","version":"2"}})"),
+        context);
+    const json::Value* result = Body(reply).find("result");
+    REQUIRE(result);
+    CHECK(result->stringOf("protocolVersion") == "2025-06-18");
+    CHECK(result->find("serverInfo")->stringOf("name") == "whiteoutflakes");
+    CHECK(result->find("capabilities")->find("tools"));
+    CHECK(context.clientName == "cc");
+    // A version it does not speak is answered with its newest.
+    const Reply old = server.Handle(Legacy("initialize", R"({"protocolVersion":"2024-11-05"})"), context);
+    CHECK(Body(old).find("result")->stringOf("protocolVersion") == "2025-11-25");
+    // The legacy notification gets no reply at all.
+    const Reply note = server.Handle(R"({"jsonrpc":"2.0","method":"notifications/initialized"})", context);
+    CHECK_FALSE(note.hasBody);
+}
+
+TEST_CASE("server/discover and every 2026 result carry what the revision requires", "[mcp][protocol]") {
+    FakeBackend backend;
+    McpServer server({}, Tools(), Resources(), backend);
+    RequestContext context;
+    const Reply discover = server.Handle(Modern("server/discover"), context);
+    const json::Value* result = Body(discover).find("result");
+    REQUIRE(result);
+    CHECK(result->stringOf("resultType") == "complete");
+    const json::Value& versions = result->arrayOf("supportedVersions");
+    REQUIRE(versions.size() == 3);
+    CHECK(versions.at(0).asString() == "2026-07-28");
+    CHECK(result->find("_meta")->find("io.modelcontextprotocol/serverInfo")->stringOf("name") == "whiteoutflakes");
+    CHECK(context.clientName == "probe");
+
+    for (const char* method : {"ping", "tools/list", "resources/list", "resources/templates/list"}) {
+        INFO(method);
+        const json::Value body = Body(server.Handle(Modern(method), context));
+        REQUIRE(body.find("result"));
+        CHECK(body.find("result")->stringOf("resultType") == "complete");
+    }
+    // The lists are cacheable results.
+    const json::Value list = Body(server.Handle(Modern("tools/list"), context));
+    CHECK(list.find("result")->find("ttlMs"));
+    CHECK(list.find("result")->stringOf("cacheScope") == "private");
+    const json::Value call = Body(server.Handle(Modern("tools/call", R"({"name":"echo","arguments":{}})"), context));
+    CHECK(call.find("result")->stringOf("resultType") == "complete");
+    REQUIRE(backend.called.size() == 1);
+    CHECK(backend.called[0] == "echo {} modern");
+}
+
+TEST_CASE("A 2026 request in a version the server lacks is refused with the list", "[mcp][protocol]") {
+    FakeBackend backend;
+    McpServer server({}, Tools(), Resources(), backend);
+    RequestContext context;
+    const Reply reply = server.Handle(
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01"}}})",
+        context);
+    CHECK(reply.httpStatus == 400);
+    const json::Value* error = Body(reply).find("error");
+    REQUIRE(error);
+    CHECK(error->numberOf("code") == -32022);
+    CHECK(error->find("data")->stringOf("requested") == "1900-01-01");
+    CHECK(error->find("data")->arrayOf("supported").size() == 3);
+}
+
+TEST_CASE("tools/list keeps its order and pages past 100 tools", "[mcp][protocol]") {
+    std::vector<ToolDef> many;
+    for (int i = 0; i < 150; ++i)
+        many.push_back(Tool("tool_" + std::to_string(i), R"({"type":"object"})"));
+    FakeBackend backend;
+    McpServer server({}, many, {}, backend);
+    RequestContext context;
+    const json::Value first = Body(server.Handle(Legacy("tools/list"), context));
+    const json::Value again = Body(server.Handle(Legacy("tools/list"), context));
+    CHECK(json::Write(first) == json::Write(again));
+    const json::Value* result = first.find("result");
+    REQUIRE(result->arrayOf("tools").size() == 100);
+    CHECK(result->arrayOf("tools").at(0).stringOf("name") == "tool_0");
+    REQUIRE(result->stringOf("nextCursor") == "100");
+    const json::Value second = Body(server.Handle(Legacy("tools/list", R"({"cursor":"100"})"), context));
+    CHECK(second.find("result")->arrayOf("tools").size() == 50);
+    CHECK_FALSE(second.find("result")->find("nextCursor"));
+    const json::Value bad = Body(server.Handle(Legacy("tools/list", R"({"cursor":"x"})"), context));
+    CHECK(bad.find("error")->numberOf("code") == -32602);
+}
+
+TEST_CASE("response_format is every tool's, kept from the run, and shapes the result", "[mcp][protocol]") {
+    struct Structured : FakeBackend {
+        ToolResult CallTool(const ToolDef& tool, json::Value arguments, CallInfo& info) override {
+            FakeBackend::CallTool(tool, std::move(arguments), info);
+            json::Value data = json::Value::object();
+            data.set("faces", json::Value::number(6));
+            return TextResult("Made a box.", std::move(data));
+        }
+    };
+    Structured backend;
+    McpServer server({}, Tools(), Resources(), backend);
+    RequestContext context;
+    // Listed on every tool, even one whose schema forbids anything else.
+    const json::Value listed = Body(server.Handle(Legacy("tools/list"), context));
+    const json::Value& echo = listed.find("result")->arrayOf("tools").at(0);
+    CHECK(echo.find("inputSchema")->find("properties")->find("response_format") != nullptr);
+    // Concise: the sentence, and the numbers with the sentence beside them.
+    const json::Value concise =
+        Body(server.Handle(Legacy("tools/call", R"({"name":"echo","arguments":{}})"), context));
+    const json::Value* result = concise.find("result");
+    REQUIRE(result != nullptr);
+    CHECK(result->arrayOf("content").size() == 1);
+    CHECK(result->find("structuredContent")->stringOf("summary") == "Made a box.");
+    // Detailed: the numbers in the text too; the run never saw the argument.
+    const json::Value detailed = Body(
+        server.Handle(Legacy("tools/call", R"({"name":"echo","arguments":{"response_format":"detailed"}})"), context));
+    const json::Value& content = detailed.find("result")->arrayOf("content");
+    REQUIRE(content.size() == 2);
+    CHECK(content.at(1).stringOf("text").find("\"faces\":6") != std::string::npos);
+    CHECK(backend.called.back() == "echo {} legacy");
+}
+
+TEST_CASE("Malformed frames get the JSON-RPC codes", "[mcp][protocol]") {
+    FakeBackend backend;
+    McpServer server({}, Tools(), Resources(), backend);
+    RequestContext context;
+    CHECK(Body(server.Handle("{not json", context)).find("error")->numberOf("code") == -32700);
+    // Batching left the protocol in 2025-06-18.
+    CHECK(Body(server.Handle(R"([{"jsonrpc":"2.0","id":1,"method":"ping"}])", context)).find("error")->numberOf("code") ==
+          -32600);
+    CHECK(Body(server.Handle(R"({"jsonrpc":"1.0","id":1,"method":"ping"})", context)).find("error")->numberOf("code") ==
+          -32600);
+    const Reply unknown = server.Handle(Legacy("nope/nothing"), context);
+    CHECK(Body(unknown).find("error")->numberOf("code") == -32601);
+    CHECK(unknown.httpStatus == 200);
+    // A 2026 client is told the method does not exist with a 404.
+    CHECK(server.Handle(Modern("nope/nothing"), context).httpStatus == 404);
+    CHECK(Body(server.Handle(Legacy("ping"), context)).find("result"));
+}
+
+TEST_CASE("An unknown tool is a protocol error; a bad argument is a result", "[mcp][protocol]") {
+    FakeBackend backend;
+    McpServer server({}, Tools(), Resources(), backend);
+    RequestContext context;
+    const json::Value unknown = Body(server.Handle(Legacy("tools/call", R"({"name":"nope","arguments":{}})"), context));
+    CHECK(unknown.find("error")->numberOf("code") == -32602);
+
+    const json::Value bad = Body(server.Handle(Legacy("tools/call", R"({"name":"sized","arguments":{"size":9000}})"), context));
+    const json::Value* result = bad.find("result");
+    REQUIRE(result);
+    CHECK(result->boolOf("isError"));
+    const std::string text = result->arrayOf("content").at(0).stringOf("text");
+    CHECK(text.find("args.size") != std::string::npos);
+    CHECK(text.find("512 to 1568") != std::string::npos);
+    const json::Value missing = Body(server.Handle(Legacy("tools/call", R"({"name":"sized","arguments":{}})"), context));
+    CHECK(missing.find("result")->arrayOf("content").at(0).stringOf("text").find("required") != std::string::npos);
+    const json::Value extra =
+        Body(server.Handle(Legacy("tools/call", R"({"name":"echo","arguments":{"surprise":1}})"), context));
+    CHECK(extra.find("result")->boolOf("isError"));
+    CHECK(backend.called.empty());
+
+    const json::Value good = Body(server.Handle(Legacy("tools/call", R"({"name":"sized","arguments":{"size":600}})"), context));
+    CHECK_FALSE(good.find("result")->boolOf("isError"));
+    CHECK(backend.called.size() == 1);
+}
+
+TEST_CASE("Cancellation reaches the backend and resources answer per era", "[mcp][protocol]") {
+    FakeBackend backend;
+    McpServer server({}, Tools(), Resources(), backend);
+    RequestContext context;
+    const Reply cancel = server.Handle(
+        R"({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"abc","reason":"bored"}})", context);
+    CHECK_FALSE(cancel.hasBody);
+    REQUIRE(backend.cancelled.size() == 1);
+    CHECK(backend.cancelled[0] == "\"abc\"");
+
+    const json::Value read = Body(server.Handle(Legacy("resources/read", R"({"uri":"whiteout://manual/overview"})"), context));
+    CHECK(read.find("result")->arrayOf("contents").at(0).stringOf("text") == "# Overview");
+    const json::Value legacyMissing =
+        Body(server.Handle(Legacy("resources/read", R"({"uri":"whiteout://manual/none"})"), context));
+    CHECK(legacyMissing.find("error")->numberOf("code") == -32002);
+    const json::Value modernMissing =
+        Body(server.Handle(Modern("resources/read", R"({"uri":"whiteout://manual/none"})"), context));
+    CHECK(modernMissing.find("error")->numberOf("code") == -32602);
+}

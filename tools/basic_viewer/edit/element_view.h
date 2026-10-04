@@ -99,6 +99,9 @@ struct ElementViews {
     std::vector<u8> preparing;
     std::vector<ViewKey> wanted;
     u32 meshNumbering = ~0u;
+    /// `SkinPrint` per mesh, taken once per session generation.
+    std::vector<u64> prints;
+    u32 printGeneration = ~0u;
 
     const PreparedMesh* Of(u32 mesh) const {
         return mesh < views.size() ? views[mesh].get() : nullptr;

@@ -17,6 +17,9 @@
 #include "ui/ui_metrics.h"
 #include "app/viewer_app.h"
 #include "whiteout/flakes/util/path_utf8.h"
+#if WDX_HAVE_MCP
+#include "mcp/mcp_host.h"
+#endif
 
 #include <nfd.hpp>
 
@@ -372,6 +375,45 @@ void CaptureAnimation(ViewerApp& app, renderer::SceneManager& scene, const Captu
     app.Tick(tuning::kHeadlessTickSeconds); // runs the export synchronously
 }
 
+// The MCP server this run asked for: `--mcp-stdio`, `--mcp-http`, or the
+// Preferences toggle in an interactive run (MCP_SERVER_PLAN.md M0.5, C1).
+bool StartMcp(ViewerApp& app, const CliOptions& options, RunMode mode) {
+#if WDX_HAVE_MCP
+    const bool stdio = mode == RunMode::McpStdio;
+    const bool fromSettings = mode == RunMode::Interactive && LoadMcpSettings().enabled;
+    if (!stdio && !options.mcpHttp && !fromSettings)
+        return true;
+    mcp::McpOptions mcp;
+    mcp.stdio = stdio;
+    mcp.hidden = stdio;
+    mcp.noToken = stdio && options.mcpTestNoToken;
+    for (const std::filesystem::path& root : options.mcpRoots) {
+        std::error_code ec;
+        const std::filesystem::path full = std::filesystem::absolute(root, ec);
+        mcp.roots.push_back(io::PathToUtf8(ec ? root : full));
+    }
+    mcp.http = options.mcpHttp || fromSettings;
+    if (options.mcpPort)
+        mcp.port = static_cast<u16>(*options.mcpPort);
+    std::string error;
+    if (!app.StartMcp(mcp, error)) {
+        std::cerr << "[mcp] not started: " << error << "\n";
+        return false;
+    }
+    return true;
+#else
+    if (mode == RunMode::McpStdio || options.mcpHttp) {
+        std::cerr << "[mcp] this build has no MCP server (WDX_ENABLE_MCP=OFF)\n";
+        return false;
+    }
+    return true;
+#endif
+}
+
+// `--mcp-stdio`: tick the hidden window while the client holds the pipe. An
+// idle run waits on the queue rather than spinning frames nobody sees.
+[[noreturn]] void ServeMcpStdio(ViewerApp& app, renderer::SceneManager& scene);
+
 [[noreturn]] void CloseAndExit(ViewerApp& app, i32 code) {
     // Close() does the orderly GPU shutdown; static teardown after it crashes
     // (~RenderService destructs gfx services after the device is gone).
@@ -379,6 +421,28 @@ void CaptureAnimation(ViewerApp& app, renderer::SceneManager& scene, const Captu
     std::fflush(stdout);
     std::fflush(stderr);
     std::_Exit(code);
+}
+
+void ServeMcpStdio(ViewerApp& app, renderer::SceneManager& scene) {
+#if WDX_HAVE_MCP
+    mcp::McpHost* host = app.Mcp();
+    if (!host)
+        CloseAndExit(app, 1);
+    auto last = std::chrono::steady_clock::now();
+    while (!app.ShouldClose() && !host->StdinClosed()) {
+        const auto now = std::chrono::steady_clock::now();
+        const f32 dt = std::chrono::duration<f32>(now - last).count();
+        last = now;
+        scene.Update(dt);
+        app.Tick(dt);
+        if (host->Idle() && !app.Tasks().Busy())
+            host->WaitForWork(std::chrono::milliseconds(50));
+    }
+    host->Flush();
+#else
+    (void)scene;
+#endif
+    CloseAndExit(app, 0);
 }
 
 } // namespace
@@ -428,6 +492,8 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
         // needs the model in hand.
         OpenDocuments(app, options, /*loadNow=*/!interactive || !options.attachAnims.empty());
     }
+    if (!StartMcp(app, options, mode) && mode == RunMode::McpStdio)
+        CloseAndExit(app, 1);
 
     switch (mode) {
     case RunMode::ListClips: {
@@ -458,6 +524,10 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     case RunMode::CaptureAnimation:
         CaptureAnimation(app, scene, options.capture);
         CloseAndExit(app, 0);
+    case RunMode::McpStdio:
+        if (options.mcpTestIconify)
+            app.Window().Iconify();
+        ServeMcpStdio(app, scene);
     default:
         break;
     }

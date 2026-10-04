@@ -1964,6 +1964,8 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/basic_viewer/export/export_common.cpp
     tools/basic_viewer/export/texture_io.cpp
     tools/basic_viewer/export/texture_codec.cpp
+    # A texture an agent brings in: checked for size, encoded for the profile.
+    tools/basic_viewer/export/texture_import.cpp
     # The texture bakes more than one converter runs, and the effect-card unwrap.
     tools/basic_viewer/export/texture_bakes.cpp
     tools/basic_viewer/export/card_atlas.cpp
@@ -2292,6 +2294,21 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/node_filter.cpp
     tools/basic_viewer/edit/edit_session.cpp
     tools/basic_viewer/edit/edit_step.cpp
+    tools/basic_viewer/edit/handle_table.cpp
+    tools/basic_viewer/edit/commands/anim_commands.cpp
+    tools/basic_viewer/edit/commands/check_commands.cpp
+    tools/basic_viewer/edit/commands/command_args.cpp
+    tools/basic_viewer/edit/commands/command_registry.cpp
+    tools/basic_viewer/edit/commands/element_offer.cpp
+    tools/basic_viewer/edit/commands/material_commands.cpp
+    tools/basic_viewer/edit/commands/mesh_commands.cpp
+    tools/basic_viewer/edit/commands/pose_commands.cpp
+    tools/basic_viewer/edit/commands/rig_commands.cpp
+    tools/basic_viewer/edit/commands/skin_commands.cpp
+    tools/basic_viewer/edit/commands/node_commands.cpp
+    tools/basic_viewer/edit/commands/selection_commands.cpp
+    tools/basic_viewer/edit/commands/selection_query.cpp
+    tools/basic_viewer/edit/commands/uv_commands.cpp
     tools/basic_viewer/edit/rig_edits.cpp
     tools/basic_viewer/edit/tpose_edits.cpp
     tools/basic_viewer/edit/repose_edits.cpp
@@ -2304,7 +2321,12 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/element_edits.cpp
     tools/basic_viewer/edit/element_pick.cpp
     tools/basic_viewer/edit/element_selection.cpp
+    tools/basic_viewer/edit/element_refresh.cpp
     tools/basic_viewer/edit/element_view.cpp
+    tools/basic_viewer/edit/mesh_stats.cpp
+    tools/basic_viewer/edit/rig_templates.cpp
+    tools/basic_viewer/edit/pose_sheet.cpp
+    tools/basic_viewer/edit/anim_cycle.cpp
     tools/basic_viewer/edit/material_preview.cpp
     # Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): the job a task runs.
     tools/basic_viewer/edit/retopo_edits.cpp
@@ -2536,6 +2558,34 @@ if(WDX_ENABLE_D3)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
         tools/basic_viewer/features/d3_wardrobe.cpp
         tools/basic_viewer/features/d3_outfit_presets.cpp)
+endif()
+# The editor's MCP server (MCP_SERVER_PLAN.md): cpp-httplib is fetched further
+# down and linked into the viewer alone.
+option(WDX_ENABLE_MCP "MCP server in the editor (viewer only; fetches cpp-httplib)" ON)
+if(WDX_ENABLE_MCP)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
+        tools/basic_viewer/mcp/agent_render.cpp
+    tools/basic_viewer/mcp/agent_scene.cpp
+        tools/basic_viewer/mcp/base64.cpp
+        tools/basic_viewer/mcp/command_batch.cpp
+        tools/basic_viewer/mcp/http_guard.cpp
+        tools/basic_viewer/mcp/http_transport.cpp
+        tools/basic_viewer/mcp/json_rpc.cpp
+        tools/basic_viewer/mcp/mcp_host.cpp
+        tools/basic_viewer/mcp/mcp_queue.cpp
+        tools/basic_viewer/mcp/mcp_server.cpp
+        tools/basic_viewer/mcp/mcp_token.cpp
+        tools/basic_viewer/mcp/schema_check.cpp
+        tools/basic_viewer/mcp/stdio_fds.cpp
+        tools/basic_viewer/mcp/stdio_transport.cpp
+        tools/basic_viewer/mcp/tool_defs.cpp
+        tools/basic_viewer/mcp/tool_defs_edit.cpp
+        tools/basic_viewer/mcp/tools_assets.cpp
+        tools/basic_viewer/mcp/tools_edit.cpp
+        tools/basic_viewer/mcp/tools_read.cpp
+        tools/basic_viewer/mcp/uv_layout.cpp
+        tools/basic_viewer/ui/mcp_approval.cpp
+        tools/basic_viewer/ui/mcp_log_window.cpp)
 endif()
 # Win32 .rc — embeds resources/flakes_icon.ico as IDI_WHITEOUT_ICON so the
 # viewer can hand it to the GLFW HWND via WM_SETICON. On Linux we instead
@@ -2777,6 +2827,33 @@ add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
         "${WDX_ASSET_STAGE_DIR}/fonts"
     VERBATIM)
 
+# ---- MCP server (viewer only) ----
+# cpp-httplib is header-only: SOURCE_SUBDIR=no-such-dir keeps its own CMake,
+# and with it the OpenSSL / zlib / brotli probes, from ever running (the same
+# trick casc_server uses for asio). No exceptions, as everywhere else here.
+if(WDX_ENABLE_MCP)
+    include(FetchContent)
+    FetchContent_Declare(httplib
+        GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
+        GIT_TAG        v0.59.0
+        GIT_SHALLOW    TRUE
+        SOURCE_SUBDIR  no-such-dir
+    )
+    FetchContent_MakeAvailable(httplib)
+    target_include_directories(WhiteoutFlakesStandalone SYSTEM PRIVATE "${httplib_SOURCE_DIR}")
+    target_compile_definitions(WhiteoutFlakesStandalone PRIVATE WDX_HAVE_MCP=1 CPPHTTPLIB_NO_EXCEPTIONS)
+    if(WIN32)
+        target_link_libraries(WhiteoutFlakesStandalone PRIVATE ws2_32)
+    endif()
+    # The server's instructions and manual pages, read at runtime beside the exe.
+    add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/resources/mcp"
+            "${WDX_ASSET_STAGE_DIR}/mcp"
+        VERBATIM)
+    message(STATUS "WhiteoutFlakesStandalone: MCP server enabled (cpp-httplib v0.59.0)")
+endif()
+
 # ---- ModelExplorer ----
 # A CASC browser that renders a grid of live model/effect thumbnails, each in
 # its own scene+viewport (exercises the multi-scene renderer). Mirrors the
@@ -2961,6 +3038,10 @@ if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
             DESTINATION ${CMAKE_INSTALL_BINDIR}/lang)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/fonts)
+    if(WDX_ENABLE_MCP)
+        install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/mcp/"
+                DESTINATION ${CMAKE_INSTALL_BINDIR}/mcp)
+    endif()
 
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/linux/WhiteoutFlakes.desktop"
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
@@ -3050,6 +3131,10 @@ if(APPLE)
             DESTINATION WhiteoutFlakes.app/Contents/Resources/lang)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/"
             DESTINATION WhiteoutFlakes.app/Contents/Resources/fonts)
+    if(WDX_ENABLE_MCP)
+        install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/mcp/"
+                DESTINATION WhiteoutFlakes.app/Contents/Resources/mcp)
+    endif()
 
     # Self-contained bundle: stage the Vulkan loader + MoltenVK driver and
     # rewrite the ICD JSON's library_path to bundle-relative. platform_paths.cpp

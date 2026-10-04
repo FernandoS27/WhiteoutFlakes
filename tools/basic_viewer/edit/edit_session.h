@@ -23,6 +23,7 @@
 #include "edit/edit_scope.h"
 #include "edit/edit_step.h"
 #include "edit/element_selection.h"
+#include "edit/handle_table.h"
 #include "edit/index_selection.h"
 #include "edit/list_click.h"
 #include "edit/skin_pose.h"
@@ -554,6 +555,36 @@ public:
         savePoint_ = cursor_;
     }
 
+    // ---- Groups (MCP_SERVER_PLAN.md M1.1) ----
+    /// Entries pushed while a group is open carry its id; Undo and Redo then
+    /// step the whole run. 0 closes it. A group never spans a frame.
+    void OpenGroup(u32 group, std::string label);
+    void CloseGroup() {
+        openGroup_ = 0;
+    }
+    u32 OpenGroupId() const {
+        return openGroup_;
+    }
+    /// The group the entry Undo or Redo would step next belongs to; 0 for none.
+    u32 UndoGroup() const {
+        return cursor_ != 0 && cursor_ <= groups_.size() ? groups_[cursor_ - 1] : 0u;
+    }
+    u32 RedoGroup() const {
+        return cursor_ < groups_.size() ? groups_[cursor_] : 0u;
+    }
+    /// The label a group was opened with; empty for 0 or one that left no entry.
+    const std::string& LabelOf(u32 group) const;
+    /// Entry @p index's group (0 for none), and whether it is a selection.
+    u32 GroupAt(usize index) const {
+        return index < groups_.size() ? groups_[index] : 0u;
+    }
+    bool SelectionAt(usize index) const {
+        return index < entries_.size() && std::holds_alternative<SelectionStep>(entries_[index]);
+    }
+    /// Drop every entry from @p size on: what an aborted group leaves behind,
+    /// with no redo branch.
+    void Truncate(usize size);
+
 private:
     /// No cursor reaches it: the save point was on a redo branch a push dropped.
     static constexpr usize kLostSavePoint = ~usize{0};
@@ -562,6 +593,10 @@ private:
     bool OnlySelections(usize from, usize to) const;
 
     std::vector<JournalEntry> entries_;
+    /// Parallel to `entries_`: each one's group, 0 for none.
+    std::vector<u32> groups_;
+    std::vector<std::pair<u32, std::string>> labels_;
+    u32 openGroup_ = 0;
     usize cursor_ = 0;
     usize savePoint_ = 0;
 };
@@ -1031,6 +1066,12 @@ public:
     bool LinkSelected(u32 parent);
     /// The same to the root: every selected node loses its parent.
     bool UnlinkSelected();
+    /// The three above on named @p nodes rather than the selection, which
+    /// follows them all the same: what a command runs (MCP_SERVER_PLAN.md M1.5).
+    /// @p made receives the copies' indices.
+    bool RemoveNodeSet(const std::vector<u32>& nodes);
+    bool LinkNodeSet(const std::vector<u32>& nodes, u32 parent);
+    bool CopyNodeSet(const std::vector<u32>& nodes, std::optional<MirrorAxis> mirror, std::vector<u32>* made);
     /// Merge the selected meshes into the primary as one entry
     /// (EDIT_MODE_MESH_DESIGN.md §7). The selection becomes the merged mesh;
     /// undo selects the meshes that went into it again.
@@ -1047,9 +1088,60 @@ public:
         return journal_.CanRedo();
     }
     /// Under an open gesture both cancel it and do nothing else: the journal
-    /// does not step (§5.4).
+    /// does not step (§5.4). Otherwise one entry, or one whole group.
     bool Undo();
     bool Redo();
+
+    // ---- Groups (MCP_SERVER_PLAN.md M1.1) ----
+    /// Everything committed until @ref EndGroup undoes and redoes as one step,
+    /// named @p label in the Undo tooltip. Settles first, and journals a
+    /// selection the user is still holding, so that entry stays the user's.
+    /// Groups open and close inside one frame; they never nest.
+    void BeginGroup(std::string label);
+    /// Closes the group, applying an open gesture into it. An empty group
+    /// leaves nothing behind.
+    void EndGroup();
+    /// Undoes what the open group committed and drops it, leaving no redo
+    /// branch; an open gesture is cancelled rather than applied.
+    void AbortGroup();
+    bool GroupOpen() const {
+        return journal_.OpenGroupId() != 0;
+    }
+    /// Entries the open group has committed so far.
+    usize GroupSize() const {
+        return GroupOpen() ? journal_.Cursor() - groupStart_ : 0;
+    }
+    /// Journal entry @p index as a history reads it: its group's label (empty
+    /// for an entry no group holds), its group, and whether it is a selection.
+    const std::string& JournalLabelAt(usize index) const {
+        return journal_.LabelOf(journal_.GroupAt(index));
+    }
+    u32 JournalGroupAt(usize index) const {
+        return journal_.GroupAt(index);
+    }
+    bool JournalSelectionAt(usize index) const {
+        return journal_.SelectionAt(index);
+    }
+    /// The group the next Undo or Redo steps, or empty for a plain entry.
+    const std::string& UndoLabel() const {
+        return journal_.LabelOf(journal_.UndoGroup());
+    }
+    const std::string& RedoLabel() const {
+        return journal_.LabelOf(journal_.RedoGroup());
+    }
+    /// A selection set from code as one journal entry (F4): @p change runs
+    /// between two records, so the frame's own `RecordSelection` neither
+    /// absorbs it unjournalled nor journals the user's half-made one into it.
+    void SetSelectionAsStep(const std::function<void()>& change);
+    /// The user holds a selection gesture open (a marquee, a painted stroke).
+    bool HoldsSelection() const {
+        return heldSelection_.has_value();
+    }
+
+    /// The handles an agent names this document's objects by
+    /// (MCP_SERVER_PLAN.md M1.3, C11), caught up with the document. Kept here
+    /// because every renumbering already passes through this session.
+    const HandleTable& Handles() const;
     /// What the host calls once a frame, after everything that selects has
     /// run. A change since the last call is one journal entry when @p acted --
     /// the frame had a click or a key -- and waits while @p held, so a marquee
@@ -1135,6 +1227,10 @@ private:
     /// A held selection change the frame has not journalled yet, as its own
     /// entry: what `Commit` does before the step that ends the press.
     void JournalHeldSelection();
+    /// One journal entry stepped back or forward, with everything that follows
+    /// it; the public pair loops these over a group.
+    bool UndoOne();
+    bool RedoOne();
 
     wem::Document document_;
     wem::ProfileId profile_;
@@ -1194,6 +1290,15 @@ private:
     /// undo, a gesture -- so the frame's check takes the result as it stands.
     u32 selectionFollowed_ = 0;
     u32 recordedFollowed_ = 0;
+    /// The journal's cursor when the open group began, and the next group id.
+    usize groupStart_ = 0;
+    u32 nextGroup_ = 1;
+    /// Mutable as the point tables are: a cache of what the document says,
+    /// minted on the first read.
+    mutable HandleTable handles_;
+    /// What a removal is said to be removed by: the open group's label, or the
+    /// editor.
+    std::string Remover() const;
     MaterialPreviewOptions preview_;
     MaterialSelection materialPicks_;
     TimelineState timeline_;

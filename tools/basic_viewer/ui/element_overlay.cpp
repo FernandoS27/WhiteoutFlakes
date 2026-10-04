@@ -7,6 +7,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/element_refresh.h"
 #include "edit/mesh_pick.h"
 #include "edit/select_combine.h"
 #include "edit/skin_print.h"
@@ -742,88 +743,15 @@ edit::ElementScope ElementOverlay::MeshLevelScope(edit::EditSession& session) {
 }
 
 void ElementOverlay::UpdateViews(edit::EditSession& session, const std::vector<u8>& offered) {
-    edit::ElementViews& views = Views(session);
-    wem::Model& model = session.Document().models[session.ModelIndex()];
-    const u32 meshCount = static_cast<u32>(model.meshes.size());
-    // A merge or its undo renumbered the meshes: every view is of a mesh that
-    // may have moved, and so is every selection (§4.3).
-    if (views.meshNumbering != session.MeshNumbering()) {
-        views = edit::ElementViews{};
-        views.meshNumbering = session.MeshNumbering();
-        session.ElementPicksToChange() = edit::ElementSelections{};
-        ++mapsSerial_;
-    }
-    views.views.resize(meshCount);
-    views.pending.resize(meshCount);
-    views.preparing.resize(meshCount, 0);
-    views.wanted.resize(meshCount);
-    // The skin prints, which the weld reads, once per generation.
-    if (printGeneration_ != session.Generation() || prints_.size() != meshCount) {
-        const u64 skeleton = edit::SkeletonPrint(model.nodes);
-        prints_.resize(meshCount);
-        for (u32 m = 0; m < meshCount; ++m)
-            prints_[m] = edit::SkinPrint(model.meshes[m], skeleton, session.TopologyNumbering(m));
-        printGeneration_ = session.Generation();
-    }
-    preparing_ = false;
-    // A view made again keeps its mesh's selection only where §4.3 says so.
-    const auto stampedAt = [&](u32 m, const edit::ViewKey& key) {
-        return session.SelectionStamp(m) == std::pair<u32, u32>{key.topology, key.positions};
-    };
-    const auto made = [&](u32 m, const edit::PreparedMesh* had, const edit::ViewKey& key, bool modelled) {
-        // The UV selection is in the view's numbering too, and keeps it by the
-        // same rule (EDIT_MODE_UV_DESIGN.md §11.3).
-        if (!had || !edit::SelectionSurvives(had->key, key, modelled, stampedAt(m, key))) {
-            session.ElementPicksToChange().Of(m).Clear();
-            session.UvPicksToChange().Of(m).Clear();
-        }
-        ++mapsSerial_;
-    };
-    u32 prepared = 0;
     const auto started = std::chrono::steady_clock::now();
-    for (u32 m = 0; m < meshCount; ++m) {
-        if (!offered[m])
-            continue;
-        const edit::ViewKey key{session.MeshNumbering(), session.TopologyNumbering(m),
-                                session.PositionNumbering(m), prints_[m]};
-        views.wanted[m] = key;
-        std::unique_ptr<edit::PreparedMesh>& have = views.views[m];
-        if (have && have->key == key)
-            continue;
-        wem::Mesh& document = model.meshes[m];
-        // A live drag moved only positions: the cast is refit and the point
-        // table kept, since the drag's points were fixed at its start (§4.2).
-        if (have && !have->copy && session.HasLive() && wem::geom::IsModelled(document) &&
-            have->key.meshNumbering == key.meshNumbering && have->key.topology == key.topology &&
-            have->key.skinPrint == key.skinPrint) {
-            edit::RefitElementCast(have->cast, document);
-            have->key = key;
-            continue;
-        }
-        if (wem::geom::IsModelled(document)) {
-            // Its own view, at once: nothing is prepared.
-            std::unique_ptr<edit::PreparedMesh> had = std::move(have);
-            have = std::make_unique<edit::PreparedMesh>(edit::ModelledView(document, key));
-            made(m, had.get(), key, true);
-            continue;
-        }
-        // Unmodelled: the view's numbering is the weld's, so a selection in it
-        // survives only an unmoved key (§4.3).
-        if (views.preparing[m] && views.pending[m] == key) {
-            preparing_ = true;
-            continue;
-        }
-        if (document.faceSet().faceCount() < kPrepareOnTaskFaces || prepareNow_) {
-            std::unique_ptr<edit::PreparedMesh> had = std::move(have);
-            have = std::make_unique<edit::PreparedMesh>(edit::PrepareView(document, key));
-            made(m, had.get(), key, false);
-            ++prepared;
-            continue;
-        }
-        views.preparing[m] = 1;
-        views.pending[m] = key;
-        preparing_ = true;
-        auto input = std::make_shared<wem::Mesh>(document);
+    const edit::RefreshOutcome refreshed =
+        edit::RefreshElementViews(session, Views(session), offered, {prepareNow_, kPrepareOnTaskFaces});
+    if (refreshed.changed)
+        ++mapsSerial_;
+    preparing_ = refreshed.preparing;
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    for (const auto& [m, key] : refreshed.deferred) {
+        auto input = std::make_shared<wem::Mesh>(model.meshes[m]);
         auto result = std::make_shared<edit::PreparedMesh>();
         // By serial, not by pointer: a document closed while the task is out
         // can leave its address to the next one opened.
@@ -840,31 +768,26 @@ void ElementOverlay::UpdateViews(edit::EditSession& session, const std::vector<u
                                                     .count()));
                 return io::TaskResult::Ok();
             },
-            [this, input, result, owner, m, key](const io::TaskOutcome& outcome) {
+            [this, result, owner, m, key](const io::TaskOutcome& outcome) {
                 edit::EditSession* s = ctx_.app.Edit().Session();
                 if (!s || s->Serial() != owner)
                     return;
                 edit::ElementViews* v = s->ElementCache().Get<edit::ElementViews>();
-                if (!v || m >= v->preparing.size() || !(v->pending[m] == key))
+                if (!v)
                     return;
-                v->preparing[m] = 0;
-                // Made for a key that has moved since: dropped, and the next
-                // frame asks again.
-                if (!outcome.ok || !(v->wanted[m] == key))
+                // A failed task still frees the mesh for the next frame to ask again.
+                if (!outcome.ok) {
+                    if (m < v->preparing.size() && v->pending[m] == key)
+                        v->preparing[m] = 0;
                     return;
-                std::unique_ptr<edit::PreparedMesh> had = std::move(v->views[m]);
-                v->views[m] = std::make_unique<edit::PreparedMesh>(std::move(*result));
-                const bool stamped = s->SelectionStamp(m) == std::pair<u32, u32>{key.topology, key.positions};
-                if (!had || !edit::SelectionSurvives(had->key, key, false, stamped)) {
-                    s->ElementPicksToChange().Of(m).Clear();
-                    s->UvPicksToChange().Of(m).Clear();
                 }
-                ++mapsSerial_;
+                if (edit::AdoptPreparedView(*s, *v, m, key, std::move(*result)))
+                    ++mapsSerial_;
             },
             /*cancellable=*/false, /*modal=*/false);
     }
-    if (prepared > 0)
-        std::printf("[viewer] Mesh: %u view(s) prepared on the frame in %.1f ms\n", prepared,
+    if (refreshed.prepared > 0)
+        std::printf("[viewer] Mesh: %u view(s) prepared on the frame in %.1f ms\n", refreshed.prepared,
                     static_cast<double>(std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(
                                             std::chrono::steady_clock::now() - started)
                                             .count()));

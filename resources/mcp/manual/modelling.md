@@ -1,0 +1,47 @@
+# Modelling
+
+How to build and change meshes with `mesh_create`, `select`, `mesh_op` and `transform`.
+
+## Making a mesh
+
+- `mesh_create {primitive}` makes a box, plane, cylinder, cone or sphere around `at`. Box and plane `size` are half-extents; the round ones take `[radius, radius, height]`. Every primitive arrives with UVs, and a box's edges are hard.
+- `mesh_create {positions, faces}` builds any shape from arrays. Faces are corner lists, counter-clockwise seen from outside; quads and n-gons are welcome. Corners at the same position are welded into one surface, so a box may be given as six separate quads.
+- A new mesh is bound whole to the first bone, or to `bone`. It wears no material until `material_set {op: assign}` gives it one.
+- `into` adds a primitive to an existing mesh as a separate shell rather than making a new mesh.
+- `mesh_create {primitive: "lathe", profile}` turns a profile of `[radius, height]` points about `axis` (z by default): a vase, a barrel, a goblet. A point with radius 0 is a pole. A profile whose last point is its first closes into a ring, such as a torus. `angle_deg` under 360 leaves the sweep open. `caps` closes a full turn's ends that stop off the axis. It comes out wound outward whichever way the profile runs.
+
+## Selecting elements
+
+- Elements are vertices, edges, borders (edges with one face) and faces. Their ids belong to the mesh's current numbering, its `topology_rev`. An edit that changes topology renumbers them.
+- Select by query instead of by id: `select {target: "faces", mesh, where}`. Useful predicates:
+  - `normal {dir, within_deg}`: faces facing a way, for example the top `{dir: [0,0,1]}`.
+  - `position {axis, above | below}`, `in_box`, `in_sphere`, and `nearest {point, count}`.
+  - `loop {near}` and `ring {near}` run from the edge nearest a point.
+  - `grow`, `shrink` and `connected` take a clause; `material`, `bone_weight`, `side` and `border` read data.
+- Every op takes `where` itself, which selects at that op's level first. So most edits are one call: `mesh_op {op: "extrude", mesh: "Crate", where: {normal: {dir: [0,0,1]}}, amount: 10}`.
+
+## The ops
+
+| Level | Ops |
+|---|---|
+| faces | extrude, inset, hinge, delete, flip, detach, duplicate, planar |
+| edges | chamfer, bevel, loop_cut, connect, dissolve, hard, soft, divide |
+| borders | cap, bridge, extrude |
+| vertices | weld, collapse, polygon |
+| whole meshes | slice, symmetrize, mirror, triangulate, retriangulate, to_quads, to_polygons, subdivide, smooth, normals |
+
+- Each op is one press of the editor's own tool: one undo step, with its output selected. An extrude's new faces are selected, ready for the next extrude.
+- A refusal is the editor's own sentence, such as "Select something first." or "That would join surfaces at a single vertex", and nothing changes.
+- `subdivide` rounds with Catmull-Clark. Sharp edges hold their line unless `creases` is false; a primitive box's edges are sharp, so run `soft` on them first for a rounded box.
+- `normals {outside: true}` turns every part to face out and re-shades it. Run it after building from arrays when a render looks dark or inside-out.
+- `bevel {amount, segments, profile}` is a rounded chamfer. Each edge becomes `segments` strips across a curve: `profile` 0.5 is round, 0.25 flat and near 1 square. A corner where three bevelled edges meet closes with a fan of triangles. `chamfer` is the one-segment, flat form.
+
+## Moving elements
+
+`transform {target: "faces", mesh, where, translate | rotate | scale}` moves the selected elements about their centre, the origin, or a `pivot_point`. `space_node` reads the numbers along a bone's axes.
+
+## Checking
+
+- `mesh_info` counts vertices, faces, triangles, quads, parts, open edges (holes) and non-manifold edges, measured over the welded surface.
+- `validate {domains: ["mesh"]}` reports the document's rules and each mesh's holes. Before saving, `validate {domains: ["export:wc3"]}` writes a scratch `.mdx` and reports what the conversion lost.
+- `render {shading: "selection", framing: "selection"}` shows exactly what a query selected.

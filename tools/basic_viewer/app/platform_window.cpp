@@ -325,6 +325,11 @@ bool PlatformWindow::PollEscape() {
     return window_ && glfwGetKey(window_, GLFW_KEY_ESCAPE) == GLFW_PRESS;
 }
 
+void PlatformWindow::Iconify() {
+    if (window_)
+        glfwIconifyWindow(window_);
+}
+
 void PlatformWindow::SetTitle(const char* title) {
     if (window_)
         glfwSetWindowTitle(window_, title);
