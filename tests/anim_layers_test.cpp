@@ -11,10 +11,12 @@
 // ============================================================================
 
 #include "edit/anim_layers.h"
+#include "edit/anim_mirror.h"
 #include "imgui_clip_bars.h"
 
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -471,6 +473,27 @@ TEST_CASE("a mirrored bar lays each node's motion on its mirror", "[workshop][la
     layering.main.bar.mirrored = true;
     pose = sampled(500);
     CHECK(ValueOf<Vector3f>(pose, a.rightT).y == Catch::Approx(-5.0f));
+}
+
+TEST_CASE("Sequences' Mirror mirrors several clips as one undoable edit", "[workshop][layers]") {
+    Arms a = MakeArms();
+    const wem::Document before = a.document;
+    const std::vector<u32> both{a.idle, a.wave};
+    const edit::AnimEdit mirrored = edit::MirrorClips(a.document, 0, both, wem::skinning::MirrorAxis::Y);
+    REQUIRE_FALSE(mirrored.empty());
+    // The wave's left arm is the right's now, reflected across Y.
+    const u32 right = a.document.models[0].animChannels.channels[a.rightT].id;
+    const wem::SubTrack* track = a.document.clips[a.wave].containers[0].find(right);
+    REQUIRE(track);
+    Vector3f v;
+    std::memcpy(&v, track->values.data(), sizeof(v));
+    CHECK(v.x == Catch::Approx(1.0f));
+    CHECK(v.y == Catch::Approx(-5.0f));
+    CHECK(v.z == Catch::Approx(2.0f));
+    edit::Undo(a.document, mirrored, 0);
+    CHECK(wem::SameReflected(a.document, before));
+    edit::Redo(a.document, mirrored, 0);
+    CHECK(a.document.clips[a.wave].containers[0].find(right));
 }
 
 TEST_CASE("the bake plays a rescaled reversed repeated bar", "[workshop][layers]") {

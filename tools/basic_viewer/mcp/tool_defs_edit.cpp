@@ -288,7 +288,8 @@ constexpr RouterOp kSkinOps[] = {
 constexpr RouterOp kSceneOps[] = {
     {"rescale", "scene_rescale"},   {"place", "scene_place"},       {"portrait", "scene_portrait"},
     {"extents", "model_extents"},   {"mesh_merge", "mesh_merge"},   {"mesh_remove", "mesh_remove"},
-    {"merge", "scene_merge"},       {"retopo", "mesh_retopo"},
+    {"merge", "scene_merge"},       {"retopo", "mesh_retopo"},     {"fracture", "scene_fracture"},
+    {"unfracture", "scene_unfracture"},
 };
 
 constexpr Router kWorkspaceRouters[] = {
@@ -361,7 +362,10 @@ constexpr Router kWorkspaceRouters[] = {
      "- place {group, translate?, rotate?, scale?}: a merged group moved about its helper; rescale {factor}.\n"
      "- portrait {camera?}: the portrait camera, made on the head when none is named; extents: the bounds again.\n"
      "- mesh_merge {meshes}: into the first; mesh_remove {meshes}.\n"
-     "- retopo {mesh?, quads?, method: field|layout, ...}: quads over the shape, as a job; job_status reports it.",
+     "- retopo {mesh?, quads?, method: field|layout, ...}: quads over the shape, as a job; job_status reports it.\n"
+     "- fracture {meshes, pieces?, seed?, statics?, blast?, material?, keep_whole?, bake?, dry_run?, ...}: meshes "
+     "broken into pieces a blast throws apart, their bones, hulls, rig and field made, as a job; dry_run answers "
+     "with the pieces and their volumes. unfracture {rig | mesh}: a fracture taken out.",
      kSceneOps},
 };
 

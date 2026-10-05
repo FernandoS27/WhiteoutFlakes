@@ -195,6 +195,9 @@ enum class Hotkey : u16 {
     EffectsNext,
     EffectsSlower,
     EffectsFaster,
+    // The Workshop's Fracture, appended likewise.
+    FractureStatic,
+    FractureDynamic,
     Count,
 };
 
@@ -219,7 +222,7 @@ enum Scope : u16 {
 };
 
 /// The Hotkeys window's headings, in its order.
-enum class Group : u8 { General, Transform, View, Selection, Levels, Animation, Mesh, Uv, Skin, Physics, Effects, Count };
+enum class Group : u8 { General, Transform, View, Selection, Levels, Animation, Mesh, Uv, Skin, Physics, Effects, Workshop, Count };
 
 /// One key and its modifiers (Ctrl and Shift; Alt is the camera's), or a typed
 /// character, which follows the keyboard layout: `/` is Shift+7 on a German

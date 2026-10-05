@@ -2,9 +2,11 @@
 
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
+#include "edit/node_shapes.h"
 #include "localization.h"
 #include "ui/curve_editor.h"
 #include "ui/curve_window.h"
+#include "ui/node_filter_bar.h"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -13,6 +15,7 @@
 #include <cctype>
 #include <cstdio>
 #include <map>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -80,6 +83,28 @@ std::string LayerLabel(u32 ordinal) {
     char text[64];
     std::snprintf(text, sizeof(text), T(ordinal == 0 ? "track.layer_base" : "track.layer"), static_cast<int>(ordinal));
     return text;
+}
+
+/// The kind of track the Tracks filter files @p row under (§9.5): a node's
+/// transform and visibility, events, and everything else together.
+u8 TrackKindOf(const edit::TrackRow& row) {
+    if (edit::IsEventsTarget(row.target))
+        return CurveTree::kEvents;
+    if (row.target.kind == wem::TrackTarget::Kind::Node) {
+        switch (row.target.channel) {
+        case wem::Channel::Translation:
+            return CurveTree::kPosition;
+        case wem::Channel::Rotation:
+            return CurveTree::kRotation;
+        case wem::Channel::Scale:
+            return CurveTree::kScale;
+        case wem::Channel::Visibility:
+            return CurveTree::kVisibility;
+        default:
+            break;
+        }
+    }
+    return CurveTree::kOtherTracks;
 }
 
 } // namespace
@@ -153,29 +178,40 @@ void CurveTree::Collect(const edit::EditSession& session) {
         return;
     const wem::Model& source = document.models[model];
 
-    // Nodes, nested as Select from List nests them; or, following the view's
-    // selection, the selected ones, flat (§9.2).
+    // Nodes, nested as Select from List nests them, or flat; or, following
+    // the view's selection, the selected ones, flat (§9.2). Each wears its
+    // kind's icon in its ink, as Select from List draws it.
     const i32 nodes = static_cast<i32>(Add(-1, "g:nodes", T("curves.group.nodes")));
+    familyCounts_.fill(0);
     const auto addNode = [&](auto& self, i32 parent, u32 node, bool nested) -> void {
         // Not in the drawn profile's file, and nothing under it is either.
-        if (session.PresenceOf(node) == wem::NodePresence::Absent)
+        const wem::NodePresence presence = session.PresenceOf(node);
+        if (presence == wem::NodePresence::Absent)
             return;
         const wem::Node& n = source.nodes.nodes[node];
-        const i32 item = static_cast<i32>(
-            Add(parent, "n:" + std::to_string(node), n.name.empty() ? wem::ToString(n.kind) : n.name));
-        for (const edit::TrackRow& row : edit::NodeTracks(document, model, node))
-            AddTrack(item, row);
+        const u32 item = Add(parent, "n:" + std::to_string(node), std::string(edit::RowName(n)));
+        Item& row = items_[item];
+        row.node = node;
+        row.kind = edit::ShownKind(n, presence == wem::NodePresence::Placement);
+        row.ink = edit::NodeStateColorRgba(n, edit::NodeEmphasis::Near, false, false, false,
+                                           presence == wem::NodePresence::Placement);
+        ++familyCounts_[static_cast<usize>(edit::FamilyOf(row.kind))];
+        for (const edit::TrackRow& track : edit::NodeTracks(document, model, node))
+            AddTrack(static_cast<i32>(item), track);
         if (const std::optional<edit::TrackRow> events = edit::EventTrack(document, model, node))
-            AddTrack(item, *events);
+            AddTrack(static_cast<i32>(item), *events);
         if (nested)
             for (const u32 child : source.nodes.children(node))
-                self(self, item, child, true);
+                self(self, static_cast<i32>(item), child, true);
     };
     const std::vector<u32>& picked = session.Selection().Nodes();
     if (follow_ && !picked.empty()) {
         for (const u32 node : picked)
             if (node < source.nodes.size())
                 addNode(addNode, nodes, node, false);
+    } else if (flat_) {
+        for (u32 node = 0; node < source.nodes.size(); ++node)
+            addNode(addNode, nodes, node, false);
     } else {
         for (const u32 root : source.nodes.roots())
             addNode(addNode, nodes, root, true);
@@ -263,23 +299,45 @@ void CurveTree::Collect(const edit::EditSession& session) {
     }
 }
 
-bool CurveTree::Filter(const edit::EditSession& session, u32 index, bool matchedAbove) {
+bool CurveTree::Filter(u32 index, bool matchedAbove, bool taken) {
     Item& item = items_[index];
-    const bool matches = matchedAbove || Holds(item.label, needle_);
+    const bool named = Holds(item.label, needle_);
+    const bool matches = matchedAbove || named;
+    item.found = named && !needle_.empty();
     if (item.track) {
-        const bool animated = edit::IsEventsTarget(item.row.target)
-                                  ? eventsAnywhere_.count(item.row.target.node) != 0
-                                  : item.row.channel != edit::kNoChannel && controllers_.count(item.row.channel) != 0;
-        item.hidden = !matches || (animatedOnly_ && !animated);
+        const bool events = edit::IsEventsTarget(item.row.target);
+        const bool animated = events ? eventsAnywhere_.count(item.row.target.node) != 0
+                                     : item.row.channel != edit::kNoChannel && controllers_.count(item.row.channel) != 0;
+        const std::map<u32, u32>& counts = events ? eventCounts_ : keyCounts_;
+        const auto counted = counts.find(events ? item.row.target.node : item.row.channel);
+        const bool keyedHere = counted != counts.end() && counted->second > 0;
+        item.hidden = !taken || !matches || (animatedOnly_ && !animated) || (keyedHere_ && !keyedHere) ||
+                      (tracks_ & TrackKindOf(item.row)) == 0;
         return !item.hidden;
     }
-    // A match on an owner keeps its rows; a heading with nothing left goes.
+    // A match on an owner keeps its rows; a heading with nothing left goes. A
+    // node of a family left out lists none of its own, and stays, dimmed, over
+    // a node under it that is listed.
     const bool owner = !IsGroup(item.key);
+    const bool node = item.node != ~0u;
+    const bool takes = node ? (families_ & edit::NodeFamilyBit(edit::FamilyOf(item.kind))) != 0 : taken;
     bool any = false;
-    for (const u32 child : item.children)
-        any = Filter(session, child, owner && matches) || any;
+    bool own = false;
+    for (const u32 child : item.children) {
+        const bool listed = Filter(child, owner && matches, items_[child].node != ~0u || takes);
+        any = any || listed;
+        own = own || (listed && items_[child].track);
+    }
     item.hidden = !any;
+    item.context = node && !own;
     return any;
+}
+
+bool CurveTree::Under(u32 index, i32 root) const {
+    for (i32 at = static_cast<i32>(index); root >= 0 && at >= 0; at = items_[static_cast<usize>(at)].parent)
+        if (at == root)
+            return true;
+    return root < 0;
 }
 
 bool CurveTree::Selected(u32 index) const {
@@ -376,7 +434,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     const std::vector<u32>& nodes = session.Selection().Nodes();
     const int language = static_cast<int>(i18n::Localizer::instance().current());
     const bool stale = builtGeneration_ != session.Generation() || builtFollow_ != follow_ ||
-                       builtLanguage_ != language || builtProfile_ != session.Profile() ||
+                       builtFlat_ != flat_ || builtLanguage_ != language || builtProfile_ != session.Profile() ||
                        builtClip_ != session.Timeline().clip || (follow_ && builtPicked_ != nodes) ||
                        items_.empty();
     if (stale) {
@@ -384,6 +442,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
         GatherFacts(session);
         builtGeneration_ = session.Generation();
         builtFollow_ = follow_;
+        builtFlat_ = flat_;
         builtClip_ = session.Timeline().clip;
         builtPicked_ = nodes;
         builtLanguage_ = language;
@@ -397,7 +456,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
         reveal_ = true;
     }
     for (const u32 root : roots_)
-        Filter(session, root, false);
+        Filter(root, false, true);
     if (reveal_) {
         // A row asked for by name is shown even where the filters would hide
         // it: a track nothing animates yet, or one the search misses.
@@ -408,8 +467,11 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
             search_.clear();
             needle_.clear();
             animatedOnly_ = false;
+            keyedHere_ = false;
+            tracks_ = kAllTracks;
+            families_ = edit::kAllNodeFamilies;
             for (const u32 root : roots_)
-                Filter(session, root, false);
+                Filter(root, false, true);
         }
     }
 
@@ -417,11 +479,11 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
         ImGui::EndChild();
         return;
     }
-    // Search, then Animated only and Follow selection as toggles beside it, so
-    // the rows keep the room (§9.2).
+    // Search, then Animated only, Follow selection, the Tracks filter and the
+    // tree's menu as buttons beside it, so the rows keep the room (§9.2, §9.5).
     const f32 side = ImGui::GetFrameHeight();
     const f32 gap = track_ui::ToolGap();
-    ImGui::SetNextItemWidth(std::max(side, ImGui::GetContentRegionAvail().x - 2.0f * (side + gap)));
+    ImGui::SetNextItemWidth(std::max(side, ImGui::GetContentRegionAvail().x - 4.0f * (side + gap)));
     ImGui::InputTextWithHint("##curvesearch", T("curves.search"), &search_);
     ImGui::SameLine(0.0f, gap);
     if (track_ui::ToolButton("##curveanimated", ui::Icon::KeyedOnly, animatedOnly_, T("curves.animated_only"),
@@ -431,6 +493,14 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     if (track_ui::ToolButton("##curvefollow", ui::Icon::Pointer, follow_, T("curves.follow_selection"),
                              T("curves.follow_selection.tip")))
         SetFollowSelection(!follow_);
+    ImGui::SameLine(0.0f, gap);
+    BuildTracksFilter();
+    ImGui::SameLine(0.0f, gap);
+    BuildTreeMenu(session);
+    // The node families, as Select from List offers them, where there is more
+    // than one to choose between.
+    if (std::count_if(familyCounts_.begin(), familyCounts_.end(), [](u32 n) { return n != 0; }) > 1)
+        ui::NodeFamilyChips("##curvefamilies", families_, familyCounts_);
     ImGui::Separator();
 
     order_.clear();
@@ -449,6 +519,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
     reveal_ = false;
+    openPending_ = false;
     ImGui::EndChild();
     track_ui::BuildNoneConfirm(session, noneConfirm_);
     // The click is answered once the whole tree has been walked, because a
@@ -494,8 +565,13 @@ void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindo
                         if (static_cast<u32>(at) == index)
                             ImGui::SetNextItemOpen(true);
     }
+    if (openPending_ && !leaf && Under(index, openUnder_))
+        ImGui::SetNextItemOpen(openTo_);
     ImGui::PushID(item.key.c_str());
-    const bool open = ImGui::TreeNodeEx("##row", flags, "%s", item.label.c_str());
+    // A node's row has no label of its own: its icon and name are drawn after
+    // it, and its whole width takes the click.
+    const bool node = item.node != ~0u;
+    const bool open = node ? ImGui::TreeNodeEx("##row", flags) : ImGui::TreeNodeEx("##row", flags, "%s", item.label.c_str());
     order_.push_back(index);
     if (!group && ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
         clicked_ = static_cast<i32>(index);
@@ -508,6 +584,13 @@ void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindo
         DrawTrack(session, item);
     } else if (item.layer != ~0u) {
         LayerMenu(session, item);
+    } else if (node) {
+        NodeMenu(session, item);
+        ImGui::SameLine();
+        ui::NodeRowLabel(item.kind, item.ink, item.label, item.found ? std::string_view(search_) : std::string_view(),
+                         item.context);
+    } else if (group) {
+        GroupMenu(item);
     }
     ImGui::PopID();
     if (open && !leaf) {
@@ -597,6 +680,104 @@ void CurveTree::RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWi
     }
     if (ImGui::MenuItem(T("curves.frame")))
         window.FrameTrack(session, row.target);
+    ImGui::EndPopup();
+}
+
+void CurveTree::BuildTracksFilter() {
+    // Lit while it leaves something out.
+    const bool narrowed = tracks_ != kAllTracks || keyedHere_;
+    if (track_ui::ToolButton("##curvetracks", ui::Icon::Tracks, narrowed, T("curves.tracks"), T("curves.tracks.tip")))
+        ImGui::OpenPopup("##curvetrackspopup");
+    if (!ImGui::BeginPopup("##curvetrackspopup"))
+        return;
+    static constexpr std::pair<u8, const char*> kKinds[] = {
+        {kPosition, "track.position"},     {kRotation, "track.rotation"}, {kScale, "track.scale"},
+        {kVisibility, "track.visibility"}, {kEvents, "track.events"},     {kOtherTracks, "curves.group.other"}};
+    for (const auto& [bit, key] : kKinds) {
+        bool on = (tracks_ & bit) != 0;
+        if (ImGui::Checkbox(T(key), &on))
+            tracks_ = static_cast<u8>(on ? tracks_ | bit : tracks_ & ~bit);
+        // A right-click lists the kind alone, as a family chip's does.
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+            tracks_ = bit;
+    }
+    ImGui::Separator();
+    ImGui::Checkbox(T("curves.tracks.keyed_here"), &keyedHere_);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("curves.tracks.keyed_here.tip"));
+    ImGui::Separator();
+    if (ImGui::MenuItem(T("curves.tracks.all"), nullptr, false, narrowed)) {
+        tracks_ = kAllTracks;
+        keyedHere_ = false;
+    }
+    ImGui::EndPopup();
+}
+
+void CurveTree::BuildTreeMenu(const edit::EditSession& session) {
+    if (track_ui::ToolButton("##curvetreemenu", ui::Icon::List, flat_, T("curves.tree_menu"),
+                             T("curves.tree_menu.tip")))
+        ImGui::OpenPopup("##curvetreemenupopup");
+    if (!ImGui::BeginPopup("##curvetreemenupopup"))
+        return;
+    if (ImGui::MenuItem(T("curves.expand_all")))
+        OpenAll(-1, true);
+    if (ImGui::MenuItem(T("curves.collapse_all")))
+        OpenAll(-1, false);
+    ImGui::Separator();
+    // Following a selection lists the selected nodes flat already.
+    const bool following = follow_ && !session.Selection().Nodes().empty();
+    if (ImGui::MenuItem(T("curves.flat_list"), nullptr, flat_ || following, !following))
+        flat_ = !flat_;
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("curves.flat_list.tip"));
+    ImGui::Separator();
+    // What the filters narrowed the tree to, every curve of it in the graph.
+    if (ImGui::MenuItem(T("curves.show_listed"))) {
+        selected_.clear();
+        for (const Item& item : items_)
+            if (item.track && !item.hidden)
+                selected_.push_back(item.key);
+        anchor_ = selected_.empty() ? std::string() : selected_.front();
+    }
+    if (ImGui::MenuItem(T("curves.show_none"), nullptr, false, !selected_.empty())) {
+        selected_.clear();
+        anchor_.clear();
+    }
+    ImGui::EndPopup();
+}
+
+void CurveTree::NodeMenu(edit::EditSession& session, const Item& item) {
+    if (!ImGui::BeginPopupContextItem("##nodemenu"))
+        return;
+    const i32 index = static_cast<i32>(&item - items_.data());
+    const wem::NodeTree* tree = session.Nodes();
+    if (ImGui::MenuItem(T("curves.show_with_children"), nullptr, false, tree && item.node < tree->size())) {
+        // Its curves and those of every node under it, as one selection: a
+        // limb's chain in the graph from one click.
+        selected_.clear();
+        for (const u32 node : tree->subtree(item.node))
+            selected_.push_back("n:" + std::to_string(node));
+        anchor_ = item.key;
+        OpenAll(index, true);
+    }
+    if (ImGui::MenuItem(T("curves.select_in_view")))
+        session.Selection().Set(item.node);
+    ImGui::Separator();
+    if (ImGui::MenuItem(T("curves.expand_all")))
+        OpenAll(index, true);
+    if (ImGui::MenuItem(T("curves.collapse_all")))
+        OpenAll(index, false);
+    ImGui::EndPopup();
+}
+
+void CurveTree::GroupMenu(const Item& item) {
+    if (!ImGui::BeginPopupContextItem("##groupmenu"))
+        return;
+    const i32 index = static_cast<i32>(&item - items_.data());
+    if (ImGui::MenuItem(T("curves.expand_all")))
+        OpenAll(index, true);
+    if (ImGui::MenuItem(T("curves.collapse_all")))
+        OpenAll(index, false);
     ImGui::EndPopup();
 }
 

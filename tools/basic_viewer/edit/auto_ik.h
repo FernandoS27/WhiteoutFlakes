@@ -67,6 +67,12 @@ std::vector<u32> FigureOf(const wem::NodeTree& tree, u32 body);
 enum class AutoIkAction : u8 { Reach, Swivel, Body, ChainReach, Fk };
 AutoIkAction ActionOf(const wem::NodeTree& tree, u32 node, TransformTool tool);
 
+/// The joint a press on @p node acts for under @p tool: an attachment on a hand
+/// or a foot stands for that End, and a node the legs hang from, under the
+/// Body, for the Body — where a press on a hand or a pelvis lands. Only when
+/// that joint has a gesture under @p tool; otherwise @p node.
+u32 IkStandIn(const wem::NodeTree& tree, u32 node, TransformTool tool);
+
 /// A chain's length: 1 to 8, PageUp and PageDown.
 inline constexpr u32 kChainLengthMin = 1;
 inline constexpr u32 kChainLengthMax = 8;

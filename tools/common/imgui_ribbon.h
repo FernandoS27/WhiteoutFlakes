@@ -109,7 +109,7 @@ enum class Icon {
     Mesh,  ///< A quad cut into four triangles, its corners dotted.
     Merge, ///< Two small outlines flowing into one larger one.
     // The Skin workspace's (EDIT_MODE_SKIN_DESIGN.md §2.3).
-    Skin,     ///< A bone with a band of mesh round its middle, shaded end to end.
+    Skin,     ///< A bone inside the faint envelope of what it moves.
     Paint,    ///< A brush over a gradient.
     Envelope, ///< A capsule with a dashed inner capsule.
     Pose,     ///< A bent joint.
@@ -229,7 +229,7 @@ enum class Icon {
     Lattice, ///< A box of control points, one corner pulled out and the edges bent with it.
     Mirror,  ///< Two solid halves facing each other across a dashed axis, an arrow over it.
     // The Physics workspace (WEM_PHYSICS_DESIGN.md §9), after the rest so no value moves.
-    Physics, ///< Two capsules hung together at a joint ring.
+    Physics, ///< Newton's cradle: three balls hanging from a bar, the fourth swung out.
     Capsule, ///< One capsule, its axis drawn through it.
     Cloth,   ///< A sheet hanging from a pinned bar, its hem blowing.
     Pin,     ///< A push pin.
@@ -266,6 +266,8 @@ enum class Icon {
     Wind,             ///< Three streaks, curling at their ends.
     Blast,            ///< A burst of rays.
     Effects,          ///< A four-point spark, two smaller ones trailing it.
+    BodyChain,        ///< Two capsules and the joint between them, the lower one hanging.
+    Fracture,         ///< A box split down a jagged crack, its halves pulled apart.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

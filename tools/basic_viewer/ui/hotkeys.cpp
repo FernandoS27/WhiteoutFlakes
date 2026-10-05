@@ -214,6 +214,8 @@ constexpr Command kCommands[] = {
     {H::EffectsNext, "effects_next", G::Effects, kEffects, {K(ImGuiKey_PageDown)}},
     {H::EffectsSlower, "effects_slower", G::Effects, kEffects, {C('[')}},
     {H::EffectsFaster, "effects_faster", G::Effects, kEffects, {C(']')}},
+    {H::FractureStatic, "fracture_static", G::Workshop, kWorkshop, {K(ImGuiKey_S)}},
+    {H::FractureDynamic, "fracture_dynamic", G::Workshop, kWorkshop, {K(ImGuiKey_D)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

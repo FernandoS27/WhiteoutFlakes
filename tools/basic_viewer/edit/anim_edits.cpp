@@ -5,6 +5,7 @@
 #include "edit/anim_curves.h"
 
 #include <whiteout/models/wem/anim/detach.h>
+#include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <algorithm>
@@ -655,6 +656,174 @@ u32 StretchTrack(wem::SubTrack& track, wem::geom::AttrType type, f32 k) {
     return merged;
 }
 
+/// What @p track plays at 0 and at @p endMs, as @p clip reads it: two
+/// elements of @p type, or none.
+std::vector<u8> PlayedAtEdges(const wem::Clip& clip, const wem::SubTrack& track, wem::geom::AttrType type,
+                              u32 endMs) {
+    const i32 times[] = {0, static_cast<i32>(endMs)};
+    const std::vector<u8> fallback(wem::geom::AttrTypeSize(type), 0);
+    return wem::SampleSubTrackBatch(clip, track, type, times, fallback);
+}
+
+/// The keys of `[0, oldMs]` again from each multiple of @p oldMs below
+/// @p newMs (§7.5); the caller cuts the last pass at the new end. A pass
+/// starts and ends where the clip did: an edge it does not key is keyed with
+/// what @p clip plays there, the span it never played flat. Where a pass ends
+/// on the value the next starts on, the two share that key, the end's
+/// in-tangent and the start's out-tangent, so either side plays as before. On
+/// two values the seam keeps the end, and the next pass starts a millisecond
+/// on, at what it played then: the exact split (§3.5). The keys past the old
+/// end never played, and go: returns how many.
+template <class T>
+u32 RepeatTrack(const wem::Clip& clip, wem::SubTrack& track, wem::geom::AttrType type, u32 oldMs, u32 newMs) {
+    const std::vector<CurveKey<T>> keys = DecodeKeys<T>(track);
+    std::vector<CurveKey<T>> pass;
+    for (const CurveKey<T>& key : keys)
+        if (Milliseconds(key.time) <= oldMs)
+            pass.push_back(key);
+    const u32 dropped = static_cast<u32>(keys.size() - pass.size());
+    if (pass.empty())
+        return dropped;
+    const wem::Interpolation interp = track.interp;
+    const bool start = Milliseconds(pass.front().time) != 0;
+    const bool end = Milliseconds(pass.back().time) != oldMs;
+    if (start || end) {
+        const std::vector<u8> played = PlayedAtEdges(clip, track, type, oldMs);
+        const auto edge = [&](usize at, f32 time) {
+            CurveKey<T> key;
+            key.time = time;
+            std::memcpy(&key.value, played.data() + at * sizeof(T), sizeof(T));
+            key.in = key.out = FlatTangent(interp, key.value);
+            return key;
+        };
+        if (played.size() == 2 * sizeof(T)) {
+            if (end) {
+                pass.back().out = FlatTangent(interp, pass.back().value);
+                pass.push_back(edge(1, Seconds(oldMs)));
+            }
+            if (start) {
+                pass.front().in = FlatTangent(interp, pass.front().value);
+                pass.insert(pass.begin(), edge(0, 0.0f));
+            }
+        }
+    }
+    std::vector<CurveKey<T>> out;
+    std::vector<usize> cuts;
+    for (u32 offset = 0; offset < newMs; offset += oldMs) {
+        std::vector<CurveKey<T>> next = pass;
+        usize from = 0;
+        if (!out.empty() && Milliseconds(next.front().time) == 0 && Milliseconds(out.back().time) == offset) {
+            if (std::memcmp(&out.back().value, &next.front().value, sizeof(T)) == 0) {
+                out.back().out = next.front().out;
+                from = 1;
+            } else if (next.size() < 2 || Milliseconds(next[1].time) <= 1) {
+                from = 1;
+            } else {
+                CurveKey<T> cut = SplitSpan(interp, next[0], next[1], 1.0f / static_cast<f32>(Milliseconds(next[1].time)));
+                cut.time = Seconds(1);
+                cut.in = FlatTangent(interp, cut.value);
+                next[0] = cut;
+                out.back().out = FlatTangent(interp, out.back().value);
+                cuts.push_back(out.size());
+            }
+        }
+        for (usize k = from; k < next.size(); ++k) {
+            out.push_back(next[k]);
+            out.back().time = Seconds(offset + Milliseconds(next[k].time));
+        }
+    }
+    if constexpr (std::is_same_v<T, Quaternion>) {
+        // Squad's points are derived (§3.4): the split's are, as a detach's are.
+        if (interp == wem::Interpolation::Hermite || interp == wem::Interpolation::Bezier)
+            for (const usize at : cuts) {
+                DeriveSquadPoints(out, at);
+                out[at].in = out[at].value;
+                if (at + 1 < out.size())
+                    DeriveSquadPoints(out, at + 1);
+            }
+    }
+    EncodeKeys(track, out);
+    return dropped;
+}
+
+/// `RepeatTrack` for any value type, by its bytes where no curve reads it;
+/// then the last pass cut at @p newMs.
+u32 RepeatAny(const wem::Clip& clip, wem::SubTrack& track, wem::geom::AttrType type, u32 oldMs, u32 newMs) {
+    u32 dropped = 0;
+    bool typed = false;
+    Typed(type, [&](auto tag) {
+        dropped = RepeatTrack<decltype(tag)>(clip, track, type, oldMs, newMs);
+        typed = true;
+    });
+    const usize size = wem::ValuesPerKey(track.interp) * wem::geom::AttrTypeSize(type);
+    if (!typed && size == wem::geom::AttrTypeSize(type) && track.tcb.empty() &&
+        track.values.size() == track.times.size() * size) {
+        // A held value: the edges keyed as above, and a seam on two values
+        // held a millisecond longer, which is what it played there.
+        std::vector<f32> times;
+        std::vector<u8> values;
+        for (usize k = 0; k < track.times.size() && Milliseconds(track.times[k]) <= oldMs; ++k) {
+            times.push_back(track.times[k]);
+            values.insert(values.end(), track.values.begin() + static_cast<std::ptrdiff_t>(k * size),
+                          track.values.begin() + static_cast<std::ptrdiff_t>((k + 1) * size));
+        }
+        dropped = static_cast<u32>(track.times.size() - times.size());
+        if (!times.empty()) {
+            const std::vector<u8> played = PlayedAtEdges(clip, track, type, oldMs);
+            if (played.size() == 2 * size && Milliseconds(times.back()) != oldMs) {
+                times.push_back(Seconds(oldMs));
+                values.insert(values.end(), played.begin() + static_cast<std::ptrdiff_t>(size), played.end());
+            }
+            if (played.size() == 2 * size && Milliseconds(times.front()) != 0) {
+                times.insert(times.begin(), 0.0f);
+                values.insert(values.begin(), played.begin(), played.begin() + static_cast<std::ptrdiff_t>(size));
+            }
+        }
+        std::vector<f32> outTimes;
+        std::vector<u8> outValues;
+        for (u32 offset = 0; !times.empty() && offset < newMs; offset += oldMs) {
+            for (usize k = 0; k < times.size(); ++k) {
+                const u8* at = values.data() + k * size;
+                u32 ms = offset + Milliseconds(times[k]);
+                if (!outTimes.empty() && Milliseconds(outTimes.back()) >= ms) {
+                    if (std::equal(at, at + size, outValues.end() - static_cast<std::ptrdiff_t>(size)))
+                        continue;
+                    ++ms;
+                    if (k + 1 < times.size() && offset + Milliseconds(times[k + 1]) <= ms)
+                        continue;
+                }
+                outTimes.push_back(Seconds(ms));
+                outValues.insert(outValues.end(), at, at + size);
+            }
+        }
+        track.times = std::move(outTimes);
+        track.values = std::move(outValues);
+    }
+    TrimAny(track, type, newMs);
+    return dropped;
+}
+
+/// The events of `[0, oldMs]` again from each multiple of @p oldMs, up to
+/// @p newMs; one node fires once at a seam, where a pass's end is the next's start.
+void RepeatEvents(std::vector<wem::ClipEvent>& events, u32 oldMs, u32 newMs) {
+    std::vector<wem::ClipEvent> out;
+    for (u32 offset = 0; offset < newMs; offset += oldMs) {
+        for (const wem::ClipEvent& event : events) {
+            const u32 at = Milliseconds(event.time);
+            if (at > oldMs || offset + at > newMs)
+                continue;
+            const bool fired = std::any_of(out.begin(), out.end(), [&](const wem::ClipEvent& e) {
+                return e.node == event.node && Milliseconds(e.time) == offset + at;
+            });
+            if (fired)
+                continue;
+            out.push_back(event);
+            out.back().time = Seconds(offset + at);
+        }
+    }
+    events = std::move(out);
+}
+
 /// The keys of a sub-track the table no longer knows, cut at @p endMs by time
 /// alone: they never play, but validate counts them.
 u32 TrimOrphan(wem::SubTrack& track, u32 endMs) {
@@ -675,13 +844,20 @@ u32 TrimOrphan(wem::SubTrack& track, u32 endMs) {
 /// The duration change applied to @p clip alone. Returns what it erased and
 /// merged; a caller that only wants to know runs it on a copy.
 DurationEffect ApplyDuration(wem::Clip& clip, const wem::AnimChannelTable& table, f32 seconds,
-                             bool stretch, bool trim) {
+                             DurationMode mode, bool trim) {
     DurationEffect effect;
     const u32 oldMs = ClipMs(clip);
     const u32 newMs = Milliseconds(seconds);
     if (newMs == oldMs)
         return effect;
-    if (stretch && oldMs > 0) {
+    if (mode == DurationMode::Repeat && newMs > oldMs && oldMs > 0) {
+        // A sub-track the table does not know never plays, and stays as it is.
+        for (wem::SubTrackContainer& container : clip.containers)
+            for (wem::SubTrack& track : container.subTracks)
+                if (const wem::AnimChannel* channel = table.find(track.channel))
+                    effect.erased += RepeatAny(clip, track, channel->valueType, oldMs, newMs);
+        RepeatEvents(clip.events, oldMs, newMs);
+    } else if (mode == DurationMode::Stretch && oldMs > 0) {
         const f32 k = static_cast<f32>(newMs) / static_cast<f32>(oldMs);
         for (wem::SubTrackContainer& container : clip.containers)
             for (wem::SubTrack& track : container.subTracks)
@@ -704,13 +880,14 @@ DurationEffect ApplyDuration(wem::Clip& clip, const wem::AnimChannelTable& table
 
 } // namespace
 
-AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, bool stretch, bool trim) {
+AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, DurationMode mode,
+                         bool trim) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size() ||
         Milliseconds(seconds) == ClipMs(document.clips[clip]))
         return {};
     const AnimCapture capture = CaptureClips(document, model, {clip});
     Detach(document, model, clip);
-    ApplyDuration(document.clips[clip], document.models[model].animChannels, seconds, stretch, trim);
+    ApplyDuration(document.clips[clip], document.models[model].animChannels, seconds, mode, trim);
     return DiffClips(document, model, capture);
 }
 
@@ -724,7 +901,7 @@ u32 KeysPastEnd(const wem::Clip& clip) {
 }
 
 DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 clip, f32 seconds,
-                               bool stretch, bool trim) {
+                               DurationMode mode, bool trim) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size())
         return {};
     wem::Document scratch;
@@ -732,7 +909,7 @@ DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 cli
     scratch.models[model].animChannels = document.models[model].animChannels;
     scratch.clips.push_back(document.clips[clip]);
     Detach(scratch, model, 0);
-    return ApplyDuration(scratch.clips[0], scratch.models[model].animChannels, seconds, stretch, trim);
+    return ApplyDuration(scratch.clips[0], scratch.models[model].animChannels, seconds, mode, trim);
 }
 
 namespace {

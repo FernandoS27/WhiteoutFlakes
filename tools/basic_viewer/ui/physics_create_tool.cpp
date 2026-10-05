@@ -658,18 +658,22 @@ std::vector<Vector3f> MeshPickPoints(edit::EditSession& session) {
     return points;
 }
 
-const std::vector<edit::PhysicsProblem>& PhysicsProblemsOf(const edit::EditSession& session) {
+const std::vector<edit::PhysicsProblem>& PhysicsProblemsOf(const edit::EditSession& session,
+                                                           const ::whiteout::models::wem::BakeRun* recording) {
     // Never per frame (R§15): the checks walk every body, joint and clip.
     struct Cache {
         u64 session = 0;
         u32 generation = ~0u;
+        const ::whiteout::models::wem::BakeRun* recording = nullptr;
         std::vector<edit::PhysicsProblem> rows;
     };
     static Cache cache;
-    if (cache.session != session.Serial() || cache.generation != session.Generation()) {
+    if (cache.session != session.Serial() || cache.generation != session.Generation() ||
+        cache.recording != recording) {
         cache.session = session.Serial();
         cache.generation = session.Generation();
-        cache.rows = edit::FindProblems(session.Document(), session.ModelIndex());
+        cache.recording = recording;
+        cache.rows = edit::FindProblems(session.Document(), session.ModelIndex(), recording);
     }
     return cache.rows;
 }

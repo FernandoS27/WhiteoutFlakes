@@ -3,7 +3,9 @@
 #include "edit/node_edits.h"
 #include "edit/physics_fit.h"
 
+#include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/stages.h>
+#include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/references.h>
 
 #include <algorithm>
@@ -140,6 +142,19 @@ Matrix44f ForceFrame(const wem::Model& model, u32 node, std::span<const Matrix44
     const wem::ForceFieldPayload* field = ForceFieldOf(model, node);
     const Matrix44f at = node < frames.size() ? frames[node] : RestFrame(model.nodes, node);
     return field != nullptr ? field->transform * at : at;
+}
+
+void RecordedStepPose(const wem::Document& document, u32 model, const wem::Animator& animator, const wem::BakeRun& run,
+                      u32 step, wem::Pose& pose) {
+    wem::Mix mix;
+    const f32 local = step < run.localTimes.size() ? run.localTimes[step] : 0.0f;
+    mix.plays.push_back(wem::Play{run.clipAt(step), local, 1.0f, false});
+    mix.globals = false;
+    animator.evaluate(mix, pose);
+    wem::StageRunner(document, model).constrain(animator, mix, pose);
+    const std::vector<Matrix44f> animated = pose.frame;
+    wem::RecordedPose(document, run, step, pose);
+    KeepFieldsAnimated(document.models[model], animated, pose.frame);
 }
 
 void KeepFieldsAnimated(const wem::Model& model, std::span<const Matrix44f> animated, std::span<Matrix44f> frames) {

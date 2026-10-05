@@ -22,8 +22,13 @@ constexpr f32 kSettleRamp = 2.0f;
 constexpr f32 kSettleDamping = 4.0f;
 /// @}
 
+/// Cores closer than this overlap: GJK's distance is 0 once they do.
+constexpr f32 kCoreOverlap = 1e-4f;
+
+/// With @p cores, the shapes without their margins, which overlap only when
+/// the bodies truly interpenetrate.
 bool Overlap(const sb::Scene& scene, const sb::ShapeStore& shapes, const sb::Body& a,
-             const sb::Body& b) {
+             const sb::Body& b, bool cores = false) {
     for (sb::FixtureId fa = a.fixtureHead; fa >= 0; fa = scene.GetFixture(fa).next) {
         for (sb::FixtureId fb = b.fixtureHead; fb >= 0; fb = scene.GetFixture(fb).next) {
             sb::DistanceInput in;
@@ -31,9 +36,9 @@ bool Overlap(const sb::Scene& scene, const sb::ShapeStore& shapes, const sb::Bod
             in.proxyB = sb::SupportProxy(shapes.Get(scene.GetFixture(fb).def.shape));
             in.xfA = a.transform;
             in.xfB = b.transform;
-            in.useRadii = true;
+            in.useRadii = !cores;
             sb::GjkCache cache;
-            if (sb::Distance(in, cache).distance < kOverlap) {
+            if (sb::Distance(in, cache).distance < (cores ? kCoreOverlap : kOverlap)) {
                 return true;
             }
         }
@@ -63,6 +68,34 @@ bool ExcludeIfOverlapping(sb::Scene& scene, const sb::ShapeStore& shapes, sb::Bo
     def.bodyB = b;
     def.collideConnected = false;
     return scene.AddJoint(def) >= 0;
+}
+
+bool ExcludeIfCoresOverlap(sb::Scene& scene, const sb::ShapeStore& shapes, sb::BodyId a, sb::BodyId b) {
+    if (Joined(scene, a, b) || !Overlap(scene, shapes, scene.Get(a), scene.Get(b), true)) {
+        return false;
+    }
+    sb::JointDef def;
+    def.kind = sb::JointKind::Empty;
+    def.bodyA = a;
+    def.bodyB = b;
+    def.collideConnected = false;
+    return scene.AddJoint(def) >= 0;
+}
+
+int ExcludeCoreOverlaps(sb::Scene& scene, const sb::ShapeStore& shapes,
+                        std::span<const sb::BodyId> bodies, std::span<const u8> movable) {
+    int added = 0;
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+        for (std::size_t j = i + 1; j < bodies.size(); ++j) {
+            if (movable[i] == 0 && movable[j] == 0) {
+                continue;
+            }
+            if (ExcludeIfCoresOverlap(scene, shapes, bodies[i], bodies[j])) {
+                ++added;
+            }
+        }
+    }
+    return added;
 }
 
 int ExcludeSeedOverlaps(sb::Scene& scene, const sb::ShapeStore& shapes,

@@ -147,7 +147,7 @@ void PhysicsListWindow::Build() {
     filter.bones = view.listBones;
     filter.selectedOnly = selectedOnly_;
     filter.problemsOnly = problemsOnly_;
-    problemPicks_ = edit::ProblemPicks(PhysicsProblemsOf(*session));
+    problemPicks_ = edit::ProblemPicks(PhysicsProblemsOf(*session, ctx_.app.Edit().SimulateRecording()));
     const std::vector<Row> rows =
         edit::BuildPhysicsRows(model, view.listView, filter, session->PhysicsPicks(), &i18n::tr, problemPicks_);
     // Enter in the search picks every row it kept.

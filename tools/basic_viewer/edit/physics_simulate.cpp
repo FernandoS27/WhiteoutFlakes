@@ -748,6 +748,23 @@ std::vector<FieldSpan> KeyedFieldSpans(const wem::Document& document, u32 model,
     return TidyFields(std::move(spans), end);
 }
 
+f32 FieldPeak(const wem::Document& document, u32 model, u32 clip, u32 node) {
+    if (model >= document.models.size() || clip >= document.clips.size() ||
+        node >= document.models[model].nodes.size())
+        return 0.0f;
+    const wem::Model& owner = document.models[model];
+    const auto* field = std::get_if<wem::ForceFieldPayload>(&owner.nodes.nodes[node].payload);
+    if (field == nullptr)
+        return 0.0f;
+    f32 strength = field->strength;
+    const u32 channel = StrengthChannel(owner, node);
+    if (strength == 0.0f && channel != wem::kInvalidIndex)
+        for (const auto& [ms, value] : KeysOf(wem::FindSubTrack(document.clips[clip], channel)))
+            if (std::abs(value) > std::abs(strength))
+                strength = value;
+    return strength;
+}
+
 void WriteFieldSpans(wem::Document& document, u32 model, u32 clip, u32 node, std::vector<FieldSpan> spans) {
     if (model >= document.models.size() || clip >= document.clips.size() ||
         node >= document.models[model].nodes.size())
@@ -760,12 +777,7 @@ void WriteFieldSpans(wem::Document& document, u32 model, u32 clip, u32 node, std
     const u32 end = wem::ClipMs(played);
     spans = TidyFields(std::move(spans), end);
     u32 channel = StrengthChannel(owner, node);
-    // What it pushes with: its rest strength, or its keys' peak.
-    f32 strength = field->strength;
-    if (strength == 0.0f && channel != wem::kInvalidIndex)
-        for (const auto& [ms, value] : KeysOf(wem::FindSubTrack(played, channel)))
-            if (std::abs(value) > std::abs(strength))
-                strength = value;
+    f32 strength = FieldPeak(document, model, clip, node);
     if (strength == 0.0f)
         strength = 1.0f;
     if (channel == wem::kInvalidIndex) {

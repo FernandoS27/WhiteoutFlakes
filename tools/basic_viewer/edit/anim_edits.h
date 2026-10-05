@@ -271,15 +271,32 @@ AnimEdit SetClipLooping(wem::Document& document, u32 model, u32 clip, bool loopi
 AnimEdit SetClipMoveSpeed(wem::Document& document, u32 model, u32 clip, f32 speed);
 AnimEdit SetClipRarity(wem::Document& document, u32 model, u32 clip, f32 rarity);
 
+/// What a new duration does to the keys (§7.5).
+enum class DurationMode : u8 {
+    Extend,  ///< They keep their times.
+    Stretch, ///< Every time scales with the length.
+    Repeat,  ///< The clip plays again past its old end, as often as the new one holds.
+};
+
 /// A new duration for @p clip (§7.5), every sub-track and event of it along.
-/// With @p stretch, every time scales by new length ÷ old, rounded to the
-/// millisecond, and keys of one sub-track that land on one millisecond merge,
-/// the earlier kept. Without, keys keep their times; a shorter duration first
-/// keys the new end with the curve's value there, by the exact split, and then
-/// erases what lies past it. Detaches an animation first.
-/// With @p trim off, and no @p stretch, only the duration changes: keys past
-/// the new end stay, and never play (MCP_NEXT_PLAN.md 7.8).
-AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, bool stretch, bool trim = true);
+/// Stretch: every time scales by new length ÷ old, rounded to the millisecond,
+/// and keys of one sub-track that land on one millisecond merge, the earlier
+/// kept. Repeat, to a longer duration: the keys and events of `[0, old]` again
+/// from each multiple of the old length, the last pass cut at the new end by
+/// the exact split; a pass that ends on the value the next starts on shares
+/// that key with it, and otherwise the next starts a millisecond on. Extend,
+/// and Repeat to a shorter duration: keys keep their times; a shorter duration
+/// first keys the new end with the curve's value there, by the exact split,
+/// and then erases what lies past it. Detaches an animation first.
+/// With @p trim off, and Extend, only the duration changes: keys past the new
+/// end stay, and never play (MCP_NEXT_PLAN.md 7.8).
+AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, DurationMode mode,
+                         bool trim = true);
+inline AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, bool stretch,
+                                bool trim = true) {
+    return SetClipDuration(document, model, clip, seconds, stretch ? DurationMode::Stretch : DurationMode::Extend,
+                           trim);
+}
 
 /// The keys of @p clip after its end, as validate counts them: a key past the
 /// duration by more than a tenth of a millisecond.
@@ -298,7 +315,12 @@ struct DurationEffect {
     u32 merged = 0;
 };
 DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 clip, f32 seconds,
-                               bool stretch, bool trim = true);
+                               DurationMode mode, bool trim = true);
+inline DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 clip, f32 seconds,
+                                      bool stretch, bool trim = true) {
+    return PreviewDuration(document, model, clip, seconds, stretch ? DurationMode::Stretch : DurationMode::Extend,
+                           trim);
+}
 
 /// @p clip played backwards: every key and event at `duration − t`, each
 /// curve the same shape mirrored, and a held value holding over the mirror of

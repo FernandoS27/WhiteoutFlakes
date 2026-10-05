@@ -77,13 +77,15 @@
 // that node's parent selected: two motion trails), edit-anim-start, edit-anim-keys (columns selected, the
 // context menu open), edit-anim-frames (every node selected, at 30 fps),
 // edit-anim-keyprops (Key Properties on a TCB key),
-// edit-anim-dialog, edit-anim-empty (a model with no animations), edit-anim-panel
+// edit-anim-dialog, edit-anim-dialog-multi (Sequences with three rows picked, on
+// Repeat), edit-anim-empty (a model with no animations), edit-anim-panel
 // (the right panel on the first light, or on the busiest bone of a model with
 // none), edit-curves-track (a track window on a rotation, beside Key
 // Properties on the same key), edit-curves-rest (a rest line, and a global
 // loop's note), edit-curves (the tool window, keys selected with their
 // handles), edit-curves-normalized (a light's intensity and colour, Normalize
-// on), edit-mesh (one mesh selected, the next hovered), edit-mesh-hd (the same
+// on), edit-curves-filters (the tree on rotations alone, helpers left out),
+// edit-mesh (one mesh selected, the next hovered), edit-mesh-hd (the same
 // on a Reforged model: marks through the tonemap, other LODs' rows dimmed),
 // edit-mesh-wire (the same in Wireframe), edit-mesh-multi (three selected),
 // edit-mesh-hidden (ghosts), edit-mesh-merge (the merge's popup), edit-mesh-lods
@@ -187,8 +189,15 @@
 // edit-workshop-portrait-unlit (that in the scene's own lighting),
 // edit-workshop-portrait-second (a second New Camera, which goes first: the
 // game's) and edit-workshop-portrait-other (looking back through the one it
-// displaced, the viewfinder saying so), edit-workshop-tools (the ribbon's
-// Tool menu, by category, held open),
+// displaced, the viewfinder saying so), edit-workshop-fracture (the Fracture's
+// draft of the largest breakable mesh at 16 pieces, in its colours) and
+// edit-workshop-fracture-exploded (that pulled half apart),
+// edit-workshop-fracture-static (*Below a height…* armed and applied, the low
+// pieces grey), edit-workshop-fracture-blast (the blast's sphere, push
+// arrows, gizmo and radius handle), edit-workshop-fracture-simulate (the
+// recording paused at 0.6 s, its readouts) and edit-workshop-fracture-made
+// (created and baked, the Physics workspace showing its rig),
+// edit-workshop-tools (the ribbon's Tool menu, by category, held open),
 // edit-layout-wide, -floating, -minimized, -maximized and -rail (the Nodes
 // panel dragged wider, torn off, minimized with Select from List into the
 // tray, Select from List maximized, the rail reordered), edit-uv-window-minimized

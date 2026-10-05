@@ -120,4 +120,21 @@ AnimEdit MirrorClip(wem::Document& document, u32 model, u32 clip, wem::skinning:
     return DiffClips(document, model, capture);
 }
 
+AnimEdit MirrorClips(wem::Document& document, u32 model, std::span<const u32> clips,
+                     wem::skinning::MirrorAxis axis) {
+    if (model >= document.models.size())
+        return {};
+    std::vector<u32> mine;
+    for (const u32 clip : clips)
+        if (clip < document.clips.size() && document.clips[clip].model == model)
+            mine.push_back(clip);
+    if (mine.empty())
+        return {};
+    const AnimCapture capture = CaptureClips(document, model, mine);
+    DeclareMirrorPairs(document.models[model], axis);
+    for (const u32 clip : mine)
+        MirrorClip(document, model, clip, axis);
+    return DiffClips(document, model, capture);
+}
+
 } // namespace whiteout::flakes::edit

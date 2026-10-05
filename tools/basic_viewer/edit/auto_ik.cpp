@@ -534,6 +534,39 @@ AutoIkAction ActionOf(const wem::NodeTree& tree, u32 node, TransformTool tool) {
     return MayStep(tree, node) ? AutoIkAction::Fk : AutoIkAction::ChainReach;
 }
 
+u32 IkStandIn(const wem::NodeTree& tree, u32 node, TransformTool tool) {
+    if (node >= tree.size())
+        return node;
+    u32 stand = kNone;
+    if (tree.nodes[node].kind == wem::NodeKind::Attachment) {
+        // An attachment marks where a limb ends: on the End, or on a Twist
+        // riding the End's side of the Lower, as the HD hands' do.
+        u32 joint = ParentOf(tree, node);
+        for (u32 steps = 0; joint != kNone && !IsJoint(tree, joint) && steps <= tree.size(); ++steps)
+            joint = ParentOf(tree, joint);
+        for (u32 end = 0; joint != kNone && end < tree.size() && stand == kNone; ++end) {
+            const std::optional<Limb> limb = RoleOf(tree, end) == RigRole::End ? LimbOf(tree, end) : std::nullopt;
+            if (limb && (joint == end || (Contains(limb->riders, joint) && Under(tree, joint, limb->lower))))
+                stand = end;
+        }
+    } else if (IsJoint(tree, node)) {
+        // A pelvis between the Body and the legs (the two-handed footman's
+        // Helper_Pelvis): moved alone, it carries the feet through the floor.
+        const RigRole role = RoleOf(tree, node);
+        const u32 body = ParentOf(tree, node);
+        const bool ownGesture = role == RigRole::Body || role == RigRole::Upper || role == RigRole::Lower ||
+                                role == RigRole::Hock || role == RigRole::End;
+        if (!ownGesture && body != kNone && RoleOf(tree, body) == RigRole::Body && MayStep(tree, body)) {
+            for (u32 end = 0; end < tree.size() && stand == kNone; ++end) {
+                const std::optional<Limb> limb = RoleOf(tree, end) == RigRole::End ? LimbOf(tree, end) : std::nullopt;
+                if (limb && tree.nodes[end].rig.limb == wem::RigLimb::Leg && Under(tree, limb->upper, node))
+                    stand = body;
+            }
+        }
+    }
+    return stand != kNone && ActionOf(tree, stand, tool) != AutoIkAction::Fk ? stand : node;
+}
+
 bool Planted(const wem::NodeTree& tree, u32 end, const NodePose& pose) {
     if (end >= tree.size() || end >= pose.frame.size())
         return false;
@@ -561,13 +594,18 @@ AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const 
         return drag;
     const wem::NodeTree& tree = document.models[model].nodes;
     chainLength = std::clamp(chainLength, kChainLengthMin, kChainLengthMax);
+    std::vector<u32> pressed;
+    for (const u32 node : nodes)
+        if (const u32 at = IkStandIn(tree, node, tool); !Contains(pressed, at))
+            pressed.push_back(at);
+    primary = IkStandIn(tree, primary, tool);
 
     // P9: one node reads the table; several are sorted into Ends, Bodies and
     // anything else.
     std::vector<u32> ends;
     std::vector<u32> bodies;
     bool other = false;
-    for (const u32 node : nodes) {
+    for (const u32 node : pressed) {
         if (RoleOf(tree, node) == RigRole::End && LimbOf(tree, node))
             ends.push_back(node);
         else if (RoleOf(tree, node) == RigRole::Body && MayStep(tree, node))
@@ -575,8 +613,8 @@ AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const 
         else
             other = true;
     }
-    if (nodes.size() <= 1 || (ends.size() + bodies.size() == 1 && !other)) {
-        const u32 node = nodes.empty() ? primary : nodes.front();
+    if (pressed.size() <= 1 || (ends.size() + bodies.size() == 1 && !other)) {
+        const u32 node = pressed.empty() ? primary : pressed.front();
         drag.action = ActionOf(tree, node, tool);
         switch (drag.action) {
         case AutoIkAction::Reach:
@@ -767,7 +805,15 @@ ReposeDrag PlanReposeIk(const wem::Document& document, u32 model, std::span<cons
     // One the pose never holds is no press at all. Asked every frame, so one
     // walk up a node, not one per other node picked.
     std::vector<u32> tops;
-    const std::span<const u32> picked = nodes.empty() ? std::span<const u32>(&primary, 1) : nodes;
+    const std::span<const u32> given = nodes.empty() ? std::span<const u32>(&primary, 1) : nodes;
+    // With Auto IK on, a press on what stands for a joint is that joint's.
+    std::vector<u32> standIns;
+    for (const u32 node : given)
+        if (const u32 at = autoIk ? IkStandIn(tree, node, tool) : node; !Contains(standIns, at))
+            standIns.push_back(at);
+    if (autoIk)
+        primary = IkStandIn(tree, primary, tool);
+    const std::span<const u32> picked = standIns;
     std::vector<u8> chosen(tree.size(), 0);
     for (const u32 node : picked)
         if (node < tree.size())

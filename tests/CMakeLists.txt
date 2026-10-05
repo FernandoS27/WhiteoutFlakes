@@ -1600,6 +1600,8 @@ set(WDX_COMMAND_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_simulate.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_problems.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_forces.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/fracture_draft.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/fracture_edits.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_list.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_test.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_wire.cpp"
@@ -1933,7 +1935,30 @@ if(TARGET snowball)
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_create.cpp"
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp")
     target_link_libraries(physics_bake_test PRIVATE WhiteoutFlakesConvert)
+    # The Fracture's physics on a document (EDIT_MODE_FRACTURE_DESIGN.md §9): G-F4.
+    wdx_add_test(fracture_edits_test fracture_edits_test.cpp
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/fracture_edits.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_forces.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_simulate.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_edits.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_channels.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_curves.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_sample.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_problems.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_create.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp")
+    target_link_libraries(fracture_edits_test PRIVATE WhiteoutFlakesConvert)
 endif()
+# G-F3: the Fracture census (EDIT_MODE_FRACTURE_DESIGN.md §17), hidden: FRACTURE_LIST.
+wdx_add_test(fracture_census_test fracture_census_test.cpp)
+target_link_libraries(fracture_census_test PRIVATE WhiteoutFlakesConvert)
 # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_PLAN.md). G5, the
 # corpus census, is `[.corpus]`: run by name, skipped without the corpus.
 wdx_add_test(m2_corn_census_test m2_corn_census_test.cpp)

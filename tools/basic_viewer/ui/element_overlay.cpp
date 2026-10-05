@@ -36,6 +36,7 @@
 #include <limits>
 #include <memory>
 #include <span>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -246,7 +247,7 @@ void ElementOverlay::Build() {
     // The map for the actor on screen, made on entering a level (§4.2).
     app.Edit().EnsureGeosetElements();
 
-    offered_ = OfferedAt(*session);
+    SetOffered(OfferedAt(*session));
     // H, the Geosets checkboxes, Show ▸ Hidden Meshes: a change to the offered
     // meshes applies an open gesture, so no call site has to (§5.4).
     if (session->HasLive() && !moving_ && !offeredBefore_.empty() && offeredBefore_ != offered_)
@@ -534,7 +535,7 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
     // nothing else, and standing on the Mesh level with nothing selected must
     // not cost a model's worth of them (§4.2's filter is for the levels, which
     // edit inside a mesh; this one is about whole ones).
-    offered_ = OfferedAt(session);
+    SetOffered(OfferedAt(session));
     for (u32 m = 0; m < offered_.size(); ++m)
         offered_[m] = session.MeshPicks().Contains(m) ? offered_[m] : u8{0};
     if (session.HasLive() && !moving_ && !offeredBefore_.empty() && offeredBefore_ != offered_)
@@ -647,12 +648,20 @@ std::vector<u8> ElementOverlay::OfferedAt(edit::EditSession& session) const {
     return offered;
 }
 
+void ElementOverlay::SetOffered(const std::vector<u8>& offered) {
+    // A scope taken earlier still reads the old buffer: freed under it, the
+    // UV window dropped meshes for a frame and its islands blinked.
+    if (offered.size() > offered_.capacity())
+        retired_ = std::exchange(offered_, {});
+    offered_.assign(offered.begin(), offered.end());
+}
+
 edit::ElementScope ElementOverlay::UvScope(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     // The map for the actor on screen, and the views, exactly as a level
     // makes them (§4.2).
     app.Edit().EnsureGeosetElements();
-    offered_ = OfferedAt(session);
+    SetOffered(OfferedAt(session));
     UpdateViews(session, offered_);
     UpdateDrawn(session);
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -734,7 +743,7 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
 edit::ElementScope ElementOverlay::MeshLevelScope(edit::EditSession& session) {
     // The Mesh level's Topology section plans on the same views a level
     // would, prepared on the spot: it is a command, not a frame.
-    offered_ = OfferedAt(session);
+    SetOffered(OfferedAt(session));
     const bool now = prepareNow_;
     prepareNow_ = true;
     UpdateViews(session, offered_);

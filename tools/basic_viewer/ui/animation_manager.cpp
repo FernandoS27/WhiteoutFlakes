@@ -3,6 +3,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/anim_edits.h"
+#include "edit/anim_mirror.h"
 #include "edit/anim_pose.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
@@ -13,6 +14,9 @@
 #include "ui/widgets.h"
 
 #include <imgui.h>
+// The mixed state of Looping's checkbox over several rows:
+// ImGuiItemFlags_MixedValue lives here.
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
@@ -39,6 +43,21 @@ void CheckMark() {
     ImGui::Dummy(ImVec2(h, h));
 }
 
+void Tip(const char* key) {
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr(key));
+}
+
+/// The animations among @p clips: what Duplicate, Mirror and the animation
+/// fields act on, a global loop having none of them.
+std::vector<u32> AnimationsOf(const wem::Document& document, const std::vector<u32>& clips) {
+    std::vector<u32> out;
+    for (const u32 c : clips)
+        if (!edit::IsGlobalLoop(document.clips[c]))
+            out.push_back(c);
+    return out;
+}
+
 } // namespace
 
 AnimationManager::AnimationManager(UiContext& ctx) : ctx_(ctx) {}
@@ -48,11 +67,28 @@ void AnimationManager::Open() {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     session_ = session;
     selected_ = session ? session->Timeline().clip : wem::kInvalidIndex;
+    picked_ = {selected_};
+    anchor_ = selected_;
+    if (session)
+        clipNumbering_ = session->ClipNumbering();
 }
 
 void AnimationManager::OpenForShot(u32 clip) {
     Open();
     selected_ = clip;
+    picked_ = {clip};
+    anchor_ = clip;
+}
+
+void AnimationManager::PickForShot(std::vector<u32> clips, edit::DurationMode mode) {
+    Open();
+    durationMode_ = mode;
+    if (clips.empty())
+        return;
+    selected_ = clips.back();
+    anchor_ = clips.front();
+    std::sort(clips.begin(), clips.end());
+    picked_ = std::move(clips);
 }
 
 void AnimationManager::OpenNew() {
@@ -70,17 +106,17 @@ void AnimationManager::Build() {
         open_ = false;
         return;
     }
-    // Drawn only in Animations, like the Curve Editor; it keeps its row while
+    // Drawn only in Animations, like the Curve Editor; it keeps its rows while
     // hidden.
     if (state.workspace != Workspace::Animations)
         return;
-    // An animation added or removed renumbers the clips: the selected row is
-    // read again (§8.2).
+    // An animation added or removed behind the window renumbers the clips: the
+    // picked rows are indices, and start over from the one whose fields show
+    // (§8.2).
     if (session->ClipNumbering() != clipNumbering_) {
-        clipNumbering_ = session->ClipNumbering();
-        if (!edit::IsModelClip(session->Document(), session->ModelIndex(), selected_))
-            selected_ = session->Timeline().clip;
-        fieldsClip_ = wem::kInvalidIndex;
+        Renumbered(*session);
+        picked_ = {selected_};
+        anchor_ = selected_;
     }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -89,26 +125,137 @@ void AnimationManager::Build() {
                              ImGuiCond_Appearing);
     char title[128];
     std::snprintf(title, sizeof(title), "%s###animationmanager", i18n::tr("animations.title"));
-    if (ui::BeginToolWindow(title, &open_))
+    focused_ = false;
+    if (ui::BeginToolWindow(title, &open_)) {
         BuildTable(*session);
+        focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    }
     ImGui::End();
+}
+
+bool AnimationManager::HadFocus() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    return open_ && focused_ && session == session_ &&
+           ctx_.app.Documents().ActiveState().workspace == Workspace::Animations;
+}
+
+void AnimationManager::PickAll() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const edit::TimelineClips clips = edit::ListTimelineClips(session->Document(), session->ModelIndex());
+    picked_ = clips.animations;
+    picked_.insert(picked_.end(), clips.globalLoops.begin(), clips.globalLoops.end());
+    std::sort(picked_.begin(), picked_.end());
+}
+
+void AnimationManager::RequestDelete() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const std::vector<u32> picked = Picked(*session);
+    u32 keys = 0;
+    for (const u32 c : picked)
+        keys += edit::TrsKeyCount(session->Document(), session->ModelIndex(), c);
+    // Asked only when there is something to lose (§7.6).
+    if (keys > 0)
+        confirmDelete_ = true;
+    else
+        DeletePicked(*session, picked);
+}
+
+void AnimationManager::DeletePicked(edit::EditSession& session, const std::vector<u32>& picked) {
+    if (picked.empty())
+        return;
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    // From the last, so each index still names its clip; then the row that
+    // took the first one's place is picked, as a list leaves it.
+    std::vector<u32> going = picked;
+    std::reverse(going.begin(), going.end());
+    CommitEach(session, "animations.delete", going,
+               [&](u32 c) { return edit::EditStep(edit::RemoveClip(document, model, c)); });
+    const edit::TimelineClips left = edit::ListTimelineClips(document, model);
+    selected_ = edit::IsModelClip(document, model, picked.front()) ? picked.front()
+                : !left.animations.empty()                         ? left.animations.back()
+                                                                   : wem::kInvalidIndex;
+    picked_ = {selected_};
+    anchor_ = selected_;
+}
+
+void AnimationManager::Renumbered(edit::EditSession& session) {
+    clipNumbering_ = session.ClipNumbering();
+    if (!edit::IsModelClip(session.Document(), session.ModelIndex(), selected_))
+        selected_ = session.Timeline().clip;
+    std::erase_if(picked_, [&](u32 c) { return !edit::IsModelClip(session.Document(), session.ModelIndex(), c); });
+    fieldsClip_ = wem::kInvalidIndex;
+}
+
+std::vector<u32> AnimationManager::Picked(const edit::EditSession& session) const {
+    std::vector<u32> out;
+    for (const u32 c : picked_)
+        if (edit::IsModelClip(session.Document(), session.ModelIndex(), c))
+            out.push_back(c);
+    if (out.empty() && edit::IsModelClip(session.Document(), session.ModelIndex(), selected_))
+        out.push_back(selected_);
+    return out;
+}
+
+void AnimationManager::Click(u32 clip, const std::vector<u32>& order) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.KeyShift && anchor_ != wem::kInvalidIndex) {
+        const auto a = std::find(order.begin(), order.end(), anchor_);
+        const auto b = std::find(order.begin(), order.end(), clip);
+        if (a != order.end() && b != order.end()) {
+            picked_.assign(std::min(a, b), std::max(a, b) + 1);
+            std::sort(picked_.begin(), picked_.end());
+            selected_ = clip;
+            return;
+        }
+    }
+    anchor_ = clip;
+    if (io.KeyCtrl) {
+        const auto at = std::lower_bound(picked_.begin(), picked_.end(), clip);
+        if (at != picked_.end() && *at == clip) {
+            // The last row stays picked: the fields always show one.
+            if (picked_.size() > 1) {
+                picked_.erase(at);
+                if (selected_ == clip)
+                    selected_ = picked_.front();
+            }
+        } else {
+            picked_.insert(at, clip);
+            selected_ = clip;
+        }
+        return;
+    }
+    picked_ = {clip};
+    selected_ = clip;
 }
 
 void AnimationManager::BuildTable(edit::EditSession& session) {
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
-    if (!edit::IsModelClip(document, model, selected_))
+    if (!edit::IsModelClip(document, model, selected_)) {
         selected_ = !clips.animations.empty()    ? clips.animations.front()
                     : !clips.globalLoops.empty() ? clips.globalLoops.front()
                                                  : wem::kInvalidIndex;
+        picked_ = {selected_};
+        anchor_ = selected_;
+    }
+    if (!std::binary_search(picked_.begin(), picked_.end(), selected_))
+        picked_.insert(std::lower_bound(picked_.begin(), picked_.end(), selected_), selected_);
+    std::vector<u32> order = clips.animations;
+    order.insert(order.end(), clips.globalLoops.begin(), clips.globalLoops.end());
 
-    // The commands and the selected row's fields go under the table; the table
+    // The commands and the picked rows' fields go under the table; the table
     // takes the rest.
-    const f32 footer = ImGui::GetFrameHeightWithSpacing() * 8.5f;
+    const f32 footer = ImGui::GetFrameHeightWithSpacing() * 9.5f;
     constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
                                        ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_ScrollY |
                                        ImGuiTableFlags_SizingStretchProp;
+    u32 clicked = wem::kInvalidIndex;
     if (ImGui::BeginTable("##clips", 6, kFlags, ImVec2(0.0f, -footer))) {
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn(i18n::tr("animations.col.name"), ImGuiTableColumnFlags_None, 3.0f);
@@ -119,6 +266,11 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
         ImGui::TableSetupColumn(i18n::tr("animations.col.keys"), ImGuiTableColumnFlags_None, 0.9f);
         ImGui::TableHeadersRow();
 
+        // The theme's selected-row grey is a shade off the rows behind it, too
+        // faint to count several picks by: the accent, at half strength.
+        ImVec4 pickedInk = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
+        pickedInk.w = 0.45f;
+        ImGui::PushStyleColor(ImGuiCol_Header, pickedInk);
         const u32 current = session.Timeline().clip;
         const auto section = [](const char* key) {
             ImGui::TableNextRow();
@@ -139,10 +291,10 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
             ImGui::SetCursorScreenPos(ImVec2(at.x + dot * 1.4f, at.y));
             char label[256];
             std::snprintf(label, sizeof(label), "%s##clip%u", clip.name.c_str(), c);
-            if (ImGui::Selectable(label, c == selected_,
+            if (ImGui::Selectable(label, std::binary_search(picked_.begin(), picked_.end(), c),
                                   ImGuiSelectableFlags_SpanAllColumns |
                                       ImGuiSelectableFlags_AllowDoubleClick)) {
-                selected_ = c;
+                clicked = c;
                 // Double-click: this is the one to edit, so the timeline shows
                 // it (§7.2).
                 if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
@@ -173,8 +325,11 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
             for (const u32 c : clips.globalLoops)
                 row(c, false);
         }
+        ImGui::PopStyleColor();
         ImGui::EndTable();
     }
+    if (clicked != wem::kInvalidIndex)
+        Click(clicked, order);
 
     BuildCommands(session);
     ImGui::Separator();
@@ -182,13 +337,33 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
 }
 
 void AnimationManager::CommitClipEdit(edit::EditSession& session, edit::EditStep step) {
+    const bool renumbers = edit::RenumbersClips(step);
     session.Commit(std::move(step));
+    if (renumbers)
+        Renumbered(session);
+}
+
+void AnimationManager::CommitEach(edit::EditSession& session, const char* labelKey, const std::vector<u32>& clips,
+                                  const std::function<edit::EditStep(u32)>& make) {
+    const bool group = clips.size() > 1;
+    if (group) {
+        char label[160];
+        std::snprintf(label, sizeof(label), i18n::tr("animations.undo.many"), i18n::tr(labelKey),
+                      static_cast<int>(clips.size()));
+        session.BeginGroup(label);
+    }
+    for (const u32 c : clips)
+        CommitClipEdit(session, make(c));
+    if (group)
+        session.EndGroup();
 }
 
 void AnimationManager::BuildCommands(edit::EditSession& session) {
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    const bool valid = edit::IsModelClip(document, model, selected_);
+    const std::vector<u32> picked = Picked(session);
+    const std::vector<u32> animations = AnimationsOf(document, picked);
+    const bool any = !picked.empty();
 
     const bool pressedNew = ImGui::Button(i18n::tr("animations.new"));
     if (shotHoldNew_)
@@ -204,41 +379,52 @@ void AnimationManager::BuildCommands(edit::EditSession& session) {
     BuildNewPopup(session);
 
     // A global loop runs its channels on its own clock and no other; a copy
-    // would put each on a second one (§7.4).
+    // would put each on a second one (§7.4). Picked among animations, the
+    // loops are left out.
     ImGui::SameLine();
-    const bool loop = valid && edit::IsGlobalLoop(document.clips[selected_]);
-    ImGui::BeginDisabled(!valid || loop);
+    ImGui::BeginDisabled(animations.empty());
     if (ImGui::Button(i18n::tr("animations.duplicate"))) {
-        char name[256];
-        std::snprintf(name, sizeof(name), i18n::tr("animations.copy_suffix"),
-                      document.clips[selected_].name.c_str());
-        edit::ClipAddEdit add = edit::DuplicateClip(document, model, selected_, name);
-        if (!add.empty()) {
-            CommitClipEdit(session, std::move(add));
-            selected_ = static_cast<u32>(document.clips.size() - 1);
+        const usize before = document.clips.size();
+        CommitEach(session, "animations.duplicate", animations, [&](u32 c) {
+            char name[256];
+            std::snprintf(name, sizeof(name), i18n::tr("animations.copy_suffix"), document.clips[c].name.c_str());
+            return edit::EditStep(edit::DuplicateClip(document, model, c, name));
+        });
+        // The copies, appended, are what is picked now.
+        if (document.clips.size() > before) {
+            picked_.clear();
+            for (usize c = before; c < document.clips.size(); ++c)
+                picked_.push_back(static_cast<u32>(c));
+            selected_ = picked_.back();
+            anchor_ = picked_.front();
         }
     }
     ImGui::EndDisabled();
-    if (loop && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", i18n::tr("animations.duplicate.global"));
+    if (any && animations.empty())
+        Tip("animations.duplicate.global");
 
     ImGui::SameLine();
-    ImGui::BeginDisabled(!valid);
+    ImGui::BeginDisabled(!any);
     if (ImGui::Button(i18n::tr("animations.reverse")))
-        CommitClipEdit(session, edit::ReverseClip(document, model, selected_));
+        CommitEach(session, "animations.reverse", picked,
+                   [&](u32 c) { return edit::EditStep(edit::ReverseClip(document, model, c)); });
     ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", i18n::tr("animations.reverse.tip"));
+    Tip("animations.reverse.tip");
+
+    // Each side takes the other's motion. A loop's channels would move onto
+    // channels the animations may key, a second clock under them (§7.9).
+    ImGui::SameLine();
+    ImGui::BeginDisabled(animations.empty());
+    if (ImGui::Button(i18n::tr("animations.mirror")))
+        ImGui::OpenPopup("##animationmirror");
+    ImGui::EndDisabled();
+    Tip(any && animations.empty() ? "animations.mirror.global" : "animations.mirror.tip");
+    BuildMirrorPopup(session);
 
     ImGui::SameLine();
-    ImGui::BeginDisabled(!valid);
-    if (ImGui::Button(i18n::tr("animations.delete"))) {
-        // Asked only when there is something to lose (§7.6).
-        if (edit::TrsKeyCount(document, model, selected_) > 0)
-            confirmDelete_ = true;
-        else
-            CommitClipEdit(session, edit::RemoveClip(document, model, selected_));
-    }
+    ImGui::BeginDisabled(!any);
+    if (ImGui::Button(i18n::tr("animations.delete")))
+        RequestDelete();
     ImGui::EndDisabled();
     if (confirmDelete_) {
         confirmDelete_ = false;
@@ -326,9 +512,41 @@ void AnimationManager::BuildNewPopup(edit::EditSession& session) {
         if (!add.empty()) {
             CommitClipEdit(session, std::move(add));
             selected_ = static_cast<u32>(session.Document().clips.size() - 1);
+            picked_ = {selected_};
+            anchor_ = selected_;
             // The new animation is the one to edit: the timeline shows it (§7.3).
             ctx_.app.Edit().SetTimelineClip(selected_);
         }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void AnimationManager::BuildMirrorPopup(edit::EditSession& session) {
+    if (!ImGui::BeginPopup("##animationmirror"))
+        return;
+    wem::Document& document = session.Document();
+    const std::vector<u32> animations = AnimationsOf(document, Picked(session));
+    ImGui::TextUnformatted(i18n::tr("animations.mirror.axis"));
+    ImGui::SameLine();
+    ImGui::RadioButton("X", &mirrorAxis_, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton("Y", &mirrorAxis_, 1);
+    ImGui::SameLine();
+    ImGui::RadioButton("Z", &mirrorAxis_, 2);
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+    ImGui::TextDisabled("%s", i18n::tr("animations.mirror.pairs"));
+    ImGui::PopTextWrapPos();
+    ImGui::Separator();
+    ImGui::BeginDisabled(animations.empty());
+    if (ImGui::Button(i18n::tr("animations.mirror"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+        // One entry for every picked animation, the pairs it declares with it.
+        CommitClipEdit(session, edit::MirrorClips(document, session.ModelIndex(), animations,
+                                                  static_cast<wem::skinning::MirrorAxis>(mirrorAxis_)));
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndDisabled();
@@ -343,19 +561,26 @@ void AnimationManager::BuildDeletePopup(edit::EditSession& session) {
         return;
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    if (!edit::IsModelClip(document, model, selected_)) {
+    const std::vector<u32> picked = Picked(session);
+    if (picked.empty()) {
         ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
         return;
     }
+    u32 keys = 0;
+    for (const u32 c : picked)
+        keys += edit::TrsKeyCount(document, model, c);
     char line[320];
-    std::snprintf(line, sizeof(line), i18n::tr("animations.delete.confirm"),
-                  document.clips[selected_].name.c_str(),
-                  static_cast<int>(edit::TrsKeyCount(document, model, selected_)));
+    if (picked.size() == 1)
+        std::snprintf(line, sizeof(line), i18n::tr("animations.delete.confirm"), document.clips[picked[0]].name.c_str(),
+                      static_cast<int>(keys));
+    else
+        std::snprintf(line, sizeof(line), i18n::tr("animations.delete.confirm_many"), static_cast<int>(picked.size()),
+                      static_cast<int>(keys));
     ImGui::TextUnformatted(line);
     ImGui::Separator();
     if (ImGui::Button(i18n::tr("animations.delete"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
-        CommitClipEdit(session, edit::RemoveClip(document, model, selected_));
+        DeletePicked(session, picked);
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
@@ -369,6 +594,9 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
     const u32 model = session.ModelIndex();
     if (!edit::IsModelClip(document, model, selected_))
         return;
+    const std::vector<u32> picked = Picked(session);
+    const std::vector<u32> animations = AnimationsOf(document, picked);
+    const bool many = picked.size() > 1;
     const bool animation = !edit::IsGlobalLoop(document.clips[selected_]);
     // Each buffer follows the document except while its field is being typed
     // in, so an undo shows at once and a half-typed value is not overwritten.
@@ -378,56 +606,87 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
     const auto following = [&](bool editing) { return fresh || !editing; };
     ImGui::PushID("animfields");
 
-    // Name: committed on Enter or on leaving the field (§7.5).
-    if (following(nameEditing_))
-        nameBuffer_ = document.clips[selected_].name;
-    ImGui::SetNextItemWidth(width);
-    ImGui::InputText(i18n::tr("animations.name"), &nameBuffer_);
-    nameEditing_ = ImGui::IsItemActive();
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", i18n::tr("animations.name.tip"));
-    if (ImGui::IsItemDeactivatedAfterEdit() && !nameBuffer_.empty() &&
-        nameBuffer_ != document.clips[selected_].name)
-        CommitClipEdit(session, edit::SetClipName(document, model, selected_, nameBuffer_));
-    if (edit::ClipNameTaken(document, model, selected_, document.clips[selected_].name))
-        ui::Warn(ui::kWarnAmber, i18n::tr("animations.name.duplicate"));
+    // Name: committed on Enter or on leaving the field (§7.5). Several rows
+    // have several names, so the line says how many are picked instead.
+    if (many) {
+        char line[96];
+        std::snprintf(line, sizeof(line), i18n::tr("animations.picked"), static_cast<int>(picked.size()));
+        ImGui::TextUnformatted(line);
+    } else {
+        if (following(nameEditing_))
+            nameBuffer_ = document.clips[selected_].name;
+        ImGui::SetNextItemWidth(width);
+        ImGui::InputText(i18n::tr("animations.name"), &nameBuffer_);
+        nameEditing_ = ImGui::IsItemActive();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("animations.name.tip"));
+        if (ImGui::IsItemDeactivatedAfterEdit() && !nameBuffer_.empty() &&
+            nameBuffer_ != document.clips[selected_].name)
+            CommitClipEdit(session, edit::SetClipName(document, model, selected_, nameBuffer_));
+        if (edit::ClipNameTaken(document, model, selected_, document.clips[selected_].name))
+            ui::Warn(ui::kWarnAmber, i18n::tr("animations.name.duplicate"));
+    }
 
-    // Duration, applied on Enter, with what a shorter one costs said first.
+    // Duration, applied to every picked row on Enter, with what a shorter one
+    // costs said first; then what it does to the keys.
     if (following(durationEditing_))
         durationBuffer_ = document.clips[selected_].duration;
     ImGui::SetNextItemWidth(width);
     const bool entered = ImGui::InputFloat(i18n::tr("animations.duration"), &durationBuffer_, 0.0f, 0.0f,
                                            "%.3f", ImGuiInputTextFlags_EnterReturnsTrue);
     durationEditing_ = ImGui::IsItemActive();
-    ImGui::SameLine();
-    ImGui::Checkbox(i18n::tr("animations.stretch"), &stretch_);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", i18n::tr("animations.stretch.tip"));
+    i32 mode = static_cast<i32>(durationMode_);
+    const auto modeButton = [&](const char* key, const char* tip, edit::DurationMode value) {
+        ImGui::SameLine();
+        ImGui::RadioButton(i18n::tr(key), &mode, static_cast<i32>(value));
+        Tip(tip);
+    };
+    modeButton("animations.mode.extend", "animations.mode.extend.tip", edit::DurationMode::Extend);
+    modeButton("animations.mode.stretch", "animations.mode.stretch.tip", edit::DurationMode::Stretch);
+    modeButton("animations.mode.repeat", "animations.mode.repeat.tip", edit::DurationMode::Repeat);
+    durationMode_ = static_cast<edit::DurationMode>(mode);
     const f32 pending = std::max(durationBuffer_, 0.001f);
-    if (edit::Milliseconds(pending) != edit::ClipMs(document.clips[selected_])) {
-        const edit::DurationEffect effect =
-            edit::PreviewDuration(document, model, selected_, pending, stretch_);
-        char line[160];
-        if (effect.erased) {
-            std::snprintf(line, sizeof(line), i18n::tr("animations.trim_warning"),
-                          static_cast<int>(effect.erased));
-            ui::Warn(ui::kWarnAmber, line);
-        }
-        if (effect.merged) {
-            std::snprintf(line, sizeof(line), i18n::tr("animations.merge_warning"),
-                          static_cast<int>(effect.merged));
-            ui::Warn(ui::kWarnAmber, line);
-        }
+    edit::DurationEffect effect;
+    for (const u32 c : picked) {
+        if (edit::Milliseconds(pending) == edit::ClipMs(document.clips[c]))
+            continue;
+        const edit::DurationEffect one = edit::PreviewDuration(document, model, c, pending, durationMode_);
+        effect.erased += one.erased;
+        effect.merged += one.merged;
+    }
+    char line[160];
+    if (effect.erased) {
+        std::snprintf(line, sizeof(line), i18n::tr("animations.trim_warning"), static_cast<int>(effect.erased));
+        ui::Warn(ui::kWarnAmber, line);
+    }
+    if (effect.merged) {
+        std::snprintf(line, sizeof(line), i18n::tr("animations.merge_warning"), static_cast<int>(effect.merged));
+        ui::Warn(ui::kWarnAmber, line);
+    }
+    // How often the row whose fields show plays in the new length.
+    const u32 was = edit::ClipMs(document.clips[selected_]);
+    if (durationMode_ == edit::DurationMode::Repeat && was > 0 && edit::Milliseconds(pending) > was) {
+        std::snprintf(line, sizeof(line), i18n::tr("animations.repeat_count"),
+                      static_cast<double>(edit::Milliseconds(pending)) / static_cast<double>(was));
+        ImGui::TextDisabled("%s", line);
     }
     if (entered)
-        CommitClipEdit(session, edit::SetClipDuration(document, model, selected_, pending, stretch_));
+        CommitEach(session, "animations.duration", picked, [&](u32 c) {
+            return edit::EditStep(edit::SetClipDuration(document, model, c, pending, durationMode_));
+        });
 
-    // Looping, move speed and rarity: the animation's own properties. They
-    // touch no key and do not detach it (§7.5).
+    // Looping, move speed and rarity: the animations' own properties, set on
+    // every picked one. They touch no key and do not detach it (§7.5).
     if (animation) {
-        bool looping = document.clips[selected_].looping;
-        if (ImGui::Checkbox(i18n::tr("animations.looping"), &looping))
-            CommitClipEdit(session, edit::SetClipLooping(document, model, selected_, looping));
+        const bool looping = document.clips[selected_].looping;
+        const bool mixed = std::any_of(animations.begin(), animations.end(),
+                                       [&](u32 c) { return document.clips[c].looping != looping; });
+        bool shown = looping && !mixed;
+        ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
+        if (ImGui::Checkbox(i18n::tr("animations.looping"), &shown))
+            CommitEach(session, "animations.looping", animations,
+                       [&](u32 c) { return edit::EditStep(edit::SetClipLooping(document, model, c, shown)); });
+        ImGui::PopItemFlag();
 
         if (following(speedEditing_))
             moveSpeed_ = wem::ClipMoveSpeed(document.clips[selected_]);
@@ -435,7 +694,9 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
         ImGui::InputFloat(i18n::tr("animations.move_speed"), &moveSpeed_, 0.0f, 0.0f, "%.1f");
         speedEditing_ = ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
-            CommitClipEdit(session, edit::SetClipMoveSpeed(document, model, selected_, moveSpeed_));
+            CommitEach(session, "animations.move_speed", animations, [&](u32 c) {
+                return edit::EditStep(edit::SetClipMoveSpeed(document, model, c, moveSpeed_));
+            });
 
         if (following(rarityEditing_))
             rarity_ = wem::ClipRarity(document.clips[selected_]);
@@ -443,7 +704,9 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
         ImGui::InputFloat(i18n::tr("animations.rarity"), &rarity_, 0.0f, 0.0f, "%.2f");
         rarityEditing_ = ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
-            CommitClipEdit(session, edit::SetClipRarity(document, model, selected_, rarity_));
+            CommitEach(session, "animations.rarity", animations, [&](u32 c) {
+                return edit::EditStep(edit::SetClipRarity(document, model, c, rarity_));
+            });
     }
 
     // The kind is chosen when the clip is made (§7.3).

@@ -120,14 +120,18 @@ CommandResult ClipDuration(CommandContext& context, const json::Value& json) {
     const u32 clip = ModelClip(args, session);
     const f32 seconds = args.Number("duration_ms", 0.0f) / 1000.0f;
     const bool stretch = args.Bool("stretch", true);
+    const DurationMode mode = args.Enum(
+        "mode", {{"stretch", DurationMode::Stretch}, {"extend", DurationMode::Extend}, {"repeat", DurationMode::Repeat}},
+        stretch ? DurationMode::Stretch : DurationMode::Extend);
     const bool trim = args.Bool("trim", true);
     if (!args.Ok())
         return args.Failed();
     if (seconds <= 0.0f)
         return CommandResult::Fail("duration_ms " + std::to_string(seconds * 1000.0f) + " must be above 0.");
-    const DurationEffect effect =
-        PreviewDuration(session.Document(), session.ModelIndex(), clip, seconds, stretch, trim);
-    AnimEdit edit = SetClipDuration(session.Document(), session.ModelIndex(), clip, seconds, stretch, trim);
+    const u32 was = Ms(session.Document().clips[clip].duration);
+    const DurationEffect effect = PreviewDuration(session.Document(), session.ModelIndex(), clip, seconds, mode, trim);
+    AnimEdit edit = SetClipDuration(session.Document(), session.ModelIndex(), clip, seconds, mode, trim);
+    const bool repeated = mode == DurationMode::Repeat && was > 0 && Ms(seconds) > was;
     CommandResult result;
     if (!edit.empty())
         session.Commit(std::move(edit));
@@ -137,9 +141,10 @@ CommandResult ClipDuration(CommandContext& context, const json::Value& json) {
     result.data.set("keys_merged", Num(effect.merged));
     result.data.set("keys_past_end", Num(past));
     result.text = "The clip lasts " + std::to_string(Ms(seconds)) + " ms" +
-                  (stretch       ? ", its keys stretched with it"
-                   : effect.erased ? ", the keys past its end erased"
-                                   : ", its keys where they were") +
+                  (mode == DurationMode::Stretch ? ", its keys stretched with it"
+                   : repeated                    ? ", its keys played again from every " + std::to_string(was) + " ms"
+                   : effect.erased               ? ", the keys past its end erased"
+                                                 : ", its keys where they were") +
                   "; " + std::to_string(effect.erased) + " key(s) erased, " + std::to_string(effect.merged) +
                   " merged." + (past ? " " + std::to_string(past) + " key(s) past the end never play." : "");
     return result;
@@ -840,14 +845,8 @@ CommandResult ClipMirror(CommandContext& context, const json::Value& json) {
                                       MirrorAxis::Y);
     if (!args.Ok())
         return args.Failed();
-    wem::Document& document = session.Document();
-    const u32 model = session.ModelIndex();
-    // Captured before the pairs are declared, so the channels they add are
-    // the entry's too.
-    const AnimCapture capture = CaptureClips(document, model, {clip});
-    DeclareMirrorPairs(document.models[model], axis);
-    MirrorClip(document, model, clip, axis);
-    return Committed(session, DiffClips(document, model, capture),
+    const u32 clips[] = {clip};
+    return Committed(session, MirrorClips(session.Document(), session.ModelIndex(), clips, axis),
                      "Mirrored the clip: each side's keys are the other's, reflected.",
                      "Nothing changed: no keyed node has a mirror partner.");
 }
@@ -964,10 +963,12 @@ void RegisterAnimCommands(CommandRegistry& r) {
             "required":["clip","name"],"additionalProperties":false})",
           {false, false, true, false}, ClipRename);
     r.Add("clip_duration",
-          "Set a clip's length; stretch scales every key with it, otherwise keys keep their times and a shorter clip "
-          "trims the keys past its end (trim false keeps them, never played).",
+          "Set a clip's length. mode stretch scales every key with it; extend keeps the keys' times, and a shorter clip "
+          "trims the keys past its end (trim false keeps them, never played); repeat plays the clip again past its "
+          "old end, as often as the new length holds. mode defaults to what stretch says.",
           R"({"type":"object","properties":{"clip":{"type":"string"},
             "duration_ms":{"type":"integer","minimum":1,"maximum":600000},"stretch":{"type":"boolean","default":true},
+            "mode":{"type":"string","enum":["stretch","extend","repeat"]},
             "trim":{"type":"boolean","default":true}},
             "required":["clip","duration_ms"],"additionalProperties":false})",
           {false, false, true, false}, ClipDuration);

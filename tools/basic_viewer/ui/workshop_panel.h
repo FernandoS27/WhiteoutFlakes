@@ -7,14 +7,15 @@
 // that drives each one, which the user changes row by row; the viewport
 // previews the highlighted animation. Track Sets: `TrackSetEditor`. Anim
 // Layers: `AnimLayersEditor`. Reduce Keys: `KeyReduceEditor`. Scene Rescaler:
-// `SceneRescaleEditor`. Scene Merger: `SceneMergeEditor`. Portrait Maker:
-// `PortraitEditor`.
+// `SceneRescaleEditor`. Scene Merger: `SceneMergeEditor`. Fracture:
+// `FractureEditor`. Portrait Maker: `PortraitEditor`.
 // ============================================================================
 
 #include "documents/document.h"
 #include "edit/node_filter.h"
 #include "imgui_ribbon.h"
 #include "ui/anim_layers_editor.h"
+#include "ui/fracture_editor.h"
 #include "ui/key_reduce_editor.h"
 #include "ui/portrait_editor.h"
 #include "ui/pose_stage_editor.h"
@@ -97,6 +98,7 @@ private:
     SceneRescaleEditor rescale_;
     SceneMergeEditor merge_;
     PortraitEditor portrait_;
+    FractureEditor fracture_;
 };
 
 } // namespace whiteout::flakes

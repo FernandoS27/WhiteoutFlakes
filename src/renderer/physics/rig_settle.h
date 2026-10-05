@@ -42,6 +42,20 @@ int ExcludeSeedOverlaps(::snowball::Scene& scene, const ::snowball::ShapeStore& 
 bool ExcludeIfOverlapping(::snowball::Scene& scene, const ::snowball::ShapeStore& shapes,
                           ::snowball::BodyId a, ::snowball::BodyId b);
 
+/// @brief `ExcludeSeedOverlaps` for a fracture's rig (EDIT_MODE_FRACTURE_DESIGN.md §9.4): a pair
+///        stops colliding only when their cores overlap, margins left out.
+///
+/// A fracture's pieces always touch: their hulls are inset by the margin, so neighbours sit two
+/// margins apart and keep colliding. A hollow piece whose hull still reaches into a neighbour
+/// passes through it rather than both bursting apart at the drop.
+int ExcludeCoreOverlaps(::snowball::Scene& scene, const ::snowball::ShapeStore& shapes,
+                        std::span<const ::snowball::BodyId> bodies,
+                        std::span<const u8> movable);
+
+/// The one pair of `ExcludeCoreOverlaps`, as `ExcludeIfOverlapping` is of its set.
+bool ExcludeIfCoresOverlap(::snowball::Scene& scene, const ::snowball::ShapeStore& shapes,
+                           ::snowball::BodyId a, ::snowball::BodyId b);
+
 /// The most a jointed body may outweigh its partner, in mass and in rotational inertia. Content
 /// ships far past it -- a 0.4 g placeholder root between 100 kg limbs -- and a sequential-impulse
 /// solver cannot hold a pair like that together.

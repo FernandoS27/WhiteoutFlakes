@@ -178,6 +178,9 @@ std::vector<FieldSpan> KeyedFieldSpans(const wem::Document& document, u32 model,
 void WriteFieldSpans(wem::Document& document, u32 model, u32 clip, u32 node, std::vector<FieldSpan> spans);
 /// @p node's Strength keys in @p clip removed: its rest strength plays again.
 void ClearFieldSpans(wem::Document& document, u32 model, u32 clip, u32 node);
+/// What field node @p node pushes with in @p clip: its rest strength, or, at
+/// rest 0, its Strength keys' peak. 0 when it is no field.
+f32 FieldPeak(const wem::Document& document, u32 model, u32 clip, u32 node);
 /// *On from here*, *Off from here* and *Pulse* (§4.6).
 std::vector<FieldSpan> FieldOnFrom(std::vector<FieldSpan> spans, u32 ms, u32 endMs);
 std::vector<FieldSpan> FieldOffFrom(std::vector<FieldSpan> spans, u32 ms);

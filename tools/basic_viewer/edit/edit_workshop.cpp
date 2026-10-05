@@ -7,6 +7,10 @@
 #include "documents/playback_controller.h"
 #include "edit/anim_edits.h"
 #include "edit/anim_layers.h"
+#include "edit/fracture_draft.h"
+#include "edit/pose_feed.h"
+#include "imgui_gizmo.h"
+#include "edit/profile_edits.h"
 #include "edit/scene_edits.h"
 #include "edit/skin_pose.h"
 #include "edit/workshop_donor.h"
@@ -19,13 +23,17 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/rigging/ik.h>
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <thread>
 
 namespace whiteout::flakes {
 
@@ -362,6 +370,14 @@ u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {
     const WorkshopState& ws = state.workshop;
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop || !state.edit)
         return 0;
+    if (ws.tool == WorkshopState::Tool::Fracture) {
+        // The draft's pieces in the meshes' place, once there is one and the
+        // view is not picking meshes; drawn again as *Show* changes.
+        const WorkshopState::Fracture& fr = ws.fracture;
+        if (fr.picking || !fr.draft || !fr.draft->result.ok())
+            return 0;
+        return static_cast<u32>((fr.draft->generation * 2 + fr.show) % 0x7FFFFFFEu) + 1;
+    }
     if (ws.tool == WorkshopState::Tool::SceneRescale)
         return ws.rescalePreview && ws.rescaleFactor > 0.0f && ws.rescaleFactor != 1.0f ? ws.serial : 0;
     if (ws.tool == WorkshopState::Tool::ReduceKeys) {
@@ -386,6 +402,18 @@ void EditService::StageWorkshopPreview(DocumentState& state, wem::Document& stag
         return;
     if (ws.tool == WorkshopState::Tool::SceneRescale) {
         wem::RescaleScene(staged, ws.rescaleFactor);
+        return;
+    }
+    if (ws.tool == WorkshopState::Tool::Fracture) {
+        const edit::FractureDraft& draft = *ws.fracture.draft;
+        staged = draft.display;
+        edit::StageDrawnSet(staged, state.edit->Profile());
+        // *Colours*: the pieces drawn plain, so the tint is their colour.
+        if (ws.fracture.show == 0 && draft.model < staged.models.size())
+            for (u32 m = 0; m < draft.pieceOfMesh.size() && m < staged.models[draft.model].meshes.size(); ++m)
+                if (draft.pieceOfMesh[m] != ~0u)
+                    for (wem::MeshSection& section : staged.models[draft.model].meshes[m].sections)
+                        section.materialSlot = wem::kInvalidIndex;
         return;
     }
     if (ws.tool == WorkshopState::Tool::ReduceKeys) {
@@ -413,6 +441,469 @@ void EditService::StageWorkshopPreview(DocumentState& state, wem::Document& stag
     const u32 landed = report.landed.front();
     if (landed < exported.clipSequence.size() && exported.clipSequence[landed] != wem::kInvalidIndex)
         ws.previewSequence = static_cast<i32>(exported.clipSequence[landed]);
+}
+
+// ---- Fracture (EDIT_MODE_FRACTURE_DESIGN.md §3) -------------------------------------
+
+namespace {
+
+/// The draft's history holds this many settings (§7.2).
+constexpr std::size_t kFractureHistory = 64;
+
+/// A refusal's catalog key's tail.
+const char* FractureRefusalKey(wem::geom::fracture::Refusal refusal) {
+    using wem::geom::fracture::Refusal;
+    switch (refusal) {
+    case Refusal::Missing:
+        return "missing";
+    case Refusal::Empty:
+        return "empty";
+    case Refusal::Cloth:
+        return "cloth";
+    case Refusal::Billboard:
+        return "billboard";
+    case Refusal::Repeated:
+        return "repeated";
+    case Refusal::NoPieces:
+        return "no_pieces";
+    default:
+        return "missing";
+    }
+}
+
+} // namespace
+
+void EditService::SetFractureSettings(const edit::FractureSettings& settings) {
+    WorkshopState::Fracture& fr = Workshop().fracture;
+    if (settings == fr.settings)
+        return;
+    fr.history.push_back(fr.settings);
+    if (fr.history.size() > kFractureHistory)
+        fr.history.erase(fr.history.begin());
+    fr.settings = settings;
+    ++fr.generation;
+}
+
+bool EditService::UndoFractureSettings() {
+    WorkshopState::Fracture& fr = Workshop().fracture;
+    if (fr.history.empty())
+        return false;
+    fr.settings = std::move(fr.history.back());
+    fr.history.pop_back();
+    ++fr.generation;
+    return true;
+}
+
+void EditService::WaitFracture() {
+    Document* doc = documents_.Active();
+    if (!doc)
+        return;
+    TickFracture(doc->state, 0.0f);
+    // A landed job starts the one wished for meanwhile.
+    WorkshopState::Fracture& fr = doc->state.workshop.fracture;
+    while (fr.worker && fr.worker->Running()) {
+        fr.worker->Wait();
+        TickFracture(doc->state, 0.0f);
+    }
+}
+
+void EditService::WaitFractureRecording() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return;
+    RunFracture(doc->state, 0.0f);
+    fractureRecorder_.Wait();
+    RunFracture(doc->state, 0.0f);
+}
+
+void EditService::RunFracture(DocumentState& state, f32 dt) {
+    WorkshopState::Fracture& fr = state.workshop.fracture;
+    const bool ready = fr.simulate && fr.draft && fr.draft->result.ok() &&
+                       fr.draft->made.clip < fr.draft->document.clips.size();
+    if (!ready) {
+        fr.recording.reset();
+        return;
+    }
+    const edit::FractureDraft& draft = *fr.draft;
+    // Asked once a draft, and again for another document's: the recorder
+    // hashes the document to tell, and is every document's.
+    if (fr.recordedFor != draft.generation || fractureRecordedSession_ != state.edit->Serial()) {
+        fr.recordedFor = draft.generation;
+        fractureRecordedSession_ = state.edit->Serial();
+        fractureRecorder_.Want(draft.document, draft.model, draft.made.clip, state.edit->Serial());
+    }
+    fractureRecorder_.Poll();
+    // Another draft's recording numbers other pieces.
+    std::shared_ptr<const wem::BakeRun> run = fractureRecorder_.OutOfDate() ? nullptr : fractureRecorder_.Shared();
+    if (run && run->recorded() == 0)
+        run.reset();
+    if (run != fr.recording) {
+        fr.recording = run;
+        fr.readout = run ? edit::ReadFractureRun(draft, *run, draft.physics.centre, draft.physics.radius)
+                         : edit::FractureReadout{};
+    }
+    // It loops over the blast clip.
+    const f32 end = std::max(draft.document.clips[draft.made.clip].duration, 0.0f);
+    if (fr.playing && end > 0.0f) {
+        fr.playhead += dt;
+        if (fr.playhead > end)
+            fr.playhead = std::fmod(fr.playhead, end);
+    }
+    fr.playhead = std::clamp(fr.playhead, 0.0f, end);
+}
+
+void EditService::SetFractureStatics(const std::vector<u8>& statics) {
+    WorkshopState::Fracture& fr = Workshop().fracture;
+    if (!fr.draft || !fr.draft->result.ok())
+        return;
+    edit::FractureSettings settings = fr.settings;
+    edit::KeepStaticPlaces(*fr.draft, statics, settings);
+    SetFractureSettings(settings);
+}
+
+void EditService::SetFracturePicksStatic(bool fixed) {
+    WorkshopState::Fracture& fr = Workshop().fracture;
+    if (!fr.draft || fr.pieces.empty())
+        return;
+    std::vector<u8> statics = fr.draft->statics;
+    for (const u32 p : fr.pieces)
+        if (p < statics.size())
+            statics[p] = fixed ? 1 : 0;
+    SetFractureStatics(statics);
+}
+
+void EditService::ApplyFractureRule(edit::StayRule rule) {
+    WorkshopState::Fracture& fr = Workshop().fracture;
+    if (!fr.draft || !fr.draft->result.ok())
+        return;
+    const edit::FractureDraft& draft = *fr.draft;
+    if (rule == edit::StayRule::Below) {
+        fr.heightArmed = !fr.heightArmed;
+        if (!fr.heightArmed)
+            return;
+        fr.heightBase = draft.statics;
+        fr.height = draft.low.z + 0.15f * (draft.high.z - draft.low.z);
+        SetFractureStatics(edit::ApplyStayRule(draft, fr.heightBase, rule, fr.height, {}, 0.0f));
+        return;
+    }
+    // The blast the rule reads is the one shown, set or not.
+    const edit::EditSession* session = Session();
+    Vector3f centre{0, 0, 0};
+    f32 radius = 0.0f;
+    if (!session || !edit::BlastOf(session->Document(), session->ModelIndex(), fr.settings, &draft, centre, radius))
+        return;
+    SetFractureStatics(edit::ApplyStayRule(draft, draft.statics, rule, fr.height, centre, radius));
+}
+
+void EditService::SetFractureHeight(f32 height) {
+    WorkshopState::Fracture& fr = Workshop().fracture;
+    fr.height = height;
+    if (!fr.heightArmed || !fr.draft || !fr.draft->result.ok())
+        return;
+    SetFractureStatics(edit::ApplyStayRule(*fr.draft, fr.heightBase, edit::StayRule::Below, height, {}, 0.0f));
+}
+
+void EditService::SetFractureBlast(const Vector3f& centre, f32 radius) {
+    edit::FractureSettings settings = Workshop().fracture.settings;
+    settings.blastSet = true;
+    settings.blastCentre = centre;
+    settings.blastRadius = std::max(radius, 1e-3f);
+    SetFractureSettings(settings);
+}
+
+namespace {
+
+/// The index of the rig whose id is @p id, or `kInvalidIndex`.
+u32 RigIndexOf(const wem::Model& model, u32 id) {
+    for (u32 r = 0; r < model.physics.rigs.size(); ++r)
+        if (model.physics.rigs[r].id == id)
+            return r;
+    return wem::kInvalidIndex;
+}
+
+} // namespace
+
+void EditService::CommitFracture() {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = Session();
+    if (!doc || !session || fractureBaker_.Running())
+        return;
+    WorkshopState::Fracture& fr = doc->state.workshop.fracture;
+    // The draft shown, of the document as it stands.
+    if (!fr.draft || !fr.draft->result.ok() || fr.draft->generation != fr.generation ||
+        fr.draft->revision != session->Revision())
+        return;
+    session->Settle();
+    if (fr.bake && fr.draft->made.clip < fr.draft->document.clips.size()) {
+        fr.baking = fr.draft;
+        const edit::FractureDraft& draft = *fr.draft;
+        fractureBaker_.Start(draft.document, draft.model,
+                             edit::FractureBakeClips(draft.document, draft.model, draft.made.clip), session->Serial(),
+                             fr.recording);
+        fr.outcome = i18n::tr("fracture.baking");
+        return;
+    }
+    FinishFracture(doc->state, *fr.draft, fr.draft->document);
+}
+
+void EditService::PollFractureBake(DocumentState& state) {
+    WorkshopState::Fracture& fr = state.workshop.fracture;
+    if (!fr.baking || !fractureBaker_.Done())
+        return;
+    const std::shared_ptr<const edit::FractureDraft> draft = std::move(fr.baking);
+    fr.baking.reset();
+    wem::Document after = draft->document;
+    const edit::BakeWorker::Outcome outcome = fractureBaker_.Poll(after);
+    if (outcome.refused != nullptr) {
+        fr.outcome = i18n::tr(outcome.refused);
+        return;
+    }
+    // The model moved while it baked: the draft is of what it was.
+    if (outcome.session != state.edit->Serial() || draft->revision != state.edit->Revision()) {
+        fr.outcome = i18n::tr("fracture.refused.moved");
+        return;
+    }
+    FinishFracture(state, *draft, std::move(after));
+}
+
+void EditService::FinishFracture(DocumentState& state, const edit::FractureDraft& draft, wem::Document after) {
+    edit::EditSession& session = *state.edit;
+    WorkshopState::Fracture& fr = state.workshop.fracture;
+    const bool update = fr.madeRig != ~0u;
+    session.Settle();
+    edit::SceneImageEdit step;
+    step.before = std::make_shared<const wem::Document>(session.Document());
+    step.model = session.ModelIndex();
+    step.addsNodes = true;
+    step.addsMeshes = true;
+    step.addsClips = after.clips.size() != session.Document().clips.size();
+    // Update removes the nodes it made before, so every node may move.
+    step.renumbersNodes = true;
+    step.after = std::make_shared<const wem::Document>(std::move(after));
+    session.Document() = *step.after;
+    // A scene image remaps no pick: what was picked is renumbered.
+    session.Selection().Clear();
+    session.MeshPicks().Clear();
+    session.Commit(edit::EditStep{std::move(step)});
+    fr.madeRig = draft.made.rig;
+    fr.pieces.clear();
+    char line[200];
+    std::snprintf(line, sizeof(line), i18n::tr(update ? "fracture.status.updated" : "fracture.status.created"),
+                  draft.result.pieces.size());
+    fr.outcome = line;
+    if (!fr.bake && draft.made.clip < draft.document.clips.size()) {
+        std::snprintf(line, sizeof(line), i18n::tr("fracture.status.unbaked"),
+                      draft.document.clips[draft.made.clip].name.c_str());
+        fr.outcome += "\n";
+        fr.outcome += line;
+    }
+    TouchWorkshop();
+}
+
+void EditService::RemoveFracture() {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = Session();
+    if (!doc || !session || fractureBaker_.Running())
+        return;
+    WorkshopState::Fracture& fr = doc->state.workshop.fracture;
+    const u32 model = session->ModelIndex();
+    const u32 rig = RigIndexOf(session->Document().models[model], fr.madeRig);
+    if (rig == wem::kInvalidIndex)
+        return;
+    session->Settle();
+    wem::Document after = session->Document();
+    if (!edit::Unfracture(after, model, rig))
+        return;
+    edit::SceneImageEdit step;
+    step.before = std::make_shared<const wem::Document>(session->Document());
+    step.model = model;
+    step.addsMeshes = true;
+    step.renumbersNodes = true;
+    step.after = std::make_shared<const wem::Document>(std::move(after));
+    session->Document() = *step.after;
+    session->Selection().Clear();
+    session->MeshPicks().Clear();
+    session->Commit(edit::EditStep{std::move(step)});
+    // The settings stay, a draft of a new fracture of what came back.
+    fr.madeRig = ~0u;
+    fr.pieces.clear();
+    fr.outcome = i18n::tr("fracture.status.removed");
+    TouchWorkshop();
+}
+
+void EditService::OpenFracture(u32 rig) {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = Session();
+    if (!doc || !session)
+        return;
+    const wem::Model& model = session->Document().models[session->ModelIndex()];
+    if (rig >= model.physics.rigs.size() || !model.physics.rigs[rig].fracture)
+        return;
+    WorkshopState::Fracture& fr = doc->state.workshop.fracture;
+    fr.settings = edit::SettingsOfFracture(session->Document(), session->ModelIndex(), rig);
+    fr.madeRig = model.physics.rigs[rig].id;
+    // Another fracture's history is not this one's.
+    fr.history.clear();
+    fr.pieces.clear();
+    fr.outcome.clear();
+    ++fr.generation;
+    TouchWorkshop();
+}
+
+void EditService::CancelFractureBake() {
+    fractureBaker_.Cancel();
+}
+
+void EditService::WaitFractureBake() {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return;
+    while (doc->state.workshop.fracture.baking && !fractureBaker_.Done())
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    PollFractureBake(doc->state);
+}
+
+void EditService::TickFracture(DocumentState& state, f32 dt) {
+    WorkshopState& ws = state.workshop;
+    WorkshopState::Fracture& fr = ws.fracture;
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop ||
+        ws.tool != WorkshopState::Tool::Fracture || !state.edit)
+        return;
+    edit::EditSession& session = *state.edit;
+    // Another session's settings name its meshes, not these.
+    if (fr.session != session.Serial()) {
+        // A gizmo mid-drag lets go with them.
+        tools::ResetGizmo(tools::GizmoOwner::Workshop);
+        if (fr.worker)
+            fr.worker->Clear();
+        if (fr.baking)
+            fractureBaker_.Cancel();
+        const u64 generation = fr.generation + 1;
+        fr = WorkshopState::Fracture{};
+        fr.generation = generation;
+        fr.session = session.Serial();
+        fr.bake = wem::GameOf(session.Document().defaultProfile) == wem::Game::Warcraft;
+    }
+    PollFractureBake(state);
+    if (!fr.worker)
+        fr.worker = std::make_shared<edit::FractureWorker>();
+    if (fr.worker->Poll()) {
+        fr.draft = fr.worker->Draft();
+        fr.pieces.clear();
+        fr.hovered = ~0u;
+        if (fr.draft && fr.draft->result.ok()) {
+            char line[200];
+            std::snprintf(line, sizeof(line), i18n::tr("fracture.status.draft"), fr.draft->result.pieces.size(),
+                          fr.draft->result.trianglesAfter,
+                          static_cast<int>(fr.draft->result.trianglesAfter) -
+                              static_cast<int>(fr.draft->result.trianglesBefore),
+                          static_cast<double>(fr.draft->seconds));
+            fr.status = line;
+            // A first draft shows its pieces.
+            fr.picking = false;
+        } else if (fr.draft) {
+            const std::string key = std::string("fracture.refused.") +
+                                    FractureRefusalKey(fr.draft->result.refusal);
+            fr.status = i18n::tr(key.c_str());
+        }
+        TouchWorkshop();
+    }
+    RunFracture(state, dt);
+    if (fr.revision != session.Revision()) {
+        fr.revision = session.Revision();
+        ++fr.generation;
+    }
+    if (fr.asked == fr.generation)
+        return;
+    fr.asked = fr.generation;
+    if (fr.settings.targets.empty()) {
+        fr.worker->Clear();
+        fr.draft.reset();
+        fr.picking = true;
+        fr.status.clear();
+        TouchWorkshop();
+        return;
+    }
+    // An opened fracture is drafted from the model with it taken out (§11.2):
+    // its whole meshes shown again, or its pieces rejoined.
+    const u32 model = session.ModelIndex();
+    const u32 rig = fr.madeRig != ~0u ? RigIndexOf(session.Document().models[model], fr.madeRig) : wem::kInvalidIndex;
+    if (fr.madeRig != ~0u && rig == wem::kInvalidIndex)
+        fr.madeRig = ~0u;
+    if (rig == wem::kInvalidIndex) {
+        fr.worker->Want(session.Document(), model, fr.settings, fr.generation, session.Revision());
+        return;
+    }
+    wem::Document base = session.Document();
+    edit::Unfracture(base, model, rig);
+    fr.worker->Want(base, model, fr.settings, fr.generation, session.Revision());
+}
+
+bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& actor) {
+    const WorkshopState& ws = state.workshop;
+    WorkshopState::Fracture& fr = state.workshop.fracture;
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop ||
+        ws.tool != WorkshopState::Tool::Fracture || ws.builtPreview == 0 || !fr.draft ||
+        ws.previewNodeObjectId.empty())
+        return false;
+    const edit::FractureDraft& draft = *fr.draft;
+    const wem::Document& display = draft.display;
+    const wem::Model& model = display.models[draft.model];
+    // The exploded view (§3.2): each piece out from the targets' middle.
+    std::vector<edit::NodeDelta> deltas;
+    if (fr.exploded > 0.0f) {
+        const Vector3f middle = (draft.low + draft.high) * 0.5f;
+        for (const wem::geom::fracture::FracturePiece& piece : draft.result.pieces) {
+            if (piece.node >= model.nodes.size())
+                continue;
+            Vector3f out = (piece.centroid - middle) * fr.exploded;
+            const u32 parent = model.nodes.nodes[piece.node].parent;
+            // The delta is in the parent's space.
+            if (parent < model.nodes.size()) {
+                const Quaternion turn = model.nodes.worldBind(parent).rotation;
+                out = wem::Rotate(Quaternion{-turn.x, -turn.y, -turn.z, turn.w}, out);
+            }
+            edit::NodeDelta delta;
+            delta.node = piece.node;
+            delta.translation = out;
+            deltas.push_back(delta);
+        }
+    }
+    edit::NodePose pose;
+    fr.posed.clear();
+    if (fr.simulate && fr.recording) {
+        // Simulate (§10): the recording at the playhead, which poses the
+        // display copy as it poses the draft, their nodes being the same.
+        wem::Pose played;
+        edit::PoseFractureRun(draft, *fr.recording, fr.playhead, played);
+        fr.posed = played.skinning;
+        pose.skin = std::move(played.skinning);
+        pose.frame = std::move(played.frame);
+    } else {
+        edit::PoseTime rest;
+        rest.globals = false;
+        pose = edit::PoseNodes(display, draft.model, rest, deltas);
+    }
+    std::vector<i32> targets(model.nodes.size(), -1);
+    for (u32 n = 0; n < targets.size(); ++n)
+        targets[n] = edit::RendererNodeOf(actor, ws.previewNodeObjectId, n);
+    actor.hostOverrides = edit::MdxPoseOverrides(display, draft.model, pose, targets);
+    actor.hostDeforms.clear();
+    // The tints (§7.2): a piece's shade, brighter while hovered.
+    actor.geosetColorScales.clear();
+    if (fr.show == 0)
+        for (u32 m = 0; m < draft.pieceOfMesh.size() && m < ws.previewGeosetsOfMesh.size(); ++m) {
+            const u32 p = draft.pieceOfMesh[m];
+            if (p == ~0u)
+                continue;
+            Vector3f colour = edit::PieceColour(draft.shade[p], draft.statics[p] != 0);
+            if (p == fr.hovered)
+                colour = Vector3f(std::min(1.0f, colour.x * 1.3f + 0.1f), std::min(1.0f, colour.y * 1.3f + 0.1f),
+                                  std::min(1.0f, colour.z * 1.3f + 0.1f));
+            for (const u32 g : ws.previewGeosetsOfMesh[m])
+                actor.geosetColorScales.push_back({static_cast<i32>(g), colour});
+        }
+    return true;
 }
 
 // ---- The scene tools (scene_edits.h) ------------------------------------------------

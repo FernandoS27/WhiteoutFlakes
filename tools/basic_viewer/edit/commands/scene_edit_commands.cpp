@@ -9,6 +9,7 @@
 #include "edit/commands/scene_jobs.h"
 
 #include "edit/extent_edits.h"
+#include "edit/fracture_edits.h"
 #include "edit/merge_plan.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_create.h"
@@ -19,12 +20,18 @@
 #include "localization.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/wem/physics/materials.h>
+
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <iterator>
 #include <memory>
+#include <thread>
 
 namespace whiteout::flakes::edit::commands {
+
+namespace fr = ::whiteout::models::wem::geom::fracture;
 
 namespace {
 
@@ -240,6 +247,56 @@ CommandResult SceneMerge(CommandContext& context, const json::Value& json) {
     return MergeDonor(context.session, LoadDonorModel(io::FsPathFromUtf8(path), nullptr, /*needNodes=*/false), json);
 }
 
+CommandResult SceneFracture(CommandContext& context, const json::Value& json) {
+    std::string error;
+    std::optional<FracturePrepared> prepared = PrepareFractureCommand(context, json, error);
+    if (!prepared)
+        return CommandResult::Fail(error);
+    SolveFracture(*prepared, [] { return false; });
+    return FinishFractureCommand(context.session, *prepared);
+}
+
+CommandResult SceneUnfracture(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 model = session.ModelIndex();
+    const wem::Model& owner = session.Document().models[model];
+    u32 rig = wem::kInvalidIndex;
+    if (args.Has("rig")) {
+        const std::string name = args.String("rig");
+        for (u32 r = 0; r < owner.physics.rigs.size() && rig == wem::kInvalidIndex; ++r)
+            if (owner.physics.rigs[r].fracture && owner.physics.rigs[r].name == name)
+                rig = r;
+    } else if (args.Has("mesh")) {
+        const std::optional<u32> mesh = args.OptionalHandle(HandleKind::Mesh, "mesh");
+        if (mesh)
+            rig = FractureOfMesh(owner, *mesh);
+    }
+    if (!args.Ok())
+        return args.Failed();
+    if (rig == wem::kInvalidIndex)
+        return CommandResult::Fail("No fracture there: name a fracture's rig, or a mesh one made.");
+    const std::string name = owner.physics.rigs[rig].name;
+    session.Settle();
+    wem::Document after = session.Document();
+    if (!Unfracture(after, model, rig))
+        return CommandResult::Fail("The fracture could not be taken out; nothing changed.");
+    SceneImageEdit step;
+    step.before = std::make_shared<const wem::Document>(session.Document());
+    step.model = model;
+    step.addsMeshes = true;
+    step.renumbersNodes = true;
+    step.after = std::make_shared<const wem::Document>(std::move(after));
+    session.Document() = *step.after;
+    session.Selection().Clear();
+    session.MeshPicks().Clear();
+    session.Commit(EditStep{std::move(step)});
+    CommandResult out;
+    out.data.set("rig", Str(name));
+    out.text = "Took fracture " + name + " out: its meshes are whole again, and its bones, bodies, rig and field gone.";
+    return out;
+}
+
 CommandResult MeshRetopo(CommandContext& context, const json::Value& json) {
     std::string error;
     std::optional<RetopoPrepared> prepared = PrepareRetopoCommand(context, json, {}, error);
@@ -418,6 +475,227 @@ CommandResult FinishRetopoCommand(EditSession& session, const RetopoPrepared& pr
     return out;
 }
 
+std::optional<FracturePrepared> PrepareFractureCommand(CommandContext& context, const json::Value& json,
+                                                       std::string& error) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    FracturePrepared out;
+    out.model = session.ModelIndex();
+    const wem::Model& model = session.Document().models[out.model];
+    if (!args.Has("meshes")) {
+        error = "meshes is required: the meshes to break.";
+        return std::nullopt;
+    }
+    const std::vector<u32> meshes = MeshesArg(args, session, "meshes");
+    const u16 pieces = static_cast<u16>(std::clamp(args.Number("pieces", 16.0f), 1.0f, 250.0f));
+    FractureSettings& s = out.settings;
+    for (const u32 m : meshes) {
+        const fr::Refusal refusal = fr::RefuseTarget(model, m);
+        if (refusal != fr::Refusal::None) {
+            error = "Mesh " + (m < model.meshes.size() ? model.meshes[m].name : std::to_string(m)) +
+                    " cannot break: " + fr::ToString(refusal) + ".";
+            return std::nullopt;
+        }
+        s.targets.push_back({m, pieces});
+    }
+    s.name = args.String("name", meshes.empty() ? std::string("Fracture") : model.meshes[meshes.front()].name);
+    s.seed = static_cast<u32>(std::max(args.Number("seed", 1.0f), 0.0f));
+    s.nearBlast = std::clamp(args.Number("near_blast", s.nearBlast), 0.0f, 1.0f);
+    s.even = std::clamp(args.Number("even", s.even), 0.0f, 1.0f);
+    s.grain = args.Enum<u8>("grain", {{"none", 0}, {"x", 1}, {"y", 2}, {"z", 3}}, 0);
+    s.stretch = std::clamp(args.Number("stretch", s.stretch), 1.0f, 8.0f);
+    s.smallest = std::clamp(args.Number("smallest", s.smallest), 0.0f, 0.25f);
+    s.openParts = args.Enum<u8>("open_parts", {{"solid", 0}, {"thicken", 1}}, 0);
+    s.thickness = std::max(args.Number("thickness", 0.0f), 0.0f);
+    if (args.Has("inside_material")) {
+        const std::string slot = args.String("inside_material");
+        const auto found = std::find(model.materialSlots.begin(), model.materialSlots.end(), slot);
+        if (found == model.materialSlots.end()) {
+            error = "inside_material names no material slot of the model: " + slot + ".";
+            return std::nullopt;
+        }
+        s.inside = static_cast<u32>(found - model.materialSlots.begin());
+    }
+    s.uvScale = std::max(args.Number("uv_scale", s.uvScale), 0.01f);
+    s.keepWhole = args.Bool("keep_whole", true);
+    s.hullPoints = static_cast<u32>(std::clamp(args.Number("hull_points", 16.0f), 4.0f, 64.0f));
+    if (const json::Value* material = args.Raw("material")) {
+        bool found = false;
+        for (const wem::PhysicsMaterialPreset& preset : wem::Sc2PhysicsMaterials())
+            if ((material->isNumber() && material->asU32() == preset.id) ||
+                (material->isString() && material->asString() == preset.name)) {
+                s.material = preset.id;
+                found = true;
+            }
+        if (!found) {
+            error = "material names no physics preset: give its id or its name.";
+            return std::nullopt;
+        }
+    }
+    if (const json::Value* blast = args.Raw("blast"); blast && blast->isObject()) {
+        if (const json::Value* centre = blast->find("centre"); centre && centre->isArray() && centre->size() == 3) {
+            s.blastSet = true;
+            s.blastCentre = Vector3f(centre->at(0).asF32(), centre->at(1).asF32(), centre->at(2).asF32());
+        }
+        out.radius = std::max(blast->f32Of("radius", 0.0f), 0.0f);
+        s.strength = std::max(blast->f32Of("strength_g", s.strength), 0.0f);
+        s.length = std::clamp(blast->f32Of("length", s.length), 0.01f, 2.0f);
+        // Timelines start at 0.
+        s.at = std::max(blast->f32Of("at", 0.0f), 0.0f);
+        if (const std::string& clip = blast->stringOf("clip"); !clip.empty()) {
+            const std::vector<wem::Clip>& clips = session.Document().clips;
+            for (u32 c = 0; c < clips.size() && s.clip == wem::kInvalidIndex; ++c)
+                if (clips[c].model == out.model && clips[c].name == clip)
+                    s.clip = c;
+            if (s.clip == wem::kInvalidIndex) {
+                error = "blast.clip names no clip of the model: " + clip + ".";
+                return std::nullopt;
+            }
+        }
+    }
+    if (const json::Value* statics = args.Raw("statics"); statics && statics->isObject()) {
+        // A height in model space, or true for 15 % up the targets.
+        if (const json::Value* below = statics->find("below")) {
+            out.below = below->isNumber() || below->asBool(false);
+            if (below->isNumber())
+                out.belowHeight = below->asF32();
+        }
+        out.outsideBlast = statics->boolOf("outside_blast", false);
+        out.touchingGround = statics->boolOf("touching_ground", false);
+        const json::Value& named = statics->arrayOf("pieces");
+        for (std::size_t i = 0; i < named.size(); ++i)
+            out.staticPieces.push_back(named.at(i).asU32());
+    }
+    const bool warcraft = wem::GameOf(session.Document().defaultProfile) == wem::Game::Warcraft;
+    out.bake = args.Bool("bake", warcraft);
+    out.dry = args.Bool("dry_run", false);
+    if (!args.Ok()) {
+        error = args.Error();
+        return std::nullopt;
+    }
+    session.Settle();
+    out.document = session.Document();
+    out.serial = session.Serial();
+    out.revision = session.Revision();
+    return out;
+}
+
+void SolveFracture(FracturePrepared& prepared, const std::function<bool()>& cancelled) {
+    FractureSettings settings = prepared.settings;
+    // A reach with no place: the default place, reaching that far.
+    if (!settings.blastSet && prepared.radius > 0.0f) {
+        Vector3f low, high;
+        if (TargetBox(prepared.document, prepared.model, settings, low, high)) {
+            f32 radius = 0.0f;
+            DefaultBlast(low, high, settings.blastCentre, radius);
+            settings.blastSet = true;
+        }
+    }
+    if (prepared.radius > 0.0f)
+        settings.blastRadius = prepared.radius;
+    std::shared_ptr<FractureDraft> draft =
+        MakeFractureDraft(prepared.document, prepared.model, settings, 1, prepared.revision);
+    if (!draft->result.ok()) {
+        prepared.error = std::string("The break was refused: ") + fr::ToString(draft->result.refusal) + ".";
+        return;
+    }
+    // The statics, by rule and by piece (§7.2), kept as places and drafted
+    // again: the same break, the physics anew.
+    Vector3f centre{0, 0, 0};
+    f32 radius = 0.0f;
+    BlastOf(prepared.document, prepared.model, settings, draft.get(), centre, radius);
+    std::vector<u8> statics = draft->statics;
+    if (prepared.below) {
+        const f32 height = prepared.belowHeight >= 0.0f ? prepared.belowHeight
+                                                        : draft->low.z + 0.15f * (draft->high.z - draft->low.z);
+        statics = ApplyStayRule(*draft, statics, StayRule::Below, height, centre, radius);
+    }
+    if (prepared.outsideBlast)
+        statics = ApplyStayRule(*draft, statics, StayRule::OutsideBlast, 0.0f, centre, radius);
+    if (prepared.touchingGround)
+        statics = ApplyStayRule(*draft, statics, StayRule::Ground, 0.0f, centre, radius);
+    for (const u32 p : prepared.staticPieces)
+        if (p < statics.size())
+            statics[p] = 1;
+    if (statics != draft->statics) {
+        KeepStaticPlaces(*draft, statics, settings);
+        draft = MakeFractureDraft(prepared.document, prepared.model, settings, 2, prepared.revision, draft.get());
+    }
+    // The bake (§11.4), into the draft's own document.
+    if (prepared.bake && !prepared.dry && draft->made.clip < draft->document.clips.size()) {
+        BakeWorker baker;
+        baker.Start(draft->document, prepared.model,
+                    FractureBakeClips(draft->document, prepared.model, draft->made.clip), prepared.serial, nullptr);
+        while (!baker.Done()) {
+            if (cancelled())
+                baker.Cancel();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        const BakeWorker::Outcome outcome = baker.Poll(draft->document);
+        if (outcome.refused != nullptr) {
+            prepared.error = std::string("The bake did not finish: ") + i18n::English(outcome.refused) + " " +
+                             outcome.error;
+            return;
+        }
+    }
+    prepared.settings = settings;
+    prepared.draft = std::move(draft);
+}
+
+CommandResult FinishFractureCommand(EditSession& session, const FracturePrepared& prepared) {
+    if (!prepared.error.empty())
+        return CommandResult::Fail(prepared.error + " Nothing was written.");
+    if (!prepared.draft)
+        return CommandResult::Fail("Nothing was broken; nothing was written.");
+    if (session.Serial() != prepared.serial || session.Revision() != prepared.revision)
+        return CommandResult::Fail("The model changed while it broke; nothing was written.");
+    const FractureDraft& draft = *prepared.draft;
+    const wem::Model& made = draft.document.models[prepared.model];
+    u32 fixed = 0;
+    for (const u8 s : draft.statics)
+        fixed += s != 0 ? 1 : 0;
+    CommandResult out;
+    out.data.set("pieces", Num(static_cast<f64>(draft.result.pieces.size())));
+    out.data.set("static", Num(fixed));
+    out.data.set("triangles_added",
+                 Num(static_cast<f64>(draft.result.trianglesAfter) - static_cast<f64>(draft.result.trianglesBefore)));
+    out.data.set("bones", Num(static_cast<f64>(draft.result.pieces.size())));
+    std::string rig;
+    for (const wem::PhysicsRig& r : made.physics.rigs)
+        if (r.id == draft.made.rig)
+            rig = r.name;
+    out.data.set("rig", Str(rig));
+    out.data.set("field", Str(draft.made.field < made.nodes.size() ? made.nodes.nodes[draft.made.field].name : ""));
+    out.data.set("clip", Str(draft.made.clip < draft.document.clips.size() ? draft.document.clips[draft.made.clip].name
+                                                                           : ""));
+    out.data.set("baked", json::Value::boolean(prepared.bake && !prepared.dry));
+    const std::string counts = std::to_string(draft.result.pieces.size()) + " pieces (" + std::to_string(fixed) +
+                               " static)";
+    if (prepared.dry) {
+        json::Value volumes = json::Value::array();
+        for (const fr::FracturePiece& piece : draft.result.pieces)
+            volumes.push(Num(piece.volume));
+        out.data.set("volumes", std::move(volumes));
+        out.text = "Would break into " + counts + "; nothing was written.";
+        return out;
+    }
+    session.Settle();
+    SceneImageEdit step;
+    step.before = std::make_shared<const wem::Document>(session.Document());
+    step.model = prepared.model;
+    step.addsNodes = true;
+    step.addsMeshes = true;
+    step.addsClips = draft.document.clips.size() != session.Document().clips.size();
+    step.renumbersNodes = true;
+    step.after = std::make_shared<const wem::Document>(draft.document);
+    session.Document() = *step.after;
+    session.Selection().Clear();
+    session.MeshPicks().Clear();
+    session.Commit(EditStep{std::move(step)});
+    out.text = "Broke into " + counts + ", rig " + rig + (prepared.bake ? ", baked." : ", set up and not baked.");
+    return out;
+}
+
 void RegisterSceneEditCommands(CommandRegistry& r) {
     r.Add("scene_rescale", "Scale the whole scene by a factor: vertices, pivots, keys and effects alike.",
           R"({"type":"object","properties":{"factor":{"type":"number","minimum":0}},"required":["factor"],"additionalProperties":false})",
@@ -461,6 +739,30 @@ void RegisterSceneEditCommands(CommandRegistry& r) {
             "adaptivity":{"type":"number","minimum":0,"maximum":1},"sharp":{"type":"boolean"},"seams":{"type":"boolean"},
             "collapse":{"type":"boolean"}},"additionalProperties":false})",
           {.job = true}, MeshRetopo);
+    r.Add("scene_fracture",
+          "Break meshes into pieces a blast throws apart (the Workshop's Fracture): the pieces' bones and hulls, an "
+          "Animated rig, a radial field pulsed in the blast clip (the first Death, or a 3 s one added), baked for "
+          "games with no physics. dry_run answers with the pieces and their volumes. A job: scene_edit's fracture "
+          "runs it on a worker.",
+          R"({"type":"object","properties":{"meshes":{"description":"A mesh handle or a list."},
+            "pieces":{"type":"integer","minimum":1,"maximum":250,"default":16},"name":{"type":"string"},
+            "seed":{"type":"integer","minimum":0},"near_blast":{"type":"number","minimum":0,"maximum":1},
+            "even":{"type":"number","minimum":0,"maximum":1},"grain":{"type":"string","enum":["none","x","y","z"]},
+            "stretch":{"type":"number","minimum":1,"maximum":8},"smallest":{"type":"number","minimum":0,"maximum":0.25},
+            "open_parts":{"type":"string","enum":["solid","thicken"]},"thickness":{"type":"number","minimum":0},
+            "inside_material":{"type":"string","description":"A material slot's name."},"uv_scale":{"type":"number"},
+            "statics":{"type":"object","description":"{'below': height or true (15 %), 'outside_blast', 'touching_ground', 'pieces': [index]}"},
+            "blast":{"type":"object","description":"{'centre': [x,y,z], 'strength_g', 'radius', 'length', 'clip': name, 'at': seconds}"},
+            "material":{"description":"A physics preset's id or name."},"hull_points":{"type":"integer","minimum":4,"maximum":64},
+            "keep_whole":{"type":"boolean","default":true},"bake":{"type":"boolean"},
+            "dry_run":{"type":"boolean","default":false}},"required":["meshes"],"additionalProperties":false})",
+          {.job = true}, SceneFracture);
+    r.Add("scene_unfracture",
+          "Take a fracture out: its whole meshes back (or its pieces rejoined), and its bones, bodies, rig, field and "
+          "keys gone.",
+          R"({"type":"object","properties":{"rig":{"type":"string","description":"The fracture's rig name."},
+            "mesh":{"description":"A mesh the fracture made."}},"additionalProperties":false})",
+          {.destructive = true}, SceneUnfracture);
 }
 
 } // namespace whiteout::flakes::edit::commands

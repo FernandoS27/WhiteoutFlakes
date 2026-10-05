@@ -20,6 +20,7 @@ StoreTPose: SolveAndStoreTPose's half that writes the slot; repose tpose runs th
 
 # Reached another way.
 CopyNodes: through EditSession::CopyNodeSet, which node_copy and node_mirror call.
+MirrorClip: through MirrorClips, which clip_mirror runs over one clip, as Sequences' Mirror does over several.
 LinkNodes: through EditSession::LinkNodeSet, which node_link calls.
 MergeSceneEdit: the bare merge under ApplyMergePlan, which scene_edit merge runs.
 SetCamera: a camera's aim and clips are record_set node's; scene_edit portrait makes the portrait camera.

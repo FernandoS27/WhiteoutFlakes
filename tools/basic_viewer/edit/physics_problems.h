@@ -61,6 +61,11 @@ enum class ProblemKind : u8 {
     ClothFitsWorse,
     ClothBoneOutside,
     ClothFloorSc2,
+    // The Fracture's (EDIT_MODE_FRACTURE_DESIGN.md §15).
+    FractureUnbaked,
+    FractureMovingAtEnd,
+    FractureTooManyBones,
+    FractureWowLive,
     Target,   ///< A target lacks what a record uses (`CheckPhysicsForProfile`).
     Validate, ///< The library's own structural and warning rows (`CheckPhysics`).
     Count,
@@ -112,8 +117,10 @@ struct PhysicsProblem {
     u32 node = wem::kInvalidNode;
 };
 
-/// Every row for model @p model, errors first.
-std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 model);
+/// Every row for model @p model, errors first. @p recording, Simulate's run
+/// of a clip, adds what only a run tells: a fracture still moving at its end.
+std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 model,
+                                         const wem::BakeRun* recording = nullptr);
 /// Every pick the rows name, once each: *Select ▸ With problems* and the
 /// list's *Problems only*.
 std::vector<PhysicsPick> ProblemPicks(std::span<const PhysicsProblem> problems);

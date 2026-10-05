@@ -25,6 +25,10 @@ namespace wem = ::whiteout::models::wem;
 bool NodeFilterBar(const char* id, edit::NodeFilter& filter, std::span<const u32> counts,
                    bool focus = false);
 
+/// The bar's chips alone, on @p families (a bit per `NodeFamily`), for a tree
+/// that searches more than node names: on the current line, then the reset.
+bool NodeFamilyChips(const char* id, u32& families, std::span<const u32> counts);
+
 /// A tree row's label: @p kind's icon in @p ink, then @p name with the part
 /// @p found marked. @p dim for a row listed only because a match hangs under
 /// it.

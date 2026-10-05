@@ -966,6 +966,9 @@ void EditService::TickSkinPose(DocumentState& state, model::Actor& actor) {
 }
 
 void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
+    // The Fracture's draft is posed through its own copy's numbering.
+    if (FeedFracture(state, actor))
+        return;
     edit::EditSession& session = *state.edit;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
@@ -1428,16 +1431,9 @@ void EditService::TickSimulate(DocumentState& state, f32 dt) {
     const bool recorded = run != nullptr && !view.showBaked && !run->times.empty();
     if (recorded) {
         const u32 step = run->stepAt(static_cast<f32>(view.ms) / 1000.0f);
-        wem::Mix mix;
         const u32 played = run->clipAt(step);
         const f32 local = step < run->localTimes.size() ? run->localTimes[step] : 0.0f;
-        mix.plays.push_back(wem::Play{played, local, 1.0f, false});
-        mix.globals = false;
-        animator.evaluate(mix, pose);
-        wem::StageRunner(document, model).constrain(animator, mix, pose);
-        const std::vector<Matrix44f> animated = pose.frame;
-        wem::RecordedPose(document, *run, step, pose);
-        edit::KeepFieldsAnimated(document.models[model], animated, pose.frame);
+        edit::RecordedStepPose(document, model, animator, *run, step, pose);
         const wem::BodySwitch* states = run->switchesAt(step);
         simulateSwitches_.assign(states, states + run->bodies);
         // The cloths where the run left them (§9.5), drawn where *Active* is on.
@@ -2209,6 +2205,7 @@ void EditService::Tick(f32 dt) {
             TickSkinPose(state, *actor);
         TickPhysicsPreview(state, dt);
         TickSimulate(state, dt);
+        TickFracture(state, dt);
         FeedPose(state, *actor);
     }
     if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose.open) {
@@ -2405,6 +2402,16 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // build renumbered the meshes those ids were (EDIT_MODE_MESH_DESIGN.md §8).
     const wem::MdxExportMap built =
         wem::MdxExportMapOf(session->Document(), session->ModelIndex(), drawn);
+    // A preview with nodes and meshes of its own (the Fracture's draft) is
+    // posed and marked through the staged copy's numbering.
+    if (state.workshop.builtPreview != 0 && state.workshop.tool == WorkshopState::Tool::Fracture) {
+        const wem::MdxExportMap staging = wem::MdxExportMapOf(staged.document, session->ModelIndex(), drawn);
+        state.workshop.previewNodeObjectId = staging.nodeObjectId;
+        state.workshop.previewGeosetsOfMesh = staging.geosetsOfMesh;
+    } else {
+        state.workshop.previewNodeObjectId.clear();
+        state.workshop.previewGeosetsOfMesh.clear();
+    }
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.geosetsOfMesh);
     state.geosetsOfMesh = built.geosetsOfMesh;
     // A preview level draws the ladder's geosets, which this map does not number.

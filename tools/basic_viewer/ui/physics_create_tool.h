@@ -33,9 +33,11 @@ namespace edit {
 class EditSession;
 }
 
-/// The model's Problems (R§15), found again only when the session's edits move:
-/// what the Edit tab lists, the list window filters by, and the wheel selects.
-const std::vector<edit::PhysicsProblem>& PhysicsProblemsOf(const edit::EditSession& session);
+/// The model's Problems (R§15), found again only when the session's edits or
+/// Simulate's @p recording move: what the Edit tab lists, the list window
+/// filters by, and the wheel selects.
+const std::vector<edit::PhysicsProblem>& PhysicsProblemsOf(const edit::EditSession& session,
+                                                           const ::whiteout::models::wem::BakeRun* recording);
 
 /// The vertices the Mesh workspace has picked, at its level, model space at
 /// rest: *From mesh selection*'s and *Fit ▸ To mesh selection*'s points.

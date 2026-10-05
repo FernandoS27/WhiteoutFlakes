@@ -207,7 +207,7 @@ ui::Icon SetupKindIcon(SetupKind kind) {
     case SetupKind::HingedPart:
         return ui::Icon::JointHinge;
     case SetupKind::HangingChain:
-        return ui::Icon::Physics;
+        return ui::Icon::BodyChain;
     case SetupKind::SwingingProp:
         return ui::Icon::JointBall;
     case SetupKind::WeldedProp:
@@ -442,12 +442,12 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
     case PhysicsSubmenu::Select:
         switch (state.ring) {
         case PhysicsRing::Bone:
-            r.Select(ui::Icon::Physics, "physics.select.chain", S::Chain);
+            r.Select(ui::Icon::BodyChain, "physics.select.chain", S::Chain);
             r.Select(ui::Icon::Pointer, "physics.select.parent", S::Parent);
             r.Select(ui::Icon::Pointer, "physics.select.child", S::Child);
             break;
         case PhysicsRing::Body:
-            r.Select(ui::Icon::Physics, "physics.select.chain", S::Chain);
+            r.Select(ui::Icon::BodyChain, "physics.select.chain", S::Chain);
             r.Select(ui::Icon::Pointer, "physics.select.parent", S::Parent);
             r.Select(ui::Icon::Pointer, "physics.select.child", S::Child);
             r.Select(ui::Icon::Pointer, "physics.select.previous", S::Previous);

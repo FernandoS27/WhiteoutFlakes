@@ -608,7 +608,7 @@ void PhysicsRibbon::BuildSelection() {
     const wem::Model& model = session->Document().models[session->ModelIndex()];
     edit::PhysicsViewOptions& view = session->PhysicsView();
     edit::PhysicsSelection& picks = session->PhysicsPicks();
-    const usize problems = PhysicsProblemsOf(*session).size();
+    const usize problems = PhysicsProblemsOf(*session, ctx_.app.Edit().SimulateRecording()).size();
     struct Filter {
         u8 filter;
         ui::Icon icon;
@@ -633,7 +633,7 @@ void PhysicsRibbon::BuildSelection() {
         {S::All, ui::Icon::SelectAll, "##physics.all", "edit.select_all", Hotkey::SelectAll},
         {S::None, ui::Icon::SelectNone, "##physics.none", "edit.select_none", Hotkey::SelectNone},
         {S::Invert, ui::Icon::SelectInvert, "##physics.invert", "edit.select_invert", Hotkey::SelectInvert},
-        {S::Chain, ui::Icon::Physics, "##physics.chain", "physics.select.chain", Hotkey::Count},
+        {S::Chain, ui::Icon::BodyChain, "##physics.chain", "physics.select.chain", Hotkey::Count},
     };
     // One row each, so the group is as narrow as its glyphs: the list, lit
     // while it is open and counting the problems (R§15); keys 1-4's filter,

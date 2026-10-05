@@ -1448,7 +1448,9 @@ std::string NodeOverlay::AutoIkHint(const edit::EditSession& session, u32 node) 
         KeyableAutoIk(session, std::span<const u32>(&node, 1), node, when, &why);
     if (!plan)
         return why;
-    const wem::NodeRig& rig = tree->nodes[node].rig;
+    // The joint the press acts for: a hand's attachment reaches with the hand.
+    const u32 acted = plan->tip < tree->size() ? plan->tip : node;
+    const wem::NodeRig& rig = tree->nodes[acted].rig;
     const char* side = rig.side == wem::RigSide::Left    ? "left"
                        : rig.side == wem::RigSide::Right ? "right"
                                                          : "centre";
@@ -1488,7 +1490,7 @@ std::string NodeOverlay::AutoIkHint(const edit::EditSession& session, u32 node) 
     // rather than adding a mark beside it (the design's §6).
     if (rig.role == wem::RigRole::End) {
         const edit::NodePose pose = edit::PoseNodes(session.Document(), session.ModelIndex(), when);
-        if (edit::Planted(*tree, node, pose)) {
+        if (edit::Planted(*tree, acted, pose)) {
             char planted[160] = {};
             std::snprintf(planted, sizeof(planted), i18n::tr("edit.auto_ik.planted"),
                           part(leg ? "foot" : "hand").c_str());

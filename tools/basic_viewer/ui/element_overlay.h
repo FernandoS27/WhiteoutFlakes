@@ -457,6 +457,8 @@ private:
     /// commands prepare them here, over the meshes the level would offer.
     edit::ElementScope MeshLevelScope(edit::EditSession& session);
     std::vector<u8> OfferedAt(edit::EditSession& session) const;
+    /// Into `offered_` in place: every scope made this frame spans it.
+    void SetOffered(const std::vector<u8>& offered);
     struct Offered {
         u32 mesh = 0;
         const edit::PreparedMesh* view = nullptr;
@@ -629,6 +631,8 @@ private:
     UiContext& ctx_;
     tools::CameraProjection camera_;
     std::vector<u8> offered_;
+    /// The buffer `offered_` outgrew, which a scope made before may still read.
+    std::vector<u8> retired_;
     bool preparing_ = false;
     bool wantsMouse_ = false;
     /// BlockForFrame's request, taken by the next Build.

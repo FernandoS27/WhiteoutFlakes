@@ -477,6 +477,9 @@ struct StagePhysics::Rig {
     sb::BodyId floorBody = -1;
     /// T and R written back, and the scale left as the animation has it.
     bool keepScale = false;
+    /// A fracture's rig: its pieces touch, so a pair is kept apart only where
+    /// their cores overlap (EDIT_MODE_FRACTURE_DESIGN.md §9.4).
+    bool cores = false;
 };
 
 #else
@@ -940,6 +943,7 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
         built.rig = rig.id;
         built.switched = switched;
         built.keepScale = switched;
+        built.cores = rig.fracture.has_value();
         built.travel = run.travel;
         built.floor = switched ? run.floor : wem::BakeFloor::Grid;
         built.floorHeight = run.floorHeight;
@@ -1037,7 +1041,10 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
             built.joints.push_back(Rig::Built{made, static_cast<std::size_t>(a), static_cast<std::size_t>(b)});
         }
         if (!switched) {
-            renderer::physics::ExcludeSeedOverlaps(built.scene, built.shapes, built.bodies, built.dynamic);
+            if (built.cores)
+                renderer::physics::ExcludeCoreOverlaps(built.scene, built.shapes, built.bodies, built.dynamic);
+            else
+                renderer::physics::ExcludeSeedOverlaps(built.scene, built.shapes, built.bodies, built.dynamic);
         } else {
             // Only a pair that moves together is kept apart where it overlaps:
             // a moving body and a following one keep colliding, so a cape that
@@ -1046,8 +1053,12 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
                 for (std::size_t j = i + 1; j < built.bodies.size(); ++j)
                     if (built.dynamic[i] != 0 && built.dynamic[j] != 0) {
                         built.tested.insert({i, j});
-                        renderer::physics::ExcludeIfOverlapping(built.scene, built.shapes, built.bodies[i],
-                                                                built.bodies[j]);
+                        if (built.cores)
+                            renderer::physics::ExcludeIfCoresOverlap(built.scene, built.shapes, built.bodies[i],
+                                                                     built.bodies[j]);
+                        else
+                            renderer::physics::ExcludeIfOverlapping(built.scene, built.shapes, built.bodies[i],
+                                                                    built.bodies[j]);
                     }
         }
         built.settle.Build(built.bodies.size(), links);
@@ -1124,7 +1135,12 @@ void StagePhysics::Switch(Rig& rig, const Run& run, const wem::Pose& pose) const
         for (std::size_t j = 0; j < rig.bodies.size(); ++j) {
             if (j == k || rig.dynamic[j] == 0)
                 continue;
-            if (rig.tested.insert({std::min(j, k), std::max(j, k)}).second)
+            if (!rig.tested.insert({std::min(j, k), std::max(j, k)}).second)
+                continue;
+            if (rig.cores)
+                renderer::physics::ExcludeIfCoresOverlap(rig.scene, rig.shapes, rig.bodies[std::min(j, k)],
+                                                         rig.bodies[std::max(j, k)]);
+            else
                 renderer::physics::ExcludeIfOverlapping(rig.scene, rig.shapes, rig.bodies[std::min(j, k)],
                                                         rig.bodies[std::max(j, k)]);
         }

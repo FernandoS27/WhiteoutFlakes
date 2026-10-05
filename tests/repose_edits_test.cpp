@@ -60,8 +60,9 @@ Vector3f YawedAboutZ(const Vector3f& p, f32 deg) {
 /// it, and any gap is the reading's. @p extras hangs what is in no chain on
 /// it: a pauldron on each arm, a weapon, a twist, a finger, a helper and an
 /// attachment. @p yaw binds the whole figure turned about +Z, as 251 of the
-/// 771 DE rigs are (EDIT_MODE_TPOSE_REDESIGN_PLAN.md R3).
-wem::Document Figure(bool extras = false, f32 yaw = 0.0f) {
+/// 771 DE rigs are (EDIT_MODE_TPOSE_REDESIGN_PLAN.md R3). @p pelvisHelper hangs
+/// the legs from a helper under the pelvis, as the two-handed footman's are.
+wem::Document Figure(bool extras = false, f32 yaw = 0.0f, bool pelvisHelper = false) {
     mdx::Model source;
     source.version = 800;
     source.modelName = "repose";
@@ -133,6 +134,16 @@ wem::Document Figure(bool extras = false, f32 yaw = 0.0f) {
         attachment.node.parentId = 4;
         source.attachments.push_back(attachment);
         source.pivotPoints.push_back(YawedAboutZ(Vector3f{15, 31, 78}, yaw));
+    }
+    if (pelvisHelper) {
+        mdx::Helper helper;
+        helper.node.name = "Helper_Pelvis";
+        helper.node.objectId = static_cast<u32>(source.bones.size() + source.helpers.size() + source.attachments.size());
+        helper.node.parentId = 0;
+        source.bones[8].node.parentId = helper.node.objectId;
+        source.bones[11].node.parentId = helper.node.objectId;
+        source.helpers.push_back(helper);
+        source.pivotPoints.push_back(YawedAboutZ(Vector3f{0, 0, 56}, yaw));
     }
 
     mdx::Texture texture;
@@ -709,7 +720,7 @@ TEST_CASE("armed with no slot, a free move makes it in its own entry", "[repose]
 TEST_CASE("nothing in a chain is refused: it moves or turns itself", "[repose][gesture]") {
     wem::Document document = Figure(true);
     const wem::Model& model = document.models.front();
-    for (const char* name : {"Hand Left Ref", "helper_dummy", "L_finger_01", "L_forearm_twist", "weapon"}) {
+    for (const char* name : {"helper_dummy", "L_finger_01", "L_forearm_twist", "weapon"}) {
         INFO(name);
         const u32 node = Named(model, name);
         REQUIRE(node != wem::kInvalidNode);
@@ -727,6 +738,75 @@ TEST_CASE("nothing in a chain is refused: it moves or turns itself", "[repose][g
             for (const edit::TransformTool tool : {edit::TransformTool::Move, edit::TransformTool::Rotate})
                 CHECK(edit::PlanReposeIk(document, 0, std::span<const u32>(&n, 1), n, tool, 2, autoIk, false, false)
                           .active());
+}
+
+TEST_CASE("with Auto IK on, a hand's attachment reaches with the hand", "[repose][gesture]") {
+    // The marker a press on a hand lands on: free, it moved alone and no arm
+    // reached.
+    wem::Document document = Figure(true);
+    const wem::Model& model = document.models.front();
+    const u32 ref = Named(model, "Hand Left Ref");
+    const u32 hand = Named(model, "bone_hand_left");
+    const auto plan = [&](edit::TransformTool tool, bool autoIk) {
+        return edit::PlanReposeIk(document, 0, std::span<const u32>(&ref, 1), ref, tool, 2, autoIk, false, false);
+    };
+    const edit::ReposeDrag reach = plan(edit::TransformTool::Move, true);
+    REQUIRE(reach.action() == edit::ReposeAction::Reach);
+    CHECK(reach.plan.limbs.front().end == hand);
+    // A hand has no gesture under Rotate, and Auto IK off moves it freely.
+    CHECK(plan(edit::TransformTool::Rotate, true).action() == edit::ReposeAction::Turn);
+    CHECK(plan(edit::TransformTool::Move, false).action() == edit::ReposeAction::Free);
+    // Animations' Auto IK reads it the same.
+    CHECK(edit::PlanAutoIk(document, 0, std::span<const u32>(&ref, 1), ref, edit::TransformTool::Move, 2,
+                           edit::PoseTime{}, false)
+              .action == edit::AutoIkAction::Reach);
+
+    const edit::NodePose was = edit::PoseRepose(document, 0);
+    edit::ReposeGesture gesture = Press(document, std::span<const u32>(&ref, 1), edit::TransformTool::Move, true);
+    const Vector3f step{-2.0f, 1.0f, 2.0f};
+    REQUIRE(edit::ApplyReposeIk(document, 0, gesture.drag, Matrix44f::translation(step)));
+    const edit::NodePose now = edit::PoseRepose(document, 0);
+    CHECK((OriginOf(now.frame[hand]) - (OriginOf(was.frame[hand]) + step)).length() < 1e-3f);
+    CHECK((OriginOf(now.frame[ref]) - (OriginOf(was.frame[ref]) + step)).length() < 0.1f);
+    CHECK(IsIdentity(edit::ReposeDeltaOf(model, ref)));
+}
+
+TEST_CASE("with Auto IK on, a helper the legs hang from moves the Body", "[repose][gesture]") {
+    // The marker a press on the pelvis lands on: free, it carried the feet
+    // through the floor. Whether the record calls it nothing or a Spine.
+    for (const wem::RigRole role : {wem::RigRole::None, wem::RigRole::Spine}) {
+        INFO(static_cast<int>(role));
+        wem::Document document = Figure(false, 0.0f, /*pelvisHelper=*/true);
+        wem::Model& model = document.models.front();
+        const u32 helper = Named(model, "Helper_Pelvis");
+        const u32 pelvis = Named(model, "pelvis_bind_jnt");
+        const u32 footLeft = Named(model, "bone_foot_left");
+        const u32 footRight = Named(model, "bone_foot_right");
+        REQUIRE(helper != wem::kInvalidNode);
+        model.nodes.nodes[helper].rig.role = role;
+        REQUIRE(wem::RoleOf(model.nodes, pelvis) == wem::RigRole::Body);
+        const std::optional<wem::Limb> leg = wem::LimbOf(model.nodes, footLeft);
+        REQUIRE(leg.has_value());
+        REQUIRE(model.nodes.nodes[leg->upper].parent == helper);
+        const auto plan = [&](edit::TransformTool tool, bool autoIk) {
+            return edit::PlanReposeIk(document, 0, std::span<const u32>(&helper, 1), helper, tool, 2, autoIk, false,
+                                      false);
+        };
+        CHECK(plan(edit::TransformTool::Rotate, true).action() == edit::ReposeAction::Body);
+        CHECK(plan(edit::TransformTool::Move, false).action() == edit::ReposeAction::Free);
+
+        const edit::NodePose was = edit::PoseRepose(document, 0);
+        edit::ReposeGesture gesture =
+            Press(document, std::span<const u32>(&helper, 1), edit::TransformTool::Move, true);
+        REQUIRE(gesture.drag.action() == edit::ReposeAction::Body);
+        CHECK(gesture.drag.plan.bodies == std::vector<u32>{pelvis});
+        const Vector3f step{1.0f, 0.5f, -3.0f};
+        REQUIRE(edit::ApplyReposeIk(document, 0, gesture.drag, Matrix44f::translation(step)));
+        const edit::NodePose now = edit::PoseRepose(document, 0);
+        CHECK((OriginOf(now.frame[pelvis]) - (OriginOf(was.frame[pelvis]) + step)).length() < 1e-4f);
+        CHECK((OriginOf(now.frame[footLeft]) - OriginOf(was.frame[footLeft])).length() < 1e-3f);
+        CHECK((OriginOf(now.frame[footRight]) - OriginOf(was.frame[footRight])).length() < 1e-3f);
+    }
 }
 
 TEST_CASE("with Auto IK on, the Body moves and the planted feet hold", "[repose][gesture]") {

@@ -2377,6 +2377,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/physics_list.cpp
     tools/basic_viewer/edit/physics_create.cpp
     tools/basic_viewer/edit/physics_forces.cpp
+    # Workshop ▸ Fracture (EDIT_MODE_FRACTURE_DESIGN.md).
+    tools/basic_viewer/edit/fracture_edits.cpp
+    tools/basic_viewer/edit/fracture_draft.cpp
     tools/basic_viewer/edit/physics_ragdoll.cpp
     tools/basic_viewer/edit/physics_problems.cpp
     # Physics ▸ Simulate: the clip's switches and its recording (EDIT_MODE_PHYSICS_BAKE_DESIGN.md).
@@ -2515,6 +2518,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/scene_rescale_editor.cpp
     tools/basic_viewer/ui/portrait_editor.cpp
     tools/basic_viewer/ui/portrait_overlay.cpp
+    tools/basic_viewer/ui/fracture_editor.cpp
+    tools/basic_viewer/ui/fracture_overlay.cpp
     tools/basic_viewer/ui/scene_merge_editor.cpp
     tools/basic_viewer/ui/scene_merge_overlay.cpp
     # The Merge Options window (EDIT_MODE_SCENE_MERGER_DESIGN.md): its shell,

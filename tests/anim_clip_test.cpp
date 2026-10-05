@@ -226,6 +226,49 @@ u32 HeldClip(edit::EditSession& session, f32 seconds, const Vector3f& a, const V
     return clip;
 }
 
+/// A clip a second long whose root moves in a straight line from @p a at 0 to
+/// @p b at its end, and whose event node fires at 0, 300 and the end.
+u32 RampClip(edit::EditSession& session, const Vector3f& a, const Vector3f& b) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    REQUIRE(session.Commit(edit::AddClip(document, model, {"Ramp", 1.0f, false, true})));
+    const u32 clip = static_cast<u32>(document.clips.size() - 1);
+    const wem::AnimChannel* channel = edit::TrsChannel(document.models[model], 0, edit::kTrsTranslation);
+    REQUIRE(channel);
+    wem::SubTrack track;
+    track.channel = channel->id;
+    track.interp = wem::Interpolation::Linear;
+    track.times = {0.0f, 1.0f};
+    track.values.resize(2 * sizeof(Vector3f));
+    std::memcpy(track.values.data(), &a, sizeof(Vector3f));
+    std::memcpy(track.values.data() + sizeof(Vector3f), &b, sizeof(Vector3f));
+    document.clips[clip].containers[0].subTracks.push_back(track);
+    for (const f32 t : {0.0f, 0.3f, 1.0f})
+        document.clips[clip].events.push_back({t, 2, "", 0});
+    return clip;
+}
+
+/// @p after at each millisecond of `[0, total]` reads what @p before read at
+/// the same point of its pass: `ms` in `(k·end, (k+1)·end]` reads `ms - k·end`.
+void CheckRepeated(const std::map<u32, std::vector<f32>>& before, const std::map<u32, std::vector<f32>>& after,
+                   u32 end, u32 total) {
+    REQUIRE(before.size() == after.size());
+    for (const auto& [channel, was] : before) {
+        INFO("channel " << channel);
+        REQUIRE(after.count(channel) == 1u);
+        const std::vector<f32>& now = after.at(channel);
+        const usize width = was.size() / (end + 1);
+        REQUIRE(now.size() == (total + 1) * width);
+        for (u32 ms = 0; ms <= total; ++ms) {
+            const u32 pass = ms == 0 ? 0 : (ms - 1) / end;
+            for (usize c = 0; c < width; ++c) {
+                INFO("ms " << ms << " component " << c);
+                CHECK(std::abs(now[ms * width + c] - was[(ms - pass * end) * width + c]) < 1e-4f);
+            }
+        }
+    }
+}
+
 } // namespace
 
 TEST_CASE("every clip command undoes and redoes to the byte", "[anim][a6]") {
@@ -283,6 +326,10 @@ TEST_CASE("every clip command undoes and redoes to the byte", "[anim][a6]") {
         CHECK_FALSE(edit::OnImportedTimeline(document.clips[walk]));
         RoundTrip(session, [&](wem::Document& d) { return edit::SetClipDuration(d, model, walk, 1.8f, true); });
         CHECK(edit::ClipMs(document.clips[walk]) == 1800u);
+        RoundTrip(session, [&](wem::Document& d) {
+            return edit::SetClipDuration(d, model, walk, 4.5f, edit::DurationMode::Repeat);
+        });
+        CHECK(edit::ClipMs(document.clips[walk]) == 4500u);
     }
     SECTION("reverse") {
         RoundTrip(session, [&](wem::Document& d) { return edit::ReverseClip(d, model, walk); });
@@ -369,6 +416,55 @@ TEST_CASE("reverse plays every track backwards", "[anim][a6]") {
         CHECK(session.Timeline().keys[0].ms == edit::ClipMs(document.clips[walk]) - first);
         REQUIRE(session.Undo());
         CHECK(session.Timeline().keys[0].ms == first);
+    }
+}
+
+TEST_CASE("repeat plays the clip again past its old end", "[anim][a6]") {
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+
+    SECTION("an animation on its imported window, its ends keyed by the detach") {
+        const u32 walk = ClipNamed(document, "Walk");
+        REQUIRE(session.Commit(edit::DuplicateClip(document, model, walk, "Walk Copy")));
+        const u32 copy = static_cast<u32>(document.clips.size() - 1);
+        const auto before = Played(document, model, copy);
+        REQUIRE(session.Commit(edit::SetClipDuration(document, model, walk, 2.5f, edit::DurationMode::Repeat)));
+        CHECK(edit::ClipMs(document.clips[walk]) == 2500u);
+        CheckRepeated(before, Played(document, model, walk), 1000, 2500);
+    }
+    SECTION("held keys on an editor clip, its ends held") {
+        const u32 held = HeldClip(session, 1.0f, Vector3f{1, 2, 3}, Vector3f{7, 8, 9});
+        const auto before = Played(document, model, held);
+        REQUIRE(session.Commit(edit::SetClipDuration(document, model, held, 2.5f, edit::DurationMode::Repeat)));
+        CheckRepeated(before, Played(document, model, held), 1000, 2500);
+    }
+    SECTION("ends of two values, and the events again in every pass") {
+        const u32 ramp = RampClip(session, Vector3f{0, 0, 0}, Vector3f{10, 20, -30});
+        const auto before = Played(document, model, ramp);
+        REQUIRE(session.Commit(edit::SetClipDuration(document, model, ramp, 2.5f, edit::DurationMode::Repeat)));
+        CheckRepeated(before, Played(document, model, ramp), 1000, 2500);
+        // One firing where a pass's end is the next one's start.
+        std::vector<u32> fired;
+        for (const wem::ClipEvent& event : document.clips[ramp].events)
+            fired.push_back(edit::Milliseconds(event.time));
+        std::sort(fired.begin(), fired.end());
+        CHECK(fired == std::vector<u32>{0, 300, 1000, 1300, 2000, 2300});
+    }
+    SECTION("shorter, it trims as Extend does") {
+        const u32 walk = ClipNamed(document, "Walk");
+        const wem::Document start = document;
+        const edit::DurationEffect repeat =
+            edit::PreviewDuration(document, model, walk, 0.6f, edit::DurationMode::Repeat);
+        const edit::DurationEffect extend =
+            edit::PreviewDuration(document, model, walk, 0.6f, edit::DurationMode::Extend);
+        CHECK(repeat.erased == extend.erased);
+        REQUIRE(session.Commit(edit::SetClipDuration(document, model, walk, 0.6f, edit::DurationMode::Repeat)));
+        const wem::Document repeated = document;
+        REQUIRE(session.Undo());
+        CHECK(wem::SameReflected(document, start));
+        REQUIRE(session.Commit(edit::SetClipDuration(document, model, walk, 0.6f, edit::DurationMode::Extend)));
+        CHECK(wem::SameReflected(document, repeated));
     }
 }
 

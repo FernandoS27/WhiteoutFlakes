@@ -647,23 +647,30 @@ void DrawBoneShape(ImDrawList* dl, ImVec2 a, ImVec2 b, f32 knuckle, f32 th, ImU3
     dl->AddCircle(b, knuckle, col, 0, th);
 }
 
+/// A bone inside the envelope of what it moves: the flesh round it, which is
+/// what the workspace weights. Solid, as a cartoon bone is: the outlined
+/// knuckles and the rungs it had ran together at rail size.
 void DrawSkin(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
-    const f32 th = Stroke(s);
     const f32 r = s * kUnit;
-    const ImVec2 a(c.x - r * 0.72f, c.y + r * 0.62f);
-    const ImVec2 b(c.x + r * 0.72f, c.y - r * 0.62f);
-    DrawBoneShape(dl, a, b, r * 0.24f, th, col);
-    // The band of mesh across its middle, its rungs fading from one end to the
-    // other: what the bone carries.
-    const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-    const ImVec2 along((b.x - a.x) * 0.16f, (b.y - a.y) * 0.16f);
-    const ImVec2 across(-along.y * 1.6f, along.x * 1.6f);
-    for (i32 k = -1; k <= 1; ++k) {
-        const ImVec2 at(mid.x + along.x * static_cast<f32>(k), mid.y + along.y * static_cast<f32>(k));
-        const ImU32 shade = Fade(col, 0.45f + 0.275f * static_cast<f32>(k + 1));
-        dl->AddLine(ImVec2(at.x - across.x, at.y - across.y),
-                    ImVec2(at.x + across.x, at.y + across.y), shade, th);
-    }
+    const ImVec2 dir(0.70710678f, -0.70710678f);
+    const ImVec2 n(-dir.y, dir.x);
+    // One convex path: a line and two discs would darken where they overlap.
+    const f32 a = std::atan2(dir.y, dir.x);
+    const f32 half = r * 0.52f;
+    dl->PathArcTo(ImVec2(c.x + dir.x * half, c.y + dir.y * half), r * 0.7f, a - kPi * 0.5f, a + kPi * 0.5f);
+    dl->PathArcTo(ImVec2(c.x - dir.x * half, c.y - dir.y * half), r * 0.7f, a + kPi * 0.5f, a + kPi * 1.5f);
+    dl->PathFillConvex(Fade(col, 0.2f));
+    const f32 len = r * 0.66f;
+    const f32 knob = r * 0.23f;
+    dl->AddLine(ImVec2(c.x - dir.x * len, c.y - dir.y * len), ImVec2(c.x + dir.x * len, c.y + dir.y * len), col,
+                r * 0.28f);
+    for (const f32 end : {-1.0f, 1.0f})
+        for (const f32 side : {-1.0f, 1.0f}) {
+            const f32 out = len + knob * 0.15f;
+            dl->AddCircleFilled(ImVec2(c.x + dir.x * end * out + n.x * side * knob * 0.95f,
+                                       c.y + dir.y * end * out + n.y * side * knob * 0.95f),
+                                knob, col);
+        }
 }
 
 void DrawPaint(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
@@ -2234,25 +2241,16 @@ void DrawModellingGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
         break;
     }
     // ---- Physics ----
-    case Icon::Physics:
     case Icon::Capsule: {
-        const auto capsule = [&](ImVec2 a, ImVec2 b, f32 w, ImU32 ink) {
-            dl->AddLine(a, b, ink, w * 2.0f);
-            dl->AddCircleFilled(a, w, ink);
-            dl->AddCircleFilled(b, w, ink);
-        };
-        if (icon == Icon::Capsule) {
-            capsule(ImVec2(c.x - r * 0.55f, c.y + r * 0.55f), ImVec2(c.x + r * 0.55f, c.y - r * 0.55f), r * 0.38f,
-                    Fade(col, 0.45f));
-            dl->AddLine(ImVec2(c.x - r * 0.55f, c.y + r * 0.55f), ImVec2(c.x + r * 0.55f, c.y - r * 0.55f), col, th);
-            dl->AddCircleFilled(ImVec2(c.x - r * 0.55f, c.y + r * 0.55f), dot, col);
-            dl->AddCircleFilled(ImVec2(c.x + r * 0.55f, c.y - r * 0.55f), dot, col);
-            break;
-        }
-        capsule(ImVec2(c.x - r * 0.6f, c.y - r * 0.75f), ImVec2(c.x - r * 0.1f, c.y - r * 0.1f), r * 0.24f, col);
-        capsule(ImVec2(c.x + r * 0.2f, c.y + r * 0.2f), ImVec2(c.x + r * 0.75f, c.y + r * 0.75f), r * 0.24f,
-                Fade(col, 0.6f));
-        dl->AddCircle(ImVec2(c.x + r * 0.05f, c.y + r * 0.05f), r * 0.2f, col, 12, th);
+        const ImVec2 a(c.x - r * 0.55f, c.y + r * 0.55f);
+        const ImVec2 b(c.x + r * 0.55f, c.y - r * 0.55f);
+        const ImU32 fill = Fade(col, 0.45f);
+        dl->AddLine(a, b, fill, r * 0.76f);
+        dl->AddCircleFilled(a, r * 0.38f, fill);
+        dl->AddCircleFilled(b, r * 0.38f, fill);
+        dl->AddLine(a, b, col, th);
+        dl->AddCircleFilled(a, dot, col);
+        dl->AddCircleFilled(b, dot, col);
         break;
     }
     case Icon::Cloth: {
@@ -2292,6 +2290,57 @@ void DrawPhysicsGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
         dl->AddCircleFilled(b, w, ink);
     };
     switch (icon) {
+    case Icon::Physics: {
+        // Newton's cradle, the end ball swung out: physics' own picture, and
+        // like nothing else on the rail. A ball on its arc read as a hook.
+        // Big touching balls on short faint strings: small ones ran together
+        // into a comb, and heavy strings made the row read as beamed notes.
+        constexpr f32 kBall = 0.28f;
+        constexpr f32 kFirst = 0.0f;
+        constexpr f32 kBar = -0.75f;
+        constexpr f32 kRest = 0.6f;
+        const ImU32 string = Fade(col, 0.6f);
+        dl->AddLine(at(kFirst - 2.0f * kBall - 0.12f, kBar), at(kFirst + 4.0f * kBall + 0.12f, kBar), col, th * 1.1f);
+        for (i32 k = 0; k < 3; ++k) {
+            const f32 x = kFirst + 2.0f * kBall * static_cast<f32>(k);
+            dl->AddLine(at(x, kBar), at(x, kRest), string, th * 0.5f);
+            dl->AddCircleFilled(at(x, kRest), r * kBall, col);
+        }
+        // Swung 25 degrees on a string as long as the others.
+        const f32 pivot = kFirst - 2.0f * kBall;
+        const f32 len = kRest - kBar;
+        const ImVec2 swung = at(pivot - len * 0.4226f, kBar + len * 0.9063f);
+        dl->AddLine(at(pivot, kBar), swung, string, th * 0.5f);
+        dl->AddCircleFilled(swung, r * kBall, col);
+        break;
+    }
+    case Icon::BodyChain:
+        // Apart, so the joint shows: overlapped, the three ran into one stroke.
+        capsule(at(-0.56f, -0.81f), at(-0.27f, -0.53f), r * 0.19f, col);
+        dl->AddCircleFilled(at(0.14f, -0.12f), r * 0.14f, col);
+        capsule(at(0.38f, 0.41f), at(0.55f, 0.77f), r * 0.19f, Fade(col, 0.75f));
+        break;
+    case Icon::Fracture: {
+        // PhysBox's box, cracked: each half its own outline, so the gap reads.
+        const auto p = [&](f32 x, f32 y, f32 dx) { return at((x + dx) * 0.86f - 0.06f, y * 0.86f + 0.04f); };
+        constexpr f32 kApart = 0.16f;
+        const ImVec2 left[] = {p(-0.85f, -0.4f, 0), p(-0.4f, -0.85f, 0), p(0.2f, -0.85f, 0), p(0.02f, -0.62f, 0),
+                               p(-0.2f, -0.4f, 0), p(-0.34f, 0.05f, 0), p(-0.06f, 0.35f, 0), p(-0.22f, 0.85f, 0),
+                               p(-0.85f, 0.85f, 0)};
+        const ImVec2 right[] = {p(0.2f, -0.85f, kApart),  p(0.85f, -0.85f, kApart), p(0.85f, 0.4f, kApart),
+                                p(0.4f, 0.85f, kApart),   p(-0.22f, 0.85f, kApart), p(-0.06f, 0.35f, kApart),
+                                p(-0.34f, 0.05f, kApart), p(-0.2f, -0.4f, kApart),  p(0.02f, -0.62f, kApart)};
+        dl->AddConcavePolyFilled(left, IM_ARRAYSIZE(left), Fade(col, 0.25f));
+        dl->AddConcavePolyFilled(right, IM_ARRAYSIZE(right), Fade(col, 0.25f));
+        dl->AddPolyline(left, IM_ARRAYSIZE(left), col, ImDrawFlags_Closed, th);
+        dl->AddPolyline(right, IM_ARRAYSIZE(right), col, ImDrawFlags_Closed, th);
+        // The box's front edges, where the halves' outlines leave them out.
+        dl->AddLine(p(-0.85f, -0.4f, 0), p(-0.2f, -0.4f, 0), col, th);
+        dl->AddLine(p(-0.2f, -0.4f, kApart), p(0.4f, -0.4f, kApart), col, th);
+        dl->AddLine(p(0.4f, -0.4f, kApart), p(0.85f, -0.85f, kApart), col, th);
+        dl->AddLine(p(0.4f, -0.4f, kApart), p(0.4f, 0.85f, kApart), col, th);
+        break;
+    }
     case Icon::Sphere:
         dl->AddCircle(c, r * 0.9f, col, 24, th);
         dl->AddEllipse(c, ImVec2(r * 0.9f, r * 0.32f), Fade(col, 0.55f), 0.0f, 24, th * 0.8f);
@@ -2762,12 +2811,13 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::MakePlanar:
     case Icon::Lattice:
     case Icon::Mirror:
-    case Icon::Physics:
     case Icon::Capsule:
     case Icon::Cloth:
     case Icon::Pin:
         DrawModellingGlyph(dl, icon, centre, size, col);
         break;
+    case Icon::Physics:
+    case Icon::BodyChain:
     case Icon::Sphere:
     case Icon::PhysBox:
     case Icon::Cylinder:
@@ -2797,6 +2847,7 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Wind:
     case Icon::Blast:
     case Icon::Effects:
+    case Icon::Fracture:
         DrawPhysicsGlyph(dl, icon, centre, size, col);
         break;
     default:
@@ -2834,9 +2885,9 @@ constexpr const char* kIconNames[] = {
     "Sphere", "PhysBox", "Cylinder", "Hull", "TriMesh", "ConeTwist", "JointHinge", "JointBall", "JointWeld",
     "JointSlider", "JointDistance", "Padlock", "Ragdoll", "PickBones", "PickBodies", "PickJoints", "Drop", "Tilt",
     "Kick", "ForceField", "ForceDirectional", "ForceRadial", "ForceDrag", "ForceVortex", "Hemisphere", "Cone",
-    "Wind", "Blast", "Effects",
+    "Wind", "Blast", "Effects", "BodyChain", "Fracture",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Effects) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Fracture) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

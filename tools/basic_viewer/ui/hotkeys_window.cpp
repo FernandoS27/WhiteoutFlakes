@@ -26,7 +26,7 @@ constexpr const char* kGroupKeys[] = {
     "hotkey.group.general",   "hotkey.group.transform", "hotkey.group.view",
     "hotkey.group.selection", "hotkey.group.levels",    "hotkey.group.animation",
     "hotkey.group.mesh",      "hotkey.group.uv",        "hotkey.group.skin",
-    "hotkey.group.physics",   "hotkey.group.effects",
+    "hotkey.group.physics",   "hotkey.group.effects",   "hotkey.group.workshop",
 };
 static_assert(std::size(kGroupKeys) == static_cast<usize>(hotkeys::Group::Count));
 

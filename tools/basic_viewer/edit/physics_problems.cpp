@@ -5,7 +5,10 @@
 #include "edit/physics_simulate.h"
 #include "edit/physics_tune.h"
 
+#include <whiteout/models/m3/physics_cook.h>
 #include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/stages.h>
+#include <whiteout/models/wem/geometry/fracture/cells.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/physics/bake.h>
@@ -137,9 +140,95 @@ bool TargetsSc2(const wem::Document& document) {
            std::find(document.profiles.begin(), document.profiles.end(), wem::ProfileId::Sc2) != document.profiles.end();
 }
 
+bool Targets(const wem::Document& document, wem::ProfileId profile) {
+    return document.defaultProfile == profile ||
+           std::find(document.profiles.begin(), document.profiles.end(), profile) != document.profiles.end();
+}
+
+/// Each convex hull of @p body as the half-spaces holding it, model space.
+std::vector<std::vector<wem::geom::fracture::HalfSpace>> HullPlanes(const wem::Model& model,
+                                                                    const wem::PhysicsBody& body) {
+    std::vector<std::vector<wem::geom::fracture::HalfSpace>> out;
+    if (body.node >= model.nodes.size())
+        return out;
+    const Matrix44f node = NodeFrame(model.nodes, body.node);
+    for (const wem::PhysicsShape& shape : body.shapes) {
+        if (shape.kind != wem::PhysicsShapeKind::ConvexHull || shape.points.size() < 4)
+            continue;
+        std::vector<Vector3f> points;
+        const Matrix44f frame = shape.transform * node;
+        for (const Vector3f& p : shape.points)
+            points.push_back(Through(frame, p));
+        std::vector<std::array<u32, 3>> triangles;
+        if (!m3::HullTriangles(points, triangles))
+            continue;
+        Vector3f middle{0, 0, 0};
+        for (const Vector3f& p : points)
+            middle = middle + p;
+        middle = middle * (1.0f / static_cast<f32>(points.size()));
+        std::vector<wem::geom::fracture::HalfSpace> planes;
+        for (const std::array<u32, 3>& t : triangles) {
+            const Vector3f n = cross(points[t[1]] - points[t[0]], points[t[2]] - points[t[0]]);
+            if (!(n.length() > 0.0f))
+                continue;
+            const Vector3f u = n.normalized();
+            wem::geom::fracture::HalfSpace plane{Vector3d(u.x, u.y, u.z), static_cast<f64>(u.dot(points[t[0]]))};
+            if (plane.distance(Vector3d(middle.x, middle.y, middle.z)) > 0.0) {
+                plane.normal = plane.normal * -1.0;
+                plane.offset = -plane.offset;
+            }
+            planes.push_back(plane);
+        }
+        out.push_back(std::move(planes));
+    }
+    return out;
+}
+
+/// Whether two of a fracture's pieces truly interpenetrate: their hulls'
+/// cores share a volume (EDIT_MODE_FRACTURE_DESIGN.md §9.4). Inset hulls that
+/// touch, as neighbours do, do not.
+bool CoresOverlap(const wem::Model& model, const wem::PhysicsBody& a, const wem::PhysicsBody& b) {
+    const auto ha = HullPlanes(model, a);
+    const auto hb = HullPlanes(model, b);
+    for (const auto& pa : ha)
+        for (const auto& pb : hb) {
+            std::vector<wem::geom::fracture::HalfSpace> both = pa;
+            both.insert(both.end(), pb.begin(), pb.end());
+            const Vector3d reach(1e6, 1e6, 1e6);
+            if (!wem::geom::fracture::InsetConvex(both, 0.0, reach * -1.0, reach).empty())
+                return true;
+        }
+    return false;
+}
+
+/// Whether a dynamic member of fracture @p rig still moves over @p run's last
+/// step, by the engine's sleep threshold of 0.05 m/s.
+bool MovingAtEnd(const wem::Document& document, std::span<const wem::PhysicsBody> bodies, const wem::PhysicsRig& rig,
+                 const wem::BakeRun& run) {
+    // The clip's last step, not a post-roll past it.
+    const u32 end = std::min(run.first + run.steps, run.recorded() - 1);
+    if (run.recorded() < 2 || end == 0)
+        return false;
+    const f32 still = 0.05f * wem::DefaultGravity(wem::GameOf(document.defaultProfile)) / 9.8f;
+    const f32 dt = run.dt > 0.0f ? run.dt : 1.0f / 60.0f;
+    const wem::Transform* before = run.localsAt(end - 1);
+    const wem::Transform* last = run.localsAt(end);
+    for (const wem::PhysicsBody& body : bodies) {
+        if (body.exemptFromRagdoll || std::find(rig.bodies.begin(), rig.bodies.end(), body.id) == rig.bodies.end())
+            continue;
+        const auto at = std::lower_bound(run.nodes.begin(), run.nodes.end(), body.node);
+        if (at == run.nodes.end() || *at != body.node)
+            continue;
+        const std::size_t i = static_cast<std::size_t>(at - run.nodes.begin());
+        if ((last[i].translation - before[i].translation).length() / dt > still)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
-std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 model) {
+std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 model, const wem::BakeRun* recording) {
     std::vector<PhysicsProblem> out;
     if (model >= document.models.size())
         return out;
@@ -240,11 +329,13 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         const auto root = std::min_element(members.begin(), members.end(), [&](auto* x, auto* y) {
             return DepthOf(owner.nodes, x->node) < DepthOf(owner.nodes, y->node);
         });
+        // A fracture's pieces are joined by nothing, and touch by design.
+        const bool fracture = rig.fracture.has_value();
         for (const wem::PhysicsBody* body : members) {
             const bool joined = std::any_of(physics.joints.begin(), physics.joints.end(), [&](const wem::PhysicsJoint& j) {
                 return j.bodyA == body->id || j.bodyB == body->id;
             });
-            if (!joined && body != *root)
+            if (!joined && body != *root && !fracture)
                 add(wem::Severity::Warning, ProblemKind::Unjoined, "physics.problem.unjoined", NameOf(owner, body->id),
                     {{Kind::Body, body->id}}, ProblemFix::Join);
         }
@@ -253,6 +344,13 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
             for (usize j = i + 1; j < members.size(); ++j) {
                 if (Joined(physics, members[i]->id, members[j]->id))
                     continue;
+                if (fracture) {
+                    if (CoresOverlap(owner, *members[i], *members[j]))
+                        add(wem::Severity::Warning, ProblemKind::Overlap, "physics.problem.overlap",
+                            NameOf(owner, members[i]->id) + ", " + NameOf(owner, members[j]->id),
+                            {{Kind::Body, members[i]->id}, {Kind::Body, members[j]->id}}, ProblemFix::None);
+                    continue;
+                }
                 const auto [xa, xb, xr] = Reach(owner, *members[i]);
                 const auto [ya, yb, yr] = Reach(owner, *members[j]);
                 const auto [p, q] = Closest(xa, xb, ya, yb);
@@ -567,6 +665,57 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
                 {{Kind::Collider, collider.id}}, ProblemFix::None);
     }
 
+    // The Fracture's (EDIT_MODE_FRACTURE_DESIGN.md §15). Its blast clip is the
+    // one its rig's *Ragdoll now* is keyed in.
+    const bool toWc3 = Targets(document, wem::ProfileId::Wc3Classic) || Targets(document, wem::ProfileId::Wc3Reforged);
+    const bool toWow = Targets(document, wem::ProfileId::Wow);
+    const bool toClassic = Targets(document, wem::ProfileId::Wc3Classic);
+    for (const wem::PhysicsRig& rig : physics.rigs) {
+        if (!rig.fracture)
+            continue;
+        SwitchRow row;
+        row.kind = SwitchRow::Kind::Rig;
+        row.record = rig.id;
+        u32 blast = wem::kInvalidIndex;
+        for (u32 c = 0; c < document.clips.size() && blast == wem::kInvalidIndex; ++c) {
+            bool keyed = false;
+            if (document.clips[c].model == model && !KeyedSpans(document, model, c, row, &keyed).empty() && keyed)
+                blast = c;
+        }
+        if (blast != wem::kInvalidIndex) {
+            const bool baked = document.clips[blast].physics && document.clips[blast].physics->baked;
+            if (toWc3 && !baked)
+                clipRow(wem::Severity::Warning, ProblemKind::FractureUnbaked, "physics.problem.fracture_unbaked", blast,
+                        ProblemFix::Bake);
+            if (toWow && !baked)
+                clipRow(wem::Severity::Info, ProblemKind::FractureWowLive, "physics.problem.fracture_wow_live", blast,
+                        ProblemFix::Bake);
+            if (recording && recording->clip == blast && MovingAtEnd(document, owner.physics.bodies, rig, *recording))
+                clipRow(wem::Severity::Warning, ProblemKind::FractureMovingAtEnd,
+                        "physics.problem.fracture_moving_at_end", blast, ProblemFix::None);
+        }
+        // A byte names a bone: past 255 pieces in a mesh, or 256 bones in all.
+        if (toWow || toClassic) {
+            u32 bones = 0;
+            for (const wem::Node& node : owner.nodes.nodes)
+                bones += node.kind == wem::NodeKind::Bone ? 1 : 0;
+            bool crowded = bones > 256;
+            for (const u32 mesh : rig.fracture->made) {
+                if (mesh >= owner.meshes.size())
+                    continue;
+                std::set<u32> used;
+                const wem::geom::SkinBinding& skin = owner.meshes[mesh].skin;
+                for (u32 v = 0; v < skin.vertexCount(); ++v)
+                    for (const wem::geom::Influence& influence : skin.forVertex(v))
+                        used.insert(influence.bone);
+                crowded = crowded || used.size() > 255;
+            }
+            if (crowded)
+                add(wem::Severity::Error, ProblemKind::FractureTooManyBones, "physics.problem.fracture_too_many_bones",
+                    rig.name, {{Kind::Rig, rig.id}}, ProblemFix::None);
+        }
+    }
+
     // The library's rows, and each target's.
     const auto library = [&](const wem::Diagnostics& found, ProblemKind kind, wem::ProfileId profile) {
         for (const wem::Diagnostic& d : found.all()) {
@@ -683,6 +832,14 @@ const char* ProblemKindKey(ProblemKind kind) {
         return "physics.problems.kind.cloth_bone_outside";
     case ProblemKind::ClothFloorSc2:
         return "physics.problems.kind.cloth_floor_sc2";
+    case ProblemKind::FractureUnbaked:
+        return "physics.problems.kind.fracture_unbaked";
+    case ProblemKind::FractureMovingAtEnd:
+        return "physics.problems.kind.fracture_moving_at_end";
+    case ProblemKind::FractureTooManyBones:
+        return "physics.problems.kind.fracture_too_many_bones";
+    case ProblemKind::FractureWowLive:
+        return "physics.problems.kind.fracture_wow_live";
     default:
         return nullptr;
     }

@@ -3150,7 +3150,7 @@ void PhysicsPanel::BuildRig(edit::EditSession& session, bool& editing) {
 }
 
 void PhysicsPanel::BuildProblems(edit::EditSession& session) {
-    const std::vector<edit::PhysicsProblem>& problems = PhysicsProblemsOf(session);
+    const std::vector<edit::PhysicsProblem>& problems = PhysicsProblemsOf(session, ctx_.app.Edit().SimulateRecording());
     char title[96];
     std::snprintf(title, sizeof title, T("physics.problems.title"), static_cast<int>(problems.size()));
     if (!ImGui::CollapsingHeader((std::string(title) + "##problems").c_str(), ImGuiTreeNodeFlags_DefaultOpen))

@@ -12,9 +12,11 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/fracture_draft.h"
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/mesh_pick.h"
+#include "edit/mesh_stats.h"
 #include "edit/auto_ik.h"
 #include "edit/node_commands.h"
 #include "edit/node_create.h"
@@ -52,6 +54,7 @@
 #include <imgui.h>
 #include <imgui_internal.h> // SetKeyOwner: the arrows are ImGui's nav keys
 #include <nfd.hpp>
+#include <whiteout/models/wem/physics/bake.h>
 
 #include <cstdlib>
 #include <filesystem>
@@ -150,6 +153,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       sceneMergeOverlay_(ctx_),
       sceneMergeWindow_(ctx_),
       portraitOverlay_(ctx_),
+      fractureOverlay_(ctx_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_, curveEditor_),
@@ -313,6 +317,7 @@ void ViewerUI::BuildFrame() {
     sceneMergeOverlay_.Build();
     // And its Portrait Maker, which takes the camera the frame renders with.
     portraitOverlay_.Build();
+    fractureOverlay_.Build();
     // Last in the Skin workspace's right-button queue, as the node wheel is in
     // Nodes: it reads the overlay's stroke, radial and New Part this frame.
     skinWheel_.Build();
@@ -631,6 +636,8 @@ void ViewerUI::HandleShortcuts() {
             materialPanel_.RequestDelete();
         else if (curves)
             curves->EraseSelected(*session);
+        else if (state.workspace == Workspace::Animations && animationManager_.HadFocus())
+            animationManager_.RequestDelete(); // the picked sequences, asked first when they hold keys
         else if (state.workspace == Workspace::Animations)
             animationTimeline_.EraseSelectedKeys();
         else if (state.workspace == Workspace::Profiles)
@@ -667,6 +674,11 @@ void ViewerUI::HandleShortcuts() {
             curves->ClearSelection();
             return;
         }
+    }
+    if (editing && state.workspace == Workspace::Animations && animationManager_.HadFocus() &&
+        Pressed(Hotkey::SelectAll)) {
+        animationManager_.PickAll();
+        return;
     }
     if (editing && state.workspace == Workspace::Materials && Pressed(Hotkey::Rename)) {
         materialPanel_.BeginRename();
@@ -869,6 +881,35 @@ void ViewerUI::HandleShortcuts() {
     if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::Portrait &&
         Pressed(Hotkey::Frame))
         PortraitOverlay::FrameSubject(ctx_.app);
+    // The Fracture's targets framed, and its picked pieces let go.
+    if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::Fracture) {
+        if (Pressed(Hotkey::Frame))
+            FractureOverlay::FrameTargets(ctx_.app);
+        else if (Pressed(Hotkey::Cancel))
+            FractureOverlay::StepBack(ctx_.app);
+        else if (Pressed(Hotkey::Move))
+            ctx_.app.Edit().Workshop().fracture.blastShown = true;
+        else if (Pressed(Hotkey::FractureStatic))
+            ctx_.app.Edit().SetFracturePicksStatic(true);
+        else if (Pressed(Hotkey::FractureDynamic))
+            ctx_.app.Edit().SetFracturePicksStatic(false);
+        // Simulate's transport, while it is open.
+        WorkshopState::Fracture& f = ctx_.app.Edit().Workshop().fracture;
+        if (f.simulate && f.draft && f.draft->made.clip < f.draft->document.clips.size()) {
+            const f32 end = f.draft->document.clips[f.draft->made.clip].duration;
+            const f32 step = f.recording ? f.recording->dt : 1.0f / 60.0f;
+            if (Pressed(Hotkey::PlayPause))
+                f.playing = !f.playing;
+            else if (Pressed(Hotkey::GoToStart))
+                f.playhead = 0.0f;
+            else if (Pressed(Hotkey::GoToEnd))
+                f.playhead = end;
+            else if (Pressed(Hotkey::StepBack, true) || Pressed(Hotkey::StepForward, true)) {
+                f.playing = false;
+                f.playhead = std::clamp(f.playhead + (Pressed(Hotkey::StepBack, true) ? -step : step), 0.0f, end);
+            }
+        }
+    }
     // The same transport keys drive Anim Layers' strip, while it is up.
     if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::AnimLayers) {
         if (Pressed(Hotkey::GoToStart))
@@ -1454,7 +1495,11 @@ void ViewerUI::HandleShortcuts() {
     // undo would restore over what the undo put back.
     if (Pressed(Hotkey::Undo)) {
         skinOverlay_.SettleLive();
-        session->Undo();
+        // The Fracture's draft steps back through its own history first (§7.2).
+        const bool fracture =
+            state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::Fracture;
+        if (!fracture || !ctx_.app.Edit().UndoFractureSettings())
+            session->Undo();
     } else if (Pressed(Hotkey::Redo)) {
         skinOverlay_.SettleLive();
         session->Redo();
@@ -2331,8 +2376,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // when they are not); `edit-curves-normalized` the first light's intensity
     // and colour together, normalized.
     const bool curves = panel == "edit-curves-track" || panel == "edit-curves-rest" || panel == "edit-curves" ||
-                        panel == "edit-curves-normalized";
+                        panel == "edit-curves-normalized" || panel == "edit-curves-filters";
     if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
+        panel == "edit-anim-dialog-multi" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
         panel == "edit-anim-panel" || panel == "edit-anim-trail" || panel == "edit-anim-frames" ||
         panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
@@ -2393,6 +2439,16 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (panel == "edit-anim-dialog") {
             animationManager_.OpenForShot(stand);
+            return true;
+        }
+        if (panel == "edit-anim-dialog-multi") {
+            // Three rows picked, Stand's fields showing, on Repeat.
+            std::vector<u32> picks;
+            for (const u32 c : clips.animations)
+                if (c != stand && picks.size() < 2)
+                    picks.push_back(c);
+            picks.push_back(stand);
+            animationManager_.PickForShot(std::move(picks), edit::DurationMode::Repeat);
             return true;
         }
         if (panel == "edit-anim-new") {
@@ -2839,7 +2895,12 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
 // stands that group beside the model, turned to face it, at half size.
 // `-portrait` is the Portrait Maker as it opens, `-portrait-new` a new
 // portrait camera on the subject, looked through, and `-portrait-unlit` that
-// in the scene's own lighting.
+// in the scene's own lighting. `-fracture` is the Fracture's draft of the
+// model's largest breakable mesh at 16 pieces, `-fracture-exploded` that
+// pulled half apart, `-fracture-static` with *Below a height…* armed and
+// applied, `-fracture-blast` with the blast shown, `-fracture-simulate` the
+// recording paused at 0.6 s, and `-fracture-made` that created and baked, seen
+// in the Physics workspace.
 bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -2859,6 +2920,59 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         app.Edit().Workshop().tool = WorkshopState::Tool::SceneRescale;
         ribbon_.HoldPopupOpen("##workshoptools");
         return true;
+    }
+    if (panel.rfind("edit-workshop-fracture", 0) == 0) {
+        WorkshopState& ws = app.Edit().Workshop();
+        ws.tool = WorkshopState::Tool::Fracture;
+        const edit::EditSession* session = app.Edit().Session();
+        const ::whiteout::models::wem::Model& model = session->Document().models[session->ModelIndex()];
+        u32 largest = ~0u;
+        u32 most = 0;
+        for (u32 m = 0; m < model.meshes.size(); ++m) {
+            const u32 triangles = edit::TriangleCount(model.meshes[m]);
+            if (triangles > most && ::whiteout::models::wem::geom::fracture::RefuseTarget(model, m) ==
+                                        ::whiteout::models::wem::geom::fracture::Refusal::None) {
+                most = triangles;
+                largest = m;
+            }
+        }
+        if (largest == ~0u)
+            return false;
+        // Ticked once first, so the settings are this session's.
+        app.Edit().WaitFracture();
+        edit::FractureSettings settings = ws.fracture.settings;
+        settings.targets = {{largest, 16}};
+        settings.name = model.meshes[largest].name;
+        app.Edit().SetFractureSettings(settings);
+        app.Edit().WaitFracture();
+        if (panel == "edit-workshop-fracture-exploded")
+            ws.fracture.exploded = 0.5f;
+        if (panel == "edit-workshop-fracture-static") {
+            app.Edit().ApplyFractureRule(edit::StayRule::Below);
+            app.Edit().WaitFracture();
+        }
+        ws.fracture.blastShown = panel == "edit-workshop-fracture-blast";
+        if (panel == "edit-workshop-fracture-simulate") {
+            ws.fracture.simulate = true;
+            app.Edit().WaitFractureRecording();
+            ws.fracture.playing = false;
+            ws.fracture.playhead = 0.6f;
+            if (!ws.fracture.recording)
+                return false;
+        }
+        if (ws.fracture.blastShown)
+            FractureOverlay::FrameBlast(app);
+        else
+            FractureOverlay::FrameTargets(app);
+        if (panel == "edit-workshop-fracture-made") {
+            app.Edit().CommitFracture();
+            app.Edit().WaitFractureBake();
+            if (ws.fracture.madeRig == ~0u)
+                return false;
+            app.Edit().SetWorkspace(Workspace::Physics);
+            return true;
+        }
+        return ws.fracture.draft && ws.fracture.draft->result.ok();
     }
     if (panel.rfind("edit-workshop-portrait", 0) == 0) {
         WorkshopState& ws = app.Edit().Workshop();
@@ -4621,6 +4735,27 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
                 }
             }
         }
+        return true;
+    }
+
+    // `edit-curves-filters`: the tool window's tree on every node, nested,
+    // listing rotations alone and leaving helpers out, so a helper with a bone
+    // under it is listed dimmed.
+    if (panel == "edit-curves-filters") {
+        curveEditor_.OpenTool({}, false);
+        CurveWindow* tool = curveEditor_.ToolWindow();
+        if (!tool)
+            return false;
+        tool->Tree()->SetFollowSelection(false);
+        tool->Tree()->SetFiltersForShot(CurveTree::kRotation,
+                                        edit::kAllNodeFamilies & ~edit::NodeFamilyBit(edit::NodeFamily::Helper), false);
+        // The busiest bone's rotation in the graph, its row revealed.
+        std::vector<edit::TrackRow> rows;
+        if (best != wem::kInvalidNode)
+            for (const edit::TrackRow& row : edit::NodeTracks(document, model, best))
+                if (row.target.channel == wem::Channel::Rotation)
+                    rows.push_back(row);
+        tool->Tree()->Select(rows);
         return true;
     }
 

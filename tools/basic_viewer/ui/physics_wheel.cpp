@@ -112,7 +112,7 @@ edit::PhysicsWheelState PhysicsWheel::State(const edit::EditSession& session, ed
     for (u32 v = 0; v < static_cast<u32>(edit::PhysicsSelectVerb::Count); ++v)
         state.selectable[v] =
             edit::SelectedBy(model, picks, view.filter, static_cast<edit::PhysicsSelectVerb>(v)).has_value();
-    state.selectable[static_cast<usize>(edit::PhysicsSelectVerb::WithProblems)] = !PhysicsProblemsOf(session).empty();
+    state.selectable[static_cast<usize>(edit::PhysicsSelectVerb::WithProblems)] = !PhysicsProblemsOf(session, ctx_.app.Edit().SimulateRecording()).empty();
     if (const edit::PhysicsPick* primary = picks.Primary()) {
         if (const wem::PhysicsBody* body = primary->kind == Kind::Body ? model.physics.body(primary->id) : nullptr) {
             state.state = edit::BodyStateOf(*body);
@@ -347,7 +347,7 @@ void PhysicsWheel::Run(edit::EditSession& session, u32 id) {
         break;
     case C::Select:
         if (static_cast<edit::PhysicsSelectVerb>(arg) == edit::PhysicsSelectVerb::WithProblems)
-            picks.SetAll(edit::ProblemPicks(PhysicsProblemsOf(session)));
+            picks.SetAll(edit::ProblemPicks(PhysicsProblemsOf(session, ctx_.app.Edit().SimulateRecording())));
         else if (const auto chosen = edit::SelectedBy(model, picks, view.filter, static_cast<edit::PhysicsSelectVerb>(arg)))
             picks.SetAll(*chosen);
         break;

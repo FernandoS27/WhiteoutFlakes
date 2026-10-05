@@ -933,17 +933,78 @@ ToolOutcome RunRetopo(ToolContext& context, const json::Value& args, const std::
     return outcome;
 }
 
+/// scene_edit fracture: the call read here, broken and baked on a task, and
+/// written back as one group if the model did not move.
+ToolOutcome RunFracture(ToolContext& context, const json::Value& args, const std::string& label) {
+    std::string error;
+    edit::EditSession* session = SessionOr(context.app, error);
+    if (!session)
+        return Done(ErrorResult(error));
+    commands::CommandContext prepareContext{*session};
+    std::optional<commands::FracturePrepared> prepared = commands::PrepareFractureCommand(prepareContext, args, error);
+    if (!prepared)
+        return Done(ErrorResult(error));
+    auto job = std::make_shared<commands::FracturePrepared>(std::move(*prepared));
+    ToolOutcome outcome;
+    outcome.job = context.host.StartJob(label.substr(5), context.owner);
+    std::shared_ptr<JobState> state = outcome.job;
+    ViewerApp* app = &context.app;
+    app->Tasks().Run(
+        "Agent: " + label.substr(5),
+        [job, state](io::ProgressMonitor& monitor) {
+            monitor.Begin("Agent fracture", 0);
+            commands::SolveFracture(*job, [&monitor, state] {
+                return monitor.Cancelled() || state->slot->cancelled.load();
+            });
+            return io::TaskResult::Ok();
+        },
+        [app, job, state, label](const io::TaskOutcome& done) {
+            McpHost* host = app->Mcp();
+            if (!host)
+                return;
+            ToolResult result;
+            edit::EditSession* s = app->Edit().Session();
+            if (done.cancelled || state->slot->cancelled) {
+                result = ErrorResult("Stopped before the pieces came out; nothing was written.");
+            } else if (!done.ok) {
+                result = ErrorResult("The fracture failed; nothing was written.");
+            } else if (!s) {
+                result = ErrorResult("The document left Edit Mode while it broke; nothing was written.");
+            } else {
+                s->BeginGroup(label);
+                commands::CommandResult ran = commands::FinishFractureCommand(*s, *job);
+                if (ran.ok && !job->dry)
+                    s->EndGroup();
+                else
+                    s->AbortGroup();
+                if (ran.ok && !job->dry) {
+                    ran.data.set("undo_label", Str(label));
+                    result = TextResult(ran.text + " Undo: \"" + label + "\".", std::move(ran.data));
+                } else if (ran.ok) {
+                    result = TextResult(ran.text, std::move(ran.data));
+                } else {
+                    result = ErrorResult(ran.error);
+                }
+            }
+            host->FinishJob(state, std::move(result));
+        },
+        /*cancellable=*/true, /*modal=*/false);
+    return outcome;
+}
+
 } // namespace
 
 ToolOutcome RunSceneEdit(ToolContext& context) {
     const std::string& op = context.args.stringOf("op");
-    if (op != "merge" && op != "retopo")
+    if (op != "merge" && op != "retopo" && op != "fracture")
         return RunCommandTool(context);
     json::Value commandArgs;
     std::string label;
     std::string error;
     if (!CommandOf(context.slot.tool->name, context.args, commandArgs, label, error))
         return Done(ErrorResult(error.empty() ? "That command is missing from this build." : error));
+    if (op == "fracture")
+        return RunFracture(context, commandArgs, label);
     return op == "merge" ? RunSceneMerge(context, commandArgs, label) : RunRetopo(context, commandArgs, label);
 }
 

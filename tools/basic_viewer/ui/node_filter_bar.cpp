@@ -34,25 +34,38 @@ bool NodeFilterBar(const char* id, edit::NodeFilter& filter, std::span<const u32
         ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(-FLT_MIN);
     changed |= ImGui::InputTextWithHint("##text", i18n::tr("edit.nodefilter.search"), &filter.text);
+    changed |= NodeFamilyChips("##chips", filter.families, counts);
+    ImGui::PopID();
+    return changed;
+}
 
+bool NodeFamilyChips(const char* id, u32& families, std::span<const u32> counts) {
+    ImGui::PushID(id);
+    bool changed = false;
     // The chips: one per family the tree holds, the family's own icon in its
     // own ink, faded when it is left out.
     const f32 side = ImGui::GetFrameHeight();
     const ImGuiStyle& style = ImGui::GetStyle();
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    // A narrow window takes the rest on the next line.
+    const f32 right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    const auto beside = [&](f32 spacing, f32 width) {
+        if (ImGui::GetItemRectMax().x + spacing + width <= right)
+            ImGui::SameLine(0.0f, spacing);
+    };
     bool first = true;
     for (u32 f = 0; f < static_cast<u32>(edit::NodeFamily::Count) && f < counts.size(); ++f) {
         if (counts[f] == 0)
             continue;
         const auto family = static_cast<edit::NodeFamily>(f);
         if (!first)
-            ImGui::SameLine(0.0f, style.ItemSpacing.x * 0.5f);
+            beside(style.ItemSpacing.x * 0.5f, side);
         first = false;
         ImGui::PushID(static_cast<int>(f));
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const bool clicked = ImGui::InvisibleButton("##chip", ImVec2(side, side));
         const bool hovered = ImGui::IsItemHovered();
-        const bool on = filter.Takes(family);
+        const bool on = (families & edit::NodeFamilyBit(family)) != 0;
         const ImU32 back = ImGui::GetColorU32(hovered ? ImGuiCol_ButtonHovered
                                               : on    ? ImGuiCol_ButtonActive
                                                       : ImGuiCol_FrameBg,
@@ -61,11 +74,11 @@ bool NodeFilterBar(const char* id, edit::NodeFilter& filter, std::span<const u32
         DrawNodeIcon(dl, edit::FamilyIconKind(family), ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side,
                      on ? FamilyInk(family) : Faded(FamilyInk(family), 0.35f));
         if (clicked) {
-            filter.families ^= edit::NodeFamilyBit(family);
+            families ^= edit::NodeFamilyBit(family);
             changed = true;
         }
         if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-            filter.families = edit::NodeFamilyBit(family);
+            families = edit::NodeFamilyBit(family);
             changed = true;
         }
         if (hovered) {
@@ -76,10 +89,11 @@ bool NodeFilterBar(const char* id, edit::NodeFilter& filter, std::span<const u32
         }
         ImGui::PopID();
     }
-    if (filter.families != edit::kAllNodeFamilies) {
-        ImGui::SameLine(0.0f, style.ItemSpacing.x);
+    if (families != edit::kAllNodeFamilies) {
+        beside(style.ItemSpacing.x,
+               ImGui::CalcTextSize(i18n::tr("edit.nodefilter.all")).x + style.FramePadding.x * 2.0f);
         if (ImGui::Button(i18n::tr("edit.nodefilter.all"), ImVec2(0.0f, side))) {
-            filter.families = edit::kAllNodeFamilies;
+            families = edit::kAllNodeFamilies;
             changed = true;
         }
         if (ImGui::IsItemHovered())

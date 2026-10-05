@@ -406,6 +406,49 @@ public:
     /// The selected group moved by @p placement (document space), one entry.
     bool PlaceSceneGroup(const ::whiteout::models::wem::Placement& placement);
 
+    // ---- Fracture (EDIT_MODE_FRACTURE_DESIGN.md §3) ----
+    /// @p settings as the draft's: the ones before kept in its history, and a
+    /// new draft asked of the worker. Nothing is journalled.
+    void SetFractureSettings(const edit::FractureSettings& settings);
+    /// The draft's last change taken back (§7.2); false when none is left.
+    bool UndoFractureSettings();
+    /// Blocks until the draft asked for has landed: the shots'.
+    void WaitFracture();
+    /// The draft's pieces static (1) or dynamic (0) by @p statics, one per
+    /// piece, kept as places (§7.3).
+    void SetFractureStatics(const std::vector<u8>& statics);
+    /// The picked pieces made static or dynamic.
+    void SetFracturePicksStatic(bool fixed);
+    /// A Stays rule on every piece. `Below` arms the height plane at 15 % of
+    /// the targets' height, or disarms it.
+    void ApplyFractureRule(edit::StayRule rule);
+    /// The armed plane at @p height (model space), its rule applied again.
+    void SetFractureHeight(f32 height);
+    /// The blast placed by hand.
+    void SetFractureBlast(const Vector3f& centre, f32 radius);
+    /// Blocks until the draft's recording has landed: the shots'.
+    void WaitFractureRecording();
+    /// Create (§11.1), or with a fracture opened Update (§11.2): the draft
+    /// shown committed as one entry, baked first when *Bake* is on.
+    void CommitFracture();
+    /// Remove (§11.3): the opened fracture taken out, one entry.
+    void RemoveFracture();
+    /// The fracture at @p rig (an index into the model's rigs) opened in the
+    /// tool: its settings, blast and static places (§11.2).
+    void OpenFracture(u32 rig);
+    void CancelFractureBake();
+    bool FractureBaking() const {
+        return fractureBaker_.Running();
+    }
+    f32 FractureBakeProgress() const {
+        return fractureBaker_.Progress();
+    }
+    /// Blocks until a Create's bake is done and committed: the shots'.
+    void WaitFractureBake();
+    bool FractureRecording() const {
+        return fractureRecorder_.Running();
+    }
+
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.
     bool Apply();
@@ -525,6 +568,19 @@ private:
     /// Simulate's: the recording asked for once an edit is released, the
     /// playhead played on, and the pose there.
     void TickSimulate(DocumentState& state, f32 dt);
+    /// The Fracture's share of `Tick`: a landed draft taken, a new one asked
+    /// for when the settings or the document moved.
+    void TickFracture(DocumentState& state, f32 dt);
+    /// Simulate's recording of the draft, and its playhead (§10).
+    void RunFracture(DocumentState& state, f32 dt);
+    /// A Create's bake collected, and the draft committed with it.
+    void PollFractureBake(DocumentState& state);
+    /// @p draft's document @p after committed over the session's, one entry.
+    void FinishFracture(DocumentState& state, const edit::FractureDraft& draft, wem::Document after);
+    /// Its share of `FeedPose`: the draft's pieces posed through the staged
+    /// copy's own map, pulled apart by the exploded view, and tinted. False
+    /// when the draft is not what the view shows.
+    bool FeedFracture(DocumentState& state, renderer::model::Actor& actor);
     /// A finished bake applied to the session it was for, whichever document
     /// is active; dropped once that session is gone.
     void PollBake();
@@ -636,6 +692,12 @@ private:
     PhysicsPreview preview_;
     /// Simulate's recording, and what it was last asked for at.
     edit::SimulateRecorder recorder_;
+    /// The Fracture's: a recording of its draft, never of the document; and
+    /// the session it was last asked for.
+    edit::SimulateRecorder fractureRecorder_;
+    u64 fractureRecordedSession_ = 0;
+    /// Create's bake, run on the draft before it is committed (§11.4).
+    edit::BakeWorker fractureBaker_;
     u64 simulateSession_ = 0;
     u32 simulateRevision_ = ~0u;
     u32 simulateClip_ = ~0u;

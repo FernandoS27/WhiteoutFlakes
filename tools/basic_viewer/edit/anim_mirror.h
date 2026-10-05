@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -40,5 +41,10 @@ u32 DeclareMirrorPairs(wem::Model& model, wem::skinning::MirrorAxis axis);
 /// tangent too, a reflection being linear. Detaches an animation first; the
 /// events stay.
 AnimEdit MirrorClip(wem::Document& document, u32 model, u32 clip, wem::skinning::MirrorAxis axis);
+
+/// @p clips mirrored as one entry, with the pairs they land on declared first:
+/// the channels that adds are the entry's too, and go on undo.
+AnimEdit MirrorClips(wem::Document& document, u32 model, std::span<const u32> clips,
+                     wem::skinning::MirrorAxis axis);
 
 } // namespace whiteout::flakes::edit

@@ -13,6 +13,7 @@
 #include "edit/anim_layers.h"
 #include "edit/anim_transfer.h"
 #include "edit/edit_session.h"
+#include "edit/fracture_settings.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/merge_plan.h"
 #include "render_target.h"
@@ -30,6 +31,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace whiteout::models::wem {
+struct BakeRun;
+}
 
 namespace whiteout::flakes::renderer {
 using SceneId = u32;
@@ -232,6 +237,11 @@ struct ReposeState {
 /// model, the Anim Transfer's settings and equivalence, the Track Sets tool's
 /// pick, the Anim Layers' layering and Reduce Keys' last run. The document's,
 /// so switching tabs switches them with everything else.
+namespace edit {
+class FractureWorker;
+struct FractureDraft;
+} // namespace edit
+
 struct WorkshopState {
     enum class Tool : u8 {
         AnimTransfer,
@@ -241,7 +251,8 @@ struct WorkshopState {
         ReduceKeys,
         SceneRescale,
         SceneMerge,
-        Portrait
+        Portrait,
+        Fracture
     };
     Tool tool = Tool::AnimTransfer;
     /// The Track Sets tool's set being edited: an index into the model's.
@@ -360,6 +371,73 @@ struct WorkshopState {
     std::optional<::whiteout::models::wem::Node> portraitPending;
     u32 portraitPendingNode = ~0u;
     u32 portraitPendingRevision = 0;
+
+    /// Fracture (EDIT_MODE_FRACTURE_DESIGN.md §3): the settings the panel
+    /// edits, the draft the worker made of them, and what the view picks.
+    struct Fracture {
+        edit::FractureSettings settings;
+        /// Moves with every change of the settings: what the worker is asked
+        /// for, and what the draft held was made for.
+        u64 generation = 1;
+        u64 asked = 0;
+        /// The session the settings were made in: another one starts afresh.
+        u64 session = 0;
+        /// The session's revision the settings were last broken on: an edit
+        /// to the document breaks it again.
+        u32 revision = 0;
+        std::shared_ptr<edit::FractureWorker> worker;
+        std::shared_ptr<const edit::FractureDraft> draft;
+        /// *Pick in view* (§3.3): the view picks meshes, and shows the model;
+        /// off, it picks the draft's pieces.
+        bool picking = true;
+        std::vector<u32> pieces;
+        u32 hovered = ~0u;
+        f32 exploded = 0.0f;
+        /// *Below a height…* (§7.2): armed, its height in model space, and
+        /// the statics it was armed over, which it adds to.
+        bool heightArmed = false;
+        f32 height = 0.0f;
+        std::vector<u8> heightBase;
+        /// The blast in the view (§3.3): its sphere, arrows, gizmo and radius
+        /// handle. The Blast section opens and closes with it.
+        bool blastShown = false;
+        /// Simulate (§10): open, playing, and the playhead in the blast clip,
+        /// seconds. The section opens and closes with it.
+        bool simulate = false;
+        bool playing = false;
+        f32 playhead = 0.0f;
+        /// The recording of the draft's blast clip, while it is of the draft
+        /// shown, and what it says; the draft it was asked for.
+        std::shared_ptr<const ::whiteout::models::wem::BakeRun> recording;
+        edit::FractureReadout readout;
+        u64 recordedFor = 0;
+        /// Each node's skinning while the recording poses the pieces, else
+        /// empty: what the cracks ride.
+        std::vector<Matrix44f> posed;
+        /// The fracture these settings were opened from (§11.2), by its rig's
+        /// id: Update and Remove act on it, and the draft is broken from the
+        /// model with it taken out. `~0u` drafts a new one.
+        u32 madeRig = ~0u;
+        /// *Bake on Create* (D5): on for a game with no physics, as the
+        /// session starts.
+        bool bake = false;
+        /// The draft a bake is running for, before it is committed (§11.4).
+        std::shared_ptr<const edit::FractureDraft> baking;
+        /// What the last Create, Update or Remove did.
+        std::string outcome;
+        /// *Show*: 0 the pieces' colours, 1 the model's look.
+        u8 show = 0;
+        /// The draft's history of settings, 64 deep (§7.2): Ctrl+Z steps it back.
+        std::vector<edit::FractureSettings> history;
+        std::string status;
+    } fracture;
+
+    /// The staged copy's own numbering, when a preview draws other nodes and
+    /// meshes than the session's (the Fracture's draft): each node's objectId
+    /// and each mesh's geosets, as `nodeObjectId` and `geosetsOfMesh` are the
+    /// session's.
+    std::vector<u32> previewNodeObjectId;
+    std::vector<std::vector<u32>> previewGeosetsOfMesh;
 };
 
 struct DocumentState {

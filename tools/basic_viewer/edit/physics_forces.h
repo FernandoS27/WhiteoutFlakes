@@ -149,6 +149,11 @@ Matrix44f ForceFrame(const wem::Model& model, u32 node, std::span<const Matrix44
 /// physics composed the pose after.
 void KeepFieldsAnimated(const wem::Model& model, std::span<const Matrix44f> animated, std::span<Matrix44f> frames);
 
+/// @p run's @p step as Simulate plays it: the clip that step played,
+/// constrained, the recorded nodes laid over it, the fields left animated.
+void RecordedStepPose(const wem::Document& document, u32 model, const wem::Animator& animator, const wem::BakeRun& run,
+                      u32 step, wem::Pose& pose);
+
 /// The bodies @p field reaches: those sharing one of its channels, when it
 /// pushes bodies at all.
 std::vector<u32> BodiesPushedBy(const wem::Model& model, const wem::ForceFieldPayload& field);

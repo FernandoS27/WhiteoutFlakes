@@ -36,6 +36,7 @@
 #include "ui/node_overlay.h"
 #include "ui/open_dialog.h"
 #include "ui/portrait_overlay.h"
+#include "ui/fracture_overlay.h"
 #include "ui/profile_panel.h"
 #include "ui/scene_merge_editor.h"
 #include "ui/workshop_panel.h"
@@ -644,6 +645,31 @@ void Ribbon::BuildWorkshopGroup() {
                 PortraitOverlay::FrameSubject(app);
             if (ImGui::IsItemHovered())
                 ui::Tooltip(hotkeys::WithKeys(i18n::tr("portrait.frame.tip"), hotkeys::Hotkey::Frame).c_str());
+            return;
+        }
+        // The Fracture's view picks meshes, or the draft's pieces.
+        if (tool == WorkshopState::Tool::Fracture) {
+            WorkshopState::Fracture& fracture = app.Edit().Workshop().fracture;
+            if (ui::RibbonButton("##workshop.fracture.pick", ui::Icon::PickMesh, i18n::tr("fracture.pick_in_view"),
+                                 true, fracture.picking)) {
+                fracture.picking = !fracture.picking;
+                app.Edit().TouchWorkshop();
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("fracture.pick_in_view.tip"));
+            if (ui::RibbonButton("##workshop.fracture.frame", ui::Icon::FrameKeys, i18n::tr("fracture.frame"),
+                                 !fracture.settings.targets.empty(), false))
+                FractureOverlay::FrameTargets(app);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ui::Tooltip(hotkeys::WithKeys(i18n::tr("fracture.frame.tip"), hotkeys::Hotkey::Frame).c_str());
+            const bool drafted = fracture.draft != nullptr;
+            if (ui::RibbonButton("##workshop.fracture.simulate", ui::Icon::Play, i18n::tr("fracture.simulate"), drafted,
+                                 fracture.simulate)) {
+                fracture.simulate = !fracture.simulate;
+                fracture.playing = fracture.simulate;
+            }
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr("fracture.simulate.tip"));
             return;
         }
         // The Scene Merger takes a model in; every other tool, a donor.

@@ -142,6 +142,13 @@ $shots = @(
     @{ panel = "edit-workshop-portrait-unlit"; args = @() },
     @{ panel = "edit-workshop-portrait-second"; args = @() },
     @{ panel = "edit-workshop-portrait-other"; args = @() },
+    # The Fracture's draft of the largest breakable mesh, and that pulled apart.
+    @{ panel = "edit-workshop-fracture";          args = @() },
+    @{ panel = "edit-workshop-fracture-exploded"; args = @() },
+    @{ panel = "edit-workshop-fracture-static";   args = @() },
+    @{ panel = "edit-workshop-fracture-blast";    args = @() },
+    @{ panel = "edit-workshop-fracture-simulate"; args = @() },
+    @{ panel = "edit-workshop-fracture-made";     args = @() },
     @{ panel = "edit-workshop-tools";        args = @() },
     # The layout: a panel dragged, floating, minimized; a window maximized; the rail reordered.
     @{ panel = "edit-layout-wide";           args = @() },
@@ -314,7 +321,7 @@ foreach ($shot in $run) {
         $failed += [pscustomobject]@{ panel = $shot.panel; why = "no PNG written" }
         Write-Host ("  {0,-26} NO PNG" -f $shot.panel) -ForegroundColor Red
     }
-    elseif ($shot.panel -like "edit-physics*" -and
+    elseif (($shot.panel -like "edit-physics*" -or $shot.panel -eq "edit-workshop-fracture-made") -and
             ($log -match "\[uishot\] ribbon: first collapsed = (.*)") -and
             ($physicsMayFold -notcontains $Matches[1].Trim())) {
         $failed += [pscustomobject]@{ panel = $shot.panel; why = ("the ribbon folds from " + $Matches[1].Trim()) }
