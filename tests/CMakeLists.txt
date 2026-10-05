@@ -83,6 +83,8 @@ wdx_add_test(interchange_integration_test interchange_integration_test.cpp)
 # Event-data SLK tables, keyed per render mode so a flip back to a mode the
 # session already parsed re-reads nothing.
 wdx_add_test(event_data_mode_test event_data_mode_test.cpp)
+# Which clock jumps fire an event object and which only move its cursor.
+wdx_add_test(event_emitter_pool_test event_emitter_pool_test.cpp)
 # Per-product storage routing. Policy assertions run everywhere; the parts
 # that need a real WoW / SC2 / Heroes install skip without one.
 wdx_add_test(content_provider_games_test content_provider_games_test.cpp)

@@ -120,13 +120,20 @@ void EventEmitterPool::Tick(const Actor& actor, const std::vector<Matrix44f>& bo
             const u32 dur = globalSequences_[cfg.globalSequenceId];
             if (dur == 0)
                 continue;
-            frame = (i32)((u32)globalTimeMs % dur);
+            // On the clock the actor's global tracks play on, pinned or not.
+            const i32 globalMs = actor.globalClockMs ? *actor.globalClockMs : globalTimeMs;
+            frame = (i32)((u32)globalMs % dur);
             windowLo = 0;
             windowHi = (i32)dur - 1;
         } else {
             frame = localTimeMs;
             windowLo = seqStartMs;
             windowHi = seqEndMs;
+        }
+
+        if (seek_) {
+            e.lastFrame = frame;
+            continue;
         }
 
         // Seed `lastFrame` lazily — we need windowLo, which isn't known
@@ -235,6 +242,7 @@ void EventEmitterPool::Tick(const Actor& actor, const std::vector<Matrix44f>& bo
             }
         }
     }
+    seek_ = false;
 }
 
 } // namespace whiteout::flakes::renderer::effects

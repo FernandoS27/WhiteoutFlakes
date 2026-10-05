@@ -23,6 +23,8 @@ i32 RendererNodeOf(const model::Actor& actor, std::span<const u32> nodeObjectId,
 }
 
 void PoseActorAt(model::Actor& actor, const PoseRequest& request) {
+    // A pose is a jump, not a play: the events it passes over stay unfired.
+    actor.events.Seek();
     // The pin first: a global loop's time IS the global clock, so for one of
     // those the pin is the whole pose and the actor's own sequence is left
     // where it was (§11.1).

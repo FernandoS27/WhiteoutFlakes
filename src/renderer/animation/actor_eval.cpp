@@ -604,7 +604,11 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
     ApplyAttachmentStates(*this, state, ctx);
     ApplyCornFrameStates(*this, state, ctx);
 
-    if (ctx.fireEvents && !events.Empty()) {
+    // A rest pose plays nothing, and leaving it is a jump to wherever the clock
+    // is rather than a play through everything before it.
+    if (restPose) {
+        events.Seek();
+    } else if (ctx.fireEvents && !events.Empty()) {
         const i32 activeSeq = animation.ActiveSequenceIndex();
         i32 seqStart = 0, seqEnd = 0x7FFFFFFF;
         SequenceWindowMs(*this, activeSeq, seqStart, seqEnd);

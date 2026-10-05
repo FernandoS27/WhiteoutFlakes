@@ -30,6 +30,12 @@ public:
         return entries_.empty();
     }
 
+    /// The clock jumped: the next tick puts every cursor where the clock is
+    /// and fires nothing it skipped.
+    void Seek() {
+        seek_ = true;
+    }
+
 private:
     struct Entry {
         model::EventObjectConfig cfg;
@@ -39,6 +45,7 @@ private:
     std::vector<Entry> entries_;
     std::vector<u32> globalSequences_;
     i32 prevSeqIdx_ = -1;
+    bool seek_ = false;
 };
 
 } // namespace whiteout::flakes::renderer::effects
