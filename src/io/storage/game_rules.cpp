@@ -43,11 +43,13 @@ std::vector<std::string> ToVector(const char* const* names, usize count) {
 // two short functions, which was the point of splitting this out.
 
 // A TVFS mod chain plus the three War3*.mpq beside it. The only product with
-// the chain, and the only one that needs the Reforged frame-suffix rename.
+// the chain, and the only one that needs the Reforged frame-suffix rename. Its
+// PTR installs into the same directory, so it is also the one that names a
+// build.
 void ConfigureWc3(StorageBuilder& b, const StorageConfig& c,
                   const std::atomic<Wc3ArtTier>* artTier) {
     if (!c.ignoreCasc)
-        b.ModChain(artTier).FrameSuffixFallback().Casc(c.installPath);
+        b.ModChain(artTier).FrameSuffixFallback().ProductCode(c.productCode).Casc(c.installPath);
     if (!c.ignoreArchives)
         b.Archives(c.installPath, c.archives);
 }

@@ -73,6 +73,8 @@ void LoadStartupSettingsFromIni(renderer::RenderService& service);
 struct IoPathOverrides {
     std::string installPath;
     bool ignoreCasc = false;
+    // Warcraft III only: open the install's PTR build in place of retail.
+    bool ptrBuild = false;
     bool ignoreMpq = false;
     bool mpqListSet = false;
     std::vector<std::string> mpqList;

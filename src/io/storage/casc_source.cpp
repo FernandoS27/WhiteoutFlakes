@@ -45,6 +45,7 @@ std::unique_ptr<CascSource> CascSource::Open(std::string root, const CascSourceO
                                              std::string& error, ProgressMonitor* progress) {
     CascOpenKey key;
     key.root = std::move(root);
+    key.productCode = opts.productCode;
     key.listfilePath = opts.listfilePath;
     key.tactKeyFile = opts.tactKeyFile;
     key.zeroFillEncrypted = opts.zeroFillEncrypted;

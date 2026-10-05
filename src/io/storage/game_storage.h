@@ -94,6 +94,10 @@ public:
     // that ships them. See CascSourceOptions::assetPrefixFallback.
     StorageBuilder& AssetPrefixes();
 
+    // Which build the roots below open, for an install that holds several —
+    // see CascOpenKey::productCode. Empty is the first active one.
+    StorageBuilder& ProductCode(std::string code);
+
     // Community `id;path` CSV that makes an id-keyed root browsable. Loaded
     // and owned by the shared CASC entry, so two storages naming the same one
     // read it once; a path that does not exist is reported and ignored.
@@ -123,6 +127,7 @@ private:
     bool fileIds_ = false;
     bool frameSuffixFallback_ = false;
     bool assetPrefixes_ = false;
+    std::string productCode_;
     std::string listfilePath_;
     std::string tactKeyPath_;
     std::vector<std::string> cascRoots_;

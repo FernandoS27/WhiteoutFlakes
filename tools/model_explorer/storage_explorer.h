@@ -78,6 +78,8 @@ struct GameStorageKeys {
     std::string installPath;
     std::string listfilePath;
     std::string tactKeyPath;
+    // Which of the install's builds, as FileContentProvider::CascProductCode.
+    std::string productCode;
 };
 
 class StorageExplorer {
@@ -356,8 +358,10 @@ public:
 private:
     // The one open path. `kind` unset means "work out what @p root is"
     // (io::StorageBrowser::OpenAuto); set pins it, which is what OpenCasc and
-    // Sync's reopen want.
-    bool OpenInternal(const std::string& root, std::optional<io::StorageKind> kind);
+    // Sync's reopen want. `productCode` is a game's own setting, so it comes
+    // with the open that knows the game: a root picked by hand gets none.
+    bool OpenInternal(const std::string& root, std::optional<io::StorageKind> kind,
+                      std::string productCode = {});
     void BuildGrid();      // breadcrumb + folder/file grid (inside the open window)
     void BuildTree();      // outline + preview panes (inside the open window)
     void BuildTreePane(float width, float height); // the outline half
@@ -418,6 +422,8 @@ private:
     // per-product slot, not to one open.
     std::string listfilePath_;
     std::string tactKeyPath_;
+    // The build the last open asked for.
+    std::string productCode_;
     GameKeysCb gameKeys_;
     std::vector<NamedRoot> namedRoots_;
     // The root the last successful open was asked for — not browser_.Root(),

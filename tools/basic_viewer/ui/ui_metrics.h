@@ -176,6 +176,8 @@ inline constexpr f32 kSettingsWideFieldWidth = 220.0f;
 inline constexpr f32 kPathRowReserve = 180.0f;
 /// The same for the "add MPQ" row, which has one button.
 inline constexpr f32 kAddMpqRowReserve = 140.0f;
+/// Between the two checkboxes on the IO page's CASC row.
+inline constexpr f32 kIoCheckboxGap = 24.0f;
 
 // ---- Save As ----
 inline constexpr f32 kTextureFormatComboWidth = 180.0f;

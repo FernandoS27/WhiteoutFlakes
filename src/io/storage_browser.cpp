@@ -427,6 +427,10 @@ void StorageBrowser::SetCascKeys(std::string listfilePath, std::string tactKeyPa
     tactKeyPath_ = std::move(tactKeyPath);
 }
 
+void StorageBrowser::SetCascProductCode(std::string code) {
+    cascProductCode_ = std::move(code);
+}
+
 bool StorageBrowser::HasListfile() const {
     return storage_ && storage_->HasListfile();
 }
@@ -494,6 +498,7 @@ bool StorageBrowser::OpenCasc(const std::string& root, std::string* error,
     // costs nothing and shows exactly what that scene sees.
     CascOpenKey key;
     key.root = root;
+    key.productCode = cascProductCode_;
     key.listfilePath = listfilePath_;
     key.tactKeyFile = tactKeyPath_;
     // Always on, matching StorageBuilder::Build — and it has to match, or the

@@ -36,6 +36,7 @@ void SettingsWindow::SeedIoBuffers(io::FileContentProvider& provider, ProductId 
         listfile_ = provider.ListfilePath();
         tactKeys_ = provider.TactKeyPath();
         ignoreCasc_ = provider.IgnoreCasc();
+        ptrBuild_ = !provider.CascProductCode().empty();
         ignoreMpq_ = provider.IgnoreMpq();
         mpqList_ = provider.MpqList();
     } else {
@@ -45,6 +46,7 @@ void SettingsWindow::SeedIoBuffers(io::FileContentProvider& provider, ProductId 
         listfile_ = o.listfilePath;
         tactKeys_ = o.tactKeyPath;
         ignoreCasc_ = o.ignoreCasc;
+        ptrBuild_ = o.ptrBuild;
         ignoreMpq_ = o.ignoreMpq;
         // No saved order means the answer the provider would reach: what is on
         // disk for this game. Reading a directory is not opening a storage.
@@ -59,6 +61,7 @@ void SettingsWindow::CommitIoProfile(io::FileContentProvider& provider, ProductI
     // elsewhere is picked up instead of pinned to a stale path.
     o.installPath = (installPath_ == provider.GamePath(game)) ? std::string{} : installPath_;
     o.ignoreCasc = ignoreCasc_;
+    o.ptrBuild = ptrBuild_;
     o.ignoreMpq = ignoreMpq_;
     o.listfilePath = listfile_;
     o.tactKeyPath = tactKeys_;
@@ -189,6 +192,14 @@ void SettingsWindow::BuildIoArchivePage(io::FileContentProvider& provider, Produ
     ImGui::Separator();
 
     commit |= ImGui::Checkbox(i18n::tr("settings.io.ignore_casc"), &ignoreCasc_);
+    // Beside the switch it belongs to: which of the install's two builds the
+    // CASC opens. Retail and the PTR share one directory.
+    if (GameProfileOf(game).ptrProductCode) {
+        ImGui::SameLine(0.0f, ui::kIoCheckboxGap);
+        ImGui::BeginDisabled(ignoreCasc_);
+        commit |= ImGui::Checkbox(i18n::tr("settings.io.ptr"), &ptrBuild_);
+        ImGui::EndDisabled();
+    }
     commit |= ImGui::Checkbox(i18n::tr("settings.io.ignore_mpq"), &ignoreMpq_);
 
     ImGui::Spacing();

@@ -48,6 +48,12 @@ struct CascOpenKey {
     /// not open it twice.
     std::string root;
 
+    /// Which build to open from an install whose `.build.info` lists several,
+    /// by its product code there: Warcraft III's retail (`w3`) and PTR (`w3t`)
+    /// share one directory. Empty takes the first active build. A code the
+    /// install does not list fails the open rather than reading another build.
+    std::string productCode;
+
     /// Community `id;path` CSV, loaded here because the storage borrows the
     /// bytes for its lifetime and a shared storage outlives any one caller's
     /// buffer.

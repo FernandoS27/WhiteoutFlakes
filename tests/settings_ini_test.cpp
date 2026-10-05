@@ -53,6 +53,7 @@ IoPathOverrides Sample(const std::string& tag) {
     IoPathOverrides o;
     o.installPath = "D:/games/" + tag;
     o.ignoreCasc = (tag == "wow");
+    o.ptrBuild = true;
     o.ignoreMpq = (tag == "sc2");
     o.mpqListSet = true;
     o.mpqList = {tag + "-a.mpq", tag + "-b.mpq"};
@@ -96,6 +97,9 @@ TEST_CASE("Each game's IO overrides round-trip independently", "[settings]") {
     CHECK(sc2.hotsInstallPath == "D:/games/sc2-hots");
     CHECK(wc3.hotsInstallPath.empty());
     CHECK(wow.hotsInstallPath.empty());
+    CHECK(wc3.ptrBuild);
+    CHECK_FALSE(wow.ptrBuild);
+    CHECK_FALSE(sc2.ptrBuild);
 
     // The no-argument overloads still mean Warcraft III: every pre-existing
     // caller (the Max plugin, the viewer's startup path) is written that way.

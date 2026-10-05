@@ -271,6 +271,7 @@ std::shared_ptr<io::FileContentProvider> StorageExplorer::DetachedProvider() con
     out->SetGame(provider_->Game());
     out->SetListfilePath(FsPathFromUtf8(provider_->ListfilePath()));
     out->SetTactKeyPath(FsPathFromUtf8(provider_->TactKeyPath()));
+    out->SetCascProductCode(provider_->CascProductCode());
     out->SetInstallPath(provider_->InstallPath());
     out->SetHotsInstallPath(provider_->HotsInstallPath());
     out->SetArtTier(provider_->ArtTier());
@@ -285,10 +286,12 @@ bool StorageExplorer::OpenStorage(const std::string& root) {
     return OpenInternal(root, std::nullopt);
 }
 
-bool StorageExplorer::OpenInternal(const std::string& root,
-                                   std::optional<io::StorageKind> kind) {
+bool StorageExplorer::OpenInternal(const std::string& root, std::optional<io::StorageKind> kind,
+                                   std::string productCode) {
     if (opening_)
         return false; // one at a time; the runner would serialise these anyway
+    productCode_ = std::move(productCode);
+    browser_.SetCascProductCode(productCode_);
 
     // "Failed to open CASC" is a lie when the caller asked us to work out what
     // the path was, and the answer a user needs from a classic install is not
@@ -358,6 +361,8 @@ void StorageExplorer::FinishOpenCasc(const std::string& root) {
         provider_->SetGame(product);
     provider_->SetListfilePath(FsPathFromUtf8(listfilePath_));
     provider_->SetTactKeyPath(FsPathFromUtf8(tactKeyPath_));
+    // The build the browser just walked, or a thumbnail reads another one's file.
+    provider_->SetCascProductCode(productCode_);
     // For an MpqSet the browser's root IS the install directory the provider
     // searches its MPQ chain under, so the same call serves both generations.
     // A single archive is a file, not a directory; hand the provider the
@@ -539,7 +544,7 @@ bool StorageExplorer::OpenGame(ProductId game, bool heroes) {
     // of MPQs on 1.2x, and the game finder does not distinguish them. Which of
     // the two Sc2 installs this turned out to be is not passed along — the
     // browser reads it off the build config either way.
-    return OpenStorage(keys.installPath);
+    return OpenInternal(keys.installPath, std::nullopt, keys.productCode);
 }
 
 void StorageExplorer::Sync(ProductId fallback) {
@@ -560,13 +565,14 @@ void StorageExplorer::Sync(ProductId fallback) {
     if (game == ProductId::Neutral)
         return;
     const GameStorageKeys keys = ResolveGame(game, browser_.IsHeroes());
-    if (keys.listfilePath == listfilePath_ && keys.tactKeyPath == tactKeyPath_)
+    if (keys.listfilePath == listfilePath_ && keys.tactKeyPath == tactKeyPath_ &&
+        keys.productCode == productCode_)
         return; // already showing exactly what the host knows
     SetCascKeys(keys.listfilePath, keys.tactKeyPath);
     // The kind it opened as, not CASC: a classic Warcraft III install is a
     // directory of MPQs, and reopening it as CASC here would close a working
     // browse over a listfile change that does not even apply to it.
-    OpenInternal(openedRoot_, openedKind_);
+    OpenInternal(openedRoot_, openedKind_, keys.productCode);
 }
 
 // Game first, then a checkbox per type that game ships. One row, because they

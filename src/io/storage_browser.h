@@ -231,6 +231,13 @@ public:
     // opening a second copy (see casc_registry.h). Set before Open.
     void SetCascKeys(std::string listfilePath, std::string tactKeyPath);
 
+    // Which build to open from a CASC install that holds several — see
+    // CascOpenKey::productCode — and for the same reason as the keys above:
+    // another build is another storage. Empty (the default) is the first
+    // active one, which is what a root nobody configured should get. Set
+    // before Open.
+    void SetCascProductCode(std::string code);
+
     // Open `path` as whatever ClassifyStorage says it is: a Reforged install
     // is CASC, a classic one is the directory of MPQs beside its (misleading)
     // .build.info, a file is a single archive, anything else is a folder.
@@ -446,6 +453,7 @@ private:
     std::string filter_;
     std::string listfilePath_;
     std::string tactKeyPath_;
+    std::string cascProductCode_;
     // Kept alive only for CASC: enumerate() borrows the storage. MPQ and
     // Folder are read once into the tree and need nothing retained. Shared
     // with every scene reading the same install — see casc_registry.h.

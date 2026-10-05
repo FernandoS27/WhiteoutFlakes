@@ -12,6 +12,7 @@
 
 #include "ini_file.h"
 #include "io/file_content_provider.h"
+#include "session/game_profiles.h"
 #include "whiteout/flakes/types.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -155,6 +156,11 @@ IoPathOverrides LoadIoPathOverrides(ProductId game) {
         if (ParseBool(*s, v))
             o.ignoreCasc = v;
     }
+    if (auto* s = ini.Get(IoKeyOf(game, "PtrBuild"))) {
+        bool v = false;
+        if (ParseBool(*s, v))
+            o.ptrBuild = v;
+    }
     if (auto* s = ini.Get(IoKeyOf(game, "IgnoreMpq"))) {
         bool v = false;
         if (ParseBool(*s, v))
@@ -191,8 +197,10 @@ void SaveIoPathOverrides(ProductId game, const IoPathOverrides& overrides) {
     // change DefaultMpqList() are picked up automatically for these users.
     if (overrides.mpqListSet)
         ini.Set(IoKeyOf(game, "MpqList"), JoinMpqList(overrides.mpqList));
-    // Both are single-product settings; writing them for the others would put
-    // a key in a section that never reads it.
+    // Single-product settings; writing them for the others would put a key in
+    // a section that never reads it.
+    if (GameProfileOf(game).ptrProductCode)
+        ini.Set(IoKeyOf(game, "PtrBuild"), overrides.ptrBuild ? "1" : "0");
     if (game == ProductId::Wow) {
         ini.Set(IoKeyOf(game, "Listfile"), overrides.listfilePath);
         ini.Set(IoKeyOf(game, "TactKeys"), overrides.tactKeyPath);
@@ -479,6 +487,7 @@ void ApplyIoPathOverrides(io::FileContentProvider& provider, ProductId game) {
     provider.SetGame(game);
     provider.SetListfilePath(io::FsPathFromUtf8(o.listfilePath));
     provider.SetTactKeyPath(io::FsPathFromUtf8(o.tactKeyPath));
+    provider.SetCascProductCode(CascProductCodeOf(game, o.ptrBuild));
     if (!o.installPath.empty())
         provider.SetInstallPath(o.installPath);
     if (!o.hotsInstallPath.empty())

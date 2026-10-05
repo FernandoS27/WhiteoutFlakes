@@ -799,6 +799,20 @@ std::string FileContentProvider::TactKeyPath() const {
     return impl_->Slot().config.tactKeyPath;
 }
 
+void FileContentProvider::SetCascProductCode(const std::string& code) {
+    std::unique_lock sg(impl_->storageMu);
+    auto& s = impl_->Slot();
+    if (s.config.productCode == code)
+        return;
+    s.config.productCode = code;
+    impl_->Invalidate(s.config.game);
+}
+
+std::string FileContentProvider::CascProductCode() const {
+    std::shared_lock sg(impl_->storageMu);
+    return impl_->Slot().config.productCode;
+}
+
 std::vector<std::string> FileContentProvider::ScanMpqList() const {
     std::shared_lock sg(impl_->storageMu);
     const auto& cfg = impl_->Slot().config;

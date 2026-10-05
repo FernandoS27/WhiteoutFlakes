@@ -61,6 +61,9 @@ struct CascSourceOptions {
     // it would be a wrong extra probe on every miss.
     bool frameSuffixFallback = false;
 
+    // Which of the install's builds to open — see CascOpenKey::productCode.
+    std::string productCode;
+
     // Community `id;path` CSV. A path rather than the bytes: the storage
     // borrows them for its lifetime and is shared between readers, so the
     // registry owns them (see casc_registry.h).

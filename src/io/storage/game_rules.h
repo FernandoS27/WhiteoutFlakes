@@ -41,6 +41,10 @@ struct StorageConfig {
     // reason as the listfile: without it a chunk of the install reads as
     // missing rather than as encrypted.
     std::string tactKeyPath;
+    // Which build of the install to open, by its `.build.info` product code.
+    // Warcraft III only, whose PTR (`w3t`) shares a directory with retail
+    // (`w3`). Empty is the first active build.
+    std::string productCode;
     bool ignoreCasc = false;
     bool ignoreArchives = false;
 };

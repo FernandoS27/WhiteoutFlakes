@@ -7,6 +7,7 @@
 #include "localization.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "session/game_profiles.h"
 #include "session/storage_session.h"
 #include "settings_ini.h"
 #include "storage_explorer.h"
@@ -55,11 +56,13 @@ void StorageExplorerHost::ApplyGameKeys(tools::StorageExplorer& panel) {
             keys.installPath = provider.InstallPath();
             keys.listfilePath = provider.ListfilePath();
             keys.tactKeyPath = provider.TactKeyPath();
+            keys.productCode = provider.CascProductCode();
         } else {
             const IoPathOverrides o = LoadIoPathOverrides(game);
             keys.installPath = o.installPath;
             keys.listfilePath = o.listfilePath;
             keys.tactKeyPath = o.tactKeyPath;
+            keys.productCode = CascProductCodeOf(game, o.ptrBuild);
         }
         return keys;
     });

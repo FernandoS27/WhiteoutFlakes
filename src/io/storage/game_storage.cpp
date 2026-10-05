@@ -95,6 +95,11 @@ StorageBuilder& StorageBuilder::AssetPrefixes() {
     return *this;
 }
 
+StorageBuilder& StorageBuilder::ProductCode(std::string code) {
+    productCode_ = std::move(code);
+    return *this;
+}
+
 StorageBuilder& StorageBuilder::Listfile(std::string csvPath) {
     listfilePath_ = std::move(csvPath);
     return *this;
@@ -156,6 +161,7 @@ std::unique_ptr<GameStorage> StorageBuilder::Build(ProgressMonitor* progress) {
         opts.fileIds = fileIds_;
         opts.frameSuffixFallback = frameSuffixFallback_;
         opts.assetPrefixFallback = assetPrefixes_;
+        opts.productCode = productCode_;
         opts.listfilePath = listfilePath_;
         opts.tactKeyFile = tactKeyPath_;
         // Unconditional, and deliberately NOT paired with the key list. It was

@@ -132,6 +132,7 @@ TEST_CASE("A settings game switch opens nothing", "[provider]") {
         p.SetGame(game);
         p.SetListfilePath({});
         p.SetTactKeyPath({});
+        p.SetCascProductCode({});
         p.SetInstallPath(p.GamePath(game));
         p.SetHotsInstallPath(p.HotsPath());
         p.SetIgnoreCasc(false);
@@ -211,6 +212,7 @@ TEST_CASE("Re-applying a setting unchanged opens nothing", "[provider]") {
     p.SetInstallPath(p.InstallPath());
     p.SetMpqList(p.MpqList());
     p.SetListfilePath(std::filesystem::path(p.ListfilePath()));
+    p.SetCascProductCode(p.CascProductCode());
     p.SetIgnoreCasc(p.IgnoreCasc());
     p.SetIgnoreMpq(p.IgnoreMpq());
     CHECK_FALSE(p.StoragesPending());
@@ -721,4 +723,55 @@ TEST_CASE("One install opens once, however many readers it has", "[provider][cas
     // Weakly held, so the last reader closing it frees it rather than leaving
     // an install open for the life of the process.
     CHECK(OpenCascCount() <= before);
+}
+
+TEST_CASE("Warcraft III's PTR build is a storage of its own", "[provider][casc]") {
+    namespace wio = whiteout::flakes::io;
+    FileContentProvider retail;
+    if (retail.Wc3Path().empty())
+        SKIP("no Warcraft III install found");
+    if (!retail.HasCasc())
+        SKIP("Warcraft III install has no CASC storage (pre-Reforged?)");
+
+    // Retail and the PTR install into one directory and share its `Data/`, so
+    // the product code is all that tells the two builds apart: it has to pick
+    // the build AND be part of what an open storage is shared on.
+    FileContentProvider ptr;
+    ptr.SetCascProductCode("w3t");
+    CHECK(ptr.StoragesPending()); // a setting, like the rest: nothing opened yet
+    if (!ptr.HasCasc())
+        SKIP("this Warcraft III install has no PTR build");
+    CHECK(ptr.OpenCascRoots() == retail.OpenCascRoots());
+
+    // The same two storages, asked for again as the providers open them.
+    const std::size_t open = OpenCascCount();
+    wio::CascOpenKey key;
+    key.root = retail.Wc3Path();
+    key.zeroFillEncrypted = true;
+    std::string error;
+    const auto first = wio::AcquireSharedCasc(key, error);
+    key.productCode = "w3t";
+    const auto test = wio::AcquireSharedCasc(key, error);
+    REQUIRE(first);
+    REQUIRE(test);
+    CHECK(first != test);
+    CHECK(OpenCascCount() == open);
+    const auto firstBuild = first->Storage().product();
+    const auto testBuild = test->Storage().product();
+    std::printf("[provider] wc3 builds: default %s, w3t %s\n",
+                firstBuild ? firstBuild->version.c_str() : "?",
+                testBuild ? testBuild->version.c_str() : "?");
+
+    // A browser told the same code walks the provider's storage, not a third.
+    StorageBrowser browser;
+    browser.SetCascProductCode("w3t");
+    REQUIRE(browser.Open(retail.Wc3Path(), StorageKind::Casc, &error));
+    CHECK(OpenCascCount() == open);
+
+    // A build the install does not list opens nothing. Falling back to the one
+    // that is there would show retail's files under the PTR's name.
+    FileContentProvider none;
+    none.SetCascProductCode("no-such-build");
+    CHECK_FALSE(none.HasCasc());
+    CHECK(OpenCascCount() == open);
 }

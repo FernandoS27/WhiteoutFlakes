@@ -105,6 +105,7 @@ private:
     std::string tactKeys_;   // World of Warcraft page: the TACT key list
     std::string newMpq_;
     bool ignoreCasc_ = false;
+    bool ptrBuild_ = false; // Warcraft III page: the PTR build in place of retail
     bool ignoreMpq_ = false;
     std::vector<std::string> mpqList_;
     bool buffersSeeded_ = false;

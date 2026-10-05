@@ -16,6 +16,7 @@
 #include <map>
 #include <mutex>
 #include <thread>
+#include <tuple>
 
 namespace whiteout::flakes::io {
 
@@ -166,10 +167,11 @@ std::mutex& RegistryMutex() {
     return mu;
 }
 
-std::map<std::tuple<std::string, std::string, std::string, bool>, std::shared_ptr<Slot>>&
-Registry() {
-    static std::map<std::tuple<std::string, std::string, std::string, bool>, std::shared_ptr<Slot>>
-        map;
+// Root, product code, listfile, TACT keys, zero-fill.
+using RegistryKey = std::tuple<std::string, std::string, std::string, std::string, bool>;
+
+std::map<RegistryKey, std::shared_ptr<Slot>>& Registry() {
+    static std::map<RegistryKey, std::shared_ptr<Slot>> map;
     return map;
 }
 
@@ -253,8 +255,8 @@ std::shared_ptr<const SharedCasc> AcquireSharedCasc(const CascOpenKey& key, std:
     std::shared_ptr<Slot> slot;
     {
         std::lock_guard lk(RegistryMutex());
-        auto& entry =
-            Registry()[std::make_tuple(root, listfilePath, key.tactKeyFile, key.zeroFillEncrypted)];
+        auto& entry = Registry()[RegistryKey(root, key.productCode, listfilePath, key.tactKeyFile,
+                                             key.zeroFillEncrypted)];
         if (!entry)
             entry = std::make_shared<Slot>();
         slot = entry;
@@ -298,6 +300,7 @@ std::shared_ptr<const SharedCasc> AcquireSharedCasc(const CascOpenKey& key, std:
     // The caller's spelling, not the normalised key: the key exists to decide
     // identity, and a status display wants the path a human typed.
     co.path = key.root;
+    co.product = key.productCode;
     co.pool = pool.get();
     co.errorOut = &error;
     if (!listfile.empty())
@@ -337,7 +340,8 @@ std::shared_ptr<const SharedCasc> AcquireSharedCasc(const CascOpenKey& key, std:
     std::shared_ptr<const SharedCasc> shared(
         new SharedCasc(key.root, std::move(pool), std::move(listfile), std::move(*storage)));
     slot->storage = shared;
-    std::printf("[casc] storage opened: %s%s%s\n", key.root.c_str(),
+    const std::string build = key.productCode.empty() ? "" : " (build " + key.productCode + ")";
+    std::printf("[casc] storage opened: %s%s%s%s\n", key.root.c_str(), build.c_str(),
                 shared->HasListfile() ? " (with listfile)" : "", keys ? " (with TACT keys)" : "");
     return shared;
 }

@@ -177,6 +177,20 @@ public:
     void SetTactKeyPath(const std::filesystem::path& keyList);
     std::string TactKeyPath() const;
 
+    // ---- Build (Warcraft III) ----
+    //
+    // One install can hold several builds behind a single `.build.info` —
+    // Warcraft III's PTR (`w3t`) lives in the same directory as retail (`w3`)
+    // — and this names the one its CASC opens, by its product code there.
+    // Empty takes the first active build. A code the install does not list
+    // opens no CASC at all, so asking for a PTR that is not installed never
+    // quietly reads retail.
+    //
+    // Same slot rules as the listfile: belongs to the current game, applied on
+    // its next storage open.
+    void SetCascProductCode(const std::string& code);
+    std::string CascProductCode() const;
+
     // Currently-active install root. Both CASC and the MPQ list search from
     // this directory. Defaults to Wc3Path(); pass an empty string to revert.
     // Returned by value because reconfiguration from another thread could

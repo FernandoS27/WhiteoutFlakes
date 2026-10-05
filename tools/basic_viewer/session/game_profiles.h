@@ -20,13 +20,16 @@ struct GameProfile {
     const char* displayName;
     /// Never shipped an MPQ, so its IO page offers CASC roots and nothing else.
     bool cascOnly;
+    /// The `.build.info` product code of its PTR, which installs into the same
+    /// directory as retail. Null where the IO page offers no such choice.
+    const char* ptrProductCode;
 };
 
 inline constexpr std::array<GameProfile, 4> kGameProfiles = {{
-    {ProductId::Wc3, "Warcraft III", false},
-    {ProductId::Sc2, "StarCraft II / Storm", true},
-    {ProductId::Wow, "World of Warcraft", false},
-    {ProductId::D3, "Diablo III", true},
+    {ProductId::Wc3, "Warcraft III", false, "w3t"},
+    {ProductId::Sc2, "StarCraft II / Storm", true, nullptr},
+    {ProductId::Wow, "World of Warcraft", false, nullptr},
+    {ProductId::D3, "Diablo III", true, nullptr},
 }};
 
 /// @p game's row; Warcraft III's for a product with none.
@@ -35,6 +38,13 @@ constexpr const GameProfile& GameProfileOf(ProductId game) {
         if (p.product == game)
             return p;
     return kGameProfiles[0];
+}
+
+/// What FileContentProvider::SetCascProductCode takes for @p game's profile:
+/// its PTR's code when that is asked for and the game has one, else none.
+constexpr const char* CascProductCodeOf(ProductId game, bool ptrBuild) {
+    const char* code = GameProfileOf(game).ptrProductCode;
+    return ptrBuild && code ? code : "";
 }
 
 } // namespace whiteout::flakes
