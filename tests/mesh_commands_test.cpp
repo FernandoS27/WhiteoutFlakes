@@ -110,6 +110,25 @@ TEST_CASE("A box's faces by normal: exactly one faces +Z", "[mcp][mesh]") {
     CHECK(session.ElementPicks().CountAt(edit::MeshLevel::Polygon).first == 4);
 }
 
+TEST_CASE("mesh_create: a primitive binds whole to the bone named", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "node_add", R"({"kind":"bone","name":"First"})");
+    Ok(session, "node_add", R"({"kind":"bone","name":"Second","parent":"First","position":[0,0,20]})");
+    const u32 second = session.Handles().Resolve(edit::HandleKind::Node, "Second").index;
+    const std::vector<u8> before = Bytes(session);
+    Ok(session, "mesh_create", R"({"primitive":"box","size":4,"name":"Box","bone":"Second"})");
+    const wem::Mesh& box = MeshNamed(session, "Box");
+    REQUIRE(box.skin.vertexCount() == box.vertexCount());
+    for (u32 v = 0; v < box.vertexCount(); ++v) {
+        INFO("vertex " << v);
+        REQUIRE(box.skin.forVertex(v).size() == 1u);
+        CHECK(box.skin.forVertex(v)[0].bone == second);
+    }
+    // The bind is part of the one step that made it.
+    REQUIRE(session.Undo());
+    CHECK(Bytes(session) == before);
+}
+
 TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
     struct Case {
         const char* primitive;

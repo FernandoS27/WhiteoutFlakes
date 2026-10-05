@@ -4,6 +4,7 @@
 // and stay out of here.
 
 #include "edit/commands/command_args.h"
+#include "edit/commands/reflect_json.h"
 
 #include "edit/anim_channels.h"
 #include "edit/effect_edits.h"
@@ -108,6 +109,15 @@ const EffectField* FieldOf(const EditSession& session, u32 node, const std::stri
     return nullptr;
 }
 
+/// How many of the agent's units one stored unit is: a `PREM`'s angles are
+/// radians, shown in degrees as every angle is (a `PRE2`'s are degrees already).
+f32 Shown(const EffectField& field) {
+    return field.kind == wem::NodeKind::Wc3ParticleEmitter1 &&
+                   InDegrees(wem::Wc3ParticleEmitter1Payload{}, field.name)
+               ? static_cast<f32>(kDegreesPerRadian)
+               : 1.0f;
+}
+
 std::string Number(f32 value) {
     char text[32];
     std::snprintf(text, sizeof(text), "%g", static_cast<double>(value));
@@ -147,6 +157,9 @@ std::optional<FieldArgs> ReadFieldArgs(EditSession& session, const json::Value& 
         failed = CommandResult::Fail(error);
         return std::nullopt;
     }
+    // A factor has no unit.
+    if (std::string_view(key) != "factor")
+        out.number /= Shown(*out.field);
     return out;
 }
 
@@ -158,8 +171,8 @@ CommandResult EffectSet(CommandContext& context, const json::Value& json) {
         return failed;
     const EffectField& field = *in->field;
     if (in->number < field.min || in->number > field.max)
-        return CommandResult::Fail(std::string(field.name) + " takes " + Number(field.min) +
-                                   (field.max < 1e29f ? " to " + Number(field.max) : " or more") + ".");
+        return CommandResult::Fail(std::string(field.name) + " takes " + Number(field.min * Shown(field)) +
+                                   (field.max < 1e29f ? " to " + Number(field.max * Shown(field)) : " or more") + ".");
     wem::Node& node = session.Nodes()->nodes[in->node];
     EffectFieldEdit edit(session, in->node, field, *field.ref(node));
     // A rest value under keys is a number the picture never shows (§5.2).
@@ -170,9 +183,9 @@ CommandResult EffectSet(CommandContext& context, const json::Value& json) {
     edit.Commit();
     CommandResult result;
     result.data = EffectSummary(session, in->node);
-    result.data.set("value", Num(*field.ref(node)));
+    result.data.set("value", Num(*field.ref(node) * Shown(field)));
     result.text = "Set " + std::string(field.name) + " of '" + session.Handles().HandleOf(HandleKind::Node, in->node) +
-                  "' to " + Number(*field.ref(node)) + ".";
+                  "' to " + Number(*field.ref(node) * Shown(field)) + ".";
     return result;
 }
 
@@ -197,7 +210,8 @@ CommandResult EffectTrack(CommandContext& context, const json::Value& json, bool
     result.data.set("keys", Num(static_cast<f64>(edit.Keying().Keys())));
     result.data.set("animations", Num(static_cast<f64>(edit.Keying().animations.size())));
     result.text = std::string(scale ? "Scaled " : "Offset ") + field.name + "'s track by " +
-                  (scale ? "x" : "") + Number(in->number) + ": " + KeyedCount(edit) + ", and its rest value.";
+                  (scale ? "x" : "") + Number(scale ? in->number : in->number * Shown(field)) + ": " +
+                  KeyedCount(edit) + ", and its rest value.";
     return result;
 }
 
@@ -243,8 +257,9 @@ void RegisterEffectCommands(CommandRegistry& r) {
     r.Add("effect_set",
           "Set one number of an effect, as its gizmo or form row does. A particle emitter 2: speed, variation, "
           "latitude (degrees), gravity, emission_rate, width, length, lifespan, middle_time (0..1), start_size, "
-          "middle_size, end_size, tail_length. A ribbon: height_above, height_below, lifespan, gravity. A keyed "
-          "field is refused: effect_scale_track or effect_offset_track edits it.",
+          "middle_size, end_size, tail_length. A ribbon: height_above, height_below, lifespan, gravity. A particle "
+          "emitter: latitude and longitude (degrees), speed, gravity, lifespan, emission_rate. A keyed field is "
+          "refused: effect_scale_track or effect_offset_track edits it.",
           R"({"type":"object","properties":{
             "node":{"type":"string","description":"The effect's handle."},
             "field":{"type":"string","description":"The field: its name, or the form's key (edit.field.speed)."},

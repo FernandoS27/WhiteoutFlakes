@@ -4,15 +4,22 @@
 
 #include "edit/commands/command_args.h"
 
+#include "edit/commands/reflect_json.h"
+
+#include "edit/anim_channels.h"
 #include "edit/anim_curves.h"
 #include "edit/anim_edits.h"
+#include "edit/anim_mirror.h"
+#include "edit/anim_pose.h"
 #include "edit/anim_sample.h"
+#include "edit/key_reduce_tool.h"
 
 #include <whiteout/models/wem/anim/track_read.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 
 namespace whiteout::flakes::edit::commands {
 
@@ -113,21 +120,28 @@ CommandResult ClipDuration(CommandContext& context, const json::Value& json) {
     const u32 clip = ModelClip(args, session);
     const f32 seconds = args.Number("duration_ms", 0.0f) / 1000.0f;
     const bool stretch = args.Bool("stretch", true);
+    const bool trim = args.Bool("trim", true);
     if (!args.Ok())
         return args.Failed();
     if (seconds <= 0.0f)
         return CommandResult::Fail("duration_ms " + std::to_string(seconds * 1000.0f) + " must be above 0.");
-    const DurationEffect effect = PreviewDuration(session.Document(), session.ModelIndex(), clip, seconds, stretch);
-    AnimEdit edit = SetClipDuration(session.Document(), session.ModelIndex(), clip, seconds, stretch);
+    const DurationEffect effect =
+        PreviewDuration(session.Document(), session.ModelIndex(), clip, seconds, stretch, trim);
+    AnimEdit edit = SetClipDuration(session.Document(), session.ModelIndex(), clip, seconds, stretch, trim);
     CommandResult result;
     if (!edit.empty())
         session.Commit(std::move(edit));
+    const u32 past = KeysPastEnd(session.Document().clips[clip]);
     result.data = ClipSummary(session, clip);
     result.data.set("keys_erased", Num(effect.erased));
     result.data.set("keys_merged", Num(effect.merged));
+    result.data.set("keys_past_end", Num(past));
     result.text = "The clip lasts " + std::to_string(Ms(seconds)) + " ms" +
-                  (stretch ? ", its keys stretched with it" : ", its keys where they were") + "; " +
-                  std::to_string(effect.erased) + " key(s) erased, " + std::to_string(effect.merged) + " merged.";
+                  (stretch       ? ", its keys stretched with it"
+                   : effect.erased ? ", the keys past its end erased"
+                                   : ", its keys where they were") +
+                  "; " + std::to_string(effect.erased) + " key(s) erased, " + std::to_string(effect.merged) +
+                  " merged." + (past ? " " + std::to_string(past) + " key(s) past the end never play." : "");
     return result;
 }
 
@@ -164,6 +178,26 @@ CommandResult ClipDuplicate(CommandContext& context, const json::Value& json) {
     CommandResult result;
     result.data = ClipSummary(session, copy);
     result.text = "Duplicated the clip as '" + session.Handles().HandleOf(HandleKind::Clip, copy) + "'.";
+    return result;
+}
+
+CommandResult ClipSwap(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 with = args.Handle(HandleKind::Clip, "with");
+    if (!args.Ok())
+        return args.Failed();
+    const std::string a = session.Handles().HandleOf(HandleKind::Clip, clip);
+    const std::string b = session.Handles().HandleOf(HandleKind::Clip, with);
+    AnimEdit edit = SwapClips(session.Document(), session.ModelIndex(), clip, with);
+    if (edit.empty())
+        return CommandResult::Fail("Refused: swap two different clips of this model, both animations or both global "
+                                   "loops.");
+    session.Commit(std::move(edit));
+    CommandResult result;
+    result.text = "'" + a + "' and '" + b + "' swapped what they play; each kept its name. What names a clip by "
+                  "slot stays with the slot: an animation set's tags, a test pose's base, a bake's Comes from.";
     return result;
 }
 
@@ -365,6 +399,557 @@ CommandResult KeyInterpolation(CommandContext& context, const json::Value& json)
     return result;
 }
 
+// ---- Any animated channel (MCP_NEXT_PLAN.md 5.2) ------------------------------------------
+
+/// The track "target" names, as scene_query {kind: tracks} lists it: {node,
+/// channel}, {material, layer?, profile?, channel}, {mesh, section?, channel}
+/// or {physics: id, channel}. A listed kind (or target) and sub are taken too.
+std::optional<TrackRow> TrackArg(Args& args, const EditSession& session) {
+    const json::Value* given = args.Raw("target");
+    if (!given || !given->isObject()) {
+        args.Fail("target is required: {node, channel}, {material, layer, channel}, {mesh, section, channel} or "
+                  "{physics, channel}, as scene_query {kind: tracks} lists them");
+        return std::nullopt;
+    }
+    Args in(*given, session);
+    wem::TrackTarget target;
+    if (in.Has("node")) {
+        target.node = in.Handle(HandleKind::Node, "node");
+    } else if (in.Has("material")) {
+        target.kind = wem::TrackTarget::Kind::MaterialLayer;
+        target.material.slot = in.Handle(HandleKind::Material, "material");
+        target.material.profile = in.Enum("profile",
+                                          {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
+                                           {"wc3_classic", wem::ProfileId::Wc3Classic}},
+                                          session.Profile());
+        target.sub = static_cast<u32>(in.Number("layer", 0.0f));
+    } else if (in.Has("mesh")) {
+        target.kind = wem::TrackTarget::Kind::Section;
+        target.mesh = in.Handle(HandleKind::Mesh, "mesh");
+        target.sub = static_cast<u32>(in.Number("section", 0.0f));
+    } else if (in.Has("physics")) {
+        target.kind = wem::TrackTarget::Kind::Physics;
+        target.sub = static_cast<u32>(in.Number("physics", 0.0f));
+    } else {
+        in.Fail("target names a node, a material, a mesh or a physics record");
+    }
+    std::string why;
+    const json::Value* kind = given->find("kind") ? given->find("kind") : given->find("target");
+    if (kind && in.Ok() && !reflect_json::EnumFromJson(*kind, target.kind, why))
+        in.Fail("target.kind " + why);
+    if (const json::Value* sub = given->find("sub"); sub && sub->isNumber())
+        target.sub = sub->asU32();
+    const json::Value* channel = given->find("channel");
+    if (!channel)
+        in.Fail("target.channel is required: translation, rotation, scale, visibility, alpha, color, ...");
+    else if (in.Ok() && !reflect_json::EnumFromJson(*channel, target.channel, why))
+        in.Fail("target.channel " + why);
+    if (!in.Ok()) {
+        args.Fail(in.Error());
+        return std::nullopt;
+    }
+    if (IsEventsTarget(target)) {
+        args.Fail("events are event_add's, event_move's and event_remove's");
+        return std::nullopt;
+    }
+    std::optional<TrackRow> row = RowOf(session.Document(), session.ModelIndex(), target);
+    if (!row)
+        args.Fail("that target has no such track: a node keys the channels its kind has, a material layer its "
+                  "colour, alpha and texture, a section its colour and alpha");
+    return row;
+}
+
+/// The value type a track's keys hold: its channel's, else what it would be made.
+geom::AttrType TypeOf(const EditSession& session, const TrackRow& row) {
+    const wem::AnimChannel* channel = FindChannel(session.Document().models[session.ModelIndex()], row.target);
+    return channel ? channel->valueType : row.type;
+}
+
+/// @p key's value as @p type's bytes: a number, an array of the type's
+/// numbers, degrees or a quaternion for a rotation, a boolean.
+std::optional<std::vector<u8>> ValueArg(Args& args, std::string_view key, geom::AttrType type) {
+    if (type == geom::AttrType::Quat) {
+        const std::optional<Quaternion> q = args.Rotation(key);
+        if (!q)
+            args.Fail(std::string(key) + " takes a rotation: [x,y,z] degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}");
+        return q ? std::optional<std::vector<u8>>(Bytes(*q)) : std::nullopt;
+    }
+    const json::Value* v = args.Raw(key);
+    const u32 lanes = geom::AttrTypeComponents(type);
+    std::vector<f64> numbers;
+    if (v && v->isNumber())
+        numbers.push_back(v->asNumber());
+    else if (v && v->isBool())
+        numbers.push_back(v->asBool() ? 1.0 : 0.0);
+    else if (v && v->isArray())
+        for (usize i = 0; i < v->size(); ++i)
+            if (v->at(i).isNumber())
+                numbers.push_back(v->at(i).asNumber());
+    if (numbers.size() != lanes) {
+        args.Fail(std::string(key) + " takes " + (lanes == 1 ? std::string("a number") : std::to_string(lanes) + " numbers") +
+                  " for this track");
+        return std::nullopt;
+    }
+    std::vector<u8> out(geom::AttrTypeSize(type));
+    const u32 lane = static_cast<u32>(out.size()) / lanes;
+    for (u32 k = 0; k < lanes; ++k) {
+        const f64 n = numbers[k];
+        u8* at = out.data() + k * lane;
+        switch (type) {
+        case geom::AttrType::U8x4:
+        case geom::AttrType::Bool:
+            *at = static_cast<u8>(std::clamp(std::lround(n), 0l, 255l));
+            break;
+        case geom::AttrType::U16: {
+            const u16 x = static_cast<u16>(std::clamp<f64>(std::round(n), 0.0, 65535.0));
+            std::memcpy(at, &x, sizeof(x));
+            break;
+        }
+        case geom::AttrType::U32:
+        case geom::AttrType::U32x4: {
+            const u32 x = static_cast<u32>(std::clamp<f64>(std::round(n), 0.0, 4294967295.0));
+            std::memcpy(at, &x, sizeof(x));
+            break;
+        }
+        case geom::AttrType::I32: {
+            const i32 x = static_cast<i32>(std::clamp<f64>(std::round(n), -2147483648.0, 2147483647.0));
+            std::memcpy(at, &x, sizeof(x));
+            break;
+        }
+        default: {
+            const f32 x = static_cast<f32>(n);
+            std::memcpy(at, &x, sizeof(x));
+            break;
+        }
+        }
+    }
+    return out;
+}
+
+/// The keys a key command names in @p clip: one track's (target), or a node's
+/// channels (node, channels), at the times ms lists or all of them.
+std::vector<KeyRef> KeysArg(Args& args, const EditSession& session, u32 clip) {
+    std::vector<KeyRef> keys;
+    if (!args.Has("target")) {
+        const u32 node = args.Handle(HandleKind::Node, "node");
+        if (!args.Ok())
+            return keys;
+        keys = NamedKeys(args, session, clip, node);
+    } else if (const std::optional<TrackRow> row = TrackArg(args, session)) {
+        const wem::AnimChannel* channel = FindChannel(session.Document().models[session.ModelIndex()], row->target);
+        std::vector<u32> times;
+        if (const json::Value* list = args.Raw("ms"); list && list->isArray())
+            for (usize i = 0; i < list->size(); ++i)
+                times.push_back(list->at(i).asU32());
+        if (channel)
+            for (const u32 ms : KeyTimes(session.Document(), clip, channel->id))
+                if (times.empty() || std::find(times.begin(), times.end(), ms) != times.end())
+                    keys.push_back({channel->id, ms});
+    }
+    if (args.Ok() && keys.empty())
+        args.Fail("No key matches in that clip (ms narrows it); scene_query {kind: tracks, clip, fields: [node, "
+                  "target, sub, channel, times_ms]} lists them");
+    return keys;
+}
+
+/// Every component of each key, as a curve window's whole-key selection.
+std::vector<CurveKeyRef> WholeKeys(const EditSession& session, std::span<const KeyRef> keys) {
+    std::vector<CurveKeyRef> refs;
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    for (const KeyRef& key : keys) {
+        const wem::AnimChannel* channel = model.animChannels.find(key.channel);
+        const u32 components = channel ? CurveComponents(channel->valueType) : 1u;
+        refs.push_back({key, static_cast<u8>((1u << components) - 1u)});
+    }
+    return refs;
+}
+
+CommandResult Committed(EditSession& session, AnimEdit edit, std::string done, std::string why) {
+    if (!session.Commit(std::move(edit)))
+        return CommandResult::Fail(std::move(why));
+    CommandResult result;
+    result.text = std::move(done);
+    return result;
+}
+
+Controller ControllerArg(Args& args, std::string_view key) {
+    return args.Enum(key,
+                     {{"step", Controller::Step},
+                      {"linear", Controller::Linear},
+                      {"hermite", Controller::Hermite},
+                      {"tcb", Controller::Tcb},
+                      {"bezier", Controller::Bezier}},
+                     Controller::None);
+}
+
+CommandResult TrackKey(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 ms = static_cast<u32>(args.Number("ms", 0.0f));
+    const std::optional<TrackRow> row = TrackArg(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    const geom::AttrType type = TypeOf(session, *row);
+    const std::optional<std::vector<u8>> value = ValueArg(args, "value", type);
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (ms > Ms(document.clips[clip].duration))
+        return CommandResult::Fail("ms " + std::to_string(ms) + " is past the clip's end (" +
+                                   std::to_string(Ms(document.clips[clip].duration)) + " ms).");
+    const KeyGate gate = CanKeyTrack(document, model, clip, row->target);
+    if (!gate.ok())
+        return CommandResult::Fail(std::string("Cannot key that: ") + RefusalText(gate.refusal) + ".");
+    const wem::AnimChannel* channel = FindChannel(document.models[model], row->target);
+    const std::vector<u8> before = channel ? SampleChannel(document, model, *channel, PoseTime{clip, ms, static_cast<i32>(ms)})
+                                           : RestValue(document, model, *row);
+    const AnimCapture capture = CaptureClips(document, model, ClipsForTrack(document, model, clip, row->target, type));
+    WriteTrackKey(document, model, clip, row->target, type, ms, *value, before, args.Bool("on_curve", false));
+    return Committed(session, DiffClips(document, model, capture),
+                     "Keyed the track at " + std::to_string(ms) + " ms of '" +
+                         session.Handles().HandleOf(HandleKind::Clip, clip) + "'.",
+                     "Nothing changed: the track holds that value there already.");
+}
+
+CommandResult TrackErase(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const std::vector<KeyRef> keys = args.Ok() ? KeysArg(args, session, clip) : std::vector<KeyRef>{};
+    if (!args.Ok())
+        return args.Failed();
+    return Committed(session, EraseKeys(session.Document(), session.ModelIndex(), clip, keys),
+                     "Erased " + std::to_string(keys.size()) + " key(s).", "Nothing was erased.");
+}
+
+CommandResult TrackAnimate(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const Controller to = ControllerArg(args, "controller");
+    const std::optional<TrackRow> row = TrackArg(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    if (to == Controller::None)
+        return CommandResult::Fail("controller is required: step, linear, hermite, tcb or bezier.");
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const geom::AttrType type = TypeOf(session, *row);
+    if (!ControllerAllowed(to, row->target, type, wem::GameOf(document.defaultProfile)))
+        return CommandResult::Fail("That interpolation is refused for this track (a Warcraft III rotation takes no "
+                                   "Bezier; a flag or an index only steps).");
+    AnimEdit edit = AnimateTrack(document, model, clip, row->target, type, to);
+    if (edit.empty())
+        if (const wem::AnimChannel* channel = FindChannel(document.models[model], row->target))
+            edit = SetController(document, model, channel->id, to);
+    return Committed(session, std::move(edit), "The track is animated, its keys interpolated that way.",
+                     "Nothing changed: the track is animated that way already, or its clock is another clip's.");
+}
+
+CommandResult KeyTangents(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 ms = static_cast<u32>(args.Number("ms", 0.0f));
+    const std::optional<TrackRow> row = TrackArg(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::AnimChannel* channel = FindChannel(document.models[model], row->target);
+    if (!channel)
+        return CommandResult::Fail("Nothing keys that track.");
+    const std::optional<std::vector<u8>> in = ValueArg(args, "in", channel->valueType);
+    const std::optional<std::vector<u8>> out = ValueArg(args, "out", channel->valueType);
+    if (!args.Ok())
+        return args.Failed();
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    if (!WriteKeyTangents(document, model, clip, KeyRef{channel->id, ms}, *in, *out))
+        return CommandResult::Fail("No tangents there: a key's tangents are a Hermite or Bezier track's, and a "
+                                   "rotation's are not set by hand (track_animate sets the interpolation).");
+    return Committed(session, DiffClips(document, model, capture), "Set the key's tangents.",
+                     "Nothing changed: the key has those tangents.");
+}
+
+CommandResult KeyTcb(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 ms = static_cast<u32>(args.Number("ms", 0.0f));
+    const Vector3f tcb{args.Number("tension", 0.0f), args.Number("continuity", 0.0f), args.Number("bias", 0.0f)};
+    const std::optional<TrackRow> row = TrackArg(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::AnimChannel* channel = FindChannel(document.models[model], row->target);
+    if (!channel)
+        return CommandResult::Fail("Nothing keys that track.");
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    if (!WriteKeyTcb(document, model, clip, KeyRef{channel->id, ms}, tcb))
+        return CommandResult::Fail("No TCB key there: the track is not TCB (track_animate sets it), or no key is at "
+                                   "that time.");
+    return Committed(session, DiffClips(document, model, capture), "Set the key's tension, continuity and bias.",
+                     "Nothing changed: the key has those already.");
+}
+
+CommandResult KeysMove(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const i32 by = static_cast<i32>(std::lround(args.Number("by_ms", 0.0f)));
+    const bool copy = args.Bool("copy", false);
+    const std::vector<KeyRef> keys = args.Ok() ? KeysArg(args, session, clip) : std::vector<KeyRef>{};
+    if (!args.Ok())
+        return args.Failed();
+    if (by == 0)
+        return CommandResult::Fail("by_ms is the move, in ms: not 0.");
+    return Committed(session, MoveKeys(session.Document(), session.ModelIndex(), clip, keys, by, copy),
+                     (copy ? "Copied " : "Moved ") + std::to_string(keys.size()) + " key(s) by " + std::to_string(by) +
+                         " ms; a key landing on another replaces it.",
+                     "Nothing moved: the keys are at the clip's edge.");
+}
+
+CommandResult KeysScale(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const bool values = args.String("what", "time") == "value";
+    const f32 factor = args.Number("factor", 1.0f);
+    const i32 pivot = static_cast<i32>(std::lround(args.Number("pivot_ms", 0.0f)));
+    const std::vector<KeyRef> keys = args.Ok() ? KeysArg(args, session, clip) : std::vector<KeyRef>{};
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    std::vector<KeyMove> moves;
+    if (values)
+        ScaleKeyValues(document, model, clip, WholeKeys(session, keys), factor);
+    else
+        moves = ScaleKeyTimes(document, model, clip, keys, pivot, factor);
+    AnimEdit edit = DiffClips(document, model, capture);
+    if (!edit.empty())
+        edit.moved = std::move(moves);
+    return Committed(session, std::move(edit),
+                     (values ? "Scaled the keys' values by " : "Scaled the keys' times about the pivot by ") +
+                         std::to_string(factor) + ".",
+                     "Nothing changed.");
+}
+
+CommandResult KeysShape(CommandContext& context, const json::Value& json, bool flat) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const std::vector<KeyRef> keys = args.Ok() ? KeysArg(args, session, clip) : std::vector<KeyRef>{};
+    if (!args.Ok())
+        return args.Failed();
+    const std::vector<CurveKeyRef> refs = WholeKeys(session, keys);
+    AnimEdit edit = flat ? FlattenKeys(session.Document(), session.ModelIndex(), clip, refs)
+                         : LinearizeKeys(session.Document(), session.ModelIndex(), clip, refs);
+    return Committed(session, std::move(edit), flat ? "Flattened the keys' tangents." : "Pointed the keys' tangents at their neighbours.",
+                     "Nothing changed: only a Hermite or Bezier track's keys have tangents, and these are so already.");
+}
+
+// ---- Clips and events (5.3) --------------------------------------------------------------
+
+u32 OtherClip(Args& args, const EditSession& session, std::string_view key) {
+    const u32 clip = args.Handle(HandleKind::Clip, key);
+    if (clip != wem::kInvalidIndex && session.Document().clips[clip].model != session.ModelIndex())
+        args.Fail(std::string(key) + " '" + session.Handles().HandleOf(HandleKind::Clip, clip) + "' drives another model");
+    return clip;
+}
+
+CommandResult ClipFromPose(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    NewClip spec;
+    spec.name = args.String("name");
+    spec.duration = args.Number("duration_ms", 1000.0f) / 1000.0f;
+    spec.looping = args.Bool("looping", true);
+    const u32 from = OtherClip(args, session, "from_clip");
+    const u32 ms = static_cast<u32>(args.Number("ms", 0.0f));
+    if (!args.Ok())
+        return args.Failed();
+    if (spec.name.empty())
+        return CommandResult::Fail("name is required.");
+    if (!IsPoseSource(session.Document(), session.ModelIndex(), from))
+        return CommandResult::Fail("from_clip must be one of the model's animations, not a global loop.");
+    ClipAddEdit add = AddClipFromPose(session.Document(), session.ModelIndex(), spec, from, ms);
+    if (add.empty())
+        return CommandResult::Fail("The clip could not be added.");
+    session.Commit(std::move(add));
+    const u32 clip = static_cast<u32>(session.Document().clips.size() - 1);
+    CommandResult result;
+    result.data = ClipSummary(session, clip);
+    result.text = "Added clip '" + session.Handles().HandleOf(HandleKind::Clip, clip) + "', keyed at 0 with the pose at " +
+                  std::to_string(ms) + " ms of '" + session.Handles().HandleOf(HandleKind::Clip, from) + "'.";
+    return result;
+}
+
+CommandResult ClipCopyPose(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 from = OtherClip(args, session, "from_clip");
+    const u32 fromMs = static_cast<u32>(args.Number("from_ms", 0.0f));
+    const u32 clip = ModelClip(args, session);
+    const u32 ms = static_cast<u32>(args.Number("ms", 0.0f));
+    const wem::Model& owner = session.Document().models[session.ModelIndex()];
+    std::vector<u32> nodes;
+    if (args.Has("nodes")) {
+        nodes = args.Handles(HandleKind::Node, "nodes");
+    } else {
+        for (u32 n = 0; n < owner.nodes.size(); ++n)
+            nodes.push_back(n);
+    }
+    u8 filter = 0;
+    if (const json::Value* list = args.Raw("channels"); list && list->isArray()) {
+        for (usize i = 0; i < list->size(); ++i) {
+            const std::string& name = list->at(i).asString();
+            filter |= name == "rotate" ? kTrsRotation : name == "scale" ? kTrsScale : kTrsTranslation;
+        }
+    } else {
+        filter = kTrsAll;
+    }
+    const bool mirror = args.Bool("mirror", false);
+    const MirrorAxis axis = args.Enum("axis", {{"x", MirrorAxis::X}, {"y", MirrorAxis::Y}, {"z", MirrorAxis::Z}},
+                                      MirrorAxis::Y);
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (!IsPoseSource(document, model, from))
+        return CommandResult::Fail("from_clip must be one of the model's animations, not a global loop.");
+    const NodePose source = PoseNodes(document, model, PoseTime{from, fromMs, static_cast<i32>(fromMs)});
+    const NodePose now = PoseNodes(document, model, PoseTime{clip, ms, static_cast<i32>(ms)});
+    return Committed(session,
+                     CreateKeys(document, model, clip, nodes, filter, ms, source, now,
+                                mirror ? std::optional<MirrorAxis>(axis) : std::nullopt),
+                     std::string(mirror ? "Mirrored" : "Copied") + " the pose at " + std::to_string(fromMs) + " ms onto " +
+                         std::to_string(ms) + " ms.",
+                     "Nothing changed: no named node is animated in from_clip, or the pose is there already.");
+}
+
+CommandResult ClipMirror(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const MirrorAxis axis = args.Enum("axis", {{"x", MirrorAxis::X}, {"y", MirrorAxis::Y}, {"z", MirrorAxis::Z}},
+                                      MirrorAxis::Y);
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    // Captured before the pairs are declared, so the channels they add are
+    // the entry's too.
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    DeclareMirrorPairs(document.models[model], axis);
+    MirrorClip(document, model, clip, axis);
+    return Committed(session, DiffClips(document, model, capture),
+                     "Mirrored the clip: each side's keys are the other's, reflected.",
+                     "Nothing changed: no keyed node has a mirror partner.");
+}
+
+CommandResult ClipReduce(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    std::vector<u32> clips;
+    if (args.Has("clips")) {
+        clips = args.Handles(HandleKind::Clip, "clips");
+    } else {
+        for (u32 c = 0; c < session.Document().clips.size(); ++c)
+            if (session.Document().clips[c].model == session.ModelIndex())
+                clips.push_back(c);
+    }
+    const f32 percent = args.Number("percent", 0.1f);
+    if (!args.Ok())
+        return args.Failed();
+    const u32 model = session.ModelIndex();
+    auto reduced = std::make_shared<wem::Document>(session.Document());
+    KeyReduceRun run;
+    run.height = wem::ModelHeight(reduced->models[model]);
+    wem::KeyReduceOptions options;
+    options.tolerance = std::max(percent, 0.001f) * 0.01f * run.height;
+    options.clips = clips;
+    run.report = wem::ReduceKeys(*reduced, model, options);
+    run.clips = clips;
+    run.reduced = std::move(reduced);
+    if (run.report.keysAfter >= run.report.keysBefore)
+        return CommandResult::Fail("Nothing to reduce at that tolerance.");
+    const u64 before = run.report.keysBefore;
+    const u64 after = run.report.keysAfter;
+    CommandResult result = Committed(session, ApplyKeyReduction(session.Document(), model, run),
+                                     "Reduced the keys from " + std::to_string(before) + " to " +
+                                         std::to_string(after) + ", within " + std::to_string(percent) +
+                                         "% of the model's height.",
+                                     "Nothing to reduce at that tolerance.");
+    if (result.ok) {
+        result.data.set("keys_before", Num(static_cast<f64>(before)));
+        result.data.set("keys_after", Num(static_cast<f64>(after)));
+    }
+    return result;
+}
+
+std::vector<EventRef> EventsArg(Args& args, const EditSession& session, u32 clip, u32 node) {
+    std::vector<EventRef> events;
+    std::vector<u32> times;
+    if (const json::Value* list = args.Raw("ms"); list && list->isArray())
+        for (usize i = 0; i < list->size(); ++i)
+            times.push_back(list->at(i).asU32());
+    else if (list && list->isNumber())
+        times.push_back(list->asU32());
+    for (const u32 ms : EventTimes(session.Document(), clip, node))
+        if (times.empty() || std::find(times.begin(), times.end(), ms) != times.end())
+            events.push_back({node, ms});
+    if (events.empty())
+        args.Fail("No event of that node matches in that clip (ms narrows it).");
+    return events;
+}
+
+CommandResult EventAdd(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 node = args.Handle(HandleKind::Node, "node");
+    const u32 ms = static_cast<u32>(args.Number("ms", 0.0f));
+    if (!args.Ok())
+        return args.Failed();
+    const KeyGate gate = CanKeyEvents(session.Document(), session.ModelIndex(), clip, node);
+    if (!gate.ok())
+        return CommandResult::Fail(std::string("Cannot fire it there: ") + RefusalText(gate.refusal) + ".");
+    return Committed(session, AddEvent(session.Document(), session.ModelIndex(), clip, node, ms),
+                     "The event fires at " + std::to_string(ms) + " ms.",
+                     "Nothing changed: an event of that node is at that time already.");
+}
+
+CommandResult EventMove(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 node = args.Handle(HandleKind::Node, "node");
+    const i32 by = static_cast<i32>(std::lround(args.Number("by_ms", 0.0f)));
+    const std::vector<EventRef> events = args.Ok() ? EventsArg(args, session, clip, node) : std::vector<EventRef>{};
+    if (!args.Ok())
+        return args.Failed();
+    return Committed(session, MoveEvents(session.Document(), session.ModelIndex(), clip, events, by),
+                     "Moved " + std::to_string(events.size()) + " event(s) by " + std::to_string(by) + " ms.",
+                     "Nothing moved: by_ms is 0, or the events are at the clip's edge.");
+}
+
+CommandResult EventRemove(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 node = args.Handle(HandleKind::Node, "node");
+    const std::vector<EventRef> events = args.Ok() ? EventsArg(args, session, clip, node) : std::vector<EventRef>{};
+    if (!args.Ok())
+        return args.Failed();
+    return Committed(session, EraseEvents(session.Document(), session.ModelIndex(), clip, events),
+                     "Removed " + std::to_string(events.size()) + " event(s).", "Nothing was removed.");
+}
+
 } // namespace
 
 void RegisterAnimCommands(CommandRegistry& r) {
@@ -378,9 +963,12 @@ void RegisterAnimCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"clip":{"type":"string"},"name":{"type":"string","minLength":1}},
             "required":["clip","name"],"additionalProperties":false})",
           {false, false, true, false}, ClipRename);
-    r.Add("clip_duration", "Set a clip's length; stretch scales every key with it, otherwise keys keep their times.",
+    r.Add("clip_duration",
+          "Set a clip's length; stretch scales every key with it, otherwise keys keep their times and a shorter clip "
+          "trims the keys past its end (trim false keeps them, never played).",
           R"({"type":"object","properties":{"clip":{"type":"string"},
-            "duration_ms":{"type":"integer","minimum":1,"maximum":600000},"stretch":{"type":"boolean","default":true}},
+            "duration_ms":{"type":"integer","minimum":1,"maximum":600000},"stretch":{"type":"boolean","default":true},
+            "trim":{"type":"boolean","default":true}},
             "required":["clip","duration_ms"],"additionalProperties":false})",
           {false, false, true, false}, ClipDuration);
     r.Add("clip_loop", "Make a clip loop or play once.",
@@ -391,6 +979,10 @@ void RegisterAnimCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"clip":{"type":"string"},"name":{"type":"string","minLength":1}},
             "required":["clip","name"],"additionalProperties":false})",
           {}, ClipDuplicate);
+    r.Add("clip_swap", "Swap what two clips play -- keys, events, length, settings -- each keeping its name.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"with":{"type":"string"}},
+            "required":["clip","with"],"additionalProperties":false})",
+          {}, ClipSwap);
     r.Add("clip_reverse", "Play a clip backwards: every key at duration minus its time.",
           R"({"type":"object","properties":{"clip":{"type":"string"}},
             "required":["clip"],"additionalProperties":false})",
@@ -426,6 +1018,94 @@ void RegisterAnimCommands(CommandRegistry& r) {
             "interpolation":{"type":"string","enum":["step","linear","hermite","tcb","bezier"]}},
             "required":["node","interpolation"],"additionalProperties":false})",
           {false, false, true, false}, KeyInterpolation);
+
+    // Any animated channel, clips from poses, and events (MCP_NEXT_PLAN.md 5.2, 5.3).
+    const std::string target =
+        R"("target":{"type":"object","description":"The track, as scene_query {kind: tracks} lists it: {node, channel}, {material, layer?, profile?, channel}, {mesh, section?, channel} or {physics: id, channel}. channel: translation, rotation, scale, visibility, alpha, color, intensity, uvTranslate, textureIndex, ..."})";
+    const std::string pick = target + R"(,"node":{"type":"string","description":"Instead of target: a node's translate, rotate and scale tracks (channels narrows them)."},
+            "channels":{"type":"array","items":{"type":"string","enum":["translate","rotate","scale"]}},
+            "ms":{"type":"array","items":{"type":"integer","minimum":0},"description":"The keys' times; all of them when absent."})";
+    r.Add("track_key",
+          "Key any animated track at a time of a clip: a node's visibility, a material layer's alpha or colour, a "
+          "light's intensity, a section's alpha, ... The value is the track's: a number, an array, a rotation.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"ms":{"type":"integer","minimum":0},)" + target +
+              R"(,"value":{"description":"A number, an array of the track's numbers, a boolean, or a rotation ([x,y,z] degrees, {\"quat\":[..]})."},
+              "on_curve":{"type":"boolean","default":false,"description":"Insert on the curve as it runs (an exact split) instead of a smooth key."}},
+              "required":["clip","ms","target","value"],"additionalProperties":false})",
+          {.idempotent = true}, TrackKey);
+    r.Add("track_erase", "Erase a track's keys in a clip (or a node's TRS keys): at the times ms lists, or all.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},)" + pick +
+              R"(},"required":["clip"],"additionalProperties":false})",
+          {.destructive = true, .idempotent = true}, TrackErase);
+    r.Add("track_animate",
+          "Animate a track with an interpolation (step, linear, hermite, tcb, bezier): a new track is keyed at 0 with "
+          "its rest; a keyed one has its keys converted in every clip.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},)" + target +
+              R"(,"controller":{"type":"string","enum":["step","linear","hermite","tcb","bezier"]}},"required":["clip","target","controller"],"additionalProperties":false})",
+          {.idempotent = true}, TrackAnimate);
+    r.Add("key_tangents", "Set a Hermite or Bezier key's in and out tangents (whole values of the track's type).",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"ms":{"type":"integer","minimum":0},)" + target +
+              R"(,"in":{},"out":{}},"required":["clip","ms","target","in","out"],"additionalProperties":false})",
+          {.idempotent = true}, KeyTangents);
+    r.Add("key_tcb", "Set a TCB key's tension, continuity and bias, each -1 to 1.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"ms":{"type":"integer","minimum":0},)" + target +
+              R"(,"tension":{"type":"number","minimum":-1,"maximum":1},"continuity":{"type":"number","minimum":-1,"maximum":1},
+              "bias":{"type":"number","minimum":-1,"maximum":1}},"required":["clip","ms","target"],"additionalProperties":false})",
+          {.idempotent = true}, KeyTcb);
+    r.Add("keys_move", "Move (or copy) keys of a track or a node by by_ms within their clip; a key landing on another replaces it.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},)" + pick +
+              R"(,"by_ms":{"type":"integer"},"copy":{"type":"boolean","default":false}},"required":["clip","by_ms"],"additionalProperties":false})",
+          {}, KeysMove);
+    r.Add("keys_scale", "Scale keys' times about pivot_ms (what: time) or their values (what: value) by a factor.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},)" + pick +
+              R"(,"what":{"type":"string","enum":["time","value"],"default":"time"},"factor":{"type":"number"},
+              "pivot_ms":{"type":"integer","minimum":0,"default":0}},"required":["clip","factor"],"additionalProperties":false})",
+          {}, KeysScale);
+    r.Add("keys_flatten", "Flatten Hermite or Bezier keys' tangents: each key eases in and out.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},)" + pick +
+              R"(},"required":["clip"],"additionalProperties":false})",
+          {.idempotent = true}, [](CommandContext& c, const json::Value& j) { return KeysShape(c, j, true); });
+    r.Add("keys_linearize", "Point Hermite or Bezier keys' tangents at their neighbours.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},)" + pick +
+              R"(},"required":["clip"],"additionalProperties":false})",
+          {.idempotent = true}, [](CommandContext& c, const json::Value& j) { return KeysShape(c, j, false); });
+    r.Add("clip_from_pose", "Add a clip keyed at 0 with the pose another clip has at a time.",
+          R"({"type":"object","properties":{"name":{"type":"string","minLength":1},"from_clip":{"type":"string"},
+            "ms":{"type":"integer","minimum":0},"duration_ms":{"type":"integer","minimum":1,"maximum":600000,"default":1000},
+            "looping":{"type":"boolean","default":true}},"required":["name","from_clip","ms"],"additionalProperties":false})",
+          {}, ClipFromPose);
+    r.Add("clip_copy_pose",
+          "Key a clip at ms with the pose another (or the same) clip has at from_ms: all nodes or the named ones, "
+          "mirrored onto the other side when asked.",
+          R"({"type":"object","properties":{"from_clip":{"type":"string"},"from_ms":{"type":"integer","minimum":0},
+            "clip":{"type":"string"},"ms":{"type":"integer","minimum":0},"nodes":{"description":"Node handles; all when absent."},
+            "channels":{"type":"array","items":{"type":"string","enum":["translate","rotate","scale"]}},
+            "mirror":{"type":"boolean","default":false},"axis":{"type":"string","enum":["x","y","z"],"default":"y"}},
+            "required":["from_clip","from_ms","clip","ms"],"additionalProperties":false})",
+          {}, ClipCopyPose);
+    r.Add("clip_mirror", "Mirror a whole clip across an axis: each side plays what the other did.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"axis":{"type":"string","enum":["x","y","z"],"default":"y"}},
+            "required":["clip"],"additionalProperties":false})",
+          {}, ClipMirror);
+    r.Add("clip_reduce",
+          "Reduce clips' keys to the fewest that stay within percent of the model's height (0.1 by default).",
+          R"({"type":"object","properties":{"clips":{"description":"Clip handles; all of the model's when absent."},
+            "percent":{"type":"number","minimum":0.001,"maximum":10,"default":0.1}},"additionalProperties":false})",
+          {}, ClipReduce);
+    r.Add("event_add", "Fire an event node at a time of a clip (Warcraft III: a sound, a splat, a spawn).",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"node":{"type":"string"},"ms":{"type":"integer","minimum":0}},
+            "required":["clip","node","ms"],"additionalProperties":false})",
+          {.idempotent = true}, EventAdd);
+    r.Add("event_move", "Move an event node's firings in a clip by by_ms (ms narrows which).",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"node":{"type":"string"},
+            "ms":{"type":"array","items":{"type":"integer","minimum":0}},"by_ms":{"type":"integer"}},
+            "required":["clip","node","by_ms"],"additionalProperties":false})",
+          {}, EventMove);
+    r.Add("event_remove", "Remove an event node's firings in a clip (ms narrows which).",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"node":{"type":"string"},
+            "ms":{"type":"array","items":{"type":"integer","minimum":0}}},
+            "required":["clip","node"],"additionalProperties":false})",
+          {.destructive = true, .idempotent = true}, EventRemove);
 }
 
 } // namespace whiteout::flakes::edit::commands

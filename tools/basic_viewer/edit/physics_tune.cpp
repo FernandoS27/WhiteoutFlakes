@@ -104,6 +104,15 @@ bool PastLimits(const wem::PhysicsJoint& joint, const JointPose& pose, f32 slack
     }
 }
 
+f32 LimitExcess(const wem::PhysicsJoint& joint, const JointPose& pose) {
+    f32 excess = 0.0f;
+    if (joint.limitEnabled && (joint.kind == wem::JointKind::ConeTwist || joint.kind == wem::JointKind::Revolute))
+        excess = (std::max)({excess, joint.lower - pose.twist, pose.twist - joint.upper});
+    if (joint.kind == wem::JointKind::ConeTwist)
+        excess = (std::max)(excess, pose.swing - std::clamp(joint.cone, kMinCone, kMaxCone));
+    return excess;
+}
+
 Matrix44f JointFrame(const wem::Model& model, const wem::PhysicsJoint& joint, bool holder) {
     const wem::PhysicsBody* body = model.physics.body(holder ? joint.bodyA : joint.bodyB);
     const Matrix44f& stored = holder ? joint.frameA : joint.frameB;

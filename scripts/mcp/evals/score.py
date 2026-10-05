@@ -15,8 +15,9 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import mcp_probe as probe  # noqa: E402
 
-TASKS = ("crate", "rig", "walk", "retexture")
-FILES = {"crate": "crate.mdx", "rig": "rigged.wem", "walk": "walk.wem", "retexture": "retex.mdx"}
+TASKS = ("crate", "rig", "walk", "retexture", "ragdoll")
+FILES = {"crate": "crate.mdx", "rig": "rigged.wem", "walk": "walk.wem", "retexture": "retex.mdx",
+         "ragdoll": "ragdoll.wem"}
 
 
 def rows(structured):
@@ -100,7 +101,37 @@ def score_retexture(ok, report, out):
                  "the .mdx export writes")
 
 
-SCORERS = {"crate": score_crate, "rig": score_rig, "walk": score_walk, "retexture": score_retexture}
+def score_ragdoll(ok, report, out):
+    bodies = {b.get("bone"): b for b in ok("physics_query", {"what": "bodies"}, "physics_query bodies").get("items", [])}
+    kinds = lambda bone: [s.get("kind") for s in bodies.get(bone, {}).get("shapes", [])]  # noqa: E731
+    report.check(kinds("bone_chest")[:1] in (["box"], ["convexHull"]), "the chest is a box or a hull")
+    report.check(kinds("bone_head")[:1] in (["sphere"], ["convexHull"]), "the head is a sphere or a hull")
+    report.check(kinds("Wep01_L0_0_jnt")[:1] == ["box"], "the sword is a box")
+    joints = ok("physics_query", {"what": "joints", "bones": ["Wep01_L0_0_jnt"]}, "the sword's joint").get("items", [])
+    report.check(any(j.get("kind") == "weld" for j in joints), "the sword is welded")
+    mass = lambda bone: bodies.get(bone, {}).get("mass", 0)  # noqa: E731
+    for side in ("L", "R"):
+        report.check(mass("leg_%s0_0_jnt" % side) > mass("leg_%s0_2_jnt" % side), "thigh %s outweighs its shin" % side)
+    report.check(bodies.get("bone_head", {}).get("mass_share", 1) < 0.09, "the head is under 9% of the mass")
+    plate = (bodies.get("bone_chest", {}).get("material_preset") or "").replace(" ", "").lower()
+    report.check(plate in ("lightarmor", "metallight"), "the plate is a light armour (%s)" % plate)
+    plume = (bodies.get("plume_C0_1_jnt", {}).get("material_preset") or "").replace(" ", "").lower()
+    report.check(plume in ("clothlight", "hair"), "the plume hangs (%s)" % plume)
+    rows = ok("physics_query", {"what": "problems"}, "physics_query problems").get("items", [])
+    report.check(not [r for r in rows if r.get("severity") == "error"], "no error row")
+    cloths = ok("physics_query", {"what": "cloths"}, "physics_query cloths").get("items", [])
+    report.check(bool(cloths), "a cloth")
+    colliders = ok("physics_query", {"what": "colliders"}, "physics_query colliders").get("items", [])
+    report.check(sum(1 for c in colliders if c.get("bone") in ("leg_L0_0_jnt", "leg_R0_0_jnt")) >= 2,
+                 "colliders on both thighs")
+    rigs = ok("physics_query", {"what": "rigs"}, "physics_query rigs").get("items", [])
+    rig = rigs[0]["id"] if rigs else 0
+    spans = ok("physics_query", {"what": "spans", "clip": "Death 1", "ids": [rig]}, "spans in Death 1").get("items", [])
+    report.check(any(s.get("row") == "rig" and s.get("keyed") for s in spans), "Death 1 keys the ragdoll's drop")
+
+
+SCORERS = {"crate": score_crate, "rig": score_rig, "walk": score_walk, "retexture": score_retexture,
+           "ragdoll": score_ragdoll}
 
 
 def score(task, exe, out, quiet=True):

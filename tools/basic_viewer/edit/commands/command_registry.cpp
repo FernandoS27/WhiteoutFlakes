@@ -45,7 +45,22 @@ void CommandRegistry::Add(std::string name, std::string summary, std::string_vie
     spec.schema = std::move(*parsed.value);
     spec.hints = hints;
     spec.run = run;
+    spec.area = area_;
     commands_.push_back(std::move(spec));
+}
+
+bool RunsAsJob(const CommandSpec& spec, const json::Value& args) {
+    if (!spec.hints.job)
+        return false;
+    if (spec.hints.jobModes.empty())
+        return true;
+    // An absent mode is the schema's default.
+    std::string mode = args.stringOf("mode");
+    if (mode.empty())
+        if (const json::Value* properties = spec.schema.find("properties"))
+            if (const json::Value* property = properties->find("mode"))
+                mode = property->stringOf("default");
+    return std::find(spec.hints.jobModes.begin(), spec.hints.jobModes.end(), mode) != spec.hints.jobModes.end();
 }
 
 const CommandSpec* CommandRegistry::Get(std::string_view name) const {
@@ -81,18 +96,43 @@ std::vector<const CommandSpec*> CommandRegistry::Find(std::string_view query, us
 
 const CommandRegistry& Registry() {
     static const CommandRegistry registry = [] {
+        // New domains go last: clients cache the list's order.
         CommandRegistry r;
+        r.SetArea("selection");
         RegisterSelectionCommands(r);
+        r.SetArea("node");
         RegisterNodeCommands(r);
+        r.SetArea("material");
         RegisterMaterialCommands(r);
+        r.SetArea("anim");
         RegisterAnimCommands(r);
+        r.SetArea("mesh");
         RegisterMeshCommands(r);
+        r.SetArea("check");
         RegisterCheckCommands(r);
+        r.SetArea("uv");
         RegisterUvCommands(r);
+        r.SetArea("rig");
         RegisterRigCommands(r);
+        r.SetArea("skin");
         RegisterSkinCommands(r);
+        r.SetArea("pose");
         RegisterPoseCommands(r);
+        r.SetArea("effect");
         RegisterEffectCommands(r);
+        r.SetArea("record");
+        RegisterRecordCommands(r);
+        RegisterSceneCommands(r);
+        r.SetArea("physics");
+        RegisterPhysicsCommands(r);
+        r.SetArea("stage");
+        RegisterStageCommands(r);
+        r.SetArea("profile");
+        RegisterProfileCommands(r);
+        r.SetArea("repose");
+        RegisterReposeCommands(r);
+        r.SetArea("scene");
+        RegisterSceneEditCommands(r);
         return r;
     }();
     return registry;

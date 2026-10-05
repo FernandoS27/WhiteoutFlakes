@@ -533,6 +533,18 @@ AnimEdit SetClipName(wem::Document& document, u32 model, u32 clip, const std::st
     return DiffClips(document, model, capture);
 }
 
+AnimEdit SwapClips(wem::Document& document, u32 model, u32 clip, u32 with) {
+    if (clip == with || !IsModelClip(document, model, clip) || !IsModelClip(document, model, with) ||
+        wem::IsGlobalLoop(document.clips[clip]) != wem::IsGlobalLoop(document.clips[with]))
+        return {};
+    const AnimCapture capture = CaptureClips(document, model, {clip, with});
+    Detach(document, model, clip);
+    Detach(document, model, with);
+    std::swap(document.clips[clip], document.clips[with]);
+    std::swap(document.clips[clip].name, document.clips[with].name);
+    return DiffClips(document, model, capture);
+}
+
 AnimEdit SetClipLooping(wem::Document& document, u32 model, u32 clip, bool looping) {
     return EditFields(document, model, clip, [&](wem::Clip& c) { c.looping = looping; });
 }
@@ -554,7 +566,8 @@ u32 TrimTrack(wem::SubTrack& track, u32 endMs) {
     std::vector<CurveKey<T>> keys = DecodeKeys<T>(track);
     if (keys.empty())
         return 0;
-    const auto past = [&](const CurveKey<T>& key) { return Milliseconds(key.time) > endMs; };
+    // Past as validate counts it, not by the whole millisecond.
+    const auto past = [&](const CurveKey<T>& key) { return key.time > Seconds(endMs) + 1e-4f; };
     const auto firstPast = std::find_if(keys.begin(), keys.end(), past);
     if (firstPast == keys.end())
         return 0;
@@ -595,7 +608,7 @@ u32 TrimAny(wem::SubTrack& track, wem::geom::AttrType type, u32 endMs) {
     default: {
         const usize size = wem::ValuesPerKey(track.interp) * wem::geom::AttrTypeSize(type);
         usize keep = 0;
-        while (keep < track.times.size() && Milliseconds(track.times[keep]) <= endMs)
+        while (keep < track.times.size() && track.times[keep] <= Seconds(endMs) + 1e-4f)
             ++keep;
         const u32 erased = static_cast<u32>(track.times.size() - keep);
         track.times.resize(keep);
@@ -642,10 +655,27 @@ u32 StretchTrack(wem::SubTrack& track, wem::geom::AttrType type, f32 k) {
     return merged;
 }
 
+/// The keys of a sub-track the table no longer knows, cut at @p endMs by time
+/// alone: they never play, but validate counts them.
+u32 TrimOrphan(wem::SubTrack& track, u32 endMs) {
+    if (track.times.empty() || track.values.size() % track.times.size() != 0)
+        return 0;
+    const usize size = track.values.size() / track.times.size();
+    usize keep = 0;
+    while (keep < track.times.size() && track.times[keep] <= Seconds(endMs) + 1e-4f)
+        ++keep;
+    const u32 erased = static_cast<u32>(track.times.size() - keep);
+    track.times.resize(keep);
+    track.values.resize(keep * size);
+    if (track.tcb.size() > 3 * keep)
+        track.tcb.resize(3 * keep);
+    return erased;
+}
+
 /// The duration change applied to @p clip alone. Returns what it erased and
 /// merged; a caller that only wants to know runs it on a copy.
 DurationEffect ApplyDuration(wem::Clip& clip, const wem::AnimChannelTable& table, f32 seconds,
-                             bool stretch) {
+                             bool stretch, bool trim) {
     DurationEffect effect;
     const u32 oldMs = ClipMs(clip);
     const u32 newMs = Milliseconds(seconds);
@@ -659,11 +689,13 @@ DurationEffect ApplyDuration(wem::Clip& clip, const wem::AnimChannelTable& table
                     effect.merged += StretchTrack(track, channel->valueType, k);
         for (wem::ClipEvent& event : clip.events)
             event.time = Seconds(Milliseconds(event.time * k));
-    } else if (newMs < oldMs) {
+    } else if (newMs < oldMs && trim) {
         for (wem::SubTrackContainer& container : clip.containers)
             for (wem::SubTrack& track : container.subTracks)
                 if (const wem::AnimChannel* channel = table.find(track.channel))
                     effect.erased += TrimAny(track, channel->valueType, newMs);
+                else
+                    effect.erased += TrimOrphan(track, newMs);
         std::erase_if(clip.events, [&](const wem::ClipEvent& event) { return Milliseconds(event.time) > newMs; });
     }
     clip.duration = Seconds(newMs);
@@ -672,18 +704,27 @@ DurationEffect ApplyDuration(wem::Clip& clip, const wem::AnimChannelTable& table
 
 } // namespace
 
-AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, bool stretch) {
+AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, bool stretch, bool trim) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size() ||
         Milliseconds(seconds) == ClipMs(document.clips[clip]))
         return {};
     const AnimCapture capture = CaptureClips(document, model, {clip});
     Detach(document, model, clip);
-    ApplyDuration(document.clips[clip], document.models[model].animChannels, seconds, stretch);
+    ApplyDuration(document.clips[clip], document.models[model].animChannels, seconds, stretch, trim);
     return DiffClips(document, model, capture);
 }
 
+u32 KeysPastEnd(const wem::Clip& clip) {
+    u32 past = 0;
+    for (const wem::SubTrackContainer& container : clip.containers)
+        for (const wem::SubTrack& track : container.subTracks)
+            for (const f32 t : track.times)
+                past += t > clip.duration + 1e-4f ? 1u : 0u;
+    return past;
+}
+
 DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 clip, f32 seconds,
-                               bool stretch) {
+                               bool stretch, bool trim) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size())
         return {};
     wem::Document scratch;
@@ -691,7 +732,7 @@ DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 cli
     scratch.models[model].animChannels = document.models[model].animChannels;
     scratch.clips.push_back(document.clips[clip]);
     Detach(scratch, model, 0);
-    return ApplyDuration(scratch.clips[0], scratch.models[model].animChannels, seconds, stretch);
+    return ApplyDuration(scratch.clips[0], scratch.models[model].animChannels, seconds, stretch, trim);
 }
 
 namespace {

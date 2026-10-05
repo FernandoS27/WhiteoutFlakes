@@ -36,6 +36,19 @@ How to build and change meshes with `mesh_create`, `select`, `mesh_op` and `tran
 - `normals {outside: true}` turns every part to face out and re-shades it. Run it after building from arrays when a render looks dark or inside-out.
 - `bevel {amount, segments, profile}` is a rounded chamfer. Each edge becomes `segments` strips across a curve: `profile` 0.5 is round, 0.25 flat and near 1 square. A corner where three bevelled edges meet closes with a fan of triangles. `chamfer` is the one-segment, flat form.
 
+- `lattice {moves: [{point: [i, j, k], by: [x, y, z]}], divisions?}` bends meshes or faces with a lattice boxed round them on the model's axes: `divisions` + 1 control points along each axis, `[0, 0, 0]` the lowest corner. One undo step.
+
+## The scene
+
+`scene_edit` works on the model as a whole:
+
+- `mesh_merge {meshes}` merges into the first named; `mesh_remove {meshes}` removes them and their keys.
+- `retopo {mesh?, quads?, method: field | layout}` rebuilds meshes as quads along the shape's flow. It runs as a job; `job_status` reports it.
+- `merge {path, intent, dry_run}` brings another model in as a group: everything, only its animations onto our rig, or only its parts. Run a `dry_run` first: it returns the plan and its review, and `plan` or `nodes` (by donor node name) change it. `place {group, translate, rotate, scale}` then moves the group.
+- `rescale {factor}` scales everything, keys and effects included; `extents` recomputes the bounds; `portrait {camera?}` makes the camera the game looks through for the portrait.
+
+`uv_edit {op: "project", shape, axis, scale, size: world, world}` projects UVs as the projector does, and `set_add` and `set_remove` manage UV sets.
+
 ## Moving elements
 
 `transform {target: "faces", mesh, where, translate | rotate | scale}` moves the selected elements about their centre, the origin, or a `pivot_point`. `space_node` reads the numbers along a bone's axes.

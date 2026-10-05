@@ -1,5 +1,7 @@
 #include "edit/edit_step.h"
 
+#include <whiteout/models/wem/reflect_bytes.h>
+
 #include <algorithm>
 
 namespace whiteout::flakes::edit {
@@ -375,6 +377,205 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const EffectValueEdit&) { return std::vector<u32>{}; },
                       },
                       edit);
+}
+
+// ---- What a step touched (MCP_NEXT_PLAN.md 7.2) ------------------------------------------
+
+namespace {
+
+void AddUnique(std::vector<u32>& list, u32 value) {
+    if (std::find(list.begin(), list.end(), value) == list.end())
+        list.push_back(value);
+}
+
+void AddKeys(StepTouch& touch, const AnimEdit& edit) {
+    for (const ClipChange& clip : edit.clips) {
+        AddUnique(touch.clips, clip.clip);
+        for (const ContainerChange& container : clip.containers) {
+            for (const wem::SubTrack& track : container.before) {
+                AddUnique(touch.channels, track.channel);
+                touch.keysBefore += static_cast<u32>(track.times.size());
+            }
+            for (const wem::SubTrack& track : container.after) {
+                AddUnique(touch.channels, track.channel);
+                touch.keysAfter += static_cast<u32>(track.times.size());
+            }
+        }
+    }
+    for (const wem::AnimChannel& channel : edit.appended)
+        AddUnique(touch.channels, channel.id);
+}
+
+/// The nodes @p channels animate, through @p model's table.
+void AddChannelNodes(StepTouch& touch, const wem::Document& document, u32 model) {
+    if (model >= document.models.size())
+        return;
+    for (const u32 id : touch.channels)
+        if (const wem::AnimChannel* channel = document.models[model].animChannels.find(id))
+            if (channel->target.kind == wem::TrackTarget::Kind::Node)
+                AddUnique(touch.nodes, channel->target.node);
+}
+
+/// The clips two captures hold differently, compared whole.
+void AddChangedClips(StepTouch& touch, const std::vector<wem::Clip>& before, const std::vector<wem::Clip>& after) {
+    for (usize i = 0; i < before.size() && i < after.size(); ++i)
+        if (!wem::SameReflected(before[i], after[i]))
+            AddUnique(touch.clips, static_cast<u32>(i));
+}
+
+} // namespace
+
+StepTouch Summarize(const EditStep& step, const wem::Document& document, u32 model) {
+    StepTouch touch;
+    std::visit(
+        Overloaded{
+            [&](const NodeRestEdit& e) {
+                touch.kind = "rest pose";
+                for (const NodeRestState& s : e.after)
+                    AddUnique(touch.nodes, s.node);
+            },
+            [&](const NodePropsEdit& e) {
+                touch.kind = "node properties";
+                AddUnique(touch.nodes, e.node);
+            },
+            [&](const NodeAddEdit& e) {
+                touch.kind = "node added";
+                AddUnique(touch.nodes, e.node);
+            },
+            [&](const NodeCopyEdit& e) {
+                touch.kind = "nodes copied";
+                for (u32 i = 0; i < e.nodes.size(); ++i)
+                    AddUnique(touch.nodes, e.first + i);
+            },
+            [&](const NodeRemoveEdit& e) {
+                touch.kind = "nodes removed";
+                touch.nodes = e.removed;
+            },
+            [&](const NodeLinkEdit& e) {
+                touch.kind = "nodes linked";
+                touch.nodes = e.nodes;
+            },
+            [&](const MaterialAddEdit&) { touch.kind = "material added"; },
+            [&](const MaterialBindEdit&) { touch.kind = "material bound"; },
+            [&](const MaterialRenameEdit&) { touch.kind = "material renamed"; },
+            [&](const MaterialValueEdit&) { touch.kind = "material"; },
+            [&](const MaterialRemoveEdit&) { touch.kind = "materials removed"; },
+            [&](const SectionMaterialEdit& e) {
+                touch.kind = "materials assigned";
+                for (const SectionMaterialEdit::Change& c : e.changes)
+                    AddUnique(touch.meshes, c.section.mesh);
+            },
+            [&](const TextureAddEdit&) { touch.kind = "texture added"; },
+            [&](const TextureValueEdit&) { touch.kind = "texture"; },
+            [&](const TextureRemoveEdit&) { touch.kind = "textures removed"; },
+            [&](const AnimEdit& e) {
+                AddKeys(touch, e);
+                // A rename, a loop flag, a speed: the clip's own fields alone.
+                touch.kind = touch.keysBefore || touch.keysAfter || !e.appended.empty() ? "keys" : "clip fields";
+                AddChannelNodes(touch, document, model);
+            },
+            [&](const ClipAddEdit&) { touch.kind = "clip added"; },
+            [&](const ClipRemoveEdit& e) {
+                touch.kind = "clip removed";
+                AddUnique(touch.clips, e.index);
+            },
+            [&](const ExtentEdit&) { touch.kind = "extents"; },
+            [&](const MeshPropsEdit& e) {
+                touch.kind = "mesh properties";
+                for (const MeshPropsEdit::Change& c : e.changes)
+                    AddUnique(touch.meshes, c.mesh);
+            },
+            [&](const MeshMergeEdit& e) {
+                touch.kind = "meshes merged";
+                touch.meshes = e.meshes;
+            },
+            [&](const MeshRemoveEdit& e) {
+                touch.kind = "meshes removed";
+                touch.meshes = e.meshes;
+            },
+            [&](const SkinEdit& e) {
+                touch.kind = "skin";
+                for (const SkinMeshChange& c : e.meshes)
+                    AddUnique(touch.meshes, c.mesh);
+            },
+            [&](const SkinSetupEdit&) { touch.kind = "skin setup"; },
+            [&](const NewPartEdit& e) {
+                touch.kind = "new part";
+                AddUnique(touch.nodes, e.node.node);
+                for (const SkinMeshChange& c : e.skin.meshes)
+                    AddUnique(touch.meshes, c.mesh);
+            },
+            [&](const ProfileEdit&) {
+                touch.kind = "profile";
+                touch.whole = true;
+            },
+            [&](const RigEdit& e) {
+                touch.kind = "rig labels";
+                for (const auto& [node, rig] : e.after)
+                    AddUnique(touch.nodes, node);
+            },
+            [&](const LodExportEdit&) { touch.kind = "levels of detail"; },
+            [&](const MeshGeometryEdit& e) {
+                touch.kind = "geometry";
+                for (const MeshGeometryEdit::Change& c : e.changes)
+                    AddUnique(touch.meshes, c.mesh);
+            },
+            [&](const RebindEdit&) {
+                touch.kind = "rebind";
+                touch.whole = true;
+            },
+            [&](const UvSetEdit& e) {
+                touch.kind = "UV sets";
+                for (const UvSetEdit::MeshChange& c : e.meshes)
+                    AddUnique(touch.meshes, c.mesh);
+            },
+            [&](const UvEdit& e) {
+                touch.kind = "UVs";
+                for (const MeshGeometryEdit::Change& c : e.changes)
+                    AddUnique(touch.meshes, c.mesh);
+            },
+            [&](const AnimTransferEdit&) { touch.kind = "animation transfer"; },
+            [&](const TrackSetEdit&) { touch.kind = "track sets"; },
+            [&](const StageEdit& e) {
+                touch.kind = "pose stages";
+                if (e.before.keepsClips && e.after.keepsClips)
+                    AddChangedClips(touch, e.before.clips, e.after.clips);
+            },
+            [&](const PhysicsEdit& e) {
+                touch.kind = "physics";
+                if (e.before.keepsClips && e.after.keepsClips)
+                    for (usize i = 0; i < e.before.clips.size() && i < e.after.clips.size(); ++i)
+                        if (!wem::SameReflected(e.before.clips[i].second, e.after.clips[i].second))
+                            AddUnique(touch.clips, e.after.clips[i].first);
+            },
+            [&](const SceneImageEdit&) {
+                touch.kind = "scene";
+                touch.whole = true;
+            },
+            [&](const ScenePlaceEdit&) { touch.kind = "group placed"; },
+            [&](const PortraitCameraEdit&) { touch.kind = "portrait camera"; },
+            [&](const ProfileMaskEdit& e) {
+                touch.kind = "profile masks";
+                for (const ProfileMaskEdit::NodeMask& n : e.nodes)
+                    AddUnique(touch.nodes, n.node);
+                for (const ProfileMaskEdit::SectionMask& s : e.sections)
+                    AddUnique(touch.meshes, s.mesh);
+            },
+            [&](const EffectValueEdit& e) {
+                touch.kind = "effect";
+                if (!e.props.empty())
+                    AddUnique(touch.nodes, e.props.node);
+                AddKeys(touch, e.keys);
+                for (const ChannelInit& init : e.inits)
+                    AddUnique(touch.channels, init.channel);
+                AddChannelNodes(touch, document, model);
+            },
+        },
+        step);
+    std::sort(touch.clips.begin(), touch.clips.end());
+    std::sort(touch.nodes.begin(), touch.nodes.end());
+    std::sort(touch.meshes.begin(), touch.meshes.end());
+    return touch;
 }
 
 } // namespace whiteout::flakes::edit

@@ -13,6 +13,9 @@ namespace whiteout::flakes::mcp {
 struct RouterOp {
     std::string_view op;
     std::string_view command;
+    /// A JSON object merged under the call's arguments (`MergeUnder`): what
+    /// makes `physics_body set` a `record_set` of kind physics. Empty: none.
+    std::string_view preset = {};
 };
 
 struct Router {
@@ -22,7 +25,8 @@ struct Router {
     std::span<const RouterOp> ops;
 };
 
-/// node_edit, material_set and clip_edit, in tools/list order.
+/// The routers (node_edit, material_set, clip_edit, mesh_op, ...), in
+/// tools/list order.
 std::span<const Router> Routers();
 const Router* FindRouter(std::string_view tool);
 

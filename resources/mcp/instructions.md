@@ -14,4 +14,6 @@ Formats: Warcraft III Classic, Reforged and Generic documents are editable. Warc
 
 Modelling: mesh_create (a primitive, a lathe, or positions and faces), then mesh_op with a where clause, one press per call; mesh_info and validate read the result. UVs: uv_unwrap, then render {uv_layout}. Textures: asset_find finds the game's own, texture_import brings in yours.
 
-The manual is in resources: whiteout://manual/overview first, then modelling, uv, rig, skin, anim and textures.
+Scripts: script_run runs Lua against every command (cmd.<name>{...}) as one undo step: loops and maths in one call. See whiteout://manual/scripting.
+
+The manual is in resources: whiteout://manual/overview first, then modelling, uv, rig, skin, anim, textures, physics and scripting.

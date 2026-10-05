@@ -82,7 +82,7 @@ std::vector<json::Value> ListAll(const McpServer& server, RequestContext& contex
 
 } // namespace
 
-TEST_CASE("ext=all lists every command as a tool, paged; the default fits VS Code", "[mcp][schema]") {
+TEST_CASE("ext lists commands as tools, paged; the default and each area fit VS Code", "[mcp][schema]") {
     std::vector<std::string> errors;
     const std::vector<ToolDef> curated = BuildCuratedTools(&errors);
     const std::vector<ToolDef> extended = BuildExtendedTools();
@@ -95,14 +95,34 @@ TEST_CASE("ext=all lists every command as a tool, paged; the default fits VS Cod
     u32 pages = 0;
     CHECK(ListAll(server, plain, pages).size() == curated.size());
     CHECK(curated.size() <= 48);
-    // ext=all pages past 100, and every name is new and valid. It still fits
-    // VS Code whole; when the registry outgrows 128, MCP.md must say so.
+    // Any one area fits beside the curated tools; ext=all is for clients
+    // without a cap, and MCP.md says so.
+    std::set<std::string> areas;
+    for (const ToolDef& tool : extended) {
+        INFO(tool.name);
+        CHECK(!tool.area.empty());
+        areas.insert(tool.area);
+    }
+    for (const std::string& area : areas) {
+        RequestContext one;
+        ParseExt(area, one);
+        const std::vector<json::Value> listed = ListAll(server, one, pages);
+        INFO(area << ": " << listed.size());
+        CHECK(listed.size() <= 128);
+        CHECK(listed.size() > curated.size());
+    }
     RequestContext all;
-    all.extended = true;
+    ParseExt("all", all);
     const std::vector<json::Value> listed = ListAll(server, all, pages);
     CHECK(listed.size() == curated.size() + extended.size());
-    CHECK(listed.size() <= 128);
     CHECK(pages == (listed.size() + 99) / 100);
+    // Every tool that changes the document waits for the user, for wait_s.
+    for (usize i = 0; i < listed.size(); ++i) {
+        const ToolDef& tool = i < curated.size() ? curated[i] : extended[i - curated.size()];
+        INFO(tool.name);
+        REQUIRE(listed[i].stringOf("name") == tool.name);
+        CHECK((listed[i].find("inputSchema")->find("properties")->find("wait_s") != nullptr) == tool.mutates);
+    }
     const std::regex name("^[a-zA-Z0-9_-]{1,64}$");
     std::set<std::string> seen;
     for (const json::Value& tool : listed) {
@@ -115,6 +135,9 @@ TEST_CASE("ext=all lists every command as a tool, paged; the default fits VS Cod
     const std::string call = R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"cmd_clip_add",)"
                              R"("arguments":{"name":"Walk","duration_ms":1000}}})";
     CHECK(server.Handle(call, plain).body.find("error") != nullptr);
+    RequestContext pose;
+    ParseExt("pose", pose);
+    CHECK(server.Handle(call, pose).body.find("error") != nullptr);
     const Reply ran = server.Handle(call, all);
     REQUIRE(ran.body.find("result") != nullptr);
     CHECK_FALSE(ran.body.find("result")->boolOf("isError"));

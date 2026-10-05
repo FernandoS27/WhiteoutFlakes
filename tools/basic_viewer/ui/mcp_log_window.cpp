@@ -53,7 +53,13 @@ void DrawMcpLog(ViewerApp& app, bool* open) {
             const mcp::CallRecord& row = *it;
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(row.time.c_str());
+            // A script's row opens onto the commands it ran.
+            ImGui::PushID(static_cast<int>(row.serial));
+            bool open = false;
+            if (row.children.empty())
+                ImGui::TextUnformatted(row.time.c_str());
+            else
+                open = ImGui::TreeNodeEx("##row", ImGuiTreeNodeFlags_SpanAllColumns, "%s", row.time.c_str());
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(row.client.c_str());
             ImGui::TableNextColumn();
@@ -72,6 +78,29 @@ void DrawMcpLog(ViewerApp& app, bool* open) {
                 ImGui::SetTooltip("%s", row.outcome.c_str());
             ImGui::TableNextColumn();
             ImGui::Text("%.0f", static_cast<double>(row.ms));
+            if (open) {
+                for (const mcp::ChildCall& child : row.children) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TableNextColumn();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(child.tool.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(child.arguments.c_str());
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("%s", child.arguments.c_str());
+                    ImGui::TableNextColumn();
+                    if (child.error)
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.94f, 0.45f, 0.40f, 1.0f));
+                    ImGui::TextUnformatted(child.outcome.c_str());
+                    if (child.error)
+                        ImGui::PopStyleColor();
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%.0f", static_cast<double>(child.ms));
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
         }
         ImGui::EndTable();
     }

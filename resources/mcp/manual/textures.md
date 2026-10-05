@@ -17,6 +17,16 @@ How to put a picture on a mesh with `texture_import`, `asset_find` and `material
 - The file is written under the model's folder, at `name` (by default `Textures/<stem>`). The model stores that path. A new document has no folder yet: pass `folder`, one the user lets you write into, and `doc_save` the model there.
 - `material` puts the texture on that material's first layer; `new_material: true` makes a material over it. Either way the call is one undo step. The file stays on disk after an undo.
 
+## Layers and shaders
+
+`material_set` edits the layer stack of the profile being edited:
+
+- `layer_add {after?}`, `layer_duplicate`, `layer_remove` and `layer_move {direction}` keep each layer's keys with it.
+- `shader {shader: sd | hd | sd_on_hd | crystal}`: an HD layer (Reforged only) reads six slots: diffuse, normal, ORM, emissive, team colour and environment. `stock_slot {slot}` points one at the stock texture: a flat normal, a neutral ORM.
+- `texture_animation {layer}` gives a layer UV animation; key its `uvTranslate`, `uvRotate` and `uvScale` with `track_edit`.
+- `copy` duplicates a material with its keys; `add_to_profile {profile}` gives it a block in a profile that lacks one; `set {record: {material}, fields}` writes any field as `record_get` reads it.
+- `texture_copy`, `texture_remove {textures, replacement}` and `texture_set {record: {texture}, fields}` work on the texture table. A texture something reads is removed only with a replacement.
+
 ## Checking
 
 - `render` shows the texture with `shading: "lit"`. `render {uv_layout}` shows where the UVs fall on it.

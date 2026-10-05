@@ -17,6 +17,10 @@ f64 Rounded(f32 v) {
 
 } // namespace
 
+json::Value Approx(f32 v) {
+    return json::Value::number(Rounded(v));
+}
+
 json::Value Vec(const Vector3f& v) {
     json::Value out = json::Value::array();
     out.push(json::Value::number(Rounded(v.x)));

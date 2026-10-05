@@ -103,6 +103,11 @@ struct AutoIkDrag {
     Vector3f across{0, 1, 0};
     /// The key time: the playhead, or a trail dot's own time.
     PoseTime when;
+    /// A Reach asked for by a call (MCP_NEXT_PLAN.md 8.1): the point the
+    /// dragged limb's knee or elbow swings toward once it has reached, and the
+    /// End's world rotation in place of the one it had at the press.
+    std::optional<Vector3f> pole;
+    std::optional<Quaternion> endOrientation;
 };
 
 /**
@@ -141,7 +146,7 @@ std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag);
  * playhead alone, as it did before Blend.
  */
 bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const AutoIkDrag& drag,
-                 const Matrix44f& delta, u32 blendMs = 0);
+                 const Matrix44f& delta, u32 blendMs = 0, bool* reached = nullptr);
 
 // ---- Reposing's drags (EDIT_MODE_REPOSING_DESIGN.md §4) ----------------------------
 //
@@ -233,13 +238,13 @@ SkinSetupEdit EndReposeGesture(wem::Document& document, u32 model, ReposeGesture
 Matrix44f TurnAboutPoint(const Quaternion& q, const Vector3f& origin);
 
 /// @p node's rotation keyed at @p when to where @p delta turns it, measured
-/// from @p pose; "before" is what it showed there.
+/// from @p pose; "before" is what it showed there. @p onCurve as `WriteKey`.
 void KeyTurn(wem::Document& document, u32 model, u32 clip, u32 node, const PoseTime& when,
-             const NodePose& pose, const Matrix44f& delta);
+             const NodePose& pose, const Matrix44f& delta, bool onCurve = false);
 
 /// @p node's translation keyed at @p when so its origin steps by @p step
 /// (document space).
 void KeyStep(wem::Document& document, u32 model, u32 clip, u32 node, const PoseTime& when,
-             const NodePose& pose, const Vector3f& step);
+             const NodePose& pose, const Vector3f& step, bool onCurve = false);
 
 } // namespace whiteout::flakes::edit

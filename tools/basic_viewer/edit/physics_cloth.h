@@ -21,6 +21,7 @@ namespace whiteout::flakes::edit {
 
 struct ElementSelections;
 struct ElementViews;
+struct PreparedMesh;
 
 /// The faces *Choose faces* holds (§4.2): the Mesh workspace's polygon
 /// selection in document numbering, on one mesh.
@@ -34,6 +35,10 @@ struct ChosenFaces {
         return faces.empty();
     }
 };
+
+/// The document face each prepared face of @p view stands for: the weld
+/// drops no face, so its report's `faceOf` is inverted.
+std::vector<u32> DocumentFacesOf(const PreparedMesh& view);
 
 /// @p picks' polygons in document numbering, through @p views' reports. The
 /// primary mesh's when several have some.

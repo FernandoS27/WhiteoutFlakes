@@ -2313,6 +2313,13 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/commands/selection_query.cpp
     tools/basic_viewer/edit/commands/uv_commands.cpp
     tools/basic_viewer/edit/commands/effect_commands.cpp
+    tools/basic_viewer/edit/commands/physics_commands.cpp
+    tools/basic_viewer/edit/commands/record_commands.cpp
+    tools/basic_viewer/edit/commands/reflect_json.cpp
+    tools/basic_viewer/edit/commands/scene_commands.cpp
+    tools/basic_viewer/edit/commands/pose_stage_commands.cpp
+    tools/basic_viewer/edit/commands/profile_commands.cpp
+    tools/basic_viewer/edit/commands/scene_edit_commands.cpp
     tools/basic_viewer/edit/rig_edits.cpp
     tools/basic_viewer/edit/tpose_edits.cpp
     tools/basic_viewer/edit/repose_edits.cpp
@@ -2374,6 +2381,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/physics_problems.cpp
     # Physics ▸ Simulate: the clip's switches and its recording (EDIT_MODE_PHYSICS_BAKE_DESIGN.md).
     tools/basic_viewer/edit/physics_simulate.cpp
+    tools/basic_viewer/edit/physics_test.cpp
+    tools/basic_viewer/edit/physics_wire.cpp
     tools/basic_viewer/edit/physics_wheel_commands.cpp
     tools/basic_viewer/edit/skin_view.cpp
     # The bone palette as rows, and where the arrow keys walk
@@ -2401,6 +2410,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/portrait.cpp
     tools/basic_viewer/edit/scene_edits.cpp
     tools/basic_viewer/edit/merge_plan.cpp
+    tools/basic_viewer/edit/checkpoint_restore.cpp
+    tools/basic_viewer/edit/pose_metrics.cpp
     tools/basic_viewer/edit/anim_curves.cpp
     tools/basic_viewer/edit/anim_sample.cpp
     tools/basic_viewer/edit/anim_channels.cpp
@@ -2599,6 +2610,7 @@ endif()
 # The editor's MCP server (MCP_SERVER_PLAN.md): cpp-httplib is fetched further
 # down and linked into the viewer alone.
 option(WDX_ENABLE_MCP "MCP server in the editor (viewer only; fetches cpp-httplib)" ON)
+option(WDX_ENABLE_LUA "Lua 5.4 for the MCP server's script_run (viewer only; fetches lua)" ON)
 if(WDX_ENABLE_MCP)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
         tools/basic_viewer/mcp/agent_render.cpp
@@ -2623,6 +2635,11 @@ if(WDX_ENABLE_MCP)
         tools/basic_viewer/mcp/uv_layout.cpp
         tools/basic_viewer/ui/mcp_approval.cpp
         tools/basic_viewer/ui/mcp_log_window.cpp)
+    if(WDX_ENABLE_LUA)
+        list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
+            tools/basic_viewer/mcp/lua_runner.cpp
+            tools/basic_viewer/mcp/tools_script.cpp)
+    endif()
 endif()
 # Win32 .rc — embeds resources/flakes_icon.ico as IDI_WHITEOUT_ICON so the
 # viewer can hand it to the GLFW HWND via WM_SETICON. On Linux we instead
@@ -2889,6 +2906,37 @@ if(WDX_ENABLE_MCP)
             "${WDX_ASSET_STAGE_DIR}/mcp"
         VERBATIM)
     message(STATUS "WhiteoutFlakesStandalone: MCP server enabled (cpp-httplib v0.59.0)")
+    # Lua for script_run (MCP_SERVER_PLAN.md N8), fetched as httplib is: the
+    # core with the base, string, table, math and utf8 libraries, and nothing
+    # else, so io, os, debug, package and coroutine cannot be opened.
+    if(WDX_ENABLE_LUA)
+        enable_language(C)
+        FetchContent_Declare(lua
+            GIT_REPOSITORY https://github.com/lua/lua.git
+            GIT_TAG        v5.4.7
+            GIT_SHALLOW    TRUE
+            SOURCE_SUBDIR  no-such-dir
+        )
+        FetchContent_MakeAvailable(lua)
+        set(WDX_LUA_SOURCES lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes lparser lstate
+                            lstring ltable ltm lundump lvm lzio lauxlib lbaselib lstrlib ltablib lmathlib lutf8lib)
+        list(TRANSFORM WDX_LUA_SOURCES PREPEND "${lua_SOURCE_DIR}/")
+        list(TRANSFORM WDX_LUA_SOURCES APPEND ".c")
+        add_library(wdx_lua STATIC ${WDX_LUA_SOURCES})
+        target_include_directories(wdx_lua SYSTEM PUBLIC "${lua_SOURCE_DIR}")
+        # Errors as setjmp/longjmp whatever the compiler, and a pinned string
+        # seed, so one script takes one path.
+        target_compile_definitions(wdx_lua PUBLIC LUA_USE_LONGJMP)
+        set(WDX_LUA_CONF "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer/mcp/wf_luaconf.h")
+        if(MSVC)
+            target_compile_options(wdx_lua PRIVATE /W0 "/FI${WDX_LUA_CONF}")
+        else()
+            target_compile_options(wdx_lua PRIVATE -w -include "${WDX_LUA_CONF}")
+        endif()
+        target_link_libraries(WhiteoutFlakesStandalone PRIVATE wdx_lua)
+        target_compile_definitions(WhiteoutFlakesStandalone PRIVATE WDX_HAVE_LUA=1)
+        message(STATUS "WhiteoutFlakesStandalone: script_run enabled (Lua v5.4.7)")
+    endif()
 endif()
 
 # ---- ModelExplorer ----

@@ -6,12 +6,23 @@
 #include "app/viewer_app.h"
 #include "edit/edit_session.h"
 #include "edit/euler.h"
+#include "edit/extent_edits.h"
+#include "edit/physics_edits.h"
+#include "edit/physics_fit.h"
+#include "edit/physics_wire.h"
+#include "export/pose_stage_physics.h"
 #include "edit/handle_table.h"
 #include "mcp/agent_render.h"
 #include "mcp/base64.h"
 #include "mcp/agent_scene.h"
 #include "mcp/uv_layout.h"
+#include "edit/anim_trail.h"
+#include "edit/checkpoint_restore.h"
+#include "edit/commands/command_registry.h"
 #include "edit/commands/element_offer.h"
+#include "edit/commands/physics_jobs.h"
+#include "edit/pose_feed.h"
+#include "mcp/command_batch.h"
 #include "edit/pose_sheet.h"
 #include "edit/skin_pose.h"
 
@@ -79,58 +90,6 @@ const char* RefusalText(edit::EditRefusal refusal) {
     }
 }
 
-json::Value Axes(wem::CoordSpace space) {
-    json::Value axes = json::Value::object();
-    const bool blizzard = space == wem::CoordSpace::Blizzard;
-    axes.set("forward", Str(blizzard ? "+X" : "-Y"));
-    axes.set("left", Str(blizzard ? "+Y" : "+X"));
-    axes.set("up", Str("+Z"));
-    return axes;
-}
-
-/// The node kinds `scene_query`'s `node_kind` names.
-const char* NodeKindGroup(wem::NodeKind kind) {
-    switch (kind) {
-    case wem::NodeKind::Bone:
-        return "bone";
-    case wem::NodeKind::Helper:
-        return "helper";
-    case wem::NodeKind::Attachment:
-        return "attachment";
-    case wem::NodeKind::Light:
-        return "light";
-    case wem::NodeKind::Camera:
-        return "camera";
-    case wem::NodeKind::Event:
-        return "event";
-    case wem::NodeKind::CollisionShape:
-        return "collision";
-    case wem::NodeKind::ParticleEmitter:
-    case wem::NodeKind::RibbonEmitter:
-    case wem::NodeKind::Wc3ParticleEmitter1:
-    case wem::NodeKind::Wc3ParticleEmitter2:
-    case wem::NodeKind::Wc3RibbonEmitter:
-    case wem::NodeKind::Sc2ParticleEmitter:
-    case wem::NodeKind::Sc2RibbonEmitter:
-    case wem::NodeKind::Wc3CornEmitter:
-    case wem::NodeKind::M2ParticleEmitter:
-        return "emitter";
-    default:
-        return "other";
-    }
-}
-
-const char* SideName(wem::RigSide side) {
-    switch (side) {
-    case wem::RigSide::Left:
-        return "left";
-    case wem::RigSide::Right:
-        return "right";
-    default:
-        return "centre";
-    }
-}
-
 /// The active document's edit session, or a teaching error.
 edit::EditSession* SessionOr(ViewerApp& app, ToolResult& error) {
     if (edit::EditSession* session = app.Edit().Session())
@@ -146,17 +105,6 @@ edit::EditSession* SessionOr(ViewerApp& app, ToolResult& error) {
         error = ErrorResult("The active document is in Preview, not Edit Mode. doc_open enters Edit Mode; the user "
                             "can also press Edit in the ribbon.");
     return nullptr;
-}
-
-std::vector<std::string> StringList(const json::Value& array) {
-    std::vector<std::string> out;
-    for (usize i = 0; i < array.size(); ++i)
-        out.push_back(array.at(i).asString());
-    return out;
-}
-
-bool Wants(const std::vector<std::string>& fields, std::string_view field) {
-    return std::find(fields.begin(), fields.end(), field) != fields.end();
 }
 
 /// The box the drawn meshes' faces span, in document space: what an agent
@@ -188,6 +136,49 @@ std::optional<std::pair<Vector3f, Vector3f>> GeometryBounds(const edit::EditSess
     if (!any)
         return std::nullopt;
     return std::pair{lo, hi};
+}
+
+/// @p model's physics at @p frames as a render draws it (MCP_NEXT_PLAN.md
+/// 4.6): the view's wireframe, each joint's range a share of the figure's
+/// @p height, and each body labelled with its id and mass, each joint with its id.
+SheetOverlay PhysicsSheet(const wem::Model& model, std::span<const Matrix44f> frames, f32 height) {
+    // The wireframe's colours are ImGui's packing; a sheet's are 0xRRGGBB.
+    const auto rgb = [](u32 rgba) { return ((rgba & 0xFFu) << 16) | (rgba & 0xFF00u) | ((rgba >> 16) & 0xFFu); };
+    SheetOverlay out;
+    edit::wire::Physics(
+        [&](const Vector3f& a, const Vector3f& b, u32 rgba) { out.edges.push_back({a, b, {}, rgb(rgba), 1}); }, model,
+        frames, 0.06f * height);
+    const auto origin = [](const Matrix44f& m) { return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]}; };
+    const std::vector<u8> moving = BodyMoves(model.physics, model.nodes);
+    for (usize i = 0; i < model.physics.bodies.size(); ++i) {
+        const wem::PhysicsBody& body = model.physics.bodies[i];
+        if (body.node >= frames.size())
+            continue;
+        char text[48];
+        std::snprintf(text, sizeof text, "b%u %.3g", body.id,
+                      static_cast<double>(edit::fit::MassOf(model.nodes, body)));
+        out.labels.push_back({origin(frames[body.node]), text,
+                              rgb(edit::wire::BodyColour(body, i < moving.size() && moving[i] != 0))});
+    }
+    for (const wem::PhysicsJoint& joint : model.physics.joints)
+        if (const wem::PhysicsBody* a = model.physics.body(joint.bodyA); a && a->node < frames.size())
+            out.labels.push_back({origin(joint.frameA * frames[a->node]), "j" + std::to_string(joint.id),
+                                  rgb(edit::wire::kJoint)});
+    return out;
+}
+
+/// @p box grown round @p extent; an empty extent leaves it.
+std::optional<std::pair<Vector3f, Vector3f>> GrownBy(std::optional<std::pair<Vector3f, Vector3f>> box,
+                                                   const wem::Extent& extent) {
+    if (!extent.valid())
+        return box;
+    const Vector3f& a = extent.minimum;
+    const Vector3f& b = extent.maximum;
+    if (!box)
+        return std::pair{a, b};
+    return std::pair{Vector3f{(std::min)(box->first.x, a.x), (std::min)(box->first.y, a.y), (std::min)(box->first.z, a.z)},
+                     Vector3f{(std::max)(box->second.x, b.x), (std::max)(box->second.y, b.y),
+                              (std::max)(box->second.z, b.z)}};
 }
 
 } // namespace
@@ -231,39 +222,12 @@ ToolOutcome RunEditorStatus(ToolContext& context) {
     if (!session)
         a.set("cannot_edit_because", refusal == edit::EditRefusal::None ? json::Value{} : Str(RefusalText(refusal)));
     if (session) {
-        const wem::Document& document = session->Document();
-        a.set("profile", Str(wem::ToString(session->Profile())));
-        json::Value doc = json::Value::object();
-        doc.set("name", Str(document.name));
-        doc.set("space", Str(wem::ToString(document.space)));
-        doc.set("axes", Axes(document.space));
-        doc.set("unit_scale", Num(document.unitScale));
-        if (session->ModelIndex() < document.models.size()) {
-            const wem::Model& model = document.models[session->ModelIndex()];
-            doc.set("nodes", Num(model.nodes.size()));
-            doc.set("meshes", Num(static_cast<f64>(model.meshes.size())));
-            doc.set("materials", Num(static_cast<f64>(model.materialSlots.size())));
-        }
-        doc.set("textures", Num(static_cast<f64>(document.textures.size())));
-        doc.set("clips", Num(static_cast<f64>(document.clips.size())));
-        a.set("document", std::move(doc));
-
-        json::Value journal = json::Value::object();
-        journal.set("entries", Num(static_cast<f64>(session->JournalSize())));
-        journal.set("cursor", Num(static_cast<f64>(session->JournalCursor())));
-        journal.set("can_undo", json::Value::boolean(session->CanUndo()));
-        journal.set("can_redo", json::Value::boolean(session->CanRedo()));
-        journal.set("revision", Num(session->Revision()));
-        a.set("journal", std::move(journal));
-
-        json::Value selection = json::Value::object();
-        selection.set("nodes", Num(static_cast<f64>(session->Selection().Count())));
-        selection.set("meshes", Num(static_cast<f64>(session->MeshPicks().Count())));
-        const auto [elements, meshes] = session->ElementPicks().CountAt(session->Level());
-        selection.set("elements", Num(static_cast<f64>(elements)));
-        selection.set("skin_vertices", Num(static_cast<f64>(session->SkinPicks().VertexCount())));
-        a.set("selection", std::move(selection));
-        a.set("unsaved", json::Value::boolean(session->Unsaved()));
+        // The session's half is the `document_status` command's.
+        edit::commands::CommandContext commandContext{*app.Edit().Session()};
+        const edit::commands::CommandResult status =
+            edit::commands::Registry().Get("document_status")->run(commandContext, json::Value::object());
+        for (usize i = 0; i < status.data.size(); ++i)
+            a.set(status.data.memberAt(i).key, status.data.memberAt(i).value);
     }
     // What the user's view is playing: renders of poses never move it.
     if (const renderer::model::Actor* actor = app.Playback().FocusActor()) {
@@ -297,273 +261,9 @@ ToolOutcome RunSceneQuery(ToolContext& context) {
     edit::EditSession* session = SessionOr(context.app, outcome.result);
     if (!session)
         return outcome;
-    const wem::Document& document = session->Document();
-    const u32 modelIndex = session->ModelIndex();
-    if (modelIndex >= document.models.size()) {
-        outcome.result = ErrorResult("The document holds no model; doc_new makes one.");
-        return outcome;
-    }
-    const wem::Model& model = document.models[modelIndex];
-    const json::Value& args = context.args;
-    const std::string kind = args.stringOf("kind");
-    const std::string pattern = args.stringOf("name");
-    const u32 limit = args.find("limit") ? args.u32Of("limit") : 200u;
-    u32 start = 0;
-    if (const json::Value* cursor = args.find("cursor")) {
-        const std::string& text = cursor->asString();
-        if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) {
-            outcome.result = ErrorResult("cursor '" + text + "' is not one this tool returned; omit it for page 1.");
-            return outcome;
-        }
-        start = static_cast<u32>(std::strtoul(text.c_str(), nullptr, 10));
-    }
-    std::vector<std::string> fields = args.find("fields") ? StringList(*args.find("fields")) : std::vector<std::string>{};
-
-    // Each kind's columns: what is returned by default, and what may be asked.
-    struct Columns {
-        std::vector<std::string> defaults;
-        std::vector<std::string> known;
-    };
-    Columns columns;
-    edit::HandleKind handleKind = edit::HandleKind::Node;
-    usize count = 0;
-    if (kind == "nodes") {
-        columns = {{"handle", "kind", "parent", "world"},
-                   {"handle", "index", "name", "kind", "parent", "world", "local", "rig", "children", "profiles"}};
-        count = model.nodes.size();
-    } else if (kind == "meshes") {
-        columns = {{"handle", "vertices", "faces", "materials", "bounds"},
-                   {"handle", "index", "name", "vertices", "faces", "sections", "materials", "bounds", "skinned",
-                    "topology_rev"}};
-        handleKind = edit::HandleKind::Mesh;
-        count = model.meshes.size();
-    } else if (kind == "materials") {
-        columns = {{"handle", "meshes"}, {"handle", "index", "name", "meshes"}};
-        handleKind = edit::HandleKind::Material;
-        count = model.materialSlots.size();
-    } else if (kind == "textures") {
-        columns = {{"handle", "path", "replaceable"}, {"handle", "index", "path", "replaceable"}};
-        handleKind = edit::HandleKind::Texture;
-        count = document.textures.size();
-    } else if (kind == "clips") {
-        columns = {{"handle", "duration_ms", "looping", "global"},
-                   {"handle", "index", "name", "duration_ms", "looping", "global", "tracks", "events"}};
-        handleKind = edit::HandleKind::Clip;
-        count = document.clips.size();
-    } else {
-        columns = {{"node", "channel", "keys", "interpolation"}, {"node", "channel", "keys", "interpolation", "times_ms"}};
-    }
-    if (fields.empty())
-        fields = columns.defaults;
-    std::vector<std::string> unknown;
-    for (const std::string& f : fields)
-        if (!Wants(columns.known, f))
-            unknown.push_back(f);
-    if (!unknown.empty()) {
-        std::string known;
-        for (const std::string& f : columns.known)
-            known += (known.empty() ? "" : ", ") + f;
-        outcome.result = ErrorResult("Unknown field '" + unknown.front() + "' for " + kind + "; known: " + known + ".");
-        return outcome;
-    }
-
-    const std::vector<std::string>& nodeHandles = session->Handles().Of(edit::HandleKind::Node);
-    json::Value items = json::Value::array();
-    usize matched = 0;
-    u32 emitted = 0;
-    u32 next = 0;
-    const auto take = [&](json::Value item) {
-        if (matched++ < start)
-            return true;
-        if (emitted >= limit) {
-            next = static_cast<u32>(matched - 1);
-            return false;
-        }
-        items.push(std::move(item));
-        ++emitted;
-        return true;
-    };
-
-    if (kind == "tracks") {
-        const std::string clipHandle = args.stringOf("clip");
-        const std::vector<std::string>& clips = session->Handles().Of(edit::HandleKind::Clip);
-        const auto it = std::find(clips.begin(), clips.end(), clipHandle);
-        if (clipHandle.empty() || it == clips.end()) {
-            outcome.result = ErrorResult("tracks needs `clip`: one of the clip handles scene_query {\"kind\":\"clips\"} "
-                                         "lists" + (clipHandle.empty() ? std::string(".") : "; '" + clipHandle + "' is not one."));
-            return outcome;
-        }
-        const wem::Clip& clip = document.clips[static_cast<usize>(it - clips.begin())];
-        for (const wem::SubTrackContainer& container : clip.containers)
-            for (const wem::SubTrack& track : container.subTracks) {
-                const wem::AnimChannel* channel = model.animChannels.find(track.channel);
-                if (!channel || channel->target.kind != wem::TrackTarget::Kind::Node)
-                    continue;
-                const u32 node = channel->target.node;
-                const std::string nodeHandle = node < nodeHandles.size() ? nodeHandles[node] : "?";
-                if (!pattern.empty() && !edit::GlobMatch(pattern, nodeHandle))
-                    continue;
-                json::Value item = json::Value::object();
-                if (Wants(fields, "node"))
-                    item.set("node", Str(nodeHandle));
-                if (Wants(fields, "channel"))
-                    item.set("channel", Str(wem::ToString(channel->target.channel)));
-                if (Wants(fields, "keys"))
-                    item.set("keys", Num(static_cast<f64>(track.times.size())));
-                if (Wants(fields, "interpolation"))
-                    item.set("interpolation", Str(wem::ToString(track.interp)));
-                if (Wants(fields, "times_ms")) {
-                    json::Value times = json::Value::array();
-                    for (f32 t : track.times)
-                        times.push(Num(std::round(static_cast<f64>(t) * 1000.0)));
-                    item.set("times_ms", std::move(times));
-                }
-                if (!take(std::move(item)))
-                    break;
-            }
-    } else {
-        const std::vector<std::string>& handles = session->Handles().Of(handleKind);
-        const std::string nodeKind = args.stringOf("node_kind");
-        const std::string side = args.stringOf("rig_side");
-        // Which meshes wear each material slot, for the materials and meshes columns.
-        std::vector<std::vector<u32>> slotMeshes(model.materialSlots.size());
-        for (u32 m = 0; m < model.meshes.size(); ++m)
-            for (const wem::MeshSection& section : model.meshes[m].sections)
-                if (section.materialSlot < slotMeshes.size() &&
-                    std::find(slotMeshes[section.materialSlot].begin(), slotMeshes[section.materialSlot].end(), m) ==
-                        slotMeshes[section.materialSlot].end())
-                    slotMeshes[section.materialSlot].push_back(m);
-        const std::vector<std::string>& meshHandles = session->Handles().Of(edit::HandleKind::Mesh);
-        const std::vector<std::string>& materialHandles = session->Handles().Of(edit::HandleKind::Material);
-
-        for (u32 i = 0; i < count; ++i) {
-            if (!pattern.empty() && !edit::GlobMatch(pattern, handles[i]))
-                continue;
-            json::Value item = json::Value::object();
-            if (Wants(fields, "handle"))
-                item.set("handle", Str(handles[i]));
-            if (Wants(fields, "index"))
-                item.set("index", Num(i));
-            if (kind == "nodes") {
-                const wem::Node& node = model.nodes.nodes[i];
-                if (node.removed)
-                    continue;
-                if (!nodeKind.empty() && nodeKind != NodeKindGroup(node.kind))
-                    continue;
-                if (!side.empty() && side != SideName(node.rig.side))
-                    continue;
-                if (Wants(fields, "name"))
-                    item.set("name", Str(node.name));
-                if (Wants(fields, "kind"))
-                    item.set("kind", Str(NodeKindGroup(node.kind)));
-                if (Wants(fields, "parent"))
-                    item.set("parent", node.parent < nodeHandles.size() ? Str(nodeHandles[node.parent]) : json::Value{});
-                if (Wants(fields, "world"))
-                    item.set("world", Vec(model.nodes.worldBind(i).translation));
-                if (Wants(fields, "local")) {
-                    json::Value local = json::Value::object();
-                    local.set("translate", Vec(node.local.translation));
-                    local.set("rotate_deg", Vec(edit::EulerDegFromQuaternion(node.local.rotation)));
-                    local.set("scale", Vec(node.local.scale));
-                    item.set("local", std::move(local));
-                }
-                if (Wants(fields, "rig")) {
-                    if (node.rig.empty()) {
-                        item.set("rig", json::Value{});
-                    } else {
-                        json::Value rig = json::Value::object();
-                        rig.set("role", Str(wem::ToString(node.rig.role)));
-                        rig.set("side", Str(SideName(node.rig.side)));
-                        rig.set("limb", Str(wem::ToString(node.rig.limb)));
-                        item.set("rig", std::move(rig));
-                    }
-                }
-                if (Wants(fields, "children")) {
-                    u32 children = 0;
-                    for (const wem::Node& other : model.nodes.nodes)
-                        children += other.parent == i && !other.removed ? 1u : 0u;
-                    item.set("children", Num(children));
-                }
-                if (Wants(fields, "profiles"))
-                    item.set("profiles", Num(static_cast<f64>(static_cast<u32>(node.profiles))));
-            } else if (kind == "meshes") {
-                const wem::Mesh& mesh = model.meshes[i];
-                if (Wants(fields, "name"))
-                    item.set("name", Str(mesh.name));
-                if (Wants(fields, "vertices"))
-                    item.set("vertices", Num(mesh.vertexCount()));
-                if (Wants(fields, "faces"))
-                    item.set("faces", Num(mesh.faceCount()));
-                if (Wants(fields, "sections"))
-                    item.set("sections", Num(static_cast<f64>(mesh.sections.size())));
-                if (Wants(fields, "materials")) {
-                    json::Value materials = json::Value::array();
-                    for (const wem::MeshSection& section : mesh.sections)
-                        materials.push(section.materialSlot < materialHandles.size()
-                                           ? Str(materialHandles[section.materialSlot])
-                                           : json::Value{});
-                    item.set("materials", std::move(materials));
-                }
-                if (Wants(fields, "bounds")) {
-                    json::Value bounds = json::Value::object();
-                    bounds.set("min", Vec(mesh.bounds.minimum));
-                    bounds.set("max", Vec(mesh.bounds.maximum));
-                    item.set("bounds", std::move(bounds));
-                }
-                if (Wants(fields, "skinned"))
-                    item.set("skinned", json::Value::boolean(!mesh.skin.empty()));
-                if (Wants(fields, "topology_rev"))
-                    item.set("topology_rev", Num(session->TopologyNumbering(i)));
-            } else if (kind == "materials") {
-                if (Wants(fields, "name"))
-                    item.set("name", Str(model.materialSlots[i]));
-                if (Wants(fields, "meshes")) {
-                    json::Value meshes = json::Value::array();
-                    for (u32 m : slotMeshes[i])
-                        meshes.push(Str(meshHandles[m]));
-                    item.set("meshes", std::move(meshes));
-                }
-            } else if (kind == "textures") {
-                const wem::TextureRef& texture = document.textures[i];
-                if (Wants(fields, "path"))
-                    item.set("path", Str(texture.path));
-                if (Wants(fields, "replaceable"))
-                    item.set("replaceable", Num(texture.replaceableId));
-            } else if (kind == "clips") {
-                const wem::Clip& clip = document.clips[i];
-                if (Wants(fields, "name"))
-                    item.set("name", Str(clip.name));
-                if (Wants(fields, "duration_ms"))
-                    item.set("duration_ms", Num(std::round(static_cast<f64>(clip.duration) * 1000.0)));
-                if (Wants(fields, "looping"))
-                    item.set("looping", json::Value::boolean(clip.looping));
-                if (Wants(fields, "global"))
-                    item.set("global", json::Value::boolean(wem::IsGlobalLoop(clip)));
-                if (Wants(fields, "tracks")) {
-                    usize tracks = 0;
-                    for (const wem::SubTrackContainer& container : clip.containers)
-                        tracks += container.subTracks.size();
-                    item.set("tracks", Num(static_cast<f64>(tracks)));
-                }
-                if (Wants(fields, "events"))
-                    item.set("events", Num(static_cast<f64>(clip.events.size())));
-            }
-            if (!take(std::move(item)))
-                break;
-        }
-    }
-
-    json::Value out = json::Value::object();
-    out.set("kind", Str(kind));
-    out.set("items", std::move(items));
-    if (next)
-        out.set("next_cursor", Str(std::to_string(next)));
-    std::string text = "Returned " + std::to_string(emitted) + " " + kind;
-    if (!pattern.empty())
-        text += " matching '" + pattern + "'";
-    text += next ? " (more: pass cursor \"" + std::to_string(next) + "\")." : ".";
-    text += " Document axes: +X forward, +Y left, +Z up.";
-    outcome.result = TextResult(text, std::move(out));
+    const edit::commands::CommandSpec* spec = edit::commands::Registry().Get("scene_query");
+    const edit::commands::CommandResult ran = Invoke(*session, *spec, context.args);
+    outcome.result = ran.ok ? TextResult(ran.text, ran.data) : ErrorResult(ran.error);
     return outcome;
 }
 
@@ -727,6 +427,199 @@ ToolOutcome RunUvLayout(ToolContext& context, const json::Value& spec) {
     return outcome;
 }
 
+namespace {
+
+/// @p box padded as `framing: selection` pads it: a point or a flat set still
+/// frames as a small box.
+std::pair<Vector3f, Vector3f> Padded(const std::pair<Vector3f, Vector3f>& box) {
+    const f32 pad = (std::max)((box.second - box.first).length() * 0.15f, 1.0f);
+    return {box.first - Vector3f{pad, pad, pad}, box.second + Vector3f{pad, pad, pad}};
+}
+
+void Grow(std::optional<std::pair<Vector3f, Vector3f>>& box, const Vector3f& p) {
+    box = box ? std::pair{Vector3f{(std::min)(box->first.x, p.x), (std::min)(box->first.y, p.y),
+                                   (std::min)(box->first.z, p.z)},
+                          Vector3f{(std::max)(box->second.x, p.x), (std::max)(box->second.y, p.y),
+                                   (std::max)(box->second.z, p.z)}}
+              : std::pair{p, p};
+}
+
+Vector3f OriginOf(const Matrix44f& m) {
+    return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]};
+}
+
+/// Every mesh's faces, for a document no session draws: a checkpoint's.
+std::optional<std::pair<Vector3f, Vector3f>> DocumentBounds(const wem::Document& document, u32 model) {
+    std::optional<std::pair<Vector3f, Vector3f>> box;
+    if (model >= document.models.size())
+        return box;
+    for (const wem::Mesh& mesh : document.models[model].meshes) {
+        const std::span<const Vector3f> positions =
+            mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        for (const u32 v : mesh.faceSet().cornerVertex)
+            if (v < positions.size())
+                Grow(box, positions[v]);
+    }
+    return box;
+}
+
+std::optional<std::pair<Vector3f, Vector3f>> Union(std::optional<std::pair<Vector3f, Vector3f>> a,
+                                                   const std::optional<std::pair<Vector3f, Vector3f>>& b) {
+    if (b) {
+        Grow(a, b->first);
+        Grow(a, b->second);
+    }
+    return a;
+}
+
+/// One row of a filmstrip: a clip and its tiles' times (MCP_NEXT_PLAN.md 9.3).
+struct StripRow {
+    u32 clip = wem::kInvalidIndex;
+    std::string name;
+    std::vector<u32> times;
+};
+
+/// `focus` (9.1): the nodes' origins and their children's at each row's times
+/// (the rest when there are none), padded.
+std::optional<std::pair<Vector3f, Vector3f>> FocusBox(const wem::Document& document, u32 model,
+                                                      std::span<const u32> nodes, std::span<const StripRow> rows) {
+    std::optional<std::pair<Vector3f, Vector3f>> box;
+    if (model >= document.models.size() || nodes.empty())
+        return box;
+    const wem::NodeTree& tree = document.models[model].nodes;
+    std::vector<u32> watched(nodes.begin(), nodes.end());
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (std::find(nodes.begin(), nodes.end(), tree.nodes[n].parent) != nodes.end())
+            watched.push_back(n);
+    const auto grow = [&](const edit::NodePose& pose) {
+        for (const u32 n : watched)
+            if (n < pose.frame.size())
+                Grow(box, OriginOf(pose.frame[n]));
+    };
+    if (rows.empty())
+        grow(edit::PoseNodes(document, model, edit::PoseTime{}));
+    for (const StripRow& row : rows)
+        for (const u32 ms : row.times)
+            grow(edit::PoseNodes(document, model, edit::PoseTime{row.clip, ms, static_cast<i32>(ms)}));
+    if (box)
+        box = Padded(*box);
+    return box;
+}
+
+/// `trail` (9.2): a node, or a point it carries, over a clip.
+struct TrailSpec {
+    u32 node = wem::kInvalidNode;
+    u32 stepMs = edit::kTrailStepMs;
+    std::optional<Vector3f> offset;
+};
+
+struct TrailPath {
+    std::vector<edit::TrailSample> samples;
+};
+
+/// The point @p trail follows at @p pose.
+Vector3f TrailPoint(const TrailSpec& trail, const edit::NodePose& pose) {
+    if (trail.node >= pose.frame.size())
+        return Vector3f{0, 0, 0};
+    return trail.offset ? transform_point(*trail.offset, pose.frame[trail.node]) : OriginOf(pose.frame[trail.node]);
+}
+
+TrailPath TrailOf(const wem::Document& document, u32 model, const TrailSpec& trail, u32 clip) {
+    const u32 one[] = {trail.node};
+    TrailPath path;
+    std::vector<std::vector<edit::TrailSample>> sampled = edit::SampleTrails(document, model, clip, one, trail.stepMs);
+    if (!sampled.empty())
+        path.samples = std::move(sampled.front());
+    if (trail.offset)
+        for (edit::TrailSample& s : path.samples)
+            s.position = TrailPoint(trail, edit::PoseNodes(document, model, edit::PoseTime{clip, s.ms, static_cast<i32>(s.ms)}));
+    return path;
+}
+
+/// The path as one polyline, its keys dotted and labelled in ms (a dozen at
+/// most), and where it stands at @p now ringed in white.
+void DrawTrail(SheetOverlay& overlay, const TrailPath& path, const Vector3f& now) {
+    constexpr u32 kTrail = 0xF0C832;
+    for (usize i = 1; i < path.samples.size(); ++i)
+        overlay.edges.push_back({path.samples[i - 1].position, path.samples[i].position, {}, kTrail, 2});
+    usize keys = 0;
+    for (const edit::TrailSample& s : path.samples)
+        keys += s.isKey ? 1 : 0;
+    const usize every = keys > 12 ? (keys + 11) / 12 : 1;
+    usize k = 0;
+    for (const edit::TrailSample& s : path.samples) {
+        if (!s.isKey)
+            continue;
+        overlay.points.push_back({s.position, {}, kTrail});
+        if (k++ % every == 0)
+            overlay.labels.push_back({s.position, std::to_string(s.ms), kTrail});
+    }
+    overlay.points.push_back({now, {}, 0xFFFFFF});
+}
+
+/// The tool result for @p sheet: the layout in words, the PNG, each tile's camera.
+ToolResult SheetResult(const Sheet& sheet, const std::string& title, const std::string& shading,
+                       const std::string& lead, json::Value structured = json::Value::object()) {
+    std::string layout;
+    for (i32 row = 0; row < sheet.rows; ++row) {
+        layout += (row ? "; row " : "Row ") + std::to_string(row + 1) + ": ";
+        for (i32 col = 0; col < sheet.columns; ++col) {
+            const usize at = static_cast<usize>(row * sheet.columns + col);
+            if (at < sheet.tiles.size())
+                layout += (col ? ", " : "") + sheet.tiles[at].label;
+        }
+    }
+    f32 most = 0.0f;
+    for (f32 c : sheet.coverage)
+        most = (std::max)(most, c);
+    std::string text = lead + "Rendered " + std::to_string(sheet.tiles.size()) + " view(s) of '" + title + "' (" +
+                       shading + "), " + std::to_string(sheet.width) + "x" + std::to_string(sheet.height) + " in " +
+                       std::to_string(sheet.tile) + " px tiles. " + layout +
+                       ". Triad: X red (forward), Y green (left), Z blue (up).";
+    if (most < 0.005f)
+        text += " Every tile is almost empty: the model may be hidden, empty or far smaller than its bounds.";
+
+    ToolResult result = TextResult(text);
+    json::Value image = json::Value::object();
+    image.set("type", Str("image"));
+    image.set("data", json::Value::string(EncodeBase64(sheet.png)));
+    image.set("mimeType", Str("image/png"));
+    result.content.push(std::move(image));
+
+    structured.set("width", Num(sheet.width));
+    structured.set("height", Num(sheet.height));
+    structured.set("columns", Num(sheet.columns));
+    structured.set("rows", Num(sheet.rows));
+    structured.set("tile", Num(sheet.tile));
+    structured.set("shading", Str(shading));
+    json::Value tiles = json::Value::array();
+    for (usize i = 0; i < sheet.tiles.size(); ++i) {
+        const SheetTile& t = sheet.tiles[i];
+        json::Value tile = json::Value::object();
+        tile.set("label", Str(t.label));
+        tile.set("eye", Vec(t.eye));
+        tile.set("target", Vec(t.target));
+        tile.set("up", Vec(t.up));
+        tile.set("fov_deg", Round(t.fovDeg));
+        tile.set("coverage", Round(i < sheet.coverage.size() ? sheet.coverage[i] : 0.0f));
+        tiles.push(std::move(tile));
+    }
+    structured.set("tiles", std::move(tiles));
+    result.structured = std::move(structured);
+    return result;
+}
+
+/// Bones as a render draws them: links and joints in cyan.
+void DrawBones(SheetOverlay& overlay, const wem::Document& document, u32 model, u32 clip, u32 ms) {
+    std::vector<Vector3f> joints;
+    for (const edit::RigSegment& b : edit::RigSegments(document, model, clip, ms, joints))
+        overlay.edges.push_back({b.from, b.to, {}, SheetOverlay::kBone});
+    for (const Vector3f& j : joints)
+        overlay.points.push_back({j, {}, SheetOverlay::kBone});
+}
+
+} // namespace
+
 ToolOutcome RunRender(ToolContext& context) {
     ToolOutcome outcome;
     ViewerApp& app = context.app;
@@ -762,7 +655,8 @@ ToolOutcome RunRender(ToolContext& context) {
             request.views.push_back(ViewSpec{name, {}, {}, {}});
     }
     const std::string shading = args.find("shading") ? args.stringOf("shading") : "lit";
-    request.shading = shading == "clay" || shading == "selection" || shading == "weights" ? AgentShading::Clay
+    request.shading = shading == "clay" || shading == "selection" || shading == "weights" || shading == "physics"
+                          ? AgentShading::Clay
                       : shading == "wire"                         ? AgentShading::Wire
                       : shading == "normals"                      ? AgentShading::Normals
                       : shading == "uv_checker"                   ? AgentShading::UvChecker
@@ -773,19 +667,24 @@ ToolOutcome RunRender(ToolContext& context) {
     const json::Value* sheetArg = args.find("pose_sheet");
     const bool poseSheet = sheetArg && !sheetArg->isNull() && sheetArg->asBool(true);
     const bool weights = shading == "weights";
-    const bool filmstrip = args.find("clip") != nullptr;
-    // A pose, a clip's frames or a weight view is drawn on the agent's own copy
-    // (C12): the user's actor keeps its clip, its time and its picture.
-    const bool privateScene = poseSheet || weights || filmstrip;
+    const bool filmstrip = args.find("clip") != nullptr || args.find("clips") != nullptr;
+    const std::string compareId = args.stringOf("compare");
+    const bool compare = !compareId.empty();
+    // A pose, a clip's frames, a weight view or a comparison is drawn on the
+    // agent's own copy (C12): the user's actor keeps its clip, its time and its picture.
+    const bool privateScene = poseSheet || weights || filmstrip || compare;
     u32 weightBone = wem::kInvalidNode;
-    u32 stripClip = wem::kInvalidIndex;
-    std::string stripName;
-    std::vector<u32> stripTimes;
+    std::vector<StripRow> strip;
+    std::vector<u32> focus;
+    std::optional<TrailSpec> trail;
+    std::shared_ptr<const wem::Document> then;
 
     // A render never shows a stale picture: the actor catches up first (R§5.5).
     if (edit::EditSession* session = app.Edit().Session()) {
         if (session->Stale())
             app.Edit().RebuildNow();
+        const wem::Document& document = session->Document();
+        const u32 model = session->ModelIndex();
         request.frame = GeometryBounds(*session);
         if (shading == "selection" || frameSelection) {
             SheetOverlay overlay;
@@ -810,109 +709,224 @@ ToolOutcome RunRender(ToolContext& context) {
             }
             weightBone = bone.index;
         }
-        if (filmstrip) {
-            const edit::HandleTable::Lookup clip = session->Handles().Resolve(edit::HandleKind::Clip, args.stringOf("clip"));
-            if (!clip.Found()) {
-                outcome.result = ErrorResult("clip: " + clip.error);
+        if (compare) {
+            const Checkpoint* checkpoint = context.host.FindCheckpoint(compareId);
+            if (!checkpoint || checkpoint->session != session->Serial()) {
+                outcome.result = ErrorResult("compare: no checkpoint '" + compareId +
+                                             "' on this document; history {action: \"list\"} names them.");
                 return outcome;
             }
-            const wem::Clip& c = session->Document().clips[clip.index];
-            stripClip = clip.index;
-            stripName = c.name;
-            const u32 duration = static_cast<u32>(std::lround(c.duration * 1000.0f));
-            const u32 frames = args.find("frames") ? std::clamp(args.u32Of("frames"), 1u, 16u) : 8u;
-            // A loop's last frame is its first: the strip stops a step short of it.
-            const u32 steps = c.looping ? frames : (std::max)(frames - 1, 1u);
-            for (u32 i = 0; i < frames; ++i)
-                stripTimes.push_back(frames == 1 ? 0 : std::min(duration, duration * i / steps));
+            if (!checkpoint->data || !checkpoint->data->document) {
+                outcome.result = ErrorResult("compare: checkpoint '" + compareId +
+                                             "' kept no copy of the document. Take one with history {action: "
+                                             "\"checkpoint\", snapshot: \"document\"}; only the last 8 keep theirs.");
+                return outcome;
+            }
+            if (poseSheet || weights) {
+                outcome.result = ErrorResult("compare draws views or a clip's frames, not a pose sheet or weights.");
+                return outcome;
+            }
+            then = checkpoint->data->document;
+            request.frame = Union(request.frame, DocumentBounds(*then, model));
+        }
+        if (filmstrip) {
+            if (args.find("clip") && args.find("clips")) {
+                outcome.result = ErrorResult("Give clip or clips, not both.");
+                return outcome;
+            }
             if (poseSheet) {
                 outcome.result = ErrorResult("Ask for a pose_sheet or a clip's frames, not both.");
                 return outcome;
             }
+            std::vector<std::string> names;
+            if (const json::Value* list = args.find("clips"))
+                for (usize i = 0; i < list->size(); ++i)
+                    names.push_back(list->at(i).asString());
+            else
+                names.push_back(args.stringOf("clip"));
+            // A row per clip; more rows, fewer frames each, so a sheet stays readable.
+            const u32 frames = args.find("frames") ? std::clamp(args.u32Of("frames"), 1u, 16u)
+                               : names.size() == 1 ? 8u
+                                                   : (std::max)(4u, 16u / static_cast<u32>(names.size()));
+            for (const std::string& name : names) {
+                const edit::HandleTable::Lookup clip = session->Handles().Resolve(edit::HandleKind::Clip, name);
+                if (!clip.Found()) {
+                    outcome.result = ErrorResult("clip: " + clip.error);
+                    return outcome;
+                }
+                const wem::Clip& c = document.clips[clip.index];
+                StripRow row;
+                row.clip = clip.index;
+                row.name = c.name;
+                const u32 duration = static_cast<u32>(std::lround(c.duration * 1000.0f));
+                if (const json::Value* times = args.find("ms")) {
+                    for (usize i = 0; i < times->size(); ++i)
+                        row.times.push_back(std::min(duration, static_cast<u32>(std::max(0.0, times->at(i).asNumber()))));
+                } else {
+                    // A loop's last frame is its first: the strip stops a step short of it.
+                    const u32 steps = c.looping ? frames : (std::max)(frames - 1, 1u);
+                    for (u32 i = 0; i < frames; ++i)
+                        row.times.push_back(frames == 1 ? 0 : std::min(duration, duration * i / steps));
+                }
+                if (row.times.empty()) {
+                    outcome.result = ErrorResult("ms lists no time; give at least one, or frames.");
+                    return outcome;
+                }
+                // One camera for the strip, round everything each clip reaches.
+                request.frame = GrownBy(request.frame, edit::PosedExtent(document, model, clip.index));
+                if (then)
+                    for (u32 k = 0; k < then->clips.size(); ++k)
+                        if (then->clips[k].name == c.name)
+                            request.frame = GrownBy(request.frame, edit::PosedExtent(*then, model, k));
+                strip.push_back(std::move(row));
+            }
+            request.refit = false;
+            if (strip.size() > 1)
+                request.columns = static_cast<i32>(strip.front().times.size());
+        }
+        if (const json::Value* list = args.find("focus")) {
+            for (usize i = 0; i < list->size(); ++i) {
+                const edit::HandleTable::Lookup node =
+                    session->Handles().Resolve(edit::HandleKind::Node, list->at(i).asString());
+                if (!node.Found()) {
+                    outcome.result = ErrorResult("focus[" + std::to_string(i) + "]: " + node.error);
+                    return outcome;
+                }
+                focus.push_back(node.index);
+            }
+            // A pose sheet's poses are staged on the copy; its box is made there.
+            if (!poseSheet)
+                if (const auto box = FocusBox(document, model, focus, strip)) {
+                    request.frame = box;
+                    request.refit = false;
+                }
+        }
+        if (const json::Value* t = args.find("trail"); t && !t->isNull()) {
+            if (strip.empty()) {
+                outcome.result = ErrorResult("trail draws a path over a clip: give clip (or clips) too.");
+                return outcome;
+            }
+            const edit::HandleTable::Lookup node = session->Handles().Resolve(edit::HandleKind::Node, t->stringOf("node"));
+            if (!node.Found()) {
+                outcome.result = ErrorResult("trail.node: " + node.error);
+                return outcome;
+            }
+            TrailSpec spec;
+            spec.node = node.index;
+            spec.stepMs = std::clamp(t->u32Of("step_ms", edit::kTrailStepMs), 5u, 500u);
+            if (const json::Value& offset = t->arrayOf("offset"); offset.size() == 3)
+                spec.offset = Vector3f{offset.at(0).asF32(), offset.at(1).asF32(), offset.at(2).asF32()};
+            trail = spec;
+        }
+        // The physics at rest; a strip draws each tile's pose.
+        if (shading == "physics" && !filmstrip && model < document.models.size()) {
+            const wem::Model& owner = document.models[model];
+            std::vector<Matrix44f> rest(owner.nodes.size());
+            for (u32 n = 0; n < rest.size(); ++n)
+                rest[n] = edit::RestFrame(owner.nodes, n);
+            const f32 height = request.frame ? request.frame->second.z - request.frame->first.z : 100.0f;
+            request.overlay = PhysicsSheet(owner, rest, height);
         }
         // The rest pose's bones; a pose sheet and a strip draw each tile's own.
-        if (bones && !poseSheet && !filmstrip) {
-            std::vector<Vector3f> joints;
-            for (const edit::RigSegment& s :
-                 edit::RigSegments(session->Document(), session->ModelIndex(), wem::kInvalidIndex, 0, joints))
-                request.overlay.edges.push_back({s.from, s.to, {}, SheetOverlay::kBone});
-            for (const Vector3f& j : joints)
-                request.overlay.points.push_back({j, {}, SheetOverlay::kBone});
-        }
-    } else if (shading == "selection" || frameSelection || privateScene || bones) {
-        outcome.result = ErrorResult("Selection, bones, weights and pose sheets need the document in Edit Mode.");
+        if (bones && !poseSheet && !filmstrip)
+            DrawBones(request.overlay, document, model, wem::kInvalidIndex, 0);
+    } else if (shading == "selection" || frameSelection || privateScene || bones || args.find("focus") ||
+               args.find("trail")) {
+        outcome.result = ErrorResult("Selection, bones, focus, trails, weights, pose sheets and comparisons need the "
+                                     "document in Edit Mode.");
         return outcome;
     }
     if ((poseSheet || filmstrip) && request.views.size() > 1)
         request.views.resize(1);
 
     McpHost* host = &context.host;
-    outcome.render = [&app, host, request, shading, privateScene, poseSheet, bones, weights, weightBone, filmstrip,
-                      stripClip, stripName, stripTimes]() mutable {
+    outcome.render = [&app, host, request, shading, privateScene, poseSheet, bones, weights, weightBone, strip, focus,
+                      trail, then, compareId]() mutable -> ToolResult {
         Document* doc = app.Documents().Active();
         if (!doc)
             return ErrorResult("The document closed before it could be rendered.");
         request.scene = doc->scene;
         request.actor = doc->state.focusActor;
-        if (privateScene) {
-            edit::EditSession* s = app.Edit().Session();
-            if (!s)
-                return ErrorResult("The document left Edit Mode before it could be rendered.");
-            wem::Document copy = s->Document();
+        if (!privateScene) {
+            const Sheet sheet = host->Renderer().Render(request);
+            if (!sheet.error.empty())
+                return ErrorResult("Render failed: " + sheet.error + ".");
+            return SheetResult(sheet, doc->title, shading, "");
+        }
+        edit::EditSession* s = app.Edit().Session();
+        if (!s)
+            return ErrorResult("The document left Edit Mode before it could be rendered.");
+        const u32 model = s->ModelIndex();
+        AgentScene& agent = host->Scene();
+        const bool physics = shading == "physics";
+        // One document's tiles and overlays, spawned into the agent's scene,
+        // its tiles labelled with @p suffix. An error, or empty.
+        const auto stage = [&](wem::Document copy, SheetRequest& r, const std::string& suffix) -> std::string {
             // The copy's own node map: what its spawn numbers the renderer's
             // nodes by, so a bone is found whatever the user's actor last built.
             const std::vector<u32> nodeMap =
-                weights ? wem::MdxExportMapOf(copy, s->ModelIndex(), s->DrawnProfile()).nodeObjectId
-                        : std::vector<u32>{};
+                weights ? wem::MdxExportMapOf(copy, model, s->DrawnProfile()).nodeObjectId : std::vector<u32>{};
             edit::PoseSheet staged;
             if (poseSheet) {
-                staged = edit::StagePoseSheet(copy, s->ModelIndex());
-                const ViewSpec view = request.views.front();
-                request.views.clear();
+                staged = edit::StagePoseSheet(copy, model);
+                r.frame = GrownBy(r.frame, edit::PosedExtent(copy, model, staged.clip));
+                r.refit = false;
+                const ViewSpec view = r.views.front();
+                r.views.clear();
+                std::vector<StripRow> rows(1);
+                rows[0].clip = staged.clip;
                 for (const edit::PoseSheetTile& tile : staged.tiles) {
                     ViewSpec one = view;
-                    one.label = tile.label;
-                    request.views.push_back(one);
+                    one.label = tile.label + suffix;
+                    r.views.push_back(one);
+                    rows[0].times.push_back(tile.ms);
                     if (bones) {
                         SheetOverlay posed;
-                        std::vector<Vector3f> joints;
-                        for (const edit::RigSegment& b : edit::RigSegments(copy, s->ModelIndex(), staged.clip,
-                                                                             tile.ms, joints))
-                            posed.edges.push_back({b.from, b.to, {}, SheetOverlay::kBone});
-                        for (const Vector3f& j : joints)
-                            posed.points.push_back({j, {}, SheetOverlay::kBone});
-                        request.tileOverlays.push_back(std::move(posed));
+                        DrawBones(posed, copy, model, staged.clip, tile.ms);
+                        r.tileOverlays.push_back(std::move(posed));
+                    }
+                }
+                if (const auto box = FocusBox(copy, model, focus, rows))
+                    r.frame = box;
+            } else if (!strip.empty()) {
+                const ViewSpec view = r.views.front();
+                r.views.clear();
+                const f32 height = r.frame ? r.frame->second.z - r.frame->first.z : 100.0f;
+                for (const StripRow& row : strip) {
+                    const TrailPath path = trail ? TrailOf(copy, model, *trail, row.clip) : TrailPath{};
+                    for (const edit::TrailSample& sample : path.samples)
+                        Grow(r.frame, sample.position);
+                    for (const u32 ms : row.times) {
+                        ViewSpec one = view;
+                        one.label = (strip.size() > 1 ? row.name + " " + std::to_string(ms) : std::to_string(ms) + " ms") +
+                                    suffix;
+                        r.views.push_back(one);
+                        SheetOverlay posed;
+                        if (bones)
+                            DrawBones(posed, copy, model, row.clip, ms);
+                        const edit::NodePose at =
+                            physics || trail ? edit::PoseNodes(copy, model, edit::PoseTime{row.clip, ms, static_cast<i32>(ms)})
+                                             : edit::NodePose{};
+                        if (physics) {
+                            SheetOverlay wire = PhysicsSheet(copy.models[model], at.frame, height);
+                            posed.edges.insert(posed.edges.end(), wire.edges.begin(), wire.edges.end());
+                            posed.labels = std::move(wire.labels);
+                        }
+                        if (trail)
+                            DrawTrail(posed, path, TrailPoint(*trail, at));
+                        r.tileOverlays.push_back(std::move(posed));
                     }
                 }
             }
-            if (filmstrip) {
-                const ViewSpec view = request.views.front();
-                request.views.clear();
-                for (const u32 ms : stripTimes) {
-                    ViewSpec one = view;
-                    one.label = std::to_string(ms) + " ms";
-                    request.views.push_back(one);
-                    if (bones) {
-                        SheetOverlay posed;
-                        std::vector<Vector3f> joints;
-                        for (const edit::RigSegment& b : edit::RigSegments(copy, s->ModelIndex(), stripClip, ms, joints))
-                            posed.edges.push_back({b.from, b.to, {}, SheetOverlay::kBone});
-                        for (const Vector3f& j : joints)
-                            posed.points.push_back({j, {}, SheetOverlay::kBone});
-                        request.tileOverlays.push_back(std::move(posed));
-                    }
-                }
-            }
-            AgentScene& agent = host->Scene();
             if (!agent.Spawn(*doc, *s, std::move(copy)))
-                return ErrorResult("The agent's copy of the model did not spawn; nothing was rendered.");
-            request.scene = agent.Scene();
-            request.actor = agent.Actor();
+                return "The agent's copy of the model did not spawn; nothing was rendered.";
+            r.scene = agent.Scene();
+            r.actor = agent.Actor();
             if (weights) {
                 const renderer::model::Actor* actor = app.Service().SceneAt(agent.Scene()).Actors().Find(agent.Actor());
                 const i32 node = actor ? edit::RendererNodeOf(*actor, nodeMap, weightBone) : -1;
                 if (node < 0)
-                    return ErrorResult("That bone draws no weights: the drawn profile writes no such bone.");
+                    return "That bone draws no weights: the drawn profile writes no such bone.";
                 renderer::core::WeightView view;
                 view.mode = renderer::core::WeightViewMode::Bone;
                 view.node = node;
@@ -923,69 +937,150 @@ ToolOutcome RunRender(ToolContext& context) {
             if (poseSheet) {
                 const std::string clip = staged.name;
                 const std::vector<edit::PoseSheetTile> tiles = staged.tiles;
-                request.prepareTile = [&agent, clip, tiles](usize tile) {
+                r.prepareTile = [&agent, clip, tiles](usize tile) {
                     agent.Pose(tile < tiles.size() ? clip : std::string(), tile < tiles.size() ? tiles[tile].ms : 0);
                 };
-            } else if (filmstrip) {
-                request.prepareTile = [&agent, stripName, stripTimes](usize tile) {
-                    agent.Pose(stripName, tile < stripTimes.size() ? static_cast<i32>(stripTimes[tile]) : 0);
+            } else if (!strip.empty()) {
+                const std::vector<StripRow> rows = strip;
+                r.prepareTile = [&agent, rows](usize tile) {
+                    usize at = tile;
+                    for (const StripRow& row : rows) {
+                        if (at < row.times.size()) {
+                            agent.Pose(row.name, static_cast<i32>(row.times[at]));
+                            return;
+                        }
+                        at -= row.times.size();
+                    }
+                    agent.Pose(std::string(), 0);
                 };
             } else {
+                for (ViewSpec& view : r.views)
+                    view.label = (view.label.empty() ? view.name : view.label) + suffix;
                 agent.Pose(std::string(), 0);
             }
+            return {};
+        };
+        if (!then) {
+            if (const std::string error = stage(s->Document(), request, ""); !error.empty())
+                return ErrorResult(error);
+            const Sheet sheet = host->Renderer().Render(request);
+            if (!sheet.error.empty())
+                return ErrorResult("Render failed: " + sheet.error + ".");
+            return SheetResult(sheet, doc->title, shading, "");
         }
+        // The checkpoint first; then now, from the cameras it was drawn with
+        // (9.4). A strip's rows stack, the checkpoint's above.
+        if (!strip.empty() && strip.size() == 1)
+            request.columns = static_cast<i32>(strip.front().times.size());
+        SheetRequest before = request;
+        if (const std::string error = stage(*then, before, " " + compareId); !error.empty())
+            return ErrorResult(error);
+        const Sheet left = host->Renderer().Render(before);
+        if (!left.error.empty())
+            return ErrorResult("Render failed: " + left.error + ".");
+        SheetRequest after = request;
+        if (const std::string error = stage(s->Document(), after, " now"); !error.empty())
+            return ErrorResult(error);
+        for (usize i = 0; i < after.views.size() && i < left.tiles.size(); ++i) {
+            ViewSpec& view = after.views[i];
+            view.label = view.label.empty() ? view.name : view.label;
+            view.name.clear();
+            view.eye = left.tiles[i].eye;
+            view.target = left.tiles[i].target;
+        }
+        const Sheet right = host->Renderer().Render(after);
+        if (!right.error.empty())
+            return ErrorResult("Render failed: " + right.error + ".");
+        const bool below = !strip.empty();
+        const Sheet both = SideBySide(left, right, below);
+        if (!both.error.empty())
+            return ErrorResult("Render failed: " + both.error + ".");
+        json::Value structured = json::Value::object();
+        structured.set("compare", Str(compareId));
+        return SheetResult(both, doc->title, shading,
+                           below ? "Above: checkpoint " + compareId + "; below: now, from the same cameras. "
+                                 : "Left: checkpoint " + compareId + "; right: now, from the same cameras. ",
+                           std::move(structured));
+    };
+    return outcome;
+}
+
+ToolOutcome RunPhysicsTestStrip(ToolContext& context, const json::Value& commandArgs) {
+    ToolOutcome outcome;
+    ViewerApp& app = context.app;
+    edit::EditSession* session = app.Edit().Session();
+    if (!session || !app.Documents().Active()) {
+        outcome.result = ErrorResult("physics_sim test with render needs a document in Edit Mode.");
+        return outcome;
+    }
+    if (session->Stale())
+        app.Edit().RebuildNow();
+    const u32 frames = std::clamp(commandArgs.u32Of("frames", 8), 1u, 16u);
+    std::vector<edit::NodePose> poses;
+    std::vector<u32> times;
+    edit::commands::CommandResult ran = edit::commands::RunPhysicsTest(*session, commandArgs, frames, &poses, &times);
+    if (!ran.ok) {
+        outcome.result = ErrorResult(ran.error);
+        return outcome;
+    }
+    const u32 model = session->ModelIndex();
+    // One camera round the rest and every pose the run drew.
+    std::optional<std::pair<Vector3f, Vector3f>> box = GeometryBounds(*session);
+    std::optional<std::pair<Vector3f, Vector3f>> moved;
+    for (const edit::NodePose& pose : poses)
+        for (const Matrix44f& frame : pose.frame)
+            Grow(moved, OriginOf(frame));
+    if (moved)
+        box = Union(box, Padded(*moved));
+    SheetRequest request;
+    request.views.push_back(ViewSpec{commandArgs.stringOf("view").empty() ? "left" : commandArgs.stringOf("view"), {},
+                                     {}, {}});
+    request.shading = AgentShading::Clay;
+    request.frame = box;
+    request.refit = false;
+    McpHost* host = &context.host;
+    outcome.render = [&app, host, request, poses = std::move(poses), times = std::move(times), model,
+                      ran = std::move(ran)]() mutable -> ToolResult {
+        Document* doc = app.Documents().Active();
+        edit::EditSession* s = app.Edit().Session();
+        if (!doc || !s)
+            return ErrorResult("The document left Edit Mode before it could be rendered.");
+        wem::Document copy = s->Document();
+        const std::vector<u32> nodeMap = wem::MdxExportMapOf(copy, model, s->DrawnProfile()).nodeObjectId;
+        const f32 height = request.frame ? request.frame->second.z - request.frame->first.z : 100.0f;
+        const ViewSpec view = request.views.front();
+        request.views.clear();
+        for (usize i = 0; i < poses.size(); ++i) {
+            ViewSpec one = view;
+            one.label = std::to_string(i < times.size() ? times[i] : 0) + " ms";
+            request.views.push_back(one);
+            request.tileOverlays.push_back(PhysicsSheet(copy.models[model], poses[i].frame, height));
+        }
+        AgentScene& agent = host->Scene();
+        const usize nodeCount = copy.models[model].nodes.size();
+        if (!agent.Spawn(*doc, *s, std::move(copy)))
+            return ErrorResult("The agent's copy of the model did not spawn; nothing was rendered.");
+        request.scene = agent.Scene();
+        request.actor = agent.Actor();
+        const renderer::model::Actor* actor = app.Service().SceneAt(agent.Scene()).Actors().Find(agent.Actor());
+        if (!actor)
+            return ErrorResult("The agent's copy of the model did not spawn; nothing was rendered.");
+        std::vector<i32> targets(nodeCount, -1);
+        for (u32 n = 0; n < targets.size(); ++n)
+            targets[n] = edit::RendererNodeOf(*actor, nodeMap, n);
+        // Each tile's simulated pose, as the pose feed writes one onto the actor.
+        std::vector<std::vector<NodeOverride>> overrides;
+        for (const edit::NodePose& pose : poses)
+            overrides.push_back(edit::MdxPoseOverrides(s->Document(), model, pose, targets));
+        request.prepareTile = [&agent, overrides = std::move(overrides)](usize tile) {
+            agent.Pose(std::string(), 0,
+                       tile < overrides.size() ? std::span<const NodeOverride>(overrides[tile])
+                                               : std::span<const NodeOverride>());
+        };
         const Sheet sheet = host->Renderer().Render(request);
         if (!sheet.error.empty())
             return ErrorResult("Render failed: " + sheet.error + ".");
-
-        std::string layout;
-        for (i32 row = 0; row < sheet.rows; ++row) {
-            layout += (row ? "; row " : "Row ") + std::to_string(row + 1) + ": ";
-            for (i32 col = 0; col < sheet.columns; ++col) {
-                const usize at = static_cast<usize>(row * sheet.columns + col);
-                if (at < sheet.tiles.size())
-                    layout += (col ? ", " : "") + sheet.tiles[at].label;
-            }
-        }
-        f32 most = 0.0f;
-        for (f32 c : sheet.coverage)
-            most = (std::max)(most, c);
-        std::string text = "Rendered " + std::to_string(sheet.tiles.size()) + " view(s) of '" + doc->title + "' (" +
-                           shading + "), " + std::to_string(sheet.width) + "x" + std::to_string(sheet.height) +
-                           " in " + std::to_string(sheet.tile) + " px tiles. " + layout +
-                           ". Triad: X red (forward), Y green (left), Z blue (up).";
-        if (most < 0.005f)
-            text += " Every tile is almost empty: the model may be hidden, empty or far smaller than its bounds.";
-
-        ToolResult result = TextResult(text);
-        json::Value image = json::Value::object();
-        image.set("type", Str("image"));
-        image.set("data", json::Value::string(EncodeBase64(sheet.png)));
-        image.set("mimeType", Str("image/png"));
-        result.content.push(std::move(image));
-
-        json::Value structured = json::Value::object();
-        structured.set("width", Num(sheet.width));
-        structured.set("height", Num(sheet.height));
-        structured.set("columns", Num(sheet.columns));
-        structured.set("rows", Num(sheet.rows));
-        structured.set("tile", Num(sheet.tile));
-        structured.set("shading", Str(shading));
-        json::Value tiles = json::Value::array();
-        for (usize i = 0; i < sheet.tiles.size(); ++i) {
-            const SheetTile& t = sheet.tiles[i];
-            json::Value tile = json::Value::object();
-            tile.set("label", Str(t.label));
-            tile.set("eye", Vec(t.eye));
-            tile.set("target", Vec(t.target));
-            tile.set("up", Vec(t.up));
-            tile.set("fov_deg", Round(t.fovDeg));
-            tile.set("coverage", Round(i < sheet.coverage.size() ? sheet.coverage[i] : 0.0f));
-            tiles.push(std::move(tile));
-        }
-        structured.set("tiles", std::move(tiles));
-        result.structured = std::move(structured);
-        return result;
+        return SheetResult(sheet, doc->title, "physics", ran.text + " ", std::move(ran.data));
     };
     return outcome;
 }

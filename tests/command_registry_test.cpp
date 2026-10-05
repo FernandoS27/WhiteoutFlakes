@@ -118,6 +118,50 @@ TEST_CASE("A five-bone chain built and posed by commands, each call one Undo", "
     UndoesWhole(session, "node_remove", R"({"nodes":["B3"]})");
 }
 
+TEST_CASE("A job command runs long only from its own tool", "[mcp][commands]") {
+    edit::EditSession session = NewSession();
+    const commands::CommandSpec* skin = commands::Registry().Get("skin_auto");
+    REQUIRE(skin != nullptr);
+    CHECK(skin->hints.job);
+    // heat is skin_auto's default mode, and a solve; envelope is quick.
+    for (const char* args : {R"({})", R"({"mode":"heat"})", R"({"mode":"geodesic"})"}) {
+        INFO(args);
+        CHECK(commands::RunsAsJob(*skin, Args(args)));
+        const commands::CommandResult refused = mcp::Invoke(session, *skin, Args(args));
+        CHECK_FALSE(refused.ok);
+        CHECK(refused.error.find("runs as a job; call the skin_auto tool") != std::string::npos);
+    }
+    CHECK_FALSE(commands::RunsAsJob(*skin, Args(R"({"mode":"envelope"})")));
+    CHECK_FALSE(commands::RunsAsJob(*commands::Registry().Get("node_add"), Args("{}")));
+    // edit_batch reaches it through the same Invoke.
+    const mcp::BatchOutcome batch =
+        mcp::RunBatch(session, Args(R"([{"command":"skin_auto","args":{"mode":"heat"}}])"), true, false, "MCP: b");
+    CHECK(batch.error.find("runs as a job") != std::string::npos);
+}
+
+TEST_CASE("Every command has an area; a router's preset sits under the call", "[mcp][commands]") {
+    for (const commands::CommandSpec& spec : commands::Registry().All()) {
+        INFO(spec.name);
+        CHECK(!spec.area.empty());
+    }
+    CHECK(commands::Registry().Get("pose_key")->area == "pose");
+    CHECK(commands::Registry().Get("node_add")->area == "node");
+    CHECK(commands::Registry().Get("effect_set")->area == "effect");
+    const json::Value merged = mcp::MergeUnder(Args(R"({"record":{"kind":"physics"},"symmetric":false})"),
+                                               Args(R"({"record":{"id":3,"kind":"node"},"fields":{"mass":2}})"));
+    CHECK(json::Write(merged) ==
+          R"({"record":{"id":3,"kind":"node"},"fields":{"mass":2},"symmetric":false})");
+    CHECK(json::Write(mcp::MergeUnder(Args(R"({"record":{"kind":"physics"}})"), Args(R"({"record":{"id":3}})"))) ==
+          R"({"record":{"id":3,"kind":"physics"}})");
+    // An unknown tool's refusal names the ones there are.
+    json::Value commandArgs;
+    std::string label;
+    std::string error;
+    CHECK(mcp::CommandOf("no_such_tool", Args("{}"), commandArgs, label, error) == nullptr);
+    CHECK(error.find("node_edit") != std::string::npos);
+    CHECK(error.find("pose_key") != std::string::npos);
+}
+
 TEST_CASE("A refused command leaves nothing and says why", "[mcp][commands]") {
     edit::EditSession session = NewSession();
     const std::vector<u8> before = Bytes(session);

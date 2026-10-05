@@ -7,6 +7,8 @@
 #include "edit/commands/command_args.h"
 #include "edit/commands/element_offer.h"
 #include "edit/uv_edits.h"
+#include "edit/uv_projector.h"
+#include "edit/uv_sets.h"
 #include "localization.h"
 
 #include <string_view>
@@ -171,6 +173,97 @@ CommandResult UvUnwrap(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+/// The projector as one step (MCP_NEXT_PLAN.md 5.8): Unwrap's projection with
+/// the projector's amounts, over whole meshes.
+CommandResult UvProject(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> meshes = MeshesArg(args, session);
+    UvProjectorRecipe recipe;
+    recipe.shape = args.Enum("shape",
+                             {{"plane", wem::geom::uv::ProjectShape::Planar},
+                              {"box", wem::geom::uv::ProjectShape::Box},
+                              {"cylinder", wem::geom::uv::ProjectShape::Cylinder},
+                              {"sphere", wem::geom::uv::ProjectShape::Sphere}},
+                             wem::geom::uv::ProjectShape::Planar);
+    const UvProjectAxis axis = args.Enum(
+        "axis", {{"fit", UvProjectAxis::Fit}, {"x", UvProjectAxis::X}, {"y", UvProjectAxis::Y}, {"z", UvProjectAxis::Z}},
+        UvProjectAxis::Fit);
+    recipe.scale = args.Vec3("scale").value_or(recipe.scale);
+    recipe.flipU = args.Bool("flip_u", false);
+    recipe.flipV = args.Bool("flip_v", false);
+    recipe.size = args.String("size", "density") == "world" ? UvProjectSize::World : UvProjectSize::ModelDensity;
+    recipe.world = args.Number("world", recipe.world);
+    recipe.cap = args.Bool("cap", false);
+    const u32 set = static_cast<u32>(args.Number("set", static_cast<f32>(session.UvView().set)));
+    if (!args.Ok())
+        return args.Failed();
+    if (meshes.empty())
+        return CommandResult::Fail("no mesh has faces to project onto; make one with mesh_create first.");
+    ToolOptionsScope options(session);
+    session.UvView().set = set;
+    session.UvView().meshLevel = false;
+    session.UvView().level = UvLevel::Face;
+    session.UvView().live = false;
+    Offer offer(context, meshes);
+    // The projector maps the selected faces: every face of the named meshes,
+    // chosen once their views are made.
+    UvSelections& picks = session.UvPicksToChange();
+    picks = {};
+    for (const u32 m : meshes) {
+        std::vector<u32> faces(session.Document().models[session.ModelIndex()].meshes[m].faceCount());
+        for (u32 f = 0; f < faces.size(); ++f)
+            faces[f] = f;
+        picks.Of(m).faces.SetAll(faces);
+    }
+    recipe.frame = ProjectFrameOf(offer.Scope(), recipe.shape, axis);
+    const UvRefusal said = ProjectRecipeCmd(offer.Scope(), recipe);
+    if (IsRefusal(said))
+        return CommandResult::Fail(UvSentence(said));
+    CommandResult result;
+    result.text = "Projected " + std::to_string(meshes.size()) + " mesh(es) into set " + std::to_string(set) + "." +
+                  (said.Refused() ? " " + UvSentence(said) : std::string());
+    json::Value list = json::Value::array();
+    for (const u32 m : meshes)
+        list.push(MeshSummary(session, m, MeshLevel::Mesh));
+    result.data.set("meshes", std::move(list));
+    return result;
+}
+
+/// Add a UV set (a copy of @p json's from), or delete one: the UV window's set
+/// buttons, over every mesh of the model.
+CommandResult UvSet(CommandContext& context, const json::Value& json, bool add) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 set = static_cast<u32>(args.Number(add ? "from" : "set", static_cast<f32>(session.UvView().set)));
+    if (!args.Ok())
+        return args.Failed();
+    std::vector<u32> meshes;
+    for (u32 m = 0; m < session.Document().models[session.ModelIndex()].meshes.size(); ++m)
+        meshes.push_back(m);
+    Offer offer(context, meshes);
+    UvSetEdit edit;
+    const std::optional<UvSetRefusal> refused =
+        add ? AddUvSet(offer.Scope(), set, edit) : DeleteUvSet(offer.Scope(), set, edit);
+    if (refused) {
+        UvRefusal said;
+        said.key = refused->key;
+        said.count = refused->set;
+        return CommandResult::Fail(UvSentence(said));
+    }
+    const u32 active = edit.activeAfter;
+    if (!session.Commit(EditStep(std::move(edit))))
+        return CommandResult::Fail("Nothing changed.");
+    session.UvView().set = add ? active : (set > 0 ? set - 1 : 0);
+    session.RequestRebuild();
+    CommandResult result;
+    result.data.set("sets", Num(UvSetCount(session.Document().models[session.ModelIndex()])));
+    result.text = add ? "Added UV set " + std::to_string(active) + ", a copy of set " + std::to_string(set) + "."
+                      : "Deleted UV set " + std::to_string(set) + "; the sets above it moved down, their readers with "
+                        "them.";
+    return result;
+}
+
 } // namespace
 
 void RegisterUvCommands(CommandRegistry& r) {
@@ -190,6 +283,27 @@ void RegisterUvCommands(CommandRegistry& r) {
             "set":{"type":"integer","minimum":0,"maximum":7}},
             "additionalProperties":false})",
           {}, UvUnwrap);
+    r.Add("uv_project",
+          "Project UVs onto whole meshes through the projector: a plane, box, cylinder or sphere framed on an axis "
+          "or fitted, scaled and flipped, at the model's density or so many units a tile.",
+          R"({"type":"object","properties":{
+            "mesh":{"description":"A mesh handle or a list; every mesh when absent."},
+            "shape":{"type":"string","enum":["plane","box","cylinder","sphere"],"default":"plane"},
+            "axis":{"type":"string","enum":["fit","x","y","z"],"default":"fit"},
+            "scale":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+            "flip_u":{"type":"boolean","default":false},"flip_v":{"type":"boolean","default":false},
+            "size":{"type":"string","enum":["density","world"],"default":"density"},
+            "world":{"type":"number","minimum":0,"default":256,"description":"size world: model units a tile."},
+            "cap":{"type":"boolean","default":false,"description":"A cylinder's caps planar."},
+            "set":{"type":"integer","minimum":0,"maximum":7}},
+            "additionalProperties":false})",
+          {}, UvProject);
+    r.Add("uv_set_add", "Add a UV set to every mesh: a copy of set from (the one being edited by default).",
+          R"({"type":"object","properties":{"from":{"type":"integer","minimum":0,"maximum":7}},"additionalProperties":false})",
+          {}, [](CommandContext& c, const json::Value& j) { return UvSet(c, j, true); });
+    r.Add("uv_set_remove", "Delete a UV set from every mesh; refused while a material layer reads it, or for the last.",
+          R"({"type":"object","properties":{"set":{"type":"integer","minimum":0,"maximum":7}},"required":["set"],"additionalProperties":false})",
+          {.destructive = true}, [](CommandContext& c, const json::Value& j) { return UvSet(c, j, false); });
 }
 
 } // namespace whiteout::flakes::edit::commands

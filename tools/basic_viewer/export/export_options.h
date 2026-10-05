@@ -3,7 +3,8 @@
 // ============================================================================
 // What each model conversion is asked to do, filled the same way by its dialog
 // and by its command-line flags. Device-free, so the command-line parser's G0
-// test can hold them.
+// test can hold them. Each has a `reflect()`, which `doc_save options` patches
+// through (MCP_NEXT_PLAN.md 3.5); the bake runs are the editor's, not options.
 // ============================================================================
 
 #include <whiteout/models/wem/interchange.h>
@@ -92,6 +93,25 @@ struct MdxExportOptions {
     /// where they still hold.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("profile", profile);
+        v.field("textures", textures);
+        v.field("texturePrefix", texturePrefix);
+        v.field("effectCards", effectCards);
+        v.field("flipbookRate", flipbookRate);
+        v.field("bakeQuality", bakeQuality);
+        v.field("hiveMdl", hiveMdl);
+        v.field("particles", particles);
+        v.field("keepEffectSources", keepEffectSources);
+        v.field("cornSyrup", cornSyrup);
+        v.field("skinProfile", skinProfile);
+        v.optional("lods", lods);
+        v.optional("generateLods", generateLods);
+        v.optional("reduceKeysPercent", reduceKeysPercent);
+        v.field("bakePhysics", bakePhysics);
+    }
 };
 
 /// Through WEM into StarCraft II (`--export-m3`). The last five matter only for
@@ -116,6 +136,19 @@ struct M3ExportOptions {
     /// Baked clips as their keys, their bodies off there (D6); off, from their
     /// source with the game's physics.
     bool bakedKeys = false;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("profile", profile);
+        v.field("textures", textures);
+        v.field("exactPasses", exactPasses);
+        v.field("sharpenTeamKey", sharpenTeamKey);
+        v.field("war3ModTextures", war3ModTextures);
+        v.field("effects", effects);
+        v.field("standardRefs", standardRefs);
+        v.optional("reduceKeysPercent", reduceKeysPercent);
+        v.field("bakedKeys", bakedKeys);
+    }
 };
 
 /// Out to glTF 2.0 (`--export-gltf`).
@@ -127,6 +160,13 @@ struct GltfExportOptions {
     /// As `MdxExportOptions::bakePhysics`.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("binary", binary);
+        v.field("textures", textures);
+        v.field("bakePhysics", bakePhysics);
+    }
 };
 
 /// A clip time to pose a skeleton-less export at, by the clip's name: what the
@@ -134,6 +174,12 @@ struct GltfExportOptions {
 struct ExportPose {
     std::string clip;
     f32 seconds = 0.0f;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("clip", clip);
+        v.field("seconds", seconds);
+    }
 };
 
 /// Out to Wavefront OBJ + MTL (`--export-obj`, FBX_OBJ_DESIGN).
@@ -153,6 +199,17 @@ struct ObjExportOptions {
     /// As `MdxExportOptions::bakePhysics` — matters only for a posed export.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("textures", textures);
+        v.field("axes", axes);
+        v.field("units", units);
+        v.field("triangulate", triangulate);
+        v.field("pbrExtension", pbrExtension);
+        v.optional("pose", pose);
+        v.field("bakePhysics", bakePhysics);
+    }
 };
 
 /// Out to Autodesk FBX (`--export-fbx`, FBX_OBJ_DESIGN). Every clip is a take
@@ -177,6 +234,19 @@ struct FbxExportOptions {
     /// As `MdxExportOptions::bakePhysics`.
     bool bakePhysics = false;
     std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("textures", textures);
+        v.field("embedMedia", embedMedia);
+        v.field("axes", axes);
+        v.field("units", units);
+        v.field("splitClips", splitClips);
+        v.field("frameRate", frameRate);
+        v.field("triangulate", triangulate);
+        v.field("version", version);
+        v.field("bakePhysics", bakePhysics);
+    }
 };
 
 /// A `.m3` written back in its own format (`--save-m3`). Everything off, like
@@ -188,6 +258,13 @@ struct M3SaveOptions {
     bool convertToSc2 = false;
     /// Copy the textures the layers reference beside it.
     bool textures = false;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("mergeAnimations", mergeAnimations);
+        v.field("convertToSc2", convertToSc2);
+        v.field("textures", textures);
+    }
 };
 
 } // namespace whiteout::flakes

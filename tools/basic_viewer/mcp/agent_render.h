@@ -60,18 +60,26 @@ struct SheetOverlay {
         Vector3f b{0, 0, 0};
         Vector3f normal{0, 0, 0}; ///< Zero: always drawn.
         u32 rgb = kPicked;
+        u8 width = 3; ///< Pixels: a wireframe's dense lines take 1.
     };
     struct Point {
         Vector3f at{0, 0, 0};
         Vector3f normal{0, 0, 0};
         u32 rgb = kPicked;
     };
+    /// A few words where a point stands: a record's id and mass.
+    struct Label {
+        Vector3f at{0, 0, 0};
+        std::string text;
+        u32 rgb = kPicked;
+    };
     std::vector<Face> faces;
     std::vector<Edge> edges;
     std::vector<Point> points;
+    std::vector<Label> labels;
 
     bool Empty() const {
-        return faces.empty() && edges.empty() && points.empty();
+        return faces.empty() && edges.empty() && points.empty() && labels.empty();
     }
 };
 
@@ -85,6 +93,12 @@ struct SheetRequest {
     /// A document-space box (min, max) the named views frame instead of the
     /// model's own.
     std::optional<std::pair<Vector3f, Vector3f>> frame;
+    /// Fit each named view once more to what its tile drew. Off for a strip,
+    /// whose tiles share one camera so motion reads as motion.
+    bool refit = true;
+    /// Tiles per row; 0 lays them out as square as they go. A row per clip
+    /// sets it (MCP_NEXT_PLAN.md 9.3).
+    i32 columns = 0;
     /// Before each tile renders: a pose, a time.
     std::function<void(usize tile)> prepareTile;
     SheetOverlay overlay;
@@ -112,7 +126,14 @@ struct Sheet {
     std::string error;
     /// The share of each tile's pixels that differ from the background.
     std::vector<f32> coverage;
+    /// The sheet's RGBA before encoding, for `SideBySide`.
+    std::vector<u8> rgba;
 };
+
+/// @p left and @p right as one sheet, a seam between: a render beside the same
+/// cameras' render of another document (9.4). Tiles are row-major across both.
+/// @p below stacks @p right under @p left instead: a strip's rows.
+Sheet SideBySide(const Sheet& left, const Sheet& right, bool below = false);
 
 /// The named views, in the order `render`'s schema lists them.
 bool IsNamedView(const std::string& name);

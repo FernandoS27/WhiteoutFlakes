@@ -107,6 +107,9 @@ public:
     StagePhysics(const StagePhysics&) = delete;
     StagePhysics& operator=(const StagePhysics&) = delete;
 
+    /// Whether this build steps rigid bodies at all (Snowball is in it).
+    static bool Available();
+
     /// The hooks a `StageRunner` steps the host's stages through. They hold
     /// this object, which must outlive them.
     wem::StageHooks Hooks();

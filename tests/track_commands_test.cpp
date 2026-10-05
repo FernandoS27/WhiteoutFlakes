@@ -1,0 +1,200 @@
+// ============================================================================
+// Any animated track, clips from poses, and events as commands
+// (MCP_NEXT_PLAN.md 5.2, 5.3): a node's visibility and a material layer's
+// alpha keyed; a track animated, its tangents and TCB set; keys moved, copied,
+// scaled, flattened and linearized; a clip from a pose, a pose copied and
+// mirrored, a whole clip mirrored, keys reduced; an event fired, moved and
+// removed. Each call one undo step. Headless, over the physics warrior's clips.
+// ============================================================================
+
+#include "edit/commands/command_registry.h"
+#include "edit/model_create.h"
+#include "mcp/command_batch.h"
+
+#include "physics_warrior.h"
+
+#include <whiteout/models/wem/reflect_bytes.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+namespace commands = ::whiteout::flakes::edit::commands;
+namespace json = ::whiteout::models::gltf::json;
+
+namespace {
+
+commands::CommandResult Call(edit::EditSession& session, const char* command, const std::string& args) {
+    const commands::CommandSpec* spec = commands::Registry().Get(command);
+    REQUIRE(spec != nullptr);
+    json::ParseResult parsed = json::Parse(args);
+    INFO(args);
+    REQUIRE(parsed.ok());
+    return mcp::RunGrouped(session, *spec, *parsed.value, std::string("MCP: ") + command);
+}
+
+commands::CommandResult Ok(edit::EditSession& session, const char* command, const std::string& args) {
+    commands::CommandResult r = Call(session, command, args);
+    INFO(command << " " << args << ": " << r.error);
+    REQUIRE(r.ok);
+    return r;
+}
+
+/// One call, then: one Undo puts the bytes back exactly, and Redo again.
+commands::CommandResult UndoesWhole(edit::EditSession& session, const char* command, const std::string& args) {
+    INFO(command << " " << args);
+    const std::vector<u8> before = wem::ReflectBytes(session.Document());
+    const commands::CommandResult r = Ok(session, command, args);
+    INFO(r.text);
+    const std::vector<u8> after = wem::ReflectBytes(session.Document());
+    CHECK(after != before);
+    REQUIRE(session.Undo());
+    CHECK(wem::ReflectBytes(session.Document()) == before);
+    REQUIRE(session.Redo());
+    CHECK(wem::ReflectBytes(session.Document()) == after);
+    return r;
+}
+
+edit::EditSession Warrior() {
+    return edit::EditSession(physics_fixture::MakeWarrior().document, wem::ProfileId::Wc3Reforged);
+}
+
+const wem::AnimChannel* ChannelOf(const edit::EditSession& session, u32 node, wem::Channel channel) {
+    for (const wem::AnimChannel& c : session.Document().models[0].animChannels.channels)
+        if (c.target.kind == wem::TrackTarget::Kind::Node && c.target.node == node && c.target.channel == channel)
+            return &c;
+    return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("track_key keys a node's visibility and a material layer's alpha, each one step", "[mcp][anim]") {
+    edit::EditSession session = Warrior();
+    const std::string ref =
+        Ok(session, "node_add", R"({"kind":"attachment","name":"Hand Right Ref","parent":"hand_R"})").data.stringOf("handle");
+    REQUIRE(!ref.empty());
+    UndoesWhole(session, "track_key",
+                R"({"clip":"Stand","ms":500,"target":{"node":")" + ref + R"(","channel":"visibility"},"value":0})");
+    // A bone has no visibility track; refused, and said why.
+    const commands::CommandResult wrong =
+        Call(session, "track_key", R"({"clip":"Stand","ms":0,"target":{"node":"head","channel":"visibility"},"value":1})");
+    CHECK_FALSE(wrong.ok);
+    CHECK(wrong.error.find("no such track") != std::string::npos);
+
+    edit::NewModelSpec spec;
+    spec.profile = wem::ProfileId::Wc3Classic;
+    edit::EditSession crate(edit::NewModelDocument(spec), spec.profile);
+    const std::string mesh = Ok(crate, "mesh_create", R"({"primitive":"box"})").data.stringOf("mesh");
+    const std::string texture =
+        Ok(crate, "texture_add", R"({"path":"Textures\\Footman.blp"})").data.stringOf("handle");
+    const std::string material =
+        Ok(crate, "material_add", R"({"texture":")" + texture + R"("})").data.stringOf("handle");
+    Ok(crate, "material_assign", R"({"material":")" + material + R"(","meshes":")" + mesh + R"("})");
+    Ok(crate, "clip_add", R"({"name":"Stand","duration_ms":1000})");
+    UndoesWhole(crate, "track_key",
+                R"({"clip":"Stand","ms":500,"target":{"material":")" + material +
+                    R"(","layer":0,"channel":"alpha"},"value":0.25})");
+    UndoesWhole(crate, "track_erase",
+                R"({"clip":"Stand","target":{"material":")" + material + R"(","layer":0,"channel":"alpha"},"ms":[500]})");
+}
+
+TEST_CASE("A track animated, its tangents and its TCB set, each one step", "[mcp][anim]") {
+    edit::EditSession session = Warrior();
+    const std::string head = R"({"node":"head","channel":"translation"})";
+    UndoesWhole(session, "track_animate",
+                R"({"clip":"Stand","target":)" + head + R"(,"controller":"hermite"})");
+    Ok(session, "track_key", R"({"clip":"Stand","ms":500,"target":)" + head + R"(,"value":[0,0,5]})");
+    UndoesWhole(session, "key_tangents",
+                R"({"clip":"Stand","ms":500,"target":)" + head + R"(,"in":[1,0,0],"out":[0,1,0]})");
+    UndoesWhole(session, "track_animate", R"({"clip":"Stand","target":)" + head + R"(,"controller":"tcb"})");
+    UndoesWhole(session, "key_tcb",
+                R"({"clip":"Stand","ms":500,"target":)" + head + R"(,"tension":0.5,"continuity":-0.25,"bias":0.1})");
+    // Tangents are a Hermite or Bezier track's: refused, and said why.
+    const commands::CommandResult refused =
+        Call(session, "key_tangents", R"({"clip":"Stand","ms":500,"target":)" + head + R"(,"in":[1,0,0],"out":[1,0,0]})");
+    CHECK_FALSE(refused.ok);
+    CHECK(refused.error.find("Hermite") != std::string::npos);
+}
+
+TEST_CASE("Keys moved, copied, scaled, flattened and linearized, each one step", "[mcp][anim]") {
+    edit::EditSession session = Warrior();
+    const std::string pelvis = R"({"node":"pelvis","channel":"translation"})";
+    UndoesWhole(session, "keys_move", R"({"clip":"Walk","node":"chest","channels":["rotate"],"ms":[500],"by_ms":100})");
+    UndoesWhole(session, "keys_move",
+                R"({"clip":"Walk","target":)" + pelvis + R"(,"ms":[250],"by_ms":-100,"copy":true})");
+    UndoesWhole(session, "keys_scale", R"({"clip":"Walk","target":)" + pelvis + R"(,"what":"time","factor":0.5})");
+    UndoesWhole(session, "keys_scale", R"({"clip":"Walk","target":)" + pelvis + R"(,"what":"value","factor":2})");
+    Ok(session, "track_animate", R"({"clip":"Walk","target":)" + pelvis + R"(,"controller":"hermite"})");
+    UndoesWhole(session, "keys_flatten", R"({"clip":"Walk","target":)" + pelvis + "}");
+    UndoesWhole(session, "keys_linearize", R"({"clip":"Walk","target":)" + pelvis + "}");
+    CHECK_FALSE(Call(session, "keys_move", R"({"clip":"Walk","node":"chest","ms":[333],"by_ms":10})").ok);
+}
+
+TEST_CASE("Clips from poses, a pose copied and mirrored, a clip mirrored, keys reduced", "[mcp][anim]") {
+    edit::EditSession session = Warrior();
+    const commands::CommandResult made =
+        UndoesWhole(session, "clip_from_pose", R"({"name":"Raised","from_clip":"Attack","ms":400,"duration_ms":500})");
+    CHECK(made.data.stringOf("handle") == "Raised");
+    UndoesWhole(session, "clip_copy_pose",
+                R"({"from_clip":"Attack","from_ms":400,"clip":"Stand","ms":200,"nodes":["upperarm_R"]})");
+    UndoesWhole(session, "clip_copy_pose",
+                R"({"from_clip":"Attack","from_ms":400,"clip":"Stand","ms":300,"nodes":["upperarm_R"],"mirror":true})");
+    UndoesWhole(session, "clip_mirror", R"({"clip":"Attack"})");
+    // A straight line keyed every tenth of a second: all but its ends go.
+    for (u32 ms = 0; ms <= 1000; ms += 100)
+        Ok(session, "track_key",
+           R"({"clip":"Stand","ms":)" + std::to_string(ms) +
+               R"(,"target":{"node":"head","channel":"translation"},"value":[0,0,)" + std::to_string(ms / 100) + "]}");
+    const commands::CommandResult reduced = UndoesWhole(session, "clip_reduce", R"({"clips":["Stand"],"percent":1})");
+    CHECK(reduced.data.numberOf("keys_after") < reduced.data.numberOf("keys_before"));
+}
+
+TEST_CASE("An event fired, moved and removed, each one step", "[mcp][anim]") {
+    edit::EditSession session = Warrior();
+    const std::string node = Ok(session, "node_add", R"({"kind":"event","name":"SNDxFOOT"})").data.stringOf("handle");
+    REQUIRE(!node.empty());
+    UndoesWhole(session, "event_add", R"({"clip":"Walk","node":")" + node + R"(","ms":250})");
+    UndoesWhole(session, "event_move", R"({"clip":"Walk","node":")" + node + R"(","by_ms":100})");
+    UndoesWhole(session, "event_remove", R"({"clip":"Walk","node":")" + node + R"("})");
+    CHECK_FALSE(Call(session, "event_remove", R"({"clip":"Walk","node":")" + node + R"(","ms":[999]})").ok);
+}
+
+TEST_CASE("Two clips swap what they play, each keeping its name, in one step", "[mcp][anim]") {
+    edit::EditSession session = Warrior();
+    const std::vector<wem::Clip>& clips = session.Document().clips;
+    u32 walk = 0;
+    while (clips[walk].name != "Walk")
+        ++walk;
+    f32 attackLength = 0.0f;
+    for (const wem::Clip& c : clips)
+        if (c.name == "Attack")
+            attackLength = c.duration;
+    UndoesWhole(session, "clip_swap", R"({"clip":"Walk","with":"Attack"})");
+    CHECK(session.Document().clips[walk].name == "Walk");
+    CHECK(session.Document().clips[walk].duration == attackLength);
+    CHECK_FALSE(Call(session, "clip_swap", R"({"clip":"Walk","with":"Walk"})").ok);
+}
+
+TEST_CASE("A shorter clip trims what validate counts past its end, or keeps it when asked", "[mcp][anim]") {
+    physics_fixture::Warrior warrior = physics_fixture::MakeWarrior();
+    // A key at 800.3 ms: past an 800 ms end, though not by a whole millisecond.
+    for (wem::Clip& clip : warrior.document.clips)
+        if (clip.name == "Walk")
+            for (wem::SubTrackContainer& container : clip.containers)
+                for (wem::SubTrack& track : container.subTracks)
+                    for (f32& t : track.times)
+                        if (t > 0.74f && t < 0.76f)
+                            t = 0.8003f;
+    edit::EditSession session(std::move(warrior.document), wem::ProfileId::Wc3Reforged);
+    const commands::CommandResult kept =
+        UndoesWhole(session, "clip_duration", R"({"clip":"Walk","duration_ms":800,"stretch":false,"trim":false})");
+    CHECK(kept.data.numberOf("keys_past_end") > 0);
+    REQUIRE(session.Undo());
+    const commands::CommandResult trimmed =
+        UndoesWhole(session, "clip_duration", R"({"clip":"Walk","duration_ms":800,"stretch":false})");
+    CHECK(trimmed.data.numberOf("keys_erased") > 0);
+    CHECK(trimmed.data.numberOf("keys_past_end") == 0);
+}

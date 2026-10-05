@@ -28,6 +28,20 @@ namespace whiteout::flakes::mcp {
 
 using Clock = std::chrono::steady_clock;
 
+/// How long a call that changes the document waits for the user's gesture,
+/// unless its `wait_s` says otherwise; and the most `wait_s` may ask.
+inline constexpr auto kUserWait = std::chrono::seconds(10);
+inline constexpr auto kUserWaitMost = std::chrono::seconds(120);
+
+/// A command a call ran inside it (a script's), for the MCP Log's child rows.
+struct ChildCall {
+    std::string tool;
+    std::string arguments;
+    std::string outcome;
+    f32 ms = 0.0f;
+    bool error = false;
+};
+
 struct CallSlot {
     const ToolDef* tool = nullptr;
     json::Value arguments;
@@ -39,9 +53,15 @@ struct CallSlot {
     Clock::time_point enqueued;
     /// The log's row and the job's number.
     u64 serial = 0;
+    /// How long it waits for the user's gesture (`wait_s`), and when the
+    /// wait last told the client it is alive (main thread).
+    Clock::duration userWait = kUserWait;
+    Clock::time_point keptAlive;
 
     /// Set by any thread; the main thread checks it between steps.
     std::atomic<bool> cancelled{false};
+    /// What the call ran inside it (main thread).
+    std::vector<ChildCall> children;
 
     // ---- Guarded by the queue's mutex ----
     /// Notifications for the waiting transport thread to write.

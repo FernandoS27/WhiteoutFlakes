@@ -170,13 +170,14 @@ CommandResult SkinOpCommand(CommandContext& context, const json::Value& json) {
         {"prune", Kind::Weights, SkinOp::Prune},       {"limit", Kind::Weights, SkinOp::Limit},
         {"replace", Kind::Weights, SkinOp::Replace},   {"smooth", Kind::Weights, SkinOp::Smooth},
         {"lock", Kind::Weights, SkinOp::Lock},         {"unlock", Kind::Weights, SkinOp::Unlock},
+        {"unify", Kind::Weights, SkinOp::Unify},
         {"mirror", Kind::Mirror, SkinOp::Rigid},       {"transfer", Kind::Transfer, SkinOp::Rigid},
     };
     const std::string name = args.String("op");
     const auto found = std::find_if(std::begin(kOps), std::end(kOps), [&](const Named& n) { return n.name == name; });
     if (found == std::end(kOps))
         return CommandResult::Fail("op '" + name + "' is not one of: rigid, set, add, scale, remove, normalize, "
-                                   "prune, limit, replace, smooth, lock, unlock, mirror, transfer.");
+                                   "prune, limit, replace, smooth, lock, unlock, unify, mirror, transfer.");
     wem::Model& model = session.Document().models[session.ModelIndex()];
     std::string error;
     const SkinSelection picks = ScopeOf(context, args, found->kind != Kind::Weights, error);
@@ -234,6 +235,219 @@ CommandResult SkinOpCommand(CommandContext& context, const json::Value& json) {
     const std::string text = "skin_op " + name + ": " + Counts(run.result) + ".";
     return Committed(session, std::move(run), text);
 }
+
+
+// ---- Parts, paste, soften, the mirror, test poses and Classic (MCP_NEXT_PLAN.md 5.6) ------
+
+const char* kNoScope = "Name the vertices: mesh, or where over it.";
+
+CommandResult SkinNewPart(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 parent = args.Handle(HandleKind::Node, "parent");
+    const std::optional<Vector3f> pivot = args.Vec3("pivot");
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    const SkinSelection picks = ScopeOf(context, args, false, error);
+    if (!error.empty())
+        return CommandResult::Fail(error);
+    if (picks.Empty())
+        return CommandResult::Fail(kNoScope);
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    const Vector3f at = pivot ? *pivot : model.nodes.nodes[parent].pivot;
+    NewPartEdit made = NewPart(model, picks, session.AllPoints(), parent, at);
+    if (made.empty())
+        return CommandResult::Fail("No part was made.");
+    const u32 bone = made.node.node;
+    session.Commit(std::move(made));
+    CommandResult result;
+    result.text = "Made the bone '" + session.Handles().HandleOf(HandleKind::Node, bone) +
+                  "' under the parent, and gave it those points rigidly.";
+    result.data.set("bone", Str(session.Handles().HandleOf(HandleKind::Node, bone)));
+    return result;
+}
+
+CommandResult SkinPaste(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const json::Value* from = args.Raw("from");
+    if (!from || !from->isObject())
+        return CommandResult::Fail("from is required: the points to copy, {mesh, where}, as the scope reads them.");
+    Args source(*from, session);
+    std::string error;
+    const SkinSelection copied = ScopeOf(context, source, false, error);
+    if (!error.empty() || !source.Ok())
+        return CommandResult::Fail("from: " + (error.empty() ? source.Error() : error));
+    const SkinSelection picks = ScopeOf(context, args, false, error);
+    if (!error.empty())
+        return CommandResult::Fail(error);
+    if (copied.Empty() || picks.Empty())
+        return CommandResult::Fail(kNoScope);
+    const bool nearest = args.Bool("nearest", false);
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    const SkinClipboard clipboard = CopySkin(model, copied, session.AllPoints(), /*wholeSelection=*/true);
+    SkinRun run = nearest ? PasteNearestSkin(model, picks, session.AllPoints(), clipboard)
+                          : PasteSkin(model, picks, session.AllPoints(), clipboard);
+    if (run.edit.empty())
+        return CommandResult::Fail("Nothing changed: those points hold those weights.");
+    const std::string text = std::string(nearest ? "Pasted each point the nearest copied point's weights: "
+                                                 : "Pasted the first copied point's weights: ") +
+                             Counts(run.result) + ".";
+    return Committed(session, std::move(run), text);
+}
+
+CommandResult SkinSoften(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 bone = args.Handle(HandleKind::Node, "bone");
+    const std::optional<u32> partner = args.OptionalHandle(HandleKind::Node, "partner");
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    const SkinSelection picks = ScopeOf(context, args, false, error);
+    if (!error.empty())
+        return CommandResult::Fail(error);
+    if (picks.Empty())
+        return CommandResult::Fail(kNoScope);
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    const u32 other = partner ? *partner : SoftenPartner(model, picks, session.AllPoints(), bone);
+    if (other == wem::kInvalidNode)
+        return CommandResult::Fail("No partner bone shares those points with the bone: name partner.");
+    SkinRun run = Soften(model, picks, session.AllPoints(), bone, other);
+    if (run.edit.empty())
+        return CommandResult::Fail("Nothing changed.");
+    const std::string text = "Softened the boundary between '" + session.Handles().HandleOf(HandleKind::Node, bone) +
+                             "' and '" + session.Handles().HandleOf(HandleKind::Node, other) + "': " +
+                             Counts(run.result) + ".";
+    return Committed(session, std::move(run), text);
+}
+
+CommandResult SkinMirrorFrom(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    MirrorRequest request;
+    request.axis = args.Enum("axis",
+                             {{"x", wem::skinning::MirrorAxis::X},
+                              {"y", wem::skinning::MirrorAxis::Y},
+                              {"z", wem::skinning::MirrorAxis::Z}},
+                             wem::skinning::MirrorAxis::Y);
+    request.positive = args.Bool("positive", true);
+    request.topology = args.Bool("topology", true);
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    const SkinSelection picks = ScopeOf(context, args, true, error);
+    if (!error.empty())
+        return CommandResult::Fail(error);
+    MirrorRun done = MirrorFromSelection(session.Document().models[session.ModelIndex()], picks, session.AllPoints(),
+                                         request);
+    std::string text = "Mirrored the weights from the named side onto the other: " + Counts(done.run.result) + ".";
+    if (done.unmapped)
+        text += " " + std::to_string(done.unmapped) + " point(s) found no mirror and were left.";
+    CommandResult result = Committed(session, std::move(done.run), text);
+    result.data.set("unmapped", Num(done.unmapped));
+    return result;
+}
+
+CommandResult SkinMirrorOverride(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 bone = args.Handle(HandleKind::Node, "bone");
+    const u32 other = args.Has("other") ? args.Handle(HandleKind::Node, "other") : wem::kInvalidNode;
+    if (!args.Ok())
+        return args.Failed();
+    SkinSetupEdit edit = SetMirrorOverride(session.Document().models[session.ModelIndex()], bone, other);
+    if (edit.empty())
+        return CommandResult::Fail("Nothing changed: the bone mirrors onto that one already.");
+    session.Commit(EditStep{std::move(edit)});
+    CommandResult result;
+    result.text = other == wem::kInvalidNode ? "The bone's mirror is found by name again."
+                                             : "The bone mirrors onto '" +
+                                                   session.Handles().HandleOf(HandleKind::Node, other) + "'.";
+    return result;
+}
+
+CommandResult SkinTestPose(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::string action = args.String("action", "save");
+    const std::string name = args.String("name");
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    u32 pose = wem::kInvalidIndex;
+    if (const json::Value* given = args.Raw("pose"); given && given->isNumber() && given->asNumber() >= 0 &&
+                                                     given->asNumber() < model.testPoses.size())
+        pose = given->asU32();
+    else if (given && given->isString())
+        for (u32 i = 0; i < model.testPoses.size(); ++i)
+            if (model.testPoses[i].name == given->asString())
+                pose = i;
+    if (action != "save" && pose == wem::kInvalidIndex)
+        return CommandResult::Fail("pose names no test pose: give its index or name.");
+    SkinSetupEdit edit;
+    if (action == "save") {
+        const std::optional<u32> clip = args.OptionalHandle(HandleKind::Clip, "clip");
+        const f32 ms = args.Number("ms", 0.0f);
+        if (!args.Ok())
+            return args.Failed();
+        if (name.empty())
+            return CommandResult::Fail("name is required: the pose saved under it, replacing one of that name.");
+        edit = SaveTestPose(model, name, clip.value_or(wem::kInvalidIndex), clip ? ms : 0.0f, {});
+    } else if (action == "rename") {
+        edit = RenameTestPose(model, pose, name);
+    } else {
+        edit = DeleteTestPose(model, pose);
+    }
+    if (edit.empty())
+        return CommandResult::Fail("Nothing changed.");
+    session.Commit(EditStep{std::move(edit)});
+    CommandResult result;
+    result.text = action == "save"     ? "Saved the test pose '" + name + "'."
+                  : action == "rename" ? "Renamed the test pose to '" + name + "'."
+                                       : std::string("Deleted the test pose.");
+    return result;
+}
+
+CommandResult SkinClearEnvelope(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 bone = args.Handle(HandleKind::Node, "bone");
+    if (!args.Ok())
+        return args.Failed();
+    SkinSetupEdit edit = ClearEnvelope(session.Document().models[session.ModelIndex()], bone);
+    if (edit.empty())
+        return CommandResult::Fail("That bone has no saved envelope.");
+    session.Commit(EditStep{std::move(edit)});
+    CommandResult result;
+    result.text = "Cleared the bone's envelope.";
+    return result;
+}
+
+CommandResult SkinClassic(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    wem::Document& document = session.Document();
+    if (!document.carries(wem::ProfileId::Wc3Classic))
+        return CommandResult::Fail("The document carries no Classic profile: profile_edit add makes one.");
+    std::string error;
+    const SkinSelection picks = ScopeOf(context, args, false, error);
+    if (!error.empty())
+        return CommandResult::Fail(error);
+    if (picks.Empty())
+        return CommandResult::Fail(kNoScope);
+    const WrittenSkins classic =
+        ReadWrittenSkins(document, session.ModelIndex(), session.DrawnProfile(), wem::ProfileId::Wc3Classic);
+    if (!classic.classic)
+        return CommandResult::Fail("The Classic file's groups could not be read.");
+    SkinEdit edit = QuantizeToClassic(document.models[session.ModelIndex()], picks, session.AllPoints(), classic.meshes);
+    if (edit.empty())
+        return CommandResult::Fail("Nothing changed: those points weigh as Classic writes them already.");
+    session.Commit(std::move(edit));
+    CommandResult result;
+    result.text = "Wrote those points' weights as the Classic file groups them.";
+    return result;
+}
+
 
 CommandResult ValidateSkin(CommandContext& context, const json::Value&) {
     const EditSession& session = context.session;
@@ -379,6 +593,8 @@ CommandResult FinishSkinAuto(EditSession& session, const SkinAutoJob& prepared) 
 }
 
 void RegisterSkinCommands(CommandRegistry& r) {
+    // The solves run on a task, from the skin_auto tool; inline they stall the frame.
+    static constexpr std::string_view kSolveModes[] = {"heat", "geodesic"};
     r.Add("skin_auto", "Skin meshes to the bones: heat (Pinocchio's bone heat), geodesic, envelope {preset}, or "
                        "rigid_islands; over a mesh, a where, or every mesh. One whole-binding step.",
           R"({"type":"object","properties":{
@@ -388,12 +604,12 @@ void RegisterSkinCommands(CommandRegistry& r) {
             "preset":{"type":"string","enum":["organic","mechanical","hybrid"],"default":"organic"},
             "split_islands":{"type":"boolean","default":false}},
             "additionalProperties":false})",
-          {}, SkinAuto);
+          CommandHints{.job = true, .jobModes = kSolveModes}, SkinAuto);
     r.Add("skin_op", "Weight commands over a vertex scope: rigid/set/add/scale/remove {bone, value}, normalize, "
-                     "prune {value}, limit {width}, replace {bone, target}, smooth, lock, unlock, mirror {axis, "
-                     "positive}, transfer {sources, max_distance}.",
+                     "prune {value}, limit {width}, replace {bone, target}, smooth, lock, unlock, unify (seam twins "
+                     "agree), mirror {axis, positive}, transfer {sources, max_distance}.",
           R"({"type":"object","properties":{
-            "op":{"type":"string","enum":["rigid","set","add","scale","remove","normalize","prune","limit","replace","smooth","lock","unlock","mirror","transfer"]},
+            "op":{"type":"string","enum":["rigid","set","add","scale","remove","normalize","prune","limit","replace","smooth","lock","unlock","unify","mirror","transfer"]},
             "bone":{"type":"string"},"target":{"type":"string"},
             "value":{"type":"number"},"width":{"type":"integer","minimum":1,"maximum":8},
             "axis":{"type":"string","enum":["x","y","z"]},"positive":{"type":"boolean"},
@@ -406,6 +622,46 @@ void RegisterSkinCommands(CommandRegistry& r) {
                            "file writes differently, seam twins that disagree, and cross-side leaks.",
           R"({"type":"object","properties":{},"additionalProperties":false})", {true, false, true, false},
           ValidateSkin);
+
+    // Parts, paste, soften, the mirror, test poses and Classic (MCP_NEXT_PLAN.md 5.6).
+    const std::string scope = R"("mesh":{"description":"A mesh handle or a list."},"where":{"type":"object","description":"Vertices, as select's where reads them."})";
+    r.Add("skin_new_part", "Make a bone under parent at pivot (the parent's pivot by default) and give it the named "
+                           "points rigidly: a part that moves on its own.",
+          R"({"type":"object","properties":{"parent":{"type":"string"},
+            "pivot":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},)" + scope +
+              R"(},"required":["parent"],"additionalProperties":false})",
+          {}, SkinNewPart);
+    r.Add("skin_paste", "Copy the weights of the points from names and paste them onto the named points: the first "
+                        "copied point's to all, or each its nearest copied point's.",
+          R"({"type":"object","properties":{"from":{"type":"object","description":"{mesh, where}: the points copied."},
+            "nearest":{"type":"boolean","default":false},)" + scope +
+              R"(},"required":["from"],"additionalProperties":false})",
+          {}, SkinPaste);
+    r.Add("skin_soften", "Soften the boundary between a bone and its partner (found when absent) over the named points.",
+          R"({"type":"object","properties":{"bone":{"type":"string"},"partner":{"type":"string"},)" + scope +
+              R"(},"required":["bone"],"additionalProperties":false})",
+          {}, SkinSoften);
+    r.Add("skin_mirror_from", "Mirror weights from the side the named points are on onto the other (the whole model "
+                              "from the positive side when none are named).",
+          R"({"type":"object","properties":{"axis":{"type":"string","enum":["x","y","z"],"default":"y"},
+            "positive":{"type":"boolean","default":true},"topology":{"type":"boolean","default":true},)" + scope +
+              R"(},"additionalProperties":false})",
+          {}, SkinMirrorFrom);
+    r.Add("skin_mirror_override", "Name the bone a bone mirrors onto, where the names do not pair them; none clears it.",
+          R"({"type":"object","properties":{"bone":{"type":"string"},"other":{"type":"string"}},
+            "required":["bone"],"additionalProperties":false})",
+          {.idempotent = true}, SkinMirrorOverride);
+    r.Add("skin_test_pose", "Save a test pose (rest, or a clip at ms) under a name, rename one, or delete one.",
+          R"({"type":"object","properties":{"action":{"type":"string","enum":["save","rename","delete"],"default":"save"},
+            "name":{"type":"string"},"pose":{"description":"A test pose's index or name."},
+            "clip":{"type":"string"},"ms":{"type":"number","minimum":0}},"additionalProperties":false})",
+          {}, SkinTestPose);
+    r.Add("skin_clear_envelope", "Clear a bone's saved envelope.",
+          R"({"type":"object","properties":{"bone":{"type":"string"}},"required":["bone"],"additionalProperties":false})",
+          {.destructive = true, .idempotent = true}, SkinClearEnvelope);
+    r.Add("skin_classic", "Write the named points' weights as the Classic file groups them (four bones, 256 groups).",
+          R"({"type":"object","properties":{)" + scope + R"(},"additionalProperties":false})",
+          {.idempotent = true}, SkinClassic);
 }
 
 } // namespace whiteout::flakes::edit::commands

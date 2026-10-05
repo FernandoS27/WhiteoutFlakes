@@ -115,6 +115,14 @@ PhysicsEdit BodyFromSteps(wem::Document& document, u32 model, u32 bone, wem::Phy
 PhysicsEdit BodyFromMesh(wem::Document& document, u32 model, u32 bone, wem::PhysicsShapeKind kind,
                          std::span<const Vector3f> vertices, const PhysicsCreateForm& form, bool separate,
                          std::vector<u32>* made);
+/// The same, with @p shape (in @p bone's frame) as given: a body made by hand,
+/// to the number, as an agent states one.
+PhysicsEdit BodyFromShape(wem::Document& document, u32 model, u32 bone, wem::PhysicsShape shape,
+                          const PhysicsCreateForm& form, bool separate, std::vector<u32>* made);
+/// How much of @p body's bone's skin -- shared out as *Add body* shares it --
+/// lies inside its shapes at rest, 0 to 1; @p points receives how many points
+/// that is a share of.
+f32 SkinShare(const wem::Model& model, const wem::PhysicsBody& body, u32* points = nullptr);
 /// A @p kind body on each of @p bones that has none, parents first, each
 /// joined as the form says: *Add body* on a selection, one entry.
 PhysicsEdit AddBodiesAs(wem::Document& document, u32 model, std::span<const u32> bones, wem::PhysicsShapeKind kind,

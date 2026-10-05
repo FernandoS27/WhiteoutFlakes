@@ -39,10 +39,11 @@ json::Value Parsed(const std::string& text) {
     return *parsed.value;
 }
 
+/// As the curated tools call: skin_auto's solves run here as its job would.
 commands::CommandResult Call(edit::EditSession& session, const char* command, const std::string& args) {
     const commands::CommandSpec* spec = commands::Registry().Get(command);
     REQUIRE(spec != nullptr);
-    return mcp::RunGrouped(session, *spec, Parsed(args), std::string("MCP: ") + command);
+    return mcp::RunGrouped(session, *spec, Parsed(args), std::string("MCP: ") + command, nullptr, /*curated=*/true);
 }
 
 commands::CommandResult Ok(edit::EditSession& session, const char* command, const std::string& args) {

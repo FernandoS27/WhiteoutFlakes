@@ -58,4 +58,11 @@ DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider
 /// read as a donor named @p name, exactly as a file of it would be.
 DonorModel DonorFromDocument(const wem::Document& document, std::string name, bool needNodes = true);
 
+/// @p donor's textures that resolve beside @p donorFile and not beside the
+/// model being edited (@p hostFile), named again so they resolve from there:
+/// relative to it where a relative path reaches, else absolute. A path neither
+/// folder holds (a storage's) is left alone.
+void RebaseDonorTextures(wem::Document& donor, const std::filesystem::path& donorFile,
+                         const std::filesystem::path& hostFile);
+
 } // namespace whiteout::flakes::edit

@@ -82,7 +82,7 @@ bool HttpTransport::Start(u16 port, std::string& error) {
         if (const usize slash = agent.find_first_of("/ "); slash != std::string::npos)
             agent.resize(slash);
         context.clientName = agent.empty() ? "an HTTP client" : agent;
-        context.extended = request.get_param_value("ext") == "all";
+        ParseExt(request.get_param_value("ext"), context);
 
         // A call that asked for progress streams; anything else is one body.
         const bool streams = request.body.find("\"progressToken\"") != std::string::npos &&

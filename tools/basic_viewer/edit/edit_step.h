@@ -79,6 +79,25 @@ bool RenumbersMaterials(const EditStep& edit);
 /// animation added or removed (EDIT_MODE_ANIMATIONS_DESIGN.md §8.2).
 bool RenumbersClips(const EditStep& edit);
 
+/// What one step touched (MCP_NEXT_PLAN.md 7.2): what `history diff` reports
+/// for it. Indices are as the step left them.
+struct StepTouch {
+    const char* kind = "";
+    std::vector<u32> clips;
+    std::vector<u32> nodes;
+    std::vector<u32> meshes;
+    /// Animation channel ids whose keys it wrote.
+    std::vector<u32> channels;
+    u32 keysBefore = 0;
+    u32 keysAfter = 0;
+    /// A whole-document image: anything may have changed.
+    bool whole = false;
+};
+
+/// @p step summarized against @p document. Every kind answers: a kind added to
+/// `EditStep` without one is a compile error here.
+StepTouch Summarize(const EditStep& step, const wem::Document& document, u32 model);
+
 /// Whether stepping @p edit, either way, changes what a mesh index means: a
 /// merge or a delete (EDIT_MODE_MESH_DESIGN.md §3.1, §7.5).
 bool RenumbersMeshes(const EditStep& edit);

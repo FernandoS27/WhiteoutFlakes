@@ -19,6 +19,9 @@ namespace whiteout::flakes::mcp {
 ToolOutcome RunEditorStatus(ToolContext& context);
 ToolOutcome RunSceneQuery(ToolContext& context);
 ToolOutcome RunRender(ToolContext& context);
+/// physics_sim test with `render: true` (MCP_NEXT_PLAN.md 9.5): the run
+/// measured, and a strip of it drawn from its own poses.
+ToolOutcome RunPhysicsTestStrip(ToolContext& context, const json::Value& commandArgs);
 
 // tools_edit.cpp (M1)
 /// The routers (node_edit, material_set, clip_edit) and the direct tools
@@ -37,7 +40,15 @@ ToolOutcome RunDocsSearch(ToolContext& context);
 ToolOutcome RunValidate(ToolContext& context);
 /// `skin_auto`: heat and geodesic as a job (M3.1), the rest at once.
 ToolOutcome RunSkinAuto(ToolContext& context);
+/// The physics_sim router: every op a command, but bake a job (MCP_NEXT_PLAN.md 4.5).
+ToolOutcome RunPhysicsSim(ToolContext& context);
+/// scene_edit: merge reads its donor inside the allowed folders, retopo
+/// solves as a job; every other op is RunCommandTool's.
+ToolOutcome RunSceneEdit(ToolContext& context);
 ToolOutcome RunJobStatus(ToolContext& context);
+// tools_script.cpp (MCP_SERVER_PLAN.md N8)
+/// script_run: a Lua script against the registry, as one journal group.
+ToolOutcome RunScriptTool(ToolContext& context);
 /// The active document's folder: where it was opened from or saved to; empty
 /// for a new one.
 std::filesystem::path DocumentFolder(ViewerApp& app, const edit::EditSession& session);

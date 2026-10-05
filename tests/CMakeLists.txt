@@ -1576,6 +1576,33 @@ set(WDX_COMMAND_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/selection_query.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/uv_commands.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/effect_commands.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/record_commands.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/reflect_json.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/scene_commands.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/physics_commands.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/pose_stage_commands.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/profile_commands.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/scene_edit_commands.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_mirror.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/key_reduce_tool.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/merge_plan.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/anim_transfer.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/portrait.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/retopo_edits.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_projector.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_edits.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_ragdoll.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_tune.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_fit.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_select.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_create.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_cloth.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_simulate.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_problems.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_forces.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_list.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_test.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_wire.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_clock.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_edits.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/effect_field_edit.cpp"
@@ -1594,6 +1621,9 @@ set(WDX_COMMAND_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/rig_edits.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/geometry_edits.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_edits.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/profile_mask.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/checkpoint_restore.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/pose_metrics.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_edits.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_view.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
@@ -2337,7 +2367,42 @@ if(WDX_ENABLE_MCP)
         "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/tool_defs_edit.cpp"
         ${WDX_COMMAND_SOURCES})
     wdx_add_test(mcp_protocol_test mcp_protocol_test.cpp ${WDX_MCP_CORE_SOURCES})
+    # Phase 3: any record as JSON and back, and record_get / record_set.
+    wdx_add_test(reflect_json_test reflect_json_test.cpp
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/commands/reflect_json.cpp")
+    wdx_add_test(record_commands_test record_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    # Phase 4: the Physics workspace's verbs as commands, each one undo step.
+    wdx_add_test(physics_commands_test physics_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
     wdx_add_test(mcp_schema_test mcp_schema_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES})
+    # Phase 5: the other workspaces' verbs as commands, each one undo step, and
+    # every edit verb reachable or exempt with a reason.
+    wdx_add_test(track_commands_test track_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    wdx_add_test(workspace_commands_test workspace_commands_test.cpp ${WDX_MCP_CORE_SOURCES}
+                 ${WDX_MCP_TOOL_DEF_SOURCES} "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    wdx_add_test(command_coverage_test command_coverage_test.cpp)
+    # Phase 7: the journal read, what each step touched, and a scoped restore.
+    wdx_add_test(journal_summary_test journal_summary_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    wdx_add_test(checkpoint_restore_test checkpoint_restore_test.cpp ${WDX_MCP_CORE_SOURCES}
+                 ${WDX_MCP_TOOL_DEF_SOURCES} "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    target_compile_definitions(command_coverage_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
+    # Phase 6: script_run's runtime (MCP_SERVER_PLAN.md N8): the sandbox, the
+    # limits, the undo step, the conversions, and no destructor jumped over.
+    if(TARGET wdx_lua)
+        wdx_add_test(lua_script_test lua_script_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
+                     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp"
+                     "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/lua_runner.cpp")
+        target_link_libraries(lua_script_test PRIVATE wdx_lua WhiteoutFlakesConvert)
+        target_compile_definitions(lua_script_test PRIVATE
+            WDX_MCP_LUA_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/mcp/lua")
+        target_include_directories(lua_script_test PRIVATE
+                                   "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                                   "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                                   "${WhiteoutFlakes_SOURCE_DIR}/src")
+    endif()
     # G-M1: the registry's calls, each one Undo, and edit_batch, headless.
     wdx_add_test(command_registry_test command_registry_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
@@ -2369,11 +2434,15 @@ if(WDX_ENABLE_MCP)
     # The commands reach Quick unwrap's charts through the converters, as
     # uv_edits_test does.
     foreach(_mcp_test mcp_schema_test command_registry_test mesh_commands_test rig_template_test skin_commands_test
-                      pose_tools_test effect_commands_test effect_edits_test)
+                      pose_tools_test effect_commands_test effect_edits_test reflect_json_test record_commands_test
+                      physics_commands_test track_commands_test workspace_commands_test journal_summary_test
+                      checkpoint_restore_test)
         target_link_libraries(${_mcp_test} PRIVATE WhiteoutFlakesConvert)
     endforeach()
     foreach(_mcp_test mcp_protocol_test mcp_schema_test mcp_guard_test command_registry_test mesh_commands_test
-                      rig_template_test skin_commands_test pose_tools_test effect_commands_test effect_edits_test)
+                      rig_template_test skin_commands_test pose_tools_test effect_commands_test effect_edits_test
+                      reflect_json_test record_commands_test physics_commands_test track_commands_test
+                      workspace_commands_test journal_summary_test checkpoint_restore_test)
         target_include_directories(${_mcp_test} PRIVATE
                                    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                    "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

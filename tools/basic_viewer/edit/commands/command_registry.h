@@ -16,6 +16,7 @@
 
 #include <whiteout/models/gltf/json.h>
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,8 +33,12 @@ struct CommandHints {
     bool readOnly = false;
     bool destructive = false;
     bool idempotent = false;
-    /// Runs on the task thread and reports progress (M3).
+    /// Runs on the task thread and reports progress (M3): only its curated
+    /// tool may run it, which runs it as a job.
     bool job = false;
+    /// With @ref job: the `mode` values that run long; the others run inline
+    /// from anywhere. Empty: every call is a job.
+    std::span<const std::string_view> jobModes;
 };
 
 struct CommandContext {
@@ -68,13 +73,23 @@ struct CommandSpec {
     json::Value schema;
     CommandHints hints;
     CommandRun run = nullptr;
+    /// The domain it registered under (`node`, `anim`, `pose`, ...): what
+    /// `?ext=<area>` lists.
+    std::string area;
 };
+
+/// Whether @p args make a job command run long (`CommandHints::jobModes`).
+bool RunsAsJob(const CommandSpec& spec, const json::Value& args);
 
 class CommandRegistry {
 public:
     /// @p schema is a JSON object literal; a malformed one is reported in
     /// @ref Errors and the command left out.
     void Add(std::string name, std::string summary, std::string_view schema, CommandHints hints, CommandRun run);
+    /// The area every later @ref Add stamps.
+    void SetArea(std::string area) {
+        area_ = std::move(area);
+    }
 
     const CommandSpec* Get(std::string_view name) const;
     /// Ranked by how many query words the name and summary hold, name first.
@@ -89,6 +104,7 @@ public:
 private:
     std::vector<CommandSpec> commands_;
     std::vector<std::string> errors_;
+    std::string area_;
 };
 
 /// The editor's commands, registered once, in a fixed order.
@@ -106,6 +122,13 @@ void RegisterRigCommands(CommandRegistry& registry);
 void RegisterSkinCommands(CommandRegistry& registry);
 void RegisterPoseCommands(CommandRegistry& registry);
 void RegisterEffectCommands(CommandRegistry& registry);
+void RegisterRecordCommands(CommandRegistry& registry);
+void RegisterPhysicsCommands(CommandRegistry& registry);
+void RegisterSceneCommands(CommandRegistry& registry);
+void RegisterStageCommands(CommandRegistry& registry);
+void RegisterProfileCommands(CommandRegistry& registry);
+void RegisterReposeCommands(CommandRegistry& registry);
+void RegisterSceneEditCommands(CommandRegistry& registry);
 
 /// A teaching error for a handle, and a JSON value of a list of handles.
 json::Value HandleList(const EditSession& session, HandleKind kind, const std::vector<u32>& indices);

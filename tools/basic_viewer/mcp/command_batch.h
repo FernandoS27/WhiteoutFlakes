@@ -18,19 +18,27 @@ namespace whiteout::flakes::mcp {
 namespace commands = ::whiteout::flakes::edit::commands;
 
 /// @p args checked against @p spec's schema, then run, with no group around
-/// it: the inside of every call.
-commands::CommandResult Invoke(edit::EditSession& session, const commands::CommandSpec& spec, const json::Value& args);
+/// it: the inside of every call. A job command's long modes are refused unless
+/// @p curated: its own curated tool calls, which runs them as a job.
+commands::CommandResult Invoke(edit::EditSession& session, const commands::CommandSpec& spec, const json::Value& args,
+                               bool curated = false);
 
 /// The command a curated tool names with these arguments: a router's `op`
-/// (whose argument is dropped from @p commandArgs), or a direct tool. Null,
-/// with @p error, for neither. @p label is the journal group's name.
+/// (whose argument is dropped from @p commandArgs, and whose preset is merged
+/// under them), or a direct tool. Null, with @p error, for neither. @p label is
+/// the journal group's name.
 const commands::CommandSpec* CommandOf(std::string_view tool, const json::Value& args, json::Value& commandArgs,
                                        std::string& label, std::string& error);
+
+/// @p args over @p preset: a member the call lacks is taken from the preset,
+/// and two objects merge member by member; the call wins everywhere else.
+json::Value MergeUnder(const json::Value& preset, const json::Value& args);
 
 /// One call as one journal group named @p label; a failure takes back what it
 /// did. @p steps receives how many entries the group kept.
 commands::CommandResult RunGrouped(edit::EditSession& session, const commands::CommandSpec& spec,
-                                   const json::Value& args, const std::string& label, usize* steps = nullptr);
+                                   const json::Value& args, const std::string& label, usize* steps = nullptr,
+                                   bool curated = false);
 
 struct BatchOutcome {
     bool applied = false;

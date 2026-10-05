@@ -84,11 +84,32 @@ bool Resolve(json::Value& value, const std::vector<std::pair<std::string, json::
 
 } // namespace
 
-commands::CommandResult Invoke(edit::EditSession& session, const commands::CommandSpec& spec, const json::Value& args) {
+commands::CommandResult Invoke(edit::EditSession& session, const commands::CommandSpec& spec, const json::Value& args,
+                               bool curated) {
     if (std::optional<SchemaError> error = ValidateAgainst(spec.schema, args))
         return commands::CommandResult::Fail(spec.name + ": " + error->path + " " + error->message + ".");
+    // Inline, a solve stalls the editor for its whole run.
+    if (!curated && commands::RunsAsJob(spec, args))
+        return commands::CommandResult::Fail(spec.name + " " + args.stringOf("mode") +
+                                             (args.stringOf("mode").empty() ? "" : " ") + "runs as a job; call the " +
+                                             spec.name + " tool.");
     commands::CommandContext context{session};
     return spec.run(context, args);
+}
+
+json::Value MergeUnder(const json::Value& preset, const json::Value& args) {
+    if (!preset.isObject() || !args.isObject())
+        return args;
+    json::Value out = args;
+    for (usize i = 0; i < preset.size(); ++i) {
+        const json::Member& member = preset.memberAt(i);
+        const json::Value* given = args.find(member.key);
+        if (!given)
+            out.set(member.key, member.value);
+        else if (given->isObject() && member.value.isObject())
+            out.set(member.key, MergeUnder(member.value, *given));
+    }
+    return out;
 }
 
 const commands::CommandSpec* CommandOf(std::string_view tool, const json::Value& args, json::Value& commandArgs,
@@ -98,6 +119,9 @@ const commands::CommandSpec* CommandOf(std::string_view tool, const json::Value&
         for (const RouterOp& r : router->ops)
             if (r.op == op) {
                 commandArgs = WithoutOp(args);
+                if (!r.preset.empty())
+                    if (json::ParseResult preset = json::Parse(r.preset); preset.ok())
+                        commandArgs = MergeUnder(*preset.value, commandArgs);
                 label = "MCP: " + std::string(tool) + " " + op;
                 return commands::Registry().Get(r.command);
             }
@@ -112,17 +136,22 @@ const commands::CommandSpec* CommandOf(std::string_view tool, const json::Value&
         label = "MCP: " + std::string(tool);
         return commands::Registry().Get(direct->command);
     }
-    error = "'" + std::string(tool) + "' is not an editing tool edit_batch can run; use node_edit, material_set, "
-            "clip_edit, mesh_op, mesh_create, select, transform, or a registry command by \"command\".";
+    std::string tools;
+    for (const Router& router : Routers())
+        tools += std::string(router.tool) + ", ";
+    for (const DirectTool& direct : DirectTools())
+        tools += std::string(direct.tool) + ", ";
+    error = "'" + std::string(tool) + "' is not an editing tool edit_batch can run; use " + tools +
+            "or a registry command by \"command\".";
     return nullptr;
 }
 
 commands::CommandResult RunGrouped(edit::EditSession& session, const commands::CommandSpec& spec,
-                                   const json::Value& args, const std::string& label, usize* steps) {
+                                   const json::Value& args, const std::string& label, usize* steps, bool curated) {
     const bool writes = !spec.hints.readOnly;
     if (writes)
         session.BeginGroup(label);
-    commands::CommandResult ran = Invoke(session, spec, args);
+    commands::CommandResult ran = Invoke(session, spec, args, curated);
     const usize kept = writes ? session.GroupSize() : 0;
     if (writes) {
         if (ran.ok)

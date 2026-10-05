@@ -1,0 +1,36 @@
+# The edit verbs no command names (MCP_NEXT_PLAN.md 5.10), each with why.
+# One per line: Name: reason. command_coverage_test fails on a verb that is
+# neither named by a command nor here, and on a line here whose verb is gone
+# or now named.
+
+# Gesture helpers: the half of a drag a press and a release journal.
+EndTrailDrag: the trail drag's release; track_edit move and keys_move are the one-step forms.
+EndReposeGesture: the repose gizmo's release; repose turn is the one-step form.
+BodyFromSteps: the body tool's click-by-click placement; physics_body add stated is the one-step form.
+SetNodePropsInPlace: a field's live edit while it is dragged; record_set node is the one-step form.
+
+# Journal wrappers: what a verb's capture becomes, called inside the verbs.
+FinishTrackEdit: the Effects workspace's journal wrapper around a track write.
+FinishStages: the stage verbs' journal wrapper.
+FinishTrackSets: the Track Sets panel's journal wrapper.
+MakeMaterialValueEdit: the material form's journal wrapper around a live write.
+MakeRestEdit: the rest pose's journal wrapper around a live write.
+MakePropsEdit: the node panel's journal wrapper around a live write.
+StoreTPose: SolveAndStoreTPose's half that writes the slot; repose tpose runs the whole.
+
+# Reached another way.
+CopyNodes: through EditSession::CopyNodeSet, which node_copy and node_mirror call.
+LinkNodes: through EditSession::LinkNodeSet, which node_link calls.
+MergeSceneEdit: the bare merge under ApplyMergePlan, which scene_edit merge runs.
+SetCamera: a camera's aim and clips are record_set node's; scene_edit portrait makes the portrait camera.
+NewEffect: node_add's effect kinds seed the same medians.
+MakeMainProfile: profile_activate runs it through ActivateProfile, which gates it.
+AddBodies: physics_body add runs AddBodiesAs, its successor.
+ConnectBodies: physics_joint chain runs JoinSelected, its successor.
+RetypeJoint: physics_joint retype runs RetypeJoints over one or more.
+SetRecords: record_set physics writes one record through SetBody, SetJoint, SetCollider, SetCloth and SetRig.
+
+# The Workshop's, which read its own panels' state.
+TransferAnimationsEdit: Anim Transfer's bake over the Workshop's equivalence; scene_edit merge animations_only is the agent's way.
+BakeLayers: Anim Layers' bake over the Workshop's layer stack.
+BakeMixClip: the Mix panel's bake over its blend tree.

@@ -6,14 +6,25 @@
 #include "mcp/tools.h"
 
 #include "app/viewer_app.h"
+#include "edit/checkpoint_restore.h"
+#include "edit/commands/command_args.h"
 #include "edit/commands/command_registry.h"
+#include "edit/commands/reflect_json.h"
+#include "edit/commands/scene_jobs.h"
 #include "edit/commands/skin_jobs.h"
+#include "edit/workshop_donor.h"
+#include "export/retopo_quantize.h"
+#include "edit/physics_simulate.h"
 #include "io/load_task.h"
 #include "edit/model_create.h"
 #include "edit/edit_session.h"
 #include "io/wem/wem_import.h"
+#include "localization.h"
 #include "mcp/command_batch.h"
 #include "mcp/routers.h"
+#if defined(WDX_HAVE_LUA)
+#include "mcp/lua_runner.h"
+#endif
 #include "settings_ini.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -55,13 +66,13 @@ edit::EditSession* SessionOr(ViewerApp& app, std::string& error) {
 
 /// One registry command as one journal group, as the model reads it.
 ToolResult RunAsTool(ViewerApp& app, const commands::CommandSpec& spec, const json::Value& args,
-                     const std::string& label) {
+                     const std::string& label, bool curated = false) {
     std::string error;
     edit::EditSession* session = SessionOr(app, error);
     if (!session)
         return ErrorResult(error);
     usize steps = 0;
-    commands::CommandResult ran = RunGrouped(*session, spec, args, label, &steps);
+    commands::CommandResult ran = RunGrouped(*session, spec, args, label, &steps, curated);
     if (!ran.ok)
         return ErrorResult(ran.error);
     std::string text = ran.text;
@@ -184,6 +195,118 @@ ToolOutcome RunEditBatch(ToolContext& context) {
 
 // ---- history --------------------------------------------------------------------------
 
+namespace {
+
+/// The handles @p indices name now: a later step that renumbered them leaves
+/// only the number, said so.
+json::Value NamesOf(const edit::EditSession& session, edit::HandleKind kind, const std::vector<u32>& indices,
+                    bool renumbered) {
+    const std::vector<std::string>& handles = session.Handles().Of(kind);
+    json::Value list = json::Value::array();
+    for (const u32 i : indices)
+        list.push(Str(!renumbered && i < handles.size() ? handles[i]
+                                                        : "#" + std::to_string(i) +
+                                                              (renumbered ? " (renumbered since)" : "")));
+    return list;
+}
+
+/// history diff {since}: the steps from a checkpoint to now, each group run one
+/// row, with what it touched (MCP_NEXT_PLAN.md 7.3).
+ToolOutcome HistoryDiff(edit::EditSession& session, const Checkpoint& c) {
+    const usize now = session.JournalCursor();
+    // Whether a step after entry i renumbers nodes, clips or meshes.
+    std::vector<u8> nodesMoved(now + 1, 0), clipsMoved(now + 1, 0);
+    for (usize i = now; i-- > c.cursor;) {
+        nodesMoved[i] = nodesMoved[i + 1];
+        clipsMoved[i] = clipsMoved[i + 1];
+        const edit::JournalEntry* entry = session.JournalEntryAt(i);
+        if (const edit::EditStep* step = entry ? std::get_if<edit::EditStep>(entry) : nullptr) {
+            nodesMoved[i] |= edit::RenumbersNodes(*step) ? 1 : 0;
+            clipsMoved[i] |= edit::RenumbersClips(*step) ? 1 : 0;
+        }
+    }
+    json::Value rows = json::Value::array();
+    usize agent = 0, user = 0;
+    for (usize i = c.cursor; i < now;) {
+        const u32 group = session.JournalGroupAt(i);
+        usize end = i + 1;
+        while (group != 0 && end < now && session.JournalGroupAt(end) == group)
+            ++end;
+        edit::StepTouch all;
+        std::vector<std::string> kinds;
+        u32 selections = 0;
+        for (usize k = i; k < end; ++k) {
+            const edit::JournalEntry* entry = session.JournalEntryAt(k);
+            const edit::EditStep* step = entry ? std::get_if<edit::EditStep>(entry) : nullptr;
+            if (!step) {
+                ++selections;
+                continue;
+            }
+            const edit::StepTouch t = edit::Summarize(*step, session.Document(), session.ModelIndex());
+            if (std::find(kinds.begin(), kinds.end(), t.kind) == kinds.end())
+                kinds.emplace_back(t.kind);
+            const auto merge = [](std::vector<u32>& into, const std::vector<u32>& from) {
+                for (const u32 v : from)
+                    if (std::find(into.begin(), into.end(), v) == into.end())
+                        into.push_back(v);
+            };
+            merge(all.clips, t.clips);
+            merge(all.nodes, t.nodes);
+            merge(all.meshes, t.meshes);
+            all.keysBefore += t.keysBefore;
+            all.keysAfter += t.keysAfter;
+            all.whole |= t.whole;
+        }
+        const std::string& label = session.JournalLabelAt(i);
+        const bool byAgent = group != 0 && IsMcpLabel(label);
+        (byAgent ? agent : user) += 1;
+        json::Value row = json::Value::object();
+        row.set("by", Str(byAgent ? "agent" : "user"));
+        if (!label.empty())
+            row.set("label", Str(label));
+        json::Value kindList = json::Value::array();
+        for (const std::string& k : kinds)
+            kindList.push(Str(k));
+        if (selections)
+            kindList.push(Str(selections == 1 ? "a selection" : std::to_string(selections) + " selections"));
+        row.set("kinds", std::move(kindList));
+        if (!all.clips.empty())
+            row.set("clips", NamesOf(session, edit::HandleKind::Clip, all.clips, clipsMoved[end] != 0));
+        if (!all.nodes.empty())
+            row.set("nodes", NamesOf(session, edit::HandleKind::Node, all.nodes, nodesMoved[end] != 0));
+        if (!all.meshes.empty())
+            row.set("meshes", NamesOf(session, edit::HandleKind::Mesh, all.meshes, false));
+        if (all.keysBefore || all.keysAfter) {
+            row.set("keys_before", json::Value::number(all.keysBefore));
+            row.set("keys_after", json::Value::number(all.keysAfter));
+        }
+        if (all.whole)
+            row.set("whole_document", json::Value::boolean(true));
+        rows.push(std::move(row));
+        i = end;
+    }
+    json::Value out = json::Value::object();
+    out.set("since", Str(c.id));
+    out.set("steps", std::move(rows));
+    std::string text = "Since " + c.id + ": " + std::to_string(agent) + " step(s) of yours, " + std::to_string(user) +
+                       " of the user's, oldest first.";
+    return Done(TextResult(std::move(text), std::move(out)));
+}
+
+std::vector<std::string> HandleArgs(const json::Value& args, std::string_view key) {
+    std::vector<std::string> out;
+    const json::Value* given = args.find(key);
+    if (!given)
+        return out;
+    if (given->isString())
+        out.push_back(given->asString());
+    for (usize i = 0; given->isArray() && i < given->size(); ++i)
+        out.push_back(given->at(i).asString());
+    return out;
+}
+
+} // namespace
+
 ToolOutcome RunHistory(ToolContext& context) {
     std::string error;
     edit::EditSession* session = SessionOr(context.app, error);
@@ -216,15 +339,20 @@ ToolOutcome RunHistory(ToolContext& context) {
         return Done(TextResult((undo ? "Undid " : "Redid ") + std::to_string(done) + " step(s).", std::move(out)));
     }
     if (action == "checkpoint") {
-        const Checkpoint& c = context.host.AddCheckpoint(session->Serial(), session->JournalCursor());
+        auto data = std::make_shared<const edit::CheckpointData>(
+            edit::TakeCheckpoint(*session, args.stringOf("snapshot") == "document"));
+        const Checkpoint& c = context.host.AddCheckpoint(session->Serial(), session->JournalCursor(), std::move(data));
         out.set("checkpoint", Str(c.id));
-        return Done(TextResult("Checkpoint " + c.id + " at journal position " + std::to_string(c.cursor) + ".",
+        return Done(TextResult("Checkpoint " + c.id + " at journal position " + std::to_string(c.cursor) +
+                                   ", its clips and nodes kept: history diff {since} and restore {clips, nodes} read "
+                                   "them.",
                                std::move(out)));
     }
-    if (action == "restore") {
-        const Checkpoint* c = context.host.FindCheckpoint(args.stringOf("checkpoint"));
+    if (action == "diff" || action == "restore") {
+        const std::string id = args.stringOf(action == "diff" ? "since" : "checkpoint");
+        const Checkpoint* c = context.host.FindCheckpoint(id);
         if (!c)
-            return Done(ErrorResult("No checkpoint is called '" + args.stringOf("checkpoint") + "'."));
+            return Done(ErrorResult("No checkpoint is called '" + id + "'."));
         if (c->session != session->Serial())
             return Done(ErrorResult("That checkpoint belongs to another document."));
         if (c->cursor > session->JournalSize())
@@ -232,10 +360,54 @@ ToolOutcome RunHistory(ToolContext& context) {
         const usize now = session->JournalCursor();
         if (c->cursor > now)
             return Done(ErrorResult("That checkpoint is ahead of the journal; history redo reaches it."));
+        if (action == "diff")
+            return HistoryDiff(*session, *c);
+        // Scoped: what the agent names, put back as new edits; nothing the
+        // user did since is undone (7.5).
+        const std::vector<std::string> clips = HandleArgs(args, "clips");
+        const std::vector<std::string> nodes = HandleArgs(args, "nodes");
+        if (!clips.empty() || !nodes.empty()) {
+            if (!c->data)
+                return Done(ErrorResult(c->id + " keeps no snapshot: only the last 8 checkpoints do. Take a new one."));
+            const std::string label = "MCP: history restore " + c->id;
+            session->Settle();
+            session->BeginGroup(label);
+            const edit::RestoreReport report = edit::RestoreCheckpoint(*session, *c->data, clips, nodes);
+            if (!report.error.empty()) {
+                session->AbortGroup();
+                return Done(ErrorResult("Nothing was restored: " + report.error + "."));
+            }
+            session->EndGroup();
+            out.set("clips", json::Value::number(report.clips));
+            out.set("nodes", json::Value::number(report.nodes));
+            json::Value notes = json::Value::array();
+            for (const std::string& note : report.notes)
+                notes.push(Str(note));
+            out.set("notes", std::move(notes));
+            std::string text = "Put back " + std::to_string(report.clips) + " clip(s) and " +
+                               std::to_string(report.nodes) + " node(s) as they were at " + c->id +
+                               ", as one step; every other edit since stays.";
+            if (report.clips || report.nodes) {
+                text += " Undo: \"" + label + "\".";
+                out.set("undo_label", Str(label));
+            }
+            for (const std::string& note : report.notes)
+                text += " " + note + ".";
+            return Done(TextResult(std::move(text), std::move(out)));
+        }
+        bool userEdits = false;
+        bool userSelections = false;
         for (usize i = c->cursor; i < now; ++i)
             if (!IsMcpLabel(session->JournalLabelAt(i)))
-                return Done(ErrorResult("The user has edited since " + c->id + "; restoring would undo their work. "
-                                        "history list shows the steps."));
+                (session->JournalSelectionAt(i) ? userSelections : userEdits) = true;
+        if (userEdits)
+            return Done(ErrorResult("The user has edited since " + c->id + "; restoring would undo their work. "
+                                    "history diff {since} shows the steps; restore {checkpoint, clips, nodes} puts "
+                                    "back only what you name, leaving theirs."));
+        if (userSelections)
+            return Done(ErrorResult("Only the user's selections since " + c->id + " stand in the way; undoing would "
+                                    "take them back too. restore {checkpoint, clips, nodes} puts back what you name "
+                                    "without undoing anything."));
         u32 undone = 0;
         while (session->JournalCursor() > c->cursor && session->Undo())
             ++undone;
@@ -362,6 +534,26 @@ bool InsideAllowedFolders(ToolContext& context, const edit::EditSession& session
     return false;
 }
 
+namespace {
+
+/// doc_save's `options` patched over a format's own (MCP_NEXT_PLAN.md 5.9), as
+/// its export dialog would set them; a physics bake bakes the run the
+/// workspace recorded, as the dialog's does.
+template <class T>
+bool Patched(ViewerApp& app, const json::Value& args, T& options, std::string& error) {
+    if (const json::Value* given = args.find("options"); given && given->isObject())
+        if (!commands::JsonPatch(options, *given, error)) {
+            error = "options." + error;
+            return false;
+        }
+    if constexpr (requires { options.bakeRuns; })
+        if (options.bakePhysics)
+            options.bakeRuns = {app.Edit().SharedSimulateRecording()};
+    return true;
+}
+
+} // namespace
+
 ToolOutcome RunDocSave(ToolContext& context) {
     ViewerApp& app = context.app;
     std::string error;
@@ -376,6 +568,40 @@ ToolOutcome RunDocSave(ToolContext& context) {
     std::string ext = io::PathToUtf8(full.extension());
     std::transform(ext.begin(), ext.end(), ext.begin(), [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
     const bool textures = context.args.boolOf("textures", true);
+    if (ext != ".wem" && ext != ".mdx" && ext != ".mdl" && ext != ".m3" && ext != ".gltf" && ext != ".glb" &&
+        ext != ".fbx" && ext != ".obj")
+        return Done(ErrorResult("'" + ext + "' is not a format doc_save writes: .wem, .mdx, .mdl, .m3, .gltf, .glb, "
+                                ".fbx or .obj."));
+    // Each format's options as its dialog starts them, the call's over them;
+    // a bad one refuses the save before anything is written.
+    MdxExportOptions mdx;
+    mdx.profile = session->DrawnProfile() == wem::ProfileId::Wc3Classic ? wem::ProfileId::Wc3Classic
+                                                                       : wem::ProfileId::Wc3Reforged;
+    mdx.textures = textures;
+    M3ExportOptions m3;
+    m3.textures = textures;
+    GltfExportOptions gltf;
+    gltf.binary = ext == ".glb";
+    gltf.textures = textures;
+    FbxExportOptions fbx;
+    fbx.textures = textures;
+    ObjExportOptions obj;
+    obj.textures = textures;
+    bool patched = true;
+    if (ext == ".mdx" || ext == ".mdl")
+        patched = Patched(app, context.args, mdx, error);
+    else if (ext == ".m3")
+        patched = Patched(app, context.args, m3, error);
+    else if (ext == ".gltf" || ext == ".glb")
+        patched = Patched(app, context.args, gltf, error);
+    else if (ext == ".fbx")
+        patched = Patched(app, context.args, fbx, error);
+    else if (ext == ".obj")
+        patched = Patched(app, context.args, obj, error);
+    else if (context.args.find("options"))
+        return Done(ErrorResult("A .wem has no export options: it holds the whole document."));
+    if (!patched)
+        return Done(ErrorResult(error));
     app.Edit().PrepareExport();
     ExportOutcome outcome;
     if (ext == ".wem") {
@@ -383,31 +609,15 @@ ToolOutcome RunDocSave(ToolContext& context) {
         if (outcome.ok)
             app.Edit().MarkSaved(full);
     } else if (ext == ".mdx" || ext == ".mdl") {
-        MdxExportOptions options;
-        options.profile = session->DrawnProfile() == wem::ProfileId::Wc3Classic ? wem::ProfileId::Wc3Classic
-                                                                                : wem::ProfileId::Wc3Reforged;
-        options.textures = textures;
-        outcome = app.Exports().ExportMdx(full, options);
+        outcome = app.Exports().ExportMdx(full, mdx);
     } else if (ext == ".m3") {
-        M3ExportOptions options;
-        options.textures = textures;
-        outcome = app.Exports().ExportM3(full, options);
+        outcome = app.Exports().ExportM3(full, m3);
     } else if (ext == ".gltf" || ext == ".glb") {
-        GltfExportOptions options;
-        options.binary = ext == ".glb";
-        options.textures = textures;
-        outcome = app.Exports().ExportGltf(full, options);
+        outcome = app.Exports().ExportGltf(full, gltf);
     } else if (ext == ".fbx") {
-        FbxExportOptions options;
-        options.textures = textures;
-        outcome = app.Exports().ExportFbx(full, options);
-    } else if (ext == ".obj") {
-        ObjExportOptions options;
-        options.textures = textures;
-        outcome = app.Exports().ExportObj(full, options);
+        outcome = app.Exports().ExportFbx(full, fbx);
     } else {
-        return Done(ErrorResult("'" + ext + "' is not a format doc_save writes: .wem, .mdx, .mdl, .m3, .gltf, .glb, "
-                                ".fbx or .obj."));
+        outcome = app.Exports().ExportObj(full, obj);
     }
     LogOutcome("MCP doc_save", outcome);
     if (!outcome.ok)
@@ -435,8 +645,12 @@ ToolOutcome RunDocSave(ToolContext& context) {
 
 ToolOutcome RunSkinAuto(ToolContext& context) {
     const std::string& mode = context.args.stringOf("mode");
-    if (!mode.empty() && mode != "heat" && mode != "geodesic")
-        return RunCommandTool(context);
+    if (!mode.empty() && mode != "heat" && mode != "geodesic") {
+        const commands::CommandSpec* spec = commands::Registry().Get("skin_auto");
+        if (!spec)
+            return Done(ErrorResult("That command is missing from this build."));
+        return Done(RunAsTool(context.app, *spec, context.args, "MCP: skin_auto", /*curated=*/true));
+    }
     std::string error;
     edit::EditSession* session = SessionOr(context.app, error);
     if (!session)
@@ -503,6 +717,234 @@ ToolOutcome RunSkinAuto(ToolContext& context) {
         },
         /*cancellable=*/true, /*modal=*/false);
     return outcome;
+}
+
+namespace {
+
+/// physics_sim bake: an MCP-owned `BakeWorker` on its own thread, watched by
+/// a task that turns its progress into the job's, and applied as one group
+/// on the main thread when it is done -- unless the document moved on.
+ToolOutcome RunPhysicsBake(ToolContext& context) {
+    ViewerApp& app = context.app;
+    std::string error;
+    edit::EditSession* session = SessionOr(app, error);
+    if (!session)
+        return Done(ErrorResult(error));
+    if (app.Edit().Baking())
+        return Done(ErrorResult("The editor is baking already; job_status or the Physics workspace shows it. Call "
+                                "again when it is done."));
+    session->Settle();
+    std::vector<u32> clips;
+    {
+        commands::Args args(context.args, *session);
+        clips = args.Has("clips") ? args.Handles(edit::HandleKind::Clip, "clips")
+                                  : edit::SetUpClips(session->Document(), session->ModelIndex());
+        if (!args.Ok())
+            return Done(ErrorResult(args.Error()));
+    }
+    if (clips.empty())
+        return Done(ErrorResult("No clip is set up for the bake: physics_sim settings sets one up, or name clips."));
+    auto worker = std::make_shared<edit::BakeWorker>();
+    const u64 serial = session->Serial();
+    worker->Start(session->Document(), session->ModelIndex(), clips, serial, nullptr);
+    const std::string label = "MCP: physics_sim bake";
+    ToolOutcome outcome;
+    outcome.job = context.host.StartJob(label.substr(5), context.owner);
+    std::shared_ptr<JobState> state = outcome.job;
+    state->total = 1000;
+    app.Tasks().Run(
+        "Agent: physics bake",
+        [worker, state](io::ProgressMonitor& monitor) {
+            monitor.Begin("Agent bake", 0);
+            while (!worker->Done()) {
+                // Cancel stops the worker and forgets its run: nothing is left to poll.
+                if (monitor.Cancelled() || state->slot->cancelled.load()) {
+                    worker->Cancel();
+                    break;
+                }
+                state->done = static_cast<u32>(worker->Progress() * 1000.0f);
+                monitor.SetProgress(worker->Progress(), 1.0);
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            return io::TaskResult::Ok();
+        },
+        [app = &app, worker, state, label, serial](const io::TaskOutcome&) {
+            McpHost* host = app->Mcp();
+            if (!host)
+                return;
+            edit::EditSession* s = app->Edit().Session();
+            ToolResult result;
+            if (!s || s->Serial() != serial) {
+                worker->Cancel();
+                result = ErrorResult("The document closed while the clips baked; nothing was written.");
+            } else {
+                edit::BakeWorker::Outcome done = worker->Poll(s->Document());
+                if (!done.done) {
+                    result = ErrorResult("Stopped before the bake finished; nothing was written.");
+                } else if (done.refused) {
+                    result = ErrorResult(std::string("The bake was refused: ") + i18n::English(done.refused));
+                } else if (!done.error.empty()) {
+                    result = ErrorResult("The bake failed: " + done.error);
+                } else {
+                    u32 nodes = 0, keys = 0;
+                    f32 worst = 0.0f;
+                    for (const wem::BakeReport& report : done.reports) {
+                        nodes += report.nodes;
+                        keys += report.keys;
+                        worst = (std::max)(worst, report.maxError);
+                    }
+                    if (!done.edit.empty()) {
+                        s->BeginGroup(label);
+                        s->Commit(std::move(done.edit));
+                        s->EndGroup();
+                    }
+                    json::Value data = json::Value::object();
+                    data.set("clips", json::Value::number(static_cast<f64>(done.reports.size())));
+                    data.set("nodes", json::Value::number(nodes));
+                    data.set("keys", json::Value::number(keys));
+                    data.set("max_error", json::Value::number(worst));
+                    data.set("undo_label", Str(label));
+                    result = TextResult("Baked " + std::to_string(done.reports.size()) + " clip(s): " +
+                                            std::to_string(nodes) + " node(s), " + std::to_string(keys) +
+                                            " key(s), the fit within " + std::to_string(worst) + ". Undo: \"" + label +
+                                            "\".",
+                                        std::move(data));
+                }
+            }
+            host->FinishJob(state, std::move(result));
+        },
+        /*cancellable=*/true, /*modal=*/false);
+    return outcome;
+}
+
+} // namespace
+
+ToolOutcome RunPhysicsSim(ToolContext& context) {
+    const std::string& op = context.args.stringOf("op");
+    if (op == "bake")
+        return RunPhysicsBake(context);
+    if (op == "test" && context.args.boolOf("render", false)) {
+        json::Value commandArgs;
+        std::string label;
+        std::string error;
+        if (!CommandOf(context.slot.tool->name, context.args, commandArgs, label, error))
+            return Done(ErrorResult(error.empty() ? "That command is missing from this build." : error));
+        return RunPhysicsTestStrip(context, commandArgs);
+    }
+    return RunCommandTool(context);
+}
+
+namespace {
+
+/// scene_edit merge: the donor read inside the allowed folders, through the
+/// document's provider, its loose textures named again from the edited
+/// model's folder, as the Scene Merger reads one.
+ToolOutcome RunSceneMerge(ToolContext& context, const json::Value& args, const std::string& label) {
+    std::string error;
+    edit::EditSession* session = SessionOr(context.app, error);
+    if (!session)
+        return Done(ErrorResult(error));
+    std::error_code ec;
+    const fs::path full = fs::weakly_canonical(fs::absolute(io::FsPathFromUtf8(args.stringOf("path")), ec), ec);
+    if (!InsideAllowedFolders(context, *session, full, error))
+        return Done(ErrorResult(error));
+    const Document* doc = context.app.Documents().Active();
+    edit::DonorModel donor = edit::LoadDonorModel(full, doc ? doc->provider.get() : nullptr, /*needNodes=*/false);
+    if (donor.ok() && doc) {
+        auto rebased = std::make_shared<wem::Document>(*donor.document);
+        edit::RebaseDonorTextures(*rebased, full, doc->state.modelPath);
+        donor.document = std::move(rebased);
+    }
+    session->BeginGroup(label);
+    commands::CommandResult ran = commands::MergeDonor(*session, donor, args);
+    if (ran.ok)
+        session->EndGroup();
+    else
+        session->AbortGroup();
+    if (!ran.ok)
+        return Done(ErrorResult(ran.error));
+    if (!args.boolOf("dry_run", false)) {
+        ran.text += " Undo: \"" + label + "\".";
+        ran.data.set("undo_label", Str(label));
+    }
+    return Done(TextResult(std::move(ran.text), std::move(ran.data)));
+}
+
+/// scene_edit retopo: the meshes copied here, solved on a task with the app's
+/// quantizer, and written back as one group if the model did not move.
+ToolOutcome RunRetopo(ToolContext& context, const json::Value& args, const std::string& label) {
+    std::string error;
+    edit::EditSession* session = SessionOr(context.app, error);
+    if (!session)
+        return Done(ErrorResult(error));
+    commands::CommandContext prepareContext{*session};
+    std::optional<commands::RetopoPrepared> prepared =
+        commands::PrepareRetopoCommand(prepareContext, args, MakeRetopoQuantizer(), error);
+    if (!prepared)
+        return Done(ErrorResult(error));
+    auto job = std::make_shared<commands::RetopoPrepared>(std::move(*prepared));
+    ToolOutcome outcome;
+    outcome.job = context.host.StartJob(label.substr(5), context.owner);
+    std::shared_ptr<JobState> state = outcome.job;
+    ViewerApp* app = &context.app;
+    app->Tasks().Run(
+        "Agent: " + label.substr(5),
+        [job, state](io::ProgressMonitor& monitor) {
+            monitor.Begin("Agent retopology", 0);
+            edit::retopo::RetopoControl control;
+            control.cancelled = [&monitor, state] { return monitor.Cancelled() || state->slot->cancelled.load(); };
+            control.progress = [&monitor, state](u32 done, u32 total) {
+                monitor.SetProgress(static_cast<f64>(done), static_cast<f64>(total));
+                state->total = total;
+                state->done = done;
+            };
+            edit::SolveRetopo(job->job, control);
+            return io::TaskResult::Ok();
+        },
+        [app, job, state, label](const io::TaskOutcome& done) {
+            McpHost* host = app->Mcp();
+            if (!host)
+                return;
+            ToolResult result;
+            edit::EditSession* s = app->Edit().Session();
+            if (done.cancelled || state->slot->cancelled) {
+                result = ErrorResult("Stopped before the meshes came out; nothing was written.");
+            } else if (!done.ok) {
+                result = ErrorResult("The retopology failed; nothing was written.");
+            } else if (!s) {
+                result = ErrorResult("The document left Edit Mode while it solved; nothing was written.");
+            } else {
+                s->BeginGroup(label);
+                commands::CommandResult ran = commands::FinishRetopoCommand(*s, *job);
+                if (ran.ok)
+                    s->EndGroup();
+                else
+                    s->AbortGroup();
+                if (ran.ok) {
+                    ran.data.set("undo_label", Str(label));
+                    result = TextResult(ran.text + " Undo: \"" + label + "\".", std::move(ran.data));
+                } else {
+                    result = ErrorResult(ran.error);
+                }
+            }
+            host->FinishJob(state, std::move(result));
+        },
+        /*cancellable=*/true, /*modal=*/false);
+    return outcome;
+}
+
+} // namespace
+
+ToolOutcome RunSceneEdit(ToolContext& context) {
+    const std::string& op = context.args.stringOf("op");
+    if (op != "merge" && op != "retopo")
+        return RunCommandTool(context);
+    json::Value commandArgs;
+    std::string label;
+    std::string error;
+    if (!CommandOf(context.slot.tool->name, context.args, commandArgs, label, error))
+        return Done(ErrorResult(error.empty() ? "That command is missing from this build." : error));
+    return op == "merge" ? RunSceneMerge(context, commandArgs, label) : RunRetopo(context, commandArgs, label);
 }
 
 ToolOutcome RunJobStatus(ToolContext& context) {
@@ -584,12 +1026,17 @@ ToolOutcome RunValidate(ToolContext& context) {
     std::string text;
     for (usize i = 0; i < domains.size(); ++i) {
         const std::string& domain = domains.at(i).asString();
-        if (domain == "mesh" || domain == "uv" || domain == "rig" || domain == "skin" || domain == "anim") {
+        if (domain == "mesh" || domain == "uv" || domain == "rig" || domain == "skin" || domain == "anim" ||
+            domain.rfind("physics", 0) == 0) {
             json::Value args = domain == "mesh" || domain == "uv" ? base : json::Value::object();
+            // physics:<target>, the drawn profile's when bare.
+            if (domain.size() > 8 && domain[7] == ':')
+                args.set("target", Str(domain.substr(8)));
             if (domain == "uv")
                 if (const json::Value* set = context.args.find("set"))
                     args.set("set", *set);
-            const commands::CommandSpec* spec = commands::Registry().Get("validate_" + domain);
+            const commands::CommandSpec* spec =
+                commands::Registry().Get("validate_" + domain.substr(0, domain.find(':')));
             commands::CommandResult ran = Invoke(*session, *spec, args);
             if (!ran.ok)
                 return Done(ErrorResult(ran.error));
@@ -616,8 +1063,8 @@ ToolOutcome RunValidate(ToolContext& context) {
             }
             results.set(domain, ExportDryRun(context.app, *session, profile, ok, text));
         } else {
-            return Done(ErrorResult("'" + domain + "' is not a domain: mesh, uv, rig, skin, anim, export:wc3, "
-                                    "export:wc3_classic or export:wc3_reforged."));
+            return Done(ErrorResult("'" + domain + "' is not a domain: mesh, uv, rig, skin, anim, physics (or "
+                                    "physics:<target>), export:wc3, export:wc3_classic or export:wc3_reforged."));
         }
     }
     json::Value out = json::Value::object();
@@ -648,6 +1095,7 @@ ToolOutcome RunDocsSearch(ToolContext& context) {
         std::string text;
     };
     std::vector<Hit> hits;
+    std::vector<std::pair<std::string, std::string>> pages;
     std::error_code ec;
     for (const fs::directory_entry& entry : fs::directory_iterator(AssetDir() / "mcp" / "manual", ec)) {
         std::ifstream file(entry.path(), std::ios::binary);
@@ -655,7 +1103,12 @@ ToolOutcome RunDocsSearch(ToolContext& context) {
         all << file.rdbuf();
         std::string text = all.str();
         text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
-        const std::string page = "whiteout://manual/" + io::PathToUtf8(entry.path().stem());
+        pages.emplace_back("whiteout://manual/" + io::PathToUtf8(entry.path().stem()), std::move(text));
+    }
+#if defined(WDX_HAVE_LUA)
+    pages.emplace_back("whiteout://manual/lua-api", LuaApiText());
+#endif
+    for (const auto& [page, text] : pages) {
         // Sections are what a search returns: a page is too long, a line too short.
         usize start = 0;
         while (start < text.size()) {

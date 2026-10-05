@@ -1,5 +1,7 @@
 #include "edit/workshop_donor.h"
 
+#include "io/file_resolver.h"
+
 #include "io/mdx_model_adapter.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/interchange_import.h"
@@ -183,6 +185,30 @@ DonorModel LoadStorageDonor(const std::string& archivePath, io::IContentProvider
 
 DonorModel DonorFromDocument(const wem::Document& document, std::string name, bool needNodes) {
     return Finish(document, std::move(name), needNodes);
+}
+
+void RebaseDonorTextures(wem::Document& donor, const std::filesystem::path& donorFile,
+                         const std::filesystem::path& hostFile) {
+    const io::FileResolver theirs(donorFile.parent_path());
+    const io::FileResolver ours(hostFile.empty() ? std::filesystem::path{} : hostFile.parent_path());
+    for (wem::TextureRef& texture : donor.textures) {
+        auto* key = std::get_if<wem::TexturePath>(&texture.key);
+        const std::string named = key && !key->value.empty() ? key->value : texture.path;
+        if (named.empty() || !ours.ResolveTexture(named).empty())
+            continue;
+        const std::filesystem::path found = theirs.ResolveTexture(named);
+        if (found.empty())
+            continue;
+        std::error_code error;
+        std::filesystem::path rebased;
+        if (!hostFile.empty())
+            rebased = std::filesystem::relative(found, hostFile.parent_path(), error);
+        if (error || rebased.empty())
+            rebased = std::filesystem::absolute(found, error);
+        texture.path = io::PathToUtf8(rebased);
+        if (key)
+            key->value = texture.path;
+    }
 }
 
 } // namespace whiteout::flakes::edit

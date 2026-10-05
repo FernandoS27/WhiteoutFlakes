@@ -118,6 +118,10 @@ void EditJournal::Push(JournalEntry entry) {
         savePoint_ = savePoint_ <= entries_.size() && OnlySelections(cursor_, savePoint_) ? cursor_ : kLostSavePoint;
     entries_.resize(cursor_);
     groups_.resize(cursor_);
+    if (openGroup_ == 0) {
+        ++userPushes_;
+        userSelections_ += std::holds_alternative<SelectionStep>(entry) ? 1u : 0u;
+    }
     entries_.push_back(std::move(entry));
     groups_.push_back(openGroup_);
     cursor_ = entries_.size();

@@ -36,7 +36,7 @@ json::Value MaterialSummary(const EditSession& session, u32 slot) {
         json::Value layers = json::Value::array();
         for (const native::MdxLayer& layer : block->layers) {
             json::Value l = json::Value::object();
-            const u32 texture = layer.isHd && !layer.subTextures.empty() ? layer.subTextures[0].textureId : layer.textureId;
+            const u32 texture = ColourMapOfLayer(layer);
             l.set("texture", texture < document.textures.size()
                                  ? Str(session.Handles().HandleOf(HandleKind::Texture, texture))
                                  : json::Value{});
@@ -148,12 +148,9 @@ CommandResult MaterialLayer(CommandContext& context, const json::Value& json) {
         return CommandResult::Fail("layer " + std::to_string(index) + " is past the material's " +
                                    std::to_string(block.layers.size()) + " layer(s); they count from 0.");
     native::MdxLayer& layer = block.layers[index];
-    if (texture) {
-        if (layer.isHd && !layer.subTextures.empty())
-            layer.subTextures[0].textureId = *texture;
-        else
-            layer.textureId = *texture;
-    }
+    // A v900+ layer reads its colour from subTextures[0], SD or HD.
+    if (texture)
+        SetColourMap(layer, *texture);
     if (args.Has("filter_mode"))
         layer.filterMode = args.Enum("filter_mode",
                                      {{"none", native::MdxFilterMode::None},
@@ -232,6 +229,209 @@ CommandResult MaterialRemove(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+// ---- The layer stack, shaders, copies and profiles (MCP_NEXT_PLAN.md 5.5) ---------------
+
+/// The block @p slot is bound to in the profile being edited: its index in the
+/// set, and a copy of it; nothing when the profile does not bind it.
+std::optional<std::pair<u32, native::MdxMaterial>> BlockOf(const EditSession& session, u32 slot, std::string& error) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const u32 material = Bound(model, session.Profile(), slot);
+    const wem::ProfileMaterialSet* set = model.setFor(session.Profile());
+    const native::MdxMaterial* found =
+        set && material < set->materials.size() ? std::get_if<native::MdxMaterial>(&set->materials[material].Native())
+                                                : nullptr;
+    if (!found) {
+        error = "That material has no Warcraft III block in the profile being edited; material_set add_to_profile "
+                "binds it there.";
+        return std::nullopt;
+    }
+    return std::make_pair(material, *found);
+}
+
+CommandResult MaterialDone(EditSession& session, u32 slot, MaterialValueEdit edit, const std::string& why,
+                           std::string done) {
+    if (edit.empty())
+        return CommandResult::Fail(why.empty() ? std::string("Nothing changed: it already is so.") : "Refused: " + why);
+    session.Commit(std::move(edit));
+    CommandResult result;
+    result.data = MaterialSummary(session, slot);
+    result.text = std::move(done);
+    return result;
+}
+
+/// Add, duplicate, remove or move a layer: the block rewritten with the
+/// layer remap the form passes, so the layers' channels follow them.
+CommandResult LayerStack(CommandContext& context, const json::Value& json, int verb) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    const auto block = BlockOf(session, slot, error);
+    if (!block)
+        return CommandResult::Fail(error);
+    const u32 count = static_cast<u32>(block->second.layers.size());
+    const u32 layer = static_cast<u32>(args.Number(verb == 0 ? "after" : "layer", static_cast<f32>(count - 1)));
+    if (layer >= count)
+        return CommandResult::Fail("layer " + std::to_string(layer) + " is past the material's " +
+                                   std::to_string(count) + " layer(s); they count from 0.");
+    const bool up = args.String("direction", "up") == "up";
+    const LayerEdit op = verb == 0   ? AddLayer(block->second, layer)
+                         : verb == 1 ? DuplicateLayer(block->second, layer)
+                         : verb == 2 ? RemoveLayer(block->second, layer)
+                                     : MoveLayer(block->second, layer, up);
+    if (!op.ok)
+        return CommandResult::Fail(verb == 2   ? "A material keeps its last layer."
+                                   : verb == 3 ? "That layer is at the end it would move past."
+                                               : "The layer could not be made.");
+    std::string why;
+    MaterialValueEdit edit = SetMaterialBlock(session.Document(), session.ModelIndex(), session.Profile(), block->first,
+                                              op.block, op.remap, &why);
+    static constexpr const char* kDone[] = {"Added a layer.", "Duplicated the layer.", "Removed the layer.",
+                                            "Moved the layer."};
+    return MaterialDone(session, slot, std::move(edit), why, kDone[verb]);
+}
+
+CommandResult MaterialShader(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    const native::MdxShaderType shader = args.Enum("shader",
+                                                   {{"sd", native::MdxShaderType::SD},
+                                                    {"hd", native::MdxShaderType::HD},
+                                                    {"sd_on_hd", native::MdxShaderType::SDOnHD},
+                                                    {"crystal", native::MdxShaderType::Crystal}},
+                                                   native::MdxShaderType::SD);
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    const auto block = BlockOf(session, slot, error);
+    if (!block)
+        return CommandResult::Fail(error);
+    if (layer >= block->second.layers.size())
+        return CommandResult::Fail("layer " + std::to_string(layer) + " is past the material's layers.");
+    if (!ShaderAllowed(block->second, session.Profile(), shader))
+        return CommandResult::Fail("That shader is refused here: Classic draws SD alone, and a file older than "
+                                   "v1100 takes an HD shader on one layer only.");
+    return MaterialDone(session, slot,
+                        SetLayerShader(session.Document(), session.ModelIndex(), session.Profile(), block->first, layer,
+                                       shader),
+                        {}, "Set the layer's shader; an HD layer reads six slots.");
+}
+
+CommandResult MaterialStockSlot(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    const u32 which = args.Enum("slot", {{"diffuse", 0u}, {"normal", 1u}, {"orm", 2u}, {"emissive", 3u}, {"team", 4u}},
+                                0u);
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    const auto block = BlockOf(session, slot, error);
+    if (!block)
+        return CommandResult::Fail(error);
+    if (layer >= block->second.layers.size() || which >= block->second.layers[layer].subTextures.size())
+        return CommandResult::Fail("That layer has no such slot: only an HD layer has its six.");
+    return MaterialDone(session, slot,
+                        SetSlotToStock(session.Document(), session.ModelIndex(), session.Profile(), block->first, layer,
+                                       which),
+                        {}, "The slot reads the stock texture.");
+}
+
+CommandResult MaterialTextureAnimation(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    if (!args.Ok())
+        return args.Failed();
+    return MaterialDone(session, slot,
+                        AddTextureAnimation(session.Document(), session.ModelIndex(), session.Profile(), slot, layer),
+                        "the layer is past the material's, or it has a texture animation already",
+                        "Added a texture animation to the layer: key its uvTranslate, uvRotate and uvScale with "
+                        "track_edit key.");
+}
+
+CommandResult MaterialCopy(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    if (!args.Ok())
+        return args.Failed();
+    MaterialAddEdit add = CopyMaterial(session.Document(), session.ModelIndex(), slot);
+    if (add.empty())
+        return CommandResult::Fail("The material could not be copied.");
+    const u32 copy = add.slot;
+    session.Commit(std::move(add));
+    CommandResult result;
+    result.data = MaterialSummary(session, copy);
+    result.text = "Copied the material as '" + session.Handles().HandleOf(HandleKind::Material, copy) +
+                  "', its keys with it.";
+    return result;
+}
+
+CommandResult MaterialAddToProfile(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const wem::ProfileId profile = args.Enum("profile",
+                                             {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
+                                              {"wc3_classic", wem::ProfileId::Wc3Classic}},
+                                             session.Profile());
+    if (!args.Ok())
+        return args.Failed();
+    MaterialBindEdit bind = AddMaterialToProfile(session.Document(), session.ModelIndex(), slot, profile);
+    if (bind.empty())
+        return CommandResult::Fail("Refused: the document does not carry that profile, the material is bound there "
+                                   "already, or no other profile gives it a colour map to start from.");
+    session.Commit(std::move(bind));
+    CommandResult result;
+    result.text = "The material has a block in " + std::string(wem::ToString(profile)) + " now, over its colour map.";
+    return result;
+}
+
+CommandResult TextureCopy(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 texture = args.Handle(HandleKind::Texture, "texture");
+    if (!args.Ok())
+        return args.Failed();
+    TextureAddEdit add = CopyTexture(session.Document(), texture);
+    if (add.empty())
+        return CommandResult::Fail("The texture could not be copied.");
+    const u32 copy = add.texture;
+    session.Commit(std::move(add));
+    CommandResult result;
+    result.text = "Copied the texture as '" + session.Handles().HandleOf(HandleKind::Texture, copy) + "'.";
+    result.data.set("handle", Str(session.Handles().HandleOf(HandleKind::Texture, copy)));
+    return result;
+}
+
+CommandResult TextureRemove(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> textures = args.Handles(HandleKind::Texture, "textures");
+    const std::optional<u32> replacement = args.OptionalHandle(HandleKind::Texture, "replacement");
+    if (!args.Ok())
+        return args.Failed();
+    json::Value removed = HandleList(session, HandleKind::Texture, textures);
+    std::string why;
+    TextureRemoveEdit edit =
+        RemoveTextures(session.Document(), textures, replacement.value_or(wem::kInvalidIndex), &why);
+    if (edit.empty())
+        return CommandResult::Fail("Refused: " + (why.empty() ? std::string("nothing to remove") : why) +
+                                   ". A texture something reads needs a replacement.");
+    session.Commit(std::move(edit));
+    CommandResult result;
+    result.text = "Removed " + std::to_string(textures.size()) + " texture(s); what read them reads the replacement.";
+    result.data.set("removed", std::move(removed));
+    return result;
+}
+
 } // namespace
 
 void RegisterMaterialCommands(CommandRegistry& r) {
@@ -268,6 +468,53 @@ void RegisterMaterialCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"materials":{"description":"A material handle or a list."},
             "replacement":{"type":"string"}},"required":["materials"],"additionalProperties":false})",
           {false, true, false, false}, MaterialRemove);
+
+    // The layer stack, shaders, copies and profiles (MCP_NEXT_PLAN.md 5.5).
+    const std::string material = R"("material":{"type":"string"})";
+    const std::string layer = R"("layer":{"type":"integer","minimum":0,"maximum":15})";
+    r.Add("material_layer_add", "Add a layer after another (the last by default), over the same colour map at Blend.",
+          R"({"type":"object","properties":{)" + material +
+              R"(,"after":{"type":"integer","minimum":0,"maximum":15}},"required":["material"],"additionalProperties":false})",
+          {}, [](CommandContext& c, const json::Value& j) { return LayerStack(c, j, 0); });
+    r.Add("material_layer_duplicate", "Duplicate a layer, the copy above it.",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(},"required":["material","layer"],"additionalProperties":false})",
+          {}, [](CommandContext& c, const json::Value& j) { return LayerStack(c, j, 1); });
+    r.Add("material_layer_remove", "Remove a layer; a material keeps its last one.",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(},"required":["material","layer"],"additionalProperties":false})",
+          {.destructive = true}, [](CommandContext& c, const json::Value& j) { return LayerStack(c, j, 2); });
+    r.Add("material_layer_move", "Move a layer up (drawn earlier) or down; its keys go with it.",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(,"direction":{"type":"string","enum":["up","down"],"default":"up"}},"required":["material","layer"],"additionalProperties":false})",
+          {}, [](CommandContext& c, const json::Value& j) { return LayerStack(c, j, 3); });
+    r.Add("material_shader", "Set a layer's shader: sd, hd (six slots), sd_on_hd or crystal (Reforged only).",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(,"shader":{"type":"string","enum":["sd","hd","sd_on_hd","crystal"]}},"required":["material","shader"],"additionalProperties":false})",
+          {.idempotent = true}, MaterialShader);
+    r.Add("material_stock_slot", "Point an HD layer's slot at the stock texture (a flat normal, a neutral ORM, ...).",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(,"slot":{"type":"string","enum":["diffuse","normal","orm","emissive","team"]}},"required":["material","slot"],"additionalProperties":false})",
+          {.idempotent = true}, MaterialStockSlot);
+    r.Add("material_texture_animation", "Give a layer a texture animation, unkeyed: track_edit keys its UV channels.",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(},"required":["material"],"additionalProperties":false})",
+          {}, MaterialTextureAnimation);
+    r.Add("material_copy", "Copy a material, its blocks in every profile and their keys, as '<name> copy'.",
+          R"({"type":"object","properties":{)" + material + R"(},"required":["material"],"additionalProperties":false})",
+          {}, MaterialCopy);
+    r.Add("material_add_to_profile", "Give a material a block in a Warcraft III profile that does not bind it yet.",
+          R"({"type":"object","properties":{)" + material +
+              R"(,"profile":{"type":"string","enum":["wc3_reforged","wc3_classic"]}},"required":["material","profile"],"additionalProperties":false})",
+          {}, MaterialAddToProfile);
+    r.Add("texture_copy", "Copy a texture entry (path, team colour, wrap) as a new one.",
+          R"({"type":"object","properties":{"texture":{"type":"string"}},"required":["texture"],"additionalProperties":false})",
+          {}, TextureCopy);
+    r.Add("texture_remove",
+          "Remove textures; every layer, emitter and flipbook key that read one reads the replacement.",
+          R"({"type":"object","properties":{"textures":{"description":"A texture handle or a list."},
+            "replacement":{"type":"string"}},"required":["textures"],"additionalProperties":false})",
+          {.destructive = true}, TextureRemove);
 }
 
 } // namespace whiteout::flakes::edit::commands

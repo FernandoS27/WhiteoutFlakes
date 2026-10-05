@@ -31,6 +31,16 @@ The scope is `mesh` and/or `where`, as `select` reads vertices; with neither, ev
 | `mirror {axis: "y", positive: true}` | writes one side from the other (the whole model with no scope) |
 | `transfer {sources}` | copies from another mesh's surface |
 
+## More tools
+
+`skin_edit` holds the Skin workspace's other tools, over the same scope:
+
+- `new_part {parent, pivot?}`: a bone under `parent` that takes the scope rigidly, for a part that moves on its own.
+- `paste {from: {mesh, where}, nearest?}`: the weights of the points `from` names onto the scope.
+- `soften {bone, partner?}`: the boundary between two bones blended over the scope.
+- `mirror_from`: weights mirrored from the side the scope is on; `mirror_override {bone, other}` pairs bones whose names do not.
+- `test_pose {action: save | rename | delete, name}`, `clear_envelope {bone}`, and `classic`: the scope's weights as the Classic file groups them.
+
 ## Checking
 
 - `validate {domains: ["skin"]}` reports:

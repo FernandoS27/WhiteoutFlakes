@@ -10,6 +10,8 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 
+#include <algorithm>
+
 namespace whiteout::flakes::mcp {
 
 AgentScene::AgentScene(renderer::RenderService& service) : service_(service) {}
@@ -46,6 +48,10 @@ bool AgentScene::Spawn(const Document& document, const edit::EditSession& sessio
     if (!actor)
         return false;
     actor_ = actor->handle;
+    // Its uploads first, as the harness settles a spawn: the bone palette is
+    // made there, and a tick without it leaves the first tile unposed.
+    service_.PumpAssetsViaProvider();
+    service_.Loader().CommitPendingUploads();
     // One tick before any pose: a fresh actor's first frame binds what its
     // pose is written through, and a pose set before it never reaches the skin.
     scene.Update(0.0f);
@@ -53,7 +59,7 @@ bool AgentScene::Spawn(const Document& document, const edit::EditSession& sessio
     return true;
 }
 
-void AgentScene::Pose(const std::string& sequence, i32 ms) {
+void AgentScene::Pose(const std::string& sequence, i32 ms, std::span<const NodeOverride> overrides) {
     if (!scene_ || !actor_)
         return;
     renderer::SceneManager& scene = service_.SceneAt(scene_);
@@ -67,6 +73,8 @@ void AgentScene::Pose(const std::string& sequence, i32 ms) {
             index = static_cast<i32>(i);
     actor->playbackSpeed = 0.0f;
     actor->restPose = index < 0;
+    // The global loops at the clip's own time, as `pose_query` reads them.
+    actor->globalClockMs = (std::max)(ms, 0);
     if (index >= 0) {
         // As the export's guard scrubs: re-based on a stopped clock, then the
         // primary play set to the frame -- on the model's timeline, where a
@@ -77,8 +85,11 @@ void AgentScene::Pose(const std::string& sequence, i32 ms) {
         actor->animation.Playlist().Restart(0);
         actor->animation.Advance(0, actor->ignoreNonLooping);
         actor->animation.Playlist().SetPrimaryTimeMs(at, 0, sequences);
+        // Latched now, as `edit::PoseActorAt` does, not on the next step.
+        actor->animation.Advance(0, actor->ignoreNonLooping);
         actor->animation.SetTimeMs(at);
     }
+    actor->hostOverrides.assign(overrides.begin(), overrides.end());
     service_.SetActiveScene(scene_);
     scene.Update(0.0f);
     service_.Ticker().Tick(scene, 0.0f);

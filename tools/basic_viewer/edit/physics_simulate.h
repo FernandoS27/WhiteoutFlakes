@@ -271,6 +271,10 @@ public:
     }
     /// The share done, 0 to 1: clips done, and the run in hand's steps.
     f32 Progress() const;
+    /// The run has ended: `Poll` answers now.
+    bool Done() const {
+        return job_ && job_->done.load();
+    }
     void Cancel();
 
     /// A finished bake's entry, once, on the host thread: empty while running

@@ -277,7 +277,20 @@ AnimEdit SetClipRarity(wem::Document& document, u32 model, u32 clip, f32 rarity)
 /// the earlier kept. Without, keys keep their times; a shorter duration first
 /// keys the new end with the curve's value there, by the exact split, and then
 /// erases what lies past it. Detaches an animation first.
-AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, bool stretch);
+/// With @p trim off, and no @p stretch, only the duration changes: keys past
+/// the new end stay, and never play (MCP_NEXT_PLAN.md 7.8).
+AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, bool stretch, bool trim = true);
+
+/// The keys of @p clip after its end, as validate counts them: a key past the
+/// duration by more than a tenth of a millisecond.
+u32 KeysPastEnd(const wem::Clip& clip);
+
+/// @p clip and @p with exchange places (7.6): each slot keeps its name, and
+/// takes the other's keys, events, length and settings. What names a clip by
+/// index (an animation set's tag, a test pose) or by name (a bake's *Comes
+/// from*) stays with the slot. Empty for one clip, a clip of another model, or
+/// a global loop paired with an animation.
+AnimEdit SwapClips(wem::Document& document, u32 model, u32 clip, u32 with);
 
 /// What `SetClipDuration` would erase or merge, asked before it does (§7.5).
 struct DurationEffect {
@@ -285,7 +298,7 @@ struct DurationEffect {
     u32 merged = 0;
 };
 DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 clip, f32 seconds,
-                               bool stretch);
+                               bool stretch, bool trim = true);
 
 /// @p clip played backwards: every key and event at `duration − t`, each
 /// curve the same shape mirrored, and a held value holding over the mirror of

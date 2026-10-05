@@ -9,6 +9,7 @@
 #include "edit/node_edits.h"
 #include "edit/node_shapes.h"
 #include "edit/physics_forces.h"
+#include "edit/physics_wire.h"
 #include "edit/select_combine.h"
 #include "export/pose_stage_physics.h"
 #include "imgui_gizmo.h"
@@ -47,28 +48,23 @@ constexpr u32 Rgba(u32 r, u32 g, u32 b) {
     return 0xFF000000u | (b << 16) | (g << 8) | r;
 }
 
-// What each record is drawn in until a state repaints it.
-constexpr u32 kDynamic = Rgba(90, 170, 255);
-constexpr u32 kKinematic = Rgba(210, 200, 120);
-constexpr u32 kStatic = Rgba(140, 140, 146);
-// The picked joint's axes, Blizzard's (R§12.2): +Z the axis, +X the zero
-// spoke, +Y up.
-constexpr u32 kAxisX = Rgba(230, 80, 80);
-constexpr u32 kAxisY = Rgba(110, 220, 110);
-constexpr u32 kAxisZ = Rgba(80, 140, 255);
-constexpr u32 kJoint = Rgba(120, 220, 120);
-constexpr u32 kCollider = Rgba(230, 110, 230);
-constexpr u32 kCage = Rgba(80, 200, 200);
-/// A force field, and one that pushes no body (drag, vortex, particles only).
-constexpr u32 kField = Rgba(90, 200, 220);
-constexpr u32 kFieldIdle = Rgba(96, 128, 136);
-/// The world's forces while the test plays.
-constexpr u32 kWorld = Rgba(240, 190, 80);
-/// What a plan would remove (R§8.1).
-constexpr u32 kRemoved = Rgba(150, 50, 44);
-/// Where a joint's bone stands in the preview, and past a limit.
-constexpr u32 kLive = Rgba(245, 245, 245);
-constexpr u32 kPast = Rgba(235, 70, 60);
+// What each record is drawn in until a state repaints it: the wireframe's
+// own colours (edit/physics_wire), which the agent's renders draw in too.
+using edit::wire::kAxisX;
+using edit::wire::kAxisY;
+using edit::wire::kAxisZ;
+using edit::wire::kCage;
+using edit::wire::kCollider;
+using edit::wire::kDynamic;
+using edit::wire::kField;
+using edit::wire::kFieldIdle;
+using edit::wire::kJoint;
+using edit::wire::kKinematic;
+using edit::wire::kLive;
+using edit::wire::kPast;
+using edit::wire::kRemoved;
+using edit::wire::kStatic;
+using edit::wire::kWorld;
 constexpr ImU32 kPinned = IM_COL32(235, 70, 60, 255);
 constexpr ImU32 kFree = IM_COL32(240, 240, 240, 220);
 
@@ -285,205 +281,29 @@ void PhysicsOverlay::Line(const Vector3f& a, const Vector3f& b, u32 rgba) {
     overlay.AddLine(ra, rb, Ink(Dim(rgba)), renderer::OverlayDepth::Behind);
 }
 
+edit::wire::Sink PhysicsOverlay::Sink() {
+    return [this](const Vector3f& a, const Vector3f& b, u32 rgba) { Line(a, b, rgba); };
+}
+
 void PhysicsOverlay::DrawCapsule(const Vector3f& a, const Vector3f& b, f32 radius, u32 rgba) {
-    const Vector3f along = b - a;
-    const auto [u, v] = Square(along);
-    const Vector3f z = along.length() > 1e-6f ? along.normalized() : Vector3f{0, 0, 1};
-    if (along.length() <= 1e-6f) {
-        Circle(a, u, v, radius, rgba);
-        Circle(a, u, z, radius, rgba);
-        Circle(a, v, z, radius, rgba);
-        return;
-    }
-    Circle(a, u, v, radius, rgba);
-    Circle(b, u, v, radius, rgba);
-    for (const Vector3f& side : {u, v, u * -1.0f, v * -1.0f})
-        Line(a + side * radius, b + side * radius, rgba);
-    // The caps: half circles over each end, in two planes.
-    Circle(b, u, z, radius, rgba, 0.0f, kPi);
-    Circle(b, v, z, radius, rgba, 0.0f, kPi);
-    Circle(a, u, z * -1.0f, radius, rgba, 0.0f, kPi);
-    Circle(a, v, z * -1.0f, radius, rgba, 0.0f, kPi);
+    edit::wire::Capsule(Sink(), a, b, radius, rgba);
 }
 
 void PhysicsOverlay::DrawShape(const wem::PhysicsShape& shape, const Matrix44f& node, u32 rgba) {
-    const Matrix44f frame = shape.transform * node;
-    switch (shape.kind) {
-    case wem::PhysicsShapeKind::Capsule: {
-        const auto [a, b] = Ends(shape, node);
-        DrawCapsule(a, b, shape.radius * ScaleOf(node), rgba);
-        break;
-    }
-    case wem::PhysicsShapeKind::Sphere:
-        DrawCapsule(Origin(frame), Origin(frame), shape.radius * ScaleOf(frame), rgba);
-        break;
-    case wem::PhysicsShapeKind::Cylinder: {
-        const Vector3f z = Row(frame, 2) * (shape.length * 0.5f);
-        const Vector3f u = Row(frame, 0).normalized(), v = Row(frame, 1).normalized();
-        const f32 radius = shape.radius * ScaleOf(frame);
-        Circle(Origin(frame) + z, u, v, radius, rgba);
-        Circle(Origin(frame) - z, u, v, radius, rgba);
-        for (const Vector3f& side : {u, v, u * -1.0f, v * -1.0f})
-            Line(Origin(frame) - z + side * radius, Origin(frame) + z + side * radius, rgba);
-        break;
-    }
-    case wem::PhysicsShapeKind::Box: {
-        std::array<Vector3f, 8> corner;
-        for (u32 k = 0; k < 8; ++k)
-            corner[k] = transform_point(Vector3f{(k & 1) ? shape.halfExtents.x : -shape.halfExtents.x,
-                                                 (k & 2) ? shape.halfExtents.y : -shape.halfExtents.y,
-                                                 (k & 4) ? shape.halfExtents.z : -shape.halfExtents.z},
-                                        frame);
-        for (u32 k = 0; k < 8; ++k)
-            for (const u32 bit : {1u, 2u, 4u})
-                if ((k & bit) == 0)
-                    Line(corner[k], corner[k | bit], rgba);
-        break;
-    }
-    case wem::PhysicsShapeKind::ConvexHull: {
-        std::vector<Vector3f> points;
-        for (const Vector3f& p : shape.points)
-            points.push_back(transform_point(p, frame));
-        std::vector<std::array<u32, 3>> triangles;
-        if (!m3::HullTriangles(shape.points, triangles)) {
-            // No faces to draw, a flat hull's or one with a point off the
-            // map: every point to every other, few as such hulls have.
-            for (usize i = 0; i < points.size(); ++i)
-                for (usize j = i + 1; j < points.size(); ++j)
-                    Line(points[i], points[j], rgba);
-            break;
-        }
-        // Its faces' edges, less those between two triangles of one flat face.
-        struct Edge {
-            u32 a, b;
-            Vector3f normal;
-        };
-        std::vector<Edge> edges;
-        for (const std::array<u32, 3>& t : triangles) {
-            const Vector3f& o = shape.points[t[0]];
-            const Vector3f normal = cross(shape.points[t[1]] - o, shape.points[t[2]] - o).normalized();
-            for (u32 k = 0; k < 3; ++k)
-                edges.push_back({std::min(t[k], t[(k + 1) % 3]), std::max(t[k], t[(k + 1) % 3]), normal});
-        }
-        std::sort(edges.begin(), edges.end(),
-                  [](const Edge& x, const Edge& y) { return x.a != y.a ? x.a < y.a : x.b < y.b; });
-        for (usize e = 0; e < edges.size();) {
-            const bool paired = e + 1 < edges.size() && edges[e + 1].a == edges[e].a && edges[e + 1].b == edges[e].b;
-            if (!paired || !(edges[e].normal.dot(edges[e + 1].normal) > 0.9999f))
-                Line(points[edges[e].a], points[edges[e].b], rgba);
-            e += paired ? 2 : 1;
-        }
-        break;
-    }
-    case wem::PhysicsShapeKind::TriangleMesh:
-        for (usize t = 0; t + 2 < shape.triangles.size(); t += 3)
-            for (usize k = 0; k < 3; ++k) {
-                const u32 i = shape.triangles[t + k], j = shape.triangles[t + (k + 1) % 3];
-                if (i < shape.vertices.size() && j < shape.vertices.size())
-                    Line(transform_point(shape.vertices[i], frame), transform_point(shape.vertices[j], frame), rgba);
-            }
-        break;
-    default:
-        break;
-    }
+    edit::wire::Shape(Sink(), shape, node, rgba);
 }
 
 void PhysicsOverlay::Arrow(const Vector3f& a, const Vector3f& b, u32 rgba) {
-    Line(a, b, rgba);
-    const Vector3f along = b - a;
-    const f32 length = along.length();
-    if (length <= 1e-6f)
-        return;
-    const auto [u, v] = Square(along);
-    const Vector3f back = along * (-0.25f);
-    Line(b, b + back + u * (length * 0.12f), rgba);
-    Line(b, b + back - u * (length * 0.12f), rgba);
-    Line(b, b + back + v * (length * 0.12f), rgba);
+    edit::wire::Arrow(Sink(), a, b, rgba);
 }
 
 void PhysicsOverlay::DrawField(const wem::ForceFieldPayload& field, const Matrix44f& frame, u32 rgba) {
-    const Vector3f o = Origin(frame);
-    const Vector3f u = Row(frame, 0).normalized(), v = Row(frame, 1).normalized(), z = Row(frame, 2).normalized();
-    const f32 s = ScaleOf(frame);
-    const f32 w = std::max(field.width * s, 1e-3f);
-    f32 reach = w;
-    switch (field.volume) {
-    case wem::ForceVolume::Sphere:
-        Circle(o, u, v, w, rgba);
-        Circle(o, u, z, w, rgba);
-        Circle(o, v, z, w, rgba);
-        break;
-    case wem::ForceVolume::Hemisphere:
-        Circle(o, u, v, w, rgba);
-        Circle(o, u, z, w, rgba, 0.0f, kPi);
-        Circle(o, v, z, w, rgba, 0.0f, kPi);
-        break;
-    case wem::ForceVolume::Cone: {
-        const f32 angle = edit::ConeAngle(field);
-        const Vector3f rim = o + z * (w * std::cos(angle));
-        const f32 wide = w * std::sin(angle);
-        Circle(rim, u, v, wide, rgba);
-        for (const Vector3f& side : {u, v, u * -1.0f, v * -1.0f})
-            Line(o, rim + side * wide, rgba);
-        break;
-    }
-    case wem::ForceVolume::Cylinder: {
-        const Vector3f h = z * (field.height * s);
-        Circle(o + h, u, v, w, rgba);
-        Circle(o - h, u, v, w, rgba);
-        for (const Vector3f& side : {u, v, u * -1.0f, v * -1.0f})
-            Line(o - h + side * w, o + h + side * w, rgba);
-        reach = std::max(w, field.height * s);
-        break;
-    }
-    case wem::ForceVolume::Box: {
-        // Across X its whole width, along Y and up Z twice its length and height.
-        const Vector3f half{field.width * 0.5f * s, field.length * s, field.height * s};
-        std::array<Vector3f, 8> corner;
-        for (u32 k = 0; k < 8; ++k)
-            corner[k] = o + u * ((k & 1) ? half.x : -half.x) + v * ((k & 2) ? half.y : -half.y) +
-                        z * ((k & 4) ? half.z : -half.z);
-        for (u32 k = 0; k < 8; ++k)
-            for (const u32 bit : {1u, 2u, 4u})
-                if ((k & bit) == 0)
-                    Line(corner[k], corner[k | bit], rgba);
-        reach = std::max({half.x, half.y, half.z});
-        break;
-    }
-    default:
-        break;
-    }
-    // What it does: along its axis, out of its middle (in when it pulls),
-    // round its axis, or against what moves through it.
-    const f32 a = reach * 0.6f;
-    const bool box = field.volume == wem::ForceVolume::Box;
-    if (field.kind == wem::ForceKind::Directional) {
-        Arrow(o - z * a, o + z * a, rgba);
-        Arrow(o - z * a + u * (a * 0.5f), o + z * a + u * (a * 0.5f), rgba);
-        Arrow(o - z * a - u * (a * 0.5f), o + z * a - u * (a * 0.5f), rgba);
-    } else if (field.kind == wem::ForceKind::Radial || (box && field.kind == wem::ForceKind::Vortex)) {
-        const bool pulls = field.strength < 0.0f;
-        for (const Vector3f& d : {u, v, z, u * -1.0f, v * -1.0f, z * -1.0f})
-            pulls ? Arrow(o + d * a, o + d * (a * 0.35f), rgba) : Arrow(o + d * (a * 0.35f), o + d * a, rgba);
-    } else if (field.kind == wem::ForceKind::Vortex) {
-        Circle(o, u, v, a * 0.6f, rgba, 0.0f, kPi * 1.6f);
-        Arrow(o + (u * std::cos(kPi * 1.5f) + v * std::sin(kPi * 1.5f)) * (a * 0.6f),
-              o + (u * std::cos(kPi * 1.6f) + v * std::sin(kPi * 1.6f)) * (a * 0.6f), rgba);
-    } else {
-        for (const f32 k : {-0.3f, 0.3f})
-            Line(o + u * (a * k) - v * (a * 0.4f), o + u * (a * k) + v * (a * 0.4f), rgba);
-    }
+    edit::wire::Field(Sink(), field, frame, rgba);
 }
 
 void PhysicsOverlay::Circle(const Vector3f& centre, const Vector3f& u, const Vector3f& v, f32 radius, u32 rgba,
                             f32 from, f32 to) {
-    Vector3f last = centre + (u * std::cos(from) + v * std::sin(from)) * radius;
-    for (u32 step = 1; step <= kCircleSteps; ++step) {
-        const f32 t = from + (to - from) * static_cast<f32>(step) / static_cast<f32>(kCircleSteps);
-        const Vector3f at = centre + (u * std::cos(t) + v * std::sin(t)) * radius;
-        Line(last, at, rgba);
-        last = at;
-    }
+    edit::wire::Circle(Sink(), centre, u, v, radius, rgba, from, to);
 }
 
 void PhysicsOverlay::Draw(edit::EditSession& session) {
@@ -504,9 +324,6 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
                                  : base;
     };
     const auto frameOf = [&](u32 node) { return node < frames_.size() ? frames_[node] : Matrix44f::identity(); };
-    const auto capsule = [&](const Vector3f& a, const Vector3f& b, f32 radius, u32 rgba) {
-        DrawCapsule(a, b, radius, rgba);
-    };
 
     // Each body in its State's colour (R§12.1); an Inherit one in the
     // colour of what it inherits, as the driver resolves it; in Simulate,
@@ -588,21 +405,17 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
             const auto around = [&](f32 angle, f32 radius) {
                 return at + (x * std::cos(angle) + y * std::sin(angle)) * radius;
             };
+            // The range itself, as the agent's renders draw it (edit/physics_wire);
+            // its handles and where the preview has the bone, here.
+            edit::wire::JointRange(Sink(), joint, frame, reach, rgba);
             switch (joint.kind) {
             case wem::JointKind::ConeTwist: {
                 const f32 cone = std::clamp(joint.cone, edit::kMinCone, edit::kMaxCone);
                 const Vector3f rim = at + z * (reach * std::cos(cone));
                 const f32 wide = reach * std::sin(cone);
-                Circle(rim, x, y, wide, rgba);
-                for (const Vector3f& side : {x, y, x * -1.0f, y * -1.0f})
-                    Line(at, rim + side * wide, rgba);
                 handle(Handle::Limit::Cone, rim + x * wide);
-                // The twist B's frame may turn about the axis, from A's +X.
                 const f32 twist = reach * 0.45f;
                 if (joint.limitEnabled) {
-                    Circle(at, x, y, twist, rgba, joint.lower, joint.upper);
-                    Line(at, around(joint.lower, twist), rgba);
-                    Line(at, around(joint.upper, twist), rgba);
                     handle(Handle::Limit::Lower, around(joint.lower, twist));
                     handle(Handle::Limit::Upper, around(joint.upper, twist));
                 }
@@ -619,14 +432,7 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
                 break;
             }
             case wem::JointKind::Revolute: {
-                // The hinge's axis, and the arc its bone may sweep from rest (+X).
-                Line(at - z * (reach * 0.3f), at + z * (reach * 0.3f), rgba);
                 const f32 arc = reach * 0.7f;
-                const f32 low = joint.limitEnabled ? joint.lower : -kPi, high = joint.limitEnabled ? joint.upper : kPi;
-                Circle(at, x, y, arc, rgba, low, high);
-                Line(at, around(low, arc), rgba);
-                Line(at, around(high, arc), rgba);
-                Line(around(0.0f, arc * 0.8f), around(0.0f, arc * 1.15f), rgba);
                 if (joint.limitEnabled) {
                     handle(Handle::Limit::Lower, around(joint.lower, arc));
                     handle(Handle::Limit::Upper, around(joint.upper, arc));
@@ -635,16 +441,7 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
                     Line(at, around(now.twist, arc), live);
                 break;
             }
-            case wem::JointKind::Prismatic:
-                Line(at + z * joint.lower, at + z * joint.upper, rgba);
-                break;
-            case wem::JointKind::Weld:
-                for (const Vector3f& side : {x, y, z})
-                    Line(at - side * (reach * 0.2f), at + side * (reach * 0.2f), rgba);
-                break;
             default:
-                Circle(at, x, y, reach * 0.25f, rgba);
-                Circle(at, x, z, reach * 0.25f, rgba);
                 break;
             }
             if (focused) {
@@ -660,21 +457,7 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
             continue;
         const Matrix44f frame =
             collider.transform * (collider.node < frames_.size() ? frameOf(collider.node) : Matrix44f::identity());
-        const u32 rgba = ink({Kind::Collider, collider.id}, kCollider);
-        const Vector3f z = Row(frame, 2).normalized();
-        if (collider.kind == wem::ClothColliderKind::Capsule) {
-            const f32 half = collider.length * 0.5f * Row(frame, 2).length();
-            capsule(Origin(frame) - z * half, Origin(frame) + z * half, collider.radius * ScaleOf(frame), rgba);
-        } else {
-            const Vector3f u = Row(frame, 0).normalized() * collider.radius,
-                           v = Row(frame, 1).normalized() * collider.radius;
-            const Vector3f o = Origin(frame);
-            Line(o - u - v, o + u - v, rgba);
-            Line(o + u - v, o + u + v, rgba);
-            Line(o + u + v, o - u + v, rgba);
-            Line(o - u + v, o - u - v, rgba);
-            Line(o, o + z * collider.radius, rgba);
-        }
+        edit::wire::Collider(Sink(), collider, frame, ink({Kind::Collider, collider.id}, kCollider));
     }
 
     // Each force field, its ring what picks it (R§25.3); the one the Create
@@ -741,21 +524,7 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
                 posed.empty() ? mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)
                               : std::span<const Vector3f>(posed);
             const auto movable = mesh.attributes.get<u8>(geom::names::kClothMovable, geom::Domain::Vertex);
-            const geom::FaceSet& faces = mesh.faceSet();
-            const std::span<const u32> sections = mesh.faceSections();
-            const u32 rgba = ink({Kind::Cloth, cloth.id}, kCage);
-            std::size_t corner = 0;
-            for (std::size_t f = 0; f < faces.faceValence.size(); corner += faces.faceValence[f], ++f) {
-                if (f >= sections.size() || sections[f] != cloth.cage.section)
-                    continue;
-                for (u32 k = 0; k < faces.faceValence[f]; ++k) {
-                    const u32 i = faces.cornerVertex[corner + k];
-                    const u32 j = faces.cornerVertex[corner + (k + 1) % faces.faceValence[f]];
-                    // Each edge once: the half with the lower index first.
-                    if (i < j && j < positions.size())
-                        Line(positions[i], positions[j], rgba);
-                }
-            }
+            edit::wire::Cage(Sink(), mesh, cloth, positions, ink({Kind::Cloth, cloth.id}, kCage));
             const std::vector<u8> cage = edit::CageVertices(model, cloth);
             for (u32 v = 0; v < cage.size() && v < positions.size(); ++v) {
                 ImVec2 at;

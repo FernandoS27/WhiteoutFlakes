@@ -163,13 +163,15 @@ void StepAt(const IkTarget& at, u32 node, const NodePose& pose, const Vector3f& 
 
 /// @p limb solved from the pose @p at stands it in to @p goal, and written:
 /// the Upper, then the Lower where that left it, then the End.
-bool SolveAndWriteLimb(const IkTarget& at, const Limb& limb, const IkGoal& goal) {
+bool SolveAndWriteLimb(const IkTarget& at, const Limb& limb, const IkGoal& goal, bool* reached = nullptr) {
     const wem::NodeTree& tree = at.document.models[at.model].nodes;
     const NodePose now = PoseAt(at);
     const LimbPress press = PressOf(now, limb);
     const LimbSolve solve = SolveLimb(press, SetupOf(tree, now, limb, press), goal);
     if (!solve.ok)
         return false;
+    if (reached)
+        *reached = *reached && solve.reached;
     TurnAt(at, limb.upper, now, TurnAboutPoint(solve.upperDelta, press.upper));
     const NodePose turned = PoseAt(at);
     TurnAt(at, limb.lower, turned, TurnAboutPoint(solve.lowerDelta, OriginOf(turned.frame[limb.lower])));
@@ -371,7 +373,7 @@ std::vector<u32> RidersOf(const wem::Document& document, u32 model, const NodePo
 
 /// One time of the drag, from the pose @p at stands it in there: the action,
 /// then the holds, then the riders.
-bool ApplyAt(const IkTarget& at, const AutoIkDrag& drag, const Matrix44f& delta) {
+bool ApplyAt(const IkTarget& at, const AutoIkDrag& drag, const Matrix44f& delta, bool* reached = nullptr) {
     const NodePose press = PoseAt(at);
     const Vector3f step = OriginOf(delta);
     // Reposing's Mirror: the partner limbs take the step seen across the
@@ -380,13 +382,17 @@ bool ApplyAt(const IkTarget& at, const AutoIkDrag& drag, const Matrix44f& delta)
     switch (drag.action) {
     case AutoIkAction::Reach:
         for (const std::vector<Limb>* limbs : {&drag.limbs, &drag.mirrored}) {
+            const bool dragged = limbs == &drag.limbs;
             for (const Limb& limb : *limbs) {
                 IkGoal goal;
-                goal.position = OriginOf(press.frame[limb.end]) + (limbs == &drag.limbs ? step : across);
-                goal.orientation = WorldRotation(press.frame[limb.end]);
+                goal.position = OriginOf(press.frame[limb.end]) + (dragged ? step : across);
+                goal.orientation = dragged && drag.endOrientation ? *drag.endOrientation
+                                                                  : WorldRotation(press.frame[limb.end]);
                 // A partner out of reach stops short; only the limb dragged refuses.
-                if (!SolveAndWriteLimb(at, limb, goal) && limbs == &drag.limbs)
+                if (!SolveAndWriteLimb(at, limb, goal, dragged ? reached : nullptr) && dragged)
                     return false;
+                if (dragged && drag.pole)
+                    SwivelAndWriteLimb(at, limb, *drag.pole);
             }
         }
         break;
@@ -477,22 +483,22 @@ Matrix44f TurnAboutPoint(const Quaternion& q, const Vector3f& origin) {
 }
 
 void KeyTurn(wem::Document& document, u32 model, u32 clip, u32 node, const PoseTime& when,
-             const NodePose& pose, const Matrix44f& delta) {
+             const NodePose& pose, const Matrix44f& delta, bool onCurve) {
     const NodeSolveFrame at = SolveFrameOf(document.models[model].nodes, pose, node);
     const std::vector<u8> value = SolveKey(at, KeyTool::Rotate, delta, Vector3f{1, 1, 1});
     std::vector<u8> before(sizeof(Quaternion));
     std::memcpy(before.data(), &at.r, sizeof(Quaternion));
-    WriteKey(document, model, clip, node, kTrsRotation, when.ms, value, before);
+    WriteKey(document, model, clip, node, kTrsRotation, when.ms, value, before, onCurve);
 }
 
 void KeyStep(wem::Document& document, u32 model, u32 clip, u32 node, const PoseTime& when,
-             const NodePose& pose, const Vector3f& step) {
+             const NodePose& pose, const Vector3f& step, bool onCurve) {
     const NodeSolveFrame at = SolveFrameOf(document.models[model].nodes, pose, node);
     const std::vector<u8> value =
         SolveKey(at, KeyTool::Move, Matrix44f::translation(step), Vector3f{1, 1, 1});
     std::vector<u8> before(sizeof(Vector3f));
     std::memcpy(before.data(), &at.t, sizeof(Vector3f));
-    WriteKey(document, model, clip, node, kTrsTranslation, when.ms, value, before);
+    WriteKey(document, model, clip, node, kTrsTranslation, when.ms, value, before, onCurve);
 }
 
 // ---- The rig, read for a drag -----------------------------------------------------
@@ -642,13 +648,13 @@ std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag) 
 }
 
 bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const AutoIkDrag& drag,
-                 const Matrix44f& delta, u32 blendMs) {
+                 const Matrix44f& delta, u32 blendMs, bool* reached) {
     ResetKeyDrag(document, model, keys);
     if (model >= document.models.size() || drag.action == AutoIkAction::Fk)
         return false;
     bool ok = true;
     if (blendMs == 0 || drag.when.clip >= document.clips.size()) {
-        ok = ApplyAt(IkTarget{document, model, keys.clip, drag.when, false}, drag, delta);
+        ok = ApplyAt(IkTarget{document, model, keys.clip, drag.when, false}, drag, delta, reached);
     } else {
         // Blend (§7): every key time in the window, each solved on its own
         // from the clip as it stood there, the drag scaled by a cosine that is
@@ -695,7 +701,8 @@ bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const 
                 scaled = TurnAboutPoint(Quaternion::slerp(Quaternion::identity(), turn, weight),
                                         Vector3f{0, 0, 0});
             const PoseTime when{drag.when.clip, t, static_cast<i32>(t)};
-            ok = ApplyAt(IkTarget{document, model, keys.clip, when, false}, drag, scaled) && ok;
+            ok = ApplyAt(IkTarget{document, model, keys.clip, when, false}, drag, scaled,
+                         t == drag.when.ms ? reached : nullptr) && ok;
         }
     }
     if (!ok)

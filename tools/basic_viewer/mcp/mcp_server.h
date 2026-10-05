@@ -59,6 +59,11 @@ struct ToolDef {
     u32 maxResultChars = 0;
     /// Claude Code's `anthropic/requiresUserInteraction`, over HTTP only (C7).
     bool requiresUserInteraction = false;
+    /// A `mutates` tool's `action` values that only read (`history list`):
+    /// they never wait for the user's gesture.
+    std::vector<std::string> readOnlyActions;
+    /// An extended tool's registry area, which `?ext=<area>` lists.
+    std::string area;
 };
 
 struct ResourceDef {
@@ -94,9 +99,14 @@ struct RequestContext {
     /// False once the client stopped listening: an SSE stream that closed,
     /// which 2026-07-28 makes the cancellation signal.
     std::function<bool()> listening;
-    /// `/mcp?ext=all`: every registry command is a tool of its own as well (Q5).
+    /// `/mcp?ext=all` or `?ext=<area>,...`: registry commands are tools of
+    /// their own as well (Q5), every one or those of @ref areas.
     bool extended = false;
+    std::vector<std::string> areas;
 };
+
+/// The `ext` query parameter into @p context: `all`, or areas by comma.
+void ParseExt(std::string_view value, RequestContext& context);
 
 /// Everything a run needs about the call it serves.
 struct CallInfo {
@@ -106,6 +116,9 @@ struct CallInfo {
     json::Value progressToken;
     std::string clientName;
     bool modern = false;
+    /// `wait_s`, which the server takes out of the arguments; below 0 when
+    /// the call gave none.
+    f64 waitSeconds = -1.0;
 };
 
 /// Runs validated calls. mcp_host implements it over the main-thread queue.
@@ -147,6 +160,10 @@ public:
         return tools_;
     }
     const ToolDef* FindTool(std::string_view name, bool extended = false) const;
+    /// The extended tools @p context lists: all for `ext=all`, else its areas'.
+    bool Lists(const ToolDef& extended, const RequestContext& context) const;
+    /// A curated tool, or an extended one @p context lists.
+    const ToolDef* FindTool(std::string_view name, const RequestContext& context) const;
     const ServerIdentity& Identity() const {
         return identity_;
     }

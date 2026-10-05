@@ -47,6 +47,25 @@ void AddResponseFormat(ToolDef& tool) {
     tool.inputSchema.set("properties", std::move(properties));
 }
 
+/// A `mutates` tool's `wait_s`: how long it waits for the user's gesture.
+void AddWait(ToolDef& tool) {
+    if (!tool.mutates)
+        return;
+    json::Value properties = tool.inputSchema.find("properties") ? *tool.inputSchema.find("properties")
+                                                                 : json::Value::object();
+    if (properties.find("wait_s"))
+        return;
+    json::Value wait = json::Value::object();
+    wait.set("type", Str("number"));
+    wait.set("minimum", json::Value::number(0));
+    wait.set("maximum", json::Value::number(120));
+    wait.set("default", json::Value::number(10));
+    wait.set("description", Str("Seconds to wait while the user holds a drag or a tool open before giving up. "
+                                "Past the client's own timeout only when the call carries a progressToken."));
+    properties.set("wait_s", std::move(wait));
+    tool.inputSchema.set("properties", std::move(properties));
+}
+
 /// Where a list resumes: the index the previous page stopped at.
 bool ParseCursor(const json::Value& params, usize& start) {
     start = 0;
@@ -61,6 +80,24 @@ bool ParseCursor(const json::Value& params, usize& start) {
 }
 
 } // namespace
+
+void ParseExt(std::string_view value, RequestContext& context) {
+    context.areas.clear();
+    context.extended = false;
+    if (value.empty())
+        return;
+    context.extended = true;
+    if (value == "all")
+        return;
+    while (!value.empty()) {
+        const usize comma = value.find(',');
+        const std::string_view area = value.substr(0, comma);
+        if (!area.empty())
+            context.areas.emplace_back(area);
+        value = comma == std::string_view::npos ? std::string_view() : value.substr(comma + 1);
+    }
+    context.extended = !context.areas.empty();
+}
 
 bool IsSupportedVersion(std::string_view version) {
     if (version == kModernVersion)
@@ -91,10 +128,30 @@ McpServer::McpServer(ServerIdentity identity, std::vector<ToolDef> tools, std::v
                      ToolBackend& backend, std::vector<ToolDef> extended)
     : identity_(std::move(identity)), tools_(std::move(tools)), extended_(std::move(extended)),
       resources_(std::move(resources)), backend_(backend) {
-    for (ToolDef& tool : tools_)
+    for (ToolDef& tool : tools_) {
         AddResponseFormat(tool);
-    for (ToolDef& tool : extended_)
+        AddWait(tool);
+    }
+    for (ToolDef& tool : extended_) {
         AddResponseFormat(tool);
+        AddWait(tool);
+    }
+}
+
+bool McpServer::Lists(const ToolDef& extended, const RequestContext& context) const {
+    return context.extended &&
+           (context.areas.empty() ||
+            std::find(context.areas.begin(), context.areas.end(), extended.area) != context.areas.end());
+}
+
+const ToolDef* McpServer::FindTool(std::string_view name, const RequestContext& context) const {
+    for (const ToolDef& tool : tools_)
+        if (tool.name == name)
+            return &tool;
+    for (const ToolDef& tool : extended_)
+        if (tool.name == name && Lists(tool, context))
+            return &tool;
+    return nullptr;
 }
 
 const ToolDef* McpServer::FindTool(std::string_view name, bool extended) const {
@@ -262,15 +319,21 @@ Reply McpServer::Handle(std::string_view body, RequestContext& context) const {
         return reply;
     }
     if (method == "tools/list") {
-        // The curated tools, then, for a list that asked, every command.
-        const usize total = tools_.size() + (context.extended ? extended_.size() : 0);
+        // The curated tools, then, for a list that asked, its commands.
+        std::vector<const ToolDef*> listed;
+        for (const ToolDef& tool : tools_)
+            listed.push_back(&tool);
+        for (const ToolDef& tool : extended_)
+            if (Lists(tool, context))
+                listed.push_back(&tool);
+        const usize total = listed.size();
         usize start = 0;
         if (!ParseCursor(params, start) || start > total)
             return fail(rpc::kInvalidParams, "Invalid cursor", 200);
         json::Value list = json::Value::array();
         const usize end = (std::min)(total, start + kPageSize);
         for (usize i = start; i < end; ++i)
-            list.push(ToolJson(i < tools_.size() ? tools_[i] : extended_[i - tools_.size()], context.transport));
+            list.push(ToolJson(*listed[i], context.transport));
         json::Value result = json::Value::object();
         result.set("tools", std::move(list));
         if (end < total)
@@ -279,7 +342,7 @@ Reply McpServer::Handle(std::string_view body, RequestContext& context) const {
     }
     if (method == "tools/call") {
         const std::string& name = params.stringOf("name");
-        const ToolDef* tool = FindTool(name, context.extended);
+        const ToolDef* tool = FindTool(name, context);
         if (!tool)
             return fail(rpc::kInvalidParams, "Unknown tool: '" + name + "'. tools/list names every tool.", 200);
         json::Value arguments = json::Value::object();
@@ -295,15 +358,19 @@ Reply McpServer::Handle(std::string_view body, RequestContext& context) const {
             result.set("isError", json::Value::boolean(true));
             return complete(std::move(result), false);
         }
+        // The server's own arguments: the run's schema knows neither.
         const bool detailed = arguments.stringOf("response_format") == "detailed";
-        if (arguments.find("response_format")) {
+        const json::Value* wait = arguments.find("wait_s");
+        const f64 waitSeconds = wait ? wait->asNumber(-1.0) : -1.0;
+        if (arguments.find("response_format") || wait) {
             json::Value rest = json::Value::object();
             for (usize i = 0; i < arguments.size(); ++i)
-                if (arguments.memberAt(i).key != "response_format")
+                if (arguments.memberAt(i).key != "response_format" && arguments.memberAt(i).key != "wait_s")
                     rest.set(arguments.memberAt(i).key, arguments.memberAt(i).value);
             arguments = std::move(rest);
         }
         CallInfo info;
+        info.waitSeconds = waitSeconds;
         info.context = &context;
         info.requestId = message.id;
         if (const json::Value* token = MetaOf(message, "progressToken"))

@@ -393,6 +393,38 @@ PhysicsEdit BodyFromSteps(wem::Document& document, u32 model, u32 bone, wem::Phy
     return FinishPhysics(document, model, std::move(before));
 }
 
+PhysicsEdit BodyFromShape(wem::Document& document, u32 model, u32 bone, wem::PhysicsShape shape,
+                          const PhysicsCreateForm& form, bool separate, std::vector<u32>* made) {
+    if (model >= document.models.size() || !Live(document.models[model].nodes, bone))
+        return {};
+    PhysicsState before = CapturePhysics(document, model);
+    wem::Model& owner = document.models[model];
+    const Figure figure(owner);
+    PlaceShape(owner, figure, bone, std::move(shape), form, separate, made);
+    return FinishPhysics(document, model, std::move(before));
+}
+
+f32 SkinShare(const wem::Model& model, const wem::PhysicsBody& body, u32* points) {
+    if (points)
+        *points = 0;
+    if (body.node >= model.nodes.size())
+        return 0.0f;
+    const Figure figure(model);
+    const Cloud cloud = CloudOf(model, figure, body.node);
+    if (points)
+        *points = static_cast<u32>(cloud.points.size());
+    if (cloud.points.empty())
+        return 0.0f;
+    u32 inside = 0;
+    for (const Vector3f& p : cloud.points)
+        for (u32 s = 0; s < body.shapes.size(); ++s)
+            if (ShapeContains(model, body, s, p)) {
+                ++inside;
+                break;
+            }
+    return static_cast<f32>(inside) / static_cast<f32>(cloud.points.size());
+}
+
 PhysicsEdit RemoveHullPoint(wem::Document& document, u32 model, u32 body, u32 shape, u32 point) {
     if (model >= document.models.size())
         return {};

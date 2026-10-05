@@ -71,6 +71,36 @@ enum class OursVisPolicy : u8 {
     Hidden,
 };
 
+// Their names, as `scene_edit merge`'s plan reads and writes them.
+inline const char* ToString(MergeIntent v) {
+    constexpr const char* kNames[] = {"everything", "animations_only", "parts_only"};
+    return static_cast<u32>(v) < 3 ? kNames[static_cast<u32>(v)] : "?";
+}
+inline const char* ToString(MergeMotion v) {
+    constexpr const char* kNames[] = {"transfer", "pair", "none"};
+    return static_cast<u32>(v) < 3 ? kNames[static_cast<u32>(v)] : "?";
+}
+inline const char* ToString(ClipBecomes v) {
+    constexpr const char* kNames[] = {"new", "into", "skip"};
+    return static_cast<u32>(v) < 3 ? kNames[static_cast<u32>(v)] : "?";
+}
+inline const char* ToString(ClipPreset v) {
+    constexpr const char* kNames[] = {"stretch_and_add", "stretch_only", "none"};
+    return static_cast<u32>(v) < 3 ? kNames[static_cast<u32>(v)] : "?";
+}
+inline const char* ToString(ClipFit v) {
+    constexpr const char* kNames[] = {"stretch", "as_is"};
+    return static_cast<u32>(v) < 2 ? kNames[static_cast<u32>(v)] : "?";
+}
+inline const char* ToString(DonorVisPolicy v) {
+    constexpr const char* kNames[] = {"own_clips_only", "shown", "hidden"};
+    return static_cast<u32>(v) < 3 ? kNames[static_cast<u32>(v)] : "?";
+}
+inline const char* ToString(OursVisPolicy v) {
+    constexpr const char* kNames[] = {"as_in_stand", "shown", "hidden"};
+    return static_cast<u32>(v) < 3 ? kNames[static_cast<u32>(v)] : "?";
+}
+
 struct MergeNodeChoice {
     wem::MergeNodeAction action = wem::MergeNodeAction::Add;
     /// Our node an `Into` becomes, by name.
@@ -84,17 +114,40 @@ struct MergeNodeChoice {
     /// Why a default `Into` was chosen: the equivalence's tier.
     NodeMatch tier = NodeMatch::None;
     bool byDefault = true;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("action", action);
+        v.field("into", into);
+        v.field("parent", parent);
+        v.field("motion", motion);
+        v.field("keepName", keepName);
+        v.field("asHelper", asHelper);
+        v.field("byDefault", byDefault);
+    }
 };
 
 struct MergeMeshChoice {
     bool bring = true;
     bool byDefault = true;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("bring", bring);
+        v.field("byDefault", byDefault);
+    }
 };
 
 struct MergeSlotChoice {
     /// The slot of ours its sections draw with, by name; empty brings its own.
     std::string into;
     bool byDefault = true;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("into", into);
+        v.field("byDefault", byDefault);
+    }
 };
 
 /// One use of a donor clip: a row of the Animations tab. A clip can be used
@@ -113,6 +166,20 @@ struct MergeClipUse {
     bool mirror = false;
     wem::skinning::MirrorAxis axis = wem::skinning::MirrorAxis::Y;
     bool byDefault = true;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("donorClip", donorClip);
+        v.field("becomes", becomes);
+        v.field("name", name);
+        v.field("into", into);
+        v.field("fit", fit);
+        v.field("offset", offset);
+        v.field("reverse", reverse);
+        v.field("mirror", mirror);
+        v.field("axis", axis);
+        v.field("byDefault", byDefault);
+    }
 };
 
 /// A row of the visibility grid: a mesh or a node with a visibility, ours or
@@ -163,6 +230,26 @@ struct MergePlan {
     DonorVisPolicy donorInOurs = DonorVisPolicy::OwnClipsOnly;
     OursVisPolicy oursInDonor = OursVisPolicy::AsInStand;
     std::map<std::pair<VisKey, VisColumn>, VisOverride> overrides;
+
+    /// What an agent reads and patches (MCP_NEXT_PLAN.md 5.8): every choice but
+    /// the hand picks, the bake's settings and the visibility overrides.
+    template <class V>
+    void reflect(V& v) {
+        v.field("intent", intent);
+        v.field("group", group);
+        v.field("attachTo", attachTo);
+        v.field("matchUnits", matchUnits);
+        v.field("skipUnused", skipUnused);
+        v.field("clearUnfed", clearUnfed);
+        v.field("clipPreset", clipPreset);
+        v.field("profile", profile);
+        v.field("nodes", nodes);
+        v.field("meshes", meshes);
+        v.field("slots", slots);
+        v.field("clips", clips);
+        v.field("donorInOurs", donorInOurs);
+        v.field("oursInDonor", oursInDonor);
+    }
 };
 
 /// The plan @p intent opens on for @p donor's model @p from merged into our

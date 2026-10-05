@@ -689,6 +689,62 @@ f32 MassOf(const wem::NodeTree& tree, const wem::PhysicsBody& body) {
     return mass;
 }
 
+f32 VolumeOf(const wem::NodeTree& tree, u32 node, const wem::PhysicsShape& shape) {
+    const Matrix44f at = NodeFrame(tree, node);
+    const Matrix44f frame = shape.transform * at;
+    switch (shape.kind) {
+    case wem::PhysicsShapeKind::Capsule: {
+        const auto [a, b] = wem::CapsuleEnds(shape);
+        const f32 r = shape.radius * ScaleOf(at), length = (b - a).length() * ScaleOf(at);
+        return 3.14159265f * r * r * (length + r * 4.0f / 3.0f);
+    }
+    case wem::PhysicsShapeKind::Sphere: {
+        const f32 r = shape.radius * ScaleOf(frame);
+        return 4.18879020f * r * r * r;
+    }
+    case wem::PhysicsShapeKind::Box:
+        return 8.0f * shape.halfExtents.x * shape.halfExtents.y * shape.halfExtents.z * std::abs(Determinant(frame));
+    case wem::PhysicsShapeKind::Cylinder: {
+        const f32 r = shape.radius * ScaleOf(frame);
+        return 3.14159265f * r * r * shape.length * RowLength(frame, 2);
+    }
+    case wem::PhysicsShapeKind::ConvexHull:
+        return HullVolume(shape.points) * std::abs(Determinant(frame));
+    default:
+        return 0.0f;
+    }
+}
+
+bool ShapeContains(const wem::Model& model, const wem::PhysicsBody& body, u32 index, const Vector3f& point) {
+    if (index >= body.shapes.size() || body.node >= model.nodes.size())
+        return false;
+    const wem::PhysicsShape& shape = body.shapes[index];
+    const Matrix44f node = NodeFrame(model.nodes, body.node);
+    const Vector3f local = Through(Matrix44f::inverse(shape.transform * node), point);
+    switch (shape.kind) {
+    case wem::PhysicsShapeKind::Capsule: {
+        // Its ends are in the node's frame.
+        const auto [a, b] = wem::CapsuleEnds(shape);
+        const Vector3f p = Through(Matrix44f::inverse(node), point);
+        const auto [on, at] = Closest(a, b, p, p);
+        (void)at;
+        return (p - on).length() <= shape.radius * 1.001f;
+    }
+    case wem::PhysicsShapeKind::Sphere:
+        return local.length() <= shape.radius * 1.001f;
+    case wem::PhysicsShapeKind::Cylinder:
+        return std::hypot(local.x, local.y) <= shape.radius * 1.001f && std::abs(local.z) <= 0.5005f * shape.length;
+    case wem::PhysicsShapeKind::Box:
+        return std::abs(local.x) <= shape.halfExtents.x * 1.001f && std::abs(local.y) <= shape.halfExtents.y * 1.001f &&
+               std::abs(local.z) <= shape.halfExtents.z * 1.001f;
+    default: {
+        const auto [frame, half] = ShapeFrame(shape);
+        const Vector3f in = Through(Matrix44f::inverse(frame * node), point);
+        return std::abs(in.x) <= half.x * 1.001f && std::abs(in.y) <= half.y * 1.001f && std::abs(in.z) <= half.z * 1.001f;
+    }
+    }
+}
+
 wem::PhysicsBody NewBody(wem::PhysicsSet& physics, u32 node, wem::PhysicsShape shape) {
     wem::PhysicsBody body;
     body.id = physics.allocateId();

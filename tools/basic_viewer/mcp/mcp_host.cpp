@@ -1,9 +1,15 @@
 #include "mcp/mcp_host.h"
 
 #include "app/viewer_app.h"
+#include "edit/checkpoint_restore.h"
+#include "edit/edit_document.h"
+#include "edit/edit_session.h"
 #include "mcp/agent_render.h"
 #include "mcp/agent_scene.h"
 #include "mcp/http_transport.h"
+#if defined(WDX_HAVE_LUA)
+#include "mcp/lua_runner.h"
+#endif
 #include "mcp/mcp_token.h"
 #include "mcp/schema_check.h"
 #include "mcp/stdio_fds.h"
@@ -30,8 +36,6 @@ namespace {
 
 /// The drain's share of a frame (MCP_SERVER_PLAN.md M0.5); one call always runs.
 constexpr auto kDrainBudget = std::chrono::milliseconds(8);
-/// How long a call that changes the document waits for the user's gesture.
-constexpr auto kUserWait = std::chrono::seconds(10);
 constexpr auto kApprovalWait = std::chrono::seconds(60);
 constexpr usize kLogCap = 500;
 /// Claude Code truncates the server's instructions past this.
@@ -86,6 +90,15 @@ std::vector<ResourceDef> ManualPages() {
         page.description = "The editor's manual: " + page.title;
         pages.push_back(std::move(page));
     }
+#if defined(WDX_HAVE_LUA)
+    // The commands a script reaches, made from the registry, so it cannot drift.
+    ResourceDef api;
+    api.uri = "whiteout://manual/lua-api";
+    api.name = "lua-api";
+    api.title = "Lua API: the commands a script reaches";
+    api.description = "script_run's cmd.<name>{...}: every registry command, its arguments and what it does.";
+    pages.push_back(std::move(api));
+#endif
     // Directory order is the file system's; the list is the same every run.
     std::sort(pages.begin(), pages.end(), [](const ResourceDef& a, const ResourceDef& b) {
         // The overview first: it is the page that points at the others.
@@ -114,6 +127,13 @@ std::string FirstText(const ToolResult& result) {
         if (result.content.at(i).stringOf("type") == "text")
             return result.content.at(i).stringOf("text");
     return result.content.size() ? "(image)" : "";
+}
+
+/// A `mutates` tool's call whose action only reads (`history list`).
+bool ReadsOnly(const CallSlot& slot) {
+    const std::string& action = slot.arguments.stringOf("action");
+    const std::vector<std::string>& actions = slot.tool->readOnlyActions;
+    return !action.empty() && std::find(actions.begin(), actions.end(), action) != actions.end();
 }
 
 std::string Shorten(std::string text, usize limit) {
@@ -161,6 +181,23 @@ McpHost::McpHost(ViewerApp& app) : app_(app) {
         {"command_find", RunCommandFind},
         {"command_run", RunCommandRun},
         {"docs_search", RunDocsSearch},
+        {"physics_query", RunCommandTool},
+        {"physics_body", RunCommandTool},
+        {"physics_joint", RunCommandTool},
+        {"physics_rig", RunCommandTool},
+        {"physics_cloth", RunCommandTool},
+        {"physics_force", RunCommandTool},
+        {"physics_sim", RunPhysicsSim},
+#if defined(WDX_HAVE_LUA)
+        {"script_run", RunScriptTool},
+#endif
+        {"track_edit", RunCommandTool},
+        {"stage_edit", RunCommandTool},
+        {"profile_edit", RunCommandTool},
+        {"repose", RunCommandTool},
+        {"uv_edit", RunCommandTool},
+        {"skin_edit", RunCommandTool},
+        {"scene_edit", RunSceneEdit},
     };
 }
 
@@ -312,6 +349,10 @@ ToolResult McpHost::CallTool(const ToolDef& tool, json::Value arguments, CallInf
     slot->clientName = client;
     slot->modern = info.modern;
     slot->enqueued = Clock::now();
+    slot->keptAlive = slot->enqueued;
+    if (info.waitSeconds >= 0.0)
+        slot->userWait = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<f64>(
+            (std::min)(info.waitSeconds, std::chrono::duration<f64>(kUserWaitMost).count())));
     slot->serial = nextSerial_++;
     queue_.Push(slot);
 
@@ -345,6 +386,14 @@ bool McpHost::ReadResource(std::string_view uri, std::string& mimeType, std::str
     const std::string_view name = uri.substr(kManual.size());
     if (!IsPageName(name))
         return false;
+#if defined(WDX_HAVE_LUA)
+    // Made from the registry, which is static and read-only: safe here.
+    if (name == "lua-api") {
+        text = LuaApiText();
+        mimeType = "text/markdown";
+        return true;
+    }
+#endif
     const fs::path path = McpDir() / "manual" / (std::string(name) + ".md");
     std::error_code ec;
     if (!fs::is_regular_file(path, ec))
@@ -408,14 +457,25 @@ void McpHost::Drain() {
             Finish(*slot, ErrorResult("Cancelled before it ran; nothing changed."), Clock::now());
             continue;
         }
-        if (slot->tool->mutates && UserBusy()) {
-            if (Clock::now() - slot->enqueued > kUserWait)
+        if (slot->tool->mutates && !ReadsOnly(*slot) && UserBusy()) {
+            const Clock::time_point now = Clock::now();
+            const f64 waited = std::chrono::duration<f64>(now - slot->enqueued).count();
+            if (now - slot->enqueued > slot->userWait) {
                 Finish(*slot,
-                       ErrorResult("The user is editing in the viewport (a drag or a tool is open); nothing changed. "
-                                   "Retry in a moment."),
-                       Clock::now());
-            else
-                deferred_.push_back(slot);
+                       ErrorResult("The user is editing in the viewport (a drag or a tool is open); nothing changed "
+                                   "in " + std::to_string(static_cast<i32>(waited)) +
+                                   " s of waiting. Retry in a moment, or pass wait_s (up to 120) to wait longer."),
+                       now);
+                continue;
+            }
+            // About once a second, so the client's own timeout does not end
+            // the wait first. Only a call with a progressToken can hear it.
+            if (now - slot->keptAlive >= std::chrono::seconds(1)) {
+                slot->keptAlive = now;
+                Progress(*slot, waited, std::chrono::duration<f64>(slot->userWait).count(),
+                         "waiting for the user's gesture to end");
+            }
+            deferred_.push_back(slot);
             continue;
         }
         Run(slot);
@@ -459,7 +519,37 @@ bool McpHost::RenderParked() {
     return true;
 }
 
+void McpHost::NoteUserSteps(const CallSlot& slot, ToolResult& result) {
+    const edit::EditSession* session = app_.Edit().Session();
+    if (!session)
+        return;
+    const SeenJournal now{session->Serial(), session->UserPushes(), session->UserSelections()};
+    auto it = std::find_if(seen_.begin(), seen_.end(), [&](const auto& s) { return s.first == slot.clientName; });
+    if (it != seen_.end() && it->second.session == now.session && now.pushes > it->second.pushes) {
+        const u64 selections = now.selections - it->second.selections;
+        const u64 edits = now.pushes - it->second.pushes - selections;
+        json::Value steps = json::Value::object();
+        steps.set("edits", json::Value::number(static_cast<f64>(edits)));
+        steps.set("selections", json::Value::number(static_cast<f64>(selections)));
+        if (result.structured.isNull())
+            result.structured = json::Value::object();
+        if (result.structured.isObject())
+            result.structured.set("user_steps_since_your_last_call", std::move(steps));
+        json::Value note = json::Value::object();
+        note.set("type", json::Value::string("text"));
+        note.set("text", json::Value::string("Since your last call the user made " + std::to_string(edits) +
+                                             " edit(s) and " + std::to_string(selections) +
+                                             " selection(s); history list shows them."));
+        result.content.push(std::move(note));
+    }
+    if (it == seen_.end())
+        seen_.emplace_back(slot.clientName, now);
+    else
+        it->second = now;
+}
+
 void McpHost::Finish(CallSlot& slot, ToolResult result, Clock::time_point started) {
+    NoteUserSteps(slot, result);
     const f32 ms = std::chrono::duration<f32, std::milli>(Clock::now() - started).count();
     Record(slot, result, ms);
     queue_.Complete(slot, std::move(result));
@@ -475,9 +565,16 @@ void McpHost::Record(const CallSlot& slot, const ToolResult& result, f32 ms) {
     row.outcome = Shorten(FirstText(result), 160);
     row.ms = ms;
     row.error = result.isError;
+    row.children = slot.children;
     log_.push_back(std::move(row));
-    if (log_.size() > kLogCap)
-        log_.erase(log_.begin(), log_.begin() + static_cast<std::ptrdiff_t>(log_.size() - kLogCap));
+    // The cap counts rows, a script's children with it.
+    usize rows = 0;
+    for (const CallRecord& r : log_)
+        rows += 1 + r.children.size();
+    usize drop = 0;
+    while (drop + 1 < log_.size() && rows > kLogCap)
+        rows -= 1 + log_[drop++].children.size();
+    log_.erase(log_.begin(), log_.begin() + static_cast<std::ptrdiff_t>(drop));
 }
 
 void McpHost::NoteClient(const std::string& client) {
@@ -578,11 +675,18 @@ std::vector<std::string> McpHost::Roots() const {
     return roots;
 }
 
-const Checkpoint& McpHost::AddCheckpoint(u64 session, usize cursor) {
+const Checkpoint& McpHost::AddCheckpoint(u64 session, usize cursor, std::shared_ptr<const edit::CheckpointData> data) {
+    // The last 8 keep their snapshots; older ones keep their position.
+    constexpr usize kKept = 8;
+    usize held = 0;
+    for (auto it = checkpoints_.rbegin(); it != checkpoints_.rend(); ++it)
+        if (it->data && ++held >= kKept)
+            it->data.reset();
     Checkpoint c;
     c.id = "cp" + std::to_string(checkpoints_.size() + 1);
     c.session = session;
     c.cursor = cursor;
+    c.data = std::move(data);
     checkpoints_.push_back(std::move(c));
     return checkpoints_.back();
 }

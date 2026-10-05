@@ -9,11 +9,13 @@
 // and art tier.
 // ============================================================================
 
+#include "whiteout/flakes/pose_request.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
 
 #include <memory>
+#include <span>
 #include <string>
 
 namespace whiteout::flakes {
@@ -49,8 +51,9 @@ public:
     }
     /// The copy posed @p ms into its sequence called @p sequence (clip time,
     /// not the model's timeline), its clock stopped there; at rest when the
-    /// name is empty or not found.
-    void Pose(const std::string& sequence, i32 ms);
+    /// name is empty or not found. @p overrides replace nodes over that, as the
+    /// pose feed does: a simulated pose (MCP_NEXT_PLAN.md 9.5).
+    void Pose(const std::string& sequence, i32 ms, std::span<const NodeOverride> overrides = {});
     /// Drop the scene while the device is alive.
     void Release();
 

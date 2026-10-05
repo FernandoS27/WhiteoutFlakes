@@ -34,3 +34,23 @@ How to build a skeleton with `rig_build` and `node_edit`, and check it.
   - attachment names the game does not look for.
 - `render {bones: true}` draws the skeleton in cyan over the model.
 - A second figure on the same model (a rider on a mount) takes a `prefix`.
+
+## Stages: constraints and IK
+
+`stage_edit` makes pose stages, which pose nodes over the animation, in order:
+
+- `add {kind, driven, sources?}`: `position`, `orientation`, `look_at` and `link` drive one node from their sources (a Link's source may be the world). `limb_ik` drives upper, lower and end toward a goal, then a pole.
+- `ik_from_rig` adds Limb IK for every limb the rig names, each with a goal helper at its end.
+- `set {record: {stage}, fields}` writes `enabled`, `axis`, `up`, `keepOffset`, `stiffness` and the rest; `capture_offset` keeps a position or orientation stage's offset from rest.
+- A stage's weight over time is a track: `track_edit {op: "key", target: {node, channel: "stageWeight"}}`.
+
+## The T-pose
+
+`repose` keeps the pose a rig binds from:
+
+- `tpose {canon: relaxed | t}` solves the limbs into Reforged's relaxed A or a strict T and saves it. Joints set by hand stay as they are.
+- `mirror` and `straighten {nodes}` fix limbs; `turn {node, rotate}` turns one joint by a world rotation; `reset`, `lock` and `zero` give joints back to the solve, keep them, or take their turn off.
+
+## Profiles
+
+A document carries profiles (`wc3_reforged`, `wc3_classic`, `generic`), one file each. `profile_edit add {profile, from?}` derives one, `activate` edits it, `make_main` makes it the one the file opens as, and `masks {profile, nodes | meshes, on}` says what it keeps: a high-detail part left out of Classic is not written there.

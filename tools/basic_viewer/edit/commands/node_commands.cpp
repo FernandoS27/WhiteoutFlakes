@@ -278,12 +278,34 @@ CommandResult NodeMirror(CommandContext& context, const json::Value& json) {
     std::sort(nodes.begin(), nodes.end());
     std::vector<u32> made;
     if (!session.CopyNodeSet(nodes, axis, &made))
-        return CommandResult::Fail("Nothing was copied: no node there has a side to mirror onto. scene_query "
-                                   "{kind: nodes, fields: [handle, world]} shows where they stand.");
+        return CommandResult::Fail("Nothing was copied: none of those nodes is there. scene_query {kind: nodes} "
+                                   "lists what is.");
     CommandResult result;
     result.text = "Mirrored " + std::to_string(made.size()) + " node(s) across the plane normal to " +
                   std::string(axis == MirrorAxis::X ? "X" : axis == MirrorAxis::Y ? "Y" : "Z") +
                   ", with their animation. Rename the copies if their names do not follow.";
+    json::Value list = json::Value::array();
+    for (const u32 n : made)
+        list.push(NodeSummary(session, n));
+    result.data.set("made", std::move(list));
+    return result;
+}
+
+/// A plain copy of each node beside it, with its animation (MCP_NEXT_PLAN.md 5.1).
+CommandResult NodeCopy(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
+    if (!args.Ok())
+        return args.Failed();
+    std::sort(nodes.begin(), nodes.end());
+    std::vector<u32> made;
+    if (!session.CopyNodeSet(nodes, std::nullopt, &made))
+        return CommandResult::Fail("Nothing was copied: none of those nodes is there. scene_query {kind: nodes} "
+                                   "lists what is.");
+    CommandResult result;
+    result.text = "Copied " + std::to_string(made.size()) + " node(s) where they stand, with their animation; each "
+                  "copy has the original's parent. Rename them.";
     json::Value list = json::Value::array();
     for (const u32 n : made)
         list.push(NodeSummary(session, n));
@@ -515,6 +537,10 @@ void RegisterNodeCommands(CommandRegistry& r) {
           {false, false, true, false}, RigSet);
     r.Add("ik_add_from_rig", "Add an IK stage for every Upper-Lower-End limb the rig names, each with a goal helper.",
           R"({"type":"object","properties":{},"additionalProperties":false})", {}, IkAddFromRig);
+    r.Add("node_copy", "Copy nodes where they stand, with their animation; only the named ones, not their children.",
+          R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."}},
+            "required":["nodes"],"additionalProperties":false})",
+          {}, NodeCopy);
 }
 
 } // namespace whiteout::flakes::edit::commands

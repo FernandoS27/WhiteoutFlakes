@@ -6,7 +6,7 @@ The WhiteoutFlakes Editor's MCP server lets an agent read, edit and look at the 
 
 - Only the **active** document is addressed. `editor_status` lists the open documents and says which one is active, whether it is in Edit Mode, and why it cannot be when it cannot.
 - Reading the scene (`scene_query`) and every edit need **Edit Mode**. `doc_open` and `doc_new` enter it. A document in Preview can still be rendered.
-- The user may be working in the same document. A call that changes the model waits while the user holds a drag or a tool open, and gives up after 10 seconds with "retry in a moment".
+- The user may be working in the same document. A call that changes the model waits while the user holds a drag or a tool open, and gives up after 10 seconds with "retry in a moment". `wait_s` (up to 120) waits longer; send a progressToken with it, or your client may time out first.
 
 ## Space and units
 

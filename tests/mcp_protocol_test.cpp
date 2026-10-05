@@ -20,7 +20,9 @@ namespace {
 struct FakeBackend : ToolBackend {
     std::vector<std::string> called;
     std::vector<std::string> cancelled;
+    f64 waitSeconds = -1.0;
     ToolResult CallTool(const ToolDef& tool, json::Value arguments, CallInfo& info) override {
+        waitSeconds = info.waitSeconds;
         called.push_back(tool.name + " " + json::Write(arguments) + (info.modern ? " modern" : " legacy"));
         return TextResult("ran " + tool.name);
     }
@@ -194,6 +196,66 @@ TEST_CASE("response_format is every tool's, kept from the run, and shapes the re
     REQUIRE(content.size() == 2);
     CHECK(content.at(1).stringOf("text").find("\"faces\":6") != std::string::npos);
     CHECK(backend.called.back() == "echo {} legacy");
+}
+
+TEST_CASE("?ext=<area> lists that area's commands, and only those run", "[mcp][protocol]") {
+    std::vector<ToolDef> extended;
+    for (const char* area : {"pose", "anim", "pose", "mesh"}) {
+        extended.push_back(Tool(std::string("cmd_") + area + std::to_string(extended.size()), R"({"type":"object"})"));
+        extended.back().area = area;
+    }
+    FakeBackend backend;
+    McpServer server({}, Tools(), {}, backend, extended);
+    const auto names = [&](RequestContext& context) {
+        std::vector<std::string> out;
+        const json::Value listed = Body(server.Handle(Legacy("tools/list"), context));
+        const json::Value& tools = listed.find("result")->arrayOf("tools");
+        for (usize i = 0; i < tools.size(); ++i)
+            out.push_back(tools.at(i).stringOf("name"));
+        return out;
+    };
+    RequestContext pose;
+    ParseExt("pose", pose);
+    CHECK(names(pose) == std::vector<std::string>{"echo", "sized", "cmd_pose0", "cmd_pose2"});
+    RequestContext two;
+    ParseExt("mesh,anim", two);
+    CHECK(names(two) == std::vector<std::string>{"echo", "sized", "cmd_anim1", "cmd_mesh3"});
+    RequestContext all;
+    ParseExt("all", all);
+    CHECK(names(all).size() == 6);
+    RequestContext none;
+    ParseExt("", none);
+    CHECK(names(none).size() == 2);
+    // A tool another area holds is unknown to this list.
+    CHECK(Body(server.Handle(Legacy("tools/call", R"({"name":"cmd_mesh3","arguments":{}})"), pose)).find("error"));
+    CHECK(Body(server.Handle(Legacy("tools/call", R"({"name":"cmd_pose2","arguments":{}})"), pose)).find("result"));
+}
+
+TEST_CASE("wait_s is a writing tool's, and the run gets it apart from its arguments", "[mcp][protocol]") {
+    std::vector<ToolDef> tools = Tools();
+    tools[1].mutates = true;
+    FakeBackend backend;
+    McpServer server({}, tools, {}, backend);
+    RequestContext context;
+    const json::Value listed = Body(server.Handle(Legacy("tools/list"), context));
+    const json::Value& list = listed.find("result")->arrayOf("tools");
+    CHECK_FALSE(list.at(0).find("inputSchema")->find("properties")->find("wait_s"));
+    CHECK(list.at(1).find("inputSchema")->find("properties")->find("wait_s"));
+    // Stripped before the run: its own schema forbids anything it does not name.
+    const json::Value ran =
+        Body(server.Handle(Legacy("tools/call", R"({"name":"sized","arguments":{"size":600,"wait_s":30}})"), context));
+    CHECK_FALSE(ran.find("result")->boolOf("isError"));
+    CHECK(backend.called.back() == "sized {\"size\":600} legacy");
+    CHECK(backend.waitSeconds == 30.0);
+    server.Handle(Legacy("tools/call", R"({"name":"sized","arguments":{"size":600}})"), context);
+    CHECK(backend.waitSeconds < 0.0);
+    // Past the most it may ask, or on a tool that never waits: a bad argument.
+    const json::Value tooLong =
+        Body(server.Handle(Legacy("tools/call", R"({"name":"sized","arguments":{"size":600,"wait_s":500}})"), context));
+    CHECK(tooLong.find("result")->boolOf("isError"));
+    const json::Value reader =
+        Body(server.Handle(Legacy("tools/call", R"({"name":"echo","arguments":{"wait_s":5}})"), context));
+    CHECK(reader.find("result")->boolOf("isError"));
 }
 
 TEST_CASE("Malformed frames get the JSON-RPC codes", "[mcp][protocol]") {

@@ -10,8 +10,9 @@
 //   RenderParked()  in the offscreen slot beside the UI's own offscreen
 //                   passes, for calls that need pixels.
 //
-// A call that changes the document waits while the user is mid-gesture, up to
-// 10 s, then fails with retry advice; it never cancels the user's drag (Q9).
+// A call that changes the document waits while the user is mid-gesture, 10 s
+// or its `wait_s` (at most 120), then fails with retry advice; it never cancels
+// the user's drag (Q9).
 // ============================================================================
 
 #include "mcp/mcp_queue.h"
@@ -27,6 +28,10 @@
 
 namespace whiteout::flakes {
 class ViewerApp;
+}
+
+namespace whiteout::flakes::edit {
+struct CheckpointData;
 }
 
 namespace whiteout::flakes::mcp {
@@ -88,11 +93,14 @@ struct ToolOutcome {
 
 using ToolRun = ToolOutcome (*)(ToolContext& context);
 
-/// A journal position `history` can return to (M1.7).
+/// A journal position `history` can return to (M1.7), and what the model held
+/// there, for `diff` and a scoped `restore` (MCP_NEXT_PLAN.md 7.4); only the
+/// last few keep that.
 struct Checkpoint {
     std::string id;
     u64 session = 0;
     usize cursor = 0;
+    std::shared_ptr<const edit::CheckpointData> data;
 };
 
 /// One row of the MCP log (M1.8).
@@ -105,6 +113,8 @@ struct CallRecord {
     std::string outcome;
     f32 ms = 0.0f;
     bool error = false;
+    /// The commands a script ran: rows under this one.
+    std::vector<ChildCall> children;
 };
 
 class McpHost final : public ToolBackend {
@@ -189,7 +199,7 @@ public:
     AgentScene& Scene();
 
     /// `history`'s checkpoints, main thread.
-    const Checkpoint& AddCheckpoint(u64 session, usize cursor);
+    const Checkpoint& AddCheckpoint(u64 session, usize cursor, std::shared_ptr<const edit::CheckpointData> data = {});
     const Checkpoint* FindCheckpoint(std::string_view id) const;
     /// The folders `doc_save` may write into besides the document's own:
     /// `--mcp-root`, and the settings' `Mcp.Roots` as they stand now.
@@ -207,6 +217,9 @@ private:
 
     void Run(const std::shared_ptr<CallSlot>& slot);
     void Finish(CallSlot& slot, ToolResult result, Clock::time_point started);
+    /// The user's steps since @p slot's client last heard back, added to
+    /// @p result when there are any (7.7), and the count taken again.
+    void NoteUserSteps(const CallSlot& slot, ToolResult& result);
     void Record(const CallSlot& slot, const ToolResult& result, f32 ms);
     void NoteClient(const std::string& client);
     ToolRun Find(const std::string& name) const;
@@ -230,6 +243,13 @@ private:
     std::vector<std::string> clients_;
     std::vector<CallRecord> log_;
     std::vector<Checkpoint> checkpoints_;
+    /// Per client: the session and its user counters when it last heard back.
+    struct SeenJournal {
+        u64 session = 0;
+        u64 pushes = 0;
+        u64 selections = 0;
+    };
+    std::vector<std::pair<std::string, SeenJournal>> seen_;
     std::vector<std::shared_ptr<JobState>> jobs_;
     u32 nextJob_ = 1;
 };

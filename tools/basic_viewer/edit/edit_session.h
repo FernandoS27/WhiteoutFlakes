@@ -582,6 +582,18 @@ public:
     bool SelectionAt(usize index) const {
         return index < entries_.size() && std::holds_alternative<SelectionStep>(entries_[index]);
     }
+    /// Entry @p index, or null past the end (MCP_NEXT_PLAN.md 7.1).
+    const JournalEntry* At(usize index) const {
+        return index < entries_.size() ? &entries_[index] : nullptr;
+    }
+    /// Entries pushed with no group open -- the user's -- and of those the
+    /// selections, ever: what tells an agent the user worked since it looked.
+    u64 UserPushes() const {
+        return userPushes_;
+    }
+    u64 UserSelections() const {
+        return userSelections_;
+    }
     /// Drop every entry from @p size on: what an aborted group leaves behind,
     /// with no redo branch.
     void Truncate(usize size);
@@ -600,6 +612,8 @@ private:
     u32 openGroup_ = 0;
     usize cursor_ = 0;
     usize savePoint_ = 0;
+    u64 userPushes_ = 0;
+    u64 userSelections_ = 0;
 };
 
 class EditSession {
@@ -1135,6 +1149,15 @@ public:
     }
     bool JournalSelectionAt(usize index) const {
         return journal_.SelectionAt(index);
+    }
+    const JournalEntry* JournalEntryAt(usize index) const {
+        return journal_.At(index);
+    }
+    u64 UserPushes() const {
+        return journal_.UserPushes();
+    }
+    u64 UserSelections() const {
+        return journal_.UserSelections();
     }
     /// The group the next Undo or Redo steps, or empty for a plain entry.
     const std::string& UndoLabel() const {

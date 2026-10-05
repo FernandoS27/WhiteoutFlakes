@@ -186,6 +186,9 @@ LoopSeam MeasureSeam(const wem::Document& document, u32 model, u32 clip) {
 }
 
 Quaternion WorldRotation(const wem::NodeTree& tree, const NodePose& pose, u32 node) {
+    // The frame is what the stages left: a Link's carrier, a don't-inherit flag.
+    if (node < pose.frame.size())
+        return wem::FromMatrix(pose.frame[node]).rotation.normalized();
     Quaternion out{0, 0, 0, 1};
     for (u32 n = node; n != wem::kInvalidNode && n < tree.size() && n < pose.r.size(); n = tree.nodes[n].parent)
         out = pose.r[n] * out;

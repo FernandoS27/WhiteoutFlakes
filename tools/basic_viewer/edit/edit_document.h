@@ -20,6 +20,7 @@
 #include "edit/edit_defaults.h"
 #include "edit/edit_scope.h"
 #include "edit/physics_forces.h"
+#include "edit/physics_test.h"
 #include "edit/wheel_commands.h"
 #include "edit/workshop_donor.h"
 #include "export/cloth_host.h"
@@ -596,41 +597,21 @@ private:
     /// What the host lends the stages: Snowball for a ragdoll.
     std::unique_ptr<StagePhysics> physics_;
     ::whiteout::models::wem::StageHooks stageHooks_;
-    /// The Physics workspace's preview: a solver of its own, for the session
-    /// and edit generation it was started on.
-    struct PhysicsPreview {
-        std::unique_ptr<StagePhysics> solver;
+    /// The Physics workspace's preview: a Test run of its own (the agent's
+    /// `physics_sim test` is another), for the session and edit generation it
+    /// was started on. Simulate shows its recording through the same pose and
+    /// cloths.
+    struct PhysicsPreview : edit::PhysicsTestRun {
         bool playing = false;
         u64 session = 0;
         u32 generation = ~0u;
-        edit::NodePose pose; ///< Empty at rest.
         /// The rest with its constraints on, as Nodes shows it; empty when
         /// nothing constrains it.
         edit::NodePose rest;
-        /// The run's own clock, its count (Random tilt's draw), whether its
-        /// seed pose has been dropped and tilted, and the floor it was built on.
-        f32 time = 0.0f;
-        u32 runs = 0;
-        bool seeded = false;
-        bool floor = true;
-        /// Where the model stood at the run's start, when a blast was asked
-        /// for, and what the world pushed with last.
-        edit::TestBounds bounds;
-        std::optional<f32> blastAt;
-        std::vector<WorldForce> world;
-        /// Every body's state last step: what an Inherit body reads of an
-        /// ancestor listed after it (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §4.5).
-        std::vector<wem::BodySwitch> switches;
-        /// The cloths (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9), built at a run's
-        /// first step, and the geosets their faces draw, posed: what the
-        /// actor's host deforms point into until the next frame.
-        std::unique_ptr<ClothHost> cloth;
-        bool clothBuilt = false;
-        /// The session and generation it was built for, by Simulate.
+        /// The session and generation the cloths were built for, by Simulate.
         u64 clothFor = ~0ull;
-        /// Per cloth state, whether its *Active* draws it now (§9.4): the
-        /// playing clip's key, else the cloth's own.
-        std::vector<u8> clothActive;
+        /// The geosets the cloths' faces draw, posed: what the actor's host
+        /// deforms point into until the next frame.
         struct ClothGeoset {
             i32 geoset = -1;
             std::vector<Vector3f> positions;
@@ -652,11 +633,6 @@ private:
     /// elsewhere, a clip baked in full detail through its drivers at the
     /// playhead (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.3), @p pose the nodes'.
     void FeedClothDeforms(DocumentState& state, renderer::model::Actor& actor, const edit::NodePose& pose);
-    /// Per state of @p states, whether its cloth draws at @p seconds of
-    /// @p clip, as @p scope reads its *Active* (§9.4).
-    static std::vector<u8> ClothActiveAt(const wem::Document& document, u32 model, u32 clip, f32 seconds,
-                                         wem::SwitchScope scope, std::span<const ClothState> states,
-                                         bool chained = false);
     PhysicsPreview preview_;
     /// Simulate's recording, and what it was last asked for at.
     edit::SimulateRecorder recorder_;

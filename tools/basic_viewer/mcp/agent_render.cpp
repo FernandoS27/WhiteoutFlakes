@@ -83,6 +83,35 @@ void DrawOverlay(Canvas& canvas, const SheetOverlay& overlay, const Matrix44f& t
         return p.x >= static_cast<f32>(x0) && p.y >= static_cast<f32>(y0) && p.x < static_cast<f32>(x0 + tile) &&
                p.y < static_cast<f32>(y0 + tile);
     };
+    // A segment cut to the tile (Liang-Barsky): a trail or a long edge that
+    // leaves the tile still shows the part inside it.
+    const auto clipped = [&](Vector2f& a, Vector2f& b) {
+        const f32 lo[2] = {static_cast<f32>(x0), static_cast<f32>(y0)};
+        const f32 hi[2] = {static_cast<f32>(x0 + tile) - 0.01f, static_cast<f32>(y0 + tile) - 0.01f};
+        const f32 d[2] = {b.x - a.x, b.y - a.y};
+        const f32 p0[2] = {a.x, a.y};
+        f32 t0 = 0.0f;
+        f32 t1 = 1.0f;
+        for (int k = 0; k < 2; ++k) {
+            if (std::abs(d[k]) < 1e-6f) {
+                if (p0[k] < lo[k] || p0[k] > hi[k])
+                    return false;
+                continue;
+            }
+            f32 ta = (lo[k] - p0[k]) / d[k];
+            f32 tb = (hi[k] - p0[k]) / d[k];
+            if (ta > tb)
+                std::swap(ta, tb);
+            t0 = (std::max)(t0, ta);
+            t1 = (std::min)(t1, tb);
+            if (t0 > t1)
+                return false;
+        }
+        const Vector2f from = a;
+        a = Vector2f{from.x + d[0] * t0, from.y + d[1] * t0};
+        b = Vector2f{from.x + d[0] * t1, from.y + d[1] * t1};
+        return true;
+    };
     for (const SheetOverlay::Face& face : overlay.faces) {
         if (face.points.size() < 3 || !facing(face.points[0], face.normal))
             continue;
@@ -101,9 +130,9 @@ void DrawOverlay(Canvas& canvas, const SheetOverlay& overlay, const Matrix44f& t
                 canvas.Blend(x, y, kPick, 0.45f);
         });
         for (usize i = 0; i < drawn.size(); ++i) {
-            const Vector2f& a = drawn[i];
-            const Vector2f& b = drawn[(i + 1) % drawn.size()];
-            if (inside(a) && inside(b))
+            Vector2f a = drawn[i];
+            Vector2f b = drawn[(i + 1) % drawn.size()];
+            if (clipped(a, b))
                 canvas.Line(a.x, a.y, b.x, b.y, 1, kPick);
         }
     }
@@ -111,14 +140,20 @@ void DrawOverlay(Canvas& canvas, const SheetOverlay& overlay, const Matrix44f& t
         Vector2f a;
         Vector2f b;
         colour(edge.rgb, kPick);
-        if (facing(edge.a, edge.normal) && project(edge.a, a) && project(edge.b, b) && inside(a) && inside(b))
-            canvas.Line(a.x, a.y, b.x, b.y, 3, kPick);
+        if (facing(edge.a, edge.normal) && project(edge.a, a) && project(edge.b, b) && clipped(a, b))
+            canvas.Line(a.x, a.y, b.x, b.y, edge.width, kPick);
     }
     for (const SheetOverlay::Point& point : overlay.points) {
         Vector2f at;
         colour(point.rgb, kPick);
         if (facing(point.at, point.normal) && project(point.at, at) && inside(at))
             canvas.Fill(static_cast<i32>(at.x) - 3, static_cast<i32>(at.y) - 3, 7, 7, kPick);
+    }
+    for (const SheetOverlay::Label& label : overlay.labels) {
+        Vector2f at;
+        colour(label.rgb, kPick);
+        if (project(label.at, at) && inside(at))
+            canvas.Text(static_cast<i32>(at.x) + 4, static_cast<i32>(at.y) - 10, label.text, 1, kPick);
     }
 }
 
@@ -217,7 +252,8 @@ Sheet AgentRenderer::Render(const SheetRequest& request) {
     const Vector3f centre = (lo + hi) * 0.5f;
     const f32 radius = (std::max)(0.5f * (hi - lo).length(), 1e-3f);
 
-    const i32 columns = static_cast<i32>(std::ceil(std::sqrt(static_cast<f32>(count))));
+    const i32 columns = request.columns > 0 ? (std::min)(request.columns, static_cast<i32>(count))
+                                            : static_cast<i32>(std::ceil(std::sqrt(static_cast<f32>(count))));
     const i32 rows = static_cast<i32>((count + static_cast<usize>(columns) - 1) / static_cast<usize>(columns));
     const i32 tile = (std::max)(64, request.longEdge / (std::max)(columns, rows));
     sheet.columns = columns;
@@ -306,7 +342,7 @@ Sheet AgentRenderer::Render(const SheetRequest& request) {
         bool read = shoot(eye, target);
         // A named view is fitted once more to what it drew: a file's extents
         // are generous, and a glow or a death pose makes them more so.
-        if (read && !view.name.empty()) {
+        if (read && !view.name.empty() && request.refit) {
             i32 minX = tile, minY = tile, maxX = -1, maxY = -1;
             for (i32 y = 0; y < tile; ++y)
                 for (i32 x = 0; x < tile; ++x)
@@ -401,7 +437,58 @@ Sheet AgentRenderer::Render(const SheetRequest& request) {
     sheet.png = canvas.Png();
     if (sheet.png.empty())
         sheet.error = "the PNG encoder failed";
+    sheet.rgba = std::move(canvas.rgba);
     return sheet;
+}
+
+Sheet SideBySide(const Sheet& left, const Sheet& right, bool below) {
+    constexpr i32 kGap = 8;
+    static constexpr u8 kSeam[3] = {20, 20, 22};
+    Sheet out;
+    out.width = below ? (std::max)(left.width, right.width) : left.width + kGap + right.width;
+    out.height = below ? left.height + kGap + right.height : (std::max)(left.height, right.height);
+    out.tile = left.tile;
+    out.columns = below ? (std::max)(left.columns, right.columns) : left.columns + right.columns;
+    out.rows = below ? left.rows + right.rows : (std::max)(left.rows, right.rows);
+    Canvas canvas(out.width, out.height, kBackground);
+    if (below)
+        canvas.Fill(0, left.height, out.width, kGap, kSeam);
+    else
+        canvas.Fill(left.width, 0, kGap, out.height, kSeam);
+    const auto paste = [&](const Sheet& sheet, i32 x0, i32 y0) {
+        if (sheet.rgba.size() < static_cast<usize>(sheet.width) * static_cast<usize>(sheet.height) * 4)
+            return;
+        for (i32 y = 0; y < sheet.height; ++y)
+            std::memcpy(&canvas.rgba[(static_cast<usize>(y0 + y) * static_cast<usize>(out.width) + static_cast<usize>(x0)) * 4],
+                        &sheet.rgba[static_cast<usize>(y) * static_cast<usize>(sheet.width) * 4],
+                        static_cast<usize>(sheet.width) * 4);
+    };
+    paste(left, 0, 0);
+    paste(right, below ? 0 : left.width + kGap, below ? left.height + kGap : 0);
+    const auto take = [&](const Sheet& half, i32 row) {
+        for (i32 col = 0; col < half.columns; ++col) {
+            const usize at = static_cast<usize>(row * half.columns + col);
+            if (at < half.tiles.size()) {
+                out.tiles.push_back(half.tiles[at]);
+                out.coverage.push_back(at < half.coverage.size() ? half.coverage[at] : 0.0f);
+            }
+        }
+    };
+    if (below) {
+        for (i32 row = 0; row < left.rows; ++row)
+            take(left, row);
+        for (i32 row = 0; row < right.rows; ++row)
+            take(right, row);
+    } else {
+        for (i32 row = 0; row < out.rows; ++row) {
+            take(left, row);
+            take(right, row);
+        }
+    }
+    out.png = canvas.Png();
+    if (out.png.empty())
+        out.error = "the PNG encoder failed";
+    return out;
 }
 
 } // namespace whiteout::flakes::mcp

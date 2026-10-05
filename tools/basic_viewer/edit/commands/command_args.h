@@ -88,5 +88,7 @@ json::Value Vec(const Vector3f& v);
 json::Value Quat(const Quaternion& q);
 json::Value Str(std::string_view s);
 json::Value Num(f64 n);
+/// A measured number to four decimals, as `Vec` rounds each of its three.
+json::Value Approx(f32 v);
 
 } // namespace whiteout::flakes::edit::commands

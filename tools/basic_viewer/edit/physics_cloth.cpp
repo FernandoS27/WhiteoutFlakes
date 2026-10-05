@@ -19,17 +19,6 @@ bool KeyedSections(const wem::Model& model, u32 mesh) {
                        });
 }
 
-/// The document face each prepared face of @p view stands for: the weld
-/// drops no face, so its report's `faceOf` is inverted.
-std::vector<u32> DocumentFacesOf(const PreparedMesh& view) {
-    const std::vector<u32>& faceOf = view.report.faceOf;
-    std::vector<u32> document(faceOf.size(), wem::kInvalidIndex);
-    for (u32 d = 0; d < faceOf.size(); ++d)
-        if (faceOf[d] < document.size())
-            document[faceOf[d]] = d;
-    return document;
-}
-
 /// Runs @p verb on the document, journalled with the meshes whole and, when
 /// @p clips, the model's clips; a refused verb leaves the document as it was.
 template <class Verb>
@@ -43,6 +32,15 @@ PhysicsEdit Journalled(wem::Document& document, u32 model, bool clips, Verb verb
 }
 
 } // namespace
+
+std::vector<u32> DocumentFacesOf(const PreparedMesh& view) {
+    const std::vector<u32>& faceOf = view.report.faceOf;
+    std::vector<u32> document(faceOf.size(), wem::kInvalidIndex);
+    for (u32 d = 0; d < faceOf.size(); ++d)
+        if (faceOf[d] < document.size())
+            document[faceOf[d]] = d;
+    return document;
+}
 
 ChosenFaces ChosenFacesOf(const wem::Model& model, const ElementSelections& picks, const ElementViews& views) {
     ChosenFaces chosen;

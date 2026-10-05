@@ -35,6 +35,9 @@ struct JointPose {
 JointPose JointPoseOf(const Matrix44f& a, const Matrix44f& b);
 /// Whether @p pose is past @p joint's limits by more than @p slack radians.
 bool PastLimits(const wem::PhysicsJoint& joint, const JointPose& pose, f32 slack);
+/// How far @p pose is past @p joint's limits, radians: 0 within them, and for
+/// a kind `PastLimits` never limits.
+f32 LimitExcess(const wem::PhysicsJoint& joint, const JointPose& pose);
 
 // ---- Pivot & axes (§13.6) ---------------------------------------------------
 

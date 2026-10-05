@@ -24,6 +24,7 @@
 #include "camera_project.h"
 #include "edit/physics_create.h"
 #include "edit/physics_edits.h"
+#include "edit/physics_wire.h"
 #include "ui/drag_select.h"
 #include "ui/physics_cloth_tool.h"
 #include "ui/physics_create_tool.h"
@@ -144,6 +145,8 @@ private:
     /// The pointer's ray, model space.
     edit::PhysicsRay RayAt(ImVec2 mouse) const;
     void Line(const Vector3f& a, const Vector3f& b, u32 rgba);
+    /// `Line`, as the wireframe's sink (edit/physics_wire).
+    edit::wire::Sink Sink();
     /// A capsule from @p a to @p b, model space.
     void DrawCapsule(const Vector3f& a, const Vector3f& b, f32 radius, u32 rgba);
     /// @p shape on a node at @p node, model space.

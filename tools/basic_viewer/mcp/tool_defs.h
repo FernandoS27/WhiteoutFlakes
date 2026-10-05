@@ -29,7 +29,8 @@ void AppendReadTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
 void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors);
 
 /// Every registry command as a tool of its own, `cmd_<name>`, in the
-/// registry's order: what `/mcp?ext=all` lists after the curated tools (Q5).
+/// registry's order, each with its area: what `/mcp?ext=all` lists after the
+/// curated tools, and `?ext=<area>` a part of (Q5).
 std::vector<ToolDef> BuildExtendedTools();
 
 /// Parses @p schema into @p tool.inputSchema; false, with a reason appended to

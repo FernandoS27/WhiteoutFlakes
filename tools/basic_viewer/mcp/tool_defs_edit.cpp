@@ -20,11 +20,19 @@ constexpr RouterOp kNodeOps[] = {
     {"add", "node_add"},         {"rename", "node_rename"},     {"flags", "node_flags"},
     {"set_local", "node_set_local"}, {"link", "node_link"},     {"remove", "node_remove"},
     {"mirror", "node_mirror"},   {"rig_detect", "rig_detect"},  {"rig_set", "rig_set"},
-    {"add_ik", "ik_add_from_rig"},
+    {"add_ik", "ik_add_from_rig"}, {"copy", "node_copy"},       {"set", "record_set", R"({"record":{"kind":"node"}})"},
+    {"profiles", "profile_masks"},
 };
 constexpr RouterOp kMaterialOps[] = {
     {"texture_add", "texture_add"}, {"add", "material_add"},       {"assign", "material_assign"},
     {"layer", "material_layer"},    {"rename", "material_rename"}, {"remove", "material_remove"},
+    {"layer_add", "material_layer_add"}, {"layer_duplicate", "material_layer_duplicate"},
+    {"layer_remove", "material_layer_remove"}, {"layer_move", "material_layer_move"},
+    {"shader", "material_shader"},  {"stock_slot", "material_stock_slot"},
+    {"texture_animation", "material_texture_animation"}, {"copy", "material_copy"},
+    {"add_to_profile", "material_add_to_profile"}, {"set", "record_set", R"({"record":{"kind":"material"}})"},
+    {"texture_set", "record_set", R"({"record":{"kind":"texture"}})"}, {"texture_copy", "texture_copy"},
+    {"texture_remove", "texture_remove"},
 };
 constexpr RouterOp kClipOps[] = {
     {"add", "clip_add"},           {"rename", "clip_rename"},       {"duration", "clip_duration"},
@@ -32,6 +40,10 @@ constexpr RouterOp kClipOps[] = {
     {"remove", "clip_remove"},     {"key_set", "key_set"},          {"key_erase", "key_erase"},
     {"keys_smooth", "keys_smooth"}, {"key_interpolation", "key_interpolation"},
     {"seamless", "clip_seamless"},  {"mirror_pose", "clip_mirror_pose"}, {"offset_half", "clip_offset_half"},
+    {"from_pose", "clip_from_pose"}, {"copy_pose", "clip_copy_pose"}, {"mirror", "clip_mirror"},
+    {"reduce", "clip_reduce"},      {"event_add", "event_add"},      {"event_move", "event_move"},
+    {"event_remove", "event_remove"}, {"set", "record_set", R"({"record":{"kind":"clip"}})"},
+    {"swap", "clip_swap"},
 };
 
 constexpr RouterOp kMeshOps[] = {
@@ -46,6 +58,7 @@ constexpr RouterOp kMeshOps[] = {
     {"mirror", "mesh_mirror"},       {"planar", "mesh_planar"},         {"triangulate", "mesh_triangulate"},
     {"retriangulate", "mesh_retriangulate"}, {"to_quads", "mesh_to_quads"}, {"to_polygons", "mesh_to_polygons"},
     {"subdivide", "mesh_subdivide"}, {"smooth", "mesh_smooth"},           {"normals", "mesh_normals"},
+    {"lattice", "mesh_lattice"},
 };
 
 constexpr Router kRouters[] = {
@@ -57,6 +70,9 @@ constexpr Router kRouters[] = {
      "- set_local {node, translate?, rotate?, scale?, space: local|world}: the REST pose; children follow.\n"
      "- link {nodes, parent?} (no parent: the root); remove {nodes}; mirror {nodes, axis: y} copies across a plane.\n"
      "- rig_detect {}; rig_set {nodes, role?, side?, limb?}; add_ik {}: IK stages for the rig's limbs.\n"
+     "- copy {nodes}: copies where they stand; profiles {profile, nodes, on}: in a profile or left out.\n"
+     "- set {record: {node}, fields}: any field as record_get reads it: an emitter's payload, a light's colour, a "
+     "collision shape's size.\n"
      "Nodes are handles (scene_query lists them). Rotations are degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}. "
      "Warcraft III finds attachment points by name: use the game's (\"Hand Right Ref\", \"Origin Ref\", ...).",
      kNodeOps},
@@ -68,19 +84,30 @@ constexpr Router kRouters[] = {
      "- assign {material, meshes}: the meshes wear it.\n"
      "- layer {material, layer?, texture?, filter_mode?, alpha?, two_sided?, unshaded?, unfogged?}\n"
      "- rename {material, name}; remove {materials, replacement?}.\n"
+     "- layer_add {material, after?}; layer_duplicate / layer_remove {material, layer}; layer_move {material, layer, "
+     "direction: up|down}; shader {material, layer?, shader: sd|hd|sd_on_hd|crystal}; stock_slot {material, layer?, "
+     "slot}; texture_animation {material, layer?}: then track_edit keys its UVs.\n"
+     "- copy {material}; add_to_profile {material, profile}; set {record: {material}, fields}: the block as "
+     "record_get reads it.\n"
+     "- texture_set {record: {texture}, fields}; texture_copy {texture}; texture_remove {textures, replacement?}.\n"
      "Materials, meshes and textures are handles (scene_query lists them).",
      kMaterialOps},
     {"clip_edit", "Edit clips and keys",
      "Animations (sequences), global loops and their keys. Pick an `op`:\n"
      "- add {name, duration_ms, looping?, global?}: Warcraft III plays sequences by name: Stand, Walk, Attack, "
      "Death, Spell, Birth, Portrait...; variants add a suffix (\"Stand 2\", \"Attack Slam\").\n"
-     "- rename {clip, name}; duration {clip, duration_ms, stretch?}; loop {clip, looping}; duplicate {clip, name}; "
-     "reverse {clip}; remove {clip}\n"
+     "- rename {clip, name}; duration {clip, duration_ms, stretch?, trim?}; loop {clip, looping}; duplicate {clip, "
+     "name}; reverse {clip}; remove {clip}; swap {clip, with}: what the two play, each keeping its name.\n"
      "- key_set {clip, node, ms, translate?, rotate?, scale?}: the values are the node's animation channels, in "
      "its parent's frame about its pivot; translate is an offset from the rest pose.\n"
      "- key_erase / keys_smooth {clip, node, ms?, channels?}; key_interpolation {node, channel, interpolation}.\n"
      "- seamless {clip, blend_ms?}: the last pose made the first; mirror_pose {clip, ms, nodes?}: the pose onto "
      "the other side; offset_half {clip, side}: one side half a cycle later (a walk from one leg's step).\n"
+     "- from_pose {name, from_clip, ms}; copy_pose {from_clip, from_ms, clip, ms, nodes?, mirror?}; mirror {clip, "
+     "axis?}: the whole clip played by the other side; reduce {clips?, percent?}: the fewest keys within percent "
+     "of the height.\n"
+     "- event_add {clip, node, ms}; event_move {clip, node, ms?, by_ms}; event_remove {clip, node, ms?}.\n"
+     "- set {record: {clip}, fields}: a clip's fields as record_get reads them (moveSpeed, rarity, ...).\n"
      "For whole poses use pose_key; to plant a hand or foot, ik_reach.",
      kClipOps},
     {"mesh_op", "Model: one editing tool",
@@ -95,11 +122,255 @@ constexpr Router kRouters[] = {
      "- vertices: weld {threshold?}, collapse, polygon\n"
      "- whole meshes: slice {origin, normal|axis, mode?}, symmetrize {axis?}, mirror {axis?, copy?, bones?}, "
      "triangulate, retriangulate, to_quads, to_polygons, subdivide {levels?, scheme?, creases?}, smooth "
-     "{iterations?, factor?, scheme?}, normals {outside?, angle_deg?}\n"
+     "{iterations?, factor?, scheme?}, normals {outside?, angle_deg?}, lattice {divisions?, moves: [{point: "
+     "[i,j,k], by: [x,y,z]}]} (meshes or faces)\n"
      "Distances are model units (Warcraft III: a footman is about 100 tall). A refusal says why in the editor's "
      "words; nothing changes then. Example: {\"op\":\"extrude\",\"mesh\":\"Crate\",\"where\":{\"normal\":{\"dir\":"
      "[0,0,1]}},\"amount\":10}",
      kMeshOps},
+};
+
+// Physics (MCP_NEXT_PLAN.md 4.3): listed after every older tool, so a client's
+// cached order keeps its prefix. Each `set` is record_set on a physics record.
+constexpr std::string_view kPhysicsRecord = R"({"record":{"kind":"physics"}})";
+constexpr RouterOp kBodyOps[] = {
+    {"add", "physics_body_add"},           {"shape_add", "physics_body_shape_add"},
+    {"shape_change", "physics_body_shape_change"}, {"shape_remove", "physics_body_shape_remove"},
+    {"refit", "physics_body_refit"},       {"hull_add", "physics_body_hull_add"},
+    {"hull_remove", "physics_body_hull_remove"}, {"scale", "physics_body_scale"},
+    {"fit_bone_length", "physics_body_fit_bone_length"}, {"fit_points", "physics_body_fit_points"},
+    {"state", "physics_body_state"},       {"material", "physics_body_material"},
+    {"set", "record_set", kPhysicsRecord}, {"lock", "physics_lock"},
+    {"mirror", "physics_mirror"},          {"remove", "physics_remove"},
+    {"cloth_collider", "physics_body_cloth_collider"},
+};
+constexpr RouterOp kJointOps[] = {
+    {"connect", "physics_joint_connect"}, {"chain", "physics_joint_chain"},
+    {"retype", "physics_joint_retype"},   {"range", "physics_joint_range"},
+    {"from_animation", "physics_joint_from_animation"}, {"frame", "physics_joint_frame"},
+    {"collide", "physics_joint_collide"}, {"set", "record_set", kPhysicsRecord},
+    {"lock", "physics_lock"},             {"remove", "physics_remove"},
+};
+constexpr RouterOp kRigOps[] = {
+    {"from_rig", "physics_rig_from_rig"},   {"build", "physics_rig_build"},
+    {"plan", "physics_rig_plan"},           {"update", "physics_rig_update"},
+    {"grow", "physics_rig_grow"},           {"add", "physics_rig_add"},
+    {"remove", "physics_rig_remove"},       {"refit_all", "physics_rig_refit_all"},
+    {"delete", "physics_rig_delete"},       {"setup", "physics_rig_setup"},
+    {"from_stage", "physics_rig_from_stage"}, {"set", "record_set", kPhysicsRecord},
+    {"balance_masses", "physics_rig_balance_masses"}, {"clear_overlaps", "physics_rig_clear_overlaps"},
+    {"fix", "physics_rig_fix"},
+};
+constexpr RouterOp kClothOps[] = {
+    {"make", "physics_cloth_make"},     {"remake", "physics_cloth_remake"},
+    {"delete", "physics_cloth_delete"}, {"pins", "physics_cloth_pins"},
+    {"set", "record_set", kPhysicsRecord}, {"collider_add", "physics_cloth_collider_add"},
+    {"collider_set", "record_set", kPhysicsRecord}, {"collider_remove", "physics_remove"},
+};
+constexpr RouterOp kForceOps[] = {
+    {"add", "physics_force_add"},     {"set", "physics_force_set"},     {"remove", "physics_force_remove"},
+    {"spans", "physics_force_spans"}, {"world", "physics_force_world"},
+};
+constexpr RouterOp kSimOps[] = {
+    {"switch", "physics_sim_switch"},     {"whole_clips", "physics_sim_whole_clips"},
+    {"spans_remove", "physics_sim_spans_remove"}, {"settings", "physics_sim_settings"},
+    {"apply_settings", "physics_sim_apply_settings"}, {"unbake", "physics_sim_unbake"},
+    {"test", "physics_sim_test"},         {"bake", "physics_sim_bake"},
+};
+
+constexpr const char* kPhysicsNaming =
+    "Records go by id (physics_query lists them); bones by handle. Name what an op acts on as bones, bodies, joints, "
+    "rigs, colliders or cloths: a bone gives its bodies and the joints above them. Angles are degrees. symmetric: "
+    "true restates the edit on the mirror side; the user's own Symmetric setting never applies to your calls. Each "
+    "answer lists the records made and the Problems rows the call fixed or caused.";
+
+constexpr Router kPhysicsRouters[] = {
+    {"physics_body", "Physics bodies",
+     "Rigid bodies on bones. Pick an `op`:\n"
+     "- add {bones, kind?, from: fit|stated|mesh}: fit (default) fits each bone's skin; stated {kind, radius, length, "
+     "halfExtents, points, translate, rotate} is one shape to the number in the bone's frame; mesh fits points or "
+     "mesh+where. The form: material (a StarCraft II preset's id or name), state, join (to the body above), "
+     "joint_kind, range, pivot, collide, separate.\n"
+     "- shape_add / shape_change {body, shape?, kind}; shape_remove {body, shape}; refit {bones|bodies, or body+shape}; "
+     "hull_add {body, shape, points|mesh+where}; hull_remove {body, shape, point}\n"
+     "- scale {bodies, factor}; fit_bone_length; fit_points {points}; state {state: dynamic|follows|static|inherit}; "
+     "material {material}\n"
+     "- set {record: {id}, fields}: any field as physics_query reads it, through record_set.\n"
+     "- lock {locked}, mirror {axis}, remove; cloth_collider {body, shape, on}.\n",
+     kBodyOps},
+    {"physics_joint", "Physics joints",
+     "Joints between bodies. Pick an `op`:\n"
+     "- connect {a, b}: each {\"bone\": h} or {\"body\": id}; a bone with no body is fitted one. The higher one holds, "
+     "and the pair joins a ragdoll. chain {bones|bodies}: each joined to its nearest named one above.\n"
+     "- retype {joints, kind: coneTwist|revolute|spherical|weld|prismatic|distance}; range {preset: stiff|normal|loose|"
+     "free|by_role}; from_animation {clips?, margin_deg?}: the range the animation uses.\n"
+     "- frame {frame_op: pivot_on_child|pivot_on_parent|pivot_at_contact|axis_along_bone|axis_across_bend|"
+     "axis_of_holder|axis_of_held|turn_about_bone|turn_about_up|flip|reset_to_rig}, or {joint, in_holder}.\n"
+     "- collide {collide}; set {record: {id}, fields} (cone, lower, upper in degrees; a prismatic's limits are "
+     "distances); lock; remove.\n",
+     kJointOps},
+    {"physics_rig", "Ragdolls and setups",
+     "Ragdolls: rigs of bodies that fall together. Pick an `op`:\n"
+     "- from_rig {name?}: the figure the rig labels, the default recipe, on death. build {bones?, recipe?, start?, "
+     "name?}: the recipe's torso, head, limbs and props' shapes, tightness, thickness, range. plan {rig?, bones?, "
+     "recipe?}: what build or update would do, changing nothing. update {rig, bones?, recipe?}; grow; add / remove "
+     "{rig, bones}; refit_all {rig}; delete {rig}.\n"
+     "- setup {bones, kind: hinged_part|hanging_chain|swinging_prop|welded_prop|debris|static_collider}: a plume, a "
+     "tail or a chain is a hanging_chain; a sword or a shield a welded_prop.\n"
+     "- from_stage {stage}; set {record: {id}, fields} (name, start, recipe).\n"
+     "- balance_masses / clear_overlaps {rigs|bodies}; fix {problem}: a Problems row's fix, by its index in "
+     "physics_query {what: problems}.\n",
+     kRigOps},
+    {"physics_cloth", "Cloth",
+     "Cloth simulated over a cage. Pick an `op`:\n"
+     "- make {mesh, where (faces, as select reads them) | section, cage_where?, recipe?}: a cloth of those faces, "
+     "pinned where they are skinned to the body. remake {cloth, recipe?, mesh+where?}; delete {cloth}.\n"
+     "- pins {cloth, vertices | above (a share of the cage's height: 0.9 the top tenth) | bones+share, free?}.\n"
+     "- set {record: {id}, fields}: density, damping, stretch and bend stiffness, gravity, the StarCraft II block.\n"
+     "- collider_add {bones, collider?}: a capsule fitted on each bone, or one stated {kind, radius, length, "
+     "translate, rotate}; offered to every cloth. collider_set {record: {id}, fields}; collider_remove {colliders}.\n",
+     kClothOps},
+    {"physics_force", "Force fields",
+     "Force fields: nodes at the model's root, tied to no bone, that push bodies on shared channels. Pick an `op`:\n"
+     "- add {kind: directional|radial|drag|vortex, volume: sphere|cylinder|box|hemisphere|cone, strength_g, bone?, "
+     "translate, rotate, fields?}; set {node, fields}; remove {node}.\n"
+     "- spans {node, clip, verb: on|off|pulse|clear, ms, end_ms?}: when it pushes in a clip.\n"
+     "- world {clip, force: wind|blast, ms}: a wind or a blast in the clip's bake.\n",
+     kForceOps},
+    {"physics_sim", "Simulate, test and bake",
+     "Which bodies the simulation owns in a clip, and baking it. Pick an `op`:\n"
+     "- switch {clip, ms, verb: on|off|toggle, bodies|rigs|bones}: dynamic or Ragdoll now from ms; off hands back "
+     "to the animation with a blend. whole_clips {switches: [{clip, on}], bodies?, rigs?, cloths?, force_fields?}.\n"
+     "- spans_remove {clip, spans}; settings {clip, fields}: the clip's bake settings; apply_settings {from, to}; "
+     "unbake {clip}.\n"
+     "- test {start: rest|death|clip, clip?, seconds?, drop?, tilt_x_deg?, tilt_y_deg?, floor?, wind?, blast?}: the "
+     "Test, headless and measured: when it settled, how far joints opened and went past their limits, overlaps, "
+     "bodies below the floor. Changes nothing. render: true adds a strip of that run (frames, view: left by "
+     "default) in clay, the bodies and joints drawn over each tile.\n"
+     "- bake {clips?}: the clips' physics into their keys, as a job with progress; job_status reports it.\n",
+     kSimOps},
+};
+
+
+// The other workspaces (MCP_NEXT_PLAN.md 5.1-5.8): listed after physics, for
+// the same reason.
+constexpr std::string_view kStageRecord = R"({"record":{"kind":"stage"}})";
+constexpr std::string_view kCopyKeys = R"({"copy":true})";
+constexpr RouterOp kTrackOps[] = {
+    {"key", "track_key"},           {"erase", "track_erase"},       {"animate", "track_animate"},
+    {"tangents", "key_tangents"},   {"tcb", "key_tcb"},             {"move", "keys_move"},
+    {"copy", "keys_move", kCopyKeys}, {"scale", "keys_scale"},      {"flatten", "keys_flatten"},
+    {"linearize", "keys_linearize"},
+};
+constexpr RouterOp kStageOps[] = {
+    {"add", "stage_add"},           {"set", "record_set", kStageRecord}, {"remove", "stage_remove"},
+    {"source_add", "stage_source_add"}, {"source_remove", "stage_source_remove"},
+    {"capture_offset", "stage_capture_offset"}, {"ik_from_rig", "stage_ik_from_rig"},
+};
+constexpr RouterOp kProfileOps[] = {
+    {"add", "profile_add"},           {"remove", "profile_remove"},   {"activate", "profile_activate"},
+    {"make_main", "profile_activate"}, {"masks", "profile_masks"},   {"lod_export", "profile_lod_export"},
+};
+constexpr RouterOp kReposeOps[] = {
+    {"tpose", "tpose_solve"},  {"mirror", "tpose_mirror"}, {"straighten", "tpose_straighten"},
+    {"reset", "repose_reset"}, {"lock", "repose_lock"},    {"zero", "repose_zero"},
+    {"turn", "repose_turn"},
+};
+constexpr RouterOp kUvOps[] = {
+    {"project", "uv_project"}, {"set_add", "uv_set_add"}, {"set_remove", "uv_set_remove"},
+};
+constexpr RouterOp kSkinOps[] = {
+    {"new_part", "skin_new_part"},           {"paste", "skin_paste"},
+    {"soften", "skin_soften"},               {"mirror_from", "skin_mirror_from"},
+    {"mirror_override", "skin_mirror_override"}, {"test_pose", "skin_test_pose"},
+    {"clear_envelope", "skin_clear_envelope"}, {"classic", "skin_classic"},
+};
+constexpr RouterOp kSceneOps[] = {
+    {"rescale", "scene_rescale"},   {"place", "scene_place"},       {"portrait", "scene_portrait"},
+    {"extents", "model_extents"},   {"mesh_merge", "mesh_merge"},   {"mesh_remove", "mesh_remove"},
+    {"merge", "scene_merge"},       {"retopo", "mesh_retopo"},
+};
+
+constexpr Router kWorkspaceRouters[] = {
+    {"track_edit", "Key any animated track",
+     "The keys of any animated track, not only a node's translate, rotate and scale: a node's visibility, a "
+     "material layer's alpha, colour or texture, a light's intensity, a section's alpha, a physics switch. target "
+     "names the track as scene_query {kind: tracks} lists it: {node, channel}, {material, layer?, profile?, "
+     "channel}, {mesh, section?, channel} or {physics: id, channel}. Pick an `op`:\n"
+     "- key {clip, ms, target, value, on_curve?}: value is the track's own: a number (alpha 0-1, visibility 0 or "
+     "1), [r,g,b] from 0 to 1, a rotation in degrees.\n"
+     "- erase {clip, target | node+channels, ms?}; animate {clip, target, controller: step|linear|hermite|tcb|"
+     "bezier}\n"
+     "- tangents {clip, ms, target, in, out}; tcb {clip, ms, target, tension, continuity, bias}\n"
+     "- move / copy {clip, target | node, ms?, by_ms}; scale {clip, target | node, ms?, what: time|value, factor, "
+     "pivot_ms?}; flatten / linearize {clip, target | node, ms?}: a Hermite or Bezier track's tangents.\n"
+     "Events (a sound, a splat) are clip_edit's event_add.",
+     kTrackOps},
+    {"stage_edit", "Constraints and IK stages",
+     "Pose stages: constraints, IK and physics stages that pose nodes over the animation, in order. Pick an "
+     "`op`:\n"
+     "- add {kind: position|orientation|look_at|link|limb_ik|chain_ik|spring|ragdoll|cloth, driven, sources?, "
+     "name?}: a constraint drives one node from its sources; limb_ik drives upper, lower and end toward a goal "
+     "(sources: goal, then pole).\n"
+     "- set {record: {stage}, fields}: any field as record_get reads a stage (enabled, axis, up, keepOffset, "
+     "stiffness, ...). Its weight over time is a track: track_edit key {target: {node, channel: stageWeight}}.\n"
+     "- remove {stage}; source_add {stage, node?} (none: the world, on a Link); source_remove {stage, source | "
+     "node}; capture_offset {stage}; ik_from_rig {goal_name?}: Limb IK for every limb the rig names.\n"
+     "A stage is named by its index or name (scene_query {kind: stages}).",
+     kStageOps},
+    {"profile_edit", "Profiles",
+     "The profiles a document carries (wc3_reforged, wc3_classic, generic): one file each, edited one at a time. "
+     "Pick an `op`:\n"
+     "- add {profile, from?}: derived from one it carries; remove {profile}; activate (or make_main) {profile}: "
+     "edit it now, and it is the one the file opens as.\n"
+     "- masks {profile, nodes?, meshes?, on}: what a profile keeps; a node or a mesh left out of Classic is not "
+     "written there.\n"
+     "- lod_export {fields: {generate, ratio1, ratio2, ratio3, lockBorders}}: the levels of detail a Reforged "
+     "export writes.",
+     kProfileOps},
+    {"repose", "T-pose and the saved pose",
+     "The saved pose a rig binds from: a T-pose solved from the rig, or joints turned by hand. Pick an `op`:\n"
+     "- tpose {arms?, legs?, spine_and_head?, hands_and_feet?, symmetry?, canon: relaxed|t}: solve the limbs into "
+     "the canon and save it; joints set by hand are kept.\n"
+     "- mirror / straighten {nodes}: the named limbs' saved pose.\n"
+     "- reset / lock / zero {nodes}: give joints back to the solve, keep them, or take their turn off.\n"
+     "- turn {node, rotate}: turn a joint by a world rotation in degrees.",
+     kReposeOps},
+    {"uv_edit", "UV projection and sets",
+     "UVs past uv_unwrap. Pick an `op`:\n"
+     "- project {mesh?, shape: plane|box|cylinder|sphere, axis: fit|x|y|z, scale?, flip_u?, flip_v?, size: "
+     "density|world, world?, cap?, set?}: the projector over whole meshes.\n"
+     "- set_add {from?}: a new UV set, a copy of one; set_remove {set}: refused while a layer reads it.",
+     kUvOps},
+    {"skin_edit", "More skin tools",
+     "Skin tools past skin_op, over a vertex scope (mesh, or where over it). Pick an `op`:\n"
+     "- new_part {parent, pivot?}: a bone under parent that takes the named points rigidly.\n"
+     "- paste {from: {mesh, where}, nearest?}: the copied points' weights onto the named ones.\n"
+     "- soften {bone, partner?}: the boundary between two bones softened.\n"
+     "- mirror_from {axis?, positive?, topology?}: weights mirrored from the named side; mirror_override {bone, "
+     "other?}: the bone a bone mirrors onto.\n"
+     "- test_pose {action: save|rename|delete, name, pose?, clip?, ms?}; clear_envelope {bone}; classic: weights "
+     "as the Classic file groups them.",
+     kSkinOps},
+    {"scene_edit", "The scene",
+     "The whole scene. Pick an `op`:\n"
+     "- merge {path, intent: everything|animations_only|parts_only, dry_run?, plan?, nodes?}: another model in as "
+     "a group. dry_run returns the plan and its review; plan patches it as the dry run reads it; nodes chooses by "
+     "donor node name {\"Bone_Arm\": {\"action\": \"into\", \"into\": \"Arm_R\"}}. The file must be inside the "
+     "allowed folders.\n"
+     "- place {group, translate?, rotate?, scale?}: a merged group moved about its helper; rescale {factor}.\n"
+     "- portrait {camera?}: the portrait camera, made on the head when none is named; extents: the bounds again.\n"
+     "- mesh_merge {meshes}: into the first; mesh_remove {meshes}.\n"
+     "- retopo {mesh?, quads?, method: field|layout, ...}: quads over the shape, as a job; job_status reports it.",
+     kSceneOps},
+};
+
+constexpr DirectTool kPhysicsDirect[] = {
+    {"physics_query", "physics_query", "Read the physics",
+     "The model's physics in numbers: rigs, bodies (volume, mass, its share of the rig, role, state, material, how "
+     "much of its bone's skin it holds), joints (posed at clip and ms: swing, twist and how far past the limit, in "
+     "degrees), colliders, cloths, force fields, a clip's spans, the Problems rows with their fixes (by index), and "
+     "the presets (materials, cloth presets, words). Read it before and after each physics edit."},
 };
 
 constexpr DirectTool kDirect[] = {
@@ -182,11 +453,15 @@ constexpr DirectTool kDirect[] = {
     {"ik_reach", "ik_reach", "Reach with IK",
      "Puts a limb's End (a hand, a foot) at a world point by turning the limb, as Auto IK does, and keys it. "
      "plant {from_ms, to_ms} holds it at that point (or where it stood at from_ms) for every frame of the range: "
-     "a foot planted through a step. Reports how far it still misses; a miss means the point is out of reach."},
+     "a foot planted through a step. pole is a world point the knee or elbow swings toward; orientation the End's "
+     "world rotation. Reports the joints keyed, reached, the miss per time and the End's rotation; a miss means "
+     "the point is out of reach. For two hands on one prop, prop_hold (command_run)."},
     {"pose_query", "pose_query", "Read poses",
      "World positions and rotations (degrees) of nodes at times of a clip (ms, or frames evenly over it). "
      "foot_slide {node, from_ms, to_ms, height} measures how far a planted foot travels on the ground; "
-     "loop_seam compares the last frame with the first. Read it after keying instead of guessing from a render."},
+     "loop_seam compares the last frame with the first. metrics [bend, twist, reach, inside] add each node's "
+     "swing and twist from rest (degrees), a limb End's reach (1 = straight) and its signed distance to the body "
+     "(negative = inside); pairs [[a, b],..] report distances. Read it after keying instead of guessing from a render."},
     {"mesh_create", "mesh_create", "Make a mesh",
      "Make a new mesh, bound whole to a bone (the first one unless bone names another).\n"
      "- primitive: box | plane | cylinder | cone | sphere, with size (box and plane: half-extents; round ones: "
@@ -222,8 +497,20 @@ json::Value RouterSchema(const Router& router, std::vector<std::string>& errors)
         const json::Value* props = spec->schema.find("properties");
         for (usize i = 0; props && i < props->size(); ++i) {
             const json::Member& member = props->memberAt(i);
-            if (properties.find(member.key))
+            if (const json::Value* held = properties.find(member.key)) {
+                // Two ops that read one name two ways (an ms that is a time
+                // here and a list of times there): the union says neither,
+                // and each command checks its own.
+                const json::Value* type = member.value.find("type");
+                const json::Value* was = held->find("type");
+                if (was && (!type || json::Write(*type) != json::Write(*was))) {
+                    json::Value loose = json::Value::object();
+                    if (const json::Value* about = held->find("description"))
+                        loose.set("description", *about);
+                    properties.set(member.key, std::move(loose));
+                }
                 continue;
+            }
             // The union drops a member's `required`-ness and range: the command
             // re-checks both, and a merged range would describe neither.
             json::Value loose = json::Value::object();
@@ -251,26 +538,63 @@ json::Value RouterSchema(const Router& router, std::vector<std::string>& errors)
 } // namespace
 
 std::span<const Router> Routers() {
-    return kRouters;
+    static const std::vector<Router> all = [] {
+        std::vector<Router> out(std::begin(kRouters), std::end(kRouters));
+        out.insert(out.end(), std::begin(kPhysicsRouters), std::end(kPhysicsRouters));
+        out.insert(out.end(), std::begin(kWorkspaceRouters), std::end(kWorkspaceRouters));
+        return out;
+    }();
+    return all;
 }
 
 const Router* FindRouter(std::string_view tool) {
-    for (const Router& r : kRouters)
+    for (const Router& r : Routers())
         if (r.tool == tool)
             return &r;
     return nullptr;
 }
 
 std::span<const DirectTool> DirectTools() {
-    return kDirect;
+    static const std::vector<DirectTool> all = [] {
+        std::vector<DirectTool> out(std::begin(kDirect), std::end(kDirect));
+        out.insert(out.end(), std::begin(kPhysicsDirect), std::end(kPhysicsDirect));
+        return out;
+    }();
+    return all;
 }
 
 const DirectTool* FindDirectTool(std::string_view tool) {
-    for (const DirectTool& d : kDirect)
+    for (const DirectTool& d : DirectTools())
         if (d.tool == tool)
             return &d;
     return nullptr;
 }
+
+namespace {
+
+ToolDef DirectToolDef(const DirectTool& direct, const commands::CommandSpec& spec) {
+    ToolDef t;
+    t.name = std::string(direct.tool);
+    t.title = std::string(direct.title);
+    t.description = std::string(direct.description);
+    t.inputSchema = spec.schema;
+    t.annotations = {spec.hints.readOnly, spec.hints.destructive, spec.hints.idempotent, false};
+    t.mutates = !spec.hints.readOnly;
+    return t;
+}
+
+ToolDef RouterToolDef(const Router& router, std::vector<std::string>& errors) {
+    ToolDef t;
+    t.name = std::string(router.tool);
+    t.title = std::string(router.title);
+    t.description = std::string(router.description);
+    t.inputSchema = RouterSchema(router, errors);
+    t.annotations = {false, true, false, false};
+    t.mutates = true;
+    return t;
+}
+
+} // namespace
 
 std::vector<ToolDef> BuildExtendedTools() {
     std::vector<ToolDef> out;
@@ -281,6 +605,7 @@ std::vector<ToolDef> BuildExtendedTools() {
         t.inputSchema = spec.schema;
         t.annotations = {spec.hints.readOnly, spec.hints.destructive, spec.hints.idempotent, false};
         t.mutates = !spec.hints.readOnly;
+        t.area = spec.area;
         out.push_back(std::move(t));
     }
     return out;
@@ -296,29 +621,15 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             errors.push_back(std::string(direct.tool) + " names no command");
             continue;
         }
-        ToolDef t;
-        t.name = std::string(direct.tool);
-        t.title = std::string(direct.title);
-        t.description = std::string(direct.description);
-        t.inputSchema = spec->schema;
-        t.annotations = {spec->hints.readOnly, spec->hints.destructive, spec->hints.idempotent, false};
-        t.mutates = !spec->hints.readOnly;
+        ToolDef t = DirectToolDef(direct, *spec);
         t.alwaysLoad = direct.tool == "select" || direct.tool == "selection_get";
         // Per-mesh and per-frame rows, which a large model runs past the default cap.
         if (direct.tool == "mesh_info" || direct.tool == "pose_query")
             t.maxResultChars = 200000;
         out.push_back(std::move(t));
     }
-    for (const Router& router : kRouters) {
-        ToolDef t;
-        t.name = std::string(router.tool);
-        t.title = std::string(router.title);
-        t.description = std::string(router.description);
-        t.inputSchema = RouterSchema(router, errors);
-        t.annotations = {false, true, false, false};
-        t.mutates = true;
-        out.push_back(std::move(t));
-    }
+    for (const Router& router : kRouters)
+        out.push_back(RouterToolDef(router, errors));
     {
         ToolDef t;
         t.name = "history";
@@ -327,17 +638,26 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "The undo journal, as your calls see it. Every call you make is ONE step labelled \"MCP: <tool>\".\n"
             "- undo / redo {steps?}: step back or forward through your own calls. A step the user made is not "
             "touched unless include_user is true.\n"
-            "- checkpoint: returns an id for where the journal is now.\n"
-            "- restore {checkpoint}: undo back to it; refused when the user has edited since.\n"
+            "- checkpoint {snapshot?}: returns an id for where the journal is now, and keeps the clips and nodes "
+            "as they are (snapshot: document keeps everything).\n"
+            "- diff {since}: the steps since a checkpoint, yours and the user's, with the clips, nodes, meshes and "
+            "keys each touched.\n"
+            "- restore {checkpoint}: undo back to it; refused when the user has edited since. restore {checkpoint, "
+            "clips?, nodes?}: put back only those as they were, as a new step, leaving every other edit.\n"
             "- list {count?}: the last steps, yours and the user's, newest first.";
         t.annotations = {false, true, false, false};
         t.mutates = true;
+        t.readOnlyActions = {"list", "checkpoint", "diff"};
         t.alwaysLoad = true;
         if (SetSchema(t, R"({"type":"object","properties":{
-            "action":{"type":"string","enum":["undo","redo","checkpoint","restore","list"]},
+            "action":{"type":"string","enum":["undo","redo","checkpoint","restore","list","diff"]},
             "steps":{"type":"integer","minimum":1,"maximum":100,"default":1},
             "include_user":{"type":"boolean","default":false},
             "checkpoint":{"type":"string"},
+            "since":{"type":"string","description":"diff: the checkpoint to read from."},
+            "snapshot":{"type":"string","enum":["model","document"],"default":"model"},
+            "clips":{"description":"restore: clip handles to put back."},
+            "nodes":{"description":"restore: node handles to put back."},
             "count":{"type":"integer","minimum":1,"maximum":100,"default":10}},
             "required":["action"],"additionalProperties":false})",
                       errors))
@@ -414,13 +734,16 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "Writes the active document. The format follows the extension: .wem (the editor's own, lossless; "
             "Save goes there afterwards), .mdx / .mdl (Warcraft III, as the profile being edited), .m3, .gltf/.glb, "
             ".fbx, .obj. Writes only inside allowed folders: the document's own, and those the user allowed. "
-            "Returns the exporter's report; run validate {domains:[\"export:wc3\"]} first.";
+            "Returns the exporter's report; run validate {domains:[\"export:wc3\"]} first. options sets the "
+            "format's export options as its dialog does: .mdx {profile, generateLods, reduceKeysPercent, "
+            "bakePhysics, particles, ...}, .fbx {axes, units, splitClips, frameRate, ...}, .obj, .gltf, .m3.";
         t.annotations = {false, true, false, false};
         t.mutates = true;
         t.requiresUserInteraction = true;
         if (SetSchema(t, R"({"type":"object","properties":{
             "path":{"type":"string","minLength":1},
-            "textures":{"type":"boolean","default":true,"description":"Write the textures beside the model."}},
+            "textures":{"type":"boolean","default":true,"description":"Write the textures beside the model."},
+            "options":{"type":"object","description":"The format's export options, as their names read; patched over the defaults."}},
             "required":["path"],"additionalProperties":false})",
                       errors))
             out.push_back(std::move(t));
@@ -441,13 +764,15 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "- skin: unskinned, unnormalised and over-limit points, non-bone influences, seam twins that disagree, "
             "and cross-side leaks (a left vertex weighted to a right bone).\n"
             "- anim: empty clips, keys past the end, loop seams, sequence names the game plays, the 255 cap.\n"
+            "- physics (or physics:<target>, e.g. physics:sc2): what the target carries of the physics, and the "
+            "Problems rows; for Warcraft III, whether each clip is baked.\n"
             "- export:wc3 (or export:wc3_classic, export:wc3_reforged): writes the .mdx to a scratch file, without "
             "textures, reports the exporter's diagnostics, and deletes it.\n"
             "ok is true when no domain found an error.";
         t.annotations = {true, false, true, false};
         t.alwaysLoad = true;
         if (SetSchema(t, R"({"type":"object","properties":{
-            "domains":{"type":"array","items":{"type":"string"},"minItems":1,"description":"mesh, uv, rig, skin, anim, export:wc3, export:wc3_classic, export:wc3_reforged."},
+            "domains":{"type":"array","items":{"type":"string"},"minItems":1,"description":"mesh, uv, rig, skin, anim, physics, physics:<target>, export:wc3, export:wc3_classic, export:wc3_reforged."},
             "mesh":{"description":"A mesh handle or a list; every mesh when absent."},
             "set":{"type":"integer","minimum":0,"maximum":7}},
             "required":["domains"],"additionalProperties":false})",
@@ -562,6 +887,56 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
                       errors))
             out.push_back(std::move(t));
     }
+    // The physics tools, last (4.3).
+    for (const DirectTool& direct : kPhysicsDirect) {
+        if (const commands::CommandSpec* spec = commands::Registry().Get(direct.command)) {
+            ToolDef t = DirectToolDef(direct, *spec);
+            t.maxResultChars = 200000;
+            out.push_back(std::move(t));
+        } else {
+            errors.push_back(std::string(direct.tool) + " names no command");
+        }
+    }
+    for (const Router& router : kPhysicsRouters) {
+        ToolDef t = RouterToolDef(router, errors);
+        t.description += kPhysicsNaming;
+        out.push_back(std::move(t));
+    }
+    // The other workspaces, last (5.1-5.8).
+    for (const Router& router : kWorkspaceRouters)
+        out.push_back(RouterToolDef(router, errors));
+#if defined(WDX_HAVE_LUA)
+    {
+        ToolDef t;
+        t.name = "script_run";
+        t.title = "Run a Lua script";
+        t.description =
+            "Runs a Lua 5.4 script against the editor's commands, as one undo step: loops, maths and reads between "
+            "writes in one call. cmd.<name>{...} runs a registry command and returns its result as a table (raises "
+            "its error at your line; cmd.try.<name> returns ok, result instead); tool.<name>{op=...} runs a router or "
+            "direct tool. Also args (this call's args), print(...), progress(done, total, text), wf.null, wf.array{}, "
+            "wf.object{} (an empty table's shape when the schema does not say), wf.clock(), and wf.math (vec3, quat, "
+            "mat4, Euler XYZ degrees: +X forward, +Y left, +Z up). Not inside: io, os, files, history, doc_*, render, "
+            "edit_batch, jobs. return a value to get it back as JSON. dry_run reports and keeps nothing; atomic "
+            "(default) rolls back on an error; check_only compiles. The budget is 2 s by default (4 s at most with "
+            "the editor open). whiteout://manual/scripting explains it; whiteout://manual/lua-api lists every command.";
+        t.annotations = {false, true, false, false};
+        t.mutates = true;
+        t.maxResultChars = 200000;
+        if (SetSchema(t, R"({"type":"object","properties":{
+            "code":{"type":"string","minLength":1,"maxLength":262144,"description":"The Lua chunk."},
+            "args":{"description":"Any JSON: the script's global args."},
+            "label":{"type":"string","maxLength":60,"description":"The undo step's name: MCP: script <label>."},
+            "atomic":{"type":"boolean","default":true},"dry_run":{"type":"boolean","default":false},
+            "check_only":{"type":"boolean","default":false},
+            "timeout_ms":{"type":"integer","minimum":1,"maximum":120000,"default":2000},
+            "memory_mb":{"type":"integer","minimum":1,"maximum":512,"default":64},
+            "seed":{"type":"integer","default":1,"description":"math.random's seed."}},
+            "required":["code"],"additionalProperties":false})",
+                      errors))
+            out.push_back(std::move(t));
+    }
+#endif
 }
 
 } // namespace whiteout::flakes::mcp

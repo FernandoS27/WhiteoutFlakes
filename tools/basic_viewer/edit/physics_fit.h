@@ -161,6 +161,11 @@ std::pair<Matrix44f, Vector3f> ShapeFrame(const wem::PhysicsShape& shape);
 /// @p body's mass at rest: each shape's volume by its density. A mesh has
 /// none: no game weighs one.
 f32 MassOf(const wem::NodeTree& tree, const wem::PhysicsBody& body);
+/// @p shape's volume on @p node at rest, as `MassOf` weighs it.
+f32 VolumeOf(const wem::NodeTree& tree, u32 node, const wem::PhysicsShape& shape);
+/// Whether @p point (model space) lies inside shape @p shape of @p body at
+/// rest, by its kind; a hull or a mesh by its box (`ShapeFrame`).
+bool ShapeContains(const wem::Model& model, const wem::PhysicsBody& body, u32 shape, const Vector3f& point);
 wem::PhysicsBody NewBody(wem::PhysicsSet& physics, u32 node, wem::PhysicsShape shape);
 /// The body on the nearest ancestor of @p node that carries one.
 const wem::PhysicsBody* AncestorBody(const wem::Model& model, u32 node);

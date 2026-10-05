@@ -710,6 +710,14 @@ void StagePhysics::Clear() {
     bakeCloths_.clear();
 }
 
+bool StagePhysics::Available() {
+#if defined(WDX_HAS_SNOWBALL)
+    return true;
+#else
+    return false;
+#endif
+}
+
 #if !defined(WDX_HAS_SNOWBALL)
 bool StagePhysics::Step(const wem::Document&, u32, const wem::PoseStage&, wem::Pose&, f32) {
     return false;

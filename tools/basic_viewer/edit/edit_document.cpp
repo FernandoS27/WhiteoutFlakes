@@ -1028,20 +1028,6 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
     FeedClothDeforms(state, actor, *pose);
 }
 
-std::vector<u8> EditService::ClothActiveAt(const wem::Document& document, u32 model, u32 clip, f32 seconds,
-                                           wem::SwitchScope scope, std::span<const ClothState> states, bool chained) {
-    const wem::SwitchReader reader(document, model, clip, scope, chained);
-    const std::vector<wem::Cloth>& cloths = document.models[model].physics.cloths;
-    std::vector<u8> active;
-    for (const ClothState& state : states) {
-        u32 index = 0;
-        while (index < cloths.size() && cloths[index].id != state.cloth)
-            ++index;
-        active.push_back(reader.clothActive(index, seconds) ? 1 : 0);
-    }
-    return active;
-}
-
 void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, const edit::NodePose& pose) {
     actor.hostDeforms.clear();
     edit::EditSession& session = *state.edit;
@@ -1190,19 +1176,9 @@ void EditService::SetPhysicsPreview(bool playing) {
 }
 
 void EditService::ResetPhysicsPreview() {
-    if (preview_.solver)
-        preview_.solver->Clear();
-    preview_.pose = {};
+    preview_.Reset();
     preview_.rest = {};
-    preview_.time = 0.0f;
-    preview_.seeded = false;
-    preview_.blastAt.reset();
-    preview_.world.clear();
-    preview_.switches.clear();
-    preview_.cloth.reset();
-    preview_.clothBuilt = false;
     preview_.clothDraw.clear();
-    ++preview_.runs;
 }
 
 void EditService::BlastPhysics() {
@@ -1265,81 +1241,7 @@ void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
     // The floor is the rigs' as they are built: another one starts again.
     if (preview_.solver && preview_.floor != test.floor)
         ResetPhysicsPreview();
-    if (!preview_.solver)
-        preview_.solver = std::make_unique<StagePhysics>();
-    // The grid is the ground (§9), unless the test takes it away.
-    preview_.floor = test.floor;
-    preview_.solver->SetFloor(test.floor ? std::optional<f32>(0.0f) : std::nullopt);
-    const wem::Model& owner = document.models[model];
-    const wem::Animator animator(document, model);
-    wem::Pose posed;
-    // From a clip, it plays on: what follows the animation keeps animating.
-    const wem::Mix mix = edit::TestMix(document, model, test, preview_.time);
-    animator.evaluate(mix, posed);
-    // Constrained before the bodies step, as a bake's run is.
-    wem::StageRunner(document, model).constrain(animator, mix, posed);
-    // Which bodies move, by the rule every clip is baked by: a clip's own
-    // switches and Ragdoll now keys, on top of the Test running every rig.
-    const u32 playing = mix.plays.empty() ? wem::kInvalidIndex : mix.plays.front().clip;
-    const f32 at = mix.plays.empty() ? 0.0f : std::min(mix.plays.front().seconds, document.clips[playing].duration);
-    std::vector<wem::BodySwitch> switches;
-    wem::SwitchReader(document, model, playing, wem::SwitchScope::Test).read(at, preview_.switches, switches);
-    preview_.switches = switches;
-    const f32 gravity = wem::DefaultGravity(wem::GameOf(document.defaultProfile));
-    const f32 step = edit::TestStep(dt, test);
-    preview_.time += step;
-    // The run's first step builds the rigs where the pose stands: dropped and
-    // tilted, once.
-    if (!preview_.seeded) {
-        const auto [tiltX, tiltY] = edit::TestTilt(test, preview_.runs);
-        DropAndTilt(posed.frame, test.drop, tiltX, tiltY);
-        preview_.bounds = edit::BoundsOf(owner, posed.frame);
-        preview_.seeded = true;
-    }
-    // The world pushes on its channels: the wind, and a blast while it lasts.
-    preview_.world = edit::WorldForcesAt(test, edit::OneG(document), preview_.time, preview_.bounds, preview_.blastAt);
-    preview_.solver->SetWorldForces(preview_.world);
-    const std::vector<Matrix44f> animated = posed.frame;
-    // Every rig that starts at all, and the bodies no rig holds as one more.
-    wem::PhysicsRig loose;
-    for (const wem::PhysicsBody& body : owner.physics.bodies) {
-        const bool held = std::any_of(owner.physics.rigs.begin(), owner.physics.rigs.end(), [&](const wem::PhysicsRig& rig) {
-            return std::find(rig.bodies.begin(), rig.bodies.end(), body.id) != rig.bodies.end();
-        });
-        if (!held)
-            loose.bodies.push_back(body.id);
-    }
-    bool stepped = false;
-    for (const wem::PhysicsRig& rig : owner.physics.rigs)
-        if (rig.start != wem::RigStart::Never)
-            stepped |= preview_.solver->StepPreview(document, model, rig.id, rig, gravity, posed, step, switches);
-    if (!loose.bodies.empty())
-        stepped |= preview_.solver->StepPreview(document, model, 0, loose, gravity, posed, step, switches);
-    const bool cloth = !owner.physics.cloths.empty();
-    if (!stepped && !cloth)
-        return;
-    // What the bodies do not drive follows what they do; a force field, its
-    // bone's animation.
-    if (stepped) {
-        animator.compose(posed);
-        edit::KeepFieldsAnimated(owner, animated, posed.frame);
-    }
-    // The cloths after the bodies, on the pose they wrote back, so a cape
-    // follows its ragdoll down (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.1).
-    if (cloth) {
-        if (!preview_.clothBuilt) {
-            preview_.cloth = std::make_unique<ClothHost>();
-            preview_.cloth->Build(document, model);
-            preview_.clothBuilt = true;
-        }
-        preview_.cloth->Step(posed.frame, step,
-                             edit::ClothWorldAt(test, edit::OneG(document), preview_.time, step, preview_.bounds,
-                                                preview_.blastAt));
-        preview_.clothActive = ClothActiveAt(document, model, playing, at, wem::SwitchScope::Test,
-                                             preview_.cloth->States());
-    }
-    preview_.pose.skin = std::move(posed.skinning);
-    preview_.pose.frame = std::move(posed.frame);
+    preview_.Step(document, model, test, dt);
 }
 
 // ---- Physics ▸ Simulate ----------------------------------------------------------------
@@ -1547,8 +1449,8 @@ void EditService::TickSimulate(DocumentState& state, f32 dt) {
             preview_.clothFor = key;
         }
         if (preview_.cloth && preview_.cloth->Load(*run, step))
-            preview_.clothActive = ClothActiveAt(document, model, played, local, wem::SwitchScope::Simulate,
-                                                 preview_.cloth->States(), played != run->clip);
+            preview_.clothActive = edit::ClothActiveAt(document, model, played, local, wem::SwitchScope::Simulate,
+                                                       preview_.cloth->States(), played != run->clip);
         else
             preview_.clothActive.assign(preview_.cloth ? preview_.cloth->States().size() : 0, 0);
     } else {

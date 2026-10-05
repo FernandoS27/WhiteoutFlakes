@@ -42,8 +42,9 @@ struct LoopSeam {
 };
 LoopSeam MeasureSeam(const wem::Document& document, u32 model, u32 clip);
 
-/// The world rotation of @p node in @p pose, composed from its channels up
-/// the chain (a pivot rig: rests are identity).
+/// The world rotation of @p node in @p pose: its frame's, stages included;
+/// for a pose without frames, composed from its channels up the chain (a pivot
+/// rig: rests are identity).
 Quaternion WorldRotation(const wem::NodeTree& tree, const NodePose& pose, u32 node);
 
 } // namespace whiteout::flakes::edit

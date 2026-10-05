@@ -52,34 +52,6 @@ const edit::NodeEquivalence& EnsureMap(WorkshopState& ws, const edit::EditSessio
     return ws.map;
 }
 
-/// @p donor's textures that resolve beside @p donorFile and not beside the
-/// model being edited (@p hostFile), named again so they resolve from there:
-/// relative to it where a relative path reaches, else absolute. A path neither
-/// folder holds (a storage's) is left alone.
-void RebaseDonorTextures(wem::Document& donor, const std::filesystem::path& donorFile,
-                         const std::filesystem::path& hostFile) {
-    const io::FileResolver theirs(donorFile.parent_path());
-    const io::FileResolver ours(hostFile.empty() ? std::filesystem::path{} : hostFile.parent_path());
-    for (wem::TextureRef& texture : donor.textures) {
-        auto* key = std::get_if<wem::TexturePath>(&texture.key);
-        const std::string named = key && !key->value.empty() ? key->value : texture.path;
-        if (named.empty() || !ours.ResolveTexture(named).empty())
-            continue;
-        const std::filesystem::path found = theirs.ResolveTexture(named);
-        if (found.empty())
-            continue;
-        std::error_code error;
-        std::filesystem::path rebased;
-        if (!hostFile.empty())
-            rebased = std::filesystem::relative(found, hostFile.parent_path(), error);
-        if (error || rebased.empty())
-            rebased = std::filesystem::absolute(found, error);
-        texture.path = io::PathToUtf8(rebased);
-        if (key)
-            key->value = texture.path;
-    }
-}
-
 /// The donor animation a fresh donor previews: its Stand when it has one, its
 /// first animation otherwise.
 u32 FirstPreview(const wem::Document& donor, u32 model) {
@@ -480,7 +452,7 @@ bool EditService::MergeSceneModel(const std::filesystem::path& file, bool quick)
     // Its loose textures, where the edited model's folder finds them.
     if (const Document* doc = documents_.Active(); doc && donor.ok()) {
         auto rebased = std::make_shared<wem::Document>(*donor.document);
-        RebaseDonorTextures(*rebased, file, doc->state.modelPath);
+        edit::RebaseDonorTextures(*rebased, file, doc->state.modelPath);
         donor.document = std::move(rebased);
     }
     return MergeSceneDonor(std::move(donor), io::PathToUtf8(file), quick);
@@ -518,7 +490,7 @@ bool EditService::MergeSceneTab(i32 tab, bool quick) {
     std::error_code error;
     if (doc && donor.ok() && std::filesystem::exists(from->state.modelPath, error)) {
         auto rebased = std::make_shared<wem::Document>(*donor.document);
-        RebaseDonorTextures(*rebased, from->state.modelPath, doc->state.modelPath);
+        edit::RebaseDonorTextures(*rebased, from->state.modelPath, doc->state.modelPath);
         donor.document = std::move(rebased);
     }
     return MergeSceneDonor(std::move(donor), from->title, quick);

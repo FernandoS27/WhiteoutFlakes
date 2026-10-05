@@ -7,8 +7,10 @@
 #include "edit/commands/command_args.h"
 #include "edit/commands/element_offer.h"
 #include "edit/commands/selection_query.h"
+#include "edit/element_edits.h"
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
+#include "edit/skin_edits.h"
 
 #include <whiteout/models/wem/geometry/ops.h>
 
@@ -402,6 +404,51 @@ ToolRefusal OpPlanar(Args& args, Offer& offer, MeshLevel level, OpRun&) {
                          normal ? normal->normalized() : Vector3f{0, 0, 0});
 }
 
+/// The Control Gizmo as one press (MCP_NEXT_PLAN.md 5.8): a lattice boxed round
+/// the selection on the model's axes, its named control points moved, the
+/// shape bent with them.
+ToolRefusal OpLattice(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    u32 divisions[3] = {3, 3, 3};
+    if (const json::Value* list = args.Raw("divisions"); list && list->isArray() && list->size() == 3)
+        for (u32 a = 0; a < 3; ++a)
+            divisions[a] = std::clamp(list->at(a).asU32(3), 1u, 15u);
+    const json::Value* moves = args.Raw("moves");
+    if (!moves || !moves->isArray() || moves->size() == 0) {
+        args.Fail("moves is required: [{\"point\": [i,j,k], \"by\": [x,y,z]}], each index 0 to its divisions");
+        return {};
+    }
+    EditSession& session = offer.Scope().session;
+    // At the meshes level the lattice boxes the selected meshes: these.
+    if (level == MeshLevel::Mesh)
+        session.SetSelectionAsStep([&] { session.MeshPicks().SetAll(offer.Meshes()); });
+    const Vector3f axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    LatticeDrag drag;
+    if (const ToolRefusal refused = BeginLattice(offer.Scope(), level, drag, axes, divisions); refused.Refused())
+        return refused;
+    wem::geom::Lattice& lattice = drag.lattice;
+    for (usize i = 0; i < moves->size(); ++i) {
+        const json::Value& point = moves->at(i).arrayOf("point");
+        const json::Value& by = moves->at(i).arrayOf("by");
+        if (point.size() != 3 || by.size() != 3) {
+            args.Fail("moves[" + std::to_string(i) + "] takes point [i,j,k] and by [x,y,z]");
+            return {};
+        }
+        u32 at[3];
+        for (u32 a = 0; a < 3; ++a) {
+            at[a] = point.at(a).asU32();
+            if (at[a] >= lattice.points[a]) {
+                args.Fail("moves[" + std::to_string(i) + "].point is past the lattice: " +
+                          std::to_string(lattice.points[a]) + " points along that axis, from 0");
+                return {};
+            }
+        }
+        lattice.controls[lattice.index(at[0], at[1], at[2])] +=
+            Vector3f{by.at(0).asF32(), by.at(1).asF32(), by.at(2).asF32()};
+    }
+    DeformLattice(session, drag, /*reshade=*/true);
+    return {};
+}
+
 ToolRefusal OpTriangulate(Args&, Offer& offer, MeshLevel level, OpRun&) {
     return RunTriangulate(offer.Scope(), level);
 }
@@ -556,6 +603,11 @@ const OpEntry kOps[] = {
      MeshLevel::Mesh, kMeshes | kFaces,
      R"("outside":{"type":"boolean","default":true},"angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60})",
      OpNormals, kWrites},
+    {"mesh_lattice", "Bend the meshes (or the selected faces) with a lattice boxed round them on the model's axes: "
+                     "divisions+1 control points along each, the named ones moved by an offset.",
+     MeshLevel::Mesh, kMeshes | kFaces,
+     R"("divisions":{"type":"array","items":{"type":"integer","minimum":1,"maximum":15},"minItems":3,"maxItems":3},"moves":{"type":"array","items":{"type":"object"},"description":"[{point: [i,j,k], by: [x,y,z]}]: (0,0,0) is the box's lowest corner."})",
+     OpLattice, kWrites},
 };
 
 std::string OpSchema(const char* own) {
@@ -780,6 +832,7 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
     wem::Model& model = session.Document().models[session.ModelIndex()];
     ToolOptionsScope options(session);
     u32 made = wem::kInvalidIndex;
+    bool fresh = false;
     CommandResult result;
     if (primitive == "lathe") {
         wem::geom::LatheParams params;
@@ -805,6 +858,7 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
         if (refused.Refused())
             return CommandResult::Fail(RefusalText(refused));
         made = into ? *into : before;
+        fresh = !into;
         if (!into && !name.empty())
             RenameMesh(session, made, name);
     } else if (!primitive.empty()) {
@@ -834,6 +888,7 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
         if (refused.Refused())
             return CommandResult::Fail(RefusalText(refused));
         made = into ? *into : before;
+        fresh = !into;
         if (!into && !name.empty())
             RenameMesh(session, made, name);
     } else {
@@ -872,6 +927,16 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
             result.text = "The faces were not a manifold surface: " + std::to_string(outcome.repairs.verticesAdded) +
                           " vertices were split and " + std::to_string(outcome.repairs.facesDropped) +
                           " faces dropped to make one. ";
+    }
+    // A primitive is made bound to the first bone; bone moves it whole.
+    if (bone && fresh && made < model.meshes.size()) {
+        const u32 one[] = {made};
+        SkinCapture capture = CaptureSkinWhole(model, one);
+        const wem::geom::Influence whole{*bone, 1.0f};
+        for (u32 v = 0; v < model.meshes[made].vertexCount(); ++v)
+            WriteVertexInfluences(model.meshes[made], v, std::span<const wem::geom::Influence>(&whole, 1));
+        if (SkinEdit edit = MakeSkinEdit(model, std::move(capture)); !edit.empty())
+            session.Commit(std::move(edit));
     }
     if (material && !primitive.empty() && made < model.meshes.size()) {
         std::vector<SectionRef> sections;
