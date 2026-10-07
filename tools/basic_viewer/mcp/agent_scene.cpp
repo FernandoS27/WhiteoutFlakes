@@ -48,6 +48,9 @@ bool AgentScene::Spawn(const Document& document, const edit::EditSession& sessio
     if (!actor)
         return false;
     actor_ = actor->handle;
+    // A picture of a pose plays nothing: no event fires in this scene, the
+    // spawn's own first frame included.
+    actor->events.Seek();
     // Its uploads first, as the harness settles a spawn: the bone palette is
     // made there, and a tick without it leaves the first tile unposed.
     service_.PumpAssetsViaProvider();
@@ -73,6 +76,7 @@ void AgentScene::Pose(const std::string& sequence, i32 ms, std::span<const NodeO
             index = static_cast<i32>(i);
     actor->playbackSpeed = 0.0f;
     actor->restPose = index < 0;
+    actor->events.Seek();
     // The global loops at the clip's own time, as `pose_query` reads them.
     actor->globalClockMs = (std::max)(ms, 0);
     if (index >= 0) {

@@ -642,6 +642,8 @@ void ViewerUI::HandleShortcuts() {
             animationTimeline_.EraseSelectedKeys();
         else if (state.workspace == Workspace::Profiles)
             ctx_.app.Edit().RemoveProfile(profilePanel_.Selected(*session));
+        else if (state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::Fracture)
+            ran = FractureOverlay::DeletePlane(ctx_.app); // the picked plane
         else if (state.workspace == Workspace::Workshop)
             ran = workshopPanel_.EraseSelected();
         else if (state.workspace == Workspace::Mesh && session->Level() == edit::MeshLevel::Polygon)
@@ -887,12 +889,24 @@ void ViewerUI::HandleShortcuts() {
             FractureOverlay::FrameTargets(ctx_.app);
         else if (Pressed(Hotkey::Cancel))
             FractureOverlay::StepBack(ctx_.app);
-        else if (Pressed(Hotkey::Move))
-            ctx_.app.Edit().Workshop().fracture.blastShown = true;
-        else if (Pressed(Hotkey::FractureStatic))
+        else if (const bool move = Pressed(Hotkey::Move), turn = Pressed(Hotkey::Rotate);
+                 move || turn || Pressed(Hotkey::Scale)) {
+            // In Slices, with the start closed, the gizmo is the picked
+            // plane's: W moves it, E turns it and R sizes it. Else W shows
+            // the start.
+            WorkshopState::Fracture& fracture = ctx_.app.Edit().Workshop().fracture;
+            if (fracture.settings.method != 0 && !fracture.blastShown)
+                fracture.planeTool = move ? 0 : turn ? 1 : 2;
+            else if (move)
+                fracture.blastShown = true;
+        } else if (Pressed(Hotkey::FractureStatic))
             ctx_.app.Edit().SetFracturePicksStatic(true);
         else if (Pressed(Hotkey::FractureDynamic))
             ctx_.app.Edit().SetFracturePicksStatic(false);
+        else if (Pressed(Hotkey::FracturePickMeshes))
+            ctx_.app.Edit().Workshop().fracture.picking = true;
+        else if (Pressed(Hotkey::FracturePickPieces))
+            ctx_.app.Edit().Workshop().fracture.picking = false;
         // Simulate's transport, while it is open.
         WorkshopState::Fracture& f = ctx_.app.Edit().Workshop().fracture;
         if (f.simulate && f.draft && f.draft->made.clip < f.draft->document.clips.size()) {
@@ -2900,7 +2914,15 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
 // pulled half apart, `-fracture-static` with *Below a height…* armed and
 // applied, `-fracture-blast` with the blast shown, `-fracture-simulate` the
 // recording paused at 0.6 s, and `-fracture-made` that created and baked, seen
-// in the Physics workspace.
+// in the Physics workspace. `-fracture-slices` is that mesh cut into bricks by
+// five planes and pulled a little apart, `-fracture-slice-limb` one plane of
+// a size of its own, picked, `-fracture-slice-skeleton` one across everything
+// with the skeleton cut, `-fracture-collapse` the
+// Collapse quick start with the start shown, the pieces shaded by their release,
+// `-fracture-collapsed` that simulated and paused at 1.6 s,
+// and `-fracture-filling` the filling in a new material laid out in one square.
+// `-fracture-filling-cycle` creates that, opens it and removes it: no shot
+// unless the material came with the fracture and went with it.
 bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -2943,27 +2965,102 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         edit::FractureSettings settings = ws.fracture.settings;
         settings.targets = {{largest, 16}};
         settings.name = model.meshes[largest].name;
+        Vector3f low{0, 0, 0};
+        Vector3f high{0, 0, 0};
+        const bool sliced = panel.rfind("edit-workshop-fracture-slice", 0) == 0;
+        if (sliced && !edit::TargetBox(session->Document(), session->ModelIndex(), settings, low, high))
+            return false;
+        if (panel == "edit-workshop-fracture-slices") {
+            // Bricks: two planes up, two across, and one that leans.
+            settings.method = 1;
+            const auto add = [&](const Vector3f& normal, u32 count, f32 jitter, f32 tilt) {
+                for (const edit::FracturePlane& plane :
+                     edit::SpreadPlanes(low, high, normal, count, jitter, tilt, settings.seed))
+                    settings.planes.push_back(plane);
+            };
+            add({0, 0, 1}, 2, 0.0f, 0.0f);
+            add({1, 0, 0}, 2, 0.0f, 0.0f);
+            add({0, 1, 0}, 1, 0.5f, 0.2f);
+        }
+        if (panel == "edit-workshop-fracture-slice-limb" || panel == "edit-workshop-fracture-slice-skeleton") {
+            // One plane of a size of its own: two thirds of the way up, over
+            // the mesh's one side and a third of its width, so it cuts what it
+            // holds and no more. `-skeleton` crosses all of it, and the pieces
+            // keep their skin.
+            settings.method = 1;
+            edit::FracturePlane plane = edit::PlaneAcross(low, high, Vector3f{0, 0, 1});
+            plane.centre.z = low.z + 0.66f * (high.z - low.z);
+            if (panel == "edit-workshop-fracture-slice-limb") {
+                plane.along = Vector3f{0, 1, 0};
+                plane.centre.y = low.y + 0.15f * (high.y - low.y);
+                plane.width = 0.17f * (high.y - low.y);
+                plane.height = 0.6f * (high.x - low.x);
+            } else {
+                settings.cutSkeleton = true;
+            }
+            settings.planes = {plane};
+        }
+        if (panel == "edit-workshop-fracture-collapse" || panel == "edit-workshop-fracture-collapsed") {
+            // The Collapse quick start.
+            settings.push = edit::FracturePush::None;
+            settings.release = edit::FractureRelease::BottomUp;
+            settings.over = 1.0f;
+            settings.loosen = 0.2f;
+        }
+        if (panel == "edit-workshop-fracture-filling" || panel == "edit-workshop-fracture-filling-cycle") {
+            settings.filling = 1;
+            settings.fillingUvs = 1;
+        }
         app.Edit().SetFractureSettings(settings);
         app.Edit().WaitFracture();
         if (panel == "edit-workshop-fracture-exploded")
             ws.fracture.exploded = 0.5f;
+        // Pulled a little apart, so the flat cuts show.
+        if (sliced)
+            ws.fracture.exploded = panel == "edit-workshop-fracture-slices" ? 0.3f : 0.15f;
+        // The one plane picked, with the gizmo that sizes it.
+        if (panel == "edit-workshop-fracture-slice-limb") {
+            ws.fracture.plane = 0;
+            ws.fracture.planeTool = 2;
+        }
         if (panel == "edit-workshop-fracture-static") {
             app.Edit().ApplyFractureRule(edit::StayRule::Below);
             app.Edit().WaitFracture();
         }
-        ws.fracture.blastShown = panel == "edit-workshop-fracture-blast";
-        if (panel == "edit-workshop-fracture-simulate") {
+        ws.fracture.blastShown = panel == "edit-workshop-fracture-blast" || panel == "edit-workshop-fracture-collapse";
+        if (panel == "edit-workshop-fracture-simulate" || panel == "edit-workshop-fracture-collapsed") {
             ws.fracture.simulate = true;
             app.Edit().WaitFractureRecording();
             ws.fracture.playing = false;
-            ws.fracture.playhead = 0.6f;
+            ws.fracture.playhead = panel == "edit-workshop-fracture-collapsed" ? 1.6f : 0.6f;
             if (!ws.fracture.recording)
                 return false;
         }
-        if (ws.fracture.blastShown)
+        if (panel == "edit-workshop-fracture-blast")
             FractureOverlay::FrameBlast(app);
         else
             FractureOverlay::FrameTargets(app);
+        if (panel == "edit-workshop-fracture-filling-cycle") {
+            // Create writes the filling's material with the fracture; opened,
+            // the settings name it and the draft breaks into it again; Remove
+            // takes both out.
+            const auto slots = [&] { return session->Document().models[session->ModelIndex()].materialSlots.size(); };
+            const std::size_t before = slots();
+            ws.fracture.bake = false;
+            app.Edit().CommitFracture();
+            if (ws.fracture.madeRig == ~0u || slots() != before + 1 || ws.fracture.settings.filling != 0 ||
+                !ws.fracture.settings.insideMade)
+                return false;
+            app.Edit().WaitFracture();
+            if (!ws.fracture.draft || !ws.fracture.draft->result.ok() ||
+                ws.fracture.draft->document.models[ws.fracture.draft->model].materialSlots.size() != before + 1)
+                return false;
+            app.Edit().RemoveFracture();
+            if (slots() != before)
+                return false;
+            app.Edit().WaitFracture();
+            return ws.fracture.draft && ws.fracture.draft->result.ok() && ws.fracture.settings.filling == 1;
+        }
         if (panel == "edit-workshop-fracture-made") {
             app.Edit().CommitFracture();
             app.Edit().WaitFractureBake();

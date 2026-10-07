@@ -387,9 +387,14 @@ struct WorkshopState {
         u32 revision = 0;
         std::shared_ptr<edit::FractureWorker> worker;
         std::shared_ptr<const edit::FractureDraft> draft;
-        /// *Pick in view* (§3.3): the view picks meshes, and shows the model;
-        /// off, it picks the draft's pieces.
+        /// What a click in the view picks: the meshes to break, or, off, the
+        /// draft's pieces. The user's switch: nothing else moves it
+        /// (EDIT_MODE_FRACTURE_NEXT_DESIGN.md §1.2).
         bool picking = true;
+        /// *Slices*: the plane picked, or none, and what the gizmo does to
+        /// it: moves it, turns it or sizes it.
+        u32 plane = ~0u;
+        u8 planeTool = 0;
         std::vector<u32> pieces;
         u32 hovered = ~0u;
         f32 exploded = 0.0f;
@@ -398,8 +403,8 @@ struct WorkshopState {
         bool heightArmed = false;
         f32 height = 0.0f;
         std::vector<u8> heightBase;
-        /// The blast in the view (§3.3): its sphere, arrows, gizmo and radius
-        /// handle. The Blast section opens and closes with it.
+        /// The start in the view (§3.3): its sphere, arrows, gizmo and radius
+        /// handle. The Start section opens and closes with it.
         bool blastShown = false;
         /// Simulate (§10): open, playing, and the playhead in the blast clip,
         /// seconds. The section opens and closes with it.

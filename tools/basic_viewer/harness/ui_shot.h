@@ -195,8 +195,19 @@
 // edit-workshop-fracture-static (*Below a height…* armed and applied, the low
 // pieces grey), edit-workshop-fracture-blast (the blast's sphere, push
 // arrows, gizmo and radius handle), edit-workshop-fracture-simulate (the
-// recording paused at 0.6 s, its readouts) and edit-workshop-fracture-made
+// recording paused at 0.6 s, its readouts), edit-workshop-fracture-made
 // (created and baked, the Physics workspace showing its rig),
+// edit-workshop-fracture-slices (cut into bricks along five planes, each a
+// rectangle of its own in the view), edit-workshop-fracture-slice-limb (one
+// plane a third as wide as the mesh, picked, with the gizmo that sizes it: it
+// cuts what it holds and no more) and edit-workshop-fracture-slice-skeleton
+// (one plane across everything, the pieces keeping their skin),
+// edit-workshop-fracture-collapse (no push, let go from the bottom up: the
+// pieces shaded by when they let go), edit-workshop-fracture-collapsed (that
+// recorded and paused at 1.6 s), edit-workshop-fracture-filling (the
+// filling in a new material, in one square) and
+// edit-workshop-fracture-filling-cycle (that created, opened and removed: the
+// draft that is left, if the material came and went with the fracture),
 // edit-workshop-tools (the ribbon's Tool menu, by category, held open),
 // edit-layout-wide, -floating, -minimized, -maximized and -rail (the Nodes
 // panel dragged wider, torn off, minimized with Select from List into the

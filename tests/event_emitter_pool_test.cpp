@@ -136,6 +136,33 @@ TEST_CASE("event pool: a seek fires nothing it jumped over", "[events]") {
     CHECK(r.At(600) == 1);
 }
 
+TEST_CASE("event pool: a play fires the key it starts on", "[events]") {
+    LoadSounds();
+    Rig r;
+    r.pool.Reset({Death({0, 500})}, {});
+    // Posed on the clip's first millisecond, and standing there: nothing.
+    r.pool.Seek();
+    CHECK(r.At(0) == 0);
+    CHECK(r.At(0) == 0);
+    // The play from it, whatever its first step lands on.
+    r.pool.PlayFrom(0);
+    CHECK(r.At(16) == 1);
+    CHECK(r.At(400) == 0);
+
+    // From the middle: the key under the playhead and none before it, even on
+    // a tick that has not moved yet.
+    r.pool.Seek();
+    CHECK(r.At(500) == 0);
+    r.pool.PlayFrom(500);
+    CHECK(r.At(500) == 1);
+    CHECK(r.At(600) == 0);
+
+    // A seek after it takes the play back.
+    r.pool.PlayFrom(0);
+    r.pool.Seek();
+    CHECK(r.At(100) == 0);
+}
+
 TEST_CASE("event pool: a new pool sought mid-window starts at the clock", "[events]") {
     LoadSounds();
     // What a rebuild hands over: the actor is already past 500, and the old
@@ -171,4 +198,14 @@ TEST_CASE("event pool: a global-sequence event plays on the pinned clock", "[eve
     CHECK(r.At(0, 2100) == 0);
     CHECK(r.At(0, 2400) == 0);
     CHECK(r.At(0, 2600) == 1);
+
+    // A play's start is the sequence's own. Releasing the pin for it is still
+    // a jump of this clock, 200 to 600 here, and 500 is not played through.
+    r.actor.globalClockMs = 200;
+    r.pool.Seek();
+    CHECK(r.At(0, 2700) == 0);
+    r.actor.globalClockMs.reset();
+    r.pool.PlayFrom(0);
+    CHECK(r.At(0, 3600) == 0);
+    CHECK(r.At(0, 3700) == 0);
 }

@@ -17,6 +17,7 @@
 
 #include <whiteout/models/wem/document.h>
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -47,6 +48,8 @@ struct FractureDraft {
     /// The break before the physics: what a change to the physics alone
     /// starts from again, keeping the pieces (§11.2).
     wem::Document broken;
+    /// The break made the filling's own material in `broken` (NEXT §5.2).
+    bool fillingMade = false;
     /// What Create commits.
     wem::Document document;
     /// The draft with each piece a mesh of its own.
@@ -55,6 +58,10 @@ struct FractureDraft {
     std::vector<u32> pieceOfMesh;
     /// Per piece, its display meshes.
     std::vector<std::vector<u32>> meshesOfPiece;
+    /// Per display mesh, the mesh it is in the document that was broken: a
+    /// piece's is its target, so a piece can stand for its mesh in the view.
+    /// None for a mesh the break added and hid (a whole mesh).
+    std::vector<u32> sourceOfMesh;
     /// Per piece, one of six shades: neighbours never share one (§7.2).
     std::vector<u8> shade;
     std::vector<u8> statics;
@@ -62,6 +69,9 @@ struct FractureDraft {
     /// once for every piece beside it, so each half moves with its piece.
     std::vector<Vector3f> cracks;
     std::vector<u32> crackPiece;
+    /// With the skeleton cut, each crack point's skin, so a crack bends with
+    /// its piece: the heaviest four, a weight of 0 for none. Else empty.
+    std::vector<std::array<wem::geom::Influence, 4>> crackSkin;
     /// Per piece, its lowest point's height at rest: the rules' (§7.2).
     std::vector<f32> pieceLow;
     /// The targets' box and its middle, at rest: what the exploded view and
@@ -112,6 +122,10 @@ void PoseFractureRun(const FractureDraft& draft, const wem::BakeRun& run, f32 se
 /// A piece's colour (§7.2): shades of the Physics workspace's Dynamic blue, or
 /// of its Static grey.
 Vector3f PieceColour(u8 shade, bool fixed);
+
+/// A dynamic piece's colour by when it lets go (NEXT §4.2), @p share 0 for
+/// the first and 1 for the last: yellow to deep red, as the push arrows run.
+Vector3f ReleaseColour(f32 share, u8 shade);
 
 /// The draft on a worker of its own, one at a time: asking again while one
 /// runs keeps the newest wish, which starts when the running one is done.

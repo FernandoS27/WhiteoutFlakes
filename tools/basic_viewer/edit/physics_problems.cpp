@@ -145,13 +145,16 @@ bool Targets(const wem::Document& document, wem::ProfileId profile) {
            std::find(document.profiles.begin(), document.profiles.end(), profile) != document.profiles.end();
 }
 
-/// Each convex hull of @p body as the half-spaces holding it, model space.
+/// Each convex hull of @p body as the half-spaces holding it, model space: at
+/// rest, or where @p pose has its node.
 std::vector<std::vector<wem::geom::fracture::HalfSpace>> HullPlanes(const wem::Model& model,
-                                                                    const wem::PhysicsBody& body) {
+                                                                    const wem::PhysicsBody& body,
+                                                                    const wem::Pose* pose) {
     std::vector<std::vector<wem::geom::fracture::HalfSpace>> out;
     if (body.node >= model.nodes.size())
         return out;
-    const Matrix44f node = NodeFrame(model.nodes, body.node);
+    const Matrix44f node = pose != nullptr && body.node < pose->frame.size() ? pose->frame[body.node]
+                                                                             : NodeFrame(model.nodes, body.node);
     for (const wem::PhysicsShape& shape : body.shapes) {
         if (shape.kind != wem::PhysicsShapeKind::ConvexHull || shape.points.size() < 4)
             continue;
@@ -186,10 +189,11 @@ std::vector<std::vector<wem::geom::fracture::HalfSpace>> HullPlanes(const wem::M
 
 /// Whether two of a fracture's pieces truly interpenetrate: their hulls'
 /// cores share a volume (EDIT_MODE_FRACTURE_DESIGN.md §9.4). Inset hulls that
-/// touch, as neighbours do, do not.
-bool CoresOverlap(const wem::Model& model, const wem::PhysicsBody& a, const wem::PhysicsBody& b) {
-    const auto ha = HullPlanes(model, a);
-    const auto hb = HullPlanes(model, b);
+/// touch, as neighbours do, do not. With @p pose, as it has them.
+bool CoresOverlap(const wem::Model& model, const wem::PhysicsBody& a, const wem::PhysicsBody& b,
+                  const wem::Pose* pose) {
+    const auto ha = HullPlanes(model, a, pose);
+    const auto hb = HullPlanes(model, b, pose);
     for (const auto& pa : ha)
         for (const auto& pb : hb) {
             std::vector<wem::geom::fracture::HalfSpace> both = pa;
@@ -246,11 +250,20 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         out.push_back(std::move(problem));
     };
 
+    // A fracture's joints are the model's own ragdoll's, stated again on its
+    // pieces (EDIT_MODE_FRACTURE_NEXT_DESIGN.md §12.5): the ragdoll's rows say
+    // what there is to say, and the pieces are made from it again.
+    const auto ofPiece = [&](u32 id) {
+        return std::any_of(physics.rigs.begin(), physics.rigs.end(), [&](const wem::PhysicsRig& rig) {
+            return rig.fracture.has_value() && std::find(rig.bodies.begin(), rig.bodies.end(), id) != rig.bodies.end();
+        });
+    };
+
     // The joints.
     for (const wem::PhysicsJoint& joint : physics.joints) {
         const wem::PhysicsBody* a = physics.body(joint.bodyA);
         const wem::PhysicsBody* b = physics.body(joint.bodyB);
-        if (a == nullptr || b == nullptr)
+        if (a == nullptr || b == nullptr || ofPiece(b->id))
             continue;
         const std::string name = NameOf(owner, b->id);
         const std::vector<PhysicsPick> self{{Kind::Joint, joint.id}};
@@ -284,7 +297,8 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         for (const wem::PhysicsJoint& joint : physics.joints) {
             const wem::PhysicsBody* a = physics.body(joint.bodyA);
             const wem::PhysicsBody* b = physics.body(joint.bodyB);
-            if (a == nullptr || b == nullptr || a->node >= pose.frame.size() || b->node >= pose.frame.size())
+            if (a == nullptr || b == nullptr || a->node >= pose.frame.size() || b->node >= pose.frame.size() ||
+                ofPiece(b->id))
                 continue;
             const JointPose at = JointPoseOf(joint.frameA * pose.frame[a->node], joint.frameB * pose.frame[b->node]);
             if (PastLimits(joint, at, 1.0f * kRadians))
@@ -331,6 +345,22 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         });
         // A fracture's pieces are joined by nothing, and touch by design.
         const bool fracture = rig.fracture.has_value();
+        // Pieces that kept their skin were hulled as they stand at the start
+        // (EDIT_MODE_FRACTURE_NEXT_DESIGN.md §12.3): that is where they are
+        // compared, not at rest, where each hull is its own bone's.
+        wem::Pose started;
+        bool posed = false;
+        if (fracture && rig.fracture->cutSkeleton) {
+            const u32 clip = FractureStartClip(document, model, static_cast<u32>(&rig - physics.rigs.data()));
+            if (clip < document.clips.size()) {
+                wem::Mix mix;
+                mix.plays = {wem::Play{clip,
+                                       std::clamp(rig.fracture->at, 0.017f, std::max(document.clips[clip].duration, 0.017f)),
+                                       1.0f, false}};
+                wem::Animator(document, model).evaluate(mix, started);
+                posed = true;
+            }
+        }
         for (const wem::PhysicsBody* body : members) {
             const bool joined = std::any_of(physics.joints.begin(), physics.joints.end(), [&](const wem::PhysicsJoint& j) {
                 return j.bodyA == body->id || j.bodyB == body->id;
@@ -345,7 +375,7 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
                 if (Joined(physics, members[i]->id, members[j]->id))
                     continue;
                 if (fracture) {
-                    if (CoresOverlap(owner, *members[i], *members[j]))
+                    if (CoresOverlap(owner, *members[i], *members[j], posed ? &started : nullptr))
                         add(wem::Severity::Warning, ProblemKind::Overlap, "physics.problem.overlap",
                             NameOf(owner, members[i]->id) + ", " + NameOf(owner, members[j]->id),
                             {{Kind::Body, members[i]->id}, {Kind::Body, members[j]->id}}, ProblemFix::None);
@@ -395,14 +425,27 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
             add(wem::Severity::Warning, ProblemKind::LooseDynamic, "physics.problem.loose_dynamic",
                 NameOf(owner, body.id), {{Kind::Body, body.id}}, ProblemFix::None);
     }
-    // A moving body inside a following one at rest, which the preheat pushes out.
+    // A moving body inside a following one at rest, which the preheat pushes
+    // out: two of one rig, or two no rig holds. Each rig is simulated in a
+    // world of its own, so a body never meets another rig's.
+    const auto together = [&](u32 one, u32 other) {
+        bool heldOne = false, heldOther = false;
+        for (const wem::PhysicsRig& rig : physics.rigs) {
+            const bool hasOne = holds(rig, one), hasOther = holds(rig, other);
+            if (hasOne && hasOther)
+                return true;
+            heldOne |= hasOne;
+            heldOther |= hasOther;
+        }
+        return !heldOne && !heldOther;
+    };
     for (u32 i = 0; i < physics.bodies.size(); ++i) {
         const wem::PhysicsBody& moving = physics.bodies[i];
         if (!rest.movable(i) || moving.shapes.empty() || following(moving))
             continue;
         for (const wem::PhysicsBody& follows : physics.bodies) {
             if (&follows == &moving || follows.shapes.empty() || !following(follows) ||
-                Joined(physics, moving.id, follows.id))
+                Joined(physics, moving.id, follows.id) || !together(moving.id, follows.id))
                 continue;
             const auto [xa, xb, xr] = Reach(owner, moving);
             const auto [ya, yb, yr] = Reach(owner, follows);
@@ -665,23 +708,15 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
                 {{Kind::Collider, collider.id}}, ProblemFix::None);
     }
 
-    // The Fracture's (EDIT_MODE_FRACTURE_DESIGN.md §15). Its blast clip is the
-    // one its rig's *Ragdoll now* is keyed in.
+    // The Fracture's (EDIT_MODE_FRACTURE_DESIGN.md §15). Its clip is the one
+    // its start is keyed in: the rig's drop, or each piece's own release.
     const bool toWc3 = Targets(document, wem::ProfileId::Wc3Classic) || Targets(document, wem::ProfileId::Wc3Reforged);
     const bool toWow = Targets(document, wem::ProfileId::Wow);
     const bool toClassic = Targets(document, wem::ProfileId::Wc3Classic);
     for (const wem::PhysicsRig& rig : physics.rigs) {
         if (!rig.fracture)
             continue;
-        SwitchRow row;
-        row.kind = SwitchRow::Kind::Rig;
-        row.record = rig.id;
-        u32 blast = wem::kInvalidIndex;
-        for (u32 c = 0; c < document.clips.size() && blast == wem::kInvalidIndex; ++c) {
-            bool keyed = false;
-            if (document.clips[c].model == model && !KeyedSpans(document, model, c, row, &keyed).empty() && keyed)
-                blast = c;
-        }
+        const u32 blast = FractureStartClip(document, model, static_cast<u32>(&rig - physics.rigs.data()));
         if (blast != wem::kInvalidIndex) {
             const bool baked = document.clips[blast].physics && document.clips[blast].physics->baked;
             if (toWc3 && !baked)

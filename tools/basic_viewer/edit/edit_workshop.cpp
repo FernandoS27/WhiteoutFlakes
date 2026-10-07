@@ -371,10 +371,10 @@ u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop || !state.edit)
         return 0;
     if (ws.tool == WorkshopState::Tool::Fracture) {
-        // The draft's pieces in the meshes' place, once there is one and the
-        // view is not picking meshes; drawn again as *Show* changes.
+        // The draft's pieces in the meshes' place, once there is one; drawn
+        // again as *Show* changes.
         const WorkshopState::Fracture& fr = ws.fracture;
-        if (fr.picking || !fr.draft || !fr.draft->result.ok())
+        if (!fr.draft || !fr.draft->result.ok())
             return 0;
         return static_cast<u32>((fr.draft->generation * 2 + fr.show) % 0x7FFFFFFEu) + 1;
     }
@@ -466,6 +466,8 @@ const char* FractureRefusalKey(wem::geom::fracture::Refusal refusal) {
         return "repeated";
     case Refusal::NoPieces:
         return "no_pieces";
+    case Refusal::TooMany:
+        return "too_many";
     default:
         return "missing";
     }
@@ -671,11 +673,20 @@ void EditService::FinishFracture(DocumentState& state, const edit::FractureDraft
     WorkshopState::Fracture& fr = state.workshop.fracture;
     const bool update = fr.madeRig != ~0u;
     session.Settle();
+    // An Update that no longer wears the material the fracture made lets it go.
+    if (update) {
+        const wem::Model& was = session.Document().models[session.ModelIndex()];
+        const u32 rig = RigIndexOf(was, fr.madeRig);
+        if (rig != wem::kInvalidIndex && was.physics.rigs[rig].fracture->fillingMade)
+            edit::DropFillingMaterial(after, session.ModelIndex(), was.physics.rigs[rig].fracture->inside);
+    }
     edit::SceneImageEdit step;
     step.before = std::make_shared<const wem::Document>(session.Document());
     step.model = session.ModelIndex();
     step.addsNodes = true;
     step.addsMeshes = true;
+    step.addsMaterials = after.models[step.model].materialSlots.size() !=
+                         session.Document().models[step.model].materialSlots.size();
     step.addsClips = after.clips.size() != session.Document().clips.size();
     // Update removes the nodes it made before, so every node may move.
     step.renumbersNodes = true;
@@ -686,6 +697,17 @@ void EditService::FinishFracture(DocumentState& state, const edit::FractureDraft
     session.MeshPicks().Clear();
     session.Commit(edit::EditStep{std::move(step)});
     fr.madeRig = draft.made.rig;
+    // A material it made is the model's from here: the settings name it, so the
+    // next draft breaks into it rather than making another.
+    {
+        const wem::Model& now = session.Document().models[session.ModelIndex()];
+        const u32 rig = RigIndexOf(now, fr.madeRig);
+        if (rig != wem::kInvalidIndex && now.physics.rigs[rig].fracture->fillingMade) {
+            fr.settings.filling = 0;
+            fr.settings.inside = now.physics.rigs[rig].fracture->inside;
+            fr.settings.insideMade = true;
+        }
+    }
     fr.pieces.clear();
     char line[200];
     std::snprintf(line, sizeof(line), i18n::tr(update ? "fracture.status.updated" : "fracture.status.created"),
@@ -718,13 +740,24 @@ void EditService::RemoveFracture() {
     step.before = std::make_shared<const wem::Document>(session->Document());
     step.model = model;
     step.addsMeshes = true;
+    step.addsMaterials = after.models[model].materialSlots.size() != session->Document().models[model].materialSlots.size();
     step.renumbersNodes = true;
     step.after = std::make_shared<const wem::Document>(std::move(after));
+    // The material it made went with it: the settings make one again.
+    const bool madeFilling = fr.settings.insideMade && step.addsMaterials;
     session->Document() = *step.after;
     session->Selection().Clear();
     session->MeshPicks().Clear();
     session->Commit(edit::EditStep{std::move(step)});
     // The settings stay, a draft of a new fracture of what came back.
+    if (fr.settings.insideMade) {
+        fr.settings.insideMade = false;
+        if (madeFilling) {
+            fr.settings.inside = wem::kInvalidIndex;
+            fr.settings.filling = 1;
+        }
+        ++fr.generation;
+    }
     fr.madeRig = ~0u;
     fr.pieces.clear();
     fr.outcome = i18n::tr("fracture.status.removed");
@@ -799,8 +832,17 @@ void EditService::TickFracture(DocumentState& state, f32 dt) {
                               static_cast<int>(fr.draft->result.trianglesBefore),
                           static_cast<double>(fr.draft->seconds));
             fr.status = line;
-            // A first draft shows its pieces.
-            fr.picking = false;
+            // What was asked and what was made, and why they differ (NEXT §2.2).
+            const wem::geom::fracture::FractureResult& made = fr.draft->result;
+            // *Slices*: pieces a plane did not part, where it did not reach.
+            if (fr.draft->settings.method != 0)
+                std::snprintf(line, sizeof(line), i18n::tr("fracture.status.planes"), made.planes.size(),
+                              made.pieces.size(), made.split, made.joined);
+            else
+                std::snprintf(line, sizeof(line), i18n::tr("fracture.status.count"), made.asked, made.pieces.size(),
+                              made.split, made.merged, made.empty);
+            fr.status += "\n";
+            fr.status += line;
         } else if (fr.draft) {
             const std::string key = std::string("fracture.refused.") +
                                     FractureRefusalKey(fr.draft->result.refusal);
@@ -819,7 +861,6 @@ void EditService::TickFracture(DocumentState& state, f32 dt) {
     if (fr.settings.targets.empty()) {
         fr.worker->Clear();
         fr.draft.reset();
-        fr.picking = true;
         fr.status.clear();
         TouchWorkshop();
         return;
@@ -834,8 +875,9 @@ void EditService::TickFracture(DocumentState& state, f32 dt) {
         fr.worker->Want(session.Document(), model, fr.settings, fr.generation, session.Revision());
         return;
     }
+    // The material it made stays: the draft breaks into it again.
     wem::Document base = session.Document();
-    edit::Unfracture(base, model, rig);
+    edit::Unfracture(base, model, rig, true);
     fr.worker->Want(base, model, fr.settings, fr.generation, session.Revision());
 }
 
@@ -889,14 +931,20 @@ bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& act
         targets[n] = edit::RendererNodeOf(actor, ws.previewNodeObjectId, n);
     actor.hostOverrides = edit::MdxPoseOverrides(display, draft.model, pose, targets);
     actor.hostDeforms.clear();
-    // The tints (§7.2): a piece's shade, brighter while hovered.
+    // The tints (§7.2): a piece's shade, brighter while hovered. With *Start*
+    // open and a staggered release, a dynamic piece's says when it lets go.
     actor.geosetColorScales.clear();
+    const std::vector<f32>& releases = draft.made.releases;
+    const bool byRelease = fr.blastShown && fr.posed.empty() &&
+                           draft.physics.release != edit::FractureRelease::AllAtOnce && draft.physics.over > 0.0f;
     if (fr.show == 0)
         for (u32 m = 0; m < draft.pieceOfMesh.size() && m < ws.previewGeosetsOfMesh.size(); ++m) {
             const u32 p = draft.pieceOfMesh[m];
             if (p == ~0u)
                 continue;
             Vector3f colour = edit::PieceColour(draft.shade[p], draft.statics[p] != 0);
+            if (byRelease && draft.statics[p] == 0 && p < releases.size())
+                colour = edit::ReleaseColour(releases[p] / draft.physics.over, draft.shade[p]);
             if (p == fr.hovered)
                 colour = Vector3f(std::min(1.0f, colour.x * 1.3f + 0.1f), std::min(1.0f, colour.y * 1.3f + 0.1f),
                                   std::min(1.0f, colour.z * 1.3f + 0.1f));

@@ -487,8 +487,11 @@ std::optional<FracturePrepared> PrepareFractureCommand(CommandContext& context, 
         return std::nullopt;
     }
     const std::vector<u32> meshes = MeshesArg(args, session, "meshes");
+    // The total the meshes share by size; 1 keeps every one whole.
     const u16 pieces = static_cast<u16>(std::clamp(args.Number("pieces", 16.0f), 1.0f, 250.0f));
+    const json::Value* pins = args.Raw("pins");
     FractureSettings& s = out.settings;
+    s.total = std::max<u16>(pieces, 2);
     for (const u32 m : meshes) {
         const fr::Refusal refusal = fr::RefuseTarget(model, m);
         if (refusal != fr::Refusal::None) {
@@ -496,8 +499,121 @@ std::optional<FracturePrepared> PrepareFractureCommand(CommandContext& context, 
                     " cannot break: " + fr::ToString(refusal) + ".";
             return std::nullopt;
         }
-        s.targets.push_back({m, pieces});
+        s.targets.push_back({m, pieces == 1 ? u16{1} : u16{0}});
     }
+    // A mesh in pins has its own count; the rest take a share. By its handle,
+    // or by its name where that names one mesh alone.
+    if (pins != nullptr && pins->isObject())
+        for (std::size_t i = 0; i < pins->size(); ++i) {
+            const std::string& key = pins->memberAt(i).key;
+            u32 found = 0;
+            u32 at = 0;
+            for (u32 t = 0; t < meshes.size(); ++t)
+                if (session.Handles().HandleOf(HandleKind::Mesh, meshes[t]) == key || model.meshes[meshes[t]].name == key) {
+                    ++found;
+                    at = t;
+                }
+            if (found != 1) {
+                error = "pins: " + key +
+                        (found == 0 ? " is not one of meshes." : " names more than one of meshes: use its handle.");
+                return std::nullopt;
+            }
+            s.targets[at].pieces = static_cast<u16>(std::clamp(pins->memberAt(i).value.asF32(1.0f), 1.0f, 250.0f));
+        }
+    s.method = args.Enum<u8>("method", {{"fracture", 0}, {"slices", 1}}, 0);
+    // The planes: each entry one placed by hand ('at'), or several spread
+    // across the meshes. None asked for: three up the meshes.
+    if (s.method != 0) {
+        Vector3f low{0, 0, 0};
+        Vector3f high{0, 0, 0};
+        if (!TargetBox(session.Document(), session.ModelIndex(), s, low, high)) {
+            error = "The meshes have no points to cut.";
+            return std::nullopt;
+        }
+        const u32 seed = static_cast<u32>(std::max(args.Number("seed", 1.0f), 0.0f));
+        const auto vector = [&](const json::Value& entry, const char* key, Vector3f& out) {
+            const json::Value* value = entry.find(key);
+            if (value == nullptr)
+                return true;
+            if (!value->isArray() || value->size() != 3)
+                return false;
+            out = Vector3f(value->at(0).asF32(), value->at(1).asF32(), value->at(2).asF32());
+            return true;
+        };
+        const json::Value* planes = args.Raw("planes");
+        for (std::size_t i = 0; planes && planes->isArray() && i < planes->size(); ++i) {
+            const json::Value& entry = planes->at(i);
+            Vector3f normal{0, 0, 1};
+            if (const json::Value* along = entry.find("along"); along && !along->isArray()) {
+                const std::string axis = along->asString();
+                if (axis != "x" && axis != "y" && axis != "z") {
+                    error = "planes: along is 'x', 'y', 'z' or a direction [x,y,z].";
+                    return std::nullopt;
+                }
+                normal = axis == "x" ? Vector3f{1, 0, 0} : axis == "y" ? Vector3f{0, 1, 0} : Vector3f{0, 0, 1};
+            } else if (!vector(entry, "along", normal) || !vector(entry, "normal", normal)) {
+                error = "planes: a direction is [x,y,z].";
+                return std::nullopt;
+            }
+            if (!(normal.length() > 1e-6f)) {
+                error = "planes: a direction of no length.";
+                return std::nullopt;
+            }
+            normal = normal.normalized();
+            if (entry.find("at") != nullptr) {
+                // One plane, where it is put; with no size it crosses everything.
+                FracturePlane plane = PlaneAcross(low, high, normal);
+                Vector3f side = plane.along;
+                if (!vector(entry, "at", plane.centre) || !vector(entry, "side", side)) {
+                    error = "planes: at and side are [x,y,z].";
+                    return std::nullopt;
+                }
+                side = side - normal * side.dot(normal);
+                if (side.length() > 1e-6f)
+                    plane.along = side.normalized();
+                const f32 width = entry.f32Of("width", 0.0f);
+                const f32 height = entry.f32Of("height", 0.0f);
+                if (width > 0.0f)
+                    plane.width = width * 0.5f;
+                if (height > 0.0f)
+                    plane.height = height * 0.5f;
+                // A side with no size reaches across every mesh from where the plane stands.
+                ReachAcross(plane, low, high, !(width > 0.0f), !(height > 0.0f));
+                s.planes.push_back(plane);
+                continue;
+            }
+            const u32 count = static_cast<u32>(std::clamp(entry.f32Of("count", 3.0f), 1.0f, 16.0f));
+            const f32 jitter = std::clamp(entry.f32Of("jitter", 0.0f), 0.0f, 1.0f);
+            const f32 tilt = std::clamp(entry.f32Of("tilt", 0.0f), 0.0f, 30.0f) * 0.01745329f;
+            const f32 shift = entry.f32Of("shift", 0.0f);
+            for (FracturePlane plane : SpreadPlanes(low, high, normal, count, jitter, tilt, seed + static_cast<u32>(i))) {
+                plane.centre = plane.centre + normal * shift;
+                s.planes.push_back(plane);
+            }
+        }
+        if (planes != nullptr && s.planes.empty()) {
+            error = "planes is empty: give at least one.";
+            return std::nullopt;
+        }
+        if (s.planes.empty())
+            s.planes = SpreadPlanes(low, high, Vector3f{0, 0, 1}, 3, 0.0f, 0.0f, seed);
+        s.cutSkeleton = args.Bool("cut_skeleton", false);
+        s.cutRagdoll = args.Bool("cut_ragdoll", true);
+    }
+    s.push = args.Enum<FracturePush>(
+        "push", {{"blast", FracturePush::Blast}, {"implode", FracturePush::Implode}, {"none", FracturePush::None}},
+        FracturePush::Blast);
+    s.release = args.Enum<FractureRelease>("release",
+                                           {{"all", FractureRelease::AllAtOnce},
+                                            {"bottom_up", FractureRelease::BottomUp},
+                                            {"top_down", FractureRelease::TopDown},
+                                            {"outward", FractureRelease::Outward}},
+                                           FractureRelease::AllAtOnce);
+    s.over = std::clamp(args.Number("over", s.over), 0.05f, 10.0f);
+    s.loosen = std::clamp(args.Number("loosen", 0.0f), 0.0f, 0.4f);
+    s.before = args.Enum<FractureBefore>(
+        "before", {{"auto", FractureBefore::Auto}, {"whole", FractureBefore::Whole}, {"pieces", FractureBefore::Pieces}},
+        FractureBefore::Auto);
     s.name = args.String("name", meshes.empty() ? std::string("Fracture") : model.meshes[meshes.front()].name);
     s.seed = static_cast<u32>(std::max(args.Number("seed", 1.0f), 0.0f));
     s.nearBlast = std::clamp(args.Number("near_blast", s.nearBlast), 0.0f, 1.0f);
@@ -515,6 +631,48 @@ std::optional<FracturePrepared> PrepareFractureCommand(CommandContext& context, 
             return std::nullopt;
         }
         s.inside = static_cast<u32>(found - model.materialSlots.begin());
+    }
+    if (const json::Value* filling = args.Raw("filling"); filling && filling->isObject()) {
+        // 'same', 'new' (a copy of the outside's, or over `texture`), or a slot's name.
+        const std::string& material = filling->stringOf("material");
+        const std::string& texture = filling->stringOf("texture");
+        if (material == "new") {
+            s.inside = wem::kInvalidIndex;
+            s.filling = 1;
+            if (!texture.empty()) {
+                const std::vector<wem::TextureRef>& textures = session.Document().textures;
+                for (u32 t = 0; t < textures.size() && s.fillingTexture == wem::kInvalidIndex; ++t)
+                    if (textures[t].path == texture)
+                        s.fillingTexture = t;
+                if (s.fillingTexture == wem::kInvalidIndex) {
+                    error = "filling.texture names no texture of the document: " + texture + ".";
+                    return std::nullopt;
+                }
+                s.filling = 2;
+            }
+        } else if (material == "same") {
+            s.inside = wem::kInvalidIndex;
+        } else if (!material.empty()) {
+            const auto found = std::find(model.materialSlots.begin(), model.materialSlots.end(), material);
+            if (found == model.materialSlots.end()) {
+                error = "filling.material names no material slot of the model: " + material + ".";
+                return std::nullopt;
+            }
+            s.inside = static_cast<u32>(found - model.materialSlots.begin());
+        }
+        const bool own = s.filling != 0 || s.inside != wem::kInvalidIndex;
+        const std::string& uvs = filling->stringOf("uvs");
+        if (!uvs.empty() && uvs != "tiled" && uvs != "square") {
+            error = "filling.uvs is 'tiled' or 'square'.";
+            return std::nullopt;
+        }
+        if (uvs == "square" && !own) {
+            error = "filling.uvs 'square' needs the filling's own material: over the outside's it would cover its UVs.";
+            return std::nullopt;
+        }
+        // Its own material is one square unless it says tiled.
+        s.fillingUvs = uvs == "square" || (uvs.empty() && s.filling != 0) ? 1 : 0;
+        s.mapSize = static_cast<u32>(std::clamp(filling->f32Of("map", 1024.0f), 64.0f, 8192.0f));
     }
     s.uvScale = std::max(args.Number("uv_scale", s.uvScale), 0.01f);
     s.keepWhole = args.Bool("keep_whole", true);
@@ -656,6 +814,20 @@ CommandResult FinishFractureCommand(EditSession& session, const FracturePrepared
         fixed += s != 0 ? 1 : 0;
     CommandResult out;
     out.data.set("pieces", Num(static_cast<f64>(draft.result.pieces.size())));
+    // What was asked, and why the pieces differ: asked + split - joined - empty.
+    out.data.set("asked", Num(draft.result.asked));
+    out.data.set("split", Num(draft.result.split));
+    out.data.set("joined", Num(draft.result.merged + draft.result.joined));
+    out.data.set("empty", Num(draft.result.empty));
+    if (draft.settings.method != 0)
+        out.data.set("planes", Num(static_cast<f64>(draft.result.planes.size())));
+    if (draft.spec.inside < made.materialSlots.size())
+        out.data.set("filling_material", Str(made.materialSlots[draft.spec.inside]));
+    if (draft.result.fillingIslands > 0) {
+        out.data.set("filling_islands", Num(draft.result.fillingIslands));
+        out.data.set("filling_texels_per_unit",
+                     Num(static_cast<f64>(draft.result.fillingDensity) * static_cast<f64>(draft.spec.mapSize)));
+    }
     out.data.set("static", Num(fixed));
     out.data.set("triangles_added",
                  Num(static_cast<f64>(draft.result.trianglesAfter) - static_cast<f64>(draft.result.trianglesBefore)));
@@ -669,6 +841,21 @@ CommandResult FinishFractureCommand(EditSession& session, const FracturePrepared
     out.data.set("clip", Str(draft.made.clip < draft.document.clips.size() ? draft.document.clips[draft.made.clip].name
                                                                            : ""));
     out.data.set("baked", json::Value::boolean(prepared.bake && !prepared.dry));
+    // What the model draws until the start: the whole mesh behind its gate, or the pieces.
+    out.data.set("before", Str(draft.made.wholeGate != wem::kInvalidNode ? "whole" : "pieces"));
+    if (draft.spec.cutSkeleton) {
+        u32 bones = 0;
+        for (const wem::geom::fracture::FracturePiece& piece : draft.result.pieces)
+            bones += 1 + static_cast<u32>(piece.bones.size());
+        out.data.set("skeleton_bones", Num(bones));
+        // Influences on a bone their piece has no copy of: rigid with the piece's own.
+        out.data.set("skeleton_rebound", Num(draft.result.rebound));
+        // The model's own ragdoll, stated again on the pieces: its bodies' parts,
+        // the joints between them, and the joints no piece has both ends of.
+        out.data.set("ragdoll_bodies", Num(static_cast<f64>(draft.made.parts.size())));
+        out.data.set("ragdoll_joints", Num(static_cast<f64>(draft.made.joints.size())));
+        out.data.set("ragdoll_joints_cut", Num(draft.made.severed));
+    }
     const std::string counts = std::to_string(draft.result.pieces.size()) + " pieces (" + std::to_string(fixed) +
                                " static)";
     if (prepared.dry) {
@@ -685,6 +872,7 @@ CommandResult FinishFractureCommand(EditSession& session, const FracturePrepared
     step.model = prepared.model;
     step.addsNodes = true;
     step.addsMeshes = true;
+    step.addsMaterials = made.materialSlots.size() != session.Document().models[prepared.model].materialSlots.size();
     step.addsClips = draft.document.clips.size() != session.Document().clips.size();
     step.renumbersNodes = true;
     step.after = std::make_shared<const wem::Document>(draft.document);
@@ -740,19 +928,40 @@ void RegisterSceneEditCommands(CommandRegistry& r) {
             "collapse":{"type":"boolean"}},"additionalProperties":false})",
           {.job = true}, MeshRetopo);
     r.Add("scene_fracture",
-          "Break meshes into pieces a blast throws apart (the Workshop's Fracture): the pieces' bones and hulls, an "
-          "Animated rig, a radial field pulsed in the blast clip (the first Death, or a 3 s one added), baked for "
-          "games with no physics. dry_run answers with the pieces and their volumes. A job: scene_edit's fracture "
-          "runs it on a worker.",
+          "Break meshes into pieces (the Workshop's Fracture): along drawn cells, or with method slices along "
+          "planes; the pieces' bones and hulls, an Animated rig, and a start in a clip (the first Death, or a 3 s "
+          "one added): a push (blast, implode or none) and a release (all at once, or staggered bottom_up, top_down "
+          "or outward over a time). With push none, pieces that lock together stand: loosen 0.2 with release "
+          "bottom_up is a collapse. Until the start and in every other clip the model draws the whole mesh or "
+          "the pieces (before). A slice plane has a size: it parts what it cuts all the way through and leaves "
+          "the rest as it was, so one across an arm cuts the arm alone. With cut_skeleton a sliced piece keeps "
+          "its skin: its own bone is a copy of the bone that carries most of it, with copies of the bones under "
+          "that one, so the physics moves the piece and its limbs play on. A ragdoll the model has on those bones "
+          "is cut with them (cut_ragdoll): each piece has its own part of it, a body a plane crosses cut there, "
+          "and a joint the cut passes through is parted; the model's own ragdoll stays as it is. Baked for games "
+          "with no physics. "
+          "dry_run answers with the pieces and their volumes. A job: scene_edit's fracture runs it on a worker.",
           R"({"type":"object","properties":{"meshes":{"description":"A mesh handle or a list."},
-            "pieces":{"type":"integer","minimum":1,"maximum":250,"default":16},"name":{"type":"string"},
+            "pieces":{"type":"integer","minimum":1,"maximum":250,"default":16,"description":"The total, shared among the meshes by size; 1 keeps them whole."},
+            "pins":{"type":"object","description":"{'<mesh handle or name>': pieces}: a mesh's own count (1 keeps it whole), out of the total."},
+            "method":{"type":"string","enum":["fracture","slices"],"default":"fracture"},
+            "planes":{"type":"array","description":"Slices' planes, each entry one of two. Placed: {'at': [x,y,z], 'normal': [x,y,z], 'width': units, 'height': units, 'side': [x,y,z] the way its width runs}; with no size it crosses every mesh. Spread across the meshes: {'along': 'x'|'y'|'z'|[x,y,z], 'count': 1-16, 'jitter': 0-1, 'tilt': degrees 0-30, 'shift': units}. Default: 3 along z."},
+            "cut_skeleton":{"type":"boolean","default":false,"description":"Slices: each piece keeps its skin. Its own bone is a copy of the bone that carries most of it, with copies of the bones under that one."},
+            "cut_ragdoll":{"type":"boolean","default":true,"description":"With cut_skeleton: the bodies the model has on the bones cut are stated again on each piece's copies, with the joints the cut left whole, so a piece ragdolls by itself. Off, each piece is one rigid hull."},
+            "push":{"type":"string","enum":["blast","implode","none"],"default":"blast"},
+            "release":{"type":"string","enum":["all","bottom_up","top_down","outward"],"default":"all"},
+            "over":{"type":"number","minimum":0.05,"maximum":10,"description":"A staggered release's time, seconds."},
+            "loosen":{"type":"number","minimum":0,"maximum":0.4,"description":"How much smaller each piece's hull is than the piece: above 0 a stacked mass slumps under gravity alone."},
+            "before":{"type":"string","enum":["auto","whole","pieces"],"default":"auto","description":"What is drawn until the start and in every other clip. whole: the unbroken mesh, which the pieces take the place of at the start (the file holds both). pieces: the pieces in every clip, each riding one bone, which opens cracks where a skinned mesh bends. auto: whole when a mesh is skinned to several bones."},
+            "filling":{"type":"object","description":"{'material': 'same'|'new'|<slot name>, 'texture': a document texture's path for a new one over it, 'uvs': 'tiled'|'square', 'map': texture size}. A new material is one square unless uvs says tiled."},
+            "name":{"type":"string"},
             "seed":{"type":"integer","minimum":0},"near_blast":{"type":"number","minimum":0,"maximum":1},
             "even":{"type":"number","minimum":0,"maximum":1},"grain":{"type":"string","enum":["none","x","y","z"]},
             "stretch":{"type":"number","minimum":1,"maximum":8},"smallest":{"type":"number","minimum":0,"maximum":0.25},
             "open_parts":{"type":"string","enum":["solid","thicken"]},"thickness":{"type":"number","minimum":0},
-            "inside_material":{"type":"string","description":"A material slot's name."},"uv_scale":{"type":"number"},
+            "inside_material":{"type":"string","description":"A material slot's name; filling.material says the same."},"uv_scale":{"type":"number"},
             "statics":{"type":"object","description":"{'below': height or true (15 %), 'outside_blast', 'touching_ground', 'pieces': [index]}"},
-            "blast":{"type":"object","description":"{'centre': [x,y,z], 'strength_g', 'radius', 'length', 'clip': name, 'at': seconds}"},
+            "blast":{"type":"object","description":"The start's place and push: {'centre': [x,y,z], 'strength_g', 'radius', 'length', 'clip': name, 'at': seconds}"},
             "material":{"description":"A physics preset's id or name."},"hull_points":{"type":"integer","minimum":4,"maximum":64},
             "keep_whole":{"type":"boolean","default":true},"bake":{"type":"boolean"},
             "dry_run":{"type":"boolean","default":false}},"required":["meshes"],"additionalProperties":false})",

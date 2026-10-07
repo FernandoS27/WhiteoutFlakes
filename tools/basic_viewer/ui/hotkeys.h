@@ -198,6 +198,8 @@ enum class Hotkey : u16 {
     // The Workshop's Fracture, appended likewise.
     FractureStatic,
     FractureDynamic,
+    FracturePickMeshes,
+    FracturePickPieces,
     Count,
 };
 

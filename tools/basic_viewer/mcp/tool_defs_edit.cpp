@@ -363,8 +363,14 @@ constexpr Router kWorkspaceRouters[] = {
      "- portrait {camera?}: the portrait camera, made on the head when none is named; extents: the bounds again.\n"
      "- mesh_merge {meshes}: into the first; mesh_remove {meshes}.\n"
      "- retopo {mesh?, quads?, method: field|layout, ...}: quads over the shape, as a job; job_status reports it.\n"
-     "- fracture {meshes, pieces?, seed?, statics?, blast?, material?, keep_whole?, bake?, dry_run?, ...}: meshes "
-     "broken into pieces a blast throws apart, their bones, hulls, rig and field made, as a job; dry_run answers "
+     "- fracture {meshes, pieces?, pins?, method: fracture|slices, planes?, cut_skeleton?, cut_ragdoll?, push: "
+     "blast|implode|none, release: all|bottom_up|top_down|outward, over?, before: auto|whole|pieces, filling?, "
+     "seed?, statics?, blast?, material?, keep_whole?, bake?, dry_run?, ...}: meshes broken into pieces, along "
+     "drawn cells or along planes, their bones, hulls and rig made, and a start: a push from a centre, a "
+     "staggered release, or both. A plane is placed and sized ({at, normal, width, height}): it cuts what it "
+     "crosses all the way through. cut_skeleton: sliced pieces keep their skin on bones of their own, and a "
+     "ragdoll the model has there is cut with them, a part of it to each piece (cut_ragdoll, on). Until "
+     "the start, and in every other clip, a skinned mesh is drawn whole (before). As a job; dry_run answers "
      "with the pieces and their volumes. unfracture {rig | mesh}: a fracture taken out.",
      kSceneOps},
 };
@@ -507,10 +513,21 @@ json::Value RouterSchema(const Router& router, std::vector<std::string>& errors)
                 // and each command checks its own.
                 const json::Value* type = member.value.find("type");
                 const json::Value* was = held->find("type");
+                const json::Value* values = member.value.find("enum");
+                const json::Value* listed = held->find("enum");
                 if (was && (!type || json::Write(*type) != json::Write(*was))) {
                     json::Value loose = json::Value::object();
                     if (const json::Value* about = held->find("description"))
                         loose.set("description", *about);
+                    properties.set(member.key, std::move(loose));
+                } else if (listed && (!values || json::Write(*values) != json::Write(*listed))) {
+                    // One name, one type, other values (a retopology's method
+                    // and a fracture's): the first op's list would refuse the
+                    // second's. The union lists none.
+                    json::Value loose = json::Value::object();
+                    for (const char* kept : {"type", "items", "description"})
+                        if (const json::Value* value = held->find(kept))
+                            loose.set(kept, *value);
                     properties.set(member.key, std::move(loose));
                 }
                 continue;

@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <span>
 #include <string>
 
 namespace whiteout::flakes {
@@ -72,6 +73,28 @@ bool Percent(const char* key, f32& share, f32 most = 1.0f) {
     return changed;
 }
 
+/// A row of buttons, the one that is @p value lit: a switch between @p keys.
+/// Each has the tip `<key>.tip`, its hotkeys as bound now.
+bool Switch(std::span<const char* const> keys, int& value) {
+    bool changed = false;
+    for (int i = 0; i < static_cast<int>(keys.size()); ++i) {
+        if (i > 0)
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        const bool lit = value == i;
+        if (lit)
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::Button(Id(keys[i]).c_str()) && !lit) {
+            value = i;
+            changed = true;
+        }
+        if (lit)
+            ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ui::Tooltip(hotkeys::Expand(T((std::string(keys[i]) + ".tip").c_str())).c_str());
+    }
+    return changed;
+}
+
 const char* RefusalKey(fr::Refusal refusal) {
     switch (refusal) {
     case fr::Refusal::Empty:
@@ -83,6 +106,12 @@ const char* RefusalKey(fr::Refusal refusal) {
     default:
         return "fracture.refused.missing";
     }
+}
+
+/// A texture's name in a list: its file, without the folders.
+std::string TextureLabel(const wem::TextureRef& texture) {
+    const std::size_t slash = texture.path.find_last_of("/\\");
+    return slash == std::string::npos ? texture.path : texture.path.substr(slash + 1);
 }
 
 } // namespace
@@ -108,14 +137,21 @@ void FractureEditor::Build(edit::EditSession& session) {
     BuildMeshes(session);
     BuildBreak(session);
     BuildStays();
-    BuildBlast(session);
+    BuildStart(session);
     BuildSimulate();
 
     ImGui::Separator();
-    if (ImGui::Checkbox(Id("fracture.keep_whole").c_str(), &editing_.keepWhole))
+    // The whole meshes drawn before the start are kept, whatever this says.
+    const bool needed = edit::WholeBefore(session.Document(), session.ModelIndex(), editing_);
+    bool keep = editing_.keepWhole || needed;
+    ImGui::BeginDisabled(needed);
+    if (ImGui::Checkbox(Id("fracture.keep_whole").c_str(), &keep)) {
+        editing_.keepWhole = keep;
         dirty_ = true;
-    Tip("fracture.keep_whole.tip");
-    BuildCommit();
+    }
+    ImGui::EndDisabled();
+    Tip(needed ? "fracture.keep_whole.needed" : "fracture.keep_whole.tip");
+    BuildCommit(keep);
 
     // Given back once no field is held.
     if (dirty_ && !ImGui::IsAnyItemActive()) {
@@ -173,7 +209,7 @@ void FractureEditor::BuildOpened(edit::EditSession& session) {
     }
 }
 
-void FractureEditor::BuildCommit() {
+void FractureEditor::BuildCommit(bool keepsWhole) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
     if (app.Edit().FractureBaking()) {
@@ -214,7 +250,7 @@ void FractureEditor::BuildCommit() {
         if (ImGui::BeginPopup("##fracture.update")) {
             ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
             ImGui::TextUnformatted(
-                T(editing_.keepWhole ? "fracture.update.confirm.kept" : "fracture.update.confirm.rejoined"));
+                T(keepsWhole ? "fracture.update.confirm.kept" : "fracture.update.confirm.rejoined"));
             ImGui::PopTextWrapPos();
             if (ImGui::Button(Id("fracture.update").c_str())) {
                 app.Edit().CommitFracture();
@@ -236,9 +272,14 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     if (!ImGui::CollapsingHeader(Id("fracture.meshes").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
         return;
-    if (ImGui::Checkbox(Id("fracture.pick_in_view").c_str(), &f.picking))
-        app.Edit().TouchWorkshop();
-    Tip("fracture.pick_in_view.tip");
+    // What a click in the view picks; only the user moves it.
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T("fracture.pick"));
+    ImGui::SameLine();
+    static constexpr const char* kPicks[] = {"fracture.pick.meshes", "fracture.pick.pieces"};
+    int pick = f.picking ? 0 : 1;
+    if (Switch(kPicks, pick))
+        f.picking = pick == 0;
     ImGui::SameLine();
     const edit::MeshSelection& picks = session.MeshPicks();
     ImGui::BeginDisabled(picks.Count() == 0);
@@ -246,7 +287,7 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
         editing_.targets.clear();
         for (const u32 m : picks.Items())
             if (fr::RefuseTarget(model, m) == fr::Refusal::None)
-                editing_.targets.push_back({m, 16});
+                editing_.targets.push_back({m});
         if (editing_.name.empty() && !editing_.targets.empty())
             editing_.name = model.meshes[editing_.targets.front().mesh].name;
         dirty_ = true;
@@ -265,7 +306,9 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
         countedSession_ = session.Serial();
     }
     i32 removed = -1;
-    if (ImGui::BeginTable("##fracture.targets", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+    // The shares of the draft, while it is of these targets.
+    const bool shared = f.draft && f.draft->result.ok() && f.draft->settings.targets == editing_.targets;
+    if (ImGui::BeginTable("##fracture.targets", 5, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
         for (u32 i = 0; i < editing_.targets.size(); ++i) {
             edit::FractureTargetRow& row = editing_.targets[i];
             ImGui::PushID(static_cast<int>(i));
@@ -302,13 +345,40 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
                 }
             }
             ImGui::TableNextColumn();
-            int pieces = row.pieces;
-            ImGui::SetNextItemWidth(ImGui::CalcTextSize("0000").x + ImGui::GetStyle().FramePadding.x * 4.0f);
-            if (ImGui::DragInt("##pieces", &pieces, 0.25f, 1, 250, pieces == 1 ? T("fracture.whole") : "%d")) {
-                row.pieces = static_cast<u16>(std::clamp(pieces, 1, 250));
-                dirty_ = true;
+            if (editing_.method != 0) {
+                // Slices cut every mesh by the same planes, or leave it whole.
+                bool whole = row.pieces == 1;
+                if (ImGui::Checkbox(Id("fracture.whole").c_str(), &whole)) {
+                    row.pieces = whole ? 1 : 0;
+                    dirty_ = true;
+                }
+                Tip("fracture.whole.tip");
+                ImGui::TableNextColumn();
+            } else {
+                // Its own count, or in grey its share of the total.
+                const bool pinned = row.pieces != 0;
+                int pieces = pinned ? row.pieces : shared && i < f.draft->result.shares.size() ? f.draft->result.shares[i] : 0;
+                if (!pinned)
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::SetNextItemWidth(ImGui::CalcTextSize("0000").x + ImGui::GetStyle().FramePadding.x * 4.0f);
+                const bool changed = ImGui::DragInt("##pieces", &pieces, 0.25f, 1, 250,
+                                                    pieces == 1 ? T("fracture.whole") : pieces == 0 ? "-" : "%d");
+                if (!pinned)
+                    ImGui::PopStyleColor();
+                if (changed) {
+                    row.pieces = static_cast<u16>(std::clamp(pieces, 1, 250));
+                    dirty_ = true;
+                }
+                Tip("fracture.pieces.row.tip");
+                ImGui::TableNextColumn();
+                if (pinned) {
+                    if (ImGui::SmallButton(Id("fracture.pieces.auto").c_str())) {
+                        row.pieces = 0;
+                        dirty_ = true;
+                    }
+                    Tip("fracture.pieces.auto.tip");
+                }
             }
-            Tip("fracture.pieces.tip");
             ImGui::TableNextColumn();
             if (ImGui::SmallButton("x"))
                 removed = static_cast<i32>(i);
@@ -328,26 +398,51 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
     if (!ImGui::CollapsingHeader(Id("fracture.break").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
         return;
-    if (Percent("fracture.near_blast", editing_.nearBlast))
-        dirty_ = true;
-    Tip("fracture.near_blast.tip");
-    if (Percent("fracture.even", editing_.even))
-        dirty_ = true;
-    Tip("fracture.even.tip");
-    const char* grains[] = {T("fracture.grain.none"), "X", "Y", "Z"};
-    int grain = editing_.grain;
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
-    if (ImGui::Combo(Id("fracture.grain").c_str(), &grain, grains, 4)) {
-        editing_.grain = static_cast<u8>(grain);
+    // How the meshes break: along drawn cells, or along planes.
+    static constexpr const char* kMethods[] = {"fracture.method.fracture", "fracture.method.slices"};
+    int method = editing_.method;
+    if (Switch(kMethods, method)) {
+        editing_.method = static_cast<u8>(method);
+        // Slices begin as they always did: three planes up the meshes.
+        Vector3f low, high;
+        if (editing_.method != 0 && editing_.planes.empty() &&
+            edit::TargetBox(session.Document(), session.ModelIndex(), editing_, low, high))
+            editing_.planes = edit::SpreadPlanes(low, high, Vector3f{0, 0, 1}, 3, 0.0f, 0.0f, editing_.seed);
         dirty_ = true;
     }
-    Tip("fracture.grain.tip");
-    if (editing_.grain != 0) {
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
-        if (ImGui::DragFloat(Id("fracture.stretch").c_str(), &editing_.stretch, 0.05f, 1.0f, 8.0f, "%.1f"))
+    if (editing_.method != 0) {
+        BuildPlanes(session);
+    } else {
+        // The fracture's total, on a scale that gives the low counts room.
+        int total = editing_.total;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
+        if (ImGui::SliderInt(Id("fracture.pieces").c_str(), &total, 2, 250, "%d",
+                             ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) {
+            editing_.total = static_cast<u16>(std::clamp(total, 2, 250));
             dirty_ = true;
-        Tip("fracture.stretch.tip");
+        }
+        Tip("fracture.pieces.tip");
+        if (Percent("fracture.near_blast", editing_.nearBlast))
+            dirty_ = true;
+        Tip("fracture.near_blast.tip");
+        if (Percent("fracture.even", editing_.even))
+            dirty_ = true;
+        Tip("fracture.even.tip");
+        const char* grains[] = {T("fracture.grain.none"), "X", "Y", "Z"};
+        int grain = editing_.grain;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+        if (ImGui::Combo(Id("fracture.grain").c_str(), &grain, grains, 4)) {
+            editing_.grain = static_cast<u8>(grain);
+            dirty_ = true;
+        }
+        Tip("fracture.grain.tip");
+        if (editing_.grain != 0) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
+            if (ImGui::DragFloat(Id("fracture.stretch").c_str(), &editing_.stretch, 0.05f, 1.0f, 8.0f, "%.1f"))
+                dirty_ = true;
+            Tip("fracture.stretch.tip");
+        }
     }
     int seed = static_cast<int>(editing_.seed);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
@@ -362,9 +457,12 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
         dirty_ = true;
     }
     Tip("fracture.seed.roll.tip");
-    if (Percent("fracture.smallest", editing_.smallest, 0.25f))
-        dirty_ = true;
-    Tip("fracture.smallest.tip");
+    // A plane placed by hand cuts what it crosses, however little that is.
+    if (editing_.method == 0) {
+        if (Percent("fracture.smallest", editing_.smallest, 0.25f))
+            dirty_ = true;
+        Tip("fracture.smallest.tip");
+    }
     const char* parts[] = {T("fracture.open_parts.solid"), T("fracture.open_parts.thicken")};
     int open = editing_.openParts;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
@@ -381,33 +479,7 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
             dirty_ = true;
         Tip("fracture.thickness.tip");
     }
-    // Inside: the outside's material, or one of the model's.
-    const wem::Model& model = session.Document().models[session.ModelIndex()];
-    const std::string same = T("fracture.inside.same");
-    const char* shown = editing_.inside < model.materialSlots.size() ? model.materialSlots[editing_.inside].c_str()
-                                                                     : same.c_str();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
-    if (ImGui::BeginCombo(Id("fracture.inside").c_str(), shown)) {
-        if (ImGui::Selectable(same.c_str(), editing_.inside == wem::kInvalidIndex)) {
-            editing_.inside = wem::kInvalidIndex;
-            dirty_ = true;
-        }
-        for (u32 s = 0; s < model.materialSlots.size(); ++s) {
-            ImGui::PushID(static_cast<int>(s));
-            if (ImGui::Selectable(model.materialSlots[s].c_str(), editing_.inside == s)) {
-                editing_.inside = s;
-                dirty_ = true;
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
-    }
-    Tip("fracture.inside.tip");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
-    if (ImGui::DragFloat(Id("fracture.uv_scale").c_str(), &editing_.uvScale, 0.01f, 0.05f, 20.0f, "%.2f"))
-        dirty_ = true;
-    Tip("fracture.uv_scale.tip");
+    BuildFilling(session);
     // The exploded view is a view: it moves no setting and makes no draft.
     Percent("fracture.exploded", f.exploded);
     Tip("fracture.exploded.tip");
@@ -415,6 +487,274 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
         Note(T("fracture.status.working"));
     else if (!f.status.empty())
         Note(f.status.c_str());
+}
+
+void FractureEditor::BuildPlanes(edit::EditSession& session) {
+    WorkshopState::Fracture& f = ctx_.app.Edit().Workshop().fracture;
+    // The keys as bound now, not as shipped.
+    Note(hotkeys::Expand(T("fracture.slices.note")).c_str());
+    if (f.plane >= editing_.planes.size())
+        f.plane = ~0u;
+    // What the gizmo does to the picked plane.
+    static constexpr const char* kTools[] = {"fracture.slices.move", "fracture.slices.rotate", "fracture.slices.scale"};
+    int tool = std::min<int>(f.planeTool, 2);
+    if (Switch(kTools, tool))
+        f.planeTool = static_cast<u8>(tool);
+    Vector3f low{0, 0, 0};
+    Vector3f high{0, 0, 0};
+    const bool boxed = edit::TargetBox(session.Document(), session.ModelIndex(), editing_, low, high);
+    const f32 size = boxed ? std::max((high - low).length(), 1e-3f) : 1.0f;
+
+    // The draft of these planes says which of them parted something.
+    const bool drafted = f.draft && f.draft->result.ok() && f.draft->settings.planes == editing_.planes;
+    i32 removed = -1;
+    if (editing_.planes.empty()) {
+        Note(T("fracture.slices.none"));
+    } else if (ImGui::BeginTable("##fracture.slices", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("##pick", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+        ImGui::TableSetupColumn(T("fracture.slices.width"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn(T("fracture.slices.height"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableHeadersRow();
+        for (u32 i = 0; i < editing_.planes.size(); ++i) {
+            edit::FracturePlane& plane = editing_.planes[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextRow();
+            // The plane the view's gizmo holds.
+            ImGui::TableNextColumn();
+            char name[64];
+            std::snprintf(name, sizeof(name), T("fracture.slices.name"), i + 1);
+            // One that parts nothing reads in amber, and its tip says why.
+            const bool idle = drafted && i < f.draft->result.planeParts.size() && f.draft->result.planeParts[i] == 0;
+            if (idle)
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kWarnAmber);
+            if (ImGui::RadioButton(name, f.plane == i))
+                f.plane = f.plane == i ? ~0u : i;
+            if (idle)
+                ImGui::PopStyleColor();
+            Tip(idle ? "fracture.slices.idle.tip" : "fracture.slices.pick.tip");
+            // Its two sides, whole: the plane reaches half of each from its middle.
+            const auto side = [&](const char* id, const char* tip, f32& half) {
+                ImGui::TableNextColumn();
+                f32 whole = half * 2.0f;
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (ImGui::DragFloat(id, &whole, size * 0.005f, size * 1e-4f, size * 100.0f, "%.1f",
+                                     ImGuiSliderFlags_AlwaysClamp)) {
+                    half = std::max(whole * 0.5f, size * 5e-5f);
+                    dirty_ = true;
+                }
+                Tip(tip);
+            };
+            side("##width", "fracture.slices.width.tip", plane.width);
+            side("##height", "fracture.slices.height.tip", plane.height);
+            ImGui::TableNextColumn();
+            if (ImGui::SmallButton("x"))
+                removed = static_cast<i32>(i);
+            Tip("fracture.slices.remove.tip");
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (removed >= 0) {
+        editing_.planes.erase(editing_.planes.begin() + removed);
+        f.plane = ~0u;
+        dirty_ = true;
+    }
+
+    constexpr std::size_t kMost = 32;
+    ImGui::BeginDisabled(!boxed || editing_.planes.size() >= kMost);
+    if (ImGui::Button(Id("fracture.slices.add").c_str())) {
+        // Beside the picked plane, like it; else across the meshes' middle.
+        edit::FracturePlane plane = f.plane < editing_.planes.size()
+                                        ? editing_.planes[f.plane]
+                                        : edit::PlaneAcross(low, high, Vector3f{0, 0, 1});
+        const auto taken = [&] {
+            return std::find(editing_.planes.begin(), editing_.planes.end(), plane) != editing_.planes.end();
+        };
+        // Two planes in one place are one cut.
+        for (u32 guard = 0; guard < 64 && taken(); ++guard)
+            plane.centre = plane.centre + plane.normal * (0.08f * size);
+        editing_.planes.push_back(plane);
+        f.plane = static_cast<u32>(editing_.planes.size()) - 1;
+        dirty_ = true;
+    }
+    Tip("fracture.slices.add.tip");
+    ImGui::SameLine();
+    if (ImGui::Button(Id("fracture.slices.spread").c_str()))
+        ImGui::OpenPopup("##fracture.slices.spread");
+    Tip("fracture.slices.spread.tip");
+    ImGui::EndDisabled();
+    if (ImGui::BeginPopup("##fracture.slices.spread")) {
+        const char* axes[] = {"X", "Y", "Z"};
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+        ImGui::Combo(Id("fracture.slices.along").c_str(), &spreadAxis_, axes, 3);
+        Tip("fracture.slices.along.tip");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+        ImGui::DragInt(Id("fracture.slices.count").c_str(), &spreadCount_, 0.1f, 1, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
+        Tip("fracture.slices.count.tip");
+        f32 jitter = spreadJitter_ * 100.0f;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+        if (ImGui::DragFloat(Id("fracture.slices.jitter").c_str(), &jitter, 0.5f, 0.0f, 100.0f, "%.0f %%",
+                             ImGuiSliderFlags_AlwaysClamp))
+            spreadJitter_ = std::clamp(jitter / 100.0f, 0.0f, 1.0f);
+        Tip("fracture.slices.jitter.tip");
+        f32 tilt = spreadTilt_ * 57.29578f;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+        if (ImGui::DragFloat(Id("fracture.slices.tilt").c_str(), &tilt, 0.2f, 0.0f, 30.0f, "%.0f\xC2\xB0",
+                             ImGuiSliderFlags_AlwaysClamp))
+            spreadTilt_ = std::clamp(tilt, 0.0f, 30.0f) / 57.29578f;
+        Tip("fracture.slices.tilt.tip");
+        if (ImGui::Button(Id("fracture.slices.spread.add").c_str())) {
+            const Vector3f normal = spreadAxis_ == 0 ? Vector3f{1, 0, 0} : spreadAxis_ == 1 ? Vector3f{0, 1, 0} : Vector3f{0, 0, 1};
+            // A draw of its own each time, so two sets do not lean alike.
+            const u32 seed = editing_.seed + static_cast<u32>(editing_.planes.size()) * 7919u;
+            for (const edit::FracturePlane& plane : edit::SpreadPlanes(
+                     low, high, normal, static_cast<u32>(std::clamp(spreadCount_, 1, 16)), spreadJitter_, spreadTilt_, seed))
+                if (editing_.planes.size() < kMost)
+                    editing_.planes.push_back(plane);
+            dirty_ = true;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    // The pieces keep their skin, on bones of their own.
+    if (ImGui::Checkbox(Id("fracture.cut_skeleton").c_str(), &editing_.cutSkeleton))
+        dirty_ = true;
+    Tip("fracture.cut_skeleton.tip");
+    if (!editing_.cutSkeleton)
+        return;
+    Note(T("fracture.cut_skeleton.note"));
+    // A ragdoll the model has already rides the same bones: cut with them,
+    // each piece has its own part of it.
+    if (ownBodiesGeneration_ != session.Generation() || ownBodiesSession_ != session.Serial() ||
+        ownBodiesTargets_ != editing_.targets) {
+        ownBodiesGeneration_ = session.Generation();
+        ownBodiesSession_ = session.Serial();
+        ownBodiesTargets_ = editing_.targets;
+        ownBodies_ = edit::BodiesOnTargets(session.Document(), session.ModelIndex(), editing_);
+    }
+    if (ownBodies_ == 0)
+        return;
+    if (ImGui::Checkbox(Id("fracture.cut_ragdoll").c_str(), &editing_.cutRagdoll))
+        dirty_ = true;
+    Tip("fracture.cut_ragdoll.tip");
+    // What the draft made of it.
+    if (editing_.cutRagdoll && f.draft && f.draft->result.ok() && f.draft->settings.cutRagdoll &&
+        !f.draft->made.parts.empty()) {
+        char made[192];
+        std::snprintf(made, sizeof(made), T("fracture.cut_ragdoll.made"),
+                      static_cast<unsigned>(f.draft->made.parts.size()),
+                      static_cast<unsigned>(f.draft->made.joints.size()), static_cast<unsigned>(f.draft->made.severed));
+        Note(made);
+    }
+}
+
+void FractureEditor::BuildFilling(edit::EditSession& session) {
+    const WorkshopState::Fracture& f = ctx_.app.Edit().Workshop().fracture;
+    const wem::Document& document = session.Document();
+    const wem::Model& model = document.models[session.ModelIndex()];
+    const std::string same = T("fracture.filling.same");
+    const std::string copy = T("fracture.filling.new.copy");
+    const std::string over = T("fracture.filling.new.texture");
+    std::string shown = same;
+    if (editing_.filling == 1)
+        shown = copy;
+    else if (editing_.filling == 2)
+        shown = over + (editing_.fillingTexture < document.textures.size()
+                            ? ": " + TextureLabel(document.textures[editing_.fillingTexture])
+                            : std::string());
+    else if (editing_.inside < model.materialSlots.size())
+        shown = model.materialSlots[editing_.inside];
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
+    if (ImGui::BeginCombo(Id("fracture.filling").c_str(), shown.c_str())) {
+        if (ImGui::Selectable(same.c_str(), editing_.filling == 0 && editing_.inside == wem::kInvalidIndex)) {
+            editing_.filling = 0;
+            editing_.inside = wem::kInvalidIndex;
+            dirty_ = true;
+        }
+        for (u32 s = 0; s < model.materialSlots.size(); ++s) {
+            ImGui::PushID(static_cast<int>(s));
+            if (ImGui::Selectable(model.materialSlots[s].c_str(), editing_.filling == 0 && editing_.inside == s)) {
+                editing_.filling = 0;
+                editing_.inside = s;
+                dirty_ = true;
+            }
+            ImGui::PopID();
+        }
+        ImGui::Separator();
+        // A material of its own, made with the fracture: one square by default.
+        if (ImGui::Selectable(copy.c_str(), editing_.filling == 1)) {
+            editing_.filling = 1;
+            editing_.inside = wem::kInvalidIndex;
+            editing_.fillingUvs = 1;
+            dirty_ = true;
+        }
+        Tip("fracture.filling.new.copy.tip");
+        // Over a texture: Warcraft III's sets alone make a material that way.
+        if (wem::GameOf(document.defaultProfile) == wem::Game::Warcraft && ImGui::BeginMenu(over.c_str())) {
+            for (u32 t = 0; t < document.textures.size(); ++t) {
+                if (document.textures[t].path.empty())
+                    continue;
+                ImGui::PushID(static_cast<int>(t));
+                if (ImGui::MenuItem(TextureLabel(document.textures[t]).c_str(), nullptr,
+                                    editing_.filling == 2 && editing_.fillingTexture == t)) {
+                    editing_.filling = 2;
+                    editing_.fillingTexture = t;
+                    editing_.inside = wem::kInvalidIndex;
+                    editing_.fillingUvs = 1;
+                    dirty_ = true;
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndMenu();
+        }
+        ImGui::EndCombo();
+    }
+    Tip("fracture.filling.tip");
+    // Laid over the outside's own UVs, one square would cover them.
+    const bool own = editing_.filling != 0 || editing_.inside != wem::kInvalidIndex;
+    const char* layouts[] = {T("fracture.filling.uvs.tiled"), T("fracture.filling.uvs.square")};
+    int layout = own ? editing_.fillingUvs : 0;
+    ImGui::BeginDisabled(!own);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+    if (ImGui::Combo(Id("fracture.filling.uvs").c_str(), &layout, layouts, 2)) {
+        editing_.fillingUvs = static_cast<u8>(layout);
+        dirty_ = true;
+    }
+    ImGui::EndDisabled();
+    Tip(own ? "fracture.filling.uvs.tip" : "fracture.filling.uvs.same.tip");
+    ImGui::SameLine();
+    if (layout == 0) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
+        if (ImGui::DragFloat(Id("fracture.uv_scale").c_str(), &editing_.uvScale, 0.01f, 0.05f, 20.0f, "%.2f"))
+            dirty_ = true;
+        Tip("fracture.uv_scale.tip");
+        return;
+    }
+    static constexpr u32 kSizes[] = {256, 512, 1024, 2048, 4096};
+    char size[16];
+    std::snprintf(size, sizeof(size), "%u", editing_.mapSize);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+    if (ImGui::BeginCombo(Id("fracture.filling.map").c_str(), size)) {
+        for (const u32 option : kSizes) {
+            std::snprintf(size, sizeof(size), "%u", option);
+            if (ImGui::Selectable(size, editing_.mapSize == option)) {
+                editing_.mapSize = option;
+                dirty_ = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    Tip("fracture.filling.map.tip");
+    // How much texture a unit gets: many pieces are a large filling.
+    if (f.draft && f.draft->result.ok() && f.draft->result.fillingIslands > 0) {
+        char line[160];
+        std::snprintf(line, sizeof(line), T("fracture.filling.readout"), f.draft->result.fillingIslands,
+                      static_cast<double>(f.draft->result.fillingDensity * static_cast<f32>(f.draft->spec.mapSize)),
+                      f.draft->spec.mapSize);
+        Note(line);
+    }
 }
 
 void FractureEditor::BuildStays() {
@@ -439,6 +779,11 @@ void FractureEditor::BuildStays() {
     if (!open || !ready)
         return;
 
+    if (f.picking) {
+        if (ImGui::Button(Id("fracture.pick.pieces.here").c_str()))
+            f.picking = false;
+        KeyTip("fracture.pick.pieces.tip", hotkeys::Hotkey::FracturePickPieces);
+    }
     ImGui::BeginDisabled(f.pieces.empty());
     if (ImGui::Button(Id("fracture.static").c_str()))
         app.Edit().SetFracturePicksStatic(true);
@@ -486,18 +831,59 @@ void FractureEditor::BuildStays() {
     }
 }
 
-void FractureEditor::BuildBlast(edit::EditSession& session) {
+void FractureEditor::BuildStart(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
     const wem::Document& document = session.Document();
     const u32 owner = session.ModelIndex();
-    // Open is shown: the view draws the blast while the section is open.
+    // Open is shown: the view draws the start while the section is open.
     ImGui::SetNextItemOpen(f.blastShown);
-    f.blastShown = ImGui::CollapsingHeader(Id("fracture.blast").c_str());
+    f.blastShown = ImGui::CollapsingHeader(Id("fracture.start").c_str());
     if (!f.blastShown)
         return;
-    // The key as bound now, not as shipped.
-    Note(hotkeys::Expand(T("fracture.blast.note")).c_str());
+    using edit::FracturePush;
+    using edit::FractureRelease;
+
+    // The quick starts: a push, a release and its time, and how loose the
+    // pieces sit, together (NEXT §4.2). With no push, pieces that lock
+    // together stand: the two that fall by gravity alone loosen them.
+    struct Quick {
+        const char* key;
+        FracturePush push;
+        FractureRelease release;
+        f32 over;
+        f32 loosen;
+    };
+    static constexpr Quick kQuick[] = {
+        {"fracture.quick.explosion", FracturePush::Blast, FractureRelease::AllAtOnce, 0.0f, 0.0f},
+        {"fracture.quick.collapse", FracturePush::None, FractureRelease::BottomUp, 1.0f, 0.2f},
+        {"fracture.quick.implosion", FracturePush::Implode, FractureRelease::Outward, 0.5f, 0.0f},
+        {"fracture.quick.crumble", FracturePush::None, FractureRelease::TopDown, 2.0f, 0.2f},
+    };
+    const f32 right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    bool first = true;
+    for (const Quick& quick : kQuick) {
+        const f32 width = ImGui::CalcTextSize(T(quick.key)).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+        if (!first && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= right)
+            ImGui::SameLine();
+        first = false;
+        const bool staggered = quick.release != FractureRelease::AllAtOnce;
+        const bool lit = editing_.push == quick.push && editing_.release == quick.release &&
+                         editing_.loosen == quick.loosen && (!staggered || editing_.over == quick.over);
+        if (lit)
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::Button(Id(quick.key).c_str())) {
+            editing_.push = quick.push;
+            editing_.release = quick.release;
+            editing_.loosen = quick.loosen;
+            if (staggered)
+                editing_.over = quick.over;
+            dirty_ = true;
+        }
+        if (lit)
+            ImGui::PopStyleColor();
+        Tip((std::string(quick.key) + ".tip").c_str());
+    }
 
     // When: the clip, and the time in it.
     u32 death = wem::kInvalidIndex;
@@ -532,7 +918,7 @@ void FractureEditor::BuildBlast(edit::EditSession& session) {
     }
     Tip("fracture.blast.clip.tip");
     const u32 clip = chosen ? editing_.clip : death;
-    // Timelines start at 0: the blast is never before the clip.
+    // Timelines start at 0: the start is never before the clip.
     const f32 end = clip != wem::kInvalidIndex ? std::max(document.clips[clip].duration, 0.0f) : 3.0f;
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
@@ -542,44 +928,110 @@ void FractureEditor::BuildBlast(edit::EditSession& session) {
     Tip("fracture.blast.at.tip");
     if (clip == wem::kInvalidIndex)
         Note(T("fracture.blast.clip.added"));
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-    if (ImGui::DragFloat(Id("fracture.blast.length").c_str(), &editing_.length, 0.005f, 0.01f, 2.0f, "%.2f s",
-                         ImGuiSliderFlags_AlwaysClamp))
-        dirty_ = true;
-    Tip("fracture.blast.length.tip");
 
-    // How hard and how far.
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-    if (ImGui::DragFloat(Id("fracture.blast.strength").c_str(), &editing_.strength, 0.1f, 0.0f, 1000.0f, "%.1f g",
-                         ImGuiSliderFlags_AlwaysClamp))
-        dirty_ = true;
-    Tip("fracture.blast.strength.tip");
-    Vector3f centre{0, 0, 0};
-    f32 radius = 0.0f;
-    const bool placed = edit::BlastOf(document, owner, editing_, f.draft.get(), centre, radius);
+    // What draws until then, and in every other clip: the whole mesh, which
+    // the pieces take the place of, or the pieces riding a bone each. Only
+    // where the game's file can say so.
+    if (edit::GatesWritten(document)) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(T("fracture.before"));
+        ImGui::SameLine();
+        static constexpr const char* kBefore[] = {"fracture.before.auto", "fracture.before.whole",
+                                                  "fracture.before.pieces"};
+        int before = static_cast<int>(editing_.before);
+        if (Switch(kBefore, before)) {
+            editing_.before = static_cast<edit::FractureBefore>(before);
+            dirty_ = true;
+        }
+        if (editing_.before == edit::FractureBefore::Auto && !editing_.targets.empty())
+            Note(T(edit::WholeBefore(document, owner, editing_) ? "fracture.before.note.whole"
+                                                               : "fracture.before.note.pieces"));
+    }
+
+    // The push: out from the centre, in toward it, or gravity alone.
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T("fracture.push"));
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-    ImGui::BeginDisabled(!placed);
-    if (ImGui::DragFloat(Id("fracture.blast.radius").c_str(), &radius, std::max(radius * 0.005f, 0.01f), 0.001f,
-                         1e6f, "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
-        editing_.blastSet = true;
-        editing_.blastCentre = centre;
-        editing_.blastRadius = radius;
+    static constexpr const char* kPushes[] = {"fracture.push.blast", "fracture.push.implode", "fracture.push.none"};
+    int push = static_cast<int>(editing_.push);
+    if (Switch(kPushes, push)) {
+        editing_.push = static_cast<FracturePush>(push);
         dirty_ = true;
     }
-    Tip("fracture.blast.radius.tip");
-    if (ImGui::Button(Id("fracture.blast.frame").c_str()))
-        FractureOverlay::FrameBlast(app);
-    Tip("fracture.blast.frame.tip");
-    ImGui::EndDisabled();
+    if (editing_.push != FracturePush::None) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+        if (ImGui::DragFloat(Id("fracture.blast.strength").c_str(), &editing_.strength, 0.1f, 0.0f, 1000.0f, "%.1f g",
+                             ImGuiSliderFlags_AlwaysClamp))
+            dirty_ = true;
+        Tip("fracture.blast.strength.tip");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+        if (ImGui::DragFloat(Id("fracture.blast.length").c_str(), &editing_.length, 0.005f, 0.01f, 2.0f, "%.2f s",
+                             ImGuiSliderFlags_AlwaysClamp))
+            dirty_ = true;
+        Tip("fracture.blast.length.tip");
+    }
+
+    // The release: when each piece lets go.
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T("fracture.release"));
     ImGui::SameLine();
-    ImGui::BeginDisabled(!editing_.blastSet);
-    if (ImGui::Button(Id("fracture.blast.reset").c_str())) {
-        editing_.blastSet = false;
+    const char* releases[] = {T("fracture.release.all"), T("fracture.release.bottom_up"),
+                              T("fracture.release.top_down"), T("fracture.release.outward")};
+    int release = static_cast<int>(editing_.release);
+    // As wide as its longest choice: German's is twice English's.
+    f32 widest = 0.0f;
+    for (const char* text : releases)
+        widest = std::max(widest, ImGui::CalcTextSize(text).x);
+    ImGui::SetNextItemWidth(widest + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f);
+    if (ImGui::Combo("##fracture.release", &release, releases, 4)) {
+        editing_.release = static_cast<FractureRelease>(release);
+        if (editing_.release != FractureRelease::AllAtOnce && !(editing_.over > 0.0f))
+            editing_.over = 1.0f;
         dirty_ = true;
     }
-    ImGui::EndDisabled();
-    Tip("fracture.blast.reset.tip");
+    Tip("fracture.release.tip");
+    if (editing_.release != FractureRelease::AllAtOnce) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+        if (ImGui::DragFloat(Id("fracture.release.over").c_str(), &editing_.over, 0.01f, 0.05f, 10.0f, "%.2f s",
+                             ImGuiSliderFlags_AlwaysClamp))
+            dirty_ = true;
+        Tip("fracture.release.over.tip");
+    }
+
+    // The centre and its reach, while something reads them.
+    if (editing_.UsesCentre()) {
+        // The key as bound now, not as shipped. With no push it is only a place.
+        Note(hotkeys::Expand(T(editing_.push != FracturePush::None ? "fracture.blast.note" : "fracture.centre.note"))
+                 .c_str());
+        Vector3f centre{0, 0, 0};
+        f32 radius = 0.0f;
+        const bool placed = edit::BlastOf(document, owner, editing_, f.draft.get(), centre, radius);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+        ImGui::BeginDisabled(!placed);
+        if (ImGui::DragFloat(Id("fracture.blast.radius").c_str(), &radius, std::max(radius * 0.005f, 0.01f), 0.001f,
+                             1e6f, "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
+            editing_.blastSet = true;
+            editing_.blastCentre = centre;
+            editing_.blastRadius = radius;
+            dirty_ = true;
+        }
+        Tip("fracture.blast.radius.tip");
+        ImGui::SameLine();
+        if (ImGui::Button(Id("fracture.blast.frame").c_str()))
+            FractureOverlay::FrameBlast(app);
+        Tip("fracture.blast.frame.tip");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!editing_.blastSet);
+        if (ImGui::Button(Id("fracture.blast.reset").c_str())) {
+            editing_.blastSet = false;
+            dirty_ = true;
+        }
+        ImGui::EndDisabled();
+        Tip("fracture.blast.reset.tip");
+    }
 
     // The pieces' bodies (§9).
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
@@ -603,6 +1055,9 @@ void FractureEditor::BuildBlast(edit::EditSession& session) {
     if (ImGui::Checkbox(Id("fracture.split_hollow").c_str(), &editing_.splitHollow))
         dirty_ = true;
     Tip("fracture.split_hollow.tip");
+    if (Percent("fracture.loosen", editing_.loosen, 0.4f))
+        dirty_ = true;
+    Tip("fracture.loosen.tip");
     if (decay) {
         if (ImGui::Checkbox(Id("fracture.decay_follows").c_str(), &editing_.decayFollows))
             dirty_ = true;

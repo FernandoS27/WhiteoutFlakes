@@ -480,6 +480,10 @@ struct StagePhysics::Rig {
     /// A fracture's rig: its pieces touch, so a pair is kept apart only where
     /// their cores overlap (EDIT_MODE_FRACTURE_DESIGN.md §9.4).
     bool cores = false;
+    /// Per body, whether a shape of it is a sphere or a capsule: a part of a
+    /// ragdoll cut with a fracture (EDIT_MODE_FRACTURE_NEXT_DESIGN.md §12.5),
+    /// whose core is a point or a line.
+    std::vector<u8> round;
 };
 
 #else
@@ -788,6 +792,17 @@ sb::Transform Eased(const sb::Transform& from, const sb::Transform& to, f32 u) {
                          from.position + (to.position - from.position) * u};
 }
 
+/// Bodies @p i and @p j of @p rig kept apart where they overlap now. A
+/// fracture's two hulls only where their cores do; a pair with a round shape
+/// as a ragdoll's is, wherever the shapes themselves do.
+template <class Rig>
+void KeepApart(Rig& rig, std::size_t i, std::size_t j) {
+    if (rig.cores && rig.round[i] == 0 && rig.round[j] == 0)
+        renderer::physics::ExcludeIfCoresOverlap(rig.scene, rig.shapes, rig.bodies[i], rig.bodies[j]);
+    else
+        renderer::physics::ExcludeIfOverlapping(rig.scene, rig.shapes, rig.bodies[i], rig.bodies[j]);
+}
+
 } // namespace
 
 bool StagePhysics::Step(const wem::Document& document, u32 model, const wem::PoseStage& stage, wem::Pose& pose,
@@ -982,6 +997,9 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
             built.index.push_back(indexOfBody(&body));
             built.member.push_back(k < own ? 1 : 0);
             built.fixed.push_back(def.type == sb::BodyType::Static || shapeless ? 1 : 0);
+            built.round.push_back(std::any_of(body.shapes.begin(), body.shapes.end(), [](const wem::PhysicsShape& s) {
+                return s.kind == wem::PhysicsShapeKind::Sphere || s.kind == wem::PhysicsShapeKind::Capsule;
+            }) ? 1 : 0);
         }
         built.returning.assign(members.size(), 0);
         built.leftAt.assign(members.size(), sb::Transform{});
@@ -1041,10 +1059,17 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
             built.joints.push_back(Rig::Built{made, static_cast<std::size_t>(a), static_cast<std::size_t>(b)});
         }
         if (!switched) {
-            if (built.cores)
+            if (built.cores && std::find(built.round.begin(), built.round.end(), u8{1}) != built.round.end()) {
+                // Hulls and a ragdoll's parts together: pair by pair.
+                for (std::size_t i = 0; i < built.bodies.size(); ++i)
+                    for (std::size_t j = i + 1; j < built.bodies.size(); ++j)
+                        if (built.dynamic[i] != 0 || built.dynamic[j] != 0)
+                            KeepApart(built, i, j);
+            } else if (built.cores) {
                 renderer::physics::ExcludeCoreOverlaps(built.scene, built.shapes, built.bodies, built.dynamic);
-            else
+            } else {
                 renderer::physics::ExcludeSeedOverlaps(built.scene, built.shapes, built.bodies, built.dynamic);
+            }
         } else {
             // Only a pair that moves together is kept apart where it overlaps:
             // a moving body and a following one keep colliding, so a cape that
@@ -1053,12 +1078,7 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
                 for (std::size_t j = i + 1; j < built.bodies.size(); ++j)
                     if (built.dynamic[i] != 0 && built.dynamic[j] != 0) {
                         built.tested.insert({i, j});
-                        if (built.cores)
-                            renderer::physics::ExcludeIfCoresOverlap(built.scene, built.shapes, built.bodies[i],
-                                                                     built.bodies[j]);
-                        else
-                            renderer::physics::ExcludeIfOverlapping(built.scene, built.shapes, built.bodies[i],
-                                                                    built.bodies[j]);
+                        KeepApart(built, i, j);
                     }
         }
         built.settle.Build(built.bodies.size(), links);
@@ -1137,12 +1157,7 @@ void StagePhysics::Switch(Rig& rig, const Run& run, const wem::Pose& pose) const
                 continue;
             if (!rig.tested.insert({std::min(j, k), std::max(j, k)}).second)
                 continue;
-            if (rig.cores)
-                renderer::physics::ExcludeIfCoresOverlap(rig.scene, rig.shapes, rig.bodies[std::min(j, k)],
-                                                         rig.bodies[std::max(j, k)]);
-            else
-                renderer::physics::ExcludeIfOverlapping(rig.scene, rig.shapes, rig.bodies[std::min(j, k)],
-                                                        rig.bodies[std::max(j, k)]);
+            KeepApart(rig, std::min(j, k), std::max(j, k));
         }
     // A joint whose bodies both followed until now holds them where the drop
     // finds them, as the build holds them at the first pose: the animation's

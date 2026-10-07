@@ -152,6 +152,23 @@ TEST_CASE("The server's instructions fit Claude Code's limit", "[mcp][schema]") 
     CHECK(text.str().size() <= 2048);
 }
 
+TEST_CASE("A router takes what each of its ops takes for a name they share", "[mcp][schema]") {
+    std::vector<std::string> errors;
+    const std::vector<ToolDef> tools = BuildCuratedTools(&errors);
+    const ToolDef* scene = nullptr;
+    for (const ToolDef& tool : tools)
+        if (tool.name == "scene_edit")
+            scene = &tool;
+    REQUIRE(scene != nullptr);
+    // A retopology's method and a fracture's are one name with other values:
+    // the union lists neither, and each command checks its own.
+    for (const char* call : {R"({"op":"retopo","method":"layout"})", R"({"op":"fracture","meshes":"m","method":"slices"})"}) {
+        INFO(call);
+        CHECK_FALSE(ValidateAgainst(scene->inputSchema, *json::Parse(call).value));
+    }
+    CHECK(ValidateAgainst(scene->inputSchema, *json::Parse(R"({"op":"shatter"})").value));
+}
+
 TEST_CASE("The checker names the field, the value and what was allowed", "[mcp][schema]") {
     const json::Value schema = *json::Parse(R"({
       "type":"object",

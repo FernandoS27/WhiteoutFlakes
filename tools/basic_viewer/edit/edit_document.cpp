@@ -835,6 +835,9 @@ void EditService::PlayTimeline() {
         timeline.ms >= edit::ClipMs(document.clips[timeline.clip]))
         timeline.ms = 0;
     PoseAtPlayhead(doc->state, *actor);
+    // The pose is a jump and the play it starts is not: what sits on the
+    // playhead is still to come.
+    actor->events.PlayFrom(actor->animation.TimeMs());
     actor->globalClockMs.reset();
     playback_.SetPaused(false);
 }
@@ -2391,6 +2394,9 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     const bool skinPosed = state.workspace == Workspace::Skin && !session->PoseStrip().rest;
     hero->restPose = RestsTheModel(state.workspace) && !skinPosed;
     hero->holdClothDeform = RestsTheModel(state.workspace) || animating;
+    // The new actor takes the old one's place and plays nothing for arriving
+    // there, the frame before `Tick` poses it included.
+    hero->events.Seek();
     // A rebuild would otherwise drop the model to frame 0 under a playhead that
     // says otherwise: the next `Tick` poses the new actor there (§4.4).
     state.timelinePose = {};

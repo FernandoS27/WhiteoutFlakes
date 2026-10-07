@@ -9,6 +9,7 @@
 #include "edit/fracture_draft.h"
 #include "edit/fracture_edits.h"
 #include "edit/mesh_pick.h"
+#include "edit/node_shapes.h"
 #include "edit/physics_forces.h"
 #include "edit/select_combine.h"
 #include "imgui_gizmo.h"
@@ -45,7 +46,7 @@ bool InFracture(const DocumentState& state) {
 /// Whether the view shows the draft's pieces rather than the model's meshes.
 bool ShowsDraft(const DocumentState& state) {
     const WorkshopState::Fracture& f = state.workshop.fracture;
-    return !f.picking && f.draft && f.draft->result.ok() && state.workshop.builtPreview != 0 &&
+    return f.draft && f.draft->result.ok() && state.workshop.builtPreview != 0 &&
            !state.workshop.previewGeosetsOfMesh.empty();
 }
 
@@ -79,6 +80,61 @@ void Combine(std::vector<u32>& set, edit::SelectCombine combine, const std::vect
     std::sort(set.begin(), set.end());
 }
 
+/// @p direction as a transform moves it, unit.
+Vector3f Turned(const Vector3f& direction, const Matrix44f& transform) {
+    const Vector3f moved = transform_point(direction, transform) - transform_point(Vector3f{0, 0, 0}, transform);
+    const f32 length = moved.length();
+    return length > 1e-12f ? moved * (1.0f / length) : direction;
+}
+
+/// @p rgba (ImGui's packing) as a colour at @p alpha.
+Vector4f Ink(u32 rgba, f32 alpha) {
+    return Vector4f{static_cast<f32>(rgba & 0xFFu) / 255.0f, static_cast<f32>((rgba >> 8) & 0xFFu) / 255.0f,
+                    static_cast<f32>((rgba >> 16) & 0xFFu) / 255.0f, alpha};
+}
+
+/// A plane at rest: the cut's own blue. One that parts nothing: grey.
+constexpr u32 kPlaneRgba = 0xFFFFD95Au;
+constexpr u32 kIdlePlaneRgba = 0xFF9A948Eu;
+
+/// @p loop, a convex polygon, as much of it as lies in the box from @p low to
+/// @p high.
+std::vector<Vector3f> InBox(std::vector<Vector3f> loop, const Vector3f& low, const Vector3f& high) {
+    const f32 lows[3] = {low.x, low.y, low.z};
+    const f32 highs[3] = {high.x, high.y, high.z};
+    std::vector<Vector3f> kept;
+    for (u32 side = 0; side < 6 && loop.size() >= 3; ++side) {
+        const u32 axis = side / 2;
+        // Inside is a positive distance.
+        const auto distance = [&](const Vector3f& p) {
+            const f32 x = axis == 0 ? p.x : axis == 1 ? p.y : p.z;
+            return (side & 1) != 0 ? highs[axis] - x : x - lows[axis];
+        };
+        kept.clear();
+        for (std::size_t i = 0; i < loop.size(); ++i) {
+            const Vector3f& a = loop[i];
+            const Vector3f& b = loop[(i + 1) % loop.size()];
+            const f32 da = distance(a);
+            const f32 db = distance(b);
+            if (da >= 0.0f)
+                kept.push_back(a);
+            if ((da < 0.0f) != (db < 0.0f))
+                kept.push_back(a + (b - a) * (da / (da - db)));
+        }
+        loop.swap(kept);
+    }
+    if (loop.size() < 3)
+        loop.clear();
+    return loop;
+}
+
+/// @p v turned by @p angle about unit @p axis.
+Vector3f TurnedAbout(const Vector3f& v, const Vector3f& axis, f32 angle) {
+    const f32 c = std::cos(angle);
+    const f32 s = std::sin(angle);
+    return v * c + cross(axis, v) * s + axis * (axis.dot(v) * (1.0f - c));
+}
+
 /// The meshes a fracture can break: faces, and no cloth or billboard (§4).
 std::vector<u8> Breakable(const wem::Model& model) {
     std::vector<u8> out(model.meshes.size(), 0);
@@ -106,15 +162,32 @@ void FractureOverlay::Build() {
         return;
     }
     WorkshopState::Fracture& f = state.workshop.fracture;
-    const bool pieces = ShowsDraft(state);
-    const wem::Document& document = pieces ? f.draft->display : session->Document();
-    const u32 modelIndex = pieces ? f.draft->model : session->ModelIndex();
+    // The draft is drawn whichever the click picks; with none there are only
+    // meshes to pick.
+    const bool drawn = ShowsDraft(state);
+    const bool pieces = drawn && !f.picking;
+    const wem::Document& document = drawn ? f.draft->display : session->Document();
+    const u32 modelIndex = drawn ? f.draft->model : session->ModelIndex();
     const wem::Model& model = document.models[modelIndex];
+    const wem::Model& sessionModel = session->Document().models[session->ModelIndex()];
+    // A display mesh's mesh in the session: a piece's is its target.
+    const auto sourceOf = [&](u32 mesh) {
+        if (!drawn)
+            return mesh;
+        return mesh < f.draft->sourceOfMesh.size() ? f.draft->sourceOfMesh[mesh] : kNone;
+    };
     std::vector<u8> pickable;
     if (pieces) {
         pickable.assign(model.meshes.size(), 0);
         for (u32 m = 0; m < f.draft->pieceOfMesh.size() && m < pickable.size(); ++m)
             pickable[m] = f.draft->pieceOfMesh[m] != kNone ? 1 : 0;
+    } else if (drawn) {
+        // A piece stands for its mesh; the whole meshes the break hid do not pick.
+        pickable = Breakable(model);
+        for (u32 m = 0; m < pickable.size(); ++m) {
+            const bool piece = m < f.draft->pieceOfMesh.size() && f.draft->pieceOfMesh[m] != kNone;
+            pickable[m] = sourceOf(m) != kNone && (piece || pickable[m] != 0) ? 1 : 0;
+        }
     } else {
         pickable = Breakable(model);
     }
@@ -128,13 +201,16 @@ void FractureOverlay::Build() {
 
     // The handles first: a press on one is not a pick.
     bool handled = false;
-    if (pieces) {
+    if (drawn) {
         DrawCracks(*f.draft, f.exploded, f.posed, toRender);
         handled = BuildBlast(*session, toRender, blocked);
         handled = BuildHeight(toRender, blocked) || handled;
-    } else {
+    } else if (drag_ != Drag::Plane) {
         EndDrag();
     }
+    // The planes stand with no draft too: a break refused for too many pieces
+    // is mended by moving them.
+    handled = BuildPlanes(*session, toRender, blocked) || handled;
 
     hovered_ = kNone;
     if (!blocked && !handled && ImGui::IsMousePosValid()) {
@@ -183,32 +259,43 @@ void FractureOverlay::Build() {
                 caught = {hovered_};
             }
             const edit::SelectCombine combine = edit::CombineOf(io.KeyCtrl, io.KeyShift, gesture);
+            // The session's meshes caught, each once: a target's pieces are one mesh.
+            std::vector<u32> sources;
+            for (const u32 m : caught) {
+                const u32 source = sourceOf(m);
+                if (source < sessionModel.meshes.size() &&
+                    std::find(sources.begin(), sources.end(), source) == sources.end())
+                    sources.push_back(source);
+            }
+            // Another fracture's mesh, not the opened one's own.
+            const u32 made = gesture == edit::SelectGesture::Click && sources.size() == 1
+                                 ? edit::FractureOfMesh(sessionModel, sources.front())
+                                 : wem::kInvalidIndex;
             if (pieces) {
                 std::vector<u32> picked;
                 for (const u32 m : caught)
                     if (f.draft->pieceOfMesh[m] != kNone)
                         picked.push_back(f.draft->pieceOfMesh[m]);
                 Combine(f.pieces, combine, picked);
-            } else if (gesture == edit::SelectGesture::Click && caught.size() == 1 &&
-                       edit::FractureOfMesh(model, caught.front()) != wem::kInvalidIndex) {
+            } else if (made != wem::kInvalidIndex && sessionModel.physics.rigs[made].id != f.madeRig) {
                 // A mesh a fracture made opens that fracture (§11.2).
-                app.Edit().OpenFracture(edit::FractureOfMesh(model, caught.front()));
+                app.Edit().OpenFracture(made);
             } else {
-                // The meshes picked are the targets; a new one starts at 16 pieces.
+                // The meshes picked are the targets; a new one takes its share.
                 std::vector<u32> meshes;
                 for (const edit::FractureTargetRow& row : f.settings.targets)
                     meshes.push_back(row.mesh);
-                Combine(meshes, combine, caught);
+                Combine(meshes, combine, sources);
                 edit::FractureSettings settings = f.settings;
                 std::vector<edit::FractureTargetRow> rows;
                 for (const u32 m : meshes) {
                     const auto was = std::find_if(settings.targets.begin(), settings.targets.end(),
                                                   [&](const edit::FractureTargetRow& r) { return r.mesh == m; });
-                    rows.push_back(was != settings.targets.end() ? *was : edit::FractureTargetRow{m, 16});
+                    rows.push_back(was != settings.targets.end() ? *was : edit::FractureTargetRow{m});
                 }
                 settings.targets = std::move(rows);
                 if (settings.name.empty() && !settings.targets.empty())
-                    settings.name = model.meshes[settings.targets.front().mesh].name;
+                    settings.name = sessionModel.meshes[settings.targets.front().mesh].name;
                 app.Edit().SetFractureSettings(settings);
             }
         }
@@ -229,7 +316,21 @@ void FractureOverlay::DrawCracks(const edit::FractureDraft& draft, f32 exploded,
         const fr::FracturePiece& piece = draft.result.pieces[p];
         Vector3f a = draft.cracks[2 * i];
         Vector3f b = draft.cracks[2 * i + 1];
-        if (piece.node < posed.size()) {
+        if (piece.node < posed.size() && 2 * i + 1 < draft.crackSkin.size()) {
+            // A piece that kept its skin bends: each end by its own bones.
+            const auto skinned = [&](const Vector3f& p, const std::array<wem::geom::Influence, 4>& skin) {
+                Vector3f out{0, 0, 0};
+                f32 total = 0.0f;
+                for (const wem::geom::Influence& influence : skin)
+                    if (influence.weight > 0.0f && influence.bone < posed.size()) {
+                        out += transform_point(p, posed[influence.bone]) * influence.weight;
+                        total += influence.weight;
+                    }
+                return total > 0.0f ? out * (1.0f / total) : transform_point(p, posed[piece.node]);
+            };
+            a = skinned(a, draft.crackSkin[2 * i]);
+            b = skinned(b, draft.crackSkin[2 * i + 1]);
+        } else if (piece.node < posed.size()) {
             // Simulate's pose, as `FeedFracture` gives the piece.
             a = transform_point(a, posed[piece.node]);
             b = transform_point(b, posed[piece.node]);
@@ -244,16 +345,204 @@ void FractureOverlay::DrawCracks(const edit::FractureDraft& draft, f32 exploded,
 }
 
 void FractureOverlay::EndDrag() {
-    if (drag_ == Drag::Centre)
+    if (drag_ == Drag::Centre || drag_ == Drag::Plane)
         tools::ResetGizmo(tools::GizmoOwner::Workshop);
     drag_ = Drag::None;
+}
+
+bool FractureOverlay::BuildPlanes(const edit::EditSession& session, const Matrix44f& toRender, bool blocked) {
+    ViewerApp& app = ctx_.app;
+    WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
+    const bool mine = drag_ == Drag::Plane;
+    if (f.settings.method == 0 || f.settings.planes.empty()) {
+        if (mine)
+            EndDrag();
+        return false;
+    }
+    // The planes as they are, the one a drag holds as it goes.
+    std::vector<edit::FracturePlane> planes = f.settings.planes;
+    if (f.plane >= planes.size())
+        f.plane = kNone;
+    if (mine && livePlaneIndex_ < planes.size())
+        planes[livePlaneIndex_] = livePlane_;
+
+    renderer::SceneOverlay& overlay = app.Service().Scene().Overlay();
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const f32 dpi = ImGuiDpiScale();
+    const bool pickable = !blocked && drag_ == Drag::None && ImGui::IsMousePosValid();
+    // A plane wide enough to cut everything is far larger than the model: it
+    // is drawn where it lies in the meshes' box, and a little past it.
+    Vector3f low{0, 0, 0};
+    Vector3f high{0, 0, 0};
+    bool boxed = false;
+    if (f.draft && f.draft->settings.targets == f.settings.targets && f.draft->high.x >= f.draft->low.x &&
+        f.draft->result.refusal != fr::Refusal::Missing) {
+        low = f.draft->low;
+        high = f.draft->high;
+        boxed = true;
+    } else {
+        boxed = edit::TargetBox(session.Document(), session.ModelIndex(), f.settings, low, high);
+    }
+    const Vector3f past = (high - low) * 0.08f + Vector3f{1, 1, 1} * (0.02f * (high - low).length());
+    // Each plane's outline in the view, and its middle: what it is picked by.
+    struct Seen {
+        std::vector<Vector3f> corners;
+        std::vector<ImVec2> flat;
+        ImVec2 middle;
+        bool whole = false;
+        bool centred = false;
+    };
+    std::vector<Seen> seen(planes.size());
+    u32 over = kNone;
+    f32 nearest = 6.0f * dpi;
+    for (u32 p = 0; p < planes.size(); ++p) {
+        const edit::FracturePlane& plane = planes[p];
+        const Vector3f along = plane.along * plane.width;
+        const Vector3f across = plane.Across() * plane.height;
+        std::vector<Vector3f> corners = {plane.centre - along - across, plane.centre + along - across,
+                                         plane.centre + along + across, plane.centre - along + across};
+        if (boxed) {
+            // One wholly outside the box keeps its own rectangle: it has to be
+            // seen to be brought back.
+            std::vector<Vector3f> inside = InBox(corners, low - past, high + past);
+            if (!inside.empty())
+                corners = std::move(inside);
+        }
+        Seen& s = seen[p];
+        s.whole = true;
+        s.flat.resize(corners.size());
+        for (std::size_t k = 0; k < corners.size(); ++k) {
+            s.corners.push_back(transform_point(corners[k], toRender));
+            s.whole = tools::WorldToScreen(camera_, s.corners[k], &s.flat[k]) && s.whole;
+        }
+        s.centred = tools::WorldToScreen(camera_, transform_point(plane.centre, toRender), &s.middle);
+        if (!pickable)
+            continue;
+        if (s.centred) {
+            const f32 dx = mouse.x - s.middle.x;
+            const f32 dy = mouse.y - s.middle.y;
+            // Its middle wins over any outline it lies on.
+            if (dx * dx + dy * dy <= 49.0f * dpi * dpi) {
+                over = p;
+                nearest = -1.0f;
+            }
+        }
+        for (std::size_t k = 0; k < s.flat.size() && s.whole; ++k) {
+            const f32 d = tools::DistanceToSegment(mouse, s.flat[k], s.flat[(k + 1) % s.flat.size()]);
+            if (d < nearest) {
+                nearest = d;
+                over = p;
+            }
+        }
+    }
+    // The draft of these planes says which of them parted something.
+    const bool drafted = f.draft && f.draft->result.ok() && f.draft->settings.planes == planes;
+    for (u32 p = 0; p < planes.size(); ++p) {
+        const Seen& s = seen[p];
+        const bool picked = p == f.plane;
+        const bool hovered = p == over;
+        const bool idle = drafted && p < f.draft->result.planeParts.size() && f.draft->result.planeParts[p] == 0;
+        // The pick repaints it; one that parts nothing is grey.
+        const u32 rgba = picked && hovered ? edit::kSelectedHoveredRgba
+                         : picked          ? edit::kSelectedRgba
+                         : hovered         ? edit::kHoveredRgba
+                         : idle            ? kIdlePlaneRgba
+                                           : kPlaneRgba;
+        const bool lit = picked || hovered;
+        for (std::size_t k = 0; k < s.corners.size(); ++k) {
+            const Vector3f& a = s.corners[k];
+            const Vector3f& b = s.corners[(k + 1) % s.corners.size()];
+            overlay.AddLine(a, b, Ink(rgba, lit ? 0.95f : 0.6f));
+            overlay.AddLine(a, b, Ink(rgba, lit ? 0.4f : 0.2f), renderer::OverlayDepth::Behind);
+        }
+        if (s.whole)
+            dl->AddConvexPolyFilled(s.flat.data(), static_cast<int>(s.flat.size()),
+                                    (rgba & 0x00FFFFFFu) | (static_cast<u32>(picked ? 40 : 16) << 24));
+        if (s.centred) {
+            const f32 half = (lit ? 4.5f : 3.5f) * dpi;
+            dl->AddRectFilled(ImVec2(s.middle.x - half, s.middle.y - half), ImVec2(s.middle.x + half, s.middle.y + half),
+                              rgba | 0xFF000000u);
+            dl->AddRect(ImVec2(s.middle.x - half, s.middle.y - half), ImVec2(s.middle.x + half, s.middle.y + half),
+                        IM_COL32(20, 20, 24, 220));
+        }
+    }
+
+    // With the start open the gizmo is its centre's; the planes only pick.
+    bool handled = false;
+    if (!f.blastShown && (mine || f.plane != kNone)) {
+        const edit::FracturePlane& base = mine ? planeFrom_ : f.settings.planes[f.plane];
+        tools::GizmoFrame frame;
+        frame.origin = mine ? dragFrom_ : transform_point(base.centre, toRender);
+        frame.axis[0] = Turned(base.along, toRender);
+        frame.axis[2] = Turned(base.normal, toRender);
+        frame.axis[1] = cross(frame.axis[2], frame.axis[0]).normalized();
+        tools::GizmoOptions options;
+        options.owner = tools::GizmoOwner::Workshop;
+        options.mode = f.planeTool == 1   ? tools::GizmoMode::Rotate
+                       : f.planeTool == 2 ? tools::GizmoMode::Scale
+                                          : tools::GizmoMode::Move;
+        options.pixelRadius = ui::kGizmoRadius;
+        options.dpiScale = dpi;
+        options.inputEnabled = (!blocked && drag_ == Drag::None) || mine;
+        const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, frame, options);
+        if (result.began && drag_ == Drag::None) {
+            drag_ = Drag::Plane;
+            dragFrom_ = frame.origin;
+            livePlaneIndex_ = f.plane;
+            planeFrom_ = f.settings.planes[f.plane];
+            livePlane_ = planeFrom_;
+        }
+        if (drag_ == Drag::Plane) {
+            const Matrix44f fromRender = Matrix44f::inverse(toRender);
+            livePlane_ = planeFrom_;
+            if (options.mode == tools::GizmoMode::Move) {
+                livePlane_.centre = planeFrom_.centre + transform_point(dragFrom_ + result.translation, fromRender) -
+                                    transform_point(dragFrom_, fromRender);
+            } else if (options.mode == tools::GizmoMode::Rotate) {
+                const Vector3f normal =
+                    Turned(TurnedAbout(frame.axis[2], result.rotationAxis, result.rotationAngle), fromRender);
+                const Vector3f along =
+                    Turned(TurnedAbout(frame.axis[0], result.rotationAxis, result.rotationAngle), fromRender);
+                // Square again: the way back from the view rounds.
+                const Vector3f flat = along - normal * along.dot(normal);
+                if (flat.length() > 1e-6f) {
+                    livePlane_.normal = normal;
+                    livePlane_.along = flat.normalized();
+                }
+            } else {
+                // Along its own two sides; the third axis has nothing to size.
+                livePlane_.width = std::max(planeFrom_.width * result.scale.x, 1e-4f);
+                livePlane_.height = std::max(planeFrom_.height * result.scale.y, 1e-4f);
+            }
+            if (result.ended || (!result.dragging && !ImGui::IsMouseDown(ImGuiMouseButton_Left))) {
+                drag_ = Drag::None;
+                edit::FractureSettings settings = f.settings;
+                if (livePlaneIndex_ < settings.planes.size())
+                    settings.planes[livePlaneIndex_] = livePlane_;
+                app.Edit().SetFractureSettings(settings);
+            }
+            return true;
+        }
+        handled = result.hovered;
+    } else if (mine) {
+        EndDrag();
+    }
+    // A click on a plane's outline or its middle picks it.
+    if (over != kNone && !handled && drag_ == Drag::None) {
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            f.plane = over;
+        handled = true;
+    }
+    return handled;
 }
 
 bool FractureOverlay::BuildBlast(const edit::EditSession& session, const Matrix44f& toRender, bool blocked) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
     const bool moving = drag_ == Drag::Centre || drag_ == Drag::Radius;
-    if (!f.blastShown) {
+    // The centre is drawn while the start is shown and something reads it.
+    if (!f.blastShown || !f.settings.UsesCentre()) {
         if (moving)
             EndDrag();
         return false;
@@ -288,9 +577,9 @@ bool FractureOverlay::BuildBlast(const edit::EditSession& session, const Matrix4
         }
     }
     // The push at rest: not over a recording that has moved the pieces.
-    if (f.posed.empty())
+    if (f.posed.empty() && f.settings.push != edit::FracturePush::None)
         DrawArrows(*f.draft, centre, radius, f.settings.strength * edit::OneG(session.Document()), f.settings.length,
-                   f.exploded, toRender);
+                   f.exploded, f.settings.push == edit::FracturePush::Implode, toRender);
 
     // W's gizmo on the centre; its delta runs from the press.
     tools::GizmoFrame frame;
@@ -354,10 +643,10 @@ bool FractureOverlay::BuildBlast(const edit::EditSession& session, const Matrix4
 }
 
 void FractureOverlay::DrawArrows(const edit::FractureDraft& draft, const Vector3f& centre, f32 radius, f32 accel,
-                                 f32 seconds, f32 exploded, const Matrix44f& toRender) {
+                                 f32 seconds, f32 exploded, bool inward, const Matrix44f& toRender) {
     // The push the pulse gives each dynamic piece at rest (§8.3), by the
-    // field's law: away from the centre, fading to nothing at the radius.
-    // Drawn as far as that speed carries it in a quarter second.
+    // field's law: away from the centre, or toward it, fading to nothing at
+    // the radius. Drawn as far as that speed carries it in a quarter second.
     const f32 fastest = accel * seconds;
     if (!(fastest > 0.0f) || !(radius > 0.0f))
         return;
@@ -374,7 +663,7 @@ void FractureOverlay::DrawArrows(const edit::FractureDraft& draft, const Vector3
         const f32 speed = fastest * (1.0f - distance / radius);
         const Vector3f from = at + (at - middle) * exploded;
         const Vector3f a = transform_point(from, toRender);
-        const Vector3f b = transform_point(from + d * (speed * 0.25f / distance), toRender);
+        const Vector3f b = transform_point(from + d * ((inward ? -1.0f : 1.0f) * speed * 0.25f / distance), toRender);
         // Yellow to red as it is faster; strokes, so they read apart from the
         // sphere's lines.
         const f32 k = speed / fastest;
@@ -483,7 +772,15 @@ void FractureOverlay::Publish(bool shown) {
             for (const u32 g : geosets[mesh])
                 marks.push_back({static_cast<i32>(g), flags});
     };
-    if (ShowsDraft(state)) {
+    if (ShowsDraft(state) && f.picking) {
+        // Picking meshes over the draft: a hovered piece lights its whole
+        // target, whose pieces already say it is one.
+        const std::vector<u32>& source = f.draft->sourceOfMesh;
+        if (hovered_ < source.size())
+            for (u32 m = 0; m < source.size(); ++m)
+                if (source[m] == source[hovered_])
+                    mark(state.workshop.previewGeosetsOfMesh, m, renderer::core::kMeshElementHovered);
+    } else if (ShowsDraft(state)) {
         // A picked piece takes the selection colour, which replaces its tint.
         for (const u32 p : f.pieces)
             if (p < f.draft->meshesOfPiece.size())
@@ -536,8 +833,21 @@ void FractureOverlay::StepBack(ViewerApp& app) {
         f.pieces.clear();
     else if (f.heightArmed)
         f.heightArmed = false;
+    else if (f.settings.method != 0 && f.plane < f.settings.planes.size())
+        f.plane = kNone;
     else
         f.blastShown = false;
+}
+
+bool FractureOverlay::DeletePlane(ViewerApp& app) {
+    WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
+    if (f.settings.method == 0 || f.plane >= f.settings.planes.size())
+        return false;
+    edit::FractureSettings settings = f.settings;
+    settings.planes.erase(settings.planes.begin() + f.plane);
+    f.plane = kNone;
+    app.Edit().SetFractureSettings(settings);
+    return true;
 }
 
 void FractureOverlay::FrameBlast(ViewerApp& app) {

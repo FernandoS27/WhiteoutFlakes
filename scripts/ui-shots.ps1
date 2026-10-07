@@ -149,6 +149,17 @@ $shots = @(
     @{ panel = "edit-workshop-fracture-blast";    args = @() },
     @{ panel = "edit-workshop-fracture-simulate"; args = @() },
     @{ panel = "edit-workshop-fracture-made";     args = @() },
+    # The next round: bricks cut along planes, a collapse's release order, and
+    # the filling in a material of its own packed into one square.
+    @{ panel = "edit-workshop-fracture-slices";   args = @() },
+    @{ panel = "edit-workshop-fracture-collapse"; args = @() },
+    @{ panel = "edit-workshop-fracture-collapsed"; args = @() },
+    @{ panel = "edit-workshop-fracture-filling";  args = @() },
+    @{ panel = "edit-workshop-fracture-filling-cycle"; args = @() },
+    # Planes placed one by one: a plane of a size of its own, picked, with the
+    # gizmo that sizes it; and one across everything with the skeleton cut.
+    @{ panel = "edit-workshop-fracture-slice-limb"; args = @() },
+    @{ panel = "edit-workshop-fracture-slice-skeleton"; args = @() },
     @{ panel = "edit-workshop-tools";        args = @() },
     # The layout: a panel dragged, floating, minimized; a window maximized; the rail reordered.
     @{ panel = "edit-layout-wide";           args = @() },

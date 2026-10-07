@@ -303,8 +303,8 @@ const wem::SubTrack* TrackOf(const wem::Document& document, u32 model, u32 clip,
     return track != nullptr && !track->times.empty() ? track : nullptr;
 }
 
-/// @p keys as @p channel's whole track in @p clip, where it plays already or
-/// in container 0.
+} // namespace
+
 void SetTrack(wem::Clip& clip, u32 channel, wem::Interpolation interp, const std::vector<std::pair<u32, f32>>& keys) {
     wem::SubTrack* track = nullptr;
     for (wem::SubTrackContainer& container : clip.containers)
@@ -333,6 +333,8 @@ void DropTrack(wem::Clip& clip, u32 channel) {
     for (wem::SubTrackContainer& container : clip.containers)
         std::erase_if(container.subTracks, [&](const wem::SubTrack& track) { return track.channel == channel; });
 }
+
+namespace {
 
 /// Sorted, inside [0, @p endMs], none empty, and those that touch merged.
 std::vector<KeyedSpan> Tidy(std::vector<KeyedSpan> spans, u32 endMs) {
@@ -746,6 +748,38 @@ std::vector<FieldSpan> KeyedFieldSpans(const wem::Document& document, u32 model,
         spans.push_back(span);
     }
     return TidyFields(std::move(spans), end);
+}
+
+u32 FractureStartClip(const wem::Document& document, u32 model, u32 rig) {
+    if (model >= document.models.size() || rig >= document.models[model].physics.rigs.size())
+        return wem::kInvalidIndex;
+    const wem::Model& owner = document.models[model];
+    const wem::PhysicsRig& made = owner.physics.rigs[rig];
+    if (!made.fracture)
+        return wem::kInvalidIndex;
+    SwitchRow row;
+    row.kind = SwitchRow::Kind::Rig;
+    row.record = made.id;
+    const u32 field = made.fracture->field;
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        if (document.clips[c].model != model)
+            continue;
+        bool keyed = false;
+        KeyedSpans(document, model, c, row, &keyed);
+        if (!keyed && field < owner.nodes.size())
+            KeyedFieldSpans(document, model, c, field, &keyed);
+        // A staggered release keys the pieces, not the rig.
+        row.kind = SwitchRow::Kind::Body;
+        for (std::size_t b = 0; b < made.bodies.size() && !keyed; ++b) {
+            row.record = made.bodies[b];
+            KeyedSpans(document, model, c, row, &keyed);
+        }
+        row.kind = SwitchRow::Kind::Rig;
+        row.record = made.id;
+        if (keyed)
+            return c;
+    }
+    return wem::kInvalidIndex;
 }
 
 f32 FieldPeak(const wem::Document& document, u32 model, u32 clip, u32 node) {

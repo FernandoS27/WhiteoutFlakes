@@ -116,7 +116,9 @@ void EventEmitterPool::Tick(const Actor& actor, const std::vector<Matrix44f>& bo
         i32 frame = 0;
         i32 windowLo = 0;
         i32 windowHi = 0;
-        if (cfg.globalSequenceId != 0xFFFFFFFFu && cfg.globalSequenceId < globalSequences_.size()) {
+        const bool onGlobalClock =
+            cfg.globalSequenceId != 0xFFFFFFFFu && cfg.globalSequenceId < globalSequences_.size();
+        if (onGlobalClock) {
             const u32 dur = globalSequences_[cfg.globalSequenceId];
             if (dur == 0)
                 continue;
@@ -132,8 +134,13 @@ void EventEmitterPool::Tick(const Actor& actor, const std::vector<Matrix44f>& bo
         }
 
         if (seek_) {
-            e.lastFrame = frame;
-            continue;
+            if (!playFrom_ || onGlobalClock) {
+                e.lastFrame = frame;
+                continue;
+            }
+            // One short of where the play began, so the key on it is crossed
+            // by this tick along with whatever the first step passed.
+            e.lastFrame = *playFrom_ - 1;
         }
 
         // Seed `lastFrame` lazily — we need windowLo, which isn't known
@@ -243,6 +250,7 @@ void EventEmitterPool::Tick(const Actor& actor, const std::vector<Matrix44f>& bo
         }
     }
     seek_ = false;
+    playFrom_.reset();
 }
 
 } // namespace whiteout::flakes::renderer::effects

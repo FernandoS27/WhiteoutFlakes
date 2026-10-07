@@ -1940,6 +1940,7 @@ if(TARGET snowball)
     # The Fracture's physics on a document (EDIT_MODE_FRACTURE_DESIGN.md §9): G-F4.
     wdx_add_test(fracture_edits_test fracture_edits_test.cpp
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/fracture_edits.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/material_edits.cpp"
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_forces.cpp"
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/physics_simulate.cpp"
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_edits.cpp"

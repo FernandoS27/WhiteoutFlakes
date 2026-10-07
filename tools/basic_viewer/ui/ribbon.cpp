@@ -650,13 +650,18 @@ void Ribbon::BuildWorkshopGroup() {
         // The Fracture's view picks meshes, or the draft's pieces.
         if (tool == WorkshopState::Tool::Fracture) {
             WorkshopState::Fracture& fracture = app.Edit().Workshop().fracture;
-            if (ui::RibbonButton("##workshop.fracture.pick", ui::Icon::PickMesh, i18n::tr("fracture.pick_in_view"),
-                                 true, fracture.picking)) {
-                fracture.picking = !fracture.picking;
-                app.Edit().TouchWorkshop();
-            }
+            if (ui::RibbonButton("##workshop.fracture.meshes", ui::Icon::PickMesh, i18n::tr("fracture.pick.meshes"),
+                                 true, fracture.picking))
+                fracture.picking = true;
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", i18n::tr("fracture.pick_in_view.tip"));
+                ui::Tooltip(hotkeys::WithKeys(i18n::tr("fracture.pick.meshes.tip"), hotkeys::Hotkey::FracturePickMeshes)
+                                .c_str());
+            if (ui::RibbonButton("##workshop.fracture.pieces", ui::Icon::Fracture, i18n::tr("fracture.pick.pieces"),
+                                 true, !fracture.picking))
+                fracture.picking = false;
+            if (ImGui::IsItemHovered())
+                ui::Tooltip(hotkeys::WithKeys(i18n::tr("fracture.pick.pieces.tip"), hotkeys::Hotkey::FracturePickPieces)
+                                .c_str());
             if (ui::RibbonButton("##workshop.fracture.frame", ui::Icon::FrameKeys, i18n::tr("fracture.frame"),
                                  !fracture.settings.targets.empty(), false))
                 FractureOverlay::FrameTargets(app);

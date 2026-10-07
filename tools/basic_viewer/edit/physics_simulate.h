@@ -145,6 +145,13 @@ bool Keyable(const wem::Model& model, const SwitchRow& row);
 std::vector<KeyedSpan> KeyedSpans(const wem::Document& document, u32 model, u32 clip, const SwitchRow& row,
                                   bool* keyed = nullptr);
 
+/// @p keys, each a time in milliseconds and a value, as F32 channel
+/// @p channel's whole track in @p clip: where it plays already, or in
+/// container 0.
+void SetTrack(wem::Clip& clip, u32 channel, wem::Interpolation interp, const std::vector<std::pair<u32, f32>>& keys);
+/// @p channel's track taken out of @p clip.
+void DropTrack(wem::Clip& clip, u32 channel);
+
 /// @p spans written over @p row's keys in @p clip: one at 0 holding the value
 /// there, so no game's edge rule decides it, and one at each edge, spans that
 /// touch merged. A handed-back span also keys Blend: 1 at its handle, 0 at its
@@ -152,6 +159,12 @@ std::vector<KeyedSpan> KeyedSpans(const wem::Document& document, u32 model, u32 
 void WriteSpans(wem::Document& document, u32 model, u32 clip, const SwitchRow& row, std::vector<KeyedSpan> spans);
 /// @p row's keys in @p clip removed: its default plays again.
 void ClearSpans(wem::Document& document, u32 model, u32 clip, const SwitchRow& row);
+
+/// The clip fracture @p rig (an index into the model's rigs) starts in: where
+/// its rig's drop, its field's pulse or, for a staggered release, a piece's own
+/// switch is keyed (EDIT_MODE_FRACTURE_NEXT_DESIGN.md §4.2). `kInvalidIndex`
+/// with none, or when @p rig is no fracture.
+u32 FractureStartClip(const wem::Document& document, u32 model, u32 rig);
 
 /// The menus' verbs on a span list (§5.3): on from @p ms to @p endMs; off
 /// from @p ms, handed back over the @p blendMs before it.

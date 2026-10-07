@@ -216,6 +216,9 @@ constexpr Command kCommands[] = {
     {H::EffectsFaster, "effects_faster", G::Effects, kEffects, {C(']')}},
     {H::FractureStatic, "fracture_static", G::Workshop, kWorkshop, {K(ImGuiKey_S)}},
     {H::FractureDynamic, "fracture_dynamic", G::Workshop, kWorkshop, {K(ImGuiKey_D)}},
+    // What a click in the Fracture's view picks, as Mesh's levels are keyed.
+    {H::FracturePickMeshes, "fracture_pick_meshes", G::Workshop, kWorkshop, {K(ImGuiKey_1)}},
+    {H::FracturePickPieces, "fracture_pick_pieces", G::Workshop, kWorkshop, {K(ImGuiKey_2)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

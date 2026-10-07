@@ -162,15 +162,18 @@ wem::Mesh ExtractFaces(const wem::Mesh& source, std::span<const u32> faces) {
 void SplitPieces(FractureDraft& draft) {
     wem::Model& model = draft.display.models[draft.model];
     const u32 count = static_cast<u32>(draft.result.pieces.size());
-    std::map<u32, u32> pieceOf;
-    for (u32 p = 0; p < count; ++p)
-        pieceOf[draft.result.pieces[p].node] = p;
+    // By its bone, or with the skeleton cut by any bone of its own.
+    const std::vector<u32> pieceOf = fr::PieceOfNode(draft.result, model.nodes.size());
     std::vector<u8> drop(model.meshes.size(), 0);
     std::vector<wem::Mesh> added;
     std::vector<u32> addedPiece;
-    for (const u32 t : draft.result.made) {
+    std::vector<u32> addedSource;
+    for (u32 i = 0; i < draft.result.made.size(); ++i) {
+        const u32 t = draft.result.made[i];
         if (t >= model.meshes.size() || drop[t] != 0)
             continue;
+        // An outside mesh is its target's own; an inside mesh stands for it too.
+        const u32 target = i / 2 < draft.spec.targets.size() ? draft.spec.targets[i / 2].mesh : kNone;
         wem::Mesh source = model.meshes[t];
         source.invalidateConnectivity();
         if (!source.ensureConnectivity().ok())
@@ -183,9 +186,9 @@ void SplitPieces(FractureDraft& draft) {
             corner += set.faceValence[f];
             if (v >= source.skin.vertexCount() || source.skin.forVertex(v).empty())
                 continue;
-            const auto found = pieceOf.find(source.skin.forVertex(v).front().bone);
-            if (found != pieceOf.end())
-                faces[found->second].push_back(f);
+            const u32 bone = source.skin.forVertex(v).front().bone;
+            if (bone < pieceOf.size() && pieceOf[bone] < count)
+                faces[pieceOf[bone]].push_back(f);
         }
         for (u32 p = 0; p < count; ++p) {
             if (faces[p].empty())
@@ -196,8 +199,17 @@ void SplitPieces(FractureDraft& draft) {
             piece.name = source.name + " #" + std::to_string(p + 1);
             added.push_back(std::move(piece));
             addedPiece.push_back(p);
+            addedSource.push_back(target);
         }
         drop[t] = 1;
+    }
+    // What stays keeps its own index, but for the whole meshes the break hid.
+    for (u32 m = 0; m < drop.size(); ++m) {
+        if (drop[m] != 0)
+            continue;
+        const bool whole = std::find(draft.result.sources.begin(), draft.result.sources.end(), m) !=
+                           draft.result.sources.end();
+        draft.sourceOfMesh.push_back(whole ? kNone : m);
     }
     wem::Diagnostics ignored;
     wem::RemoveMeshes(draft.display, draft.model, drop, ignored);
@@ -206,6 +218,7 @@ void SplitPieces(FractureDraft& draft) {
     for (std::size_t i = 0; i < added.size(); ++i) {
         draft.meshesOfPiece[addedPiece[i]].push_back(static_cast<u32>(model.meshes.size()));
         draft.pieceOfMesh.push_back(addedPiece[i]);
+        draft.sourceOfMesh.push_back(addedSource[i]);
         model.meshes.push_back(std::move(added[i]));
     }
 }
@@ -214,9 +227,21 @@ void SplitPieces(FractureDraft& draft) {
 /// points from one key, so they meet bit for bit.
 void FindCracks(FractureDraft& draft) {
     const wem::Model& model = draft.display.models[draft.model];
+    using Skin = std::array<geom::Influence, 4>;
     struct Side {
         u32 piece;
         Vector3f a, b;
+        Skin skinA{}, skinB{};
+    };
+    const bool skinned = draft.spec.cutSkeleton;
+    const auto skinOf = [](const wem::Mesh& mesh, u32 v) {
+        Skin skin{};
+        if (v < mesh.skin.vertexCount()) {
+            const auto list = mesh.skin.forVertex(v);
+            for (std::size_t k = 0; k < list.size() && k < skin.size(); ++k)
+                skin[k] = list[k];
+        }
+        return skin;
     };
     std::map<std::array<u32, 6>, std::vector<Side>> edges;
     for (u32 m = 0; m < draft.pieceOfMesh.size() && m < model.meshes.size(); ++m) {
@@ -241,7 +266,12 @@ void FindCracks(FractureDraft& draft) {
                     std::memcpy(key.data() + 3, &positions[b], sizeof(Vector3f));
                     if (std::lexicographical_compare(key.begin() + 3, key.end(), key.begin(), key.begin() + 3))
                         std::rotate(key.begin(), key.begin() + 3, key.end());
-                    edges[key].push_back({piece, positions[a], positions[b]});
+                    Side side{piece, positions[a], positions[b]};
+                    if (skinned) {
+                        side.skinA = skinOf(mesh, a);
+                        side.skinB = skinOf(mesh, b);
+                    }
+                    edges[key].push_back(side);
                 }
             }
             corner += n;
@@ -259,6 +289,10 @@ void FindCracks(FractureDraft& draft) {
             draft.cracks.push_back(sides[i].a);
             draft.cracks.push_back(sides[i].b);
             draft.crackPiece.push_back(sides[i].piece);
+            if (skinned) {
+                draft.crackSkin.push_back(sides[i].skinA);
+                draft.crackSkin.push_back(sides[i].skinB);
+            }
         }
     }
 }
@@ -307,12 +341,21 @@ std::vector<u8> Shades(const fr::FractureResult& result) {
 } // namespace
 
 bool FractureSettings::SameBreak(const FractureSettings& o) const {
-    const bool blast = nearBlast <= 0.0f ||
-                       (blastSet == o.blastSet && blastCentre == o.blastCentre && blastRadius == o.blastRadius);
-    return name == o.name && targets == o.targets && seed == o.seed && nearBlast == o.nearBlast && blast &&
-           even == o.even && grain == o.grain && stretch == o.stretch && smallest == o.smallest &&
-           openParts == o.openParts && thickness == o.thickness && inside == o.inside && uvScale == o.uvScale &&
-           keepWhole == o.keepWhole;
+    // What places the cells: the seeds' draw, which the centre moves only where
+    // pieces are smaller near it, or the planes.
+    const bool centre = nearBlast <= 0.0f ||
+                        (blastSet == o.blastSet && blastCentre == o.blastCentre && blastRadius == o.blastRadius);
+    // *Slices* do not read *Smallest*: a plane placed by hand cuts what it
+    // crosses, however little that is.
+    const bool cells = method != 0 ? planes == o.planes && cutSkeleton == o.cutSkeleton
+                                   : total == o.total && nearBlast == o.nearBlast && centre && even == o.even &&
+                                         grain == o.grain && stretch == o.stretch && smallest == o.smallest;
+    return name == o.name && targets == o.targets && method == o.method && cells && seed == o.seed &&
+           openParts == o.openParts && thickness == o.thickness && inside == o.inside &&
+           filling == o.filling && fillingTexture == o.fillingTexture && fillingUvs == o.fillingUvs &&
+           mapSize == o.mapSize && uvScale == o.uvScale && keepWhole == o.keepWhole &&
+           // The whole mesh drawn before the start is kept whatever `keepWhole` says.
+           before == o.before;
 }
 
 void DefaultBlast(const Vector3f& low, const Vector3f& high, Vector3f& centre, f32& radius) {
@@ -386,19 +429,42 @@ std::shared_ptr<FractureDraft> MakeFractureDraft(const wem::Document& document, 
     spec.even = settings.even;
     spec.grain = static_cast<fr::Grain>(std::min<u8>(settings.grain, 3));
     spec.stretch = settings.stretch;
-    spec.smallest = settings.smallest;
+    // A plane placed by hand cuts what it crosses, however little that is.
+    spec.smallest = settings.method != 0 ? 0.0f : settings.smallest;
     spec.openParts = settings.openParts != 0 ? fr::OpenParts::Thicken : fr::OpenParts::Solid;
     spec.thickness = settings.thickness;
     spec.inside = settings.inside;
     spec.uvScale = settings.uvScale;
-    spec.keepWhole = settings.keepWhole;
+    // The whole meshes are what draws before the start, so they are kept.
+    const bool wholeBefore = WholeBefore(document, model, settings);
+    spec.keepWhole = settings.keepWhole || wholeBefore;
+    spec.method = settings.method != 0 ? fr::Method::Slices : fr::Method::Fracture;
+    spec.total = settings.total;
+    for (const FracturePlane& plane : settings.planes)
+        spec.planes.push_back(SliceOf(plane));
+    spec.cutSkeleton = settings.SkeletonCut();
+    // With no plane there is nothing to cut along.
+    if (settings.method != 0 && settings.planes.empty()) {
+        draft->result.refusal = fr::Refusal::NoPieces;
+        return draft;
+    }
+    spec.fillingUvs = settings.fillingUvs != 0 ? fr::FillingUvs::Square : fr::FillingUvs::Tiled;
+    spec.mapSize = settings.mapSize;
     const bool keep = previous && previous->revision == revision && previous->model == model &&
                       previous->result.ok() && previous->settings.SameBreak(settings);
     if (keep) {
         draft->broken = previous->broken;
         draft->result = previous->result;
+        draft->fillingMade = previous->fillingMade;
+        spec.inside = previous->spec.inside;
     } else {
         draft->broken = document;
+        // The filling's own material, made in the draft: Create writes both.
+        if (settings.filling != 0) {
+            const u32 slot = MakeFillingMaterial(draft->broken, model, settings);
+            draft->fillingMade = slot != wem::kInvalidIndex;
+            spec.inside = slot;
+        }
         draft->result = fr::BreakModel(draft->broken, model, spec);
         if (!draft->result.ok())
             return draft;
@@ -417,12 +483,7 @@ std::shared_ptr<FractureDraft> MakeFractureDraft(const wem::Document& document, 
     for (u32 p = 0; p < count; ++p) {
         const fr::FracturePiece& piece = draft->result.pieces[p];
         // Its places as `KeepStaticPlaces` wrote them.
-        std::vector<Vector3f> own;
-        for (const u32 c : piece.cells)
-            if (c < draft->result.seeds.size())
-                own.push_back(draft->result.seeds[c]);
-        if (own.empty())
-            own.push_back(piece.centroid);
+        const std::vector<Vector3f> own = PiecePlaces(draft->result, p, settings.method != 0);
         const bool fixed = among(settings.staticPlaces, own);
         if (fixed || among(settings.freePlaces, own)) {
             draft->statics[p] = fixed ? 1 : 0;
@@ -453,9 +514,36 @@ std::shared_ptr<FractureDraft> MakeFractureDraft(const wem::Document& document, 
     physics.at = settings.at;
     physics.clipSeconds = settings.clipSeconds;
     physics.decayFollows = settings.decayFollows;
+    physics.push = settings.push;
+    physics.release = settings.release;
+    physics.over = settings.over;
+    physics.loosen = settings.loosen;
+    physics.before = settings.before;
+    physics.wholeBefore = wholeBefore;
+    physics.cutRagdoll = settings.SkeletonCut() && settings.cutRagdoll;
+    // Its own material: the one this draft made, or the opened fracture's.
+    physics.fillingMade = draft->fillingMade || (settings.filling == 0 && settings.insideMade);
     draft->made = BuildFracturePhysics(draft->document, model, spec, draft->result, physics);
 
     draft->display = draft->document;
+    // The tool draws the pieces, whatever the model draws before its start:
+    // their gate off, and the whole meshes out of every profile again.
+    if (draft->made.piecesGate != wem::kInvalidNode) {
+        wem::Model& shown = draft->display.models[model];
+        const auto ungate = [](wem::MeshSection& section) {
+            std::erase_if(section.native.entries,
+                          [](const auto& entry) { return entry.name == wem::kSectionVisibilityNode; });
+        };
+        for (const u32 mesh : draft->result.made)
+            if (mesh < shown.meshes.size())
+                std::for_each(shown.meshes[mesh].sections.begin(), shown.meshes[mesh].sections.end(), ungate);
+        for (const u32 mesh : draft->result.sources)
+            if (mesh < shown.meshes.size())
+                for (wem::MeshSection& section : shown.meshes[mesh].sections) {
+                    ungate(section);
+                    section.profiles = 0;
+                }
+    }
     SplitPieces(*draft);
     FindCracks(*draft);
     PieceLows(*draft);
@@ -468,13 +556,9 @@ void KeepStaticPlaces(const FractureDraft& draft, const std::vector<u8>& statics
     settings.staticPlaces.clear();
     settings.freePlaces.clear();
     for (u32 p = 0; p < draft.result.pieces.size(); ++p) {
-        const fr::FracturePiece& piece = draft.result.pieces[p];
         std::vector<Vector3f>& into = p < statics.size() && statics[p] != 0 ? settings.staticPlaces : settings.freePlaces;
-        for (const u32 c : piece.cells)
-            if (c < draft.result.seeds.size())
-                into.push_back(draft.result.seeds[c]);
-        if (piece.cells.empty())
-            into.push_back(piece.centroid);
+        for (const Vector3f& place : PiecePlaces(draft.result, p, draft.settings.method != 0))
+            into.push_back(place);
     }
     // All dynamic is the default, and needs no places.
     if (settings.staticPlaces.empty())
@@ -592,6 +676,16 @@ Vector3f PieceColour(u8 shade, bool fixed) {
         return std::min(1.0f, static_cast<f32>((base >> shift) & 0xFFu) / 255.0f * k);
     };
     return Vector3f(channel(0), channel(8), channel(16));
+}
+
+Vector3f ReleaseColour(f32 share, u8 shade) {
+    static constexpr std::array<f32, kShades> kSteps = {1.0f, 0.86f, 1.1f, 0.93f, 0.8f, 1.05f};
+    const f32 t = std::clamp(share, 0.0f, 1.0f);
+    const f32 k = kSteps[shade % kShades];
+    const Vector3f first{1.0f, 0.86f, 0.22f};
+    const Vector3f last{0.62f, 0.1f, 0.2f};
+    const Vector3f c = first + (last - first) * t;
+    return Vector3f(std::min(1.0f, c.x * k), std::min(1.0f, c.y * k), std::min(1.0f, c.z * k));
 }
 
 // ---- The worker -------------------------------------------------------------

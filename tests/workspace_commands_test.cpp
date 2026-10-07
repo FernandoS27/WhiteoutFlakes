@@ -261,6 +261,190 @@ TEST_CASE("Retopology runs only from its tool, and lands as one step", "[mcp][wo
     CHECK(made.data.numberOf("quads") > 0);
 }
 
+TEST_CASE("Fracture: slices, a shared total, a collapse and its own filling, each one step", "[mcp][workspaces][fracture]") {
+    edit::EditSession session = Classic();
+    const std::string a = Ok(session, "mesh_create", R"({"primitive":"box"})").data.stringOf("mesh");
+    const std::string b = Ok(session, "mesh_create", R"({"primitive":"box","at":[80,0,0]})").data.stringOf("mesh");
+    const std::string meshes = R"("meshes":[")" + a + R"(",")" + b + R"("])";
+    // It runs as a job, from its tool alone.
+    CHECK_FALSE(Call(session, "scene_fracture", "{" + meshes + "}").ok);
+
+    // Slices, as a dry run: three planes make four slabs of each box, and nothing is written.
+    const std::vector<u8> before = wem::ReflectBytes(session.Document());
+    const commands::CommandResult slabs = Ok(
+        session, "scene_fracture",
+        "{" + meshes + R"(,"method":"slices","planes":[{"along":"z","count":3}],"smallest":0,"dry_run":true})", true);
+    CHECK(slabs.data.numberOf("planes") == 3);
+    CHECK(slabs.data.numberOf("pieces") == 8);
+    CHECK(wem::ReflectBytes(session.Document()) == before);
+    // What it cannot read is refused in words.
+    CHECK_FALSE(Call(session, "scene_fracture", "{" + meshes + R"(,"method":"slices","planes":[{"along":"w"}]})", true).ok);
+    CHECK_FALSE(Call(session, "scene_fracture", "{" + meshes + R"(,"pins":{"No such mesh":4}})", true).ok);
+    // The two boxes share a name, so it pins neither: a handle does.
+    const std::string shared = session.Document().models[session.ModelIndex()].meshes[1].name;
+    if (shared == session.Document().models[session.ModelIndex()].meshes[0].name)
+        CHECK_FALSE(Call(session, "scene_fracture", "{" + meshes + R"(,"pins":{")" + shared + R"(":4}})", true).ok);
+    CHECK_FALSE(Call(session, "scene_fracture", "{" + meshes + R"(,"filling":{"uvs":"square"}})", true).ok);
+    CHECK(wem::ReflectBytes(session.Document()) == before);
+
+    // A total of 12 with one mesh pinned at 4; no push, let go from the bottom up.
+    const u32 slots = static_cast<u32>(session.Document().models[session.ModelIndex()].materialSlots.size());
+    const commands::CommandResult made = UndoesWhole(
+        session, "scene_fracture",
+        "{" + meshes + R"(,"pieces":12,"pins":{")" + b +
+            R"(":4},"push":"none","release":"bottom_up","over":0.5,"smallest":0,"filling":{"material":"new"},"bake":false})",
+        true);
+    CHECK(made.data.numberOf("asked") == 12);
+    CHECK(made.data.numberOf("pieces") ==
+          made.data.numberOf("asked") + made.data.numberOf("split") - made.data.numberOf("joined") -
+              made.data.numberOf("empty"));
+    // A push of none makes no field.
+    CHECK(made.data.stringOf("field").empty());
+    const std::string rig = made.data.stringOf("rig");
+    REQUIRE(!rig.empty());
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const wem::PhysicsRig* record = nullptr;
+    for (const wem::PhysicsRig& r : model.physics.rigs)
+        if (r.name == rig)
+            record = &r;
+    REQUIRE(record != nullptr);
+    REQUIRE(record->fracture.has_value());
+    CHECK(record->fracture->total == 12);
+    CHECK(record->fracture->pinned == std::vector<u8>{0, 1});
+    CHECK(record->fracture->pieces == std::vector<u16>{8, 4});
+    CHECK(record->fracture->push == 2);
+    CHECK(record->fracture->release == 1);
+    // The filling's own material, when the boxes wear one to copy: made with it, and gone with it.
+    const bool filled = model.materialSlots.size() == slots + 1;
+    CHECK(record->fracture->fillingMade == filled);
+    if (filled) {
+        CHECK(made.data.stringOf("filling_material") == model.materialSlots.back());
+        CHECK(made.data.numberOf("filling_islands") > 0);
+    }
+    UndoesWhole(session, "scene_unfracture", R"({"rig":")" + rig + R"("})");
+    CHECK(session.Document().models[session.ModelIndex()].materialSlots.size() == slots);
+    CHECK(session.Document().models[session.ModelIndex()].physics.rigs.empty());
+}
+
+TEST_CASE("Fracture: a plane of a size of its own cuts one mesh, and the skeleton with it", "[mcp][workspaces][fracture]") {
+    edit::EditSession session = Classic();
+    const std::string a = Ok(session, "mesh_create", R"({"primitive":"box"})").data.stringOf("mesh");
+    const std::string b = Ok(session, "mesh_create", R"({"primitive":"box","at":[80,0,0]})").data.stringOf("mesh");
+    const std::string meshes = R"("meshes":[")" + a + R"(",")" + b + R"("])";
+    // The second box's middle and size, to put a plane across it alone.
+    const wem::Mesh& box = session.Document().models[session.ModelIndex()].meshes[1];
+    Vector3f low{1e30f, 1e30f, 1e30f};
+    Vector3f high{-1e30f, -1e30f, -1e30f};
+    for (const Vector3f& p : box.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex)) {
+        low = Vector3f(std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z));
+        high = Vector3f(std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z));
+    }
+    const Vector3f middle = (low + high) * 0.5f;
+    const Vector3f size = high - low;
+    const auto plane = [&](f32 width) {
+        char text[256];
+        std::snprintf(text, sizeof(text), R"({"at":[%g,%g,%g],"normal":[0,0,1],"side":[1,0,0],"width":%g,"height":%g})",
+                      static_cast<double>(middle.x), static_cast<double>(middle.y), static_cast<double>(middle.z),
+                      static_cast<double>(width), static_cast<double>(size.y * 1.5f));
+        return std::string(text);
+    };
+
+    // With no size it crosses both boxes: four pieces. Just wider than the
+    // second box it cuts that one, and the first is left whole.
+    const std::vector<u8> before = wem::ReflectBytes(session.Document());
+    const commands::CommandResult both = Ok(
+        session, "scene_fracture",
+        "{" + meshes + R"(,"method":"slices","planes":[{"at":[0,0,)" + std::to_string(middle.z) + R"(],"normal":[0,0,1]}],"dry_run":true})",
+        true);
+    CHECK(both.data.numberOf("planes") == 1);
+    CHECK(both.data.numberOf("pieces") == 4);
+    const commands::CommandResult one = Ok(
+        session, "scene_fracture",
+        "{" + meshes + R"(,"method":"slices","planes":[)" + plane(size.x * 1.5f) + R"(],"dry_run":true})", true);
+    CHECK(one.data.numberOf("pieces") == 3);
+    CHECK(one.data.numberOf("joined") == 1);
+    // One piece made static is one piece static: the first box, which is whole
+    // across both of the plane's regions, and shares each with a half of the second.
+    const commands::CommandResult fixed = Ok(
+        session, "scene_fracture",
+        "{" + meshes + R"(,"method":"slices","planes":[)" + plane(size.x * 1.5f) +
+            R"(],"statics":{"pieces":[0]},"dry_run":true})",
+        true);
+    CHECK(fixed.data.numberOf("static") == 1);
+    CHECK_FALSE(Call(session, "scene_fracture", "{" + meshes + R"(,"method":"slices","planes":[{"at":[0,0]}]})", true).ok);
+    CHECK_FALSE(Call(session, "scene_fracture", "{" + meshes + R"(,"method":"slices","planes":[]})", true).ok);
+    CHECK(wem::ReflectBytes(session.Document()) == before);
+
+    // The skeleton cut with it: the pieces' own bones answered, one step, and gone with the fracture.
+    const u32 nodes = session.Document().models[session.ModelIndex()].nodes.size();
+    const commands::CommandResult made = UndoesWhole(
+        session, "scene_fracture",
+        "{" + meshes + R"(,"method":"slices","planes":[)" + plane(size.x * 1.5f) + R"(],"cut_skeleton":true,"bake":false})", true);
+    CHECK(made.data.numberOf("pieces") == 3);
+    CHECK(made.data.numberOf("skeleton_bones") >= 3);
+    // The boxes have no ragdoll to cut with it.
+    CHECK(made.data.numberOf("ragdoll_bodies") == 0);
+    CHECK(made.data.numberOf("ragdoll_joints_cut") == 0);
+    const std::string rig = made.data.stringOf("rig");
+    REQUIRE(!rig.empty());
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const wem::PhysicsRig* record = nullptr;
+    for (const wem::PhysicsRig& r : model.physics.rigs)
+        if (r.name == rig)
+            record = &r;
+    REQUIRE(record != nullptr);
+    REQUIRE(record->fracture.has_value());
+    CHECK(record->fracture->cutSkeleton);
+    CHECK(record->fracture->planeWidths.size() == 1);
+    UndoesWhole(session, "scene_unfracture", R"({"rig":")" + rig + R"("})");
+    CHECK(session.Document().models[session.ModelIndex()].nodes.size() == nodes);
+}
+
+TEST_CASE("Fracture: the whole mesh until the start, as asked, and gone with the fracture", "[mcp][workspaces][fracture]") {
+    edit::EditSession session = Classic();
+    const std::string box = Ok(session, "mesh_create", R"({"primitive":"box"})").data.stringOf("mesh");
+    const std::string meshes = R"("meshes":[")" + box + R"("])";
+    // A box rides one bone, so its pieces follow it: auto draws them.
+    CHECK(Ok(session, "scene_fracture", "{" + meshes + R"(,"pieces":6,"dry_run":true})", true).data.stringOf("before") ==
+          "pieces");
+    CHECK_FALSE(Call(session, "scene_fracture", "{" + meshes + R"(,"before":"sometimes"})", true).ok);
+
+    // Asked for, the whole mesh draws behind one gate and the pieces behind another.
+    const u32 nodes = session.Document().models[session.ModelIndex()].nodes.size();
+    const commands::CommandResult made = UndoesWhole(
+        session, "scene_fracture", "{" + meshes + R"(,"pieces":6,"before":"whole","keep_whole":false,"bake":false})", true);
+    CHECK(made.data.stringOf("before") == "whole");
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const std::string rig = made.data.stringOf("rig");
+    const wem::PhysicsRig* record = nullptr;
+    for (const wem::PhysicsRig& r : model.physics.rigs)
+        if (r.name == rig)
+            record = &r;
+    REQUIRE(record != nullptr);
+    REQUIRE(record->fracture.has_value());
+    CHECK(record->fracture->before == 1);
+    // The whole mesh is what draws, so it is kept whatever keep_whole says.
+    CHECK(record->fracture->keepWhole);
+    REQUIRE(record->fracture->wholeGate < model.nodes.size());
+    REQUIRE(record->fracture->piecesGate < model.nodes.size());
+    CHECK(model.nodes.nodes[record->fracture->wholeGate].name == rig + "_Whole");
+    CHECK(model.nodes.nodes[record->fracture->piecesGate].name == rig + "_Pieces");
+    REQUIRE(record->fracture->sources.size() == 1);
+    REQUIRE(record->fracture->sources[0] < model.meshes.size());
+    for (const wem::MeshSection& section : model.meshes[record->fracture->sources[0]].sections) {
+        CHECK(section.profiles != 0);
+        CHECK(section.native.value(wem::kSectionVisibilityNode, -1) == record->fracture->wholeGate);
+    }
+
+    UndoesWhole(session, "scene_unfracture", R"({"rig":")" + rig + R"("})");
+    const wem::Model& back = session.Document().models[session.ModelIndex()];
+    CHECK(back.nodes.size() == nodes);
+    CHECK(back.physics.rigs.empty());
+    REQUIRE(back.meshes.size() == 1);
+    for (const wem::MeshSection& section : back.meshes[0].sections)
+        CHECK(section.native.find(wem::kSectionVisibilityNode) == nullptr);
+}
+
 TEST_CASE("A model merged in as a group, dry run first, then placed", "[mcp][workspaces]") {
     edit::EditSession session = Humanoid();
     const edit::DonorModel donor = edit::DonorFromDocument(physics_fixture::Humanoid(), "Donor", false);
