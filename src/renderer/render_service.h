@@ -166,7 +166,10 @@ public:
     ///        otherwise runs only inside a render, read through the scene's own
     ///        camera. The caller's active scene is restored. Never call it
     ///        inside an ImGui frame: a tick can spawn actors.
-    void AdvanceScene(SceneId id, std::span<const i32> stepsMs, const AdvanceOptions& options = {});
+    void AdvanceScene(SceneId id, std::span<const i32> stepsMs, const AdvanceOptions& options);
+    // An overload, not `options = {}`: Clang rejects that default while the
+    // enclosing class is still incomplete.
+    void AdvanceScene(SceneId id, std::span<const i32> stepsMs) { AdvanceScene(id, stepsMs, AdvanceOptions{}); }
 
     /// @brief Read emitter @p id of @p kind of actor @p actor in scene @p scene
     ///        (E3): its particles as the build places them, its quads as built
