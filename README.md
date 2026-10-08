@@ -215,7 +215,7 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 | Clang 21 (LLVM) + Ninja | ✓ |
 | MinGW UCRT64 + Ninja | ✓ |
 | GCC 15 (Linux) + Ninja | ✓ via CI |
-| AppleClang 15 (macOS 13.3+) | ✓ first-class — Metal backend, native arm64, signed `.dmg` |
+| AppleClang 15 (macOS 13.3+) | ✓ first-class — Metal backend, universal (arm64 + x86_64), signed `.dmg` |
 | Emscripten 4.0.10+ + emdawnwebgpu | ✓ web viewer build (`-DEMSCRIPTEN=ON`) |
 
 ### Useful CMake options
@@ -268,7 +268,7 @@ AppVeyor Windows job runs the suite on every build.
 Prebuilt artifacts come from [GitHub Actions](.github/workflows/):
 `linux-appimage.yml` produces `WhiteoutFlakes-linux-x86_64.AppImage` (Ubuntu
 24.04, GCC 15, LunarG SDK), and `macos-dmg.yml` produces
-`WhiteoutFlakes-macos-arm64.dmg` (macOS 14 on Apple Silicon, native Metal with
+`WhiteoutFlakes-macos-universal.dmg` (built on macOS 14, universal arm64 + x86_64, native Metal with
 Vulkan-via-MoltenVK also linked for backend comparison, ad-hoc signed).
 
 ## Project layout

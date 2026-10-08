@@ -13,9 +13,8 @@ env:
 
 jobs:
   dmg:
-    # macos-14 is the Apple Silicon (arm64) runner. macos-13 is Intel.
-    # We target Apple Silicon only — ad-hoc signed .app drops to ~70 MB,
-    # universal builds would double dep work for marginal audience gain.
+    # macos-14 is the Apple Silicon (arm64) runner. The build is universal
+    # (arm64 + x86_64), cross-compiling the Intel slice in the same pass.
     runs-on: macos-14
 
     steps:
@@ -115,8 +114,10 @@ jobs:
       # std::from_chars/std::to_chars float overloads are marked
       # __attribute__((unavailable)) for targets older than 13.3.
       # settings_ini.cpp uses both for locale-independent float I/O.
-      # CMAKE_OSX_ARCHITECTURES=arm64 forces a single-arch build
-      # (universal would need every dep lipo'd).
+      # CMAKE_OSX_ARCHITECTURES=arm64;x86_64 builds a universal binary.
+      # Source deps compile both slices; the LunarG SDK's loader + MoltenVK
+      # are already universal; the root CMakeLists fetches the second
+      # prebuilt Dawn slice and lipo's the two together.
       #
       # Backends shipped in the DMG:
       #   • Metal  — native (Metal.framework ships with macOS); enabled
@@ -135,7 +136,7 @@ jobs:
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
             -DWDX_BUILD_WC3_SHADERS=OFF \
             -DWDX_USE_PREBUILT_SHADERS=ON \
             -DWDX_BUILD_WC3_DEBUG_SHADERS=OFF \
@@ -178,6 +179,11 @@ jobs:
           # The licence and the third-party notices travel inside the bundle.
           for f in LICENSE LICENSE-AI.md THIRD-PARTY.md; do
             test -f "$APP/Contents/Resources/$f" || { echo "::error::$f missing from the bundle"; exit 1; }
+          done
+          # Universal: every Mach-O in the bundle must carry both slices, or
+          # the app dies at launch on whichever Mac is missing one.
+          for f in "$APP/Contents/MacOS/WhiteoutFlakes" "$APP"/Contents/MacOS/*.dylib "$APP"/Contents/Frameworks/*.dylib; do
+            { lipo "$f" -verify_arch arm64 && lipo "$f" -verify_arch x86_64; } || { echo "::error::not universal: $f ($(lipo -archs "$f"))"; exit 1; }
           done
 
           # ---- Re-sign WebGPU/Dawn dylib ----
@@ -252,17 +258,17 @@ jobs:
             --icon "How to open WhiteoutFlakes.txt" 270 190 \
             --app-drop-link 410 190 \
             --no-internet-enable \
-            "WhiteoutFlakes-macos-arm64.dmg" \
+            "WhiteoutFlakes-macos-universal.dmg" \
             "stage/" || true
           # create-dmg returns non-zero on hdiutil quirks even when the
           # .dmg was produced; check explicitly.
-          test -f "WhiteoutFlakes-macos-arm64.dmg" \
+          test -f "WhiteoutFlakes-macos-universal.dmg" \
             || { echo "::error::create-dmg failed to produce a .dmg"; exit 1; }
           ls -la *.dmg
 
       - uses: actions/upload-artifact@v4
         with:
-          name: WhiteoutFlakes-macos-arm64
-          path: WhiteoutFlakes-macos-arm64.dmg
+          name: WhiteoutFlakes-macos-universal
+          path: WhiteoutFlakes-macos-universal.dmg
           if-no-files-found: error
           retention-days: 14

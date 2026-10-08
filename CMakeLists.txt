@@ -1384,13 +1384,43 @@ if(WDX_ENABLE_WEBGPU)
         # Dawn and the link fails against the arm64 objects ("found
         # architecture 'x86_64', required architecture 'arm64'"). Point the
         # processor at the requested arch for the fetch, then restore it.
-        # Universal (x86_64;arm64) is skipped — no single prebuilt covers it.
+        # Universal (x86_64;arm64) has no single prebuilt: the host's slice
+        # is fetched here and the other one is merged in below.
         set(_wdx_saved_proc "${CMAKE_SYSTEM_PROCESSOR}")
         if(APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES MATCHES ";")
             set(CMAKE_SYSTEM_PROCESSOR "${CMAKE_OSX_ARCHITECTURES}")
         endif()
         FetchContent_MakeAvailable(webgpu)
         set(CMAKE_SYSTEM_PROCESSOR "${_wdx_saved_proc}")
+
+        # Universal build: fetch the slice the distribution did not and lipo
+        # it into the fetched dylib in place. In place because the imported
+        # dawn::webgpu_dawn target is scoped to the distribution's directory,
+        # so its location cannot be repointed from here.
+        if(APPLE AND CMAKE_OSX_ARCHITECTURES MATCHES ";")
+            execute_process(COMMAND lipo -archs "${WEBGPU_RUNTIME_LIB}"
+                OUTPUT_VARIABLE _wdx_dawn_have OUTPUT_STRIP_TRAILING_WHITESPACE)
+            if(NOT _wdx_dawn_have MATCHES " ")
+                if(_wdx_dawn_have STREQUAL "arm64")
+                    set(_wdx_dawn_other "x64")
+                else()
+                    set(_wdx_dawn_other "aarch64")
+                endif()
+                FetchContent_Declare(wdx_dawn_other
+                    URL "${DAWN_BINARY_MIRROR}/releases/download/chromium%2F${DAWN_VERSION}/Dawn-${DAWN_VERSION}-macos-${_wdx_dawn_other}-Release.zip")
+                FetchContent_MakeAvailable(wdx_dawn_other)
+                execute_process(
+                    COMMAND lipo -create "${WEBGPU_RUNTIME_LIB}"
+                            "${wdx_dawn_other_SOURCE_DIR}/lib/libwebgpu_dawn.dylib"
+                            -output "${WEBGPU_RUNTIME_LIB}.universal"
+                    RESULT_VARIABLE _wdx_lipo_rc)
+                if(NOT _wdx_lipo_rc EQUAL 0)
+                    message(FATAL_ERROR "lipo could not merge the two Dawn slices")
+                endif()
+                file(RENAME "${WEBGPU_RUNTIME_LIB}.universal" "${WEBGPU_RUNTIME_LIB}")
+            endif()
+            message(STATUS "WhiteoutFlakesGfx: universal Dawn (arm64 + x86_64)")
+        endif()
 
         message(STATUS "WhiteoutFlakesGfx: WebGPU enabled "
                        "(eliemichel/WebGPU-distribution ${WDX_WEBGPU_DIST_TAG}, prebuilt Dawn)")
@@ -2759,8 +2789,18 @@ if(WDX_ENABLE_WEBP)
         endif()
     endfunction()
 
+    # Universal build: libwebp probes SIMD by compiling for both slices at
+    # once, so every probe fails and it passes -mno-sse2 — without which the
+    # x86_64 slice cannot even parse the SDK's <math.h> (_Float16). Re-enable
+    # the baseline for that slice only; both slices then build scalar.
+    get_directory_property(_wdx_prev_copts COMPILE_OPTIONS)
+    if(APPLE AND CMAKE_OSX_ARCHITECTURES MATCHES ";")
+        add_compile_options("SHELL:-Xarch_x86_64 -msse2")
+    endif()
+
     FetchContent_MakeAvailable(libwebp)
 
+    set_property(DIRECTORY PROPERTY COMPILE_OPTIONS "${_wdx_prev_copts}")
     set(_wdx_suppress_install FALSE)
     if(_wdx_prev_bsl_set)
         set(BUILD_SHARED_LIBS "${_wdx_prev_bsl}")
@@ -3371,6 +3411,12 @@ if(APPLE)
                     \"\${CMAKE_INSTALL_PREFIX}/WhiteoutFlakes.app/Contents/Frameworks/libvulkan.1.dylib\")
                 execute_process(COMMAND codesign --force --sign -
                     \"\${CMAKE_INSTALL_PREFIX}/WhiteoutFlakes.app/Contents/Frameworks/libMoltenVK.dylib\")
+                # Dawn's x86_64 prebuilt ships unsigned, and an unsigned
+                # slice next to the exe fails the exe's own signing.
+                if(EXISTS \"\${CMAKE_INSTALL_PREFIX}/WhiteoutFlakes.app/Contents/MacOS/libwebgpu_dawn.dylib\")
+                    execute_process(COMMAND codesign --force --sign -
+                        \"\${CMAKE_INSTALL_PREFIX}/WhiteoutFlakes.app/Contents/MacOS/libwebgpu_dawn.dylib\")
+                endif()
                 execute_process(COMMAND codesign --force --sign -
                     \"\${CMAKE_INSTALL_PREFIX}/WhiteoutFlakes.app/Contents/MacOS/WhiteoutFlakes\")
                 execute_process(COMMAND codesign --force --sign -

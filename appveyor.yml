@@ -5,7 +5,7 @@
 # Targets:
 #   windows : MSVC + Vulkan SDK   → basic_viewer (WhiteoutFlakes.exe)
 #   linux   : GCC 15 + Vulkan SDK → basic_viewer
-#   macos   : AppleClang + Metal  → basic_viewer (.app bundle)
+#   macos   : AppleClang + Metal  → basic_viewer (universal .app bundle)
 #   wasm    : Emscripten 4.0.10+  → web_viewer  (wf-core.{js,wasm} + JS)
 #
 # Mirrors what the .github/workflows/*.yml jobs do, minus the AppImage /
@@ -323,7 +323,7 @@ for:
           cmake -S . -B build -G Ninja \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
-              -DCMAKE_OSX_ARCHITECTURES=arm64 \
+              "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
               -DWDX_BUILD_WC3_SHADERS=OFF \
               -DWDX_USE_PREBUILT_SHADERS=ON \
               -DWDX_BUILD_WC3_DEBUG_SHADERS=OFF \
@@ -340,7 +340,13 @@ for:
           # Skipping this leaves the .app a hollow shell with no shaders
           # and unrelocated dylib paths — won't run on a clean machine.
           cmake --install build
-          tar -C stage -czf WhiteoutFlakes-macos-arm64.tar.gz WhiteoutFlakes.app
+          # Universal: every Mach-O in the bundle must carry both slices, or
+          # the app dies at launch on whichever Mac is missing one.
+          APP=stage/WhiteoutFlakes.app
+          for f in "$APP/Contents/MacOS/WhiteoutFlakes" "$APP"/Contents/MacOS/*.dylib "$APP"/Contents/Frameworks/*.dylib; do
+            { lipo "$f" -verify_arch arm64 && lipo "$f" -verify_arch x86_64; } || { echo "not universal: $f ($(lipo -archs "$f"))" >&2; exit 1; }
+          done
+          tar -C stage -czf WhiteoutFlakes-macos-universal.tar.gz WhiteoutFlakes.app
     artifacts:
-      - path: WhiteoutFlakes-macos-arm64.tar.gz
-        name: WhiteoutFlakes-macos-arm64
+      - path: WhiteoutFlakes-macos-universal.tar.gz
+        name: WhiteoutFlakes-macos-universal
