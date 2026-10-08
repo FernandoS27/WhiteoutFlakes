@@ -186,6 +186,8 @@ void RenderService::AdvanceScene(SceneId id, std::span<const i32> stepsMs, const
         FrameTicker::TickOptions tick;
         tick.silent = options.silent;
         tick.palettes = !options.silent || i + 1 == stepsMs.size();
+        if (options.beforeStep)
+            options.beforeStep(i);
         scene.Update(dt);
         Ticker().Tick(scene, dt, tick);
         SetActiveScene(id);

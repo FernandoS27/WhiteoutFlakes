@@ -156,19 +156,24 @@ bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const 
 
 // ---- Reposing's drags (EDIT_MODE_REPOSING_DESIGN.md §4) ----------------------------
 //
-// §4's table over the pending repose instead of a clip, with two changes: the
-// Body may move, and a node in no chain moves itself. Nothing is refused. The
-// press is the pose the preview draws; an IK move is Auto IK's solve writing
-// turns into it — an IK chain never stretches a bone — and the Body's step is
-// the one translation it writes. A free move is the translation half of the
-// node's own delta.
+// §4's table over the pending repose instead of a clip — the plan and the
+// solve are Animations' own, so a press on a chain does here what it does
+// there — with two changes: the Body may move, and a node in no chain moves
+// itself. Nothing is refused. The press is the pose the preview draws; an IK
+// move is Auto IK's solve writing turns into it — an IK chain never stretches
+// a bone — and the Body's step is the one translation it writes. A free move
+// is the translation half of the node's own delta.
 
 /// What a press does in Reposing: what the plate names before it.
 enum class ReposeAction : u8 { Reach, Swivel, Body, Chain, Free, Turn };
 
-/// Whether @p node carries one of the ten roles that solve (Q4): Body, Spine,
-/// Neck, Head, Clavicle, Upper, Lower, Hock, End, Toe. A Twist, a Pad, a Prop,
-/// a joint with no role and every node that is not a joint move freely.
+/// Whether @p node is part of a chain, so a press on it solves as it does in
+/// Animations: it carries one of the ten roles that solve (Q4) — Body, Spine,
+/// Neck, Head, Clavicle, Upper, Lower, Hock, End, Toe — or it is a link of a
+/// run of joints the record names no part of (a finger, a plume, a twist bone
+/// a limb runs through): one with a joint under it, or the one joint its
+/// parent goes on with. A Pad, a Prop, a joint alone beside its siblings and
+/// every node that is not a joint move freely.
 bool InChain(const wem::NodeTree& tree, u32 node);
 
 struct ReposeDrag {
@@ -201,9 +206,10 @@ struct ReposeDrag {
  *        does to @p model's pending repose under @p tool. Never refuses.
  *
  * With @p autoIk off, Move is free and Rotate turns, for every topmost selected
- * node. With it on and every one of them in a chain, Auto IK's plan answers —
- * the Body's move included, and every End or Body picked under them held — and
- * an FK answer, or a chain with nothing above it to turn, is free as well.
+ * node. With it on and every one of them in a chain (`InChain`), Animations'
+ * plan answers (`PlanAutoIk`) — the Body's move included, and every End or
+ * Body picked under them held — and an FK answer, or a chain with nothing
+ * above it to turn, is free as well.
  * @p mirrored takes a reaching or swivelling limb's partner along, and a free
  * mover's or turner's; a chain and the Body have none. @p atPress takes the
  * pose, the plants, the riders a moved host carries and the press's deltas;

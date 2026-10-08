@@ -3,7 +3,9 @@
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/effect_clock.h"
 #include "edit/effect_edits.h"
+#include "edit/effect_stage_doc.h"
 #include "edit/extent_edits.h"
 #include "edit/anim_layers.h"
 #include "edit/anim_mix.h"
@@ -41,6 +43,7 @@
 #include <algorithm>
 #include <unordered_map>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cctype>
 #include <filesystem>
@@ -61,6 +64,13 @@ namespace wem = ::whiteout::models::wem;
 /// and only while a rebuild stays inside the budget below.
 constexpr f32 kRebuildDelaySeconds = 0.25f;
 constexpr f32 kRebuildBudgetMs = 50.0f;
+
+/// The paused timeline's effects (EDIT_MODE_EFFECTS_DESIGN.md §3.9, §3.11):
+/// the steps a second a replay takes, the longest it looks back, and the cost
+/// — a frame — past which a scrub is replayed once the playhead rests.
+constexpr u32 kTimelineEffectRate = 60;
+constexpr f32 kTimelineEffectLookback = 5.0f;
+constexpr f32 kTimelineEffectBudgetMs = 16.0f;
 
 /// §2's tie-break. `Document::defaultProfile` is `profiles.front()`, which is
 /// `Wc3Classic` for any file with a single classic layer — so taking the
@@ -688,6 +698,7 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
         playback_.SetPaused(true);
         ResolveTimelineClip(state);
         state.timelinePose = {};
+        state.timelineEffects = {};
         StampNodeMap(state);
         break;
     // The view shows the stage, not the model (EDIT_MODE_EFFECTS_DESIGN.md
@@ -907,6 +918,149 @@ void EditService::PoseAtPlayhead(DocumentState& state, model::Actor& actor) {
     request.ms = timeline.ms;
     request.clock = edit::PoseRequest::Clock::Leave;
     edit::PoseActorAt(actor, request);
+}
+
+void EditService::ReplayTimelineEffects(DocumentState& state, model::Actor& actor) {
+    edit::EditSession& session = *state.edit;
+    const edit::TimelineState& timeline = session.Timeline();
+    TimelineEffects& effects = state.timelineEffects;
+    // An edit moves what the effects ride as much as the playhead does.
+    const bool moving = effects.seenMs != timeline.ms || effects.seenGeneration != session.Generation();
+    effects.seenMs = timeline.ms;
+    effects.seenGeneration = session.Generation();
+    const bool same = effects.actor == actor.handle && effects.clip == timeline.clip &&
+                      effects.generation == session.Generation();
+    if (same && effects.ms == timeline.ms && !effects.dropped)
+        return;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const auto settle = [&] {
+        effects.actor = actor.handle;
+        effects.clip = timeline.clip;
+        effects.ms = timeline.ms;
+        effects.generation = session.Generation();
+        effects.dropped = false;
+    };
+    // What one particle or trail edge lives: nothing older is on screen at the
+    // playhead, so no more than that is replayed.
+    const wem::NodeTree& tree = document.models[model].nodes;
+    f32 life = 0.0f;
+    for (const u32 node : edit::EffectNodes(document, model, session.DrawnProfile()))
+        life = std::max(life, edit::EffectLifespan(tree.nodes[node], kTimelineEffectLookback));
+    const i32 sequence = TimelineSequence(state);
+    const std::vector<SequenceInfo> seqs = actor.animation.Sequences();
+    // A model with no effect has nothing to replay, and a global loop's
+    // timeline leaves the actor's own sequence where it was.
+    if (life <= 0.0f || sequence < 0 || sequence >= static_cast<i32>(seqs.size())) {
+        settle();
+        return;
+    }
+    const SequenceInfo& seq = seqs[static_cast<usize>(sequence)];
+    const i32 duration = std::max(seq.endMs - seq.startMs, 0);
+    const i32 now = std::min(static_cast<i32>(timeline.ms), duration);
+    const i32 window = static_cast<i32>(std::ceil(std::min(life, kTimelineEffectLookback) * 1000.0f));
+    const bool loops = duration > 0 && (actor.ignoreNonLooping || !seq.nonLooping);
+    // A scrub onward continues what is there. Anything else starts over a
+    // lifetime back — round the loop where the animation repeats, since the
+    // game arrives at this moment with the last pass's particles in the air.
+    const bool onward = same && !effects.dropped && effects.ms < timeline.ms &&
+                        static_cast<i32>(timeline.ms - effects.ms) <= window;
+    const renderer::SceneId id = documents_.ActiveScene();
+    if (!onward && effects.replayMs > kTimelineEffectBudgetMs && moving) {
+        // Past the budget the replay waits for the playhead to rest (§3.11),
+        // and nothing of the moment it left is shown meanwhile.
+        if (!effects.dropped) {
+            service_.SetActiveScene(id);
+            service_.DropTransientEffects();
+            effects.dropped = true;
+        }
+        return;
+    }
+    i32 from = onward ? static_cast<i32>(effects.ms) : now - window;
+    i32 span = now - from;
+    if (from < 0 && loops) {
+        from = ((from % duration) + duration) % duration;
+    } else if (from < 0) {
+        from = 0;
+        span = now;
+    }
+
+    const auto started = std::chrono::steady_clock::now();
+    renderer::SceneManager& scene = service_.SceneAt(id);
+    service_.SetActiveScene(id);
+    if (!onward)
+        service_.DropTransientEffects();
+    edit::PoseRequest request;
+    request.sequence = sequence;
+    request.ms = static_cast<u32>(from);
+    request.clock = edit::PoseRequest::Clock::Leave;
+    edit::PoseActorAt(actor, request);
+    // A play from there: what sits on it is still to come.
+    actor.events.PlayFrom(actor.animation.TimeMs());
+
+    // The scene plays for the replay alone, and only this actor's clock runs.
+    const PlaybackState wasState = scene.GetPlaybackState();
+    const f32 wasScale = scene.GetTimeScale();
+    std::vector<std::pair<u32, f32>> speeds;
+    for (auto& [handle, other] : scene.Actors().All()) {
+        if (other->role != model::ActorRole::Unit)
+            continue;
+        speeds.emplace_back(handle, other->playbackSpeed);
+        other->playbackSpeed = other.get() == &actor ? 1.0f : 0.0f;
+    }
+    scene.SetPlaybackState(PlaybackState::Playing);
+    scene.SetTimeScale(1.0f);
+
+    // Fixed steps, as the stage takes them (effect_clock.h), the last one cut
+    // to land on the playhead.
+    std::vector<i32> steps;
+    for (i32 left = span; left > 0;) {
+        steps.push_back(std::min(edit::EffectStepMs(kTimelineEffectRate, steps.size()), left));
+        left -= steps.back();
+    }
+    // The pose feed's bones for each step, where the actor's own tracks are
+    // not what the timeline shows — keys it has not been rebuilt with, a
+    // constraint, a mix — so a trail follows them. Otherwise it plays its own,
+    // which is the same motion and the cheaper replay.
+    const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
+    const bool own = !session.Stale() && session.Generation() == state.builtGeneration && timeline.extra.empty() &&
+                     std::none_of(stages.begin(), stages.end(), [](const wem::PoseStage& s) { return s.enabled; });
+    const bool feeds = !own && !timeline.gamePreview && session.Numbering() == state.nodeObjectIdNumbering;
+    if (own)
+        actor.hostOverrides.clear();
+    std::vector<i32> targets(feeds ? tree.size() : 0, -1);
+    for (u32 n = 0; n < targets.size(); ++n)
+        targets[n] = edit::RendererNodeOf(actor, state.nodeObjectId, n);
+    i32 elapsed = 0;
+    renderer::RenderService::AdvanceOptions options;
+    options.silent = true;
+    options.beforeStep = [&](usize step) {
+        elapsed += steps[step];
+        const i32 at = loops ? (from + elapsed) % duration : std::min(from + elapsed, duration);
+        // The global loops pinned to the moment, as the paused playhead pins them.
+        actor.globalClockMs = at;
+        if (!feeds)
+            return;
+        edit::PoseTime when{timeline.clip, static_cast<u32>(at), at};
+        const wem::Mix mix = edit::TimelineMix(document, model, timeline, when.ms, when.globalMs);
+        if (!timeline.extra.empty())
+            when.mix = &mix;
+        actor.hostOverrides = edit::MdxPoseOverrides(document, model, edit::PoseNodes(document, model, when), targets);
+    };
+    service_.AdvanceScene(id, steps, options);
+
+    scene.SetPlaybackState(wasState);
+    scene.SetTimeScale(wasScale);
+    for (const auto& [handle, speed] : speeds)
+        if (model::Actor* other = scene.Actors().Find(handle))
+            other->playbackSpeed = speed;
+    service_.SetActiveScene(id);
+    // Exactly the playhead again, which the steps only arrive near on a wrap.
+    actor.globalClockMs = static_cast<i32>(timeline.ms);
+    PoseAtPlayhead(state, actor);
+    settle();
+    if (!onward)
+        effects.replayMs = std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - started).count();
 }
 
 /// The Skin workspace's pose (§11.1): Rest, or an animation at a time. Rest is
@@ -1500,9 +1654,17 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
         // follows the play (§4.5).
         actor.globalClockMs.reset();
         state.timelinePose = {};
+        // The play simulates them as it goes: a stop keeps what it left.
+        TimelineEffects& effects = state.timelineEffects;
+        effects.actor = actor.handle;
+        effects.clip = timeline.clip;
+        effects.generation = session.Generation();
+        effects.dropped = false;
+        const auto follow = [&] { effects.ms = effects.seenMs = timeline.ms; };
         if (edit::IsGlobalLoop(clip)) {
             const i32 now = service_.Scene().GetAnimationTime() - actor.animation.BirthTimeMs();
             timeline.ms = duration > 0 ? static_cast<u32>(std::max(now, 0)) % duration : 0;
+            follow();
             return;
         }
         const i32 sequence = TimelineSequence(state);
@@ -1511,6 +1673,7 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
             const i32 frame = actor.animation.TimeMs() - seqs[static_cast<usize>(sequence)].startMs;
             timeline.ms = std::min(static_cast<u32>(std::max(frame, 0)), duration);
         }
+        follow();
         return;
     }
 
@@ -1521,6 +1684,7 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
     const TimelinePose& posed = state.timelinePose;
     if (posed.actor != actor.handle || posed.clip != timeline.clip || posed.ms != timeline.ms)
         PoseAtPlayhead(state, actor);
+    ReplayTimelineEffects(state, actor);
 }
 
 // ---- Reposing, and its T-Pose tool (EDIT_MODE_REPOSING_DESIGN.md) ------------------
@@ -2474,6 +2638,7 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     state.sinceLastEdit = 0.0f;
     // Before the budget check below: a request stands answered either way.
     state.builtRequest = session->RebuildSerial();
+    state.builtGeneration = session->Generation();
     session->MarkBuilt();
 
     // The budget is measured, not assumed: above it the viewer stops rebuilding

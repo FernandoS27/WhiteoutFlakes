@@ -1249,6 +1249,16 @@ void NodeOverlay::ApplyReposeDrag(edit::EditSession& session, const Matrix44f& d
     const u32 model = session.ModelIndex();
     if (model >= document.models.size())
         return;
+    // PageUp and PageDown change a chain's length mid-drag, as in Animations:
+    // planned again over the same press, which took the longest chain's joints.
+    edit::AutoIkDrag& plan = reposeGesture_.drag.plan;
+    if (plan.action == edit::AutoIkAction::ChainReach) {
+        if (const wem::NodeTree* tree = session.Nodes()) {
+            std::vector<u32> chain = edit::ChainAbove(*tree, plan.tip, session.Gizmo().chainLength);
+            if (!chain.empty())
+                plan.chain = std::move(chain);
+        }
+    }
     // The drag is a world delta in RENDER space; the pose is the document's.
     edit::ApplyReposeIk(document, model, reposeGesture_.drag, docToRender_ * delta * renderToDoc_);
     session.MarkWritten();

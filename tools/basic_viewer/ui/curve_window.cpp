@@ -1780,8 +1780,20 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
         ImGui::TextDisabled(" ");
         return;
     }
+    // Whether every selected key is a visibility's: those take one value together.
+    const auto visibility = [&](const edit::KeyRef& one) {
+        const wem::AnimChannel* entry = document.models[model].animChannels.find(one.channel);
+        return entry && entry->valueType == wem::geom::AttrType::F32 &&
+               entry->target.channel == wem::Channel::Visibility;
+    };
     if (total > 1) {
         ImGui::TextDisabled(T("curves.keys_selected"), static_cast<int>(total));
+        if (eventSelection_.empty() && std::all_of(keys.begin(), keys.end(), visibility)) {
+            ImGui::SameLine();
+            ImGui::BeginDisabled(ctx_.app.Edit().TimelinePlaying() || gesture_ != Gesture::None);
+            BuildVisibilityField(session, keys);
+            ImGui::EndDisabled();
+        }
         return;
     }
     if (keys.empty()) {
@@ -1825,17 +1837,21 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
         euler_ = {};
         eulerKey_ = key;
     }
-    std::vector<u8> value = view->value;
-    const u32 components = edit::CurveComponents(view->type);
-    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x,
-                                     ImGui::GetFontSize() * (components > 1 ? 13.0f : 5.0f)));
-    const bool changed = track_ui::ValueField("##keyvalue", row, value, euler_);
-    if (ImGui::IsItemActivated())
-        BeginField(session);
-    if (changed && edit::WriteKeyValue(document, model, clip, key, value))
-        session.MarkWritten();
-    if (ImGui::IsItemDeactivated())
-        EndField(session);
+    if (visibility(key)) {
+        BuildVisibilityField(session, keys);
+    } else {
+        std::vector<u8> value = view->value;
+        const u32 components = edit::CurveComponents(view->type);
+        ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x,
+                                         ImGui::GetFontSize() * (components > 1 ? 13.0f : 5.0f)));
+        const bool changed = track_ui::ValueField("##keyvalue", row, value, euler_);
+        if (ImGui::IsItemActivated())
+            BeginField(session);
+        if (changed && edit::WriteKeyValue(document, model, clip, key, value))
+            session.MarkWritten();
+        if (ImGui::IsItemDeactivated())
+            EndField(session);
+    }
 
     // TCB's three numbers.
     if (view->controller == edit::Controller::Tcb) {
@@ -1866,6 +1882,43 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
     if (track_ui::ToolButton("##curvekeyprops", ui::Icon::KeyProperties, false, T("curves.key_properties")))
         keyProperties_.Open(key);
     ImGui::EndDisabled();
+}
+
+void CurveWindow::BuildVisibilityField(edit::EditSession& session, std::span<const edit::KeyRef> keys) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    const std::optional<edit::KeyView> first = edit::ReadKey(document, model, clip, keys.front());
+    if (!first || first->value.size() != sizeof(f32))
+        return;
+    f32 value = 0.0f;
+    std::memcpy(&value, first->value.data(), sizeof(value));
+    // Each control is a field of its own: one entry per gesture.
+    const auto field = [&](bool changed) {
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("track.visibility"));
+        if (ImGui::IsItemActivated())
+            BeginField(session);
+        if (changed) {
+            const std::span<const u8> bytes(reinterpret_cast<const u8*>(&value), sizeof(value));
+            bool wrote = false;
+            for (const edit::KeyRef& key : keys)
+                wrote = edit::WriteKeyValue(document, model, clip, key, bytes) || wrote;
+            if (wrote)
+                session.MarkWritten();
+        }
+        if (ImGui::IsItemDeactivated())
+            EndField(session);
+    };
+    bool visible = value > 0.0f;
+    const bool toggled = ImGui::Checkbox("##keyvisible", &visible);
+    if (toggled)
+        value = visible ? 1.0f : 0.0f;
+    field(toggled);
+    // The number, for a fade: the write holds it to [0, 1], as the field does.
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+    field(ImGui::DragFloat("##keyvalue", &value, 0.01f, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp));
 }
 
 void CurveWindow::BuildEventBar(edit::EditSession& session) {

@@ -551,6 +551,10 @@ private:
     void TickTimeline(DocumentState& state, renderer::model::Actor& actor);
     /// Pose @p actor at the playhead the way the Frames export scrubs (§4.1).
     void PoseAtPlayhead(DocumentState& state, renderer::model::Actor& actor);
+    /// The paused timeline's effects, simulated to the playhead: what one
+    /// particle or trail edge lives is replayed up to it, without drawing, so a
+    /// scrub shows what a play arriving there would.
+    void ReplayTimelineEffects(DocumentState& state, renderer::model::Actor& actor);
     /// The Skin workspace's pose strip, asserted per frame as the timeline is
     /// (EDIT_MODE_SKIN_DESIGN.md §11.1).
     void TickSkinPose(DocumentState& state, renderer::model::Actor& actor);

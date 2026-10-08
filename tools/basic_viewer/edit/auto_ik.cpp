@@ -1,5 +1,6 @@
 #include "edit/auto_ik.h"
 
+#include "edit/node_limbs.h"
 #include "edit/skin_motion.h"
 #include "edit/repose_edits.h"
 
@@ -765,13 +766,31 @@ bool InChain(const wem::NodeTree& tree, u32 node) {
     case RigRole::End:
     case RigRole::Toe:
         return true;
-    case RigRole::None:
-    case RigRole::Twist:
     case RigRole::Pad:
     case RigRole::Prop:
+        return false;
+    case RigRole::None:
+    case RigRole::Twist:
         break;
     }
-    return false;
+    // A run of joints the record names no part of — a finger, a plume, a tail:
+    // a link with more of the run under it, or the one joint its parent goes
+    // on with. A joint alone beside its siblings (a visor, a vambrace on a
+    // forearm's twist) is in no chain.
+    const auto link = [&](u32 n) {
+        const wem::Node& one = tree.nodes[n];
+        return IsLimbKind(one.kind) && one.rig.role != RigRole::Pad && one.rig.role != RigRole::Prop;
+    };
+    for (const u32 child : tree.children(node))
+        if (link(child))
+            return true;
+    const u32 parent = ParentOf(tree, node);
+    if (parent == kNone)
+        return false;
+    for (const u32 sibling : tree.children(parent))
+        if (sibling != node && link(sibling))
+            return false;
+    return true;
 }
 
 ReposeAction ReposeDrag::action() const {
@@ -904,6 +923,11 @@ ReposeDrag PlanReposeIk(const wem::Document& document, u32 model, std::span<cons
         AddPlants(tree, drag.plan, drag.press);
         drag.plan.riders = RidersOf(document, model, drag.press);
         written = AutoIkNodes(tree, drag.plan);
+        // A chain may grow mid-drag (PageUp), so the press takes its longest.
+        if (drag.plan.action == AutoIkAction::ChainReach)
+            for (const u32 node : ChainAbove(tree, drag.plan.tip, kChainLengthMax))
+                if (!Contains(written, node))
+                    written.push_back(node);
         if (!drag.plan.mirrored.empty())
             drag.plan.across = MirrorNormalOf(document, model);
     }

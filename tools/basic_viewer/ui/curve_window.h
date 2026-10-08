@@ -23,6 +23,7 @@
 
 #include <array>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -160,6 +161,9 @@ private:
     void BuildKeyBar(edit::EditSession& session);
     /// The key bar for one event: its time, and its name.
     void BuildEventBar(edit::EditSession& session);
+    /// The key bar's value for visibility keys: on or off, and the number
+    /// between, set on every one of @p keys.
+    void BuildVisibilityField(edit::EditSession& session, std::span<const edit::KeyRef> keys);
     void BuildContextMenu(edit::EditSession& session);
 
     /// The tracks shown this frame, resolved against the document; false when

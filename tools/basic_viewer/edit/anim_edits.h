@@ -605,7 +605,8 @@ std::vector<u32> KeyTimes(const wem::Document& document, u32 clip, u32 channel);
 
 /// The key's value, as a value change goes (§3.5): a Hermite key keeps its
 /// derivatives, a Bezier key's handles move with it, a rotation is normalised
-/// and its squad points re-derived.
+/// and its squad points re-derived. A visibility is held to [0, 1], here and
+/// by every other write of a key's value: the game reads nothing past either.
 bool WriteKeyValue(wem::Document& document, u32 model, u32 clip, const KeyRef& key,
                    std::span<const u8> value);
 /// A Hermite or Bezier translation's or scale's own tangents or controls.

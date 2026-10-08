@@ -1269,6 +1269,73 @@ TEST_CASE("a value drag carries the curve with the key", "[anim][curves][c6]") {
     }
 }
 
+TEST_CASE("a visibility key is held between 0 and 1 by every write", "[anim][curves][c6]") {
+    wem::Document document = Import(Keyable());
+    const u32 a = ClipNamed(document, "A");
+    const edit::TrackRow row =
+        RowOf(document, edit::NodeTracks(document, 0, NodeNamed(document, "ribbon")), wem::Channel::Visibility);
+    const auto valueAt = [&](const wem::Document& from, u32 id, u32 ms) {
+        const std::optional<edit::KeyView> key = edit::ReadKey(from, 0, a, {id, ms});
+        REQUIRE(key.has_value());
+        f32 value = 0;
+        std::memcpy(&value, key->value.data(), 4);
+        return value;
+    };
+    // A key set past either end.
+    KeyEntry(document, a, row, 0, BytesOf(-0.5f));
+    KeyEntry(document, a, row, 400, BytesOf(1.7f));
+    KeyEntry(document, a, row, 1000, BytesOf(0.25f));
+    const u32 id = edit::FindChannel(document.models[0], row.target)->id;
+    CHECK(valueAt(document, id, 0) == 0.0f);
+    CHECK(valueAt(document, id, 400) == 1.0f);
+    CHECK(valueAt(document, id, 1000) == 0.25f);
+    // A typed value.
+    for (const auto& [typed, want] : {std::pair{3.0f, 1.0f}, std::pair{-2.0f, 0.0f}, std::pair{0.4f, 0.4f}}) {
+        REQUIRE(edit::WriteKeyValue(document, 0, a, {id, 1000}, BytesOf(typed)));
+        CHECK(valueAt(document, id, 1000) == want);
+    }
+    // A value drag and Scale Values, under every controller a fade is drawn with.
+    edit::CurveKeyRef ref;
+    ref.key = {id, 1000};
+    ref.components = 1;
+    const std::vector<edit::CurveKeyRef> refs{ref};
+    for (const edit::Controller controller :
+         {edit::Controller::Step, edit::Controller::Linear, edit::Controller::Hermite, edit::Controller::Bezier}) {
+        INFO(static_cast<int>(controller));
+        wem::Document fading = document;
+        if (edit::ControllerOf(fading, 0, *fading.models[0].animChannels.find(id)) != controller)
+            REQUIRE_FALSE(edit::SetController(fading, 0, id, controller).empty());
+        for (const auto& [delta, want] : {std::pair{5.0f, 1.0f}, std::pair{-5.0f, 0.0f}, std::pair{0.25f, 0.65f}}) {
+            wem::Document dragged = fading;
+            const std::vector<f32> by{delta};
+            edit::OffsetKeyValues(dragged, 0, a, refs, by);
+            CHECK(std::abs(valueAt(dragged, id, 1000) - want) < 1e-6f);
+            const edit::CurveKey<f32> key = edit::DecodeKeys<f32>(*edit::FindSubTrack(dragged.clips[a], id)).back();
+            // A Bezier handle is a value, and is held with it.
+            if (controller == edit::Controller::Bezier) {
+                CHECK(key.in >= 0.0f);
+                CHECK(key.in <= 1.0f);
+                CHECK(key.out >= 0.0f);
+                CHECK(key.out <= 1.0f);
+            }
+        }
+        wem::Document scaled = fading;
+        edit::ScaleKeyValues(scaled, 0, a, refs, 10.0f);
+        CHECK(valueAt(scaled, id, 1000) == 1.0f);
+        scaled = fading;
+        edit::ScaleKeyValues(scaled, 0, a, refs, -1.0f);
+        CHECK(valueAt(scaled, id, 1000) == 0.0f);
+    }
+    // No other track is held: a light's intensity keeps what it is given.
+    const edit::TrackRow intensity =
+        RowOf(document, edit::NodeTracks(document, 0, NodeNamed(document, "light")), wem::Channel::Intensity);
+    KeyEntry(document, a, intensity, 0, BytesOf(-3.0f));
+    KeyEntry(document, a, intensity, 500, BytesOf(7.5f));
+    const u32 lit = edit::FindChannel(document.models[0], intensity.target)->id;
+    CHECK(valueAt(document, lit, 0) == -3.0f);
+    CHECK(valueAt(document, lit, 500) == 7.5f);
+}
+
 // ---- The drawing cost (CURVE §14) ------------------------------------------------------------
 
 TEST_CASE("the curves of one bone cost this much to draw", "[.][bench][curves]") {

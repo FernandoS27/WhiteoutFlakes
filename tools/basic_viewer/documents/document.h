@@ -88,6 +88,28 @@ struct TimelinePose {
     u32 ms = ~0u;
 };
 
+/// The moment the Animations workspace's actor has its effects simulated to:
+/// the playhead while it plays, and what the paused one was last replayed to,
+/// as the Effects stage replays to its held time
+/// (EDIT_MODE_EFFECTS_DESIGN.md §3.9), so a scrub shows the particles and the
+/// trails that moment has.
+struct TimelineEffects {
+    u32 actor = 0;
+    u32 clip = ~0u;
+    u32 ms = ~0u;
+    /// The session's generation they were simulated under: a key written
+    /// since moves what they ride.
+    u32 generation = ~0u;
+    /// The playhead and the generation a frame ago: past the budget (§3.11),
+    /// a replay waits for both to rest.
+    u32 seenMs = ~0u;
+    u32 seenGeneration = ~0u;
+    /// What the last whole replay cost.
+    f32 replayMs = 0.0f;
+    /// Waiting, with the effects of the moment it left taken away.
+    bool dropped = false;
+};
+
 /// One extra play the Animation window layers under the sequence dropdown.
 struct AnimTrackInfo {
     i32 sequence = 0;
@@ -190,8 +212,9 @@ struct ReposeState {
     /// taken. Set every frame by the key, never stored.
     bool comparing = false;
     /// A limb, or a node moved or turned freely, takes its mirror partner along
-    /// (§4); a chain and the Body have none.
-    bool mirrorDrag = true;
+    /// (§4); a chain and the Body have none. Off until asked for, so a drag
+    /// here moves what the same drag moves in Animations.
+    bool mirrorDrag = false;
     /// The T-pose design's Q3: whether "Make this the rest pose" also puts the
     /// figure on the grid. A switch beside the report, off.
     bool snapToGrid = false;
@@ -485,6 +508,10 @@ struct DocumentState {
     /// clock, and put it back on the way out (§5).
     bool restorePlaying = false;
     TimelinePose timelinePose;
+    TimelineEffects timelineEffects;
+    /// The session's generation the actor was last built at: while it stands,
+    /// and nothing is pending, the actor's own tracks are the document's.
+    u32 builtGeneration = ~0u;
     /// How long the last rebuild from the buffer took, and how long since the
     /// last committed edit. §10's budget is measured, not assumed.
     f32 lastRebuildMs = 0.0f;

@@ -1050,6 +1050,24 @@ wem::Interpolation NewController(const wem::TrackTarget& target, wem::geom::Attr
     return type == wem::geom::AttrType::Quat ? wem::Interpolation::Slerp : wem::Interpolation::Linear;
 }
 
+/// A visibility is off, on or a share between, and the game reads nothing
+/// past either end: every value a key of one takes is held to [0, 1].
+bool UnitRange(const wem::TrackTarget& target, wem::geom::AttrType type) {
+    return type == wem::geom::AttrType::F32 && target.channel == wem::Channel::Visibility;
+}
+
+/// @p value as a key of @p target stores it (`UnitRange`).
+std::vector<u8> HeldValue(const wem::TrackTarget& target, wem::geom::AttrType type, std::span<const u8> value) {
+    std::vector<u8> out(value.begin(), value.end());
+    if (UnitRange(target, type) && out.size() == sizeof(f32)) {
+        f32 v = 0.0f;
+        std::memcpy(&v, out.data(), sizeof(v));
+        v = std::clamp(v, 0.0f, 1.0f);
+        std::memcpy(out.data(), &v, sizeof(v));
+    }
+    return out;
+}
+
 /// The controller a new sub-track of @p channel takes: the one its sub-tracks
 /// already have elsewhere (a controller belongs to the channel, §1.4), or a new
 /// track's.
@@ -1389,7 +1407,8 @@ void WriteTrackKey(wem::Document& document, u32 model, u32 clip, const wem::Trac
         container.subTracks.push_back(std::move(made));
         track = container.subTracks.end() - 1;
     }
-    KeyAny(*track, channel.valueType, std::min(ms, ClipMs(keyed)), value, before, onCurve);
+    KeyAny(*track, channel.valueType, std::min(ms, ClipMs(keyed)), HeldValue(target, channel.valueType, value), before,
+           onCurve);
     HoldOtherAnimations(document, model, clip, channel.id, wasKeyed);
 }
 
@@ -1919,7 +1938,8 @@ bool WriteKeyValue(wem::Document& document, u32 model, u32 clip, const KeyRef& k
     if (!track)
         return false;
     // The key is there, so this replaces it: §3.5's value change.
-    KeyAny(*track, type, key.ms, value, value, false);
+    const std::vector<u8> held = HeldValue(entry->target, type, value);
+    KeyAny(*track, type, key.ms, held, held, false);
     return true;
 }
 
@@ -2287,6 +2307,29 @@ std::vector<KeyMove> ScaleKeyTimes(wem::Document& document, u32 model, u32 clip,
     return moves;
 }
 
+namespace {
+
+/// @p key of @p target held to [0, 1] where its track is (`UnitRange`): the
+/// value, and with it a Bezier key's handles, which are values too, and
+/// whatever a key with no tangents carries beside it. A Hermite key's
+/// derivatives are slopes and stay.
+template <class T>
+void HoldToUnit(const wem::TrackTarget& target, wem::Interpolation interp, CurveKey<T>& key) {
+    if constexpr (std::is_same_v<T, f32>) {
+        if (!UnitRange(target, wem::geom::AttrType::F32))
+            return;
+        key.value = std::clamp(key.value, 0.0f, 1.0f);
+        if (interp == wem::Interpolation::Bezier) {
+            key.in = std::clamp(key.in, 0.0f, 1.0f);
+            key.out = std::clamp(key.out, 0.0f, 1.0f);
+        } else if (interp != wem::Interpolation::Hermite) {
+            key.in = key.out = key.value;
+        }
+    }
+}
+
+} // namespace
+
 void ScaleKeyValues(wem::Document& document, u32 model, u32 clip, std::span<const CurveKeyRef> refs, f32 factor) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size() || refs.empty())
         return;
@@ -2326,6 +2369,7 @@ void ScaleKeyValues(wem::Document& document, u32 model, u32 clip, std::span<cons
                         Component(key.in, c) *= factor;
                         Component(key.out, c) *= factor;
                     }
+                    HoldToUnit(entry->target, track->interp, key);
                 }
             }
             RederiveAround(*track, keys, std::move(touched));
@@ -2402,6 +2446,7 @@ void OffsetKeyValues(wem::Document& document, u32 model, u32 clip, std::span<con
                     }
                     if (track->interp != wem::Interpolation::Hermite && !bezier)
                         key.in = key.out = key.value;
+                    HoldToUnit(entry->target, track->interp, key);
                 }
             }
             RederiveAround(*track, keys, std::move(touched));

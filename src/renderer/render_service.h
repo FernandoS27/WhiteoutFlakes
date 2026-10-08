@@ -156,6 +156,9 @@ public:
         /// No sound from events, and the bone palettes written on the last
         /// step only.
         bool silent = false;
+        /// Called before each step with its index: where a host that poses
+        /// the actors itself places them for the moment the step ends at.
+        std::function<void(usize)> beforeStep;
     };
     /// @brief Advance @p scene by @p stepsMs, each a whole number of
     ///        milliseconds, without drawing it: per step its clocks

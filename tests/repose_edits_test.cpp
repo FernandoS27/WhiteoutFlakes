@@ -720,7 +720,7 @@ TEST_CASE("armed with no slot, a free move makes it in its own entry", "[repose]
 TEST_CASE("nothing in a chain is refused: it moves or turns itself", "[repose][gesture]") {
     wem::Document document = Figure(true);
     const wem::Model& model = document.models.front();
-    for (const char* name : {"helper_dummy", "L_finger_01", "L_forearm_twist", "weapon"}) {
+    for (const char* name : {"helper_dummy", "L_pauldron", "L_forearm_twist", "weapon"}) {
         INFO(name);
         const u32 node = Named(model, name);
         REQUIRE(node != wem::kInvalidNode);
@@ -1576,4 +1576,138 @@ TEST_CASE("a clip frame taken as the pose, then made the rest", "[repose][clip][
     CHECK(worstClips < 1e-4f);
     CHECK(measured > 0u);
     CHECK(worstMesh < 1e-4f);
+}
+
+// ---- Auto IK in Reposing is Animations' (the user's rule, 2026-10-07) ----------------
+
+#include <whiteout/models/wem/parser.h>
+
+namespace {
+
+/// The farthest any node stands, after the same Move press and @p step on
+/// @p node, between Reposing with Auto IK on and Animations' Auto IK keying a
+/// clip that keys nothing. @p action is what Reposing made of the press.
+f32 ReposeAgainstAnimations(const wem::Document& opened, u32 node, const Vector3f& step,
+                            edit::ReposeAction* action = nullptr) {
+    wem::Document posed = opened;
+    edit::ReposeGesture gesture = Press(posed, std::span<const u32>(&node, 1), edit::TransformTool::Move, true);
+    if (action)
+        *action = gesture.drag.action();
+    const bool reposed = edit::ApplyReposeIk(posed, 0, gesture.drag, Matrix44f::translation(step));
+    const edit::NodePose a = edit::PoseRepose(posed, 0);
+
+    wem::Document keyed = opened;
+    edit::NewClip spec;
+    spec.name = "empty";
+    edit::AddClip(keyed, 0, spec);
+    edit::PoseTime when{static_cast<u32>(keyed.clips.size() - 1), 0, 0};
+    when.globals = false;
+    const edit::AutoIkDrag drag =
+        edit::PlanAutoIk(keyed, 0, std::span<const u32>(&node, 1), node, edit::TransformTool::Move, 2, when, true);
+    const edit::KeyDrag keys = edit::BeginKeyDrag(keyed, 0, when.clip);
+    const bool wrote = edit::ApplyAutoIk(keyed, 0, keys, drag, Matrix44f::translation(step));
+    const edit::NodePose b = edit::PoseNodes(keyed, 0, when);
+    // A free move is Reposing's own: Animations refuses a chain with nothing
+    // above it to turn, and leaves what is in no chain to a plain key drag.
+    if (gesture.drag.action() == edit::ReposeAction::Free)
+        return 0.0f;
+    REQUIRE(reposed == wrote);
+    f32 worst = 0.0f;
+    for (u32 n = 0; n < a.frame.size() && n < b.frame.size(); ++n)
+        worst = std::max(worst, (OriginOf(a.frame[n]) - OriginOf(b.frame[n])).length());
+    return worst;
+}
+
+} // namespace
+
+TEST_CASE("with Auto IK on, the end of a chain reaches as it does in Animations", "[repose][gesture]") {
+    // A finger is no limb's part, and moved freely it left the hand behind.
+    const wem::Document document = Figure(true);
+    const wem::Model& model = document.models.front();
+    const u32 finger = Named(model, "L_finger_01");
+    const u32 hand = Named(model, "bone_hand_left");
+    REQUIRE(wem::RoleOf(model.nodes, finger) == wem::RigRole::None);
+    CHECK(edit::InChain(model.nodes, finger));
+
+    wem::Document posed = document;
+    const edit::NodePose was = edit::PoseRepose(posed, 0);
+    edit::ReposeGesture gesture = Press(posed, std::span<const u32>(&finger, 1), edit::TransformTool::Move, true);
+    REQUIRE(gesture.drag.action() == edit::ReposeAction::Chain);
+    const Vector3f step{-2.0f, 1.0f, 2.0f};
+    REQUIRE(edit::ApplyReposeIk(posed, 0, gesture.drag, Matrix44f::translation(step)));
+    const edit::NodePose now = edit::PoseRepose(posed, 0);
+    // The chain above it turned and nothing stretched: the finger is as far
+    // from the hand as it was, and no delta carries a move.
+    CHECK(std::fabs((OriginOf(now.frame[finger]) - OriginOf(now.frame[hand])).length() -
+                    (OriginOf(was.frame[finger]) - OriginOf(was.frame[hand])).length()) < 1e-3f);
+    CHECK((OriginOf(now.frame[finger]) - OriginOf(was.frame[finger])).length() > 1.0f);
+    for (u32 n = 0; n < posed.models.front().nodes.size(); ++n)
+        CHECK(edit::ReposeDeltaOf(posed.models.front(), n).translation.length() < 1e-6f);
+
+    // And every joint of a chain lands where Animations' Auto IK lands it.
+    const Vector3f steps[] = {{0, 0, 6}, {4, 0, 0}, {0, 5, 2}, {-3, -2, 4}};
+    u32 solved = 0;
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        if (!edit::InChain(model.nodes, n))
+            continue;
+        INFO(model.nodes.nodes[n].name);
+        for (const Vector3f& one : steps) {
+            edit::ReposeAction action = edit::ReposeAction::Free;
+            const f32 apart = ReposeAgainstAnimations(document, n, one, &action);
+            if (action == edit::ReposeAction::Free)
+                continue; // nothing above it to turn, which Animations refuses
+            CHECK(apart < 1e-3f);
+            ++solved;
+        }
+    }
+    CHECK(solved >= 4 * 13);
+}
+
+TEST_CASE("the two-handed footman's chains reach as they do in Animations", "[repose][gesture][corpus]") {
+    wem::Parser parser;
+    std::optional<wem::Document> document =
+        parser.parse((MdlRoot() / "TwoHandFooty/two_handed_footy.wem").string());
+    if (!document)
+        document = ImportMdx(MdlRoot() / "TwoHandFooty/footman_two_handed_sword.mdx");
+    if (!document) {
+        WARN("no two-handed footman: its chains were not measured");
+        return;
+    }
+    wem::EnsureRig(document->models.front());
+    const wem::NodeTree& tree = document->models.front().nodes;
+    u32 chains = 0;
+    f32 worst = 0.0f;
+    for (u32 n = 0; n < tree.size(); ++n) {
+        if (!edit::InChain(tree, n))
+            continue;
+        edit::ReposeAction action = edit::ReposeAction::Free;
+        const f32 apart = ReposeAgainstAnimations(*document, n, Vector3f{-6, -5, 7}, &action);
+        if (action == edit::ReposeAction::Free)
+            continue;
+        INFO(tree.nodes[n].name);
+        CHECK(apart < 1e-3f);
+        worst = std::max(worst, apart);
+        chains += action == edit::ReposeAction::Chain ? 1u : 0u;
+    }
+    std::printf("[repose] two-handed footman: %u chain presses, worst %.2e units from Animations\n", chains,
+                static_cast<double>(worst));
+    // Its fingers, thumbs and plume: three joints each.
+    CHECK(chains >= 30);
+    for (const char* name : {"finger_R0_2_jnt", "thumb_L0_1_jnt", "plume_C0_3_jnt", "arm_R0_4_jnt"}) {
+        INFO(name);
+        const u32 node = Named(document->models.front(), name);
+        REQUIRE(node != wem::kInvalidNode);
+        CHECK(edit::PlanReposeIk(*document, 0, std::span<const u32>(&node, 1), node, edit::TransformTool::Move, 2,
+                                 true, false, false)
+                  .action() == edit::ReposeAction::Chain);
+    }
+    // What hangs alone in no chain still moves itself.
+    for (const char* name : {"pauldron_L0_0_jnt", "Greaves_L0_0_jnt", "helmet_opening_jnt"}) {
+        INFO(name);
+        const u32 node = Named(document->models.front(), name);
+        REQUIRE(node != wem::kInvalidNode);
+        CHECK(edit::PlanReposeIk(*document, 0, std::span<const u32>(&node, 1), node, edit::TransformTool::Move, 2,
+                                 true, false, false)
+                  .action() == edit::ReposeAction::Free);
+    }
 }

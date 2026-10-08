@@ -2390,7 +2390,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // when they are not); `edit-curves-normalized` the first light's intensity
     // and colour together, normalized.
     const bool curves = panel == "edit-curves-track" || panel == "edit-curves-rest" || panel == "edit-curves" ||
-                        panel == "edit-curves-normalized" || panel == "edit-curves-filters";
+                        panel == "edit-curves-normalized" || panel == "edit-curves-filters" ||
+                        panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi";
     if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
         panel == "edit-anim-dialog-multi" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
@@ -2438,6 +2439,16 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                 }
             }
         }
+        // WDX_ANIM_CLIP names the animation instead, by how its name starts:
+        // one an effect emits in, for the timeline's replay of it.
+        if (const char* named = std::getenv("WDX_ANIM_CLIP"); named && *named) {
+            for (const u32 c : clips.animations) {
+                if (document.clips[c].name.rfind(named, 0) == 0) {
+                    stand = c;
+                    break;
+                }
+            }
+        }
         app.Edit().SetTimelineClip(stand);
         if (panel == "edit-anim-constraint") {
             // The same constraint as in Nodes, played: Stand, part way in.
@@ -2470,7 +2481,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             return true;
         }
         if (panel == "edit-anim" || trail) {
-            app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
+            // 40 % in, or at WDX_ANIM_MS.
+            const char* at = std::getenv("WDX_ANIM_MS");
+            app.Edit().SeekTimeline(at && *at ? static_cast<u32>(std::max(std::atoi(at), 0))
+                                              : edit::ClipMs(document.clips[stand]) * 2 / 5);
             session->Gizmo().tool = edit::TransformTool::Rotate;
         }
         if (panel == "edit-anim-panel") {
@@ -4854,6 +4868,28 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
                     rows.push_back(row);
         tool->Tree()->Select(rows);
         return true;
+    }
+
+    // `edit-curves-visibility`: the first visibility Stand keys, in a track
+    // window on its first key — the key bar's box and number — and `-multi`
+    // on its first two, which take one value together.
+    if (panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi") {
+        const usize count = panel == "edit-curves-visibility" ? 1 : 2;
+        const wem::NodeTree* nodes = session->Nodes();
+        for (u32 n = 0; nodes && n < nodes->size(); ++n) {
+            for (const edit::TrackRow& row : edit::NodeTracks(document, model, n)) {
+                if (row.target.channel != wem::Channel::Visibility ||
+                    keys(edit::FindChannel(document.models[model], row.target)) < count)
+                    continue;
+                curveEditor_.OpenTrack(row);
+                CurveWindow* window = curveEditor_.TrackWindow(row.target);
+                if (!window)
+                    return false;
+                window->SelectForShot(row.target, 0, count);
+                return true;
+            }
+        }
+        return false;
     }
 
     if (panel == "edit-curves") {
