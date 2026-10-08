@@ -1,13 +1,14 @@
 #pragma once
 
 // ============================================================================
-// The ribbon's menus: Tools, Preferences and Language along its slim top row, and the File
+// The ribbon's menus: Tools, Preferences, Language and Help along its slim top row, and the File
 // items behind the rail's application tile. What the view shows is the
 // viewport's own menu (ui/viewport_menu.h).
 // ============================================================================
 
 namespace whiteout::flakes {
 
+class AboutWindow;
 class AnimationManager;
 class CurveEditor;
 class ExportDialogs;
@@ -22,7 +23,7 @@ class MenuBar {
 public:
     MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
             SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
-            HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow);
+            HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow, AboutWindow& about);
 
     /// Inside the ribbon's menu row.
     void BuildStrip();
@@ -54,6 +55,7 @@ private:
     CurveEditor& curveEditor_;
     HotkeysWindow& hotkeys_;
     InterfaceWindow& interfaceWindow_;
+    AboutWindow& about_;
     bool showLogConsole_ = false;
     bool showMcpLog_ = false;
     const char* shotMenuKey_ = nullptr;

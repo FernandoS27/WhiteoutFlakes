@@ -21,8 +21,9 @@ init:
 # Shallow-clone the main repo. The macOS runner intermittently hits
 # "Recv failure: Connection reset by peer" on the full clone (~10s of MB
 # of history) before our install scripts even run; a depth=1 clone is
-# small enough to ride out the flake. Safe because no build step uses
-# git history (no `git describe`, no version embedding from git).
+# small enough to ride out the flake. Safe because no build step needs
+# git history: the About window's version stamp (`git describe`) falls
+# back to the bare commit when no tag is in reach.
 #
 # NOTE: use `clone_depth: 1`, NOT `shallow_clone: true` — the latter
 # fetches a tarball with no .git directory, breaking `git submodule

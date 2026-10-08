@@ -141,7 +141,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_,
-               hotkeys_, interfaceWindow_),
+               hotkeys_, interfaceWindow_, aboutWindow_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
       uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
@@ -225,6 +225,7 @@ void ViewerUI::BuildFrame() {
     settings_.Build();
     hotkeys_.Build();
     interfaceWindow_.Build();
+    aboutWindow_.Build();
     animationWindow_.Build();
     animationManager_.Build();
     // The Scene Merger's options float over the view, which stays usable.
@@ -1711,7 +1712,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     };
     constexpr MenuShot kMenus[] = {{"menu-tools", "menu.tools"},
                                    {"menu-preferences", "menu.preferences"},
-                                   {"menu-language", "menu.language"}};
+                                   {"menu-language", "menu.language"},
+                                   {"menu-help", "menu.help"}};
     struct SettingsShot {
         std::string_view name;
         ProductId game;
@@ -1875,14 +1877,18 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             return true;
         }
     }
-    // Preferences > Interface, `-reset` with its question up; the active
-    // tab's menu.
+    // Preferences > Interface, `-reset` with its question up; Help > About;
+    // the active tab's menu.
     if (panel == "interface") {
         interfaceWindow_.Open();
         return true;
     }
     if (panel == "interface-reset") {
         interfaceWindow_.AskResetForShot();
+        return true;
+    }
+    if (panel == "about") {
+        aboutWindow_.Open();
         return true;
     }
     if (panel == "tab-menu") {

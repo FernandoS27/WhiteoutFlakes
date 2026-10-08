@@ -121,6 +121,10 @@ jobs:
       - name: Install into AppDir
         run: |
           cmake --install build
+          # The licence and the third-party notices travel inside the AppImage.
+          for f in LICENSE LICENSE-AI.md THIRD-PARTY.md; do
+            test -f "AppDir/usr/share/doc/WhiteoutFlakes/$f" || { echo "::error::$f missing from the AppDir"; exit 1; }
+          done
           # Standard AppImage placement: top-level desktop + icon symlinks.
           cp packaging/linux/WhiteoutFlakes.desktop AppDir/
           cp resources/flakes_icon_linux.png AppDir/WhiteoutFlakes.png

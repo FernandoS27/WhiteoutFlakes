@@ -133,8 +133,10 @@ jobs:
           # WebGPU/Dawn runtime, if a build produced it (WDX_ENABLE_WEBGPU).
           if (Test-Path "$rt/webgpu_dawn.dll") { Copy-Item "$rt/webgpu_dawn.dll" $stage/ }
 
-          # Bundled docs.
-          Copy-Item LICENSE,LICENSE-AI.md,README.md $stage/
+          # Bundled docs: the licence, its AI notice and the third-party notices
+          # go out with every package (CMakeLists' WDX_LICENSE_FILES for the
+          # AppImage and the .app).
+          Copy-Item LICENSE,LICENSE-AI.md,THIRD-PARTY.md,README.md $stage/
 
           $sha = $env:GITHUB_SHA.Substring(0, 8)
           $zip = "WhiteoutFlakes-$sha-windows-x64.zip"

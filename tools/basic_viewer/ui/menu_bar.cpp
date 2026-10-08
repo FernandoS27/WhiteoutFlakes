@@ -5,6 +5,7 @@
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
+#include "ui/about_window.h"
 #include "ui/animation_manager.h"
 #include "ui/curve_editor.h"
 #include "ui/export_dialogs.h"
@@ -21,10 +22,10 @@ namespace whiteout::flakes {
 
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
                  SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
-                 HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow)
+                 HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow, AboutWindow& about)
     : ctx_(ctx), openDialog_(openDialog), exportDialogs_(exportDialogs), exportWindow_(exportWindow),
       settings_(settings), animationManager_(animationManager), curveEditor_(curveEditor), hotkeys_(hotkeys),
-      interfaceWindow_(interfaceWindow) {}
+      interfaceWindow_(interfaceWindow), about_(about) {}
 
 void MenuBar::BuildStrip() {
     // Every frame: a window appearing takes focus and closes popups.
@@ -87,6 +88,12 @@ void MenuBar::BuildStrip() {
                 ctx_.MarkSettingsDirty();
             }
         }
+        ImGui::EndMenu();
+    }
+
+    if (ImGui::BeginMenu(i18n::tr("menu.help"))) {
+        if (ImGui::MenuItem(i18n::tr("menu.help.about")))
+            about_.Open();
         ImGui::EndMenu();
     }
 }

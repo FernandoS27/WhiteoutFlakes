@@ -168,9 +168,10 @@ $shots = @(
     @{ panel = "edit-layout-maximized";      args = @() },
     @{ panel = "edit-layout-rail";           args = @() },
     @{ panel = "edit-uv-window-minimized";   args = @() },
-    # Preferences ▸ Interface and its reset question; a tab's menu.
+    # Preferences ▸ Interface and its reset question; Help ▸ About; a tab's menu.
     @{ panel = "interface";                  args = @() },
     @{ panel = "interface-reset";            args = @() },
+    @{ panel = "about";                      args = @() },
     @{ panel = "tab-menu";                   args = @() },
     @{ panel = "edit-mesh-hd";         args = @() },
     @{ panel = "edit-mesh-wire";       args = @() },

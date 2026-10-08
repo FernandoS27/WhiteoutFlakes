@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include "capture/export_window.h"
+#include "ui/about_window.h"
 #include "ui/animation_manager.h"
 #include "ui/effect_overlay.h"
 #include "ui/effect_panel.h"
@@ -226,6 +227,8 @@ private:
     /// Preferences ▸ Hotkeys.
     HotkeysWindow hotkeys_;
     InterfaceWindow interfaceWindow_{ctx_};
+    /// Help ▸ About.
+    AboutWindow aboutWindow_{ctx_};
     AnimationWindow animationWindow_;
     /// Sequences (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
     /// strip and the ribbon's Tools group both open.

@@ -175,6 +175,10 @@ jobs:
           cmake --install build
           APP="stage/WhiteoutFlakes.app"
           test -d "$APP" || { echo "::error::cmake --install didn't produce ${APP}"; exit 1; }
+          # The licence and the third-party notices travel inside the bundle.
+          for f in LICENSE LICENSE-AI.md THIRD-PARTY.md; do
+            test -f "$APP/Contents/Resources/$f" || { echo "::error::$f missing from the bundle"; exit 1; }
+          done
 
           # ---- Re-sign WebGPU/Dawn dylib ----
           # WDX_ENABLE_WEBGPU drops libwebgpu_dawn.dylib next to the exe

@@ -16,10 +16,10 @@
 // bound to the root bone New put there and wearing no material),
 // edit-unsaved (a tab closed over an unsaved
 // edit: the Save / Don't Save / Cancel prompt), menu-tools, menu-language,
-// menu-preferences, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
+// menu-preferences, menu-help, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
 // same with Hide moved onto Cycle Depth's key, in memory only), interface
 // (Preferences ▸ Interface), interface-reset (its Reset Interface question),
-// tab-menu (the active tab's right-click menu), viewport-menu,
+// about (Help ▸ About), tab-menu (the active tab's right-click menu), viewport-menu,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
 // dialog-mdx, dialog-mdl (Export MDX to a text target:
