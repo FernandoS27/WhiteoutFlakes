@@ -2355,6 +2355,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/repose_edits.cpp
     tools/basic_viewer/edit/geometry_edits.cpp
     tools/basic_viewer/edit/material_edits.cpp
+    tools/basic_viewer/edit/texture_sets.cpp
     tools/basic_viewer/edit/mesh_edits.cpp
     tools/basic_viewer/edit/mesh_pick.cpp
     # The Mesh workspace's element levels (EDIT_MODE_MODELLING_DESIGN.md §4):

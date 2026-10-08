@@ -67,7 +67,9 @@
 // edit-materials-hd, edit-materials-textures, edit-materials-delete,
 // edit-materials-storage-pick (the Storage Picker on the profile's game),
 // edit-materials-library, edit-materials-options, edit-materials-layer,
-// edit-materials-layer-crystal, edit-materials-layer-sd-on-hd, edit-anim (with
+// edit-materials-layer-crystal, edit-materials-layer-sd-on-hd,
+// edit-materials-texset-loop and edit-materials-texset-keyed (a layer's texture
+// set of each kind), edit-anim (with
 // the Rotate gizmo; WDX_ANIM_CLIP names its animation by how the name starts
 // and WDX_ANIM_MS its playhead, as they do edit-anim-trail's), edit-anim-new (Sequences' New, on "Start from pose
 // of"), edit-anim-createkey (Create Key over the busiest node,
@@ -88,6 +90,7 @@
 // on), edit-curves-filters (the tree on rotations alone, helpers left out),
 // edit-curves-visibility (a track window on a visibility's first key: the key
 // bar's box and number) and -multi (on its first two, set together),
+// edit-curves-texture (a layer's texture track: the key bar's texture by name),
 // edit-mesh (one mesh selected, the next hovered), edit-mesh-hd (the same
 // on a Reforged model: marks through the tonemap, other LODs' rows dimmed),
 // edit-mesh-wire (the same in Wireframe), edit-mesh-multi (three selected),

@@ -189,6 +189,51 @@ TEST_CASE("The layer stack, shaders, copies and textures, each one step", "[mcp]
     CHECK(set.data.arrayOf("layers").at(0).stringOf("texture") == texture);
 }
 
+TEST_CASE("A layer's texture set looped, numbered, replaced, cleared and keyed, each one step", "[mcp][workspaces]") {
+    edit::EditSession session = Classic();
+    const std::string first = Ok(session, "texture_add", R"({"path":"Textures\\Water0000.blp"})").data.stringOf("handle");
+    const std::string second = Ok(session, "texture_add", R"({"path":"Textures\\Water0001.blp"})").data.stringOf("handle");
+    const std::string material =
+        Ok(session, "material_add", R"({"texture":")" + first + R"("})").data.stringOf("handle");
+    const std::string m = R"({"material":")" + material + R"(")";
+    const auto kind = [](const commands::CommandResult& r) {
+        const json::Value* set = r.data.arrayOf("layers").at(0).find("texture_set");
+        return set ? set->stringOf("kind") : std::string();
+    };
+
+    // Frames on a loop of their own, the second with its own time.
+    const commands::CommandResult looped =
+        UndoesWhole(session, "material_texture_loop",
+                    m + R"(,"frames":[{"texture":")" + first + R"("},{"texture":")" + second + R"(","ms":40}],"ms":60})");
+    CHECK(kind(looped) == "loop");
+    const json::Value& frames = looped.data.arrayOf("layers").at(0).find("texture_set")->arrayOf("frames");
+    REQUIRE(frames.size() == 2);
+    CHECK(frames.at(0).numberOf("ms") == 60.0);
+    CHECK(frames.at(1).numberOf("ms") == 40.0);
+    CHECK_FALSE(Call(session, "material_texture_loop", m + R"(,"frames":[{"texture":"no such texture"}]})").ok);
+
+    // A numbered run appended: the textures the document lacked are added.
+    const usize textures = session.Document().textures.size();
+    const commands::CommandResult numbered =
+        UndoesWhole(session, "material_texture_loop_numbered",
+                    m + R"(,"first":"Textures\\Water0001.blp","count":3,"ms":25})");
+    CHECK(session.Document().textures.size() == textures + 2);
+    CHECK(numbered.data.arrayOf("layers").at(0).find("texture_set")->arrayOf("frames").size() == 5);
+    CHECK_FALSE(Call(session, "material_texture_loop_numbered", m + R"(,"first":"Textures\\Water.blp","count":3})").ok);
+
+    UndoesWhole(session, "material_texture_set_replace", m + R"(,"from":")" + second + R"(","to":")" + first + R"("})");
+    CHECK(kind(UndoesWhole(session, "material_texture_set_clear", m + "}")) == "single");
+    AtMostOneStep(session, "material_texture_set_clear", m + "}");
+
+    // A keyed set is the layer's texture keyed in a clip, named by its handle.
+    const std::string clip = session.Handles().HandleOf(edit::HandleKind::Clip, 0);
+    const std::string key = R"({"clip":")" + clip + R"(","ms":0,"target":{"material":")" + material +
+                            R"(","channel":"textureIndex"},"value":)";
+    UndoesWhole(session, "track_key", key + "\"" + second + "\"}");
+    CHECK(kind(Ok(session, "material_layer", m + "}")) == "keyed");
+    CHECK_FALSE(Call(session, "track_key", key + "99}").ok);
+}
+
 TEST_CASE("Nodes copied where they stand, one step", "[mcp][workspaces]") {
     edit::EditSession session = Humanoid();
     const commands::CommandResult copied = UndoesWhole(session, "node_copy", R"({"nodes":["head","sword"]})");

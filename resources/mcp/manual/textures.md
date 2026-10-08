@@ -27,6 +27,17 @@ How to put a picture on a mesh with `texture_import`, `asset_find` and `material
 - `copy` duplicates a material with its keys; `add_to_profile {profile}` gives it a block in a profile that lacks one; `set {record: {material}, fields}` writes any field as `record_get` reads it.
 - `texture_copy`, `texture_remove {textures, replacement}` and `texture_set {record: {texture}, fields}` work on the texture table. A texture something reads is removed only with a replacement.
 
+## Texture sets
+
+A layer's colour map can change over time in two ways. Both are the layer's `textureIndex` track, whose keys name textures.
+
+- **A looping set** shows frames one after another on a global loop of its own, under every animation: water, fire, a screen. `material_set {op: "texture_loop", material, layer, frames: [{texture, ms}], ms}` makes or replaces it. `ms` is each frame's time unless a frame gives its own. The layer's own texture becomes the first frame.
+- `texture_loop_numbered {first, count, ms}` appends a numbered run of files to the loop (`Textures\Water0001.blp`, `Water0002.blp`, ...) and adds the textures the document lacks.
+- **A keyed set** is several textures and a default. The layer's own texture is the default: every animation shows it until it keys another one. Key it with `track_edit {op: "key", clip, ms, target: {material, layer, channel: "textureIndex"}, value}`, where `value` is a texture's handle. The texture holds from key to key: the track's controller is `step`.
+- A track is a loop's or the animations', never both: `texture_loop` on a keyed set removes its keys first.
+- `texture_set_replace {from, to}` points every key that names one texture at another. `texture_set_clear` removes the keys and leaves the layer its one texture.
+- `material_set {op: "layer", material}` answers with each layer's `texture_set`: its kind, a loop's frames and clip, a keyed set's textures and how many keys name each.
+
 ## Checking
 
 - `render` shows the texture with `shading: "lit"`. `render {uv_layout}` shows where the UVs fall on it.

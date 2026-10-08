@@ -2276,9 +2276,13 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     const bool layerShot = panel == "edit-materials-layer" ||
                            panel == "edit-materials-layer-crystal" ||
                            panel == "edit-materials-layer-sd-on-hd";
+    // `-texset-loop` and `-texset-keyed` open the layer form on a texture set
+    // of that kind (§7.6): the first layer the model ships one on, else one made
+    // on the first geoset's material over the document's first textures.
+    const bool setShot = panel == "edit-materials-texset-loop" || panel == "edit-materials-texset-keyed";
     if (panel == "edit-materials" || panel == "edit-materials-hd" ||
         panel == "edit-materials-delete" || panel == "edit-materials-textures" ||
-        panel == "edit-materials-options" || panel == "edit-materials-storage-pick" || layerShot) {
+        panel == "edit-materials-options" || panel == "edit-materials-storage-pick" || layerShot || setShot) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Materials);
@@ -2309,6 +2313,55 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             options.shape = edit::PreviewShape::Cylinder;
             options.tiling = 2;
             options.view = DebugView::Normal;
+        }
+        if (setShot) {
+            materialPanel_.ScrollToLayerFormForShot();
+            wem::Document& document = session->Document();
+            const u32 index = session->ModelIndex();
+            const wem::ProfileId profile = session->Profile();
+            const bool loop = panel == "edit-materials-texset-loop";
+            const edit::TextureSetKind wanted = loop ? edit::TextureSetKind::Loop : edit::TextureSetKind::Keyed;
+            for (u32 slot = 0; slot < model.materialSlots.size(); ++slot) {
+                for (u32 layer = 0;; ++layer) {
+                    const edit::TextureSetView view = edit::TextureSetOf(document, index, profile, slot, layer);
+                    if (!view.valid)
+                        break;
+                    if (view.kind != wanted)
+                        continue;
+                    session->MaterialPicks().slot = slot;
+                    materialPanel_.SelectLayerForShot(layer);
+                    return true;
+                }
+            }
+            const u32 slot = session->MaterialPicks().slot;
+            if (loop) {
+                std::vector<edit::LoopFrame> frames;
+                for (u32 t = 0; t < document.textures.size() && t < 4; ++t)
+                    frames.push_back({t, 100});
+                return edit::CommitTextureSet(*session, edit::SetTextureLoop(document, index, profile, slot, 0, frames),
+                                              "shot");
+            }
+            // Offered two textures, and the second keyed halfway through the
+            // first animation: one keyed row, one waiting.
+            for (u32 t = 0; t < document.textures.size() && t < 3; ++t)
+                session->TextureSets().Offer(document, index, profile, slot, 0, t);
+            const edit::TimelineClips clips = edit::ListTimelineClips(document, index);
+            if (clips.animations.empty() || document.textures.size() < 2)
+                return true;
+            const u32 clip = clips.animations.front();
+            const wem::TrackTarget target = edit::TextureTrack(profile, slot, 0);
+            session->Commit(edit::AnimateTrack(document, index, clip, target, wem::geom::AttrType::U32,
+                                               edit::Controller::Step));
+            const edit::TextureSetView view = edit::TextureSetOf(document, index, profile, slot, 0);
+            const u32 other = view.texture == 0 ? 1u : 0u;
+            const edit::AnimCapture capture = edit::CaptureClips(
+                document, index, edit::ClipsForTrack(document, index, clip, target, wem::geom::AttrType::U32));
+            const std::span<const u8> value(reinterpret_cast<const u8*>(&other), sizeof(other));
+            const std::span<const u8> before(reinterpret_cast<const u8*>(&view.texture), sizeof(view.texture));
+            edit::WriteTrackKey(document, index, clip, target, wem::geom::AttrType::U32,
+                                edit::ClipMs(document.clips[clip]) / 2, value, before);
+            session->Commit(edit::DiffClips(document, index, capture));
+            return true;
         }
         if (layerShot) {
             materialPanel_.ScrollToLayerFormForShot();
@@ -2397,7 +2450,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // and colour together, normalized.
     const bool curves = panel == "edit-curves-track" || panel == "edit-curves-rest" || panel == "edit-curves" ||
                         panel == "edit-curves-normalized" || panel == "edit-curves-filters" ||
-                        panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi";
+                        panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi" ||
+                        panel == "edit-curves-texture";
     if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
         panel == "edit-anim-dialog-multi" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
@@ -4873,6 +4927,49 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
                 if (row.target.channel == wem::Channel::Rotation)
                     rows.push_back(row);
         tool->Tree()->Select(rows);
+        return true;
+    }
+
+    // `edit-curves-texture`: a layer's texture track in a track window on the
+    // clock its keys run on, a global loop's included, its second key selected:
+    // the key bar's texture, picked by name from the layer's set. A model that
+    // keys none gets a keyed set on its first geoset's material.
+    if (panel == "edit-curves-texture") {
+        const wem::Model& source = document.models[model];
+        const wem::AnimChannel* channel = nullptr;
+        for (const wem::AnimChannel& each : source.animChannels.channels)
+            if (!channel && edit::IsTextureTrack(each.target, each.valueType) &&
+                each.target.material.profile == session->Profile() && wem::ClockOwner(document, model, each.id))
+                channel = &each;
+        u32 clip = stand;
+        if (channel) {
+            clip = static_cast<u32>(wem::ClockOwner(document, model, channel->id) - document.clips.data());
+        } else {
+            if (source.meshes.empty() || source.meshes[0].sections.empty() || document.textures.size() < 2)
+                return false;
+            const wem::TrackTarget target =
+                edit::TextureTrack(session->Profile(), source.meshes[0].sections[0].materialSlot, 0);
+            session->Commit(edit::AnimateTrack(document, model, stand, target, wem::geom::AttrType::U32,
+                                               edit::Controller::Step));
+            const edit::AnimCapture capture = edit::CaptureClips(
+                document, model, edit::ClipsForTrack(document, model, stand, target, wem::geom::AttrType::U32));
+            const u32 texture = 1;
+            const std::span<const u8> value(reinterpret_cast<const u8*>(&texture), sizeof(texture));
+            edit::WriteTrackKey(document, model, stand, target, wem::geom::AttrType::U32,
+                                edit::ClipMs(document.clips[stand]) / 2, value, value);
+            session->Commit(edit::DiffClips(document, model, capture));
+            channel = edit::FindChannel(document.models[model], target);
+        }
+        if (!channel)
+            return false;
+        app.Edit().SetTimelineClip(clip);
+        const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
+        curveEditor_.OpenTrack(row);
+        CurveWindow* window = curveEditor_.TrackWindow(row.target);
+        if (!window)
+            return false;
+        const wem::SubTrack* track = edit::FindSubTrack(document.clips[clip], channel->id);
+        window->SelectForShot(row.target, track && track->times.size() > 1 ? 1 : 0, 1);
         return true;
     }
 

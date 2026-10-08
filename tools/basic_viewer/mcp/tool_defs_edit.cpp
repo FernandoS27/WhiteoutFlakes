@@ -30,6 +30,8 @@ constexpr RouterOp kMaterialOps[] = {
     {"layer_remove", "material_layer_remove"}, {"layer_move", "material_layer_move"},
     {"shader", "material_shader"},  {"stock_slot", "material_stock_slot"},
     {"texture_animation", "material_texture_animation"}, {"copy", "material_copy"},
+    {"texture_loop", "material_texture_loop"}, {"texture_loop_numbered", "material_texture_loop_numbered"},
+    {"texture_set_clear", "material_texture_set_clear"}, {"texture_set_replace", "material_texture_set_replace"},
     {"add_to_profile", "material_add_to_profile"}, {"set", "record_set", R"({"record":{"kind":"material"}})"},
     {"texture_set", "record_set", R"({"record":{"kind":"texture"}})"}, {"texture_copy", "texture_copy"},
     {"texture_remove", "texture_remove"},
@@ -87,6 +89,10 @@ constexpr Router kRouters[] = {
      "- layer_add {material, after?}; layer_duplicate / layer_remove {material, layer}; layer_move {material, layer, "
      "direction: up|down}; shader {material, layer?, shader: sd|hd|sd_on_hd|crystal}; stock_slot {material, layer?, "
      "slot}; texture_animation {material, layer?}: then track_edit keys its UVs.\n"
+     "- texture_loop {material, layer?, frames: [{texture, ms?}], ms?}: frames looping on their own clock; "
+     "texture_loop_numbered {material, layer?, first, count, ms?} appends Water0001, Water0002...; a keyed set is "
+     "the layer's texture keyed per clip (track_edit key, channel textureIndex, value a texture handle); "
+     "texture_set_clear {material, layer?}; texture_set_replace {material, layer?, from, to}.\n"
      "- copy {material}; add_to_profile {material, profile}; set {record: {material}, fields}: the block as "
      "record_get reads it.\n"
      "- texture_set {record: {texture}, fields}; texture_copy {texture}; texture_remove {textures, replacement?}.\n"
@@ -299,7 +305,7 @@ constexpr Router kWorkspaceRouters[] = {
      "names the track as scene_query {kind: tracks} lists it: {node, channel}, {material, layer?, profile?, "
      "channel}, {mesh, section?, channel} or {physics: id, channel}. Pick an `op`:\n"
      "- key {clip, ms, target, value, on_curve?}: value is the track's own: a number (alpha 0-1, visibility 0 or "
-     "1), [r,g,b] from 0 to 1, a rotation in degrees.\n"
+     "1), [r,g,b] from 0 to 1, a rotation in degrees, a texture's handle for a layer's textureIndex.\n"
      "- erase {clip, target | node+channels, ms?}; animate {clip, target, controller: step|linear|hermite|tcb|"
      "bezier}\n"
      "- tangents {clip, ms, target, in, out}; tcb {clip, ms, target, tension, continuity, bias}\n"

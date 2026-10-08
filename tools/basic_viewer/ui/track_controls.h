@@ -96,6 +96,15 @@ struct EulerHold {
 /// @p value changed.
 bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& value, EulerHold& euler);
 
+/// The value of a key of a layer's texture track (`edit::IsTextureTrack`), as
+/// a combo of textures by name: the layer's set first — its default, the ones
+/// its keys name and the ones the session offers it — then the rest of the
+/// document's. True when another was picked. A pick is a whole gesture, the
+/// combo having been let go before its list opened, so the caller journals it
+/// there and then.
+bool TextureField(const char* label, const edit::EditSession& session, const edit::TrackRow& row,
+                  std::vector<u8>& value);
+
 } // namespace track_ui
 
 } // namespace whiteout::flakes

@@ -2,7 +2,9 @@
 #include "ui/hotkeys.h"
 
 #include "edit/edit_session.h"
+#include "edit/texture_sets.h"
 #include "localization.h"
+#include "ui/texture_view.h"
 
 #include <imgui.h>
 
@@ -10,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 namespace whiteout::flakes::track_ui {
 
@@ -372,6 +375,48 @@ bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& v
         return true;
     }
     }
+}
+
+bool TextureField(const char* label, const edit::EditSession& session, const edit::TrackRow& row,
+                  std::vector<u8>& value) {
+    if (value.size() != sizeof(u32))
+        return false;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::MaterialChannelRef& material = row.target.material;
+    u32 current = 0;
+    std::memcpy(&current, value.data(), sizeof(current));
+    const std::vector<u32> set = edit::SetTextures(
+        edit::TextureSetOf(document, model, material.profile, material.slot, row.target.sub),
+        session.TextureSets().Offered(document, model, material.profile, material.slot, row.target.sub));
+    bool picked = false;
+    if (ImGui::BeginCombo(label, ui::TextureLabel(document, current).c_str())) {
+        const auto item = [&](u32 texture) {
+            if (ImGui::Selectable(ui::TextureLabel(document, texture).c_str(), texture == current) &&
+                texture != current) {
+                current = texture;
+                picked = true;
+            }
+            if (!document.textures[texture].path.empty() && ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", document.textures[texture].path.c_str());
+        };
+        for (const u32 texture : set)
+            if (texture < document.textures.size())
+                item(texture);
+        // Any other texture can be keyed too, which is what puts it in the set.
+        bool ruled = false;
+        for (u32 texture = 0; texture < document.textures.size(); ++texture) {
+            if (std::find(set.begin(), set.end(), texture) != set.end())
+                continue;
+            if (!std::exchange(ruled, true))
+                ImGui::SeparatorText(T("texset.other_textures"));
+            item(texture);
+        }
+        ImGui::EndCombo();
+    }
+    if (picked)
+        std::memcpy(value.data(), &current, sizeof(current));
+    return picked;
 }
 
 } // namespace whiteout::flakes::track_ui

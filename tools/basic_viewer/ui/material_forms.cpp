@@ -1,6 +1,7 @@
 // The Materials workspace's forms (EDIT_MODE_MATERIALS_DESIGN.md §7, §8): the
-// material header, the layer stack, the classic and Reforged layer, the
-// read-only animation list, and the texture form with its image.
+// material header, the layer stack, the classic and Reforged layer, a layer's
+// texture set, the read-only animation list, and the texture form with its
+// image.
 //
 // Every field is listed in the design with what reads it, and that is what the
 // form offers: a value nothing reads is not a field here. Every write goes
@@ -19,6 +20,7 @@
 #include "edit/anim_channels.h"
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
+#include "edit/texture_sets.h"
 #include "export/texture_io.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
@@ -27,6 +29,7 @@
 #include "ui/file_dialogs.h"
 #include "ui/material_preview_pool.h"
 #include "ui/texture_view.h"
+#include "ui/track_controls.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -117,6 +120,24 @@ constexpr const char* kSlotKeys[] = {"mat.slot.diffuse", "mat.slot.normal", "mat
                                      "mat.slot.emissive", "mat.slot.team", "mat.slot.environment"};
 constexpr u32 kEnvironmentSlot = 5;
 
+/// A texture set's kinds, as its combo names them (§7.6).
+struct SetKind {
+    edit::TextureSetKind kind;
+    const char* key;
+    const char* tip = nullptr;
+};
+constexpr SetKind kSetKinds[] = {
+    {edit::TextureSetKind::Single, "texset.kind.single"},
+    {edit::TextureSetKind::Loop, "texset.kind.loop", "texset.kind.loop.tip"},
+    {edit::TextureSetKind::Keyed, "texset.kind.keyed", "texset.kind.keyed.tip"},
+};
+/// What a frame made here shows for: ten a second, until it is given its own.
+constexpr u32 kNewFrameMs = 100;
+constexpr int kLongestFrameMs = 600000;
+constexpr int kMostNumberedFrames = 512;
+/// A loop's rows before its list scrolls inside the form.
+constexpr usize kLoopRowsShown = 10;
+
 bool BitCheckbox(const Bit& bit, u32& word) {
     bool on = (word & bit.mask) != 0;
     if (!ImGui::Checkbox(T(bit.key), &on))
@@ -140,33 +161,34 @@ void KeyedBadge(bool keyed) {
     ImGui::SetItemTooltip("%s", T("mat.field.keyed.tip"));
 }
 
-std::string TextureName(const wem::Document& document, u32 texture) {
-    if (texture >= document.textures.size())
-        return "-";
-    const wem::TextureRef& ref = document.textures[texture];
-    char buffer[200];
-    if (ref.replaceableId != 0) {
-        const char* known = nullptr;
-        for (const ReplaceableTexture& entry : KnownReplaceables())
-            if (entry.id == ref.replaceableId)
-                known = T(entry.key);
-        if (known)
-            std::snprintf(buffer, sizeof(buffer), "[%u] %s", texture, known);
-        else
-            std::snprintf(buffer, sizeof(buffer), "[%u] %s %u", texture, T("tex.field.replaceable"),
-                          ref.replaceableId);
-        return buffer;
-    }
-    const auto cut = ref.path.find_last_of("/\\");
-    std::snprintf(buffer, sizeof(buffer), "[%u] %s", texture,
-                  (cut == std::string::npos ? ref.path : ref.path.substr(cut + 1)).c_str());
-    return buffer;
-}
-
 using ui::DrawCheckers;
 using ui::DrawFitted;
 using ui::ImageKey;
 using ui::IsTeamReplaceable;
+using ui::TextureLabel;
+
+/// A set row's texture in the room a narrow panel leaves it: the file's stem,
+/// and its end when even that is too wide. A numbered run differs at the end.
+std::string RowTextureName(const wem::Document& document, u32 texture, f32 room) {
+    std::string name = TextureLabel(document, texture);
+    if (texture < document.textures.size() && document.textures[texture].replaceableId == 0) {
+        const std::string& path = document.textures[texture].path;
+        const auto cut = path.find_last_of("/\\");
+        name = cut == std::string::npos ? path : path.substr(cut + 1);
+        if (const auto dot = name.find_last_of('.'); dot != std::string::npos && dot != 0)
+            name.erase(dot);
+    }
+    if (ImGui::CalcTextSize(name.c_str()).x <= room)
+        return name;
+    usize from = 0;
+    while (from < name.size() && ImGui::CalcTextSize(("..." + name.substr(from)).c_str()).x > room) {
+        ++from;
+        // Never cut a UTF-8 sequence in half.
+        while (from < name.size() && (static_cast<u8>(name[from]) & 0xC0) == 0x80)
+            ++from;
+    }
+    return "..." + name.substr(from);
+}
 
 u32 BoundMaterial(const wem::Model& model, wem::ProfileId profile, u32 slot) {
     const wem::ProfileMaterialSet* set = model.setFor(profile);
@@ -218,9 +240,9 @@ bool MaterialPanel::TexturePicker(const char* id, const wem::Document& document,
     ImGui::PushID(id);
     // The arrow opens the texture on the Textures tab.
     ImGui::SetNextItemWidth(ui::GoToFieldWidth());
-    if (ImGui::BeginCombo("##texture", TextureName(document, texture).c_str())) {
+    if (ImGui::BeginCombo("##texture", TextureLabel(document, texture).c_str())) {
         for (u32 t = 0; t < document.textures.size(); ++t) {
-            if (ImGui::Selectable(TextureName(document, t).c_str(), t == texture)) {
+            if (ImGui::Selectable(TextureLabel(document, t).c_str(), t == texture)) {
                 picked = t != texture;
                 texture = t;
             }
@@ -252,6 +274,8 @@ void MaterialPanel::BuildMaterialForm(edit::EditSession& session, u32 slot) {
         formLayer_ = 0;
         nameBuffer_ = model.materialSlots[slot];
     }
+    if (shotLayer_ != wem::kInvalidIndex)
+        formLayer_ = shotLayer_;
     formLayer_ = std::min<u32>(formLayer_, static_cast<u32>(block.layers.size()) - 1u);
     // An undo, a rename from the list: the scratch follows the document unless
     // the field is being typed into.
@@ -327,7 +351,7 @@ void MaterialPanel::BuildLayerStack(edit::EditSession& session, u32 slot, u32 ma
         const ImVec2 at = ImGui::GetItemRectMin();
         const u32 map = edit::ColourMapOfLayer(layer);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s%s%s", TextureName(document, map).c_str(), i == 0 ? "\n" : "",
+            ImGui::SetTooltip("%s%s%s", TextureLabel(document, map).c_str(), i == 0 ? "\n" : "",
                               i == 0 ? T("mat.layer.base.tip") : "");
         ImGui::SameLine(0.0f, 0.0f);
         ImGui::SetCursorScreenPos(at);
@@ -343,7 +367,6 @@ void MaterialPanel::BuildLayerStack(edit::EditSession& session, u32 slot, u32 ma
             ImGui::TextDisabled("%s", T("mat.layer.base"));
         }
     }
-    (void)slot;
 
     edit::LayerEdit op;
     u32 selectAfter = formLayer_;
@@ -379,8 +402,11 @@ void MaterialPanel::BuildLayerStack(edit::EditSession& session, u32 slot, u32 ma
     ImGui::EndDisabled();
     if (op.ok) {
         // One entry, the layer map carrying every track and feature with its
-        // layer (§6.1 steps 3 and 4).
+        // layer (§6.1 steps 3 and 4), and what a keyed set was offered (§7.6).
+        const u32 revision = session.Revision();
         DiscreteWrite(session, material, op.block, op.remap);
+        if (session.Revision() != revision)
+            session.TextureSets().Remap(document.models[session.ModelIndex()], session.Profile(), slot, op.remap);
         formLayer_ = std::min<u32>(selectAfter, static_cast<u32>(op.block.layers.size()) - 1u);
     }
 }
@@ -421,11 +447,24 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     }
 
     // ---- Maps: one colour map for a classic layer, six fixed rows for HD ----
+    // A looping set plays its frames, and the colour map is the first of them
+    // (§7.6): picked here, it is picked there.
+    const auto colourMapPicked = [&](u32 texture) {
+        const edit::TextureSetView set =
+            edit::TextureSetOf(document, session.ModelIndex(), session.Profile(), slot, index);
+        if (set.kind == edit::TextureSetKind::Loop && !set.frames.empty()) {
+            std::vector<edit::LoopFrame> frames = set.frames;
+            frames.front().texture = texture;
+            CommitLoop(session, slot, frames);
+            return;
+        }
+        edit::SetColourMap(layer, texture);
+        DiscreteWrite(session, material, block);
+    };
     if (!hd) {
         u32 texture = edit::ColourMapOfLayer(layer);
         if (TexturePicker(T("mat.field.colour_map"), document, texture)) {
-            edit::SetColourMap(layer, texture);
-            DiscreteWrite(session, material, block);
+            colourMapPicked(texture);
             return;
         }
         KeyedBadge(keyed.flipbook != 0);
@@ -439,8 +478,12 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
             u32 texture = layer.subTextures[s].textureId;
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
             if (TexturePicker(T(kSlotKeys[s]), document, texture)) {
-                layer.subTextures[s].textureId = texture;
-                DiscreteWrite(session, material, block);
+                if (s == 0) {
+                    colourMapPicked(texture);
+                } else {
+                    layer.subTextures[s].textureId = texture;
+                    DiscreteWrite(session, material, block);
+                }
                 ImGui::EndDisabled();
                 ImGui::PopID();
                 return;
@@ -461,6 +504,10 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
         }
         (void)converter;
     }
+
+    // ---- The texture set: the colour map over time (§7.6) ----
+    if (BuildTextureSet(session, slot, material, block))
+        return;
 
     // ---- Alpha ----
     {
@@ -606,6 +653,565 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("mat.field.texture_animation.curves"));
+}
+
+// ---- A layer's texture set (§7.6) ------------------------------------------------------
+
+bool MaterialPanel::SetTextureCombo(const char* id, const wem::Document& document, u32& texture, f32 width,
+                                    std::span<const u32> taken) {
+    bool picked = false;
+    const u32 shown = texture;
+    const f32 room = width - ImGui::GetFrameHeight() - ImGui::GetStyle().FramePadding.x * 2.0f;
+    ImGui::SetNextItemWidth(width);
+    if (ImGui::BeginCombo(id, RowTextureName(document, texture, room).c_str())) {
+        for (u32 t = 0; t < document.textures.size(); ++t) {
+            // One the set holds already is not picked a second time.
+            const bool held = t != texture && std::find(taken.begin(), taken.end(), t) != taken.end();
+            ImGui::BeginDisabled(held);
+            if (ImGui::Selectable(TextureLabel(document, t).c_str(), t == texture) && t != texture) {
+                texture = t;
+                picked = true;
+            }
+            ImGui::EndDisabled();
+            if (!document.textures[t].path.empty() && ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", document.textures[t].path.c_str());
+        }
+        ImGui::EndCombo();
+    }
+    // The row shows a short name: the whole of it is here.
+    if (shown < document.textures.size() && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s\n%s", TextureLabel(document, shown).c_str(), document.textures[shown].path.c_str());
+    return picked;
+}
+
+bool MaterialPanel::CommittedInt(const char* id, int& value, int lowest, int highest, f32 width) {
+    ImGui::SetNextItemWidth(width);
+    int typed = value;
+    const bool edited = ImGui::InputInt(id, &typed, 0, 0);
+    const ImGuiID item = ImGui::GetItemID();
+    if (edited) {
+        intField_ = item;
+        intValue_ = typed;
+    }
+    if (!ImGui::IsItemDeactivatedAfterEdit() || intField_ != item)
+        return false;
+    intField_ = 0;
+    const int committed = std::clamp(intValue_, lowest, highest);
+    if (committed == value)
+        return false;
+    value = committed;
+    return true;
+}
+
+bool MaterialPanel::CommitLoop(edit::EditSession& session, u32 slot, std::span<const edit::LoopFrame> frames) {
+    std::string why;
+    edit::TextureSetEdit edit = edit::SetTextureLoop(session.Document(), session.ModelIndex(), session.Profile(),
+                                                     slot, formLayer_, frames, &why);
+    if (!why.empty())
+        notice_ = why;
+    return edit::CommitTextureSet(session, std::move(edit), T("texset.undo.loop"));
+}
+
+void MaterialPanel::OpenTextureTrack(edit::EditSession& session, u32 slot, const edit::TextureSetView& view) {
+    const wem::TrackTarget target = edit::TextureTrack(session.Profile(), slot, formLayer_);
+    std::vector<edit::TrackRow> rows;
+    for (const edit::TrackRow& row :
+         edit::MaterialTracks(session.Document(), session.ModelIndex(), session.Profile(), slot))
+        if (edit::SameTarget(row.target, target))
+            rows.push_back(row);
+    ctx_.app.Edit().SetWorkspace(Workspace::Animations);
+    // A loop's keys are on its own clock: the timeline shows that loop.
+    if (view.kind == edit::TextureSetKind::Loop)
+        ctx_.app.Edit().SetTimelineClip(view.loop);
+    curveEditor_.OpenTool(rows);
+}
+
+bool MaterialPanel::BuildTextureSet(edit::EditSession& session, u32 slot, u32 material,
+                                    const native::MdxMaterial& block) {
+    const wem::Document& document = session.Document();
+    const wem::Model& model = document.models[session.ModelIndex()];
+    const edit::TextureSetView view =
+        edit::TextureSetOf(document, session.ModelIndex(), session.Profile(), slot, formLayer_);
+    if (!view.valid)
+        return false;
+    // A layer staged as a keyed set reads as one before its first key.
+    const bool staged = session.TextureSets().Staged(model, session.Profile(), slot, formLayer_);
+    const edit::TextureSetKind shown =
+        view.kind == edit::TextureSetKind::Single && staged ? edit::TextureSetKind::Keyed : view.kind;
+
+    bool wrote = false;
+    if (ImGui::BeginCombo(T("texset.label"), T(kSetKinds[static_cast<usize>(shown)].key))) {
+        for (const SetKind& kind : kSetKinds) {
+            const bool picked = ImGui::Selectable(T(kind.key), kind.kind == shown);
+            if (kind.tip)
+                ImGui::SetItemTooltip("%s", T(kind.tip));
+            if (picked && kind.kind != shown) {
+                wrote = ChangeSetKind(session, slot, view, shown, kind.kind);
+                break;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("%s", T("texset.tip"));
+    wrote = BuildSetConfirm(session) || wrote;
+    if (wrote)
+        return true;
+    if (shown == edit::TextureSetKind::Loop)
+        wrote = BuildLoopSet(session, slot, view);
+    else if (shown == edit::TextureSetKind::Keyed)
+        wrote = BuildKeyedSet(session, slot, material, block, view);
+    // The keyed set's controller combo asks before None drops its keys.
+    return track_ui::BuildNoneConfirm(session, setNoneConfirm_) || wrote;
+}
+
+bool MaterialPanel::ChangeSetKind(edit::EditSession& session, u32 slot, const edit::TextureSetView& view,
+                                  edit::TextureSetKind shown, edit::TextureSetKind to) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::ProfileId profile = session.Profile();
+    const u32 layer = formLayer_;
+    edit::TextureSetStaging& staging = session.TextureSets();
+    // Leaving a keyed set drops its keys in every animation: asked first.
+    if (shown == edit::TextureSetKind::Keyed && view.keys != 0) {
+        setConfirm_ = {slot, layer, to, view.keys, view.clips};
+        return false;
+    }
+    switch (to) {
+    case edit::TextureSetKind::Single:
+        staging.Drop(document.models[model], profile, slot, layer);
+        return edit::CommitTextureSet(session, edit::ClearTextureSet(document, model, profile, slot, layer),
+                                      T("texset.undo.clear"));
+    case edit::TextureSetKind::Loop: {
+        // What the set held so far, a frame each.
+        std::vector<edit::LoopFrame> frames;
+        for (const u32 texture : edit::SetTextures(view, staging.Offered(document, model, profile, slot, layer)))
+            frames.push_back({texture, kNewFrameMs});
+        staging.Drop(document.models[model], profile, slot, layer);
+        return CommitLoop(session, slot, frames);
+    }
+    case edit::TextureSetKind::Keyed: {
+        // The loop's textures stay on offer, so the set keeps what it had.
+        std::vector<u32> textures;
+        for (const edit::LoopFrame& frame : view.frames)
+            textures.push_back(frame.texture);
+        const bool cleared = edit::CommitTextureSet(
+            session, edit::ClearTextureSet(document, model, profile, slot, layer), T("texset.undo.clear"));
+        staging.Stage(document.models[model], profile, slot, layer);
+        for (const u32 texture : textures)
+            staging.Offer(document, model, profile, slot, layer, texture);
+        return cleared;
+    }
+    }
+    return false;
+}
+
+bool MaterialPanel::BuildSetConfirm(edit::EditSession& session) {
+    char title[128];
+    std::snprintf(title, sizeof(title), "%s###texsetconfirm", T("ctrl.none.remove"));
+    if (setConfirm_.slot != wem::kInvalidIndex && !ImGui::IsPopupOpen(title))
+        ImGui::OpenPopup(title);
+    bool wrote = false;
+    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        char text[256];
+        std::snprintf(text, sizeof(text), T("texset.confirm"), static_cast<int>(setConfirm_.keys),
+                      static_cast<int>(setConfirm_.clips));
+        ImGui::TextUnformatted(text);
+        if (ImGui::Button(T("ctrl.none.remove"))) {
+            const SetConfirm confirmed = std::exchange(setConfirm_, {});
+            ImGui::CloseCurrentPopup();
+            wem::Document& document = session.Document();
+            const u32 model = session.ModelIndex();
+            const wem::ProfileId profile = session.Profile();
+            edit::TextureSetStaging& staging = session.TextureSets();
+            const edit::TextureSetView view =
+                edit::TextureSetOf(document, model, profile, confirmed.slot, confirmed.layer);
+            std::vector<edit::LoopFrame> frames;
+            for (const u32 texture : edit::SetTextures(
+                     view, staging.Offered(document, model, profile, confirmed.slot, confirmed.layer)))
+                frames.push_back({texture, kNewFrameMs});
+            staging.Drop(document.models[model], profile, confirmed.slot, confirmed.layer);
+            // A loop takes the set's textures as its frames, the keys going with it.
+            wrote = edit::CommitTextureSet(
+                session,
+                confirmed.to == edit::TextureSetKind::Loop
+                    ? edit::SetTextureLoop(document, model, profile, confirmed.slot, confirmed.layer, frames)
+                    : edit::ClearTextureSet(document, model, profile, confirmed.slot, confirmed.layer),
+                T(confirmed.to == edit::TextureSetKind::Loop ? "texset.undo.loop" : "texset.undo.clear"));
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(T("app.cancel")) || hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
+            setConfirm_ = {};
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    } else if (setConfirm_.slot != wem::kInvalidIndex && !ImGui::IsPopupOpen(title)) {
+        setConfirm_ = {};
+    }
+    return wrote;
+}
+
+bool MaterialPanel::BuildLoopSet(edit::EditSession& session, u32 slot, const edit::TextureSetView& view) {
+    const wem::Document& document = session.Document();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 line = ImGui::GetFrameHeight();
+    const f32 msWidth = ImGui::GetFontSize() * 3.5f;
+    std::vector<edit::LoopFrame> frames = view.frames;
+    if (frames.empty())
+        return false;
+    ImGui::Indent();
+
+    // Every frame's time at once; each row holds its own.
+    {
+        int ms = static_cast<int>(frames.front().ms);
+        const bool every = CommittedInt("##frametime", ms, 1, kLongestFrameMs, msWidth);
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        ImGui::TextUnformatted(T("texset.loop.frame_time"));
+        ImGui::SetItemTooltip("%s", T("texset.loop.frame_time.tip"));
+        if (every) {
+            for (edit::LoopFrame& frame : frames)
+                frame.ms = static_cast<u32>(ms);
+            ImGui::Unindent();
+            return CommitLoop(session, slot, frames);
+        }
+    }
+    char summary[160];
+    std::snprintf(summary, sizeof(summary), T("texset.loop.summary"), static_cast<int>(frames.size()),
+                  static_cast<int>(edit::LoopMs(frames)));
+    ImGui::TextDisabled("%s", summary);
+    if (view.loopCompany != 0 && view.loop < document.clips.size()) {
+        char shared[320];
+        std::snprintf(shared, sizeof(shared), T("texset.loop.shared"), document.clips[view.loop].name.c_str(),
+                      static_cast<int>(view.loopCompany));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", shared);
+        ImGui::PopTextWrapPos();
+    }
+
+    // The frames in order: number, picture, texture, time, and its place.
+    const bool scrolls = frames.size() > kLoopRowsShown;
+    if (scrolls)
+        ImGui::BeginChild("##loopframes", ImVec2(0.0f, static_cast<f32>(kLoopRowsShown) * (line + style.ItemSpacing.y)));
+    const f32 numberWidth = ImGui::CalcTextSize("000").x;
+    bool changed = false;
+    for (u32 i = 0; i < frames.size() && !changed; ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%u", i);
+        ImGui::SameLine(ImGui::GetCursorPosX() + numberWidth + style.ItemInnerSpacing.x);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        DrawTextureThumbnail(document, frames[i].texture, at.x, at.y, line);
+        ImGui::Dummy(ImVec2(line, line));
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        const f32 tail = msWidth + 3.0f * line + 4.0f * style.ItemInnerSpacing.x;
+        u32 texture = frames[i].texture;
+        if (SetTextureCombo("##frametexture", document, texture,
+                            std::max(ImGui::GetContentRegionAvail().x - tail, line * 2.0f))) {
+            frames[i].texture = texture;
+            changed = true;
+        }
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        int ms = static_cast<int>(frames[i].ms);
+        if (CommittedInt("##framems", ms, 1, kLongestFrameMs, msWidth)) {
+            frames[i].ms = static_cast<u32>(ms);
+            changed = true;
+        }
+        ImGui::SetItemTooltip("%s", T("texset.loop.frame_ms.tip"));
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        ImGui::BeginDisabled(i == 0);
+        if (ImGui::ArrowButton("##up", ImGuiDir_Up)) {
+            std::swap(frames[i], frames[i - 1]);
+            changed = true;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        ImGui::BeginDisabled(i + 1 >= frames.size());
+        if (ImGui::ArrowButton("##down", ImGuiDir_Down)) {
+            std::swap(frames[i], frames[i + 1]);
+            changed = true;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        // A loop keeps a frame: Single texture is what removes the set.
+        if (track_ui::IconButton("##remove", ui::Icon::Delete, frames.size() > 1)) {
+            frames.erase(frames.begin() + i);
+            changed = true;
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T(frames.size() > 1 ? "mat.layer.remove" : "texset.loop.last"));
+        ImGui::PopID();
+    }
+    if (scrolls)
+        ImGui::EndChild();
+    if (changed) {
+        ImGui::Unindent();
+        return CommitLoop(session, slot, frames);
+    }
+
+    if (ImGui::Button(T("texset.loop.add"))) {
+        frames.push_back(frames.back());
+        ImGui::Unindent();
+        return CommitLoop(session, slot, frames);
+    }
+    ImGui::SameLine();
+    if (track_ui::IconButton("##setcurves", ui::Icon::Curve))
+        OpenTextureTrack(session, slot, view);
+    ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
+    const bool added = BuildNumberedFrames(session, slot, view);
+    ImGui::Unindent();
+    return added;
+}
+
+bool MaterialPanel::BuildNumberedFrames(edit::EditSession& session, u32 slot, const edit::TextureSetView& view) {
+    const wem::Document& document = session.Document();
+    const bool open = ImGui::TreeNode(T("texset.loop.numbered"));
+    ImGui::SetItemTooltip("%s", T("texset.loop.numbered.tip"));
+    if (!open)
+        return false;
+    const u32 last = view.frames.empty() ? wem::kInvalidIndex : view.frames.back().texture;
+    // It starts where the loop leaves off: Water0003 after a last frame of
+    // Water0002. A loop that counts some other way (Water43-0, Water44-0) is
+    // not guessed at: the field starts on its last frame's own path.
+    if (numberedSlot_ != slot || numberedLayer_ != formLayer_) {
+        numberedSlot_ = slot;
+        numberedLayer_ = formLayer_;
+        numberedFirst_.clear();
+        if (last < document.textures.size()) {
+            const std::string& path = document.textures[last].path;
+            const std::vector<std::string> next = edit::NumberedPaths(path, 2);
+            bool counts = next.size() == 2;
+            if (counts && view.frames.size() > 1) {
+                const u32 before = view.frames[view.frames.size() - 2].texture;
+                const std::vector<std::string> run =
+                    before < document.textures.size() ? edit::NumberedPaths(document.textures[before].path, 2)
+                                                      : std::vector<std::string>{};
+                counts = run.size() == 2 && run[1] == path;
+            }
+            numberedFirst_ = counts ? next[1] : path;
+            numberedMs_ = static_cast<int>(view.frames.back().ms);
+        }
+    }
+    // The section is indented twice: the fields leave their labels room.
+    f32 labels = 0.0f;
+    for (const char* key : {"texset.loop.first", "texset.loop.count", "texset.loop.frame_time"})
+        labels = std::max(labels, ImGui::CalcTextSize(T(key)).x);
+    ImGui::PushItemWidth(-(labels + ImGui::GetStyle().ItemInnerSpacing.x));
+    ImGui::InputText(T("texset.loop.first"), &numberedFirst_);
+    if (ImGui::Button(T("tex.field.browse_storage"))) {
+        pickPurpose_ = PickPurpose::LoopFirst;
+        ctx_.app.Explorer().BeginPick(
+            [this](const std::string& path) {
+                pickedPath_ = path;
+                pickArrived_ = true;
+            },
+            StorageExplorerHost::PickKind::Texture, session.Profile());
+    }
+    ImGui::SameLine();
+    const char* diskRefusal = DiskPickRefusalKey();
+    ImGui::BeginDisabled(diskRefusal != nullptr);
+    if (ImGui::Button(T("tex.field.browse_disk"))) {
+        pickPurpose_ = PickPurpose::LoopFirst;
+        NewTextureFromDisk();
+    }
+    ImGui::EndDisabled();
+    if (diskRefusal)
+        ImGui::SetItemTooltip("%s", T(diskRefusal));
+    ImGui::InputInt(T("texset.loop.count"), &numberedCount_);
+    numberedCount_ = std::clamp(numberedCount_, 1, kMostNumberedFrames);
+    ImGui::InputInt(T("texset.loop.frame_time"), &numberedMs_);
+    numberedMs_ = std::clamp(numberedMs_, 1, kLongestFrameMs);
+    ImGui::PopItemWidth();
+
+    const std::vector<std::string> paths = edit::NumberedPaths(numberedFirst_, static_cast<u32>(numberedCount_));
+    ImGui::PushTextWrapPos(0.0f);
+    if (paths.empty()) {
+        ImGui::TextDisabled("%s", T("texset.loop.numbered.none"));
+    } else {
+        char range[640];
+        std::snprintf(range, sizeof(range), T("texset.loop.numbered.range"), paths.front().c_str(),
+                      paths.back().c_str());
+        ImGui::TextDisabled("%s", range);
+    }
+    ImGui::PopTextWrapPos();
+    bool wrote = false;
+    ImGui::BeginDisabled(paths.empty());
+    if (ImGui::Button(T("texset.loop.numbered.add"))) {
+        // Wrapped as the loop's last frame is: a run is one picture over time.
+        const u32 flags = last < document.textures.size() ? document.textures[last].flags : 0x3u;
+        std::string why;
+        edit::TextureSetEdit edit =
+            edit::AppendLoopFrames(session.Document(), session.ModelIndex(), session.Profile(), slot, formLayer_,
+                                   paths, flags, static_cast<u32>(numberedMs_), &why);
+        if (!why.empty())
+            notice_ = why;
+        wrote = edit::CommitTextureSet(session, std::move(edit), T("texset.undo.loop"));
+        // The next run starts after this one.
+        if (wrote)
+            numberedSlot_ = wem::kInvalidIndex;
+    }
+    ImGui::EndDisabled();
+    ImGui::TreePop();
+    return wrote;
+}
+
+bool MaterialPanel::BuildKeyedSet(edit::EditSession& session, u32 slot, u32 material,
+                                  const native::MdxMaterial& block, const edit::TextureSetView& view) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::ProfileId profile = session.Profile();
+    const u32 layer = formLayer_;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 line = ImGui::GetFrameHeight();
+    edit::TextureSetStaging& staging = session.TextureSets();
+    // The default, the textures the keys name, then the ones on offer.
+    const std::vector<u32> textures =
+        edit::SetTextures(view, staging.Offered(document, model, profile, slot, layer));
+
+    // What each row says of itself — how many keys name it, or that it is the
+    // default or not keyed yet — measured first so the combos line up.
+    std::vector<std::string> notes(textures.size());
+    f32 noteWidth = 0.0f;
+    for (usize i = 0; i < textures.size(); ++i) {
+        const edit::SetMember* member = i < view.members.size() ? &view.members[i] : nullptr;
+        if (member && member->keys != 0) {
+            char count[96];
+            std::snprintf(count, sizeof(count), T("texset.keyed.keys"), static_cast<int>(member->keys));
+            notes[i] = count;
+        } else {
+            notes[i] = T(i == 0 ? "texset.keyed.default" : "texset.keyed.unkeyed");
+        }
+        noteWidth = std::max(noteWidth, ImGui::CalcTextSize(notes[i].c_str()).x);
+    }
+
+    ImGui::Indent();
+    bool wrote = false;
+    for (u32 i = 0; i < textures.size() && !wrote; ++i) {
+        const u32 texture = textures[i];
+        const edit::SetMember* member = i < view.members.size() ? &view.members[i] : nullptr;
+        const bool keyed = member && member->keys != 0;
+        ImGui::PushID(static_cast<int>(i));
+        // The default: what an animation shows until it keys another.
+        const bool makeDefault = ImGui::RadioButton("##default", i == 0) && i != 0;
+        ImGui::SetItemTooltip("%s", T("texset.keyed.default.tip"));
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        DrawTextureThumbnail(document, texture, at.x, at.y, line);
+        ImGui::Dummy(ImVec2(line, line));
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        const f32 avail = ImGui::GetContentRegionAvail().x;
+        const f32 right = ImGui::GetCursorPosX() + avail;
+        const f32 tail = std::min(noteWidth, avail * 0.45f) + line + 2.0f * style.ItemInnerSpacing.x;
+        u32 picked = texture;
+        const bool replaced = SetTextureCombo("##member", document, picked, std::max(avail - tail, line * 2.0f), textures);
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", notes[i].c_str());
+        if (keyed) {
+            char usage[200];
+            std::snprintf(usage, sizeof(usage), T("texset.keyed.usage"), static_cast<int>(member->keys),
+                          static_cast<int>(member->clips));
+            ImGui::SetItemTooltip("%s", usage);
+        } else if (i != 0) {
+            ImGui::SetItemTooltip("%s", T("texset.keyed.unkeyed.tip"));
+        }
+        bool removed = false;
+        if (i != 0) {
+            ImGui::SameLine(right - line);
+            removed = track_ui::IconButton("##remove", ui::Icon::Delete);
+            ImGui::SetItemTooltip("%s", T(keyed ? "texset.keyed.remove.tip" : "mat.layer.remove"));
+        }
+        ImGui::PopID();
+
+        if (makeDefault) {
+            // The one it was stays in the set: on offer, when no key names it.
+            // This one stays on offer too, so an Undo finds it still listed.
+            staging.Offer(document, model, profile, slot, layer, view.texture);
+            native::MdxMaterial edited = block;
+            edit::SetColourMap(edited.layers[layer], texture);
+            DiscreteWrite(session, material, edited);
+            wrote = true;
+        } else if (replaced && member) {
+            // Another texture in its place: every key naming it follows, and
+            // the layer's own colour map when it is the default.
+            wrote = edit::CommitTextureSet(
+                session, edit::ReplaceSetTexture(document, model, profile, slot, layer, texture, picked),
+                T("texset.undo.replace"));
+        } else if (replaced) {
+            staging.Withdraw(document, model, profile, slot, layer, texture);
+            staging.Offer(document, model, profile, slot, layer, picked);
+        } else if (removed && keyed) {
+            // Out of the set: its keys show the default instead.
+            wrote = edit::CommitTextureSet(
+                session, edit::ReplaceSetTexture(document, model, profile, slot, layer, texture, view.texture),
+                T("texset.undo.replace"));
+        } else if (removed) {
+            staging.Withdraw(document, model, profile, slot, layer, texture);
+        }
+    }
+    if (wrote) {
+        ImGui::Unindent();
+        return true;
+    }
+
+    // Add: any texture of the document the set does not hold yet.
+    ImGui::SetNextItemWidth(ImGui::CalcTextSize(T("texset.keyed.add")).x + line * 2.0f);
+    if (ImGui::BeginCombo("##addmember", T("texset.keyed.add"))) {
+        for (u32 t = 0; t < document.textures.size(); ++t) {
+            if (std::find(textures.begin(), textures.end(), t) != textures.end())
+                continue;
+            if (ImGui::Selectable(TextureLabel(document, t).c_str()))
+                staging.Offer(document, model, profile, slot, layer, t);
+            if (!document.textures[t].path.empty() && ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", document.textures[t].path.c_str());
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("%s", T("texset.keyed.add.tip"));
+
+    // Its keys: None or Don't Interpolate, which is all a texture's track takes
+    // (CURVE §6.1), and the Curve Editor where they are set. The track's own
+    // combo keys the timeline's animation, and this workspace may never have
+    // shown a timeline: the first key lands in the model's first animation then.
+    const wem::TrackTarget target = edit::TextureTrack(profile, slot, layer);
+    const wem::AnimChannel* channel = edit::FindChannel(document.models[model], target);
+    const edit::Controller current =
+        channel ? edit::ControllerOf(document, model, *channel) : edit::Controller::None;
+    const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+    u32 clip = session.Timeline().clip;
+    if (std::find(clips.animations.begin(), clips.animations.end(), clip) == clips.animations.end())
+        clip = clips.animations.empty() ? wem::kInvalidIndex : clips.animations.front();
+    ImGui::SetNextItemWidth(track_ui::ControllerComboWidth());
+    if (ImGui::BeginCombo(T("timeline.controller"), T(track_ui::ControllerNameKey(current)))) {
+        if (ImGui::Selectable(T("ctrl.none"), current == edit::Controller::None) &&
+            current != edit::Controller::None && channel) {
+            // None drops the keys everywhere: asked first (CURVE §6.2).
+            setNoneConfirm_.channel = channel->id;
+            setNoneConfirm_.effect = edit::PreviewNone(document, model, channel->id);
+            setNoneConfirm_.name = T("track.texture");
+        }
+        const bool keyable = current != edit::Controller::None || clip != wem::kInvalidIndex;
+        ImGui::BeginDisabled(!keyable);
+        if (ImGui::Selectable(T("ctrl.step"), current == edit::Controller::Step) &&
+            current != edit::Controller::Step) {
+            wrote = session.Commit(current == edit::Controller::None
+                                       ? edit::AnimateTrack(document, model, clip, target, wem::geom::AttrType::U32,
+                                                            edit::Controller::Step)
+                                       : edit::SetController(document, model, channel->id, edit::Controller::Step));
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            if (!keyable)
+                ImGui::SetTooltip("%s", T("timeline.refused.no_animation"));
+            else if (current == edit::Controller::None)
+                ImGui::SetTooltip("%s", T("ctrl.animate.tip"));
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    if (track_ui::IconButton("##setcurves", ui::Icon::Curve))
+        OpenTextureTrack(session, slot, view);
+    ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
+    ImGui::Unindent();
+    return wrote;
 }
 
 void MaterialPanel::BuildAnimation(edit::EditSession& session, u32 slot) {
@@ -1032,7 +1638,7 @@ void MaterialPanel::NewTextureFromStorage() {
 void MaterialPanel::NewTextureFromDisk() {
     if (DiskPickRefusalKey())
         return;
-    if (pickPurpose_ != PickPurpose::Relink)
+    if (pickPurpose_ != PickPurpose::Relink && pickPurpose_ != PickPurpose::LoopFirst)
         pickPurpose_ = PickPurpose::NewTexture;
     const std::filesystem::path folder = ctx_.app.Documents().ActiveState().modelPath.parent_path();
     const std::optional<std::filesystem::path> picked = PickTextureFile(folder);
@@ -1078,6 +1684,9 @@ void MaterialPanel::ApplyPick(edit::EditSession& session) {
         value.path = pickedPath_;
         value.replaceableId = 0;
         CommitTexture(session, pickTexture_, value);
+    } else if (purpose == PickPurpose::LoopFirst) {
+        // Add numbered frames counts up from it; nothing is written yet.
+        numberedFirst_ = pickedPath_;
     }
 }
 

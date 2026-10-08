@@ -164,6 +164,9 @@ private:
     /// The key bar's value for visibility keys: on or off, and the number
     /// between, set on every one of @p keys.
     void BuildVisibilityField(edit::EditSession& session, std::span<const edit::KeyRef> keys);
+    /// The key bar's value for keys of one layer's texture track: the texture,
+    /// picked by name from the layer's set, set on every one of @p keys.
+    void BuildTextureField(edit::EditSession& session, std::span<const edit::KeyRef> keys);
     void BuildContextMenu(edit::EditSession& session);
 
     /// The tracks shown this frame, resolved against the document; false when

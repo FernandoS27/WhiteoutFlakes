@@ -31,6 +31,7 @@
 #include "edit/material_preview.h"
 #include "edit/node_edits.h"
 #include "edit/physics_select.h"
+#include "edit/texture_sets.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -881,6 +882,14 @@ public:
     const MaterialPreviewOptions& PreviewOptions() const {
         return preview_;
     }
+    /// The textures offered to keyed texture sets that no key names yet
+    /// (EDIT_MODE_MATERIALS_DESIGN.md §7.6): the session's, not the file's.
+    TextureSetStaging& TextureSets() {
+        return textureSets_;
+    }
+    const TextureSetStaging& TextureSets() const {
+        return textureSets_;
+    }
     /// The Animations workspace's timeline: its clip, playhead and options.
     TimelineState& Timeline() {
         return timeline_;
@@ -1338,6 +1347,7 @@ private:
     /// editor.
     std::string Remover() const;
     MaterialPreviewOptions preview_;
+    TextureSetStaging textureSets_;
     MaterialSelection materialPicks_;
     TimelineState timeline_;
     std::filesystem::path savePath_;

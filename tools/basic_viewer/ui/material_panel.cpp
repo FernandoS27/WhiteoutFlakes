@@ -126,6 +126,7 @@ void MaterialPanel::Build() {
         // a pick waiting on the Storage Explorer included (§5.5).
         renaming_ = false;
         deleteRequested_ = purgeRequested_ = renameRequested_ = false;
+        setConfirm_ = {};
         CancelPick();
         return;
     }

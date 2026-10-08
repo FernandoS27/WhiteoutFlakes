@@ -13,6 +13,7 @@
 #include "edit/anim_pose.h"
 #include "edit/anim_sample.h"
 #include "edit/key_reduce_tool.h"
+#include "edit/texture_sets.h"
 
 #include <whiteout/models/wem/anim/track_read.h>
 
@@ -596,10 +597,27 @@ CommandResult TrackKey(CommandContext& context, const json::Value& json) {
     if (!args.Ok())
         return args.Failed();
     const geom::AttrType type = TypeOf(session, *row);
-    const std::optional<std::vector<u8>> value = ValueArg(args, "value", type);
+    wem::Document& document = session.Document();
+    // A layer's texture is named as everything else names one, by its handle;
+    // a number is its index in the table, which has to hold it.
+    std::optional<std::vector<u8>> value;
+    if (const json::Value* named = args.Raw("value");
+        IsTextureTrack(row->target, type) && named && named->isString()) {
+        const u32 texture = args.Handle(HandleKind::Texture, "value");
+        if (args.Ok())
+            value = Bytes(texture);
+    } else {
+        value = ValueArg(args, "value", type);
+        if (value && IsTextureTrack(row->target, type)) {
+            u32 texture = 0;
+            std::memcpy(&texture, value->data(), sizeof(texture));
+            if (texture >= document.textures.size())
+                args.Fail("value " + std::to_string(texture) + " is past the document's " +
+                          std::to_string(document.textures.size()) + " texture(s); a texture's handle names it");
+        }
+    }
     if (!args.Ok())
         return args.Failed();
-    wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     if (ms > Ms(document.clips[clip].duration))
         return CommandResult::Fail("ms " + std::to_string(ms) + " is past the clip's end (" +
@@ -1030,7 +1048,7 @@ void RegisterAnimCommands(CommandRegistry& r) {
           "Key any animated track at a time of a clip: a node's visibility, a material layer's alpha or colour, a "
           "light's intensity, a section's alpha, ... The value is the track's: a number, an array, a rotation.",
           R"({"type":"object","properties":{"clip":{"type":"string"},"ms":{"type":"integer","minimum":0},)" + target +
-              R"(,"value":{"description":"A number, an array of the track's numbers, a boolean, or a rotation ([x,y,z] degrees, {\"quat\":[..]})."},
+              R"(,"value":{"description":"A number, an array of the track's numbers, a boolean, a rotation ([x,y,z] degrees, {\"quat\":[..]}), or a texture's handle for a layer's textureIndex."},
               "on_curve":{"type":"boolean","default":false,"description":"Insert on the curve as it runs (an exact split) instead of a smooth key."}},
               "required":["clip","ms","target","value"],"additionalProperties":false})",
           {.idempotent = true}, TrackKey);

@@ -34,6 +34,10 @@ std::string ImageKey(const ::whiteout::models::wem::TextureRef& texture);
 /// Team colour and glow are the owning player's swatch: nothing to decode.
 bool IsTeamReplaceable(u32 id);
 
+/// Document texture @p texture as a row or a combo names it: its index, then
+/// its file's name, or what its replaceable is called.
+std::string TextureLabel(const ::whiteout::models::wem::Document& document, u32 texture);
+
 /// The swatch a team replaceable shows: @p focus's team colour, red without one.
 ImU32 TeamSwatch(const renderer::model::Actor* focus);
 

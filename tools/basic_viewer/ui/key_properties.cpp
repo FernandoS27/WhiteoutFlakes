@@ -210,8 +210,18 @@ void KeyProperties::BuildValue(edit::EditSession& session, const edit::KeyView& 
         eulerKey_ = key_;
     }
     std::vector<u8> value = view.value;
-    const bool changed =
-        track_ui::ValueField(T("key.value"), edit::RowOfChannel(document, model, *channel), value, euler_);
+    const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
+    // A layer's texture is picked by name, and a pick is a whole gesture.
+    if (edit::IsTextureTrack(row.target, row.type)) {
+        if (track_ui::TextureField(T("key.value"), session, row, value)) {
+            BeginGesture(session);
+            if (edit::WriteKeyValue(document, model, clip, key_, value))
+                session.MarkWritten();
+            EndGesture(session);
+        }
+        return;
+    }
+    const bool changed = track_ui::ValueField(T("key.value"), row, value, euler_);
     // The capture before the first write, the diff after the last.
     if (ImGui::IsItemActivated())
         BeginGesture(session);

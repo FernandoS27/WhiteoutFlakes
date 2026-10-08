@@ -5,6 +5,7 @@
 #include "edit/commands/command_args.h"
 
 #include "edit/material_edits.h"
+#include "edit/texture_sets.h"
 
 #include <whiteout/models/wem/native/mdx_native.h>
 
@@ -23,6 +24,46 @@ u32 Bound(const wem::Model& model, wem::ProfileId profile, u32 slot) {
     return set->slotBindings[slot].byLook[0];
 }
 
+/// A layer's texture set as a command reports it: its kind, a loop's frames
+/// and clip, a keyed set's textures and how many keys name them.
+json::Value TextureSetSummary(const EditSession& session, u32 slot, u32 layer) {
+    const wem::Document& document = session.Document();
+    const HandleTable& handles = session.Handles();
+    const TextureSetView view = TextureSetOf(document, session.ModelIndex(), session.Profile(), slot, layer);
+    json::Value out = json::Value::object();
+    const auto texture = [&](u32 index) {
+        return index < document.textures.size() ? Str(handles.HandleOf(HandleKind::Texture, index)) : json::Value{};
+    };
+    if (view.kind == TextureSetKind::Loop) {
+        out.set("kind", Str("loop"));
+        out.set("loop", Str(handles.HandleOf(HandleKind::Clip, view.loop)));
+        out.set("loop_ms", Num(LoopMs(view.frames)));
+        json::Value frames = json::Value::array();
+        for (const LoopFrame& frame : view.frames) {
+            json::Value f = json::Value::object();
+            f.set("texture", texture(frame.texture));
+            f.set("ms", Num(frame.ms));
+            frames.push(std::move(f));
+        }
+        out.set("frames", std::move(frames));
+    } else if (view.kind == TextureSetKind::Keyed) {
+        out.set("kind", Str("keyed"));
+        out.set("default", texture(view.texture));
+        json::Value textures = json::Value::array();
+        for (const SetMember& member : view.members) {
+            json::Value m = json::Value::object();
+            m.set("texture", texture(member.texture));
+            m.set("keys", Num(member.keys));
+            m.set("clips", Num(member.clips));
+            textures.push(std::move(m));
+        }
+        out.set("textures", std::move(textures));
+    } else {
+        out.set("kind", Str("single"));
+    }
+    return out;
+}
+
 json::Value MaterialSummary(const EditSession& session, u32 slot) {
     const wem::Document& document = session.Document();
     const wem::Model& model = document.models[session.ModelIndex()];
@@ -36,6 +77,7 @@ json::Value MaterialSummary(const EditSession& session, u32 slot) {
         json::Value layers = json::Value::array();
         for (const native::MdxLayer& layer : block->layers) {
             json::Value l = json::Value::object();
+            l.set("texture_set", TextureSetSummary(session, slot, static_cast<u32>(&layer - block->layers.data())));
             const u32 texture = ColourMapOfLayer(layer);
             l.set("texture", texture < document.textures.size()
                                  ? Str(session.Handles().HandleOf(HandleKind::Texture, texture))
@@ -356,6 +398,106 @@ CommandResult MaterialTextureAnimation(CommandContext& context, const json::Valu
                         "track_edit key.");
 }
 
+// ---- A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md §7.6) -------------------------
+
+/// What a set command answers with: the material's layers, the set among them.
+CommandResult SetDone(EditSession& session, u32 slot, TextureSetEdit edit, const std::string& why, const char* label,
+                      std::string done, std::string unchanged) {
+    CommandResult result;
+    if (edit.empty()) {
+        if (!why.empty())
+            return CommandResult::Fail("Refused: " + why + ".");
+        result.text = std::move(unchanged);
+    } else {
+        CommitTextureSet(session, std::move(edit), label);
+        result.text = std::move(done);
+    }
+    result.data = MaterialSummary(session, slot);
+    return result;
+}
+
+CommandResult MaterialTextureLoop(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    const u32 ms = static_cast<u32>(args.Number("ms", 100.0f));
+    const json::Value* list = args.Raw("frames");
+    std::vector<LoopFrame> frames;
+    // In order, and one texture as often as it shows: a list of handles would
+    // fold the repeats.
+    for (usize i = 0; list && i < list->size(); ++i) {
+        Args frame(list->at(i), session);
+        const u32 texture = frame.Handle(HandleKind::Texture, "texture");
+        if (!frame.Ok())
+            return CommandResult::Fail("frames[" + std::to_string(i) + "]: " + frame.Error());
+        frames.push_back({texture, static_cast<u32>(frame.Number("ms", static_cast<f32>(ms)))});
+    }
+    if (!args.Ok())
+        return args.Failed();
+    std::string why;
+    TextureSetEdit edit =
+        SetTextureLoop(session.Document(), session.ModelIndex(), session.Profile(), slot, layer, frames, &why);
+    return SetDone(session, slot, std::move(edit), why, "Texture loop",
+                   "The layer's texture loops over " + std::to_string(frames.size()) + " frame(s), " +
+                       std::to_string(LoopMs(frames)) + " ms a loop, on a global loop of its own clock.",
+                   "The layer already loops over those frames.");
+}
+
+CommandResult MaterialTextureLoopNumbered(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    const std::string first = args.String("first");
+    const u32 count = static_cast<u32>(args.Number("count", 1.0f));
+    const u32 ms = static_cast<u32>(args.Number("ms", 100.0f));
+    if (!args.Ok())
+        return args.Failed();
+    const std::vector<std::string> paths = NumberedPaths(first, count);
+    if (paths.empty())
+        return CommandResult::Fail("first needs a number before its extension to count up from, e.g. "
+                                   "Textures\\\\Water0001.blp.");
+    std::string why;
+    TextureSetEdit edit = AppendLoopFrames(session.Document(), session.ModelIndex(), session.Profile(), slot, layer,
+                                           paths, args.Bool("wrap", true) ? 0x3u : 0u, ms, &why);
+    return SetDone(session, slot, std::move(edit), why, "Texture loop",
+                   "Added " + std::to_string(paths.size()) + " frame(s), " + paths.front() + " to " + paths.back() +
+                       ", to the layer's texture loop.",
+                   "Nothing was added.");
+}
+
+CommandResult MaterialTextureSetClear(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    if (!args.Ok())
+        return args.Failed();
+    TextureSetEdit edit = ClearTextureSet(session.Document(), session.ModelIndex(), session.Profile(), slot, layer);
+    return SetDone(session, slot, std::move(edit), {}, "Remove texture set",
+                   "The layer shows its one colour map again: its texture keys are gone from every clip.",
+                   "The layer has no texture set: nothing keys its texture.");
+}
+
+CommandResult MaterialTextureSetReplace(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    const u32 from = args.Handle(HandleKind::Texture, "from");
+    const u32 to = args.Handle(HandleKind::Texture, "to");
+    if (!args.Ok())
+        return args.Failed();
+    TextureSetEdit edit =
+        ReplaceSetTexture(session.Document(), session.ModelIndex(), session.Profile(), slot, layer, from, to);
+    return SetDone(session, slot, std::move(edit), {}, "Replace set texture",
+                   "Every key of the layer's texture that named '" +
+                       session.Handles().HandleOf(HandleKind::Texture, from) + "' names the other, and its own "
+                       "colour map with them when that was it.",
+                   "Nothing on that layer names that texture.");
+}
+
 CommandResult MaterialCopy(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -500,6 +642,42 @@ void RegisterMaterialCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{)" + material + "," + layer +
               R"(},"required":["material"],"additionalProperties":false})",
           {}, MaterialTextureAnimation);
+    // A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md §7.6).
+    r.Add("material_texture_loop",
+          "Make a layer's texture a looping set: frames shown in order on a global loop of their own, under every "
+          "animation (water, fire). A keyed set's keys go first.",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(,"frames":{"type":"array","minItems":1,"maxItems":512,"items":{"type":"object","properties":{
+                "texture":{"type":"string"},"ms":{"type":"integer","minimum":1,"maximum":600000}},
+                "required":["texture"],"additionalProperties":false},
+                "description":"In order; a texture may show more than once."},
+              "ms":{"type":"integer","minimum":1,"maximum":600000,"default":100,
+                "description":"How long a frame without its own ms shows."}},
+              "required":["material","frames"],"additionalProperties":false})",
+          {.idempotent = true}, MaterialTextureLoop);
+    r.Add("material_texture_loop_numbered",
+          "Append frames to a layer's texture loop over a numbered run of files counting up from the first "
+          "(Water0001.blp, Water0002.blp, ...); textures the document lacks are added.",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(,"first":{"type":"string","minLength":1,"description":"The first file's game path."},
+              "count":{"type":"integer","minimum":1,"maximum":512},
+              "ms":{"type":"integer","minimum":1,"maximum":600000,"default":100},
+              "wrap":{"type":"boolean","default":true,"description":"For a texture this adds; false clamps."}},
+              "required":["material","first","count"],"additionalProperties":false})",
+          {}, MaterialTextureLoopNumbered);
+    r.Add("material_texture_set_clear",
+          "Back to one colour map: remove a layer's texture keys from every clip, and its loop when nothing else "
+          "runs on it.",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(},"required":["material"],"additionalProperties":false})",
+          {.destructive = true, .idempotent = true}, MaterialTextureSetClear);
+    r.Add("material_texture_set_replace",
+          "Point every key of a layer's texture set that names one texture at another, and the layer's own colour "
+          "map when it is that one.",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(,"from":{"type":"string"},"to":{"type":"string"}},
+              "required":["material","from","to"],"additionalProperties":false})",
+          {.idempotent = true}, MaterialTextureSetReplace);
     r.Add("material_copy", "Copy a material, its blocks in every profile and their keys, as '<name> copy'.",
           R"({"type":"object","properties":{)" + material + R"(},"required":["material"],"additionalProperties":false})",
           {}, MaterialCopy);

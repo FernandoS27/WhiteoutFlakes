@@ -1786,12 +1786,21 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
         return entry && entry->valueType == wem::geom::AttrType::F32 &&
                entry->target.channel == wem::Channel::Visibility;
     };
+    // And every key of ONE layer's texture track: one set to pick from.
+    const auto texture = [&](const edit::KeyRef& one) {
+        const wem::AnimChannel* entry = document.models[model].animChannels.find(one.channel);
+        return entry && one.channel == keys.front().channel && edit::IsTextureTrack(entry->target, entry->valueType);
+    };
     if (total > 1) {
         ImGui::TextDisabled(T("curves.keys_selected"), static_cast<int>(total));
-        if (eventSelection_.empty() && std::all_of(keys.begin(), keys.end(), visibility)) {
+        const bool visibilities = std::all_of(keys.begin(), keys.end(), visibility);
+        if (eventSelection_.empty() && (visibilities || std::all_of(keys.begin(), keys.end(), texture))) {
             ImGui::SameLine();
             ImGui::BeginDisabled(ctx_.app.Edit().TimelinePlaying() || gesture_ != Gesture::None);
-            BuildVisibilityField(session, keys);
+            if (visibilities)
+                BuildVisibilityField(session, keys);
+            else
+                BuildTextureField(session, keys);
             ImGui::EndDisabled();
         }
         return;
@@ -1839,6 +1848,8 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
     }
     if (visibility(key)) {
         BuildVisibilityField(session, keys);
+    } else if (texture(key)) {
+        BuildTextureField(session, keys);
     } else {
         std::vector<u8> value = view->value;
         const u32 components = edit::CurveComponents(view->type);
@@ -1919,6 +1930,28 @@ void CurveWindow::BuildVisibilityField(edit::EditSession& session, std::span<con
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
     field(ImGui::DragFloat("##keyvalue", &value, 0.01f, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp));
+}
+
+void CurveWindow::BuildTextureField(edit::EditSession& session, std::span<const edit::KeyRef> keys) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    const wem::AnimChannel* channel = document.models[model].animChannels.find(keys.front().channel);
+    const std::optional<edit::KeyView> first = edit::ReadKey(document, model, clip, keys.front());
+    if (!channel || !first)
+        return;
+    std::vector<u8> value = first->value;
+    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 14.0f));
+    if (!track_ui::TextureField("##keytexture", session, edit::RowOfChannel(document, model, *channel), value))
+        return;
+    // A pick is the whole gesture: one entry, there and then.
+    BeginField(session);
+    bool wrote = false;
+    for (const edit::KeyRef& key : keys)
+        wrote = edit::WriteKeyValue(document, model, clip, key, value) || wrote;
+    if (wrote)
+        session.MarkWritten();
+    EndField(session);
 }
 
 void CurveWindow::BuildEventBar(edit::EditSession& session) {

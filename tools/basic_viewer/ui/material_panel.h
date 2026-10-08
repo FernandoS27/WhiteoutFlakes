@@ -17,6 +17,8 @@
 
 #include "edit/uv_transfer.h"
 #include "edit/material_edits.h"
+#include "edit/texture_sets.h"
+#include "ui/track_controls.h"
 #include "whiteout/flakes/types.h"
 
 #include <memory>
@@ -126,6 +128,10 @@ public:
     void ScrollToLayerFormForShot() {
         shotScrollToLayer_ = true;
     }
+    /// `--ui-shot` only: the layer the form opens on, where it is not the first.
+    void SelectLayerForShot(u32 layer) {
+        shotLayer_ = layer;
+    }
 
 private:
     void BuildBody(edit::EditSession& session);
@@ -154,6 +160,30 @@ private:
     void BuildLayerForm(edit::EditSession& session, u32 slot, u32 material,
                         edit::wem::native::MdxMaterial block);
     void BuildAnimation(edit::EditSession& session, u32 slot);
+    /// A layer's texture set (§7.6): which kind it is, and that kind's editor.
+    /// True when it wrote the document, whose block the caller then holds stale.
+    bool BuildTextureSet(edit::EditSession& session, u32 slot, u32 material,
+                         const edit::wem::native::MdxMaterial& block);
+    bool BuildLoopSet(edit::EditSession& session, u32 slot, const edit::TextureSetView& view);
+    bool BuildNumberedFrames(edit::EditSession& session, u32 slot, const edit::TextureSetView& view);
+    bool BuildKeyedSet(edit::EditSession& session, u32 slot, u32 material,
+                       const edit::wem::native::MdxMaterial& block, const edit::TextureSetView& view);
+    /// The set of the form's layer made @p to, asking first when that drops keys.
+    bool ChangeSetKind(edit::EditSession& session, u32 slot, const edit::TextureSetView& view,
+                       edit::TextureSetKind shown, edit::TextureSetKind to);
+    bool BuildSetConfirm(edit::EditSession& session);
+    bool CommitLoop(edit::EditSession& session, u32 slot, std::span<const edit::LoopFrame> frames);
+    /// The form's layer's texture track in the Curve Editor's tool window.
+    void OpenTextureTrack(edit::EditSession& session, u32 slot, const edit::TextureSetView& view);
+    /// A texture combo for one row of a set, @p width wide: the document's
+    /// textures by label. True when another was picked.
+    /// One of @p taken, which the set holds already, is listed and not offered.
+    bool SetTextureCombo(const char* id, const edit::wem::Document& document, u32& texture, f32 width,
+                         std::span<const u32> taken = {});
+    /// A whole-number field journalled once, on the way out: the value typed is
+    /// held from the keystroke that parsed it to the frame the field is left,
+    /// and until then the field shows the document's.
+    bool CommittedInt(const char* id, int& value, int lowest, int highest, f32 width);
     void BuildTextureForm(edit::EditSession& session, u32 texture);
     /// The selected texture's picture, over checkers, fitted to the pane (§8.2).
     void BuildTexturePane(edit::EditSession& session, u32 texture);
@@ -209,6 +239,7 @@ private:
     u32 rebakeKey_ = ~0u;
     std::string rebakeReport_;
     bool shotScrollToLayer_ = false;
+    u32 shotLayer_ = edit::wem::kInvalidIndex;
 
     // ---- Requests made from outside the panel's window (the ribbon, a key),
     // honoured inside it, where the popups live ----
@@ -245,8 +276,28 @@ private:
     bool focusPath_ = false;
     std::uint8_t channel_ = 0; ///< `tools::TextureChannel`, as a byte.
 
+    // ---- The texture set's scratch (§7.6) ----
+    unsigned intField_ = 0; ///< The `ImGuiID` of the number being typed.
+    int intValue_ = 0;
+    /// Add numbered frames: the first file's path, how many, and each one's time.
+    std::string numberedFirst_;
+    int numberedCount_ = 8;
+    int numberedMs_ = 100;
+    u32 numberedSlot_ = edit::wem::kInvalidIndex;
+    u32 numberedLayer_ = edit::wem::kInvalidIndex;
+    /// Leaving a keyed set drops its keys in every animation: asked first.
+    struct SetConfirm {
+        u32 slot = edit::wem::kInvalidIndex;
+        u32 layer = 0;
+        edit::TextureSetKind to = edit::TextureSetKind::Single;
+        u32 keys = 0;
+        u32 clips = 0;
+    };
+    SetConfirm setConfirm_;
+    track_ui::NoneConfirm setNoneConfirm_;
+
     // ---- Picking a file (§5.5, §5.6) ----
-    enum class PickPurpose : u8 { None, NewTexture, Relink };
+    enum class PickPurpose : u8 { None, NewTexture, Relink, LoopFirst };
     PickPurpose pickPurpose_ = PickPurpose::None;
     u32 pickTexture_ = edit::wem::kInvalidIndex;
     bool pickArrived_ = false;

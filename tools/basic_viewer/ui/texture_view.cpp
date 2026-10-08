@@ -1,12 +1,15 @@
 #include "ui/texture_view.h"
 
+#include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "texture_thumbnail_cache.h"
 #include "renderer/model/model_source_utils.h"
+#include "ui/material_panel.h"
 #include "whiteout/flakes/util/replaceable_paths.h"
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <string_view>
 
 namespace whiteout::flakes::ui {
@@ -21,6 +24,29 @@ std::string ImageKey(const ::whiteout::models::wem::TextureRef& texture) {
 
 bool IsTeamReplaceable(u32 id) {
     return id == 1 || id == 2;
+}
+
+std::string TextureLabel(const ::whiteout::models::wem::Document& document, u32 texture) {
+    if (texture >= document.textures.size())
+        return "-";
+    const ::whiteout::models::wem::TextureRef& ref = document.textures[texture];
+    char buffer[200];
+    if (ref.replaceableId != 0) {
+        const char* known = nullptr;
+        for (const ReplaceableTexture& entry : KnownReplaceables())
+            if (entry.id == ref.replaceableId)
+                known = i18n::tr(entry.key);
+        if (known)
+            std::snprintf(buffer, sizeof(buffer), "[%u] %s", texture, known);
+        else
+            std::snprintf(buffer, sizeof(buffer), "[%u] %s %u", texture, i18n::tr("tex.field.replaceable"),
+                          ref.replaceableId);
+        return buffer;
+    }
+    const auto cut = ref.path.find_last_of("/\\");
+    std::snprintf(buffer, sizeof(buffer), "[%u] %s", texture,
+                  (cut == std::string::npos ? ref.path : ref.path.substr(cut + 1)).c_str());
+    return buffer;
 }
 
 ImU32 TeamSwatch(const renderer::model::Actor* focus) {
