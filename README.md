@@ -112,6 +112,34 @@ Slang toolchain.
   mirror; [`casc_server/`](tools/web_viewer/casc_server/) is a Crow-based dev
   server for offline iteration.
 
+## Interchange
+
+The viewer opens and writes the DCC formats through the same WEM documents it
+edits. **glTF** (`.glb`/`.gltf`), **FBX** (binary and ASCII 7.1–7.7; written as
+binary 7.4 or 7.5) and **OBJ** + MTL open as neutral documents that draw as
+Warcraft III Reforged. Any model the viewer reads exports to all three:
+*File ▸ Export to glTF / FBX / OBJ*, or `--export-gltf`, `--export-fbx` and
+`--export-obj`. FBX carries the skeleton, skin and every clip as a take (or one
+file per clip), with textures beside it or embedded. OBJ is a static mesh,
+at bind or posed at a clip time. Every file opens in centimetres: FBX by the
+unit it declares, glTF and OBJ as metres. *File ▸ Open* shows the size that
+makes and can read the file as another unit (`--import-units`). FBX is written
+in centimetres and OBJ in metres unless another unit is picked
+(`--export-fbx-units`, `--export-obj-units`); glTF is always metres. Both are checked against 3ds Max and Blender
+reading the same files ([`scripts/oracle/`](scripts/oracle/)). See
+[FBX_OBJ_DESIGN.md](FBX_OBJ_DESIGN.md) and [GLTF_DESIGN.md](GLTF_DESIGN.md).
+
+*File ▸ Commit* writes the model as *Export* (or *Save As*, for a model already
+in that format) would, then publishes it with every texture, PopcornFX effect
+and spawned model it names into an archive that already exists: an `.mdx` into
+a Warcraft III map (`.w3m`, `.w3x`), campaign (`.w3n`) or `.mpq`, an `.m3` into
+a StarCraft II map (`.SC2Map`), mod (`.SC2Mod`) or `.mpq` (`--commit-mdx`,
+`--commit-m3`, `--commit-path` for its place inside). A file at the same
+path is replaced, and a Warcraft III map or campaign lists each file in its
+`war3map.imp` / `war3campaign.imp`, so the World Editor's Import Manager keeps
+it. The archive is rewritten whole, keeping a map's HM3W header, files no
+`(listfile)` names, and a StarCraft II archive's HET/BET tables and MD5s.
+
 ## Edit Mode
 
 The standalone viewer also edits what it draws. A Warcraft III model (`.mdx`,
@@ -135,8 +163,25 @@ Workspaces, each with its own ribbon, panel and viewport tools:
 - **Profiles** — which games a document states, and what each one keeps.
 - **Workshop** — bring things over from other models. Anim Transfer plays the
   animations of any model the viewer reads (`.wem`, `.mdx`, `.m3`, `.m2`, D3
-  `.acr`, glTF) on this skeleton, through an editable node equivalence matched
+  `.acr`, glTF, FBX) on this skeleton, through an editable node equivalence matched
   by name and bone role, previewed in the viewport before it is applied.
+  Fracture breaks one or more meshes into pieces: shards along random cells,
+  or floors, columns and bricks along planes. A blast throws them apart, a pull
+  draws them in, or with no push they are let go in order and collapse. A slice
+  plane is placed, turned and sized on its own, and cuts what it crosses all
+  the way through: one across an arm cuts the arm alone. It sets up the pieces'
+  bones, hulls and rig, and simulates them in the viewport. A skinned figure
+  stays whole until it breaks: the pieces take the mesh's place at the start.
+  Or the skeleton is cut with it: each piece keeps its skin on bones of its
+  own, so both sides of a slash move on with the animation; a ragdoll the
+  model has is cut along with it, and each side is a ragdoll of its own. The
+  broken faces can take a material of their own, with their UVs packed into one
+  square. For a game with no physics, it bakes the pieces into keys.
+
+An AI agent can do the same through the editor's **MCP server**: Claude Code,
+Claude Desktop, Cursor or VS Code model, unwrap, rig, skin, animate, texture and
+give physics to the open model (or one of their own), each call one undo step.
+Setup, the tools and the security model are in [MCP.md](MCP.md).
 
 Levels of detail are not kept in a document: an `.mdx` import drops them, and an
 export generates the ladder from the base level when it is asked to. The design
@@ -187,11 +232,14 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 | `WDX_ENABLE_IMGUI`             | `ON`  | Engine-side BLS-backed Dear ImGui adapter + GLFW/Win32 frontends. |
 | `WDX_ENABLE_MESHOPT`           | `ON`  | Generate levels of detail at `.mdx` export (fetches meshoptimizer). |
 | `WDX_ENABLE_XATLAS`            | `ON`  | Chart meshes for UV unwrapping (fetches xatlas). |
+| `WDX_ENABLE_SATSUMA`           | `ON`  | The exact quad-count solver for Retopologize (fetches libSatsuma, LEMON, libTimekeeper; built with exceptions). Off falls back to a coarser built-in solver. |
+| `WDX_ENABLE_MCP`               | `ON`  | The editor's MCP server for AI agents (viewer only; fetches cpp-httplib). See [MCP.md](MCP.md). |
+| `WDX_ENABLE_LUA`               | `ON`  | The MCP server's `script_run`: Lua 5.4 scripts over the editor's commands (viewer only; fetches Lua). |
 | `WDX_BUILD_MAX_PLUGIN`         | `OFF` | Build the 3ds Max plugin (Windows; needs `-DMAX_VERSION=<year>`). |
 | `WDX_BUILD_CASC_SERVER`        | `OFF` | Build `wf_casc_server` — local dev replacement for Hive's CASC delivery. |
 | `WDX_BUILD_TESTS`              | `OFF` | Build the Catch2 unit tests under `tests/`. |
 
-The two options that fetch a third-party library record their licences in
+The five options that fetch a third-party library record their licences in
 [THIRD-PARTY.md](THIRD-PARTY.md); nothing is vendored.
 
 Warcraft III rendering is unaffected by the other games' toggles; configure with
