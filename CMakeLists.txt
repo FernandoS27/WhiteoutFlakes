@@ -643,23 +643,28 @@ foreach(entry IN LISTS SHADER_ENTRIES)
     endif()
 
     # Metal library bytecode for the Metal backend. macOS-only — needs
-    # Apple's metal compiler (Xcode's Metal Toolchain). slangc's metallib
-    # backend invokes xcrun metal internally and pins the container at
-    # version 1.2.7 (Metal 4.x); fine for the debug line / blit /
-    # framebuffer-capture shaders here — the renderer just loads them as
-    # opaque bytes. The Wc3Shaders pipeline targets metallib 1.2.5 by
-    # post-processing slangc's .metal emit, but that machinery isn't
-    # needed for this small set of shaders.
+    # Apple's metal compiler (Xcode's Metal Toolchain). slangc only emits
+    # the .metal source; we drive xcrun ourselves because slangc's own
+    # metallib backend ignores -mmacosx-version-min and stamps the library
+    # with the host toolchain's default OS, which older macOS refuses to
+    # load. Pinned to the same 11.0 the Wc3Shaders pipeline uses (metallib
+    # 1.2.5, see externals/Wc3Shaders/compile_all_slang.py).
     if(WDX_ENABLE_METAL AND APPLE)
         set(mtl_path "${SHADER_OUT_DIR}/${var_name}.metallib")
+        set(mtl_src  "${SHADER_OUT_DIR}/${var_name}.metal")
+        set(mtl_air  "${SHADER_OUT_DIR}/${var_name}.air")
         add_custom_command(
             OUTPUT  "${mtl_path}"
             COMMAND "${SLANGC}" "${SHADER_SRC_DIR}/${src_file}"
                     ${SLANG_COMMON_FLAGS} ${entry_flags}
                     -DMETAL_TARGET=1
                     -entry ${entry_name} -stage ${stage}
-                    -target metallib -profile sm_6_0
-                    -o "${mtl_path}"
+                    -target metal -profile sm_6_0
+                    -o "${mtl_src}"
+            COMMAND xcrun metal -c "-mmacosx-version-min=11.0"
+                    "${mtl_src}" -o "${mtl_air}"
+            COMMAND xcrun metallib "${mtl_air}" -o "${mtl_path}"
+            COMMAND ${CMAKE_COMMAND} -E remove "${mtl_air}"
             DEPENDS "${SHADER_SRC_DIR}/${src_file}"
                     ${entry_deps}
             COMMENT "Slang: ${src_file} [${entry_name}] → ${var_name}.metallib"

@@ -422,6 +422,14 @@ void MetalCommandList::BindPipeline(PipelineHandle h) {
             frame.computeEncoder = [frame.commandBuffer computeCommandEncoder];
             if (state.validationRequested && frame.computeEncoder)
                 frame.computeEncoder.label = @"wf.cs";
+            // A new encoder is a new binding scope, as in BeginRenderPass:
+            // the last render pass's binds must not reach the kernel.
+            for (auto& cb : pendingCBs_)
+                cb = {};
+            for (auto& sr : pendingSRVs_)
+                sr = {};
+            for (auto& sm : pendingSamplers_)
+                sm = {};
         }
         if (pso->compute && frame.computeEncoder)
             [frame.computeEncoder setComputePipelineState:pso->compute];
@@ -579,15 +587,8 @@ void MetalCommandList::BindShaderResource(ShaderStage stage, u32 slot, BufferHan
 
 void MetalCommandList::BindUnorderedAccess(u32 slot, BufferHandle h) {
     // Compute-only path (Wc3 graphics never binds a UAV). Stored in
-    // pendingComputeUav_ and flushed by Dispatch onto the compute
-    // encoder's buffer table. Slang's Metal emit puts the
-    // RWStructuredBuffer at [[buffer(N)]] where N is the
-    // (set, binding) collapsed index — for the frame-capture kernel
-    // that's [[buffer(1)]] (set 0, binding 2 collapses to local
-    // index 1 in slangc's compute emit because the constant buffer
-    // takes index 0 and the texture takes its own [[texture(0)]]
-    // namespace, leaving the UAV at buffer(1)). The renderer hard-
-    // codes that knowledge by calling BindUnorderedAccess(0, h).
+    // pendingComputeUav_ and flushed by Dispatch, which also maps the
+    // slot onto the kernel's [[buffer(N)]] index.
     if (slot >= kCbBindingCount)
         return;
     auto& state = device_.State();
@@ -787,6 +788,7 @@ void MetalCommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
         // BindShaderResource(Vertex, ...) for the compute pass lands
         // there. (BindShaderResource(Pixel, ...) is also valid for
         // textures sampled inside the kernel; we walk PS half too.)
+        u32 cbCount = 0;
         for (u32 i = 0; i < pendingCBs_.size(); ++i) {
             const auto& pc = pendingCBs_[i];
             if (pc.buffer == BufferHandle::Invalid)
@@ -798,6 +800,7 @@ void MetalCommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
             [frame.computeEncoder setBuffer:buf->buffer
                                      offset:pc.offset
                                     atIndex:stageIdx];
+            cbCount = std::max(cbCount, stageIdx + 1);
         }
         for (u32 i = 0; i < pendingSRVs_.size(); ++i) {
             const auto& ps = pendingSRVs_[i];
@@ -816,16 +819,17 @@ void MetalCommandList::Dispatch(u32 gx, u32 gy, u32 gz) {
             if (s && s->sampler)
                 [frame.computeEncoder setSamplerState:s->sampler atIndex:stageIdx];
         }
-        // UAV (storage buffer) — slot is the slangc-collapsed
-        // [[buffer(N)]] index. The renderer passes the kernel's
-        // RWStructuredBuffer slot directly.
+        // UAV (storage buffer). The renderer passes the kernel's `u`
+        // register; slangc's Metal emit numbers constant buffers and
+        // RW buffers in one [[buffer(N)]] namespace, constants first, so
+        // the UAV lands after the bound constant buffers.
         if (pendingComputeUav_.handle != BufferHandle::Invalid) {
             auto* buf = state.buffers.Get(
                 static_cast<u64>(pendingComputeUav_.handle));
             if (buf && buf->buffer)
                 [frame.computeEncoder setBuffer:buf->buffer
                                          offset:pendingComputeUav_.offset
-                                        atIndex:pendingComputeUav_.slot];
+                                        atIndex:cbCount + pendingComputeUav_.slot];
         }
 
         // Dispatch. The renderer passes gx/gy/gz as threadgroup counts
@@ -851,6 +855,15 @@ void MetalCommandList::ClearDepth(TextureHandle depth, f32 clearDepth, u8 clearS
         if (!depthTex || !depthTex->texture)
             return;
         FrameContext& frame = EnsureFrameOpen(state);
+        // Only one encoder may be live per command buffer.
+        if (frame.renderEncoder) {
+            [frame.renderEncoder endEncoding];
+            frame.renderEncoder = nil;
+        }
+        if (frame.computeEncoder) {
+            [frame.computeEncoder endEncoding];
+            frame.computeEncoder = nil;
+        }
         // Render-pass without a color attachment that only clears depth
         // / stencil. The encoder is closed immediately after the
         // implicit load — Metal performs the clear during render-pass
@@ -891,6 +904,12 @@ void MetalCommandList::CopyBuffer(BufferHandle dst, BufferHandle src) {
             // then CopyBuffer then BeginRenderPass".
             [frame.renderEncoder endEncoding];
             frame.renderEncoder = nil;
+        }
+        // Dispatch leaves its compute encoder open for the next dispatch;
+        // the capture path copies straight after one.
+        if (frame.computeEncoder) {
+            [frame.computeEncoder endEncoding];
+            frame.computeEncoder = nil;
         }
         id<MTLBlitCommandEncoder> blit = [frame.commandBuffer blitCommandEncoder];
         [blit copyFromBuffer:s->buffer

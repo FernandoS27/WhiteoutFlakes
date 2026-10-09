@@ -238,28 +238,36 @@ jobs:
       # → ~70 MB final.
       - name: Pack .dmg
         run: |
-          # Drop the first-launch note into the DMG root so users see it
-          # next to the app icon when they open the .dmg. Renamed to
-          # "How to open WhiteoutFlakes.txt" so the purpose is obvious at
-          # a glance — the app is ad-hoc signed but not notarised, which
-          # means macOS Gatekeeper shows a "could not verify… for malware"
-          # dialog on first launch (the note has three ways to bypass).
-          cp packaging/macos/HOW_TO_OPEN.txt "stage/How to open WhiteoutFlakes.txt"
+          # The DMG root is built from its own directory, not `stage/`:
+          # `cmake --install` also runs the submodules' install rules, so
+          # `stage/` carries WhiteoutLib's headers + static libs beside the
+          # .app. Ship only the app, the first-launch note and the licences.
+          # `mv` (not `cp`) keeps the bundle's signature intact.
+          mkdir dmg
+          mv stage/WhiteoutFlakes.app dmg/
+          # The app is ad-hoc signed but not notarised, so Gatekeeper shows
+          # a "could not verify… for malware" dialog on first launch — the
+          # note lists the ways past it.
+          cp packaging/macos/HOW_TO_OPEN.txt "dmg/How to open WhiteoutFlakes.txt"
+          cp LICENSE        dmg/LICENSE.md
+          cp LICENSE-AI.md  dmg/LICENSE-AI.md
+          cp THIRD-PARTY.md dmg/THIRD-PARTY.md
 
           # create-dmg treats <source> as the directory whose contents
-          # become the DMG root. Pass `stage/` so the DMG root contains
-          # WhiteoutFlakes.app + the howto note. Passing the .app itself
-          # would explode its Contents/ into the DMG root.
+          # become the DMG root; it adds the Applications drop link itself.
           create-dmg \
             --volname "WhiteoutFlakes" \
-            --window-size 540 380 \
+            --window-size 640 440 \
             --icon-size 96 \
-            --icon "WhiteoutFlakes.app" 130 190 \
-            --icon "How to open WhiteoutFlakes.txt" 270 190 \
-            --app-drop-link 410 190 \
+            --icon "WhiteoutFlakes.app" 180 130 \
+            --app-drop-link 460 130 \
+            --icon "How to open WhiteoutFlakes.txt" 95 310 \
+            --icon "LICENSE.md" 245 310 \
+            --icon "LICENSE-AI.md" 395 310 \
+            --icon "THIRD-PARTY.md" 545 310 \
             --no-internet-enable \
             "WhiteoutFlakes-macos-universal.dmg" \
-            "stage/" || true
+            "dmg/" || true
           # create-dmg returns non-zero on hdiutil quirks even when the
           # .dmg was produced; check explicitly.
           test -f "WhiteoutFlakes-macos-universal.dmg" \
