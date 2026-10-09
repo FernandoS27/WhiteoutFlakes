@@ -1329,6 +1329,73 @@ void DrawTimelineTransport(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col
         FillArrow(dl, c.x + dir * s * kUnit, c.y, len * 0.8f, half * 0.8f, dir, col);
         break;
     }
+    case Icon::Loop: {
+        // A track in two halves, each bending round one end and running to a
+        // head: the top one going on, the bottom one coming back.
+        const f32 w = s * kUnit;
+        const f32 h = s * 0.19f;
+        const f32 th = Stroke(s);
+        for (const f32 dir : {1.0f, -1.0f}) {
+            dl->PathArcTo(ImVec2(c.x - dir * (w - h), c.y), h, dir > 0.0f ? kPi : 0.0f,
+                          dir > 0.0f ? kPi * 1.5f : kPi * 0.5f);
+            const ImVec2 end(c.x + dir * w * 0.36f, c.y - dir * h);
+            dl->PathLineTo(end);
+            dl->PathStroke(col, ImDrawFlags_None, th);
+            dl->AddTriangleFilled(ImVec2(end.x + dir * th * 2.2f, end.y), ImVec2(end.x, end.y + dir * th * 1.6f),
+                                  ImVec2(end.x, end.y - dir * th * 1.6f), col);
+        }
+        break;
+    }
+    case Icon::Magnet: {
+        // A horseshoe, bow down. The poles are cut off from it by a gap: they
+        // are what make a U a magnet.
+        const f32 arm = s * 0.17f;
+        const f32 th = s * 0.13f;
+        const f32 top = c.y - s * kUnit;
+        const f32 pole = s * 0.13f;
+        const f32 gap = std::max(1.0f, s * 0.05f);
+        const f32 bow = c.y + s * kUnit - arm - th * 0.5f;
+        dl->PathLineTo(ImVec2(c.x - arm, top + pole + gap));
+        dl->PathArcTo(ImVec2(c.x, bow), arm, kPi, 0.0f);
+        dl->PathLineTo(ImVec2(c.x + arm, top + pole + gap));
+        dl->PathStroke(col, ImDrawFlags_None, th);
+        for (const f32 x : {c.x - arm, c.x + arm})
+            dl->AddRectFilled(ImVec2(x - th * 0.5f, top), ImVec2(x + th * 0.5f, top + pole), col);
+        break;
+    }
+    case Icon::Gamepad: {
+        // The pad seen from above, its two grips hanging off the ends: it is
+        // the grips that keep the outline from reading as a cassette. Wider
+        // than the grid allows the rest, for the room the cross and the two
+        // buttons need inside it.
+        const f32 w = s * 0.37f;
+        const f32 top = c.y - s * 0.20f;
+        const f32 waist = c.y + s * 0.07f;
+        const f32 foot = c.y + s * 0.24f;
+        const f32 grip = s * 0.15f;
+        const f32 th = Stroke(s);
+        dl->PathLineTo(ImVec2(c.x - w + grip, foot));
+        dl->PathLineTo(ImVec2(c.x - w, waist));
+        dl->PathLineTo(ImVec2(c.x - w + grip * 0.45f, top));
+        dl->PathLineTo(ImVec2(c.x + w - grip * 0.45f, top));
+        dl->PathLineTo(ImVec2(c.x + w, waist));
+        dl->PathLineTo(ImVec2(c.x + w - grip, foot));
+        dl->PathLineTo(ImVec2(c.x + w - grip * 1.9f, waist));
+        dl->PathLineTo(ImVec2(c.x - w + grip * 1.9f, waist));
+        dl->PathStroke(col, ImDrawFlags_Closed, th);
+        const f32 reach = s * 0.07f;
+        const ImVec2 cross(c.x - w * 0.47f, c.y - s * 0.065f);
+        dl->AddLine(ImVec2(cross.x - reach, cross.y), ImVec2(cross.x + reach, cross.y), col, th);
+        dl->AddLine(ImVec2(cross.x, cross.y - reach), ImVec2(cross.x, cross.y + reach), col, th);
+        dl->AddCircleFilled(ImVec2(c.x + w * 0.47f, c.y - s * 0.065f), std::max(1.2f, s * 0.06f), col, 8);
+        break;
+    }
+    case Icon::More: {
+        const f32 dot = std::max(1.2f, s * 0.06f);
+        for (const f32 x : {-0.2f, 0.0f, 0.2f})
+            dl->AddCircleFilled(ImVec2(c.x + s * x, c.y), dot, col, 10);
+        break;
+    }
     default:
         break;
     }
@@ -2913,6 +2980,10 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::StepForward:
     case Icon::PrevKey:
     case Icon::NextKey:
+    case Icon::Loop:
+    case Icon::Magnet:
+    case Icon::Gamepad:
+    case Icon::More:
         DrawTimelineTransport(dl, icon, centre, size, col);
         break;
     case Icon::PickPoint:
@@ -3086,8 +3157,9 @@ constexpr const char* kIconNames[] = {
     "Kick", "ForceField", "ForceDirectional", "ForceRadial", "ForceDrag", "ForceVortex", "Hemisphere", "Cone",
     "Wind", "Blast", "Effects", "BodyChain", "Fracture",
     "Transform",
+    "Loop", "Magnet", "Gamepad", "More",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Transform) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::More) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

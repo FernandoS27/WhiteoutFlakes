@@ -45,6 +45,12 @@ constexpr std::array<SnapChoice, 5> kSnapChoices = {{
 constexpr edit::TimeScale kScales[] = {edit::TimeScale::Milliseconds, edit::TimeScale::Fps30,
                                        edit::TimeScale::Fps50, edit::TimeScale::Fps60};
 
+/// As narrow as the animation's combo, the time field and the scale's combo get
+/// before the controls row folds.
+constexpr f32 kClipComboFloor = 120.0f;
+constexpr f32 kTimeFieldFloor = 64.0f;
+constexpr f32 kScaleComboFloor = 68.0f;
+
 /// @p scale as the list names it, or @p brief as the closed combo does.
 std::string ScaleName(edit::TimeScale scale, bool brief = false) {
     const u32 fps = edit::FramesPerSecond(scale);
@@ -79,43 +85,189 @@ ImU32 Colour(const ui::Rgba& c, f32 alpha = 1.0f) {
     return ImGui::ColorConvertFloat4ToU32(ImVec4(c.r, c.g, c.b, c.a * alpha));
 }
 
-/// A square button wearing a ribbon glyph, the transport's shape: one frame
-/// high, lit while @p active, and named by its tooltip.
-bool IconButton(const char* id, ui::Icon icon, const char* tipKey, hotkeys::Hotkey hotkey, bool enabled = true,
-                bool active = false) {
+/// @p a on its way to @p b. Mixed to an opaque colour rather than washed over
+/// what is under it, as the ribbon's grounds are: the hosts blend in linear
+/// light, where a few percent of white over a dark ground comes out several
+/// times that.
+ImU32 Mixed(ImU32 a, ImU32 b, f32 t) {
+    const ImVec4 from = ImGui::ColorConvertU32ToFloat4(a);
+    const ImVec4 to = ImGui::ColorConvertU32ToFloat4(b);
+    t = std::clamp(t, 0.0f, 1.0f);
+    return ImGui::ColorConvertFloat4ToU32(ImVec4(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t,
+                                                 from.z + (to.z - from.z) * t, from.w + (to.w - from.w) * t));
+}
+
+/// The plate the transport stands on: the strip a shade towards the text, as a
+/// ribbon group's card is.
+ImU32 PlateColour() {
+    return Mixed(ImGui::GetColorU32(ImGuiCol_WindowBg), ImGui::GetColorU32(ImGuiCol_Text), 0.06f);
+}
+
+/// How far the item just submitted is lit, 0-1: a hover fades in as the
+/// ribbon's do, and is settled at once when the chrome does not ease.
+f32 ItemLit() {
+    const f32 target = ImGui::IsItemHovered() || ImGui::IsItemActive() ? 1.0f : 0.0f;
+    f32* v = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetItemID() + 1u, 0.0f);
+    if (!ui::Motion()) {
+        *v = target;
+    } else {
+        const f32 step = ImGui::GetIO().DeltaTime / 0.12f;
+        *v = target > *v ? std::min(target, *v + step) : std::max(target, *v - step);
+    }
+    return *v * *v * (3.0f - 2.0f * *v);
+}
+
+/// A square button wearing a ribbon glyph, one frame high; its caller owes it
+/// a tooltip. Bare at rest on @p ground, whatever it stands on; under the
+/// pointer it takes a part of the accent and an edge of more, and held @p on
+/// it keeps the accent whole.
+bool IconButton(const char* id, ui::Icon icon, ImU32 ground, bool enabled = true, bool on = false) {
     const f32 h = ImGui::GetFrameHeight();
     ImGui::BeginDisabled(!enabled);
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(h, h));
-    const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
+    const f32 lit = ItemLit();
     ImGui::EndDisabled();
     const ImVec2 p0 = ImGui::GetItemRectMin();
     const ImVec2 p1 = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (enabled && (active || hovered || held))
-        dl->AddRectFilled(p0, p1,
-                          ImGui::GetColorU32(held || active ? ImGuiCol_ButtonActive
-                                                            : ImGuiCol_ButtonHovered),
-                          ImGui::GetStyle().FrameRounding);
-    const ImU32 ink = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
-    ui::DrawIcon(dl, icon, ImVec2((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f), h * 0.95f, ink);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ui::Tooltip(hotkeys::WithKeys(i18n::tr(tipKey), hotkey).c_str());
+    const f32 round = ImGui::GetStyle().FrameRounding;
+    const ImU32 rest = on ? ImGui::GetColorU32(ImGuiCol_ButtonActive) : ground;
+    // Over the accent itself the accent would not show.
+    const ImU32 wash = on ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_ButtonHovered);
+    if (on || lit > 0.0f) {
+        dl->AddRectFilled(p0, p1, Mixed(rest, wash, lit * (on ? 0.14f : held ? 0.36f : 0.22f)), round);
+        dl->AddRect(p0, p1, Mixed(rest, wash, lit * (on ? 0.40f : 0.58f)), round);
+    }
+    ui::DrawIcon(dl, icon, ImVec2(std::floor((p0.x + p1.x) * 0.5f), std::floor((p0.y + p1.y) * 0.5f)),
+                 std::floor(h * 0.95f), ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled));
     return pressed && enabled;
 }
 
-/// One of the T, R and S toggles: a small button in its kind's colour while on.
+/// The transport's hero, and the strip's one solid block of the accent: a disc
+/// a little larger than its neighbours, wearing Play, or Stop while it plays.
+bool PlayButton(const char* id, bool playing, bool enabled) {
+    const f32 h = ImGui::GetFrameHeight();
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(h + 6.0f, h));
+    const f32 lit = ItemLit();
+    ImGui::EndDisabled();
+    const ImVec2 p0 = ImGui::GetItemRectMin();
+    const ImVec2 p1 = ImGui::GetItemRectMax();
+    const ImVec2 centre(std::floor((p0.x + p1.x) * 0.5f), std::floor((p0.y + p1.y) * 0.5f));
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonActive);
+    const f32 radius = h * 0.5f + 2.0f;
+    dl->AddCircleFilled(centre, radius, enabled ? Mixed(accent, IM_COL32_WHITE, lit * 0.16f) : PlateColour(), 32);
+    if (lit > 0.0f)
+        dl->AddCircle(centre, radius, Mixed(accent, IM_COL32_WHITE, lit * 0.6f), 32, 1.5f);
+    ui::DrawIcon(dl, playing ? ui::Icon::Stop : ui::Icon::Play, centre, std::floor(h * 0.95f),
+                 ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+    return pressed && enabled;
+}
+
+/// What the transport's pod takes of the row: its seven buttons, the rule, the
+/// Loop toggle, and the room a pill's round ends want.
+constexpr f32 kPodPad = 8.0f;
+constexpr f32 kPodGap = 2.0f;
+constexpr f32 kPodRule = 9.0f;
+f32 TransportWidth() {
+    return kPodPad * 2.0f + ImGui::GetFrameHeight() * 8.0f + 6.0f + kPodGap * 6.0f + kPodRule;
+}
+
+/// Set Key: a key's diamond and the word. The strip's one command that writes,
+/// so it is the one that looks like a command.
+f32 KeyButtonWidth(const char* label) {
+    const f32 pad = ImGui::GetStyle().FramePadding.x;
+    return pad * 2.5f + std::floor(ImGui::GetFrameHeight() * 0.6f) + ImGui::CalcTextSize(label).x;
+}
+bool KeyButton(const char* id, const char* label, bool enabled) {
+    const f32 h = ImGui::GetFrameHeight();
+    const f32 pad = ImGui::GetStyle().FramePadding.x;
+    const f32 glyph = std::floor(h * 0.6f);
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(KeyButtonWidth(label), h));
+    const bool held = ImGui::IsItemActive();
+    const f32 lit = ItemLit();
+    ImGui::EndDisabled();
+    const ImVec2 p0 = ImGui::GetItemRectMin();
+    const ImVec2 p1 = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const f32 round = ImGui::GetStyle().FrameRounding;
+    const ImU32 rest = ImGui::GetColorU32(ImGuiCol_Button);
+    const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonHovered);
+    dl->AddRectFilled(p0, p1, Mixed(rest, accent, lit * (held ? 0.5f : 0.3f)), round);
+    if (lit > 0.0f)
+        dl->AddRect(p0, p1, Mixed(rest, accent, lit * 0.7f), round);
+    const ImU32 ink = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+    const f32 cy = std::floor((p0.y + p1.y) * 0.5f);
+    ui::DrawIcon(dl, ui::Icon::KeyedOnly, ImVec2(std::floor(p0.x + pad + glyph * 0.5f), cy), h,
+                 enabled ? Mixed(accent, IM_COL32_WHITE, 0.55f) : ink);
+    dl->AddText(ImVec2(std::floor(p0.x + pad * 1.5f + glyph), std::floor(cy - ImGui::GetTextLineHeight() * 0.5f)), ink,
+                label);
+    return pressed && enabled;
+}
+
+/// One of the T, R and S toggles: its kind's colour while on. Off, it keeps a
+/// breath of that colour and its letter in it, because the three are the
+/// legend of the track bar's lanes either way.
 bool KindToggle(const char* labelKey, const char* tipKey, const ui::Rgba& colour, bool on) {
-    ImGui::PushStyleColor(ImGuiCol_Button, on ? Colour(colour, 0.75f) : ImGui::GetColorU32(ImGuiCol_Button));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Colour(colour, on ? 0.9f : 0.45f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Colour(colour));
-    char label[32];
-    std::snprintf(label, sizeof(label), "%s##%s", i18n::tr(labelKey), labelKey);
-    const bool pressed = ImGui::Button(label, ImVec2(ImGui::GetFrameHeight(), 0.0f));
-    ImGui::PopStyleColor(3);
+    const f32 h = ImGui::GetFrameHeight();
+    const bool pressed = ImGui::InvisibleButton(labelKey, ImVec2(h, h));
+    const f32 lit = ItemLit();
+    const ImVec2 p0 = ImGui::GetItemRectMin();
+    const ImVec2 p1 = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const f32 round = ImGui::GetStyle().FrameRounding;
+    const ImU32 ground = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    const ImU32 kind = Colour(colour);
+    dl->AddRectFilled(p0, p1,
+                      on ? Mixed(Mixed(ground, kind, 0.80f), IM_COL32_WHITE, lit * 0.18f)
+                         : Mixed(ground, kind, 0.14f + 0.16f * lit),
+                      round);
+    dl->AddRect(p0, p1, Mixed(ground, kind, on ? 1.0f : 0.40f + 0.35f * lit), round);
+    const char* label = i18n::tr(labelKey);
+    const ImVec2 size = ImGui::CalcTextSize(label);
+    dl->AddText(ImVec2(std::floor((p0.x + p1.x - size.x) * 0.5f), std::floor((p0.y + p1.y - size.y) * 0.5f)),
+                on ? ImGui::GetColorU32(ImGuiCol_Text) : Mixed(kind, ImGui::GetColorU32(ImGuiCol_Text), 0.25f), label);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr(tipKey));
     return pressed;
+}
+
+/// The tooltip of a button that wears no word: its name, and under it what it
+/// does, in the quieter ink.
+void NamedTip(const char* nameKey, const char* tipKey) {
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+    ImGui::BeginTooltip();
+    ImGui::TextUnformatted(i18n::tr(nameKey));
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+    ui::TooltipText(i18n::tr(tipKey));
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+
+/// A transport button's: what it does, and its keys.
+void KeysTip(const char* tipKey, hotkeys::Hotkey hotkey) {
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(hotkeys::WithKeys(i18n::tr(tipKey), hotkey).c_str());
+}
+
+/// The room between two sections of the controls row, and the faint rule down
+/// the middle of it when @p ruled.
+void SectionGap(f32 gap, bool ruled) {
+    ImGui::SameLine(0.0f, gap);
+    if (!ruled)
+        return;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const f32 x = std::floor(at.x - gap * 0.5f) + 0.5f;
+    const f32 h = ImGui::GetFrameHeight();
+    ImGui::GetWindowDrawList()->AddLine(
+        ImVec2(x, at.y + 2.0f), ImVec2(x, at.y + h - 2.0f),
+        Mixed(ImGui::GetColorU32(ImGuiCol_WindowBg), ImGui::GetColorU32(ImGuiCol_Text), 0.14f));
 }
 
 const char* ChannelKey(u8 kind) {
@@ -178,16 +330,15 @@ void AnimationTimeline::Build() {
         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar |
         ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_NoBringToFrontOnFocus;
-    // The strip packs its rows edge to edge; a popup it opens is laid out as
-    // any other is.
-    popupPadding_ = ImGui::GetStyle().WindowPadding;
-    popupSpacing_ = ImGui::GetStyle().ItemSpacing;
+    // The strip packs its rows edge to edge. Begin reads the padding, so the
+    // style goes straight back: a tooltip or a popup the strip opens is laid
+    // out as any other is.
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
-    if (ImGui::Begin("##animationtimeline", nullptr, kFlags))
+    const bool open = ImGui::Begin("##animationtimeline", nullptr, kFlags);
+    ImGui::PopStyleVar();
+    if (open)
         BuildBody(*session, width);
     ImGui::End();
-    ImGui::PopStyleVar(2);
 }
 
 void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
@@ -195,9 +346,13 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     edit::TimelineState& timeline = session.Timeline();
+    // Each row is put where it goes: the style's spacing would part them.
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const ImVec2 controlsAt(origin.x, origin.y + rows.slider + rows.ruler + rows.keys);
     if (!edit::IsModelClip(document, model, timeline.clip)) {
         columns_.clear();
         BuildEmpty(width, rows.slider + rows.ruler + rows.keys);
+        ImGui::SetCursorScreenPos(controlsAt);
         BuildControls(session);
         return;
     }
@@ -215,7 +370,7 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
         std::snprintf(label, sizeof(label), i18n::tr("timeline.slider"),
                       static_cast<double>(timeline.ms) / 1000.0, static_cast<double>(duration) / 1000.0);
     const tools::TimeSliderResult slider =
-        tools::TimeSlider("##timeslider", timeline.ms, duration, label, ImVec2(width, rows.slider));
+        tools::TimeSlider("##timeslider", timeline.ms, duration, label, ImVec2(width, rows.slider), ui::Motion());
     if (slider.step != 0)
         Step(slider.step);
     else if (slider.seek)
@@ -268,6 +423,13 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     style.emptyText = nodes.empty() ? i18n::tr("timeline.no_selection") : nullptr;
     style.note = note.empty() ? nullptr : note.c_str();
     style.editable = !editor.TimelinePlaying();
+    // A lane for each kind the filter shows, and at the pointer the time a
+    // press would seek to: snapped as `Snapped` snaps it.
+    style.lanes = timeline.filter;
+    style.hoverStepMs = edit::SnapOn(timeline) != ImGui::GetIO().KeyCtrl ? edit::SnapStepMs(timeline) : 0.0f;
+    style.playing = editor.TimelinePlaying();
+    style.motion = ui::Motion();
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + rows.slider));
     const tools::TrackBarResult bar = tools::TrackBar(
         "##trackbar", timeline.ms, duration, marks, style, ImVec2(width, rows.ruler + rows.keys));
     barMin_ = ImGui::GetItemRectMin();
@@ -276,9 +438,24 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     if (bar.seek)
         editor.SeekTimeline(Snapped(session, bar.seekMs));
     HandleTrackBar(session, bar, duration);
-    if (keyMoving_ && !overwritten_.empty() && bar.hovered)
-        ImGui::SetTooltip("%s", i18n::tr("timeline.overwrite"));
-    else if (bar.hoveredColumn >= 0 && !keyMoving_ && !ImGui::IsPopupOpen("##keymenu")) {
+    if (keyMoving_) {
+        // Where the grabbed key stands now and how far it has come, and what
+        // the move would replace there.
+        const u32 at = static_cast<u32>(std::max<i64>(0, static_cast<i64>(keyMoveAnchor_) + keyMoveOffset_));
+        ImGui::BeginTooltip();
+        if (fps != 0) {
+            ImGui::Text(i18n::tr("timeline.frame_at"), TimeText(at, fps).c_str());
+            ImGui::SameLine();
+            ImGui::TextDisabled("(%+g)", FrameOf(at, fps) - FrameOf(keyMoveAnchor_, fps));
+        } else {
+            ImGui::Text("%.3f s", static_cast<double>(at) / 1000.0);
+            ImGui::SameLine();
+            ImGui::TextDisabled("(%+.3f)", static_cast<double>(keyMoveOffset_) / 1000.0);
+        }
+        if (!overwritten_.empty())
+            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "%s", i18n::tr("timeline.overwrite"));
+        ImGui::EndTooltip();
+    } else if (bar.hoveredColumn >= 0 && !bar.marquee && !ImGui::IsPopupOpen("##keymenu")) {
         // What a column holds: each node's name, and which of T, R and S it
         // keys there (§6.3).
         const edit::TrackColumn& column = columns_[static_cast<usize>(bar.hoveredColumn)];
@@ -300,6 +477,7 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     }
     BuildContextMenu(session);
 
+    ImGui::SetCursorScreenPos(controlsAt);
     BuildControls(session);
 }
 
@@ -325,23 +503,66 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     // Centred in the controls row, a little in from the rail.
     const ImVec2 start = ImGui::GetCursorScreenPos();
     const f32 inset = ImGui::GetStyle().ItemSpacing.x;
-    ImGui::SetCursorScreenPos(
-        ImVec2(start.x + inset, start.y + std::floor((rows.controls - ImGui::GetFrameHeight()) * 0.5f)));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemInnerSpacing.x, 0.0f));
+    const f32 inner = ImGui::GetStyle().ItemInnerSpacing.x;
+    const f32 frame = ImGui::GetFrameHeight();
+    ImGui::SetCursorScreenPos(ImVec2(start.x + inset, start.y + std::floor((rows.controls - frame) * 0.5f)));
 
     const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
     if (clips.empty()) {
         // The empty state's way out: Sequences, with New up (§6.1).
         if (ImGui::Button(i18n::tr("timeline.new_animation")))
             manager_.OpenNew();
-        ImGui::PopStyleVar();
         return;
+    }
+    const bool valid = edit::IsModelClip(document, model, timeline.clip);
+    const u32 duration = valid ? edit::ClipMs(document.clips[timeline.clip]) : 0;
+    const u32 fps = edit::FramesPerSecond(timeline.scale);
+    const ImU32 ground = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    const char* setKey = i18n::tr("timeline.set_key");
+
+    // The row is laid out before it is drawn (§6.1). Short of room, the
+    // animation's combo gives some up first, then the time field and the
+    // scale's combo a little each; then the sections after Set Key fold, from
+    // the right, into the More button, as a ribbon group does.
+    enum Part : i32 { Filter, Scale, Snap, Game, PartCount };
+    const f32 gap = inset * 2.0f;
+    // Snap is absent from a frame scale, which always snaps; where it shows it
+    // sits against the scale it refines.
+    f32 partWidth[PartCount] = {frame * 3.0f + inner * 2.0f, ui::kTimelineScaleComboWidth,
+                                fps == 0 ? frame + inner + ui::kTimelineSnapComboWidth : 0.0f, frame};
+    const f32 partGap[PartCount] = {gap, gap, inset, gap};
+    const bool partRuled[PartCount] = {true, true, false, true};
+    bool folded[PartCount] = {};
+    f32 clipWidth = ui::kTimelineClipComboWidth;
+    f32 timeWidth = ui::kTimelineTimeFieldWidth;
+    f32 over = inset * 3.0f + clipWidth + gap * 2.0f + TransportWidth() + timeWidth + KeyButtonWidth(setKey) -
+               ImGui::GetWindowWidth();
+    for (i32 p = 0; p < PartCount; ++p)
+        if (partWidth[p] > 0.0f)
+            over += partGap[p] + partWidth[p];
+    const auto give = [&over](f32& width, f32 floor) {
+        const f32 given = std::clamp(over, 0.0f, width - floor);
+        width -= given;
+        over -= given;
+    };
+    give(clipWidth, kClipComboFloor);
+    give(timeWidth, kTimeFieldFloor);
+    give(partWidth[Scale], kScaleComboFloor);
+    bool anyFolded = false;
+    for (i32 p = PartCount - 1; p >= 0 && over > 0.0f; --p) {
+        if (partWidth[p] <= 0.0f)
+            continue;
+        folded[p] = true;
+        over -= partGap[p] + partWidth[p];
+        // The first to fold makes room for the button that holds it.
+        if (!anyFolded)
+            over += gap + frame;
+        anyFolded = true;
     }
 
     // The animation: animations first, then the global loops under their own
     // header (§6.1).
-    const bool valid = edit::IsModelClip(document, model, timeline.clip);
-    ImGui::SetNextItemWidth(ui::kTimelineClipComboWidth);
+    ImGui::SetNextItemWidth(clipWidth);
     if (ImGui::BeginCombo("##timelineclip", valid ? document.clips[timeline.clip].name.c_str() : "")) {
         const auto item = [&](u32 c) {
             char label[256];
@@ -360,20 +581,16 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
         }
         ImGui::EndCombo();
     }
-    if (!valid) {
-        ImGui::PopStyleVar();
+    if (!valid)
         return;
-    }
-    const u32 duration = edit::ClipMs(document.clips[timeline.clip]);
 
-    ImGui::SameLine(0.0f, inset * 2.0f);
+    SectionGap(gap, false);
     BuildTransport(session, duration);
 
     // The time field: type a time, or a frame, press Enter (§6.1).
-    ImGui::SameLine(0.0f, inset * 2.0f);
-    const u32 fps = edit::FramesPerSecond(timeline.scale);
+    SectionGap(gap, false);
     f32 typed = fps != 0 ? static_cast<f32>(FrameOf(timeline.ms, fps)) : static_cast<f32>(timeline.ms) / 1000.0f;
-    ImGui::SetNextItemWidth(ui::kTimelineTimeFieldWidth);
+    ImGui::SetNextItemWidth(timeWidth);
     if (ImGui::InputFloat("##timelinetime", &typed, 0.0f, 0.0f, fps != 0 ? "%g" : "%.3f",
                           ImGuiInputTextFlags_EnterReturnsTrue))
         editor.SeekTimeline(tools::timeline::SnapMs(typed * 1000.0f / (fps != 0 ? static_cast<f32>(fps) : 1.0f),
@@ -382,113 +599,181 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
         ImGui::SetTooltip("%s", i18n::tr("timeline.time"));
 
     // Set Key keys the selected nodes where they are (§5.6).
-    ImGui::SameLine(0.0f, inset * 2.0f);
-    ImGui::BeginDisabled(!CanSetKey());
-    if (ImGui::Button(i18n::tr("timeline.set_key")))
+    ImGui::SameLine(0.0f, inset);
+    if (KeyButton("##timelinesetkey", setKey, CanSetKey()))
         SetKey();
-    ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ui::Tooltip(hotkeys::WithKeys(i18n::tr("timeline.set_key.tip"), hotkeys::Hotkey::SetKey).c_str());
 
-    // The filter: which channels count, for display, selection, moving,
-    // erasing and Set Key alike (§6.3).
-    ImGui::SameLine(0.0f, inset * 2.0f);
-    if (KindToggle("timeline.filter.t", "timeline.filter.t.tip", ui::kKeyTranslation,
-                   timeline.filter & edit::kTrsTranslation))
-        timeline.filter ^= edit::kTrsTranslation;
-    ImGui::SameLine();
-    if (KindToggle("timeline.filter.r", "timeline.filter.r.tip", ui::kKeyRotation,
-                   timeline.filter & edit::kTrsRotation))
-        timeline.filter ^= edit::kTrsRotation;
-    ImGui::SameLine();
-    if (KindToggle("timeline.filter.s", "timeline.filter.s.tip", ui::kKeyScale,
-                   timeline.filter & edit::kTrsScale))
-        timeline.filter ^= edit::kTrsScale;
-
-    // The time scale: milliseconds, or frames that every time snaps to.
-    ImGui::SameLine(0.0f, inset * 2.0f);
-    ImGui::SetNextItemWidth(ui::kTimelineScaleComboWidth);
-    if (ImGui::BeginCombo("##timelinescale", ScaleName(timeline.scale, true).c_str())) {
-        for (const edit::TimeScale scale : kScales)
-            if (ImGui::Selectable(ScaleName(scale).c_str(), scale == timeline.scale) && scale != timeline.scale) {
-                timeline.scale = scale;
-                // The playhead onto the new scale's nearest frame.
-                if (edit::FramesPerSecond(scale) != 0)
-                    editor.SeekTimeline(std::min(
-                        tools::timeline::SnapMs(static_cast<f32>(timeline.ms), edit::SnapStepMs(timeline), true),
-                        duration));
+    // One section, on the row or, folded, in the More button's list: there a
+    // toggle that wears no word on the row is a checkbox that says its name.
+    const auto part = [&](Part which, bool listed) {
+        switch (which) {
+        case Filter:
+            // The filter: which channels count, for display, selection,
+            // moving, erasing and Set Key alike (§6.3).
+            if (KindToggle("timeline.filter.t", "timeline.filter.t.tip", ui::kKeyTranslation,
+                           timeline.filter & edit::kTrsTranslation))
+                timeline.filter ^= edit::kTrsTranslation;
+            ImGui::SameLine(0.0f, inner);
+            if (KindToggle("timeline.filter.r", "timeline.filter.r.tip", ui::kKeyRotation,
+                           timeline.filter & edit::kTrsRotation))
+                timeline.filter ^= edit::kTrsRotation;
+            ImGui::SameLine(0.0f, inner);
+            if (KindToggle("timeline.filter.s", "timeline.filter.s.tip", ui::kKeyScale,
+                           timeline.filter & edit::kTrsScale))
+                timeline.filter ^= edit::kTrsScale;
+            break;
+        case Scale:
+            // The time scale: milliseconds, or frames that every time snaps to.
+            ImGui::SetNextItemWidth(listed ? ui::kTimelineScaleComboWidth : partWidth[Scale]);
+            if (ImGui::BeginCombo("##timelinescale", ScaleName(timeline.scale, true).c_str())) {
+                for (const edit::TimeScale scale : kScales)
+                    if (ImGui::Selectable(ScaleName(scale).c_str(), scale == timeline.scale) &&
+                        scale != timeline.scale) {
+                        timeline.scale = scale;
+                        // The playhead onto the new scale's nearest frame.
+                        if (edit::FramesPerSecond(scale) != 0)
+                            editor.SeekTimeline(std::min(tools::timeline::SnapMs(static_cast<f32>(timeline.ms),
+                                                                                 edit::SnapStepMs(timeline), true),
+                                                         duration));
+                    }
+                ImGui::EndCombo();
             }
-        ImGui::EndCombo();
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", i18n::tr("timeline.scale.tip"));
-
-    if (fps == 0) {
-        ImGui::SameLine(0.0f, inset * 2.0f);
-        ImGui::Checkbox(i18n::tr("timeline.snap"), &timeline.snap);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", i18n::tr("timeline.snap.tip"));
-        ImGui::SameLine();
-        const char* step = kSnapChoices[1].label;
-        for (const SnapChoice& choice : kSnapChoices)
-            if (std::abs(choice.seconds - timeline.snapStep) < 1e-6f)
-                step = choice.label;
-        ImGui::SetNextItemWidth(ui::kTimelineSnapComboWidth);
-        ImGui::BeginDisabled(!timeline.snap);
-        if (ImGui::BeginCombo("##timelinesnap", step)) {
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("timeline.scale.tip"));
+            break;
+        case Snap: {
+            if (listed) {
+                ImGui::Checkbox(i18n::tr("timeline.snap"), &timeline.snap);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", i18n::tr("timeline.snap.tip"));
+            } else {
+                if (IconButton("##timelinesnapon", ui::Icon::Magnet, ground, true, timeline.snap))
+                    timeline.snap = !timeline.snap;
+                NamedTip("timeline.snap", "timeline.snap.tip");
+            }
+            ImGui::SameLine(0.0f, inner);
+            const char* step = kSnapChoices[1].label;
             for (const SnapChoice& choice : kSnapChoices)
-                if (ImGui::Selectable(choice.label, std::abs(choice.seconds - timeline.snapStep) < 1e-6f))
-                    timeline.snapStep = choice.seconds;
-            ImGui::EndCombo();
+                if (std::abs(choice.seconds - timeline.snapStep) < 1e-6f)
+                    step = choice.label;
+            ImGui::SetNextItemWidth(ui::kTimelineSnapComboWidth);
+            ImGui::BeginDisabled(!timeline.snap);
+            if (ImGui::BeginCombo("##timelinesnap", step)) {
+                for (const SnapChoice& choice : kSnapChoices)
+                    if (ImGui::Selectable(choice.label, std::abs(choice.seconds - timeline.snapStep) < 1e-6f))
+                        timeline.snapStep = choice.seconds;
+                ImGui::EndCombo();
+            }
+            ImGui::EndDisabled();
+            break;
         }
-        ImGui::EndDisabled();
-    }
+        case Game: {
+            bool gamePreview = timeline.gamePreview;
+            if (listed) {
+                if (ImGui::Checkbox(i18n::tr("timeline.game_preview"), &gamePreview))
+                    editor.SetGamePreview(gamePreview);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", i18n::tr("timeline.game_preview.tip"));
+            } else {
+                if (IconButton("##timelinegame", ui::Icon::Gamepad, ground, true, gamePreview))
+                    editor.SetGamePreview(!gamePreview);
+                NamedTip("timeline.game_preview", "timeline.game_preview.tip");
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    };
+    for (i32 p = 0; p < PartCount; ++p)
+        if (partWidth[p] > 0.0f && !folded[p]) {
+            SectionGap(partGap[p], partRuled[p]);
+            part(static_cast<Part>(p), false);
+        }
 
-    ImGui::SameLine(0.0f, inset * 2.0f);
-    ImGui::Checkbox(i18n::tr("timeline.loop"), &timeline.loop);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", i18n::tr("timeline.loop.tip"));
-    ImGui::SameLine(0.0f, inset * 2.0f);
-    bool gamePreview = timeline.gamePreview;
-    if (ImGui::Checkbox(i18n::tr("timeline.game_preview"), &gamePreview))
-        ctx_.app.Edit().SetGamePreview(gamePreview);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", i18n::tr("timeline.game_preview.tip"));
-    ImGui::PopStyleVar();
+    if (anyFolded) {
+        SectionGap(gap, true);
+        if (IconButton("##timelinemore", ui::Icon::More, ground) || shotHoldMore_)
+            ImGui::OpenPopup("##timelinemore", ImGuiPopupFlags_NoReopen);
+        // The strip is the window's last row, so its list opens upward.
+        const ImVec2 corner(ImGui::GetItemRectMax().x, ImGui::GetItemRectMin().y - inner);
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(i18n::tr("timeline.more"));
+        ImGui::SetNextWindowPos(corner, ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+        if (ImGui::BeginPopup("##timelinemore")) {
+            for (i32 p = 0; p < PartCount; ++p)
+                if (folded[p])
+                    part(static_cast<Part>(p), true);
+            ImGui::EndPopup();
+        }
+    }
 }
 
 void AnimationTimeline::BuildTransport(edit::EditSession& session, u32 durationMs) {
-    const edit::TimelineState& timeline = session.Timeline();
+    edit::TimelineState& timeline = session.Timeline();
     const bool playing = ctx_.app.Edit().TimelinePlaying();
     using hotkeys::Hotkey;
-    if (IconButton("##tlstart", ui::Icon::GoStart, "timeline.start", Hotkey::GoToStart))
+
+    // The pod: one plate under the seven buttons and Loop, so the transport
+    // reads as one thing. Drawn first, at the width they are about to take.
+    const f32 frame = ImGui::GetFrameHeight();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImU32 plate = PlateColour();
+    const ImU32 edge = Mixed(plate, ImGui::GetColorU32(ImGuiCol_Text), 0.12f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 lo(at.x, at.y - 3.0f);
+    const ImVec2 hi(at.x + TransportWidth(), at.y + frame + 3.0f);
+    dl->AddRectFilled(lo, hi, plate, (hi.y - lo.y) * 0.5f);
+    dl->AddRect(lo, hi, edge, (hi.y - lo.y) * 0.5f);
+    ImGui::SetCursorScreenPos(ImVec2(at.x + kPodPad, at.y));
+
+    if (IconButton("##tlstart", ui::Icon::GoStart, plate))
         GoToStart();
-    ImGui::SameLine();
+    KeysTip("timeline.start", Hotkey::GoToStart);
+    ImGui::SameLine(0.0f, kPodGap);
     const u32 previous = AdjacentKey(timeline.ms, -1);
-    if (IconButton("##tlprevkey", ui::Icon::PrevKey, "timeline.prev_key", Hotkey::PreviousKey, previous != timeline.ms))
+    if (IconButton("##tlprevkey", ui::Icon::PrevKey, plate, previous != timeline.ms))
         ctx_.app.Edit().SeekTimeline(previous);
-    ImGui::SameLine();
-    if (IconButton("##tlstepback", ui::Icon::StepBack, "timeline.step_back", Hotkey::StepBack))
+    KeysTip("timeline.prev_key", Hotkey::PreviousKey);
+    ImGui::SameLine(0.0f, kPodGap);
+    if (IconButton("##tlstepback", ui::Icon::StepBack, plate))
         Step(-1);
-    ImGui::SameLine();
-    if (IconButton("##tlplay", playing ? ui::Icon::Stop : ui::Icon::Play,
-                   playing ? "timeline.stop" : "timeline.play", Hotkey::PlayPause, durationMs > 0, playing))
+    KeysTip("timeline.step_back", Hotkey::StepBack);
+    ImGui::SameLine(0.0f, kPodGap);
+    if (PlayButton("##tlplay", playing, durationMs > 0))
         TogglePlay();
-    ImGui::SameLine();
-    if (IconButton("##tlstepforward", ui::Icon::StepForward, "timeline.step_forward", Hotkey::StepForward))
+    KeysTip(playing ? "timeline.stop" : "timeline.play", Hotkey::PlayPause);
+    ImGui::SameLine(0.0f, kPodGap);
+    if (IconButton("##tlstepforward", ui::Icon::StepForward, plate))
         Step(1);
-    ImGui::SameLine();
+    KeysTip("timeline.step_forward", Hotkey::StepForward);
+    ImGui::SameLine(0.0f, kPodGap);
     const u32 next = AdjacentKey(timeline.ms, 1);
-    if (IconButton("##tlnextkey", ui::Icon::NextKey, "timeline.next_key", Hotkey::NextKey, next != timeline.ms))
+    if (IconButton("##tlnextkey", ui::Icon::NextKey, plate, next != timeline.ms))
         ctx_.app.Edit().SeekTimeline(next);
-    ImGui::SameLine();
-    if (IconButton("##tlend", ui::Icon::GoEnd, "timeline.end", Hotkey::GoToEnd))
+    KeysTip("timeline.next_key", Hotkey::NextKey);
+    ImGui::SameLine(0.0f, kPodGap);
+    if (IconButton("##tlend", ui::Icon::GoEnd, plate))
         GoToEnd();
+    KeysTip("timeline.end", Hotkey::GoToEnd);
+
+    // Loop is how it plays, so it rides with the transport, past a rule.
+    ImGui::SameLine(0.0f, kPodRule);
+    const f32 ruleX = std::floor(ImGui::GetCursorScreenPos().x - kPodRule * 0.5f) + 0.5f;
+    dl->AddLine(ImVec2(ruleX, at.y + 2.0f), ImVec2(ruleX, at.y + frame - 2.0f), edge);
+    if (IconButton("##tlloop", ui::Icon::Loop, plate, true, timeline.loop))
+        timeline.loop = !timeline.loop;
+    NamedTip("timeline.loop", "timeline.loop.tip");
+    // On to the pod's own edge, which is where the row measures from.
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::Dummy(ImVec2(kPodPad, frame));
 }
 
 namespace {
 
-/// The first column strictly past @p ms in @p direction, or @p ms when there is
+// The first column strictly past @p ms in @p direction, or @p ms when there is
 /// none. Both callers scan the same way over different lists.
 u32 AdjacentIn(std::span<const edit::TrackColumn> columns, u32 ms, i32 direction) {
     if (direction < 0) {
@@ -773,12 +1058,8 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
         ImGui::SetNextWindowPos(ImVec2(tools::timeline::MsToX(axis, static_cast<f32>(menuMs_)), barMin_.y),
                                 ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     }
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, popupPadding_);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, popupSpacing_);
-    if (!ImGui::BeginPopup("##keymenu")) {
-        ImGui::PopStyleVar(2);
+    if (!ImGui::BeginPopup("##keymenu"))
         return;
-    }
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     edit::TimelineState& timeline = session.Timeline();
@@ -837,7 +1118,6 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
         ImGui::EndMenu();
     }
     ImGui::EndPopup();
-    ImGui::PopStyleVar(2);
 }
 
 void AnimationTimeline::OpenKeysForShot() {
@@ -861,6 +1141,10 @@ void AnimationTimeline::OpenKeysForShot() {
     menuMs_ = firstHalf.front();
     openMenu_ = true;
     shotHoldMenu_ = true;
+}
+
+void AnimationTimeline::HoldMoreForShot() {
+    shotHoldMore_ = true;
 }
 
 void AnimationTimeline::TogglePlay() {

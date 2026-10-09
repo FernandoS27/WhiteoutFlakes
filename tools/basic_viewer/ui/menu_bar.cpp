@@ -50,7 +50,7 @@ void MenuBar::BuildStrip() {
             settings_.Open();
         // Sequences and the Curve Editor, whose windows live in Animations
         // (EDIT_MODE_ANIMATIONS_DESIGN.md §7.1, EDIT_MODE_CURVE_EDITOR_DESIGN.md
-        // §3.1); Recompute Extents in every Edit Mode workspace.
+        // §3.1).
         if (ctx_.app.Documents().ActiveState().mode == ViewerMode::Edit) {
             const bool animations = ctx_.app.Documents().ActiveState().workspace == Workspace::Animations;
             bool open = animationManager_.IsOpen();
@@ -60,8 +60,6 @@ void MenuBar::BuildStrip() {
                 else
                     animationManager_.Close();
             }
-            if (ImGui::MenuItem(i18n::tr("menu.tools.recompute_extents")))
-                ctx_.app.Edit().RecomputeExtents();
             // In Effects, rooted at the effect: the selection it follows.
             const bool effects = ctx_.app.Documents().ActiveState().workspace == Workspace::Effects;
             if (ImGui::MenuItem(i18n::tr("menu.tools.curve_editor"), nullptr, false, animations || effects))

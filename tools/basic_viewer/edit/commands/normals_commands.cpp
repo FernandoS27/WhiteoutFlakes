@@ -151,7 +151,7 @@ CommandResult AutoSmooth(CommandContext& context, const json::Value& json) {
     return Run(context, json, "normals_auto_smooth", MeshLevel::Mesh, kAny,
                [](Args& args, const ElementScope& scope, MeshLevel level) {
                    AutoSmoothParams params;
-                   params.angleDeg = args.Number("angle_deg", 80.0f);
+                   params.angleDeg = args.Number("angle_deg", 60.0f);
                    params.keepHard = args.Bool("keep_hard", false);
                    params.hardAtUvSeams = args.Bool("hard_at_uv_seams", false);
                    return RunAutoSmooth(scope, level, params);
@@ -166,7 +166,7 @@ CommandResult Group(CommandContext& context, const json::Value& json) {
 CommandResult ReshadeAll(CommandContext& context, const json::Value& json) {
     return Run(context, json, "normals_reshade_all", MeshLevel::Mesh, kMeshes,
                [](Args& args, const ElementScope& scope, MeshLevel) {
-                   return RunReshadeAll(scope, args.Number("angle_deg", 80.0f));
+                   return RunReshadeAll(scope, args.Number("angle_deg", 60.0f));
                });
 }
 
@@ -254,7 +254,7 @@ void RegisterNormalsCommands(CommandRegistry& r) {
     r.Add("normals_auto_smooth",
           "Auto smooth: every edge the selection names (every edge with none) set hard where its faces meet at more "
           "than angle_deg, soft elsewhere. A start: it finds about half the hard edges an artist draws.",
-          Schema(R"("angle_deg":{"type":"number","minimum":0,"maximum":180,"default":80},)"
+          Schema(R"("angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60},)"
                  R"("keep_hard":{"type":"boolean","default":false,"description":"Only add hard edges."},)"
                  R"("hard_at_uv_seams":{"type":"boolean","default":false})"),
           kWrites, AutoSmooth);
@@ -263,7 +263,7 @@ void RegisterNormalsCommands(CommandRegistry& r) {
     r.Add("normals_reshade_all",
           "Start over: Auto smooth every mesh at angle_deg, every normal back to automatic, every tangent rebuilt. "
           "Discards hand-made normals.",
-          Schema(R"("angle_deg":{"type":"number","minimum":0,"maximum":180,"default":80})"), kWrites, ReshadeAll);
+          Schema(R"("angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60})"), kWrites, ReshadeAll);
     r.Add("normals_weighting",
           "How a mesh's faces are weighted into each normal, and its automatic normals recomputed by it. A mesh "
           "takes the one that fits its file when it is first written.",

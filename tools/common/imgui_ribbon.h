@@ -270,6 +270,11 @@ enum class Icon {
     Fracture,         ///< A box split down a jagged crack, its halves pulled apart.
     // The UV window's gizmo with every handle on it, after the rest so no value moves.
     Transform, ///< A frame with a handle on each corner and a knob on a stem over it.
+    // The Animations timeline's toggles and its fold, after the rest so no value moves.
+    Loop,    ///< A track run round by two arrows: play it on repeat.
+    Magnet,  ///< A horseshoe magnet, its poles cut off from the bow: snap.
+    Gamepad, ///< A controller with its two grips, a cross and a button on it: as the game shows it.
+    More,    ///< Three dots in a row: what did not fit.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

@@ -118,10 +118,10 @@ inline constexpr f32 kSkinWheelRowWidth = 220.0f;
 // ---- The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6) ----
 /// The timeline's rows, in frame heights, so the strip follows the DPI scale
 /// the way the ribbon does: the time slider, the track bar's ruler and its
-/// keys, and the controls.
+/// keys, and the controls. The keys are three lanes, one a kind (§6.3).
 inline constexpr f32 kTimelineSliderRows = 1.0f;
 inline constexpr f32 kTimelineRulerRows = 0.8f;
-inline constexpr f32 kTimelineKeysRows = 1.1f;
+inline constexpr f32 kTimelineKeysRows = 1.5f;
 inline constexpr f32 kTimelineControlsRows = 1.45f;
 /// The timeline's animation combo, its time field, its time scale and its snap
 /// step.

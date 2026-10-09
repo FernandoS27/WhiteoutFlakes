@@ -11,7 +11,7 @@ How to set up a model's smoothing, edit single normals and rebuild tangents. Eve
 
 ## Smoothing
 
-- `normals_auto_smooth {angle_deg}` sets every edge hard where its faces meet at more than the angle (80 by default) and soft elsewhere. It is a start, not an answer: on shipped Warcraft III models it matches about 80 % of the artists' edges (Classic) to 90 % (Reforged).
+- `normals_auto_smooth {angle_deg}` sets every edge hard where its faces meet at more than the angle (60 by default) and soft elsewhere. It is a start, not an answer: on shipped Warcraft III models 60 matches about 73 % of the artists' edges (Classic) and 87 % (Reforged), and 80 a few points more.
   - `keep_hard: true` only adds hard edges.
   - `hard_at_uv_seams: true` also hardens UV seams.
 - `mesh_op {op: "hard"}` and `{op: "soft"}` set edges directly. With faces selected, Hard is every edge of them and Soft every edge between them.

@@ -38,12 +38,6 @@ bool Same(const std::vector<wem::Extent>& a, const std::vector<wem::Extent>& b) 
     return std::ranges::equal(a, b, [](const wem::Extent& x, const wem::Extent& y) { return Same(x, y); });
 }
 
-/// Whether @p extent says anything: all zeros is what "no bound" is stored as.
-bool HasVolume(const wem::Extent& extent) {
-    return extent.valid() && (extent.maximum.x > extent.minimum.x || extent.maximum.y > extent.minimum.y ||
-                              extent.maximum.z > extent.minimum.z);
-}
-
 void Write(wem::Document& document, u32 model, const ModelExtents& extents) {
     document.bounds = extents.document;
     if (model < document.models.size()) {
@@ -321,6 +315,11 @@ std::vector<wem::Extent> PosedExtents(const wem::Document& document, u32 model, 
 }
 
 } // namespace
+
+bool HasVolume(const wem::Extent& extent) {
+    return extent.valid() && (extent.maximum.x > extent.minimum.x || extent.maximum.y > extent.minimum.y ||
+                              extent.maximum.z > extent.minimum.z);
+}
 
 ModelExtents ReadExtents(const wem::Document& document, u32 model) {
     ModelExtents out;

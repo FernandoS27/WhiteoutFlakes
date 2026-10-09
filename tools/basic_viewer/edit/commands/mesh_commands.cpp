@@ -497,7 +497,7 @@ ToolRefusal OpSmooth(Args& args, Offer& offer, MeshLevel level, OpRun&) {
 }
 
 ToolRefusal OpNormals(Args& args, Offer& offer, MeshLevel level, OpRun&) {
-    return RunNormals(offer.Scope(), level, args.Bool("outside", true), args.Number("angle_deg", 80.0f) * kDegrees);
+    return RunNormals(offer.Scope(), level, args.Bool("outside", true), args.Number("angle_deg", 60.0f) * kDegrees);
 }
 
 struct OpEntry {
@@ -604,7 +604,7 @@ const OpEntry kOps[] = {
     {"mesh_normals", "Recalculate normals: every part turned to face outside first (outside), then each edge "
                      "between two of the faces set hard where they meet at more than angle_deg and soft elsewhere.",
      MeshLevel::Mesh, kMeshes | kFaces,
-     R"("outside":{"type":"boolean","default":true},"angle_deg":{"type":"number","minimum":0,"maximum":180,"default":80})",
+     R"("outside":{"type":"boolean","default":true},"angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60})",
      OpNormals, kWrites},
     {"mesh_lattice", "Bend the meshes (or the selected faces) with a lattice boxed round them on the model's axes: "
                      "divisions+1 control points along each, the named ones moved by an offset.",

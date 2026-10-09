@@ -3,7 +3,8 @@
 // ============================================================================
 // The Animations workspace's timeline (EDIT_MODE_ANIMATIONS_DESIGN.md §6): a
 // strip across the bottom of the 3D view, from the rail to the right panel, in
-// three rows — Max's time slider, the track bar under it, and the controls.
+// three rows — Max's time slider, the track bar under it, and the controls,
+// which fold into a More button from the right when the strip is narrow.
 //
 // The drawing and hit-testing are tools/common/imgui_timeline's, which knows
 // nothing about WEM. This builds the columns from the session and turns what
@@ -64,6 +65,9 @@ public:
     /// The `edit-anim-keys` shot (§14, A7): the first half's columns selected,
     /// and the context menu held open on the first of them.
     void OpenKeysForShot();
+    /// The `edit-anim-fold` shot: the More button's list held open, in a window
+    /// narrow enough (`--ui-shot-width`) that the controls row has folded.
+    void HoldMoreForShot();
 
 private:
     void BuildBody(edit::EditSession& session, f32 width);
@@ -133,13 +137,12 @@ private:
     u32 menuMs_ = 0;
     /// The `edit-anim-keys` shot's: held open every frame, over its column.
     bool shotHoldMenu_ = false;
+    /// The `edit-anim-fold` shot's: the folded controls' list, held the same way.
+    bool shotHoldMore_ = false;
     /// This frame's track bar, where a held menu is placed.
     ImVec2 barMin_{};
     ImVec2 barMax_{};
     u32 barDurationMs_ = 0;
-    /// The style's own padding and spacing, from before the strip packed them.
-    ImVec2 popupPadding_{};
-    ImVec2 popupSpacing_{};
 };
 
 } // namespace whiteout::flakes

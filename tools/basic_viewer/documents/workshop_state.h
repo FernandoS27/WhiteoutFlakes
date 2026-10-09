@@ -9,6 +9,7 @@
 
 #include "edit/anim_layers.h"
 #include "edit/anim_transfer.h"
+#include "edit/extents_tool.h"
 #include "edit/fracture_settings.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/merge_plan.h"
@@ -33,7 +34,8 @@ struct FractureDraft;
 
 /// The Workshop workspace (merging from other models): its tool, the donor
 /// model, the Anim Transfer's settings and equivalence, the Track Sets tool's
-/// pick, the Anim Layers' layering and Reduce Keys' last run. The document's,
+/// pick, the Anim Layers' layering, Reduce Keys' last run and Extents' last
+/// measure. The document's,
 /// so switching tabs switches them with everything else.
 struct WorkshopState {
     enum class Tool : u8 {
@@ -45,7 +47,8 @@ struct WorkshopState {
         SceneRescale,
         SceneMerge,
         Portrait,
-        Fracture
+        Fracture,
+        Extents
     };
     Tool tool = Tool::AnimTransfer;
     /// The Track Sets tool's set being edited: an index into the model's.
@@ -101,6 +104,10 @@ struct WorkshopState {
 
     /// Reduce Keys (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
     edit::KeyReduceState reduce;
+
+    /// Extents (edit/extents_tool.h): what the viewport draws, and the last
+    /// measure.
+    edit::ExtentsToolState extents;
 
     /// Scene Rescaler (edit/scene_edits.h): the factor the next press applies,
     /// and whether the viewport shows it first, on a copy.

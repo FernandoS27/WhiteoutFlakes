@@ -574,6 +574,14 @@ target_include_directories(uv_wheel_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
+# The Normals wheel's rings (EDIT_MODE_NORMALS_DESIGN.md §12): one ring whatever
+# is selected, and each entry dim exactly where its command would refuse.
+wdx_add_test(normals_wheel_test normals_wheel_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/normals_wheel_commands.cpp")
+target_include_directories(normals_wheel_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src")
 # U8: the UV window's pick, device-free (EDIT_MODE_UV_PLAN.md §13.3), and the
 # 3D view's over the element casts (EDIT_MODE_UV_REDESIGN_PLAN.md R1).
 wdx_add_edit_test(uv_pick_test uv_pick_test.cpp)
@@ -1157,7 +1165,9 @@ if(WDX_ENABLE_MCP)
     # level's Hard and Soft, Auto smooth, the first write in the entry, a border
     # between two meshes, the normals set by hand, tangents and Check.
     wdx_add_edit_test(normal_edits_test normal_edits_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
-                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp"
+                      # The wheel's rule for what is dim, held against the commands.
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/normals_wheel_commands.cpp")
     target_compile_definitions(normal_edits_test PRIVATE
         WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
     # The Effects workspace's commands (EDIT_MODE_EFFECTS_PLAN.md §1.1 item 15).

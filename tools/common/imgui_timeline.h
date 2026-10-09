@@ -86,6 +86,13 @@ struct ColumnRange {
 };
 ColumnRange ColumnsInRange(std::span<const u32> columnMs, f32 fromMs, f32 toMs);
 
+/// The keys band's lanes: one row for each kind in the mask @p lanes, top to
+/// bottom in bit order, so a kind's keys are always found at the same height.
+/// How many rows that is, never zero.
+u32 LaneCount(u8 lanes);
+/// The row @p kind takes among them, or -1 when it has none.
+i32 LaneOf(u8 lanes, u32 kind);
+
 } // namespace timeline
 
 // ---- The time slider ----
@@ -101,10 +108,12 @@ struct TimeSliderResult {
     i32 step = 0;
 };
 
-/// Max's time slider: a groove the width of @p size with a handle as wide as
-/// @p label, standing at @p playheadMs, and an arrow at either end.
+/// Max's time slider: a groove the width of @p size, filled as far as the
+/// playhead has come, with a handle as wide as @p label standing at
+/// @p playheadMs and an arrow at either end. The handle and the arrows light
+/// under the pointer, eased with @p motion and at once without.
 TimeSliderResult TimeSlider(const char* id, u32 playheadMs, u32 durationMs, const char* label,
-                            ImVec2 size);
+                            ImVec2 size, bool motion = true);
 
 // ---- The track bar ----
 
@@ -112,7 +121,7 @@ TimeSliderResult TimeSlider(const char* id, u32 playheadMs, u32 durationMs, cons
 struct TimelineColumn {
     u32 ms = 0;
     /// Which of the host's kinds are keyed here, a mask of up to three bits,
-    /// drawn in `TrackBarStyle::kinds`. Several kinds are drawn as stripes.
+    /// drawn in `TrackBarStyle::kinds`, each in its own lane.
     u8 kinds = 0;
     bool selected = false;
     /// A move in flight will replace this column's keys: drawn with an outline.
@@ -137,6 +146,17 @@ struct TrackBarStyle {
     /// Whether presses in the keys band select and move keys. Off, the band only
     /// reports hovers.
     bool editable = true;
+    /// The kinds that get a lane in the keys band (`timeline::LaneOf`): the
+    /// host's filter, so the lanes it hides leave their room to the rest.
+    u8 lanes = 0b111;
+    /// The step a press on the ruler is rounded to, zero for none: the time
+    /// shown at the pointer is the one that press would seek to.
+    f32 hoverStepMs = 0.0f;
+    /// The host is playing: the playhead trails a wake.
+    bool playing = false;
+    /// Whether what the pointer is over lights by degrees. Off, at once, which
+    /// is what a capture wants.
+    bool motion = true;
 };
 
 /// What the pointer did on the track bar this frame. Times are unrounded
@@ -181,7 +201,9 @@ struct TrackBarResult {
     i32 moveColumn = -1;
 };
 
-/// The ruler and the columns under it, with the playhead through both.
+/// The ruler and the columns under it, with the playhead through both. Over
+/// the ruler the pointer carries the time a press there would seek to, and over
+/// the keys the column it would take lights.
 TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
                         std::span<const TimelineColumn> columns, const TrackBarStyle& style,
                         ImVec2 size);

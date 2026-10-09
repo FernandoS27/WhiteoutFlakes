@@ -13,6 +13,7 @@
 #include "edit/anim_edits.h"
 #include "edit/edit_session.h"
 #include "edit/extent_edits.h"
+#include "edit/extents_tool.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
@@ -28,6 +29,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -218,6 +220,37 @@ TEST_CASE("recompute replaces stale extents with measured ones", "[extents]") {
 
     // A second recompute measures the same, bit for bit, so it is no edit.
     CHECK(edit::RecomputeExtents(document, 0).empty());
+}
+
+TEST_CASE("the Extents tool tells a stale box from a current one", "[extents]") {
+    const wem::Document stated = Import(Fixture());
+    wem::Document scratch = stated;
+    const edit::ModelExtents measured = edit::RecomputeExtents(scratch, 0).after;
+    const u32 slide = ClipNamed(stated, "Slide");
+    // The model as measured runs from -√2 to 11 along x, its longest side.
+    const f32 size = edit::LongestSide(measured.model);
+    CHECK(size == Approx(11.0f + std::sqrt(2.0f)).margin(2e-3f));
+
+    // Slide states ±100 and measures (0,0,0)..(11,1,0): its floor is 100 off.
+    const f32 gap = edit::ExtentGap(stated.clips[slide].bounds, measured.clips[slide]);
+    CHECK(gap == Approx(100.0f).margin(1e-4f));
+    CHECK(edit::GapMatters(gap, size));
+    // A measured box sits on itself, and a few hundredths on a model this long
+    // is the two measures' rounding.
+    CHECK(edit::ExtentGap(measured.clips[slide], measured.clips[slide]) == 0.0f);
+    CHECK_FALSE(edit::GapMatters(0.0f, size));
+    CHECK_FALSE(edit::GapMatters(0.03f, size));
+    CHECK(edit::GapMatters(0.1f, size));
+
+    // A measure is of one session at one revision, and nothing before it lands.
+    edit::ExtentsMeasure measure;
+    CHECK_FALSE(edit::CurrentMeasure(measure, 7, 3));
+    measure.extents = std::make_shared<const edit::ModelExtents>(measured);
+    measure.session = 7;
+    measure.revision = 3;
+    CHECK(edit::CurrentMeasure(measure, 7, 3));
+    CHECK_FALSE(edit::CurrentMeasure(measure, 7, 4));
+    CHECK_FALSE(edit::CurrentMeasure(measure, 8, 3));
 }
 
 TEST_CASE("the export writes the recomputed extents", "[extents]") {

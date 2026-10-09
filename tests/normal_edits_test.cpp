@@ -10,6 +10,7 @@
 #include "edit/element_selection.h"
 #include "edit/mesh_stats.h"
 #include "edit/model_create.h"
+#include "edit/normals_wheel_commands.h"
 #include "localization.h"
 #include "mcp/command_batch.h"
 
@@ -132,7 +133,7 @@ TEST_CASE("A command with nothing to do journals nothing and adopts nothing", "[
     Ok(session, "mesh_create", R"({"primitive":"cylinder","size":10,"sides":12,"name":"Can"})");
     const std::vector<u8> made = Bytes(session);
     const usize entries = session.JournalSize();
-    // As it was made, a cylinder is already what 80 degrees gives.
+    // As it was made, a cylinder is already what the default 60 degrees gives.
     const commands::CommandResult r = Call(session, "normals_auto_smooth", R"({"mesh":"Can"})");
     CHECK_FALSE(r.ok);
     CHECK(r.error.find("already") != std::string::npos);
@@ -158,7 +159,7 @@ TEST_CASE("W1: a faceted model smooths at the angle, and a first write is one Un
 
     const commands::CommandResult smoothed = Ok(session, "normals_auto_smooth", R"({"mesh":"Can"})");
     INFO(smoothed.text);
-    CHECK(smoothed.text.find("80") != std::string::npos);
+    CHECK(smoothed.text.find("60") != std::string::npos);
     CHECK(smoothed.data.numberOf("hard_edges", -1) == 24); // the two rims
     CHECK(ShadingOf(session).groups == 1);
     CHECK(smoothed.data.numberOf("file_vertices", -1) < facetedVertices);
@@ -324,6 +325,66 @@ TEST_CASE("GN5: a custom normal turns with its face in the Mesh workspace", "[no
     REQUIRE(session.Undo());
     for (const Vector3f& n : customNormals())
         CHECK(n.z > 0.999f);
+}
+
+TEST_CASE("The wheel dims an entry exactly where its command refuses for want of a selection",
+          "[normals][commands][wheel]") {
+    using W = edit::NormalsWheelCommand;
+    struct Level {
+        const char* name;
+        edit::MeshLevel level;
+        const char* where; ///< What selects something at it, on the ball.
+    };
+    const Level kLevels[] = {
+        {"vertices", edit::MeshLevel::Vertex, R"({"position":{"axis":"z","above":3}})"},
+        {"edges", edit::MeshLevel::Edge, R"({"position":{"axis":"z","above":3}})"},
+        {"faces", edit::MeshLevel::Polygon, kCap},
+        {"meshes", edit::MeshLevel::Mesh, nullptr},
+    };
+    struct Verb {
+        W wheel;
+        const char* command;
+        u32 levels; ///< A bit a `kLevels` row the command's schema takes.
+    };
+    const Verb kVerbs[] = {
+        {W::Hard, "mesh_hard", 0b1111},     {W::Soft, "mesh_soft", 0b1111},   {W::Reset, "normals_reset", 0b1111},
+        {W::Keep, "normals_keep", 0b1111},  {W::Group, "normals_group", 0b1100}, {W::Favor, "normals_favor", 0b0100},
+        {W::AutoSmooth, "normals_auto_smooth", 0b1111},
+    };
+    u32 dim = 0, lit = 0;
+    for (const Verb& verb : kVerbs)
+        for (u32 l = 0; l < 4; ++l) {
+            if (!(verb.levels & (1u << l)))
+                continue;
+            for (const bool picked : {false, true}) {
+                if (picked && !kLevels[l].where)
+                    continue;
+                // A ball each time: nothing on it is hard, grouped or custom yet.
+                edit::EditSession session = NewSession();
+                Ok(session, "mesh_create", R"({"primitive":"sphere","size":10,"sides":16,"segments":8,"name":"Ball"})");
+                std::string args = std::string(R"({"mesh":"Ball","level":")") + kLevels[l].name + "\"";
+                if (picked)
+                    args += std::string(R"(,"where":)") + kLevels[l].where;
+                args += "}";
+                const commands::CommandResult r = Call(session, verb.command, args);
+                INFO(verb.command << " " << args << ": " << (r.ok ? r.text : r.error));
+                // Which of the two sentences it was refused with, if either: "nothing
+                // to change" is a different answer, and not the wheel's to give.
+                const auto says = [&](const char* key) { return !r.ok && r.error.find(i18n::tr(key)) != std::string::npos; };
+                const char* said = says("edit.normals.refused.polygons")                                        ? "edit.normals.refused.polygons"
+                                   : says("edit.normals.refused.empty") || says("edit.mesh.refused.empty_selection") ? "edit.normals.refused.empty"
+                                                                                                                 : "";
+                edit::NormalsWheelState state;
+                state.level = kLevels[l].level;
+                state.selection = picked;
+                const char* wheel = edit::NormalsWheelRefusal(verb.wheel, state);
+                CHECK(std::string(wheel ? wheel : "") == said);
+                (wheel ? dim : lit) += 1;
+            }
+        }
+    // Both answers were met, or the comparison compared nothing.
+    CHECK(dim >= 6);
+    CHECK(lit >= 20);
 }
 
 TEST_CASE("Tangents are built where a mesh has none, and a rebuild that changes nothing says so",

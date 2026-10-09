@@ -252,6 +252,24 @@ TEST_CASE("close keys narrow to lines rather than merge into one", "[anim][a5]")
         CHECK(w == 1u);
 }
 
+TEST_CASE("each kind the filter shows has a lane and keeps its order", "[anim][a5]") {
+    // All three: position over rotation over scale.
+    CHECK(tl::LaneCount(edit::kTrsAll) == 3u);
+    CHECK(tl::LaneOf(edit::kTrsAll, 0) == 0);
+    CHECK(tl::LaneOf(edit::kTrsAll, 1) == 1);
+    CHECK(tl::LaneOf(edit::kTrsAll, 2) == 2);
+    // A kind filtered out has no lane, and the ones after it move up.
+    const u8 noRotation = edit::kTrsTranslation | edit::kTrsScale;
+    CHECK(tl::LaneCount(noRotation) == 2u);
+    CHECK(tl::LaneOf(noRotation, 0) == 0);
+    CHECK(tl::LaneOf(noRotation, 1) == -1);
+    CHECK(tl::LaneOf(noRotation, 2) == 1);
+    // Nothing shown is still a band one lane high, and no fourth kind exists.
+    CHECK(tl::LaneCount(0) == 1u);
+    CHECK(tl::LaneOf(0, 0) == -1);
+    CHECK(tl::LaneOf(edit::kTrsAll, 3) == -1);
+}
+
 TEST_CASE("the marquee takes the columns in its range whichever way it was dragged", "[anim][a5]") {
     const std::vector<u32> columns = {0, 250, 400, 600, 1000};
     const tl::ColumnRange forward = tl::ColumnsInRange(columns, 240.0f, 610.0f);

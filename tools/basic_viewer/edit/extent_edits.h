@@ -52,6 +52,9 @@ struct ModelExtents {
 /// What @p document states for @p model now.
 ModelExtents ReadExtents(const wem::Document& document, u32 model);
 
+/// Whether @p extent says anything: all zeros is what "no bound" is stored as.
+bool HasVolume(const wem::Extent& extent);
+
 /// The step: every bound before and after. Whole sets rather than the ones
 /// that moved, because the set is a few hundred bytes.
 struct ExtentEdit {

@@ -2857,16 +2857,8 @@ void Ribbon::BuildToolsGroup() {
                         animationManager_.Open();
                 }
                 Tip("ribbon.sequences.tip");
-            }
-            // In every workspace: the extents are the whole model's, and an
-            // edit in any workspace can move them. Save As and Export run it
-            // on their own before they write.
-            if (ui::RibbonButton("##extentsbtn", ui::Icon::Extents, i18n::tr("ribbon.extents")))
-                ctx_.app.Edit().RecomputeExtents();
-            Tip("ribbon.extents.tip");
-            // The Curve Editor, in the workspace whose curves it edits
-            // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.1).
-            if (ActiveWorkspace() == Workspace::Animations) {
+                // The Curve Editor, in the workspace whose curves it edits
+                // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.1).
                 if (ui::RibbonButton("##curveeditorbtn", ui::Icon::Curve, i18n::tr("ribbon.curve_editor")))
                     curveEditor_.OpenTool();
                 Tip("ribbon.curve_editor.tip");

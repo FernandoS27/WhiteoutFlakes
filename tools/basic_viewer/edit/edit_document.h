@@ -477,9 +477,9 @@ public:
     bool ActivateProfile(::whiteout::models::wem::ProfileId profile);
 
     // ---- Extents (extent_edits.h) ----
-    /// Tools ▸ Recompute Extents: measure every bound the model states again,
-    /// journalled as one edit, and say what came of it in @ref Status. False
-    /// when nothing moved, or there is no buffer.
+    /// The Workshop's Extents tool's Recompute: measure every bound the model
+    /// states again, journalled as one edit, and say what came of it in
+    /// @ref Status. False when nothing moved, or there is no buffer.
     bool RecomputeExtents();
     /// What every write of the buffer calls first — Save As and each export:
     /// the extents recomputed, then the actor rebuilt if that or an earlier edit

@@ -29,7 +29,7 @@
 // import list line and the export's own rows), edit-view, edit-view-camera,
 // edit-view-nodes, edit-view-anim, edit-view-geosets (geoset 0 hidden),
 // edit-view-weights (the Skin workspace's Weights submenu),
-// edit-extents (after Recompute Extents), edit-nodes,
+// edit-nodes,
 // edit-nodes-selected, edit-nodes-xray, edit-nodes-inspect, edit-nodes-emitter,
 // edit-nodes-collision, edit-nodes-camera, edit-nodes-list, edit-nodes-create,
 // edit-nodes-list-filter (Select from List with "ref" typed in its filter),
@@ -89,6 +89,8 @@
 // slot Copy takes in Nodes), edit-anim-trail (Attack or Walk, its busiest node and
 // that node's parent selected: two motion trails), edit-anim-start, edit-anim-keys (columns selected, the
 // context menu open), edit-anim-frames (every node selected, at 30 fps),
+// edit-anim-fold (the timeline's More list held open, for a --ui-shot-width
+// narrow enough that its controls row has folded),
 // edit-anim-keyprops (Key Properties on a TCB key),
 // edit-anim-dialog, edit-anim-dialog-multi (Sequences with three rows picked, on
 // Repeat), edit-anim-empty (a model with no animations), edit-anim-panel
@@ -225,6 +227,9 @@
 // edit-workshop-fracture-filling-cycle (that created, opened and removed: the
 // draft that is left, if the material came and went with the fracture),
 // edit-workshop-tools (the ribbon's Tool menu, by category, held open),
+// edit-workshop-extents (the Extents tool on the second animation: the
+// model's, the animation's and the geosets' boxes around it) and
+// edit-workshop-extents-recomputed (that after Recompute),
 // edit-layout-wide, -floating, -minimized, -maximized and -rail (the Nodes
 // panel dragged wider, torn off, minimized with Select from List into the
 // tray, Select from List maximized, the rail reordered), edit-uv-window-minimized

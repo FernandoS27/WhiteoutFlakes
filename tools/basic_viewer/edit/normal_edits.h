@@ -46,7 +46,7 @@ NormalsSaid RunHardSoft(const ElementScope& scope, MeshLevel level, bool hard);
 NormalsSaid RunGroup(const ElementScope& scope, MeshLevel level);
 
 struct AutoSmoothParams {
-    f32 angleDeg = 80.0f;
+    f32 angleDeg = 60.0f;
     bool keepHard = false;
     bool hardAtUvSeams = false;
 };

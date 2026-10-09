@@ -161,7 +161,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
       uvWheel_(ctx_, uvOverlay_, uvWindow_, uvPanel_), uvRibbon_(ctx_, uvOverlay_, uvPanel_, uvWindow_),
       normalsOverlay_(ctx_, elementOverlay_, meshOverlay_), normalsPanel_(ctx_, normalsOverlay_),
-      normalsRibbon_(ctx_, normalsOverlay_),
+      normalsRibbon_(ctx_, normalsOverlay_), normalsWheel_(ctx_, normalsOverlay_, meshOverlay_),
       physicsOverlay_(ctx_, elementOverlay_), physicsList_(ctx_, physicsOverlay_), physicsRibbon_(ctx_, physicsOverlay_, physicsList_),
       physicsPanel_(ctx_, physicsList_, physicsOverlay_, physicsRibbon_),
       physicsWheel_(ctx_, physicsOverlay_, physicsList_, physicsPanel_, physicsRibbon_),
@@ -170,6 +170,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       sceneMergeWindow_(ctx_),
       portraitOverlay_(ctx_),
       fractureOverlay_(ctx_),
+      extentsOverlay_(ctx_),
       viewportMenu_(ctx_, meshOverlay_, skinOverlay_),
       nodeOverlay_(ctx_),
       nodeInspector_(ctx_, nodeOverlay_, curveEditor_),
@@ -331,6 +332,7 @@ void ViewerUI::BuildFrame() {
     meshWheel_.Build();
     // And the UV wheel, after its overlay, for the same reason.
     uvWheel_.Build();
+    normalsWheel_.Build();
     // And after it, for the same reason: the skin overlay writes element states
     // and the weight view (EDIT_MODE_SKIN_DESIGN.md §2.6).
     skinOverlay_.Build();
@@ -346,6 +348,8 @@ void ViewerUI::BuildFrame() {
     // And its Portrait Maker, which takes the camera the frame renders with.
     portraitOverlay_.Build();
     fractureOverlay_.Build();
+    // The Extents tool's boxes: scene lines, so after the node overlay too.
+    extentsOverlay_.Build();
     // Last in the Skin workspace's right-button queue, as the node wheel is in
     // Nodes: it reads the overlay's stroke, radial and New Part this frame.
     skinWheel_.Build();
@@ -2061,14 +2065,6 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         viewportMenu_.HoldOpenForShot(submenu);
         return true;
     }
-    // Recompute Extents through the ribbon's own call: the status line says
-    // what it did, and Undo lights when it changed something.
-    if (panel == "edit-extents") {
-        if (!app.Edit().Enter())
-            return false;
-        app.Edit().RecomputeExtents();
-        return true;
-    }
     if (panel == "settings-general") {
         settings_.ShowGeneralForShot();
         return true;
@@ -2744,6 +2740,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-anim-dialog-multi" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
         panel == "edit-anim-panel" || panel == "edit-anim-trail" || panel == "edit-anim-frames" ||
+        panel == "edit-anim-fold" ||
         panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
         panel == "edit-anim-createkey" || panel == "edit-anim-new" || panel == "edit-anim-constraint" ||
         panel == "edit-preview-constraint" || curves) {
@@ -2925,6 +2922,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             animationTimeline_.OpenKeysForShot();
             return best != wem::kInvalidNode;
         }
+        if (panel == "edit-anim-fold") {
+            // Wants `--ui-shot-width` narrow enough that the row has folded.
+            animationTimeline_.HoldMoreForShot();
+            return best != wem::kInvalidNode;
+        }
         if (panel == "edit-anim-keyprops") {
             if (best == wem::kInvalidNode)
                 return false;
@@ -2974,7 +2976,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 // The Normals workspace's shots (EDIT_MODE_NORMALS_PLAN.md N3 step 12):
 // `edit-normals` the workspace as it opens, in Clay with hard edges bold;
 // `-groups` the smooth groups tinted; `-lines` a line a fan; `-check` the
-// panel's Check card open; `-aim` the Aim handle out over everything selected.
+// panel's Check card open; `-aim` the Aim handle out over everything selected;
+// `-wheel` the ring held open, and `-wheel-level`, `-wheel-select` and
+// `-wheel-view` each second ring over it.
 bool ViewerUI::OpenNormalsForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -2998,6 +3002,16 @@ bool ViewerUI::OpenNormalsForShot(std::string_view panel) {
         session->SetLevel(edit::MeshLevel::Mesh);
         options.tool = edit::NormalsTool::Aim;
     }
+    constexpr std::pair<std::string_view, edit::NormalsSubmenu> kWheelShots[] = {
+        {"edit-normals-wheel", edit::NormalsSubmenu::None},
+        {"edit-normals-wheel-level", edit::NormalsSubmenu::Level},
+        {"edit-normals-wheel-select", edit::NormalsSubmenu::Select},
+        {"edit-normals-wheel-view", edit::NormalsSubmenu::View},
+    };
+    // Away from the middle, as the Mesh wheel's shots stand.
+    for (const auto& [name, submenu] : kWheelShots)
+        if (panel == name)
+            normalsWheel_.HoldOpenForShot(submenu, ImVec2(420.0f, 330.0f));
     return true;
 }
 
@@ -3330,6 +3344,21 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         ws.rescalePreview = panel == "edit-workshop-rescale";
         app.Edit().TouchWorkshop();
         return panel != "edit-workshop-rescaled" || app.Edit().RescaleScene(2.0f);
+    }
+    // The Extents tool on the model's second animation, its geosets' boxes
+    // shown too; `-recomputed` after Recompute, when Undo lights if it
+    // changed something.
+    if (panel == "edit-workshop-extents" || panel == "edit-workshop-extents-recomputed") {
+        WorkshopState& ws = app.Edit().Workshop();
+        ws.tool = WorkshopState::Tool::Extents;
+        ws.extents.showGeosets = true;
+        if (app.Playback().SequenceNames().size() > 1)
+            app.Playback().SelectSequence(1);
+        if (panel == "edit-workshop-extents-recomputed") {
+            app.Edit().RecomputeExtents();
+            ws.extents.status = app.Edit().Status();
+        }
+        return true;
     }
     if (panel == "edit-workshop-tools") {
         app.Edit().Workshop().tool = WorkshopState::Tool::SceneRescale;

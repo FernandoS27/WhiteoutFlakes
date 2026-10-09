@@ -2413,6 +2413,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/uv_edit.cpp
     tools/basic_viewer/edit/uv_sets.cpp
     tools/basic_viewer/edit/normal_edits.cpp
+    tools/basic_viewer/edit/normals_wheel_commands.cpp
     tools/basic_viewer/edit/uv_edits.cpp
     tools/basic_viewer/edit/uv_projector.cpp
     tools/basic_viewer/edit/uv_pick.cpp
@@ -2476,8 +2477,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/anim_curves.cpp
     tools/basic_viewer/edit/anim_sample.cpp
     tools/basic_viewer/edit/anim_channels.cpp
-    # Recompute Extents, which every export of the buffer runs first.
+    # Recompute Extents, which every export of the buffer runs first, and the
+    # Workshop tool that shows them.
     tools/basic_viewer/edit/extent_edits.cpp
+    tools/basic_viewer/edit/extents_tool.cpp
     # The Profiles workspace: add, delete and activate a profile's material set.
     tools/basic_viewer/edit/profile_edits.cpp
     tools/basic_viewer/edit/profile_mask.cpp
@@ -2576,6 +2579,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/anim_layers_editor.cpp
     tools/basic_viewer/ui/key_reduce_editor.cpp
     tools/basic_viewer/ui/scene_rescale_editor.cpp
+    tools/basic_viewer/ui/extents_editor.cpp
+    tools/basic_viewer/ui/extents_overlay.cpp
     tools/basic_viewer/ui/portrait_editor.cpp
     tools/basic_viewer/ui/portrait_overlay.cpp
     tools/basic_viewer/ui/fracture_editor.cpp
@@ -2595,6 +2600,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/normals_overlay.cpp
     tools/basic_viewer/ui/normals_panel.cpp
     tools/basic_viewer/ui/normals_ribbon.cpp
+    tools/basic_viewer/ui/normals_wheel.cpp
     tools/basic_viewer/ui/uv_overlay.cpp
     tools/basic_viewer/ui/uv_projector_tool.cpp
     tools/basic_viewer/ui/uv_window.cpp
@@ -2744,6 +2750,7 @@ list(REMOVE_ITEM WHITEOUTFLAKES_EDIT_CORE_SOURCES
     tools/basic_viewer/edit/node_pick.cpp
     tools/basic_viewer/edit/node_create.cpp
     tools/basic_viewer/edit/mesh_wheel_commands.cpp
+    tools/basic_viewer/edit/normals_wheel_commands.cpp
     tools/basic_viewer/edit/physics_wheel_commands.cpp
     tools/basic_viewer/edit/skin_wheel_commands.cpp
     tools/basic_viewer/edit/uv_wheel_commands.cpp)

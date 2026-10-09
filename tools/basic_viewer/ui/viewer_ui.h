@@ -43,6 +43,7 @@
 #include "ui/physics_timeline.h"
 #include "ui/physics_wheel.h"
 #include "ui/portrait_overlay.h"
+#include "ui/extents_overlay.h"
 #include "ui/fracture_overlay.h"
 #include "ui/scene_merge_overlay.h"
 #include "ui/scene_merge_window.h"
@@ -59,6 +60,7 @@
 #include "ui/normals_overlay.h"
 #include "ui/normals_panel.h"
 #include "ui/normals_ribbon.h"
+#include "ui/normals_wheel.h"
 #include "ui/uv_overlay.h"
 #include "ui/uv_panel.h"
 #include "ui/uv_ribbon.h"
@@ -268,6 +270,7 @@ private:
     NormalsOverlay normalsOverlay_;
     NormalsPanel normalsPanel_;
     NormalsRibbon normalsRibbon_;
+    NormalsWheel normalsWheel_;
     /// The Physics workspace (WEM_PHYSICS_DESIGN.md §9): its view, its
     /// right-edge panel, and its ribbon groups, which run its keys too.
     PhysicsOverlay physicsOverlay_;
@@ -289,6 +292,8 @@ private:
     PortraitOverlay portraitOverlay_;
     /// The Workshop's Fracture view: the meshes to break, then the draft's pieces.
     FractureOverlay fractureOverlay_;
+    /// The Workshop's Extents view: the boxes the model states, around it.
+    ExtentsOverlay extentsOverlay_;
     /// The label in the 3D view's corner and every display option behind it.
     ViewportMenu viewportMenu_;
     /// The Nodes workspace: the viewport overlay, which the frame builds last

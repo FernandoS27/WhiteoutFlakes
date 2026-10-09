@@ -67,6 +67,10 @@ $shots = @(
     @{ panel = "edit-normals-lines";   args = @() },
     @{ panel = "edit-normals-check";   args = @() },
     @{ panel = "edit-normals-aim";     args = @() },
+    @{ panel = "edit-normals-wheel";        args = @() },
+    @{ panel = "edit-normals-wheel-level";  args = @() },
+    @{ panel = "edit-normals-wheel-select"; args = @() },
+    @{ panel = "edit-normals-wheel-view";   args = @() },
     @{ panel = "edit-uv";              args = @() },
     @{ panel = "edit-uv-window";       args = @() },
     @{ panel = "edit-uv-layout";       args = @() },
@@ -133,6 +137,8 @@ $shots = @(
     # selected under its gizmo, and that group placed beside the model.
     @{ panel = "edit-workshop-rescale";  args = @() },
     @{ panel = "edit-workshop-rescaled"; args = @() },
+    @{ panel = "edit-workshop-extents";  args = @() },
+    @{ panel = "edit-workshop-extents-recomputed"; args = @() },
     @{ panel = "edit-workshop-merge";    args = @() },
     @{ panel = "edit-workshop-merge-placed"; args = @() },
     # The Merge Options window on each tab.

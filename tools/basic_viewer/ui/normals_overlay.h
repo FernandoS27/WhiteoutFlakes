@@ -92,6 +92,15 @@ public:
         notice_.clear();
     }
     /// The lines are more than can be drawn: the panel says to select.
+    /// A marquee, a lasso or a handle is held: the wheel waits for it.
+    bool Dragging() const {
+        return dragging_ || drag_.Pressing();
+    }
+    /// The next frame's clicks are not this view's: the wheel was up, or its
+    /// click closed it.
+    void BlockForFrame() {
+        blockFrame_ = true;
+    }
     /// Whether the grey view on screen is Clay's, not one the user picked.
     bool ClaySet() const {
         return claySet_;
@@ -153,6 +162,7 @@ private:
     f32 linesSize_ = 0.0f; ///< The offered meshes' span, which a line's length is a share of.
     bool linesCapped_ = false;
     bool claySet_ = false;
+    bool blockFrame_ = false; ///< `BlockForFrame`'s request, taken by the next Build.
 
     std::string notice_;
     bool noticeRefused_ = false;

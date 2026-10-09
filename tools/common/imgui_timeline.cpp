@@ -180,6 +180,22 @@ ColumnRange ColumnsInRange(std::span<const u32> columnMs, f32 fromMs, f32 toMs) 
     return range;
 }
 
+u32 LaneCount(u8 lanes) {
+    u32 count = 0;
+    for (u32 k = 0; k < 3; ++k)
+        count += (lanes >> k) & 1u;
+    return std::max(1u, count);
+}
+
+i32 LaneOf(u8 lanes, u32 kind) {
+    if (kind >= 3 || !(lanes & (1u << kind)))
+        return -1;
+    i32 row = 0;
+    for (u32 k = 0; k < kind; ++k)
+        row += (lanes >> k) & 1;
+    return row;
+}
+
 } // namespace timeline
 
 // ---- The widgets --------------------------------------------------------------
@@ -202,13 +218,60 @@ struct GestureState {
 };
 GestureState s_gesture;
 
+/// What the pointer is over on the track bar: the column, which lights from
+/// dark each time the pointer reaches another, and the time a press on the
+/// ruler would seek to, kept so its tag can fade where it last stood.
+struct HoverState {
+    ImGuiID owner = 0;
+    i32 column = -1;
+    f32 lit = 0.0f;
+    f32 seekMs = 0.0f;
+};
+HoverState s_hover;
+
 /// How far the pointer travels before a press on the keys is a drag.
 constexpr f32 kDragThreshold = 4.0f;
 /// The closest a frame ruler draws its minor ticks.
 constexpr f32 kMinTickSpacing = 5.0f;
+/// How long a thing under the pointer takes to light, in seconds.
+constexpr f32 kLight = 0.10f;
+/// How far behind a playing playhead its wake reaches, in pixels.
+constexpr f32 kWake = 44.0f;
 
 ImVec2 Add(ImVec2 a, ImVec2 b) {
     return ImVec2(a.x + b.x, a.y + b.y);
+}
+
+/// @p a on its way to @p b. The grounds are mixed to an opaque colour rather
+/// than washed over what is under them: the hosts blend in linear light, where
+/// a few percent of white over a dark ground comes out several times that.
+ImU32 Mixed(ImU32 a, ImU32 b, f32 t) {
+    const ImVec4 from = ImGui::ColorConvertU32ToFloat4(a);
+    const ImVec4 to = ImGui::ColorConvertU32ToFloat4(b);
+    t = std::clamp(t, 0.0f, 1.0f);
+    return ImGui::ColorConvertFloat4ToU32(ImVec4(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t,
+                                                 from.z + (to.z - from.z) * t, from.w + (to.w - from.w) * t));
+}
+
+ImU32 Faded(ImU32 col, f32 by) {
+    const f32 a = static_cast<f32>((col >> IM_COL32_A_SHIFT) & 0xFFu) * std::clamp(by, 0.0f, 1.0f);
+    return (col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(a) << IM_COL32_A_SHIFT);
+}
+
+/// How far a thing is lit, 0-1, one frame nearer @p on. Kept in the window's
+/// storage under @p key, and settled at once without @p motion.
+f32 Lit(ImGuiID key, bool on, bool motion) {
+    ImGuiStorage* memory = ImGui::GetStateStorage();
+    const f32 target = on ? 1.0f : 0.0f;
+    f32 value = memory->GetFloat(key, 0.0f);
+    if (!motion) {
+        value = target;
+    } else {
+        const f32 step = ImGui::GetIO().DeltaTime / kLight;
+        value = target > value ? std::min(target, value + step) : std::max(target, value - step);
+    }
+    memory->SetFloat(key, value);
+    return value * value * (3.0f - 2.0f * value);
 }
 
 /// @p ms as the ruler labels it: seconds, with no trailing zeros.
@@ -216,10 +279,23 @@ void FormatSeconds(char* out, usize size, u32 ms) {
     std::snprintf(out, size, "%g", static_cast<double>(ms) / 1000.0);
 }
 
+/// @p ms as the pointer's tag reads it, in the ruler's unit: seconds to the
+/// millisecond, or a frame, whole when @p ms is the millisecond it lands on.
+void FormatPointerTime(char* out, usize size, u32 ms, u32 fps) {
+    if (fps == 0) {
+        std::snprintf(out, size, "%.3f", static_cast<double>(ms) / 1000.0);
+        return;
+    }
+    const f64 frame = static_cast<f64>(ms) * fps / 1000.0;
+    const f64 whole = std::round(frame);
+    const bool onFrame = std::llround(whole * 1000.0 / fps) == static_cast<i64>(ms);
+    std::snprintf(out, size, onFrame ? "%.0f" : "%.2f", onFrame ? whole : frame);
+}
+
 } // namespace
 
 TimeSliderResult TimeSlider(const char* id, u32 playheadMs, u32 durationMs, const char* label,
-                            ImVec2 size) {
+                            ImVec2 size, bool motion) {
     TimeSliderResult result;
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const ImVec2 p1 = Add(p0, size);
@@ -260,36 +336,50 @@ TimeSliderResult TimeSlider(const char* id, u32 playheadMs, u32 durationMs, cons
     }
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const f32 rounding = style.FrameRounding;
-    dl->AddRectFilled(ImVec2(groove0, p0.y), ImVec2(groove1, p1.y),
-                      ImGui::GetColorU32(ImGuiCol_FrameBg), rounding);
-    // The arrows at either end, which step the playhead.
-    const f32 half = size.y * 0.22f;
+    const ImU32 ground = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonActive);
+    const ImU32 dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
     const f32 cy = (p0.y + p1.y) * 0.5f;
+    const f32 hx = timeline::MsToX(axis, static_cast<f32>(std::min(playheadMs, durationMs)));
     const bool overBack = result.hovered && mouse.x < groove0;
     const bool overOn = result.hovered && mouse.x > groove1;
-    const ImU32 dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
-    const ImU32 lit = ImGui::GetColorU32(ImGuiCol_Text);
-    const f32 backX = p0.x + arrowW * 0.5f;
-    const f32 onX = p1.x - arrowW * 0.5f;
-    dl->AddTriangleFilled(ImVec2(backX - half, cy), ImVec2(backX + half * 0.7f, cy - half),
-                          ImVec2(backX + half * 0.7f, cy + half), overBack ? lit : dim);
-    dl->AddTriangleFilled(ImVec2(onX + half, cy), ImVec2(onX - half * 0.7f, cy + half),
-                          ImVec2(onX - half * 0.7f, cy - half), overOn ? lit : dim);
+    const bool grabbing = s_gesture.owner == self && s_gesture.gesture == Gesture::SliderScrub;
+
+    // The groove: a well sunk into the strip, filled as far as the playhead has
+    // come, so how much of the animation is behind it reads at a glance.
+    const f32 inset = std::floor(size.y * 0.22f);
+    const ImVec2 g0(groove0, p0.y + inset);
+    const ImVec2 g1(groove1, p1.y - inset);
+    const f32 grooveRound = (g1.y - g0.y) * 0.5f;
+    const ImU32 well = Mixed(ground, IM_COL32_BLACK, 0.38f);
+    dl->AddRectFilled(g0, g1, well, grooveRound);
+    if (hx > g0.x + grooveRound)
+        dl->AddRectFilled(g0, ImVec2(hx, g1.y), Mixed(well, accent, 0.30f), grooveRound, ImDrawFlags_RoundCornersLeft);
+
+    // The arrows at either end, which step the playhead.
+    const auto arrow = [&](f32 x, f32 dir, f32 lit) {
+        if (lit > 0.0f)
+            dl->AddCircleFilled(ImVec2(x, cy), size.y * 0.46f,
+                                Mixed(ground, ImGui::GetColorU32(ImGuiCol_ButtonHovered), lit * 0.30f), 20);
+        const f32 half = size.y * 0.22f;
+        dl->AddTriangleFilled(ImVec2(x + dir * half, cy), ImVec2(x - dir * half * 0.7f, cy + dir * half),
+                              ImVec2(x - dir * half * 0.7f, cy - dir * half), Mixed(dim, ink, lit));
+    };
+    arrow(p0.x + arrowW * 0.5f, -1.0f, Lit(self + 1u, overBack, motion));
+    arrow(p1.x - arrowW * 0.5f, 1.0f, Lit(self + 2u, overOn, motion));
 
     // The handle is the playhead, labelled with where it is.
-    const f32 hx = timeline::MsToX(axis, static_cast<f32>(std::min(playheadMs, durationMs)));
+    const f32 hot = Lit(self + 3u, grabbing || (result.hovered && !overBack && !overOn), motion);
     const ImVec2 h0(hx - handleW * 0.5f, p0.y + 1.0f);
     const ImVec2 h1(hx + handleW * 0.5f, p1.y - 1.0f);
-    const bool grabbing = s_gesture.owner == self && s_gesture.gesture == Gesture::SliderScrub;
-    dl->AddRectFilled(h0, h1,
-                      ImGui::GetColorU32(grabbing ? ImGuiCol_ButtonActive
-                                                  : (result.hovered ? ImGuiCol_ButtonHovered
-                                                                    : ImGuiCol_Button)),
-                      rounding);
+    const f32 handleRound = (h1.y - h0.y) * 0.5f;
+    const ImU32 body = grabbing ? accent : Mixed(ImGui::GetColorU32(ImGuiCol_Button), accent, 0.28f + 0.32f * hot);
+    dl->AddRectFilled(h0, h1, body, handleRound);
+    dl->AddRect(h0, h1, Mixed(body, IM_COL32_WHITE, 0.16f + 0.34f * hot), handleRound);
     dl->AddText(ImVec2(std::floor(hx - labelW * 0.5f),
                        std::floor(cy - ImGui::GetTextLineHeight() * 0.5f)),
-                lit, label);
+                ink, label);
     return result;
 }
 
@@ -409,19 +499,47 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
     // ---- Drawing ----
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(p0, p1, true);
-    dl->AddRectFilled(p0, ImVec2(p1.x, rulerBottom), ImGui::GetColorU32(ImGuiCol_FrameBg));
-    dl->AddRectFilled(ImVec2(p0.x, rulerBottom), p1, ImGui::GetColorU32(ImGuiCol_FrameBg, 0.55f));
+    const ImU32 ground = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonActive);
+    // The ruler stands a shade proud of the strip and the keys lie in a well
+    // under it, so the two bands part without a rule between them.
+    const ImU32 rulerGround = Mixed(ground, ink, 0.08f);
+    const ImU32 well = Mixed(ground, IM_COL32_BLACK, 0.38f);
+    dl->AddRectFilled(p0, ImVec2(p1.x, rulerBottom), rulerGround);
+    dl->AddRectFilled(ImVec2(p0.x, rulerBottom), p1, well);
+
+    // The lanes: one for each kind shown, a breath of its colour, so an empty
+    // one still says what would be keyed there.
+    const u32 laneCount = timeline::LaneCount(style.lanes);
+    const f32 bandH = p1.y - rulerBottom;
+    const f32 laneH = std::max(
+        2.0f, std::floor((bandH - 6.0f - static_cast<f32>(laneCount - 1)) / static_cast<f32>(laneCount)));
+    const f32 lanesH = laneH * static_cast<f32>(laneCount) + static_cast<f32>(laneCount - 1);
+    const f32 lanesTop = rulerBottom + std::floor((bandH - lanesH) * 0.5f);
+    const auto laneTop = [&](i32 row) { return lanesTop + static_cast<f32>(row) * (laneH + 1.0f); };
+    for (u32 k = 0; k < 3; ++k)
+        if (const i32 row = timeline::LaneOf(style.lanes, k); row >= 0)
+            dl->AddRectFilled(ImVec2(p0.x + 2.0f, laneTop(row)), ImVec2(p1.x - 2.0f, laneTop(row) + laneH),
+                              Mixed(well, style.kinds[k], 0.14f), 2.0f);
 
     // The ruler: minor ticks, and a labelled major one every step, in seconds
-    // or in frames.
-    const ImU32 tick = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    // or in frames. A major tick runs on down the keys as a faint rule, so a
+    // key is read against the time over it.
+    const ImU32 minorTick = Mixed(rulerGround, ink, 0.28f);
+    const ImU32 majorTick = Mixed(rulerGround, ink, 0.55f);
+    const ImU32 labelInk = Mixed(rulerGround, ink, 0.78f);
+    const ImU32 rule = Mixed(well, ink, 0.13f);
+    const ImU32 quiet = ImGui::GetColorU32(ImGuiCol_TextDisabled);
     const f32 rulerH = rulerBottom - p0.y;
     const auto drawTick = [&](f32 ms, const char* label) {
         const f32 x = std::floor(timeline::MsToX(axis, ms)) + 0.5f;
-        dl->AddLine(ImVec2(x, rulerBottom - (label ? rulerH * 0.55f : rulerH * 0.25f)),
-                    ImVec2(x, rulerBottom), tick);
-        if (label)
-            dl->AddText(ImVec2(x + 2.0f, p0.y), tick, label);
+        dl->AddLine(ImVec2(x, rulerBottom - (label ? rulerH * 0.5f : rulerH * 0.25f)),
+                    ImVec2(x, rulerBottom), label ? majorTick : minorTick);
+        if (label) {
+            dl->AddLine(ImVec2(x, rulerBottom), ImVec2(x, p1.y), rule);
+            dl->AddText(ImVec2(x + 3.0f, p0.y), labelInk, label);
+        }
     };
     char text[24];
     if (style.fps > 0) {
@@ -447,43 +565,54 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
         }
     }
 
-    // The columns: a key's colour is what it holds, in stripes when it holds
-    // more than one kind, white when selected. Close keys narrow, down to a
-    // line each, as Max draws them.
-    const f32 keyTop = rulerBottom + (p1.y - rulerBottom) * 0.2f;
-    const f32 keyBottom = p1.y - (p1.y - rulerBottom) * 0.2f;
+    // The column under the pointer lights from dark, and not while a drag is
+    // under way: the pointer is then carrying something, not choosing.
+    const bool choosing = s_gesture.gesture == Gesture::None || s_gesture.gesture == Gesture::Pending;
+    const i32 hotColumn = choosing ? result.hoveredColumn : -1;
+    if (s_hover.owner != self || s_hover.column != hotColumn) {
+        s_hover.owner = self;
+        s_hover.column = hotColumn;
+        s_hover.lit = 0.0f;
+    }
+    s_hover.lit = style.motion ? std::min(1.0f, s_hover.lit + io.DeltaTime / kLight) : 1.0f;
+
+    // The columns: a key is a mark in its kind's lane, in that kind's colour,
+    // and white when selected. Close keys narrow, down to a line each, as Max
+    // draws them. What stands behind a column says what it is to the pointer:
+    // the accent for a selected one, a lift for the one a click would take.
     const std::vector<u32> widths =
         timeline::KeyWidths(axis, times, static_cast<u32>(std::lround(keyHalf * 2.0f)));
     for (usize c = 0; c < columns.size(); ++c) {
         const TimelineColumn& column = columns[c];
-        const u32 w = widths[c];
+        const f32 w = static_cast<f32>(widths[c]);
         const f32 left = std::floor(timeline::MsToX(axis, static_cast<f32>(column.ms))) -
-                         static_cast<f32>((w - 1) / 2);
-        const ImVec2 k0(left, keyTop);
-        const ImVec2 k1(left + static_cast<f32>(w), keyBottom);
-        if (column.selected) {
-            dl->AddRectFilled(k0, k1, style.selected, 1.0f);
-        } else {
-            i32 kinds[3];
-            i32 count = 0;
-            for (i32 k = 0; k < 3; ++k)
-                if (column.kinds & (1u << k))
-                    kinds[count++] = k;
-            if (count == 0)
-                kinds[count++] = 0;
-            // Side by side while there is room for each, stacked once there is not.
-            const bool across = w >= 3u * static_cast<u32>(count);
-            const f32 stripe = (across ? k1.x - k0.x : k1.y - k0.y) / static_cast<f32>(count);
-            for (i32 i = 0; i < count; ++i) {
-                const f32 a = stripe * static_cast<f32>(i);
-                const f32 b = stripe * static_cast<f32>(i + 1);
-                dl->AddRectFilled(across ? ImVec2(k0.x + a, k0.y) : ImVec2(k0.x, k0.y + a),
-                                  across ? ImVec2(k0.x + b, k1.y) : ImVec2(k1.x, k0.y + b),
-                                  style.kinds[kinds[i]]);
-            }
+                         static_cast<f32>((widths[c] - 1) / 2);
+        const bool hot = static_cast<i32>(c) == hotColumn;
+        const ImVec2 b0(left - 2.0f, rulerBottom + 1.0f);
+        const ImVec2 b1(left + w + 2.0f, p1.y - 1.0f);
+        if (column.selected)
+            dl->AddRectFilled(b0, b1, Mixed(well, accent, 0.40f), 2.0f);
+        else if (hot)
+            dl->AddRectFilled(b0, b1, Mixed(well, ink, 0.24f * s_hover.lit), 2.0f);
+        const f32 round = w >= 4.0f ? 1.5f : 0.0f;
+        bool drawn = false;
+        for (u32 k = 0; k < 3; ++k) {
+            const i32 row = (column.kinds & (1u << k)) ? timeline::LaneOf(style.lanes, k) : -1;
+            if (row < 0)
+                continue;
+            const ImU32 col = column.selected ? style.selected
+                                              : hot ? Mixed(style.kinds[k], IM_COL32_WHITE, 0.45f * s_hover.lit)
+                                                    : style.kinds[k];
+            dl->AddRectFilled(ImVec2(left, laneTop(row) + 1.0f), ImVec2(left + w, laneTop(row) + laneH - 1.0f),
+                              col, round);
+            drawn = true;
         }
+        // A column of no kind the lanes show still has to be somewhere.
+        if (!drawn)
+            dl->AddRectFilled(ImVec2(left, lanesTop + 1.0f), ImVec2(left + w, lanesTop + lanesH - 1.0f),
+                              column.selected ? style.selected : style.kinds[0], round);
         if (column.overwritten)
-            dl->AddRect(ImVec2(k0.x - 2.0f, k0.y - 2.0f), ImVec2(k1.x + 2.0f, k1.y + 2.0f),
+            dl->AddRect(ImVec2(left - 2.0f, lanesTop - 1.0f), ImVec2(left + w + 2.0f, lanesTop + lanesH + 1.0f),
                         style.overwrite, 1.0f, 0, 2.0f);
     }
 
@@ -492,12 +621,15 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
     if (columns.empty() && style.emptyText) {
         const f32 w = ImGui::CalcTextSize(style.emptyText).x;
         dl->AddText(ImVec2(std::floor((p0.x + p1.x - w) * 0.5f), std::floor(keysMid - textH * 0.5f)),
-                    tick, style.emptyText);
+                    quiet, style.emptyText);
     }
     if (style.note) {
+        // On a plate: the keys run under where it stands.
         const f32 w = ImGui::CalcTextSize(style.note).x;
-        dl->AddText(ImVec2(std::floor(p1.x - w - 6.0f), std::floor(keysMid - textH * 0.5f)), tick,
-                    style.note);
+        const ImVec2 at(std::floor(p1.x - w - 8.0f), std::floor(keysMid - textH * 0.5f));
+        dl->AddRectFilled(ImVec2(at.x - 5.0f, at.y - 1.0f), ImVec2(at.x + w + 5.0f, at.y + textH + 1.0f), well,
+                          3.0f);
+        dl->AddText(at, labelInk, style.note);
     }
 
     if (result.marquee) {
@@ -505,17 +637,49 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
         const f32 b = timeline::MsToX(axis, result.marqueeToMs);
         const ImVec2 m0(std::min(a, b), rulerBottom + 1.0f);
         const ImVec2 m1(std::max(a, b), p1.y - 1.0f);
-        dl->AddRectFilled(m0, m1, ImGui::GetColorU32(ImGuiCol_ButtonActive, 0.18f));
-        dl->AddRect(m0, m1, ImGui::GetColorU32(ImGuiCol_ButtonActive, 0.7f));
+        dl->AddRectFilled(m0, m1, Faded(accent, 0.18f), 2.0f);
+        dl->AddRect(m0, m1, Faded(accent, 0.8f), 2.0f);
     }
 
-    // The playhead, through the ruler and the keys, with its mark on the ruler.
-    const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonActive);
+    // The playhead, through the ruler and the keys: a head on the ruler to find
+    // it by and to take hold of, and a wake behind it while it runs.
+    const bool scrubbing = s_gesture.owner == self && s_gesture.gesture == Gesture::RulerScrub;
     const f32 px = std::floor(timeline::MsToX(axis, static_cast<f32>(std::min(playheadMs, durationMs)))) + 0.5f;
+    if (style.playing) {
+        const f32 from = std::max(p0.x, px - kWake);
+        const ImU32 clear = Faded(accent, 0.0f);
+        const ImU32 full = Faded(accent, 0.38f);
+        dl->AddRectFilledMultiColor(ImVec2(from, rulerBottom), ImVec2(px, p1.y), clear, full, full, clear);
+    }
     dl->AddLine(ImVec2(px, p0.y), ImVec2(px, p1.y), accent, 2.0f);
-    const f32 mark = std::max(3.0f, rulerH * 0.3f);
-    dl->AddTriangleFilled(ImVec2(px - mark, p0.y), ImVec2(px + mark, p0.y), ImVec2(px, p0.y + mark),
-                          accent);
+    const f32 headHalf = std::max(4.0f, std::floor(rulerH * 0.32f));
+    const f32 shoulder = p0.y + std::floor(rulerH * 0.5f);
+    const ImVec2 head[5] = {ImVec2(px - headHalf, p0.y), ImVec2(px + headHalf, p0.y), ImVec2(px + headHalf, shoulder),
+                            ImVec2(px, shoulder + headHalf), ImVec2(px - headHalf, shoulder)};
+    dl->AddConvexPolyFilled(head, 5, scrubbing ? Mixed(accent, IM_COL32_WHITE, 0.30f) : accent);
+    dl->AddPolyline(head, 5, Mixed(accent, IM_COL32_BLACK, 0.45f), ImDrawFlags_Closed, 1.0f);
+
+    // Where a press would put the playhead, and the time there: over the ruler,
+    // which seeks, and over the whole bar when its keys are not to be touched.
+    const bool seeks =
+        result.hovered && s_gesture.gesture == Gesture::None && (mouse.y < rulerBottom || !style.editable);
+    if (seeks)
+        s_hover.seekMs = static_cast<f32>(
+            std::min(timeline::SnapMs(timeline::XToMs(axis, mouse.x), style.hoverStepMs, style.hoverStepMs > 0.0f),
+                     durationMs));
+    if (const f32 shown = Lit(self + 1u, seeks, style.motion); shown > 0.0f) {
+        const f32 gx = std::floor(timeline::MsToX(axis, s_hover.seekMs)) + 0.5f;
+        dl->AddLine(ImVec2(gx, p0.y), ImVec2(gx, p1.y), Faded(ink, 0.5f * shown));
+        FormatPointerTime(text, sizeof(text), static_cast<u32>(s_hover.seekMs), style.fps);
+        const ImVec2 textSize = ImGui::CalcTextSize(text);
+        const f32 tagW = textSize.x + 10.0f;
+        const f32 x0 = std::clamp(std::floor(gx - tagW * 0.5f), p0.x + 1.0f, std::max(p0.x + 1.0f, p1.x - 1.0f - tagW));
+        const ImVec2 t0(x0, p0.y + 1.0f);
+        const ImVec2 t1(x0 + tagW, rulerBottom - 1.0f);
+        dl->AddRectFilled(t0, t1, Faded(Mixed(ground, IM_COL32_BLACK, 0.55f), shown), 3.0f);
+        dl->AddRect(t0, t1, Faded(Mixed(accent, ink, 0.30f), shown), 3.0f);
+        dl->AddText(ImVec2(x0 + 5.0f, std::floor((t0.y + t1.y - textSize.y) * 0.5f)), Faded(ink, shown), text);
+    }
     dl->PopClipRect();
     return result;
 }

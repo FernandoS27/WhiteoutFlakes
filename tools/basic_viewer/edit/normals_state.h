@@ -25,7 +25,7 @@ struct NormalsViewOptions {
     NormalsTool tool = NormalsTool::Select;
 
     /// Auto smooth (§7): degrees, and its two switches.
-    f32 angle = 80.0f;
+    f32 angle = 60.0f;
     bool keepHard = false;
     bool hardAtUvSeams = false;
 

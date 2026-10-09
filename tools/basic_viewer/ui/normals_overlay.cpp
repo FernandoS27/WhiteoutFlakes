@@ -368,8 +368,9 @@ void NormalsOverlay::Build() {
 
     const edit::ElementScope scope = Scope(*session);
     const ImGuiIO& io = ImGui::GetIO();
-    // Alt is the camera's; a panel over the pointer has it.
-    const bool blocked = io.WantCaptureMouse || io.KeyAlt;
+    // Alt is the camera's; a panel over the pointer has it; so has the wheel.
+    const bool blocked = io.WantCaptureMouse || io.KeyAlt || blockFrame_;
+    blockFrame_ = false;
     if (!io.WantCaptureKeyboard && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         if (Options(*session).tool != NormalsTool::Select && !dragging_)
             SetTool(NormalsTool::Select);
