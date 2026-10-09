@@ -168,18 +168,25 @@ void DrawEventSymbol(ImDrawList* dl, EventCue cue, ImVec2 c, f32 size, ImU32 col
 
 } // namespace
 
-EventCue EventCueOf(std::string_view name) {
-    if (name.size() < 3)
-        return EventCue::Other;
-    const std::string_view code = name.substr(0, 3);
-    if (code == "SND")
+EventCue EventCueOf(const wem::Node& node) {
+    const auto* event = std::get_if<wem::EventPayload>(&node.payload);
+    // One that says no category is read as its file spells it.
+    wem::EventCategory category = event ? event->category : wem::EventCategory::None;
+    if (category == wem::EventCategory::None)
+        category = wem::ParseEventObjectName(node.name).category;
+    switch (category) {
+    case wem::EventCategory::Sound:
         return EventCue::Sound;
-    if (code == "SPL" || code == "UBR")
+    case wem::EventCategory::Splat:
+    case wem::EventCategory::UberSplat:
         return EventCue::Splat;
-    if (code == "FPT")
+    case wem::EventCategory::Footprint:
         return EventCue::Footprint;
-    if (code == "SPN")
+    case wem::EventCategory::SpawnModel:
         return EventCue::Spawn;
+    default:
+        break;
+    }
     return EventCue::Other;
 }
 
@@ -187,7 +194,7 @@ void DrawNodeSymbol(ImDrawList* dl, const wem::Node& node, ImVec2 at, f32 size, 
     if (const auto* light = std::get_if<wem::LightPayload>(&node.payload); light && node.kind == wem::NodeKind::Light)
         DrawLightSymbol(dl, light->kind, at, size, col);
     else if (node.kind == wem::NodeKind::Event)
-        DrawEventSymbol(dl, EventCueOf(node.name), at, size, col);
+        DrawEventSymbol(dl, EventCueOf(node), at, size, col);
     else
         DrawNodeSymbol(dl, node.kind, at, size, col);
 }

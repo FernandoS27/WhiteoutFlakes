@@ -98,6 +98,64 @@ TEST_CASE("UV gizmo: Move and Scale carry Rotate's knob over the box, kept on th
     CHECK(placed.knob.y >= 80.0f + placed.knobRadius);
 }
 
+TEST_CASE("UV gizmo: All carries Move's handles, Scale's and the knob on one box", "[uv][gizmo]") {
+    // 400 x 300: room for every handle.
+    const uv_gizmo::Layout g = uv_gizmo::LayoutOf(Vector2f{100, 100}, Vector2f{500, 400}, Vector2f{800, 600}, 1.0f);
+    const Vector2f c = g.centre;
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, c).handle == Handle::Centre);
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, Vector2f{c.x + 40, c.y}).handle == Handle::AxisU);
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, Vector2f{c.x, c.y + 40}).handle == Handle::AxisV);
+    for (u8 i = 0; i < 4; ++i) {
+        CHECK(uv_gizmo::HandleAt(g, Mode::All, uv_gizmo::CornerOf(g, i)) == Hit{Handle::Corner, i});
+        CHECK(uv_gizmo::HandleAt(g, Mode::All, uv_gizmo::SideOf(g, i)) == Hit{Handle::Side, i});
+    }
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, g.knob).handle == Handle::Knob);
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, Vector2f{c.x - 60, c.y - 40}).handle == Handle::Inside);
+    // The knob turns it: no ring.
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, Vector2f{c.x + g.ring, c.y - 20}).handle == Handle::None);
+    CHECK(uv_gizmo::ArrowOf(g, Mode::All, 0) == Approx(g.arrow));
+    CHECK(uv_gizmo::ArrowOf(g, Mode::All, 1) == Approx(g.arrow));
+}
+
+TEST_CASE("UV gizmo: All's arrows end short of the sides, which stand only where there is room", "[uv][gizmo]") {
+    // 200 across: the U arrow whole, its two sides beside it. 100 down: no
+    // room past the V arrow, so the top and bottom handles are left out.
+    const uv_gizmo::Layout g = Box();
+    CHECK(uv_gizmo::SidesStand(g, Mode::All, 0));
+    CHECK(uv_gizmo::ArrowOf(g, Mode::All, 0) == Approx(g.arrow));
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, uv_gizmo::SideOf(g, 1)) == Hit{Handle::Side, 1});
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, uv_gizmo::SideOf(g, 3)) == Hit{Handle::Side, 3});
+    CHECK_FALSE(uv_gizmo::SidesStand(g, Mode::All, 1));
+    CHECK(uv_gizmo::ArrowOf(g, Mode::All, 1) < g.arrow);
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, uv_gizmo::SideOf(g, 0)).handle == Handle::Inside);
+    CHECK(uv_gizmo::HandleAt(g, Mode::All, uv_gizmo::SideOf(g, 2)).handle == Handle::Inside);
+    // The corners scale whatever the box's size, and Scale alone keeps every side.
+    for (u8 i = 0; i < 4; ++i)
+        CHECK(uv_gizmo::HandleAt(g, Mode::All, uv_gizmo::CornerOf(g, i)) == Hit{Handle::Corner, i});
+    CHECK(uv_gizmo::SidesStand(g, Mode::Scale, 1));
+    CHECK_FALSE(uv_gizmo::SidesStand(g, Mode::Move, 0));
+
+    // 140 across: the arrow shortens to end, letter and all, before the side.
+    const uv_gizmo::Layout mid = uv_gizmo::LayoutOf(Vector2f{100, 100}, Vector2f{240, 240}, Vector2f{800, 600}, 1.0f);
+    CHECK(uv_gizmo::SidesStand(mid, Mode::All, 0));
+    const f32 arrow = uv_gizmo::ArrowOf(mid, Mode::All, 0);
+    CHECK(arrow < mid.arrow);
+    const f32 letter = 14.0f;
+    CHECK(uv_gizmo::HandleAt(mid, Mode::All, Vector2f{mid.centre.x + arrow + letter, mid.centre.y}).handle ==
+          Handle::AxisU);
+    CHECK(uv_gizmo::HandleAt(mid, Mode::All, Vector2f{mid.centre.x + arrow + letter + 2, mid.centre.y}).handle ==
+          Handle::Inside);
+    CHECK(uv_gizmo::HandleAt(mid, Mode::All, uv_gizmo::SideOf(mid, 1)) == Hit{Handle::Side, 1});
+
+    // One vertex, the smallest box there is: centre, corners and arrows apart.
+    const uv_gizmo::Layout dot = uv_gizmo::LayoutOf(Vector2f{300, 300}, Vector2f{300, 300}, Vector2f{800, 600}, 1.0f);
+    CHECK(uv_gizmo::HandleAt(dot, Mode::All, dot.centre).handle == Handle::Centre);
+    for (u8 i = 0; i < 4; ++i)
+        CHECK(uv_gizmo::HandleAt(dot, Mode::All, uv_gizmo::CornerOf(dot, i)) == Hit{Handle::Corner, i});
+    CHECK(uv_gizmo::HandleAt(dot, Mode::All, Vector2f{dot.centre.x + 20, dot.centre.y}).handle == Handle::AxisU);
+    CHECK(uv_gizmo::HandleAt(dot, Mode::All, Vector2f{dot.centre.x, dot.centre.y + 20}).handle == Handle::AxisV);
+}
+
 TEST_CASE("UV gizmo: the ring follows a pivot moved off the box, the handles stay on it", "[uv][gizmo]") {
     // The 2D cursor as the pivot (W3): Rotate's ring stands round it, and
     // Scale's handles are still the box's.

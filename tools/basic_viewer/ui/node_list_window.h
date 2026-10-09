@@ -20,6 +20,7 @@
 #include "edit/node_filter.h"
 #include "whiteout/flakes/types.h"
 
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -86,6 +87,10 @@ private:
     std::vector<edit::FilterRow> filtered_;
     std::vector<u8> listed_;
     std::vector<edit::wem::NodeKind> kinds_;
+    /// Per node, what an event plays (`edit::EventBrief`), and whether the
+    /// filter's text is in it.
+    std::vector<std::string> plays_;
+    std::vector<u8> alsoNamed_;
     /// Open every branch a match hangs under, once, after the filter moved.
     bool openMatches_ = false;
     bool focusFilter_ = false;

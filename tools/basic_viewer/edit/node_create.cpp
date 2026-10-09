@@ -94,10 +94,14 @@ wem::Transform ParentBind(const wem::NodeTree& tree, u32 parent) {
 /// preview shows it — the whole point of these numbers is that it does not.
 void SeedPayload(CreateTool tool, wem::NodePayload& payload) {
     switch (tool) {
-    case CreateTool::Event:
+    case CreateTool::Event: {
+        auto& event = std::get<wem::EventPayload>(payload);
         // The id is the event track's global sequence, and zero is one.
-        std::get<wem::EventPayload>(payload).id = wem::kInvalidIndex;
+        event.id = wem::kInvalidIndex;
+        // The commonest of the seven; which sound is the Edit tab's to pick.
+        event.category = wem::EventCategory::Sound;
         break;
+    }
     case CreateTool::OmniLight: {
         auto& light = std::get<wem::LightPayload>(payload);
         light.kind = wem::LightKind::Omni;

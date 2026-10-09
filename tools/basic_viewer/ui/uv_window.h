@@ -41,11 +41,14 @@ public:
     }
     /// `F`: the selection's bounds, or the tile.
     void Frame();
-    /// `Q`, `W`, `E`, `R`: no gizmo, or which one: Move's arrows, Rotate's
-    /// ring, Scale's corners and sides.
-    enum class Gizmo : u8 { None, Move, Rotate, Scale };
+    /// No gizmo (`Q`), all of it on the one box, or `W`, `E`, `R`'s alone:
+    /// Move's arrows, Rotate's ring, Scale's corners and sides.
+    enum class Gizmo : u8 { None, All, Move, Rotate, Scale };
     void SetGizmo(Gizmo gizmo) {
         gizmo_ = gizmo;
+    }
+    Gizmo ActiveGizmo() const {
+        return gizmo_;
     }
     /// The pointer is over the canvas, so the window's keys are its.
     bool Hovered() const {
@@ -70,8 +73,8 @@ private:
     /// Which meshes the window shows and the commands work on: the Mesh
     /// level's selection, which already narrows what every level offers.
     void BuildMeshPicker(edit::EditSession& session);
-    /// Select, Move, Rotate, Scale, the Cut brush, down the left (R§6.3), and
-    /// under them what Move, Rotate and Scale work about (W3).
+    /// Select, Transform, Move, Rotate, Scale, the Cut brush, down the left
+    /// (R§6.3), and under them what Rotate and Scale work about (W3).
     void BuildToolStrip(edit::EditSession& session);
     /// The status line's field for a typed transform (W3): "r 90", "s 0.5".
     void BuildTyped();
@@ -153,7 +156,7 @@ private:
     /// The press was a double-click's second: ImGui says so on the press, and
     /// the pick happens on the release.
     bool doubleClick_ = false;
-    Gizmo gizmo_ = Gizmo::Move;
+    Gizmo gizmo_ = Gizmo::All;
     /// The drag, shared with the session's host gesture; null between drags.
     std::shared_ptr<edit::UvTransformGesture> gesture_;
     char typed_[48] = {};

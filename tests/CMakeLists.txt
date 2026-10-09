@@ -158,6 +158,10 @@ wdx_add_edit_test(edit_session_test edit_session_test.cpp)
 # A PopcornFX emitter's animation-visibility guide, as the Nodes form edits it.
 wdx_add_edit_test(corn_guide_test corn_guide_test.cpp)
 target_include_directories(corn_guide_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer")
+# What a Warcraft III event object plays: the game tables' rows found by what is
+# typed, and a pick written without taking the node's own name.
+wdx_add_edit_test(event_objects_test event_objects_test.cpp)
+target_include_directories(event_objects_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer")
 # G1 — the edit kernel: the pose delta and the pivot re-derive. The important one.
 wdx_add_edit_test(node_edit_test node_edit_test.cpp)
 # G8 — creation and the property edits, and the journal stepping through three

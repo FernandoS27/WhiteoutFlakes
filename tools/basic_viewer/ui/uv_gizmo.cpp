@@ -19,14 +19,24 @@ constexpr f32 kSlack = 3.0f;
 constexpr f32 kAxisPick = 6.0f;
 constexpr f32 kRingPick = 7.0f;
 constexpr f32 kArrow = 64.0f;
+/// All's arrow at its shortest: a shaft and a head still.
+constexpr f32 kArrowShort = 34.0f;
 /// Past the arrow's tip: its letter, which grabs it too.
 constexpr f32 kLetter = 14.0f;
+/// Between All's arrow and the side handle it points at.
+constexpr f32 kClear = 4.0f;
 constexpr f32 kRingMin = 40.0f;
 constexpr f32 kRingPad = 14.0f;
 constexpr f32 kMinScale = 0.01f;
 constexpr f32 kKnob = 8.0f;
 /// From the top side to the knob's centre: clear of Scale's side handle.
 constexpr f32 kStem = 30.0f;
+
+/// The arrow along @p axis that ends, letter and all, short of the side's handle.
+f32 ArrowInside(const Layout& layout, u8 axis) {
+    const f32 half = (axis == 0 ? layout.high.x - layout.low.x : layout.high.y - layout.low.y) * 0.5f;
+    return half - layout.grip - (kSlack + kLetter + kClear) * layout.dpi;
+}
 
 } // namespace
 
@@ -80,51 +90,61 @@ Vector2f SideOf(const Layout& layout, u8 index) {
     }
 }
 
+f32 ArrowOf(const Layout& layout, Mode mode, u8 axis) {
+    if (mode != Mode::All)
+        return layout.arrow;
+    return std::clamp(ArrowInside(layout, axis), kArrowShort * layout.dpi, layout.arrow);
+}
+
+bool SidesStand(const Layout& layout, Mode mode, u8 axis) {
+    if (mode == Mode::All)
+        return ArrowInside(layout, axis) >= kArrowShort * layout.dpi;
+    return mode == Mode::Scale;
+}
+
 Hit HandleAt(const Layout& layout, Mode mode, const Vector2f& p) {
     const f32 slack = kSlack * layout.dpi;
     const auto on = [&](const Vector2f& q, f32 half) {
         return std::abs(p.x - q.x) <= half && std::abs(p.y - q.y) <= half;
     };
-    const f32 dx = p.x - layout.centre.x;
-    const f32 dy = p.y - layout.centre.y;
-    const f32 kx = p.x - layout.knob.x;
-    const f32 ky = p.y - layout.knob.y;
-    const bool knob = kx * kx + ky * ky <= (layout.knobRadius + slack) * (layout.knobRadius + slack);
-    switch (mode) {
-    case Mode::Move: {
-        // The centre before the arrows that start at it, the box last.
-        if (on(layout.centre, layout.grip * 1.4f + slack))
-            return {Handle::Centre};
-        const f32 pick = kAxisPick * layout.dpi;
-        const f32 tip = layout.arrow + kLetter * layout.dpi;
-        if (dx >= 0.0f && dx <= tip && std::abs(dy) <= pick)
-            return {Handle::AxisU};
-        if (dy >= 0.0f && dy <= tip && std::abs(dx) <= pick)
-            return {Handle::AxisV};
-        if (knob)
-            return {Handle::Knob};
-        if (p.x >= layout.low.x && p.x <= layout.high.x && p.y >= layout.low.y && p.y <= layout.high.y)
-            return {Handle::Inside};
-        return {};
-    }
-    case Mode::Rotate: {
+    if (mode == Mode::Rotate) {
         const f32 rx = p.x - layout.pivot.x;
         const f32 ry = p.y - layout.pivot.y;
         if (std::abs(std::sqrt(rx * rx + ry * ry) - layout.ring) <= kRingPick * layout.dpi)
             return {Handle::Ring};
         return {};
     }
-    case Mode::Scale:
+    const bool move = mode != Mode::Scale;
+    const bool scale = mode != Mode::Move;
+    // The centre before the arrows that start at it; All's arrows end short of
+    // the sides they point at, so its handles never lie on one another.
+    if (move && on(layout.centre, layout.grip * 1.4f + slack))
+        return {Handle::Centre};
+    if (scale) {
         for (u8 i = 0; i < 4; ++i)
             if (on(CornerOf(layout, i), layout.grip + slack))
                 return {Handle::Corner, i};
         for (u8 i = 0; i < 4; ++i)
-            if (on(SideOf(layout, i), layout.grip + slack))
+            if (SidesStand(layout, mode, SideAxis(i)) && on(SideOf(layout, i), layout.grip + slack))
                 return {Handle::Side, i};
-        if (knob)
-            return {Handle::Knob};
-        return {};
     }
+    if (move) {
+        const f32 dx = p.x - layout.centre.x;
+        const f32 dy = p.y - layout.centre.y;
+        const f32 pick = kAxisPick * layout.dpi;
+        const f32 letter = kLetter * layout.dpi;
+        if (dx >= 0.0f && dx <= ArrowOf(layout, mode, 0) + letter && std::abs(dy) <= pick)
+            return {Handle::AxisU};
+        if (dy >= 0.0f && dy <= ArrowOf(layout, mode, 1) + letter && std::abs(dx) <= pick)
+            return {Handle::AxisV};
+    }
+    const f32 kx = p.x - layout.knob.x;
+    const f32 ky = p.y - layout.knob.y;
+    if (kx * kx + ky * ky <= (layout.knobRadius + slack) * (layout.knobRadius + slack))
+        return {Handle::Knob};
+    // The box last: a press inside it moves, and a click there still picks.
+    if (move && p.x >= layout.low.x && p.x <= layout.high.x && p.y >= layout.low.y && p.y <= layout.high.y)
+        return {Handle::Inside};
     return {};
 }
 

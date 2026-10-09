@@ -1252,7 +1252,8 @@ void ViewerUI::HandleShortcuts() {
             return;
         }
         if (uvWindow_.Hovered()) {
-            // The strip's handles, which are the Select tool's.
+            // The strip's handles, which are the Select tool's: one of the
+            // three alone, or with its key again all of them on the box.
             static constexpr std::pair<Hotkey, UvWindow::Gizmo> kGizmos[] = {
                 {Hotkey::Move, UvWindow::Gizmo::Move},
                 {Hotkey::Rotate, UvWindow::Gizmo::Rotate},
@@ -1260,8 +1261,9 @@ void ViewerUI::HandleShortcuts() {
             };
             for (const auto& [hotkey, gizmo] : kGizmos)
                 if (Pressed(hotkey)) {
+                    const bool again = uvView.tool == edit::UvTool::Select && uvWindow_.ActiveGizmo() == gizmo;
                     uvView.tool = edit::UvTool::Select;
-                    uvWindow_.SetGizmo(gizmo);
+                    uvWindow_.SetGizmo(again ? UvWindow::Gizmo::All : gizmo);
                 }
             if (Pressed(Hotkey::FrameWindow))
                 uvWindow_.Frame();
@@ -2106,6 +2108,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-repose-apply" || panel == "edit-nodes-repose-clip" ||
         panel == "edit-nodes-constraint" || panel == "edit-nodes-gizmos" || panel == "edit-nodes-kinds" ||
         panel == "edit-nodes-facefx" || panel == "edit-nodes-facefx-pick" ||
+        panel == "edit-nodes-event" || panel == "edit-nodes-event-pick" ||
         panel == "edit-nodes-list-filter" || panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list") {
         if (!app.Edit().Enter())
             return false;
@@ -2127,7 +2130,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                                     : edit::SkeletonDepth::Ghost;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel == "edit-nodes-collision" || panel == "edit-nodes-constraint" ||
-                             panel == "edit-nodes-mask" || panel.rfind("edit-nodes-facefx", 0) == 0;
+                             panel == "edit-nodes-mask" || panel.rfind("edit-nodes-facefx", 0) == 0 ||
+                             panel.rfind("edit-nodes-event", 0) == 0;
         const bool posing = panel.rfind("edit-nodes-repose", 0) == 0;
         nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
         if (posing) {
@@ -2172,6 +2176,23 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                     session->Selection().Set(i);
                     return true;
                 }
+            }
+            return false;
+        }
+        // The model's first event object in the Edit tab: what it plays, off
+        // the game's tables. Refused for a model with none. `-pick` is its
+        // Which list open, WDX_EVENT_SEARCH typed into it.
+        if (panel.rfind("edit-nodes-event", 0) == 0) {
+            const wem::NodeTree& tree = *session->Nodes();
+            for (u32 i = 0; i < tree.size(); ++i) {
+                if (tree.nodes[i].kind != wem::NodeKind::Event)
+                    continue;
+                session->Selection().Set(i);
+                if (panel == "edit-nodes-event-pick") {
+                    const char* search = std::getenv("WDX_EVENT_SEARCH");
+                    nodeInspector_.OpenEventPickForShot(search ? search : "");
+                }
+                return true;
             }
             return false;
         }
@@ -2326,6 +2347,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                 } else if (auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&draft.node.payload)) {
                     ribbon->heightAbove = step * 0.22f;
                     ribbon->heightBelow = step * 0.22f;
+                } else if (auto* event = std::get_if<wem::EventPayload>(&draft.node.payload)) {
+                    // What the name spells, as an imported one's payload says it.
+                    const wem::EventName spelled = wem::ParseEventObjectName(name);
+                    event->category = spelled.category;
+                    event->code = spelled.code;
                 }
                 made = made && session->Commit(edit::AddNode(tree, std::move(draft.node)));
                 return tree.size() - 1;
@@ -3043,8 +3069,8 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
             island.push_back(f);
     session->UvPicksToChange().Of(bestMesh).faces.AddAll(island);
     const bool cursor = panel == "edit-uv-gizmo-cursor";
-    const bool gizmo =
-        panel == "edit-uv-gizmo-move" || panel == "edit-uv-gizmo-rotate" || panel == "edit-uv-gizmo-scale" || cursor;
+    const bool gizmo = panel == "edit-uv-gizmo-all" || panel == "edit-uv-gizmo-move" ||
+                       panel == "edit-uv-gizmo-rotate" || panel == "edit-uv-gizmo-scale" || cursor;
     const bool adjust = panel == "edit-uv-adjust-project" || panel == "edit-uv-adjust-density";
     // `-left`: the window dragged over the view's left, a strip of the view
     // showing past it, where the 3D view's status line once wrapped a letter a
@@ -3073,7 +3099,8 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
     if (gizmo)
         uvWindow_.SetGizmo(panel == "edit-uv-gizmo-rotate" || cursor ? UvWindow::Gizmo::Rotate
                            : panel == "edit-uv-gizmo-scale"          ? UvWindow::Gizmo::Scale
-                                                                     : UvWindow::Gizmo::Move);
+                           : panel == "edit-uv-gizmo-move"           ? UvWindow::Gizmo::Move
+                                                                     : UvWindow::Gizmo::All);
     return panel == "edit-uv" || panel == "edit-uv-window" || panel == "edit-uv-layout" || panel == "edit-uv-pack" ||
            panel == "edit-uv-occlusion" || panel == "edit-uv-window-tools" || panel == "edit-uv-overlaps" ||
            panel == "edit-uv-projector" || panel == "edit-uv-projector-cylinder" || gizmo || adjust || left;

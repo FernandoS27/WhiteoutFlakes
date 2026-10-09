@@ -268,6 +268,8 @@ enum class Icon {
     Effects,          ///< A four-point spark, two smaller ones trailing it.
     BodyChain,        ///< Two capsules and the joint between them, the lower one hanging.
     Fracture,         ///< A box split down a jagged crack, its halves pulled apart.
+    // The UV window's gizmo with every handle on it, after the rest so no value moves.
+    Transform, ///< A frame with a handle on each corner and a knob on a stem over it.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

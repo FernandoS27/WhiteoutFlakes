@@ -41,6 +41,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -114,6 +115,11 @@ public:
     /// `--ui-shot` only: the Storage Picker, as @p node's actor field opens it.
     void BrowseActorForShot(u32 node) {
         PickFromStorage(node, Browse::FaceFx);
+    }
+    /// `--ui-shot` only: the selected event's Which list open, @p search typed.
+    void OpenEventPickForShot(std::string search) {
+        eventPick_ = true;
+        eventShotSearch_ = std::move(search);
     }
 
 private:
@@ -217,6 +223,13 @@ private:
     const char* pickNotice_ = nullptr;
     /// The Visibility guide's free-text exception being typed.
     std::string guideName_;
+    /// An event's Which list: what is typed to narrow it, and a category
+    /// change asking for it to open; and its code field's text while typed.
+    std::string eventSearch_;
+    std::string eventShotSearch_;
+    bool eventPick_ = false;
+    std::string eventCode_;
+    u32 eventCodeNode_ = edit::wem::kInvalidNode;
 
     /// The bones the FaceFX actor at @p path binds, as the game looks them up
     /// (`io::WarcraftFaceFxBones`), through the document's own provider; nothing

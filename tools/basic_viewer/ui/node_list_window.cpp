@@ -3,6 +3,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
+#include "edit/event_objects.h"
 #include "edit/node_commands.h"
 #include "edit/node_shapes.h"
 #include "edit/profile_edits.h"
@@ -81,17 +82,25 @@ void NodeListWindow::Build() {
     const u32 count = tree->size();
     listed_.assign(count, 1);
     kinds_.resize(count);
+    // An event is found by what it plays as well as by its name.
+    plays_.assign(count, {});
+    alsoNamed_.assign(count, 0);
     u32 outside = 0;
     for (u32 n = 0; n < count; ++n) {
         const wem::NodePresence presence = session->PresenceOf(n);
         kinds_[n] = edit::ShownKind(tree->nodes[n], presence == wem::NodePresence::Placement);
+        if (kinds_[n] == wem::NodeKind::Event) {
+            plays_[n] = edit::EventBrief(tree->nodes[n]);
+            alsoNamed_[n] = !filter_.text.empty() && !plays_[n].empty() &&
+                            edit::FindName(plays_[n], filter_.text) != std::string_view::npos;
+        }
         if (presence != wem::NodePresence::Absent)
             continue;
         ++outside;
         listed_[n] = showOutside_ ? 1 : 0;
         picks_.Remove(n);
     }
-    const edit::NodeFilterInput input{listed_, kinds_, {}};
+    const edit::NodeFilterInput input{listed_, kinds_, alsoNamed_};
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -249,6 +258,10 @@ void NodeListWindow::BuildRow(const wem::NodeTree& tree, u32 node) {
                                               presence == wem::NodePresence::Placement),
                      edit::RowName(self), context ? std::string_view() : std::string_view(filter_.text),
                      context || outside);
+    if (node < plays_.size() && !plays_[node].empty()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", plays_[node].c_str());
+    }
     if (!outside)
         BuildStateMarks(node);
     ImGui::PopID();

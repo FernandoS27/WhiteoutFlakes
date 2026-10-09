@@ -31,16 +31,15 @@ void DrawNodeSymbol(ImDrawList* dl, ::whiteout::models::wem::NodeKind kind, ImVe
                     ImU32 col);
 
 /// The same for one node, which says more than its kind: which light it is,
-/// and what a Warcraft III event plays — its name's code (`EventCue`).
+/// and what a Warcraft III event plays — its category (`EventCue`).
 void DrawNodeSymbol(ImDrawList* dl, const ::whiteout::models::wem::Node& node, ImVec2 at, f32 size,
                     ImU32 col);
 
-/// What a Warcraft III event object plays, which is the first three letters
-/// of its name: a sound (`SND`), a splat on the ground (`SPL`, and `UBR` for an
-/// ubersplat), a footprint (`FPT`) or a spawned model (`SPN`).
+/// What a Warcraft III event object plays, as its marker draws it: a sound, a
+/// splat on the ground (an ubersplat too), a footprint or a spawned model.
 enum class EventCue : u8 { Other, Sound, Splat, Footprint, Spawn };
 
-EventCue EventCueOf(std::string_view name);
+EventCue EventCueOf(const ::whiteout::models::wem::Node& node);
 
 /// @p kind as an icon centred in a square of side @p side.
 void DrawNodeIcon(ImDrawList* dl, ::whiteout::models::wem::NodeKind kind, ImVec2 centre, f32 side,

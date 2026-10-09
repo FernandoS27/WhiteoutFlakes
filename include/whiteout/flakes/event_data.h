@@ -76,6 +76,32 @@ struct SndEntry {
     f32 distanceCutoff = 0.0f; ///< Beyond this radius the sound isn't played at all.
 };
 
+/// @brief The tables an event object's code names a row of.
+enum class EventTable : u8 {
+    Sound,     ///< Every sound SLK's `AnimationEventCode` rows (`SND`).
+    Splat,     ///< `SplatData.slk` (`SPL`, and `FPT` for a footprint).
+    UberSplat, ///< `UberSplatData.slk` (`UBR`).
+    Spawn,     ///< `SpawnData.slk` (`SPN`).
+    Count
+};
+
+/// @brief One row of an event table, as a host lists it for picking.
+struct EventRow {
+    std::string code;       ///< As the table spells it.
+    std::string label;      ///< The table's own name for the row; a spawned model's file name.
+    std::string asset;      ///< What it shows or plays: a texture, a model, its first sound.
+    bool footprint = false; ///< A `SplatData` row its comment calls a footprint.
+};
+
+/// @brief Every row of @p table in the active mode's tables, in the table's
+///        own order. Whatever the mounted game data holds, so a later patch's
+///        rows and a mod's are listed with no list of ours to keep up.
+std::vector<EventRow> ListEventRows(EventTable table);
+
+/// @brief Moves whenever the tables `ListEventRows` reads may have: a parse,
+///        or a change of render mode. A host's cached list is stale once it does.
+u64 EventDataRevision();
+
 /// @brief One-shot load of the event-data SLKs (UnitData, SplatData, etc.).
 ///
 /// The tables are cached per render mode — the SLKs and the texture paths in

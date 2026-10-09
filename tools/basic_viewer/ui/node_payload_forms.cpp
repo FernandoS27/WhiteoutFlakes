@@ -20,6 +20,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_edits.h"
+#include "edit/event_objects.h"
 #include "edit/node_shapes.h"
 #include "export/texture_io.h"
 #include "io/facefx_actor.h"
@@ -33,6 +34,7 @@
 #include "ui/widgets.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
@@ -40,6 +42,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <type_traits>
 #include <span>
 #include <string>
@@ -605,6 +608,118 @@ public:
             ImGui::SetTooltip("%s", missing.c_str());
     }
 
+    /// What a Warcraft III event object plays: a category, and which row of
+    /// that category's game table — picked from the rows the mounted game holds,
+    /// through a list that narrows as it is typed into, or typed outright for a
+    /// code no table has. Each pick is one entry, name and payload together
+    /// (`edit::WithEvent`).
+    void Event(const wem::EventPayload& event) {
+        ImGui::PushID("event");
+        // By value: a pick replaces the payload these were read from.
+        const wem::EventCategory category = event.category;
+        const std::string code = event.code;
+        const ImVec4 warn = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
+        const auto set = [&](wem::EventCategory to, std::string which) {
+            panel_.CommitProps(session_, tree_, node_, edit::WithEvent(tree_, node_, to, std::move(which)));
+        };
+
+        static constexpr wem::EventCategory kOffered[] = {
+            wem::EventCategory::Sound,      wem::EventCategory::Splat,     wem::EventCategory::Footprint,
+            wem::EventCategory::UberSplat,  wem::EventCategory::SpawnModel, wem::EventCategory::MorphShow,
+            wem::EventCategory::MorphHide,  wem::EventCategory::None,
+        };
+        if (ImGui::BeginCombo(T("edit.event.plays"), T(edit::EventCategoryKey(category)))) {
+            for (const wem::EventCategory offered : kOffered) {
+                const std::string tip = std::string(edit::EventCategoryKey(offered)) + ".tip";
+                if (ImGui::Selectable(T(edit::EventCategoryKey(offered)), offered == category) && offered != category) {
+                    // The code stays where the new category's table has it too:
+                    // blood is a splat and a spawned model under one code.
+                    const std::optional<io::EventTable> to = edit::EventTableOf(offered);
+                    const bool kept = to ? edit::FindEventRow(edit::EventRows(*to), code) != nullptr
+                                         : offered != wem::EventCategory::None &&
+                                               !edit::EventTableOf(category).has_value();
+                    set(offered, kept ? code : std::string());
+                    panel_.eventPick_ = to.has_value() && !kept;
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+                    ImGui::SetTooltip("%s", T(tip.c_str()));
+            }
+            ImGui::EndCombo();
+        }
+
+        const std::optional<io::EventTable> table = edit::EventTableOf(category);
+        const std::vector<io::EventRow>* rows = table ? &edit::EventRows(*table) : nullptr;
+        const io::EventRow* row = rows ? edit::FindEventRow(*rows, code) : nullptr;
+        if (rows)
+            EventPicker(*rows, row, category, code, set);
+
+        if (category != wem::EventCategory::None) {
+            // The code as it is written, for one no table lists.
+            if (panel_.eventCodeNode_ != node_ || (!ImGui::IsAnyItemActive() && panel_.eventCode_ != code)) {
+                panel_.eventCodeNode_ = node_;
+                panel_.eventCode_ = code;
+            }
+            ImGui::InputText(T("edit.event.code"), &panel_.eventCode_);
+            if (ImGui::IsItemDeactivatedAfterEdit() && panel_.eventCode_ != code)
+                set(category, panel_.eventCode_);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", T(table ? "edit.event.code.tip" : "edit.event.code.morph.tip"));
+        }
+
+        // What the pick comes to in the game.
+        if (category == wem::EventCategory::None) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", T("edit.event.category.none.tip"));
+            ImGui::PopStyleColor();
+        } else if (rows && rows->empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", T("edit.event.no_tables"));
+            ImGui::PopStyleColor();
+        } else if (rows && !code.empty() && (!row || row->asset.empty())) {
+            char line[256];
+            std::snprintf(line, sizeof(line), T(row ? "edit.event.no_asset" : "edit.event.no_row"), code.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, warn);
+            ImGui::TextWrapped("%s", line);
+            ImGui::PopStyleColor();
+        } else if (row) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", row->asset.c_str());
+            ImGui::PopStyleColor();
+        }
+        if (category != wem::EventCategory::None && !code.empty()) {
+            char line[160];
+            std::snprintf(line, sizeof(line), T("edit.event.written"),
+                          wem::EventObjectName(tree_.nodes[node_]).c_str());
+            ImGui::TextDisabled("%s", line);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("edit.event.written.tip"));
+        }
+
+        // Where it fires: an event that no animation keys never does.
+        const wem::Document& document = session_.Document();
+        std::string firesIn;
+        for (u32 c = 0; c < document.clips.size(); ++c) {
+            const usize times = document.clips[c].model == session_.ModelIndex()
+                                    ? edit::EventTimes(document, c, node_).size()
+                                    : 0;
+            if (times > 0)
+                firesIn += (firesIn.empty() ? "" : ", ") + document.clips[c].name + " (" + std::to_string(times) + ")";
+        }
+        if (firesIn.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, warn);
+            ImGui::TextWrapped("%s", T("edit.event.fires_nowhere"));
+            ImGui::PopStyleColor();
+        } else {
+            std::string line(T("animpanel.events.tip"));
+            if (const usize at = line.find("%s"); at != std::string::npos)
+                line.replace(at, 2, firesIn);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", line.c_str());
+            ImGui::PopStyleColor();
+        }
+        ImGui::PopID();
+    }
+
     /// The animation-visibility guide as the Max exporter's rollout edits it: a
     /// default, and the animations that flip it (edit/corn_guide.h). Every
     /// change writes the whole string, once.
@@ -711,6 +826,9 @@ public:
 
     wem::NodeTree& Tree() {
         return tree_;
+    }
+    u32 NodeIndex() const {
+        return node_;
     }
 
     /// Which of a camera's two parts is picked, and so what a drag in the view
@@ -827,6 +945,96 @@ private:
                     break;
                 }
         ImGui::EndPopup();
+    }
+
+    /// "Which": @p rows behind a combo whose list narrows to what is typed
+    /// (`edit::SearchEventRows`), Enter taking the first row found. What was
+    /// typed is itself offered as the code where it finds no row.
+    template <class Set>
+    void EventPicker(const std::vector<io::EventRow>& rows, const io::EventRow* row, wem::EventCategory category,
+                     const std::string& code, Set&& set) {
+        std::string preview = code.empty() ? std::string(T("edit.event.which.pick")) : code;
+        if (row && !row->label.empty())
+            preview += "  " + edit::EventRowTitle(*row);
+        // Wide enough for a code, a name and a file whatever the panel is.
+        const f32 em = ImGui::GetFontSize();
+        ImGui::SetNextWindowSizeConstraints(ImVec2(em * 30.0f, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
+        const bool open = ImGui::BeginCombo(T("edit.event.which"), preview.c_str(), ImGuiComboFlags_HeightLargest);
+        if (panel_.eventPick_ && !open) {
+            // The category just changed under the old code: ask straight away.
+            // A combo's popup is named off its own id (`BeginCombo`).
+            panel_.eventPick_ = false;
+            ImGui::OpenPopup(ImHashStr("##ComboPopup", 0, ImGui::GetItemID()));
+        }
+        if (!open)
+            return;
+        if (ImGui::IsWindowAppearing()) {
+            // Empty, but for a shot's.
+            panel_.eventSearch_ = std::exchange(panel_.eventShotSearch_, {});
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        const bool entered = ImGui::InputTextWithHint("##search", T("edit.event.search.hint"), &panel_.eventSearch_,
+                                                      ImGuiInputTextFlags_EnterReturnsTrue);
+        const std::vector<u32> found = edit::SearchEventRows(rows, panel_.eventSearch_, category);
+        std::string typed = panel_.eventSearch_;
+        while (!typed.empty() && typed.back() == ' ')
+            typed.pop_back();
+        // Offered only where nothing was found: a word that finds rows is a search.
+        const bool custom = found.empty() && !typed.empty() && typed.find(' ') == std::string::npos;
+
+        std::optional<std::string> picked;
+        if (entered && !found.empty())
+            picked = rows[found.front()].code;
+        else if (entered && custom)
+            picked = typed;
+
+        char count[64];
+        std::snprintf(count, sizeof(count), T("edit.event.search.count"), static_cast<int>(found.size()),
+                      static_cast<int>(rows.size()));
+        ImGui::TextDisabled("%s", count);
+        const f32 line = ImGui::GetTextLineHeightWithSpacing();
+        const f32 codeWidth = ImGui::CalcTextSize("WWWWWW").x;
+        if (ImGui::BeginChild("##rows", ImVec2(0.0f, line * 14.0f))) {
+            if (custom) {
+                char label[160];
+                std::snprintf(label, sizeof(label), T("edit.event.search.custom"), typed.c_str());
+                if (ImGui::Selectable(label))
+                    picked = typed;
+            }
+            ImGuiListClipper clipper;
+            clipper.Begin(static_cast<int>(found.size()), line);
+            while (clipper.Step()) {
+                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                    const io::EventRow& item = rows[found[static_cast<usize>(i)]];
+                    ImGui::PushID(i);
+                    if (ImGui::Selectable("##row", &item == row, ImGuiSelectableFlags_SpanAllColumns))
+                        picked = item.code;
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) && !item.asset.empty())
+                        ImGui::SetTooltip("%s", item.asset.c_str());
+                    ImGui::SameLine(0.0f, 0.0f);
+                    ImGui::TextUnformatted(item.code.c_str());
+                    ImGui::SameLine(codeWidth);
+                    if (item.label.empty())
+                        ImGui::TextDisabled("%s", item.asset.c_str());
+                    else
+                        ImGui::TextUnformatted(edit::EventRowTitle(item).c_str());
+                    ImGui::PopID();
+                }
+            }
+            if (rows.empty()) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", T("edit.event.no_tables"));
+                ImGui::PopStyleColor();
+            }
+        }
+        ImGui::EndChild();
+        if (picked) {
+            ImGui::CloseCurrentPopup();
+            if (*picked != code)
+                set(category, std::move(*picked));
+        }
+        ImGui::EndCombo();
     }
 
     template <class V, class Widget>
@@ -1028,6 +1236,20 @@ void CameraForm(Fields& f, wem::CameraPayload& camera, bool warcraft) {
             ImGui::SetTooltip("%s", T("edit.panel.depth_of_field.tip"));
         f.End();
     }
+}
+
+void EventForm(Fields& f, wem::EventPayload& event, bool warcraft) {
+    // Its category and code are Warcraft III's: a World of Warcraft event is
+    // its id, and what that plays is the client's own table.
+    if (!warcraft) {
+        f.Id("edit.panel.event_id", event.id);
+        return;
+    }
+    f.Event(event);
+    // After it: a pick may have replaced the payload `event` is.
+    f.Id("edit.event.global_sequence", std::get<wem::EventPayload>(f.Tree().nodes[f.NodeIndex()].payload).id);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", T("edit.event.global_sequence.tip"));
 }
 
 void FaceFxForm(Fields& f, wem::Wc3FaceFxPayload& face) {
@@ -1558,7 +1780,7 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         f.Text("edit.panel.system", std::get<wem::RibbonPayload>(self.payload).system.path);
         break;
     case wem::NodeKind::Event:
-        f.Id("edit.panel.event_id", std::get<wem::EventPayload>(self.payload).id);
+        EventForm(f, std::get<wem::EventPayload>(self.payload), warcraft);
         break;
     case wem::NodeKind::CollisionShape:
         CollisionForm(f, std::get<wem::CollisionPayload>(self.payload).shape);

@@ -84,6 +84,9 @@ struct DataCache {
     // refcounted for the lifetime of the cache so splat textures and
     // SPN child models survive across animation switches once loaded.
     std::vector<u32> prefetchSlots;
+
+    // What each table lists, in its own order (`ListEventRows`).
+    std::vector<EventRow> rows[static_cast<usize>(EventTable::Count)];
 };
 // One table set per render mode. Both the SLKs and the texture paths inside
 // them resolve through the HD/SD overlay, so the two modes can legitimately
@@ -95,8 +98,51 @@ DataCache& Cache(bool hd) {
     return hd ? hd_ : sd;
 }
 std::atomic<bool> g_hd{false};
+std::atomic<u64> g_revision{0};
 DataCache& Cache() {
     return Cache(g_hd.load(std::memory_order_relaxed));
+}
+
+std::string_view Trimmed(std::string_view sv) {
+    while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t'))
+        sv.remove_suffix(1);
+    return sv;
+}
+
+bool SameCode(std::string_view a, std::string_view b) {
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+               return std::tolower((unsigned char)x) == std::tolower((unsigned char)y);
+           });
+}
+
+/// @p row listed in @p rows, over the row of the same code that an earlier
+/// pass or an earlier table left there. Not the row whose every column says
+/// INIT: it types the table's columns and names nothing.
+void ListRow(std::vector<EventRow>& rows, EventRow row) {
+    row.code = std::string(Trimmed(row.code));
+    if (row.code.empty() || row.code == "INIT")
+        return;
+    for (EventRow& held : rows) {
+        if (SameCode(held.code, row.code)) {
+            held = std::move(row);
+            return;
+        }
+    }
+    rows.push_back(std::move(row));
+}
+
+/// A path's file name without its extension, which is all `SpawnData.slk`
+/// says a row is.
+std::string Stem(std::string_view path) {
+    const usize slash = path.find_last_of("\\/");
+    if (slash != std::string_view::npos)
+        path.remove_prefix(slash + 1);
+    const usize dot = path.rfind('.');
+    return std::string(dot == std::string_view::npos ? path : path.substr(0, dot));
+}
+
+std::vector<EventRow>& Rows(DataCache& cache, EventTable table) {
+    return cache.rows[static_cast<usize>(table)];
 }
 
 void RewriteMdlToMdx(std::string& path) {
@@ -133,6 +179,11 @@ void LoadSpawnData(IContentProvider& cp, DataCache& cache) {
         SpnEntry e;
         e.modelPath.assign(model);
         RewriteMdlToMdx(e.modelPath);
+        // A row the table gives no model ("_") is listed with none.
+        const bool modelled = model.find('.') != std::string_view::npos;
+        ListRow(Rows(cache, EventTable::Spawn),
+                {std::string(id), modelled ? Stem(model) : std::string(),
+                 modelled ? e.modelPath : std::string(), false});
         // insert_or_assign so re-runs of LoadEventDataFiles refresh
         // entries whose dependencies (assetMap, etc.) populated after
         // the first pass. emplace would no-op on existing keys and lock
@@ -167,6 +218,7 @@ void LoadSplatData(IContentProvider& cp, DataCache& cache) {
     const i32 cUvDs = FindAny(t, {"UVDecayStart"}), cUvDe = FindAny(t, {"UVDecayEnd"});
     const i32 cDR = FindAny(t, {"DecayRepeat"});
     const i32 cBl = FindAny(t, {"BlendMode"});
+    const i32 cComment = FindAny(t, {"comment", "Comment"});
 
     for (usize r = 1; r < t.RowCount(); ++r) {
         std::string_view id = t.Cell(r, cId);
@@ -215,6 +267,11 @@ void LoadSplatData(IContentProvider& cp, DataCache& cache) {
         e.uvDecayEnd = (cUvDe >= 0) ? ParseInt(t.Cell(r, cUvDe)) : 0;
         e.decayRepeat = (cDR >= 0) ? std::max(1, ParseInt(t.Cell(r, cDR))) : 1;
         e.blendMode = (cBl >= 0) ? ParseInt(t.Cell(r, cBl)) : 0;
+        // The one table holds blood and footprints alike, and only its
+        // comment says which a row is ("FootprintBootLeft", "FooprintSkeleton").
+        std::string comment(cComment >= 0 ? t.Cell(r, cComment) : std::string_view());
+        const bool footprint = ToLower(comment).find("print") != std::string::npos;
+        ListRow(Rows(cache, EventTable::Splat), {std::string(id), std::move(comment), e.file, footprint});
         cache.spl.insert_or_assign(ToLower(id), std::move(e));
     }
 }
@@ -242,6 +299,7 @@ void LoadUberSplatData(IContentProvider& cp, DataCache& cache) {
     const i32 cPause = FindAny(t, {"PauseTime"});
     const i32 cDecay = FindAny(t, {"Decay"});
     const i32 cBl = FindAny(t, {"BlendMode"});
+    const i32 cComment = FindAny(t, {"comment", "Comment"});
     for (usize r = 1; r < t.RowCount(); ++r) {
         std::string_view id = t.Cell(r, cId);
         if (id.empty())
@@ -281,6 +339,9 @@ void LoadUberSplatData(IContentProvider& cp, DataCache& cache) {
         e.pauseTime = (cPause >= 0) ? ParseFloat(t.Cell(r, cPause)) : 0.0f;
         e.decay = (cDecay >= 0) ? ParseFloat(t.Cell(r, cDecay)) : 0.0f;
         e.blendMode = (cBl >= 0) ? ParseInt(t.Cell(r, cBl)) : 0;
+        ListRow(Rows(cache, EventTable::UberSplat),
+                {std::string(id), std::string(cComment >= 0 ? t.Cell(r, cComment) : std::string_view()), e.file,
+                 false});
         cache.ubr.insert_or_assign(ToLower(id), std::move(e));
     }
 }
@@ -319,6 +380,7 @@ void LoadSoundSlk(IContentProvider& cp, DataCache& cache, const char* path) {
     if (sCode < 0)
         return;
     const i32 sFiles = FindAny(st, {"FileNames", "Files", "filenames"});
+    const i32 sName = FindAny(st, {"SoundName"});
     const i32 sVol = FindAny(st, {"Volume"});
     const i32 sMin = FindAny(st, {"MinDistance"});
     const i32 sMax = FindAny(st, {"MaxDistance"});
@@ -340,6 +402,9 @@ void LoadSoundSlk(IContentProvider& cp, DataCache& cache, const char* path) {
         e.maxDistance = (sMax >= 0) ? ParseFloat(st.Cell(r, sMax)) : 0.0f;
         e.distanceCutoff = (sCut >= 0) ? ParseFloat(st.Cell(r, sCut)) : 0.0f;
 
+        ListRow(Rows(cache, EventTable::Sound),
+                {std::string(code), std::string(sName >= 0 ? st.Cell(r, sName) : std::string_view()),
+                 e.filePaths.empty() ? std::string() : e.filePaths.front(), false});
         cache.snd.insert_or_assign(ToLower(code), std::move(e));
     }
 }
@@ -357,6 +422,8 @@ void LoadAllSoundSlks(IContentProvider& cp, DataCache& cache) {
         "UI\\SoundInfo\\AnimSounds.slk",    "UI\\SoundInfo\\AbilitySounds.slk",
         "UI\\SoundInfo\\DialogSounds.slk",  "UI\\SoundInfo\\AmbientMusic.slk",
         "UI\\SoundInfo\\Music.slk",
+        // Warcraft III 3.0's own: the Definitive campaign's cinematics.
+        "UI\\SoundInfo\\CinematicSounds.slk",
     };
 
     for (const char* p : kAssetSlks)
@@ -381,7 +448,9 @@ void LoadEventDataFiles(IContentProvider* cp, bool force) {
         return;
     // The provider owns the mode; the tables follow whichever one it is
     // serving, and this is what makes the mode-keyed cache switch.
-    g_hd.store(cp->HdMode(), std::memory_order_relaxed);
+    const bool hd = cp->HdMode();
+    if (g_hd.exchange(hd, std::memory_order_relaxed) != hd)
+        g_revision.fetch_add(1, std::memory_order_relaxed);
     auto& c = Cache();
     std::lock_guard<std::mutex> lk(c.mu);
     // Restore the original "load once and skip future calls" semantics
@@ -400,12 +469,27 @@ void LoadEventDataFiles(IContentProvider* cp, bool force) {
         c.ubr.clear();
         c.snd.clear();
         c.assetMap.clear();
+        for (auto& rows : c.rows)
+            rows.clear();
     }
     LoadSpawnData(*cp, c);
     LoadSplatData(*cp, c);
     LoadUberSplatData(*cp, c);
     LoadAllSoundSlks(*cp, c);
     c.loaded = !c.spn.empty() && !c.spl.empty() && !c.ubr.empty();
+    g_revision.fetch_add(1, std::memory_order_relaxed);
+}
+
+std::vector<EventRow> ListEventRows(EventTable table) {
+    if (table >= EventTable::Count)
+        return {};
+    auto& c = Cache();
+    std::lock_guard<std::mutex> lk(c.mu);
+    return Rows(c, table);
+}
+
+u64 EventDataRevision() {
+    return g_revision.load(std::memory_order_relaxed);
 }
 
 const SpnEntry* FindSpn(std::string_view id) {

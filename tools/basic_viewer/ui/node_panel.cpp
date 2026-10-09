@@ -910,18 +910,20 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
     // A FaceFX actor has no node chunk in its file: its own form is what it is
     // for, so it comes first, and there are no flags for anything to read.
     const bool placeless = tree.nodes[node].kind == wem::NodeKind::Wc3FaceFx;
+    // An event is what it plays before it is where it stands: its form leads too.
+    const bool leads = placeless || tree.nodes[node].kind == wem::NodeKind::Event;
     const auto kindForm = [&] {
         ImGui::SeparatorText(T(kKindKeys[static_cast<usize>(tree.nodes[node].kind)]));
         BuildKindForm(session, tree, node);
     };
-    if (placeless)
+    if (leads)
         kindForm();
     BuildProfiles(session, tree);
     BuildTransform(session, tree, node);
-    if (!placeless) {
+    if (!placeless)
         BuildFlags(session, tree, node);
+    if (!leads)
         kindForm();
-    }
     BuildConstraints(session, tree, node);
     ImGui::PopItemWidth();
 }

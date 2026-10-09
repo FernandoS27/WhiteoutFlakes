@@ -37,7 +37,9 @@
 // side of the model), edit-nodes-kinds (every kind's body and symbol in two rows
 // over the model, and a camera picked by its target), edit-nodes-facefx (the
 // model's FaceFX actor selected, in the Edit tab), edit-nodes-facefx-pick (that
-// with the Storage Picker browsing for its actor file), edit-nodes-mask (a node
+// with the Storage Picker browsing for its actor file), edit-nodes-event (the
+// model's first event object selected, in the Edit tab), edit-nodes-event-pick
+// (that with its Which list open, WDX_EVENT_SEARCH typed), edit-nodes-mask (a node
 // with children left out of the drawn profile: the helper it stands in as, and
 // its Edit tab's Profiles boxes), edit-nodes-mask-list (that and a leaf left
 // out, listed greyed),
@@ -166,7 +168,7 @@
 // the projector, left open: EDIT_MODE_UV_AUDIT.md §4.1), edit-uv-window-left
 // and edit-uv-projector-left (the window dragged over the view's left, a strip
 // of view past it: the Cut brush's status line, or the projector's caddy,
-// beside it and over it), edit-uv-gizmo-move,
+// beside it and over it), edit-uv-gizmo-all, -move,
 // -rotate and -scale (the window framed on the biggest island under that
 // gizmo, for --ui-shot-pointer over a handle or --ui-shot-drag from one),
 // edit-uv-gizmo-cursor (Rotate about the 2D cursor at the island's low

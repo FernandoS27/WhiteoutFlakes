@@ -2,18 +2,18 @@
 
 // The UV window's gizmo, the half that needs no ImGui (EDIT_MODE_UV_DESIGN.md
 // §7.1): where each handle stands round the selection's box on screen, which
-// one a point is on, and what a drag from it means. One mode at a time, as the
-// 3D view's gizmo has it: Move's two arrows and centre, Rotate's ring, Scale's
-// corners and sides -- and in Move and Scale, Rotate's knob on its stem over
-// the box, so a turn is never a mode away. Screen pixels, y down, as the window
-// draws; the drag's answers hold in UV units too, since the window's view is a
-// uniform scale.
+// one a point is on, and what a drag from it means. All of it on the one box --
+// Move's two arrows and centre, Scale's corners and sides, Rotate's knob on its
+// stem over it -- or one mode alone, as the 3D view's gizmo has it: Rotate is
+// then a ring, and Move and Scale keep the knob, so a turn is never a mode
+// away. Screen pixels, y down, as the window draws; the drag's answers hold in
+// UV units too, since the window's view is a uniform scale.
 
 #include <whiteout/vector_types.h>
 
 namespace whiteout::flakes::uv_gizmo {
 
-enum class Mode : u8 { Move, Rotate, Scale };
+enum class Mode : u8 { All, Move, Rotate, Scale };
 
 enum class Handle : u8 {
     None,
@@ -25,7 +25,7 @@ enum class Handle : u8 {
     AxisU,
     AxisV,
     Ring,
-    /// Rotate from Move or Scale: the knob over the box, turning as the ring does.
+    /// Rotate where there is no ring: the knob over the box, turning as the ring does.
     Knob,
     /// Scale keeping the shape; `Hit::index` 0-3 from the top left, clockwise.
     Corner,
@@ -69,6 +69,13 @@ Vector2f SideOf(const Layout& layout, u8 index);
 inline u8 SideAxis(u8 index) {
     return (index & 1u) ? 0u : 1u;
 }
+/// Move's arrow along @p axis (0 U, 1 V), from the centre to its tip. All's
+/// stops short of that side's handle where the box has the room, and is never
+/// shorter than an arrow reads.
+f32 ArrowOf(const Layout& layout, Mode mode, u8 axis);
+/// Scale's two sides along @p axis stand. All leaves them out where the box is
+/// too narrow for the arrow to stay clear of them; the corners still scale.
+bool SidesStand(const Layout& layout, Mode mode, u8 axis);
 /// What a press at @p p would grab.
 Hit HandleAt(const Layout& layout, Mode mode, const Vector2f& p);
 

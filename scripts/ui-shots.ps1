@@ -83,6 +83,7 @@ $shots = @(
     @{ panel = "edit-uv-projector-cylinder"; args = @() },
     @{ panel = "edit-uv-window-left";  args = @() },
     @{ panel = "edit-uv-projector-left"; args = @() },
+    @{ panel = "edit-uv-gizmo-all";    args = @() },
     @{ panel = "edit-uv-gizmo-move";   args = @() },
     @{ panel = "edit-uv-gizmo-rotate"; args = @() },
     @{ panel = "edit-uv-gizmo-scale";  args = @() },

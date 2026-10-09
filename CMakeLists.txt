@@ -2347,6 +2347,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/node_pick.cpp
     tools/basic_viewer/edit/node_shapes.cpp
     tools/basic_viewer/edit/node_filter.cpp
+    tools/basic_viewer/edit/event_objects.cpp
     tools/basic_viewer/edit/edit_session.cpp
     tools/basic_viewer/edit/edit_journal.cpp
     tools/basic_viewer/edit/skin_state.cpp

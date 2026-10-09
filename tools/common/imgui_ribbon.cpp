@@ -1076,6 +1076,23 @@ void DrawExtents(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     face(c, bottom, lowerLeft, upperLeft);
 }
 
+/// A frame with a handle on each corner and a knob on a stem over it: the box
+/// a selection is moved, scaled and turned by.
+void DrawTransformBox(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    // Low in its square, so the knob has its room over the frame.
+    const ImVec2 lo(c.x - r * 0.85f, c.y - r * 0.3f);
+    const ImVec2 hi(c.x + r * 0.85f, c.y + r * 0.85f);
+    dl->AddRect(lo, hi, col, 0.0f, ImDrawFlags_None, th);
+    const f32 half = std::max(1.5f, s * 0.07f);
+    for (const ImVec2 at : {lo, ImVec2(hi.x, lo.y), hi, ImVec2(lo.x, hi.y)})
+        dl->AddRectFilled(ImVec2(at.x - half, at.y - half), ImVec2(at.x + half, at.y + half), col);
+    const ImVec2 knob(c.x, c.y - r * 0.85f);
+    dl->AddLine(ImVec2(c.x, lo.y), knob, col, th);
+    dl->AddCircleFilled(knob, half * 1.25f, col, 12);
+}
+
 // The Curve Editor's. A key is the graph's dot rather than the timeline's
 // diamond, so the toolbar reads as being about what is under it.
 
@@ -2828,6 +2845,9 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Extents:
         DrawExtents(dl, centre, size, col);
         break;
+    case Icon::Transform:
+        DrawTransformBox(dl, centre, size, col);
+        break;
     case Icon::Mesh:
         DrawMeshQuad(dl, centre, size, col);
         break;
@@ -3065,8 +3085,9 @@ constexpr const char* kIconNames[] = {
     "JointSlider", "JointDistance", "Padlock", "Ragdoll", "PickBones", "PickBodies", "PickJoints", "Drop", "Tilt",
     "Kick", "ForceField", "ForceDirectional", "ForceRadial", "ForceDrag", "ForceVortex", "Hemisphere", "Cone",
     "Wind", "Blast", "Effects", "BodyChain", "Fracture",
+    "Transform",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Fracture) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Transform) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

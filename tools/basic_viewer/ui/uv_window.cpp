@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace whiteout::flakes {
 
@@ -147,9 +148,10 @@ Vector2f Vec(ImVec2 v) {
 }
 
 uv_gizmo::Mode ModeOf(UvWindow::Gizmo gizmo) {
-    return gizmo == UvWindow::Gizmo::Rotate  ? uv_gizmo::Mode::Rotate
-           : gizmo == UvWindow::Gizmo::Scale ? uv_gizmo::Mode::Scale
-                                             : uv_gizmo::Mode::Move;
+    return gizmo == UvWindow::Gizmo::Move     ? uv_gizmo::Mode::Move
+           : gizmo == UvWindow::Gizmo::Rotate ? uv_gizmo::Mode::Rotate
+           : gizmo == UvWindow::Gizmo::Scale  ? uv_gizmo::Mode::Scale
+                                              : uv_gizmo::Mode::All;
 }
 
 /// The mode a handle is Move's, Rotate's or Scale's: a drag keeps it whatever
@@ -415,17 +417,21 @@ void UvWindow::BuildToolStrip(edit::EditSession& session) {
         ui::Icon icon;
         const char* id;
         const char* key;
-        hotkeys::Hotkey hotkey;
+        /// Its key, or for the one that has none a tip naming the others'.
+        std::optional<hotkeys::Hotkey> hotkey;
+        const char* tip = nullptr;
     };
     static constexpr Tool kTools[] = {
         {Gizmo::None, ui::Icon::Pointer, "##uv.tool.select", "uv.window.tool.select", hotkeys::Hotkey::UvSelectTool},
+        {Gizmo::All, ui::Icon::Transform, "##uv.tool.all", "uv.window.tool.all", std::nullopt,
+         "uv.window.tool.all.tip"},
         {Gizmo::Move, ui::Icon::Move, "##uv.tool.move", "uv.window.tool.move", hotkeys::Hotkey::Move},
         {Gizmo::Rotate, ui::Icon::Rotate, "##uv.tool.rotate", "uv.window.tool.rotate", hotkeys::Hotkey::Rotate},
         {Gizmo::Scale, ui::Icon::Scale, "##uv.tool.scale", "uv.window.tool.scale", hotkeys::Hotkey::Scale},
     };
     ImGui::BeginGroup();
     for (const Tool& tool : kTools) {
-        const std::string keys = hotkeys::KeysLine(tool.hotkey);
+        const std::string keys = tool.hotkey ? hotkeys::KeysLine(*tool.hotkey) : hotkeys::Expand(T(tool.tip));
         if (track_ui::ToolButton(tool.id, tool.icon, select && gizmo_ == tool.gizmo, T(tool.key),
                                  keys.empty() ? nullptr : keys.c_str())) {
             options.tool = edit::UvTool::Select;
@@ -1342,7 +1348,9 @@ void UvWindow::DrawGizmo(ImDrawList* dl) {
     const f32 dpi = g.dpi;
     const ImVec2 c = Im(g.centre);
     const ImVec2 about = Im(g.pivot);
-    const uv_gizmo::Mode mode = gesture_ ? ModeOf(dragHit_.handle) : ModeOf(gizmo_);
+    // A drag draws its own handles alone, at the lengths the tool gave them.
+    const uv_gizmo::Mode tool = ModeOf(gizmo_);
+    const uv_gizmo::Mode mode = gesture_ ? ModeOf(dragHit_.handle) : tool;
     // The handle under the pointer is heavier as well as yellow, as the 3D
     // view's is: a colour change alone is the cue hardest to see on a texture.
     const f32 stroke = 2.2f * dpi;
@@ -1368,20 +1376,19 @@ void UvWindow::DrawGizmo(ImDrawList* dl) {
         line(ImVec2(at.x - r, at.y), ImVec2(at.x + r, at.y), kGizmo, 1.5f * dpi);
         line(ImVec2(at.x, at.y - r), ImVec2(at.x, at.y + r), kGizmo, 1.5f * dpi);
     };
-    // What moves; lit where a press inside Move's box moves it.
+    // What moves; lit where a press inside the box moves it.
     if (mode != uv_gizmo::Mode::Rotate) {
         const bool inside = hot.handle == Handle::Inside;
         dl->AddRect(Im(g.low), Im(g.high), inside ? kGizmoHot : kGizmoBox, 0.0f, 0, (inside ? 2.0f : 1.0f) * dpi);
     }
-    switch (mode) {
-    case uv_gizmo::Mode::Move: {
-        const auto arrow = [&](ImVec2 dir, ImU32 rest, bool on, const char* letter) {
+    const auto moveHandles = [&] {
+        const auto arrow = [&](ImVec2 dir, f32 length, ImU32 rest, bool on, const char* letter) {
             const ImU32 ink = on ? kGizmoHot : rest;
             const f32 grow = on ? 1.2f : 1.0f;
             const f32 head = 11.0f * dpi * grow;
             const f32 wing = 5.0f * dpi * grow;
             const f32 start = g.grip * 1.4f + 2.0f * dpi;
-            const ImVec2 tip(c.x + dir.x * g.arrow, c.y + dir.y * g.arrow);
+            const ImVec2 tip(c.x + dir.x * length, c.y + dir.y * length);
             const ImVec2 base(tip.x - dir.x * head, tip.y - dir.y * head);
             line(ImVec2(c.x + dir.x * start, c.y + dir.y * start), base, ink, on ? hotStroke : stroke);
             const ImVec2 n(-dir.y, dir.x);
@@ -1397,12 +1404,34 @@ void UvWindow::DrawGizmo(ImDrawList* dl) {
                 dl->AddText(ImVec2(at.x + by.x * dpi, at.y + by.y * dpi), kGizmoRim, letter);
             dl->AddText(at, ink, letter);
         };
-        arrow(ImVec2(1.0f, 0.0f), kAxisU, hot.handle == Handle::AxisU, "U");
-        arrow(ImVec2(0.0f, 1.0f), kAxisV, hot.handle == Handle::AxisV, "V");
+        arrow(ImVec2(1.0f, 0.0f), uv_gizmo::ArrowOf(g, tool, 0), kAxisU, hot.handle == Handle::AxisU, "U");
+        arrow(ImVec2(0.0f, 1.0f), uv_gizmo::ArrowOf(g, tool, 1), kAxisV, hot.handle == Handle::AxisV, "V");
         const bool on = hot.handle == Handle::Centre;
         grip(c, g.grip * 1.4f * (on ? 1.2f : 1.0f), on ? kGizmoHot : kGizmoCentre);
+    };
+    const auto scaleHandles = [&] {
+        for (u8 i = 0; i < 4; ++i) {
+            const bool on = hot.handle == Handle::Corner && hot.index == i;
+            grip(Im(uv_gizmo::CornerOf(g, i)), g.grip * (on ? 1.3f : 1.0f), on ? kGizmoHot : kGizmo);
+        }
+        // A side is its axis's colour: it stretches that one alone.
+        for (u8 i = 0; i < 4; ++i) {
+            if (!uv_gizmo::SidesStand(g, mode, uv_gizmo::SideAxis(i)))
+                continue;
+            const bool on = hot.handle == Handle::Side && hot.index == i;
+            const ImU32 rest = uv_gizmo::SideAxis(i) == 0 ? kAxisU : kAxisV;
+            grip(Im(uv_gizmo::SideOf(g, i)), g.grip * 0.85f * (on ? 1.3f : 1.0f), on ? kGizmoHot : rest);
+        }
+    };
+    switch (mode) {
+    case uv_gizmo::Mode::All:
+        // The pivot off the box is the 2D cursor, which draws itself.
+        scaleHandles();
+        moveHandles();
         break;
-    }
+    case uv_gizmo::Mode::Move:
+        moveHandles();
+        break;
     case uv_gizmo::Mode::Rotate: {
         const bool on = hot.handle == Handle::Ring || hot.handle == Handle::Knob;
         const ImU32 ink = on ? kGizmoHot : kGizmo;
@@ -1437,21 +1466,12 @@ void UvWindow::DrawGizmo(ImDrawList* dl) {
         break;
     }
     case uv_gizmo::Mode::Scale:
-        for (u8 i = 0; i < 4; ++i) {
-            const bool on = hot.handle == Handle::Corner && hot.index == i;
-            grip(Im(uv_gizmo::CornerOf(g, i)), g.grip * (on ? 1.3f : 1.0f), on ? kGizmoHot : kGizmo);
-        }
-        // A side is its axis's colour: it stretches that one alone.
-        for (u8 i = 0; i < 4; ++i) {
-            const bool on = hot.handle == Handle::Side && hot.index == i;
-            const ImU32 rest = uv_gizmo::SideAxis(i) == 0 ? kAxisU : kAxisV;
-            grip(Im(uv_gizmo::SideOf(g, i)), g.grip * 0.85f * (on ? 1.3f : 1.0f), on ? kGizmoHot : rest);
-        }
+        scaleHandles();
         pivot(about);
         break;
     }
-    // Rotate's knob over Move's and Scale's box, so a turn is one drag away:
-    // on a stem from the top side, a turning arrow on a dark disc.
+    // Rotate's knob over the box wherever there is no ring, so a turn is one
+    // drag away: on a stem from the top side, a turning arrow on a dark disc.
     if (!gesture_ && mode != uv_gizmo::Mode::Rotate) {
         const bool on = hot.handle == Handle::Knob;
         const ImU32 ink = on ? kGizmoHot : kGizmo;
