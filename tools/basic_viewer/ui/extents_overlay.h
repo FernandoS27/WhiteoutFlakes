@@ -3,9 +3,10 @@
 // ============================================================================
 // The Extents tool's viewport (edit/extents_tool.h): the boxes the model
 // states, drawn in the scene around the model as it plays -- its own, the
-// playing animation's and each geoset's -- and, beside a stated box the last
-// measure differs from, the measured one. It only draws: the view's mouse
-// stays the camera's.
+// playing animation's and each geoset's -- with the sphere each states about
+// its centre, and, beside a stated box the last measure differs from, the
+// measured one. The geoset the panel's list points at is marked. It only
+// draws: the view's mouse stays the camera's.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -33,7 +34,12 @@ public:
     static u32 PlayingClip(ViewerApp& app);
 
 private:
+    /// The marks on the actor: the geosets of the mesh the panel points at.
+    void Mark(u32 mesh);
+
     UiContext& ctx_;
+    /// The actor last given marks, cleared there once nothing is pointed at.
+    u32 markedActor_ = 0;
 };
 
 } // namespace whiteout::flakes

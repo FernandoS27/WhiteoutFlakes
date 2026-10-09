@@ -55,6 +55,39 @@ ModelExtents ReadExtents(const wem::Document& document, u32 model);
 /// Whether @p extent says anything: all zeros is what "no bound" is stored as.
 bool HasVolume(const wem::Extent& extent);
 
+/// How Recompute Extents measures. The Workshop's Extents tool sets them, and
+/// a session keeps its own (`SessionExtentOptions`, extents_tool.h), so that
+/// Save As, every export and the `model_extents` command measure as the tool
+/// did. The defaults are what the shipped models state (see above).
+struct ExtentOptions {
+    /// Meshes left out of every animation's box, and so the model's: a floor,
+    /// a backdrop, a glow plane. Each keeps its own box. `Model::meshes`
+    /// indices.
+    std::vector<u32> ignoredMeshes;
+    /// Animations left out of the model's box: a death that throws the corpse
+    /// across the map. Each keeps its own box. `Document::clips` indices.
+    std::vector<u32> excludedClips;
+    /// What a particle emitter throws, counted in an animation's box at the
+    /// samples where the animation shows the emitter. A Warcraft III emitter
+    /// (`PREM`, `PRE2`) by the box of its flight: its cone about the node's
+    /// +Z, speed, gravity and lifespan as keyed at the sample, its emission
+    /// area and its largest particle. Any other kind by where it stands, since
+    /// its flight is not the payload's to state.
+    bool particles = false;
+    /// A Warcraft III ribbon's span above and below its node at every sample
+    /// that shows it, sunk by its gravity over a segment's life; any other
+    /// ribbon by where it stands.
+    bool ribbons = false;
+    /// Each animation's box, and so the model's, grown on every side by this
+    /// share of its longest side, in percent.
+    f32 padding = 0.0f;
+    /// Errs wide: every mesh and emitter counts in every animation, shown
+    /// there or not, and the pose is sampled four times as often.
+    bool conservative = false;
+
+    bool operator==(const ExtentOptions&) const = default;
+};
+
 /// The step: every bound before and after. Whole sets rather than the ones
 /// that moved, because the set is a few hundred bytes.
 struct ExtentEdit {
@@ -78,7 +111,7 @@ wem::Extent PosedExtent(const wem::Document& document, u32 model, u32 clip);
 /// Recompute @p model's extents in @p document and return the step, for
 /// `EditSession::Commit`. The model's bound is the union of its animations',
 /// or its rest pose's when it has none; the document's, the union of its
-/// models'.
-ExtentEdit RecomputeExtents(wem::Document& document, u32 model);
+/// models'. @p options says what counts.
+ExtentEdit RecomputeExtents(wem::Document& document, u32 model, const ExtentOptions& options = {});
 
 } // namespace whiteout::flakes::edit

@@ -13,12 +13,16 @@
 #include "edit/extents_tool.h"
 #include "imgui_theme.h"
 #include "localization.h"
+#include "renderer/core/mesh_overlay.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "ui/ui_context.h"
 
 #include <imgui.h>
+
+#include <cmath>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -73,6 +77,31 @@ struct Pen {
         dl->AddText(ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(0, 0, 0, 200), label);
         dl->AddText(at, rgba, label);
     }
+
+    /// The sphere @p extent states: three rings of its radius about the box's
+    /// centre, which is where a recompute puts it (`wem::FinishExtent`).
+    void Sphere(const wem::Extent& extent, u32 rgba) const {
+        constexpr i32 kSegments = 64;
+        constexpr f32 kTau = 6.28318530717958647692f;
+        const Vector3f centre = (extent.minimum + extent.maximum) * 0.5f;
+        const f32 radius = extent.sphereRadius;
+        for (i32 plane = 0; plane < 3; ++plane) {
+            Vector3f last{0, 0, 0};
+            for (i32 k = 0; k <= kSegments; ++k) {
+                const f32 turn = kTau * static_cast<f32>(k) / static_cast<f32>(kSegments);
+                const f32 u = std::cos(turn) * radius;
+                const f32 v = std::sin(turn) * radius;
+                const Vector3f at = transform_point(
+                    centre + (plane == 0 ? Vector3f{0, u, v} : plane == 1 ? Vector3f{u, 0, v} : Vector3f{u, v, 0}),
+                    toRender);
+                if (k > 0) {
+                    overlay.AddLine(last, at, Ink(rgba));
+                    overlay.AddLine(last, at, Ink(rgba, 0.4f), renderer::OverlayDepth::Behind);
+                }
+                last = at;
+            }
+        }
+    }
 };
 
 } // namespace
@@ -96,15 +125,18 @@ void ExtentsOverlay::Build() {
     const DocumentState& state = app.Documents().ActiveState();
     const edit::EditSession* session = app.Edit().Session();
     const model::Actor* actor = app.Playback().FocusActor();
-    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop ||
-        state.workshop->tool != WorkshopState::Tool::Extents || !session || !actor)
+    const bool shown = state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
+                       state.workshop->tool == WorkshopState::Tool::Extents && session && actor &&
+                       session->ModelIndex() < session->Document().models.size();
+    if (!shown) {
+        Mark(~0u);
         return;
+    }
     const wem::Document& document = session->Document();
     const u32 index = session->ModelIndex();
-    if (index >= document.models.size())
-        return;
     const wem::Model& mdl = document.models[index];
     const edit::ExtentsToolState& tool = state.workshop->extents;
+    Mark(tool.hoveredMesh);
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const tools::CameraProjection camera =
@@ -114,7 +146,8 @@ void ExtentsOverlay::Build() {
 
     // The measure, while it is of the buffer as it stands.
     const edit::ModelExtents* measured =
-        tool.showMeasured && edit::CurrentMeasure(tool.measure, session->Serial(), session->Revision())
+        tool.showMeasured &&
+                edit::CurrentMeasure(tool.measure, session->Serial(), session->Revision(), tool.serial)
             ? tool.measure.extents.get()
             : nullptr;
     const f32 size = measured ? edit::LongestSide(measured->model) : 0.0f;
@@ -122,15 +155,30 @@ void ExtentsOverlay::Build() {
     // line higher, for the corner the two share.
     const auto pair = [&](const wem::Extent& stated, const wem::Extent* fresh, u32 rgba, const char* label,
                           i32 corner) {
-        // The model's and the animation's stand out from the geosets'.
+        // The model's and the animation's stand out from the geosets', and
+        // they alone show their spheres.
         const bool bold = label != nullptr;
-        if (edit::HasVolume(stated))
+        const bool spheres = bold && tool.showSpheres;
+        if (edit::HasVolume(stated)) {
             pen.Box(stated, rgba, bold, label, corner);
-        if (fresh && edit::HasVolume(*fresh) && edit::GapMatters(edit::ExtentGap(stated, *fresh), size))
+            if (spheres && stated.sphereRadius > 0.0f)
+                pen.Sphere(stated, rgba);
+        }
+        if (!fresh || !edit::HasVolume(*fresh))
+            return;
+        const bool apart = edit::GapMatters(edit::ExtentGap(stated, *fresh), size);
+        if (apart)
             pen.Box(*fresh, kExtentsMeasuredRgba, bold, label ? i18n::tr("extents.measured") : nullptr, corner,
                     2.0f);
+        // A shipped model states a radius of 0 round a box that is right.
+        if (spheres && fresh->sphereRadius > 0.0f &&
+            (apart || edit::GapMatters(std::abs(stated.sphereRadius - fresh->sphereRadius), size)))
+            pen.Sphere(*fresh, kExtentsMeasuredRgba);
     };
 
+    // The mesh the panel points at, whether the geosets' boxes are up or not.
+    if (tool.hoveredMesh < mdl.meshes.size() && edit::HasVolume(mdl.meshes[tool.hoveredMesh].bounds))
+        pen.Box(mdl.meshes[tool.hoveredMesh].bounds, kExtentsGeosetRgba, true);
     if (tool.showGeosets)
         for (u32 m = 0; m < mdl.meshes.size(); ++m) {
             const wem::Mesh& mesh = mdl.meshes[m];
@@ -149,6 +197,26 @@ void ExtentsOverlay::Build() {
     if (const u32 clip = PlayingClip(app); tool.showAnimation && clip < document.clips.size())
         pair(document.clips[clip].bounds, measured && clip < measured->clips.size() ? &measured->clips[clip] : nullptr,
              kExtentsAnimationRgba, document.clips[clip].name.c_str(), 4);
+}
+
+void ExtentsOverlay::Mark(u32 mesh) {
+    ViewerApp& app = ctx_.app;
+    renderer::RenderService& service = app.Service();
+    const model::Actor* actor = app.Playback().FocusActor();
+    const u32 handle = actor ? actor->handle : 0;
+    const DocumentState& state = app.Documents().ActiveState();
+    const bool pointed = handle != 0 && mesh < state.geosetsOfMesh.size();
+    if (markedActor_ != 0 && (markedActor_ != handle || !pointed)) {
+        service.SetGeosetMarks(markedActor_, {});
+        markedActor_ = 0;
+    }
+    if (!pointed)
+        return;
+    std::vector<renderer::core::GeosetMark> marks;
+    for (const u32 geoset : state.geosetsOfMesh[mesh])
+        marks.push_back({static_cast<i32>(geoset), renderer::core::kMeshElementHovered});
+    service.SetGeosetMarks(handle, marks);
+    markedActor_ = handle;
 }
 
 } // namespace whiteout::flakes

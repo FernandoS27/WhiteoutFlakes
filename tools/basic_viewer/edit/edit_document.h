@@ -478,8 +478,9 @@ public:
 
     // ---- Extents (extent_edits.h) ----
     /// The Workshop's Extents tool's Recompute: measure every bound the model
-    /// states again, journalled as one edit, and say what came of it in
-    /// @ref Status. False when nothing moved, or there is no buffer.
+    /// states again, as the tool's options for this tab say
+    /// (`SessionExtentOptions`), journalled as one edit, and say what came of
+    /// it in @ref Status. False when nothing moved, or there is no buffer.
     bool RecomputeExtents();
     /// What every write of the buffer calls first — Save As and each export:
     /// the extents recomputed, then the actor rebuilt if that or an earlier edit

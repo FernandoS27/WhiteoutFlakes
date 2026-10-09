@@ -9,6 +9,7 @@
 #include "edit/commands/scene_jobs.h"
 
 #include "edit/extent_edits.h"
+#include "edit/extents_tool.h"
 #include "edit/fracture_edits.h"
 #include "edit/merge_plan.h"
 #include "edit/mesh_edits.h"
@@ -166,7 +167,8 @@ CommandResult ScenePortrait(CommandContext& context, const json::Value& json) {
 CommandResult ModelExtents(CommandContext& context, const json::Value&) {
     EditSession& session = context.session;
     session.Settle();
-    ExtentEdit edit = RecomputeExtents(session.Document(), session.ModelIndex());
+    // As the Workshop's Extents tool has this tab measure.
+    ExtentEdit edit = RecomputeExtents(session.Document(), session.ModelIndex(), SessionExtentOptions(session));
     CommandResult out;
     out.text = session.Commit(std::move(edit))
                    ? "Recomputed the model's and every clip's extents from what they show."

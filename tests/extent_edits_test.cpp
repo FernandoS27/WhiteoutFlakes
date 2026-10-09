@@ -80,7 +80,12 @@ mdx::Geoset Triangle(const Vector3f& at, const mdx::Extent& stale) {
 /// With @p geosets, two more triangles on the same bone: a cape at x = 50 whose
 /// alpha is keyed 0 through Slide and 1 in Grow, and Turn keys none of it; and
 /// a spare at z = -30 with a static alpha of 0, which no animation draws.
-mdx::Model Fixture(bool geosets = false) {
+///
+/// With @p emitters, two children of the root: a particle emitter at (0,0,5)
+/// throwing 10 a second for 2 s into the half-space above it against a gravity
+/// of 10, hidden through Slide; and a ribbon at the origin spanning 3 above and
+/// 2 below.
+mdx::Model Fixture(bool geosets = false, bool emitters = false) {
     mdx::Model model;
     model.version = 800;
     model.modelName = "extents";
@@ -135,6 +140,32 @@ mdx::Model Fixture(bool geosets = false) {
         {Quaternion{0, 0, 0, 1}, Quaternion{0, 0, h, h}, Quaternion{0, 0, 1, 0}});
     model.bones.push_back(root);
     model.pivotPoints = {Vector3f{0, 0, 0}};
+    if (emitters) {
+        mdx::ParticleEmitter2 spray;
+        spray.node.name = "spray";
+        spray.node.objectId = 1;
+        spray.node.parentId = 0;
+        spray.speed = 10.0f;
+        spray.lifespan = 2.0f;
+        spray.latitude = 90.0f;
+        spray.gravity = 10.0f;
+        spray.emissionRate = 5.0f;
+        spray.textureId = 0;
+        spray.visibilityTracks =
+            MakeTrack<f32>(mdx::InterpolationType::None, {0, 1000, 2000, 4000}, {0.0f, 0.0f, 1.0f, 1.0f});
+        model.particleEmitters2.push_back(spray);
+        mdx::RibbonEmitter ribbon;
+        ribbon.node.name = "ribbon";
+        ribbon.node.objectId = 2;
+        ribbon.node.parentId = 0;
+        ribbon.heightAbove = 3.0f;
+        ribbon.heightBelow = 2.0f;
+        ribbon.lifespan = 1.0f;
+        ribbon.emissionRate = 10;
+        ribbon.materialId = 0;
+        model.ribbonEmitters.push_back(ribbon);
+        model.pivotPoints = {Vector3f{0, 0, 0}, Vector3f{0, 0, 5}, Vector3f{0, 0, 0}};
+    }
     return model;
 }
 
@@ -242,15 +273,18 @@ TEST_CASE("the Extents tool tells a stale box from a current one", "[extents]") 
     CHECK_FALSE(edit::GapMatters(0.03f, size));
     CHECK(edit::GapMatters(0.1f, size));
 
-    // A measure is of one session at one revision, and nothing before it lands.
+    // A measure is of one session at one revision with one set of options,
+    // and nothing before it lands.
     edit::ExtentsMeasure measure;
-    CHECK_FALSE(edit::CurrentMeasure(measure, 7, 3));
+    CHECK_FALSE(edit::CurrentMeasure(measure, 7, 3, 1));
     measure.extents = std::make_shared<const edit::ModelExtents>(measured);
     measure.session = 7;
     measure.revision = 3;
-    CHECK(edit::CurrentMeasure(measure, 7, 3));
-    CHECK_FALSE(edit::CurrentMeasure(measure, 7, 4));
-    CHECK_FALSE(edit::CurrentMeasure(measure, 8, 3));
+    measure.serial = 1;
+    CHECK(edit::CurrentMeasure(measure, 7, 3, 1));
+    CHECK_FALSE(edit::CurrentMeasure(measure, 7, 4, 1));
+    CHECK_FALSE(edit::CurrentMeasure(measure, 8, 3, 1));
+    CHECK_FALSE(edit::CurrentMeasure(measure, 7, 3, 2));
 }
 
 TEST_CASE("the export writes the recomputed extents", "[extents]") {
@@ -303,6 +337,80 @@ TEST_CASE("a geoset counts only where the animation draws it", "[extents]") {
     // The spare stays out of the model's bound too.
     CHECK(model.bounds.minimum.z == Approx(0.0f).margin(1e-4f));
     CHECK(model.bounds.maximum.x == Approx(102.0f).margin(1e-4f));
+}
+
+TEST_CASE("the options say what an animation's box and the model's count", "[extents]") {
+    wem::Document document = Import(Fixture(true));
+    const u32 slide = ClipNamed(document, "Slide");
+    const u32 grow = ClipNamed(document, "Grow");
+    edit::ExtentOptions options;
+
+    SECTION("an ignored mesh is left out, and keeps its own box") {
+        options.ignoredMeshes = {1};
+        edit::RecomputeExtents(document, 0, options);
+        CheckBox(document.clips[grow].bounds, {0, 0, 0}, {2, 2, 0});
+        CheckBox(document.models[0].meshes[1].bounds, {50, 0, 0}, {51, 1, 0});
+        CHECK(document.models[0].bounds.maximum.x == Approx(11.0f).margin(1e-4f));
+    }
+    SECTION("an excluded animation keeps its box and leaves the model's") {
+        options.excludedClips = {grow};
+        edit::RecomputeExtents(document, 0, options);
+        CheckBox(document.clips[grow].bounds, {0, 0, 0}, {102, 2, 0});
+        // What is left reaches furthest in Turn, the cape's far edge at 0 degrees.
+        CHECK(document.models[0].bounds.maximum.x == Approx(51.0f).margin(1e-3f));
+    }
+    SECTION("padding grows every side by a share of the longest") {
+        options.padding = 10.0f;
+        edit::RecomputeExtents(document, 0, options);
+        CheckBox(document.clips[slide].bounds, {-1.1f, -1.1f, -1.1f}, {12.1f, 2.1f, 1.1f}, 1e-3f);
+        // The model's is its animations' padded, not padded again.
+        CHECK(document.models[0].bounds.minimum.z == Approx(-10.2f).margin(1e-2f));
+    }
+    SECTION("a conservative measure counts what an animation hides") {
+        options.conservative = true;
+        edit::RecomputeExtents(document, 0, options);
+        // The cape rides the slide to 61, and the spare lies at -30.
+        CheckBox(document.clips[slide].bounds, {0, 0, -30}, {61, 1, 0});
+    }
+}
+
+TEST_CASE("particles and ribbons count where the animation shows them", "[extents]") {
+    wem::Document document = Import(Fixture(false, true));
+    const u32 slide = ClipNamed(document, "Slide");
+    const u32 turn = ClipNamed(document, "Turn");
+    edit::ExtentOptions options;
+
+    SECTION("neither by default") {
+        edit::RecomputeExtents(document, 0);
+        CheckBox(document.clips[slide].bounds, {0, 0, 0}, {11, 1, 0});
+    }
+    SECTION("a ribbon's span rides its node") {
+        options.ribbons = true;
+        edit::RecomputeExtents(document, 0, options);
+        CheckBox(document.clips[slide].bounds, {0, -2, 0}, {11, 3, 0});
+    }
+    SECTION("a flight is the box of its cone under gravity") {
+        options.particles = true;
+        edit::RecomputeExtents(document, 0, options);
+        // Level it flies 10 * 2 = 20 every way and sinks 10 * 2^2 / 2 = 20,
+        // from z = 5; straight up it turns after 1 s, 5 higher.
+        CheckBox(document.clips[turn].bounds, {-20, -20, -15}, {20, 20, 10}, 1e-3f);
+        // Slide hides the emitter, so its box is the mesh's alone...
+        CheckBox(document.clips[slide].bounds, {0, 0, 0}, {11, 1, 0});
+        // ...until the measure is told to count it anyway, riding the slide.
+        options.conservative = true;
+        edit::RecomputeExtents(document, 0, options);
+        CheckBox(document.clips[slide].bounds, {-20, -20, -15}, {30, 20, 10}, 1e-3f);
+    }
+}
+
+TEST_CASE("a session keeps how it measures", "[extents]") {
+    edit::EditSession session(Import(Fixture(true)), wem::ProfileId::Wc3Classic);
+    edit::SessionExtentOptions(session).padding = 10.0f;
+    edit::SessionExtentOptions(session).ignoredMeshes = {1};
+    const edit::ExtentOptions& kept = edit::SessionExtentOptions(session);
+    CHECK(kept.padding == 10.0f);
+    CHECK(kept.ignoredMeshes == std::vector<u32>{1});
 }
 
 TEST_CASE("recompute steps through the journal to the byte", "[extents]") {

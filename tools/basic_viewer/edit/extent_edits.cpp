@@ -8,11 +8,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstring>
 #include <limits>
 #include <map>
 #include <span>
 #include <thread>
 #include <utility>
+#include <variant>
 
 namespace whiteout::flakes::edit {
 
@@ -22,6 +25,11 @@ namespace geom = wem::geom;
 
 /// One frame at 30 fps: the densest the posed mesh is sampled between keys.
 constexpr u32 kSampleStepMs = 33;
+/// And a conservative measure's: four times as often.
+constexpr u32 kConservativeStepMs = 8;
+constexpr f32 kPi = 3.14159265358979f;
+/// A Warcraft III ribbon segment lives this long at least, whatever it states.
+constexpr f32 kRibbonLifeFloor = 0.25f;
 /// Samples per piece of work: small enough that the longest animation spreads
 /// over the threads too, large enough that handing one out costs nothing.
 constexpr usize kSamplesPerTask = 32;
@@ -64,6 +72,7 @@ struct VertexRun {
 
 /// One section's vertices, grouped by what moves them.
 struct SectionVertices {
+    u32 mesh = 0;
     const wem::MeshSection* section = nullptr;
     const wem::AnimChannel* alpha = nullptr; ///< Its alpha channel, or null.
     std::vector<VertexRun> runs;
@@ -121,6 +130,7 @@ DrawnVertices GatherVertices(const wem::Model& model) {
         for (u32 s = 0; s < mesh.sections.size(); ++s) {
             const wem::MeshSection& section = mesh.sections[s];
             SectionVertices& drawn = out.sections.emplace_back();
+            drawn.mesh = m;
             drawn.section = &section;
             for (const wem::AnimChannel& channel : model.animChannels.channels)
                 if (channel.target.kind == wem::TrackTarget::Kind::Section && channel.target.mesh == m &&
@@ -156,6 +166,98 @@ DrawnVertices GatherVertices(const wem::Model& model) {
                 }
             }
         }
+    }
+    return out;
+}
+
+/// A value an emitter states, and the channel that keys it, or null.
+struct Keyed {
+    f32 rest = 0.0f;
+    const wem::AnimChannel* channel = nullptr;
+};
+
+/// One emitter an animation's box may count: its node, the channel that shows
+/// and hides it, and what its payload says its particles or its strip reach.
+struct Emitter {
+    enum class Kind : u8 { Point, Flight, Ribbon };
+    u32 node = 0;
+    Kind kind = Kind::Point;
+    const wem::AnimChannel* visibility = nullptr;
+    /// A flight: the speed, its variation as a share, the cone's half-angle
+    /// about the node's +Z in `coneUnit` radians, the pull toward -Z, and the
+    /// emission area along the node's X and Y.
+    Keyed speed, variation, cone, gravity, life, length, width;
+    f32 coneUnit = 1.0f;
+    /// The largest particle, on every side.
+    f32 size = 0.0f;
+    /// A ribbon: its span along the node's +Y and -Y.
+    Keyed above, below;
+};
+
+std::vector<Emitter> GatherEmitters(const wem::Model& model, const ExtentOptions& options) {
+    std::vector<Emitter> out;
+    if (!options.particles && !options.ribbons)
+        return out;
+    const auto channelOf = [&](u32 node, wem::Channel channel, u32 sub) {
+        wem::TrackTarget target;
+        target.kind = wem::TrackTarget::Kind::Node;
+        target.node = node;
+        target.channel = channel;
+        target.sub = sub;
+        return FindChannel(model, target);
+    };
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        const wem::Node& node = model.nodes.nodes[n];
+        if (node.removed)
+            continue;
+        const auto keyed = [&](f32 rest, auto property) {
+            return Keyed{rest, channelOf(n, wem::Channel::EmitterProperty,
+                                         wem::EmitterPropertySub(static_cast<u32>(property)))};
+        };
+        Emitter emitter;
+        emitter.node = n;
+        emitter.visibility = channelOf(n, wem::Channel::Visibility, 0);
+        if (const auto* pe2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload)) {
+            using P = wem::Wc3Particle2Property;
+            emitter.kind = Emitter::Kind::Flight;
+            emitter.speed = keyed(pe2->speed, P::Speed);
+            emitter.variation = keyed(pe2->variation, P::Variation);
+            emitter.cone = keyed(pe2->latitude, P::Latitude);
+            emitter.coneUnit = kPi / 180.0f;
+            emitter.gravity = keyed(pe2->gravity, P::Gravity);
+            emitter.life.rest = pe2->lifespan;
+            emitter.length = keyed(pe2->length, P::Length);
+            emitter.width = keyed(pe2->width, P::Width);
+            // A quad turned to the camera reaches its corner on any side.
+            emitter.size = std::max({pe2->start.scaling, pe2->middle.scaling, pe2->end.scaling, 0.0f}) *
+                           std::sqrt(2.0f);
+        } else if (const auto* prem = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload)) {
+            using P = wem::Wc3Particle1Property;
+            emitter.kind = Emitter::Kind::Flight;
+            emitter.speed = keyed(prem->speed, P::Speed);
+            emitter.cone = keyed(prem->latitude, P::Latitude);
+            emitter.gravity = keyed(prem->gravity, P::Gravity);
+            emitter.life = keyed(prem->lifespan, P::Lifespan);
+        } else if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload)) {
+            using P = wem::Wc3RibbonProperty;
+            emitter.kind = Emitter::Kind::Ribbon;
+            emitter.above = keyed(ribbon->heightAbove, P::HeightAbove);
+            emitter.below = keyed(ribbon->heightBelow, P::HeightBelow);
+            emitter.gravity.rest = ribbon->gravity;
+            emitter.life.rest = ribbon->lifespan;
+        } else if (!std::holds_alternative<wem::Wc3CornEmitterPayload>(node.payload) &&
+                   !std::holds_alternative<wem::M2ParticleEmitterPayload>(node.payload) &&
+                   !std::holds_alternative<wem::Sc2ParticleEmitterPayload>(node.payload) &&
+                   !std::holds_alternative<wem::Sc2RibbonEmitterPayload>(node.payload) &&
+                   !std::holds_alternative<wem::ParticlePayload>(node.payload) &&
+                   !std::holds_alternative<wem::RibbonPayload>(node.payload)) {
+            continue;
+        }
+        const bool ribbon = emitter.kind == Emitter::Kind::Ribbon ||
+                            std::holds_alternative<wem::Sc2RibbonEmitterPayload>(node.payload) ||
+                            std::holds_alternative<wem::RibbonPayload>(node.payload);
+        if (ribbon ? options.ribbons : options.particles)
+            out.push_back(emitter);
     }
     return out;
 }
@@ -206,6 +308,14 @@ struct LaneBox {
             one(i, 0);
     }
 
+    void Point(const Vector3f& p) {
+        const f32 at[3] = {p.x, p.y, p.z};
+        for (usize a = 0; a < 3; ++a) {
+            lo[a][0] = std::min(lo[a][0], at[a]);
+            hi[a][0] = std::max(hi[a][0], at[a]);
+        }
+    }
+
     void Merge(const LaneBox& other) {
         for (usize a = 0; a < 3; ++a)
             for (usize l = 0; l < kLanes; ++l) {
@@ -233,11 +343,26 @@ struct LaneBox {
     }
 };
 
-/// Where @p clip is sampled: every 33 ms, its end, and every key inside it.
-std::vector<u32> SampleTimes(const wem::Clip& clip) {
+/// @p extent grown on every side by @p percent of its longest side, its sphere
+/// with it. One that bounds nothing stays as it is.
+wem::Extent Padded(wem::Extent extent, f32 percent) {
+    if (!(percent > 0.0f) || !extent.valid())
+        return extent;
+    const Vector3f size = extent.maximum - extent.minimum;
+    const f32 margin = std::max({size.x, size.y, size.z}) * percent * 0.01f;
+    if (!(margin > 0.0f))
+        return extent;
+    extent.minimum = extent.minimum - Vector3f{margin, margin, margin};
+    extent.maximum = extent.maximum + Vector3f{margin, margin, margin};
+    wem::FinishExtent(extent);
+    return extent;
+}
+
+/// Where @p clip is sampled: every @p stepMs, its end, and every key inside it.
+std::vector<u32> SampleTimes(const wem::Clip& clip, u32 stepMs) {
     const u32 duration = ClipMs(clip);
     std::vector<u32> times;
-    for (u32 ms = 0; ms < duration; ms += kSampleStepMs)
+    for (u32 ms = 0; ms < duration; ms += stepMs)
         times.push_back(ms);
     times.push_back(duration);
     for (const wem::SubTrackContainer& container : clip.containers)
@@ -250,25 +375,114 @@ std::vector<u32> SampleTimes(const wem::Clip& clip) {
     return times;
 }
 
-/// @p box grown by the posed mesh of @p clip at @p times.
-void GrowPosed(const wem::Document& document, u32 model, u32 clip, std::span<const u32> times,
-               const DrawnVertices& vertices, LaneBox& box) {
+/// What the samples of one measure share.
+struct Measure {
+    const wem::Document& document;
+    u32 model = 0;
+    const ExtentOptions& options;
+    const DrawnVertices& vertices;
+    /// Per mesh, whether the options leave it out.
+    std::vector<u8> ignored;
+    std::vector<Emitter> emitters;
+};
+
+/// @p box grown by what @p emitter reaches from @p frame, its node's own, at
+/// @p when.
+void GrowEmitter(const Measure& measure, const Emitter& emitter, const Matrix44f& frame, const PoseTime& when,
+                 LaneBox& box) {
+    const auto value = [&](const Keyed& keyed) {
+        if (!keyed.channel)
+            return keyed.rest;
+        const std::vector<u8> bytes = SampleChannel(measure.document, measure.model, *keyed.channel, when);
+        f32 out = keyed.rest;
+        if (bytes.size() == sizeof(f32))
+            std::memcpy(&out, bytes.data(), sizeof(f32));
+        return out;
+    };
+    if (!measure.options.conservative && emitter.visibility && value(Keyed{1.0f, emitter.visibility}) <= 0.0f)
+        return;
+    const Vector3f origin = transform_point(Vector3f{0, 0, 0}, frame);
+    if (emitter.kind == Emitter::Kind::Point) {
+        box.Point(origin);
+        return;
+    }
+    if (emitter.kind == Emitter::Kind::Ribbon) {
+        // An edge sinks by g t^2, not half of it (`RibbonEmitter`).
+        const f32 life = std::max(emitter.life.rest, kRibbonLifeFloor);
+        const Vector3f sunk{0.0f, 0.0f, -emitter.gravity.rest * life * life};
+        for (const Vector3f& edge : {transform_point(Vector3f{0.0f, value(emitter.above), 0.0f}, frame),
+                                     transform_point(Vector3f{0.0f, -value(emitter.below), 0.0f}, frame)}) {
+            box.Point(edge);
+            box.Point(edge + sunk);
+        }
+        return;
+    }
+
+    // A flight: p(t) = d v t - g t^2 / 2 along -Z, for every direction d of
+    // the cone and every t of the life. Along one axis the cone's reach is the
+    // cosine of how far the axis lies outside it.
+    const f32 speed = std::abs(value(emitter.speed)) * (1.0f + std::abs(value(emitter.variation)));
+    const f32 life = std::max(value(emitter.life), 0.0f);
+    const f32 cone = std::clamp(std::abs(value(emitter.cone)) * emitter.coneUnit, 0.0f, kPi);
+    const f32 gravity = value(emitter.gravity);
+    Vector3f axis = transform_point(Vector3f{0, 0, 1}, frame) - origin;
+    axis = axis.length() > 1e-6f ? axis * (1.0f / axis.length()) : Vector3f{0, 0, 1};
+    const f32 along[3] = {axis.x, axis.y, axis.z};
+    f32 lo[3] = {0, 0, 0};
+    f32 hi[3] = {0, 0, 0};
+    for (usize a = 0; a < 3; ++a) {
+        const f32 angle = std::acos(std::clamp(along[a], -1.0f, 1.0f));
+        const f32 toward = std::cos(std::max(0.0f, angle - cone));
+        const f32 away = -std::cos(std::max(0.0f, (kPi - angle) - cone));
+        const f32 pull = a == 2 ? gravity : 0.0f;
+        for (const f32 d : {away, toward}) {
+            const auto grow = [&](f32 at) {
+                lo[a] = std::min(lo[a], at);
+                hi[a] = std::max(hi[a], at);
+            };
+            grow(d * speed * life - 0.5f * pull * life * life);
+            // The turn of a climb against the pull, when the life reaches it.
+            if (const f32 apex = pull != 0.0f ? d * speed / pull : -1.0f; apex > 0.0f && apex < life)
+                grow(0.5f * d * speed * apex);
+        }
+    }
+    const f32 hx = std::abs(value(emitter.length)) * 0.5f;
+    const f32 hy = std::abs(value(emitter.width)) * 0.5f;
+    const Vector3f size{emitter.size, emitter.size, emitter.size};
+    for (const f32 sx : {-1.0f, 1.0f})
+        for (const f32 sy : {-1.0f, 1.0f}) {
+            const Vector3f born = transform_point(Vector3f{sx * hx, sy * hy, 0.0f}, frame);
+            box.Point(born + Vector3f{lo[0], lo[1], lo[2]} - size);
+            box.Point(born + Vector3f{hi[0], hi[1], hi[2]} + size);
+        }
+}
+
+/// @p box grown by the posed mesh of @p clip at @p times, and by the emitters
+/// the measure counts.
+void GrowPosed(const Measure& measure, u32 clip, std::span<const u32> times, LaneBox& box) {
+    const DrawnVertices& vertices = measure.vertices;
     std::vector<Matrix44f> blended(vertices.bindings.size());
     for (const u32 ms : times) {
         const PoseTime when{clip, ms, static_cast<i32>(ms)};
-        const std::vector<Matrix44f> skin = PoseAt(document, model, when);
+        const NodePose pose = PoseNodes(measure.document, measure.model, when);
         // The blend is WhiteoutLib's, so the box a clip grows and the posed
         // positions the Skin workspace picks against are the same arithmetic
         // (EDIT_MODE_SKIN_DESIGN.md §3.5).
         for (usize b = 0; b < vertices.bindings.size(); ++b)
-            blended[b] = wem::skinning::BlendSkinMatrix(vertices.bindings[b], skin);
+            blended[b] = wem::skinning::BlendSkinMatrix(vertices.bindings[b], pose.skin);
         for (const SectionVertices& section : vertices.sections) {
-            if (!SectionDrawn(document, model, *section.section, section.alpha, when))
+            if (measure.ignored[section.mesh])
+                continue;
+            if (!measure.options.conservative &&
+                !SectionDrawn(measure.document, measure.model, *section.section, section.alpha, when))
                 continue;
             for (const VertexRun& run : section.runs)
                 box.Grow(run.binding == kRest ? Matrix44f::identity() : blended[run.binding], vertices, run.first,
                          run.count);
         }
+        for (const Emitter& emitter : measure.emitters)
+            if (emitter.node < pose.frame.size())
+                GrowEmitter(measure, emitter, pose.frame[emitter.node], when, box);
     }
 }
 
@@ -277,7 +491,14 @@ void GrowPosed(const wem::Document& document, u32 model, u32 clip, std::span<con
 /// to the same box in any order. The document is only read until they are all
 /// done.
 std::vector<wem::Extent> PosedExtents(const wem::Document& document, u32 model, std::span<const u32> clips,
-                                      const DrawnVertices& vertices) {
+                                      const DrawnVertices& vertices, const ExtentOptions& options) {
+    Measure measure{document, model, options, vertices, {}, GatherEmitters(document.models[model], options)};
+    measure.ignored.assign(document.models[model].meshes.size(), 0);
+    for (const u32 mesh : options.ignoredMeshes)
+        if (mesh < measure.ignored.size())
+            measure.ignored[mesh] = 1;
+    const u32 stepMs = options.conservative ? kConservativeStepMs : kSampleStepMs;
+
     struct Task {
         usize clip = 0; ///< Into @p clips.
         std::span<const u32> times;
@@ -285,7 +506,7 @@ std::vector<wem::Extent> PosedExtents(const wem::Document& document, u32 model, 
     std::vector<std::vector<u32>> times(clips.size());
     std::vector<Task> tasks;
     for (usize c = 0; c < clips.size(); ++c) {
-        times[c] = SampleTimes(document.clips[clips[c]]);
+        times[c] = SampleTimes(document.clips[clips[c]], stepMs);
         const std::span<const u32> all(times[c]);
         for (usize first = 0; first < all.size(); first += kSamplesPerTask)
             tasks.push_back({c, all.subspan(first, std::min(kSamplesPerTask, all.size() - first))});
@@ -295,7 +516,7 @@ std::vector<wem::Extent> PosedExtents(const wem::Document& document, u32 model, 
     std::atomic<usize> next{0};
     const auto work = [&] {
         for (usize t = next++; t < tasks.size(); t = next++)
-            GrowPosed(document, model, clips[tasks[t].clip], tasks[t].times, vertices, pieces[t]);
+            GrowPosed(measure, clips[tasks[t].clip], tasks[t].times, pieces[t]);
     };
     const usize threads = std::min<usize>(tasks.size(), std::max(1u, std::thread::hardware_concurrency()));
     std::vector<std::thread> helpers;
@@ -310,7 +531,7 @@ std::vector<wem::Extent> PosedExtents(const wem::Document& document, u32 model, 
         boxes[tasks[t].clip].Merge(pieces[t]);
     std::vector<wem::Extent> out;
     for (const LaneBox& box : boxes)
-        out.push_back(box.Finish());
+        out.push_back(Padded(box.Finish(), options.padding));
     return out;
 }
 
@@ -366,10 +587,10 @@ wem::Extent PosedExtent(const wem::Document& document, u32 model, u32 clip) {
         return none;
     }
     const u32 clips[] = {clip};
-    return PosedExtents(document, model, clips, GatherVertices(document.models[model])).front();
+    return PosedExtents(document, model, clips, GatherVertices(document.models[model]), {}).front();
 }
 
-ExtentEdit RecomputeExtents(wem::Document& document, u32 model) {
+ExtentEdit RecomputeExtents(wem::Document& document, u32 model, const ExtentOptions& options) {
     ExtentEdit edit;
     edit.before = ReadExtents(document, model);
     if (model >= document.models.size()) {
@@ -385,26 +606,33 @@ ExtentEdit RecomputeExtents(wem::Document& document, u32 model) {
     // Each animation's: the posed mesh, with the vertices gathered once.
     const DrawnVertices vertices = GatherVertices(target);
     const std::vector<u32> animations = ListTimelineClips(document, model).animations;
-    const std::vector<wem::Extent> measured = PosedExtents(document, model, animations, vertices);
+    const std::vector<wem::Extent> measured = PosedExtents(document, model, animations, vertices, options);
     for (usize i = 0; i < animations.size(); ++i)
         document.clips[animations[i]].bounds = measured[i];
 
     // The model's is every animation's together, which is what the shipped
-    // models state (the footman's is the union of its 27 to the hundredth);
-    // with no animation to measure, the rest pose's.
+    // models state (the footman's is the union of its 27 to the hundredth),
+    // less the ones the options leave out; with no animation to measure, the
+    // rest pose's, of the meshes the options count.
+    const auto listed = [](const std::vector<u32>& list, u32 index) {
+        return std::find(list.begin(), list.end(), index) != list.end();
+    };
     wem::Extent bounds;
     wem::ResetExtent(bounds);
     for (const u32 clip : animations)
-        if (HasVolume(document.clips[clip].bounds)) {
+        if (!listed(options.excludedClips, clip) && HasVolume(document.clips[clip].bounds)) {
             wem::GrowExtent(bounds, document.clips[clip].bounds.minimum);
             wem::GrowExtent(bounds, document.clips[clip].bounds.maximum);
         }
-    if (!bounds.valid())
-        for (const wem::Mesh& mesh : target.meshes)
-            if (mesh.vertexCount() != 0) {
-                wem::GrowExtent(bounds, mesh.bounds.minimum);
-                wem::GrowExtent(bounds, mesh.bounds.maximum);
+    if (!bounds.valid()) {
+        for (u32 m = 0; m < target.meshes.size(); ++m)
+            if (!listed(options.ignoredMeshes, m) && target.meshes[m].vertexCount() != 0) {
+                wem::GrowExtent(bounds, target.meshes[m].bounds.minimum);
+                wem::GrowExtent(bounds, target.meshes[m].bounds.maximum);
             }
+        wem::FinishExtent(bounds);
+        bounds = Padded(bounds, options.padding);
+    }
     wem::FinishExtent(bounds);
     target.bounds = bounds;
 

@@ -11,6 +11,7 @@
 #include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/extent_edits.h"
+#include "edit/extents_tool.h"
 #include "edit/anim_layers.h"
 #include "edit/anim_mix.h"
 #include "edit/mesh_edits.h"
@@ -2357,7 +2358,8 @@ bool EditService::RecomputeExtents() {
     session->Settle();
     const auto started = std::chrono::steady_clock::now();
     const u32 model = session->ModelIndex();
-    const bool changed = session->Commit(edit::RecomputeExtents(session->Document(), model));
+    const bool changed = session->Commit(
+        edit::RecomputeExtents(session->Document(), model, edit::SessionExtentOptions(*session)));
     const f32 ms = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(
                        std::chrono::steady_clock::now() - started)
                        .count();

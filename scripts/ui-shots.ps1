@@ -139,6 +139,7 @@ $shots = @(
     @{ panel = "edit-workshop-rescaled"; args = @() },
     @{ panel = "edit-workshop-extents";  args = @() },
     @{ panel = "edit-workshop-extents-recomputed"; args = @() },
+    @{ panel = "edit-workshop-extents-options"; args = @() },
     @{ panel = "edit-workshop-merge";    args = @() },
     @{ panel = "edit-workshop-merge-placed"; args = @() },
     # The Merge Options window on each tab.

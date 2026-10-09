@@ -2,11 +2,12 @@
 
 // ============================================================================
 // The Workshop's Extents tool (edit/extents_tool.h), drawn in the Workshop
-// panel: which boxes the viewport draws, the model's box, and each animation's
-// with how far it sits from a fresh measure. A row plays its animation, so the
-// view shows the model in it with its box around it. The measure starts by
-// itself whenever the last one is not of the model as it stands; Recompute
-// writes it as one undo step.
+// panel: which boxes and spheres the viewport draws, how the tab measures
+// (what counts, what is left out, how wide it errs), the model's box, and each
+// animation's with how far it sits from a fresh measure. A row plays its
+// animation, so the view shows the model in it with its box around it. The
+// measure starts by itself whenever the last one is not of the model and the
+// options as they stand; Recompute writes it as one undo step.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -17,6 +18,7 @@ struct UiContext;
 
 namespace edit {
 class EditSession;
+struct ExtentOptions;
 struct ModelExtents;
 } // namespace edit
 
@@ -28,9 +30,13 @@ public:
 
 private:
     void BuildShow();
+    /// Whether an option changed, which makes the last measure another one's.
+    bool BuildOptions(const edit::EditSession& session, edit::ExtentOptions& options);
     void BuildModel(const edit::EditSession& session, const edit::ModelExtents* measured);
-    void BuildAnimations(const edit::EditSession& session, const edit::ModelExtents* measured);
-    void StartMeasure(const edit::EditSession& session);
+    /// @p footer is the height kept under the list for what follows it.
+    bool BuildAnimations(const edit::EditSession& session, edit::ExtentOptions& options,
+                         const edit::ModelExtents* measured, f32 footer);
+    void StartMeasure(const edit::EditSession& session, const edit::ExtentOptions& options);
 
     UiContext& ctx_;
     /// One measure at a time across every document: its result lands in the

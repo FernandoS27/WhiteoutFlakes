@@ -10,6 +10,7 @@
 #include "documents/document_manager.h"
 #include "documents/repose_state.h"
 #include "edit/effect_view.h"
+#include "edit/extent_edits.h"
 #include "edit/material_preview.h"
 #include "edit/mesh_view.h"
 #include "edit/skin_pose.h"
@@ -3347,13 +3348,29 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     }
     // The Extents tool on the model's second animation, its geosets' boxes
     // shown too; `-recomputed` after Recompute, when Undo lights if it
-    // changed something.
-    if (panel == "edit-workshop-extents" || panel == "edit-workshop-extents-recomputed") {
+    // changed something; `-options` measuring another way: particles and
+    // ribbons counted, a tenth of padding, the first mesh ignored and the
+    // first animation left out of the model's box.
+    if (panel == "edit-workshop-extents" || panel == "edit-workshop-extents-recomputed" ||
+        panel == "edit-workshop-extents-options") {
         WorkshopState& ws = app.Edit().Workshop();
         ws.tool = WorkshopState::Tool::Extents;
-        ws.extents.showGeosets = true;
+        ws.extents.showGeosets = panel != "edit-workshop-extents-options";
         if (app.Playback().SequenceNames().size() > 1)
             app.Playback().SelectSequence(1);
+        if (panel == "edit-workshop-extents-options") {
+            edit::EditSession* session = app.Edit().Session();
+            edit::ExtentOptions& options = edit::SessionExtentOptions(*session);
+            options.particles = options.ribbons = true;
+            options.padding = 10.0f;
+            options.ignoredMeshes = {0};
+            const std::vector<u32> clips =
+                edit::ListTimelineClips(session->Document(), session->ModelIndex()).animations;
+            if (!clips.empty())
+                options.excludedClips = {clips.front()};
+            ws.extents.openIgnored = true;
+            ++ws.extents.serial;
+        }
         if (panel == "edit-workshop-extents-recomputed") {
             app.Edit().RecomputeExtents();
             ws.extents.status = app.Edit().Status();

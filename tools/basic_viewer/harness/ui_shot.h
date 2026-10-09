@@ -228,8 +228,10 @@
 // draft that is left, if the material came and went with the fracture),
 // edit-workshop-tools (the ribbon's Tool menu, by category, held open),
 // edit-workshop-extents (the Extents tool on the second animation: the
-// model's, the animation's and the geosets' boxes around it) and
-// edit-workshop-extents-recomputed (that after Recompute),
+// model's, the animation's and the geosets' boxes around it),
+// edit-workshop-extents-recomputed (that after Recompute) and
+// edit-workshop-extents-options (measured another way: emitters counted, padded,
+// a mesh ignored and an animation left out of the model's box),
 // edit-layout-wide, -floating, -minimized, -maximized and -rail (the Nodes
 // panel dragged wider, torn off, minimized with Select from List into the
 // tray, Select from List maximized, the rail reordered), edit-uv-window-minimized
