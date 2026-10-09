@@ -20,6 +20,9 @@ constexpr f32 kAlphaEps = 0.004f;
 constexpr f32 kOpaqueFadeAlpha = 0.99f;
 } // namespace
 
+// WhiteoutLib's `wem::DrawsOrderFree` (materials/draw_order.h) is this rule's
+// answer over everything a document can play, and the optimize pass merges
+// geosets by it: a change to what is sorted here is a change there.
 GeosetClass ClassifyGeoset(const RenderableView& view, const model::GPUGeoset& geo) {
     GeosetClass c;
 

@@ -73,6 +73,10 @@ wdx_add_test(content_ref_test   content_ref_test.cpp)
 # reaching an adapter. Every fixture is built in memory, so it needs no install
 # and no GPU. See WEM_INTEGRATION_DESIGN.md §6.
 wdx_add_test(wem_integration_test wem_integration_test.cpp)
+# The FaceFX actor reader, and that the optimize pass keeps what an actor
+# binds. The fixtures are archives built in memory; the corpus cases need the
+# .mdx corpus, and one of them a Warcraft III install.
+wdx_add_test(facefx_actor_test facefx_actor_test.cpp)
 # glTF import/export: the crossing out of the Blizzard family, reaching the
 # same adapter through the same seams. Device-free. See GLTF_DESIGN.md §11.
 wdx_add_test(gltf_integration_test gltf_integration_test.cpp)

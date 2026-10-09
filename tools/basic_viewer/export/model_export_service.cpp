@@ -370,8 +370,10 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     outcome.ok = true;
     outcome.summary.push_back(
         Format("Saved WEM (%s): %s", exported.formatId.c_str(), io::PathToUtf8(outPath).c_str()));
-    if (exported.optimized && exported.optimized->changed())
-        outcome.summary.push_back("Optimized: " + io::DescribeOptimizeReport(*exported.optimized));
+    if (const std::string said = exported.optimized ? io::DescribeOptimizeReport(*exported.optimized)
+                                                     : std::string();
+        !said.empty())
+        outcome.summary.push_back("Optimized: " + said);
     return outcome;
 }
 

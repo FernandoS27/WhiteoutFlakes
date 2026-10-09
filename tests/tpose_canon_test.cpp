@@ -25,6 +25,7 @@
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/tpose.h>
 
+#include "io/facefx_actor.h"
 #include "io/file_content_provider.h"
 #include "io/storage/casc_registry.h"
 
@@ -818,8 +819,20 @@ wem::Document Opened(const std::vector<u8>& bytes, const std::optional<wem::Opti
     wem::Result<wem::Document> imported = converter.importFromBytes(std::span<const u8>(bytes));
     REQUIRE(imported.ok());
     wem::Document doc = std::move(*imported.value);
-    if (optimize)
-        wem::OptimizeDocument(doc, *optimize);
+    if (optimize) {
+        // The footman names a FaceFX actor, and the pass leaves a model's
+        // nodes alone unless it is told which bones the actor binds: read, as
+        // the viewer reads it, through the tier the model is of.
+        io::FileContentProvider storage;
+        storage.SetGame(ProductId::Wc3);
+        storage.SetArtTier(Wc3ArtTier::Definitive);
+        wem::OptimizeOptions options = *optimize;
+        options.boundBones = [&storage](const wem::Document& document, u32 model) {
+            return io::WarcraftFaceFxBones(storage, wem::FaceFxActorPath(document.models[model]));
+        };
+        const wem::OptimizeReport report = wem::OptimizeDocument(doc, options);
+        REQUIRE_FALSE(report.models[0].nodesKeptForActor);
+    }
     wem::EnsureRig(doc.models[0]);
     return doc;
 }
@@ -889,7 +902,8 @@ TEST_CASE("the optimize on import leaves the solved hands alone", "[canon][optim
                 static_cast<double>(worstPlain), static_cast<double>(worstImport), rawNodes, importNodes,
                 plainNodes);
     // The import still optimizes, and keeps only a few more than the plain one:
-    // 110 of 134 on the DE footman, against 100.
+    // 129 of 134 on the DE footman, against 119. Both keep what its FaceFX
+    // actor binds.
     CHECK(importNodes < rawNodes);
     CHECK(importNodes > plainNodes);
     CHECK(importNodes - plainNodes <= 12u);

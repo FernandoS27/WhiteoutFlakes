@@ -93,8 +93,8 @@ struct WemExportOptions {
 /// largest move, in the written model's units.
 std::string DescribeKeyReduction(const wem::KeyReduceReport& report);
 
-/// What an optimize did, as one log line: "12 meshes merged into 5, ...".
-/// Empty when it changed nothing.
+/// What an optimize did, as one log line: "12 meshes merged into 5, ...",
+/// and what a FaceFX actor made it keep. Empty when there is nothing to say.
 std::string DescribeOptimizeReport(const wem::OptimizeReport& report);
 
 struct WemExportResult {

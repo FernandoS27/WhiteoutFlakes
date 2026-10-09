@@ -3,6 +3,7 @@
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
 
+#include "io/facefx_actor.h"
 #include "io/mdx_model_adapter.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -369,6 +370,19 @@ std::string DescribeOptimizeReport(const wem::OptimizeReport& report) {
     part(report.texturesMerged, "duplicate texture(s) merged");
     part(report.texturesRemoved, "unused texture(s) dropped");
     part(report.keysRemoved, "key(s) no frame can tell apart removed");
+    part(report.channelsDropped, "channel(s) nothing keys dropped");
+    // A model's FaceFX actor moves bones the file does not key: said, because
+    // it is why they are still there, or why no node went at all.
+    u32 bound = 0;
+    u32 unread = 0;
+    for (const wem::ModelOptimizeReport& model : report.models) {
+        bound += model.boundNodes;
+        unread += model.nodesKeptForActor ? 1u : 0u;
+    }
+    part(bound, "bone(s) kept for the FaceFX actor that moves them");
+    if (unread != 0)
+        line += (line.empty() ? "" : ", ") +
+                std::string("every node kept: the model's FaceFX actor could not be read");
     return line;
 }
 
@@ -396,11 +410,18 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
 
     // After every bake: the dressing, the replaceable skins and the attached
     // animations are part of what draws, so they are what the pass keeps.
-    const auto finish = [&options](WemExportResult& out) {
+    const auto finish = [&options, provider](WemExportResult& out) {
         if (out.document && !options.documentName.empty())
             out.document->name = options.documentName;
         if (out.document && options.optimize) {
-            out.optimized = wem::OptimizeDocument(*out.document, *options.optimize);
+            wem::OptimizeOptions optimize = *options.optimize;
+            // A model that names a FaceFX actor has bones the game moves from that
+            // file. The pass asks which, and reading the actor is this side's job.
+            if (!optimize.boundBones && provider)
+                optimize.boundBones = [provider](const wem::Document& document, u32 model) {
+                    return WarcraftFaceFxBones(*provider, wem::FaceFxActorPath(document.models[model]));
+                };
+            out.optimized = wem::OptimizeDocument(*out.document, optimize);
             for (const wem::Diagnostic& entry : out.optimized->diagnostics.all())
                 if (entry.severity == wem::Severity::Error)
                     out.diagnostics.add(entry.severity, entry.code, entry.message, entry.where, entry.profile);

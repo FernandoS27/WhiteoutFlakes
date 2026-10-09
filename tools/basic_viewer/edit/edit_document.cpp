@@ -311,9 +311,13 @@ bool EditService::Enter() {
             std::fprintf(stderr, "[viewer] Edit Mode: conversion FAILED: %s\n", exported.error.c_str());
             return false;
         }
+        // Said even when nothing went: a model whose FaceFX actor could not be
+        // read keeps every node, and that is the line that says why.
+        if (const std::string said = exported.optimized ? io::DescribeOptimizeReport(*exported.optimized)
+                                                         : std::string();
+            !said.empty())
+            std::printf("[viewer] Edit Mode: optimized: %s\n", said.c_str());
         if (exported.optimized && exported.optimized->changed()) {
-            std::printf("[viewer] Edit Mode: optimized: %s\n",
-                        io::DescribeOptimizeReport(*exported.optimized).c_str());
             const wem::OptimizeReport& report = *exported.optimized;
             char line[256];
             std::snprintf(line, sizeof(line), i18n::tr("edit.optimized"), report.meshesMerged,

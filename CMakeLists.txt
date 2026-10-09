@@ -1600,6 +1600,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/ibl/env_probe.cpp
     src/io/mdx_animation.cpp
     src/io/mdx_model_adapter.cpp
+    src/io/facefx_actor.cpp
     src/io/team_glow_data.cpp
     src/io/file_resolver.cpp
     src/io/file_content_provider.cpp
