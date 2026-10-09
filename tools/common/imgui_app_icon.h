@@ -18,8 +18,8 @@
 
 namespace whiteout::flakes::ui {
 
-/// Decodes the embedded icon, resamples it to a square sized for a ribbon's
-/// application tile at @p dpiScale, and packs it into the current font atlas.
+/// Decodes the embedded icon, resamples it to a square sized for the About
+/// window at @p dpiScale, and packs it into the current font atlas.
 /// Call once, after the fonts are set up and before the backend uploads.
 void BakeAppIcon(f32 dpiScale);
 

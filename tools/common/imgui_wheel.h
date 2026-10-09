@@ -5,6 +5,12 @@
 // pointer, plus an overflow list under the ring for what does not earn a
 // direction (EDIT_MODE_WHEEL_PLAN.md §6).
 //
+// The ring is a solid band round a dead zone left half clear, so its labels
+// are read against the band and what was clicked still shows through the
+// middle. A ring opens out of its centre, the sector the pointer is in lights
+// and swells past the rim, and a mark on the hub turns to face the pointer:
+// all of it eased, and all of it settled at once when `ui::Motion()` is off.
+//
 // A sibling of imgui_gizmo.h and imgui_viewcube.h, and the same shape of thing:
 // plain ImGui plus a draw list, no new render state, nothing the hosts do not
 // already link. Host-agnostic — it is handed a list of {icon, label, enabled}
@@ -72,8 +78,16 @@ struct WheelStyle {
     /// One row of the overflow list.
     f32 rowHeight = 0.0f; ///< Zero takes `ImGui::GetFrameHeight()`.
     f32 rowWidth = 150.0f;
-    /// Drawn faded and taking no input: a parent ring under an open submenu.
+    /// Taking no input and standing back: the ring a second ring was opened
+    /// from. Its sectors keep their pictures and lose their words, and it draws
+    /// no list.
     bool dimmed = false;
+    /// On a dimmed ring, the sector the second ring was opened from: it stays
+    /// lit, with its label, so the two rings read as one path.
+    i32 held = kNoSector;
+    /// A second ring, outside another. Its dead zone is that ring, so it draws
+    /// nothing there.
+    bool nested = false;
 };
 
 /// Which sector of a @p count-sector ring @p pointer is in — sector 0 centred

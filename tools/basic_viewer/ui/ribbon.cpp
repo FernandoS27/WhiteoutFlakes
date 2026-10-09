@@ -20,8 +20,8 @@
 #include "edit/profile_edits.h"
 #include "edit/select_combine.h"
 #include "export/lod_simplify.h"
+#include "io/load_task.h"
 #include "io/wem/wem_profiles.h"
-#include "imgui_app_icon.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "progress_dialog.h"
@@ -347,18 +347,15 @@ void Ribbon::Build() {
 
 // The application tile heads the rail and the mode tabs run down from it. The
 // tile is a menu rather than a mode: opening a model is something every mode
-// does. It wears the app's own icon out of the font atlas, and falls back to the
-// drawn snowflake if that failed to bake.
+// does. Its mark turns while a load is running.
 void Ribbon::BuildRail() {
     if (ui::BeginRibbonRail()) {
-        // Per frame, not cached: a rebuilt atlas moves the rectangle.
-        ui::IconImage logo;
-        logo.valid = ui::AppIconUV(&logo.uv0, &logo.uv1);
-        if (logo.valid)
-            logo.tex = ImGui::GetIO().Fonts->TexRef;
-
-        const bool openFile = ui::RailTile("##file", ui::Icon::Logo, i18n::tr("menu.file"), logo);
+        const bool menuUp = ImGui::IsPopupOpen("##filemenu");
+        const bool openFile = ui::RailTile("##file", menuUp, ctx_.app.Tasks().Busy());
         const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+        // The tile wears no word, so its name is a hover away.
+        if (!menuUp && ImGui::IsItemHovered())
+            ui::Tooltip(i18n::tr("menu.file"));
         if (openFile)
             ImGui::OpenPopup("##filemenu");
         if (ShotHolds("##file"))

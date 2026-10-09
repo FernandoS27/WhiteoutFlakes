@@ -89,6 +89,8 @@ bool ParseShotKey(std::string_view spec, ImGuiKey* key, ImGuiKey* mods, usize* m
 i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // A saved layout in the working directory would move every window.
     ImGui::GetIO().IniFilename = nullptr;
+    // A hover is shot as it settles, not partway through its fade.
+    ui::SetMotion(false);
     // Before the panel opens, so the first frame is already in its words.
     if (!options.language.empty())
         i18n::Localizer::instance().setLanguage(i18n::languageFromCode(options.language));

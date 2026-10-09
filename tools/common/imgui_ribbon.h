@@ -22,7 +22,7 @@
 // Shape of a frame:
 //
 //     if (ui::BeginRibbonRail()) {                  // the left column
-//         ui::RailTile("##file", Icon::Logo, "File");   // or its own icon
+//         ui::RailTile("##file");
 //         ui::RailTab("##preview", Icon::Cube, "Preview", true);
 //     }
 //     ui::EndRibbonRail();
@@ -50,7 +50,7 @@ namespace whiteout::flakes::ui {
 /// and drawn in the theme's text colour unless a caller overrides it.
 enum class Icon {
     None,
-    Logo,   ///< The host's own mark, for the application tile: a snowflake.
+    Logo,   ///< The host's own mark as a glyph: a snowflake. The application tile draws its own.
     File,   ///< A page with a folded corner.
     Open,   ///< A folder.
     Save,   ///< A floppy disk, still what "save" looks like.
@@ -279,18 +279,6 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col);
 i32 IconCount();
 const char* IconDebugName(Icon icon);
 
-/// A real image to draw where a glyph would go — a host's own icon, which no
-/// drawn approximation of it beats. Left invalid, the glyph is drawn instead.
-/// Anything ImGui can sample will do; the cheapest is a custom rectangle in the
-/// font atlas (imgui_app_icon.h), whose UVs move when the atlas is rebuilt, so
-/// fill this in per frame rather than holding on to it.
-struct IconImage {
-    ImTextureRef tex{};
-    ImVec2 uv0{};
-    ImVec2 uv1{};
-    bool valid = false;
-};
-
 // ---- Popups hung off a ribbon item ----
 
 /// Where a popup opened from a ribbon button goes. The default — at the pointer
@@ -327,18 +315,28 @@ struct RibbonLayout {
 };
 RibbonLayout RibbonMetrics();
 
+/// Whether the chrome eases: a hover fading in, the tile's mark turning, the
+/// rail's accent bar sliding, a wheel opening (imgui_wheel.h asks @ref Motion).
+/// On by default. Off, each is drawn where it would come to rest, which is what
+/// a capture wants: a still has no "partway".
+void SetMotion(bool on);
+bool Motion();
+
 // ---- The rail: the application button, then the mode tabs ----
 
 /// The left column, from the top of the viewport to its bottom. False when the
-/// window is clipped; call EndRibbonRail either way.
+/// window is clipped; call EndRibbonRail either way. EndRibbonRail also rounds
+/// the corner the rail and the ribbon make, so it wants the ribbon in the frame.
 bool BeginRibbonRail();
 void EndRibbonRail();
 
-/// The application button at the head of the rail, railW by tileH. It wears the
-/// accent colour — the one solid block in the chrome — so what goes on it is the
-/// host's own mark: @p image when the host has its icon to hand, and @p icon
-/// drawn when it does not. Clicked opens the host's file menu.
-bool RailTile(const char* id, Icon icon, const char* label, const IconImage& image = IconImage{});
+/// The application button at the head of the rail, railW by tileH: the host's
+/// mark, a snowflake cut as ice, in a hexagonal medallion. Clicked opens the
+/// host's file menu. It wears no word, so the host owes it a tooltip.
+///
+/// @p open holds it lit, for as long as that menu is up. @p busy keeps the mark
+/// turning: the host is loading something.
+bool RailTile(const char* id, bool open = false, bool busy = false);
 
 /// One mode tab. @p selected wears the accent bar and the lit background.
 bool RailTab(const char* id, Icon icon, const char* label, bool selected);
@@ -357,8 +355,8 @@ void EndRibbonMenus();
 /// showing. Call last, inside the menu row.
 void RibbonMenuStatus(const char* text);
 
-/// A captioned run of controls. The caption is centred under whatever @p body
-/// drew and a rule follows it, so a group is as wide as its contents.
+/// A captioned run of controls on a card of its own. The caption is centred
+/// under whatever @p body drew, so a group is as wide as its contents.
 ///
 /// @p body is a callback rather than a Begin/End pair because the ribbon may
 /// draw it somewhere else: when the row runs out of width the group collapses

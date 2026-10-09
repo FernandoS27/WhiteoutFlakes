@@ -55,6 +55,7 @@ WheelPopup::Outcome WheelPopup::Build(std::span<const WheelEntry> first, i32 fir
     tools::WheelStyle outer = style;
     outer.deadZone = style.radius + style.reach * 0.5f;
     outer.radius = outer.deadZone + style.radius * 0.55f;
+    outer.nested = true;
 
     const bool nested = submenu_ != 0;
     const tools::WheelStyle& live = nested ? outer : style;
@@ -143,6 +144,10 @@ WheelPopup::Outcome WheelPopup::Build(std::span<const WheelEntry> first, i32 fir
     } else {
         tools::WheelStyle behind = style;
         behind.dimmed = true;
+        // The sector this ring came out of stays lit on the one behind.
+        for (i32 i = 0; i < firstSectors && i < static_cast<i32>(first.size()); ++i)
+            if (first[static_cast<usize>(i)].opens == submenu_)
+                behind.held = i;
         tools::DrawWheel(dl, ringCentre, firstItems, firstSectors, behind);
         chosen = tools::DrawWheel(dl, ringCentre, ItemsOf(child), childSectors, outer, &hovered);
         if (chosen != tools::kNoSector) {

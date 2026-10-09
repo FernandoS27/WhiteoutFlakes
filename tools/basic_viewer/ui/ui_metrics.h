@@ -143,7 +143,7 @@ inline constexpr Rgba kCurveSingle = {0.95f, 0.70f, 0.20f, 1.0f};
 inline constexpr Rgba kCurveEvent = {0.80f, 0.50f, 0.95f, 1.0f};
 inline constexpr f32 kCurveTrackWindowWidth = 480.0f;
 inline constexpr f32 kCurveTrackWindowHeight = 260.0f;
-inline constexpr f32 kCurveTreeWidth = 240.0f;
+inline constexpr f32 kCurveTreeWidth = 300.0f;
 /// Sequences' first size; the user can pull it larger.
 inline constexpr f32 kAnimationManagerWidth = 560.0f;
 inline constexpr f32 kAnimationManagerHeight = 420.0f;

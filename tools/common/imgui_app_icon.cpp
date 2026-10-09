@@ -76,9 +76,9 @@ void BakeAppIcon(f32 dpiScale) {
     if (srcSize <= 0 || icon.data().size() < static_cast<usize>(srcSize) * static_cast<usize>(srcSize) * 4u)
         return;
 
-    // Sized for the tile it is drawn on — roughly RibbonMetrics().tileH minus a
-    // label — with enough margin that the sampler is minifying rather than
-    // magnifying, and never larger than the source.
+    // Sized for where it is drawn — the About window, two text lines tall —
+    // with enough margin that the sampler is minifying rather than magnifying,
+    // and never larger than the source.
     const i32 size = std::clamp(static_cast<i32>(std::lround(44.0f * dpiScale)), 16, srcSize);
 
     // The atlas has to exist before a rectangle can be written into it, and

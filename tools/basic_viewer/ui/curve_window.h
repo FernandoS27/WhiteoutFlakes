@@ -84,6 +84,9 @@ public:
         selection_.clear();
         eventSelection_.clear();
     }
+    /// The toolbar's own keys: a tool picked, a tangent command run, Normalize
+    /// switched. True when one was pressed.
+    bool TakeKeys(edit::EditSession& session);
     /// A tree row's menu (§9.4): every key of @p target's curves selected, or
     /// the view fitted to them.
     void SelectKeysOf(edit::EditSession& session, const ::whiteout::models::wem::TrackTarget& target);
@@ -155,6 +158,16 @@ private:
     };
     enum class Tool : u8 { Move, ScaleTime, ScaleValues };
     enum class MoveMode : u8 { Free, Time, Value };
+    enum class Tangents : u8 { Smooth, Flat, Linear };
+
+    // What a toolbar button and its key both do.
+    void PickMove(MoveMode mode);
+    /// @p tool, or Move again when it is the tool already.
+    void ToggleScale(Tool tool);
+    void ToggleNormalize();
+    /// Whether a selected key has handles a tangent command can set (§5.7).
+    bool SelectionHasHandles(const edit::EditSession& session) const;
+    void RunTangents(edit::EditSession& session, Tangents to);
 
     void BuildToolbar(edit::EditSession& session);
     void BuildGraph(edit::EditSession& session, ImVec2 size);
@@ -307,7 +320,7 @@ private:
     track_ui::NoneConfirm noneConfirm_;
 
     /// The tool window's tree, beside the graph.
-    f32 treeWidth_ = 240.0f;
+    f32 treeWidth_ = 0.0f;
     /// A tree row's Select All Keys or Frame, waiting for its curves.
     enum class Pending : u8 { None, SelectKeys, Frame };
     Pending pending_ = Pending::None;

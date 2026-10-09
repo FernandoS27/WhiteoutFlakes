@@ -108,6 +108,33 @@ u8 TrackKindOf(const edit::TrackRow& row) {
     return CurveTree::kOtherTracks;
 }
 
+/// The room a row's key diamond takes before its count.
+f32 KeyMarkWidth() {
+    return std::floor(ImGui::GetTextLineHeight() * 0.56f) + 4.0f;
+}
+
+/// @p text from @p at, cut short with an ellipsis where it would pass @p right.
+/// True when it was cut.
+bool DrawCut(ImDrawList* dl, ImVec2 at, f32 right, ImU32 col, const std::string& text) {
+    static constexpr const char* kEllipsis = "\xE2\x80\xA6";
+    const char* begin = text.c_str();
+    const char* end = begin + text.size();
+    const f32 room = right - at.x;
+    if (ImGui::CalcTextSize(begin, end).x <= room) {
+        dl->AddText(at, col, begin, end);
+        return false;
+    }
+    const f32 dots = ImGui::CalcTextSize(kEllipsis).x;
+    if (room < dots)
+        return true;
+    const char* stop = begin;
+    const f32 kept =
+        ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), room - dots, 0.0f, begin, end, &stop).x;
+    dl->AddText(at, col, begin, stop);
+    dl->AddText(ImVec2(at.x + kept, at.y), col, kEllipsis);
+    return true;
+}
+
 } // namespace
 
 void CurveTree::GatherFacts(const edit::EditSession& session) {
@@ -148,6 +175,10 @@ void CurveTree::GatherFacts(const edit::EditSession& session) {
     if (edit::IsModelClip(document, model, timelineClip))
         for (const auto& [node, fires] : eventsAnywhere_)
             eventCounts_[node] = static_cast<u32>(edit::EventTimes(document, timelineClip, node).size());
+    mostKeys_ = 0;
+    for (const std::map<u32, u32>* counts : {&keyCounts_, &eventCounts_})
+        for (const auto& [id, count] : *counts)
+            mostKeys_ = std::max(mostKeys_, count);
 }
 
 u32 CurveTree::Add(i32 parent, std::string key, std::string label) {
@@ -506,6 +537,9 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
 
     order_.clear();
     clicked_ = -1;
+    char most[16];
+    std::snprintf(most, sizeof(most), "%u", mostKeys_);
+    countColumn_ = mostKeys_ > 0 ? KeyMarkWidth() + ImGui::CalcTextSize(most).x : 0.0f;
     ImVec4 picked = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
     picked.w = 0.45f;
     ImGui::PushStyleColor(ImGuiCol_Header, picked);
@@ -569,10 +603,12 @@ void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindo
     if (openPending_ && !leaf && Under(index, openUnder_))
         ImGui::SetNextItemOpen(openTo_);
     ImGui::PushID(item.key.c_str());
-    // A node's row has no label of its own: its icon and name are drawn after
-    // it, and its whole width takes the click.
+    // A node's row has no label of its own, and nor has a track's: a node's
+    // icon and name are drawn after it, a track's name is drawn to fit what its
+    // row has room for, and the whole width takes the click.
     const bool node = item.node != ~0u;
-    const bool open = node ? ImGui::TreeNodeEx("##row", flags) : ImGui::TreeNodeEx("##row", flags, "%s", item.label.c_str());
+    const bool open = node || leaf ? ImGui::TreeNodeEx("##row", flags)
+                                   : ImGui::TreeNodeEx("##row", flags, "%s", item.label.c_str());
     order_.push_back(index);
     if (!group && ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
         clicked_ = static_cast<i32>(index);
@@ -581,8 +617,8 @@ void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindo
     if (leaf) {
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
             editor.OpenTrack(item.row);
+        DrawTrack(item);
         RowMenu(session, editor, window, item);
-        DrawTrack(session, item);
     } else if (item.layer != ~0u) {
         LayerMenu(session, item);
     } else if (node) {
@@ -602,16 +638,24 @@ void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindo
     }
 }
 
-void CurveTree::DrawTrack(edit::EditSession& session, const Item& item) {
-    // ◆ n in the timeline's animation, and the controller (§9.1).
+void CurveTree::DrawTrack(const Item& item) {
+    // The name, the controller, and ◆ n in the timeline's animation in a
+    // column at the pane's edge (§9.1). Drawn, not laid out, from the edge
+    // inwards, so nothing lands on anything: a row too narrow for all three
+    // lets its controller go, then cuts its name short, and says both when
+    // pointed at.
+    if (!ImGui::IsItemVisible())
+        return;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const f32 left = lo.x + ImGui::GetTreeNodeToLabelSpacing();
+    const f32 gap = ImGui::GetStyle().ItemSpacing.x;
+    // The pane's edge, not the content's: a tree scrolled sideways keeps them in view.
+    f32 edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x + ImGui::GetScrollX();
+
     // An events row has no controller: its keys have no value to carry between.
-    const f32 right = ImGui::GetWindowContentRegionMax().x;
     const bool events = edit::IsEventsTarget(item.row.target);
     const u32 channel = item.row.channel;
-    const auto controller = controllers_.find(channel);
-    const edit::Controller shown = controller == controllers_.end() ? edit::Controller::None : controller->second;
-    const char* name = events ? "" : T(track_ui::ControllerNameKey(shown));
-    const f32 nameWidth = ImGui::CalcTextSize(name).x;
     u32 keys = 0;
     if (events) {
         const auto found = eventCounts_.find(item.row.target.node);
@@ -619,23 +663,33 @@ void CurveTree::DrawTrack(edit::EditSession& session, const Item& item) {
     } else if (const auto found = keyCounts_.find(channel); found != keyCounts_.end()) {
         keys = found->second;
     }
-    if (keys > 0) {
-        char count[32];
-        std::snprintf(count, sizeof(count), "%u", keys);
-        ImGui::SameLine(std::max(ImGui::GetCursorPosX(), right - nameWidth - ImGui::GetFontSize() * 3.5f));
-        const f32 h = ImGui::GetTextLineHeight();
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const f32 r = h * 0.28f;
-        const ImVec2 c(at.x + r, at.y + h * 0.5f);
-        ImGui::GetWindowDrawList()->AddQuadFilled(ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r),
-                                                  ImVec2(c.x - r, c.y), ImGui::GetColorU32(ImGuiCol_Text));
-        ImGui::Dummy(ImVec2(r * 2.0f + 2.0f, h));
-        ImGui::SameLine(0.0f, 0.0f);
-        ImGui::TextUnformatted(count);
+    if (countColumn_ > 0.0f) {
+        if (keys > 0) {
+            char count[16];
+            std::snprintf(count, sizeof(count), "%u", keys);
+            const f32 h = ImGui::GetTextLineHeight();
+            const f32 r = std::floor(h * 0.28f);
+            const ImVec2 c(edge - countColumn_ + r, lo.y + h * 0.5f);
+            const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+            dl->AddQuadFilled(ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r), ImVec2(c.x - r, c.y),
+                              ink);
+            dl->AddText(ImVec2(edge - ImGui::CalcTextSize(count).x, lo.y), ink, count);
+        }
+        edge -= countColumn_ + gap;
     }
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), right - nameWidth));
-    ImGui::TextDisabled("%s", name);
-    (void)session;
+
+    const auto controller = controllers_.find(channel);
+    const edit::Controller shown = controller == controllers_.end() ? edit::Controller::None : controller->second;
+    const char* name = events ? "" : T(track_ui::ControllerNameKey(shown));
+    const f32 nameWidth = ImGui::CalcTextSize(name).x;
+    const bool named = !events && left + ImGui::CalcTextSize(item.label.c_str()).x + gap + nameWidth <= edge;
+    if (named) {
+        dl->AddText(ImVec2(edge - nameWidth, lo.y), ImGui::GetColorU32(ImGuiCol_TextDisabled), name);
+        edge -= nameWidth + gap;
+    }
+    const bool cut = DrawCut(dl, ImVec2(left, lo.y), edge, ImGui::GetColorU32(ImGuiCol_Text), item.label);
+    if ((cut || (!named && !events)) && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+        ImGui::SetTooltip(events ? "%s" : "%s\n%s", item.label.c_str(), name);
 }
 
 void CurveTree::RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, const Item& item) {

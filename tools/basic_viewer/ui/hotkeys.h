@@ -209,6 +209,16 @@ enum class Hotkey : u16 {
     NormalsGroup,
     NormalsFavor,
     NormalsReset,
+    // The Curve Editor's tools and tangent commands, appended likewise
+    // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §10).
+    CurveMove,
+    CurveAdd,
+    CurveScaleTime,
+    CurveScaleValues,
+    CurveSmooth,
+    CurveFlat,
+    CurveLinear,
+    CurveNormalize,
     Count,
 };
 

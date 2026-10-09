@@ -98,7 +98,8 @@ struct CurveLine {
     f32 solidFromMs = 0.0f;
     f32 solidToMs = 0.0f;
     /// Drawn at its left end: which track and component it is, when several are
-    /// shown (CURVE §4.2).
+    /// shown (CURVE §4.2). Names that would land on each other are stacked, each
+    /// on a plate, and one that finds no room is left to the hover.
     const char* label = nullptr;
 };
 
@@ -108,6 +109,11 @@ struct CurveDot {
     ImU32 color = IM_COL32_WHITE;
     bool selected = false;
     bool dimmed = false;
+    /// The curve it lies on, an index into the lines, with its neighbours along
+    /// that curve beside it in the list; -1 for a dot on none. A key crowded by
+    /// its neighbours is drawn smaller, down to a point, so a densely keyed
+    /// curve is a curve and not a string of beads. It is grabbed as before.
+    i32 line = -1;
 };
 
 /// A key's tangent handle, drawn on a line from its key.

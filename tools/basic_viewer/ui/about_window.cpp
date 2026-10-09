@@ -142,7 +142,7 @@ void AboutWindow::Build() {
     // Wrapped at a fixed width: the window sizes itself to what it holds.
     const f32 wrap = ImGui::GetFontSize() * 30.0f;
 
-    // The icon out of the font atlas, as the ribbon's application tile wears it.
+    // The icon out of the font atlas.
     ImVec2 uv0, uv1;
     if (ui::AppIconUV(&uv0, &uv1)) {
         const f32 side = ImGui::GetTextLineHeightWithSpacing() * 2.0f;

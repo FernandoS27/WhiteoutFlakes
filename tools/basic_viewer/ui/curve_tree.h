@@ -109,7 +109,8 @@ private:
     void BuildTracksFilter();
     void BuildTreeMenu(const edit::EditSession& session);
     void Draw(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, u32 item);
-    void DrawTrack(edit::EditSession& session, const Item& item);
+    /// A track row's own ink: its name, its controller and its key count.
+    void DrawTrack(const Item& item);
     void RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWindow& window, const Item& item);
     /// A node's menu: its curves with its children's, the view's selection, and
     /// the rows under it opened or closed.
@@ -149,6 +150,10 @@ private:
     /// fires it: an events row has no channel to count by.
     std::map<u32, u32> eventCounts_;
     std::map<u32, bool> eventsAnywhere_;
+    /// The largest of those counts, and the column it sets aside at the rows'
+    /// right edge, so every count is read down one line.
+    u32 mostKeys_ = 0;
+    f32 countColumn_ = 0.0f;
     /// How many listed nodes each family holds: which chips are worth drawing.
     std::array<u32, static_cast<usize>(edit::NodeFamily::Count)> familyCounts_{};
     bool reveal_ = false;

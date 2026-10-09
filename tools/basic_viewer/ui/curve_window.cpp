@@ -559,16 +559,25 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
         ImGui::EndCombo();
     }
 
-    // The key tools (§5.3–5.5), an icon each and named by its tooltip; Move's
-    // three ways are three buttons. A track window is narrow: the row wraps
-    // rather than clips.
+    if (ImGui::IsItemHovered())
+        ui::Tooltip(T("curves.clip.tip"));
+
+    // The key tools (§5.3–5.5), an icon each and named by its tooltip, which
+    // closes on its key (§10); Move's three ways are three buttons on one key.
+    // A track window is narrow: the row wraps rather than clips.
+    using hotkeys::Hotkey;
     const f32 side = ImGui::GetFrameHeight();
     const f32 gap = track_ui::ToolGap();
     static constexpr ui::Icon kMoveIcons[] = {ui::Icon::MoveKeys, ui::Icon::MoveKeysTime, ui::Icon::MoveKeysValue};
     static constexpr const char* kMoveKeys[] = {"curves.move.free", "curves.move.time", "curves.move.value"};
+    static constexpr const char* kMoveTips[] = {"curves.move.free.tip", "curves.move.time.tip",
+                                                "curves.move.value.tip"};
     for (u32 m = 0; m < 3; ++m) {
         char name[96];
         std::snprintf(name, sizeof(name), "%s: %s", T("curves.move"), T(kMoveKeys[m]));
+        std::string tip = T(kMoveTips[m]);
+        if (!hotkeys::Bindings(Hotkey::CurveMove).empty())
+            tip += std::string("\n") + T("curves.move.again");
         if (m == 0)
             Divider(side);
         else
@@ -576,57 +585,44 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
         ImGui::PushID(static_cast<int>(m));
         const MoveMode mode = static_cast<MoveMode>(m);
         if (track_ui::ToolButton("##curvemove", kMoveIcons[m], toolMode_ == Tool::Move && moveMode_ == mode && !addMode_,
-                                 name)) {
-            toolMode_ = Tool::Move;
-            moveMode_ = mode;
-            addMode_ = false;
-        }
+                                 name, hotkeys::WithKeys(tip.c_str(), Hotkey::CurveMove).c_str()))
+            PickMove(mode);
         ImGui::PopID();
     }
     Flow(side, gap);
-    if (track_ui::ToolButton("##curveadd", ui::Icon::AddKey, addMode_, T("curves.add"), T("curves.add.tip")))
+    if (track_ui::ToolButton("##curveadd", ui::Icon::AddKey, addMode_, T("curves.add"),
+                             hotkeys::WithKeys(T("curves.add.tip"), Hotkey::CurveAdd).c_str()))
         addMode_ = !addMode_;
     Flow(side, gap);
     if (track_ui::ToolButton("##curvescaletime", ui::Icon::ScaleTime, toolMode_ == Tool::ScaleTime && !addMode_,
-                             T("curves.scale_time"), T("curves.scale_time.tip"))) {
-        toolMode_ = toolMode_ == Tool::ScaleTime && !addMode_ ? Tool::Move : Tool::ScaleTime;
-        addMode_ = false;
-    }
+                             T("curves.scale_time"),
+                             hotkeys::WithKeys(T("curves.scale_time.tip"), Hotkey::CurveScaleTime).c_str()))
+        ToggleScale(Tool::ScaleTime);
     Flow(side, gap);
     if (track_ui::ToolButton("##curvescalevalues", ui::Icon::ScaleValues, toolMode_ == Tool::ScaleValues && !addMode_,
-                             T("curves.scale_values"), T("curves.scale_values.tip"))) {
-        toolMode_ = toolMode_ == Tool::ScaleValues && !addMode_ ? Tool::Move : Tool::ScaleValues;
-        addMode_ = false;
-    }
+                             T("curves.scale_values"),
+                             hotkeys::WithKeys(T("curves.scale_values.tip"), Hotkey::CurveScaleValues).c_str()))
+        ToggleScale(Tool::ScaleValues);
 
     // The tangent commands (§5.7), greyed with the reason when nothing selected
     // has handles.
-    bool handles = false;
-    const u32 clip = timeline.clip;
-    if (edit::IsModelClip(document, model, clip)) {
-        for (const edit::CurveKeyRef& ref : selection_) {
-            const wem::AnimChannel* channel = document.models[model].animChannels.find(ref.key.channel);
-            const wem::SubTrack* track = channel ? edit::FindSubTrack(document.clips[clip], channel->id) : nullptr;
-            if (channel && track && HasHandles(*track, channel->valueType))
-                handles = true;
-        }
-    }
-    const bool playing = editor.TimelinePlaying();
-    wem::Document& writable = session.Document();
-    const bool tangents = handles && !playing;
-    const char* none = handles ? nullptr : T("curves.tangents.none");
+    const bool handles = SelectionHasHandles(session);
+    const bool tangents = handles && !editor.TimelinePlaying();
+    const auto tangentTip = [&](const char* key, Hotkey hotkey) {
+        return hotkeys::WithKeys(handles ? T(key) : T("curves.tangents.none"), hotkey);
+    };
     Divider(side);
     if (track_ui::ToolButton("##curvesmooth", ui::Icon::TangentSmooth, false, T("curves.smooth"),
-                             none ? none : T("key.smooth.tip"), tangents))
-        session.Commit(edit::SmoothKeys(writable, model, clip, std::span<const edit::CurveKeyRef>(selection_)));
+                             tangentTip("key.smooth.tip", Hotkey::CurveSmooth).c_str(), tangents))
+        RunTangents(session, Tangents::Smooth);
     Flow(side, gap);
     if (track_ui::ToolButton("##curveflat", ui::Icon::TangentFlat, false, T("curves.flat"),
-                             none ? none : T("curves.flat.tip"), tangents))
-        session.Commit(edit::FlattenKeys(writable, model, clip, selection_));
+                             tangentTip("curves.flat.tip", Hotkey::CurveFlat).c_str(), tangents))
+        RunTangents(session, Tangents::Flat);
     Flow(side, gap);
     if (track_ui::ToolButton("##curvelinear", ui::Icon::TangentLinear, false, T("curves.linear"),
-                             none ? none : T("curves.linear.tip"), tangents))
-        session.Commit(edit::LinearizeKeys(writable, model, clip, selection_));
+                             tangentTip("curves.linear.tip", Hotkey::CurveLinear).c_str(), tangents))
+        RunTangents(session, Tangents::Linear);
 
     // One toggle per component, over every shown track (§3.2).
     u32 components = 1;
@@ -650,6 +646,11 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
             if (ImGui::Button(colour ? kRgb[c] : kXyz[c], ImVec2(side, 0.0f)))
                 componentOn_[c] = !componentOn_[c];
             ImGui::PopStyleColor(2);
+            if (ImGui::IsItemHovered()) {
+                char tip[128];
+                std::snprintf(tip, sizeof(tip), T("curves.component.tip"), colour ? kRgb[c] : kXyz[c]);
+                ui::Tooltip(tip);
+            }
             ImGui::PopID();
         }
     }
@@ -657,10 +658,8 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
     // Normalize and Frame, and a track window's way into the tool window.
     Divider(side);
     if (track_ui::ToolButton("##curvenormalize", ui::Icon::Normalize, normalize_, T("curves.normalize"),
-                             T("curves.normalize.tip"))) {
-        normalize_ = !normalize_;
-        refitValues_ = true;
-    }
+                             hotkeys::WithKeys(T("curves.normalize.tip"), Hotkey::CurveNormalize).c_str()))
+        ToggleNormalize();
     Flow(side, gap);
     if (track_ui::ToolButton("##curveframe", ui::Icon::FrameKeys, false, T("curves.frame"),
                              hotkeys::WithKeys(T("curves.frame.tip"), hotkeys::Hotkey::FrameWindow).c_str()))
@@ -670,6 +669,89 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
         if (track_ui::ToolButton("##curveshow", ui::Icon::Curve, false, T("curves.show_in_editor")))
             editor_.OpenTool(std::span<const edit::TrackRow>(&row_, 1));
     }
+}
+
+void CurveWindow::PickMove(MoveMode mode) {
+    toolMode_ = Tool::Move;
+    moveMode_ = mode;
+    addMode_ = false;
+}
+
+void CurveWindow::ToggleScale(Tool tool) {
+    toolMode_ = toolMode_ == tool && !addMode_ ? Tool::Move : tool;
+    addMode_ = false;
+}
+
+void CurveWindow::ToggleNormalize() {
+    normalize_ = !normalize_;
+    refitValues_ = true;
+}
+
+bool CurveWindow::SelectionHasHandles(const edit::EditSession& session) const {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    if (!edit::IsModelClip(document, model, clip))
+        return false;
+    for (const edit::CurveKeyRef& ref : selection_) {
+        const wem::AnimChannel* channel = document.models[model].animChannels.find(ref.key.channel);
+        const wem::SubTrack* track = channel ? edit::FindSubTrack(document.clips[clip], channel->id) : nullptr;
+        if (channel && track && HasHandles(*track, channel->valueType))
+            return true;
+    }
+    return false;
+}
+
+void CurveWindow::RunTangents(edit::EditSession& session, Tangents to) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = session.Timeline().clip;
+    switch (to) {
+    case Tangents::Smooth:
+        session.Commit(edit::SmoothKeys(document, model, clip, std::span<const edit::CurveKeyRef>(selection_)));
+        break;
+    case Tangents::Flat:
+        session.Commit(edit::FlattenKeys(document, model, clip, selection_));
+        break;
+    case Tangents::Linear:
+        session.Commit(edit::LinearizeKeys(document, model, clip, selection_));
+        break;
+    }
+}
+
+bool CurveWindow::TakeKeys(edit::EditSession& session) {
+    using hotkeys::Hotkey;
+    using hotkeys::Pressed;
+    if (Pressed(Hotkey::CurveMove)) {
+        // Again on the tool it already is: Move's next way.
+        const bool again = toolMode_ == Tool::Move && !addMode_;
+        PickMove(again ? static_cast<MoveMode>((static_cast<u32>(moveMode_) + 1) % 3) : moveMode_);
+        return true;
+    }
+    if (Pressed(Hotkey::CurveAdd)) {
+        addMode_ = !addMode_;
+        return true;
+    }
+    if (Pressed(Hotkey::CurveScaleTime) || Pressed(Hotkey::CurveScaleValues)) {
+        ToggleScale(Pressed(Hotkey::CurveScaleTime) ? Tool::ScaleTime : Tool::ScaleValues);
+        return true;
+    }
+    if (Pressed(Hotkey::CurveNormalize)) {
+        ToggleNormalize();
+        return true;
+    }
+    static constexpr std::pair<Hotkey, Tangents> kTangents[] = {{Hotkey::CurveSmooth, Tangents::Smooth},
+                                                                {Hotkey::CurveFlat, Tangents::Flat},
+                                                                {Hotkey::CurveLinear, Tangents::Linear}};
+    for (const auto& [hotkey, to] : kTangents) {
+        if (!Pressed(hotkey))
+            continue;
+        // As the buttons: nothing to set without handles, and never under a playing timeline.
+        if (SelectionHasHandles(session) && !ctx_.app.Edit().TimelinePlaying())
+            RunTangents(session, to);
+        return true;
+    }
+    return false;
 }
 
 void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
@@ -797,6 +879,20 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
     note_.clear();
     noteClock_ = wem::kInvalidIndex;
     const bool several = shown_.size() > 1;
+    // The owner every shown track shares — the one node they all belong to — is
+    // said by the tree, not once more on every curve: "Position · X" then, and
+    // "Head · Position · X" only when the curves are of more than one owner.
+    usize owner = 0;
+    if (several) {
+        const std::string separator = " · ";
+        const std::string& first = shown_.front().label;
+        if (const usize cut = first.find(separator); cut != std::string::npos) {
+            owner = cut + separator.size();
+            for (const Shown& shown : shown_)
+                if (shown.label.compare(0, owner, first, 0, owner) != 0)
+                    owner = 0;
+        }
+    }
     for (u32 t = 0; t < shown_.size(); ++t) {
         const Shown& shown = shown_[t];
         if (shown.state == Shown::State::OtherClock && note_.empty() && shown.clock < document.clips.size()) {
@@ -814,7 +910,7 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
                 continue;
             const u32 lane = static_cast<u32>(laneTracks_.size());
             laneTracks_.push_back(t);
-            laneLabels_.push_back(shown.label);
+            laneLabels_.push_back(shown.label.substr(owner));
             for (u32 k = 0; k < shown.eventMs.size(); ++k) {
                 tools::CurveMark mark;
                 mark.ms = static_cast<f32>(shown.eventMs[k]);
@@ -835,7 +931,9 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
             for (u32 c = 0; c < shown.components; ++c) {
                 if (!ComponentShown(shown, c))
                     continue;
-                restLabels_.push_back(labelled ? std::string() : several ? shown.label + " · " + line : std::string(line));
+                restLabels_.push_back(labelled  ? std::string()
+                                      : several ? shown.label.substr(owner) + " · " + line
+                                                : std::string(line));
                 labelled = true;
                 rests_.push_back({static_cast<f32>(curves::ToNormal(NormalOf(t, c), shown.rest[c])),
                                   ComponentColour(shown, c), nullptr});
@@ -867,8 +965,8 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
             line.solidFromMs = first;
             line.solidToMs = last;
             lines_.push_back(line);
-            // "Head · Rotation · X" at its left end, when there are several.
-            std::string label = shown.label;
+            // "Rotation · X" at its left end, when there are several.
+            std::string label = shown.label.substr(owner);
             if (shown.components > 1)
                 label += std::string(" · ") + (shown.colour ? "RGBA" : "XYZW")[c];
             lineLabels_.push_back(several ? label : std::string());
@@ -881,6 +979,7 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
                 dot.color = line.color;
                 dot.selected = DotSelected(ref);
                 dot.dimmed = dimmed;
+                dot.line = static_cast<i32>(lines_.size()) - 1;
                 dots_.push_back(dot);
                 dotRefs_.push_back(ref);
             }
@@ -2015,12 +2114,15 @@ void CurveWindow::BuildContextMenu(edit::EditSession& session) {
     if (ImGui::MenuItem(T("curves.key_properties"), nullptr, false, !keys.empty()))
         keyProperties_.Open(keys.front());
     ImGui::Separator();
-    if (ImGui::MenuItem(T("curves.smooth"), nullptr, false, !keys.empty() && !playing))
-        session.Commit(edit::SmoothKeys(document, model, clip, std::span<const edit::CurveKeyRef>(selection_)));
-    if (ImGui::MenuItem(T("curves.flat"), nullptr, false, !keys.empty() && !playing))
-        session.Commit(edit::FlattenKeys(document, model, clip, selection_));
-    if (ImGui::MenuItem(T("curves.linear"), nullptr, false, !keys.empty() && !playing))
-        session.Commit(edit::LinearizeKeys(document, model, clip, selection_));
+    using hotkeys::Hotkey;
+    if (ImGui::MenuItem(T("curves.smooth"), hotkeys::Label(Hotkey::CurveSmooth).c_str(), false,
+                        !keys.empty() && !playing))
+        RunTangents(session, Tangents::Smooth);
+    if (ImGui::MenuItem(T("curves.flat"), hotkeys::Label(Hotkey::CurveFlat).c_str(), false, !keys.empty() && !playing))
+        RunTangents(session, Tangents::Flat);
+    if (ImGui::MenuItem(T("curves.linear"), hotkeys::Label(Hotkey::CurveLinear).c_str(), false,
+                        !keys.empty() && !playing))
+        RunTangents(session, Tangents::Linear);
     // The controller of each track the selection keys, or of the one track a
     // track window shows; a pick applies in every animation (§6).
     std::vector<edit::TrackRow> rows;

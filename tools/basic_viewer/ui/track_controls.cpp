@@ -268,9 +268,13 @@ f32 ControllerComboWidth() {
 }
 
 bool BuildNoneConfirm(edit::EditSession& session, NoneConfirm& confirm) {
+    // A curve window builds two of these, its own and its tree's, and they share the modal: only the one that
+    // asked draws into it.
+    if (confirm.channel == edit::kNoChannel)
+        return false;
     char title[128];
     std::snprintf(title, sizeof(title), "%s%s", T("ctrl.none.remove"), kNoneConfirmId);
-    if (confirm.channel != edit::kNoChannel && !ImGui::IsPopupOpen(title))
+    if (!ImGui::IsPopupOpen(title))
         ImGui::OpenPopup(title);
     bool changed = false;
     if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
@@ -290,7 +294,7 @@ bool BuildNoneConfirm(edit::EditSession& session, NoneConfirm& confirm) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
-    } else if (confirm.channel != edit::kNoChannel && !ImGui::IsPopupOpen(title)) {
+    } else if (!ImGui::IsPopupOpen(title)) {
         confirm = {};
     }
     return changed;

@@ -705,6 +705,9 @@ void ViewerUI::HandleShortcuts() {
             curves->ClearSelection();
             return;
         }
+        // Its tools, the tangent commands and Normalize, a key each.
+        if (curves->TakeKeys(*session))
+            return;
     }
     if (editing && state.workspace == Workspace::Animations && animationManager_.HadFocus() &&
         Pressed(Hotkey::SelectAll)) {

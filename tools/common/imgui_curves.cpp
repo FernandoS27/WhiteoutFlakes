@@ -6,6 +6,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <span>
 #include <vector>
 
@@ -201,6 +202,144 @@ void DashedLine(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, f32 thickness, f3
         const f32 e = std::min(s + on, length);
         dl->AddLine(ImVec2(a.x + dx * s / length, a.y + dy * s / length),
                     ImVec2(a.x + dx * e / length, a.y + dy * e / length), col, thickness);
+    }
+}
+
+/// The name of a curve or a rest line, and the point on it the name is read
+/// against: where it comes into view.
+struct Tag {
+    const char* text;
+    ImVec2 anchor;
+    ImU32 color;
+    /// Its curve is under the pointer: it is placed first, and drawn bright.
+    bool hot;
+};
+
+/// How much of @p a and @p b is the same from the start, cut back to the last
+/// space in it: the words two names share, and none of a word they do not.
+usize SharedWords(const char* a, const char* b) {
+    usize same = 0;
+    usize words = 0;
+    while (a[same] != '\0' && a[same] == b[same]) {
+        if (a[same] == ' ')
+            words = same + 1;
+        ++same;
+    }
+    return a[same] == '\0' && b[same] == '\0' ? same : words;
+}
+
+/// Draw @p tags inside `[lo, hi]`, none over another, each on a plate with its
+/// curve's colour down its edge.
+///
+/// Curves that come into view at one point — a scale's three, all at 1 — would
+/// print their names on top of each other, so they share one tag: the words
+/// they have in common, then what is each one's own in its own colour, as
+/// "Scale · X Y Z". A tag stands left of its point where there is room, which is
+/// the stretch before the animation, and clear of every key; otherwise above
+/// the curve. One that finds another already there takes the row above or below
+/// and keeps a line back to its curve, and one with no room near its curve is
+/// not drawn at all: hovering the curve still says its name.
+void DrawTags(ImDrawList* dl, const std::vector<Tag>& tags, ImVec2 lo, ImVec2 hi, f32 textHeight) {
+    struct Group {
+        std::vector<usize> members;
+        ImVec2 anchor;
+        usize shared;
+        bool hot;
+    };
+    std::vector<Group> groups;
+    for (usize t = 0; t < tags.size(); ++t) {
+        const Tag& tag = tags[t];
+        Group* home = nullptr;
+        for (Group& group : groups) {
+            const char* first = tags[group.members.front()].text;
+            if (std::abs(group.anchor.x - tag.anchor.x) > 2.5f || std::abs(group.anchor.y - tag.anchor.y) > 2.5f ||
+                SharedWords(first, tag.text) == 0)
+                continue;
+            home = &group;
+            break;
+        }
+        if (!home) {
+            groups.push_back({{t}, tag.anchor, std::strlen(tag.text), tag.hot});
+            continue;
+        }
+        // The same name twice is one name.
+        const bool twice = std::any_of(home->members.begin(), home->members.end(),
+                                       [&](usize m) { return std::strcmp(tags[m].text, tag.text) == 0; });
+        if (!twice) {
+            home->shared = std::min(home->shared, SharedWords(tags[home->members.front()].text, tag.text));
+            home->members.push_back(t);
+        }
+        home->hot = home->hot || tag.hot;
+    }
+    // The hot one first, so it is the one that keeps its place; then top down.
+    std::stable_sort(groups.begin(), groups.end(), [](const Group& a, const Group& b) {
+        return a.hot != b.hot ? a.hot : a.anchor.y < b.anchor.y;
+    });
+
+    constexpr f32 kPadX = 5.0f;
+    constexpr f32 kBar = 2.0f;
+    const f32 row = textHeight + 3.0f;
+    const f32 space = ImGui::CalcTextSize(" ").x;
+    const ImU32 plate = Faded(ImGui::GetColorU32(ImGuiCol_TitleBgActive), 0.88f);
+    const ImU32 plain = ImGui::GetColorU32(ImGuiCol_Text);
+    std::vector<ImVec4> placed;
+    placed.reserve(groups.size());
+    for (const Group& group : groups) {
+        const bool one = group.members.size() == 1;
+        const char* first = tags[group.members.front()].text;
+        const usize shared = one ? 0 : group.shared;
+        f32 width = kPadX * 2.0f + kBar + ImGui::CalcTextSize(first, first + shared).x;
+        for (usize m = 0; m < group.members.size(); ++m)
+            width += ImGui::CalcTextSize(tags[group.members[m]].text + shared).x + (m > 0 ? space : 0.0f);
+
+        // Left of its point and level with it where that fits; else above it.
+        const bool beside = group.anchor.x - width - 8.0f >= lo.x;
+        const f32 x = beside ? group.anchor.x - width - 8.0f
+                             : std::min(group.anchor.x + 6.0f, std::max(lo.x, hi.x - width));
+        const f32 wanted = std::clamp(beside ? group.anchor.y - row * 0.5f : group.anchor.y - row - 4.0f, lo.y,
+                                      std::max(lo.y, hi.y - row));
+        // That row, then the one above and the one below it, and no further:
+        // a name two rows off its curve is read against another.
+        f32 y = -1.0f;
+        for (const f32 offset : {0.0f, -row, row}) {
+            const f32 at = wanted + offset;
+            if (y >= 0.0f || at < lo.y || at + row > hi.y)
+                continue;
+            const bool taken = std::any_of(placed.begin(), placed.end(), [&](const ImVec4& other) {
+                return x < other.z && x + width > other.x && at < other.w && at + row > other.y;
+            });
+            if (!taken)
+                y = at;
+        }
+        if (y < 0.0f)
+            continue;
+        placed.emplace_back(x, y, x + width, y + row);
+
+        const ImVec2 tagLo(x, y);
+        const ImVec2 tagHi(x + width, y + row - 1.0f);
+        const ImU32 colour = tags[group.members.front()].color;
+        if (y != wanted)
+            dl->AddLine(ImVec2(beside ? tagHi.x : tagLo.x, (tagLo.y + tagHi.y) * 0.5f), group.anchor,
+                        Faded(colour, 0.55f), 1.0f);
+        dl->AddRectFilled(tagLo, tagHi, plate, 3.0f);
+        // The edge: its curve's colour, or one stripe for each curve it names.
+        const f32 stripe = (tagHi.y - tagLo.y) / static_cast<f32>(group.members.size());
+        for (usize m = 0; m < group.members.size(); ++m)
+            dl->AddRectFilled(ImVec2(tagLo.x, tagLo.y + stripe * static_cast<f32>(m)),
+                              ImVec2(tagLo.x + kBar, tagLo.y + stripe * static_cast<f32>(m + 1)),
+                              tags[group.members[m]].color);
+        f32 pen = tagLo.x + kBar + kPadX;
+        if (shared > 0) {
+            dl->AddText(ImVec2(pen, y + 1.0f), Faded(plain, group.hot ? 1.0f : 0.8f), first, first + shared);
+            pen += ImGui::CalcTextSize(first, first + shared).x;
+        }
+        for (usize m = 0; m < group.members.size(); ++m) {
+            const Tag& tag = tags[group.members[m]];
+            if (m > 0)
+                pen += space;
+            dl->AddText(ImVec2(pen, y + 1.0f), tag.hot && one ? plain : Faded(tag.color, 0.95f), tag.text + shared);
+            pen += ImGui::CalcTextSize(tag.text + shared).x;
+        }
     }
 }
 
@@ -563,18 +702,23 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
         else
             dl->AddRectFilled(ImVec2(a, graphMin.y), ImVec2(b, graphMax.y), band.color);
     }
+    // The names of the rest lines and the curves are drawn once all of them are
+    // known, so that two which would land on each other can be told apart.
+    std::vector<Tag> tags;
+    const f32 textHeight = ImGui::GetTextLineHeight();
     for (usize r = 0; r < in.rests.size(); ++r) {
         const CurveRest& rest = in.rests[r];
         const f32 y = curves::ValueToY(view, rest.value);
-        const ImU32 col = static_cast<i32>(r) == result.hoveredRest ? rest.color : Faded(rest.color, 0.7f);
+        const bool hot = static_cast<i32>(r) == result.hoveredRest;
+        const ImU32 col = hot ? rest.color : Faded(rest.color, 0.7f);
         DashedLine(dl, ImVec2(std::max(startX, view.x0), y), ImVec2(std::min(endX, graphMax.x), y), col, 1.5f, 7.0f,
                    5.0f);
-        if (rest.label)
-            dl->AddText(ImVec2(std::max(startX, view.x0) + 4.0f, y - ImGui::GetTextLineHeight() - 1.0f), col,
-                        rest.label);
+        if (rest.label && *rest.label)
+            tags.push_back({rest.label, ImVec2(std::max(startX, view.x0), y), rest.color, hot});
     }
-    // The curves: solid where their keys bound them, dotted elsewhere.
-    for (usize l = 0; l < in.lines.size(); ++l) {
+    // The curves: solid where their keys bound them, dotted elsewhere. The one
+    // under the pointer goes down last, over the rest.
+    const auto drawLine = [&](usize l) {
         const CurveLine& line = in.lines[l];
         const std::span<const ImVec2>& px = linePx[l];
         const bool hot = static_cast<i32>(l) == result.hoveredLine;
@@ -588,17 +732,23 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
             else
                 DashedLine(dl, px[i], px[i + 1], Faded(col, 0.8f), thickness, 2.0f, 3.0f);
         }
-        if (line.label && !px.empty()) {
+        if (line.label && *line.label && !px.empty()) {
             ImVec2 at = px.front();
             for (const ImVec2& p : px)
                 if (p.x >= view.x0 + 2.0f) {
                     at = p;
                     break;
                 }
-            dl->AddText(ImVec2(std::max(at.x, view.x0) + 4.0f, at.y - ImGui::GetTextLineHeight() - 2.0f),
-                        Faded(col, 0.9f), line.label);
+            tags.push_back({line.label, ImVec2(std::max(at.x, view.x0), at.y), col, hot});
         }
-    }
+    };
+    for (usize l = 0; l < in.lines.size(); ++l)
+        if (static_cast<i32>(l) != result.hoveredLine)
+            drawLine(l);
+    if (result.hoveredLine >= 0 && static_cast<usize>(result.hoveredLine) < in.lines.size())
+        drawLine(static_cast<usize>(result.hoveredLine));
+    DrawTags(dl, tags, ImVec2(view.x0 + 2.0f, lanesMax + 2.0f), ImVec2(graphMax.x - 2.0f, graphMax.y - 2.0f),
+             textHeight);
     // Handles, then dots over them.
     for (usize i = 0; i < in.handles.size(); ++i) {
         const CurveHandle& handle = in.handles[i];
@@ -608,16 +758,38 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
         dl->AddRectFilled(ImVec2(handlePx[i].x - h, handlePx[i].y - h), ImVec2(handlePx[i].x + h, handlePx[i].y + h),
                           handle.color);
     }
+    // A key takes the room its nearest neighbour on the same curve leaves it:
+    // at full size where there is room, and down to a point where there is not,
+    // so a curve keyed every frame is not a string of beads. The selected ones
+    // are drawn whole, and over the rest.
+    const ImU32 ground = ImGui::GetColorU32(ImGuiCol_FrameBg);
     for (usize i = 0; i < in.dots.size(); ++i) {
         const CurveDot& dot = in.dots[i];
-        const ImU32 col = dot.dimmed ? Faded(dot.color, 0.35f) : dot.color;
-        if (dot.selected) {
-            dl->AddCircleFilled(dotPx[i], radius + 1.0f, IM_COL32_WHITE);
-            dl->AddCircleFilled(dotPx[i], radius - 0.5f, col);
-        } else {
-            dl->AddCircleFilled(dotPx[i], radius, ImGui::GetColorU32(ImGuiCol_FrameBg));
-            dl->AddCircle(dotPx[i], radius, col, 0, 1.6f);
+        if (dot.selected)
+            continue;
+        f32 room = FLT_MAX;
+        for (const usize other : {i - 1, i + 1}) {
+            if (dot.line < 0 || other >= in.dots.size() || in.dots[other].line != dot.line)
+                continue;
+            const f32 dx = dotPx[other].x - dotPx[i].x;
+            const f32 dy = dotPx[other].y - dotPx[i].y;
+            room = std::min(room, std::sqrt(dx * dx + dy * dy));
         }
+        const f32 r = std::clamp(room * 0.38f, 1.5f, radius);
+        const ImU32 col = dot.dimmed ? Faded(dot.color, 0.35f) : dot.color;
+        if (r < radius * 0.75f) {
+            dl->AddCircleFilled(dotPx[i], r, col);
+        } else {
+            dl->AddCircleFilled(dotPx[i], r, ground);
+            dl->AddCircle(dotPx[i], r, col, 0, 1.6f);
+        }
+    }
+    for (usize i = 0; i < in.dots.size(); ++i) {
+        const CurveDot& dot = in.dots[i];
+        if (!dot.selected)
+            continue;
+        dl->AddCircleFilled(dotPx[i], radius + 1.0f, IM_COL32_WHITE);
+        dl->AddCircleFilled(dotPx[i], radius - 0.5f, dot.dimmed ? Faded(dot.color, 0.35f) : dot.color);
     }
     dl->PopClipRect();
     dl->PushClipRect(ImVec2(view.x0, graphMin.y), graphMax, true);

@@ -234,6 +234,18 @@ constexpr Command kCommands[] = {
     {H::NormalsGroup, "normals_group", G::Normals, kNormals, {K(ImGuiKey_G)}},
     {H::NormalsFavor, "normals_favor", G::Normals, kNormals, {K(ImGuiKey_F)}},
     {H::NormalsReset, "normals_reset", G::Normals, kNormals, {K(ImGuiKey_X)}},
+
+    // The Curve Editor's, read only while a curve window has the keyboard
+    // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §10): its tools on a letter each, and
+    // the tangent commands on Shift and their initial.
+    {H::CurveMove, "curve_move", G::Animation, kAnimations | kEffects, {K(ImGuiKey_M)}},
+    {H::CurveAdd, "curve_add", G::Animation, kAnimations | kEffects, {K(ImGuiKey_A)}},
+    {H::CurveScaleTime, "curve_scale_time", G::Animation, kAnimations | kEffects, {K(ImGuiKey_S)}},
+    {H::CurveScaleValues, "curve_scale_values", G::Animation, kAnimations | kEffects, {K(ImGuiKey_V)}},
+    {H::CurveSmooth, "curve_smooth", G::Animation, kAnimations | kEffects, {K(kShift | ImGuiKey_S)}},
+    {H::CurveFlat, "curve_flat", G::Animation, kAnimations | kEffects, {K(kShift | ImGuiKey_F)}},
+    {H::CurveLinear, "curve_linear", G::Animation, kAnimations | kEffects, {K(kShift | ImGuiKey_L)}},
+    {H::CurveNormalize, "curve_normalize", G::Animation, kAnimations | kEffects, {K(ImGuiKey_N)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

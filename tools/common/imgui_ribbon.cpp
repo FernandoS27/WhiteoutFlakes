@@ -31,8 +31,15 @@ struct RibbonState {
     /// Set by the first group that did not fit: everything after it collapses
     /// too, so the row cannot re-flow into a different order.
     bool collapsing = false;
+    /// The ribbon window's padding: what a group's card may grow into.
+    f32 pad = 0.0f;
+    /// Inside a group drawn on its card, where a button at rest is the card
+    /// itself. Anywhere else a button keeps a ground of its own.
+    bool onCard = false;
 };
 RibbonState s_ribbon;
+/// The card goes under a group whose width is only known once it has drawn.
+ImDrawListSplitter s_cardLayers;
 /// A collapsed group held open for a `--ui-shot` (`HoldGroupOpen`), by
 /// caption. Not part of `RibbonState`, which is reset every frame.
 const char* s_heldGroup = nullptr;
@@ -98,8 +105,28 @@ f32 CollapsedAfter(ImGuiID id) {
 struct RailState {
     f32 x = 0.0f;
     f32 y = 0.0f;
+    /// The selected tab's cell this frame, and where the accent bar is on its
+    /// way there: one bar for the rail, so a change of tab slides it.
+    f32 barTarget = 0.0f;
+    f32 barH = 0.0f;
+    f32 barY = 0.0f;
+    bool barSeen = false;
+    bool barPlaced = false;
 };
 RailState s_rail;
+
+/// The application tile's mark: how far it is lit, turned and pressed, where
+/// the glint that crosses it on the way in has got to, and the turn a busy host
+/// keeps adding.
+struct TileState {
+    f32 lit = 0.0f;
+    f32 turn = 0.0f;
+    f32 press = 0.0f;
+    f32 glint = 1.0f;
+    f32 spin = 0.0f;
+    bool wasLit = false;
+};
+TileState s_tile;
 
 // ---- The glyphs ----
 // Each draws inside a box of side `s` centred on `c`, in the caller's colour, so
@@ -125,6 +152,38 @@ ImU32 Fade(ImU32 col, f32 alpha) {
     const u32 a = static_cast<u32>(static_cast<f32>((col >> IM_COL32_A_SHIFT) & 0xFFu) *
                                    std::clamp(alpha, 0.0f, 1.0f));
     return (col & ~(0xFFu << IM_COL32_A_SHIFT)) | (a << IM_COL32_A_SHIFT);
+}
+
+ImU32 Mix(ImU32 a, ImU32 b, f32 t) {
+    return ImGui::ColorConvertFloat4ToU32(
+        ImLerp(ImGui::ColorConvertU32ToFloat4(a), ImGui::ColorConvertU32ToFloat4(b), std::clamp(t, 0.0f, 1.0f)));
+}
+
+// ---- Motion ----
+// A hover fades in rather than switching on, and the application tile's mark
+// turns. All of it runs off ImGui's frame time, and all of it can be turned
+// off: a capture is a still, so `--ui-shot` draws every ease already settled.
+bool s_motion = true;
+constexpr f32 kEase = 0.12f; ///< A hover's fade, in seconds.
+
+/// @p v one frame nearer @p target, at the rate that crosses 0-1 in @p seconds.
+f32 Approach(f32 v, f32 target, f32 seconds) {
+    if (!s_motion)
+        return target;
+    const f32 step = ImGui::GetIO().DeltaTime / seconds;
+    return target > v ? std::min(target, v + step) : std::max(target, v - step);
+}
+
+f32 Smooth(f32 t) {
+    return t * t * (3.0f - 2.0f * t);
+}
+
+/// How far item @p id is lit, 0-1, eased. Kept in its window's storage under a
+/// key of its own, so it cannot meet the state ImGui keeps there by item id.
+f32 Ease(ImGuiID id, bool on, f32 seconds = kEase) {
+    f32* v = ImGui::GetStateStorage()->GetFloatRef(ImHashStr("##ease", 0, id), 0.0f);
+    *v = Approach(*v, on ? 1.0f : 0.0f, seconds);
+    return Smooth(*v);
 }
 
 void DrawPage(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
@@ -173,6 +232,145 @@ void DrawSnowflake(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
             dl->AddLine(root, ImVec2(root.x + out.x - side.x, root.y + out.y - side.y), col, th);
         }
     }
+}
+
+// ---- The application tile's own drawing ----
+// The draw list fills in one flat colour and has no blur, so a shaded face and
+// a glow are both triangles with a colour per corner, written by hand. Their
+// edges are not anti-aliased: each is used under something that is.
+
+/// A fan from @p centre round the closed outline @p rim, a colour per corner.
+void GradientFan(ImDrawList* dl, ImVec2 centre, ImU32 centreCol, const ImVec2* rim, const ImU32* rimCol,
+                 i32 count) {
+    const ImVec2 uv = dl->_Data->TexUvWhitePixel;
+    dl->PrimReserve(count * 3, count + 1);
+    const u32 base = dl->_VtxCurrentIdx;
+    dl->PrimWriteVtx(centre, uv, centreCol);
+    for (i32 i = 0; i < count; ++i)
+        dl->PrimWriteVtx(rim[i], uv, rimCol[i]);
+    for (i32 i = 0; i < count; ++i) {
+        dl->PrimWriteIdx(static_cast<ImDrawIdx>(base));
+        dl->PrimWriteIdx(static_cast<ImDrawIdx>(base + 1u + static_cast<u32>(i)));
+        dl->PrimWriteIdx(static_cast<ImDrawIdx>(base + 1u + static_cast<u32>((i + 1) % count)));
+    }
+}
+
+/// The band between two closed outlines of @p count corners each, one colour
+/// along the inner and one along the outer.
+void GradientBand(ImDrawList* dl, const ImVec2* inner, ImU32 innerCol, const ImVec2* outer, ImU32 outerCol,
+                  i32 count) {
+    const ImVec2 uv = dl->_Data->TexUvWhitePixel;
+    dl->PrimReserve(count * 6, count * 2);
+    const u32 base = dl->_VtxCurrentIdx;
+    for (i32 i = 0; i < count; ++i) {
+        dl->PrimWriteVtx(inner[i], uv, innerCol);
+        dl->PrimWriteVtx(outer[i], uv, outerCol);
+    }
+    for (i32 i = 0; i < count; ++i) {
+        const u32 a = base + static_cast<u32>(i) * 2u;
+        const u32 b = base + static_cast<u32>((i + 1) % count) * 2u;
+        for (const u32 index : {a, a + 1u, b + 1u, a, b + 1u, b})
+            dl->PrimWriteIdx(static_cast<ImDrawIdx>(index));
+    }
+}
+
+/// @p col at @p centre falling away to nothing at @p radius, faster near the
+/// middle than a straight ramp: what stands in for a blur.
+void DrawGlow(ImDrawList* dl, ImVec2 centre, f32 radius, ImU32 col) {
+    constexpr i32 kSides = 24;
+    ImVec2 mid[kSides];
+    ImVec2 rim[kSides];
+    ImU32 midCol[kSides];
+    for (i32 i = 0; i < kSides; ++i) {
+        const f32 a = static_cast<f32>(i) * (2.0f * kPi / static_cast<f32>(kSides));
+        const ImVec2 d(std::cos(a), std::sin(a));
+        mid[i] = ImVec2(centre.x + d.x * radius * 0.45f, centre.y + d.y * radius * 0.45f);
+        rim[i] = ImVec2(centre.x + d.x * radius, centre.y + d.y * radius);
+        midCol[i] = Fade(col, 0.38f);
+    }
+    GradientFan(dl, centre, col, mid, midCol, kSides);
+    GradientBand(dl, mid, midCol[0], rim, Fade(col, 0.0f), kSides);
+}
+
+/// What is left of the convex outline @p in on the side of a line where
+/// dot(p, @p n) <= @p limit. Returns the corners written to @p out, which
+/// needs room for one more than @p count.
+i32 ClipConvex(const ImVec2* in, i32 count, ImVec2 n, f32 limit, ImVec2* out) {
+    i32 written = 0;
+    for (i32 i = 0; i < count; ++i) {
+        const ImVec2 a = in[i];
+        const ImVec2 b = in[(i + 1) % count];
+        const f32 da = a.x * n.x + a.y * n.y - limit;
+        const f32 db = b.x * n.x + b.y * n.y - limit;
+        if (da <= 0.0f)
+            out[written++] = a;
+        if ((da < 0.0f) != (db < 0.0f) && da != db) {
+            const f32 t = da / (da - db);
+            out[written++] = ImVec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+        }
+    }
+    return written;
+}
+
+/// The mark as cut ice, for the application tile: every arm and blade split
+/// down its length into a lit face and a shaded one, which is what tells ice
+/// from an asterisk at this size. The inner blades stop just short of their
+/// neighbours', so they close a ring round the core. Six-fold in shape and in
+/// shading, so a sixth of a turn brings it back to itself. @p r is the reach
+/// of an arm and @p turn is in radians.
+void DrawCrystalFlake(ImDrawList* dl, ImVec2 c, f32 r, f32 turn, ImU32 lit, ImU32 shade) {
+    constexpr f32 kAt[2] = {0.40f, 0.68f};   // where a pair of blades leaves the arm
+    constexpr f32 kLen[2] = {0.35f, 0.23f};  // and how far each reaches
+    constexpr f32 kHalf[2] = {0.070f, 0.058f};
+    constexpr f32 kCos60 = 0.5f;
+    constexpr f32 kSin60 = 0.8660254f;
+    for (i32 pass = 0; pass < 2; ++pass) {
+        for (i32 i = 0; i < 6; ++i) {
+            const f32 a = turn + static_cast<f32>(i) * (kPi / 3.0f) - kPi * 0.5f;
+            const ImVec2 d(std::cos(a), std::sin(a));
+            const ImVec2 n(-d.y, d.x);
+            if (pass == 0) {
+                // The blades first, so the arm closes over their roots.
+                for (i32 j = 0; j < 2; ++j) {
+                    for (const f32 side : {-1.0f, 1.0f}) {
+                        const ImVec2 root(c.x + d.x * r * kAt[j], c.y + d.y * r * kAt[j]);
+                        const ImVec2 b(d.x * kCos60 + n.x * kSin60 * side, d.y * kCos60 + n.y * kSin60 * side);
+                        const ImVec2 m(-b.y, b.x);
+                        const f32 len = r * kLen[j];
+                        const f32 half = r * kHalf[j];
+                        const auto at = [&](f32 along, f32 across) {
+                            return ImVec2(root.x + b.x * len * along + m.x * half * across,
+                                          root.y + b.y * len * along + m.y * half * across);
+                        };
+                        const ImVec2 kite[4] = {at(0.0f, 0.0f), at(0.55f, -1.0f), at(1.0f, 0.0f), at(0.55f, 1.0f)};
+                        dl->AddConvexPolyFilled(kite, 4, shade);
+                        // The face turned to the arm's tip takes the light.
+                        if (side > 0.0f)
+                            dl->AddTriangleFilled(kite[0], kite[1], kite[2], lit);
+                        else
+                            dl->AddTriangleFilled(kite[0], kite[2], kite[3], lit);
+                    }
+                }
+                continue;
+            }
+            const auto at = [&](f32 along, f32 across) {
+                return ImVec2(c.x + (d.x * along + n.x * across) * r, c.y + (d.y * along + n.y * across) * r);
+            };
+            // A bar that swells into a spear point.
+            const ImVec2 arm[5] = {at(0.0f, -0.050f), at(0.80f, -0.092f), at(1.0f, 0.0f), at(0.80f, 0.092f),
+                                   at(0.0f, 0.050f)};
+            dl->AddConvexPolyFilled(arm, 5, shade);
+            const ImVec2 face[4] = {arm[0], arm[1], arm[2], c};
+            dl->AddConvexPolyFilled(face, 4, lit);
+        }
+    }
+    // The core, its corners on the arms.
+    ImVec2 core[6];
+    for (i32 i = 0; i < 6; ++i) {
+        const f32 a = turn + static_cast<f32>(i) * (kPi / 3.0f) - kPi * 0.5f;
+        core[i] = ImVec2(c.x + std::cos(a) * r * 0.15f, c.y + std::sin(a) * r * 0.15f);
+    }
+    dl->AddConvexPolyFilled(core, 6, lit);
 }
 
 void DrawFolder(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
@@ -989,17 +1187,14 @@ void DrawCurveTool(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
         DrawMoveKeys(dl, c, s, col, {ImVec2(0, 1), ImVec2(0, -1)});
         break;
     case Icon::AddKey: {
-        // A curve along the bottom, a key on it, and the plus above to its right.
-        const ImVec2 from(c.x - r, c.y + r * 0.75f);
-        const ImVec2 to(c.x + r, c.y + r * 0.15f);
-        dl->PathLineTo(from);
-        dl->PathBezierCubicCurveTo(ImVec2(c.x - r * 0.3f, from.y), ImVec2(c.x + r * 0.2f, to.y), to);
-        dl->PathStroke(col, ImDrawFlags_None, th);
-        dl->AddCircleFilled(ImVec2(c.x - r * 0.22f, c.y + r * 0.58f), s * 0.085f, col);
-        const ImVec2 plus(c.x + r * 0.42f, c.y - r * 0.5f);
-        const f32 arm = r * 0.5f;
-        dl->AddLine(ImVec2(plus.x - arm, plus.y), ImVec2(plus.x + arm, plus.y), col, th * 1.1f);
-        dl->AddLine(ImVec2(plus.x, plus.y - arm), ImVec2(plus.x, plus.y + arm), col, th * 1.1f);
+        // A key, as the timeline and the tree draw one, and a plus at its
+        // shoulder: two solid marks, where a key on a curve under a plus was
+        // three thin ones that ran together at a button's size.
+        FillKey(dl, ImVec2(c.x - r * 0.32f, c.y + r * 0.24f), r * 0.56f, r * 0.74f, col);
+        const ImVec2 plus(std::floor(c.x + r * 0.56f) + 0.5f, std::floor(c.y - r * 0.52f) + 0.5f);
+        const f32 arm = r * 0.44f;
+        dl->AddLine(ImVec2(plus.x - arm, plus.y), ImVec2(plus.x + arm, plus.y), col, th * 1.2f);
+        dl->AddLine(ImVec2(plus.x, plus.y - arm), ImVec2(plus.x, plus.y + arm), col, th * 1.2f);
         break;
     }
     case Icon::ScaleTime:
@@ -1733,74 +1928,58 @@ void DrawSkinGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
     }
 }
 
-/// The shared body of RailTile and RailTab: an invisible button at the caller's
-/// size, painted by hand, with the icon over the label.
-bool RailCell(const char* id, Icon icon, const char* label, ImVec2 size, bool selected, bool tile,
-              const IconImage& image) {
+/// One mode tab: an invisible button at the caller's size, painted by hand,
+/// with the icon over the label.
+bool RailCell(const char* id, Icon icon, const char* label, ImVec2 size, bool selected) {
     const ImVec2 p(s_rail.x, s_rail.y);
     s_rail.y += size.y;
     ImGui::SetCursorScreenPos(p);
     const bool clicked = ImGui::InvisibleButton(id, size);
-    const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
+    const ImGuiID cell = ImGui::GetItemID();
+    const f32 lit = Ease(cell, ImGui::IsItemHovered() || held);
+    const f32 on = Ease(cell + 1u, selected);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 hi(p.x + size.x, p.y + size.y);
     const f32 inset = std::floor(size.x * 0.08f);
-    ImU32 fg = ImGui::GetColorU32(ImGuiCol_TextDisabled);
-    ImU32 iconCol = fg;
-
-    if (tile) {
-        // The application tile is the accent colour taken well down towards
-        // black, shaded over its height, under a bar of the accent at full
-        // strength: a deep panel rather than a bright slab, because what sits on
-        // it is the host's own icon and those are drawn for a dark ground.
-        const ImVec4 accent = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
-        const f32 lift = held ? 0.22f : (hovered ? 0.46f : 0.32f);
-        const auto shade = [&](f32 k) {
-            return ImGui::ColorConvertFloat4ToU32(ImVec4(accent.x * k, accent.y * k, accent.z * k, accent.w));
-        };
-        const ImU32 top = shade(lift);
-        const ImU32 bottom = shade(lift * 0.5f);
-        dl->AddRectFilledMultiColor(p, hi, top, top, bottom, bottom);
-        const f32 bar = std::max(2.0f, std::floor(size.x * 0.03f));
-        dl->AddRectFilled(ImVec2(p.x, hi.y - bar), hi, ImGui::GetColorU32(ImGuiCol_ButtonActive));
-        fg = IM_COL32_WHITE;
-        iconCol = fg;
-    } else if (selected) {
-        // Flush to the content area rather than inset: a mode tab is the mouth of
-        // the panel it opens, not a button that happens to be lit.
-        dl->AddRectFilled(p, hi, ImGui::GetColorU32(ImGuiCol_WindowBg));
-        // The accent, held off the cell's own edges and rounded at both ends — run
-        // the full height it reads as a border between two panes instead.
-        const f32 bar = std::max(2.0f, std::floor(size.x * 0.04f));
-        dl->AddRectFilled(ImVec2(p.x, p.y + inset), ImVec2(p.x + bar, hi.y - inset),
-                          ImGui::GetColorU32(ImGuiCol_ButtonActive), bar * 0.5f);
-        fg = ImGui::GetColorU32(ImGuiCol_Text);
-        // Icon in the accent, label in plain text: two levels, so the tab still
-        // says which mode it is with the rail glanced at rather than read.
-        iconCol = ImGui::GetColorU32(ImGuiCol_ButtonActive);
-    } else if (hovered || held) {
-        dl->AddRectFilled(
-            ImVec2(p.x + inset, p.y + inset), ImVec2(hi.x - inset, hi.y - inset),
-            ImGui::GetColorU32(held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered, held ? 0.55f : 0.28f),
-            std::floor(size.x * 0.10f));
-        fg = ImGui::GetColorU32(ImGuiCol_Text);
-        iconCol = fg;
+    // Flush to the content area rather than inset: a mode tab is the mouth of
+    // the panel it opens, not a button that happens to be lit.
+    if (on > 0.0f)
+        dl->AddRectFilled(p, hi, Fade(ImGui::GetColorU32(ImGuiCol_WindowBg), on));
+    // Its accent bar is the rail's to draw (EndRibbonRail).
+    if (selected) {
+        s_rail.barTarget = p.y;
+        s_rail.barH = size.y;
+        s_rail.barSeen = true;
     }
+    if (lit > 0.0f && on < 1.0f) {
+        // What a ribbon button takes under the pointer (ButtonGround), on the
+        // rail's ground, and gone by the time the tab is the selected one.
+        const ImU32 ground = ImGui::GetColorU32(ImGuiCol_MenuBarBg);
+        const ImU32 wash = ImGui::GetColorU32(ImGuiCol_ButtonHovered);
+        const f32 show = lit * (1.0f - on);
+        const ImVec2 pillLo(p.x + inset, p.y + inset);
+        const ImVec2 pillHi(hi.x - inset, hi.y - inset);
+        const f32 round = std::floor(size.x * 0.10f);
+        dl->AddRectFilled(pillLo, pillHi, Fade(Mix(ground, wash, held ? 0.36f : 0.22f), show), round);
+        dl->AddRect(pillLo, pillHi, Fade(Mix(ground, wash, 0.58f), show), round);
+    }
+    const ImU32 fg =
+        Mix(ImGui::GetColorU32(ImGuiCol_TextDisabled), ImGui::GetColorU32(ImGuiCol_Text), std::max(lit, on));
+    // Selected, the icon is in the accent and the label in plain text: two
+    // levels, so the tab still says which mode it is with the rail glanced at
+    // rather than read.
+    const ImU32 iconCol = Mix(fg, ImGui::GetColorU32(ImGuiCol_ButtonActive), on);
 
     // Icon and label are one block, centred in the cell. Hung off the bottom edge
-    // instead, the glyph drifts with whatever height the cell happens to have —
-    // and the tile is twice a tab's.
+    // instead, the glyph drifts with whatever height the cell happens to have.
     const f32 textH = ImGui::GetTextLineHeight();
-    const f32 iconS = std::floor(std::min(size.x, size.y - textH) * (tile ? 0.62f : 0.60f));
+    const f32 iconS = std::floor(std::min(size.x, size.y - textH) * 0.60f);
     const f32 gap = std::floor(textH * 0.35f);
     const f32 top = p.y + std::floor((size.y - iconS - gap - textH) * 0.5f);
     const f32 cx = std::floor((p.x + hi.x - iconS) * 0.5f);
-    if (image.valid)
-        dl->AddImage(image.tex, ImVec2(cx, top), ImVec2(cx + iconS, top + iconS), image.uv0, image.uv1);
-    else
-        DrawIcon(dl, icon, ImVec2(cx + iconS * 0.5f, top + iconS * 0.5f), iconS, iconCol);
+    DrawIcon(dl, icon, ImVec2(cx + iconS * 0.5f, top + iconS * 0.5f), iconS, iconCol);
     const f32 textW = ImGui::CalcTextSize(label).x;
     dl->AddText(ImVec2(std::floor((p.x + hi.x - textW) * 0.5f), top + iconS + gap), fg, label);
     return clicked;
@@ -2931,6 +3110,14 @@ RibbonLayout RibbonMetrics() {
     return l;
 }
 
+void SetMotion(bool on) {
+    s_motion = on;
+}
+
+bool Motion() {
+    return s_motion;
+}
+
 // ---- The rail ----
 
 bool BeginRibbonRail() {
@@ -2955,27 +3142,165 @@ bool BeginRibbonRail() {
 
     s_rail.x = vp->WorkPos.x;
     s_rail.y = vp->WorkPos.y;
+    s_rail.barSeen = false;
     return open;
 }
 
 void EndRibbonRail() {
-    // The edge the content area butts against, drawn last so no cell covers it.
     const ImVec2 p = ImGui::GetWindowPos();
     const ImVec2 size = ImGui::GetWindowSize();
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x + size.x - 1.0f, p.y),
-                                        ImVec2(p.x + size.x - 1.0f, p.y + size.y),
-                                        ImGui::GetColorU32(ImGuiCol_Border));
+    const RibbonLayout l = RibbonMetrics();
+    const f32 fh = ImGui::GetFrameHeight();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonActive);
+    const ImU32 border = ImGui::GetColorU32(ImGuiCol_Border);
+
+    // The selected tab's accent, held off the cell's own edges and rounded at
+    // both ends — run the full height it reads as a border between two panes
+    // instead. One bar, so it slides to the tab that takes over.
+    if (s_rail.barSeen) {
+        const f32 gap = s_rail.barTarget - s_rail.barY;
+        if (!s_rail.barPlaced || !s_motion || std::abs(gap) < 0.5f)
+            s_rail.barY = s_rail.barTarget;
+        else
+            s_rail.barY += gap * (1.0f - std::exp(-ImGui::GetIO().DeltaTime / 0.05f));
+        const f32 inset = std::floor(size.x * 0.08f);
+        const f32 bar = std::max(2.0f, std::floor(size.x * 0.04f));
+        dl->AddRectFilled(ImVec2(p.x, s_rail.barY + inset), ImVec2(p.x + bar, s_rail.barY + s_rail.barH - inset),
+                          accent, bar * 0.5f);
+    }
+    s_rail.barPlaced = s_rail.barSeen;
+
+    // Where the ribbon's lower edge meets the rail's, the content area's corner
+    // is rounded off. That corner is outside this window, hence the clip: the
+    // rail was begun first, so it draws over the ribbon and under whatever floats.
+    const f32 r = std::floor(fh * 0.34f);
+    const f32 x = p.x + size.x - 1.0f;
+    const ImVec2 corner(p.x + size.x, p.y + l.topH);
+    const ImVec2 centre(corner.x + r, corner.y + r);
+    dl->PushClipRectFullScreen();
+    dl->PathLineTo(ImVec2(corner.x - 1.0f, corner.y - 1.0f));
+    dl->PathArcTo(centre, r + 1.0f, -kPi * 0.5f, -kPi);
+    dl->PathFillConcave(ImGui::GetColorU32(ImGuiCol_MenuBarBg));
+
+    // The edge the content area butts against, drawn last so no cell covers it.
+    // It starts under the application tile: beside the tile the rail and the
+    // ribbon are one surface.
+    const f32 top = p.y + l.tileH;
+    const f32 fade = std::floor(fh * 0.5f);
+    dl->AddRectFilledMultiColor(ImVec2(x, top), ImVec2(x + 1.0f, top + fade), Fade(border, 0.0f), Fade(border, 0.0f),
+                                border, border);
+    dl->AddRectFilled(ImVec2(x, top + fade), ImVec2(x + 1.0f, p.y + size.y), border);
+    dl->PathArcTo(centre, r + 0.5f, -kPi * 0.5f, -kPi);
+    dl->PathStroke(border, ImDrawFlags_None, 1.0f);
+
+    // And the accent runs round that corner: along the ribbon and down the
+    // rail, fading both ways, so the two read as one frame round the content.
+    const ImU32 glow = Fade(accent, 0.85f);
+    const ImU32 none = Fade(accent, 0.0f);
+    const f32 along = std::min(fh * 22.0f, ImGui::GetMainViewport()->WorkSize.x * 0.45f);
+    const f32 down = fh * 5.0f;
+    dl->AddRectFilledMultiColor(ImVec2(centre.x, corner.y - 1.0f), ImVec2(centre.x + along, corner.y), glow, none,
+                                none, glow);
+    dl->AddRectFilledMultiColor(ImVec2(x, centre.y), ImVec2(x + 1.0f, centre.y + down), glow, glow, none, none);
+    dl->PathArcTo(centre, r + 0.5f, -kPi * 0.5f, -kPi);
+    dl->PathStroke(glow, ImDrawFlags_None, 1.0f);
+    dl->PopClipRect();
     ImGui::End();
 }
 
-bool RailTile(const char* id, Icon icon, const char* label, const IconImage& image) {
+bool RailTile(const char* id, bool open, bool busy) {
     const RibbonLayout l = RibbonMetrics();
-    return RailCell(id, icon, label, ImVec2(l.railW, l.tileH), false, true, image);
+    const ImVec2 size(l.railW, l.tileH);
+    const ImVec2 p(s_rail.x, s_rail.y);
+    s_rail.y += size.y;
+    ImGui::SetCursorScreenPos(p);
+    const bool clicked = ImGui::InvisibleButton(id, size);
+    const bool held = ImGui::IsItemActive();
+    const bool lit = ImGui::IsItemHovered() || held || open;
+
+    // The glint crosses once, as the tile lights. The turn is a sixth, which
+    // is the mark's own symmetry: it comes to rest looking as it did.
+    if (lit && !s_tile.wasLit)
+        s_tile.glint = 0.0f;
+    s_tile.wasLit = lit;
+    s_tile.lit = Approach(s_tile.lit, lit ? 1.0f : 0.0f, kEase);
+    s_tile.turn = Approach(s_tile.turn, lit ? 1.0f : 0.0f, kEase * 3.0f);
+    s_tile.press = Approach(s_tile.press, held ? 1.0f : 0.0f, kEase * 0.6f);
+    s_tile.glint = Approach(s_tile.glint, 1.0f, 0.6f);
+    // A busy host keeps it turning, and it runs on to the next sixth to stop.
+    constexpr f32 kSixth = kPi / 3.0f;
+    const f32 spun = ImGui::GetIO().DeltaTime * 1.6f;
+    if (!s_motion) {
+        s_tile.spin = 0.0f;
+    } else if (busy) {
+        s_tile.spin = std::fmod(s_tile.spin + spun, kSixth);
+    } else if (s_tile.spin > 0.0f) {
+        s_tile.spin += spun;
+        if (s_tile.spin >= kSixth)
+            s_tile.spin = 0.0f;
+    }
+    const f32 glow = Smooth(s_tile.lit);
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec4 accent = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+    // The accent taken down towards black: the medallion's own ground.
+    const auto deep = [&](f32 k, f32 alpha = 1.0f) {
+        return ImGui::ColorConvertFloat4ToU32(ImVec4(accent.x * k, accent.y * k, accent.z * k, alpha));
+    };
+    // And taken up towards white: ice.
+    const auto ice = [&](f32 k, f32 alpha = 1.0f) {
+        return ImGui::ColorConvertFloat4ToU32(ImVec4(accent.x + (1.0f - accent.x) * k, accent.y + (1.0f - accent.y) * k,
+                                                     accent.z + (1.0f - accent.z) * k, alpha));
+    };
+
+    // A hexagon standing on a point, because the mark is six-fold: its arms
+    // run to the corners.
+    constexpr f32 kCos30 = 0.8660254f;
+    const ImVec2 c(std::floor(p.x + size.x * 0.5f), std::floor(p.y + size.y * 0.5f));
+    const f32 margin = std::floor(size.y * 0.08f);
+    const f32 R = std::floor(std::min(size.y * 0.5f - margin, (size.x * 0.5f - margin) / kCos30));
+    ImVec2 hex[6];
+    ImVec2 halo[6];
+    ImU32 hexCol[6];
+    for (i32 i = 0; i < 6; ++i) {
+        const f32 a = static_cast<f32>(i) * (kPi / 3.0f) - kPi * 0.5f;
+        const ImVec2 d(std::cos(a), std::sin(a));
+        hex[i] = ImVec2(c.x + d.x * R, c.y + d.y * R);
+        halo[i] = ImVec2(c.x + d.x * (R + margin), c.y + d.y * (R + margin));
+        // Lit from the upper left, so the six faces differ and it reads as cut.
+        hexCol[i] = deep(0.19f + 0.10f * (-0.5f * d.x - 0.866f * d.y) + 0.06f * glow);
+    }
+    if (glow > 0.0f)
+        GradientBand(dl, hex, deep(1.0f, 0.45f * glow), halo, deep(1.0f, 0.0f), 6);
+    GradientFan(dl, c, deep(0.42f + 0.16f * glow), hex, hexCol, 6);
+    DrawGlow(dl, c, R * kCos30, ice(0.25f, 0.30f + 0.28f * glow));
+
+    // The glint: a band of light, cut to the medallion, crossing it once.
+    if (s_tile.glint < 1.0f) {
+        const ImVec2 n(0.9119f, 0.4104f);
+        const f32 at = c.x * n.x + c.y * n.y + R * (s_tile.glint * 2.8f - 1.4f);
+        const f32 half = R * 0.20f;
+        ImVec2 cut[8];
+        ImVec2 band[8];
+        const i32 kept = ClipConvex(hex, 6, n, at + half, cut);
+        const i32 count = ClipConvex(cut, kept, ImVec2(-n.x, -n.y), -(at - half), band);
+        if (count >= 3)
+            dl->AddConvexPolyFilled(band, count, IM_COL32(255, 255, 255, static_cast<i32>(46.0f * std::sin(kPi * s_tile.glint))));
+    }
+
+    const f32 rim = std::max(1.5f, R * 0.05f);
+    dl->AddPolyline(hex, 6, Mix(deep(0.95f, 0.9f), ice(0.75f), glow), ImDrawFlags_Closed, rim);
+
+    const f32 turn = s_tile.spin + Smooth(s_tile.turn) * kSixth;
+    const f32 reach = R * 0.76f * (1.0f - 0.06f * Smooth(s_tile.press));
+    DrawCrystalFlake(dl, c, reach, turn, ice(0.93f), ice(0.42f + 0.10f * glow));
+    return clicked;
 }
 
 bool RailTab(const char* id, Icon icon, const char* label, bool selected) {
     const RibbonLayout l = RibbonMetrics();
-    return RailCell(id, icon, label, ImVec2(l.railW, l.tabH), selected, false, IconImage{});
+    return RailCell(id, icon, label, ImVec2(l.railW, l.tabH), selected);
 }
 
 // ---- The ribbon ----
@@ -3003,10 +3328,15 @@ bool BeginRibbon() {
     s_ribbon = RibbonState{};
     s_ribbon.layout = l;
     s_ribbon.groupGap = std::floor(ImGui::GetFrameHeight() * 0.42f);
+    s_ribbon.pad = pad;
     s_thisRow.clear();
     s_collapsingFrom.clear();
     if (open) {
-        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        // The first group starts a gap in, as every later one does: its card
+        // grows into that gap, and the window's padding alone is not enough.
+        ImVec2 origin = ImGui::GetCursorScreenPos();
+        origin.x += std::max(0.0f, s_ribbon.groupGap - pad);
+        ImGui::SetCursorScreenPos(origin);
         s_ribbon.bodyOrigin = origin;
         s_ribbon.captionY = origin.y + l.contentH;
         s_ribbon.bodyRight = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - pad;
@@ -3072,23 +3402,49 @@ void RibbonMenuStatus(const char* text) {
 
 namespace {
 
-/// The caption under a group and the rule that closes it. Both go on the draw
-/// list: neither may move the layout cursor, which has to land at the next
-/// group's origin, which is what the last line does.
-void GroupTail(const char* caption, f32 left, f32 right) {
+/// A group's card: the ribbon's ground a shade towards the text. Mixed to an
+/// opaque colour rather than washed over the ribbon, as the button grounds on
+/// it are — the hosts blend in linear light, where a few percent of white over
+/// a dark ground comes out several times that.
+ImU32 CardColour() {
+    return Mix(ImGui::GetColorU32(ImGuiCol_MenuBarBg), ImGui::GetColorU32(ImGuiCol_Text), 0.035f);
+}
+
+/// The card a group stands on, from @p left to @p right of what it draws and
+/// out into the gap either side: a rounded panel a shade off the ribbon, which
+/// is what parts one group from the next. Its edge takes the accent while the
+/// pointer is over it. Returns how far it is lit, for the caption.
+f32 GroupCard(ImGuiID id, f32 left, f32 right) {
+    const f32 grow = std::floor(s_ribbon.groupGap * 0.5f);
+    const f32 lift = std::max(0.0f, s_ribbon.pad - 2.0f);
+    const ImVec2 lo(std::floor(left) - grow, s_ribbon.bodyOrigin.y - lift);
+    const ImVec2 hi(std::floor(right) + grow, s_ribbon.captionY + s_ribbon.layout.captionH + lift - 1.0f);
+    const f32 lit = Ease(id, ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(lo, hi, false), kEase * 1.5f);
+    const f32 round = ImGui::GetStyle().FrameRounding * 1.5f;
+    const ImU32 edge = Mix(ImGui::GetColorU32(ImGuiCol_MenuBarBg), ImGui::GetColorU32(ImGuiCol_Text), 0.10f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(lo, hi, CardColour(), round);
+    dl->AddRect(lo, hi, Mix(edge, ImGui::GetColorU32(ImGuiCol_ButtonActive), lit * 0.65f), round);
+    return lit;
+}
+
+/// The caption under a group, brighter by @p lit. It goes on the draw list: it
+/// may not move the layout cursor, which has to land at the next group's
+/// origin, which is what the last line does.
+void GroupTail(const char* caption, f32 left, f32 right, f32 lit) {
     if (caption) {
         const f32 captionW = ImGui::CalcTextSize(caption).x;
-        dl->AddText(ImVec2((left + right - captionW) * 0.5f, s_ribbon.captionY),
-                    ImGui::GetColorU32(ImGuiCol_TextDisabled), caption);
+        ImGui::GetWindowDrawList()->AddText(
+            ImVec2(std::floor((left + right - captionW) * 0.5f), s_ribbon.captionY),
+            Mix(ImGui::GetColorU32(ImGuiCol_TextDisabled), ImGui::GetColorU32(ImGuiCol_Text), lit * 0.75f), caption);
     }
+    ImGui::SetCursorScreenPos(ImVec2(std::floor(right) + 2.0f * s_ribbon.groupGap, s_ribbon.bodyOrigin.y));
+}
 
-    const f32 sepX = std::floor(right + s_ribbon.groupGap) + 0.5f;
-    const f32 top = s_ribbon.bodyOrigin.y;
-    const f32 bottom = s_ribbon.captionY + s_ribbon.layout.captionH;
-    dl->AddLine(ImVec2(sepX, top + s_ribbon.layout.contentH * 0.1f), ImVec2(sepX, bottom),
-                ImGui::GetColorU32(ImGuiCol_Separator));
-    ImGui::SetCursorScreenPos(ImVec2(sepX + s_ribbon.groupGap, top));
+/// The width RibbonButton gives @p label: known without drawing it.
+f32 LargeButtonWidth(const char* label) {
+    return std::max(s_ribbon.layout.contentH,
+                    ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 4.0f);
 }
 
 /// The group as a drop-down: one large button wearing the group's icon and
@@ -3096,7 +3452,10 @@ void GroupTail(const char* caption, f32 left, f32 right) {
 /// carries a chevron instead of the caption, which the button already says.
 void CollapsedGroup(const char* caption, Icon icon, const std::function<void()>& body) {
     const f32 left = ImGui::GetCursorScreenPos().x;
+    const f32 lit = GroupCard(ImGui::GetID("##card"), left, left + LargeButtonWidth(caption));
+    s_ribbon.onCard = true;
     const bool clicked = RibbonButton("##drop", icon, caption);
+    s_ribbon.onCard = false;
     const PopupAnchor anchor = ItemPopupAnchor();
     const f32 right = anchor.max.x;
     // The `--ui-shot` harness has no pointer, and a group that collapsed is a
@@ -3123,7 +3482,7 @@ void CollapsedGroup(const char* caption, Icon icon, const std::function<void()>&
     ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(cx - w, cy - w * 0.6f), ImVec2(cx + w, cy - w * 0.6f),
                                                   ImVec2(cx, cy + w * 0.7f),
                                                   ImGui::GetColorU32(ImGuiCol_TextDisabled));
-    GroupTail(nullptr, left, right);
+    GroupTail(nullptr, left, right, lit);
 }
 
 } // namespace
@@ -3140,8 +3499,7 @@ const char* RibbonCollapsedFrom() {
 
 void RibbonFoldedGroup(const char* caption, Icon icon, const std::function<void()>& body) {
     ImGui::PushID(caption);
-    const f32 dropW = std::max(s_ribbon.layout.contentH,
-                               ImGui::CalcTextSize(caption).x + ImGui::GetStyle().FramePadding.x * 4.0f);
+    const f32 dropW = LargeButtonWidth(caption);
     // Counted in the row, so the groups before it leave it its room.
     s_thisRow.push_back(GroupSlot{ImGui::GetID("##group"), dropW + 2.0f * s_ribbon.groupGap});
     CollapsedGroup(caption, icon, body);
@@ -3153,10 +3511,8 @@ void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& bo
     const ImGuiID id = ImGui::GetID("##group");
     const f32 left = ImGui::GetCursorScreenPos().x;
     const f32 measured = MeasuredWidth(id);
-    // The drop-down this group becomes is RibbonButton at its caption, so its
-    // width is known without drawing it.
-    const f32 dropW = std::max(s_ribbon.layout.contentH,
-                               ImGui::CalcTextSize(caption).x + ImGui::GetStyle().FramePadding.x * 4.0f);
+    // The drop-down this group becomes is RibbonButton at its caption.
+    const f32 dropW = LargeButtonWidth(caption);
     s_thisRow.push_back(GroupSlot{id, dropW + 2.0f * s_ribbon.groupGap});
     // An unmeasured group draws inline and is measured by doing so; a measured
     // one that would run past the edge — or leave no room for the groups after
@@ -3171,14 +3527,74 @@ void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& bo
         return;
     }
 
+    // The card is drawn after the group, which is the only way to know how wide
+    // to make it, and under it: its own layer, merged beneath the body's.
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    s_cardLayers.Split(dl, 2);
+    s_cardLayers.SetCurrentChannel(dl, 1);
+    s_ribbon.onCard = true;
     ImGui::BeginGroup();
     body();
     ImGui::EndGroup();
+    s_ribbon.onCard = false;
+    const f32 bodyLeft = ImGui::GetItemRectMin().x;
     const f32 right = ImGui::GetItemRectMax().x;
+    s_cardLayers.SetCurrentChannel(dl, 0);
+    const f32 lit = GroupCard(id, bodyLeft, right);
+    s_cardLayers.Merge(dl);
     RecordWidth(id, right - left);
-    GroupTail(caption, ImGui::GetItemRectMin().x, right);
+    GroupTail(caption, bodyLeft, right, lit);
     ImGui::PopID();
 }
+
+namespace {
+
+/// ImGui's button for its behaviour alone. The ribbon paints what it stands on
+/// (ButtonGround), which ImGui's three flat colours cannot fade between.
+bool BareButton(const char* id, ImVec2 size) {
+    ImGui::PushStyleColor(ImGuiCol_Button, 0u);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, 0u);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, 0u);
+    const bool clicked = ImGui::Button(id, size);
+    ImGui::PopStyleColor(3);
+    return clicked;
+}
+
+/// The ground under the button just submitted, and how far the pointer has lit
+/// it, 0-1. At rest it is the surface the button is on, so a row of them reads
+/// as one surface; lit, it takes a part of the accent and an edge of more,
+/// faded in, where ImGui's own hover is a slab of the accent at full strength.
+/// @p active is a button held on, which keeps the accent whole.
+f32 ButtonGround(bool active) {
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    const bool held = ImGui::IsItemActive();
+    const f32 lit = Ease(ImGui::GetItemID(), ImGui::IsItemHovered() || held);
+    const f32 round = ImGui::GetStyle().FrameRounding;
+    const ImU32 rest = active             ? ImGui::GetColorU32(ImGuiCol_ButtonActive)
+                       : s_ribbon.onCard ? CardColour()
+                                         : ImGui::GetColorU32(ImGuiCol_MenuBarBg);
+    // Over the accent itself the accent would not show.
+    const ImU32 wash = active ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_ButtonHovered);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (lit > 0.0f || active || !s_ribbon.onCard)
+        dl->AddRectFilled(lo, hi, Mix(rest, wash, lit * (active ? 0.14f : held ? 0.36f : 0.22f)), round);
+    if (lit > 0.0f)
+        dl->AddRect(lo, hi, Mix(rest, wash, lit * (active ? 0.40f : 0.58f)), round);
+    return lit;
+}
+
+/// A glyph's colour on such a button: the text colour, towards ice as it lights.
+/// BeginDisabled dims items through style.Alpha, which the draw list does not
+/// honour, so a disabled glyph's colour carries that instead.
+ImU32 GlyphColour(bool enabled, bool active, f32 lit) {
+    if (!enabled)
+        return ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
+    return active ? text : Mix(text, Mix(ImGui::GetColorU32(ImGuiCol_ButtonHovered), IM_COL32_WHITE, 0.62f), lit);
+}
+
+} // namespace
 
 bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled, bool active) {
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -3191,16 +3607,10 @@ bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled, bo
     ImGui::SetCursorScreenPos(p);
 
     ImGui::BeginDisabled(!enabled);
-    // The ribbon's own background when at rest, so a row of buttons reads as one
-    // surface and only the one under the pointer lifts out of it.
-    ImGui::PushStyleColor(ImGuiCol_Button, active ? ImGui::GetColorU32(ImGuiCol_ButtonActive)
-                                                  : ImGui::GetColorU32(ImGuiCol_MenuBarBg));
-    const bool clicked = ImGui::Button(id, ImVec2(w, h));
-    ImGui::PopStyleColor();
+    const bool clicked = BareButton(id, ImVec2(w, h));
     ImGui::EndDisabled();
+    const f32 lit = ButtonGround(active);
 
-    // BeginDisabled dims items through style.Alpha, which the draw list does not
-    // honour, so the colour carries it instead.
     const ImU32 fg = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const f32 textH = ImGui::GetTextLineHeight();
@@ -3212,7 +3622,10 @@ bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled, bo
     // presses the label into the group caption underneath.
     const f32 gap = std::floor(style.ItemInnerSpacing.y * 0.5f);
     const f32 top = p.y + std::floor((h - iconS - gap - textH) * 0.5f);
-    DrawIcon(dl, icon, ImVec2(std::floor(p.x + w * 0.5f), top + iconS * 0.5f), iconS, fg);
+    // The glyph rises a pixel off its label as the button lights.
+    const f32 rise = lit * std::floor(std::max(1.0f, ImGui::GetFrameHeight() * 0.05f));
+    DrawIcon(dl, icon, ImVec2(std::floor(p.x + w * 0.5f), top + iconS * 0.5f - rise), iconS,
+             GlyphColour(enabled, active, lit));
     dl->AddText(ImVec2(std::floor(p.x + (w - textW) * 0.5f), top + iconS + gap), fg, label);
     ImGui::SameLine();
     return clicked;
@@ -3245,18 +3658,14 @@ bool RibbonSmallButton(const char* id, Icon icon, const char* label, bool enable
     const ImVec2 p = ImGui::GetCursorScreenPos();
 
     ImGui::BeginDisabled(!enabled);
-    ImGui::PushStyleColor(ImGuiCol_Button, active ? ImGui::GetColorU32(ImGuiCol_ButtonActive)
-                                                  : ImGui::GetColorU32(ImGuiCol_MenuBarBg));
-    const bool clicked = ImGui::Button(id, ImVec2(w, h));
-    ImGui::PopStyleColor();
+    const bool clicked = BareButton(id, ImVec2(w, h));
     ImGui::EndDisabled();
+    const f32 lit = ButtonGround(active);
 
-    // Same reason as the large button: BeginDisabled dims through style.Alpha,
-    // which the draw list does not honour.
     const ImU32 fg = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const f32 x = p.x + style.FramePadding.x;
-    DrawIcon(dl, icon, ImVec2(x + iconS * 0.5f, p.y + h * 0.5f), iconS, fg);
+    DrawIcon(dl, icon, ImVec2(x + iconS * 0.5f, p.y + h * 0.5f), iconS, GlyphColour(enabled, active, lit));
     dl->AddText(ImVec2(std::floor(x + iconS + style.ItemInnerSpacing.x),
                        std::floor(p.y + (h - ImGui::GetTextLineHeight()) * 0.5f)),
                 fg, label);
@@ -3319,18 +3728,15 @@ RibbonPress RibbonIconButton(const char* id, Icon icon, const char* tip, bool en
     const ImVec2 p = ImGui::GetCursorScreenPos();
 
     ImGui::BeginDisabled(!enabled);
-    ImGui::PushStyleColor(ImGuiCol_Button, active ? ImGui::GetColorU32(ImGuiCol_ButtonActive)
-                                                  : ImGui::GetColorU32(ImGuiCol_MenuBarBg));
-    const bool clicked = ImGui::Button(id, ImVec2(h + caretW, h));
+    const bool clicked = BareButton(id, ImVec2(h + caretW, h));
     const bool rightClicked = enabled && menu && ImGui::IsItemClicked(ImGuiMouseButton_Right);
-    ImGui::PopStyleColor();
     ImGui::EndDisabled();
     s_iconAnchor = ItemPopupAnchor();
+    // Before the tooltip, which becomes the last item.
+    const ImU32 fg = GlyphColour(enabled, active, ButtonGround(active));
     if (tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         Tooltip(tip);
 
-    // The draw list does not honour BeginDisabled's alpha, as for the others.
-    const ImU32 fg = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     // Nearly the whole square: there is no label to leave room for, and the
     // glyph grid keeps the ink inside the middle three fifths of it anyway.
@@ -3361,11 +3767,10 @@ RibbonPress RibbonSplitButton(const char* id, Icon icon, const char* label, bool
     ImGui::SetCursorScreenPos(p);
 
     ImGui::BeginDisabled(!enabled);
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetColorU32(ImGuiCol_MenuBarBg));
-    const bool clicked = ImGui::Button(id, ImVec2(w, h));
+    const bool clicked = BareButton(id, ImVec2(w, h));
     const bool hovered = ImGui::IsItemHovered();
-    ImGui::PopStyleColor();
     ImGui::EndDisabled();
+    const f32 lit = ButtonGround(false);
 
     // RibbonButton's block, with the label and its ▾ centred together.
     const ImU32 fg = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
@@ -3373,7 +3778,9 @@ RibbonPress RibbonSplitButton(const char* id, Icon icon, const char* label, bool
     const f32 iconS = std::floor(std::min((h - textH) * 0.70f, ImGui::GetFrameHeight() * 1.38f));
     const f32 gap = std::floor(style.ItemInnerSpacing.y * 0.5f);
     const f32 top = p.y + std::floor((h - iconS - gap - textH) * 0.5f);
-    DrawIcon(dl, icon, ImVec2(std::floor(p.x + w * 0.5f), top + iconS * 0.5f), iconS, fg);
+    const f32 rise = lit * std::floor(std::max(1.0f, ImGui::GetFrameHeight() * 0.05f));
+    DrawIcon(dl, icon, ImVec2(std::floor(p.x + w * 0.5f), top + iconS * 0.5f - rise), iconS,
+             GlyphColour(enabled, false, lit));
     const f32 labelX = std::floor(p.x + (w - textW - caretW) * 0.5f);
     dl->AddText(ImVec2(labelX, top + iconS + gap), fg, label);
     DrawCaret(dl, ImVec2(labelX + textW + caretW * 0.6f, top + iconS + gap + textH * 0.5f),
