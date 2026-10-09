@@ -198,3 +198,48 @@ TEST_CASE("A shorter clip trims what validate counts past its end, or keeps it w
     CHECK(trimmed.data.numberOf("keys_erased") > 0);
     CHECK(trimmed.data.numberOf("keys_past_end") == 0);
 }
+
+TEST_CASE("A layer's texture animation moved, turned, converted and removed, each one step", "[mcp][anim][tvanim]") {
+    // EDIT_MODE_TVANIM_DESIGN.md §9: tvanim_transform keys the layer's whole UV
+    // set at a time of a clip, and Remove takes the feature and its keys.
+    edit::NewModelSpec spec;
+    spec.profile = wem::ProfileId::Wc3Classic;
+    edit::EditSession crate(edit::NewModelDocument(spec), spec.profile);
+    const std::string mesh = Ok(crate, "mesh_create", R"({"primitive":"box"})").data.stringOf("mesh");
+    const std::string texture =
+        Ok(crate, "texture_add", R"({"path":"Textures\\Water.blp"})").data.stringOf("handle");
+    const std::string material =
+        Ok(crate, "material_add", R"({"texture":")" + texture + R"("})").data.stringOf("handle");
+    Ok(crate, "material_assign", R"({"material":")" + material + R"(","meshes":")" + mesh + R"("})");
+    Ok(crate, "clip_add", R"({"name":"Stand","duration_ms":1000})");
+    const std::string named = R"("material":")" + material + R"(","clip":"Stand")";
+
+    // A layer with no texture animation is refused, and told what adds one.
+    const commands::CommandResult bare = Call(crate, "tvanim_transform", "{" + named + R"(,"ms":500,"move":[0.5,0]})");
+    CHECK_FALSE(bare.ok);
+    CHECK(bare.error.find("material_texture_animation") != std::string::npos);
+    UndoesWhole(crate, "material_texture_animation", R"({"material":")" + material + R"("})");
+
+    const commands::CommandResult moved =
+        UndoesWhole(crate, "tvanim_transform", "{" + named + R"(,"ms":500,"move":[0.5,-0.25]})");
+    CHECK(moved.text.find("500 ms") != std::string::npos);
+    // Anticlockwise positive, as the window's plate reads; past 120 degrees
+    // from the key before, the keys between come with it.
+    const commands::CommandResult turned =
+        UndoesWhole(crate, "tvanim_transform", "{" + named + R"(,"ms":900,"rotate":200})");
+    CHECK(turned.text.find("in-between") != std::string::npos);
+    // A scale about the set's own centre keys the translation with it.
+    UndoesWhole(crate, "tvanim_transform", "{" + named + R"(,"ms":700,"scale":2,"pivot":"set"})");
+
+    CHECK_FALSE(Call(crate, "tvanim_transform", "{" + named + R"(,"ms":500,"move":[1,0],"rotate":5})").ok);
+    CHECK_FALSE(Call(crate, "tvanim_transform", "{" + named + R"(,"ms":5000,"move":[1,0]})").ok);
+    CHECK_FALSE(Call(crate, "tvanim_transform", "{" + named + R"(,"ms":500,"scale":0})").ok);
+    // No rate to convert on a layer keyed by hand.
+    CHECK_FALSE(Call(crate, "tvanim_convert", R"({"material":")" + material + R"("})").ok);
+    CHECK_FALSE(Call(crate, "material_texture_animation_remove", R"({"material":")" + material + R"(","layer":3})").ok);
+
+    const commands::CommandResult removed =
+        UndoesWhole(crate, "material_texture_animation_remove", R"({"material":")" + material + R"("})");
+    CHECK(removed.text.find("key(s)") != std::string::npos);
+    CHECK_FALSE(Call(crate, "material_texture_animation_remove", R"({"material":")" + material + R"("})").ok);
+}

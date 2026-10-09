@@ -177,8 +177,14 @@ bls::FogParams FogParamsFrom(const RenderSettings::WorldFog& fog);
 
 Vector4f NormalizedLightDir4(const Vector4f& dir);
 
-void ApplyTexAnimPaletteToFrame(bls::FrameInputs& frame,
-                                const std::vector<model::RenderModel::TexAnimPaletteEntry>* palette,
-                                i32 textureAnimationId);
+/// A layer's texture matrix this frame: the host's where it overrides layer
+/// @p layerIndex of material @p materialId (`Actor::layerUvOverrides`), else
+/// the palette's entry for the layer's texture animation, else the identity.
+/// Every pass that samples a layer asks here, so they cannot disagree.
+bls::ShaderTexMtx LayerTexMatrix(const RenderableView& view, i32 materialId, i32 layerIndex,
+                                 i32 textureAnimationId);
+
+void ApplyTexAnimPaletteToFrame(bls::FrameInputs& frame, const RenderableView& view, i32 materialId,
+                                i32 layerIndex, i32 textureAnimationId);
 
 } // namespace whiteout::flakes::renderer::render_detail

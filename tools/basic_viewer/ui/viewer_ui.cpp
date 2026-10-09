@@ -15,6 +15,7 @@
 #include "edit/mesh_view.h"
 #include "edit/skin_pose.h"
 #include "edit/timeline_state.h"
+#include "edit/tvanim_state.h"
 #if WDX_HAVE_MCP
 #include "export/model_export_service.h"
 #include "features/game_features.h"
@@ -160,7 +161,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
                hotkeys_, interfaceWindow_, themesWindow_, aboutWindow_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
-      uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
+      uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_),
+      tvAnimWindow_(ctx_, curveEditor_, animationManager_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
       uvWheel_(ctx_, uvOverlay_, uvWindow_, uvPanel_), uvRibbon_(ctx_, uvOverlay_, uvPanel_, uvWindow_),
       normalsOverlay_(ctx_, elementOverlay_, meshOverlay_), normalsPanel_(ctx_, normalsOverlay_),
       normalsRibbon_(ctx_, normalsOverlay_), normalsWheel_(ctx_, normalsOverlay_, meshOverlay_),
@@ -265,6 +267,8 @@ void ViewerUI::BuildFrame() {
     keyProperties_.Build();
     // The UV window floats over the view as the curve windows do (§10.1).
     uvWindow_.Build();
+    // The TVAnim Editor takes its place in the Animations workspace.
+    tvAnimWindow_.Build();
     nodeList_.Build();
     physicsList_.Build();
     exportDialogs_.Build();
@@ -784,6 +788,12 @@ void ViewerUI::HandleShortcuts() {
     // for its own tools, and has no Scale (EDIT_MODE_ANIMATIONS_DESIGN.md §2.4).
     const bool nodes = editing && state.workspace == Workspace::Nodes;
     const bool animations = editing && state.workspace == Workspace::Animations;
+    // The TVAnim Editor's strip, the window's own while the pointer is over
+    // its canvas (EDIT_MODE_TVANIM_DESIGN.md §2.2), as the UV window's is.
+    if (animations && tvAnimWindow_.Hovered() && tvAnimWindow_.HandleKeys())
+        return;
+    if (animations && Pressed(Hotkey::TvAnimOpen))
+        ctx_.ToggleTvAnim();
     if (nodes || animations) {
         edit::TransformOptions& tools = session->Gizmo();
         // Auto IK, a switch on Move and Rotate (EDIT_MODE_AUTO_IK_DESIGN.md §4):
@@ -2730,6 +2740,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return OpenPhysicsForShot(panel);
     if (panel.rfind("edit-uv", 0) == 0)
         return OpenUvForShot(panel);
+    if (panel.rfind("edit-tvanim", 0) == 0)
+        return OpenTvAnimForShot(panel);
     if (panel.rfind("edit-normals", 0) == 0)
         return OpenNormalsForShot(panel);
     if (panel.rfind("edit-workshop", 0) == 0)
@@ -3004,6 +3016,54 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 // panel's Check card open; `-aim` the Aim handle out over everything selected;
 // `-wheel` the ring held open, and `-wheel-level`, `-wheel-select` and
 // `-wheel-view` each second ring over it.
+// The TVAnim Editor (EDIT_MODE_TVANIM_PLAN.md TV2), at 40 % of Stand on the
+// first textured layer some mesh wears. `edit-tvanim` has the texture
+// animation added, all of the gizmo on its box, for a --ui-shot-drag from a
+// handle; `-turned` the same under Rotate's ring; `-empty` the layer as it
+// came, with the notice that offers Add.
+bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Animations);
+    edit::EditSession* session = app.Edit().Session();
+    const edit::TvGame* game = session ? edit::TvGameOf(session->Profile()) : nullptr;
+    if (!game)
+        return false;
+    wem::Document& document = session->Document();
+    const u32 model = session->ModelIndex();
+    u32 slot = wem::kInvalidIndex;
+    u32 ordinal = wem::kInvalidIndex;
+    for (u32 s = 0; s < document.models[model].materialSlots.size() && slot == wem::kInvalidIndex; ++s)
+        for (const edit::TvLayer& layer : game->layers(document, model, session->Profile(), s)) {
+            const edit::TvSubject subject =
+                edit::ResolveTvSubject(document, model, *game, session->Profile(), s, layer.ordinal);
+            if (subject.refusal != edit::TvRefusal::None || subject.meshes.empty() || subject.HasFeature())
+                continue;
+            slot = s;
+            ordinal = layer.ordinal;
+            break;
+        }
+    const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
+    if (slot == wem::kInvalidIndex || clips.animations.empty())
+        return false;
+    u32 stand = clips.animations.front();
+    for (const u32 c : clips.animations)
+        if (document.clips[c].name.rfind("Stand", 0) == 0) {
+            stand = c;
+            break;
+        }
+    app.Edit().SetTimelineClip(stand);
+    app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
+    if (panel != "edit-tvanim-empty")
+        session->Commit(edit::AddTextureAnimation(document, model, session->Profile(), slot, ordinal));
+    ctx_.OpenTvAnim(slot, ordinal);
+    session->State<edit::TvAnimState>().gizmo =
+        panel == "edit-tvanim-turned" ? edit::TvGizmoMode::Rotate : edit::TvGizmoMode::All;
+    tvAnimWindow_.Frame();
+    return panel == "edit-tvanim" || panel == "edit-tvanim-turned" || panel == "edit-tvanim-empty";
+}
+
 bool ViewerUI::OpenNormalsForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())

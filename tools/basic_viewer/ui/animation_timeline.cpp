@@ -6,6 +6,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/timeline_state.h"
+#include "edit/tvanim.h"
 #include "imgui_ribbon.h"
 #include "imgui_timeline.h"
 #include "localization.h"
@@ -300,11 +301,51 @@ constexpr edit::Controller kControllers[] = {edit::Controller::None,    edit::Co
                                              edit::Controller::Linear,  edit::Controller::Hermite,
                                              edit::Controller::Tcb,     edit::Controller::Bezier};
 
-/// "Bone_Head · Rotation": one key of a column, as the menus name it.
-std::string KeyLabel(const wem::Document& document, u32 model, const wem::NodeTree* tree, const edit::KeyRef& key) {
+/// The bar's lanes when its subject is a layer's texture animation
+/// (EDIT_MODE_TVANIM_DESIGN.md §6.3); empty while it is the selected nodes.
+std::vector<edit::TrackLane> LanesOf(const edit::EditSession& session) {
+    return edit::TvLanesOf(session.Document(), session.ModelIndex(), session.Profile(), session.Timeline());
+}
+
+/// "Body · layer 1": that layer, as the bar's left end names it.
+std::string SubjectName(const edit::EditSession& session) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const edit::TvGame* game = edit::TvGameOf(session.Profile());
+    if (!game)
+        return {};
+    const edit::TvSubject subject =
+        edit::TvSubjectOf(document, model, *game, session.Profile(), session.Timeline());
+    if (!subject.HasFeature())
+        return {};
+    const std::vector<std::string>& slots = document.models[model].materialSlots;
+    char name[192];
+    std::snprintf(name, sizeof(name), i18n::tr("timeline.subject.tvanim"),
+                  subject.slot < slots.size() ? slots[subject.slot].c_str() : "", subject.layer + 1);
+    return name;
+}
+
+/// "T R": the kinds of @p mask, as a column's tooltip lists them.
+std::string KindsText(u8 mask) {
+    std::string kinds;
+    for (const auto& [bit, key] : {std::pair{edit::kTrsTranslation, "timeline.filter.t"},
+                                   std::pair{edit::kTrsRotation, "timeline.filter.r"},
+                                   std::pair{edit::kTrsScale, "timeline.filter.s"}})
+        if (mask & bit)
+            kinds += std::string(kinds.empty() ? "" : " ") + i18n::tr(key);
+    return kinds;
+}
+
+/// "Bone_Head · Rotation": one key of a column, as the menus name it. A key of
+/// the layer in @p lanes is named by @p subject.
+std::string KeyLabel(const wem::Document& document, u32 model, const wem::NodeTree* tree, const edit::KeyRef& key,
+                     std::span<const edit::TrackLane> lanes, const std::string& subject) {
     const wem::AnimChannel* channel = document.models[model].animChannels.find(key.channel);
     if (!channel)
         return {};
+    for (const edit::TrackLane& lane : lanes)
+        if (edit::SameTarget(lane.target, channel->target))
+            return subject + " · " + i18n::tr(ChannelKey(lane.kind));
     return NodeName(tree, channel->target.node) + " · " + i18n::tr(ChannelKey(edit::TrsBit(*channel)));
 }
 
@@ -392,7 +433,13 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     }
     const wem::NodeTree* tree = session.Nodes();
     const std::vector<u32>& nodes = session.Selection().Nodes();
-    columns_ = edit::BuildTrackColumns(document, model, timeline.clip, nodes, timeline.filter);
+    // The bar's subject (TVANIM §6.3): the selected nodes, or the layer the
+    // TVAnim Editor is on, whose three tracks are the bar's three lanes.
+    const std::vector<edit::TrackLane> lanes = LanesOf(session);
+    const bool onLayer = !lanes.empty();
+    const std::string subjectName = onLayer ? SubjectName(session) : std::string();
+    columns_ = onLayer ? edit::BuildLaneColumns(document, model, timeline.clip, lanes, timeline.filter)
+                       : edit::BuildTrackColumns(document, model, timeline.clip, nodes, timeline.filter);
     // What reads as selected: the selection, or, while it moves, where it is.
     std::vector<u32> selectedMs;
     for (const edit::KeyRef& key : keyMoving_ ? keyMoveKeys_ : timeline.keys)
@@ -408,11 +455,13 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
 
     std::string note;
     const std::vector<edit::GlobalLoopNote> notes =
-        edit::GlobalLoopNotes(document, model, timeline.clip, nodes, timeline.filter);
+        onLayer ? edit::LaneLoopNotes(document, model, timeline.clip, lanes, timeline.filter)
+                : edit::GlobalLoopNotes(document, model, timeline.clip, nodes, timeline.filter);
     if (!notes.empty()) {
         const edit::GlobalLoopNote& first = notes.front();
         const wem::Clip& loop = document.clips[first.loop];
-        const std::string what = NodeName(tree, first.node) + " " + i18n::tr(ChannelKey(first.kind));
+        const std::string what =
+            (onLayer ? subjectName : NodeName(tree, first.node)) + " " + i18n::tr(ChannelKey(first.kind));
         char line[256];
         std::snprintf(line, sizeof(line), i18n::tr("timeline.on_global"), what.c_str(),
                       loop.name.c_str(), static_cast<double>(loop.duration));
@@ -429,7 +478,7 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     style.rulerHeight = rows.ruler;
     style.minLabelSpacing = ui::kTimelineLabelSpacing;
     style.fps = fps;
-    style.emptyText = nodes.empty() ? i18n::tr("timeline.no_selection") : nullptr;
+    style.emptyText = nodes.empty() && !onLayer ? i18n::tr("timeline.no_selection") : nullptr;
     style.note = note.empty() ? nullptr : note.c_str();
     style.editable = !editor.TimelinePlaying();
     // A lane for each kind the filter shows, and at the pointer the time a
@@ -439,6 +488,9 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     style.playing = editor.TimelinePlaying();
     style.motion = ui::Motion();
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + rows.slider));
+    // The subject's name stands on the bar's left end, and takes its own clicks.
+    if (onLayer)
+        ImGui::SetNextItemAllowOverlap();
     const tools::TrackBarResult bar = tools::TrackBar(
         "##trackbar", timeline.ms, duration, marks, style, ImVec2(width, rows.ruler + rows.keys));
     barMin_ = ImGui::GetItemRectMin();
@@ -447,6 +499,23 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     if (bar.seek)
         editor.SeekTimeline(Snapped(session, bar.seekMs));
     HandleTrackBar(session, bar, duration);
+    if (onLayer) {
+        // On a plate over the ruler, where no key is: a click hands the bar
+        // back to the nodes.
+        const std::string label = subjectName + "##tracksubject";
+        const f32 textH = ImGui::GetTextLineHeight();
+        const ImVec2 at(barMin_.x + 2.0f, barMin_.y + std::floor((rows.ruler - textH) * 0.5f));
+        const ImVec2 size(ImGui::CalcTextSize(subjectName.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f,
+                          textH);
+        ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y),
+                                                  ImGui::GetColorU32(ImGuiCol_WindowBg), 3.0f);
+        ImGui::SetCursorScreenPos(at);
+        const bool back = ImGui::SmallButton(label.c_str());
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(i18n::tr("timeline.subject.tip"));
+        if (back && !keyMoving_)
+            edit::GiveTrackBarBack(timeline);
+    }
     if (keyMoving_) {
         // Where the grabbed key stands now and how far it has come, and what
         // the move would replace there.
@@ -473,15 +542,10 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
             ImGui::Text(i18n::tr("timeline.frame_at"), TimeText(column.ms, fps).c_str());
         else
             ImGui::Text("%.3f s", static_cast<double>(column.ms) / 1000.0);
-        for (const edit::ColumnHolder& holder : column.holders) {
-            std::string kinds;
-            for (const auto& [bit, key] : {std::pair{edit::kTrsTranslation, "timeline.filter.t"},
-                                           std::pair{edit::kTrsRotation, "timeline.filter.r"},
-                                           std::pair{edit::kTrsScale, "timeline.filter.s"}})
-                if (holder.kinds & bit)
-                    kinds += std::string(kinds.empty() ? "" : " ") + i18n::tr(key);
-            ImGui::Text("%s  %s", NodeName(tree, holder.node).c_str(), kinds.c_str());
-        }
+        if (onLayer)
+            ImGui::Text("%s  %s", subjectName.c_str(), KindsText(column.kinds).c_str());
+        for (const edit::ColumnHolder& holder : column.holders)
+            ImGui::Text("%s  %s", NodeName(tree, holder.node).c_str(), KindsText(holder.kinds).c_str());
         ImGui::EndTooltip();
     }
     BuildContextMenu(session);
@@ -808,6 +872,9 @@ std::vector<edit::TrackColumn> AnimationTimeline::ColumnsNow(
     const edit::TimelineState& timeline = session.Timeline();
     if (!edit::IsModelClip(session.Document(), session.ModelIndex(), timeline.clip))
         return {};
+    if (const std::vector<edit::TrackLane> lanes = LanesOf(session); !lanes.empty())
+        return edit::BuildLaneColumns(session.Document(), session.ModelIndex(), timeline.clip, lanes,
+                                       timeline.filter);
     return edit::BuildTrackColumns(session.Document(), session.ModelIndex(), timeline.clip,
                                    session.Selection().Nodes(), timeline.filter);
 }
@@ -832,7 +899,8 @@ u32 AnimationTimeline::Snapped(const edit::EditSession& session, f32 ms) const {
 
 bool AnimationTimeline::CanSetKey() const {
     const edit::EditSession* session = ctx_.app.Edit().Session();
-    return session && !session->Selection().Empty() && !ctx_.app.Edit().TimelinePlaying() &&
+    return session && (!session->Selection().Empty() || !LanesOf(*session).empty()) &&
+           !ctx_.app.Edit().TimelinePlaying() &&
            edit::IsModelClip(session->Document(), session->ModelIndex(), session->Timeline().clip);
 }
 
@@ -844,6 +912,13 @@ void AnimationTimeline::SetKey() {
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const edit::TimelineState& timeline = session.Timeline();
+    // The layer's three tracks, at the values they show (TVANIM §6.2).
+    if (const edit::TvGame* game = edit::TvGameOf(session.Profile()); game && !LanesOf(session).empty()) {
+        const edit::TvSubject subject = edit::TvSubjectOf(document, model, *game, session.Profile(), timeline);
+        session.Commit(edit::SetTvKeys(document, model, *game, subject, timeline.clip, editor.PlayheadTime(),
+                                       timeline.ms, timeline.filter));
+        return;
+    }
     // What each node shows now, read the way the renderer plays it (§4.2).
     const edit::NodePose pose = edit::PoseNodes(document, model, editor.PlayheadTime());
     session.Commit(edit::SetKeys(document, model, timeline.clip, session.Selection().Nodes(),
@@ -855,6 +930,8 @@ void AnimationTimeline::SetKey() {
 std::vector<edit::KeyRef> AnimationTimeline::KeysIn(const edit::EditSession& session,
                                                     std::span<const u32> ms) const {
     const edit::TimelineState& timeline = session.Timeline();
+    if (const std::vector<edit::TrackLane> lanes = LanesOf(session); !lanes.empty())
+        return edit::LaneKeysAt(session.Document(), session.ModelIndex(), timeline.clip, lanes, timeline.filter, ms);
     return edit::KeysAt(session.Document(), session.ModelIndex(), timeline.clip, session.Selection().Nodes(),
                         timeline.filter, ms);
 }
@@ -873,14 +950,26 @@ void AnimationTimeline::FollowNodeSelection(edit::EditSession& session) {
     if (keyMoving_)
         return;
     if (watchedNodes_ != nodes) {
-        // The columns it named are no longer on the bar (§6.4).
+        // The columns it named are no longer on the bar (§6.4), and the bar
+        // is the nodes' again.
         timeline.keys.clear();
+        edit::GiveTrackBarBack(timeline);
         watchedNodes_ = nodes;
         hasAnchor_ = false;
     }
+    // A layer whose texture animation went away hands the bar back too.
+    const std::vector<edit::TrackLane> lanes = LanesOf(session);
+    if (timeline.subject != edit::TimelineSubject::Nodes && lanes.empty()) {
+        edit::GiveTrackBarBack(timeline);
+        hasAnchor_ = false;
+    }
     if (watchedFilter_ != timeline.filter) {
-        edit::PruneKeys(session.Document(), session.ModelIndex(), timeline.clip, nodes, timeline.filter,
-                        timeline.keys);
+        if (lanes.empty())
+            edit::PruneKeys(session.Document(), session.ModelIndex(), timeline.clip, nodes, timeline.filter,
+                            timeline.keys);
+        else
+            edit::PruneLaneKeys(session.Document(), session.ModelIndex(), timeline.clip, lanes, timeline.filter,
+                            timeline.keys);
         watchedFilter_ = timeline.filter;
     }
 }
@@ -1073,6 +1162,8 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
     const u32 model = session.ModelIndex();
     edit::TimelineState& timeline = session.Timeline();
     const wem::NodeTree* tree = session.Nodes();
+    const std::vector<edit::TrackLane> lanes = LanesOf(session);
+    const std::string subjectName = lanes.empty() ? std::string() : SubjectName(session);
 
     if (ImGui::MenuItem(i18n::tr("timeline.delete_keys"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str(), false, !timeline.keys.empty()))
         EraseSelectedKeys();
@@ -1085,7 +1176,8 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
         // One entry per key in the column, each opening that key (§6.7).
         if (ImGui::BeginMenu(i18n::tr("timeline.key_properties"), !keys.empty())) {
             for (const edit::KeyRef& key : keys) {
-                const std::string label = KeyLabel(document, model, tree, key) + "##kp" + std::to_string(key.channel);
+                const std::string label =
+                    KeyLabel(document, model, tree, key, lanes, subjectName) + "##kp" + std::to_string(key.channel);
                 if (ImGui::MenuItem(label.c_str()))
                     keyProperties_.Open(key);
             }
@@ -1100,7 +1192,8 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
                 if (!found)
                     continue;
                 const wem::AnimChannel channel = *found;
-                const std::string label = KeyLabel(document, model, tree, key) + "##ctl" + std::to_string(key.channel);
+                const std::string label =
+                    KeyLabel(document, model, tree, key, lanes, subjectName) + "##ctl" + std::to_string(key.channel);
                 if (!ImGui::BeginMenu(label.c_str()))
                     continue;
                 const edit::Controller current = edit::ControllerOf(document, model, channel);

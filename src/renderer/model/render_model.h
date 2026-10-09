@@ -32,6 +32,19 @@ struct GeosetTintOverride {
     f32 alpha = 1.0f;
 };
 
+/// One layer's texture matrix, replaced for a frame: `uv' = M * (u, v, 1)`,
+/// the flat affine a layer's fixed UV transform is, so no game's convention is
+/// in it. A host's texture animation drag writes these so the view follows it
+/// before the rebuild (EDIT_MODE_TVANIM_DESIGN.md §7); state, not policy. By
+/// the drawn file's material and the layer's index in it, so it reaches a
+/// layer that names no texture animation yet.
+struct LayerUvOverride {
+    i32 materialId = -1;
+    i32 layerIndex = -1;
+    f32 row0[3] = {1.0f, 0.0f, 0.0f};
+    f32 row1[3] = {0.0f, 1.0f, 0.0f};
+};
+
 /// A host's colour multiplied into whole geosets, after every override: the
 /// editor's colour for a mesh that wears no material. State, not policy.
 struct GeosetColorScale {
@@ -601,6 +614,9 @@ struct RenderModel {
         f32 row1[4];
     };
     std::vector<TexAnimPaletteEntry> texAnimPalette;
+    /// @brief This frame's `Actor::layerUvOverrides`: where one names a layer,
+    ///        every pass draws the layer with it and not with the palette.
+    std::vector<LayerUvOverride> layerUvOverrides;
 
     /// @brief Per-frame `FrameState::layerMapAlphas`, dense by layer id. A
     ///        negative entry is a layer no track drove this frame.
@@ -662,6 +678,10 @@ struct RenderModel {
     void ApplyGeosetTintOverrides(std::span<const GeosetTintOverride> overrides);
     /// Multiplies the colour of the geosets named, by id.
     void ApplyGeosetColorScales(std::span<const GeosetColorScale> scales);
+    /// Holds the layers' texture matrices named for the frame; none clears them.
+    void ApplyLayerUvOverrides(std::span<const LayerUvOverride> overrides);
+    /// The override on layer @p layerIndex of material @p materialId, or null.
+    const LayerUvOverride* LayerUvOverrideOf(i32 materialId, i32 layerIndex) const;
 };
 
 } // namespace whiteout::flakes::renderer::model

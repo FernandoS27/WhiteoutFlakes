@@ -1,5 +1,6 @@
 #include "edit/anim_channels.h"
 
+#include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/native/mdx_native.h>
 #include <whiteout/models/wem/nodes/fields.h>
@@ -401,7 +402,12 @@ std::vector<u32> UnlistedChannels(const wem::Document& document, u32 model) {
         const bool cornVisibility = t.kind == Kind::Node && t.channel == Channel::Visibility &&
                                     t.node < source.nodes.size() &&
                                     source.nodes.nodes[t.node].kind == wem::NodeKind::Wc3CornEmitter;
-        if (!claimed && !cornVisibility)
+        // What a removed layer or feature leaves behind (`wem::RemoveFeature`
+        // points its channels at no slot): once no clip keys it, it holds
+        // nothing to show.
+        const bool dead = (t.kind == Kind::MaterialLayer || t.kind == Kind::MaterialFeature) &&
+                          t.material.slot == wem::kInvalidIndex && !wem::KeyedAnywhere(document, model, channel.id);
+        if (!claimed && !cornVisibility && !dead)
             unlisted.push_back(channel.id);
     }
     return unlisted;

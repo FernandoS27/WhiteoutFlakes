@@ -46,6 +46,11 @@ constexpr u32 FramesPerSecond(TimeScale scale) {
     }
 }
 
+/// What the track bar shows keys for (EDIT_MODE_TVANIM_DESIGN.md §6.3): the
+/// selected nodes, or the layer the TVAnim Editor is on. It follows what was
+/// acted on last.
+enum class TimelineSubject : u8 { Nodes, TextureAnimation };
+
 /// Where the Animations workspace is looking (§8.3). Per document, like the rest
 /// of the session, and not journalled: it records where the user is, not what
 /// the model is.
@@ -56,6 +61,11 @@ struct TimelineState {
     /// what the pose request is made at.
     u32 ms = 0;
     std::vector<KeyRef> keys;
+    /// The track bar's subject, and for a texture animation the layer: its
+    /// material slot and the feature's id, which no edit renumbers.
+    TimelineSubject subject = TimelineSubject::Nodes;
+    u32 subjectSlot = ::whiteout::models::wem::kInvalidIndex;
+    u32 subjectFeature = ::whiteout::models::wem::kInvalidIndex;
     u8 filter = kTrsAll;
     bool snap = true;
     f32 snapStep = 1.0f / 30.0f; ///< Seconds: a 30 fps frame by default.

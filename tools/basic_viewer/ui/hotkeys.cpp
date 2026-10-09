@@ -258,6 +258,10 @@ constexpr Command kCommands[] = {
     // Unbound here: the Mac's table below gives them its keys.
     {H::Settings, "settings", G::General, kEverywhere, {}},
     {H::CloseTab, "close_tab", G::General, kEverywhere, {}},
+
+    // Unbound everywhere: the ribbon and the menu open it, and a key is the
+    // user's to give.
+    {H::TvAnimOpen, "tvanim_open", G::Animation, kAnimations, {}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

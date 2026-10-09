@@ -17,6 +17,7 @@
 #include "edit/texture_set_staging.h"
 #include "edit/timeline_state.h"
 #include "edit/transform_options.h"
+#include "edit/tvanim.h"
 #include "edit/uv_state.h"
 
 #include <whiteout/models/wem/rigging/detect.h>
@@ -771,6 +772,16 @@ void EditSession::FollowClips(const EditStep& step, bool forward) {
     // and back, and loses whatever a step took away.
     if (const auto* anim = std::get_if<AnimEdit>(&step.kind); anim && !anim->moved.empty())
         FollowMoves(timeline.keys, anim->moved, forward);
+    // By what the track bar shows: the nodes, or a layer's texture animation,
+    // which hands the bar back when a step took it away.
+    if (timeline.subject == TimelineSubject::TextureAnimation) {
+        const std::vector<TrackLane> lanes = TvLanesOf(document_, model_, profile_, timeline);
+        if (!lanes.empty()) {
+            PruneLaneKeys(document_, model_, timeline.clip, lanes, timeline.filter, timeline.keys);
+            return;
+        }
+        GiveTrackBarBack(timeline);
+    }
     PruneKeys(document_, model_, timeline.clip, selection_.Nodes(), timeline.filter, timeline.keys);
 }
 

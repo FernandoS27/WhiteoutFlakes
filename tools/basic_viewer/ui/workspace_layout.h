@@ -35,11 +35,19 @@ bool BeginSidePanel(const ViewerApp& app, Workspace workspace, const char* title
 /// docked, 0 while it floats or waits in the tray.
 f32 DockedPanelWidth(Workspace workspace);
 
-/// The same for the UV window (ui/uv_window.h), docked against the view's
-/// left, right of the rail, by default half the room the right-hand panel
-/// leaves.
-bool BeginLeftPanel(const ViewerApp& app, const char* title, ImGuiWindowFlags flags = 0);
-f32 DockedLeftPanelWidth(const ViewerApp& app);
+/// The windows that dock against the view's left, right of the rail: the UV
+/// workspace's (ui/uv_window.h) and the Animations workspace's TVAnim Editor
+/// (ui/tvanim_window.h). One is up at a time, and each keeps a placement of
+/// its own.
+enum class LeftPanel : u8 { Uv, TvAnim };
+
+/// The same for a left-hand window, by default half the room the right-hand
+/// panel leaves.
+bool BeginLeftPanel(const ViewerApp& app, const char* title, ImGuiWindowFlags flags = 0,
+                    LeftPanel which = LeftPanel::Uv);
+f32 DockedLeftPanelWidth(const ViewerApp& app, LeftPanel which = LeftPanel::Uv);
+/// Bring it back from the tray.
+void RevealLeftPanel(LeftPanel which);
 
 /// Bring @p workspace's panel back from the tray: a jump into the workspace
 /// shows what it jumped to.
@@ -64,10 +72,10 @@ struct PanelPlacement {
     bool arranged = false;
 };
 PanelPlacement SidePanelPlacement(Workspace workspace);
-PanelPlacement LeftPanelPlacement(const ViewerApp& app);
+PanelPlacement LeftPanelPlacement(const ViewerApp& app, LeftPanel which = LeftPanel::Uv);
 /// Back as it started: docked at its default width, out of the tray.
 void ResetSidePanel(Workspace workspace);
-void ResetLeftPanel();
+void ResetLeftPanel(LeftPanel which = LeftPanel::Uv);
 /// Every panel and the rail as they started.
 void ResetLayout();
 
@@ -78,8 +86,8 @@ void UseDefaultLayoutForShot();
 /// at @p pos, @p size, or minimized.
 void ArrangePanelForShot(Workspace workspace, f32 width, bool floating, bool minimized, ImVec2 pos = ImVec2(0, 0),
                          ImVec2 size = ImVec2(0, 0));
-/// And the UV window.
+/// And a left-hand window.
 void ArrangeLeftPanelForShot(f32 width, bool floating, bool minimized, ImVec2 pos = ImVec2(0, 0),
-                             ImVec2 size = ImVec2(0, 0));
+                             ImVec2 size = ImVec2(0, 0), LeftPanel which = LeftPanel::Uv);
 
 } // namespace whiteout::flakes::ui

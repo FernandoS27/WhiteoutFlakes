@@ -369,7 +369,7 @@ public:
         auto issueHdDraw = [&](const LayerJob& job, const bls::MatParams& matParams, i32 layerIndex,
                                bool prepassTwin) {
             const auto& layer = job.layer;
-            render_detail::ApplyTexAnimPaletteToFrame(frame, view_.texAnimPalette,
+            render_detail::ApplyTexAnimPaletteToFrame(frame, view_, geo.materialId, layerIndex,
                                                       layer.textureAnimationId);
             {
                 const bool teamLayer =

@@ -8,6 +8,7 @@
 
 #include "edit/uv_edits.h"
 #include "ui/drag_select.h"
+#include "ui/uv_canvas.h"
 #include "ui/uv_gizmo.h"
 
 #include <imgui.h>
@@ -21,10 +22,6 @@ namespace whiteout::flakes {
 
 struct UiContext;
 class UvOverlay;
-
-namespace tools {
-class TextureThumbnailCache;
-}
 
 class UvWindow {
 public:
@@ -62,13 +59,6 @@ public:
     }
 
 private:
-    struct Backdrop {
-        std::string path;
-        bool wrapU = false;
-        bool wrapV = false;
-        bool replaceable = false;
-    };
-
     void BuildToolbar(edit::EditSession& session);
     /// Which meshes the window shows and the commands work on: the Mesh
     /// level's selection, which already narrows what every level offers.
@@ -82,7 +72,7 @@ private:
     /// places it.
     void CursorAt(ImDrawList* dl, edit::EditSession& session);
     void BuildCanvas(edit::EditSession& session, const edit::ElementScope& scope);
-    void DrawBackdrop(ImDrawList* dl, edit::EditSession& session, const Backdrop& backdrop);
+    void DrawBackdrop(ImDrawList* dl, edit::EditSession& session, const ui::UvBackdropImage& image);
     void DrawIslands(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope);
     /// Each stack's count at its lead island's centre (EDIT_MODE_UV_AUDIT.md S2).
     void DrawStackCounts(ImDrawList* dl, const edit::UvPickTarget& target, const ::whiteout::models::wem::Mesh& view,
@@ -131,21 +121,17 @@ private:
     }
     /// The window ends its own drag: journalled with @p keep, else put back.
     void EndDrag(edit::EditSession& session, bool keep);
-    Backdrop BackdropOf(edit::EditSession& session, const edit::ElementScope& scope) const;
+    ui::UvBackdropImage BackdropOf(edit::EditSession& session, const edit::ElementScope& scope) const;
 
     ImVec2 ToScreen(const Vector2f& uv) const;
     Vector2f ToUv(ImVec2 screen) const;
 
     UiContext& ctx_;
     UvOverlay& overlay_;
-    std::unique_ptr<tools::TextureThumbnailCache> cache_;
-    const void* cacheProvider_ = nullptr;
+    ui::UvImageBackdrop backdrop_;
     /// The canvas: its corner, its size, where UV (0, 0) sits and pixels per
     /// UV unit.
-    ImVec2 origin_{0, 0};
-    ImVec2 size_{0, 0};
-    Vector2f pan_{-0.1f, -0.1f};
-    f32 zoom_ = 0.0f;
+    ui::UvCanvas canvas_;
     bool frameNext_ = true;
     bool hovered_ = false;
     bool wheelRequested_ = false;

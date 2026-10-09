@@ -728,6 +728,14 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("mat.field.texture_animation.curves"));
+    // And the tool that keys it with a gizmo (EDIT_MODE_TVANIM_DESIGN.md §2.1).
+    ImGui::SameLine();
+    if (ImGui::Button(T("tvanim.open"))) {
+        ctx_.app.Edit().SetWorkspace(Workspace::Animations);
+        ctx_.OpenTvAnim(slot, index);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("tvanim.open.tip"));
 }
 
 // ---- A layer's texture set (§7.6) ------------------------------------------------------

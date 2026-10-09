@@ -33,6 +33,9 @@ public:
     /// selected in its tree and scrolled to; with @p followSelection, its tree
     /// follows the view's selection (§3.1, §9.2).
     void OpenTool(std::span<const edit::TrackRow> rows = {}, bool followSelection = false);
+    /// The TVAnim Editor asked for on a layer, from the tree's menu: opened,
+    /// or with @p remove opened on its question (EDIT_MODE_TVANIM_DESIGN.md §3.2).
+    void RequestTvAnim(u32 slot, u32 ordinal, bool remove = false);
 
     /// Once a frame, after the panels: the active document's windows in the
     /// Animations workspace, and every closed document's windows dropped.

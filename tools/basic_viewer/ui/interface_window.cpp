@@ -151,6 +151,8 @@ void InterfaceWindow::BuildPanels() {
     }
     if (Row("uvwindow", T("uv.window.title"), ui::LeftPanelPlacement(ctx_.app)))
         ui::ResetLeftPanel();
+    if (Row("tvanimwindow", T("tvanim.title"), ui::LeftPanelPlacement(ctx_.app, ui::LeftPanel::TvAnim)))
+        ui::ResetLeftPanel(ui::LeftPanel::TvAnim);
     ImGui::EndTable();
 }
 

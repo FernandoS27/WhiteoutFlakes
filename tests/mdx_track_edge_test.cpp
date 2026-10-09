@@ -18,9 +18,12 @@
 #include "io/mdx_model_adapter.h"
 #include "renderer/camera.h"
 
+#include <whiteout/models/wem/converters.h>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <tuple>
 #include <vector>
 
 using namespace whiteout;
@@ -306,4 +309,79 @@ TEST_CASE("A rolled camera's view is CCineCamera's in every pass", "[camera]") {
     }
     camera.SetFovDiagonal(1.0f);
     CHECK(Near(camera.ProjectionLH(1.0f).data[1][1], 1.0f / std::tan(0.5f / std::sqrt(2.0f))));
+}
+
+TEST_CASE("a layer's fixed UV transform plays in every sequence", "[anim][tvanim]") {
+    // EDIT_MODE_TVANIM_PLAN.md V11. A material with no MDX block states its
+    // tiling as a fixed transform, which the export has to write as keys. A
+    // key at time 0 of the animations' clock is inside the first sequence's
+    // window alone, so every later sequence played the identity; on a global
+    // sequence it plays under all of them. Read as the adapter reads a track.
+    namespace wem = ::whiteout::models::wem;
+    mdx::Model source;
+    source.version = 800;
+    for (const auto& [name, start, end] :
+         {std::tuple{"Stand", 0u, 1000u}, std::tuple{"Walk", 2000u, 3000u}, std::tuple{"Attack", 4000u, 4500u}}) {
+        mdx::Sequence sequence;
+        sequence.name = name;
+        sequence.intervalStart = start;
+        sequence.intervalEnd = end;
+        source.sequences.push_back(sequence);
+    }
+    mdx::Texture texture;
+    texture.fileName = "textures/water.blp";
+    source.textures.push_back(texture);
+    mdx::Material material;
+    mdx::Layer layer;
+    layer.textureAnimationId = 0xFFFFFFFF;
+    material.layers.push_back(layer);
+    source.materials.push_back(material);
+    mdx::Bone root;
+    root.node.name = "root";
+    root.node.parentId = mdx::Node::NO_PARENT;
+    source.bones.push_back(root);
+    source.pivotPoints = {Vector3f{0, 0, 0}};
+    mdx::Geoset geoset;
+    geoset.vertexPositions = {Vector3f{0, 0, 0}, Vector3f{1, 0, 0}, Vector3f{1, 1, 0}};
+    geoset.vertexNormals = {Vector3f{0, 0, 1}, Vector3f{0, 0, 1}, Vector3f{0, 0, 1}};
+    geoset.textureCoordinateSets.push_back({Vector2f{0, 0}, Vector2f{1, 0}, Vector2f{1, 1}});
+    geoset.faces = {0, 1, 2};
+    source.geosets.push_back(geoset);
+
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> imported = converter.fromMdx(source);
+    REQUIRE(imported.ok());
+    wem::Document document = std::move(*imported.value);
+    wem::ProfileMaterialSet* set = document.models[0].setFor(wem::ProfileId::Wc3Classic);
+    REQUIRE(set != nullptr);
+    set->materials[0].ClearNative();
+    wem::TextureInput* input = set->materials[0].InitCommon().inputAt(0);
+    REQUIRE(input != nullptr);
+    input->uvTransform.m[0][0] = 2.0f;
+    input->uvTransform.m[1][1] = 2.0f;
+
+    const wem::Result<mdx::Model> exported = converter.toMdx(document, wem::ProfileId::Wc3Classic);
+    REQUIRE(exported.ok());
+    const mdx::Model& file = *exported.value;
+    REQUIRE(file.sequences.size() == 3u);
+    REQUIRE(file.textureAnimations.size() == 1u);
+    const mdx::TextureAnimation& animation = file.textureAnimations[0];
+    for (const mdx::Sequence& sequence : file.sequences) {
+        const i32 start = static_cast<i32>(sequence.intervalStart);
+        const i32 end = static_cast<i32>(sequence.intervalEnd);
+        for (const i32 ms : {start, (start + end) / 2, end}) {
+            const auto played = [&](const mdx::Track<Vector3f>& track, const Vector3f& rest) {
+                const io::TrackTime at =
+                    io::GlobalSequenceTime(track.globalSequenceId, file.globalSequences, ms, start, end, ms);
+                return io::EvaluateTrackVec3(track, at.time, at.start, at.end, rest);
+            };
+            const Vector3f scale = played(animation.scalingTracks, Vector3f{1, 1, 1});
+            const Vector3f translation = played(animation.translationTracks, Vector3f{0, 0, 0});
+            CHECK(Near(scale.x, 2.0f));
+            CHECK(Near(scale.y, 2.0f));
+            // R * S * (uv + T - 0.5) + 0.5 = 2 * uv needs T = (0.25, 0.25).
+            CHECK(Near(translation.x, 0.25f));
+            CHECK(Near(translation.y, 0.25f));
+        }
+    }
 }

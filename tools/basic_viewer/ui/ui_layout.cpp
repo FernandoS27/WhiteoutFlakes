@@ -13,6 +13,7 @@
 #include "renderer/camera.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "ui/tvanim_window.h"
 #include "ui/ui_metrics.h"
 #include "ui/workspace_layout.h"
 
@@ -39,7 +40,10 @@ f32 LeftPanelWidth(const ViewerApp& app) {
     const DocumentState& state = app.Documents().ActiveState();
     const bool up = state.mode == ViewerMode::Edit && state.workspace == Workspace::Uv && app.Edit().Session() &&
                     app.Playback().FocusActor();
-    return up ? DockedLeftPanelWidth(app) : 0.0f;
+    if (up)
+        return DockedLeftPanelWidth(app);
+    // Or the Animations workspace's TVAnim Editor, while it is open.
+    return TvAnimWindowUp(app) ? DockedLeftPanelWidth(app, LeftPanel::TvAnim) : 0.0f;
 }
 
 TimelineRows TimelineRowHeights() {

@@ -118,7 +118,7 @@ private:
     /// A group's menu: the rows under it opened or closed.
     void GroupMenu(const Item& item);
     /// A layer heading's menu: a texture animation added where it has none.
-    void LayerMenu(edit::EditSession& session, const Item& item);
+    void LayerMenu(edit::EditSession& session, CurveEditor& editor, const Item& item);
     /// Follow selection: the node rows follow the view's selection.
     void FollowNodes(const edit::EditSession& session);
     bool Selected(u32 item) const;

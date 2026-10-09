@@ -149,6 +149,68 @@ std::vector<TrackColumn> BuildTrackColumns(const wem::Document& document, u32 mo
     return columns;
 }
 
+namespace {
+
+/// The lane @p channel draws in among @p lanes, narrowed by @p filter; 0 for
+/// a channel that is none of them.
+u8 LaneBit(std::span<const TrackLane> lanes, const wem::AnimChannel& channel, u8 filter) {
+    for (const TrackLane& lane : lanes)
+        if (SameTarget(lane.target, channel.target))
+            return lane.kind & filter;
+    return 0;
+}
+
+} // namespace
+
+std::vector<TrackColumn> BuildLaneColumns(const wem::Document& document, u32 model, u32 clip,
+                                          std::span<const TrackLane> lanes, u8 filter) {
+    std::vector<TrackColumn> columns;
+    if (!IsModelClip(document, model, clip) || model >= document.models.size() || lanes.empty())
+        return columns;
+    const wem::Clip& source = document.clips[clip];
+    std::map<u32, u8> byMs;
+    for (const wem::AnimChannel& channel : document.models[model].animChannels.channels) {
+        const u8 bit = LaneBit(lanes, channel, filter);
+        const wem::SubTrack* track = bit != 0 ? FindSubTrack(source, channel.id) : nullptr;
+        if (!track)
+            continue;
+        for (const f32 t : track->times)
+            if (Inside(t, source))
+                byMs[Milliseconds(t)] |= bit;
+    }
+    columns.reserve(byMs.size());
+    for (const auto& [ms, kinds] : byMs) {
+        TrackColumn column;
+        column.ms = ms;
+        column.kinds = kinds;
+        columns.push_back(std::move(column));
+    }
+    return columns;
+}
+
+std::vector<GlobalLoopNote> LaneLoopNotes(const wem::Document& document, u32 model, u32 clip,
+                                          std::span<const TrackLane> lanes, u8 filter) {
+    std::vector<GlobalLoopNote> notes;
+    if (model >= document.models.size() || lanes.empty())
+        return notes;
+    for (const wem::AnimChannel& channel : document.models[model].animChannels.channels) {
+        const u8 bit = LaneBit(lanes, channel, filter);
+        if (bit == 0)
+            continue;
+        for (u32 c = 0; c < document.clips.size(); ++c) {
+            const wem::Clip& loop = document.clips[c];
+            if (c == clip || loop.model != model || !IsGlobalLoop(loop))
+                continue;
+            const wem::SubTrack* track = FindSubTrack(loop, channel.id);
+            if (track && !track->times.empty()) {
+                notes.push_back({wem::kInvalidNode, bit, c});
+                break;
+            }
+        }
+    }
+    return notes;
+}
+
 std::vector<u8> TrsChannelMasks(std::span<const TrackColumn> columns, u32 nodes) {
     std::vector<u8> masks(nodes, 0);
     for (const TrackColumn& column : columns)
@@ -1189,9 +1251,41 @@ void KeyTyped(wem::SubTrack& track, u32 ms, const T& value, const T& before, boo
     EncodeKeys(track, keys);
 }
 
+/// One key of a value the curve code has no template for: two floats, which
+/// only another game's track keys (an `.m3` layer's offset or tiling). Such a
+/// stream holds no tangents, so a key is its value and nothing else: replaced
+/// where one stands at @p ms, inserted in time order otherwise, and the first
+/// one away from 0 brings a key at 0 holding @p before (§5.3).
+void KeyPlain(wem::SubTrack& track, usize size, u32 ms, std::span<const u8> value, std::span<const u8> before) {
+    if (value.size() != size || wem::ValuesPerKey(track.interp) != 1 || track.values.size() != track.times.size() * size)
+        return;
+    const auto put = [&](usize at, f32 time, std::span<const u8> bytes) {
+        track.times.insert(track.times.begin() + static_cast<std::ptrdiff_t>(at), time);
+        track.values.insert(track.values.begin() + static_cast<std::ptrdiff_t>(at * size), bytes.begin(), bytes.end());
+    };
+    if (track.times.empty()) {
+        if (ms != 0 && before.size() == size)
+            put(0, 0.0f, before);
+        put(track.times.size(), Seconds(ms), value);
+        return;
+    }
+    const f32 time = Seconds(ms);
+    usize at = 0;
+    for (; at < track.times.size() && track.times[at] <= time; ++at) {
+        if (Milliseconds(track.times[at]) != ms)
+            continue;
+        std::copy(value.begin(), value.end(), track.values.begin() + static_cast<std::ptrdiff_t>(at * size));
+        return;
+    }
+    put(at, time, value);
+}
+
 void KeyAny(wem::SubTrack& track, wem::geom::AttrType type, u32 ms, std::span<const u8> value,
             std::span<const u8> before, bool onCurve) {
     switch (type) {
+    case wem::geom::AttrType::F32x2:
+        KeyPlain(track, sizeof(Vector2f), ms, value, before);
+        break;
     case wem::geom::AttrType::F32:
         KeyTyped<f32>(track, ms, Loaded<f32>(value), Loaded<f32>(before), onCurve);
         break;
@@ -1660,6 +1754,40 @@ std::vector<KeyRef> KeysAt(const wem::Document& document, u32 model, u32 clip, s
     std::sort(keys.begin(), keys.end());
     keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
     return keys;
+}
+
+std::vector<KeyRef> LaneKeysAt(const wem::Document& document, u32 model, u32 clip, std::span<const TrackLane> lanes,
+                               u8 filter, std::span<const u32> columnMs) {
+    std::vector<KeyRef> keys;
+    if (!IsModelClip(document, model, clip) || model >= document.models.size())
+        return keys;
+    const wem::Clip& source = document.clips[clip];
+    for (const wem::AnimChannel& channel : document.models[model].animChannels.channels) {
+        const wem::SubTrack* track = LaneBit(lanes, channel, filter) != 0 ? FindSubTrack(source, channel.id) : nullptr;
+        if (!track)
+            continue;
+        for (const f32 t : track->times) {
+            const u32 ms = Milliseconds(t);
+            if (Inside(t, source) && std::find(columnMs.begin(), columnMs.end(), ms) != columnMs.end())
+                keys.push_back({channel.id, ms});
+        }
+    }
+    std::sort(keys.begin(), keys.end());
+    keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+    return keys;
+}
+
+void PruneLaneKeys(const wem::Document& document, u32 model, u32 clip, std::span<const TrackLane> lanes, u8 filter,
+                   std::vector<KeyRef>& keys) {
+    if (!IsModelClip(document, model, clip) || model >= document.models.size()) {
+        keys.clear();
+        return;
+    }
+    const wem::AnimChannelTable& table = document.models[model].animChannels;
+    std::erase_if(keys, [&](const KeyRef& key) {
+        const wem::AnimChannel* channel = table.find(key.channel);
+        return !channel || LaneBit(lanes, *channel, filter) == 0 || !HasKey(document, clip, key);
+    });
 }
 
 bool HasKey(const wem::Document& document, u32 clip, const KeyRef& key) {

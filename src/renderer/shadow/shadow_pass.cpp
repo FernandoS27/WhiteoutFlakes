@@ -104,18 +104,6 @@ void BuildShadowPsCb(bls::HdPsCb& out, const wc3::UnpackedLayer& layer) {
     out.outputAlphaScale = 1.0f;
 }
 
-bls::ShaderTexMtx LayerTexMtx(const RenderableView& view, i32 textureAnimationId) {
-    const auto* palette = view.texAnimPalette;
-    if (!palette || textureAnimationId < 0 ||
-        textureAnimationId >= static_cast<i32>(palette->size()))
-        return bls::IdentityTexMtx();
-    const auto& e = (*palette)[textureAnimationId];
-    bls::ShaderTexMtx m;
-    m.rows[0] = {e.row0[0], e.row0[1], e.row0[2], e.row0[3]};
-    m.rows[1] = {e.row1[0], e.row1[1], e.row1[2], e.row1[3]};
-    return m;
-}
-
 } // namespace
 
 bool ShadowPass::Run(ShadowService& service) {
@@ -257,7 +245,9 @@ bool ShadowPass::Run(ShadowService& service) {
                     bls::HdVsCb vsData;
                     BuildShadowVsCb(vsData, mi->worldTransform, cascadeVP,
                                     alphaTest ? geoAlpha * layer.alpha : 1.0f,
-                                    alphaTest ? LayerTexMtx(view, layer.textureAnimationId)
+                                    alphaTest ? render_detail::LayerTexMatrix(view, geo.materialId,
+                                                                              caster.layerIndex,
+                                                                              layer.textureAnimationId)
                                               : bls::IdentityTexMtx());
                     if (!haveVs || std::memcmp(&vsData, &lastVs, sizeof(vsData)) != 0) {
                         if (auto vs = bls::ScopedCb<bls::HdVsCb>(gfx, vsCb)) {

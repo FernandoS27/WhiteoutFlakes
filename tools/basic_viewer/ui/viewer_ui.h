@@ -66,6 +66,7 @@
 #include "ui/uv_panel.h"
 #include "ui/uv_ribbon.h"
 #include "ui/uv_wheel.h"
+#include "ui/tvanim_window.h"
 #include "ui/uv_window.h"
 #include "ui/viewport_menu.h"
 
@@ -97,6 +98,7 @@ public:
     bool RenderOffscreen(f32 dt) {
         // The UV window's backdrop decodes after the frame that asked for it.
         uvWindow_.EndFrame();
+        tvAnimWindow_.EndFrame();
         const bool materials = materialPanel_.RenderOffscreen(dt);
         nodeInspector_.RenderOffscreen();
         const bool still = effectPanel_.RenderOffscreen(dt);
@@ -221,6 +223,8 @@ private:
     /// The UV workspace's shots (EDIT_MODE_UV_PLAN.md U10), and the edits
     /// three of them make once the model is on the GPU.
     bool OpenUvForShot(std::string_view panel);
+    /// The TVAnim Editor's shots (EDIT_MODE_TVANIM_PLAN.md TV2).
+    bool OpenTvAnimForShot(std::string_view panel);
     bool OpenNormalsForShot(std::string_view panel);
     bool EditUvAfterSettleForShot(std::string_view panel);
     /// `--ui-shot-panel icons`: every ribbon glyph under its name, over
@@ -266,6 +270,8 @@ private:
     /// wheel; and its ribbon groups. After the element overlay they share.
     UvOverlay uvOverlay_;
     UvWindow uvWindow_;
+    /// The Animations workspace's TVAnim Editor, in the UV window's place.
+    TvAnimWindow tvAnimWindow_;
     UvPanel uvPanel_;
     UvWheel uvWheel_;
     UvRibbon uvRibbon_;

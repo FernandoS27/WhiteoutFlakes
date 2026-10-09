@@ -410,17 +410,29 @@ Vector4f NormalizedLightDir4(const Vector4f& dir) {
     return {dir.x / n, dir.y / n, dir.z / n, 0.0f};
 }
 
-void ApplyTexAnimPaletteToFrame(bls::FrameInputs& frame,
-                                const std::vector<RenderModel::TexAnimPaletteEntry>* palette,
-                                i32 textureAnimationId) {
-    if (palette && textureAnimationId >= 0 &&
-        textureAnimationId < static_cast<i32>(palette->size())) {
-        const auto& e = (*palette)[textureAnimationId];
-        frame.texMtx0.rows[0] = {e.row0[0], e.row0[1], e.row0[2], e.row0[3]};
-        frame.texMtx0.rows[1] = {e.row1[0], e.row1[1], e.row1[2], e.row1[3]};
-    } else {
-        frame.texMtx0 = bls::IdentityTexMtx();
+bls::ShaderTexMtx LayerTexMatrix(const RenderableView& view, i32 materialId, i32 layerIndex,
+                                 i32 textureAnimationId) {
+    if (view.model) {
+        if (const model::LayerUvOverride* o = view.model->LayerUvOverrideOf(materialId, layerIndex)) {
+            bls::ShaderTexMtx m;
+            m.rows[0] = {o->row0[0], o->row0[1], 0.0f, o->row0[2]};
+            m.rows[1] = {o->row1[0], o->row1[1], 0.0f, o->row1[2]};
+            return m;
+        }
     }
+    const auto* palette = view.texAnimPalette;
+    if (!palette || textureAnimationId < 0 || textureAnimationId >= static_cast<i32>(palette->size()))
+        return bls::IdentityTexMtx();
+    const auto& e = (*palette)[textureAnimationId];
+    bls::ShaderTexMtx m;
+    m.rows[0] = {e.row0[0], e.row0[1], e.row0[2], e.row0[3]};
+    m.rows[1] = {e.row1[0], e.row1[1], e.row1[2], e.row1[3]};
+    return m;
+}
+
+void ApplyTexAnimPaletteToFrame(bls::FrameInputs& frame, const RenderableView& view, i32 materialId,
+                                i32 layerIndex, i32 textureAnimationId) {
+    frame.texMtx0 = LayerTexMatrix(view, materialId, layerIndex, textureAnimationId);
     frame.texMtx1 = bls::IdentityTexMtx();
 }
 

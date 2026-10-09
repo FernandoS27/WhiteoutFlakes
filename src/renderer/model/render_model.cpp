@@ -43,6 +43,17 @@ void RenderModel::ApplyGeosetTintOverrides(std::span<const GeosetTintOverride> o
     }
 }
 
+void RenderModel::ApplyLayerUvOverrides(std::span<const LayerUvOverride> overrides) {
+    layerUvOverrides.assign(overrides.begin(), overrides.end());
+}
+
+const LayerUvOverride* RenderModel::LayerUvOverrideOf(i32 materialId, i32 layerIndex) const {
+    for (const LayerUvOverride& o : layerUvOverrides)
+        if (o.materialId == materialId && o.layerIndex == layerIndex)
+            return &o;
+    return nullptr;
+}
+
 void RenderModel::ApplyGeosetColorScales(std::span<const GeosetColorScale> scales) {
     for (const GeosetColorScale& s : scales) {
         for (GPUGeoset& geo : gpuGeosets) {

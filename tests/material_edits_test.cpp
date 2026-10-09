@@ -881,3 +881,46 @@ TEST_CASE("G12 session half: a texture delete re-derives its materials and steps
     REQUIRE(f.session.Redo());
     CHECK(wem::SameReflected(f.Doc(), removed));
 }
+
+TEST_CASE("A texture animation is added on an ordinal, with a block or without", "[material_edits]") {
+    // EDIT_MODE_TVANIM_DESIGN.md §1.5: the ordinal is the block's layer on a
+    // material with an MDX block, and a layer, a map or a stage of the common
+    // view on one a derive made, which has none.
+    Fixture f;
+    const wem::ProfileId profile = wem::ProfileId::Wc3Reforged;
+    const auto uvFeatures = [&](u32 slot) {
+        const wem::Material& material = f.Set(profile).materials[Bound(f.Set(profile), slot)];
+        std::vector<u32> ordinals;
+        for (const wem::MaterialFeature& feature : material.Common().features)
+            if (feature.kind() == wem::FeatureKind::UvAnimation)
+                ordinals.push_back(feature.layer);
+        return ordinals;
+    };
+
+    SECTION("with a block") {
+        const wem::Document before = f.Doc();
+        REQUIRE(uvFeatures(3).empty());
+        REQUIRE(f.session.Commit(edit::AddTextureAnimation(f.Doc(), 0, profile, 3, 0)));
+        CHECK(uvFeatures(3) == std::vector<u32>{0u});
+        // The block says nothing about UV motion, so it did not go stale.
+        CHECK(f.Set(profile).materials[Bound(f.Set(profile), 3)].sync() == wem::NativeSync::InSync);
+        // One per ordinal, and none past the block's layers.
+        CHECK(edit::AddTextureAnimation(f.Doc(), 0, profile, 3, 0).empty());
+        CHECK(edit::AddTextureAnimation(f.Doc(), 0, profile, 3, 1).empty());
+        REQUIRE(f.session.Undo());
+        CHECK(wem::SameReflected(f.Doc(), before));
+    }
+    SECTION("without one") {
+        wem::Material& bare = f.Model().setFor(profile)->materials[Bound(f.Set(profile), 2)];
+        bare.ClearNative();
+        const u32 ordinals = bare.Common().ordinalCount();
+        REQUIRE(ordinals >= 2u);
+        const wem::Document before = f.Doc();
+        REQUIRE(f.session.Commit(edit::AddTextureAnimation(f.Doc(), 0, profile, 2, ordinals - 1)));
+        CHECK(uvFeatures(2) == std::vector<u32>{ordinals - 1});
+        CHECK(edit::AddTextureAnimation(f.Doc(), 0, profile, 2, ordinals - 1).empty());
+        CHECK(edit::AddTextureAnimation(f.Doc(), 0, profile, 2, ordinals).empty());
+        REQUIRE(f.session.Undo());
+        CHECK(wem::SameReflected(f.Doc(), before));
+    }
+}

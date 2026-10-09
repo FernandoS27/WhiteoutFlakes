@@ -2356,6 +2356,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/commands/anim_commands.cpp
     tools/basic_viewer/edit/commands/check_commands.cpp
     tools/basic_viewer/edit/commands/normals_commands.cpp
+    tools/basic_viewer/edit/commands/tvanim_commands.cpp
     tools/basic_viewer/edit/commands/command_args.cpp
     tools/basic_viewer/edit/commands/command_registry.cpp
     tools/basic_viewer/edit/commands/element_offer.cpp
@@ -2464,6 +2465,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Animations workspace (EDIT_MODE_ANIMATIONS_DESIGN.md): a model's
     # clips and the keys in them.
     tools/basic_viewer/edit/anim_edits.cpp
+    tools/basic_viewer/edit/tvanim.cpp
+    tools/basic_viewer/edit/tvanim_wc3.cpp
     tools/basic_viewer/edit/anim_transfer.cpp
     tools/basic_viewer/edit/track_set_edits.cpp
     tools/basic_viewer/edit/workshop_donor.cpp
@@ -2607,7 +2610,12 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/uv_overlay.cpp
     tools/basic_viewer/ui/uv_projector_tool.cpp
     tools/basic_viewer/ui/uv_window.cpp
+    tools/basic_viewer/ui/uv_canvas.cpp
+    # The Animations workspace's TVAnim Editor, and the view following its drags.
+    tools/basic_viewer/ui/tvanim_window.cpp
+    tools/basic_viewer/ui/live_layer_uv.cpp
     tools/basic_viewer/ui/uv_gizmo.cpp
+    tools/basic_viewer/ui/uv_gizmo_draw.cpp
     tools/basic_viewer/ui/uv_panel.cpp
     tools/basic_viewer/ui/uv_wheel.cpp
     tools/basic_viewer/ui/uv_ribbon.cpp

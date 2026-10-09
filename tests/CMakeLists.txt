@@ -214,6 +214,11 @@ wdx_add_edit_test(node_shapes_test node_shapes_test.cpp)
 # name and delete materials and textures, each undone to byte-identical
 # reflection, and every value read back where the exporter writes it.
 wdx_add_edit_test(material_edits_test material_edits_test.cpp)
+# The TVAnim Editor's device-free half (EDIT_MODE_TVANIM_PLAN.md §7): the solve
+# against the matrix the renderer composes, the gesture's one entry, Remove and
+# Convert to Keys as one undo step each, a material with no block, and a track
+# typed another game's way.
+wdx_add_edit_test(tvanim_test tvanim_test.cpp)
 # The Storage Picker's selection of several files (EDIT_MODE_MATERIALS_DESIGN.md
 # 5.5): what plain, Ctrl and Shift clicks make of it, apart from the panel.
 wdx_add_test(explorer_selection_test explorer_selection_test.cpp)

@@ -223,6 +223,8 @@ enum class Hotkey : u16 {
     // Cmd+, and Cmd+W are every application's; elsewhere they wait for a key.
     Settings,
     CloseTab,
+    // The TVAnim Editor's window, appended likewise; it waits for a key.
+    TvAnimOpen,
     Count,
 };
 

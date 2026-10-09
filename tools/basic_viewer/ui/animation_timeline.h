@@ -98,11 +98,13 @@ private:
     /// it began, puts the document back as it was before the press.
     void EndKeyMove(edit::EditSession& session, bool keep);
     void BuildContextMenu(edit::EditSession& session);
-    /// The keys at @p ms that the bar counts: the selected nodes', through the
+    /// The keys at @p ms that the bar counts: its subject's, through the
     /// filter.
     std::vector<edit::KeyRef> KeysIn(const edit::EditSession& session, std::span<const u32> ms) const;
     /// The key selection was chosen on the node selection and the filter as they
     /// were: another node selection clears it, and another filter prunes it.
+    /// Another node selection also gives the bar back to the nodes
+    /// (EDIT_MODE_TVANIM_DESIGN.md §6.3).
     void FollowNodeSelection(edit::EditSession& session);
 
     UiContext& ctx_;

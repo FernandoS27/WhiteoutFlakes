@@ -4,6 +4,7 @@
 #include "edit/material_edits.h"
 #include "edit/node_shapes.h"
 #include "edit/timeline_state.h"
+#include "edit/tvanim.h"
 #include "localization.h"
 #include "ui/curve_editor.h"
 #include "ui/curve_window.h"
@@ -620,7 +621,7 @@ void CurveTree::Draw(edit::EditSession& session, CurveEditor& editor, CurveWindo
         DrawTrack(item);
         RowMenu(session, editor, window, item);
     } else if (item.layer != ~0u) {
-        LayerMenu(session, item);
+        LayerMenu(session, editor, item);
     } else if (node) {
         NodeMenu(session, item);
         ImGui::SameLine();
@@ -836,7 +837,7 @@ void CurveTree::GroupMenu(const Item& item) {
     ImGui::EndPopup();
 }
 
-void CurveTree::LayerMenu(edit::EditSession& session, const Item& item) {
+void CurveTree::LayerMenu(edit::EditSession& session, CurveEditor& editor, const Item& item) {
     if (!ImGui::BeginPopupContextItem("##layermenu"))
         return;
     const wem::Document& document = session.Document();
@@ -863,6 +864,27 @@ void CurveTree::LayerMenu(edit::EditSession& session, const Item& item) {
     }
     if (has && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", T("curves.add_texture_animation.has"));
+    // The TVAnim Editor on this layer, and its two verbs
+    // (EDIT_MODE_TVANIM_DESIGN.md §2.1, §3.2, §3.4), where the session's game
+    // has its part written.
+    if (const edit::TvGame* game = edit::TvGameOf(session.Profile())) {
+        const edit::TvSubject subject =
+            edit::ResolveTvSubject(document, model, *game, session.Profile(), item.slot, item.layer);
+        const bool offered = subject.Valid() && subject.refusal == edit::TvRefusal::None;
+        if (ImGui::MenuItem(T("tvanim.open_from_tree"), nullptr, false, offered))
+            editor.RequestTvAnim(item.slot, item.layer);
+        if (ImGui::MenuItem(T("tvanim.convert"), nullptr, false, offered && subject.HasFeature() && subject.AnyRate()))
+            edit::CommitTvConvert(session, *game, subject, T("tvanim.undo.convert"));
+        if (ImGui::MenuItem(T("tvanim.remove"), nullptr, false, offered && subject.HasFeature())) {
+            // A keyed one, and one that still scrolls, ask first: in the
+            // window, which says what goes with it.
+            const edit::TvRemoveEffect effect = edit::PreviewTvRemove(document, model, subject);
+            if (effect.keys != 0 || effect.rate)
+                editor.RequestTvAnim(item.slot, item.layer, true);
+            else
+                edit::CommitTvRemove(session, subject, T("tvanim.undo.remove"));
+        }
+    }
     ImGui::EndPopup();
 }
 

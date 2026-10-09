@@ -7,6 +7,8 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
+#include "edit/edit_session.h"
+#include "edit/tvanim.h"
 #include "export/model_export_service.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
@@ -21,6 +23,7 @@
 #include "ui/themes_window.h"
 #include "ui/open_dialog.h"
 #include "ui/settings_window.h"
+#include "ui/tvanim_window.h"
 #include "ui/ui_context.h"
 
 #include <imgui.h>
@@ -65,6 +68,11 @@ void MenuBar::BuildStrip() {
             const bool effects = ctx_.app.Documents().ActiveState().workspace == Workspace::Effects;
             if (ImGui::MenuItem(i18n::tr("menu.tools.curve_editor"), nullptr, false, animations || effects))
                 curveEditor_.OpenTool({}, effects);
+            // The TVAnim Editor, where the session's game has its part written.
+            const edit::EditSession* session = ctx_.app.Edit().Session();
+            if (ImGui::MenuItem(i18n::tr("menu.tools.tvanim"), nullptr, TvAnimWindowUp(ctx_.app),
+                                animations && session && edit::TvGameOf(session->Profile())))
+                ctx_.ToggleTvAnim();
         }
         ImGui::Separator();
         ImGui::MenuItem(i18n::tr("menu.debug.log_console"), nullptr, &showLogConsole_);

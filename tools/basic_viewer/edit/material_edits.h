@@ -411,14 +411,17 @@ bool ShaderAllowed(const wem::native::MdxMaterial& block, wem::ProfileId profile
 MaterialValueEdit SetLayerShader(wem::Document& document, u32 model, wem::ProfileId profile,
                                  u32 material, u32 layer, wem::native::MdxShaderType shader);
 
-/// A texture animation on @p layer of what @p profile binds at @p slot, which
+/// A texture animation on @p ordinal of what @p profile binds at @p slot, which
 /// has none (CURVE §15): an unkeyed `UvAnimation` feature, whose rows the Curve
-/// Editor then keys. It is not the native block's to derive — MDX keeps UV
-/// motion in a TXAN the layer names, which the export makes once a row is
-/// keyed — so it is written as the animation import writes it, and an unkeyed
-/// one writes nothing. Empty when the layer has one already.
+/// Editor and the TVAnim Editor then key. An ordinal is the block's layer on a
+/// material with an MDX block, and a layer, a map or a stage of the common
+/// view on one without (EDIT_MODE_TVANIM_DESIGN.md §1.5). It is not the native
+/// block's to derive — MDX keeps UV motion in a TXAN the layer names, which
+/// the export makes once a row is keyed — so it is written as the animation
+/// import writes it, and an unkeyed one writes nothing. Empty when the ordinal
+/// has one already.
 MaterialValueEdit AddTextureAnimation(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot,
-                                      u32 layer);
+                                      u32 ordinal);
 
 /// What a gesture on a material captures before its first write (§6.2): the
 /// material whole, and the channel targets a stack operation could move.

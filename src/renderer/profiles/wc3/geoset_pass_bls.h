@@ -197,7 +197,7 @@ public:
                    gfx::IGFXCommandList* cmd) {
         auto* impl = rs_.Pipeline().impl_.get();
         frame.numLights = activeN;
-        render_detail::ApplyTexAnimPaletteToFrame(frame, view_.texAnimPalette,
+        render_detail::ApplyTexAnimPaletteToFrame(frame, view_, geo.materialId, layerIndex,
                                                   layer.textureAnimationId);
 
         const auto rsLocal = bls::MakeSdMeshRenderState(matParams, activeN, unlit, hasBones,

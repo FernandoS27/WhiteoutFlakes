@@ -10,6 +10,7 @@
 // widget saving on its own.
 // ============================================================================
 
+#include "ui/live_layer_uv.h"
 #include "ui/live_tint.h"
 #include "whiteout/flakes/types.h"
 
@@ -40,6 +41,8 @@ struct UiContext {
     /// The live tint the Mesh workspace's colour and alpha drags hand their
     /// meshes to.
     LiveTint liveTint;
+    /// The live layer UV the TVAnim Editor's drags hand their layer to.
+    LiveLayerUv liveLayerUv;
     /// The node wheel's hovered item, as the frame it would make
     /// (EDIT_MODE_READABILITY_DESIGN.md §11.4), or null. Written by the wheel,
     /// read by the node overlay a frame later — the overlay draws first.
@@ -62,6 +65,25 @@ struct UiContext {
         u32 index = ~0u;
     };
     GoToRequest goTo;
+    /// The TVAnim Editor is wanted (EDIT_MODE_TVANIM_DESIGN.md §2.1): open, on
+    /// a layer when one is named, or toggled by the ribbon's button. Raised by
+    /// the ribbon, the Tools menu, the Materials form and the Curve Editor's
+    /// tree, consumed by the window, so none of them has to hold it.
+    struct TvAnimRequest {
+        bool raised = false;
+        bool toggle = false;
+        u32 slot = ~0u;
+        u32 ordinal = ~0u;
+        /// Opened to remove the layer's texture animation: the window asks.
+        bool remove = false;
+    };
+    TvAnimRequest tvAnim;
+    void OpenTvAnim(u32 slot = ~0u, u32 ordinal = ~0u, bool remove = false) {
+        tvAnim = {true, false, slot, ordinal, remove};
+    }
+    void ToggleTvAnim() {
+        tvAnim = {true, true, ~0u, ~0u, false};
+    }
 
     void MarkSettingsDirty() {
         settingsDirty = true;

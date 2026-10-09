@@ -286,6 +286,11 @@ struct Actor {
     /// Multiplied in after them, every frame: the editor's colour for the
     /// geosets of a mesh that wears no material. By geoset id.
     std::vector<GeosetColorScale> geosetColorScales;
+    // A host's texture matrices for whole layers, in place of the source's
+    // (ApplyFrameState): the editor writes them while a texture animation
+    // drag is held, so the view follows it before the rebuild. By the file's
+    // material and layer, so one reaches a layer with no texture animation.
+    std::vector<LayerUvOverride> layerUvOverrides;
 
     // ActorRole::Skinned only: which of the *parent's* nodes drives each of
     // this actor's, or -1 for one it poses itself. Indexed by this actor's node.

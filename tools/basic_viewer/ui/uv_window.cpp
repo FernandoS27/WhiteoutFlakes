@@ -8,12 +8,12 @@
 #include "edit/select_combine.h"
 #include "imgui_theme.h"
 #include "localization.h"
-#include "texture_thumbnail_cache.h"
 #include "ui/color_theme.h"
 #include "ui/drag_select.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
+#include "ui/uv_gizmo_draw.h"
 #include "ui/uv_overlay.h"
 #include "ui/wheel_popup.h"
 #include "ui/workspace_layout.h"
@@ -70,48 +70,12 @@ constexpr ImU32 kTouchedFill = IM_COL32(220, 170, 110, 40);
 constexpr ImU32 kHatch = IM_COL32(200, 205, 215, 90);
 constexpr ImU32 kSeam = IM_COL32(235, 80, 70, 255);
 constexpr ImU32 kPin = IM_COL32(230, 40, 40, 255);
-constexpr ImU32 kTile = IM_COL32(255, 255, 255, 130);
 constexpr ImU32 kStrip = IM_COL32(255, 255, 255, 50);
-constexpr ImU32 kCanvas = IM_COL32(28, 30, 34, 255);
-constexpr ImU32 kCheckerDark = IM_COL32(70, 70, 76, 255);
-constexpr ImU32 kCheckerLight = IM_COL32(110, 110, 118, 255);
-constexpr ImU32 kGizmo = IM_COL32(255, 255, 255, 220);
 /// A stack's count (EDIT_MODE_UV_AUDIT.md S2): read, not a selection.
 constexpr ImU32 kStackCount = IM_COL32(235, 238, 245, 230);
 constexpr f32 kDotPx = 8.0f;
 constexpr f32 kEdgePx = 6.0f;
-/// The gizmo (§7.1) in the 3D view's colours: U and V as its X and Y, and the
-/// handle under the pointer as its handle in hand.
-ImU32 AxisU(i32 alpha = 235) {
-    return Themed(ui::Colors().axis[0], alpha);
-}
-ImU32 AxisV(i32 alpha = 235) {
-    return Themed(ui::Colors().axis[1], alpha);
-}
-ImU32 GizmoHot(i32 alpha = 255) {
-    return Themed(ui::Colors().active, alpha);
-}
-constexpr ImU32 kGizmoBox = IM_COL32(255, 255, 255, 110);
-constexpr ImU32 kGizmoBand = IM_COL32(255, 255, 255, 38);
-constexpr ImU32 kGizmoCentre = IM_COL32(235, 236, 242, 235);
-constexpr ImU32 kGizmoRim = IM_COL32(20, 22, 26, 200);
-constexpr ImU32 kPlate = IM_COL32(18, 20, 26, 220);
-constexpr ImU32 kPlateText = IM_COL32(242, 242, 246, 255);
 constexpr f32 kPi = 3.14159265358979f;
-
-void Dashed(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 colour, f32 thickness = 1.5f, f32 dash = 6.0f) {
-    const f32 dx = b.x - a.x;
-    const f32 dy = b.y - a.y;
-    const f32 length = std::sqrt(dx * dx + dy * dy);
-    if (length < 1e-3f)
-        return;
-    const u32 pieces = std::max(1u, static_cast<u32>(length / dash));
-    for (u32 i = 0; i < pieces; i += 2) {
-        const f32 t0 = static_cast<f32>(i) / static_cast<f32>(pieces);
-        const f32 t1 = std::min(1.0f, static_cast<f32>(i + 1) / static_cast<f32>(pieces));
-        dl->AddLine(ImVec2(a.x + dx * t0, a.y + dy * t0), ImVec2(a.x + dx * t1, a.y + dy * t1), colour, thickness);
-    }
-}
 
 /// Stretch 1 is isometric; the heat reaches full red at the panel's threshold.
 /// Diagonal lines across the triangle, @p step pixels apart: a locked
@@ -156,10 +120,6 @@ const wem::Mesh* ViewMesh(edit::EditSession& session, const edit::ElementScope& 
     return mesh < model.meshes.size() ? &view->View(model, mesh) : nullptr;
 }
 
-ImVec2 Im(const Vector2f& v) {
-    return ImVec2(v.x, v.y);
-}
-
 Vector2f Vec(ImVec2 v) {
     return Vector2f{v.x, v.y};
 }
@@ -169,43 +129,6 @@ uv_gizmo::Mode ModeOf(UvWindow::Gizmo gizmo) {
            : gizmo == UvWindow::Gizmo::Rotate ? uv_gizmo::Mode::Rotate
            : gizmo == UvWindow::Gizmo::Scale  ? uv_gizmo::Mode::Scale
                                               : uv_gizmo::Mode::All;
-}
-
-/// The mode a handle is Move's, Rotate's or Scale's: a drag keeps it whatever
-/// `W` `E` `R` say meanwhile.
-uv_gizmo::Mode ModeOf(uv_gizmo::Handle handle) {
-    switch (handle) {
-    case uv_gizmo::Handle::Ring:
-    case uv_gizmo::Handle::Knob:
-        return uv_gizmo::Mode::Rotate;
-    case uv_gizmo::Handle::Corner:
-    case uv_gizmo::Handle::Side:
-        return uv_gizmo::Mode::Scale;
-    default:
-        return uv_gizmo::Mode::Move;
-    }
-}
-
-/// What a press there does, said by the cursor as well as the colour.
-ImGuiMouseCursor CursorOf(const uv_gizmo::Hit& hit) {
-    switch (hit.handle) {
-    case uv_gizmo::Handle::Centre:
-    case uv_gizmo::Handle::Inside:
-        return ImGuiMouseCursor_ResizeAll;
-    case uv_gizmo::Handle::AxisU:
-        return ImGuiMouseCursor_ResizeEW;
-    case uv_gizmo::Handle::AxisV:
-        return ImGuiMouseCursor_ResizeNS;
-    case uv_gizmo::Handle::Ring:
-    case uv_gizmo::Handle::Knob:
-        return ImGuiMouseCursor_Hand;
-    case uv_gizmo::Handle::Corner:
-        return (hit.index & 1u) ? ImGuiMouseCursor_ResizeNESW : ImGuiMouseCursor_ResizeNWSE;
-    case uv_gizmo::Handle::Side:
-        return uv_gizmo::SideAxis(hit.index) == 0 ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS;
-    default:
-        return ImGuiMouseCursor_Arrow;
-    }
 }
 
 /// The status line's kind and hint while a handle is under the pointer or
@@ -239,17 +162,15 @@ UvWindow::UvWindow(UiContext& ctx, UvOverlay& overlay) : ctx_(ctx), overlay_(ove
 UvWindow::~UvWindow() = default;
 
 ImVec2 UvWindow::ToScreen(const Vector2f& at) const {
-    return ImVec2(origin_.x + (at.x - pan_.x) * zoom_, origin_.y + (at.y - pan_.y) * zoom_);
+    return canvas_.ToScreen(at);
 }
 
 Vector2f UvWindow::ToUv(ImVec2 screen) const {
-    const f32 z = zoom_ > 0.0f ? zoom_ : 1.0f;
-    return Vector2f{pan_.x + (screen.x - origin_.x) / z, pan_.y + (screen.y - origin_.y) / z};
+    return canvas_.ToUv(screen);
 }
 
 void UvWindow::EndFrame() {
-    if (cache_)
-        cache_->EndFrame();
+    backdrop_.EndFrame();
 }
 
 void UvWindow::Build() {
@@ -515,19 +436,7 @@ void UvWindow::CursorAt(ImDrawList* dl, edit::EditSession& session) {
         }
         options.cursor = at;
     }
-    // Blender's: a ring in two colours round a cross, readable on any texture.
-    const f32 dpi = ImGuiDpiScale();
-    const ImVec2 c = ToScreen(options.cursor);
-    const f32 r = 7.0f * dpi;
-    dl->AddCircle(c, r, kGizmoRim, 24, 4.0f * dpi);
-    for (u32 i = 0; i < 8; ++i) {
-        const f32 a0 = static_cast<f32>(i) * kPi / 4.0f;
-        dl->PathArcTo(c, r, a0, a0 + kPi / 4.0f, 4);
-        dl->PathStroke((i & 1u) ? kGizmo : kSeam, 0, 2.0f * dpi);
-    }
-    for (const ImVec2 d : {ImVec2(1, 0), ImVec2(-1, 0), ImVec2(0, 1), ImVec2(0, -1)})
-        dl->AddLine(ImVec2(c.x + d.x * r * 0.4f, c.y + d.y * r * 0.4f), ImVec2(c.x + d.x * r * 1.6f, c.y + d.y * r * 1.6f),
-                    kGizmo, 1.0f * dpi);
+    uv_gizmo::DrawCursor(dl, ToScreen(options.cursor), ImGuiDpiScale());
 }
 
 void UvWindow::EndDrag(edit::EditSession& session, bool keep) {
@@ -544,8 +453,8 @@ void UvWindow::EndDrag(edit::EditSession& session, bool keep) {
     gesture_.reset();
 }
 
-UvWindow::Backdrop UvWindow::BackdropOf(edit::EditSession& session, const edit::ElementScope& scope) const {
-    Backdrop out;
+ui::UvBackdropImage UvWindow::BackdropOf(edit::EditSession& session, const edit::ElementScope& scope) const {
+    ui::UvBackdropImage out;
     const wem::Document& document = session.Document();
     const wem::Model& model = document.models[session.ModelIndex()];
     // The primary selected mesh, else the first offered one.
@@ -572,55 +481,12 @@ UvWindow::Backdrop UvWindow::BackdropOf(edit::EditSession& session, const edit::
     return out;
 }
 
-void UvWindow::DrawBackdrop(ImDrawList* dl, edit::EditSession& session, const Backdrop& backdrop) {
+void UvWindow::DrawBackdrop(ImDrawList* dl, edit::EditSession& session, const ui::UvBackdropImage& image) {
     const edit::UvBackdrop mode = session.UvView().backdrop;
     if (mode == edit::UvBackdrop::None)
         return;
-    const auto checker = [&]() {
-        constexpr u32 kCells = 8;
-        for (u32 y = 0; y < kCells; ++y)
-            for (u32 x = 0; x < kCells; ++x) {
-                const Vector2f a{static_cast<f32>(x) / kCells, static_cast<f32>(y) / kCells};
-                const Vector2f b{static_cast<f32>(x + 1) / kCells, static_cast<f32>(y + 1) / kCells};
-                dl->AddRectFilled(ToScreen(a), ToScreen(b), ((x + y) & 1) ? kCheckerLight : kCheckerDark);
-            }
-    };
-    // A replaceable texture (team colour) or none draws the checker (§10.1).
-    if (mode == edit::UvBackdrop::Checker || backdrop.path.empty() || backdrop.replaceable) {
-        checker();
-        return;
-    }
-    const Document* doc = ctx_.app.Documents().Active();
-    if (!doc || !doc->provider) {
-        checker();
-        return;
-    }
-    if (!cache_ || cacheProvider_ != doc->provider.get()) {
-        cache_ = std::make_unique<tools::TextureThumbnailCache>(ctx_.app.Service(), doc->provider, 8, 4096);
-        cacheProvider_ = doc->provider.get();
-    }
-    const std::uint64_t frame = static_cast<std::uint64_t>(ImGui::GetFrameCount());
-    const tools::TextureThumbnail& image = cache_->Acquire(backdrop.path, frame);
-    if (!image.ok) {
-        checker();
-        return;
-    }
-    textureSize_ = static_cast<u32>(std::max(image.width, image.height));
-    const ImTextureID texture = static_cast<ImTextureID>(static_cast<std::uint64_t>(image.texture));
-    // Tiled where the wrap bits say so, over what the canvas shows, a few
-    // tiles at most either way.
-    const Vector2f low = ToUv(origin_);
-    const Vector2f high = ToUv(ImVec2(origin_.x + size_.x, origin_.y + size_.y));
-    const i32 u0 = backdrop.wrapU ? std::max(-3, static_cast<i32>(std::floor(low.x))) : 0;
-    const i32 u1 = backdrop.wrapU ? std::min(3, static_cast<i32>(std::ceil(high.x)) - 1) : 0;
-    const i32 v0 = backdrop.wrapV ? std::max(-3, static_cast<i32>(std::floor(low.y))) : 0;
-    const i32 v1 = backdrop.wrapV ? std::min(3, static_cast<i32>(std::ceil(high.y)) - 1) : 0;
-    for (i32 v = v0; v <= v1; ++v)
-        for (i32 u = u0; u <= u1; ++u)
-            dl->AddImage(texture, ToScreen(Vector2f{static_cast<f32>(u), static_cast<f32>(v)}),
-                         ToScreen(Vector2f{static_cast<f32>(u + 1), static_cast<f32>(v + 1)}),
-                         ImVec2(0, 0), ImVec2(1, 1),
-                         (u == 0 && v == 0) ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 120));
+    if (const u32 size = backdrop_.Draw(dl, canvas_, ctx_, image, mode == edit::UvBackdrop::Checker))
+        textureSize_ = size;
 }
 
 void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope) {
@@ -705,7 +571,7 @@ void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edi
             if (selected) {
                 dl->AddLine(a, b, Selected(), 2.5f);
             } else if ((state & edit::UvPickTarget::kEdgePending) || mark) {
-                Dashed(dl, a, b, kSeam, 2.0f);
+                ui::DashedLine(dl, a, b, kSeam, 2.0f);
             } else if (state & edit::UvPickTarget::kEdgeCut) {
                 dl->AddLine(a, b, kSeam, 2.0f);
             } else {
@@ -739,7 +605,7 @@ void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edi
         u32 lit = overlay_.ViewMeshHover();
         if (hovered_ && !drag_.Pressing()) {
             const edit::UvPickResult under =
-                edit::PickUvAt(hoverTargets, ToUv(mouse), kDotPx, kEdgePx, zoom_, edit::UvLevel::Face, shown);
+                edit::PickUvAt(hoverTargets, ToUv(mouse), kDotPx, kEdgePx, canvas_.zoom, edit::UvLevel::Face, shown);
             lit = under.empty() ? ~0u : under.mesh;
             overlay_.HoverMesh(lit);
         }
@@ -767,13 +633,13 @@ void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edi
         const bool edgeInReach =
             !cut && options.autoLevel && !modifier &&
             !edit::PickUvAt(hoverTargets, ToUv(mouse), kDotPx,
-                            edit::UvAutoEdgeReach(hoverTargets, ToUv(mouse), zoom_, kEdgePx, shown), zoom_,
+                            edit::UvAutoEdgeReach(hoverTargets, ToUv(mouse), canvas_.zoom, kEdgePx, shown), canvas_.zoom,
                             edit::UvLevel::Edge, shown)
                  .empty();
         // The Cut brush takes edges alone.
         const edit::UvLevel at =
             cut ? edit::UvLevel::Edge : edit::ClickLevel(level, options.autoLevel, modifier, edgeInReach);
-        hover = edit::PickUvAt(hoverTargets, ToUv(mouse), kDotPx, kEdgePx, zoom_, at, shown);
+        hover = edit::PickUvAt(hoverTargets, ToUv(mouse), kDotPx, kEdgePx, canvas_.zoom, at, shown);
         const bool one = cut || io.KeyAlt;
         for (const edit::UvPickTarget* target : hoverTargets)
             if (!hover.empty() && target->mesh == hover.mesh && !one)
@@ -975,9 +841,9 @@ void UvWindow::BuildCanvas(edit::EditSession& session, const edit::ElementScope&
     ImGui::BeginGroup();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const f32 status = ImGui::GetFrameHeightWithSpacing() * (overlay_.Notice().empty() ? 1.0f : 2.0f);
-    origin_ = ImGui::GetCursorScreenPos();
-    size_ = ImVec2(std::max(avail.x, 64.0f), std::max(avail.y - status, 64.0f));
-    ImGui::InvisibleButton("##uvcanvas", size_,
+    canvas_.origin = ImGui::GetCursorScreenPos();
+    canvas_.size = ImVec2(std::max(avail.x, 64.0f), std::max(avail.y - status, 64.0f));
+    ImGui::InvisibleButton("##uvcanvas", canvas_.size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_MouseButtonMiddle);
     hovered_ = ImGui::IsItemHovered();
@@ -985,7 +851,7 @@ void UvWindow::BuildCanvas(edit::EditSession& session, const edit::ElementScope&
     if (gesture_ && !Dragging(session))
         gesture_.reset();
 
-    if (frameNext_ || zoom_ <= 0.0f) {
+    if (frameNext_ || canvas_.zoom <= 0.0f) {
         // The selection's bounds, else the tile and its strip.
         Vector2f low{0.0f, 0.0f};
         Vector2f high{1.0f, 1.0f};
@@ -1017,23 +883,13 @@ void UvWindow::BuildCanvas(edit::EditSession& session, const edit::ElementScope&
             low = {0.0f, 0.0f};
             high = {1.0f, 1.0f};
         }
-        const f32 w = std::max(high.x - low.x, 1e-3f);
-        const f32 h = std::max(high.y - low.y, 1e-3f);
-        zoom_ = std::min(size_.x / w, size_.y / h) * 0.85f;
-        pan_ = Vector2f{(low.x + high.x) * 0.5f - size_.x * 0.5f / zoom_, (low.y + high.y) * 0.5f - size_.y * 0.5f / zoom_};
+        canvas_.Fit(low, high);
         frameNext_ = false;
     }
 
     // Navigation: the wheel about the pointer, a middle drag pans (§10.1).
     const ImGuiIO& io = ImGui::GetIO();
-    if (hovered_ && io.MouseWheel != 0.0f) {
-        const Vector2f at = ToUv(io.MousePos);
-        zoom_ = std::clamp(zoom_ * std::pow(1.2f, io.MouseWheel), 8.0f, 200000.0f);
-        pan_ = Vector2f{at.x - (io.MousePos.x - origin_.x) / zoom_, at.y - (io.MousePos.y - origin_.y) / zoom_};
-    }
-    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
-        pan_ = Vector2f{pan_.x - io.MouseDelta.x / zoom_, pan_.y - io.MouseDelta.y / zoom_};
-    }
+    canvas_.Navigate(hovered_, ImGui::IsItemActive());
     // A quick right click opens the workspace's wheel under the pointer, as
     // the 3D view's does; with Shift it places the 2D cursor instead.
     if (hovered_ && WheelPopup::QuickRightClick() && !io.KeyShift)
@@ -1047,14 +903,13 @@ void UvWindow::BuildCanvas(edit::EditSession& session, const edit::ElementScope&
 
     PlaceGizmo(session, scope, session.UvView().tool != edit::UvTool::CutBrush);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->PushClipRect(origin_, ImVec2(origin_.x + size_.x, origin_.y + size_.y), true);
-    dl->AddRectFilled(origin_, ImVec2(origin_.x + size_.x, origin_.y + size_.y), kCanvas);
+    canvas_.Begin(dl);
     DrawBackdrop(dl, session, BackdropOf(session, scope));
     // The tile, and the staging strip beside it where new islands wait.
-    dl->AddRect(ToScreen(Vector2f{0, 0}), ToScreen(Vector2f{1, 1}), kTile, 0.0f, 0, 1.5f);
+    canvas_.DrawTile(dl);
     for (const auto& [a, b] : {std::pair{Vector2f{1, 0}, Vector2f{2, 0}}, std::pair{Vector2f{2, 0}, Vector2f{2, 1}},
                                std::pair{Vector2f{2, 1}, Vector2f{1, 1}}})
-        Dashed(dl, ToScreen(a), ToScreen(b), kStrip, 1.0f);
+        ui::DashedLine(dl, ToScreen(a), ToScreen(b), kStrip, 1.0f);
     DrawIslands(dl, session, scope);
     if (session.UvView().overlaps)
         DrawOverlaps(dl, scope);
@@ -1066,7 +921,7 @@ void UvWindow::BuildCanvas(edit::EditSession& session, const edit::ElementScope&
     } else if (!RunGizmo(dl, session, scope)) {
         Interact(session, scope);
     }
-    dl->PopClipRect();
+    canvas_.End(dl);
     BuildTyped();
     ImGui::SameLine();
     const auto [kind, hint] = HintOf(gizmoHot_);
@@ -1079,7 +934,7 @@ void UvWindow::CutAt(edit::EditSession& session, const edit::ElementScope& scope
     const std::vector<const edit::UvPickTarget*> targets = edit::CachedUvTargets(scope);
     edit::UvPickResult edge;
     if (hovered_)
-        edge = edit::PickUvAt(targets, ToUv(io.MousePos), kDotPx, kEdgePx, zoom_, edit::UvLevel::Edge,
+        edge = edit::PickUvAt(targets, ToUv(io.MousePos), kDotPx, kEdgePx, canvas_.zoom, edit::UvLevel::Edge,
                               ShownIslands(targets));
     // Ctrl sews instead of cuts, with every gesture (§5.1).
     const bool mark = !io.KeyCtrl;
@@ -1150,7 +1005,7 @@ void UvWindow::Interact(edit::EditSession& session, const edit::ElementScope& sc
         std::vector<u32> meshes;
         if (step == ui::DragSelect::Step::Click) {
             const edit::UvPickResult pick =
-                edit::PickUvAt(targets, ToUv(io.MousePos), kDotPx, kEdgePx, zoom_, edit::UvLevel::Face, shown);
+                edit::PickUvAt(targets, ToUv(io.MousePos), kDotPx, kEdgePx, canvas_.zoom, edit::UvLevel::Face, shown);
             if (!pick.empty())
                 meshes.push_back(pick.mesh);
         } else {
@@ -1190,14 +1045,14 @@ void UvWindow::ClickAt(edit::EditSession& session, const edit::ElementScope& sco
     const bool edgeInReach =
         options.autoLevel && !modifier &&
         !edit::PickUvAt(targets, ToUv(at), kDotPx,
-                        edit::UvAutoEdgeReach(targets, ToUv(at), zoom_, kEdgePx, shown), zoom_,
+                        edit::UvAutoEdgeReach(targets, ToUv(at), canvas_.zoom, kEdgePx, shown), canvas_.zoom,
                         edit::UvLevel::Edge, shown)
              .empty();
     const edit::UvLevel level = edit::ClickLevel(options.level, options.autoLevel, modifier, edgeInReach);
     const edit::SelectCombine combine = edit::CombineOf(
         io.KeyCtrl, io.KeyShift, doubleClick ? edit::SelectGesture::DoubleClick : edit::SelectGesture::Click);
     edit::UvSelections& picks = session.UvPicksToChange();
-    edit::UvPickResult pick = edit::PickUvAt(targets, ToUv(at), kDotPx, kEdgePx, zoom_, level, shown);
+    edit::UvPickResult pick = edit::PickUvAt(targets, ToUv(at), kDotPx, kEdgePx, canvas_.zoom, level, shown);
     // A click takes the element in every twin of a stack; Alt takes one, and
     // Alt again on the same place the next one round (S2).
     for (const edit::UvPickTarget* target : targets) {
@@ -1320,7 +1175,7 @@ void UvWindow::PlaceGizmo(edit::EditSession& session, const edit::ElementScope& 
     }
     gizmoShown_ = true;
     gizmoLayout_ =
-        uv_gizmo::LayoutOf(Vec(ToScreen(boxLow_)), Vec(ToScreen(boxHigh_)), Vec(size_), ImGuiDpiScale(), Vec(origin_));
+        uv_gizmo::LayoutOf(Vec(ToScreen(boxLow_)), Vec(ToScreen(boxHigh_)), Vec(canvas_.size), ImGuiDpiScale(), Vec(canvas_.origin));
     // Rotate and Scale turn and grow about the 2D cursor when it is the pivot;
     // each island's own centre is drawn at the selection's.
     if (session.UvView().pivot == edit::UvPivot::Cursor)
@@ -1332,12 +1187,12 @@ void UvWindow::PlaceGizmo(edit::EditSession& session, const edit::ElementScope& 
 }
 
 uv_gizmo::Layout UvWindow::DragLayout() const {
-    uv_gizmo::Layout layout = uv_gizmo::LayoutOf(Vec(ToScreen(pressLow_)), Vec(ToScreen(pressHigh_)), Vec(size_),
-                                                 ImGuiDpiScale(), Vec(origin_));
+    uv_gizmo::Layout layout = uv_gizmo::LayoutOf(Vec(ToScreen(pressLow_)), Vec(ToScreen(pressHigh_)), Vec(canvas_.size),
+                                                 ImGuiDpiScale(), Vec(canvas_.origin));
     const Vector2f pivot = Vec(ToScreen(gesture_->pivot));
-    switch (ModeOf(dragHit_.handle)) {
+    switch (uv_gizmo::ModeOf(dragHit_.handle)) {
     case uv_gizmo::Mode::Move: {
-        const Vector2f by{dragDelta_.x * zoom_, dragDelta_.y * zoom_};
+        const Vector2f by{dragDelta_.x * canvas_.zoom, dragDelta_.y * canvas_.zoom};
         layout.low = layout.low + by;
         layout.high = layout.high + by;
         layout.centre = layout.centre + by;
@@ -1359,237 +1214,29 @@ uv_gizmo::Layout UvWindow::DragLayout() const {
 }
 
 void UvWindow::DrawGizmo(ImDrawList* dl) {
-    using uv_gizmo::Handle;
-    const uv_gizmo::Layout& g = gizmoLayout_;
-    const uv_gizmo::Hit hot = gizmoHot_;
-    const f32 dpi = g.dpi;
-    const ImVec2 c = Im(g.centre);
-    const ImVec2 about = Im(g.pivot);
-    // A drag draws its own handles alone, at the lengths the tool gave them.
-    const uv_gizmo::Mode tool = ModeOf(gizmo_);
-    const uv_gizmo::Mode mode = gesture_ ? ModeOf(dragHit_.handle) : tool;
-    // The handle under the pointer is heavier as well as yellow, as the 3D
-    // view's is: a colour change alone is the cue hardest to see on a texture.
-    const f32 stroke = 2.2f * dpi;
-    const f32 hotStroke = 3.4f * dpi;
-    // Everything over a dark rim, so it reads on a selection's orange and on
-    // a light texture alike.
-    const f32 rim = 2.0f * dpi;
-    const auto line = [&](ImVec2 a, ImVec2 b, ImU32 ink, f32 width) {
-        dl->AddLine(a, b, kGizmoRim, width + rim);
-        dl->AddLine(a, b, ink, width);
-    };
-    const auto triangle = [&](ImVec2 a, ImVec2 b, ImVec2 e, ImU32 ink) {
-        dl->AddTriangle(a, b, e, kGizmoRim, rim);
-        dl->AddTriangleFilled(a, b, e, ink);
-    };
-    const auto grip = [&](ImVec2 at, f32 half, ImU32 ink) {
-        dl->AddRectFilled(ImVec2(at.x - half, at.y - half), ImVec2(at.x + half, at.y + half), ink);
-        dl->AddRect(ImVec2(at.x - half, at.y - half), ImVec2(at.x + half, at.y + half), kGizmoRim, 0.0f, 0,
-                    1.0f * dpi);
-    };
-    const auto pivot = [&](ImVec2 at) {
-        const f32 r = 5.0f * dpi;
-        line(ImVec2(at.x - r, at.y), ImVec2(at.x + r, at.y), kGizmo, 1.5f * dpi);
-        line(ImVec2(at.x, at.y - r), ImVec2(at.x, at.y + r), kGizmo, 1.5f * dpi);
-    };
-    // What moves; lit where a press inside the box moves it.
-    if (mode != uv_gizmo::Mode::Rotate) {
-        const bool inside = hot.handle == Handle::Inside;
-        dl->AddRect(Im(g.low), Im(g.high), inside ? GizmoHot() : kGizmoBox, 0.0f, 0, (inside ? 2.0f : 1.0f) * dpi);
-    }
-    const auto moveHandles = [&] {
-        const auto arrow = [&](ImVec2 dir, f32 length, ImU32 rest, bool on, const char* letter) {
-            const ImU32 ink = on ? GizmoHot() : rest;
-            const f32 grow = on ? 1.2f : 1.0f;
-            const f32 head = 11.0f * dpi * grow;
-            const f32 wing = 5.0f * dpi * grow;
-            const f32 start = g.grip * 1.4f + 2.0f * dpi;
-            const ImVec2 tip(c.x + dir.x * length, c.y + dir.y * length);
-            const ImVec2 base(tip.x - dir.x * head, tip.y - dir.y * head);
-            line(ImVec2(c.x + dir.x * start, c.y + dir.y * start), base, ink, on ? hotStroke : stroke);
-            const ImVec2 n(-dir.y, dir.x);
-            triangle(tip, ImVec2(base.x + n.x * wing, base.y + n.y * wing),
-                     ImVec2(base.x - n.x * wing, base.y - n.y * wing), ink);
-            // The axis's letter past the head: which way U runs reads without
-            // knowing the colours.
-            const ImVec2 size = ImGui::CalcTextSize(letter);
-            const f32 gap = 4.0f * dpi;
-            const ImVec2 at(tip.x + dir.x * (gap + size.x * 0.5f) - size.x * 0.5f,
-                            tip.y + dir.y * (gap + size.y * 0.5f) - size.y * 0.5f);
-            for (const ImVec2 by : {ImVec2(-1, 0), ImVec2(1, 0), ImVec2(0, -1), ImVec2(0, 1)})
-                dl->AddText(ImVec2(at.x + by.x * dpi, at.y + by.y * dpi), kGizmoRim, letter);
-            dl->AddText(at, ink, letter);
-        };
-        arrow(ImVec2(1.0f, 0.0f), uv_gizmo::ArrowOf(g, tool, 0), AxisU(), hot.handle == Handle::AxisU, "U");
-        arrow(ImVec2(0.0f, 1.0f), uv_gizmo::ArrowOf(g, tool, 1), AxisV(), hot.handle == Handle::AxisV, "V");
-        const bool on = hot.handle == Handle::Centre;
-        grip(c, g.grip * 1.4f * (on ? 1.2f : 1.0f), on ? GizmoHot() : kGizmoCentre);
-    };
-    const auto scaleHandles = [&] {
-        for (u8 i = 0; i < 4; ++i) {
-            const bool on = hot.handle == Handle::Corner && hot.index == i;
-            grip(Im(uv_gizmo::CornerOf(g, i)), g.grip * (on ? 1.3f : 1.0f), on ? GizmoHot() : kGizmo);
-        }
-        // A side is its axis's colour: it stretches that one alone.
-        for (u8 i = 0; i < 4; ++i) {
-            if (!uv_gizmo::SidesStand(g, mode, uv_gizmo::SideAxis(i)))
-                continue;
-            const bool on = hot.handle == Handle::Side && hot.index == i;
-            const ImU32 rest = uv_gizmo::SideAxis(i) == 0 ? AxisU() : AxisV();
-            grip(Im(uv_gizmo::SideOf(g, i)), g.grip * 0.85f * (on ? 1.3f : 1.0f), on ? GizmoHot() : rest);
-        }
-    };
-    switch (mode) {
-    case uv_gizmo::Mode::All:
-        // The pivot off the box is the 2D cursor, which draws itself.
-        scaleHandles();
-        moveHandles();
-        break;
-    case uv_gizmo::Mode::Move:
-        moveHandles();
-        break;
-    case uv_gizmo::Mode::Rotate: {
-        const bool on = hot.handle == Handle::Ring || hot.handle == Handle::Knob;
-        const ImU32 ink = on ? GizmoHot() : kGizmo;
-        const f32 width = on ? hotStroke : stroke;
-        // A band as wide as the ring's reach: something to take hold of, not
-        // a hairline over the texture.
-        dl->AddCircle(about, g.ring, on ? GizmoHot(64) : kGizmoBand, 72, 14.0f * dpi);
-        dl->AddCircle(about, g.ring, kGizmoRim, 72, width + rim);
-        dl->AddCircle(about, g.ring, ink, 72, width);
-        if (!gesture_) {
-            // The way it goes: a heavier arc up to the right with a head at
-            // each end, as a turn is drawn everywhere.
-            const f32 from = -65.0f * kPi / 180.0f;
-            const f32 to = -25.0f * kPi / 180.0f;
-            for (const auto& [colour, thickness] : {std::pair{kGizmoRim, width + 1.5f * dpi + rim},
-                                                    std::pair{ink, width + 1.5f * dpi}}) {
-                dl->PathArcTo(about, g.ring, from, to, 12);
-                dl->PathStroke(colour, 0, thickness);
-            }
-            for (const auto& [angle, way] : {std::pair{from, -1.0f}, std::pair{to, 1.0f}}) {
-                const ImVec2 at(about.x + std::cos(angle) * g.ring, about.y + std::sin(angle) * g.ring);
-                const ImVec2 along(-std::sin(angle) * way, std::cos(angle) * way);
-                const ImVec2 out(std::cos(angle), std::sin(angle));
-                const f32 length = 10.0f * dpi;
-                const f32 wing = 6.0f * dpi;
-                triangle(ImVec2(at.x + along.x * length, at.y + along.y * length),
-                         ImVec2(at.x + out.x * wing, at.y + out.y * wing),
-                         ImVec2(at.x - out.x * wing, at.y - out.y * wing), ink);
-            }
-        }
-        pivot(about);
-        break;
-    }
-    case uv_gizmo::Mode::Scale:
-        scaleHandles();
-        pivot(about);
-        break;
-    }
-    // Rotate's knob over the box wherever there is no ring, so a turn is one
-    // drag away: on a stem from the top side, a turning arrow on a dark disc.
-    if (!gesture_ && mode != uv_gizmo::Mode::Rotate) {
-        const bool on = hot.handle == Handle::Knob;
-        const ImU32 ink = on ? GizmoHot() : kGizmo;
-        const ImVec2 k = Im(g.knob);
-        const f32 r = g.knobRadius * (on ? 1.2f : 1.0f);
-        if (g.knob.y + r < g.low.y)
-            line(ImVec2(k.x, g.low.y), ImVec2(k.x, k.y + r), kGizmoBox, 1.0f * dpi);
-        dl->AddCircleFilled(k, r, kGizmoRim, 24);
-        dl->AddCircle(k, r, ink, 24, (on ? 1.6f : 1.0f) * dpi);
-        const f32 arc = r * 0.55f;
-        const f32 from = -0.95f * kPi;
-        const f32 to = 0.45f * kPi;
-        dl->PathArcTo(k, arc, from, to, 16);
-        dl->PathStroke(ink, 0, 1.8f * dpi);
-        const ImVec2 at(k.x + std::cos(to) * arc, k.y + std::sin(to) * arc);
-        const ImVec2 along(-std::sin(to), std::cos(to));
-        const ImVec2 out(std::cos(to), std::sin(to));
-        const f32 length = 3.5f * dpi;
-        const f32 wing = 3.0f * dpi;
-        dl->AddTriangleFilled(ImVec2(at.x + along.x * length, at.y + along.y * length),
-                              ImVec2(at.x + out.x * wing, at.y + out.y * wing),
-                              ImVec2(at.x - out.x * wing, at.y - out.y * wing), ink);
-    }
+    uv_gizmo::Paint paint;
+    paint.hot = gizmoHot_;
+    paint.tool = ModeOf(gizmo_);
+    paint.dragging = gesture_ != nullptr;
+    paint.drag = dragHit_;
+    uv_gizmo::Draw(dl, gizmoLayout_, paint);
     if (gesture_)
         DrawDragFeedback(dl);
 }
 
 void UvWindow::DrawDragFeedback(ImDrawList* dl) {
-    using uv_gizmo::Handle;
-    const uv_gizmo::Layout& g = gizmoLayout_;
-    const f32 dpi = g.dpi;
-    const uv_gizmo::Mode mode = ModeOf(dragHit_.handle);
-    // Where it began, dashed, so the change reads against it.
-    if (mode != uv_gizmo::Mode::Rotate) {
-        const ImVec2 a = ToScreen(pressLow_);
-        const ImVec2 b = ToScreen(pressHigh_);
-        for (const auto& [from, to] : {std::pair{a, ImVec2(b.x, a.y)}, std::pair{ImVec2(b.x, a.y), b},
-                                       std::pair{b, ImVec2(a.x, b.y)}, std::pair{ImVec2(a.x, b.y), a}})
-            Dashed(dl, from, to, kGizmoBox, 1.0f * dpi);
-    }
-    // An axis move's axis across the canvas, through the middle of where the
-    // drag began.
-    if (dragHit_.handle == Handle::AxisU || dragHit_.handle == Handle::AxisV) {
-        const ImVec2 at = ToScreen((pressLow_ + pressHigh_) * 0.5f);
-        if (dragHit_.handle == Handle::AxisU)
-            dl->AddLine(ImVec2(origin_.x, at.y), ImVec2(origin_.x + size_.x, at.y), AxisU(90), 1.0f * dpi);
-        else
-            dl->AddLine(ImVec2(at.x, origin_.y), ImVec2(at.x, origin_.y + size_.y), AxisV(90), 1.0f * dpi);
-    }
-    // The turn so far, from where the ring was grabbed.
-    if (mode == uv_gizmo::Mode::Rotate && std::abs(dragTurn_) > 1e-4f) {
-        const f32 grabbed = std::atan2(pressUv_.y - gesture_->pivot.y, pressUv_.x - gesture_->pivot.x);
-        const ImVec2 c = Im(g.pivot);
-        const i32 slices = std::max(2, static_cast<i32>(std::abs(dragTurn_) / (2.0f * kPi) * 72.0f) + 1);
-        dl->PathLineTo(c);
-        for (i32 i = 0; i <= slices; ++i) {
-            const f32 angle = grabbed + dragTurn_ * (static_cast<f32>(i) / static_cast<f32>(slices));
-            dl->PathLineTo(ImVec2(c.x + std::cos(angle) * g.ring, c.y + std::sin(angle) * g.ring));
-        }
-        dl->PathFillConcave(GizmoHot(64));
-        for (const f32 angle : {grabbed, grabbed + dragTurn_})
-            dl->AddLine(ImVec2(c.x + std::cos(angle) * g.ring * 0.8f, c.y + std::sin(angle) * g.ring * 0.8f),
-                        ImVec2(c.x + std::cos(angle) * g.ring * 1.15f, c.y + std::sin(angle) * g.ring * 1.15f),
-                        GizmoHot(), 2.0f * dpi);
-    }
-    // What it has done, beside the pointer: numbers and axis letters only.
-    // "\xC3\x97" is the multiplication sign and "\xC2\xB0" the degree sign.
-    char text[64];
-    switch (mode) {
-    case uv_gizmo::Mode::Move:
-        if (dragHit_.handle == Handle::AxisU)
-            std::snprintf(text, sizeof(text), "U %+.4f", dragDelta_.x);
-        else if (dragHit_.handle == Handle::AxisV)
-            std::snprintf(text, sizeof(text), "V %+.4f", dragDelta_.y);
-        else
-            std::snprintf(text, sizeof(text), "U %+.4f  V %+.4f", dragDelta_.x, dragDelta_.y);
-        break;
-    case uv_gizmo::Mode::Rotate:
-        // Anticlockwise on screen is positive, as an angle is read; v runs
-        // down, so that is the transform's negative.
-        std::snprintf(text, sizeof(text), "%+.1f\xC2\xB0", -dragTurn_ * 180.0f / kPi);
-        break;
-    case uv_gizmo::Mode::Scale:
-        if (dragHit_.handle == Handle::Side) {
-            const bool u = uv_gizmo::SideAxis(dragHit_.index) == 0;
-            std::snprintf(text, sizeof(text), "%s \xC3\x97%.3f", u ? "U" : "V", u ? dragScale_.x : dragScale_.y);
-        } else if (dragScale_.x == dragScale_.y) {
-            std::snprintf(text, sizeof(text), "\xC3\x97%.3f", dragScale_.x);
-        } else {
-            std::snprintf(text, sizeof(text), "U \xC3\x97%.3f  V \xC3\x97%.3f", dragScale_.x, dragScale_.y);
-        }
-        break;
-    }
-    const ImVec2 size = ImGui::CalcTextSize(text);
-    const f32 pad = 4.0f * dpi;
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    const ImVec2 at(std::min(mouse.x + 18.0f * dpi, origin_.x + size_.x - size.x - pad),
-                    std::min(mouse.y + 14.0f * dpi, origin_.y + size_.y - size.y - pad));
-    dl->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(at.x + size.x + pad, at.y + size.y + pad), kPlate,
-                      3.0f * dpi);
-    dl->AddText(at, kPlateText, text);
+    uv_gizmo::DragPaint paint;
+    paint.drag = dragHit_;
+    paint.pressLow = Vec(ToScreen(pressLow_));
+    paint.pressHigh = Vec(ToScreen(pressHigh_));
+    paint.pressCentre = Vec(ToScreen((pressLow_ + pressHigh_) * 0.5f));
+    paint.canvasMin = Vec(canvas_.origin);
+    paint.canvasMax = Vec(canvas_.Max());
+    paint.grabbed = std::atan2(pressUv_.y - gesture_->pivot.y, pressUv_.x - gesture_->pivot.x);
+    paint.turn = dragTurn_;
+    const std::string text = uv_gizmo::DragText(dragHit_, dragDelta_, dragTurn_, dragScale_);
+    paint.text = text.c_str();
+    uv_gizmo::DrawDragFeedback(dl, gizmoLayout_, paint);
 }
 
 bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope) {
@@ -1634,7 +1281,7 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
         }
         if (!gesture_) {
             DrawGizmo(dl);
-            ImGui::SetMouseCursor(CursorOf(hit));
+            ImGui::SetMouseCursor(uv_gizmo::CursorOf(hit));
             return true;
         }
     }
@@ -1642,7 +1289,7 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
         DrawGizmo(dl);
         if (gizmoHot_.handle == uv_gizmo::Handle::None)
             return false;
-        ImGui::SetMouseCursor(CursorOf(gizmoHot_));
+        ImGui::SetMouseCursor(uv_gizmo::CursorOf(gizmoHot_));
         // A double-click is a pick, never a move.
         if (!hovered_ || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
             ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
@@ -1662,7 +1309,7 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
     Vector2f delta{0, 0};
     f32 radians = 0.0f;
     Vector2f scale{1, 1};
-    switch (ModeOf(dragHit_.handle)) {
+    switch (uv_gizmo::ModeOf(dragHit_.handle)) {
     case uv_gizmo::Mode::Move:
         // Shift holds a free move to its main axis.
         delta = uv_gizmo::MoveDelta(dragHit_.handle, pressUv_, now, io.KeyShift);
@@ -1694,7 +1341,7 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
     gizmoLayout_ = DragLayout();
     gizmoHot_ = dragHit_;
     DrawGizmo(dl);
-    ImGui::SetMouseCursor(CursorOf(dragHit_));
+    ImGui::SetMouseCursor(uv_gizmo::CursorOf(dragHit_));
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
         EndDrag(session, true);
     return true;

@@ -95,6 +95,12 @@ $shots = @(
     @{ panel = "edit-uv-adjust-project"; args = @() },
     @{ panel = "edit-uv-adjust-density"; args = @() },
     @{ panel = "edit-uv-mesh";         args = @() },
+    # The TVAnim Editor: its Move arrow and its Rotate ring, measured on the
+    # still of each shot at 1280 on Kael'thas; held, for the plate, the key
+    # the drag writes and the track bar that shows it.
+    @{ panel = "edit-tvanim";          args = @("--ui-shot-drag", "365", "410", "425", "410") },
+    @{ panel = "edit-tvanim-turned";   args = @("--ui-shot-drag", "438", "296", "484", "400") },
+    @{ panel = "edit-tvanim-empty";    args = @() },
     @{ panel = "edit-workshop";        args = @() },
     @{ panel = "edit-physics";         args = @() },
     @{ panel = "edit-physics-ragdoll"; args = @() },

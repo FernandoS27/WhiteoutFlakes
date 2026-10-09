@@ -94,6 +94,20 @@ struct TrackColumn {
 std::vector<TrackColumn> BuildTrackColumns(const wem::Document& document, u32 model, u32 clip,
                                            std::span<const u32> nodes, u8 filter);
 
+/// One track on the bar when its subject is not the selected nodes
+/// (EDIT_MODE_TVANIM_DESIGN.md §6.3): the track, and the lane it draws in, a
+/// `kTrs` bit. A layer's texture animation is three of them, which is the
+/// bar's own shape.
+struct TrackLane {
+    wem::TrackTarget target;
+    u8 kind = 0;
+};
+/// The same columns over @p lanes. A column has no holders: there is no node
+/// to name. Named apart from the node forms, here and below, so that a `{}`
+/// for the nodes stays unambiguous.
+std::vector<TrackColumn> BuildLaneColumns(const wem::Document& document, u32 model, u32 clip,
+                                          std::span<const TrackLane> lanes, u8 filter);
+
 // The overlay's two marks (EDIT_MODE_READABILITY_DESIGN.md §10.5) are folded
 // from the columns above rather than read off the channel table again. That is
 // not thrift: the pips, the ring and the track bar then cannot disagree about
@@ -117,6 +131,9 @@ struct GlobalLoopNote {
 };
 std::vector<GlobalLoopNote> GlobalLoopNotes(const wem::Document& document, u32 model, u32 clip,
                                             std::span<const u32> nodes, u8 filter);
+/// The same over @p lanes; a note's node is `kInvalidNode`.
+std::vector<GlobalLoopNote> LaneLoopNotes(const wem::Document& document, u32 model, u32 clip,
+                                          std::span<const TrackLane> lanes, u8 filter);
 
 // ---- The journal's entries (§8.1) -------------------------------------------------
 
@@ -495,6 +512,9 @@ AnimEdit EndTrailDrag(wem::Document& document, u32 model, const KeyDrag& drag,
 /// @p nodes' transform channels that @p filter lets through (§6.3), in @p clip.
 std::vector<KeyRef> KeysAt(const wem::Document& document, u32 model, u32 clip, std::span<const u32> nodes,
                            u8 filter, std::span<const u32> columnMs);
+/// The same over @p lanes.
+std::vector<KeyRef> LaneKeysAt(const wem::Document& document, u32 model, u32 clip, std::span<const TrackLane> lanes,
+                               u8 filter, std::span<const u32> columnMs);
 
 /// Whether @p clip holds @p key.
 bool HasKey(const wem::Document& document, u32 clip, const KeyRef& key);
@@ -504,6 +524,9 @@ bool HasKey(const wem::Document& document, u32 clip, const KeyRef& key);
 /// count (§6.4).
 void PruneKeys(const wem::Document& document, u32 model, u32 clip, std::span<const u32> nodes, u8 filter,
                std::vector<KeyRef>& keys);
+/// The same over @p lanes.
+void PruneLaneKeys(const wem::Document& document, u32 model, u32 clip, std::span<const TrackLane> lanes, u8 filter,
+                   std::vector<KeyRef>& keys);
 
 /// @p keys taken through @p moves, all at once, so a key moved onto another's
 /// old time is not moved twice: forward from each move's old time to its new

@@ -936,7 +936,7 @@ const char* MaterialShaderName(wem::native::MdxShaderType shader) {
 } // namespace
 
 MaterialValueEdit AddTextureAnimation(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot,
-                                      u32 layer) {
+                                      u32 ordinal) {
     if (model >= document.models.size())
         return {};
     const wem::ProfileMaterialSet* set = document.models[model].setFor(profile);
@@ -944,11 +944,12 @@ MaterialValueEdit AddTextureAnimation(wem::Document& document, u32 model, wem::P
     if (!set || !resolved)
         return {};
     const u32 material = static_cast<u32>(resolved - set->materials.data());
+    // A material a derive made has no block, and its common view is the truth.
     const auto* block = std::get_if<wem::native::MdxMaterial>(&resolved->Native());
-    if (!block || layer >= block->layers.size())
+    if (ordinal >= (block ? static_cast<u32>(block->layers.size()) : resolved->Common().ordinalCount()))
         return {};
     for (const wem::MaterialFeature& feature : resolved->Common().features)
-        if (feature.kind() == wem::FeatureKind::UvAnimation && feature.layer == layer)
+        if (feature.kind() == wem::FeatureKind::UvAnimation && feature.layer == ordinal)
             return {};
     MaterialCapture before = CaptureMaterial(document, model, profile, material);
     // `InitCommon`, as `FeatureIdFor` makes it on import: the native block says
@@ -962,7 +963,7 @@ MaterialValueEdit AddTextureAnimation(wem::Document& document, u32 model, wem::P
         if (channel.target.kind == wem::TrackTarget::Kind::MaterialFeature &&
             channel.target.material.profile == profile && channel.target.material.slot == slot)
             feature.id = std::max(feature.id, channel.target.sub + 1);
-    feature.layer = layer;
+    feature.layer = ordinal;
     feature.payload = wem::UvAnimationFeature{};
     common.features.push_back(feature);
     return MakeMaterialValueEdit(document, model, std::move(before));

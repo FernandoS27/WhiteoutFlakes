@@ -176,6 +176,10 @@
 // edit-uv-gizmo-cursor (Rotate about the 2D cursor at the island's low
 // corner), edit-uv-adjust-project and -density (Adjust last after a plane
 // applied over the biggest island, or Set density at twice its own),
+// edit-tvanim (the TVAnim Editor on the first layer that takes a texture
+// animation, one added, for --ui-shot-drag from a gizmo handle),
+// edit-tvanim-turned (that under the Rotate gizmo alone) and
+// edit-tvanim-empty (the layer with none added: the notice and Add),
 // edit-workshop (the Workshop as it opens, no donor), edit-workshop-self (the
 // model's own file as the donor), edit-workshop-donor (the file
 // WDX_WORKSHOP_DONOR names as the donor) and edit-workshop-transfer (that, with

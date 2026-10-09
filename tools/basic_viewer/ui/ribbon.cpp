@@ -19,6 +19,8 @@
 #include "edit/node_commands.h"
 #include "edit/profile_edits.h"
 #include "edit/select_combine.h"
+#include "edit/tvanim.h"
+#include "ui/tvanim_window.h"
 #include "export/lod_simplify.h"
 #include "io/load_task.h"
 #include "io/wem/wem_profiles.h"
@@ -2862,6 +2864,15 @@ void Ribbon::BuildToolsGroup() {
                 if (ui::RibbonButton("##curveeditorbtn", ui::Icon::Curve, i18n::tr("ribbon.curve_editor")))
                     curveEditor_.OpenTool();
                 Tip("ribbon.curve_editor.tip");
+                // The TVAnim Editor beside it (EDIT_MODE_TVANIM_DESIGN.md §2.1),
+                // where the session's game has its part written.
+                if (const edit::EditSession* session = ctx_.app.Edit().Session();
+                    session && edit::TvGameOf(session->Profile())) {
+                    if (ui::RibbonButton("##tvanimbtn", ui::Icon::Texture, i18n::tr("ribbon.tvanim"), true,
+                                         TvAnimWindowUp(ctx_.app)))
+                        ctx_.ToggleTvAnim();
+                    Tip("ribbon.tvanim.tip", Hotkey::TvAnimOpen);
+                }
                 // Reduce Keys is a Workshop tool: it previews on a copy and
                 // wants the Workshop's panel (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
                 if (ui::RibbonButton("##reducekeysbtn", ui::Icon::Purge, i18n::tr("ribbon.reduce_keys"))) {

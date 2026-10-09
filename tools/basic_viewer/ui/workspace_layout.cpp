@@ -41,18 +41,24 @@ struct PanelState {
     bool unsaved = false;
 };
 
-/// Each workspace's panel at the workspace's index, the UV window after them.
+/// Each workspace's panel at the workspace's index, the left-hand windows
+/// after them in `LeftPanel`'s order.
 constexpr u32 kLeftPanel = kWorkspaceCount;
-constexpr const char* kLeftPanelKey = "uvwindow";
-constexpr const char* kLeftPanelId = "###uvwindow";
+constexpr u32 kLeftPanels = 2;
+constexpr const char* kLeftPanelKeys[kLeftPanels] = {"uvwindow", "tvanimwindow"};
+constexpr const char* kLeftPanelIds[kLeftPanels] = {"###uvwindow", "###tvanimwindow"};
 
-std::array<PanelState, kWorkspaceCount + 1> s_panels;
+constexpr u32 IndexOf(LeftPanel which) {
+    return kLeftPanel + static_cast<u32>(which);
+}
+
+std::array<PanelState, kWorkspaceCount + kLeftPanels> s_panels;
 std::vector<Workspace> s_rail;
 bool s_loaded = false;
 bool s_persist = true;
 
 const char* KeyOf(u32 panel) {
-    return panel == kLeftPanel ? kLeftPanelKey : WorkspaceKey(static_cast<Workspace>(panel));
+    return panel >= kLeftPanel ? kLeftPanelKeys[panel - kLeftPanel] : WorkspaceKey(static_cast<Workspace>(panel));
 }
 
 std::string IdOf(Workspace workspace) {
@@ -64,7 +70,8 @@ ImGuiID WindowIdOf(Workspace workspace) {
 }
 
 ImGuiID WindowIdOf(u32 panel) {
-    return panel == kLeftPanel ? ImHashStr(kLeftPanelId) : WindowIdOf(static_cast<Workspace>(panel));
+    return panel >= kLeftPanel ? ImHashStr(kLeftPanelIds[panel - kLeftPanel])
+                               : WindowIdOf(static_cast<Workspace>(panel));
 }
 
 f32 DefaultWidth(Workspace workspace) {
@@ -95,9 +102,9 @@ f32 ClampLeftWidth(f32 width, f32 room) {
 }
 
 /// Half the room by default.
-f32 LeftWidthOf(const ViewerApp& app) {
+f32 LeftWidthOf(const ViewerApp& app, LeftPanel which) {
     const f32 room = LeftRoom(app);
-    const PanelState& panel = s_panels[kLeftPanel];
+    const PanelState& panel = s_panels[IndexOf(which)];
     return ClampLeftWidth(panel.width > 0.0f ? panel.width : room * 0.5f, room);
 }
 
@@ -133,8 +140,11 @@ void EnsureLoaded() {
         if (const std::optional<Workspace> w = WorkspaceFromKey(name))
             s_rail.push_back(*w);
     for (const UiLayoutSettings::Panel& saved : layout.panels) {
-        u32 index = kLeftPanel;
-        if (saved.workspace != kLeftPanelKey) {
+        u32 index = static_cast<u32>(s_panels.size());
+        for (u32 left = 0; left < kLeftPanels; ++left)
+            if (saved.workspace == kLeftPanelKeys[left])
+                index = kLeftPanel + left;
+        if (index == s_panels.size()) {
             const std::optional<Workspace> w = WorkspaceFromKey(saved.workspace);
             if (!w)
                 continue;
@@ -330,18 +340,18 @@ bool BeginSidePanel(const ViewerApp& app, Workspace workspace, const char* title
     return BeginDocked(panel, name, WindowIdOf(workspace), flags, Edge::Right, dock, ClampWidth);
 }
 
-bool BeginLeftPanel(const ViewerApp& app, const char* title, ImGuiWindowFlags flags) {
+bool BeginLeftPanel(const ViewerApp& app, const char* title, ImGuiWindowFlags flags, LeftPanel which) {
     EnsureLoaded();
-    PanelState& panel = s_panels[kLeftPanel];
-    const std::string name = std::string(title) + kLeftPanelId;
+    PanelState& panel = s_panels[IndexOf(which)];
+    const std::string name = std::string(title) + kLeftPanelIds[static_cast<u32>(which)];
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const f32 left = vp->WorkPos.x + RibbonMetrics().railW;
     const ImRect dock(ImVec2(left, vp->WorkPos.y + ChromeTop(app)),
-                      ImVec2(left + LeftWidthOf(app), vp->WorkPos.y + vp->WorkSize.y - ChromeBottom(app)));
+                      ImVec2(left + LeftWidthOf(app, which), vp->WorkPos.y + vp->WorkSize.y - ChromeBottom(app)));
     if (panel.floating)
         return BeginFloating(panel, name, flags, Edge::Left, dock);
     const f32 room = LeftRoom(app);
-    return BeginDocked(panel, name, WindowIdOf(kLeftPanel), flags, Edge::Left, dock,
+    return BeginDocked(panel, name, WindowIdOf(IndexOf(which)), flags, Edge::Left, dock,
                        [room](f32 width) { return ClampLeftWidth(width, room); });
 }
 
@@ -352,11 +362,15 @@ f32 DockedPanelWidth(Workspace workspace) {
     return WidthOf(workspace);
 }
 
-f32 DockedLeftPanelWidth(const ViewerApp& app) {
+f32 DockedLeftPanelWidth(const ViewerApp& app, LeftPanel which) {
     EnsureLoaded();
-    if (s_panels[kLeftPanel].floating || IsWindowMinimized(WindowIdOf(kLeftPanel)))
+    if (s_panels[IndexOf(which)].floating || IsWindowMinimized(WindowIdOf(IndexOf(which))))
         return 0.0f;
-    return LeftWidthOf(app);
+    return LeftWidthOf(app, which);
+}
+
+void RevealLeftPanel(LeftPanel which) {
+    SetWindowMinimized(WindowIdOf(IndexOf(which)), false);
 }
 
 void RevealSidePanel(Workspace workspace) {
@@ -395,9 +409,9 @@ PanelPlacement SidePanelPlacement(Workspace workspace) {
     return PlacementOf(static_cast<u32>(workspace), WidthOf(workspace));
 }
 
-PanelPlacement LeftPanelPlacement(const ViewerApp& app) {
+PanelPlacement LeftPanelPlacement(const ViewerApp& app, LeftPanel which) {
     EnsureLoaded();
-    return PlacementOf(kLeftPanel, LeftWidthOf(app));
+    return PlacementOf(IndexOf(which), LeftWidthOf(app, which));
 }
 
 void ResetSidePanel(Workspace workspace) {
@@ -406,9 +420,9 @@ void ResetSidePanel(Workspace workspace) {
     Save();
 }
 
-void ResetLeftPanel() {
+void ResetLeftPanel(LeftPanel which) {
     EnsureLoaded();
-    Reset(kLeftPanel);
+    Reset(IndexOf(which));
     Save();
 }
 
@@ -437,14 +451,14 @@ void ArrangePanelForShot(Workspace workspace, f32 width, bool floating, bool min
     SetWindowMinimized(WindowIdOf(workspace), minimized);
 }
 
-void ArrangeLeftPanelForShot(f32 width, bool floating, bool minimized, ImVec2 pos, ImVec2 size) {
-    PanelState& panel = s_panels[kLeftPanel];
+void ArrangeLeftPanelForShot(f32 width, bool floating, bool minimized, ImVec2 pos, ImVec2 size, LeftPanel which) {
+    PanelState& panel = s_panels[IndexOf(which)];
     panel.width = width;
     panel.floating = floating;
     panel.pos = pos;
     panel.size = size;
     panel.placePos = panel.placeSize = floating;
-    SetWindowMinimized(WindowIdOf(kLeftPanel), minimized);
+    SetWindowMinimized(WindowIdOf(IndexOf(which)), minimized);
 }
 
 } // namespace whiteout::flakes::ui

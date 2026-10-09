@@ -96,6 +96,10 @@ void CurveEditor::OpenTool(std::span<const edit::TrackRow> rows, bool followSele
     }
 }
 
+void CurveEditor::RequestTvAnim(u32 slot, u32 ordinal, bool remove) {
+    ctx_.OpenTvAnim(slot, ordinal, remove);
+}
+
 void CurveEditor::Build() {
     ViewerApp& app = ctx_.app;
     DocumentManager& documents = app.Documents();
