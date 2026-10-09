@@ -18,7 +18,7 @@
 // edit: the Save / Don't Save / Cancel prompt), menu-tools, menu-language,
 // menu-preferences, menu-help, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
 // same with Hide moved onto Cycle Depth's key, in memory only), interface
-// (Preferences ▸ Interface), interface-reset (its Reset Interface question),
+// (Preferences ▸ Interface), interface-reset (its Reset Interface question), themes (Preferences ▸ Themes),
 // about (Help ▸ About), tab-menu (the active tab's right-click menu), viewport-menu,
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
@@ -293,6 +293,8 @@
 // `--ui-shot-lang <code>` takes the shot in that catalog, whatever the settings
 // say, so a layout can be judged in its longest words. `--ui-shot-width <px>`
 // takes it that wide, for what fits at 1920 as well as at 1280.
+// `--ui-shot-theme <key>` takes it in that colour theme (ui/color_theme.h), and
+// without it every shot wears the default one.
 //
 // `--ui-shot-pointer <x> <y>` puts a pointer in the picture. A capture has no
 // mouse of its own — the window is never focused, so the backend posts no
@@ -374,6 +376,9 @@ struct UiShotOptions {
     /// A catalog code (`de`, `ja`) the shot is taken in, so a layout can be
     /// judged in its longest words; empty keeps the settings' language.
     std::string language;
+    /// A colour theme's key (`traditional`, `ember`) the shot wears; empty is
+    /// the default theme, whatever the settings say.
+    std::string theme;
     /// The window's width; the height stays kUiShotHeight.
     i32 width = kUiShotWidth;
 };

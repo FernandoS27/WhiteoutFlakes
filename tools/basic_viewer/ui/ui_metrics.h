@@ -131,13 +131,10 @@ inline constexpr f32 kTimelineScaleComboWidth = 80.0f;
 inline constexpr f32 kTimelineSnapComboWidth = 80.0f;
 /// Space between labels the ruler leaves at least (§6.2).
 inline constexpr f32 kTimelineLabelSpacing = 60.0f;
-/// Max's key colours (§6.3): position, rotation, scale.
-inline constexpr Rgba kKeyTranslation = {0.90f, 0.25f, 0.22f, 1.0f};
-inline constexpr Rgba kKeyRotation = {0.30f, 0.80f, 0.30f, 1.0f};
-inline constexpr Rgba kKeyScale = {0.30f, 0.50f, 0.95f, 1.0f};
 /// The Curve Editor (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.3, §4.2): a one-number
-/// curve's amber (X, Y and Z wear the key colours above), a track window's
-/// first size, and the tool window's tree before the divider moves.
+/// curve's amber (X, Y and Z wear the theme's key colours, ui/color_theme.h), a
+/// track window's first size, and the tool window's tree before the divider
+/// moves.
 inline constexpr Rgba kCurveSingle = {0.95f, 0.70f, 0.20f, 1.0f};
 /// An event's mark on its lane (§4.11): no curve's colour, since it has none.
 inline constexpr Rgba kCurveEvent = {0.80f, 0.50f, 0.95f, 1.0f};

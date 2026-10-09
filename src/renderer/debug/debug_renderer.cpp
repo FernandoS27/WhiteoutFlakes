@@ -2,6 +2,7 @@
 #include "assets/texture_asset_manager.h"
 #include "constants.h"
 #include "core/render_detail.h"
+#include "core/tonemap_math.h"
 #include "render_service.h"
 #include "renderer/debug/debug_renderer.h"
 #include "renderer/render_pipeline.h"
@@ -38,6 +39,19 @@ bool DebugRenderer::CreateGridResources() {
     Vector4f gridColor = {0.45f, 0.45f, 0.46f, 1.0f};
     Vector4f axisColorX = {0.75f, 0.2f, 0.2f, 1.0f};
     Vector4f axisColorY = {0.2f, 0.75f, 0.2f, 1.0f};
+    // A host's own, where it set them. Held a little under full, as the two
+    // above are: a line of the ground, not a handle.
+    gridAxisX_ = rs_.Settings().GridAxisXColorRaw();
+    gridAxisY_ = rs_.Settings().GridAxisYColorRaw();
+    const auto hosted = [](u32 packed, Vector4f& out) {
+        if (packed == RenderSettings::kOverlayColorUnset)
+            return;
+        constexpr f32 kHeld = 0.8f / 255.0f;
+        out = {static_cast<f32>(packed & 0xFFu) * kHeld, static_cast<f32>((packed >> 8) & 0xFFu) * kHeld,
+               static_cast<f32>((packed >> 16) & 0xFFu) * kHeld, 1.0f};
+    };
+    hosted(gridAxisX_, axisColorX);
+    hosted(gridAxisY_, axisColorY);
 
     for (f32 v = -extent; v <= extent; v += step) {
         Vector4f c = (v == 0.0f) ? axisColorY : gridColor;
@@ -61,6 +75,12 @@ bool DebugRenderer::CreateGridResources() {
 void DebugRenderer::RenderGrid() {
     if (gridVB_ == gfx::BufferHandle::Invalid)
         return;
+    if (gridAxisX_ != rs_.Settings().GridAxisXColorRaw() || gridAxisY_ != rs_.Settings().GridAxisYColorRaw()) {
+        rs_.Pipeline().Gfx()->Destroy(gridVB_);
+        gridVB_ = gfx::BufferHandle::Invalid;
+        if (!CreateGridResources())
+            return;
+    }
     auto* cmd = rs_.Pipeline().Gfx()->GetImmediateContext();
     cmd->BindPipeline(rs_.Pipeline().CurrentLinePSO());
     cmd->BindVertexBuffer(0, gridVB_, sizeof(LineVertex));
@@ -596,11 +616,37 @@ void DebugRenderer::RenderSceneOverlay() {
     //
     // Each tier's strokes go after its lines: `DrawWireLines` only uploads and
     // draws, so the topology is the pipeline's and the list is reused as is.
+    //
+    // The colours are display colours (scene_overlay.h). In an HDR scene the
+    // tonemap follows, each takes the value the curve maps back onto it, as
+    // the mesh overlay's marks do: written as they are, a state's colour came
+    // out washed and a dimmed line hardly dimmer than a lit one.
+    const bool tonemapped = rs_.Pipeline().SceneIsTonemapped();
+    const f32 exposure = rs_.Settings().GetTonemapExposure();
+    std::vector<OverlayVertex> mapped;
     const auto draw = [&](gfx::PipelineHandle pso, const std::vector<OverlayVertex>& list) {
         if (list.empty())
             return;
         cmd->BindPipeline(pso);
-        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), list);
+        if (!tonemapped || exposure <= 0.0f) {
+            DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), list);
+            return;
+        }
+        mapped = list;
+        // A body's lines share one colour, so the last one's answer is usually
+        // the next one's too.
+        Vector4f from{-1.0f, -1.0f, -1.0f, -1.0f};
+        Vector4f to = from;
+        for (OverlayVertex& v : mapped) {
+            if (v.color.x != from.x || v.color.y != from.y || v.color.z != from.z) {
+                from = v.color;
+                f32 rgb[3] = {from.x, from.y, from.z};
+                core::HdrSceneColorFor(rgb, exposure);
+                to = {rgb[0], rgb[1], rgb[2], from.w};
+            }
+            v.color = {to.x, to.y, to.z, v.color.w};
+        }
+        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), mapped);
     };
     draw(rs_.Pipeline().CurrentLinePSO(), overlay.Occluded());
     draw(rs_.Pipeline().CurrentStrokePSO(), overlay.Strokes(OverlayDepth::Front));

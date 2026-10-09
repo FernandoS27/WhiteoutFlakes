@@ -26,6 +26,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/theme_ink.h"
 
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"
@@ -54,8 +55,6 @@ namespace skinning = ::whiteout::models::wem::skinning;
 
 constexpr u32 kNone = ~0u;
 // The Nodes marquee's colours, so a drag reads the same in every workspace.
-constexpr ImU32 kMarquee = IM_COL32(255, 160, 40, 230);
-constexpr ImU32 kMarqueeFill = IM_COL32(255, 160, 40, 36);
 constexpr ImU32 kHoverRing = IM_COL32(255, 235, 140, 235);
 constexpr ImU32 kHoverDot = IM_COL32(255, 255, 255, 255);
 /// The brush ring, and the radial control that sizes it (§7.1, UX §10).
@@ -1324,13 +1323,13 @@ void SkinOverlay::Interact(edit::EditSession& session, bool blocked) {
         if (std::abs(mouse.x - last.x) + std::abs(mouse.y - last.y) > 3.0f)
             trail_.push_back(mouse);
         if (trail_.size() > 1)
-            dl->AddPolyline(trail_.data(), static_cast<i32>(trail_.size()), kMarquee,
+            dl->AddPolyline(trail_.data(), static_cast<i32>(trail_.size()), ui::MarqueeLine(),
                             ImDrawFlags_None, 1.4f);
     } else if (marquee_) {
         const ImVec2 lo(std::min(pressAt_.x, mouse.x), std::min(pressAt_.y, mouse.y));
         const ImVec2 hi(std::max(pressAt_.x, mouse.x), std::max(pressAt_.y, mouse.y));
-        dl->AddRectFilled(lo, hi, kMarqueeFill);
-        dl->AddRect(lo, hi, kMarquee, 0.0f, 0, 1.4f);
+        dl->AddRectFilled(lo, hi, ui::MarqueeFill());
+        dl->AddRect(lo, hi, ui::MarqueeLine(), 0.0f, 0, 1.4f);
     }
     if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
         return;
@@ -1519,9 +1518,9 @@ void SkinOverlay::DrawSelectBadge(bool blocked) const {
     const ImVec2 at(io.MousePos.x + size * 3.2f, io.MousePos.y + size * 3.2f);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     dl->AddCircleFilled(at, size * 1.35f, IM_COL32(20, 22, 26, 210), 16);
-    dl->AddLine(ImVec2(at.x - size, at.y), ImVec2(at.x + size, at.y), kMarquee, 2.0f);
+    dl->AddLine(ImVec2(at.x - size, at.y), ImVec2(at.x + size, at.y), ui::MarqueeLine(), 2.0f);
     if (combine != edit::SelectCombine::Remove)
-        dl->AddLine(ImVec2(at.x, at.y - size), ImVec2(at.x, at.y + size), kMarquee, 2.0f);
+        dl->AddLine(ImVec2(at.x, at.y - size), ImVec2(at.x, at.y + size), ui::MarqueeLine(), 2.0f);
 }
 
 void SkinOverlay::DrawHover() {

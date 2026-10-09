@@ -128,6 +128,9 @@ private:
     f32 clipToView_[3] = {0, 0, 0};
     u32 background_ = 0;
     f32 exposure_ = 1.0f;
+    // The host's mark colours this frame (RenderSettings::SetMeshMarkColors).
+    u32 selected_ = core::kMeshMarkUnset;
+    u32 hovered_ = core::kMeshMarkUnset;
     // The (actor, geoset) pairs emitted this frame.
     std::set<std::pair<const model::RenderModel*, i32>> emitted_;
 };

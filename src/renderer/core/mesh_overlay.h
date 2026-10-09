@@ -324,6 +324,9 @@ inline u32 PackOverlayColor(const f32 (&c)[4]) {
     return out;
 }
 
+/// A mark colour the host left to the overlay: `MeshOverlayColors`' own.
+inline constexpr u32 kMeshMarkUnset = 0xFF000000u;
+
 // Colours are packed r | g << 8 | b << 16, as Actor::teamColor and the
 // background setting store them. A bare wireframe has only the background to
 // read against, so its edges take the opposite brightness.
@@ -335,10 +338,17 @@ inline u32 PackOverlayColor(const f32 (&c)[4]) {
 // channel would need a scene value past 1 is dimmed in linear until it needs 1
 // exactly: the curve never reaches 1, and the ~7.0 a display red of 1 needs
 // swamps every blended pixel and blooms. The orange comes out ~9% darker.
+//
+// `selectedRgb` and `hoveredRgb` are the host's own colours for a selected
+// element and the one under the pointer, packed the same way; kMeshMarkUnset
+// leaves the struct's.
 MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
-                                       f32 hdrExposure = 0.0f);
+                                       f32 hdrExposure = 0.0f, u32 selectedRgb = kMeshMarkUnset,
+                                       u32 hoveredRgb = kMeshMarkUnset);
 // The display values alone, which is what the colours are with no exposure.
-MeshOverlayColors MeshOverlayDisplayColors(DebugView view, u32 teamColorRgb, u32 backgroundRgb);
+MeshOverlayColors MeshOverlayDisplayColors(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
+                                           u32 selectedRgb = kMeshMarkUnset,
+                                           u32 hoveredRgb = kMeshMarkUnset);
 
 // Clip-space z an overlay element subtracts to win against its own surface:
 // `fraction` of the eye distance at every depth. For either handedness of

@@ -52,7 +52,9 @@ namespace core = renderer::core;
 namespace wem = ::whiteout::models::wem;
 
 // The Nodes marquee's colours, so a drag reads the same in every workspace.
-constexpr ImU32 kMarquee = ui::kMarqueeLine;
+ImU32 Marquee() {
+    return ui::MarqueeLine();
+}
 /// An unmodelled mesh with fewer faces is prepared on the spot: the task's
 /// own cost is more than the prepare's.
 constexpr u32 kPrepareOnTaskFaces = 2000;
@@ -1719,7 +1721,7 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
                         ::whiteout::transform_point(
                             view->cast.positions[view->points.membersOf(clickElement_).front()], toRender),
                         &px))
-                    dl->AddLine(px, at, kMarquee, 1.6f * ImGuiDpiScale());
+                    dl->AddLine(px, at, Marquee(), 1.6f * ImGuiDpiScale());
             }
         }
         if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !hovered_.Hit())
@@ -1769,9 +1771,9 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
                 ImVec2 px;
                 if (tools::WorldToScreen(camera_, ::whiteout::transform_point(a + (b - a) * t, toRender),
                                          &px)) {
-                    dl->AddCircleFilled(px, 4.0f * dpi, kMarquee);
+                    dl->AddCircleFilled(px, 4.0f * dpi, Marquee());
                     if (snapped)
-                        dl->AddCircle(px, 7.0f * dpi, kMarquee, 0, 1.5f * dpi);
+                        dl->AddCircle(px, 7.0f * dpi, Marquee(), 0, 1.5f * dpi);
                 }
             }
         }
@@ -1844,7 +1846,7 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
             const Matrix44f toRender =
                 edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
             if (tools::WorldToScreen(camera_, ::whiteout::transform_point(at, toRender), &px))
-                dl->AddLine(px, mouse, kMarquee, 1.6f);
+                dl->AddLine(px, mouse, Marquee(), 1.6f);
         }
     }
     if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !hovered_.Hit())
@@ -2218,20 +2220,20 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     // The lattice has no steps: its points are picked and moved until Apply.
     if (latticeOpen_) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.lattice"),
-                            ui::kPointerWaiting, i18n::tr("edit.mesh.right.cancel"));
+                            ui::PointerWaiting(), i18n::tr("edit.mesh.right.cancel"));
         return;
     }
     // Mirror waits on the gizmo as Slice does, and Enter is what mirrors.
     if (armed_ == edit::ToolId::Mirror) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.mirror"),
-                            ui::kPointerWaiting, i18n::tr("edit.mesh.right.exit"));
+                            ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
         return;
     }
     // Slice has no steps to name, and a plane waiting on the gizmo does not
     // say by itself that Enter cuts.
     if (armed_ == edit::ToolId::Slice && !stepping_) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.slice"),
-                            ui::kPointerWaiting, i18n::tr("edit.mesh.right.exit"));
+                            ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
         return;
     }
     if (draft_.tool == edit::ToolId::None || edit::Done(draft_))
@@ -2241,7 +2243,7 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     // list the one line telling you what to click was drawn underneath the box
     // -- and the box is the thing you can move.
     ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(edit::StepKey(draft_)),
-                        ui::kPointerWaiting, i18n::tr(edit::RightClickKey(draft_)));
+                        ui::PointerWaiting(), i18n::tr(edit::RightClickKey(draft_)));
 }
 
 // None of them asks a question: each either opens a preview Esc cancels or
@@ -3045,7 +3047,7 @@ void ElementOverlay::DrawDivideTicks(ImDrawList* dl, edit::EditSession& session,
                 const f32 t = static_cast<f32>(i) / static_cast<f32>(parts);
                 ImVec2 px;
                 if (tools::WorldToScreen(camera_, ::whiteout::transform_point(a + (b - a) * t, toRender), &px))
-                    dl->AddCircleFilled(px, 3.0f * dpi, kMarquee);
+                    dl->AddCircleFilled(px, 3.0f * dpi, Marquee());
             }
         }
     }
@@ -4765,17 +4767,18 @@ bool ElementOverlay::RunLattice(ImDrawList* dl, edit::EditSession& session, bool
                     if (n != c && seen[c] && seen[n])
                         dl->AddLine(px[c], px[n], kCage, 1.2f * dpi);
             }
-    // Each point in the colour of its state, the node overlay's: selected
-    // amber, hovered cream, both between -- the state repaints the point.
+    // Each point in the colour of its state, the node overlay's: the state
+    // repaints the point.
     const f32 half = 3.5f * dpi;
     for (u32 c = 0; c < count; ++c) {
         if (!seen[c])
             continue;
         const bool picked = latticePicks_.Contains(c);
         const bool under = static_cast<i32>(c) == hovered;
-        const ImU32 colour = picked && under ? IM_COL32(255, 194, 96, 255)
-                             : picked        ? IM_COL32(255, 150, 40, 255)
-                             : under         ? IM_COL32(255, 242, 170, 255)
+        const ui::NodeColors& states = ui::Colors().nodes;
+        const ImU32 colour = picked && under ? ui::Ink(states.selectedHovered)
+                             : picked        ? ui::Ink(states.selected)
+                             : under         ? ui::Ink(states.hovered)
                                              : IM_COL32(196, 216, 250, 255);
         const ImVec2 lo(px[c].x - half, px[c].y - half);
         const ImVec2 hi(px[c].x + half, px[c].y + half);

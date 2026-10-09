@@ -582,6 +582,14 @@ target_include_directories(normals_wheel_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
+# The colour themes (Preferences > Themes): each one's colours stay apart for
+# the eye it is for, under a simulation of that eye.
+wdx_add_test(color_theme_test color_theme_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/color_theme.cpp")
+target_include_directories(color_theme_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src")
 # U8: the UV window's pick, device-free (EDIT_MODE_UV_PLAN.md §13.3), and the
 # 3D view's over the element casts (EDIT_MODE_UV_REDESIGN_PLAN.md R1).
 wdx_add_edit_test(uv_pick_test uv_pick_test.cpp)

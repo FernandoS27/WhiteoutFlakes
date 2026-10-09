@@ -24,6 +24,11 @@
 // and a second draw needs a second pipeline. Still state and not policy: the
 // renderer is never told that one of these lines is a bone.
 //
+// A colour is a DISPLAY colour: what the line is to look like. Where the scene
+// is an HDR one the tonemap follows, the frame draws the value that comes out
+// of the curve as it (core/tonemap_math.h), so a host picks one colour for
+// every kind of scene.
+//
 // Beside each line list is a TRIANGLE list, for a line that needs a width: a
 // hardware line is one pixel and no pipeline field changes that. Same vertex,
 // same shaders, the same three depth tests — `AddStroke` just hands over two

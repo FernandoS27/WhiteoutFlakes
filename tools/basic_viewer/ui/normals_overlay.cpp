@@ -15,6 +15,7 @@
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
+#include "ui/color_theme.h"
 #include "ui/element_overlay.h"
 #include "ui/hotkeys.h"
 #include "ui/mesh_overlay.h"
@@ -38,11 +39,11 @@ using edit::NormalsTool;
 /// selection's still draw. A whole HD unit is some 13,000 fans.
 constexpr u32 kMostLines = 20000;
 
-/// Neutral for an automatic normal, violet for a custom one, the selection's
-/// colour for the selection's; a mirrored tangent takes the custom colour.
+/// Neutral for an automatic normal, violet for a custom one, the theme's
+/// selection colour for the selection's (ui/color_theme.h); a mirrored tangent
+/// takes the custom colour.
 constexpr Vector4f kLine{0.80f, 0.84f, 0.88f, 0.55f};
 constexpr Vector4f kLineCustom{0.72f, 0.45f, 0.98f, 1.0f};
-constexpr Vector4f kLineSelected{1.0f, 0.55f, 0.1f, 1.0f};
 constexpr Vector4f kLinePreview{0.35f, 0.9f, 0.55f, 1.0f};
 
 bool AtElements(MeshLevel level) {
@@ -738,10 +739,12 @@ void NormalsOverlay::DrawLines(edit::EditSession& session, const edit::ElementSc
         const Vector3f b = ::whiteout::transform_point(line.at + line.normal * length, toRender);
         overlay.AddLine(a, b, colour);
     };
+    const ui::Rgba& picked = ui::Colors().selected;
+    const Vector4f selected{picked.r, picked.g, picked.b, 1.0f};
     // While a handle is out, its preview is the selection's lines.
     for (const edit::NormalLine& line : lines_)
         if (preview_.empty() || !line.selected)
-            draw(line, line.selected ? kLineSelected : (line.custom ? kLineCustom : kLine));
+            draw(line, line.selected ? selected : (line.custom ? kLineCustom : kLine));
     for (const edit::NormalLine& line : preview_)
         draw(line, kLinePreview);
 }

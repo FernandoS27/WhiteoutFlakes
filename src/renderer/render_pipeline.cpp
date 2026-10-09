@@ -140,6 +140,10 @@ const gfx::IGFXDevice* RenderPipeline::Gfx() const {
     return impl_->gfx_.get();
 }
 
+bool RenderPipeline::SceneIsTonemapped() const {
+    return impl_->frameDebug_.tonemap && SceneTargetFormat() == kHdrSceneFormat;
+}
+
 gfx::Format RenderPipeline::SceneTargetFormat() const {
     // The profile declares where the scene lands. For WC3 that is HD always,
     // and SD when the host opts into SceneHdrInSd (so SD geometry/particle

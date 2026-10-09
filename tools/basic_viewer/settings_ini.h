@@ -161,6 +161,11 @@ void SaveConversionOptimize(const ConversionOptimize& optimize);
 bool LoadShowViewCube();
 void SaveShowViewCube(bool show);
 
+// `[Viewer] ColorTheme=`: Preferences ▸ Themes, by the theme's key
+// (ui/color_theme.h). Empty when unset, which is the default theme.
+std::string LoadColorThemeKey();
+void SaveColorThemeKey(const std::string& key);
+
 // `[Mcp] Enabled= Port= Allowed= Roots=`: Preferences ▸ General ▸ MCP server
 // (MCP_SERVER_PLAN.md M0.7). `Allowed` lists the clients the user chose to
 // always allow, and `Roots` the folders saves may write into, `|`-separated.

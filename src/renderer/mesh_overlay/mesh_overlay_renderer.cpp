@@ -95,6 +95,9 @@ void MeshOverlayRenderer::BeginFrame(const core::DebugFrame& frame,
     core::MeshOverlayClipToView(projection, clipToView_);
     background_ = backgroundRgb;
     exposure_ = rs_.Settings().GetTonemapExposure();
+    static_assert(RenderSettings::kOverlayColorUnset == core::kMeshMarkUnset);
+    selected_ = rs_.Settings().MeshSelectedColorRaw();
+    hovered_ = rs_.Settings().MeshHoveredColorRaw();
     emitted_.clear();
 }
 
@@ -402,7 +405,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     const bool linearColours = (marksOnly || draw.ghost) && frame_.tonemap &&
                                draw.target.rtv == RenderPipeline::kHdrSceneFormat;
     const core::MeshOverlayColors colors = core::MeshOverlayColorsFor(
-        colourView, view->teamColor, background_, linearColours ? exposure_ : 0.0f);
+        colourView, view->teamColor, background_, linearColours ? exposure_ : 0.0f, selected_, hovered_);
 
     cmd->BindShaderResource(gfx::ShaderStage::Vertex, 17, g.elements);
     // Every overlay draw binds a table at t18, so no product ever reads an

@@ -11,6 +11,7 @@
 #include "imgui_ribbon.h"
 #include "imgui_timeline.h"
 #include "localization.h"
+#include "ui/color_theme.h"
 #include "ui/curve_editor.h"
 #include "ui/curve_tree.h"
 #include "ui/key_properties.h"
@@ -431,11 +432,11 @@ ImU32 CurveWindow::ComponentColour(const Shown& shown, u32 c) const {
         return Colour(ui::kCurveSingle);
     switch (c) {
     case 0:
-        return Colour(ui::kKeyTranslation);
+        return Colour(ui::Colors().translation);
     case 1:
-        return Colour(ui::kKeyRotation);
+        return Colour(ui::Colors().rotation);
     case 2:
-        return Colour(ui::kKeyScale);
+        return Colour(ui::Colors().scale);
     default:
         return IM_COL32(200, 200, 200, 255);
     }
@@ -635,7 +636,8 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
         Divider(side * static_cast<f32>(components) + gap * static_cast<f32>(components - 1));
         static const char* kXyz[] = {"X", "Y", "Z", "W"};
         static const char* kRgb[] = {"R", "G", "B", "A"};
-        const ui::Rgba tints[] = {ui::kKeyTranslation, ui::kKeyRotation, ui::kKeyScale, ui::kCurveSingle};
+        const ui::ThemeColors& theme = ui::Colors();
+        const ui::Rgba tints[] = {theme.translation, theme.rotation, theme.scale, ui::kCurveSingle};
         for (u32 c = 0; c < components; ++c) {
             if (c > 0)
                 ImGui::SameLine(0.0f, gap);
@@ -643,9 +645,17 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
             ImGui::PushStyleColor(ImGuiCol_Button, componentOn_[c] ? Colour(tints[c], 0.75f)
                                                                    : ImGui::GetColorU32(ImGuiCol_Button));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Colour(tints[c], componentOn_[c] ? 0.9f : 0.45f));
+            // On, the chip is its colour over the window, which in some themes
+            // is a light one: the letter takes whichever ink reads on it.
+            const ImVec4& under = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
+            const ui::Rgba chip{under.x + (tints[c].r - under.x) * 0.75f, under.y + (tints[c].g - under.y) * 0.75f,
+                                under.z + (tints[c].b - under.z) * 0.75f, 1.0f};
+            const bool dark = componentOn_[c] && ui::ReadsDarkOn(chip);
+            if (dark)
+                ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(16, 22, 26, 255));
             if (ImGui::Button(colour ? kRgb[c] : kXyz[c], ImVec2(side, 0.0f)))
                 componentOn_[c] = !componentOn_[c];
-            ImGui::PopStyleColor(2);
+            ImGui::PopStyleColor(dark ? 3 : 2);
             if (ImGui::IsItemHovered()) {
                 char tip[128];
                 std::snprintf(tip, sizeof(tip), T("curves.component.tip"), colour ? kRgb[c] : kXyz[c]);

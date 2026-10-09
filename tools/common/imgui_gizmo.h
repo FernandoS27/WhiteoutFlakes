@@ -121,6 +121,16 @@ bool RingPointFacesEye(const Vector3f& point, const Vector3f& origin, const Vect
 GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const GizmoFrame& frame,
                       const GizmoOptions& options);
 
+/// What the gizmo and a tool's handle are drawn in: one colour an axis, and
+/// one for whichever handle the pointer is on or holds. The host's to set (a
+/// colour theme, in the viewer), and file-static as the drag is; what stands
+/// until then is red, green and blue under a yellow.
+struct GizmoColors {
+    ImU32 axis[3] = {IM_COL32(226, 92, 92, 255), IM_COL32(112, 204, 116, 255), IM_COL32(104, 150, 236, 255)};
+    ImU32 hot = IM_COL32(255, 214, 92, 255);
+};
+void SetGizmoColors(const GizmoColors& colors);
+
 // ---- A tool's own handle (EDIT_MODE_MODELLING_UX_DESIGN.md §4) ------------------
 //
 // Beside the Move/Rotate/Scale gizmo, and sharing its ONE drag, so a handle

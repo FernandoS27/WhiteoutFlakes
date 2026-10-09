@@ -215,7 +215,7 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
     // band, and what is on it stands back.
     const f32 back = style.dimmed ? 0.32f : 1.0f;
 
-    const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonActive);
+    const ImU32 accent = style.accent != 0 ? (style.accent | IM_COL32_A_MASK) : ImGui::GetColorU32(ImGuiCol_ButtonActive);
     const ImU32 plain = ImGui::GetColorU32(ImGuiCol_Text);
     const ImU32 grey = ImGui::GetColorU32(ImGuiCol_TextDisabled);
     const ImU32 solid = kPlate | IM_COL32_A_MASK;

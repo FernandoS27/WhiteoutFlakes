@@ -746,6 +746,37 @@ public:
         backgroundColor_.store(u32(r) | (u32(g) << 8) | (u32(b) << 16));
     }
 
+    // ---- Mesh overlay marks ----
+    // What a selected element is drawn in, and the one under the pointer: the
+    // host's to choose (a viewer's colour theme), packed as the background is.
+    // kOverlayColorUnset leaves the overlay its own (core::MeshOverlayColors).
+    static constexpr u32 kOverlayColorUnset = 0xFF000000u;
+    u32 MeshSelectedColorRaw() const {
+        return meshSelectedColor_.load();
+    }
+    u32 MeshHoveredColorRaw() const {
+        return meshHoveredColor_.load();
+    }
+    void SetMeshMarkColors(u32 selectedRgb, u32 hoveredRgb) {
+        meshSelectedColor_.store(selectedRgb);
+        meshHoveredColor_.store(hoveredRgb);
+    }
+
+    // ---- Grid axes ----
+    // The ground's two lines through the origin, along X and along Y: a host's
+    // to choose, as the marks above are and packed the same way.
+    // kOverlayColorUnset leaves the grid's own red and green.
+    u32 GridAxisXColorRaw() const {
+        return gridAxisXColor_.load();
+    }
+    u32 GridAxisYColorRaw() const {
+        return gridAxisYColor_.load();
+    }
+    void SetGridAxisColors(u32 xRgb, u32 yRgb) {
+        gridAxisXColor_.store(xRgb);
+        gridAxisYColor_.store(yRgb);
+    }
+
     // ---- IBL ----
     // Pipeline polls ConsumeIblModeDirty() each frame; if set, it reloads
     // probe textures based on GetIblMode().
@@ -956,6 +987,10 @@ private:
     // Lighting + clear color.
     std::atomic<u8> lightingMode_{static_cast<u8>(LightingMode::InGame)};
     std::atomic<u32> backgroundColor_{0x00453A35u};
+    std::atomic<u32> meshSelectedColor_{kOverlayColorUnset};
+    std::atomic<u32> meshHoveredColor_{kOverlayColorUnset};
+    std::atomic<u32> gridAxisXColor_{kOverlayColorUnset};
+    std::atomic<u32> gridAxisYColor_{kOverlayColorUnset};
 
     // IBL. The world default has to be the day/night pair, not the portrait
     // probe: `CWorldFrameWar3` loads `[DayEnvironmentMap]`/`[NightEnvironmentMap]`

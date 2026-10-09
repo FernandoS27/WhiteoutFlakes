@@ -69,11 +69,46 @@ struct NodeShapeFrame {
     bool placement = false;
 };
 
-/// What a picked or hovered shape is repainted with, in every overlay:
-/// orange, pale yellow, and between the two when both.
-inline constexpr u32 kSelectedRgba = 0xFF2896FFu;
-inline constexpr u32 kHoveredRgba = 0xFFAAF2FFu;
-inline constexpr u32 kSelectedHoveredRgba = 0xFF60C2FFu;
+/// The inks a node is drawn in, packed as `IM_COL32` packs one (0xAABBGGRR):
+/// each kind's, and the three states that repaint a node whatever its kind.
+/// State the host sets (a colour theme, in the viewer) and this layer reads;
+/// what stands until then is the viewer's first palette, which the gates hold.
+struct NodeInks {
+    u32 bone = 0xEBD8CFCDu;
+    u32 helper = 0xCD8A949Eu;
+    u32 attachment = 0xEBE2D25Cu;
+    /// A light whose payload gives it no colour of its own.
+    u32 light = 0xEBA0C8CCu;
+    u32 camera = 0xEB5CBEE8u;
+    /// The classic particle emitters, of every game.
+    u32 emitter = 0xEB4696F0u;
+    u32 corn = 0xEB3048FFu;
+    u32 ribbon = 0xEBEB82BEu;
+    u32 event = 0xEB5CE2F0u;
+    u32 collision = 0xEB78D46Eu;
+    u32 forceField = 0xEBDCC85Au;
+    u32 vertexWarp = 0xEBBE78D2u;
+    u32 faceFx = 0xEB96A0ECu;
+    u32 link = 0xD2A29896u;
+    u32 frozen = 0xEB686260u;
+    /// What a picked or hovered shape is repainted with, in every overlay:
+    /// orange, pale yellow, and between the two when both.
+    u32 selected = 0xFF2896FFu;
+    u32 hovered = 0xFFAAF2FFu;
+    u32 selectedHovered = 0xFF60C2FFu;
+};
+const NodeInks& Inks();
+void SetNodeInks(const NodeInks& inks);
+
+inline u32 SelectedRgba() {
+    return Inks().selected;
+}
+inline u32 HoveredRgba() {
+    return Inks().hovered;
+}
+inline u32 SelectedHoveredRgba() {
+    return Inks().selectedHovered;
+}
 
 /// The T-pose's provenance inks, shared by the bodies and the panel's legend.
 inline constexpr u32 kTPoseTwinRgba = 0xFFD2C850u;   ///< From the twin: teal.

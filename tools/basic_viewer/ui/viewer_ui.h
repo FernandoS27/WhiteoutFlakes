@@ -24,6 +24,7 @@
 #include "ui/export_dialogs.h"
 #include "ui/hotkeys_window.h"
 #include "ui/interface_window.h"
+#include "ui/themes_window.h"
 #include "ui/material_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/mesh_overlay.h"
@@ -240,6 +241,8 @@ private:
     /// Preferences ▸ Hotkeys.
     HotkeysWindow hotkeys_;
     InterfaceWindow interfaceWindow_{ctx_};
+    /// Preferences ▸ Themes.
+    ThemesWindow themesWindow_{ctx_};
     /// Help ▸ About.
     AboutWindow aboutWindow_{ctx_};
     AnimationWindow animationWindow_;

@@ -320,9 +320,9 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
             return Dim(base);
         const bool picked = alsoPicked || picks.Contains(pick),
                    hovered = (hovered_ && *hovered_ == pick) || (listHover_ && *listHover_ == pick);
-        return picked && hovered ? edit::kSelectedHoveredRgba
-               : picked          ? edit::kSelectedRgba
-               : hovered         ? edit::kHoveredRgba
+        return picked && hovered ? edit::SelectedHoveredRgba()
+               : picked          ? edit::SelectedRgba()
+               : hovered         ? edit::HoveredRgba()
                                  : base;
     };
     const auto frameOf = [&](u32 node) { return node < frames_.size() ? frames_[node] : Matrix44f::identity(); };
@@ -429,7 +429,7 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
                     char readout[96];
                     std::snprintf(readout, sizeof readout, i18n::tr("physics.readout.live"),
                                   static_cast<double>(now.swing * kDegrees), static_cast<double>(now.twist * kDegrees));
-                    ui::DrawPointerHint(ImGui::GetForegroundDrawList(), readout, ui::kPointerWaiting);
+                    ui::DrawPointerHint(ImGui::GetForegroundDrawList(), readout, ui::PointerWaiting());
                 }
                 break;
             }
@@ -784,7 +784,7 @@ bool PhysicsOverlay::RunLimits(edit::EditSession& session, bool blocked) {
     for (usize h = 0; h < handles_.size(); ++h) {
         const bool lit = static_cast<i32>(h) == hoveredHandle_ ||
                          (limiting_ && handles_[h].joint == limitHandle_.joint && handles_[h].limit == limitHandle_.limit);
-        dl->AddCircleFilled(handles_[h].at, lit ? dot * 1.4f : dot, lit ? edit::kHoveredRgba : IM_COL32(240, 240, 240, 255),
+        dl->AddCircleFilled(handles_[h].at, lit ? dot * 1.4f : dot, lit ? edit::HoveredRgba() : IM_COL32(240, 240, 240, 255),
                             12);
         dl->AddCircle(handles_[h].at, lit ? dot * 1.4f : dot, IM_COL32(20, 20, 24, 255), 12, 1.0f);
     }
@@ -872,7 +872,7 @@ bool PhysicsOverlay::RunLimits(edit::EditSession& session, bool blocked) {
     else
         std::snprintf(readout, sizeof readout, i18n::tr("physics.readout.twist"), static_cast<double>(joint->lower * kDegrees),
                       static_cast<double>(joint->upper * kDegrees));
-    ui::DrawPointerHint(ImGui::GetForegroundDrawList(), readout, ui::kPointerWaiting);
+    ui::DrawPointerHint(ImGui::GetForegroundDrawList(), readout, ui::PointerWaiting());
     session.MarkWritten();
     return true;
 }
@@ -997,7 +997,7 @@ bool PhysicsOverlay::RunShapes(edit::EditSession& session, bool blocked) {
         const f32 r = lit && (!shaping_ || static_cast<i32>(h) == hoveredShape_) ? side * 1.4f : side;
         const ImVec2 at = shapeHandles_[h].screen;
         dl->AddRectFilled(ImVec2(at.x - r, at.y - r), ImVec2(at.x + r, at.y + r),
-                          lit ? edit::kHoveredRgba : IM_COL32(240, 240, 240, 255));
+                          lit ? edit::HoveredRgba() : IM_COL32(240, 240, 240, 255));
         dl->AddRect(ImVec2(at.x - r, at.y - r), ImVec2(at.x + r, at.y + r), IM_COL32(20, 20, 24, 255));
     }
     if (!shaping_) {

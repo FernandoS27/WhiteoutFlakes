@@ -1,0 +1,46 @@
+#pragma once
+
+// ============================================================================
+// Preferences ▸ Themes: the colour themes (ui/color_theme.h), one card each
+// with pictures of what it colours -- the timeline's three lanes, a patch of
+// mesh with a face selected and one under the pointer, the gizmo with a handle
+// in hand, and a rig. A click wears the theme at once and saves it.
+//
+// It also keeps told whoever holds colours of its own: a mesh's selection and
+// the ground's lines are the renderer's to draw, the gizmo is a shared widget
+// and the nodes' inks are the edit layer's, so the theme is handed to each
+// whenever it is another (`Wear`).
+// ============================================================================
+
+#include "ui/color_theme.h"
+
+#include <optional>
+
+namespace whiteout::flakes {
+
+struct UiContext;
+
+class ThemesWindow {
+public:
+    /// Wears the theme the settings name, or the default.
+    explicit ThemesWindow(UiContext& ctx);
+
+    void Open() {
+        open_ = true;
+    }
+    /// Every frame, open or not: what `Wear` hands over comes first.
+    void Build();
+
+private:
+    void Card(ui::ColorTheme theme, f32 width);
+    /// Hands @p theme to everything that holds colours of its own: the
+    /// renderer's marks and ground lines, the gizmo and the nodes' inks.
+    void Wear(ui::ColorTheme theme);
+
+    UiContext& ctx_;
+    bool open_ = false;
+    /// The theme last handed over; none before the first frame.
+    std::optional<ui::ColorTheme> applied_;
+};
+
+} // namespace whiteout::flakes

@@ -2495,6 +2495,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/hotkeys_window.cpp
     # Preferences ▸ Interface: the layout, put back as it started.
     tools/basic_viewer/ui/interface_window.cpp
+    # Preferences ▸ Themes: the colour themes, and the window they are picked in.
+    tools/basic_viewer/ui/color_theme.cpp
+    tools/basic_viewer/ui/themes_window.cpp
     # Help ▸ About: the version, the licence and the third-party components.
     tools/basic_viewer/ui/about_window.cpp
     tools/basic_viewer/ui/viewport_menu.cpp

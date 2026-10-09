@@ -34,6 +34,7 @@
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
+#include "ui/theme_ink.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
 #include <whiteout/models/wem/converters.h>
@@ -59,13 +60,10 @@ constexpr u32 kNoNode = wem::kInvalidNode;
 // ---- The marker vocabulary (§5.2) -------------------------------------------
 // The kind and state colours live in node_shapes.h, beside the 3D bodies that
 // wear them: a label and the shape it names must not be able to disagree.
-// `kHovered` here is the POINTER's vocabulary — what Link and Create are
-// waiting for — and it is the same cream a hovered node wears, which is not a
+// The POINTER's vocabulary — what Link and Create are waiting for — is the
+// colour a hovered node wears (`ui::PointerWaiting`), which is not a
 // coincidence: both mean "this is what you are pointing at".
-constexpr ImU32 kHovered = IM_COL32(255, 242, 170, 255);
 constexpr ImU32 kLabel = IM_COL32(226, 228, 236, 235);
-constexpr ImU32 kMarquee = IM_COL32(255, 200, 90, 220);
-constexpr ImU32 kMarqueeFill = IM_COL32(255, 200, 90, 40);
 constexpr ImU32 kRefused = IM_COL32(255, 115, 90, 255);
 constexpr ImU32 kHintPlate = IM_COL32(18, 22, 28, 215);
 
@@ -859,7 +857,7 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     const bool pivotRig = tree.rig == wem::RigConvention::PivotRelative;
     const bool rotateIsInert = rotating && pivotRig && tree.children(primary).empty();
     if (rotateIsInert) {
-        dl->AddText(ImVec2(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f), kHovered,
+        dl->AddText(ImVec2(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f), ui::PointerWaiting(),
                     i18n::tr("edit.node.no_rest_rotation"));
         return false;
     }
@@ -978,7 +976,7 @@ bool NodeOverlay::RunReposeGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::Edit
         const ImVec2 size = ImGui::CalcTextSize(what);
         dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f),
                           kHintPlate, 3.0f);
-        dl->AddText(at, kHovered, what);
+        dl->AddText(at, ui::PointerWaiting(), what);
     }
     if (result.began && BeginReposeDrag(session, session.Selection().Nodes(), primary)) {
         drag_ = Drag::Gizmo;
@@ -1715,7 +1713,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     }
     targetHover_ = aimed ? aimed->node : kNoNode;
     if (aimed) {
-        ui::DrawPointerHint(dl, NameOrKind(tree.nodes[aimed->node]), kHovered, i18n::tr("edit.panel.target"));
+        ui::DrawPointerHint(dl, NameOrKind(tree.nodes[aimed->node]), ui::PointerWaiting(), i18n::tr("edit.panel.target"));
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         hovered_ = kNoNode;
     } else if (trailHover_ >= 0) {
@@ -1735,7 +1733,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         char when[96];
         std::snprintf(when, sizeof(when), "%s  %.3f s", NameOrKind(tree.nodes[dot.node]),
                       static_cast<double>(dot.ms) / 1000.0);
-        ui::DrawPointerHint(dl, when, kHovered, trailRefusal.empty() ? nullptr : trailRefusal.c_str());
+        ui::DrawPointerHint(dl, when, ui::PointerWaiting(), trailRefusal.empty() ? nullptr : trailRefusal.c_str());
         if (trailRefusal.empty())
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         hovered_ = kNoNode;
@@ -1759,7 +1757,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             // With Auto IK live the plate says what a press would do and what
             // part of the rig says so, or why it would do nothing (§4, §5.7).
             const std::string hint = live ? AutoIkHint(session, hovered_) : std::string();
-            ui::DrawPointerHint(dl, NameOrKind(tree.nodes[hovered_]), kHovered,
+            ui::DrawPointerHint(dl, NameOrKind(tree.nodes[hovered_]), ui::PointerWaiting(),
                             hint.empty() ? relation : hint.c_str());
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
@@ -2039,8 +2037,8 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         const ImVec2 lo(std::min(pressAt_.x, mouse.x), std::min(pressAt_.y, mouse.y));
         const ImVec2 hi(std::max(pressAt_.x, mouse.x), std::max(pressAt_.y, mouse.y));
         if (moved_) {
-            dl->AddRectFilled(lo, hi, kMarqueeFill);
-            dl->AddRect(lo, hi, kMarquee, 0.0f, 0, 1.4f);
+            dl->AddRectFilled(lo, hi, ui::MarqueeFill());
+            dl->AddRect(lo, hi, ui::MarqueeLine(), 0.0f, 0, 1.4f);
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             if (!moved_) {
@@ -2120,7 +2118,7 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
     // The rubber band 3ds Max draws: from the node being linked to the pointer.
     const u32 primary = session.Selection().Primary();
     if (primary < tree.size() && points_[byNode_[primary]].onScreen)
-        dl->AddLine(points_[byNode_[primary]].screen, mouse, kMarquee, 1.5f);
+        dl->AddLine(points_[byNode_[primary]].screen, mouse, ui::MarqueeLine(), 1.5f);
 
     char hint[192];
     if (fits && ridePick_) {
@@ -2138,7 +2136,7 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
         std::snprintf(hint, sizeof(hint), "%s",
                       i18n::tr(pick != kNoNode ? "edit.link.refused" : "edit.link.pick"));
     }
-    ui::DrawPointerHint(dl, hint, fits ? kHovered : (pick != kNoNode ? kRefused : kLabel));
+    ui::DrawPointerHint(dl, hint, fits ? ui::PointerWaiting() : (pick != kNoNode ? kRefused : kLabel));
     ImGui::SetMouseCursor(fits ? ImGuiMouseCursor_Hand
                                : (pick != kNoNode ? ImGuiMouseCursor_NotAllowed
                                                   : ImGuiMouseCursor_Arrow));
@@ -2422,7 +2420,7 @@ void NodeOverlay::Build() {
         tools::ResetGizmo(tools::GizmoOwner::Nodes);
         hovered_ = kNoNode;
         if (!blocked && ImGui::IsMousePosValid())
-            ui::DrawPointerHint(dl, i18n::tr(create_.StepKey()), kHovered,
+            ui::DrawPointerHint(dl, i18n::tr(create_.StepKey()), ui::PointerWaiting(),
                             i18n::tr(create_.RightClickKey()));
         wantsMouse_ = !blocked;
         return;

@@ -383,6 +383,21 @@ void SaveShowViewCube(bool show) {
     ini.Save(file);
 }
 
+std::string LoadColorThemeKey() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* s = ini.Get("Viewer.ColorTheme");
+    return s ? *s : std::string();
+}
+
+void SaveColorThemeKey(const std::string& key) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Viewer.ColorTheme", key);
+    ini.Save(file);
+}
+
 namespace {
 
 std::vector<std::string> SplitBars(const std::string& text) {

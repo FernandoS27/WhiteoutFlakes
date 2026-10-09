@@ -33,8 +33,6 @@ namespace wem = ::whiteout::models::wem;
 
 constexpr u32 kNoMesh = ~0u;
 // The Nodes marquee's colours, so a drag reads the same in both workspaces.
-constexpr ImU32 kMarquee = ui::kMarqueeLine;
-constexpr ImU32 kMarqueeFill = ui::kMarqueeFill;
 
 bool InMesh(const DocumentState& state) {
     return state.mode == ViewerMode::Edit && state.workspace == Workspace::Mesh;
@@ -176,8 +174,8 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
     const ImVec2 hi(std::max(pressAt_.x, mouse.x), std::max(pressAt_.y, mouse.y));
     if (marquee_) {
         ImDrawList* dl = ImGui::GetBackgroundDrawList();
-        dl->AddRectFilled(lo, hi, kMarqueeFill);
-        dl->AddRect(lo, hi, kMarquee, 0.0f, 0, 1.4f);
+        dl->AddRectFilled(lo, hi, ui::MarqueeFill());
+        dl->AddRect(lo, hi, ui::MarqueeLine(), 0.0f, 0, 1.4f);
     }
     if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
         return;

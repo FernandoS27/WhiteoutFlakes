@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/mesh_overlay.h"
+#include "core/tonemap_math.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
@@ -431,6 +432,55 @@ TEST_CASE("Marks in an HDR scene come out of the tonemap in their own hue",
         CHECK(a.edge[k] == b.edge[k]);
         CHECK(a.selected[k] == b.selected[k]);
     }
+}
+
+TEST_CASE("A host's mark colours replace the overlay's own and nothing else", "[overlay][mesh]") {
+    const auto own = MeshOverlayColorsFor(DebugView::Off, 0, 0x202020u);
+    // r | g << 8 | b << 16: a rose for the selection, the hover left alone.
+    const u32 rose = 0xFFu | (0x7Au << 8) | (0xD1u << 16);
+    const auto themed = MeshOverlayColorsFor(DebugView::Off, 0, 0x202020u, 0.0f, rose, kMeshMarkUnset);
+    CHECK(themed.selected[0] == 1.0f);
+    CHECK(std::abs(themed.selected[1] - 122.0f / 255.0f) < 1e-6f);
+    CHECK(std::abs(themed.selected[2] - 209.0f / 255.0f) < 1e-6f);
+    CHECK(themed.selected[3] == 1.0f);
+    for (i32 k = 0; k < 4; ++k) {
+        CHECK(themed.hovered[k] == own.hovered[k]);
+        CHECK(themed.edge[k] == own.edge[k]);
+        CHECK(themed.seam[k] == own.seam[k]);
+    }
+    // And it takes the tonemap's way as the overlay's own does: scene values
+    // in an HDR scene, none of them past 1.
+    const auto scene = MeshOverlayColorsFor(DebugView::Off, 0, 0x202020u, 1.0f, rose, kMeshMarkUnset);
+    CHECK(std::abs(scene.selected[1] - themed.selected[1]) > 1e-3f);
+    for (i32 k = 0; k < 3; ++k)
+        CHECK(scene.selected[k] <= 1.0f + 1e-4f);
+}
+
+TEST_CASE("A line a host draws into an HDR scene comes out of the tonemap as dim as it was written",
+          "[overlay][mesh]") {
+    // What `SceneOverlay`'s lines go through (core/tonemap_math.h), the marks'
+    // own way. The node overlay says "far from the selection" and "behind the
+    // mesh" by dimming a colour, and written as it is that dimming is lost.
+    const auto aces = [](f32 x) { return (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f); };
+    const auto linear = [](f32 d) { return d <= 0.04045f ? d / 12.92f : std::pow((d + 0.055f) / 1.055f, 2.4f); };
+    // A bone's ghost: its near-white at 0.35.
+    constexpr f32 kGhost[3] = {72.0f / 255.0f, 72.0f / 255.0f, 76.0f / 255.0f};
+    for (const f32 exposure : {1.0f, 0.5f, 2.0f}) {
+        CAPTURE(exposure);
+        f32 scene[3] = {kGhost[0], kGhost[1], kGhost[2]};
+        HdrSceneColorFor(scene, exposure);
+        for (i32 k = 0; k < 3; ++k)
+            CHECK(std::abs(aces(scene[k] * exposure) - linear(kGhost[k])) < 1e-3f);
+    }
+    // Unmapped, the curve shows that grey several times as bright as meant.
+    CHECK(aces(kGhost[0]) > 4.0f * linear(kGhost[0]));
+    // A full colour keeps its hue and stays under a scene value of 1.
+    f32 rose[3] = {1.0f, 122.0f / 255.0f, 209.0f / 255.0f};
+    HdrSceneColorFor(rose, 1.0f);
+    CHECK(rose[0] <= 1.0f + 1e-4f);
+    const f32 factor = aces(rose[0]) / linear(1.0f);
+    CHECK(std::abs(aces(rose[1]) - linear(122.0f / 255.0f) * factor) < 2e-3f);
+    CHECK(std::abs(aces(rose[2]) - linear(209.0f / 255.0f) * factor) < 2e-3f);
 }
 
 // ---------------------------------------------------------------------------

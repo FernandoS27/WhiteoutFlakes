@@ -219,31 +219,23 @@ void Set(f32 out[4], f32 r, f32 g, f32 b, f32 a) {
 } // namespace
 
 MeshOverlayColors MeshOverlayColorsFor(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
-                                       f32 hdrExposure) {
-    MeshOverlayColors c = MeshOverlayDisplayColors(view, teamColorRgb, backgroundRgb);
+                                       f32 hdrExposure, u32 selectedRgb, u32 hoveredRgb) {
+    MeshOverlayColors c =
+        MeshOverlayDisplayColors(view, teamColorRgb, backgroundRgb, selectedRgb, hoveredRgb);
     if (hdrExposure > 0.0f) {
-        // The curve only approaches 1, so a display red of 1 needs a scene value
-        // near 7 — which dominates every blended fringe pixel and blooms. Each
-        // colour is scaled down, in linear, until its brightest channel needs a
-        // scene value of 1: under the bloom's cutoff, and the same hue.
-        const f32 peak = AcesFilmic(hdrExposure);
-        for (f32* colour : {c.face, c.edge, c.vertex, c.selected, c.hovered, c.diagonal, c.wire}) {
-            f32 linear[3];
-            f32 brightest = 0.0f;
-            for (i32 k = 0; k < 3; ++k) {
-                linear[k] = SrgbToLinear(colour[k]);
-                brightest = brightest > linear[k] ? brightest : linear[k];
-            }
-            const f32 scale = brightest > peak ? peak / brightest : 1.0f;
-            for (i32 k = 0; k < 3; ++k)
-                colour[k] = AcesFilmicInverse(linear[k] * scale) / hdrExposure;
-        }
+        for (f32* colour : {c.face, c.edge, c.vertex, c.selected, c.hovered, c.diagonal, c.wire})
+            HdrSceneColorFor(colour, hdrExposure);
     }
     return c;
 }
 
-MeshOverlayColors MeshOverlayDisplayColors(DebugView view, u32 teamColorRgb, u32 backgroundRgb) {
+MeshOverlayColors MeshOverlayDisplayColors(DebugView view, u32 teamColorRgb, u32 backgroundRgb,
+                                           u32 selectedRgb, u32 hoveredRgb) {
     MeshOverlayColors c;
+    if (selectedRgb != kMeshMarkUnset)
+        Rgb(c.selected, selectedRgb, 1.0f);
+    if (hoveredRgb != kMeshMarkUnset)
+        Rgb(c.hovered, hoveredRgb, 1.0f);
     f32 bg[4];
     Rgb(bg, backgroundRgb, 1.0f);
     const bool lightBackground = 0.2126f * bg[0] + 0.7152f * bg[1] + 0.0722f * bg[2] > 0.5f;

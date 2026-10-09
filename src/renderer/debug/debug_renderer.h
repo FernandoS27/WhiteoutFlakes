@@ -73,6 +73,10 @@ private:
 
     gfx::BufferHandle gridVB_ = gfx::BufferHandle::Invalid;
     i32 gridVertCount_ = 0;
+    /// The axis colours the grid was built with (`RenderSettings`), so a
+    /// change of them builds it again.
+    u32 gridAxisX_ = 0;
+    u32 gridAxisY_ = 0;
 };
 
 } // namespace whiteout::flakes::renderer::debug

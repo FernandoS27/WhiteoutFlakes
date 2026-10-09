@@ -6,6 +6,7 @@
 // levels and the UV workspace's two views all drag through it, so the gesture
 // and its look are one thing.
 
+#include "ui/theme_ink.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -14,9 +15,6 @@
 #include <vector>
 
 namespace whiteout::flakes::ui {
-
-inline constexpr ImU32 kMarqueeLine = IM_COL32(255, 160, 40, 230);
-inline constexpr ImU32 kMarqueeFill = IM_COL32(255, 160, 40, 36);
 
 class DragSelect {
 public:

@@ -401,7 +401,7 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
     // Selection repaints: a picked record's spans in the selection's colour, a
     // picked span lighter still; never a ring.
     const auto paint = [](ImU32 base, bool record, bool span) {
-        return span ? edit::kSelectedHoveredRgba : record ? edit::kSelectedRgba : base;
+        return span ? edit::SelectedHoveredRgba() : record ? edit::SelectedRgba() : base;
     };
     const auto add = [&](i32 lane, tools::ClipBar bar, std::string label, BarInfo info,
                          std::vector<ImVec2> line = {}) {
@@ -444,7 +444,7 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
                 edit::KeyedSpans(document, model, timeline.clip, {edit::SwitchRow::Kind::Rig, r.record}, &held);
             if (!held) {
                 for (const edit::SwitchSpan& s : edit::RigSpans(switches_, r.index))
-                    add(lane, derived(s, picked ? edit::kSelectedRgba : kDropped), T(edit::SwitchLabelKey(s.why, true)),
+                    add(lane, derived(s, picked ? edit::SelectedRgba() : kDropped), T(edit::SwitchLabelKey(s.why, true)),
                         BarInfo{});
                 break;
             }
@@ -460,7 +460,7 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
             if (edit::BodyStateOf(owner.physics.bodies[r.index]) == edit::BodyState::Static) {
                 edit::SwitchSpan whole;
                 whole.endMs = duration;
-                add(lane, derived(whole, picked ? edit::kSelectedRgba : kStatic), T("physics.state.static"), BarInfo{});
+                add(lane, derived(whole, picked ? edit::SelectedRgba() : kStatic), T("physics.state.static"), BarInfo{});
                 break;
             }
             bool held = false;
@@ -473,11 +473,11 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
                     continue;
                 const bool dropped = s.why == wem::SwitchWhy::Dropped || s.why == wem::SwitchWhy::Death ||
                                      s.why == wem::SwitchWhy::Carried;
-                add(lane, derived(s, picked ? edit::kSelectedRgba : dropped ? kDropped : kDynamic),
+                add(lane, derived(s, picked ? edit::SelectedRgba() : dropped ? kDropped : kDynamic),
                     T(edit::SwitchLabelKey(s.why, false)), BarInfo{});
             }
             for (const edit::SwitchSpan& s : edit::ExemptSpans(switches_, r.index))
-                add(lane, derived(s, picked ? edit::kSelectedRgba : kStatic), T(edit::SwitchLabelKey(s.why, false)),
+                add(lane, derived(s, picked ? edit::SelectedRgba() : kStatic), T(edit::SwitchLabelKey(s.why, false)),
                     BarInfo{});
             if (held)
                 for (u32 i = 0; i < spans.size(); ++i)
@@ -519,7 +519,7 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
                     edit::SwitchSpan whole;
                     whole.startMs = spans[i].startMs;
                     whole.endMs = spans[i].endMs;
-                    add(lane, derived(whole, picked ? edit::kSelectedRgba : kCloth), T("physics.sim.span.active"),
+                    add(lane, derived(whole, picked ? edit::SelectedRgba() : kCloth), T("physics.sim.span.active"),
                         BarInfo{});
                     continue;
                 }

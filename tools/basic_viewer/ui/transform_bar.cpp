@@ -14,6 +14,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/theme_ink.h"
 
 #include "imgui_ribbon.h"
 
@@ -33,10 +34,6 @@ namespace wem = ::whiteout::models::wem;
 
 constexpr f32 kDegToRad = 3.14159265358979323846f / 180.0f;
 constexpr f32 kRadToDeg = 180.0f / 3.14159265358979323846f;
-
-/// The gizmo's own axis colours, so a field reads as the handle it types for.
-constexpr ImU32 kAxisColour[3] = {IM_COL32(226, 92, 92, 255), IM_COL32(112, 204, 116, 255),
-                                  IM_COL32(104, 150, 236, 255)};
 
 const char* T(const char* key) {
     return i18n::tr(key);
@@ -121,7 +118,8 @@ void TransformBar::Build() {
         for (u32 axis = 0; axis < 3; ++axis) {
             ImGui::PushID(static_cast<int>(axis));
             ImGui::SameLine();
-            ImGui::PushStyleColor(ImGuiCol_Text, kAxisColour[axis]);
+            // The gizmo's own axis colour, so a field reads as the handle it types for.
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::Ink(ui::Colors().axis[axis]));
             ImGui::TextUnformatted(axis == 0 ? "X" : axis == 1 ? "Y" : "Z");
             ImGui::PopStyleColor();
             ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);

@@ -33,22 +33,20 @@ constexpr f32 kAxisPick = 7.0f;  // px
 constexpr f32 kRingPick = 7.0f;  // px
 constexpr f32 kRingSegments = 72.0f;
 
-ImU32 AxisColor(i32 axis, bool hot) {
-    if (hot)
-        return IM_COL32(255, 214, 92, 255);
-    switch (axis) {
-    case 0:
-        return IM_COL32(226, 92, 92, 235);
-    case 1:
-        return IM_COL32(112, 204, 116, 235);
-    default:
-        return IM_COL32(104, 150, 236, 235);
-    }
-}
+GizmoColors s_colors;
 
 ImU32 Fade(ImU32 c, f32 alpha) {
     const ImU32 a = static_cast<ImU32>(((c >> IM_COL32_A_SHIFT) & 0xFF) * alpha);
     return (c & ~(0xFFu << IM_COL32_A_SHIFT)) | (a << IM_COL32_A_SHIFT);
+}
+
+/// The handle in hand's colour, at @p alpha of 255.
+ImU32 Hot(i32 alpha = 255) {
+    return Fade(s_colors.hot | IM_COL32_A_MASK, static_cast<f32>(alpha) / 255.0f);
+}
+
+ImU32 AxisColor(i32 axis, bool hot) {
+    return hot ? Hot() : Fade(s_colors.axis[axis < 2 ? axis : 2] | IM_COL32_A_MASK, 235.0f / 255.0f);
 }
 
 bool PointInQuad(ImVec2 p, const ImVec2 q[4]) {
@@ -287,6 +285,10 @@ bool RingPointFacesEye(const Vector3f& point, const Vector3f& origin, const Vect
     // The eye's ray to the point against the ring's own radius there: when the
     // two point the same way, the eye is looking past the centre to reach it.
     return (point - eye).dot(point - origin) <= 0.0f;
+}
+
+void SetGizmoColors(const GizmoColors& colors) {
+    s_colors = colors;
 }
 
 void ResetGizmo(GizmoOwner owner) {
@@ -669,8 +671,7 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
         // where it was, so the growth cannot capture a pointer that was on a
         // plane handle the frame before.
         dl->AddCircleFilled(originPx, hot == kScreen ? radiusPx * 0.14f : discR,
-                            rest(ink(hot == kScreen ? IM_COL32(255, 214, 92, 210)
-                                                    : IM_COL32(210, 210, 216, 150)),
+                            rest(ink(hot == kScreen ? Hot(210) : IM_COL32(210, 210, 216, 150)),
                                  hot == kScreen));
     } else {
         for (i32 a = 0; a < 3; ++a) {
@@ -691,13 +692,11 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             }
         }
         dl->AddCircle(originPx, viewRingR,
-                      rest(ink(hot == kViewRing ? IM_COL32(255, 214, 92, 255)
-                                                : IM_COL32(190, 194, 204, 170)),
+                      rest(ink(hot == kViewRing ? Hot() : IM_COL32(190, 194, 204, 170)),
                            hot == kViewRing),
                       0, hot == kViewRing ? thHot : 1.6f * dpi);
         dl->AddCircleFilled(originPx, hot == kScreen ? radiusPx * 0.14f : discR,
-                            rest(ink(hot == kScreen ? IM_COL32(255, 214, 92, 210)
-                                                    : IM_COL32(210, 210, 216, 120)),
+                            rest(ink(hot == kScreen ? Hot(210) : IM_COL32(210, 210, 216, 120)),
                                  hot == kScreen));
     }
 
@@ -727,7 +726,6 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
 namespace {
 
 constexpr ImU32 kHandleIdle = IM_COL32(226, 232, 244, 235);
-constexpr ImU32 kHandleHot = IM_COL32(255, 214, 92, 255);
 
 /// Two axes across @p normal, for a ring's own plane. Any pair will do: the
 /// ring is a circle, so where it starts is not visible.
@@ -918,7 +916,7 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
     result.hovered = hot || owns;
 
     // ---- Draw ----
-    const ImU32 colour = (hot || owns) ? kHandleHot : kHandleIdle;
+    const ImU32 colour = (hot || owns) ? Hot() : kHandleIdle;
     const f32 thick = ((hot || owns) ? 2.5f : 1.8f) * dpi;
     switch (options.shape) {
     case HandleShape::Arrow:

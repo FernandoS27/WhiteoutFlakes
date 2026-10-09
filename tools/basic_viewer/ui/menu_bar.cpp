@@ -18,6 +18,7 @@
 #include "ui/hotkeys.h"
 #include "ui/hotkeys_window.h"
 #include "ui/interface_window.h"
+#include "ui/themes_window.h"
 #include "ui/open_dialog.h"
 #include "ui/settings_window.h"
 #include "ui/ui_context.h"
@@ -28,10 +29,10 @@ namespace whiteout::flakes {
 
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
                  SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
-                 HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow, AboutWindow& about)
+                 HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow, ThemesWindow& themes, AboutWindow& about)
     : ctx_(ctx), openDialog_(openDialog), exportDialogs_(exportDialogs), exportWindow_(exportWindow),
       settings_(settings), animationManager_(animationManager), curveEditor_(curveEditor), hotkeys_(hotkeys),
-      interfaceWindow_(interfaceWindow), about_(about) {}
+      interfaceWindow_(interfaceWindow), themes_(themes), about_(about) {}
 
 void MenuBar::BuildStrip() {
     // Every frame: a window appearing takes focus and closes popups.
@@ -78,6 +79,8 @@ void MenuBar::BuildStrip() {
             hotkeys_.Open();
         if (ImGui::MenuItem(i18n::tr("menu.preferences.interface")))
             interfaceWindow_.Open();
+        if (ImGui::MenuItem(i18n::tr("menu.preferences.themes")))
+            themes_.Open();
         ImGui::EndMenu();
     }
 

@@ -15,6 +15,7 @@ class ExportDialogs;
 class ExportWindow;
 class HotkeysWindow;
 class InterfaceWindow;
+class ThemesWindow;
 class OpenDialog;
 class SettingsWindow;
 struct UiContext;
@@ -23,7 +24,7 @@ class MenuBar {
 public:
     MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
             SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
-            HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow, AboutWindow& about);
+            HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow, ThemesWindow& themes, AboutWindow& about);
 
     /// Inside the ribbon's menu row.
     void BuildStrip();
@@ -55,6 +56,7 @@ private:
     CurveEditor& curveEditor_;
     HotkeysWindow& hotkeys_;
     InterfaceWindow& interfaceWindow_;
+    ThemesWindow& themes_;
     AboutWindow& about_;
     bool showLogConsole_ = false;
     bool showMcpLog_ = false;

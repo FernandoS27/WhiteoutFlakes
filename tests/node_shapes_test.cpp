@@ -1131,7 +1131,7 @@ TEST_CASE("a camera and its target are picked apart, and each wears the selectio
     {
         // The camera: its body in the selection's ink, its target in its own.
         const renderer::SceneOverlay overlay = build(edit::CameraPart::Body);
-        const auto [nearest, farthest] = ReachOf(overlay, edit::kSelectedRgba, eye);
+        const auto [nearest, farthest] = ReachOf(overlay, edit::SelectedRgba(), eye);
         CHECK(nearest >= 0.0f);
         CHECK(farthest < 5.0f);
         CHECK(ReachOf(overlay, kind, target).first >= 0.0f);
@@ -1140,7 +1140,7 @@ TEST_CASE("a camera and its target are picked apart, and each wears the selectio
     {
         // The target: the other way round.
         const renderer::SceneOverlay overlay = build(edit::CameraPart::Target);
-        const auto [nearest, farthest] = ReachOf(overlay, edit::kSelectedRgba, target);
+        const auto [nearest, farthest] = ReachOf(overlay, edit::SelectedRgba(), target);
         CHECK(nearest >= 0.0f);
         CHECK(farthest <= box);
         const auto body = ReachOf(overlay, kind, eye);
@@ -1150,17 +1150,17 @@ TEST_CASE("a camera and its target are picked apart, and each wears the selectio
     {
         // Both: one ink, at the camera and at the point it looks at.
         const renderer::SceneOverlay overlay = build(edit::CameraPart::Both);
-        CHECK(ReachOf(overlay, edit::kSelectedRgba, eye).first < 5.0f);
-        CHECK(ReachOf(overlay, edit::kSelectedRgba, target).first <= box);
+        CHECK(ReachOf(overlay, edit::SelectedRgba(), eye).first < 5.0f);
+        CHECK(ReachOf(overlay, edit::SelectedRgba(), target).first <= box);
         CHECK(ReachOf(overlay, kind, eye).first < 0.0f);
     }
     {
         // The pointer on the target lights the target, and not the camera.
         const renderer::SceneOverlay overlay = build(edit::CameraPart::Body, 5);
-        const auto lit = ReachOf(overlay, edit::kHoveredRgba, target);
+        const auto lit = ReachOf(overlay, edit::HoveredRgba(), target);
         CHECK(lit.first >= 0.0f);
         CHECK(lit.second <= box);
-        CHECK_FALSE(HasColor(overlay, edit::kSelectedHoveredRgba));
+        CHECK_FALSE(HasColor(overlay, edit::SelectedHoveredRgba()));
     }
 
     // Where the target is picked, which is where it is drawn.
@@ -1178,7 +1178,7 @@ TEST_CASE("a camera and its target are picked apart, and each wears the selectio
     view.cameraPart = edit::CameraPart::Target;
     renderer::SceneOverlay plain;
     edit::BuildNodeShapes(tree, frames, none, wem::kInvalidNode, view, plain);
-    CHECK_FALSE(HasColor(plain, edit::kSelectedRgba));
+    CHECK_FALSE(HasColor(plain, edit::SelectedRgba()));
 }
 
 TEST_CASE("a FaceFX actor is a face, and its own hit area") {

@@ -1,6 +1,7 @@
 #include "ui/wheel_popup.h"
 #include "ui/hotkeys.h"
 
+#include "ui/theme_ink.h"
 #include "ui/ui_metrics.h"
 
 #include <algorithm>
@@ -45,10 +46,15 @@ void WheelPopup::Open(ImVec2 centre, bool harness) {
 
 WheelPopup::Outcome WheelPopup::Build(std::span<const WheelEntry> first, i32 firstSectors,
                                       std::span<const WheelEntry> child, i32 childSectors,
-                                      const tools::WheelStyle& style, const WheelEntry* centreEntry) {
+                                      const tools::WheelStyle& given, const WheelEntry* centreEntry) {
     Outcome out;
     if (!open_)
         return out;
+    // Every wheel lights in the colour theme's accent; one with no alpha is
+    // the chrome's own, which is what the widget takes a zero for.
+    tools::WheelStyle style = given;
+    if (const ui::Rgba& accent = ui::Colors().accent; accent.a > 0.0f)
+        style.accent = ui::Ink(accent);
     // A second ring is concentric with the first and outside it, so the parent
     // stays legible behind it and the pointer near the centre still chooses
     // nothing.

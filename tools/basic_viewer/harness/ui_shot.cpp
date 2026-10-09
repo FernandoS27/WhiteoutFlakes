@@ -8,6 +8,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/color_theme.h"
 
 #include "gfx/gfx.h"
 
@@ -93,6 +94,8 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     ImGui::GetIO().IniFilename = nullptr;
     // A hover is shot as it settles, not partway through its fade.
     ui::SetMotion(false);
+    // In the default theme, or the one asked for: never the settings'.
+    ui::SetColorTheme(ui::ColorThemeFromKey(options.theme).value_or(ui::ColorTheme::Aurora));
     // Before the panel opens, so the first frame is already in its words.
     if (!options.language.empty())
         i18n::Localizer::instance().setLanguage(i18n::languageFromCode(options.language));

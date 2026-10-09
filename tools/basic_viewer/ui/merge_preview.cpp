@@ -133,7 +133,7 @@ bool MergePreview::Render(f32 dt) {
     if (actor && request_.node < tree.size()) {
         const Matrix44f toRender = edit::DocumentToRender(actor->worldTransform, actor->worldScale, document.space);
         const auto place = [&](u32 node) { return transform_point(tree.worldBind(node).translation, toRender); };
-        const u32 ink = edit::kSelectedRgba;
+        const u32 ink = edit::SelectedRgba();
         const Vector4f colour{static_cast<f32>(ink & 0xFF) / 255.0f, static_cast<f32>((ink >> 8) & 0xFF) / 255.0f,
                               static_cast<f32>((ink >> 16) & 0xFF) / 255.0f, 1.0f};
         const Vector3f at = place(request_.node);

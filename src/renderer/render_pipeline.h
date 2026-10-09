@@ -177,6 +177,10 @@ public:
     gfx::PipelineHandle CurrentOverlayStrokePSO() const;
     gfx::PipelineHandle CurrentBehindStrokePSO() const;
     gfx::Format SceneTargetFormat() const;
+    /// @brief Whether this frame's scene lands in the HDR target with the
+    ///        tonemap after it: what a display colour drawn into the scene has
+    ///        to be mapped for (core/tonemap_math.h).
+    bool SceneIsTonemapped() const;
 
     /// @brief The colour format a target must have to be the destination of
     ///        the frame this pipeline would render into it next.

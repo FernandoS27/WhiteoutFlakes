@@ -48,4 +48,23 @@ inline f32 HdrForDisplay(f32 d, f32 exposure) {
     return AcesFilmicInverse(SrgbToLinear(d)) * invExp;
 }
 
+// A display colour as the linear scene colour that tonemaps, at `exposure`,
+// back onto its hue: for a line or a mark drawn INTO the HDR scene. The curve
+// only approaches 1, so a display channel of 1 needs a scene value near 7,
+// which dominates every blended fringe pixel and blooms. The colour is scaled
+// down, in linear, until its brightest channel needs a scene value of 1: under
+// the bloom's cutoff, and the same hue.
+inline void HdrSceneColorFor(f32 rgb[3], f32 exposure) {
+    const f32 peak = AcesFilmic(exposure);
+    f32 linear[3];
+    f32 brightest = 0.0f;
+    for (i32 k = 0; k < 3; ++k) {
+        linear[k] = SrgbToLinear(rgb[k]);
+        brightest = brightest > linear[k] ? brightest : linear[k];
+    }
+    const f32 scale = brightest > peak ? peak / brightest : 1.0f;
+    for (i32 k = 0; k < 3; ++k)
+        rgb[k] = AcesFilmicInverse(linear[k] * scale) / exposure;
+}
+
 } // namespace whiteout::flakes::renderer::core

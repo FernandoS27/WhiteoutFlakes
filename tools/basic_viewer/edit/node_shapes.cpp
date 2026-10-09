@@ -20,23 +20,23 @@ constexpr u32 Rgba(i32 r, i32 g, i32 b, i32 a) {
 }
 
 /// State is drawn ON the node: a selected node's whole body, joint and link
-/// take one of these instead of its kind's hue.
+/// take the state's ink (`NodeInks`) instead of its kind's hue.
 ///
 /// Tried the other way in R1 — kind hue kept, a magenta ring added around the
 /// marker — and it read worse on a real rig: a dozen selected nodes became a
 /// dozen floating circles attached to nothing, and the thing selected was
 /// still drawn in the colour of not being selected. A state that repaints the
 /// node is the one the eye finds.
-constexpr u32 kSelected = kSelectedRgba;
-constexpr u32 kHovered = kHoveredRgba;
-constexpr u32 kSelectedHovered = kSelectedHoveredRgba;
-static_assert(kSelected == Rgba(255, 150, 40, 255) && kHovered == Rgba(255, 242, 170, 255) &&
-              kSelectedHovered == Rgba(255, 194, 96, 255));
-constexpr u32 kLink = Rgba(150, 152, 162, 210);
-/// A frozen node (EDIT_MODE_WHEEL_PLAN.md §3.2): 3ds Max's flat grey. Darker
+///
+/// A frozen node (EDIT_MODE_WHEEL_PLAN.md §3.2) is 3ds Max's flat grey. Darker
 /// than it was, because Rest now dims toward grey too and the two converged —
 /// frozen has to read as scenery, not as "some way from the selection".
-constexpr u32 kFrozen = Rgba(96, 98, 104, 235);
+static_assert(NodeInks{}.selected == Rgba(255, 150, 40, 255) && NodeInks{}.hovered == Rgba(255, 242, 170, 255) &&
+              NodeInks{}.selectedHovered == Rgba(255, 194, 96, 255) && NodeInks{}.bone == Rgba(205, 207, 216, 235) &&
+              NodeInks{}.helper == Rgba(158, 148, 138, 205) && NodeInks{}.link == Rgba(150, 152, 162, 210) &&
+              NodeInks{}.frozen == Rgba(96, 98, 104, 235));
+
+NodeInks s_inks;
 
 Vector4f ToColor(u32 rgba) {
     const auto ch = [rgba](i32 shift) {
@@ -797,27 +797,34 @@ f32 BoneFinWidth(f32 length, f32 unit) {
     return std::min(std::max(length * 0.12f, unit * 0.22f), length * 0.4f);
 }
 
-/// Warm slate, not cool. A helper used to share the bone's 229° hue and differ
-/// only in value, so the two families read as one at any distance; 30° puts it
-/// on the other side of neutral (§1).
-constexpr u32 kHelperInk = Rgba(158, 148, 138, 205);
+const NodeInks& Inks() {
+    return s_inks;
+}
 
+void SetNodeInks(const NodeInks& inks) {
+    s_inks = inks;
+}
+
+/// The first palette's helper is a warm slate, not cool. A helper used to
+/// share the bone's 229° hue and differ only in value, so the two families
+/// read as one at any distance; 30° puts it on the other side of neutral (§1).
 u32 NodeKindColorRgba(const wem::Node& node) {
+    const NodeInks& inks = s_inks;
     switch (node.kind) {
     case wem::NodeKind::Bone:
-        return Rgba(205, 207, 216, 235);
+        return inks.bone;
     case wem::NodeKind::Helper:
-        return kHelperInk;
+        return inks.helper;
     case wem::NodeKind::Attachment:
-        return Rgba(92, 210, 226, 235);
+        return inks.attachment;
     case wem::NodeKind::Light: {
         const auto* light = std::get_if<wem::LightPayload>(&node.payload);
         if (!light)
-            // A warm off-white at exactly the held value. Not the old pale
-            // yellow held down, which landed 15 points from a camera at Rest
-            // and made "a light with no payload" and "an unfocused camera" the
-            // same mark (measured in G-R2).
-            return Rgba(204, 200, 160, 235);
+            // The first palette's is a warm off-white at exactly the held
+            // value. Not the old pale yellow held down, which landed 15 points
+            // from a camera at Rest and made "a light with no payload" and "an
+            // unfocused camera" the same mark (measured in G-R2).
+            return inks.light;
         // A light wears its own colour, which is the one entry in this table
         // the FILE chooses — so it is the one that can collide with a state.
         // A pale light is very nearly the hover cream, so the VALUE is held at
@@ -832,32 +839,33 @@ u32 NodeKindColorRgba(const wem::Node& node) {
         return Rgba(ch(light->color.x), ch(light->color.y), ch(light->color.z), 235);
     }
     case wem::NodeKind::Camera:
-        return Rgba(232, 190, 92, 235);
+        return inks.camera;
     case wem::NodeKind::ParticleEmitter:
     case wem::NodeKind::Wc3ParticleEmitter1:
     case wem::NodeKind::Wc3ParticleEmitter2:
     case wem::NodeKind::Sc2ParticleEmitter:
     case wem::NodeKind::M2ParticleEmitter:
-        return Rgba(240, 150, 70, 235);
+        return inks.emitter;
     case wem::NodeKind::Wc3CornEmitter:
-        // A redder fire than the classic emitters' orange: another system,
-        // and the further from the selection's amber the better.
-        return Rgba(255, 72, 48, 235);
+        // Another system than the classic emitters: the first palette's is a
+        // redder fire than their orange, and further from the selection's.
+        return inks.corn;
     case wem::NodeKind::RibbonEmitter:
     case wem::NodeKind::Wc3RibbonEmitter:
     case wem::NodeKind::Sc2RibbonEmitter:
-        return Rgba(190, 130, 235, 235);
+        return inks.ribbon;
     case wem::NodeKind::Event:
-        return Rgba(240, 226, 92, 235);
+        return inks.event;
     case wem::NodeKind::CollisionShape:
-        return Rgba(110, 212, 120, 235);
+        return inks.collision;
     case wem::NodeKind::ForceField:
-        return Rgba(90, 200, 220, 235);
+        return inks.forceField;
     case wem::NodeKind::VertexWarp:
-        return Rgba(210, 120, 190, 235);
+        return inks.vertexWarp;
     case wem::NodeKind::Wc3FaceFx:
-        // A skin tone, well off the camera's gold and the emitters' orange.
-        return Rgba(236, 160, 150, 235);
+        // The first palette's is a skin tone, well off the camera's gold and
+        // the emitters' orange.
+        return inks.faceFx;
     case wem::NodeKind::Count:
         break;
     }
@@ -867,14 +875,14 @@ u32 NodeKindColorRgba(const wem::Node& node) {
 u32 NodeStateColorRgba(const wem::Node& node, NodeEmphasis emphasis, bool selected, bool hovered,
                        bool frozen, bool placement) {
     if (frozen)
-        return kFrozen;
-    u32 color = placement ? kHelperInk : NodeKindColorRgba(node);
+        return s_inks.frozen;
+    u32 color = placement ? s_inks.helper : NodeKindColorRgba(node);
     if (selected && hovered)
-        color = kSelectedHovered;
+        color = s_inks.selectedHovered;
     else if (selected)
-        color = kSelected;
+        color = s_inks.selected;
     else if (hovered)
-        color = kHovered;
+        color = s_inks.hovered;
     else if (emphasis == NodeEmphasis::Rest)
         // Only where no state has taken the colour already: Rest keeps its HUE
         // and loses its weight, so what family a node belongs to is still
@@ -952,7 +960,11 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         const auto ghostOf = [&](u32 rgba) -> std::optional<Vector4f> {
             if (!ghosted)
                 return std::nullopt;
-            return ToColor(Dim(rgba, 0.35f));
+            // A node in a state keeps most of its colour through the mesh. At
+            // the rig's 0.35 a selected bone inside the model was the faintest
+            // line of its neighbourhood: a state's colour is darker than a
+            // bone's near-white to begin with.
+            return ToColor(Dim(rgba, marked ? 0.7f : 0.35f));
         };
         Pen pen{&out, ToColor(ink), solid, ghostOf(ink), nullptr, i};
         // §7: the node wearing a state colour wears it at weight. The ghost
@@ -1030,8 +1042,8 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                 // at full weight from a dimmed helper is a line the eye follows
                 // to something it was told not to look at.
                 const u32 tint =
-                    here.emphasis == NodeEmphasis::Rest ? Dim(kLink, 0.55f) : kLink;
-                const u32 linkInk = here.frozen ? kFrozen : marked ? ink : tint;
+                    here.emphasis == NodeEmphasis::Rest ? Dim(s_inks.link, 0.55f) : s_inks.link;
+                const u32 linkInk = here.frozen ? s_inks.frozen : marked ? ink : tint;
                 Pen link = pen;
                 link.color = ToColor(linkInk);
                 link.ghost = ghostOf(linkInk);

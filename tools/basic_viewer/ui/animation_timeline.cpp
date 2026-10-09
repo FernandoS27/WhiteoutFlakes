@@ -10,6 +10,7 @@
 #include "imgui_timeline.h"
 #include "localization.h"
 #include "ui/animation_manager.h"
+#include "ui/color_theme.h"
 #include "ui/key_properties.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -221,15 +222,22 @@ bool KindToggle(const char* labelKey, const char* tipKey, const ui::Rgba& colour
     const f32 round = ImGui::GetStyle().FrameRounding;
     const ImU32 ground = ImGui::GetColorU32(ImGuiCol_WindowBg);
     const ImU32 kind = Colour(colour);
+    const ImU32 fill = Mixed(ground, kind, 0.80f);
     dl->AddRectFilled(p0, p1,
-                      on ? Mixed(Mixed(ground, kind, 0.80f), IM_COL32_WHITE, lit * 0.18f)
-                         : Mixed(ground, kind, 0.14f + 0.16f * lit),
+                      on ? Mixed(fill, IM_COL32_WHITE, lit * 0.18f) : Mixed(ground, kind, 0.14f + 0.16f * lit),
                       round);
     dl->AddRect(p0, p1, Mixed(ground, kind, on ? 1.0f : 0.40f + 0.35f * lit), round);
     const char* label = i18n::tr(labelKey);
     const ImVec2 size = ImGui::CalcTextSize(label);
+    // A theme's colour may be a light one, where the text colour is lost: the
+    // letter takes whichever ink reads on its ground.
+    const ImVec4 lifted = ImGui::ColorConvertU32ToFloat4(fill);
+    const bool dark = ui::ReadsDarkOn({lifted.x, lifted.y, lifted.z, 1.0f});
     dl->AddText(ImVec2(std::floor((p0.x + p1.x - size.x) * 0.5f), std::floor((p0.y + p1.y - size.y) * 0.5f)),
-                on ? ImGui::GetColorU32(ImGuiCol_Text) : Mixed(kind, ImGui::GetColorU32(ImGuiCol_Text), 0.25f), label);
+                !on    ? Mixed(kind, ImGui::GetColorU32(ImGuiCol_Text), 0.25f)
+                : dark ? Mixed(ground, IM_COL32_BLACK, 0.35f)
+                       : ImGui::GetColorU32(ImGuiCol_Text),
+                label);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr(tipKey));
     return pressed;
@@ -414,9 +422,10 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     }
 
     tools::TrackBarStyle style;
-    style.kinds[0] = Colour(ui::kKeyTranslation);
-    style.kinds[1] = Colour(ui::kKeyRotation);
-    style.kinds[2] = Colour(ui::kKeyScale);
+    const ui::ThemeColors& theme = ui::Colors();
+    style.kinds[0] = Colour(theme.translation);
+    style.kinds[1] = Colour(theme.rotation);
+    style.kinds[2] = Colour(theme.scale);
     style.rulerHeight = rows.ruler;
     style.minLabelSpacing = ui::kTimelineLabelSpacing;
     style.fps = fps;
@@ -612,15 +621,15 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
         case Filter:
             // The filter: which channels count, for display, selection,
             // moving, erasing and Set Key alike (§6.3).
-            if (KindToggle("timeline.filter.t", "timeline.filter.t.tip", ui::kKeyTranslation,
+            if (KindToggle("timeline.filter.t", "timeline.filter.t.tip", ui::Colors().translation,
                            timeline.filter & edit::kTrsTranslation))
                 timeline.filter ^= edit::kTrsTranslation;
             ImGui::SameLine(0.0f, inner);
-            if (KindToggle("timeline.filter.r", "timeline.filter.r.tip", ui::kKeyRotation,
+            if (KindToggle("timeline.filter.r", "timeline.filter.r.tip", ui::Colors().rotation,
                            timeline.filter & edit::kTrsRotation))
                 timeline.filter ^= edit::kTrsRotation;
             ImGui::SameLine(0.0f, inner);
-            if (KindToggle("timeline.filter.s", "timeline.filter.s.tip", ui::kKeyScale,
+            if (KindToggle("timeline.filter.s", "timeline.filter.s.tip", ui::Colors().scale,
                            timeline.filter & edit::kTrsScale))
                 timeline.filter ^= edit::kTrsScale;
             break;

@@ -19,6 +19,7 @@
 #include "ui/material_preview_pool.h"
 #include "ui/texture_view.h"
 #include "ui/ui_context.h"
+#include "ui/theme_ink.h"
 
 #include <whiteout/models/wem/native/mdx_native.h>
 
@@ -48,7 +49,10 @@ constexpr int kRowEdge = 64;
 constexpr f32 kPaneHeight = 200.0f;
 constexpr f32 kHandlePixels = 7.0f;
 const ImVec4 kWarn(0.95f, 0.65f, 0.35f, 1.0f);
-constexpr ImU32 kHot = IM_COL32(255, 214, 72, 255);
+/// A handle in hand, as the gizmo draws one.
+ImU32 Hot() {
+    return ui::Ink(ui::Colors().active);
+}
 
 constexpr const char* kIntervalKeys[] = {"effects.texture.head_life", "effects.texture.head_decay",
                                          "effects.texture.tail_life", "effects.texture.tail_decay"};
@@ -334,7 +338,7 @@ void EffectAids::BuildTexture(edit::EditSession& session, u32 node) {
             if (cell >= 0) {
                 const ImVec2 c0(lo.x + cw * static_cast<f32>(cell % static_cast<i32>(cols)),
                                 lo.y + ch * static_cast<f32>(cell / static_cast<i32>(cols)));
-                dl->AddRect(c0, ImVec2(c0.x + cw, c0.y + ch), kHot, 0.0f, 0, 2.0f);
+                dl->AddRect(c0, ImVec2(c0.x + cw, c0.y + ch), Hot(), 0.0f, 0, 2.0f);
             }
         }
     }
@@ -426,12 +430,12 @@ void EffectAids::BuildLife(edit::EditSession& session, u32 node) {
     const auto mark = [&](f32 x, bool lit) {
         const f32 y = a.y + kRamp + 1.0f;
         dl->AddTriangleFilled(ImVec2(x, y), ImVec2(x - 5.0f, y + kMarks - 1.0f), ImVec2(x + 5.0f, y + kMarks - 1.0f),
-                              lit ? kHot : text);
+                              lit ? Hot() : text);
     };
     mark(a.x, false);
     mark(midX, lifeDrag_ == 1 || (hovered && nearMid && !lifeDrag_));
     mark(endX, lifeDrag_ == 2 || (hovered && nearEnd && !nearMid && !lifeDrag_));
-    dl->AddLine(ImVec2(endX, a.y - 2.0f), ImVec2(endX, a.y + kRamp + 2.0f), lifeDrag_ == 2 ? kHot : text, 2.0f);
+    dl->AddLine(ImVec2(endX, a.y - 2.0f), ImVec2(endX, a.y + kRamp + 2.0f), lifeDrag_ == 2 ? Hot() : text, 2.0f);
     if (hovered && (nearMid || nearEnd))
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     if (activated) {
@@ -781,7 +785,7 @@ void EffectAids::BuildRibbonMaterial(edit::EditSession& session, u32 node) {
     // The cell it shows, clamped as the runtime clamps it.
     const u32 slot = std::min(p.textureSlot, rows * cols - 1);
     const ImVec2 c0(lo.x + du * static_cast<f32>(slot / cols), lo.y + dv * static_cast<f32>(slot % cols));
-    dl->AddRect(c0, ImVec2(c0.x + du, c0.y + dv), kHot, 0.0f, 0, 2.0f);
+    dl->AddRect(c0, ImVec2(c0.x + du, c0.y + dv), Hot(), 0.0f, 0, 2.0f);
     // A click picks the cell.
     if (clicked) {
         const ImVec2 m = ImGui::GetIO().MousePos;
@@ -869,7 +873,7 @@ void EffectAids::BuildTrail(edit::EditSession& session, u32 node) {
     char seconds[64];
     std::snprintf(seconds, sizeof(seconds), "%.2f s", static_cast<double>(p.lifespan));
     dl->AddText(ImVec2(b.x + kHandlePixels + 4.0f, a.y + 3.0f), text, seconds);
-    dl->AddLine(ImVec2(b.x, a.y - 2.0f), ImVec2(b.x, b.y + 2.0f), lifeDrag_ == 2 ? kHot : text, 2.0f);
+    dl->AddLine(ImVec2(b.x, a.y - 2.0f), ImVec2(b.x, b.y + 2.0f), lifeDrag_ == 2 ? Hot() : text, 2.0f);
 
     // The right end drags the lifespan, the top and bottom edges the heights.
     const ImVec2 mouse = ImGui::GetIO().MousePos;

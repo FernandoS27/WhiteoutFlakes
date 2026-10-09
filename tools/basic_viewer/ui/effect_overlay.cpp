@@ -20,6 +20,7 @@
 #include "renderer/scene_overlay.h"
 #include "ui/effect_stage.h"
 #include "ui/ui_context.h"
+#include "ui/theme_ink.h"
 
 #include <algorithm>
 #include <cmath>
@@ -42,7 +43,10 @@ const Vector4f kFaint{240.0f / 255.0f, 150.0f / 255.0f, 70.0f / 255.0f, 0.45f};
 /// The sphere a spread is read against: dim, since the overlay draws opaque.
 const Vector4f kGuide{0.34f, 0.36f, 0.42f, 1.0f};
 constexpr ImU32 kIdle = IM_COL32(226, 232, 244, 255);
-constexpr ImU32 kHot = IM_COL32(255, 214, 72, 255);
+/// A handle in hand, as the gizmo draws one.
+ImU32 Hot() {
+    return ui::Ink(ui::Colors().active);
+}
 constexpr ImU32 kOutline = IM_COL32(20, 22, 28, 255);
 
 const char* T(const char* key) {
@@ -502,7 +506,7 @@ void EffectOverlay::BuildPre2(edit::EditSession& session, u32 node, const edit::
         for (usize i = 0; i < handles.size(); ++i)
             if (handles[i].field == static_cast<Field>(static_cast<u8>(Field::StartSize) + k))
                 handleLit = lit(i);
-        dl->AddQuad(c[0], c[1], c[2], c[3], handleLit ? kHot : kIdle, 1.5f);
+        dl->AddQuad(c[0], c[1], c[2], c[3], handleLit ? Hot() : kIdle, 1.5f);
     }
     f32 played[static_cast<usize>(Field::Count)] = {};
     for (usize f = 0; f <= static_cast<usize>(Field::Area); ++f)
@@ -737,7 +741,7 @@ void EffectOverlay::RunHandles(edit::EditSession& session, u32 node, const std::
     };
     for (usize i = 0; i < handles.size(); ++i) {
         const Handle& h = handles[i];
-        const ImU32 fill = lit(i) ? kHot : kIdle;
+        const ImU32 fill = lit(i) ? Hot() : kIdle;
         const f32 r = kDotPixels * scale;
         const ImVec2 p = h.screen;
         switch (h.mark) {

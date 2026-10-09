@@ -59,7 +59,12 @@ inline bool PointInQuad(const ImVec2& p, const ImVec2 q[4]) {
 // `areaMin..areaMax` — the 3D view's screen rectangle, which is the host's to
 // know: it is the window less whatever chrome overlays it, and a cube that
 // anchored to the window instead would sit on top of a right-edge panel.
-inline void DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const ImVec2& areaMax) {
+//
+// `faceColors`, when given, is six colours for Front, Back, Left, Right, Top
+// and Bottom in place of the cube's own: a host that colours its axes can put
+// the same three on the faces that look along them.
+inline void DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const ImVec2& areaMax,
+                         const ImU32* faceColors = nullptr) {
     using renderer::CoordinateSystem;
     using renderer::CoordSpace;
 
@@ -268,7 +273,8 @@ inline void DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const 
         if (hover)
             hoverFace = i;
 
-        const ImU32 fill = hover ? detail::Brighten(kFaceColor[i], 0.38f) : kFaceColor[i];
+        const ImU32 face = faceColors ? faceColors[i] : kFaceColor[i];
+        const ImU32 fill = hover ? detail::Brighten(face, 0.38f) : face;
         dl->AddConvexPolyFilled(quad, 4, fill);
         dl->AddPolyline(quad, 4, IM_COL32(28, 32, 40, 255), ImDrawFlags_Closed, 1.5f);
         drawFaceLabel(i);

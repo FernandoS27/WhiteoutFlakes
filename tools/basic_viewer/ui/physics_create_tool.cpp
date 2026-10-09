@@ -288,7 +288,7 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
         const std::optional<Vector3f> point = step == edit::PhysicsStep::Height ? UpFrom(context) : OnPlane(context);
         if (point)
             ghost(guessed(*point));
-        ui::DrawPointerHint(dl, T(StepHintKey(kind_, step, false)), ui::kPointerWaiting, T("physics.create.hint.back"));
+        ui::DrawPointerHint(dl, T(StepHintKey(kind_, step, false)), ui::PointerWaiting(), T("physics.create.hint.back"));
         if (!context.blocked && point && (finish_ || ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
             steps_.points.push_back(*point);
             if (steps_.points.size() >= steps.size()) {
@@ -306,7 +306,7 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
         const std::optional<Vector3f> point = OnPlane(context);
         if (dragging_ && point) {
             ghost(guessed(*point));
-            ui::DrawPointerHint(dl, T("physics.create.hint.drag"), ui::kPointerWaiting, T("physics.create.hint.back"));
+            ui::DrawPointerHint(dl, T("physics.create.hint.drag"), ui::PointerWaiting(), T("physics.create.hint.back"));
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             if (!dragging_ && draw && !steps_.points.empty()) {
@@ -347,7 +347,7 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
         std::snprintf(text, sizeof text, T(compound ? "physics.create.hint.add" : "physics.create.hint.fit"),
                       kindWord.c_str(), NodeName(model.nodes, bone).c_str());
     }
-    ui::DrawPointerHint(dl, text, ui::kPointerWaiting, T("physics.create.hint.back"));
+    ui::DrawPointerHint(dl, text, ui::PointerWaiting(), T("physics.create.hint.back"));
     if (context.blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         return !context.blocked;
     pressing_ = true;
@@ -408,7 +408,7 @@ bool PhysicsCreateTool::RunForce(const Context& context) {
         const std::optional<Vector3f> point = step == edit::PhysicsStep::Height ? UpFrom(context) : OnPlane(context);
         if (point)
             ghost(guessed(*point));
-        ui::DrawPointerHint(dl, T(hintOf(step)), ui::kPointerWaiting, T("physics.create.hint.back"));
+        ui::DrawPointerHint(dl, T(hintOf(step)), ui::PointerWaiting(), T("physics.create.hint.back"));
         if (!context.blocked && point && (finish_ || ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
             steps_.points.push_back(*point);
             if (steps_.points.size() >= steps.size())
@@ -424,7 +424,7 @@ bool PhysicsCreateTool::RunForce(const Context& context) {
         const std::optional<Vector3f> point = OnPlane(context);
         if (dragging_ && point) {
             ghost(guessed(*point));
-            ui::DrawPointerHint(dl, T("physics.create.hint.drag"), ui::kPointerWaiting, T("physics.create.hint.back"));
+            ui::DrawPointerHint(dl, T("physics.create.hint.drag"), ui::PointerWaiting(), T("physics.create.hint.back"));
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             if (!dragging_ && !steps_.points.empty()) {
@@ -451,7 +451,7 @@ bool PhysicsCreateTool::RunForce(const Context& context) {
                   T(steps.front() == edit::PhysicsStep::Corner ? "physics.create.hint.force_corner"
                                                                : "physics.create.hint.force_centre"),
                   T(edit::ForceKindKey(forceKind_)));
-    ui::DrawPointerHint(dl, text, ui::kPointerWaiting, T("physics.create.hint.back"));
+    ui::DrawPointerHint(dl, text, ui::PointerWaiting(), T("physics.create.hint.back"));
     if (context.blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         return !context.blocked;
     pressing_ = true;
@@ -525,7 +525,7 @@ bool PhysicsCreateTool::RunCollider(const Context& context) {
         const std::optional<Vector3f> point = OnPlane(context);
         if (point)
             ghost(guessed(*point));
-        ui::DrawPointerHint(dl, T(hintOf(step)), ui::kPointerWaiting, T("physics.create.hint.back"));
+        ui::DrawPointerHint(dl, T(hintOf(step)), ui::PointerWaiting(), T("physics.create.hint.back"));
         if (!context.blocked && point && (finish_ || ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
             steps_.points.push_back(*point);
             if (steps_.points.size() >= steps.size())
@@ -541,7 +541,7 @@ bool PhysicsCreateTool::RunCollider(const Context& context) {
         const std::optional<Vector3f> point = OnPlane(context);
         if (dragging_ && point) {
             ghost(guessed(*point));
-            ui::DrawPointerHint(dl, T("physics.create.hint.drag"), ui::kPointerWaiting, T("physics.create.hint.back"));
+            ui::DrawPointerHint(dl, T("physics.create.hint.drag"), ui::PointerWaiting(), T("physics.create.hint.back"));
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             if (!dragging_ && !steps_.points.empty()) {
@@ -567,7 +567,7 @@ bool PhysicsCreateTool::RunCollider(const Context& context) {
     const std::string boneWord = bone < model.nodes.size() ? NodeName(model.nodes, bone) : T("physics.collider.root");
     char text[256];
     std::snprintf(text, sizeof text, T(StepHintKey(kind, steps.front(), true)), kindWord.c_str(), boneWord.c_str());
-    ui::DrawPointerHint(dl, text, ui::kPointerWaiting, T("physics.create.hint.back"));
+    ui::DrawPointerHint(dl, text, ui::PointerWaiting(), T("physics.create.hint.back"));
     if (context.blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         return !context.blocked;
     pressing_ = true;
@@ -599,7 +599,7 @@ bool PhysicsCreateTool::RunJoin(const Context& context) {
         const bool bare = target && !form_.fitBare && target->kind == Kind::Bone &&
                           model.physics.firstBodyOn(target->id) == nullptr;
         ui::DrawPointerHint(dl, T(bare ? "physics.refused.draw_first" : "physics.create.hint.join_first"),
-                            bare ? ui::kPointerRefused : ui::kPointerWaiting, T("physics.create.hint.back"));
+                            bare ? ui::kPointerRefused : ui::PointerWaiting(), T("physics.create.hint.back"));
         if (!context.blocked && target && !bare && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
             holder_ = target;
         return !context.blocked;
@@ -616,7 +616,7 @@ bool PhysicsCreateTool::RunJoin(const Context& context) {
     char text[256];
     std::snprintf(text, sizeof text, T("physics.create.hint.join_next"), NodeName(model.nodes, holderNode).c_str());
     const char* refusal = target ? edit::CanJoin(document, m, *holder_, *target, form_.fitBare) : nullptr;
-    ui::DrawPointerHint(dl, refusal ? T(refusal) : text, refusal ? ui::kPointerRefused : ui::kPointerWaiting,
+    ui::DrawPointerHint(dl, refusal ? T(refusal) : text, refusal ? ui::kPointerRefused : ui::PointerWaiting(),
                         second ? T("physics.create.hint.join_held") : T("physics.create.hint.join_end"));
     if (context.blocked || !target || refusal || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         return !context.blocked;

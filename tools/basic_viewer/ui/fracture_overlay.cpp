@@ -238,8 +238,8 @@ void FractureOverlay::Build() {
         const ImVec2 hi(std::max(pressAt_.x, mouse.x), std::max(pressAt_.y, mouse.y));
         if (marquee_) {
             ImDrawList* dl = ImGui::GetBackgroundDrawList();
-            dl->AddRectFilled(lo, hi, ui::kMarqueeFill);
-            dl->AddRect(lo, hi, ui::kMarqueeLine, 0.0f, 0, 1.4f);
+            dl->AddRectFilled(lo, hi, ui::MarqueeFill());
+            dl->AddRect(lo, hi, ui::MarqueeLine(), 0.0f, 0, 1.4f);
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             pressing_ = false;
@@ -445,9 +445,9 @@ bool FractureOverlay::BuildPlanes(const edit::EditSession& session, const Matrix
         const bool hovered = p == over;
         const bool idle = drafted && p < f.draft->result.planeParts.size() && f.draft->result.planeParts[p] == 0;
         // The pick repaints it; one that parts nothing is grey.
-        const u32 rgba = picked && hovered ? edit::kSelectedHoveredRgba
-                         : picked          ? edit::kSelectedRgba
-                         : hovered         ? edit::kHoveredRgba
+        const u32 rgba = picked && hovered ? edit::SelectedHoveredRgba()
+                         : picked          ? edit::SelectedRgba()
+                         : hovered         ? edit::HoveredRgba()
                          : idle            ? kIdlePlaneRgba
                                            : kPlaneRgba;
         const bool lit = picked || hovered;

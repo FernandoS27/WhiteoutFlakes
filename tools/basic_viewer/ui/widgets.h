@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include "color_pack.h"
+#include "ui/theme_ink.h"
 #include "ui/ui_context.h"
 #include "whiteout/flakes/types.h"
 
@@ -69,10 +70,12 @@ f32 GoToFieldWidth();
 
 // ---- The pointer's own words ----
 
-/// The vocabulary a tool uses beside the pointer. `kPointerWaiting` is the same
-/// cream a hovered element wears, which is not a coincidence: both mean "this is
-/// what you are pointing at".
-inline constexpr ImU32 kPointerWaiting = IM_COL32(255, 242, 170, 255);
+/// The vocabulary a tool uses beside the pointer. `PointerWaiting` is the
+/// colour a hovered element wears, which is not a coincidence: both mean "this
+/// is what you are pointing at".
+inline ImU32 PointerWaiting() {
+    return Ink(Colors().nodes.hovered);
+}
 inline constexpr ImU32 kPointerQuiet = IM_COL32(226, 228, 236, 235);
 inline constexpr ImU32 kPointerRefused = IM_COL32(255, 115, 90, 255);
 inline constexpr ImU32 kPointerPlate = IM_COL32(18, 22, 28, 215);

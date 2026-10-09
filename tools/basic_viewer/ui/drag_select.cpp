@@ -29,10 +29,10 @@ DragSelect::Step DragSelect::Track(ImVec2 mouse, bool down, bool lasso, ImDrawLi
             const ImVec2& last = lasso_.back();
             if (std::hypot(mouse.x - last.x, mouse.y - last.y) > 2.0f)
                 lasso_.push_back(mouse);
-            dl->AddPolyline(lasso_.data(), static_cast<int>(lasso_.size()), kMarqueeLine, ImDrawFlags_Closed, 1.4f);
+            dl->AddPolyline(lasso_.data(), static_cast<int>(lasso_.size()), MarqueeLine(), ImDrawFlags_Closed, 1.4f);
         } else {
-            dl->AddRectFilled(lo, hi, kMarqueeFill);
-            dl->AddRect(lo, hi, kMarqueeLine, 0.0f, 0, 1.4f);
+            dl->AddRectFilled(lo, hi, MarqueeFill());
+            dl->AddRect(lo, hi, MarqueeLine(), 0.0f, 0, 1.4f);
         }
     }
     if (down)

@@ -61,6 +61,7 @@
 #include "ui/curve_window.h"
 #include "ui/hotkeys.h"
 #include "ui/tab_bar.h"
+#include "ui/theme_ink.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/workspace_layout.h"
@@ -156,7 +157,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_,
-               hotkeys_, interfaceWindow_, aboutWindow_),
+               hotkeys_, interfaceWindow_, themesWindow_, aboutWindow_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
       uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
@@ -252,6 +253,7 @@ void ViewerUI::BuildFrame() {
     settings_.Build();
     hotkeys_.Build();
     interfaceWindow_.Build();
+    themesWindow_.Build();
     aboutWindow_.Build();
     animationWindow_.Build();
     animationManager_.Build();
@@ -1692,7 +1694,24 @@ void ViewerUI::BuildViewCube() {
     // owns the right edge, and a cube anchored there would be drawn over it.
     const ui::Rect view = ui::ViewportRect(ctx_.app);
     renderer::Camera* stage = effectStage_.ViewCamera();
-    tools::DrawViewCube(stage ? *stage : ctx_.app.Service().Scene().Camera(), view.min, view.max);
+    // Each face in the colour of the axis it looks along, the positive side
+    // the lighter and both held dark enough for the word on them. Traditional
+    // keeps the cube's own six.
+    ImU32 faces[6];
+    const bool own = ui::ActiveColorTheme() == ui::ColorTheme::Traditional;
+    if (!own) {
+        const ui::ThemeColors& colors = ui::Colors();
+        const auto face = [](const ui::Rgba& c, f32 keep) {
+            return ui::Ink({c.r * keep, c.g * keep, c.b * keep, 1.0f}, 240);
+        };
+        // Front and back look along Y, left and right along X.
+        const i32 axisOf[6] = {1, 1, 0, 0, 2, 2};
+        const bool positive[6] = {true, false, false, true, true, false};
+        for (i32 f = 0; f < 6; ++f)
+            faces[f] = face(colors.axis[axisOf[f]], positive[f] ? 0.62f : 0.42f);
+    }
+    tools::DrawViewCube(stage ? *stage : ctx_.app.Service().Scene().Camera(), view.min, view.max,
+                        own ? nullptr : faces);
 }
 
 bool ViewerUI::RequestQuit() {
@@ -2019,6 +2038,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     }
     if (panel == "interface-reset") {
         interfaceWindow_.AskResetForShot();
+        return true;
+    }
+    // Preferences > Themes, in whichever `--ui-shot-theme` names.
+    if (panel == "themes") {
+        themesWindow_.Open();
         return true;
     }
     if (panel == "about") {

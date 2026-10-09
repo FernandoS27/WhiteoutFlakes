@@ -88,6 +88,9 @@ struct WheelStyle {
     /// A second ring, outside another. Its dead zone is that ring, so it draws
     /// nothing there.
     bool nested = false;
+    /// What a lit sector, a thrown pip and the aim on the hub are drawn in.
+    /// Zero takes the chrome's own, `ImGuiCol_ButtonActive`.
+    ImU32 accent = 0;
 };
 
 /// Which sector of a @p count-sector ring @p pointer is in — sector 0 centred
