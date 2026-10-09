@@ -167,6 +167,9 @@ struct MeshOverlayActorState {
     /// edge whose two triangles share one is a Diagonal. Held by id, so a set
     /// that arrives before the upload lands with it.
     std::unordered_map<i32, std::vector<u32>> faceIds;
+    /// Per geoset id, the group each drawn triangle is tinted as
+    /// (`GeosetElementDisplay::groups`); 0 for none. Held by id, as face ids are.
+    std::unordered_map<i32, std::vector<u32>> faceGroups;
     /// The geosets whose element display draws in every view, sorted by id.
     std::vector<core::GeosetElementDisplay> display;
     /// The elements under the pointer: one geoset's, of one kind, drawn Hovered
@@ -203,6 +206,21 @@ struct MeshOverlayActorState {
         if (std::ranges::equal(held, triangleFaces))
             return false;
         held.assign(triangleFaces.begin(), triangleFaces.end());
+        Touch(geosetId);
+        return true;
+    }
+    /// `RenderService::SetGeosetFaceGroups`: a change repacks that geoset alone;
+    /// an empty set drops the section.
+    bool SetFaceGroups(i32 geosetId, std::span<const u32> triangleGroups) {
+        const auto found = faceGroups.find(geosetId);
+        if (triangleGroups.empty() && found == faceGroups.end())
+            return false;
+        if (found != faceGroups.end() && std::ranges::equal(found->second, triangleGroups))
+            return false;
+        if (triangleGroups.empty())
+            faceGroups.erase(found);
+        else
+            faceGroups[geosetId].assign(triangleGroups.begin(), triangleGroups.end());
         Touch(geosetId);
         return true;
     }

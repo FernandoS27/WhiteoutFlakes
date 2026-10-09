@@ -709,6 +709,13 @@ void RenderService::SetGeosetFaceIds(u32 actor, i32 geosetId, std::span<const u3
     a->render.overlay.SetFaceIds(geosetId, triangleFaces);
 }
 
+void RenderService::SetGeosetFaceGroups(u32 actor, i32 geosetId, std::span<const u32> triangleGroups) {
+    model::Actor* a = Scene().Actors().Find(actor);
+    if (!a)
+        return;
+    a->render.overlay.SetFaceGroups(geosetId, triangleGroups);
+}
+
 void RenderService::SetMeshHover(u32 actor, i32 geosetId, core::MeshElementKind kind,
                                  std::span<const u32> ids) {
     model::Actor* a = Scene().Actors().Find(actor);

@@ -27,6 +27,7 @@ constexpr const char* kGroupKeys[] = {
     "hotkey.group.selection", "hotkey.group.levels",    "hotkey.group.animation",
     "hotkey.group.mesh",      "hotkey.group.uv",        "hotkey.group.skin",
     "hotkey.group.physics",   "hotkey.group.effects",   "hotkey.group.workshop",
+    "hotkey.group.normals",
 };
 static_assert(std::size(kGroupKeys) == static_cast<usize>(hotkeys::Group::Count));
 
@@ -40,7 +41,7 @@ constexpr Place kPlaces[] = {
     {hotkeys::kSkin, "ribbon.mode.skin"},       {hotkeys::kMaterials, "ribbon.mode.materials"},
     {hotkeys::kAnimations, "ribbon.mode.animations"}, {hotkeys::kProfiles, "ribbon.mode.profiles"},
     {hotkeys::kWorkshop, "ribbon.mode.workshop"}, {hotkeys::kPhysics, "ribbon.mode.physics"},
-    {hotkeys::kEffects, "ribbon.mode.effects"},
+    {hotkeys::kEffects, "ribbon.mode.effects"}, {hotkeys::kNormals, "ribbon.mode.normals"},
     {hotkeys::kFly, "hotkeys.where.fly"},
 };
 

@@ -927,21 +927,6 @@ UvRefusal MapSelection(const ElementScope& scope, Map map) {
     });
 }
 
-bool SamplesNormal(const wem::Material& material, u32 layer) {
-    if (const auto* mdx = std::get_if<wem::native::MdxMaterial>(&material.Native())) {
-        if (layer >= mdx->layers.size())
-            return false;
-        for (const wem::native::MdxSubTexture& sub : mdx->layers[layer].subTextures)
-            if (sub.slot == wem::native::MdxSlotType::NormalMap)
-                return true;
-        return false;
-    }
-    if (material.hasNative())
-        return false;
-    const auto* body = std::get_if<wem::CompositeBody>(&material.Common().body);
-    return body && layer < body->layers.size() && body->layers[layer].target == wem::SurfaceChannel::Normal;
-}
-
 } // namespace
 
 // ---- Reading the workspace ----------------------------------------------------------
@@ -970,19 +955,6 @@ const UvSelections& ActiveUvPicks(const EditSession& session) {
 uv::UvIslands IslandsOf(const ElementScope& scope, u32 mesh, u32 set) {
     const wem::Mesh* view = ViewMesh(scope, mesh);
     return view ? uv::BuildUvIslands(*view, set) : uv::UvIslands{};
-}
-
-std::vector<u32> NormalMapSets(const wem::Document& document, u32 model) {
-    std::vector<u32> out;
-    if (model >= document.models.size())
-        return out;
-    for (const wem::ProfileMaterialSet& set : document.models[model].profileSets)
-        for (const wem::Material& material : set.materials)
-            for (u32 layer = 0; layer < LayerCountOf(material); ++layer)
-                if (SamplesNormal(material, layer))
-                    if (const std::optional<u32> reads = LayerUvSet(material, layer))
-                        out.push_back(*reads);
-    return Sorted(std::move(out));
 }
 
 namespace {

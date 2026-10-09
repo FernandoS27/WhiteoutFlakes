@@ -247,8 +247,12 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
     if (auto it = state.faceIds.find(geo.geosetId);
         it != state.faceIds.end() && it->second.size() == triangleCount)
         faceIds = it->second;
+    std::span<const u32> faceGroups;
+    if (auto it = state.faceGroups.find(geo.geosetId);
+        it != state.faceGroups.end() && it->second.size() == triangleCount)
+        faceGroups = it->second;
     const auto layout = core::MeshOverlayLayoutFor(vertexCount, static_cast<u32>(edges.size()),
-                                                   triangleCount, !faceIds.empty());
+                                                   triangleCount, !faceIds.empty(), !faceGroups.empty());
     if (layout.elementCount == 0)
         return false;
 
@@ -280,7 +284,8 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
          .boneIndices = indexSpan,
          .indices = source->indices,
          .edges = edges,
-         .faceIds = faceIds},
+         .faceIds = faceIds,
+         .faceGroups = faceGroups},
         states, layout);
     gfxDev->UnmapBuffer(g.elements);
 
@@ -407,6 +412,8 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
 
     bool weightFaces = false;
     bool weightDots = false;
+    bool groupFaces = false;
+    const bool hardEdges = display != nullptr && display->hardEdges;
     // The display's own passes set these: its occlusion (x-ray draws through)
     // and what happens to the diagonals.
     bool displayed = false;
@@ -436,7 +443,11 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             *c = core::MeshOverlayCbData{};
             c->pass = static_cast<u32>(pass);
             c->flags = (targetEncodesSrgb_ ? core::kMeshOverlayTargetEncodesSrgb : 0u) |
-                       (markedOnly && faces ? core::kMeshOverlayMarkedFacesOnly : 0u) |
+                       (markedOnly && faces && !groupFaces ? core::kMeshOverlayMarkedFacesOnly : 0u) |
+                       (groupFaces && faces ? core::kMeshOverlayGroupFaces : 0u) |
+                       (hardEdges && displayed && pass == core::MeshOverlayPass::Edges
+                            ? core::kMeshOverlayHardEdges
+                            : 0u) |
                        (markedOnly && !faces ? core::kMeshOverlayMarkedEdgesOnly : 0u) |
                        (style.shaded ? core::kMeshOverlayShadeFaces : 0u) |
                        (linearColours ? core::kMeshOverlayColorsLinear : 0u) |
@@ -458,6 +469,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
                 std::memcpy(c->hoverIds, overlay.hoverIds.data(),
                             std::min<usize>(overlay.hoverIds.size(), core::kMeshHoverMax) * sizeof(u32));
             c->faceIdBase = g.layout.faceIdCount != 0 ? g.layout.faceIdBase : core::kMeshNoFaceIds;
+            c->groupBase = g.layout.groupCount != 0 ? g.layout.groupBase : core::kMeshNoFaceIds;
             Copy4(c->diagonalColor, colors.diagonal);
             c->seamColor = core::PackOverlayColor(colors.seam);
             c->halfViewport[0] = halfViewport_[0];
@@ -481,6 +493,13 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     };
 
     const bool hoveredFaces = hovered && overlay.hoverKind == core::MeshElementKind::Face;
+    // The group tint first, so a selected or hovered face draws over it: the
+    // marked faces' blend and depth, one colour a group.
+    if (display != nullptr && display->groups && g.layout.groupCount != 0) {
+        groupFaces = true;
+        issue(core::MeshOverlayPass::Faces, true, g.layout.faceCount * 3);
+        groupFaces = false;
+    }
     if (style.faces)
         issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
     else if (g.markedFaces || mark != 0 || hoveredFaces)

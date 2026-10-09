@@ -56,6 +56,9 @@
 #include "ui/settings_window.h"
 #include "ui/ribbon.h"
 #include "ui/ui_context.h"
+#include "ui/normals_overlay.h"
+#include "ui/normals_panel.h"
+#include "ui/normals_ribbon.h"
 #include "ui/uv_overlay.h"
 #include "ui/uv_panel.h"
 #include "ui/uv_ribbon.h"
@@ -142,6 +145,7 @@ public:
     bool EditorWantsMouse() const {
         return nodeOverlay_.WantsMouse() || meshOverlay_.WantsMouse() ||
                elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || uvOverlay_.WantsMouse() ||
+               normalsOverlay_.WantsMouse() ||
                physicsOverlay_.WantsMouse() || sceneMergeOverlay_.WantsMouse() || portraitOverlay_.WantsMouse() ||
                fractureOverlay_.WantsMouse() || effectOverlay_.WantsMouse();
     }
@@ -208,6 +212,7 @@ private:
     /// The UV workspace's shots (EDIT_MODE_UV_PLAN.md U10), and the edits
     /// three of them make once the model is on the GPU.
     bool OpenUvForShot(std::string_view panel);
+    bool OpenNormalsForShot(std::string_view panel);
     bool EditUvAfterSettleForShot(std::string_view panel);
     /// `--ui-shot-panel icons`: every ribbon glyph under its name, over
     /// everything else (EDIT_MODE_SKIN_UX_PLAN.md G-U0).
@@ -253,6 +258,10 @@ private:
     UvPanel uvPanel_;
     UvWheel uvWheel_;
     UvRibbon uvRibbon_;
+    // The Normals workspace's, on the same element views (EDIT_MODE_NORMALS_DESIGN.md §6).
+    NormalsOverlay normalsOverlay_;
+    NormalsPanel normalsPanel_;
+    NormalsRibbon normalsRibbon_;
     /// The Physics workspace (WEM_PHYSICS_DESIGN.md §9): its view, its
     /// right-edge panel, and its ribbon groups, which run its keys too.
     PhysicsOverlay physicsOverlay_;

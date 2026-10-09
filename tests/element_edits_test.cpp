@@ -695,7 +695,21 @@ TEST_CASE("Flip reverses the polygons and Hard changes flags and nothing else", 
     const u32 edge = bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0});
     REQUIRE(edge != wem::kInvalidIndex);
     bench.session.ElementPicksToChange().Of(0).edges.SetAll({edge});
-    CHECK(edit::RunSharpen(bench.Scope(), MeshLevel::Polygon, true).Refused());
+    // At the Polygon level Hard is every edge of the selected polygons
+    // (EDIT_MODE_NORMALS_DESIGN.md §7). Mesh 1's four triangles are still
+    // selected: its two diagonals go hard, and so do the two border edges its
+    // flipped first quad now shares with mesh 0's corner cell, on both meshes.
+    // A border with nothing across it has nothing to break against.
+    REQUIRE_FALSE(edit::RunSharpen(bench.Scope(), MeshLevel::Polygon, true).Refused());
+    bench.Refresh();
+    const auto hardIn = [&](u32 m) {
+        u32 hard = 0;
+        for (const u8 flag : bench.Mesh(m).attributes.get<const u8>(geom::names::kSharp, geom::Domain::Edge))
+            hard += flag != 0 ? 1 : 0;
+        return hard;
+    };
+    CHECK(hardIn(1) == 4);
+    CHECK(hardIn(0) == 2);
     REQUIRE_FALSE(edit::RunSharpen(bench.Scope(), MeshLevel::Edge, true).Refused());
     bench.Refresh();
     CHECK(bench.Mesh(0).attributes.get<const u8>(geom::names::kSharp, geom::Domain::Edge)[edge] == 1);
@@ -705,7 +719,7 @@ TEST_CASE("Flip reverses the polygons and Hard changes flags and nothing else", 
     REQUIRE_FALSE(edit::RunSharpen(bench.Scope(), MeshLevel::Edge, false).Refused());
     bench.Refresh();
     CHECK(bench.Mesh(0).attributes.get<const u8>(geom::names::kSharp, geom::Domain::Edge)[edge] == 0);
-    CHECK(bench.session.JournalSize() == 3);
+    CHECK(bench.session.JournalSize() == 4);
 }
 
 TEST_CASE("An extrude previews on its amount and applies as one entry", "[elements][edits]") {

@@ -232,10 +232,12 @@ TEST_CASE("MeshOverlayCbData is MeshOverlayData's layout", "[mesh_overlay]") {
     CHECK(offsetof(MeshOverlayCbData, hoveredColor) == 128);
     CHECK(offsetof(MeshOverlayCbData, diagonalColor) == 144);
     CHECK(offsetof(MeshOverlayCbData, faceIdBase) == 160); // ext.x
+    CHECK(offsetof(MeshOverlayCbData, groupBase) == 168);  // ext.z
     CHECK(offsetof(MeshOverlayCbData, hoverIds) == 176);
     // A frame that uses none of it writes what it always did.
     CHECK(MeshOverlayCbData{}.hover == 0u);
     CHECK(MeshOverlayCbData{}.faceIdBase == kMeshNoFaceIds);
+    CHECK(MeshOverlayCbData{}.groupBase == kMeshNoFaceIds);
 }
 
 TEST_CASE("The depth pull is a fraction of the eye distance either way round", "[mesh_overlay]") {
@@ -342,7 +344,8 @@ TEST_CASE("The overlay's control bits are distinct", "[mesh_overlay][marks]") {
                         kMeshOverlayShadeFaces,        kMeshOverlayMarkedEdgesOnly,
                         kMeshOverlayColorsLinear,      kMeshOverlayPullFaces,
                         kMeshOverlayWeightFaces,       kMeshOverlayWeightDots,
-                        kMeshOverlayHideDiagonals,     kMeshOverlayShowDiagonals};
+                        kMeshOverlayHideDiagonals,     kMeshOverlayShowDiagonals,
+                        kMeshOverlayHardEdges,         kMeshOverlayGroupFaces};
     u32 seen = 0;
     for (const u32 b : bits) {
         CHECK(b != 0u);
@@ -557,6 +560,73 @@ TEST_CASE("An edge inside one face packs as a diagonal", "[mesh_overlay][modelli
                     plain);
     for (u32 e = 0; e < edges.size(); ++e)
         CHECK(bare[(plain.edgeBase + e) * 4 + 3] == 0.0f);
+}
+
+TEST_CASE("Face groups pack after the face ids, four to an element", "[mesh_overlay][normals]") {
+    // The two quads again, five triangles' worth of groups to cross an element.
+    const std::vector<u32> indices = {0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 0, 1, 3};
+    const std::vector<u32> faceIds = {7, 7, 9, 9, 11};
+    const std::vector<u32> groups = {3, 3, 0, 0, 12};
+    const std::vector<Vector3f> positions = {{0, 0, 0}, {1, 0, 0}, {2, 0, 0},
+                                             {0, 1, 0}, {1, 1, 0}, {2, 1, 0}};
+    const auto edges = BuildMeshEdges(indices, 6);
+    const u32 edgeCount = static_cast<u32>(edges.size());
+    const auto layout = MeshOverlayLayoutFor(6, edgeCount, 5, true, true);
+    CHECK(layout.faceIdCount == 2);
+    CHECK(layout.groupBase == layout.faceIdBase + 2);
+    CHECK(layout.groupCount == 2);
+    CHECK(layout.elementCount == layout.groupBase + 2);
+    std::vector<f32> out(layout.elementCount * 4, -1.0f);
+    PackMeshOverlay(out,
+                    {.positions = positions, .indices = indices, .edges = edges, .faceIds = faceIds,
+                     .faceGroups = groups},
+                    nullptr, layout);
+    const f32* packed = &out[layout.groupBase * 4];
+    for (u32 f = 0; f < 5; ++f)
+        CHECK(packed[f] == static_cast<f32>(groups[f]));
+    CHECK(packed[5] == 0.0f); // past the last triangle: no group
+    // The face ids are where they were.
+    CHECK(out[layout.faceIdBase * 4 + 4] == 11.0f);
+
+    // Groups without face ids sit straight after the faces.
+    const auto alone = MeshOverlayLayoutFor(6, edgeCount, 5, false, true);
+    CHECK(alone.faceIdCount == 0);
+    CHECK(alone.groupBase == alone.faceBase + 5);
+    CHECK(alone.elementCount == alone.groupBase + 2);
+    // And with neither the buffer is what it always was.
+    const auto plain = MeshOverlayLayoutFor(6, edgeCount, 5);
+    CHECK(plain.groupCount == 0);
+    CHECK(plain.elementCount == plain.faceBase + 5);
+    CHECK(plain.elementCount == MeshOverlayLayoutFor(6, edgeCount, 5, false, false).elementCount);
+}
+
+TEST_CASE("Neighbouring face groups take colours that tell apart", "[mesh_overlay][normals]") {
+    f32 previous[3] = {0, 0, 0};
+    MeshOverlayGroupColor(1, previous);
+    for (u32 group = 2; group <= 64; ++group) {
+        f32 colour[3];
+        MeshOverlayGroupColor(group, colour);
+        f32 apart = 0.0f;
+        for (i32 i = 0; i < 3; ++i) {
+            CHECK(colour[i] >= 0.2f);
+            CHECK(colour[i] <= 0.95f);
+            apart += (colour[i] - previous[i]) * (colour[i] - previous[i]);
+            previous[i] = colour[i];
+        }
+        CHECK(apart > 0.05f);
+    }
+}
+
+TEST_CASE("An element display says hard edges and groups, and neither by default", "[mesh_overlay][normals]") {
+    GeosetElementDisplay display;
+    CHECK_FALSE(display.hardEdges);
+    CHECK_FALSE(display.groups);
+    GeosetElementDisplay other = display;
+    other.hardEdges = true;
+    CHECK_FALSE(other == display); // a change is a change: SetDisplay sees it
+    other = display;
+    other.groups = true;
+    CHECK_FALSE(other == display);
 }
 
 TEST_CASE("A hover names its count and its kind in one word", "[mesh_overlay][modelling]") {

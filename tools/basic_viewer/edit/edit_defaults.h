@@ -15,6 +15,7 @@
 #include "edit/effect_view.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/node_view.h"
+#include "edit/normals_state.h"
 #include "edit/physics_edits.h"
 #include "edit/skin_state.h"
 #include "edit/timeline_state.h"
@@ -30,6 +31,7 @@ struct EditDefaults {
     SkinViewOptions skinView;
     BrushState brush;
     UvViewOptions uv;
+    NormalsViewOptions normals;
     KeyReduceSettings keyReduce;
     PhysicsViewOptions physics;
     EffectViewOptions effects;

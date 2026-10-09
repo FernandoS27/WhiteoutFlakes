@@ -787,6 +787,7 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "edges), non-manifold edges, unweighted vertices.\n"
             "- uv: the UV Check rows: overlapping, flipped, stretched, outside the square, no map (set: which UV "
             "set).\n"
+            "- normals: broken normals, seams, inside-out parts, and missing, broken or mis-mirrored tangents.\n"
             "- rig: names over 79 bytes, duplicate names, unlabelled top bones, no Body, attachment names the game "
             "does not look for.\n"
             "- skin: unskinned, unnormalised and over-limit points, non-bone influences, seam twins that disagree, "
@@ -800,7 +801,7 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
         t.annotations = {true, false, true, false};
         t.alwaysLoad = true;
         if (SetSchema(t, R"({"type":"object","properties":{
-            "domains":{"type":"array","items":{"type":"string"},"minItems":1,"description":"mesh, uv, rig, skin, anim, physics, physics:<target>, export:wc3, export:wc3_classic, export:wc3_reforged."},
+            "domains":{"type":"array","items":{"type":"string"},"minItems":1,"description":"mesh, uv, normals, rig, skin, anim, physics, physics:<target>, export:wc3, export:wc3_classic, export:wc3_reforged."},
             "mesh":{"description":"A mesh handle or a list; every mesh when absent."},
             "set":{"type":"integer","minimum":0,"maximum":7}},
             "required":["domains"],"additionalProperties":false})",

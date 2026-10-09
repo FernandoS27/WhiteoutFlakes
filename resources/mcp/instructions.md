@@ -12,8 +12,8 @@ Working loop: after each stage, call validate for that stage's domain, then rend
 
 Formats: Warcraft III Classic, Reforged and Generic documents are editable. Warcraft III limits: 4 bone influences per vertex (Reforged), 1 for Classic-style rigid skins; sequence names come from a fixed list (Stand, Walk, Attack, Death, ...).
 
-Modelling: mesh_create (a primitive, a lathe, or positions and faces), then mesh_op with a where clause, one press per call; mesh_info and validate read the result. UVs: uv_unwrap, then render {uv_layout}. Textures: asset_find finds the game's own, texture_import brings in yours.
+Modelling: mesh_create (a primitive, a lathe, or positions and faces), then mesh_op with a where clause, one press per call; mesh_info and validate read the result. UVs: uv_unwrap, then render {uv_layout}. Smoothing: normals_auto_smooth. Textures: asset_find finds the game's own, texture_import brings in yours.
 
 Scripts: script_run runs Lua against every command (cmd.<name>{...}) as one undo step: loops and maths in one call. See whiteout://manual/scripting.
 
-The manual is in resources: whiteout://manual/overview first, then modelling, uv, rig, skin, anim, textures, physics and scripting.
+The manual is in resources: whiteout://manual/overview first, then modelling, uv, normals, rig, skin, anim, textures, physics and scripting.

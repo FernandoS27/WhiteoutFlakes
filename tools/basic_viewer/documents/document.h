@@ -55,15 +55,28 @@ enum class ViewerMode : u8 { Preview, Edit };
 /// (modelling, UV mapping, Looks) append here. The rail's order is
 /// `kWorkspaces`' (ribbon.cpp), not this one: Mesh sits between Nodes and
 /// Materials there.
-enum class Workspace : u8 { Preview, Nodes, Materials, Animations, Mesh, Skin, Profiles, Uv, Workshop, Physics, Effects };
-inline constexpr u32 kWorkspaceCount = static_cast<u32>(Workspace::Effects) + 1;
+enum class Workspace : u8 {
+    Preview,
+    Nodes,
+    Materials,
+    Animations,
+    Mesh,
+    Skin,
+    Profiles,
+    Uv,
+    Workshop,
+    Physics,
+    Effects,
+    Normals,
+};
+inline constexpr u32 kWorkspaceCount = static_cast<u32>(Workspace::Normals) + 1;
 
 /// A workspace's name where one is written down -- the settings file, the MCP
 /// server -- and back; nullopt for a name no workspace has.
 inline const char* WorkspaceKey(Workspace w) {
     constexpr const char* kKeys[kWorkspaceCount] = {"preview", "nodes",    "materials", "animations",
                                                     "mesh",    "skin",     "profiles",  "uv",
-                                                    "workshop", "physics", "effects"};
+                                                    "workshop", "physics", "effects",   "normals"};
     return static_cast<u32>(w) < kWorkspaceCount ? kKeys[static_cast<u32>(w)] : "?";
 }
 inline std::optional<Workspace> WorkspaceFromKey(std::string_view key) {
@@ -264,6 +277,11 @@ struct DocumentState {
     /// What the actor was last built with for Written as ▸ Classic (§12.6): a
     /// toggle, or leaving the workspace with it on, rebuilds when it differs.
     std::optional<::whiteout::models::wem::ProfileId> builtSkinAs;
+    /// The Normals workspace's Clay view (EDIT_MODE_NORMALS_DESIGN.md §6.3): the
+    /// actor is built with its normal and ORM maps left out while it is on, and
+    /// rebuilt when what it was built with differs.
+    bool clay = true;
+    bool builtClay = false;
     /// Whether the actor was last built with its pose stages baked
     /// (`WemMdxOptions::bakeStages`): a workspace that wants the other rebuilds.
     bool builtStagesBaked = false;

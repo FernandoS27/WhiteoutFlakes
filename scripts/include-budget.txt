@@ -1,0 +1,79 @@
+# How far each header may reach into the viewer (COMPILE_TIME_PLAN.md).
+# Checked by `python scripts/include-graph.py check` and the `include_budget`
+# ctest. A number here is a ceiling: what was measured when the line was last
+# set, plus a tenth (five at least) so that a new source file is not a breach.
+# Lower it when a change earns it, and raise it only with a reason beside it.
+
+# ---- What the four hubs may include ---------------------------------------------
+# Each names what it hands on and includes only what it holds by value. A new
+# line here should be rare: a feature's state goes in the feature's own header.
+allow tools/basic_viewer/edit/edit_session.h tools/basic_viewer/edit/edit_scope.h tools/basic_viewer/edit/index_selection.h tools/basic_viewer/edit/opaque_cache.h include/whiteout/flakes/types.h externals/WhiteoutLib/include/whiteout/models/wem/document.h externals/WhiteoutLib/include/whiteout/models/wem/nodes/presence.h externals/WhiteoutLib/include/whiteout/models/wem/profile.h
+allow tools/basic_viewer/documents/document.h include/whiteout/flakes/display.h include/whiteout/flakes/types.h externals/WhiteoutLib/include/whiteout/models/wem/profile.h
+allow tools/basic_viewer/edit/edit_document.h tools/basic_viewer/documents/document.h tools/basic_viewer/edit/edit_scope.h include/whiteout/flakes/types.h externals/WhiteoutLib/include/whiteout/models/wem/fwd.h externals/WhiteoutLib/include/whiteout/models/wem/profile.h
+allow tools/basic_viewer/app/viewer_app.h include/whiteout/flakes/enums.h include/whiteout/flakes/gfx_types.h include/whiteout/flakes/types.h
+
+# ---- What must not come back ----------------------------------------------------
+# The session names the journal; it does not include every kind of edit.
+forbid tools/basic_viewer/edit/edit_session.h   tools/basic_viewer/edit/edit_step.h
+# A document, and the service that edits it, do not carry the converters -- and
+# with them every format's structures -- to whoever holds one.
+forbid tools/basic_viewer/documents/document.h  externals/WhiteoutLib/include/whiteout/models/wem/converters.h
+forbid tools/basic_viewer/edit/edit_document.h  externals/WhiteoutLib/include/whiteout/models/wem/converters.h
+
+# ---- The hubs -----------------------------------------------------------------
+reach tools/basic_viewer/edit/edit_session.h    157
+reach tools/basic_viewer/edit/edit_step.h        26
+reach tools/basic_viewer/documents/document.h   110
+reach tools/basic_viewer/edit/edit_document.h     87
+reach tools/basic_viewer/app/viewer_app.h        101
+
+# ---- One edit kind each -------------------------------------------------------
+reach tools/basic_viewer/edit/anim_edits.h         124
+reach tools/basic_viewer/edit/anim_transfer.h       52
+reach tools/basic_viewer/edit/effect_value_edit.h   37
+reach tools/basic_viewer/edit/extent_edits.h        37
+reach tools/basic_viewer/edit/geometry_edits.h      99
+reach tools/basic_viewer/edit/material_edits.h      34
+reach tools/basic_viewer/edit/mesh_edits.h          35
+reach tools/basic_viewer/edit/node_edits.h          83
+reach tools/basic_viewer/edit/physics_edits.h       61
+reach tools/basic_viewer/edit/portrait.h            30
+reach tools/basic_viewer/edit/pose_stage_edits.h    32
+reach tools/basic_viewer/edit/profile_edits.h       37
+reach tools/basic_viewer/edit/profile_mask.h        32
+reach tools/basic_viewer/edit/repose_edits.h        34
+reach tools/basic_viewer/edit/rig_edits.h           31
+reach tools/basic_viewer/edit/scene_edits.h         63
+reach tools/basic_viewer/edit/skin_edits.h          45
+reach tools/basic_viewer/edit/track_set_edits.h     28
+reach tools/basic_viewer/edit/uv_edit.h             40
+reach tools/basic_viewer/edit/uv_sets.h             38
+
+# ---- Each workspace's state -----------------------------------------------------
+reach tools/basic_viewer/edit/skin_state.h          41
+reach tools/basic_viewer/edit/uv_state.h            52
+reach tools/basic_viewer/edit/node_view.h           35
+reach tools/basic_viewer/edit/timeline_state.h      29
+reach tools/basic_viewer/edit/transform_options.h   47
+reach tools/basic_viewer/documents/repose_state.h    12
+reach tools/basic_viewer/documents/workshop_state.h  33
+
+# ---- Library operations, which only their callers should see ------------------
+reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           99
+reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  105
+reach externals/WhiteoutLib/include/whiteout/models/wem/skinning/ops.h         45
+reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            63
+reach externals/WhiteoutLib/include/whiteout/models/wem/rigging/tpose.h        36
+reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         84
+reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       146
+reach externals/WhiteoutLib/include/whiteout/models/wem/anim/stages.h          45
+reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             20
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         187
+reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           118
+reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           108
+reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          103
+reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               101
+
+# ---- The whole picture --------------------------------------------------------
+# Headers under tools/ that reach 100 viewer sources or more.
+wide 100 16

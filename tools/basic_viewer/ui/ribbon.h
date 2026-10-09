@@ -35,6 +35,7 @@ class NodeOverlay;
 class OpenDialog;
 class ProfilePanel;
 class UvRibbon;
+class NormalsRibbon;
 class PhysicsRibbon;
 class EffectRibbon;
 class SettingsWindow;
@@ -53,7 +54,7 @@ public:
            AnimationManager& animationManager, CurveEditor& curveEditor, MeshPanel& meshPanel,
            MeshOverlay& meshOverlay, ElementOverlay& elementOverlay, SkinOverlay& skinOverlay,
            ProfilePanel& profilePanel, UvRibbon& uvRibbon, PhysicsRibbon& physicsRibbon,
-           EffectRibbon& effectRibbon);
+           EffectRibbon& effectRibbon, NormalsRibbon& normalsRibbon);
 
     void Build();
 
@@ -177,6 +178,7 @@ private:
     UvRibbon& uvRibbon_;
     PhysicsRibbon& physicsRibbon_;
     EffectRibbon& effectRibbon_;
+    NormalsRibbon& normalsRibbon_;
     /// Whether Rigid per Island drops the "a whole island goes to one bone"
     /// rule. Ribbon state, not the document's: it is how the menu is set, not
     /// how the model is.

@@ -110,9 +110,17 @@ public:
     /// names (points, edges or polygons) and @p marks, re-sent when @p serial
     /// moves, and the hover. A selection repaints the element (the one rule for
     /// overlays).
+    /// The Normals workspace's two views of the same cage: `cuts` drawn as
+    /// hard edges, bold and in the cage's colour, and each face tinted by the
+    /// group the host gave its triangles.
+    struct PublishViews {
+        bool hardEdges = false;
+        bool groups = false;
+    };
     void PublishUv(edit::EditSession& session, edit::MeshLevel level,
                    const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
-                   u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel);
+                   u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel,
+                   const PublishViews& shown = {});
     /// The 3D pick's inputs, for the Seam tool.
     std::vector<edit::PickTarget> UvTargets(edit::EditSession& session) const {
         return Targets(session);

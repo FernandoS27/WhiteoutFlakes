@@ -56,6 +56,11 @@ bool SetLayerUvSet(wem::Material& material, u32 layer, u32 set);
 /// How many layers of @p material there are to ask about.
 u32 LayerCountOf(const wem::Material& material);
 
+/// The sets a normal map of @p model reads, ascending: a UV commit on one of
+/// them moves the tangents (§6.1), and the Normals workspace builds them on
+/// the first. Here, not with the UV commands, so reading it links none of them.
+std::vector<u32> NormalMapSets(const wem::Document& document, u32 model);
+
 /// Every layer of every material bound to @p model that reads @p set, in every
 /// profile the document carries.
 std::vector<LayerRef> ReadersOfSet(const wem::Document& document, u32 model, u32 set);

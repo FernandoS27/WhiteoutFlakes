@@ -47,6 +47,12 @@ public static const uint kMeshOverlayWeightDots = 128u;
 // colour (EDIT_MODE_MODELLING_DESIGN.md §6.2).
 public static const uint kMeshOverlayHideDiagonals = 256u;
 public static const uint kMeshOverlayShowDiagonals = 512u;
+// A Seam-flagged edge is a hard edge: twice the width, in the edge colour.
+public static const uint kMeshOverlayHardEdges = 1024u;
+// What is left of every other edge's opacity under that display.
+static const float kMeshOverlaySoftEdge = 0.22;
+// A faces pass that tints each triangle by its group; group 0 draws nothing.
+public static const uint kMeshOverlayGroupFaces = 2048u;
 
 // Element state bits (core::MeshElementFlag).
 public static const uint kMeshElementSelected = 1u;
@@ -113,7 +119,8 @@ public struct MeshOverlayData
     public float4 hoveredColor;
     public float4 diagonalColor;
     // .x where the per-triangle face ids start (four per element), or
-    // kMeshNoFaceIds; .y the seam colour, packed r | g << 8 | b << 16 | a << 24.
+    // kMeshNoFaceIds; .y the seam colour, packed r | g << 8 | b << 16 | a << 24;
+    // .z where the per-triangle face groups start, or kMeshNoFaceIds.
     public uint4 ext;
     // The hovered elements, four per uint4: a change writes the constant,
     // never the element buffer.
@@ -441,8 +448,46 @@ MeshOverlayVSOut MeshOverlayWeightFace(MeshOverlayData d, MeshOverlayVertex v, u
     return o;
 }
 
-MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 clip)
+// The group triangle @p tri is tinted as; 0 for none.
+uint MeshOverlayGroup(MeshOverlayData d, uint tri)
 {
+    if (d.ext.z == kMeshNoFaceIds)
+        return 0u;
+    // By compare, as the face ids are: fxc will not take a dynamic index here.
+    let four = gMeshOverlayElements[d.ext.z + tri / 4u];
+    let k = tri & 3u;
+    let id = k == 0u ? four.x : (k == 1u ? four.y : (k == 2u ? four.z : four.w));
+    return uint(id + 0.5);
+}
+
+// core::MeshOverlayGroupColor: hues a golden-ratio step apart.
+float3 MeshOverlayGroupColour(uint group)
+{
+    let h = frac(float(group) * 0.61803398875) * 6.0;
+    let pure = saturate(float3(abs(h - 3.0) - 1.0, 2.0 - abs(h - 2.0), 2.0 - abs(h - 4.0)));
+    return lerp(float3(1, 1, 1), pure, 0.75) * 0.95;
+}
+
+MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 clip, uint tri)
+{
+    if ((d.ctl.y & kMeshOverlayGroupFaces) != 0u)
+    {
+        let group = MeshOverlayGroup(d, tri);
+        if (group == 0u)
+            return MeshOverlayCulled();
+        MeshOverlayVSOut g;
+        g.position = clip;
+        // A tint over the product's own surface, as a marked face is.
+        g.position.z -= d.depth.x;
+        g.color = MeshOverlayOut(d, float4(MeshOverlayGroupColour(group), 0.45));
+        g.rim = float4(0, 0, 0, 0);
+        g.weight = 0;
+        g.posed = float3(0, 0, 0);
+        g.rest = float3(0, 0, 0);
+        g.shape = float4(0, 0, 0, 0);
+        g.facet = float3(0, 0, 0);
+        return g;
+    }
     let markedOnly = (d.ctl.y & kMeshOverlayMarkedFacesOnly) != 0u;
     let marked = (c.state & (kMeshElementSelected | kMeshElementHovered)) != 0u;
     let flagged = (c.state & kMeshElementFlagged) != 0u;
@@ -490,13 +535,20 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     let diagonal = (c.state & kMeshElementDiagonal) != 0u;
     if (diagonal && (d.ctl.y & kMeshOverlayHideDiagonals) != 0u)
         return MeshOverlayCulled();
-    let seam = (c.state & (kMeshElementSeam | kMeshElementMark)) != 0u;
-    let dashed = (c.state & kMeshElementMark) != 0u && (c.state & kMeshElementSeam) == 0u;
+    // Under a hard-edge display the Seam bit says "hard": bold, and the cage's
+    // own colour. Every other edge steps back, so the shading under the cage
+    // is what reads.
+    let hardDisplay = (d.ctl.y & kMeshOverlayHardEdges) != 0u;
+    let hardEdge = hardDisplay && (c.state & kMeshElementSeam) != 0u;
+    let seam = !hardEdge && (c.state & (kMeshElementSeam | kMeshElementMark)) != 0u;
+    let dashed = !hardEdge && (c.state & kMeshElementMark) != 0u && (c.state & kMeshElementSeam) == 0u;
     let seamColor = float4(float((d.ext.y >> 0u) & 255u), float((d.ext.y >> 8u) & 255u),
                            float((d.ext.y >> 16u) & 255u), float((d.ext.y >> 24u) & 255u)) / 255.0;
-    let wire = seam ? seamColor
+    var wire = seam ? seamColor
                     : ((diagonal && (d.ctl.y & kMeshOverlayShowDiagonals) != 0u) ? d.diagonalColor
                                                                                  : d.edgeColor);
+    if (hardDisplay && !hardEdge)
+        wire.a *= kMeshOverlaySoftEdge;
     if (a.w <= kMeshOverlayNearW && b.w <= kMeshOverlayNearW)
         return MeshOverlayCulled();
     // Slide an end that sits behind the eye up to it; the rasteriser's own near
@@ -513,7 +565,8 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     dir = (len > 1e-4) ? dir / len : float2(1, 0);
     let across = float2(-dir.y, dir.x);
     // One pixel past the width to feather into, half of one past each end.
-    let halfWidth = d.viewport.z * 0.5 + 1.0;
+    let width = hardEdge ? d.viewport.z * 2.0 : d.viewport.z;
+    let halfWidth = width * 0.5 + 1.0;
     let atB = kMeshOverlayEdgeEnd[c.corner] > 0.5;
     let side = kMeshOverlayEdgeSide[c.corner];
     let px = (atB ? pb : pa) + across * side * halfWidth + dir * (atB ? 0.5 : -0.5);
@@ -528,7 +581,7 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     // .x the pixel distance along the edge from A, for a dashed mark; a dashed
     // line is still a line (.w < 1.5), marked by the quarter.
     let along = atB ? len + 0.5 : -0.5;
-    o.shape = float4(along, side * halfWidth, d.viewport.z * 0.5 + 0.5, dashed ? 1.25 : 1.0);
+    o.shape = float4(along, side * halfWidth, width * 0.5 + 0.5, dashed ? 1.25 : 1.0);
     o.facet = float3(0, 0, 0);
     return o;
 }
@@ -656,7 +709,7 @@ public MeshOverlayVSOut MeshOverlayVertexStage<S : IMeshOverlaySkin>(MeshOverlay
 
     switch (d.ctl.x)
     {
-    case kMeshOverlayFaces: return MeshOverlayFace(d, c, clip[0]);
+    case kMeshOverlayFaces: return MeshOverlayFace(d, c, clip[0], vid / 3u);
     case kMeshOverlayEdges: return MeshOverlayEdge(d, c, clip[0], clip[1]);
     default: return MeshOverlayDot(d, c, clip[0]);
     }

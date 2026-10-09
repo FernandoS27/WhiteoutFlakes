@@ -116,21 +116,23 @@ inline constexpr u32 MeshOverlayResolveState(u32 elementState, u32 mark) {
 // Every element is float4: three per vertex (position + state, weights,
 // indices), one per edge (a, b, derived state, own state), one per face (a, b,
 // c, state), and, when the host gave face ids, one per four triangles (their
-// face ids, in order).
+// face ids, in order), and the same again for face groups.
 struct MeshOverlayLayout {
     u32 vertexBase = 0;
     u32 edgeBase = 0;
     u32 faceBase = 0;
     u32 faceIdBase = 0;
+    u32 groupBase = 0;
     u32 elementCount = 0;
     u32 vertexCount = 0;
     u32 edgeCount = 0;
     u32 faceCount = 0;
     u32 faceIdCount = 0; ///< float4s; 0 when there are no face ids.
+    u32 groupCount = 0;  ///< float4s; 0 when there are no face groups.
 };
 
 MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceCount,
-                                       bool faceIds = false);
+                                       bool faceIds = false, bool faceGroups = false);
 
 // What `MeshOverlayCbData::faceIdBase` says when the geoset has no face ids: a
 // hovered face is then matched by its triangle number.
@@ -147,6 +149,13 @@ struct GeosetElementDisplay {
     bool dots = false;      ///< Vertex dots.
     bool diagonals = false; ///< Diagonals too, in their own colour (Turn).
     bool xray = false;      ///< Cage and dots without the depth test (Select Through).
+    /// An edge flagged Seam is a hard edge here: twice the cage's width, in the
+    /// cage's own colour (EDIT_MODE_NORMALS_DESIGN.md §6.3). No state bit was
+    /// free for it, and the workspace that shows hard edges shows no UV cuts.
+    bool hardEdges = false;
+    /// Each triangle tinted by its group's colour (`SetGeosetFaceGroups`),
+    /// under the selection's and the hover's; group 0 is left untinted.
+    bool groups = false;
 
     bool operator==(const GeosetElementDisplay&) const = default;
 };
@@ -163,6 +172,8 @@ struct MeshOverlayGeometry {
     /// Per triangle, the face it draws (the host's numbering); empty for none.
     /// An edge whose two triangles share one is packed as a Diagonal.
     std::span<const u32> faceIds;
+    /// Per triangle, the group it is tinted as; 0 for none. Empty for no tint.
+    std::span<const u32> faceGroups;
 };
 
 // Fills `out` (layout.elementCount * 4 floats). `states` may be null.
@@ -265,6 +276,25 @@ inline constexpr u32 kMeshOverlayWeightDots = 128u;
 // so no diagonal leaks into another workspace's Wireframe.
 inline constexpr u32 kMeshOverlayHideDiagonals = 256u;
 inline constexpr u32 kMeshOverlayShowDiagonals = 512u;
+// An element display's hard edges: a Seam-flagged edge at twice the width, in
+// the edge colour (`GeosetElementDisplay::hardEdges`).
+inline constexpr u32 kMeshOverlayHardEdges = 1024u;
+// A faces pass that tints each triangle by its group and draws nothing for
+// group 0 (`GeosetElementDisplay::groups`).
+inline constexpr u32 kMeshOverlayGroupFaces = 2048u;
+
+/// The display colour of face group @p group, as mesh_overlay.slang derives it:
+/// hues a golden-ratio step apart, so neighbouring numbers never look alike.
+inline void MeshOverlayGroupColor(u32 group, f32 out[3]) {
+    const f32 turn = static_cast<f32>(group) * 0.61803398875f;
+    const f32 h = (turn - static_cast<f32>(static_cast<u32>(turn))) * 6.0f;
+    const auto clamp01 = [](f32 v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); };
+    const auto absf = [](f32 v) { return v < 0.0f ? -v : v; };
+    const f32 pure[3] = {clamp01(absf(h - 3.0f) - 1.0f), clamp01(2.0f - absf(h - 2.0f)),
+                         clamp01(2.0f - absf(h - 4.0f))};
+    for (i32 i = 0; i < 3; ++i)
+        out[i] = (1.0f + (pure[i] - 1.0f) * 0.75f) * 0.95f;
+}
 
 // Display colours, 0..1 with alpha.
 struct MeshOverlayColors {
@@ -368,7 +398,9 @@ struct MeshOverlayCbData {
     u32 faceIdBase = kMeshNoFaceIds;
     /// ext.y: the seam colour, `PackOverlayColor`.
     u32 seamColor = 0;
-    u32 extReserved[2] = {0, 0};
+    /// ext.z: where the face groups start, or kMeshNoFaceIds.
+    u32 groupBase = kMeshNoFaceIds;
+    u32 extReserved = 0;
     /// The hovered elements (uint4 hover[16] in the shader): a change writes
     /// the constant, never the element buffer.
     u32 hoverIds[kMeshHoverMax] = {};

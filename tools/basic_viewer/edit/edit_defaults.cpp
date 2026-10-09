@@ -15,8 +15,8 @@ namespace {
 
 /// The session's options by reference, in `EditDefaults`' shape, so one list
 /// of fields walks both.
-template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class KeyReduce,
-          class Physics, class Effects>
+template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class Normals,
+          class KeyReduce, class Physics, class Effects>
 struct Refs {
     Gizmo& gizmo;
     Nodes& nodes;
@@ -24,10 +24,19 @@ struct Refs {
     SkinView& skinView;
     Brush& brush;
     Uv& uv;
+    Normals& normals;
     KeyReduce& keyReduce;
     Physics& physics;
     Effects& effects;
 };
+
+/// The Normals workspace's options, which live in a session slot: made on
+/// first use, which reading them for the defaults may be.
+template <class S>
+auto& NormalsOf(S& session) {
+    NormalsViewOptions& held = const_cast<EditSession&>(session).template State<NormalsViewOptions>();
+    return static_cast<std::conditional_t<std::is_const_v<S>, const NormalsViewOptions&, NormalsViewOptions&>>(held);
+}
 
 template <class S>
 auto RefsOf(S& session) {
@@ -38,12 +47,13 @@ auto RefsOf(S& session) {
                 std::remove_reference_t<decltype(session.SkinView())>,
                 std::remove_reference_t<decltype(brush)>,
                 std::remove_reference_t<decltype(session.UvView())>,
+                std::remove_reference_t<decltype(NormalsOf(session))>,
                 std::remove_reference_t<decltype(session.KeyReduce())>,
                 std::remove_reference_t<decltype(session.PhysicsView())>,
                 std::remove_reference_t<decltype(session.EffectView())>>{
         session.Gizmo(), session.View(),   session.Timeline(),  session.SkinView(),
-        brush,           session.UvView(), session.KeyReduce(), session.PhysicsView(),
-        session.EffectView()};
+        brush,           session.UvView(), NormalsOf(session),  session.KeyReduce(),
+        session.PhysicsView(), session.EffectView()};
 }
 
 /// Every saved field, once: its key, and the same field of @p a and @p b. An
@@ -111,6 +121,17 @@ void Visit(A& a, B& b, F&& f) {
     f("UvSeamAngle", a.uv.seamAngle, b.uv.seamAngle, 0u);
     f("UvDetail", a.uv.detail, b.uv.detail, 0u);
     f("UvOcclusionPadding", a.uv.occlusionPadding, b.uv.occlusionPadding, 0u);
+
+    f("NormalsAuto", a.normals.autoLevel, b.normals.autoLevel, 0u);
+    f("NormalsAngle", a.normals.angle, b.normals.angle, 0u);
+    f("NormalsKeepHard", a.normals.keepHard, b.normals.keepHard, 0u);
+    f("NormalsUvSeams", a.normals.hardAtUvSeams, b.normals.hardAtUvSeams, 0u);
+    f("NormalsClay", a.normals.clay, b.normals.clay, 0u);
+    f("NormalsHardEdges", a.normals.hardEdges, b.normals.hardEdges, 0u);
+    f("NormalsGroups", a.normals.groups, b.normals.groups, 0u);
+    f("NormalsLines", a.normals.lines, b.normals.lines, 0u);
+    f("NormalsLineLength", a.normals.lineLength, b.normals.lineLength, 0u);
+    f("NormalsFaintAngle", a.normals.faintAngle, b.normals.faintAngle, 0u);
 
     f("KeyReducePercent", a.keyReduce.percent, b.keyReduce.percent, 0u);
     f("KeyReduceSearch", a.keyReduce.search, b.keyReduce.search, 2u);
@@ -218,6 +239,9 @@ EditDefaults LoadEditDefaults() {
     defaults.brush.target = std::clamp(defaults.brush.target, 0.0f, 1.0f);
     defaults.timeline.snapStep = std::max(defaults.timeline.snapStep, 0.001f);
     defaults.keyReduce.percent = std::clamp(defaults.keyReduce.percent, 0.001f, 10.0f);
+    defaults.normals.angle = std::clamp(defaults.normals.angle, 0.0f, 180.0f);
+    defaults.normals.lineLength = std::clamp(defaults.normals.lineLength, 0.002f, 0.5f);
+    defaults.normals.faintAngle = std::clamp(defaults.normals.faintAngle, 0.0f, 90.0f);
     // A filter that picks nothing is no filter: everything.
     if (defaults.physics.filter == 0)
         defaults.physics.filter = kPickEverything;

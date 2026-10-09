@@ -1,5 +1,7 @@
 #include "edit/element_edits.h"
 
+#include "edit/normal_edits.h"
+
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/geometry/primitives.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
@@ -94,14 +96,49 @@ std::vector<u32> FacesAround(const wem::Mesh& mesh, const std::vector<u32>& vert
     return SortedUnique(std::move(faces));
 }
 
+/// The custom normals of @p faces as they stand, a corner each: what a drag
+/// turns from on every one of its frames.
+std::vector<std::pair<u32, Vector3f>> HeldNormals(const wem::Mesh& mesh, const std::vector<u32>& faces) {
+    std::vector<std::pair<u32, Vector3f>> held;
+    const auto custom = mesh.attributes.get<const u8>(geom::names::kNormalCustom, geom::Domain::Halfedge);
+    const auto normals = mesh.attributes.get<const Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+    if (custom.empty() || normals.empty() || !mesh.hasConnectivity())
+        return held;
+    const geom::Topology& topology = mesh.topology();
+    for (const u32 f : faces) {
+        if (f >= topology.faceCount() || topology.isDeleted(geom::FaceId(f)))
+            continue;
+        for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
+            if (h.index() < custom.size() && custom[h.index()] != 0 && h.index() < normals.size())
+                held.emplace_back(h.value(), normals[h.index()]);
+    }
+    return held;
+}
+
 /// @p around re-shaded where the points moved, as every frame of a move is.
-void Reshade(wem::Mesh& mesh, const std::vector<u32>& around) {
+/// A custom normal is not recomputed; it turns with its face: each of @p held
+/// is put back as the drag found it and turned from @p base, where @p vertices
+/// began, to where they are now.
+void Reshade(wem::Mesh& mesh, const std::vector<u32>& around, const std::vector<u32>& vertices,
+             const std::vector<Vector3f>& base, const std::vector<std::pair<u32, Vector3f>>& held) {
     if (!mesh.hasConnectivity())
         return;
     std::vector<geom::FaceId> faces;
     faces.reserve(around.size());
     for (const u32 f : around)
         faces.push_back(geom::FaceId(f));
+    if (!held.empty()) {
+        const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+        for (const auto& [h, normal] : held)
+            if (h < normals.size())
+                normals[h] = normal;
+        const auto now = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        std::vector<Vector3f> before(now.begin(), now.end());
+        for (usize i = 0; i < vertices.size() && i < base.size(); ++i)
+            if (vertices[i] < before.size())
+                before[vertices[i]] = base[i];
+        geom::shading::TurnCustomNormals(mesh, faces, before);
+    }
     geom::RecomputeNormals(mesh, faces, geom::ShadingAngle(mesh));
     if (mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge))
         geom::RecomputeTangents(mesh, faces, 0);
@@ -132,6 +169,19 @@ ToolRefusal CaptureAndWrite(const ElementScope& scope, const std::vector<u32>& m
     }
     return {};
 }
+
+} // namespace
+
+ToolRefusal CaptureMeshes(const ElementScope& scope, const std::vector<u32>& meshes,
+                          std::vector<MeshGeometryEdit::Change>& written) {
+    return CaptureAndWrite(scope, meshes, written);
+}
+
+void RestoreMeshes(EditSession& session, const std::vector<MeshGeometryEdit::Change>& written) {
+    Restore(session, written);
+}
+
+namespace {
 
 /// A press, journalled at once: the gesture opened and applied in one step,
 /// so it is one entry with the same finish as a preview's Apply.
@@ -432,6 +482,7 @@ ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag
             part.base.push_back(positions[v]);
         }
         part.faces = FacesAround(mesh, part.vertices);
+        part.held = HeldNormals(mesh, part.faces);
         // A move renumbers nothing; its finish keeps the rows of the faces it
         // bent valid (§5.3).
         wem::geom::ModelPlan plan;
@@ -476,7 +527,7 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
             positions[part.vertices[i]] = primary ? *snapTo : ::whiteout::transform_point(part.base[i], delta);
         }
         if (reshade)
-            Reshade(mesh, part.faces);
+            Reshade(mesh, part.faces, part.vertices, part.base, part.held);
         session.NoteLiveWrite(part.mesh);
     }
 }
@@ -622,6 +673,7 @@ ToolRefusal BeginLattice(const ElementScope& scope, MeshLevel level, LatticeDrag
             part.base.push_back(positions[v]);
         }
         part.faces = FacesAround(mesh, part.vertices);
+        part.held = HeldNormals(mesh, part.faces);
         // Nothing renumbers, and the finish keeps the bent faces' rows valid.
         wem::geom::ModelPlan plan;
         plan.renumbers = false;
@@ -648,7 +700,7 @@ void DeformLattice(EditSession& session, const LatticeDrag& drag, bool reshade) 
             if (part.vertices[i] < positions.size())
                 positions[part.vertices[i]] = placed[i];
         if (reshade)
-            Reshade(mesh, part.faces);
+            Reshade(mesh, part.faces, part.vertices, part.base, part.held);
         session.NoteLiveWrite(part.mesh);
     }
 }
@@ -1384,11 +1436,13 @@ ToolRefusal RunFlip(const ElementScope& scope, MeshLevel level) {
 }
 
 ToolRefusal RunSharpen(const ElementScope& scope, MeshLevel level, bool hard) {
-    if (level != MeshLevel::Edge)
+    // One command for both workspaces (EDIT_MODE_NORMALS_DESIGN.md §7): every
+    // level, a border with its partner, and only the fans it changed
+    // recomputed. An edge already as asked is done, not refused.
+    const NormalsSaid said = RunHardSoft(scope, level == MeshLevel::Border ? MeshLevel::Edge : level, hard);
+    if (said.Refused() && std::string_view(said.key) == "edit.normals.refused.empty")
         return {.model = wem::geom::ModelRefusal::EmptySelection};
-    return PressOverSelection(scope, level, false, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
-        return geom::PlanSharpen(mesh, set, hard);
-    });
+    return {};
 }
 
 ToolRefusal RunCap(const ElementScope& scope, MeshLevel level) {
@@ -2140,8 +2194,11 @@ CreateMeshOutcome RunCreateMesh(const ElementScope& scope, const MeshArrays& arr
     // corner values part.
     outcome.verticesWelded = geom::PrepareForModelling(mesh).verticesWelded;
     mesh.ensureConnectivity();
-    if (arrays.normals.empty())
-        geom::RecomputeNormals(mesh, creaseAngle);
+    if (arrays.normals.empty()) {
+        // The angle goes in as flags, which are all a modelled mesh shades by.
+        geom::MarkSharpByAngle(mesh, creaseAngle);
+        geom::RecomputeNormals(mesh, geom::ShadingAngle(mesh));
+    }
     geom::Canonicalize(mesh);
     geom::MaterialiseRows(mesh);
     mesh.recomputeBounds();
@@ -2245,7 +2302,20 @@ ToolRefusal RunNormals(const ElementScope& scope, MeshLevel level, bool outside,
         for (u32 f = 0; f < topology.faceCount(); ++f)
             if (asked[f] && !topology.isDeleted(geom::FaceId(f)))
                 shaded.push_back(geom::FaceId(f));
-        geom::RecomputeNormals(mesh, shaded, angle);
+        // The angle is stated as flags on the edges between two asked faces,
+        // or the next re-shade would forget it; then the flags shade.
+        std::vector<geom::EdgeId> between;
+        for (u32 e = 0; e < topology.edgeCount(); ++e) {
+            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            const geom::FaceId a = topology.face(h);
+            const geom::FaceId b = topology.face(geom::Topology::opposite(h));
+            if (a.valid() && b.valid() && asked[a.index()] && asked[b.index()])
+                between.push_back(geom::EdgeId(e));
+        }
+        geom::MarkSharpByAngle(mesh, between, angle);
+        geom::RecomputeNormals(mesh, shaded, geom::ShadingAngle(mesh));
+        if (mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge))
+            geom::RecomputeTangents(mesh, shaded, 0);
         for (const geom::FaceId f : shaded)
             plan.changedFaces.push_back(f.value());
         std::sort(plan.changedFaces.begin(), plan.changedFaces.end());

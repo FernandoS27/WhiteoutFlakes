@@ -671,6 +671,9 @@ endif()
 # G-F3: the Fracture census (EDIT_MODE_FRACTURE_DESIGN.md §17), hidden: FRACTURE_LIST.
 wdx_add_test(fracture_census_test fracture_census_test.cpp)
 target_link_libraries(fracture_census_test PRIVATE WhiteoutFlakesConvert)
+# The Normals census (EDIT_MODE_NORMALS_PLAN.md P17), hidden: 56 shipped models
+# read from the install, one path a line from NORMALS_LIST.
+wdx_add_test(normals_census_test normals_census_test.cpp)
 # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_PLAN.md). G5, the
 # corpus census, is `[.corpus]`: run by name, skipped without the corpus.
 wdx_add_test(m2_corn_census_test m2_corn_census_test.cpp)
@@ -1146,6 +1149,13 @@ if(WDX_ENABLE_MCP)
     # stale ids refused, and meshes from arrays, headless.
     wdx_add_edit_test(mesh_commands_test mesh_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
                       "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    # The Normals workspace's commands (EDIT_MODE_NORMALS_PLAN.md N3-N5): each
+    # level's Hard and Soft, Auto smooth, the first write in the entry, a border
+    # between two meshes, the normals set by hand, tangents and Check.
+    wdx_add_edit_test(normal_edits_test normal_edits_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    target_compile_definitions(normal_edits_test PRIVATE
+        WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
     # The Effects workspace's commands (EDIT_MODE_EFFECTS_PLAN.md §1.1 item 15).
     wdx_add_edit_test(effect_commands_test effect_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
                       "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
@@ -1169,13 +1179,15 @@ if(WDX_ENABLE_MCP)
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/http_guard.cpp")
     # The commands reach Quick unwrap's charts through the converters, as
     # uv_edits_test does.
-    foreach(_mcp_test mcp_schema_test command_registry_test mesh_commands_test rig_template_test skin_commands_test
+    foreach(_mcp_test mcp_schema_test command_registry_test mesh_commands_test normal_edits_test rig_template_test
+                      skin_commands_test
                       pose_tools_test effect_commands_test effect_edits_test reflect_json_test record_commands_test
                       physics_commands_test track_commands_test workspace_commands_test journal_summary_test
                       checkpoint_restore_test)
         target_link_libraries(${_mcp_test} PRIVATE WhiteoutFlakesConvert)
     endforeach()
     foreach(_mcp_test mcp_protocol_test mcp_schema_test mcp_guard_test command_registry_test mesh_commands_test
+                      normal_edits_test
                       rig_template_test skin_commands_test pose_tools_test effect_commands_test effect_edits_test
                       reflect_json_test record_commands_test physics_commands_test track_commands_test
                       workspace_commands_test journal_summary_test checkpoint_restore_test)

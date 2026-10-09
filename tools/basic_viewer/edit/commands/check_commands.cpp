@@ -6,6 +6,7 @@
 #include "edit/commands/command_args.h"
 #include "edit/commands/element_offer.h"
 #include "edit/mesh_stats.h"
+#include "edit/normal_edits.h"
 #include "edit/uv_edits.h"
 
 #include <whiteout/models/wem/validate.h>
@@ -172,6 +173,64 @@ CommandResult ValidateUv(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+CommandResult ValidateNormals(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> meshes = MeshesArg(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    ToolOptionsScope options(session);
+    Offer offer(context, meshes);
+    static constexpr const char* kRows[] = {"broken",          "seams",             "inside_out",
+                                            "tangents_missing", "tangents_broken",   "tangents_mirrored",
+                                            "faint_hard_edges", "facing_backwards",  "custom"};
+    static constexpr const char* kAdvice[] = {
+        "normals have no length or are not unit length: normals_reset them",
+        "soft edges whose two sides disagree: normals_reset them",
+        "faces of a closed part wound inward: mesh_flip them",
+        "meshes are drawn with a normal map and have no tangents: tangents_rebuild {build_missing: true}",
+        "tangents have no length or lie along their normal: tangents_rebuild",
+        "tangents are on the wrong side for their UVs: tangents_rebuild",
+        "", "", "",
+    };
+    const std::vector<NormalsProblem>& problems = NormalsProblems(offer.Scope());
+    CommandResult result;
+    json::Value rows = json::Value::object();
+    u32 total = 0;
+    std::string text;
+    for (const NormalsProblem& problem : problems) {
+        const u32 r = static_cast<u32>(problem.row);
+        json::Value row = json::Value::object();
+        row.set("count", Num(problem.count));
+        row.set("note", json::Value::boolean(problem.note));
+        json::Value where = json::Value::array();
+        for (u32 m = 0; m < problem.found.size(); ++m) {
+            if (problem.found[m].empty())
+                continue;
+            json::Value one = json::Value::object();
+            one.set("mesh", Str(session.Handles().HandleOf(HandleKind::Mesh, m)));
+            one.set(problem.level == MeshLevel::Edge ? "edges" : "faces", Num(static_cast<f64>(problem.found[m].size())));
+            where.push(std::move(one));
+        }
+        row.set("where", std::move(where));
+        rows.set(kRows[r], std::move(row));
+        if (!problem.note && problem.count != 0) {
+            total += problem.count;
+            text += " " + std::to_string(problem.count) + " " + kAdvice[r] + ".";
+        }
+    }
+    const NormalsStatus status = StatusOf(offer.Scope());
+    result.data.set("ok", json::Value::boolean(total == 0));
+    result.data.set("problems", Num(total));
+    result.data.set("rows", std::move(rows));
+    result.data.set("hard_edges", Num(status.hardEdges));
+    result.data.set("groups", Num(status.groups));
+    result.data.set("custom_normals", Num(status.custom));
+    result.data.set("file_vertices", Num(status.fileVertices));
+    result.text = "normals: " + std::to_string(total) + " problem(s)." + text;
+    return result;
+}
+
 CommandResult MeshInfo(CommandContext& context, const json::Value& json) {
     const EditSession& session = context.session;
     Args args(json, session);
@@ -247,6 +306,13 @@ void RegisterCheckCommands(CommandRegistry& r) {
             "set":{"type":"integer","minimum":0,"maximum":7}},
             "additionalProperties":false})",
           kReads, ValidateUv);
+    r.Add("validate_normals", "The Normals workspace's Check rows: broken normals, seams, inside-out parts, missing, "
+                              "broken and mis-mirrored tangents; and as notes, faint hard edges, backward normals "
+                              "and the custom count.",
+          R"({"type":"object","properties":{
+            "mesh":{"description":"A mesh handle or a list; every mesh when absent."}},
+            "additionalProperties":false})",
+          kReads, ValidateNormals);
 }
 
 } // namespace whiteout::flakes::edit::commands

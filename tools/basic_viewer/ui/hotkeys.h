@@ -200,6 +200,15 @@ enum class Hotkey : u16 {
     FractureDynamic,
     FracturePickMeshes,
     FracturePickPieces,
+    // The Normals workspace's, appended likewise (EDIT_MODE_NORMALS_DESIGN.md §12).
+    NormalsSelectTool,
+    NormalsAim,
+    NormalsRotate,
+    NormalsLevelAuto,
+    NormalsAutoSmooth,
+    NormalsGroup,
+    NormalsFavor,
+    NormalsReset,
     Count,
 };
 
@@ -220,11 +229,27 @@ enum Scope : u16 {
     /// its alone then, whatever they do elsewhere.
     kFly = 1u << 10,
     kEffects = 1u << 11,
+    kNormals = 1u << 12,
     kEverywhere = 0xFFFFu,
 };
 
 /// The Hotkeys window's headings, in its order.
-enum class Group : u8 { General, Transform, View, Selection, Levels, Animation, Mesh, Uv, Skin, Physics, Effects, Workshop, Count };
+enum class Group : u8 {
+    General,
+    Transform,
+    View,
+    Selection,
+    Levels,
+    Animation,
+    Mesh,
+    Uv,
+    Skin,
+    Physics,
+    Effects,
+    Workshop,
+    Normals,
+    Count,
+};
 
 /// One key and its modifiers (Ctrl and Shift; Alt is the camera's), or a typed
 /// character, which follows the keyboard layout: `/` is Shift+7 on a German

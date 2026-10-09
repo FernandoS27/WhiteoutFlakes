@@ -231,6 +231,9 @@ void ElementOverlay::Build() {
     // the actor every frame.
     if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Uv && session && actor)
         return;
+    // And the Normals workspace, the same way (ui/normals_overlay).
+    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Normals && session && actor)
+        return;
     // So does Physics while *Choose faces* is armed (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §4.2).
     if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Physics && session && actor &&
         session->PhysicsView().chooseFaces)
@@ -676,7 +679,8 @@ edit::ElementScope ElementOverlay::UvScope(edit::EditSession& session) {
 
 void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level,
                                const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
-                               u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel) {
+                               u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel,
+                               const PublishViews& shown) {
     ViewerApp& app = ctx_.app;
     renderer::RenderService& service = app.Service();
     const model::Actor* actor = app.Playback().FocusActor();
@@ -699,7 +703,9 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
                                .cage = true,
                                .dots = level == edit::MeshLevel::Vertex,
                                .diagonals = false,
-                               .xray = session.ElementToolState().through});
+                               .xray = session.ElementToolState().through,
+                               .hardEdges = shown.hardEdges,
+                               .groups = shown.groups});
     service.SetGeosetElementDisplay(handle, display);
     if (facesFor_ != mapsSerial_) {
         for (u32 m = 0; m < views.drawn.size(); ++m)

@@ -30,10 +30,11 @@ struct PanelRow {
 };
 /// The rail's editing tabs in their default order (ui/ribbon.cpp), each with
 /// a panel.
-constexpr std::array<PanelRow, 10> kPanels = {{
+constexpr std::array<PanelRow, 11> kPanels = {{
     {Workspace::Nodes, "ribbon.mode.nodes"},
     {Workspace::Mesh, "ribbon.mode.mesh"},
     {Workspace::Uv, "ribbon.mode.uv"},
+    {Workspace::Normals, "ribbon.mode.normals"},
     {Workspace::Skin, "ribbon.mode.skin"},
     {Workspace::Physics, "ribbon.mode.physics"},
     {Workspace::Materials, "ribbon.mode.materials"},

@@ -133,6 +133,8 @@ const CommandRegistry& Registry() {
         RegisterReposeCommands(r);
         r.SetArea("scene");
         RegisterSceneEditCommands(r);
+        r.SetArea("normals");
+        RegisterNormalsCommands(r);
         return r;
     }();
     return registry;

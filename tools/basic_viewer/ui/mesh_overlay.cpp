@@ -65,7 +65,11 @@ void MeshOverlay::Build(bool grabbed) {
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
     model::Actor* actor = app.Playback().FocusActor();
-    const bool uvMeshLevel = InUvMeshLevel(state, session);
+    // The UV workspace's Mesh level, and the Normals workspace's: both pick
+    // meshes as this workspace does, and show nothing else of it.
+    const bool uvMeshLevel =
+        InUvMeshLevel(state, session) || (state.mode == ViewerMode::Edit && state.workspace == Workspace::Normals &&
+                                          session && session->Level() == edit::MeshLevel::Mesh);
     const bool shown = (InMesh(state) || uvMeshLevel) && session && actor;
     // A colour drag's overrides, held past its release, let go once they no
     // longer show the document.

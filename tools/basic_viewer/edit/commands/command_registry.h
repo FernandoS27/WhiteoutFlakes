@@ -130,6 +130,7 @@ void RegisterStageCommands(CommandRegistry& registry);
 void RegisterProfileCommands(CommandRegistry& registry);
 void RegisterReposeCommands(CommandRegistry& registry);
 void RegisterSceneEditCommands(CommandRegistry& registry);
+void RegisterNormalsCommands(CommandRegistry& registry);
 
 /// A teaching error for a handle, and a JSON value of a list of handles.
 json::Value HandleList(const EditSession& session, HandleKind kind, const std::vector<u32>& indices);

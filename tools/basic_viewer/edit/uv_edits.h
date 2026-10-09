@@ -84,10 +84,6 @@ const UvSelections& ActiveUvPicks(const EditSession& session);
 /// the numbering is the selection's.
 wem::geom::uv::UvIslands IslandsOf(const ElementScope& scope, u32 mesh, u32 set);
 
-/// The sets a normal map of the model reads: a commit on one of them moves
-/// the tangents (§6.1).
-std::vector<u32> NormalMapSets(const wem::Document& document, u32 model);
-
 /// @p mesh's islands and pick target in the active set, as the window and the
 /// 3D view read them every frame: cached on the session (`UvCache`, §11.3) by
 /// the view's key, the set and the session's generation, so a frame that moved

@@ -121,7 +121,7 @@ u8 GeosetMarkOf(std::span<const GeosetMark> marks, i32 geosetId) {
 }
 
 MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceCount,
-                                       bool faceIds) {
+                                       bool faceIds, bool faceGroups) {
     MeshOverlayLayout l;
     l.vertexCount = vertexCount;
     l.edgeCount = edgeCount;
@@ -131,7 +131,9 @@ MeshOverlayLayout MeshOverlayLayoutFor(u32 vertexCount, u32 edgeCount, u32 faceC
     l.faceBase = l.edgeBase + edgeCount;
     l.faceIdBase = l.faceBase + faceCount;
     l.faceIdCount = faceIds ? (faceCount + 3) / 4 : 0;
-    l.elementCount = l.faceIdBase + l.faceIdCount;
+    l.groupBase = l.faceIdBase + l.faceIdCount;
+    l.groupCount = faceGroups ? (faceCount + 3) / 4 : 0;
+    l.elementCount = l.groupBase + l.groupCount;
     return l;
 }
 
@@ -186,6 +188,14 @@ void PackMeshOverlay(std::span<f32> out, const MeshOverlayGeometry& g,
         for (u32 k = 0; k < 4; ++k) {
             const u32 f = q * 4 + k;
             r[k] = faceIds && f < layout.faceCount ? static_cast<f32>(g.faceIds[f]) : 0.0f;
+        }
+    }
+    const bool groups = g.faceGroups.size() >= layout.faceCount;
+    for (u32 q = 0; q < layout.groupCount; ++q) {
+        f32* r = &out[(layout.groupBase + q) * 4];
+        for (u32 k = 0; k < 4; ++k) {
+            const u32 f = q * 4 + k;
+            r[k] = groups && f < layout.faceCount ? static_cast<f32>(g.faceGroups[f]) : 0.0f;
         }
     }
 }

@@ -124,6 +124,50 @@ u32 LayerCountOf(const wem::Material& material) {
     return 0;
 }
 
+namespace {
+
+bool samplesNormal(const wem::Material& material, u32 layer) {
+    if (const auto* mdx = std::get_if<wem::native::MdxMaterial>(&material.Native())) {
+        if (layer >= mdx->layers.size()) {
+            return false;
+        }
+        for (const wem::native::MdxSubTexture& sub : mdx->layers[layer].subTextures) {
+            if (sub.slot == wem::native::MdxSlotType::NormalMap) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (material.hasNative()) {
+        return false;
+    }
+    const wem::CompositeBody* body = compositeOf(material);
+    return body && layer < body->layers.size() && body->layers[layer].target == wem::SurfaceChannel::Normal;
+}
+
+} // namespace
+
+std::vector<u32> NormalMapSets(const wem::Document& document, u32 model) {
+    std::vector<u32> out;
+    if (model >= document.models.size()) {
+        return out;
+    }
+    for (const wem::ProfileMaterialSet& set : document.models[model].profileSets) {
+        for (const wem::Material& material : set.materials) {
+            for (u32 layer = 0; layer < LayerCountOf(material); ++layer) {
+                if (samplesNormal(material, layer)) {
+                    if (const std::optional<u32> reads = LayerUvSet(material, layer)) {
+                        out.push_back(*reads);
+                    }
+                }
+            }
+        }
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
 std::optional<u32> LayerUvSet(const wem::Material& material, u32 layer) {
     if (const auto* mdx = std::get_if<wem::native::MdxMaterial>(&material.Native())) {
         if (layer >= mdx->layers.size()) {

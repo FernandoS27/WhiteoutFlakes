@@ -389,6 +389,10 @@ public:
     // the upload still lands; a change repacks that geoset. An edge whose two
     // triangles share a face is a Diagonal, and a hovered face is matched by id.
     void SetGeosetFaceIds(u32 actor, i32 geosetId, std::span<const u32> triangleFaces);
+    // Per drawn triangle of `geosetId`, the group it is tinted as under a
+    // display with `groups` set: a colour per number, 0 untinted. Held and
+    // applied as the face ids are; empty drops it.
+    void SetGeosetFaceGroups(u32 actor, i32 geosetId, std::span<const u32> triangleGroups);
     // The elements under the pointer, drawn Hovered by the overlay's vertex
     // stage: vertices and edges by the geoset's own ids, a face by its face id,
     // up to core::kMeshHoverMax. Empty `ids` clears. Held in the overlay's

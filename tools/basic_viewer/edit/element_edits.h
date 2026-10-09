@@ -83,6 +83,14 @@ std::vector<u32> TopologyMeshes(const ElementScope& scope, MeshLevel level);
 /// when it is not. Nothing to do on a modelled mesh.
 ToolRefusal WriteView(const ElementScope& scope, u32 mesh);
 
+/// What every command that writes meshes opens with: @p meshes captured, and
+/// each one's view written on its first edit. @p written gets one change a
+/// mesh, its `after` still empty. On a refusal nothing is written.
+ToolRefusal CaptureMeshes(const ElementScope& scope, const std::vector<u32>& meshes,
+                          std::vector<MeshGeometryEdit::Change>& written);
+/// The meshes of @p written put back as they were captured.
+void RestoreMeshes(EditSession& session, const std::vector<MeshGeometryEdit::Change>& written);
+
 // ---- Move (§5.3) --------------------------------------------------------------
 
 /// Where the gizmo stands for a selection: the centroid of every selected
@@ -111,6 +119,9 @@ struct MoveDrag {
         std::vector<u32> vertices;   ///< Every member of every moved point.
         std::vector<Vector3f> base;  ///< Their positions at `began`.
         std::vector<u32> faces;      ///< The faces around them: re-shaded, and their rows kept valid.
+        /// The custom normals of `faces` at `began`, a corner each: what every
+        /// frame turns from (EDIT_MODE_NORMALS_DESIGN.md §5.3).
+        std::vector<std::pair<u32, Vector3f>> held;
     };
     std::vector<Part> parts;
     /// Snap's primary point (§5.3): a vertex of it, and where it was.
@@ -183,6 +194,7 @@ struct LatticeDrag {
         std::vector<Vector3f> base;         ///< Their positions as the tool opened.
         std::vector<Vector3f> coordinates;  ///< Where each sits in the lattice.
         std::vector<u32> faces;             ///< Re-shaded as it bends; their rows kept valid.
+        std::vector<std::pair<u32, Vector3f>> held; ///< As `MoveDrag::Part::held`.
     };
     std::vector<Part> parts;
     wem::geom::Lattice lattice;
@@ -373,8 +385,10 @@ ToolRefusal RunSubdivide(const ElementScope& scope, MeshLevel level, const wem::
 /// selected polygons: one press, positions only.
 ToolRefusal RunSmooth(const ElementScope& scope, MeshLevel level, const wem::geom::SmoothParams& params);
 /// Normals: with @p outside every part turned to face out first
-/// (`PlanOrientOutward`), then the faces re-shaded at @p angle (radians). The
-/// Mesh level's meshes or the selected polygons; one press.
+/// (`PlanOrientOutward`), then each edge between two of the faces set hard
+/// where they meet at more than @p angle (radians) and soft elsewhere, and the
+/// faces re-shaded by those flags. The Mesh level's meshes or the selected
+/// polygons; one press.
 ToolRefusal RunNormals(const ElementScope& scope, MeshLevel level, bool outside, f32 angle);
 
 /// A mesh given as arrays (MCP_SERVER_PLAN.md M2.4): what an agent builds a

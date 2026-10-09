@@ -497,7 +497,7 @@ ToolRefusal OpSmooth(Args& args, Offer& offer, MeshLevel level, OpRun&) {
 }
 
 ToolRefusal OpNormals(Args& args, Offer& offer, MeshLevel level, OpRun&) {
-    return RunNormals(offer.Scope(), level, args.Bool("outside", true), args.Number("angle_deg", 60.0f) * kDegrees);
+    return RunNormals(offer.Scope(), level, args.Bool("outside", true), args.Number("angle_deg", 80.0f) * kDegrees);
 }
 
 struct OpEntry {
@@ -548,10 +548,13 @@ const OpEntry kOps[] = {
     {"mesh_delete", "Delete the selected faces, leaving a hole.", MeshLevel::Polygon, kFaces, "", OpDelete, kRemoves},
     {"mesh_cap", "Close each selected border loop with one face.", MeshLevel::Border, kBorders, "", OpCap, kWrites},
     {"mesh_flip", "Reverse the selected faces' winding.", MeshLevel::Polygon, kFaces, "", OpFlip, kWrites},
-    {"mesh_hard", "Mark the selected edges sharp: hard shading across them.", MeshLevel::Edge, kEdges, "", OpHard,
-     kWrites},
-    {"mesh_soft", "Clear the selected edges' sharp flag: smooth shading across them.", MeshLevel::Edge, kEdges, "",
-     OpSoft, kWrites},
+    {"mesh_hard", "Hard shading: the selected edges; every edge of the selected faces, so they shade flat; every "
+                  "edge at the selected vertices; or every edge of the meshes. A border takes the border lying on "
+                  "it in another mesh with it.",
+     MeshLevel::Edge, kEdges | kFaces | kVertices | kMeshes, "", OpHard, kWrites},
+    {"mesh_soft", "Smooth shading: the selected edges; every edge between two selected faces; every edge at the "
+                  "selected vertices; or every edge of the meshes.",
+     MeshLevel::Edge, kEdges | kFaces | kVertices | kMeshes, "", OpSoft, kWrites},
     {"mesh_divide", "Divide each selected edge into equal segments.", MeshLevel::Edge, kEdges,
      R"("segments":{"type":"integer","minimum":2,"maximum":64,"default":2})", OpDivide, kWrites},
     {"mesh_slice", "Slice the meshes (or the selected faces) with a plane: cut, split or remove one side.",
@@ -598,10 +601,10 @@ const OpEntry kOps[] = {
      MeshLevel::Mesh, kMeshes | kFaces | kVertices,
      R"("iterations":{"type":"integer","minimum":1,"maximum":100,"default":1},"factor":{"type":"number","minimum":0,"maximum":1,"default":0.5},"scheme":{"type":"string","enum":["laplacian","taubin"],"default":"laplacian"},"pin_borders":{"type":"boolean","default":true})",
      OpSmooth, kWrites},
-    {"mesh_normals", "Recalculate normals: every part turned to face outside first (outside), then shaded hard "
-                     "past angle_deg.",
+    {"mesh_normals", "Recalculate normals: every part turned to face outside first (outside), then each edge "
+                     "between two of the faces set hard where they meet at more than angle_deg and soft elsewhere.",
      MeshLevel::Mesh, kMeshes | kFaces,
-     R"("outside":{"type":"boolean","default":true},"angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60})",
+     R"("outside":{"type":"boolean","default":true},"angle_deg":{"type":"number","minimum":0,"maximum":180,"default":80})",
      OpNormals, kWrites},
     {"mesh_lattice", "Bend the meshes (or the selected faces) with a lattice boxed round them on the model's axes: "
                      "divisions+1 control points along each, the named ones moved by an offset.",
@@ -719,12 +722,13 @@ CommandResult TransformElements(CommandContext& context, const json::Value& json
         return CommandResult::Fail(RefusalText(began));
     }
     MoveTo(session, drag, delta, std::nullopt, true);
-    const ToolRefusal ended = EndMove(scope, drag, false);
-    if (ended.Refused())
-        return CommandResult::Fail(RefusalText(ended));
+    // Counted here: `EndMove` hands the drag back empty.
     usize moved = 0;
     for (const MoveDrag::Part& part : drag.parts)
         moved += part.vertices.size();
+    const ToolRefusal ended = EndMove(scope, drag, false);
+    if (ended.Refused())
+        return CommandResult::Fail(RefusalText(ended));
     offer.Refresh();
     const SelectionFrame now = FrameOfSelection(offer.Scope(), level, false);
     CommandResult result;
@@ -813,7 +817,8 @@ void TurnToAxis(wem::Mesh& mesh, u32 axis) {
         mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
     for (Vector3f& p : places)
         p = axis == 0 ? Vector3f{p.z, p.x, p.y} : Vector3f{p.y, p.z, p.x};
-    wem::geom::RecomputeNormals(mesh);
+    // The lathe flagged its creases; a turn moves none of them.
+    wem::geom::RecomputeNormals(mesh, wem::geom::ShadingAngle(mesh));
     mesh.recomputeBounds();
 }
 

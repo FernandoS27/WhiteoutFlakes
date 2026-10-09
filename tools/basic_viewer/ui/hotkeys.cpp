@@ -57,19 +57,21 @@ constexpr Command kCommands[] = {
     {H::Hide, "hide", G::View, kRig | kMesh | kSkin | kPhysics, {K(ImGuiKey_H)}},
     {H::Isolate, "isolate", G::View, kRig | kMesh | kSkin | kPhysics, {K(kShift | ImGuiKey_H)}},
     {H::ShowAll, "show_all", G::View, kRig | kMesh | kSkin | kPhysics, {K(kCtrl | ImGuiKey_H)}},
-    {H::Frame, "frame", G::View, kPreview | kEditing | kWorkshop | kEffects, {K(ImGuiKey_Z)}},
+    {H::Frame, "frame", G::View, kPreview | kEditing | kWorkshop | kEffects | kNormals, {K(ImGuiKey_Z)}},
     {H::FrameWindow, "frame_window", G::View, kAnimations | kUv, {K(ImGuiKey_F)}},
     {H::IsolateHold, "isolate_hold", G::View, kRig, {K(ImGuiKey_Q)}, 0, true},
     {H::CycleDepth, "cycle_depth", G::View, kRig, {K(ImGuiKey_X)}},
     {H::ReposeCompare, "repose_compare", G::View, kNodes, {K(ImGuiKey_Space)}, kMods, true},
 
-    {H::SelectAll, "select_all", G::Selection, kAnimations | kMesh | kUv | kSkin | kPhysics, {K(kCtrl | ImGuiKey_A)}},
-    {H::SelectNone, "select_none", G::Selection, kMesh | kUv | kSkin | kPhysics, {K(kCtrl | ImGuiKey_D)}},
-    {H::SelectInvert, "select_invert", G::Selection, kMesh | kUv | kSkin | kPhysics, {K(kCtrl | ImGuiKey_I)}},
-    {H::SelectGrow, "select_grow", G::Selection, kMesh | kUv | kSkin, {K(kCtrl | ImGuiKey_PageUp)}},
-    {H::SelectShrink, "select_shrink", G::Selection, kMesh | kUv | kSkin, {K(kCtrl | ImGuiKey_PageDown)}},
-    {H::SelectLinked, "select_linked", G::Selection, kMesh | kUv, {K(ImGuiKey_L)}},
-    {H::SelectLoop, "select_loop", G::Selection, kMesh | kUv, {K(kShift | ImGuiKey_L)}},
+    {H::SelectAll, "select_all", G::Selection, kAnimations | kMesh | kUv | kSkin | kPhysics | kNormals,
+     {K(kCtrl | ImGuiKey_A)}},
+    {H::SelectNone, "select_none", G::Selection, kMesh | kUv | kSkin | kPhysics | kNormals, {K(kCtrl | ImGuiKey_D)}},
+    {H::SelectInvert, "select_invert", G::Selection, kMesh | kUv | kSkin | kPhysics | kNormals,
+     {K(kCtrl | ImGuiKey_I)}},
+    {H::SelectGrow, "select_grow", G::Selection, kMesh | kUv | kSkin | kNormals, {K(kCtrl | ImGuiKey_PageUp)}},
+    {H::SelectShrink, "select_shrink", G::Selection, kMesh | kUv | kSkin | kNormals, {K(kCtrl | ImGuiKey_PageDown)}},
+    {H::SelectLinked, "select_linked", G::Selection, kMesh | kUv | kNormals, {K(ImGuiKey_L)}},
+    {H::SelectLoop, "select_loop", G::Selection, kMesh | kUv | kNormals, {K(kShift | ImGuiKey_L)}},
     {H::SelectRing, "select_ring", G::Selection, kMesh | kUv, {K(kCtrl | kShift | ImGuiKey_L)}},
     // Ctrl adds the hop to the selection instead of replacing it (Nodes).
     {H::WalkParent, "walk_parent", G::Selection, kRig | kSkin | kPhysics, {K(ImGuiKey_UpArrow)}, kCtrl},
@@ -78,12 +80,12 @@ constexpr Command kCommands[] = {
     {H::WalkNext, "walk_next", G::Selection, kRig | kSkin | kPhysics, {K(ImGuiKey_RightArrow)}, kCtrl},
 
     // In Physics, the pick filter: bones, bodies, joints, everything.
-    {H::Level1, "level_1", G::Levels, kMesh | kUv | kSkin | kPhysics, {K(ImGuiKey_1)}},
-    {H::Level2, "level_2", G::Levels, kMesh | kUv | kSkin | kPhysics, {K(ImGuiKey_2)}},
-    {H::Level3, "level_3", G::Levels, kMesh | kUv | kSkin | kPhysics, {K(ImGuiKey_3)}},
-    {H::Level4, "level_4", G::Levels, kMesh | kUv | kSkin | kPhysics, {K(ImGuiKey_4)}},
+    {H::Level1, "level_1", G::Levels, kMesh | kUv | kSkin | kPhysics | kNormals, {K(ImGuiKey_1)}},
+    {H::Level2, "level_2", G::Levels, kMesh | kUv | kSkin | kPhysics | kNormals, {K(ImGuiKey_2)}},
+    {H::Level3, "level_3", G::Levels, kMesh | kUv | kSkin | kPhysics | kNormals, {K(ImGuiKey_3)}},
+    {H::Level4, "level_4", G::Levels, kMesh | kUv | kSkin | kPhysics | kNormals, {K(ImGuiKey_4)}},
     {H::LevelNone, "level_none", G::Levels, kMesh | kUv, {K(ImGuiKey_5)}},
-    {H::LevelMesh, "level_mesh", G::Levels, kUv, {K(ImGuiKey_6)}},
+    {H::LevelMesh, "level_mesh", G::Levels, kUv | kNormals, {K(ImGuiKey_6)}},
 
     // In Nodes too, where Reposing arms it (EDIT_MODE_REPOSING_PLAN.md §0 row 10).
     {H::AutoIk, "auto_ik", G::Animation, kRig, {K(ImGuiKey_T)}},
@@ -110,7 +112,7 @@ constexpr Command kCommands[] = {
     {H::Detach, "mesh_detach", G::Mesh, kMesh, {K(ImGuiKey_P)}},
     {H::Extrude, "mesh_extrude", G::Mesh, kMesh, {K(kShift | ImGuiKey_E)}},
     {H::Duplicate, "mesh_duplicate", G::Mesh, kMesh, {K(kShift | ImGuiKey_D)}},
-    {H::Flip, "mesh_flip", G::Mesh, kMesh, {K(kShift | ImGuiKey_N)}},
+    {H::Flip, "mesh_flip", G::Mesh, kMesh | kNormals, {K(kShift | ImGuiKey_N)}},
     {H::ToQuads, "mesh_to_quads", G::Mesh, kMesh, {K(ImGuiKey_Q)}},
     {H::Bridge, "mesh_bridge", G::Mesh, kMesh, {K(kShift | ImGuiKey_B)}},
     {H::Chamfer, "mesh_chamfer", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_B)}},
@@ -120,8 +122,8 @@ constexpr Command kCommands[] = {
     {H::InsertVertex, "mesh_insert_vertex", G::Mesh, kMesh, {K(ImGuiKey_V)}},
     {H::Divide, "mesh_divide", G::Mesh, kMesh, {K(ImGuiKey_D)}},
     {H::Turn, "mesh_turn", G::Mesh, kMesh, {K(ImGuiKey_T)}},
-    {H::Hard, "mesh_hard", G::Mesh, kMesh, {K(kShift | ImGuiKey_S)}},
-    {H::Soft, "mesh_soft", G::Mesh, kMesh, {K(ImGuiKey_S)}},
+    {H::Hard, "mesh_hard", G::Mesh, kMesh | kNormals, {K(kShift | ImGuiKey_S)}},
+    {H::Soft, "mesh_soft", G::Mesh, kMesh | kNormals, {K(ImGuiKey_S)}},
     // Slice is Cut's plane, Make Planar flattens what Make Face made.
     {H::Slice, "mesh_slice", G::Mesh, kMesh, {K(kShift | ImGuiKey_K)}},
     {H::Symmetrize, "mesh_symmetrize", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_M)}},
@@ -219,6 +221,19 @@ constexpr Command kCommands[] = {
     // What a click in the Fracture's view picks, as Mesh's levels are keyed.
     {H::FracturePickMeshes, "fracture_pick_meshes", G::Workshop, kWorkshop, {K(ImGuiKey_1)}},
     {H::FracturePickPieces, "fracture_pick_pieces", G::Workshop, kWorkshop, {K(ImGuiKey_2)}},
+
+    // The Normals workspace's own (EDIT_MODE_NORMALS_DESIGN.md §12). W and E
+    // are Aim and Rotate here, which is why this scope stays out of kEditing;
+    // the keys Mesh gives to tools that cannot exist here (Hinge, Make Face,
+    // Remove) go to its own verbs.
+    {H::NormalsSelectTool, "normals_select_tool", G::Normals, kNormals, {K(ImGuiKey_Q)}},
+    {H::NormalsAim, "normals_aim", G::Normals, kNormals, {K(ImGuiKey_W)}},
+    {H::NormalsRotate, "normals_rotate", G::Normals, kNormals, {K(ImGuiKey_E)}},
+    {H::NormalsLevelAuto, "normals_level_auto", G::Normals, kNormals, {K(ImGuiKey_5)}},
+    {H::NormalsAutoSmooth, "normals_auto_smooth", G::Normals, kNormals, {K(ImGuiKey_A)}},
+    {H::NormalsGroup, "normals_group", G::Normals, kNormals, {K(ImGuiKey_G)}},
+    {H::NormalsFavor, "normals_favor", G::Normals, kNormals, {K(ImGuiKey_F)}},
+    {H::NormalsReset, "normals_reset", G::Normals, kNormals, {K(ImGuiKey_X)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

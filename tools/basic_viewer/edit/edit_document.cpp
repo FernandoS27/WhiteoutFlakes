@@ -108,7 +108,31 @@ std::string EnteredLine(wem::ProfileId profile) {
 /// its first frame.
 bool RestsTheModel(Workspace workspace) {
     return workspace == Workspace::Nodes || workspace == Workspace::Mesh ||
-           workspace == Workspace::Skin || workspace == Workspace::Uv || workspace == Workspace::Physics;
+           workspace == Workspace::Skin || workspace == Workspace::Uv || workspace == Workspace::Physics ||
+           workspace == Workspace::Normals;
+}
+
+/// Whether the actor is built as clay: the Normals workspace's view of what
+/// the vertex normals alone do.
+bool WantsClay(const DocumentState& state) {
+    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Normals && state.clay;
+}
+
+/// The scratch copy with every PBR material's normal and ORM maps left out,
+/// so the lit grey view shades by the vertex normals and nothing else. The
+/// maps' slots then bind the renderer's flat and neutral fallbacks.
+void StageClay(wem::Document& document) {
+    for (wem::Model& model : document.models)
+        for (wem::ProfileMaterialSet& set : model.profileSets)
+            for (wem::Material& material : set.materials) {
+                wem::PbrDeferredBody* pbr = material.InitCommon().pbr();
+                if (!pbr)
+                    continue;
+                std::erase_if(pbr->slots, [](const auto& slot) {
+                    return slot.first == wem::PbrSlot::Normal || slot.first == wem::PbrSlot::Orm ||
+                           slot.first == wem::PbrSlot::AmbientOcclusion;
+                });
+            }
 }
 
 /// Whether the actor plays the pose stages baked into its tracks: everywhere
@@ -491,6 +515,7 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
     case Workspace::Nodes:
     case Workspace::Mesh:
     case Workspace::Uv:
+    case Workspace::Normals:
     case Workspace::Skin:
     case Workspace::Physics:
         // The preview goes back to rest with the workspace.
@@ -668,6 +693,8 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     // UV picks on the same cast as Mesh does, so it stands still for the same
     // reason (EDIT_MODE_UV_PLAN.md §13.1).
     case Workspace::Uv:
+    // And Normals, which picks as both do and shows shading at rest.
+    case Workspace::Normals:
     // Skin opens at Rest, where every skin matrix of a pivot rig is the
     // identity and the posed cast is the stored positions; the pose strip
     // moves it from there (EDIT_MODE_SKIN_DESIGN.md §2.2, §11.1).
@@ -2422,6 +2449,11 @@ void EditService::Tick(f32 dt) {
         RebuildActor(*doc);
         return;
     }
+    // Clay is a view too: on or off, or left behind with the workspace.
+    if (WantsClay(state) != state.builtClay) {
+        RebuildActor(*doc);
+        return;
+    }
     // The same for the pose stages, on a model that has one.
     const wem::Document& document = state.edit->Document();
     const u32 model = state.edit->ModelIndex();
@@ -2510,6 +2542,11 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
         if (ladder.perLevel == 0)
             state.lodPreview = 0;
     }
+    // Clay: the copy without the maps that hide what the normals do. Stamped
+    // before the spawn, so a failed one is not retried every frame.
+    state.builtClay = WantsClay(state);
+    if (state.builtClay)
+        StageClay(staged.document);
     // The Workshop's preview: a donor animation transferred into the copy.
     StageWorkshopPreview(state, staged.document);
     // Game preview (WEM_ANIMATION_RUNTIME_DESIGN.md §7.3): the copy baked as
@@ -2643,7 +2680,7 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // (EDIT_MODE_MODELLING_DESIGN.md §4.2): the new actor's drawn elements.
     const bool atLevel =
         (state.workspace == Workspace::Mesh && session->Level() != edit::MeshLevel::Mesh) ||
-        state.workspace == Workspace::Uv;
+        state.workspace == Workspace::Uv || state.workspace == Workspace::Normals;
     // The same option the actor was built with, or the map would be the map of
     // geosets that were not drawn (EDIT_MODE_UV_PLAN.md C5).
     state.geosetElements = atLevel ? wem::MdxGeosetElements(session->Document(),

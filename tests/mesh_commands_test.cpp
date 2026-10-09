@@ -8,6 +8,7 @@
 
 #include "edit/commands/command_registry.h"
 #include "edit/element_selection.h"
+#include "edit/mesh_stats.h"
 #include "edit/model_create.h"
 #include "localization.h"
 #include "mcp/command_batch.h"
@@ -16,7 +17,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <numeric>
+#include <set>
 #include <string>
+#include <tuple>
 
 using namespace whiteout;
 using namespace whiteout::flakes;
@@ -395,6 +399,100 @@ TEST_CASE("mesh_normals turns an inside-out mesh to face out, one Undo", "[mcp][
     CHECK(Bytes(session) == turned);
     REQUIRE(session.Undo());
     CHECK(Bytes(session) == before);
+}
+
+// ---- What every Mesh edit writes (EDIT_MODE_NORMALS_PLAN.md N0) -----------------
+// A move re-shades what it moved. While a recompute shaded flat, each of these
+// wrote a vertex per corner and no test said so.
+
+namespace {
+
+/// The vertices the file gets for every mesh of the model.
+u32 Written(const edit::EditSession& session) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    std::vector<u32> all(model.meshes.size());
+    std::iota(all.begin(), all.end(), 0u);
+    return edit::WrittenVertices(session.Document(), session.ModelIndex(), all, wem::ProfileId::Wc3Classic);
+}
+
+/// The (vertex, UV) pairs @p source's corners hold, and with @p normals the
+/// normals too: what a mesh writes when nothing else parts its corners.
+u32 CornerValues(const wem::Mesh& source, bool normals) {
+    wem::Mesh mesh = source;
+    REQUIRE(mesh.ensureConnectivity().ok());
+    const wem::Mesh& built = mesh;
+    const auto uv = built.attributes.get<const Vector2f>(wem::geom::names::uv(0), wem::geom::Domain::Halfedge);
+    const auto normal =
+        built.attributes.get<const Vector3f>(wem::geom::names::kNormal, wem::geom::Domain::Halfedge);
+    std::set<std::tuple<u32, f32, f32, f32, f32, f32>> seen;
+    for (u32 f = 0; f < built.faceCount(); ++f)
+        for (const wem::geom::HalfedgeId h : built.topology().fh(wem::geom::FaceId(f))) {
+            const Vector3f n = normals ? normal[h.index()] : Vector3f{};
+            seen.emplace(static_cast<u32>(built.topology().from(h).index()), uv[h.index()].x, uv[h.index()].y, n.x,
+                         n.y, n.z);
+        }
+    return static_cast<u32>(seen.size());
+}
+
+const char* kEveryVertex = R"("where":{"position":{"axis":"z","above":-100000}})";
+
+} // namespace
+
+TEST_CASE("transform says how many vertices it moved", "[mcp][mesh][normals]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    const commands::CommandResult r = Ok(
+        session, "transform", std::string(R"({"target":"faces","mesh":"Box","where":)") + kTop + R"(,"translate":[0,0,5]})");
+    INFO(r.text);
+    CHECK(r.data.numberOf("moved_vertices", -1) == 4);
+    CHECK(r.text.find("Moved 4 vertices") != std::string::npos);
+}
+
+TEST_CASE("A sphere writes one vertex a point and UV, moved or not", "[mcp][mesh][normals]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"sphere","size":10,"sides":16,"segments":8,"name":"Ball"})");
+    const u32 points = CornerValues(MeshNamed(session, "Ball"), false);
+    CHECK(Written(session) == points);
+    // Smooth all round: the normals part no corner the UVs do not.
+    CHECK(CornerValues(MeshNamed(session, "Ball"), true) == points);
+
+    const commands::CommandResult moved = Ok(
+        session, "transform", std::string(R"({"target":"vertices","mesh":"Ball",)") + kEveryVertex + R"(,"translate":[3,0,0]})");
+    CHECK(moved.data.numberOf("moved_vertices", -1) == MeshNamed(session, "Ball").vertexCount());
+    CHECK(Written(session) == points);
+    CHECK(CornerValues(MeshNamed(session, "Ball"), true) == points);
+}
+
+TEST_CASE("A cylinder's rims stay hard through a move, and its side smooth", "[mcp][mesh][normals]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"cylinder","size":10,"sides":12,"name":"Can"})");
+    const u32 made = Written(session);
+    // Two rings of twelve, each point once for the side and once for its cap,
+    // and the side's UV seam once more at each end: not a vertex per corner (96).
+    CHECK(made == 50);
+    Ok(session, "transform",
+       R"({"target":"vertices","mesh":"Can","where":{"position":{"axis":"z","above":0}},"translate":[0,0,4]})");
+    CHECK(Written(session) == made);
+    // Reshaped, not only moved: the flags hold where an angle would not.
+    Ok(session, "transform",
+       R"({"target":"vertices","mesh":"Can","where":{"position":{"axis":"z","above":0}},"scale":[0.2,0.2,1]})");
+    CHECK(Written(session) == made);
+}
+
+TEST_CASE("mesh_normals states its angle as hard edges that a later move keeps", "[mcp][mesh][normals]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"cylinder","size":10,"sides":12,"name":"Can"})");
+    const u32 made = Written(session);
+    // At 20 degrees every side edge is hard too (the sides meet at 30).
+    Ok(session, "mesh_normals", R"({"mesh":"Can","angle_deg":20})");
+    const u32 faceted = Written(session);
+    CHECK(faceted > made);
+    Ok(session, "transform",
+       std::string(R"({"target":"vertices","mesh":"Can",)") + kEveryVertex + R"(,"translate":[1,0,0]})");
+    CHECK(Written(session) == faceted);
+    // And back, by the default angle.
+    Ok(session, "mesh_normals", R"({"mesh":"Can"})");
+    CHECK(Written(session) == made);
 }
 
 TEST_CASE("transform moves the selected faces about their centre", "[mcp][mesh]") {

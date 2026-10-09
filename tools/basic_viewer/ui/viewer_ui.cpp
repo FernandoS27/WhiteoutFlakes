@@ -160,6 +160,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
       elementOverlay_(ctx_),
       uvOverlay_(ctx_, elementOverlay_, meshOverlay_), uvWindow_(ctx_, uvOverlay_), uvPanel_(ctx_, uvOverlay_, materialPanel_),
       uvWheel_(ctx_, uvOverlay_, uvWindow_, uvPanel_), uvRibbon_(ctx_, uvOverlay_, uvPanel_, uvWindow_),
+      normalsOverlay_(ctx_, elementOverlay_, meshOverlay_), normalsPanel_(ctx_, normalsOverlay_),
+      normalsRibbon_(ctx_, normalsOverlay_),
       physicsOverlay_(ctx_, elementOverlay_), physicsList_(ctx_, physicsOverlay_), physicsRibbon_(ctx_, physicsOverlay_, physicsList_),
       physicsPanel_(ctx_, physicsList_, physicsOverlay_, physicsRibbon_),
       physicsWheel_(ctx_, physicsOverlay_, physicsList_, physicsPanel_, physicsRibbon_),
@@ -185,7 +187,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
       effectStrip_(ctx_, effectStage_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
               nodeOverlay_, nodeList_, materialPanel_, animationManager_, curveEditor_, meshPanel_,
-              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_, uvRibbon_, physicsRibbon_, effectRibbon_) {
+              meshOverlay_, elementOverlay_, skinOverlay_, profilePanel_, uvRibbon_, physicsRibbon_, effectRibbon_,
+              normalsRibbon_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();
@@ -220,6 +223,7 @@ void ViewerUI::BuildFrame() {
     meshPanel_.Build();
     skinPanel_.Build();
     uvPanel_.Build();
+    normalsPanel_.Build();
     poseStrip_.Build();
     transformBar_.Build();
     profilePanel_.Build();
@@ -312,6 +316,8 @@ void ViewerUI::BuildFrame() {
     elementOverlay_.Build();
     // The UV workspace's view, on the element levels' views, after them.
     uvOverlay_.Build();
+    // And the Normals workspace's, the same way.
+    normalsOverlay_.Build();
     // Last in the Mesh workspace's right-button queue, for the node wheel's
     // reason: it reads the element overlay's own claims on the button -- an open
     // preview, an armed click mode -- this frame rather than a frame late.
@@ -345,8 +351,16 @@ void ViewerUI::BuildFrame() {
 
     KeepEditState();
     if (ctx_.settingsDirty) {
+        // Clay is the Normals workspace's, not a view the user picked: a file
+        // saved while it is up must not open Preview in grey.
+        renderer::RenderSettings& settings = app.Service().Settings();
+        const bool clay = normalsOverlay_.ClaySet() && settings.GetDebugView() == DebugView::LightingGrey;
+        if (clay)
+            settings.SetDebugView(DebugView::Off);
         SaveSettingsIni(app.Service(), app.Playback().LoopNonLooping(), app.Loader().ForceHd(),
                         i18n::languageCode(i18n::Localizer::instance().current()), portraitOverlay_.Held());
+        if (clay)
+            settings.SetDebugView(DebugView::LightingGrey);
         ctx_.settingsDirty = false;
     }
 }
@@ -373,9 +387,9 @@ bool ViewerUI::OpenLayoutForShot(std::string_view panel) {
         nodeList_.Open();
         ui::SetWindowMaximized(ImHashStr("###nodelist"), true);
     } else if (panel == "edit-layout-rail") {
-        ui::SetRailOrder({Workspace::Workshop, Workspace::Nodes, Workspace::Uv, Workspace::Skin, Workspace::Physics,
-                          Workspace::Materials, Workspace::Effects, Workspace::Animations, Workspace::Profiles,
-                          Workspace::Mesh});
+        ui::SetRailOrder({Workspace::Workshop, Workspace::Nodes, Workspace::Uv, Workspace::Normals, Workspace::Skin,
+                          Workspace::Physics, Workspace::Materials, Workspace::Effects, Workspace::Animations,
+                          Workspace::Profiles, Workspace::Mesh});
     } else {
         return false;
     }
@@ -1335,6 +1349,85 @@ void ViewerUI::HandleShortcuts() {
         for (const auto& [hotkey, command] : kSelect) {
             if (Pressed(hotkey)) {
                 uvOverlay_.Select(command);
+                return;
+            }
+        }
+    }
+    // The Normals workspace's keys (EDIT_MODE_NORMALS_DESIGN.md §12): the
+    // levels and Auto, the three tools, then the verbs, each through the
+    // overlay so what it says is the notice.
+    if (editing && state.workspace == Workspace::Normals && normalsOverlay_.Active()) {
+        constexpr std::pair<Hotkey, edit::MeshLevel> kLevels[] = {
+            {Hotkey::Level1, edit::MeshLevel::Vertex},
+            {Hotkey::Level2, edit::MeshLevel::Edge},
+            // Both the UV hand's key for faces and the Mesh hand's.
+            {Hotkey::Level3, edit::MeshLevel::Polygon},
+            {Hotkey::Level4, edit::MeshLevel::Polygon},
+            {Hotkey::LevelMesh, edit::MeshLevel::Mesh},
+        };
+        for (const auto& [hotkey, level] : kLevels) {
+            if (Pressed(hotkey)) {
+                normalsOverlay_.SetLevel(level);
+                return;
+            }
+        }
+        if (Pressed(Hotkey::NormalsLevelAuto)) {
+            normalsOverlay_.SetAuto();
+            return;
+        }
+        constexpr std::pair<Hotkey, edit::NormalsTool> kTools[] = {
+            {Hotkey::NormalsSelectTool, edit::NormalsTool::Select},
+            {Hotkey::NormalsAim, edit::NormalsTool::Aim},
+            {Hotkey::NormalsRotate, edit::NormalsTool::Rotate},
+        };
+        for (const auto& [hotkey, tool] : kTools) {
+            if (Pressed(hotkey)) {
+                normalsOverlay_.SetTool(tool);
+                return;
+            }
+        }
+        if (Pressed(Hotkey::Hard)) {
+            normalsOverlay_.Hard(true);
+            return;
+        }
+        if (Pressed(Hotkey::Soft)) {
+            normalsOverlay_.Hard(false);
+            return;
+        }
+        if (Pressed(Hotkey::NormalsAutoSmooth)) {
+            normalsOverlay_.AutoSmooth();
+            return;
+        }
+        if (Pressed(Hotkey::NormalsGroup)) {
+            normalsOverlay_.Group();
+            return;
+        }
+        if (Pressed(Hotkey::NormalsFavor)) {
+            normalsOverlay_.Favor();
+            return;
+        }
+        if (Pressed(Hotkey::NormalsReset)) {
+            normalsOverlay_.Reset();
+            return;
+        }
+        if (Pressed(Hotkey::Flip)) {
+            normalsOverlay_.Flip();
+            return;
+        }
+        if (Pressed(Hotkey::Frame)) {
+            if (!normalsOverlay_.FrameSelection())
+                meshOverlay_.FrameSelection();
+            return;
+        }
+        constexpr std::pair<Hotkey, edit::ElementCommand> kSelect[] = {
+            {Hotkey::SelectLinked, edit::ElementCommand::Linked}, {Hotkey::SelectLoop, edit::ElementCommand::Loop},
+            {Hotkey::SelectAll, edit::ElementCommand::All},       {Hotkey::SelectNone, edit::ElementCommand::None},
+            {Hotkey::SelectInvert, edit::ElementCommand::Invert}, {Hotkey::SelectGrow, edit::ElementCommand::Grow},
+            {Hotkey::SelectShrink, edit::ElementCommand::Shrink},
+        };
+        for (const auto& [hotkey, command] : kSelect) {
+            if (Pressed(hotkey)) {
+                normalsOverlay_.Select(command);
                 return;
             }
         }
@@ -2477,6 +2570,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return OpenPhysicsForShot(panel);
     if (panel.rfind("edit-uv", 0) == 0)
         return OpenUvForShot(panel);
+    if (panel.rfind("edit-normals", 0) == 0)
+        return OpenNormalsForShot(panel);
     if (panel.rfind("edit-workshop", 0) == 0)
         return OpenWorkshopForShot(panel);
     if (panel.rfind("edit-layout", 0) == 0)
@@ -2737,6 +2832,36 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 // every card unfolded; `-seams` holds the Cut brush, its hover wherever `--ui-shot-pointer`
 // puts the pointer. `-pack`, `-occlusion` and `-redo` edit once the model is
 // on the GPU (EditUvAfterSettleForShot).
+// The Normals workspace's shots (EDIT_MODE_NORMALS_PLAN.md N3 step 12):
+// `edit-normals` the workspace as it opens, in Clay with hard edges bold;
+// `-groups` the smooth groups tinted; `-lines` a line a fan; `-check` the
+// panel's Check card open; `-aim` the Aim handle out over everything selected.
+bool ViewerUI::OpenNormalsForShot(std::string_view panel) {
+    ViewerApp& app = ctx_.app;
+    if (!app.Edit().Enter())
+        return false;
+    app.Edit().SetWorkspace(Workspace::Normals);
+    edit::EditSession* session = app.Edit().Session();
+    if (!session)
+        return false;
+    // A persisted setting, as the skin shots say.
+    app.Service().Settings().SetDebugView(DebugView::Off);
+    edit::NormalsViewOptions& options = normalsOverlay_.Options(*session);
+    options = edit::NormalsViewOptions{};
+    if (panel == "edit-normals-groups")
+        options.groups = true;
+    else if (panel == "edit-normals-lines")
+        options.lines = true;
+    else if (panel == "edit-normals-check")
+        normalsPanel_.OpenCheckForShot();
+    else if (panel == "edit-normals-aim") {
+        options.autoLevel = false;
+        session->SetLevel(edit::MeshLevel::Mesh);
+        options.tool = edit::NormalsTool::Aim;
+    }
+    return true;
+}
+
 bool ViewerUI::OpenUvForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())

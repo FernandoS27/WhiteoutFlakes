@@ -1093,9 +1093,9 @@ ToolOutcome RunValidate(ToolContext& context) {
     std::string text;
     for (usize i = 0; i < domains.size(); ++i) {
         const std::string& domain = domains.at(i).asString();
-        if (domain == "mesh" || domain == "uv" || domain == "rig" || domain == "skin" || domain == "anim" ||
-            domain.rfind("physics", 0) == 0) {
-            json::Value args = domain == "mesh" || domain == "uv" ? base : json::Value::object();
+        if (domain == "mesh" || domain == "uv" || domain == "normals" || domain == "rig" || domain == "skin" ||
+            domain == "anim" || domain.rfind("physics", 0) == 0) {
+            json::Value args = domain == "mesh" || domain == "uv" || domain == "normals" ? base : json::Value::object();
             // physics:<target>, the drawn profile's when bare.
             if (domain.size() > 8 && domain[7] == ':')
                 args.set("target", Str(domain.substr(8)));
@@ -1130,7 +1130,7 @@ ToolOutcome RunValidate(ToolContext& context) {
             }
             results.set(domain, ExportDryRun(context.app, *session, profile, ok, text));
         } else {
-            return Done(ErrorResult("'" + domain + "' is not a domain: mesh, uv, rig, skin, anim, physics (or "
+            return Done(ErrorResult("'" + domain + "' is not a domain: mesh, uv, normals, rig, skin, anim, physics (or "
                                     "physics:<target>), export:wc3, export:wc3_classic or export:wc3_reforged."));
         }
     }
