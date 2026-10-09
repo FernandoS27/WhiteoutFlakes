@@ -1,6 +1,7 @@
 #include "edit/skin_view.h"
 
 #include "edit/skin_print.h"
+#include "edit/skin_state.h"
 
 #include <whiteout/models/wem/nodes/node.h>
 #include <whiteout/models/wem/profile.h>

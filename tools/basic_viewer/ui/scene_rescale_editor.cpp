@@ -1,6 +1,7 @@
 #include "ui/scene_rescale_editor.h"
 
 #include "app/viewer_app.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/mesh_pick.h"

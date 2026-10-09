@@ -2,11 +2,13 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "documents/repose_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_create.h"
 #include "edit/node_emphasis.h"
 #include "edit/rig_edits.h"
+#include "edit/timeline_state.h"
 #include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
 #include "localization.h"

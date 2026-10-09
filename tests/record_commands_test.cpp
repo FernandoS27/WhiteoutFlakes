@@ -11,6 +11,7 @@
 #include "edit/pose_stage_edits.h"
 #include "mcp/command_batch.h"
 
+#include "edit/physics_edits.h"
 #include "physics_humanoid.h"
 
 #include <whiteout/models/wem/anim/clip.h>

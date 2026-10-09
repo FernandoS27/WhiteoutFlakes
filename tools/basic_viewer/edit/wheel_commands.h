@@ -18,6 +18,7 @@
 
 #include "edit/node_commands.h"
 #include "edit/node_emphasis.h"
+#include "edit/node_view.h"
 
 #include <optional>
 

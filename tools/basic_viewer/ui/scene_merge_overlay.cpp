@@ -3,10 +3,12 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "edit/mesh_pick.h"
+#include "edit/transform_options.h"
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"
 #include "renderer/core/mesh_overlay.h"
@@ -33,7 +35,7 @@ constexpr f32 kPi = 3.14159265f;
 
 bool InMerger(const DocumentState& state) {
     return state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
-           state.workshop.tool == WorkshopState::Tool::SceneMerge;
+           state.workshop->tool == WorkshopState::Tool::SceneMerge;
 }
 
 /// The drag in render space, scale made one factor for all three axes — the
@@ -81,7 +83,7 @@ void SceneMergeOverlay::Build() {
         Publish(false);
         return;
     }
-    WorkshopState& ws = state.workshop;
+    WorkshopState& ws = *state.workshop;
     const wem::Model& model = session->Document().models[session->ModelIndex()];
     const std::vector<edit::SceneGroup>& groups =
         groups_.Of(model, session->Serial(), session->Generation(), ws.groups);
@@ -188,7 +190,7 @@ void SceneMergeOverlay::Publish(bool shown) {
     if (!shown || !actor)
         return;
     const DocumentState& state = app.Documents().ActiveState();
-    const WorkshopState& ws = state.workshop;
+    const WorkshopState& ws = *state.workshop;
     const edit::EditSession* session = app.Edit().Session();
     const std::vector<edit::SceneGroup>& groups =
         groups_.Of(session->Document().models[session->ModelIndex()], session->Serial(), session->Generation(),
@@ -221,7 +223,7 @@ void SceneMergeOverlay::FrameGroup(ViewerApp& app) {
     if (!session || !actor)
         return;
     const wem::Model& model = session->Document().models[session->ModelIndex()];
-    const edit::SceneGroup group = edit::FindGroup(model, state.workshop.group);
+    const edit::SceneGroup group = edit::FindGroup(model, state.workshop->group);
     if (group.root == wem::kInvalidNode)
         return;
     const Matrix44f toRender =

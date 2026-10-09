@@ -1,6 +1,8 @@
 #include "ui/open_dialog.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_loader.h"
+#include "documents/document_manager.h"
 #include "edit/edit_scope.h"
 #include "io/wem/interchange_import.h"
 #include "io/wem/wem_import.h"

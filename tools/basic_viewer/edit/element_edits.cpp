@@ -1665,7 +1665,7 @@ ToolRefusal RunDetach(const ElementScope& scope, MeshLevel level, DetachTo to) {
     AppendMesh(session, edit, std::move(made));
     edit.selectionAfter = session.ElementPicks();
     edit.selectionAfter.ClearAt(level);
-    session.Commit(EditStep(std::move(edit)));
+    session.Commit(std::move(edit));
     return {};
 }
 
@@ -1695,7 +1695,7 @@ ToolRefusal RunDuplicate(const ElementScope& scope, MeshLevel level) {
             AppendMesh(session, edit, std::move(copy));
         }
         edit.selectionAfter = edit.selectionBefore;
-        if (!session.Commit(EditStep(std::move(edit))))
+        if (!session.Commit(std::move(edit)))
             return {.model = wem::geom::ModelRefusal::EmptySelection};
         // The copies, not the originals: the next thing done is done to what
         // was just made, as it is everywhere else this workspace duplicates.
@@ -1902,7 +1902,7 @@ ToolRefusal RunMirror(const ElementScope& scope, const Vector3f& origin, const V
         AppendMesh(session, edit, std::move(mesh));
     }
     edit.selectionAfter = edit.selectionBefore;
-    if (!session.Commit(EditStep(std::move(edit))))
+    if (!session.Commit(std::move(edit)))
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     session.MeshPicks().SetAll(made);
     return {};
@@ -2035,7 +2035,7 @@ ToolRefusal RunMadeMesh(const ElementScope& scope, wem::Mesh made, const Vector3
         for (MeshGeometryEdit::Change& change : shell.changes)
             change.after = session.CaptureMesh(change.mesh);
         shell.selectionAfter = shell.selectionBefore;
-        session.Commit(EditStep(std::move(shell)));
+        session.Commit(std::move(shell));
         return {};
     }
     // A new mesh wears NO MATERIAL, and says so (`kInvalidIndex`): it is drawn
@@ -2055,7 +2055,7 @@ ToolRefusal RunMadeMesh(const ElementScope& scope, wem::Mesh made, const Vector3
     edit.selectionBefore = session.ElementPicks();
     AppendMesh(session, edit, std::move(made));
     edit.selectionAfter = edit.selectionBefore;
-    session.Commit(EditStep(std::move(edit)));
+    session.Commit(std::move(edit));
     return {};
 }
 
@@ -2152,7 +2152,7 @@ CreateMeshOutcome RunCreateMesh(const ElementScope& scope, const MeshArrays& arr
     outcome.mesh = static_cast<u32>(ModelOf(session).meshes.size());
     AppendMesh(session, edit, std::move(mesh));
     edit.selectionAfter = edit.selectionBefore;
-    session.Commit(EditStep(std::move(edit)));
+    session.Commit(std::move(edit));
     return outcome;
 }
 

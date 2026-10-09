@@ -3,6 +3,7 @@
 #include "app/viewer_tuning.h"
 #include "documents/document_manager.h"
 #if WDX_ENABLE_M2
+#include "documents/repose_state.h"
 #include "io/m2/m2_model_adapter.h"
 #endif
 #include "renderer/animation/clip_playlist.h"
@@ -545,7 +546,7 @@ void PlaybackController::PublishHiddenGeosets() {
     // Armed, the pose is judged on the figure, not on the gore a decay lays
     // round its feet (EDIT_MODE_REPOSING_DESIGN.md Q7). The user's own list is
     // never written: the union is what is drawn.
-    const bool armed = state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose.open;
+    const bool armed = state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose->open;
     if (!armed || state.unseenAtStand.empty()) {
         service_.SetGeosetsViewHidden(state.focusActor, state.hiddenGeosets);
         return;

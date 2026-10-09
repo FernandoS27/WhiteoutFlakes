@@ -1,6 +1,7 @@
 #include "ui/animation_window.h"
 
 #include "app/viewer_app.h"
+#include "features/game_features.h"
 #include "features/sc2_animation_files.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"

@@ -10,6 +10,8 @@
 #include "edit/material_edits.h"
 #include "edit/mesh_stats.h"
 #include "edit/mesh_steps.h"
+#include "edit/profile_edits.h"
+#include "edit/profile_mask.h"
 #include "export/lod_simplify.h"
 #include "export/retopo_quantize.h"
 #include "io/wem/wem_profiles.h"

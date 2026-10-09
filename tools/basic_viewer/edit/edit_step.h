@@ -36,6 +36,9 @@
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/nodes/tree.h>
 
+#include <concepts>
+#include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -44,15 +47,28 @@ namespace whiteout::flakes::edit {
 /// One undoable step. A variant rather than a class hierarchy because every
 /// alternative is a plain value the journal copies, and because adding the next
 /// kind of edit should cost a `case` rather than a base class.
-using EditStep =
-    std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeCopyEdit, NodeRemoveEdit, NodeLinkEdit,
-                 MaterialAddEdit, MaterialBindEdit, MaterialRenameEdit, MaterialValueEdit,
-                 MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
-                 TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
-                 MeshPropsEdit, MeshMergeEdit, MeshRemoveEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
-                 RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit,
-                 AnimTransferEdit, TrackSetEdit, StageEdit, PhysicsEdit, SceneImageEdit, ScenePlaceEdit,
-                 PortraitCameraEdit, ProfileMaskEdit, EffectValueEdit>;
+///
+/// A struct around the variant rather than the variant itself, so that a header
+/// which only hands a step on can declare `struct EditStep;` and include none
+/// of the kinds. A kind added here needs its `Commit` line in edit_session.cpp.
+struct EditStep {
+    using Kinds =
+        std::variant<NodeRestEdit, NodePropsEdit, NodeAddEdit, NodeCopyEdit, NodeRemoveEdit, NodeLinkEdit,
+                     MaterialAddEdit, MaterialBindEdit, MaterialRenameEdit, MaterialValueEdit,
+                     MaterialRemoveEdit, SectionMaterialEdit, TextureAddEdit, TextureValueEdit,
+                     TextureRemoveEdit, AnimEdit, ClipAddEdit, ClipRemoveEdit, ExtentEdit,
+                     MeshPropsEdit, MeshMergeEdit, MeshRemoveEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
+                     RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit,
+                     AnimTransferEdit, TrackSetEdit, StageEdit, PhysicsEdit, SceneImageEdit, ScenePlaceEdit,
+                     PortraitCameraEdit, ProfileMaskEdit, EffectValueEdit>;
+
+    EditStep() = default;
+    template <class Kind>
+        requires(!std::same_as<std::remove_cvref_t<Kind>, EditStep> && std::constructible_from<Kinds, Kind>)
+    EditStep(Kind&& one) : kind(std::forward<Kind>(one)) {}
+
+    Kinds kind;
+};
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.

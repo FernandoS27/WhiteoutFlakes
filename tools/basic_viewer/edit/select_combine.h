@@ -22,6 +22,7 @@
 // ============================================================================
 
 #include "edit/edit_session.h"
+#include "edit/skin_state.h"
 #include "whiteout/flakes/types.h"
 
 #include <vector>

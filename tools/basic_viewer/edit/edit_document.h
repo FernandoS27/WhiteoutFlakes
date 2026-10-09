@@ -16,23 +16,11 @@
 // ============================================================================
 
 #include "documents/document.h"
-#include "edit/anim_sample.h"
-#include "edit/edit_defaults.h"
 #include "edit/edit_scope.h"
-#include "edit/physics_forces.h"
-#include "edit/physics_test.h"
-#include "edit/wheel_commands.h"
-#include "edit/workshop_donor.h"
-#include "export/cloth_host.h"
-#include "export/pose_stage_physics.h"
-#include "settings_ini.h"
 #include "whiteout/flakes/types.h"
 
-#include <whiteout/models/wem/anim/stages.h>
-#include <whiteout/models/wem/optimize.h>
+#include <whiteout/models/wem/fwd.h>
 #include <whiteout/models/wem/profile.h>
-#include <whiteout/models/wem/rigging/rebind.h>
-#include <whiteout/models/wem/rigging/tpose.h>
 
 #include <filesystem>
 #include <memory>
@@ -51,6 +39,32 @@ namespace whiteout::flakes::io {
 class LoadTaskRunner;
 }
 
+// What the service's functions pass on, and the header that defines each.
+namespace whiteout::flakes::edit {
+struct DonorModel;                 // workshop_donor.h
+struct EditDefaults;               // edit_defaults.h
+class EditSession;                 // edit_session.h
+struct FractureDraft;              // fracture_draft.h
+struct FractureSettings;           // fracture_settings.h
+struct MergePlan;                  // merge_plan.h
+struct NodeEquivalence;            // anim_transfer.h
+struct NodePose;                   // anim_sample.h
+struct PoseTime;                   //
+struct SkinSetupEdit;              // skin_edits.h
+enum class StayRule : u8;          // fracture_settings.h
+namespace wheel {
+enum ReposeCommand : u32;          // wheel_commands.h
+}
+} // namespace whiteout::flakes::edit
+
+namespace whiteout::flakes {
+namespace wem = ::whiteout::models::wem;
+struct ClothState;         // export/cloth_host.h
+struct ConversionOptimize; // settings_ini.h
+class StagePhysics;        // export/pose_stage_physics.h
+struct WorldForce;         //
+} // namespace whiteout::flakes
+
 namespace whiteout::flakes {
 
 class DocumentLoader;
@@ -61,6 +75,7 @@ class EditService {
 public:
     EditService(renderer::RenderService& service, DocumentManager& documents,
                 PlaybackController& playback, DocumentLoader& loader, io::LoadTaskRunner& tasks);
+    ~EditService();
 
     // ---- The gate (§1.1) ----
     /// Why the active document cannot be edited, or @ref EditRefusal::None.
@@ -135,9 +150,7 @@ public:
     /// Its rigs falling from rest under the game's gravity onto the grid, or
     /// held where they got to.
     void SetPhysicsPreview(bool playing);
-    bool PhysicsPreviewPlaying() const {
-        return preview_.playing;
-    }
+    bool PhysicsPreviewPlaying() const;
     /// Back to rest; a playing preview starts again from there.
     void ResetPhysicsPreview();
     /// @p seconds of the preview at once, at 60 Hz: what a shot, whose frames
@@ -156,27 +169,18 @@ public:
     void BlastPhysics();
     /// The world's forces the last tick pushed with, model space: what the
     /// overlay draws while the test plays.
-    std::span<const WorldForce> PhysicsWorldForces() const {
-        return preview_.world;
-    }
+    std::span<const WorldForce> PhysicsWorldForces() const;
     /// Every node's frame where the preview has it: what the overlay draws
     /// the bodies on. In Simulate, the playhead's; before a run, the rest with
     /// its constraints on, or empty when nothing constrains it.
-    std::span<const Matrix44f> PhysicsPreviewFrames() const {
-        return preview_.pose.frame.empty() ? preview_.rest.frame : preview_.pose.frame;
-    }
+    std::span<const Matrix44f> PhysicsPreviewFrames() const;
     /// Whether the Test or Simulate posed it: the view then shows what runs,
     /// and the gizmo stands down.
-    bool PhysicsPreviewLive() const {
-        return !preview_.pose.frame.empty();
-    }
+    bool PhysicsPreviewLive() const;
     /// The cloths where the Test has them (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
     /// §9.2): their particles' frames, which the overlay draws the cages on.
     /// Empty before a run, and for a model with none.
-    std::span<const ClothState> PhysicsClothStates() const {
-        return preview_.cloth && !preview_.pose.frame.empty() ? preview_.cloth->States()
-                                                               : std::span<const ClothState>{};
-    }
+    std::span<const ClothState> PhysicsClothStates() const;
 
     // ---- Physics ▸ Simulate (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3, §6) ----
     /// Set up, or Simulate: a clip played with its physics from a recording,
@@ -193,62 +197,31 @@ public:
     /// while none is made yet.
     const ::whiteout::models::wem::BakeRun* SimulateRecording() const;
     std::shared_ptr<const ::whiteout::models::wem::BakeRun> SharedSimulateRecording() const;
-    bool SimulateRunning() const {
-        return recorder_.Running();
-    }
-    f32 SimulateProgress() const {
-        return recorder_.Progress();
-    }
+    bool SimulateRunning() const;
+    f32 SimulateProgress() const;
     /// The recording asked for, finished and shown: the shots' (they take no
     /// time).
     void WaitSimulateForShot();
     // ---- Baking (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8) ----
-    /// What the last bake did, or why it did not, and in which session.
-    struct BakeStatus {
-        u64 session = 0;
-        u32 clips = 0;
-        u32 nodes = 0;
-        u32 keys = 0;
-        f32 maxError = 0.0f;
-        /// A catalog key; null when it baked.
-        const char* refused = nullptr;
-        std::string error;
-        /// Nodes a global loop keys, which it left as they were (§8.2).
-        u32 globalLoops = 0;
-        /// Each cloth baked into its bones, its fit's error the worst of its
-        /// clips' (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.2).
-        std::vector<wem::BakeReport::ClothLine> cloths;
-    };
+    /// What the last bake did, or why it did not, and in which session
+    /// (edit/bake_status.h).
+    struct BakeStatus;
     /// Bake, Rebake and *Bake all*: @p clips run and baked on a worker, in
     /// order, and applied as one entry once done (§8.5).
     void StartBake(std::vector<u32> clips);
     /// A bake runs, in any document: there is one worker.
-    bool Baking() const {
-        return baker_.Running();
-    }
-    bool BakingIn(u64 session) const {
-        return baker_.Running() && baker_.Session() == session;
-    }
-    f32 BakeShareDone() const {
-        return baker_.Progress();
-    }
-    void CancelBake() {
-        baker_.Cancel();
-    }
-    const BakeStatus& LastBake() const {
-        return lastBake_;
-    }
+    bool Baking() const;
+    bool BakingIn(u64 session) const;
+    f32 BakeShareDone() const;
+    void CancelBake();
+    const BakeStatus& LastBake() const;
     /// The bake in flight finished and applied: the shots'.
     void WaitBakeForShot();
     /// The recording shown is not of the document as it stands.
-    bool SimulateOutOfDate() const {
-        return recorder_.OutOfDate() || recorder_.Running();
-    }
+    bool SimulateOutOfDate() const;
     /// Each body's state at the playhead: the recording's, or the rule's
     /// before one is made.
-    std::span<const ::whiteout::models::wem::BodySwitch> SimulateSwitches() const {
-        return simulateSwitches_;
-    }
+    std::span<const ::whiteout::models::wem::BodySwitch> SimulateSwitches() const;
     /// Which profile's FILE the Skin workspace is showing (§12.6): the session's
     /// own, unless Weights ▸ Written as says Classic in a Reforged session.
     /// Absent everywhere else, which means "the profile's own".
@@ -285,9 +258,7 @@ public:
 
     /// Whether Reposing is armed: every Nodes gesture writes the pending
     /// repose, the mesh wears it, and Auto IK shows in the ribbon.
-    bool ReposeOpen() const {
-        return Repose().open;
-    }
+    bool ReposeOpen() const;
     void SetReposeOpen(bool open);
 
     /// The active document's Reposing state, or a scratch one when no document
@@ -437,17 +408,11 @@ public:
     /// tool: its settings, blast and static places (§11.2).
     void OpenFracture(u32 rig);
     void CancelFractureBake();
-    bool FractureBaking() const {
-        return fractureBaker_.Running();
-    }
-    f32 FractureBakeProgress() const {
-        return fractureBaker_.Progress();
-    }
+    bool FractureBaking() const;
+    f32 FractureBakeProgress() const;
     /// Blocks until a Create's bake is done and committed: the shots'.
     void WaitFractureBake();
-    bool FractureRecording() const {
-        return fractureRecorder_.Running();
-    }
+    bool FractureRecording() const;
 
     // ---- Keeping the picture honest (§10) ----
     /// Rebuild the actor from the buffer now. What the Apply button calls.
@@ -488,19 +453,11 @@ public:
     /// A scripted run -- a shot, a bench -- opens every tab on the built-in
     /// options and never writes them, so what it draws does not hang on the ini.
     /// Nor does it optimize a conversion, which `--optimize` asks for.
-    void UseBuiltInDefaults() {
-        defaults_ = {};
-        keepDefaults_ = false;
-        optimize_ = {};
-        optimize_.meshes = optimize_.nodes = optimize_.materials = optimize_.keys = false;
-        optimize_.ask = false;
-    }
+    void UseBuiltInDefaults();
     /// What a conversion to WEM does to the document it makes: entering Edit
     /// Mode, and File ▸ Export ▸ WEM (EDIT_MODE_OPTIMIZE_DESIGN.md §1).
     /// @p save writes it to the ini.
-    const ConversionOptimize& Optimize() const {
-        return optimize_;
-    }
+    const ConversionOptimize& Optimize() const;
     void SetOptimize(const ConversionOptimize& optimize, bool save);
     /// The same, as File ▸ Export ▸ WEM takes it: none when every step is off.
     /// Entering keeps what the T-pose reads as well (`edit::OptimizeOptionsOf`).
@@ -638,76 +595,26 @@ private:
     u32 blendMs_ = 0;
     /// What `Repose()` hands back with no document open, so the panel and the
     /// overlay still have somewhere to read. Never shown.
-    ReposeState noDocument_;
-    WorkshopState noWorkshop_;
+    std::unique_ptr<ReposeState> noDocument_;
+    std::unique_ptr<WorkshopState> noWorkshop_;
     /// The session that was active last frame (`EditSession::Serial`).
     u64 activeSession_ = 0;
     Vector3f noMaterialColor_;
-    ConversionOptimize optimize_;
-    edit::EditDefaults defaults_;
+    /// Behind a pointer: it holds every workspace's options, which this header
+    /// would otherwise hand to everything that includes it.
+    std::unique_ptr<edit::EditDefaults> defaults_;
     bool defaultsUnsaved_ = false;
     bool keepDefaults_ = true;
-    /// The pose feed's physics (WEM_ANIMATION_RUNTIME_DESIGN.md §5.2): one
-    /// runner for the session, clip and edit generation it was made for, so
-    /// every edit, undo and clip change starts it again.
-    std::unique_ptr<::whiteout::models::wem::StageRunner> stages_;
-    u64 stagesSession_ = 0;
-    u32 stagesGeneration_ = ~0u;
-    u32 stagesClip_ = ~0u;
-    /// What the host lends the stages: Snowball for a ragdoll.
-    std::unique_ptr<StagePhysics> physics_;
-    ::whiteout::models::wem::StageHooks stageHooks_;
-    /// The Physics workspace's preview: a Test run of its own (the agent's
-    /// `physics_sim test` is another), for the session and edit generation it
-    /// was started on. Simulate shows its recording through the same pose and
-    /// cloths.
-    struct PhysicsPreview : edit::PhysicsTestRun {
-        bool playing = false;
-        u64 session = 0;
-        u32 generation = ~0u;
-        /// The rest with its constraints on, as Nodes shows it; empty when
-        /// nothing constrains it.
-        edit::NodePose rest;
-        /// The session and generation the cloths were built for, by Simulate.
-        u64 clothFor = ~0ull;
-        /// The geosets the cloths' faces draw, posed: what the actor's host
-        /// deforms point into until the next frame.
-        struct ClothGeoset {
-            i32 geoset = -1;
-            std::vector<Vector3f> positions;
-            std::vector<Vector3f> normals;
-        };
-        std::vector<ClothGeoset> clothDraw;
-        /// Per geoset of a cloth's faces, its vertices' WEM vertices and the
-        /// corners their normals come from, as the edit actor was built.
-        struct ClothMap {
-            u32 mesh = 0;
-            i32 geoset = -1;
-            std::vector<u32> vertices;
-            std::vector<wem::geom::HalfedgeId> corners;
-        };
-        std::vector<ClothMap> clothMaps;
-        u64 clothMapsFor = ~0ull;
-    };
+    struct PhysicsPreview;
     /// The actor's host deforms: the Test's or Simulate's cloths in Physics;
     /// elsewhere, a clip baked in full detail through its drivers at the
     /// playhead (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.3), @p pose the nodes'.
     void FeedClothDeforms(DocumentState& state, renderer::model::Actor& actor, const edit::NodePose& pose);
-    PhysicsPreview preview_;
-    /// Simulate's recording, and what it was last asked for at.
-    edit::SimulateRecorder recorder_;
-    /// The Fracture's: a recording of its draft, never of the document; and
-    /// the session it was last asked for.
-    edit::SimulateRecorder fractureRecorder_;
-    u64 fractureRecordedSession_ = 0;
-    /// Create's bake, run on the draft before it is committed (§11.4).
-    edit::BakeWorker fractureBaker_;
-    u64 simulateSession_ = 0;
-    u32 simulateRevision_ = ~0u;
-    u32 simulateClip_ = ~0u;
-    std::vector<wem::BodySwitch> simulateSwitches_;
-    edit::BakeWorker baker_;
-    BakeStatus lastBake_;
+    /// What this header names without defining: the physics preview, the
+    /// stages, the recorders and the bake workers (edit_document_impl.h).
+    /// Last, so it goes first: the workers join while the rest is alive.
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 } // namespace whiteout::flakes

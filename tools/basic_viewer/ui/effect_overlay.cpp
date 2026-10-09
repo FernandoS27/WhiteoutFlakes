@@ -10,6 +10,7 @@
 #include "edit/edit_space.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/effect_view.h"
+#include "edit/transform_options.h"
 #include "imgui_gizmo.h"
 #include "imgui_ribbon.h"
 #include "localization.h"

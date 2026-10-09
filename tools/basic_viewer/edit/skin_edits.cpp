@@ -1,6 +1,7 @@
 #include "edit/skin_edits.h"
 
 #include "edit/edit_session.h"
+#include "edit/skin_state.h"
 #include "edit/skin_view.h"
 
 #include <algorithm>

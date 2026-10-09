@@ -3,9 +3,11 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/physics_edits.h"
+#include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "imgui_window_chrome.h"
 #include "renderer/camera.h"
@@ -56,7 +58,7 @@ LayerStripRows LayerStripHeights(const ViewerApp& app) {
     rows.controls = std::floor(frame * kTimelineControlsRows);
     rows.ruler = std::floor(frame * kTimelineRulerRows);
     rows.row = std::floor(frame * kLayerStripRowRows);
-    const u32 wanted = 2 + static_cast<u32>(app.Documents().ActiveState().workshop.layering.layers.size());
+    const u32 wanted = 2 + static_cast<u32>(app.Documents().ActiveState().workshop->layering.layers.size());
     const f32 room = ImGui::GetMainViewport()->WorkSize.y / 3.0f - rows.controls - rows.ruler;
     const u32 fit = static_cast<u32>(std::max(room / std::max(rows.row, 1.0f), 3.0f));
     rows.rows = std::clamp(wanted, 3u, fit);
@@ -97,7 +99,7 @@ f32 ChromeBottom(const ViewerApp& app) {
     // The transform bar's one row.
     if (s.workspace == Workspace::Nodes || s.workspace == Workspace::Mesh)
         return TimelineRowHeights().controls;
-    if (s.workspace == Workspace::Workshop && s.workshop.tool == WorkshopState::Tool::AnimLayers)
+    if (s.workspace == Workspace::Workshop && s.workshop->tool == WorkshopState::Tool::AnimLayers)
         return LayerStripHeights(app).total();
     if (s.workspace == Workspace::Physics && app.Edit().PhysicsSimulating())
         return PhysicsStripHeights(app).total();

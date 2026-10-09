@@ -1,0 +1,95 @@
+#pragma once
+
+// ============================================================================
+// What the Nodes workspace shows, per document (`EditSession::View`).
+// ============================================================================
+
+#include "edit/index_selection.h"
+#include "whiteout/flakes/types.h"
+
+namespace whiteout::flakes::edit {
+
+/// How much of the rig the mesh is allowed to hide
+/// (EDIT_MODE_READABILITY_DESIGN.md §2). Three modes over two draws: `Occlude`
+/// is the depth buffer's plain answer, `Always` is the old x-ray, and `Ghost`
+/// is both — solid in front, faint behind.
+enum class SkeletonDepth : u8 { Occlude, Ghost, Always };
+
+/// How much of a node the rig draws when it is not what the user is working on
+/// (EDIT_MODE_READABILITY_DESIGN.md §3). `Focused` reduces a REST node and
+/// nothing else — a collider to its pivot, a camera to its body, a light to its
+/// symbol — so eight lights stop being eight circles across the viewport
+/// permanently. `All` is the debugging view, where everything is drawn whole.
+enum class NodeDetail : u8 { Focused, All };
+
+/// What the Nodes workspace shows, per document. Host view state rather than
+/// document content, kept here because it is per tab exactly as the buffer is.
+struct NodeViewOptions {
+    bool showBones = true;
+    bool showHelpers = true;
+    bool showAttachments = true;
+    bool showLights = true;
+    bool showCameras = true;
+    bool showEmitters = true;
+    bool showEvents = true;
+    bool showCollision = true;
+    bool showLabels = false;
+    /// What the scene's depth buffer is allowed to do to the rig
+    /// (EDIT_MODE_READABILITY_DESIGN.md §2).
+    ///
+    /// The bodies are drawn IN the scene, so a rig inside the mesh it drives is
+    /// hidden by it — which is the point, and occasionally the problem. This
+    /// used to be one boolean with only the two ends of it: everything
+    /// occluded, or everything over the model. `Ghost` is the middle and the
+    /// default, because "where is that bone really" and "where is that bone at
+    /// all" are both questions, and drawing the hidden half faintly answers
+    /// both at once.
+    SkeletonDepth depth = SkeletonDepth::Ghost;
+    f32 markerScale = 1.0f;
+    /// How many hops from the selection still count as beside it
+    /// (EDIT_MODE_READABILITY_DESIGN.md §4). Clamped to `kMaxHierarchyRadius`
+    /// by its setter and again by `ComputeEmphasis`, so a value set by hand
+    /// cannot walk a whole rig. One by default: a parent and the children.
+    u8 hierarchyRadius = 1;
+    /// How much of a Rest node is drawn (§3). `Focused` by default: the normal
+    /// editing view prefers clarity to completeness, and `All` is one menu row
+    /// away for the times it does not.
+    NodeDetail detail = NodeDetail::Focused;
+    /// Whether the rest of the rig recedes from the selection at all (§4). Off
+    /// reports every Rest node as Near, which is the picture that existed
+    /// before emphasis did — one weight, everything legible, nothing implied
+    /// about what the user is working on.
+    bool dimUnrelated = true;
+    /// Focus mode: a Rest node is not drawn and not pickable (§4, R§9). Held
+    /// rather than latched, because the cost of this one is getting back out.
+    ///
+    /// It keys off the SELECTION only, never the pointer, and an empty
+    /// selection isolates nothing — otherwise holding the key with nothing
+    /// chosen would hide the rig, and there would be nothing left to hover to
+    /// bring it back.
+    bool isolateFocus = false;
+    /// The Animations workspace's posing aids (EDIT_MODE_READABILITY_DESIGN.md
+    /// §10.2, §10.4, §10.5), which `Animate ▸` sets. The trail, the pips and
+    /// the ring are on: they are drawn only for what the user is working on,
+    /// so on is quiet. Ghost poses are a count of keys each way, 0 to 2, and 0:
+    /// two more copies of a limb are an aid to reach for, not a default.
+    bool motionTrail = true;
+    u8 ghostPoses = 0;
+    bool channelPips = true;
+    bool keyedRing = true;
+    /// The nodes the view hides and the ones it freezes
+    /// (EDIT_MODE_WHEEL_PLAN.md §3.1, §3.2). Hidden is not drawn and not
+    /// pickable; frozen is drawn grey and not pickable. View state, like every
+    /// other field here: not journalled, not saved, not exported — and per tab,
+    /// because a model that saved "hidden" would export a rig the game cannot
+    /// see.
+    ///
+    /// `IndexSelection` for its sorted `Contains`, `Remap` and `Prune`, which
+    /// is all either needs; `Primary()` is meaningless for both and is never
+    /// read. They follow a renumbering where the selection does
+    /// (`EditSession::FollowNodeIndices`).
+    IndexSelection hidden;
+    IndexSelection frozen;
+};
+
+} // namespace whiteout::flakes::edit

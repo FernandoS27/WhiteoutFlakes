@@ -14,6 +14,7 @@
 #include "edit/anim_edits.h"
 #include "edit/anim_trail.h"
 #include "edit/edit_session.h"
+#include "edit/timeline_state.h"
 #include "imgui_timeline.h"
 
 #include <whiteout/models/mdx/structures.h>

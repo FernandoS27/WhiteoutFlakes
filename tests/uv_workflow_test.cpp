@@ -559,7 +559,7 @@ TEST_CASE("uv workflow W7: a second set keeps the painted layout while set 0 is 
         edit::UvSetEdit add;
         REQUIRE_FALSE(edit::AddUvSet(bench.Scope(), 0, add).has_value());
         const u32 active = add.activeAfter;
-        bench.session.Commit(edit::EditStep(std::move(add)));
+        bench.session.Commit(std::move(add));
         bench.session.UvView().set = active;
     }
     REQUIRE(edit::UvSetCount(bench.session.Document().models[0]) == 2u);
@@ -575,7 +575,7 @@ TEST_CASE("uv workflow W7: a second set keeps the painted layout while set 0 is 
     {
         edit::UvSetEdit remove;
         REQUIRE_FALSE(edit::DeleteUvSet(bench.Scope(), 1, remove).has_value());
-        bench.session.Commit(edit::EditStep(std::move(remove)));
+        bench.session.Commit(std::move(remove));
     }
     CHECK(edit::UvSetCount(bench.session.Document().models[0]) == 1u);
     CHECK(SameBits(UvsOfSet(bench.View(), 0), relaid));

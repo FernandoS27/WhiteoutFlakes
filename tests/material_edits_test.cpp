@@ -13,6 +13,7 @@
 
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
+#include "edit/material_preview.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>

@@ -1,8 +1,11 @@
 #include "capture/export_window.h"
 
+#include "capture/capture_controller.h"
 #include "capture/capture_sinks.h"
 #include "capture/export_ini.h"
 #include "capture/export_runner.h"
+#include "documents/document_manager.h"
+#include "documents/playback_controller.h"
 #include "imgui_window_chrome.h"
 #include "io/load_task.h"
 #include "localization.h"

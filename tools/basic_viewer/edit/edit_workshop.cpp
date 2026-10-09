@@ -3,11 +3,16 @@
 
 #include "edit/edit_document.h"
 
+#include "documents/workshop_state.h"
+#include "edit/edit_document_impl.h"
+
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/anim_edits.h"
 #include "edit/anim_layers.h"
+#include "edit/edit_session.h"
 #include "edit/fracture_draft.h"
+#include "edit/key_reduce_tool.h"
 #include "edit/pose_feed.h"
 #include "imgui_gizmo.h"
 #include "edit/profile_edits.h"
@@ -24,6 +29,7 @@
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/rigging/ik.h>
 
 #include <algorithm>
@@ -78,14 +84,14 @@ u32 FirstPreview(const wem::Document& donor, u32 model) {
 
 WorkshopState& EditService::Workshop() {
     if (Document* doc = documents_.Active())
-        return doc->state.workshop;
-    return noWorkshop_;
+        return *doc->state.workshop;
+    return *noWorkshop_;
 }
 
 const WorkshopState& EditService::Workshop() const {
     if (const Document* doc = documents_.Active())
-        return doc->state.workshop;
-    return noWorkshop_;
+        return *doc->state.workshop;
+    return *noWorkshop_;
 }
 
 bool EditService::PickWorkshopDonor(const std::filesystem::path& file) {
@@ -104,7 +110,7 @@ bool EditService::AdoptWorkshopDonor(edit::DonorModel donor, const std::string& 
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit)
         return false;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     if (!donor.ok()) {
         ws.status = i18n::tr(donor.refusal);
         if (!donor.detail.empty())
@@ -161,7 +167,7 @@ void EditService::SetWorkshopSource(u32 node, u32 source) {
     const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
     if (node >= tree.size())
         return;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     const std::string& name = tree.nodes[node].name;
     bool found = false;
     for (auto& [manualName, manualSource] : ws.manual)
@@ -188,7 +194,7 @@ void EditService::ClearWorkshopMatch() {
         return;
     const edit::EditSession& session = *doc->state.edit;
     const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     ws.manual.clear();
     for (u32 n = 0; n < tree.size(); ++n)
         if (edit::TransfersNode(tree.nodes[n]))
@@ -209,7 +215,7 @@ bool EditService::RunWorkshopTransfer() {
     if (!doc || !doc->state.edit)
         return false;
     edit::EditSession& session = *doc->state.edit;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     if (!ws.donor) {
         ws.status = i18n::tr("workshop.refused.no_donor");
         return false;
@@ -229,7 +235,7 @@ bool EditService::RunWorkshopTransfer() {
         ws.status = i18n::tr(report.refusal);
         return false;
     }
-    session.Commit(edit::EditStep{std::move(step)});
+    session.Commit(std::move(step));
     char line[256];
     std::snprintf(line, sizeof(line), i18n::tr("workshop.transferred"), report.added, report.replaced,
                   report.removed, report.keys);
@@ -250,7 +256,7 @@ bool EditService::BakeWorkshopLayers() {
     if (!doc || !doc->state.edit)
         return false;
     edit::EditSession& session = *doc->state.edit;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     session.Settle();
     const u32 model = session.ModelIndex();
     edit::ResolveLayering(session.Document(), model, ws.layering);
@@ -269,7 +275,7 @@ bool EditService::BakeWorkshopLayers() {
                   static_cast<unsigned>(made.clip.containers.front().subTracks.size()), static_cast<unsigned>(keys));
     ws.layersStatus = line;
     std::printf("[viewer] Workshop: %s\n", ws.layersStatus.c_str());
-    session.Commit(edit::EditStep{std::move(made)});
+    session.Commit(std::move(made));
     return true;
 }
 
@@ -278,7 +284,7 @@ bool EditService::ApplyKeyReduce() {
     if (!doc || !doc->state.edit)
         return false;
     edit::EditSession& session = *doc->state.edit;
-    edit::KeyReduceState& reduce = doc->state.workshop.reduce;
+    edit::KeyReduceState& reduce = doc->state.workshop->reduce;
     session.Settle();
     if (!edit::CurrentRun(reduce.result, session.Serial(), session.Revision(), reduce.serial)) {
         reduce.status = i18n::tr("keyreduce.refused.stale");
@@ -290,7 +296,7 @@ bool EditService::ApplyKeyReduce() {
         return false;
     }
     edit::AnimEdit step = edit::ApplyKeyReduction(session.Document(), session.ModelIndex(), reduce.result);
-    session.Commit(edit::EditStep{std::move(step)});
+    session.Commit(std::move(step));
     char line[256];
     std::snprintf(line, sizeof(line), i18n::tr("keyreduce.applied"),
                   static_cast<unsigned long long>(report.keysBefore),
@@ -309,7 +315,7 @@ void EditService::SeekWorkshopLayers(u32 ms) {
 }
 
 void EditService::TickWorkshopLayers(DocumentState& state, renderer::model::Actor& actor, f32 dt) {
-    WorkshopState& ws = state.workshop;
+    WorkshopState& ws = *state.workshop;
     const edit::EditSession& session = *state.edit;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
@@ -367,7 +373,7 @@ void EditService::TickWorkshopLayers(DocumentState& state, renderer::model::Acto
 }
 
 u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {
-    const WorkshopState& ws = state.workshop;
+    const WorkshopState& ws = *state.workshop;
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop || !state.edit)
         return 0;
     if (ws.tool == WorkshopState::Tool::Fracture) {
@@ -395,7 +401,7 @@ u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {
 }
 
 void EditService::StageWorkshopPreview(DocumentState& state, wem::Document& staged) {
-    WorkshopState& ws = state.workshop;
+    WorkshopState& ws = *state.workshop;
     ws.previewSequence = -1;
     ws.builtPreview = WantedWorkshopPreview(state);
     if (ws.builtPreview == 0)
@@ -502,7 +508,7 @@ void EditService::WaitFracture() {
         return;
     TickFracture(doc->state, 0.0f);
     // A landed job starts the one wished for meanwhile.
-    WorkshopState::Fracture& fr = doc->state.workshop.fracture;
+    WorkshopState::Fracture& fr = doc->state.workshop->fracture;
     while (fr.worker && fr.worker->Running()) {
         fr.worker->Wait();
         TickFracture(doc->state, 0.0f);
@@ -514,12 +520,12 @@ void EditService::WaitFractureRecording() {
     if (!doc || !doc->state.edit)
         return;
     RunFracture(doc->state, 0.0f);
-    fractureRecorder_.Wait();
+    impl_->fractureRecorder.Wait();
     RunFracture(doc->state, 0.0f);
 }
 
 void EditService::RunFracture(DocumentState& state, f32 dt) {
-    WorkshopState::Fracture& fr = state.workshop.fracture;
+    WorkshopState::Fracture& fr = state.workshop->fracture;
     const bool ready = fr.simulate && fr.draft && fr.draft->result.ok() &&
                        fr.draft->made.clip < fr.draft->document.clips.size();
     if (!ready) {
@@ -529,14 +535,14 @@ void EditService::RunFracture(DocumentState& state, f32 dt) {
     const edit::FractureDraft& draft = *fr.draft;
     // Asked once a draft, and again for another document's: the recorder
     // hashes the document to tell, and is every document's.
-    if (fr.recordedFor != draft.generation || fractureRecordedSession_ != state.edit->Serial()) {
+    if (fr.recordedFor != draft.generation || impl_->fractureRecordedSession != state.edit->Serial()) {
         fr.recordedFor = draft.generation;
-        fractureRecordedSession_ = state.edit->Serial();
-        fractureRecorder_.Want(draft.document, draft.model, draft.made.clip, state.edit->Serial());
+        impl_->fractureRecordedSession = state.edit->Serial();
+        impl_->fractureRecorder.Want(draft.document, draft.model, draft.made.clip, state.edit->Serial());
     }
-    fractureRecorder_.Poll();
+    impl_->fractureRecorder.Poll();
     // Another draft's recording numbers other pieces.
-    std::shared_ptr<const wem::BakeRun> run = fractureRecorder_.OutOfDate() ? nullptr : fractureRecorder_.Shared();
+    std::shared_ptr<const wem::BakeRun> run = impl_->fractureRecorder.OutOfDate() ? nullptr : impl_->fractureRecorder.Shared();
     if (run && run->recorded() == 0)
         run.reset();
     if (run != fr.recording) {
@@ -628,9 +634,9 @@ u32 RigIndexOf(const wem::Model& model, u32 id) {
 void EditService::CommitFracture() {
     Document* doc = documents_.Active();
     edit::EditSession* session = Session();
-    if (!doc || !session || fractureBaker_.Running())
+    if (!doc || !session || impl_->fractureBaker.Running())
         return;
-    WorkshopState::Fracture& fr = doc->state.workshop.fracture;
+    WorkshopState::Fracture& fr = doc->state.workshop->fracture;
     // The draft shown, of the document as it stands.
     if (!fr.draft || !fr.draft->result.ok() || fr.draft->generation != fr.generation ||
         fr.draft->revision != session->Revision())
@@ -639,7 +645,7 @@ void EditService::CommitFracture() {
     if (fr.bake && fr.draft->made.clip < fr.draft->document.clips.size()) {
         fr.baking = fr.draft;
         const edit::FractureDraft& draft = *fr.draft;
-        fractureBaker_.Start(draft.document, draft.model,
+        impl_->fractureBaker.Start(draft.document, draft.model,
                              edit::FractureBakeClips(draft.document, draft.model, draft.made.clip), session->Serial(),
                              fr.recording);
         fr.outcome = i18n::tr("fracture.baking");
@@ -649,13 +655,13 @@ void EditService::CommitFracture() {
 }
 
 void EditService::PollFractureBake(DocumentState& state) {
-    WorkshopState::Fracture& fr = state.workshop.fracture;
-    if (!fr.baking || !fractureBaker_.Done())
+    WorkshopState::Fracture& fr = state.workshop->fracture;
+    if (!fr.baking || !impl_->fractureBaker.Done())
         return;
     const std::shared_ptr<const edit::FractureDraft> draft = std::move(fr.baking);
     fr.baking.reset();
     wem::Document after = draft->document;
-    const edit::BakeWorker::Outcome outcome = fractureBaker_.Poll(after);
+    const edit::BakeWorker::Outcome outcome = impl_->fractureBaker.Poll(after);
     if (outcome.refused != nullptr) {
         fr.outcome = i18n::tr(outcome.refused);
         return;
@@ -670,7 +676,7 @@ void EditService::PollFractureBake(DocumentState& state) {
 
 void EditService::FinishFracture(DocumentState& state, const edit::FractureDraft& draft, wem::Document after) {
     edit::EditSession& session = *state.edit;
-    WorkshopState::Fracture& fr = state.workshop.fracture;
+    WorkshopState::Fracture& fr = state.workshop->fracture;
     const bool update = fr.madeRig != ~0u;
     session.Settle();
     // An Update that no longer wears the material the fracture made lets it go.
@@ -695,7 +701,7 @@ void EditService::FinishFracture(DocumentState& state, const edit::FractureDraft
     // A scene image remaps no pick: what was picked is renumbered.
     session.Selection().Clear();
     session.MeshPicks().Clear();
-    session.Commit(edit::EditStep{std::move(step)});
+    session.Commit(std::move(step));
     fr.madeRig = draft.made.rig;
     // A material it made is the model's from here: the settings name it, so the
     // next draft breaks into it rather than making another.
@@ -725,9 +731,9 @@ void EditService::FinishFracture(DocumentState& state, const edit::FractureDraft
 void EditService::RemoveFracture() {
     Document* doc = documents_.Active();
     edit::EditSession* session = Session();
-    if (!doc || !session || fractureBaker_.Running())
+    if (!doc || !session || impl_->fractureBaker.Running())
         return;
-    WorkshopState::Fracture& fr = doc->state.workshop.fracture;
+    WorkshopState::Fracture& fr = doc->state.workshop->fracture;
     const u32 model = session->ModelIndex();
     const u32 rig = RigIndexOf(session->Document().models[model], fr.madeRig);
     if (rig == wem::kInvalidIndex)
@@ -748,7 +754,7 @@ void EditService::RemoveFracture() {
     session->Document() = *step.after;
     session->Selection().Clear();
     session->MeshPicks().Clear();
-    session->Commit(edit::EditStep{std::move(step)});
+    session->Commit(std::move(step));
     // The settings stay, a draft of a new fracture of what came back.
     if (fr.settings.insideMade) {
         fr.settings.insideMade = false;
@@ -772,7 +778,7 @@ void EditService::OpenFracture(u32 rig) {
     const wem::Model& model = session->Document().models[session->ModelIndex()];
     if (rig >= model.physics.rigs.size() || !model.physics.rigs[rig].fracture)
         return;
-    WorkshopState::Fracture& fr = doc->state.workshop.fracture;
+    WorkshopState::Fracture& fr = doc->state.workshop->fracture;
     fr.settings = edit::SettingsOfFracture(session->Document(), session->ModelIndex(), rig);
     fr.madeRig = model.physics.rigs[rig].id;
     // Another fracture's history is not this one's.
@@ -784,20 +790,20 @@ void EditService::OpenFracture(u32 rig) {
 }
 
 void EditService::CancelFractureBake() {
-    fractureBaker_.Cancel();
+    impl_->fractureBaker.Cancel();
 }
 
 void EditService::WaitFractureBake() {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit)
         return;
-    while (doc->state.workshop.fracture.baking && !fractureBaker_.Done())
+    while (doc->state.workshop->fracture.baking && !impl_->fractureBaker.Done())
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     PollFractureBake(doc->state);
 }
 
 void EditService::TickFracture(DocumentState& state, f32 dt) {
-    WorkshopState& ws = state.workshop;
+    WorkshopState& ws = *state.workshop;
     WorkshopState::Fracture& fr = ws.fracture;
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop ||
         ws.tool != WorkshopState::Tool::Fracture || !state.edit)
@@ -810,7 +816,7 @@ void EditService::TickFracture(DocumentState& state, f32 dt) {
         if (fr.worker)
             fr.worker->Clear();
         if (fr.baking)
-            fractureBaker_.Cancel();
+            impl_->fractureBaker.Cancel();
         const u64 generation = fr.generation + 1;
         fr = WorkshopState::Fracture{};
         fr.generation = generation;
@@ -882,8 +888,8 @@ void EditService::TickFracture(DocumentState& state, f32 dt) {
 }
 
 bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& actor) {
-    const WorkshopState& ws = state.workshop;
-    WorkshopState::Fracture& fr = state.workshop.fracture;
+    const WorkshopState& ws = *state.workshop;
+    WorkshopState::Fracture& fr = state.workshop->fracture;
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop ||
         ws.tool != WorkshopState::Tool::Fracture || ws.builtPreview == 0 || !fr.draft ||
         ws.previewNodeObjectId.empty())
@@ -961,7 +967,7 @@ bool EditService::RescaleScene(f32 factor) {
     if (!doc || !doc->state.edit)
         return false;
     edit::EditSession& session = *doc->state.edit;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     if (!std::isfinite(factor) || factor <= 0.0f || factor == 1.0f) {
         ws.rescaleStatus = i18n::tr("rescale.refused.factor");
         return false;
@@ -973,7 +979,7 @@ bool EditService::RescaleScene(f32 factor) {
         ws.rescaleStatus = i18n::tr("rescale.refused.factor");
         return false;
     }
-    session.Commit(edit::EditStep{std::move(step)});
+    session.Commit(std::move(step));
     char line[256];
     std::snprintf(line, sizeof(line), i18n::tr("rescale.done"), static_cast<double>(factor),
                   result.rescale.verticesScaled, result.rescale.nodesScaled, result.framesScaled);
@@ -1066,7 +1072,7 @@ bool EditService::MergeSceneDonor(edit::DonorModel donor, const std::string& fro
     if (!doc || !doc->state.edit)
         return false;
     edit::EditSession& session = *doc->state.edit;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     if (!donor.ok()) {
         ws.mergeStatus = i18n::tr(donor.refusal ? donor.refusal : "merge.refused.failed");
         if (!donor.detail.empty())
@@ -1093,7 +1099,7 @@ bool EditService::CommitMergePlan(const edit::DonorModel& donor, const edit::Mer
     if (!doc || !doc->state.edit)
         return false;
     edit::EditSession& session = *doc->state.edit;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     session.Settle();
     edit::MergeOutcome outcome;
     edit::SceneImageEdit step = edit::ApplyMergePlan(session.Document(), session.ModelIndex(), donor, plan, &outcome);
@@ -1102,7 +1108,7 @@ bool EditService::CommitMergePlan(const edit::DonorModel& donor, const edit::Mer
         std::fprintf(stderr, "[viewer] Workshop: merging %s failed\n", from.c_str());
         return false;
     }
-    session.Commit(edit::EditStep{std::move(step)});
+    session.Commit(std::move(step));
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const wem::MergeResult& result = outcome.parts;
     const std::string group = model.nodes.nodes[result.group].name;
@@ -1148,7 +1154,7 @@ bool EditService::ApplyMergeOptions() {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit)
         return false;
-    WorkshopState::MergeOptions& options = doc->state.workshop.mergeOptions;
+    WorkshopState::MergeOptions& options = doc->state.workshop->mergeOptions;
     if (!options.open)
         return false;
     // Copied out: the commit writes the state the window reads.
@@ -1177,7 +1183,7 @@ bool EditService::CanReopenMergeOptions() const {
     if (!doc || !doc->state.edit)
         return false;
     const edit::EditSession& session = *doc->state.edit;
-    const WorkshopState::MergeOptions& options = doc->state.workshop.mergeOptions;
+    const WorkshopState::MergeOptions& options = doc->state.workshop->mergeOptions;
     return !options.open && options.lastDonor.ok() && options.lastSession == session.Serial() &&
            options.lastCursor != 0 && session.JournalCursor() >= options.lastCursor &&
            session.Generation() == options.lastGeneration;
@@ -1188,7 +1194,7 @@ bool EditService::ReopenMergeOptions() {
         return false;
     Document* doc = documents_.Active();
     edit::EditSession& session = *doc->state.edit;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     WorkshopState::MergeOptions& options = ws.mergeOptions;
     // Back past the merge, and the selections made after it.
     while (session.JournalCursor() >= options.lastCursor)
@@ -1211,7 +1217,7 @@ bool EditService::PlaceSceneGroup(const wem::Placement& placement) {
     if (!doc || !doc->state.edit)
         return false;
     edit::EditSession& session = *doc->state.edit;
-    WorkshopState& ws = doc->state.workshop;
+    WorkshopState& ws = *doc->state.workshop;
     const edit::SceneGroup group = edit::FindGroup(session.Document().models[session.ModelIndex()], ws.group);
     if (group.root == wem::kInvalidNode)
         return false;
@@ -1221,7 +1227,7 @@ bool EditService::PlaceSceneGroup(const wem::Placement& placement) {
         edit::PlaceGroupEdit(session.Document(), session.ModelIndex(), group.root, placement, &result);
     if (step.empty())
         return false;
-    session.Commit(edit::EditStep{std::move(step)});
+    session.Commit(std::move(step));
     if (result.approximated != 0) {
         char line[160];
         std::snprintf(line, sizeof(line), i18n::tr("merge.approximated"), result.approximated);
@@ -1231,7 +1237,7 @@ bool EditService::PlaceSceneGroup(const wem::Placement& placement) {
 }
 
 bool EditService::FeedSceneDrag(DocumentState& state, renderer::model::Actor& actor) {
-    WorkshopState& ws = state.workshop;
+    WorkshopState& ws = *state.workshop;
     if (!ws.mergeDrag)
         return false;
     const edit::EditSession& session = *state.edit;

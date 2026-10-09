@@ -9,7 +9,7 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
-#include "edit/edit_session.h"
+#include "edit/timeline_state.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/animator.h>

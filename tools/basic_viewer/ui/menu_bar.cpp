@@ -1,7 +1,13 @@
 #include "ui/menu_bar.h"
 
+#include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #include "capture/export_window.h"
+#include "documents/document.h"
+#include "documents/document_manager.h"
+#include "documents/playback_controller.h"
+#include "edit/edit_document.h"
+#include "export/model_export_service.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"

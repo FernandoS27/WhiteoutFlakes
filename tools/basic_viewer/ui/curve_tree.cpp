@@ -3,6 +3,7 @@
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
 #include "edit/node_shapes.h"
+#include "edit/timeline_state.h"
 #include "localization.h"
 #include "ui/curve_editor.h"
 #include "ui/curve_window.h"

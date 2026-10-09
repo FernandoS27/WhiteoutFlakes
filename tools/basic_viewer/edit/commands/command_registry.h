@@ -13,6 +13,7 @@
 // ============================================================================
 
 #include "edit/edit_session.h"
+#include "edit/handle_table.h"
 
 #include <whiteout/models/gltf/json.h>
 

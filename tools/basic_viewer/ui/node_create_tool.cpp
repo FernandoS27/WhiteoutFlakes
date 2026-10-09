@@ -3,6 +3,7 @@
 
 #include "edit/edit_session.h"
 #include "edit/node_edits.h"
+#include "edit/transform_options.h"
 #include "ui/ui_metrics.h"
 
 #include <algorithm>

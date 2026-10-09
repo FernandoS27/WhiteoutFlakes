@@ -1,6 +1,18 @@
 #include "app/viewer_app.h"
 
+#include "app/orbit_camera_input.h"
+#include "app/platform_window.h"
+#include "app/storage_explorer_host.h"
 #include "app/viewer_tuning.h"
+#include "capture/capture_controller.h"
+#include "documents/document_loader.h"
+#include "documents/document_manager.h"
+#include "documents/playback_controller.h"
+#include "edit/edit_document.h"
+#include "export/model_export_service.h"
+#include "features/game_features.h"
+#include "io/load_task.h"
+#include "session/storage_session.h"
 #include "io/file_content_provider.h"
 #if WDX_HAVE_MCP
 #include "mcp/mcp_host.h"
@@ -35,34 +47,70 @@ namespace whiteout::flakes {
 using namespace whiteout::flakes::renderer;
 using namespace whiteout::flakes::renderer::model;
 
-ViewerApp::ViewerApp(RenderService& service)
-    : service_(service),
-      window_(service),
-      session_(service, tasks_),
-      documents_(service),
-      playback_(service, documents_),
-      loader_(service, documents_, playback_, session_),
-      edit_(service, documents_, playback_, loader_, tasks_),
-      features_(service, tasks_, documents_, playback_, loader_),
-      exports_(service, documents_, playback_, edit_),
-      capture_(service, window_, documents_, playback_),
-      cameraInput_(service, playback_),
-      explorer_(service, tasks_, session_,
-                [this](const tools::ActivatedFile& f) { loader_.OpenStorageDocument(f.path, f.isEffect, f.provider); }) {
+/// The subsystems, which the header only names.
+struct ViewerApp::Impl {
+    Impl(RenderService& service)
+        : window(service),
+          session(service, tasks),
+          documents(service),
+          playback(service, documents),
+          loader(service, documents, playback, session),
+          edit(service, documents, playback, loader, tasks),
+          features(service, tasks, documents, playback, loader),
+          exports(service, documents, playback, edit),
+          capture(service, window, documents, playback),
+          cameraInput(service, playback),
+          explorer(service, tasks, session,
+                   [this](const tools::ActivatedFile& f) { loader.OpenStorageDocument(f.path, f.isEffect, f.provider); }) {}
+
+    // Declaration order is construction order, and each subsystem takes the
+    // ones above it. Destruction runs the other way.
+    PlatformWindow window;
+    StorageSession session;
+    DocumentManager documents;
+    PlaybackController playback;
+    DocumentLoader loader;
+    EditService edit;
+    GameFeatures features;
+    ModelExportService exports;
+    CaptureController capture;
+    OrbitCameraInput cameraInput;
+    StorageExplorerHost explorer;
+    std::unique_ptr<ViewerUI> ui;
+
+    // The title bar's frame counter.
+    f64 fpsAccum = 0.0;
+    i32 fpsFrames = 0;
+
+    // Declared before the task runner, so it is destroyed after it: a job a
+    // call started is joined while the call's slot is still alive. Shared, not
+    // unique, so this header compiles in a build without the server.
+    std::shared_ptr<mcp::McpHost> mcp;
+
+    // LAST member, deliberately. Members are destroyed in reverse declaration
+    // order, so declaring it here is what makes it the FIRST thing torn down —
+    // and its destructor cancels the running task and joins the thread. A task
+    // body captures the Storage Explorer, the provider and this object; every
+    // one of them is still alive while that join happens, because every one of
+    // them is declared above.
+    io::LoadTaskRunner tasks;
+};
+
+ViewerApp::ViewerApp(RenderService& service) : service_(service), impl_(std::make_unique<Impl>(service)) {
     // A different Diablo III install means a different item registry.
-    session_.SetOnProfileApplying([this](ProductId game) {
-        if (auto* d3 = features_.D3(); d3 && game == ProductId::D3)
+    impl_->session.SetOnProfileApplying([this](ProductId game) {
+        if (auto* d3 = impl_->features.D3(); d3 && game == ProductId::D3)
             d3->OnProfileApplying();
     });
     // The client databases landed behind a model spawned before them.
-    session_.SetOnWowTablesReady([this] {
-        if (auto* wow = features_.Wow())
+    impl_->session.SetOnWowTablesReady([this] {
+        if (auto* wow = impl_->features.Wow())
             wow->RestyleActiveModel();
     });
     // A `.wem` opens in Edit Mode when it can (EDIT_MODE_DESIGN.md §1.1).
-    loader_.SetOnInterchangeOpened([this] { edit_.EnterOpened(); });
-    ui_ = std::make_unique<ViewerUI>(*this);
-    capture_.SetUiFrameBuilder([this] { ui_->BuildFrame(); });
+    impl_->loader.SetOnInterchangeOpened([this] { impl_->edit.EnterOpened(); });
+    impl_->ui = std::make_unique<ViewerUI>(*this);
+    impl_->capture.SetUiFrameBuilder([this] { impl_->ui->BuildFrame(); });
 }
 
 ViewerApp::~ViewerApp() {
@@ -75,40 +123,40 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
     // repaint would fast-forward the scene while the user drags.
     events.redraw = [this] { Tick(0.0f); };
     events.mouseButton = [this](i32 button, i32 action, f64 x, f64 y) {
-        cameraInput_.OnMouseButton(button, action, x, y);
+        impl_->cameraInput.OnMouseButton(button, action, x, y);
     };
-    events.cursorPos = [this](f64 x, f64 y) { cameraInput_.OnCursorPos(x, y); };
-    events.scroll = [this](f64 yoffset) { cameraInput_.OnScroll(yoffset); };
+    events.cursorPos = [this](f64 x, f64 y) { impl_->cameraInput.OnCursorPos(x, y); };
+    events.scroll = [this](f64 yoffset) { impl_->cameraInput.OnScroll(yoffset); };
     // Unsaved edits are asked about before the window goes.
-    events.closing = [this] { return ui_->RequestQuit(); };
-    return window_.Open(width, height, api, visible, dpiScaleOverride_, std::move(events));
+    events.closing = [this] { return impl_->ui->RequestQuit(); };
+    return impl_->window.Open(width, height, api, visible, dpiScaleOverride_, std::move(events));
 }
 
 void ViewerApp::Close() {
     // First: its renders hold a target on the device, and a call waiting on
     // the main thread is answered before the thread stops ticking.
 #if WDX_HAVE_MCP
-    if (mcp_)
-        mcp_->Shutdown();
+    if (impl_->mcp)
+        impl_->mcp->Shutdown();
 #endif
-    explorer_.Shutdown();
-    if (ui_)
-        ui_->Shutdown();
-    window_.Close();
+    impl_->explorer.Shutdown();
+    if (impl_->ui)
+        impl_->ui->Shutdown();
+    impl_->window.Close();
 }
 
 bool ViewerApp::ShouldClose() const {
-    return window_.ShouldClose();
+    return impl_->window.ShouldClose();
 }
 
 bool ViewerApp::StartMcp(const mcp::McpOptions& options, std::string& error) {
 #if WDX_HAVE_MCP
-    if (mcp_)
-        mcp_->Shutdown();
-    mcp_ = std::make_shared<mcp::McpHost>(*this);
-    if (mcp_->Start(options, error))
+    if (impl_->mcp)
+        impl_->mcp->Shutdown();
+    impl_->mcp = std::make_shared<mcp::McpHost>(*this);
+    if (impl_->mcp->Start(options, error))
         return true;
-    mcp_.reset();
+    impl_->mcp.reset();
     return false;
 #else
     (void)options;
@@ -119,13 +167,13 @@ bool ViewerApp::StartMcp(const mcp::McpOptions& options, std::string& error) {
 
 bool ViewerApp::StartMcpHttp(u16 port, std::string& error) {
 #if WDX_HAVE_MCP
-    if (!mcp_) {
+    if (!impl_->mcp) {
         mcp::McpOptions options;
         options.http = true;
         options.port = port;
         return StartMcp(options, error);
     }
-    return mcp_->StartHttp(port, error);
+    return impl_->mcp->StartHttp(port, error);
 #else
     (void)port;
     error = "this build has no MCP server (WDX_ENABLE_MCP=OFF)";
@@ -135,22 +183,92 @@ bool ViewerApp::StartMcpHttp(u16 port, std::string& error) {
 
 void ViewerApp::StopMcpHttp() {
 #if WDX_HAVE_MCP
-    if (mcp_)
-        mcp_->StopHttp();
+    if (impl_->mcp)
+        impl_->mcp->StopHttp();
 #endif
+}
+
+// ---- The subsystems, as the header's callers ask for them ------------------------
+
+PlatformWindow& ViewerApp::Window() {
+    return impl_->window;
+}
+
+io::LoadTaskRunner& ViewerApp::Tasks() {
+    return impl_->tasks;
+}
+
+DocumentManager& ViewerApp::Documents() {
+    return impl_->documents;
+}
+
+const DocumentManager& ViewerApp::Documents() const {
+    return impl_->documents;
+}
+
+PlaybackController& ViewerApp::Playback() {
+    return impl_->playback;
+}
+
+const PlaybackController& ViewerApp::Playback() const {
+    return impl_->playback;
+}
+
+DocumentLoader& ViewerApp::Loader() {
+    return impl_->loader;
+}
+
+const DocumentLoader& ViewerApp::Loader() const {
+    return impl_->loader;
+}
+
+EditService& ViewerApp::Edit() {
+    return impl_->edit;
+}
+
+const EditService& ViewerApp::Edit() const {
+    return impl_->edit;
+}
+
+StorageSession& ViewerApp::Session() {
+    return impl_->session;
+}
+
+StorageExplorerHost& ViewerApp::Explorer() {
+    return impl_->explorer;
+}
+
+const GameFeatures& ViewerApp::Features() const {
+    return impl_->features;
+}
+
+ModelExportService& ViewerApp::Exports() {
+    return impl_->exports;
+}
+
+CaptureController& ViewerApp::Capture() {
+    return impl_->capture;
+}
+
+ViewerUI& ViewerApp::Ui() {
+    return *impl_->ui;
+}
+
+mcp::McpHost* ViewerApp::Mcp() {
+    return impl_->mcp.get();
 }
 
 // ---- Tabs ------------------------------------------------------------------------
 
 void ViewerApp::ActivateDocument(i32 index) {
-    if (!documents_.Activate(index))
+    if (!impl_->documents.Activate(index))
         return;
-    loader_.ApplyRenderMode(service_.EffectiveRenderMode(service_.SceneAt(documents_.ActiveScene())));
+    impl_->loader.ApplyRenderMode(service_.EffectiveRenderMode(service_.SceneAt(impl_->documents.ActiveScene())));
 }
 
 void ViewerApp::CloseDocument(i32 index) {
-    if (documents_.Close(index))
-        loader_.ApplyRenderMode(service_.EffectiveRenderMode(service_.SceneAt(documents_.ActiveScene())));
+    if (impl_->documents.Close(index))
+        impl_->loader.ApplyRenderMode(service_.EffectiveRenderMode(service_.SceneAt(impl_->documents.ActiveScene())));
 }
 
 // ---- Frame -----------------------------------------------------------------------
@@ -159,20 +277,20 @@ void ViewerApp::Tick(f32 dt) {
     // The active document's scene BEFORE polling: input callbacks fire inside
     // the poll and steer the active scene's camera, and every Scene() read below
     // must resolve to the active document too.
-    service_.SetActiveScene(documents_.ActiveScene());
-    window_.PollEvents();
-    if (window_.ShouldClose())
+    service_.SetActiveScene(impl_->documents.ActiveScene());
+    impl_->window.PollEvents();
+    if (impl_->window.ShouldClose())
         return;
 
     // A queued animation capture owns the frame (its own UI frame and render
     // loop) and skips the normal tick.
-    if (capture_.RunPending())
+    if (impl_->capture.RunPending())
         return;
 
     // The export dialog's live preview poses the model from the schedule the
     // recording uses. Here rather than inside the UI frame, because it mutates
     // the actor, which the frame build must not.
-    ui_->Export().Tick(dt);
+    impl_->ui->Export().Tick(dt);
 
     // The async provider's completion queue, before any per-frame asset access,
     // so callbacks land before the rest of the tick reads what they produced.
@@ -182,25 +300,25 @@ void ViewerApp::Tick(f32 dt) {
     // Task completions, on the same thread and for the same reason. After the
     // provider's pump: a task body blocked in ReadFile is woken by that, and
     // delivering its completion first would report a task that has not returned.
-    tasks_.Pump();
+    impl_->tasks.Pump();
 
     // Before the UI frame, so the modal opens in the frame the task is submitted.
-    loader_.OpenNextQueued(tasks_.Busy());
+    impl_->loader.OpenNextQueued(impl_->tasks.Busy());
 
     // The rest of the frame waits out a minimised window -- but an agent's
     // calls do not: an offscreen pass needs no ImGui frame (MCP_SERVER_PLAN.md F7).
-    if (!window_.SyncFramebufferSize()) {
+    if (!impl_->window.SyncFramebufferSize()) {
 #if WDX_HAVE_MCP
-        if (mcp_ && !mcp_->Idle()) {
+        if (impl_->mcp && !impl_->mcp->Idle()) {
             static bool told = false;
             if (!told)
                 std::fprintf(stderr, "[mcp] the window is minimised; calls still run\n");
             told = true;
-            mcp_->Drain();
-            edit_.Tick(dt);
+            impl_->mcp->Drain();
+            impl_->edit.Tick(dt);
             UpdateEngine();
-            if (mcp_->RenderParked())
-                service_.SetActiveScene(documents_.ActiveScene());
+            if (impl_->mcp->RenderParked())
+                service_.SetActiveScene(impl_->documents.ActiveScene());
         }
 #endif
         return;
@@ -208,57 +326,57 @@ void ViewerApp::Tick(f32 dt) {
 
     // A document on its own scene needs its clock ticked here; inactive tabs keep
     // theirs, so switching back resumes where they left off.
-    if (documents_.Active())
+    if (impl_->documents.Active())
         service_.Scene().Update(dt);
 
-    playback_.AdvanceWalkDrift(dt);
+    impl_->playback.AdvanceWalkDrift(dt);
 
     // The agent's calls, right before the edit tick and for the same reason:
     // a call may rebuild the actor, which the frame must not see (R§5.3).
 #if WDX_HAVE_MCP
-    if (mcp_)
-        mcp_->Drain();
+    if (impl_->mcp)
+        impl_->mcp->Drain();
 #endif
     // Outside the ImGui frame, deliberately: a rebuild from the edit buffer
     // destroys and respawns the actor, and the frame build must not see that
     // happen under it (§10).
-    edit_.Tick(dt);
+    impl_->edit.Tick(dt);
 
     if (auto* dnc = service_.GetDncService())
         dnc->Advance(dt);
 
     // Pump the panel's own provider, apply staged navigation and mark its cells
     // not yet visible — before the panel's BuildWindow acquires visible cells.
-    explorer_.NewFrame(dt);
+    impl_->explorer.NewFrame(dt);
 
-    window_.BeginImGuiFrame();
-    ui_->BuildFrame();
+    impl_->window.BeginImGuiFrame();
+    impl_->ui->BuildFrame();
     ImGui::Render();
 
     // Published for the NEXT frame's GLFW callbacks, which fire during
     // glfwPollEvents before the ImGui frame that decides (§7.1).
-    cameraInput_.SetEditorCapture(ui_->EditorWantsMouse());
-    cameraInput_.SetEditorScroll(ui_->EditorWantsScroll());
-    cameraInput_.SetViewCamera(ui_->Effects().ViewCamera());
-    cameraInput_.Update(dt);
+    impl_->cameraInput.SetEditorCapture(impl_->ui->EditorWantsMouse());
+    impl_->cameraInput.SetEditorScroll(impl_->ui->EditorWantsScroll());
+    impl_->cameraInput.SetViewCamera(impl_->ui->Effects().ViewCamera());
+    impl_->cameraInput.Update(dt);
 
     // After the frame, whose viewport menu may have changed the set.
-    playback_.PublishHiddenGeosets();
+    impl_->playback.PublishHiddenGeosets();
 
     UpdateEngine();
 
-    playback_.AdvanceEffectReframe();
+    impl_->playback.AdvanceEffectReframe();
 
     // Every visible thumbnail into its offscreen target BEFORE the main pass
     // composites the draw data that samples them. It juggles the active scene
     // per cell, so the document's is re-published after.
-    if (explorer_.RenderThumbnails(dt))
-        service_.SetActiveScene(documents_.ActiveScene());
-    if (ui_->RenderOffscreen(dt))
-        service_.SetActiveScene(documents_.ActiveScene());
+    if (impl_->explorer.RenderThumbnails(dt))
+        service_.SetActiveScene(impl_->documents.ActiveScene());
+    if (impl_->ui->RenderOffscreen(dt))
+        service_.SetActiveScene(impl_->documents.ActiveScene());
 #if WDX_HAVE_MCP
-    if (mcp_ && mcp_->RenderParked())
-        service_.SetActiveScene(documents_.ActiveScene());
+    if (impl_->mcp && impl_->mcp->RenderParked())
+        service_.SetActiveScene(impl_->documents.ActiveScene());
 #endif
 
     RenderViewport();
@@ -266,8 +384,8 @@ void ViewerApp::Tick(f32 dt) {
 }
 
 void ViewerApp::UpdateEngine() {
-    const f32 parentDt = playback_.ParentClockStep();
-    playback_.UpdateCameraPresetAnimator();
+    const f32 parentDt = impl_->playback.ParentClockStep();
+    impl_->playback.UpdateCameraPresetAnimator();
     (void)service_.Replaceables().ConsumeDirty();
     (void)service_.Settings().ConsumeRenderModeDirty();
 
@@ -279,16 +397,16 @@ void ViewerApp::UpdateEngine() {
 
     // Tick publishes the scene and restores the default one on exit, so the
     // document's is re-published for the effect framing and the render.
-    service_.Ticker().Tick(service_.SceneAt(documents_.ActiveScene()), parentDt);
-    service_.SetActiveScene(documents_.ActiveScene());
+    service_.Ticker().Tick(service_.SceneAt(impl_->documents.ActiveScene()), parentDt);
+    service_.SetActiveScene(impl_->documents.ActiveScene());
 }
 
 renderer::SceneId ViewerApp::ViewScene() const {
     if (sceneHiddenForCapture_)
         return service_.DefaultSceneId();
-    if (const renderer::SceneId stage = ui_ ? ui_->Effects().ViewScene() : 0)
+    if (const renderer::SceneId stage = impl_->ui ? impl_->ui->Effects().ViewScene() : 0)
         return stage;
-    return documents_.ActiveScene();
+    return impl_->documents.ActiveScene();
 }
 
 void ViewerApp::RenderViewport() {
@@ -296,28 +414,28 @@ void ViewerApp::RenderViewport() {
     // scene composites correctly.
     Viewport vp;
     vp.scene = ViewScene();
-    vp.target = window_.Target();
+    vp.target = impl_->window.Target();
     vp.camera = &service_.SceneAt(vp.scene).Camera();
     // The stage's own debug view, grid and backdrop, around this render only.
-    ui_->Effects().BeginMainView();
+    impl_->ui->Effects().BeginMainView();
     service_.Pipeline().RenderViewport(vp);
-    ui_->Effects().EndMainView();
-    service_.Pipeline().Present(window_.Target());
+    impl_->ui->Effects().EndMainView();
+    service_.Pipeline().Present(impl_->window.Target());
 }
 
 void ViewerApp::UpdateTitle(f32 dt) {
-    fpsAccum_ += static_cast<f64>(dt);
-    fpsFrames_ += 1;
-    if (fpsAccum_ < 1.0)
+    impl_->fpsAccum += static_cast<f64>(dt);
+    impl_->fpsFrames += 1;
+    if (impl_->fpsAccum < 1.0)
         return;
     i32 nGeo = 0, nTex = 0, nNodes = 0, nParts = 0, nSegs = 0;
     service_.Pipeline().GetFrameStats(nGeo, nTex, nNodes, nParts, nSegs);
     char title[300];
     std::snprintf(title, sizeof(title), "%s — %d FPS | %d geo, %d tex, %d nodes, %d parts, %d segs",
-                  ui::kWindowTitle, fpsFrames_, nGeo, nTex, nNodes, nParts, nSegs);
-    window_.SetTitle(title);
-    fpsAccum_ = 0.0;
-    fpsFrames_ = 0;
+                  ui::kWindowTitle, impl_->fpsFrames, nGeo, nTex, nNodes, nParts, nSegs);
+    impl_->window.SetTitle(title);
+    impl_->fpsAccum = 0.0;
+    impl_->fpsFrames = 0;
 }
 
 } // namespace whiteout::flakes

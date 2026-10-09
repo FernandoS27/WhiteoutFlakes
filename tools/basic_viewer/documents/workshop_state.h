@@ -1,0 +1,241 @@
+#pragma once
+
+// ============================================================================
+// The Workshop workspace's per-document state: its tool, the donor model, and
+// each tool's settings and last run.
+//
+// `DocumentState::workshop` points at one; a file includes this to read it.
+// ============================================================================
+
+#include "edit/anim_layers.h"
+#include "edit/anim_transfer.h"
+#include "edit/fracture_settings.h"
+#include "edit/key_reduce_tool.h"
+#include "edit/merge_plan.h"
+#include "edit/transform_options.h"
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/profile.h>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace whiteout::flakes {
+
+namespace edit {
+class FractureWorker;
+struct FractureDraft;
+} // namespace edit
+
+/// The Workshop workspace (merging from other models): its tool, the donor
+/// model, the Anim Transfer's settings and equivalence, the Track Sets tool's
+/// pick, the Anim Layers' layering and Reduce Keys' last run. The document's,
+/// so switching tabs switches them with everything else.
+struct WorkshopState {
+    enum class Tool : u8 {
+        AnimTransfer,
+        TrackSets,
+        PoseStages,
+        AnimLayers,
+        ReduceKeys,
+        SceneRescale,
+        SceneMerge,
+        Portrait,
+        Fracture
+    };
+    Tool tool = Tool::AnimTransfer;
+    /// The Track Sets tool's set being edited: an index into the model's.
+    u32 trackSet = 0;
+    /// The donor, read once when picked; never drawn and never edited.
+    std::shared_ptr<const ::whiteout::models::wem::Document> donor;
+    u32 donorModel = 0;
+    std::string donorName;
+    std::string donorPath;
+    /// Every node of ours against the donor's: the automatic match with the
+    /// hand's changes on top. Made again when our numbering moves.
+    edit::NodeEquivalence map;
+    u32 mapNumbering = ~0u;
+    u64 mapSession = 0;
+    /// The hand's changes, by our node's NAME so they survive a renumbering:
+    /// the donor node, or `kInvalidNode` for one cleared.
+    std::vector<std::pair<std::string, u32>> manual;
+    /// All anims, or the ones picked (donor clip indices).
+    bool allClips = true;
+    std::vector<u32> picked;
+    edit::AnimTransferOptions options;
+    /// The donor animation the viewport plays, transferred onto a copy of the
+    /// model; the model itself is not touched until Transfer.
+    bool preview = true;
+    u32 previewClip = ~0u;
+    /// Moves whenever something the preview shows changes; the actor was built
+    /// for `builtPreview` (0: no preview).
+    u32 serial = 1;
+    u32 builtPreview = 0;
+    /// The renderer sequence the previewed clip plays as, or -1.
+    i32 previewSequence = -1;
+    /// What the last Transfer or pick said.
+    std::string status;
+
+    /// Anim Layers (edit/anim_layers.h): the main animation and the layers
+    /// over it, and the output's playhead, which the viewport previews. It
+    /// plays while the scene does.
+    edit::AnimLayering layering;
+    /// The row the strip and the panel show: -1 the main, else a layer.
+    i32 layersSelected = -1;
+    u32 layersMs = 0;
+    f32 layersCarryMs = 0.0f;
+    /// The actor, the main's sequence and its time the actor was last pinned
+    /// to, so the tracks the pose feed does not write (visibility, colour)
+    /// follow the main; `layersPinnedMs` at ~0 pins again (a scrub).
+    bool layersPinned = false;
+    u32 layersActor = 0;
+    i32 layersSequence = -1;
+    u32 layersPinnedMs = ~0u;
+    /// The bake's name, and what the last bake said.
+    std::string layersName;
+    std::string layersStatus;
+
+    /// Reduce Keys (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
+    edit::KeyReduceState reduce;
+
+    /// Scene Rescaler (edit/scene_edits.h): the factor the next press applies,
+    /// and whether the viewport shows it first, on a copy.
+    f32 rescaleFactor = 1.0f;
+    bool rescalePreview = false;
+    std::string rescaleStatus;
+
+    /// Scene Merger: the groups merged in this tab, by their helper's name so
+    /// a renumbering never loses one, and the one the gizmo is on.
+    std::vector<std::string> groups;
+    std::string group;
+    bool mergeMatchUnits = true;
+    edit::TransformTool mergeTool = edit::TransformTool::Move;
+    std::string mergeStatus;
+    /// A gizmo drag on the group, in document space (row vectors): its helper
+    /// is drawn by it while the drag runs and until the rebuild after the
+    /// commit lands, so the group never jumps back between the two.
+    std::optional<Matrix44f> mergeDrag;
+    bool mergeDragging = false;
+    /// The Merge Options window (EDIT_MODE_SCENE_MERGER_DESIGN.md §9): the
+    /// donor it is open on and the plan it edits. And the last merge's, kept
+    /// while that merge is the newest step, so Reopen can take it back into
+    /// the window.
+    struct MergeOptions {
+        bool open = false;
+        edit::DonorModel donor;
+        std::string from;
+        edit::MergePlan plan;
+        /// Moves with every change of the plan: what the review and the
+        /// Result preview are cached on.
+        u32 revision = 1;
+        /// The Animations tab's preset last marked: the next merge's default.
+        edit::ClipPreset clipPreset = edit::ClipPreset::StretchAndAdd;
+        edit::DonorModel lastDonor;
+        std::string lastFrom;
+        edit::MergePlan lastPlan;
+        /// The session, journal cursor and generation right after it.
+        u64 lastSession = 0;
+        usize lastCursor = 0;
+        u32 lastGeneration = 0;
+    } mergeOptions;
+
+    /// Portrait Maker (edit/portrait.h): the camera the viewfinder looks
+    /// through, by name (empty: the first camera, the game's) -- an index goes
+    /// stale when the nodes renumber, as Make Portrait Camera and its undo
+    /// renumber them; how dark the view is outside the portrait; the thirds;
+    /// and whether the portrait's own lighting is up while the tool is.
+    std::string portraitCameraName;
+    f32 portraitMask = 0.7f;
+    bool portraitThirds = false;
+    bool portraitLighting = true;
+    std::string portraitStatus;
+    /// The camera as a panel field being dragged has it, shown by the
+    /// viewfinder until the field lets go and journals it.
+    std::optional<::whiteout::models::wem::Node> portraitLive;
+    /// The viewfinder's move not yet journalled -- a drag held, the wheel not
+    /// yet still -- on node `portraitPendingNode`, made on the session's
+    /// `portraitPendingRevision`. The panel shows it and makes its own edits
+    /// on top of it, so a field changed meanwhile is not undone by the move
+    /// landing later; a document changed under it (an undo) drops it.
+    std::optional<::whiteout::models::wem::Node> portraitPending;
+    u32 portraitPendingNode = ~0u;
+    u32 portraitPendingRevision = 0;
+
+    /// Fracture (EDIT_MODE_FRACTURE_DESIGN.md §3): the settings the panel
+    /// edits, the draft the worker made of them, and what the view picks.
+    struct Fracture {
+        edit::FractureSettings settings;
+        /// Moves with every change of the settings: what the worker is asked
+        /// for, and what the draft held was made for.
+        u64 generation = 1;
+        u64 asked = 0;
+        /// The session the settings were made in: another one starts afresh.
+        u64 session = 0;
+        /// The session's revision the settings were last broken on: an edit
+        /// to the document breaks it again.
+        u32 revision = 0;
+        std::shared_ptr<edit::FractureWorker> worker;
+        std::shared_ptr<const edit::FractureDraft> draft;
+        /// What a click in the view picks: the meshes to break, or, off, the
+        /// draft's pieces. The user's switch: nothing else moves it
+        /// (EDIT_MODE_FRACTURE_NEXT_DESIGN.md §1.2).
+        bool picking = true;
+        /// *Slices*: the plane picked, or none, and what the gizmo does to
+        /// it: moves it, turns it or sizes it.
+        u32 plane = ~0u;
+        u8 planeTool = 0;
+        std::vector<u32> pieces;
+        u32 hovered = ~0u;
+        f32 exploded = 0.0f;
+        /// *Below a height…* (§7.2): armed, its height in model space, and
+        /// the statics it was armed over, which it adds to.
+        bool heightArmed = false;
+        f32 height = 0.0f;
+        std::vector<u8> heightBase;
+        /// The start in the view (§3.3): its sphere, arrows, gizmo and radius
+        /// handle. The Start section opens and closes with it.
+        bool blastShown = false;
+        /// Simulate (§10): open, playing, and the playhead in the blast clip,
+        /// seconds. The section opens and closes with it.
+        bool simulate = false;
+        bool playing = false;
+        f32 playhead = 0.0f;
+        /// The recording of the draft's blast clip, while it is of the draft
+        /// shown, and what it says; the draft it was asked for.
+        std::shared_ptr<const ::whiteout::models::wem::BakeRun> recording;
+        edit::FractureReadout readout;
+        u64 recordedFor = 0;
+        /// Each node's skinning while the recording poses the pieces, else
+        /// empty: what the cracks ride.
+        std::vector<Matrix44f> posed;
+        /// The fracture these settings were opened from (§11.2), by its rig's
+        /// id: Update and Remove act on it, and the draft is broken from the
+        /// model with it taken out. `~0u` drafts a new one.
+        u32 madeRig = ~0u;
+        /// *Bake on Create* (D5): on for a game with no physics, as the
+        /// session starts.
+        bool bake = false;
+        /// The draft a bake is running for, before it is committed (§11.4).
+        std::shared_ptr<const edit::FractureDraft> baking;
+        /// What the last Create, Update or Remove did.
+        std::string outcome;
+        /// *Show*: 0 the pieces' colours, 1 the model's look.
+        u8 show = 0;
+        /// The draft's history of settings, 64 deep (§7.2): Ctrl+Z steps it back.
+        std::vector<edit::FractureSettings> history;
+        std::string status;
+    } fracture;
+
+    /// The staged copy's own numbering, when a preview draws other nodes and
+    /// meshes than the session's (the Fracture's draft): each node's objectId
+    /// and each mesh's geosets, as `nodeObjectId` and `geosetsOfMesh` are the
+    /// session's.
+    std::vector<u32> previewNodeObjectId;
+    std::vector<std::vector<u32>> previewGeosetsOfMesh;
+};
+
+} // namespace whiteout::flakes

@@ -6,6 +6,7 @@
 
 #include "app/viewer_app.h"
 #include "edit/commands/command_registry.h"
+#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "export/texture_import.h"
 #include "export/texture_io.h"

@@ -16,6 +16,7 @@
 // ============================================================================
 
 #include "edit/edit_session.h"
+#include "edit/node_view.h"
 #include "whiteout/flakes/types.h"
 
 #include <vector>

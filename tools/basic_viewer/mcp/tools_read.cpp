@@ -4,6 +4,8 @@
 #include "mcp/tools.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_manager.h"
+#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/euler.h"
 #include "edit/extent_edits.h"

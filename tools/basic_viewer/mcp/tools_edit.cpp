@@ -6,17 +6,23 @@
 #include "mcp/tools.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_loader.h"
+#include "documents/document_manager.h"
 #include "edit/checkpoint_restore.h"
 #include "edit/commands/command_args.h"
 #include "edit/commands/command_registry.h"
 #include "edit/commands/reflect_json.h"
 #include "edit/commands/scene_jobs.h"
 #include "edit/commands/skin_jobs.h"
+#include "edit/edit_document.h"
 #include "edit/workshop_donor.h"
+#include "export/export_options.h"
+#include "export/model_export_service.h"
 #include "export/retopo_quantize.h"
 #include "edit/physics_simulate.h"
 #include "io/load_task.h"
 #include "edit/model_create.h"
+#include "edit/edit_journal.h"
 #include "edit/edit_session.h"
 #include "io/wem/wem_import.h"
 #include "localization.h"
@@ -219,7 +225,7 @@ ToolOutcome HistoryDiff(edit::EditSession& session, const Checkpoint& c) {
     for (usize i = now; i-- > c.cursor;) {
         nodesMoved[i] = nodesMoved[i + 1];
         clipsMoved[i] = clipsMoved[i + 1];
-        const edit::JournalEntry* entry = session.JournalEntryAt(i);
+        const edit::JournalEntry* entry = session.Journal().At(i);
         if (const edit::EditStep* step = entry ? std::get_if<edit::EditStep>(entry) : nullptr) {
             nodesMoved[i] |= edit::RenumbersNodes(*step) ? 1 : 0;
             clipsMoved[i] |= edit::RenumbersClips(*step) ? 1 : 0;
@@ -236,7 +242,7 @@ ToolOutcome HistoryDiff(edit::EditSession& session, const Checkpoint& c) {
         std::vector<std::string> kinds;
         u32 selections = 0;
         for (usize k = i; k < end; ++k) {
-            const edit::JournalEntry* entry = session.JournalEntryAt(k);
+            const edit::JournalEntry* entry = session.Journal().At(k);
             const edit::EditStep* step = entry ? std::get_if<edit::EditStep>(entry) : nullptr;
             if (!step) {
                 ++selections;

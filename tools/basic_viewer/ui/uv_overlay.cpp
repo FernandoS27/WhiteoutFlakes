@@ -3,6 +3,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "documents/playback_controller.h"
 #include "edit/edit_document.h"
 #include "edit/element_pick.h"
 #include "edit/select_combine.h"

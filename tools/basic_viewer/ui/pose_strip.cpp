@@ -5,6 +5,7 @@
 #include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/skin_pose.h"
 #include "localization.h"
 #include "ui/skin_overlay.h"
 #include "ui/ui_context.h"

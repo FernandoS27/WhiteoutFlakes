@@ -9,6 +9,7 @@
 
 #include "edit/geometry_edits.h"
 #include "edit/index_selection.h"
+#include "edit/uv_state.h"
 #include "whiteout/flakes/types.h"
 
 #include <utility>
@@ -16,10 +17,6 @@
 
 namespace whiteout::flakes::edit {
 
-/// The level the UV window picks and moves at (§10.2). The same four the
-/// element levels have, in UV space: a wedge is a UV vertex, an island is what
-/// Linked reaches.
-enum class UvLevel : u8 { Vertex, Edge, Face, Island };
 
 /// One mesh's UV selection, in its prepared view's numbering. Corners rather
 /// than vertices, because a UV vertex is a wedge: the corners of one vertex

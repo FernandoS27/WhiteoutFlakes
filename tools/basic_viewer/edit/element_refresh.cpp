@@ -2,6 +2,7 @@
 
 #include "edit/element_pick.h"
 #include "edit/skin_print.h"
+#include "edit/uv_edit.h"
 
 #include <whiteout/models/wem/geometry/modelling.h>
 

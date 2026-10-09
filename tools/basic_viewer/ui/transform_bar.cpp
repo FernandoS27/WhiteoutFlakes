@@ -7,6 +7,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_edits.h"
+#include "edit/transform_options.h"
 #include "localization.h"
 #include "ui/element_overlay.h"
 #include "ui/ui_context.h"

@@ -5,6 +5,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "imgui_timeline.h"
 #include "localization.h"

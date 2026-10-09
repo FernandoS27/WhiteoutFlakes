@@ -4,6 +4,7 @@
 #include "camera_project.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
@@ -50,7 +51,7 @@ constexpr f32 kMaxFov = 170.0f * kPi / 180.0f;
 
 bool InPortrait(const DocumentState& state) {
     return state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
-           state.workshop.tool == WorkshopState::Tool::Portrait;
+           state.workshop->tool == WorkshopState::Tool::Portrait;
 }
 
 bool Warcraft(wem::ProfileId profile) {
@@ -244,7 +245,7 @@ void PortraitOverlay::Build() {
     if (!held_)
         Begin(scene);
 
-    WorkshopState& ws = state.workshop;
+    WorkshopState& ws = *state.workshop;
     HoldLighting(ws.portraitLighting && Warcraft(session->DrawnProfile()));
 
     const wem::Document& document = session->Document();
@@ -472,8 +473,8 @@ void PortraitOverlay::End() {
     DocumentState* state = StateOfScene(app, held_->scene);
     // A move still open is journalled in the tab it was made in, which may no
     // longer be the active one.
-    if (state && state->workshop.portraitPending) {
-        WorkshopState& ws = state->workshop;
+    if (state && state->workshop->portraitPending) {
+        WorkshopState& ws = *state->workshop;
         wem::NodeTree* tree = state->edit ? state->edit->Nodes() : nullptr;
         if (tree && state->edit->Revision() == ws.portraitPendingRevision)
             state->edit->Commit(edit::SetCamera(*tree, ws.portraitPendingNode, std::move(*ws.portraitPending)));

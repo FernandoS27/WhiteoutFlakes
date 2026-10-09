@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include "edit/commands/command_registry.h"
+#include "edit/element_selection.h"
 #include "edit/model_create.h"
 #include "localization.h"
 #include "mcp/command_batch.h"

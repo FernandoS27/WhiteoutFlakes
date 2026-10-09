@@ -3,6 +3,10 @@
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "documents/repose_state.h"
+#include "documents/workshop_state.h"
+#include "edit/edit_defaults.h"
+#include "edit/edit_document_impl.h"
 #include "edit/effect_clock.h"
 #include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
@@ -14,6 +18,7 @@
 #include "edit/skin_edits.h"
 #include "edit/skin_pose.h"
 #include "edit/tpose_edits.h"
+#include "edit/wheel_commands.h"
 #include "edit/physics_tune.h"
 #include "export/pose_stage_physics.h"
 #include "edit/profile_edits.h"
@@ -180,17 +185,30 @@ void StampNodeMap(DocumentState& state) {
 EditService::EditService(renderer::RenderService& service, DocumentManager& documents,
                          PlaybackController& playback, DocumentLoader& loader, io::LoadTaskRunner& tasks)
     : service_(service), documents_(documents), playback_(playback), loader_(loader), tasks_(tasks),
-      noMaterialColor_(LoadNoMaterialColor()), optimize_(LoadConversionOptimize()),
-      defaults_(edit::LoadEditDefaults()) {}
+      noDocument_(std::make_unique<ReposeState>()), noWorkshop_(std::make_unique<WorkshopState>()),
+      noMaterialColor_(LoadNoMaterialColor()),
+      defaults_(std::make_unique<edit::EditDefaults>(edit::LoadEditDefaults())), impl_(std::make_unique<Impl>()) {
+    impl_->optimize = LoadConversionOptimize();
+}
+
+EditService::~EditService() = default;
+
+void EditService::UseBuiltInDefaults() {
+    *defaults_ = {};
+    keepDefaults_ = false;
+    impl_->optimize = {};
+    impl_->optimize.meshes = impl_->optimize.nodes = impl_->optimize.materials = impl_->optimize.keys = false;
+    impl_->optimize.ask = false;
+}
 
 void EditService::SetOptimize(const ConversionOptimize& optimize, bool save) {
-    optimize_ = optimize;
+    impl_->optimize = optimize;
     if (save)
         SaveConversionOptimize(optimize);
 }
 
 std::optional<wem::OptimizeOptions> EditService::ConversionOptions() const {
-    return edit::OptimizeOptionsOf(optimize_, false);
+    return edit::OptimizeOptionsOf(impl_->optimize, false);
 }
 
 bool EditService::EnterConverts() const {
@@ -202,9 +220,9 @@ void EditService::KeepDefaults(bool settled) {
     if (!keepDefaults_)
         return;
     if (const edit::EditSession* session = Session())
-        defaultsUnsaved_ |= edit::TakeFromSession(defaults_, *session);
+        defaultsUnsaved_ |= edit::TakeFromSession(*defaults_, *session);
     if (defaultsUnsaved_ && settled) {
-        edit::SaveEditDefaults(defaults_);
+        edit::SaveEditDefaults(*defaults_);
         defaultsUnsaved_ = false;
     }
 }
@@ -258,10 +276,10 @@ Workspace EditService::ActiveWorkspace() const {
 }
 
 bool EditService::Enter(const ConversionOptimize& optimize) {
-    const ConversionOptimize saved = optimize_;
-    optimize_ = optimize;
+    const ConversionOptimize saved = impl_->optimize;
+    impl_->optimize = optimize;
     const bool entered = Enter();
-    optimize_ = saved;
+    impl_->optimize = saved;
     return entered;
 }
 
@@ -303,7 +321,7 @@ bool EditService::Enter() {
         // reading the very adapter the render thread is drawing.
         io::WemExportOptions options;
         options.documentName = io::PathToUtf8(state.modelPath.stem());
-        options.optimize = edit::OptimizeOptionsOf(optimize_, true);
+        options.optimize = edit::OptimizeOptionsOf(impl_->optimize, true);
         io::WemExportResult exported =
             io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
         if (!exported.ok()) {
@@ -359,7 +377,7 @@ bool EditService::Enter() {
     // opens as what was being edited. Always within one game: nothing converts.
     buffer->defaultProfile = profile;
     state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
-    edit::SeedSession(*state.edit, defaults_);
+    edit::SeedSession(*state.edit, *defaults_);
     state.edit->SetPhysicsCommit(&edit::SymmetricCommit);
     // A `.wem` on disk is what the buffer is a copy of, so Save writes back to
     // it. Anything else — an `.mdx`, a `.wem` out of a storage — has no file
@@ -408,7 +426,7 @@ void EditService::CloseEditor() {
     // What Reposing shows is of this buffer; its rules and its twin are the
     // document's and stay.
     SetReposeOpen(false);
-    ReposeState& repose = doc->state.repose;
+    ReposeState& repose = *doc->state.repose;
     repose.measuring = false;
     repose.gesturing = false;
     repose.clip = wem::kInvalidIndex;
@@ -477,7 +495,7 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
     case Workspace::Physics:
         // The preview goes back to rest with the workspace.
         if (workspace == Workspace::Physics) {
-            preview_.playing = false;
+            impl_->preview.playing = false;
             ResetPhysicsPreview();
             ReleasePhysics();
         }
@@ -1154,21 +1172,21 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
             if (!strip.rest || !strip.deltas.empty())
                 pose = edit::PoseNodes(document, model, at, strip.deltas);
         } else if (state.workspace == Workspace::Workshop &&
-                   state.workshop.tool == WorkshopState::Tool::AnimLayers) {
+                   state.workshop->tool == WorkshopState::Tool::AnimLayers) {
             // Anim Layers' output at its playhead, before it is baked.
-            if (edit::IsLayerSource(document, model, state.workshop.layering.main.clip))
-                pose = edit::PoseLayers(document, model, state.workshop.layering, state.workshop.layersMs);
-        } else if (state.workspace == Workspace::Physics && !preview_.pose.frame.empty()) {
-            pose = preview_.pose;
-        } else if (state.workspace == Workspace::Physics && !preview_.rest.frame.empty()) {
-            pose = preview_.rest;
+            if (edit::IsLayerSource(document, model, state.workshop->layering.main.clip))
+                pose = edit::PoseLayers(document, model, state.workshop->layering, state.workshop->layersMs);
+        } else if (state.workspace == Workspace::Physics && !impl_->preview.pose.frame.empty()) {
+            pose = impl_->preview.pose;
+        } else if (state.workspace == Workspace::Physics && !impl_->preview.rest.frame.empty()) {
+            pose = impl_->preview.rest;
         } else if (state.workspace == Workspace::Nodes) {
             // Armed, the pending repose: a test pose, so the sampler that shows
             // the Skin workspace's shows this one. Otherwise, and held for a
             // look at the rest, the rest with its constraints on: a constrained
             // node stands where they put it, as the markers draw it.
             const std::vector<edit::NodeDelta> deltas =
-                state.repose.open && !state.repose.comparing
+                state.repose->open && !state.repose->comparing
                     ? edit::TestPoseDeltas(document.models[model], edit::ReposeSlotOf(document.models[model]))
                     : std::vector<edit::NodeDelta>{};
             if (!deltas.empty() || edit::Constrained(document, model)) {
@@ -1208,10 +1226,10 @@ void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, co
     const bool keys = state.workspace == Workspace::Animations ||
                       (state.workspace == Workspace::Physics && view.simulate && view.sim.showBaked);
     if (state.workspace == Workspace::Physics && !keys) {
-        if (!preview_.cloth || preview_.cloth->Empty() || preview_.pose.frame.empty())
+        if (!impl_->preview.cloth || impl_->preview.cloth->Empty() || impl_->preview.pose.frame.empty())
             return;
         // Where *Active* is off the cloth keeps stepping and stops drawing (§9.4).
-        skinned = preview_.cloth->Skin(document, model, preview_.clothActive);
+        skinned = impl_->preview.cloth->Skin(document, model, impl_->preview.clothActive);
     } else if (keys && edit::IsModelClip(document, model, session.Timeline().clip)) {
         wem::Pose posed;
         posed.frame = pose.frame;
@@ -1235,9 +1253,9 @@ void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, co
     // The geosets the cloths' faces draw as, mapped once per build of the
     // actor: what the export slices them as.
     const u64 key = (session.Serial() << 32) ^ session.Generation() ^ (static_cast<u64>(state.geosetsOfMesh.size()) << 48);
-    if (preview_.clothMapsFor != key) {
-        preview_.clothMapsFor = key;
-        preview_.clothMaps.clear();
+    if (impl_->preview.clothMapsFor != key) {
+        impl_->preview.clothMapsFor = key;
+        impl_->preview.clothMaps.clear();
         const std::vector<wem::DrawnElements> drawn =
             wem::MdxGeosetElements(document, model, session.DrawnProfile());
         for (u32 m = 0; m < owner.meshes.size() && m < state.geosetsOfMesh.size(); ++m)
@@ -1246,14 +1264,14 @@ void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, co
                 if (!wem::hasFlag(owner.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced) ||
                     geoset >= drawn.size())
                     continue;
-                preview_.clothMaps.push_back(
+                impl_->preview.clothMaps.push_back(
                     {m, static_cast<i32>(geoset), drawn[geoset].vertices, drawn[geoset].halfedges});
             }
     }
-    preview_.clothDraw.resize(preview_.clothMaps.size());
-    for (usize i = 0; i < preview_.clothMaps.size(); ++i) {
-        const PhysicsPreview::ClothMap& map = preview_.clothMaps[i];
-        PhysicsPreview::ClothGeoset& out = preview_.clothDraw[i];
+    impl_->preview.clothDraw.resize(impl_->preview.clothMaps.size());
+    for (usize i = 0; i < impl_->preview.clothMaps.size(); ++i) {
+        const PhysicsPreview::ClothMap& map = impl_->preview.clothMaps[i];
+        PhysicsPreview::ClothGeoset& out = impl_->preview.clothDraw[i];
         out.geoset = map.geoset;
         out.positions.clear();
         out.normals.clear();
@@ -1309,18 +1327,18 @@ edit::NodePose EditService::PoseWithPhysics(const edit::EditSession& session, co
     const edit::TimelineState& timeline = session.Timeline();
     // A physics state is only good for the document, clip and session it was
     // run on: anything else starts it again, warmed.
-    if (!physics_) {
-        physics_ = std::make_unique<StagePhysics>();
-        stageHooks_ = physics_->Hooks();
+    if (!impl_->physics) {
+        impl_->physics = std::make_unique<StagePhysics>();
+        impl_->stageHooks = impl_->physics->Hooks();
     }
-    if (!stages_ || stagesSession_ != session.Serial() || stagesGeneration_ != session.Generation() ||
-        stagesClip_ != timeline.clip) {
-        if (stages_)
-            stages_->reset(&stageHooks_);
-        stages_ = std::make_unique<wem::StageRunner>(document, model);
-        stagesSession_ = session.Serial();
-        stagesGeneration_ = session.Generation();
-        stagesClip_ = timeline.clip;
+    if (!impl_->stages || impl_->stagesSession != session.Serial() || impl_->stagesGeneration != session.Generation() ||
+        impl_->stagesClip != timeline.clip) {
+        if (impl_->stages)
+            impl_->stages->reset(&impl_->stageHooks);
+        impl_->stages = std::make_unique<wem::StageRunner>(document, model);
+        impl_->stagesSession = session.Serial();
+        impl_->stagesGeneration = session.Generation();
+        impl_->stagesClip = timeline.clip;
     }
     const wem::Animator animator(document, model);
     wem::Pose posed;
@@ -1328,7 +1346,7 @@ edit::NodePose EditService::PoseWithPhysics(const edit::EditSession& session, co
     const bool loops = edit::IsModelClip(document, model, timeline.clip) &&
                        (timeline.loop || document.clips[timeline.clip].looping);
     const f32 loop = loops ? document.clips[timeline.clip].duration : 0.0f;
-    stages_->run(animator, mix, posed, static_cast<f32>(at.ms) / 1000.0f, loop, &stageHooks_);
+    impl_->stages->run(animator, mix, posed, static_cast<f32>(at.ms) / 1000.0f, loop, &impl_->stageHooks);
     edit::NodePose out;
     out.skin = std::move(posed.skinning);
     out.frame = std::move(posed.frame);
@@ -1336,28 +1354,28 @@ edit::NodePose EditService::PoseWithPhysics(const edit::EditSession& session, co
 }
 
 void EditService::SetPhysicsPreview(bool playing) {
-    preview_.playing = playing;
+    impl_->preview.playing = playing;
 }
 
 void EditService::ResetPhysicsPreview() {
-    preview_.Reset();
-    preview_.rest = {};
-    preview_.clothDraw.clear();
+    impl_->preview.Reset();
+    impl_->preview.rest = {};
+    impl_->preview.clothDraw.clear();
 }
 
 void EditService::BlastPhysics() {
-    preview_.blastAt = preview_.time;
+    impl_->preview.blastAt = impl_->preview.time;
 }
 
 void EditService::KickPhysics(u32 node, const Vector3f& point, const Vector3f& velocity) {
-    if (preview_.solver)
-        preview_.solver->Kick(node, point, velocity);
+    if (impl_->preview.solver)
+        impl_->preview.solver->Kick(node, point, velocity);
 }
 
 std::pair<f32, f32> EditService::PhysicsTestTilt() const {
     const Document* doc = documents_.Active();
     const edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
-    return session ? edit::TestTilt(session->PhysicsView().test, preview_.runs) : std::pair<f32, f32>{0.0f, 0.0f};
+    return session ? edit::TestTilt(session->PhysicsView().test, impl_->preview.runs) : std::pair<f32, f32>{0.0f, 0.0f};
 }
 
 void EditService::AdvancePhysicsPreview(f32 seconds) {
@@ -1368,13 +1386,13 @@ void EditService::AdvancePhysicsPreview(f32 seconds) {
 }
 
 void EditService::GrabPhysics(u32 node, const Vector3f& target) {
-    if (preview_.solver)
-        preview_.solver->Grab(node, target);
+    if (impl_->preview.solver)
+        impl_->preview.solver->Grab(node, target);
 }
 
 void EditService::ReleasePhysics() {
-    if (preview_.solver)
-        preview_.solver->Release();
+    if (impl_->preview.solver)
+        impl_->preview.solver->Release();
 }
 
 void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
@@ -1383,29 +1401,29 @@ void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
         session->PhysicsView().simulate)
         return;
     // Every edit, undo and tab starts it again from rest.
-    if (preview_.session != session->Serial() || preview_.generation != session->Generation()) {
+    if (impl_->preview.session != session->Serial() || impl_->preview.generation != session->Generation()) {
         ResetPhysicsPreview();
-        preview_.session = session->Serial();
-        preview_.generation = session->Generation();
+        impl_->preview.session = session->Serial();
+        impl_->preview.generation = session->Generation();
     }
     const wem::Document& document = session->Document();
     const u32 model = session->ModelIndex();
     if (model >= document.models.size())
         return;
-    if (!preview_.playing) {
+    if (!impl_->preview.playing) {
         // Before a run, the rest with its constraints on, as Nodes shows it.
-        if (preview_.rest.frame.empty() && edit::Constrained(document, model)) {
+        if (impl_->preview.rest.frame.empty() && edit::Constrained(document, model)) {
             edit::PoseTime rest;
             rest.globals = false;
-            preview_.rest = edit::PoseNodes(document, model, rest);
+            impl_->preview.rest = edit::PoseNodes(document, model, rest);
         }
         return;
     }
     const edit::PhysicsTestOptions& test = session->PhysicsView().test;
     // The floor is the rigs' as they are built: another one starts again.
-    if (preview_.solver && preview_.floor != test.floor)
+    if (impl_->preview.solver && impl_->preview.floor != test.floor)
         ResetPhysicsPreview();
-    preview_.Step(document, model, test, dt);
+    impl_->preview.Step(document, model, test, dt);
 }
 
 // ---- Physics ▸ Simulate ----------------------------------------------------------------
@@ -1423,21 +1441,21 @@ void EditService::SetPhysicsSimulate(bool on) {
     if (!session || session->PhysicsView().simulate == on)
         return;
     session->Settle();
-    preview_.playing = false;
+    impl_->preview.playing = false;
     ResetPhysicsPreview();
     ReleasePhysics();
     edit::PhysicsViewOptions& view = session->PhysicsView();
     view.simulate = on;
     view.sim.playing = false;
     view.brush = edit::PhysicsViewOptions::Brush::None;
-    simulateRevision_ = ~0u;
+    impl_->simulateRevision = ~0u;
     if (on) {
         // The clip is the timeline's, as Animations resolves it (§3.1).
         ResolveTimelineClip(doc->state);
         view.sim.ms = static_cast<i32>(session->Timeline().ms);
     } else {
-        preview_.pose = {};
-        simulateSwitches_.clear();
+        impl_->preview.pose = {};
+        impl_->simulateSwitches.clear();
     }
 }
 
@@ -1471,12 +1489,12 @@ void EditService::PlaySimulate(bool playing) {
 
 const wem::BakeRun* EditService::SimulateRecording() const {
     const edit::EditSession* session = Session();
-    const wem::BakeRun* run = recorder_.Recording();
+    const wem::BakeRun* run = impl_->recorder.Recording();
     return session && run && run->clip == session->Timeline().clip ? run : nullptr;
 }
 
 std::shared_ptr<const wem::BakeRun> EditService::SharedSimulateRecording() const {
-    return SimulateRecording() != nullptr ? recorder_.Shared() : nullptr;
+    return SimulateRecording() != nullptr ? impl_->recorder.Shared() : nullptr;
 }
 
 void EditService::WaitSimulateForShot() {
@@ -1484,7 +1502,7 @@ void EditService::WaitSimulateForShot() {
     if (!doc)
         return;
     TickSimulate(doc->state, 0.0f);
-    recorder_.Wait();
+    impl_->recorder.Wait();
     TickSimulate(doc->state, 0.0f);
 }
 
@@ -1493,52 +1511,52 @@ void EditService::StartBake(std::vector<u32> clips) {
     if (!session || clips.empty())
         return;
     session->Settle();
-    lastBake_ = {};
-    baker_.Start(session->Document(), session->ModelIndex(), std::move(clips), session->Serial(),
+    impl_->lastBake = {};
+    impl_->baker.Start(session->Document(), session->ModelIndex(), std::move(clips), session->Serial(),
                  SharedSimulateRecording());
 }
 
 void EditService::WaitBakeForShot() {
-    while (baker_.Running()) {
+    while (impl_->baker.Running()) {
         PollBake();
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 }
 
 void EditService::PollBake() {
-    if (!baker_.Running())
+    if (!impl_->baker.Running())
         return;
     edit::EditSession* session = nullptr;
     for (i32 i = 0; i < documents_.Count(); ++i) {
         Document* doc = documents_.At(i);
-        if (doc && doc->state.edit && doc->state.edit->Serial() == baker_.Session())
+        if (doc && doc->state.edit && doc->state.edit->Serial() == impl_->baker.Session())
             session = doc->state.edit.get();
     }
     if (!session) {
-        baker_.Cancel();
-        lastBake_ = {};
+        impl_->baker.Cancel();
+        impl_->lastBake = {};
         return;
     }
     if (session->HasLive())
         return;
-    edit::BakeWorker::Outcome outcome = baker_.Poll(session->Document());
+    edit::BakeWorker::Outcome outcome = impl_->baker.Poll(session->Document());
     if (!outcome.done)
         return;
-    lastBake_ = {};
-    lastBake_.session = session->Serial();
-    lastBake_.refused = outcome.refused;
-    lastBake_.error = outcome.error;
+    impl_->lastBake = {};
+    impl_->lastBake.session = session->Serial();
+    impl_->lastBake.refused = outcome.refused;
+    impl_->lastBake.error = outcome.error;
     for (const wem::BakeReport& report : outcome.reports) {
-        ++lastBake_.clips;
-        lastBake_.nodes += report.nodes;
-        lastBake_.keys += report.keys;
-        lastBake_.maxError = std::max(lastBake_.maxError, report.maxError);
-        lastBake_.globalLoops += static_cast<u32>(report.globalLoops.size());
+        ++impl_->lastBake.clips;
+        impl_->lastBake.nodes += report.nodes;
+        impl_->lastBake.keys += report.keys;
+        impl_->lastBake.maxError = std::max(impl_->lastBake.maxError, report.maxError);
+        impl_->lastBake.globalLoops += static_cast<u32>(report.globalLoops.size());
         for (const wem::BakeReport::ClothLine& line : report.cloths) {
-            const auto same = std::find_if(lastBake_.cloths.begin(), lastBake_.cloths.end(),
+            const auto same = std::find_if(impl_->lastBake.cloths.begin(), impl_->lastBake.cloths.end(),
                                            [&](const wem::BakeReport::ClothLine& had) { return had.cloth == line.cloth; });
-            if (same == lastBake_.cloths.end())
-                lastBake_.cloths.push_back(line);
+            if (same == impl_->lastBake.cloths.end())
+                impl_->lastBake.cloths.push_back(line);
             else
                 same->fit = std::max(same->fit, line.fit);
         }
@@ -1557,23 +1575,23 @@ void EditService::TickSimulate(DocumentState& state, f32 dt) {
     const wem::Document& document = session->Document();
     const u32 model = session->ModelIndex();
     if (!edit::IsModelClip(document, model, timeline.clip) || model >= document.models.size()) {
-        preview_.pose = {};
-        simulateSwitches_.clear();
+        impl_->preview.pose = {};
+        impl_->simulateSwitches.clear();
         return;
     }
     // Recorded again once an edit is released: a drag writes the document
     // every frame and commits once (§6).
     // Spans are named within their clip.
-    if (timeline.clip != simulateClip_)
+    if (timeline.clip != impl_->simulateClip)
         session->PhysicsPicks().spans.clear();
-    if (!session->HasLive() && (session->Serial() != simulateSession_ || session->Revision() != simulateRevision_ ||
-                                timeline.clip != simulateClip_)) {
-        recorder_.Want(document, model, timeline.clip, session->Serial());
-        simulateSession_ = session->Serial();
-        simulateRevision_ = session->Revision();
-        simulateClip_ = timeline.clip;
+    if (!session->HasLive() && (session->Serial() != impl_->simulateSession || session->Revision() != impl_->simulateRevision ||
+                                timeline.clip != impl_->simulateClip)) {
+        impl_->recorder.Want(document, model, timeline.clip, session->Serial());
+        impl_->simulateSession = session->Serial();
+        impl_->simulateRevision = session->Revision();
+        impl_->simulateClip = timeline.clip;
     }
-    recorder_.Poll();
+    impl_->recorder.Poll();
     const wem::BakeRun* run = SimulateRecording();
     const i32 end = static_cast<i32>(edit::ClipMs(document.clips[timeline.clip]));
     // Played on over the clip, looping, at the Test's speeds.
@@ -1596,23 +1614,23 @@ void EditService::TickSimulate(DocumentState& state, f32 dt) {
         const f32 local = step < run->localTimes.size() ? run->localTimes[step] : 0.0f;
         edit::RecordedStepPose(document, model, animator, *run, step, pose);
         const wem::BodySwitch* states = run->switchesAt(step);
-        simulateSwitches_.assign(states, states + run->bodies);
+        impl_->simulateSwitches.assign(states, states + run->bodies);
         // The cloths where the run left them (§9.5), drawn where *Active* is on.
         const u64 key = (session->Serial() << 32) ^ session->Generation();
-        if (!run->cloths.empty() && (!preview_.clothBuilt || preview_.clothFor != key)) {
-            preview_.cloth = std::make_unique<ClothHost>();
-            preview_.cloth->Build(document, model);
-            preview_.clothBuilt = true;
-            preview_.clothFor = key;
+        if (!run->cloths.empty() && (!impl_->preview.clothBuilt || impl_->preview.clothFor != key)) {
+            impl_->preview.cloth = std::make_unique<ClothHost>();
+            impl_->preview.cloth->Build(document, model);
+            impl_->preview.clothBuilt = true;
+            impl_->preview.clothFor = key;
         }
-        if (preview_.cloth && preview_.cloth->Load(*run, step))
-            preview_.clothActive = edit::ClothActiveAt(document, model, played, local, wem::SwitchScope::Simulate,
-                                                       preview_.cloth->States(), played != run->clip);
+        if (impl_->preview.cloth && impl_->preview.cloth->Load(*run, step))
+            impl_->preview.clothActive = edit::ClothActiveAt(document, model, played, local, wem::SwitchScope::Simulate,
+                                                       impl_->preview.cloth->States(), played != run->clip);
         else
-            preview_.clothActive.assign(preview_.cloth ? preview_.cloth->States().size() : 0, 0);
+            impl_->preview.clothActive.assign(impl_->preview.cloth ? impl_->preview.cloth->States().size() : 0, 0);
     } else {
         // Before a run, or as its keys: the faces their own skin.
-        preview_.clothActive.assign(preview_.cloth ? preview_.cloth->States().size() : 0, 0);
+        impl_->preview.clothActive.assign(impl_->preview.cloth ? impl_->preview.cloth->States().size() : 0, 0);
         wem::Mix mix;
         const f32 at = static_cast<f32>(std::clamp(view.ms, 0, end)) / 1000.0f;
         mix.plays.push_back(wem::Play{timeline.clip, at, 1.0f, false});
@@ -1621,10 +1639,10 @@ void EditService::TickSimulate(DocumentState& state, f32 dt) {
         wem::StageRunner(document, model).constrain(animator, mix, pose);
         wem::PhysicsSwitches(document, model, timeline.clip, at,
                              view.showBaked ? wem::SwitchScope::Clip : wem::SwitchScope::Simulate, {},
-                             simulateSwitches_);
+                             impl_->simulateSwitches);
     }
-    preview_.pose.skin = std::move(pose.skinning);
-    preview_.pose.frame = std::move(pose.frame);
+    impl_->preview.pose.skin = std::move(pose.skinning);
+    impl_->preview.pose.frame = std::move(pose.frame);
 }
 
 void EditService::SetGamePreview(bool on) {
@@ -1695,19 +1713,19 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
 
 ReposeState& EditService::Repose() {
     if (Document* doc = documents_.Active())
-        return doc->state.repose;
-    return noDocument_;
+        return *doc->state.repose;
+    return *noDocument_;
 }
 
 const ReposeState& EditService::Repose() const {
     if (const Document* doc = documents_.Active())
-        return doc->state.repose;
-    return noDocument_;
+        return *doc->state.repose;
+    return *noDocument_;
 }
 
 void EditService::SetReposeOpen(bool open) {
     Document* doc = documents_.Active();
-    ReposeState& repose = doc ? doc->state.repose : noDocument_;
+    ReposeState& repose = doc ? *doc->state.repose : *noDocument_;
     if (repose.open == open)
         return;
     repose.open = open;
@@ -1746,7 +1764,7 @@ bool EditService::SolveTPose() {
     edit::SkinSetupEdit step = StoreSolvedTPose();
     const bool changed = !step.empty();
     if (changed)
-        doc->state.edit->Commit(edit::EditStep{std::move(step)});
+        doc->state.edit->Commit(std::move(step));
     // The rows are this solve's either way.
     ScoreTPose();
     return changed;
@@ -1760,7 +1778,7 @@ edit::SkinSetupEdit EditService::StoreSolvedTPose() {
     const u32 model = session.ModelIndex();
     if (model >= session.Document().models.size())
         return {};
-    TPoseTool& tpose = doc->state.repose.tpose;
+    TPoseTool& tpose = doc->state.repose->tpose;
     // R§3.0: the twin's directions outrank the canon, role by role.
     FindTPoseTwin();
     edit::SkinSetupEdit step = edit::SolveAndStoreTPose(session.Document(), model, tpose.rules,
@@ -1777,7 +1795,7 @@ void EditService::ScoreTPose() {
         return;
     edit::EditSession& session = *doc->state.edit;
     const u32 model = session.ModelIndex();
-    TPoseTool& tpose = doc->state.repose.tpose;
+    TPoseTool& tpose = doc->state.repose->tpose;
     if (model >= session.Document().models.size()) {
         tpose.score.reset();
         return;
@@ -1795,7 +1813,7 @@ void EditService::RefreshTPoseTool() {
     if (!doc || !doc->state.edit)
         return;
     edit::EditSession& session = *doc->state.edit;
-    ReposeState& repose = doc->state.repose;
+    ReposeState& repose = *doc->state.repose;
     TPoseTool& tpose = repose.tpose;
     if (repose.clipNumbering != session.ClipNumbering()) {
         repose.clip = wem::kInvalidIndex;
@@ -1834,7 +1852,7 @@ bool EditService::FindTPoseTwin() {
     Document* doc = documents_.Active();
     if (!doc)
         return false;
-    TPoseTool& tpose = doc->state.repose.tpose;
+    TPoseTool& tpose = doc->state.repose->tpose;
     if (tpose.twinFrom == TPoseTool::TwinFrom::Picked)
         return true;
     const std::string key = io::PathToUtf8(doc->state.modelPath);
@@ -1907,7 +1925,7 @@ bool EditService::PickTPoseTwin(const std::filesystem::path& file) {
         status_ = i18n::tr("edit.tpose.twin.refused");
         return false;
     }
-    TPoseTool& tpose = doc->state.repose.tpose;
+    TPoseTool& tpose = doc->state.repose->tpose;
     tpose.twin = std::move(directions);
     tpose.twinName = io::PathToUtf8(file.stem());
     tpose.twinFrom = TPoseTool::TwinFrom::Picked;
@@ -1919,7 +1937,7 @@ void EditService::ClearTPoseTwin(bool forGood) {
     Document* doc = documents_.Active();
     if (!doc)
         return;
-    TPoseTool& tpose = doc->state.repose.tpose;
+    TPoseTool& tpose = doc->state.repose->tpose;
     tpose.twin.reset();
     tpose.twinName.clear();
     tpose.twinFrom = TPoseTool::TwinFrom::None;
@@ -1964,7 +1982,7 @@ bool EditService::MakeReposeRest() {
     const u32 model = session.ModelIndex();
     if (model >= session.Document().models.size())
         return false;
-    ReposeState& repose = doc->state.repose;
+    ReposeState& repose = *doc->state.repose;
     const std::vector<wem::Transform> rest = ReposeRestFor(session.Document(), model, repose.snapToGrid);
     // Take the change carries the pose's own deltas; the grid lift is on the
     // rest alone, so it plays as before either way.
@@ -1979,7 +1997,7 @@ bool EditService::MakeReposeRest() {
     repose.report = bound.result;
     if (!bound.result.ok || bound.edit.empty())
         return false;
-    session.Commit(edit::EditStep{std::move(bound.edit)});
+    session.Commit(std::move(bound.edit));
     // The pose is the rest now and the slot is empty: the mode stays armed
     // over it, ready for the next one.
     repose.tpose.solved = {};
@@ -2002,8 +2020,8 @@ bool EditService::DiscardRepose() {
     edit::SkinSetupEdit step = edit::ZeroReposeJoints(owner, every);
     if (step.empty())
         return false;
-    session.Commit(edit::EditStep{std::move(step)});
-    doc->state.repose.tpose.solved = {};
+    session.Commit(std::move(step));
+    doc->state.repose->tpose.solved = {};
     ScoreTPose();
     return true;
 }
@@ -2014,7 +2032,7 @@ bool EditService::TakeReposeClipFrame() {
         return false;
     edit::EditSession& session = *doc->state.edit;
     const u32 model = session.ModelIndex();
-    ReposeState& repose = doc->state.repose;
+    ReposeState& repose = *doc->state.repose;
     if (!edit::IsModelClip(session.Document(), model, repose.clip))
         return false;
     // The frame the slider shows: a clip shortened since keeps its old pick.
@@ -2023,7 +2041,7 @@ bool EditService::TakeReposeClipFrame() {
     repose.clipScaled = std::move(taken.scaled);
     if (taken.edit.empty())
         return false;
-    session.Commit(edit::EditStep{std::move(taken.edit)});
+    session.Commit(std::move(taken.edit));
     repose.tpose.solved = {};
     ScoreTPose();
     return true;
@@ -2050,7 +2068,7 @@ bool EditService::ReposeVerb(edit::wheel::ReposeCommand verb) {
         const std::vector<u32> joints = edit::TPoseLimbJoints(owner, nodes);
         if (joints.empty())
             return false;
-        TPoseTool& tpose = doc->state.repose.tpose;
+        TPoseTool& tpose = doc->state.repose->tpose;
         const wem::TPoseResult was = tpose.solved;
         const TPoseTool::SolvedAt wasAt = tpose.solvedAt;
         edit::SkinSetupCapture capture;
@@ -2083,7 +2101,7 @@ bool EditService::ReposeVerb(edit::wheel::ReposeCommand verb) {
     }
     if (step.empty())
         return false;
-    session.Commit(edit::EditStep{std::move(step)});
+    session.Commit(std::move(step));
     ScoreTPose();
     return true;
 }
@@ -2095,7 +2113,7 @@ void EditService::RefreshReposeReport() {
         return;
     edit::EditSession& session = *doc->state.edit;
     const u32 model = session.ModelIndex();
-    ReposeState& repose = doc->state.repose;
+    ReposeState& repose = *doc->state.repose;
     // Nothing is running, so a run this document still waits on landed while
     // another tab was up, and was dropped: it is measured again.
     if (repose.measuring) {
@@ -2145,7 +2163,7 @@ void EditService::RefreshReposeReport() {
             Document* doc = documents_.Active();
             if (!doc || !doc->state.edit || doc->state.edit->Serial() != job->key.session)
                 return;
-            ReposeState& repose = doc->state.repose;
+            ReposeState& repose = *doc->state.repose;
             repose.measuring = false;
             // Moved on while it ran: the next frame asks again.
             if (!outcome.ok || repose.reportKey != job->key)
@@ -2363,12 +2381,12 @@ void EditService::Tick(f32 dt) {
         // up; left, the scene's clock has them back. First, so a workspace
         // that pins them itself below has the last word.
         const bool layering = state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
-                              state.workshop.tool == WorkshopState::Tool::AnimLayers;
+                              state.workshop->tool == WorkshopState::Tool::AnimLayers;
         if (layering) {
             TickWorkshopLayers(state, *actor, dt);
-        } else if (state.workshop.layersPinned) {
+        } else if (state.workshop->layersPinned) {
             actor->globalClockMs.reset();
-            state.workshop.layersPinned = false;
+            state.workshop->layersPinned = false;
         }
         if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Animations)
             TickTimeline(state, *actor);
@@ -2379,7 +2397,7 @@ void EditService::Tick(f32 dt) {
         TickFracture(state, dt);
         FeedPose(state, *actor);
     }
-    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose.open) {
+    if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes && state.repose->open) {
         RefreshTPoseTool();
         RefreshReposeReport();
     }
@@ -2390,10 +2408,10 @@ void EditService::Tick(f32 dt) {
         return;
     // The Workshop's preview is a view too: built when it changes, dropped
     // when the workspace goes.
-    if (WantedWorkshopPreview(state) != state.workshop.builtPreview) {
+    if (WantedWorkshopPreview(state) != state.workshop->builtPreview) {
         // A spawn that fails is not retried every frame.
         if (!RebuildActor(*doc, /*forced=*/true))
-            state.workshop.builtPreview = WantedWorkshopPreview(state);
+            state.workshop->builtPreview = WantedWorkshopPreview(state);
         return;
     }
     // Written as ▸ Classic is a view, not an edit, so it moves no revision:
@@ -2551,7 +2569,7 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     const i32 restored = timelineSequence >= 0 ? timelineSequence : sequence;
     if (restored >= 0 && restored < static_cast<i32>(state.sequences.size()))
         hero->animation.SetActiveSequenceIndex(restored);
-    const i32 previewed = state.workshop.previewSequence;
+    const i32 previewed = state.workshop->previewSequence;
     if (previewed >= 0 && previewed < static_cast<i32>(state.sequences.size()))
         hero->animation.SetActiveSequenceIndex(previewed);
     // After the sequence: an animated camera samples the one now playing.
@@ -2578,13 +2596,13 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
         wem::MdxExportMapOf(session->Document(), session->ModelIndex(), drawn);
     // A preview with nodes and meshes of its own (the Fracture's draft) is
     // posed and marked through the staged copy's numbering.
-    if (state.workshop.builtPreview != 0 && state.workshop.tool == WorkshopState::Tool::Fracture) {
+    if (state.workshop->builtPreview != 0 && state.workshop->tool == WorkshopState::Tool::Fracture) {
         const wem::MdxExportMap staging = wem::MdxExportMapOf(staged.document, session->ModelIndex(), drawn);
-        state.workshop.previewNodeObjectId = staging.nodeObjectId;
-        state.workshop.previewGeosetsOfMesh = staging.geosetsOfMesh;
+        state.workshop->previewNodeObjectId = staging.nodeObjectId;
+        state.workshop->previewGeosetsOfMesh = staging.geosetsOfMesh;
     } else {
-        state.workshop.previewNodeObjectId.clear();
-        state.workshop.previewGeosetsOfMesh.clear();
+        state.workshop->previewNodeObjectId.clear();
+        state.workshop->previewGeosetsOfMesh.clear();
     }
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.geosetsOfMesh);
     state.geosetsOfMesh = built.geosetsOfMesh;
@@ -2614,8 +2632,8 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // (EDIT_MODE_REPOSING_DESIGN.md §3), so a rebuild while it is armed keeps
     // it; so does Anim Layers' preview, in the Workshop.
     const bool layering =
-        state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::AnimLayers;
-    state.nodeObjectId = skinning || state.repose.open || state.workspace == Workspace::Animations ||
+        state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::AnimLayers;
+    state.nodeObjectId = skinning || state.repose->open || state.workspace == Workspace::Animations ||
                                  state.workspace == Workspace::Nodes || state.workspace == Workspace::Physics ||
                                  layering
                              ? built.nodeObjectId
@@ -2655,6 +2673,85 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
                      static_cast<double>(kRebuildBudgetMs));
     }
     return true;
+}
+
+// ---- What the header's callers ask about the preview, the recorders and the bake ----
+
+bool EditService::PhysicsPreviewPlaying() const {
+    return impl_->preview.playing;
+}
+
+std::span<const WorldForce> EditService::PhysicsWorldForces() const {
+    return impl_->preview.world;
+}
+
+std::span<const Matrix44f> EditService::PhysicsPreviewFrames() const {
+    return impl_->preview.pose.frame.empty() ? impl_->preview.rest.frame : impl_->preview.pose.frame;
+}
+
+bool EditService::PhysicsPreviewLive() const {
+    return !impl_->preview.pose.frame.empty();
+}
+
+std::span<const ClothState> EditService::PhysicsClothStates() const {
+    return impl_->preview.cloth && !impl_->preview.pose.frame.empty() ? impl_->preview.cloth->States()
+                                                           : std::span<const ClothState>{};
+}
+
+bool EditService::SimulateRunning() const {
+    return impl_->recorder.Running();
+}
+
+f32 EditService::SimulateProgress() const {
+    return impl_->recorder.Progress();
+}
+
+bool EditService::Baking() const {
+    return impl_->baker.Running();
+}
+
+bool EditService::BakingIn(u64 session) const {
+    return impl_->baker.Running() && impl_->baker.Session() == session;
+}
+
+f32 EditService::BakeShareDone() const {
+    return impl_->baker.Progress();
+}
+
+void EditService::CancelBake() {
+    impl_->baker.Cancel();
+}
+
+const EditService::BakeStatus& EditService::LastBake() const {
+    return impl_->lastBake;
+}
+
+bool EditService::SimulateOutOfDate() const {
+    return impl_->recorder.OutOfDate() || impl_->recorder.Running();
+}
+
+std::span<const ::whiteout::models::wem::BodySwitch> EditService::SimulateSwitches() const {
+    return impl_->simulateSwitches;
+}
+
+bool EditService::FractureBaking() const {
+    return impl_->fractureBaker.Running();
+}
+
+f32 EditService::FractureBakeProgress() const {
+    return impl_->fractureBaker.Progress();
+}
+
+bool EditService::FractureRecording() const {
+    return impl_->fractureRecorder.Running();
+}
+
+const ConversionOptimize& EditService::Optimize() const {
+    return impl_->optimize;
+}
+
+bool EditService::ReposeOpen() const {
+    return Repose().open;
 }
 
 } // namespace whiteout::flakes

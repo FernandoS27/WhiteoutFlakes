@@ -7,6 +7,7 @@
 #include "edit/physics_edits.h"
 #include "edit/physics_ragdoll.h"
 #include "edit/physics_simulate.h"
+#include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/hotkeys.h"

@@ -3,6 +3,8 @@
 #include "ui/settings_window.h"
 
 #include "app/viewer_app.h"
+#include "documents/playback_controller.h"
+#include "edit/edit_document.h"
 #if WDX_HAVE_MCP
 #include "ui/mcp_approval.h"
 #endif

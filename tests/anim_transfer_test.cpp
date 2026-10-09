@@ -421,14 +421,14 @@ TEST_CASE("Union lands in place, Add appends, and the journal undoes both to the
     CHECK(report.landed.front() == walk);
     CHECK(session.Document().clips.size() == clips);
     const wem::Document replaced = session.Document();
-    REQUIRE(session.Commit(edit::EditStep{std::move(edit)}));
+    REQUIRE(session.Commit(std::move(edit)));
 
     options.mode = edit::TransferMode::Add;
     options.clips.clear();
     edit = edit::TransferAnimationsEdit(session.Document(), 0, donor, 0, map, options, &report);
     REQUIRE(report.added == 2);
     CHECK(session.Document().clips.size() == clips + 2);
-    REQUIRE(session.Commit(edit::EditStep{std::move(edit)}));
+    REQUIRE(session.Commit(std::move(edit)));
 
     REQUIRE(session.Undo());
     CHECK(session.Document().clips.size() == replaced.clips.size());
@@ -466,7 +466,7 @@ TEST_CASE("Replace keeps only what was brought, and the journal gives the rest b
     CHECK(after.clips[report.landed.front()].name == "Walk");
     CHECK(ClipNamed(after, "Stand") == wem::kInvalidIndex);
     CHECK(after.models[0].testPoses.front().clip == wem::kInvalidIndex);
-    REQUIRE(session.Commit(edit::EditStep{std::move(edit)}));
+    REQUIRE(session.Commit(std::move(edit)));
 
     REQUIRE(session.Undo());
     CHECK(session.Document().clips.size() == before.clips.size());

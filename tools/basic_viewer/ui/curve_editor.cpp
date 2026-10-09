@@ -6,6 +6,7 @@
 #include "edit/anim_edits.h"
 #include "edit/edit_session.h"
 #include "edit/effect_stage_doc.h"
+#include "edit/timeline_state.h"
 #include "ui/curve_tree.h"
 #include "ui/curve_window.h"
 #include "ui/effect_stage.h"

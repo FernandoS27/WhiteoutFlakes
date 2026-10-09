@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "edit/commands/command_registry.h"
+#include "edit/handle_table.h"
 
 #include <initializer_list>
 #include <optional>

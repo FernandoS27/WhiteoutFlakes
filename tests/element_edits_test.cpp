@@ -8,6 +8,7 @@
 // synchronously.
 
 #include "edit/edit_session.h"
+#include "edit/edit_step.h"
 #include "edit/element_edits.h"
 #include "edit/element_view.h"
 #include "edit/extent_edits.h"

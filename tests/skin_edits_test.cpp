@@ -23,9 +23,13 @@
 //
 // Everything is driven through `EditSession`, the way the ribbon drives it.
 
+#include "edit/anim_edits.h"
 #include "edit/edit_session.h"
+#include "edit/mesh_edits.h"
 #include "edit/node_edits.h"
 #include "edit/skin_edits.h"
+#include "edit/skin_pose.h"
+#include "edit/skin_state.h"
 #include "edit/skin_view.h"
 
 #include <whiteout/models/mdx/structures.h>

@@ -1,6 +1,7 @@
 #include "ui/track_set_editor.h"
 
 #include "app/viewer_app.h"
+#include "documents/workshop_state.h"
 #include "edit/anim_channels.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
@@ -62,7 +63,7 @@ void Change(edit::EditSession& session, Fn&& change) {
     const u32 model = session.ModelIndex();
     edit::TrackSetState before = edit::CaptureTrackSets(document, model);
     std::vector<wem::AnimChannel> appended = change(document, model);
-    session.Commit(edit::EditStep{edit::FinishTrackSets(document, model, std::move(before), std::move(appended))});
+    session.Commit(edit::FinishTrackSets(document, model, std::move(before), std::move(appended)));
 }
 
 /// The rows a node's box adds: every track that already has a channel, and the

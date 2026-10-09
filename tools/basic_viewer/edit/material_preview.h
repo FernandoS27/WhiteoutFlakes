@@ -99,4 +99,14 @@ void AppendCheckerBackdrop(::whiteout::models::wem::Document& document, ::whiteo
 ::whiteout::models::wem::Mesh BuildPreviewSample(PreviewShape shape, u32 uvSets, u32 tiling,
                                                  ::whiteout::models::wem::ProfileId profile);
 
+/// The Materials workspace's selection (EDIT_MODE_MATERIALS_DESIGN.md §10.2):
+/// the row of each list the form, the preview and the Library commands act on.
+/// Not journalled: it is which row the form shows, not a selection to act on,
+/// and it is clamped whenever a list changes. One row is always selected
+/// while its list is non-empty.
+struct MaterialSelection {
+    u32 slot = ::whiteout::models::wem::kInvalidIndex;
+    u32 texture = ::whiteout::models::wem::kInvalidIndex;
+};
+
 } // namespace whiteout::flakes::edit

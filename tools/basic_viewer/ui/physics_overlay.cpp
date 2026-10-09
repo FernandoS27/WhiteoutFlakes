@@ -11,6 +11,8 @@
 #include "edit/physics_forces.h"
 #include "edit/physics_wire.h"
 #include "edit/select_combine.h"
+#include "edit/timeline_state.h"
+#include "edit/transform_options.h"
 #include "export/pose_stage_physics.h"
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"

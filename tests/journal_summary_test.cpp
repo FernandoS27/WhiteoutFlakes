@@ -9,6 +9,7 @@
 #include "edit/model_create.h"
 #include "mcp/command_batch.h"
 
+#include "edit/edit_journal.h"
 #include "physics_warrior.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -44,7 +45,7 @@ void User(edit::EditSession& session, const char* command, const std::string& ar
 }
 
 edit::StepTouch Last(const edit::EditSession& session) {
-    const edit::JournalEntry* entry = session.JournalEntryAt(session.JournalCursor() - 1);
+    const edit::JournalEntry* entry = session.Journal().At(session.JournalCursor() - 1);
     REQUIRE(entry != nullptr);
     const edit::EditStep* step = std::get_if<edit::EditStep>(entry);
     REQUIRE(step != nullptr);
@@ -59,11 +60,11 @@ bool Has(const std::vector<u32>& list, u32 value) {
 
 TEST_CASE("An entry by index, and the user's steps counted apart from a group", "[mcp][journal]") {
     edit::EditSession session(physics_fixture::MakeWarrior().document, wem::ProfileId::Wc3Reforged);
-    CHECK(session.JournalEntryAt(0) == nullptr);
+    CHECK(session.Journal().At(0) == nullptr);
     Agent(session, "key_set", R"({"clip":"Walk","node":"head","ms":250,"rotate":[0,0,10]})");
     CHECK(session.UserPushes() == 0);
-    REQUIRE(session.JournalEntryAt(0) != nullptr);
-    CHECK(session.JournalEntryAt(session.JournalSize()) == nullptr);
+    REQUIRE(session.Journal().At(0) != nullptr);
+    CHECK(session.Journal().At(session.JournalSize()) == nullptr);
     User(session, "key_set", R"({"clip":"Walk","node":"head","ms":500,"rotate":[0,0,20]})");
     CHECK(session.UserPushes() == 1);
     session.SetSelectionAsStep([&] { session.Selection().Set(physics_fixture::kHead); });

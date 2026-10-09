@@ -6,6 +6,7 @@
 #include "ui/scene_merge_window.h"
 
 #include "app/viewer_app.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "imgui_theme.h"

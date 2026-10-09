@@ -648,7 +648,7 @@ TEST_CASE("Scene Rescaler restates every length, a PopcornFX emitter's frame inc
     edit::SceneImageEdit step = edit::RescaleSceneEdit(session.Document(), 0, 3.0f, &result);
     REQUIRE_FALSE(step.empty());
     CHECK(result.framesScaled == 1);
-    REQUIRE(session.Commit(edit::EditStep{std::move(step)}));
+    REQUIRE(session.Commit(std::move(step)));
     const wem::Document& scaled = session.Document();
 
     const std::vector<Vector3f> after = Skinned(scaled, {walk, 600, 200});
@@ -685,7 +685,7 @@ TEST_CASE("Scene Merger's merge undoes through the session to the byte", "[scene
     CHECK(step.addsMeshes);
     CHECK(step.addsMaterials);
     CHECK(step.addsClips);
-    REQUIRE(session.Commit(edit::EditStep{std::move(step)}));
+    REQUIRE(session.Commit(std::move(step)));
     CHECK(session.ClipNumbering() != clips);
     CHECK(session.MeshNumbering() != meshes);
     const std::vector<u8> merged = Bytes(session.Document());

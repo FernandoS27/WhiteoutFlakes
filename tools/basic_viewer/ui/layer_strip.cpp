@@ -3,8 +3,10 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/skin_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/hotkeys.h"
@@ -117,7 +119,7 @@ void LayerStrip::Build() {
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop ||
-        state.workshop.tool != WorkshopState::Tool::AnimLayers || !session) {
+        state.workshop->tool != WorkshopState::Tool::AnimLayers || !session) {
         // A drag the tool was left in the middle of never happened.
         bars_.drag = tools::ClipBarsState::Drag::None;
         return;

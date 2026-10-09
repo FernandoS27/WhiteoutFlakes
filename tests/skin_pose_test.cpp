@@ -19,6 +19,8 @@
 #include "edit/edit_session.h"
 #include "edit/skin_edits.h"
 #include "edit/skin_motion.h"
+#include "edit/skin_pose.h"
+#include "edit/skin_state.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>

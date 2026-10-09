@@ -23,6 +23,9 @@
 
 #include "edit/edit_scope.h"
 #include "edit/edit_session.h"
+#include "edit/element_selection.h"
+#include "edit/node_edits.h"
+#include "edit/node_view.h"
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
@@ -321,6 +324,36 @@ TEST_CASE("the mesh level is per document and outlives edits and their undo", "[
     CHECK(first.Level() == edit::MeshLevel::Polygon);
     second.SetLevel(edit::MeshLevel::Edge);
     CHECK(first.Level() == edit::MeshLevel::Polygon);
+}
+
+namespace {
+struct RingOptions {
+    int spokes = 8;
+};
+struct GridOptions {
+    int spokes = 3;
+};
+} // namespace
+
+TEST_CASE("a state slot is one object per type and per document, made on first use", "[edit]") {
+    // COMPILE_TIME_PLAN.md P5: where a workspace's new view state goes without
+    // a member in the session's header. Two types with the same shape are two
+    // slots, and nothing an edit or its undo does reaches them.
+    edit::EditSession first = MakeSession();
+    edit::EditSession second = MakeSession();
+    CHECK(first.State<RingOptions>().spokes == 8);
+    CHECK(first.State<GridOptions>().spokes == 3);
+    first.State<RingOptions>().spokes = 12;
+    CHECK(&first.State<RingOptions>() == &first.State<RingOptions>());
+    CHECK(first.State<RingOptions>().spokes == 12);
+    CHECK(first.State<GridOptions>().spokes == 3);
+    CHECK(second.State<RingOptions>().spokes == 8);
+
+    wem::NodeTree* tree = first.Nodes();
+    REQUIRE(tree != nullptr);
+    REQUIRE(first.Commit(edit::SetNodeLocal(*tree, 1, Moved(70.0f))));
+    REQUIRE(first.Undo());
+    CHECK(first.State<RingOptions>().spokes == 12);
 }
 
 TEST_CASE("an undone branch is dropped by the next edit", "[edit]") {

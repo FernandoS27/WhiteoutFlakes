@@ -65,6 +65,21 @@ endif()
 # harmless elsewhere, where the integration does not apply anyway.)
 set(CMAKE_VS_GLOBALS "VcpkgEnabled=false")
 
+# The Visual Studio generators run projects side by side but hand each
+# project's files to one cl.exe; /MP lets that one use every core. Per target
+# rather than directory-wide: the tests are hundreds of small projects that
+# `--parallel` already spreads, and /MP inside each would multiply the two.
+function(wdx_parallel_compile)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+        return()
+    endif()
+    foreach(target IN LISTS ARGN)
+        if(TARGET ${target})
+            target_compile_options(${target} PRIVATE /MP)
+        endif()
+    endforeach()
+endfunction()
+
 # Pull in WhiteoutLib (provides whiteout_lib; optionally whiteout_casc, whiteout_mpq).
 # CASC/MPQ are native file-I/O + threading — disabled under Emscripten; the web
 # build receives bytes from JS via FetchContentProvider instead.
@@ -2301,6 +2316,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/app/orbit_camera_input.cpp
     tools/basic_viewer/app/storage_explorer_host.cpp
     # Open documents (tabs), how they load, and playback of the active one.
+    tools/basic_viewer/documents/document.cpp
     tools/basic_viewer/documents/document_manager.cpp
     tools/basic_viewer/documents/document_loader.cpp
     tools/basic_viewer/documents/playback_controller.cpp
@@ -2332,6 +2348,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/node_shapes.cpp
     tools/basic_viewer/edit/node_filter.cpp
     tools/basic_viewer/edit/edit_session.cpp
+    tools/basic_viewer/edit/edit_journal.cpp
+    tools/basic_viewer/edit/skin_state.cpp
     tools/basic_viewer/edit/edit_step.cpp
     tools/basic_viewer/edit/handle_table.cpp
     tools/basic_viewer/edit/commands/anim_commands.cpp
@@ -2703,6 +2721,40 @@ if(APPLE)
         tools/basic_viewer/cocoa_window_macos.mm
     )
 endif()
+# ---- The edit layer, compiled once (COMPILE_TIME_PLAN.md P3) ----
+# Everything under edit/ is device-free -- no ImGui, no window, no app -- except
+# the files named here, which stay with the viewer. The viewer links this, and
+# so does every test that drives the editor, where each used to compile its own
+# copy. Its commands register by an explicit call (command_registry.h), so a
+# static library drops none; a registration by static initialiser would be.
+set(WHITEOUTFLAKES_EDIT_CORE_SOURCES ${WHITEOUTFLAKES_VIEWER_SOURCES})
+list(FILTER WHITEOUTFLAKES_EDIT_CORE_SOURCES INCLUDE REGEX "^tools/basic_viewer/edit/")
+list(REMOVE_ITEM WHITEOUTFLAKES_EDIT_CORE_SOURCES
+    # The service that drives the device.
+    tools/basic_viewer/edit/edit_document.cpp
+    tools/basic_viewer/edit/edit_workshop.cpp
+    # These read ImGui's types.
+    tools/basic_viewer/edit/node_pick.cpp
+    tools/basic_viewer/edit/node_create.cpp
+    tools/basic_viewer/edit/mesh_wheel_commands.cpp
+    tools/basic_viewer/edit/physics_wheel_commands.cpp
+    tools/basic_viewer/edit/skin_wheel_commands.cpp
+    tools/basic_viewer/edit/uv_wheel_commands.cpp)
+list(REMOVE_ITEM WHITEOUTFLAKES_VIEWER_SOURCES ${WHITEOUTFLAKES_EDIT_CORE_SOURCES})
+add_library(WhiteoutFlakesEditCore STATIC ${WHITEOUTFLAKES_EDIT_CORE_SOURCES})
+set_target_properties(WhiteoutFlakesEditCore PROPERTIES
+    CXX_STANDARD          20
+    CXX_STANDARD_REQUIRED ON
+)
+target_include_directories(WhiteoutFlakesEditCore
+    PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/tools/basic_viewer"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools/common")
+target_link_libraries(WhiteoutFlakesEditCore PUBLIC WhiteoutFlakesLib)
+if(MSVC)
+    target_compile_options(WhiteoutFlakesEditCore PRIVATE
+        /W3 /EHsc /wd4100 /wd4127 /wd4244 /wd4267)
+endif()
+
 add_executable(WhiteoutFlakesStandalone ${WHITEOUTFLAKES_VIEWER_SOURCES})
 
 set_target_properties(WhiteoutFlakesStandalone PROPERTIES
@@ -2736,6 +2788,7 @@ target_include_directories(WhiteoutFlakesStandalone PRIVATE
 
 target_link_libraries(WhiteoutFlakesStandalone PRIVATE
     WhiteoutFlakesExplorerLib # embedded Storage Explorer + shared thumbnail_framing
+    WhiteoutFlakesEditCore    # the edit layer; before the converters it calls
     WhiteoutFlakesConvert     # the model converters behind export/model_export_service
     WhiteoutFlakesLib
     glfw
@@ -2743,6 +2796,33 @@ target_link_libraries(WhiteoutFlakesStandalone PRIVATE
     imgui
     cubeb
 )
+
+# ---- Precompiled header (COMPILE_TIME_PLAN.md P2) ----
+# The standard headers most of these files include, and Dear ImGui for the
+# viewer: a third of a file's compile was reading and instantiating them. Never
+# a project or WhiteoutLib header -- an edit there would rebuild the PCH and,
+# with it, every file. On for MSVC, where it was measured; the other compilers
+# build without it, which also stops a missing #include hiding behind it.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    option(WDX_VIEWER_PCH "Precompile the STL and Dear ImGui for the viewer" ON)
+else()
+    option(WDX_VIEWER_PCH "Precompile the STL and Dear ImGui for the viewer" OFF)
+endif()
+if(WDX_VIEWER_PCH)
+    set(WDX_PCH_STD_HEADERS
+        <algorithm> <array> <atomic> <cmath> <compare> <cstddef> <cstdint> <cstring>
+        <filesystem> <functional> <limits> <map> <memory> <mutex> <optional> <set>
+        <span> <stdexcept> <string> <string_view> <thread> <type_traits>
+        <unordered_map> <utility> <variant> <vector>)
+    target_precompile_headers(WhiteoutFlakesEditCore PRIVATE ${WDX_PCH_STD_HEADERS})
+    target_precompile_headers(WhiteoutFlakesStandalone PRIVATE ${WDX_PCH_STD_HEADERS} <imgui.h>)
+    # Third-party code keeps the include order its authors wrote.
+    set_source_files_properties(
+        externals/imgui/backends/imgui_impl_glfw.cpp
+        externals/imgui/misc/cpp/imgui_stdlib.cpp
+        tools/common/audio_decode.cpp
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
 
 # ---- Animated WebP export (viewer only) ----
 # libwebp is fetched and built at configure time, and linked into the viewer
@@ -3115,6 +3195,12 @@ if(WDX_BUILD_CASC_SERVER)
 endif()
 
 endif()  # NOT EMSCRIPTEN — standalone viewer block
+
+# The targets with enough files for one compiler to be the bottleneck.
+wdx_parallel_compile(
+    whiteout_lib whiteout_casc whiteout_mpq
+    WhiteoutFlakesGfx WhiteoutFlakesLib WhiteoutFlakesConvert WhiteoutFlakesEditCore
+    WhiteoutFlakesExplorerLib WhiteoutFlakesExplorer WhiteoutFlakesStandalone)
 
 # ============================================================================
 # Unit tests — Catch2 v3 (opt-in)

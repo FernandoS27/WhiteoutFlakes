@@ -225,7 +225,7 @@ TEST_CASE("the portrait camera is the first the export writes", "[portrait]") {
     step.after = std::make_shared<const wem::Document>(std::move(after));
     step.renumbersNodes = true;
     session.Document() = *step.after;
-    REQUIRE(session.Commit(edit::EditStep{std::move(step)}));
+    REQUIRE(session.Commit(std::move(step)));
 
     const mdx::Model exported = Export(session.Document());
     REQUIRE(exported.cameras.size() == 2);
@@ -259,7 +259,7 @@ TEST_CASE("a camera is replaced whole and undone to the byte", "[portrait]") {
 
     // Re-setting what is there journals nothing.
     CHECK(edit::SetCamera(*session.Nodes(), front, session.Document().models[0].nodes.nodes[front]).empty());
-    REQUIRE(session.Commit(edit::EditStep{edit::SetCamera(*session.Nodes(), front, value)}));
+    REQUIRE(session.Commit(edit::SetCamera(*session.Nodes(), front, value)));
     const wem::Node& moved = session.Document().models[0].nodes.nodes[front];
     CHECK(moved.parent == wem::kInvalidNode);
     CHECK(moved.pivot.y == Approx(40.0f));

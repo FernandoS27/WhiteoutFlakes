@@ -15,6 +15,7 @@
 #include "io/storage/game_rules.h" // ScanArchives, for a profile that is not the active one
 #include "localization.h"
 #include "session/game_profiles.h"
+#include "session/storage_session.h"
 #include "settings_ini.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"

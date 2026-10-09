@@ -3,6 +3,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "documents/repose_state.h"
 #include "edit/anim_curves.h"
 #include "edit/anim_edits.h"
 #include "edit/edit_document.h"
@@ -12,6 +13,7 @@
 #include "edit/profile_edits.h"
 #include "edit/profile_mask.h"
 #include "edit/tpose_edits.h"
+#include "edit/wheel_commands.h"
 #include "localization.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/file_dialogs.h"
@@ -682,7 +684,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
                 if (ImGui::SmallButton(T("edit.repose.joint.lock"))) {
                     edit::SkinSetupEdit step = edit::LockReposeJoint(session.Document().models[model], n);
                     if (!step.empty())
-                        session.Commit(edit::EditStep{std::move(step)});
+                        session.Commit(std::move(step));
                 }
                 ImGui::EndDisabled();
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -691,7 +693,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
                 if (ImGui::SmallButton(T("edit.repose.joint.reset"))) {
                     edit::SkinSetupEdit step = edit::ResetReposeJoint(session.Document().models[model], n);
                     if (!step.empty()) {
-                        session.Commit(edit::EditStep{std::move(step)});
+                        session.Commit(std::move(step));
                         service.ScoreTPose();
                     }
                 }

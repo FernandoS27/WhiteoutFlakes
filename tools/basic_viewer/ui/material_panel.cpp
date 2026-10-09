@@ -2,6 +2,7 @@
 #include "ui/hotkeys.h"
 #include "ui/widgets.h"
 
+#include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
@@ -512,7 +513,7 @@ void MaterialPanel::Rebake(edit::EditSession& session) {
         say(run.refusal, run.path, 0);
         return;
     }
-    session.Commit(edit::EditStep(std::move(edit)));
+    session.Commit(std::move(edit));
     char line[256];
     std::snprintf(line, sizeof(line), T("edit.uv.transfer.report"), static_cast<int>(run.images));
     rebakeReport_ = line;

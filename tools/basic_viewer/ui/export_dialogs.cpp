@@ -5,10 +5,12 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "documents/model_formats.h"
+#include "edit/mesh_edits.h"
 #include "export/corn_effect_build.h"
 #include "export/lod_simplify.h"
 #include "export/mdx_save.h"
 #include "export/model_export_service.h"
+#include "features/game_features.h"
 #include "localization.h"
 #include "export/mdx_export.h"
 #include "settings_ini.h"
@@ -26,6 +28,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <whiteout/models/wem/physics/bake.h>
 
 namespace whiteout::flakes {
 

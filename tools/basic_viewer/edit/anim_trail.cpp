@@ -2,6 +2,7 @@
 
 #include "edit/anim_edits.h"
 #include "edit/edit_session.h"
+#include "edit/timeline_state.h"
 
 #include <algorithm>
 

@@ -12,7 +12,6 @@
 // ============================================================================
 
 #include "edit/anim_edits.h"
-#include "edit/edit_step.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/profile.h>
@@ -25,7 +24,8 @@ namespace whiteout::flakes {
 
 namespace edit {
 class EditSession;
-}
+struct EditStep;
+} // namespace edit
 struct UiContext;
 
 class AnimationManager {

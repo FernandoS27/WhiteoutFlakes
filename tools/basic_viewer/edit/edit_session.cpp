@@ -1,10 +1,26 @@
 #include "edit/edit_session.h"
 
-#include "edit/list_click.h"
-
 #include "edit/anim_sample.h"
+#include "edit/edit_journal.h"
+#include "edit/edit_step.h"
+#include "edit/effect_view.h"
+#include "edit/element_selection.h"
+#include "edit/handle_table.h"
+#include "edit/key_reduce_tool.h"
+#include "edit/list_click.h"
+#include "edit/material_preview.h"
+#include "edit/mesh_view.h"
+#include "edit/node_edits.h"
+#include "edit/node_view.h"
+#include "edit/skin_pose.h"
+#include "edit/skin_state.h"
+#include "edit/texture_set_staging.h"
+#include "edit/timeline_state.h"
+#include "edit/transform_options.h"
+#include "edit/uv_state.h"
 
 #include <whiteout/models/wem/rigging/detect.h>
+#include <whiteout/models/wem/skinning/points.h>
 #include <whiteout/models/wem/geometry/select.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
@@ -14,179 +30,70 @@
 
 namespace whiteout::flakes::edit {
 
-// ---- SkinSelection ----------------------------------------------------------
-
 namespace {
-const IndexSelection kNoVertices;
 
 /// A step that moves what the drawn profile holds: a mask, or the profile.
 bool MovesPresence(const EditStep& step) {
-    return std::holds_alternative<ProfileMaskEdit>(step) || std::holds_alternative<ProfileEdit>(step);
+    return std::holds_alternative<ProfileMaskEdit>(step.kind) || std::holds_alternative<ProfileEdit>(step.kind);
 }
+
 } // namespace
-
-bool SkinSelection::Empty() const {
-    for (const IndexSelection& mesh : meshes)
-        if (!mesh.Empty())
-            return false;
-    return true;
-}
-
-usize SkinSelection::VertexCount() const {
-    usize count = 0;
-    for (const IndexSelection& mesh : meshes)
-        count += mesh.Count();
-    return count;
-}
-
-u32 SkinSelection::MeshCount() const {
-    u32 count = 0;
-    for (const IndexSelection& mesh : meshes)
-        count += mesh.Empty() ? 0u : 1u;
-    return count;
-}
-
-void SkinSelection::Clear() {
-    for (IndexSelection& mesh : meshes)
-        mesh.Clear();
-    primaryMesh = wem::kInvalidIndex;
-    primaryVertex = wem::kInvalidIndex;
-}
-
-void SkinSelection::Resize(u32 count) {
-    meshes.resize(count);
-    if (primaryMesh != wem::kInvalidIndex && primaryMesh >= count) {
-        primaryMesh = wem::kInvalidIndex;
-        primaryVertex = wem::kInvalidIndex;
-    }
-}
-
-const IndexSelection& SkinSelection::Of(u32 mesh) const {
-    return mesh < meshes.size() ? meshes[mesh] : kNoVertices;
-}
-
-IndexSelection& SkinSelection::Of(u32 mesh) {
-    if (mesh >= meshes.size())
-        meshes.resize(mesh + 1);
-    return meshes[mesh];
-}
-
-bool SkinSelection::Contains(u32 mesh, u32 vertex) const {
-    return Of(mesh).Contains(vertex);
-}
-
-void SkinSelection::RemapMeshes(const std::vector<u32>& remap, u32 count) {
-    std::vector<IndexSelection> moved(count);
-    for (u32 mesh = 0; mesh < meshes.size() && mesh < remap.size(); ++mesh) {
-        const u32 to = remap[mesh];
-        // A merge appends the absorbed mesh's vertices to the survivor's, so
-        // its selection would name the wrong ones; only a mesh that kept its
-        // vertices keeps its selection.
-        if (to != wem::kInvalidIndex && to < count && to == mesh)
-            moved[to] = meshes[mesh];
-    }
-    meshes = std::move(moved);
-    const u32 primary = primaryMesh < remap.size() ? remap[primaryMesh] : wem::kInvalidIndex;
-    if (primary == wem::kInvalidIndex || primary != primaryMesh) {
-        primaryMesh = wem::kInvalidIndex;
-        primaryVertex = wem::kInvalidIndex;
-    }
-}
 
 u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
               const std::vector<u32>& rows) {
     return ListClick<NodeSelection, u32>(picks, anchor, node, ctrl, shift, rows);
 }
 
-// ---- EditJournal ------------------------------------------------------------
-
-void EditJournal::Clear() {
-    entries_.clear();
-    groups_.clear();
-    labels_.clear();
-    openGroup_ = 0;
-    cursor_ = 0;
-    // The document keeps whatever the entries did to it; whether that is what
-    // the file holds is no longer known, so the safe answer is "no".
-    savePoint_ = kLostSavePoint;
-}
-
-void EditJournal::Push(JournalEntry entry) {
-    // The branch dropped here held the save point. Selections alone leave the
-    // document where it was saved, so the point moves back to the cursor.
-    if (savePoint_ > cursor_)
-        savePoint_ = savePoint_ <= entries_.size() && OnlySelections(cursor_, savePoint_) ? cursor_ : kLostSavePoint;
-    entries_.resize(cursor_);
-    groups_.resize(cursor_);
-    if (openGroup_ == 0) {
-        ++userPushes_;
-        userSelections_ += std::holds_alternative<SelectionStep>(entry) ? 1u : 0u;
-    }
-    entries_.push_back(std::move(entry));
-    groups_.push_back(openGroup_);
-    cursor_ = entries_.size();
-}
-
-void EditJournal::OpenGroup(u32 group, std::string label) {
-    openGroup_ = group;
-    if (group != 0)
-        labels_.emplace_back(group, std::move(label));
-}
-
-const std::string& EditJournal::LabelOf(u32 group) const {
-    static const std::string kNone;
-    if (group == 0)
-        return kNone;
-    for (const auto& [id, label] : labels_)
-        if (id == group)
-            return label;
-    return kNone;
-}
-
-void EditJournal::Truncate(usize size) {
-    if (size >= entries_.size())
-        return;
-    entries_.resize(size);
-    groups_.resize(size);
-    cursor_ = std::min(cursor_, size);
-    if (savePoint_ != kLostSavePoint && savePoint_ > size)
-        savePoint_ = kLostSavePoint;
-}
-
-const JournalEntry* EditJournal::Undo(wem::Document& document, u32 model) {
-    if (!CanUndo())
-        return nullptr;
-    --cursor_;
-    if (const EditStep* step = std::get_if<EditStep>(&entries_[cursor_]))
-        UndoEdit(document, *step, model);
-    return &entries_[cursor_];
-}
-
-const JournalEntry* EditJournal::Redo(wem::Document& document, u32 model) {
-    if (!CanRedo())
-        return nullptr;
-    if (const EditStep* step = std::get_if<EditStep>(&entries_[cursor_]))
-        RedoEdit(document, *step, model);
-    return &entries_[cursor_++];
-}
-
-bool EditJournal::AtSavePoint() const {
-    if (savePoint_ == kLostSavePoint)
-        return false;
-    return OnlySelections(std::min(cursor_, savePoint_), std::max(cursor_, savePoint_));
-}
-
-bool EditJournal::OnlySelections(usize from, usize to) const {
-    for (usize i = from; i < to && i < entries_.size(); ++i)
-        if (!std::holds_alternative<SelectionStep>(entries_[i]))
-            return false;
-    return true;
-}
-
 // ---- EditSession ------------------------------------------------------------
 
+/// What the header names without defining: each workspace's state, the caches,
+/// the journal, and the selection as the journal last saw it.
+struct EditSession::Impl {
+    NodeViewOptions view;
+    MeshViewOptions meshView;
+    UvViewOptions uvView;
+    PhysicsViewOptions physicsView;
+    EffectViewOptions effectView;
+    PhysicsSelection physicsPicks;
+    KeyReduceSettings keyReduce;
+    ElementSelections elementPicks;
+    UvSelections uvPicks;
+    std::optional<LiveGesture> live;
+    OpaqueCache elementCache;
+    OpaqueCache uvCache;
+    ElementTools elementTools;
+    SkinSelection skinPicks;
+    SkinViewOptions skinView;
+    SkinToolState skinTool;
+    PoseStripState poseStrip;
+    /// The point tables and the mesh numbering they were built at. A cache of
+    /// what the document already says.
+    std::vector<::whiteout::models::wem::skinning::PointTable> points;
+    u32 pointsNumbering = ~0u;
+    /// Per mesh, the (topology, positions) counters its table was built at.
+    std::vector<std::pair<u32, u32>> pointsKeys;
+    TransformOptions transform;
+    /// A cache of what the document says, minted on the first read.
+    HandleTable handles;
+    MaterialPreviewOptions preview;
+    TextureSetStaging textureSets;
+    MaterialSelection materialPicks;
+    TimelineState timeline;
+    /// `State<T>`'s objects, by their type's key.
+    std::vector<std::pair<const void*, OpaqueCache>> slots;
+
+    EditJournal journal;
+    /// The selection as the journal last saw it, and the change a held button
+    /// is still making (`RecordSelection`).
+    SelectionState recordedSelection;
+    std::optional<SelectionState> heldSelection;
+    /// The journal's cursor when the open group began, and the next group id.
+    usize groupStart = 0;
+    u32 nextGroup = 1;
+};
+
 EditSession::EditSession(wem::Document document, wem::ProfileId profile)
-    : document_(std::move(document)), profile_(profile), builtProfile_(profile) {
+    : document_(std::move(document)), profile_(profile), builtProfile_(profile), impl_(std::make_unique<Impl>()) {
     static std::atomic<u64> next{0};
     serial_ = ++next;
     // EDIT_MODE_AUTO_IK_PLAN.md P3: every model enters the editor here, whether
@@ -199,6 +106,10 @@ EditSession::EditSession(wem::Document document, wem::ProfileId profile)
         wem::EnsureRig(document_.models[m], options);
     }
 }
+
+EditSession::EditSession(EditSession&&) noexcept = default;
+EditSession& EditSession::operator=(EditSession&&) noexcept = default;
+EditSession::~EditSession() = default;
 
 wem::NodeTree* EditSession::Nodes() {
     if (model_ >= document_.models.size())
@@ -251,19 +162,19 @@ std::span<const wem::skinning::PointTable> EditSession::AllPoints() const {
     // (EDIT_MODE_MODELLING_DESIGN.md §7.2), and only that table is rebuilt.
     // Weights, which every Skin command writes, the table does not read
     // (EDIT_MODE_SKIN_DESIGN.md §3.2). Still one contiguous span (plan C52).
-    if (pointsNumbering_ != meshNumbering_ || points_.size() != meshes.size()) {
-        points_.assign(meshes.size(), {});
-        pointsKeys_.assign(meshes.size(), {~0u, ~0u});
-        pointsNumbering_ = meshNumbering_;
+    if (impl_->pointsNumbering != meshNumbering_ || impl_->points.size() != meshes.size()) {
+        impl_->points.assign(meshes.size(), {});
+        impl_->pointsKeys.assign(meshes.size(), {~0u, ~0u});
+        impl_->pointsNumbering = meshNumbering_;
     }
     for (u32 m = 0; m < meshes.size(); ++m) {
         const std::pair<u32, u32> key{TopologyNumbering(m), PositionNumbering(m)};
-        if (pointsKeys_[m] == key)
+        if (impl_->pointsKeys[m] == key)
             continue;
-        points_[m] = wem::skinning::BuildPointTable(meshes[m]);
-        pointsKeys_[m] = key;
+        impl_->points[m] = wem::skinning::BuildPointTable(meshes[m]);
+        impl_->pointsKeys[m] = key;
     }
-    return points_;
+    return impl_->points;
 }
 
 std::vector<u32> EditSession::TopologyNumberings() const {
@@ -296,10 +207,10 @@ bool EditSession::Commit(EditStep edit) {
     // first Undo takes back the drag and the second the click.
     JournalHeldSelection();
     ++selectionFollowed_;
-    if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit))
+    if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit.kind))
         DropUnchanged(*geometry);
-    if (auto* physics = std::get_if<PhysicsEdit>(&edit); physics != nullptr && physicsCommit_ != nullptr)
-        physicsCommit_(document_, model_, physicsView_, *physics);
+    if (auto* physics = std::get_if<PhysicsEdit>(&edit.kind); physics != nullptr && physicsCommit_ != nullptr)
+        physicsCommit_(document_, model_, impl_->physicsView, *physics);
     if (Empty(edit))
         return false;
     numbering_ += RenumbersNodes(edit) ? 1 : 0;
@@ -312,7 +223,7 @@ bool EditSession::Commit(EditStep edit) {
     FollowProfile(edit, true);
     FollowGeometry(edit, true);
     const bool presence = MovesPresence(edit);
-    journal_.Push(std::move(edit));
+    impl_->journal.Push(std::move(edit));
     ++revision_;
     ++generation_;
     if (presence)
@@ -402,7 +313,7 @@ void EditSession::BeginLive(LiveGesture gesture, bool reshaped) {
         if (change.mesh < shared_.size())
             shared_[change.mesh].reset();
     }
-    live_ = std::move(gesture);
+    impl_->live = std::move(gesture);
     ++generation_;
     ++selectionSerial_;
     ++selectionFollowed_;
@@ -428,16 +339,16 @@ void EditSession::NoteLiveReshape(u32 mesh) {
 }
 
 bool EditSession::ApplyLive() {
-    if (!live_)
+    if (!impl_->live)
         return false;
     // Taken out first: the commit below must not settle it again.
-    LiveGesture gesture = std::move(*live_);
-    live_.reset();
+    LiveGesture gesture = std::move(*impl_->live);
+    impl_->live.reset();
     MeshGeometryEdit edit;
     edit.level = gesture.level;
     edit.renumbers = gesture.renumbers;
     edit.selectionBefore = std::move(gesture.selectionBefore);
-    ElementSelections after = elementPicks_;
+    ElementSelections after = impl_->elementPicks;
     std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
     for (usize i = 0; i < gesture.captured.size(); ++i) {
         const u32 mesh = gesture.captured[i].mesh;
@@ -496,10 +407,10 @@ bool EditSession::CancelHost() {
 }
 
 bool EditSession::CancelLive() {
-    if (!live_)
+    if (!impl_->live)
         return false;
     std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
-    for (const MeshGeometryEdit::Change& change : live_->captured) {
+    for (const MeshGeometryEdit::Change& change : impl_->live->captured) {
         if (change.mesh >= meshes.size() || !change.before)
             continue;
         meshes[change.mesh] = *change.before;
@@ -507,8 +418,8 @@ bool EditSession::CancelLive() {
         shared_.resize(std::max<usize>(shared_.size(), change.mesh + 1));
         shared_[change.mesh] = change.before;
     }
-    elementPicks_ = std::move(live_->selectionBefore);
-    live_.reset();
+    impl_->elementPicks = std::move(impl_->live->selectionBefore);
+    impl_->live.reset();
     ++selectionSerial_;
     ++selectionFollowed_;
     ++generation_;
@@ -553,9 +464,9 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
     // so the views, the casts and the shared snapshot move exactly as a move's
     // do. Neither renumbers an element -- a UV edit writes corner values and
     // Bool layers -- so only a first edit's weld counts as one.
-    const auto* geometry = std::get_if<MeshGeometryEdit>(&step);
-    const auto* uv = std::get_if<UvEdit>(&step);
-    const auto* sets = std::get_if<UvSetEdit>(&step);
+    const auto* geometry = std::get_if<MeshGeometryEdit>(&step.kind);
+    const auto* uv = std::get_if<UvEdit>(&step.kind);
+    const auto* sets = std::get_if<UvSetEdit>(&step.kind);
     std::vector<MeshGeometryEdit::Change> setChanges;
     const std::vector<MeshGeometryEdit::Change>* changes = nullptr;
     if (geometry) {
@@ -573,10 +484,10 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
         shared_.clear();
         // A re-bind moved every mesh and the rest the pose feed reads from: the
         // actor built before it would draw the old rest, or the pose twice.
-        if (std::holds_alternative<RebindEdit>(step))
+        if (std::holds_alternative<RebindEdit>(step.kind))
             RequestRebuild();
         // So did a rescale, a merge and a placement, to the meshes they name.
-        if (std::holds_alternative<SceneImageEdit>(step) || std::holds_alternative<ScenePlaceEdit>(step)) {
+        if (std::holds_alternative<SceneImageEdit>(step.kind) || std::holds_alternative<ScenePlaceEdit>(step.kind)) {
             for (const u32 mesh : ReshapesMeshes(step))
                 MoveCounters(mesh, true);
             RequestRebuild();
@@ -605,11 +516,11 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
         if (change.mesh < shared_.size())
             shared_[change.mesh] = forward ? change.after : change.before;
         // Skin holds vertices, and a renumbering moved them (§7.3).
-        if (renumbered && change.mesh < skinPicks_.meshes.size()) {
-            skinPicks_.meshes[change.mesh].Clear();
-            if (skinPicks_.primaryMesh == change.mesh) {
-                skinPicks_.primaryMesh = wem::kInvalidIndex;
-                skinPicks_.primaryVertex = wem::kInvalidIndex;
+        if (renumbered && change.mesh < impl_->skinPicks.meshes.size()) {
+            impl_->skinPicks.meshes[change.mesh].Clear();
+            if (impl_->skinPicks.primaryMesh == change.mesh) {
+                impl_->skinPicks.primaryMesh = wem::kInvalidIndex;
+                impl_->skinPicks.primaryVertex = wem::kInvalidIndex;
             }
         }
     }
@@ -617,9 +528,9 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
     // would repeat a number a publisher already saw (§4.3). A set step carries
     // none, and keeps what was selected.
     if (geometry)
-        elementPicks_ = forward ? geometry->selectionAfter : geometry->selectionBefore;
+        impl_->elementPicks = forward ? geometry->selectionAfter : geometry->selectionBefore;
     if (uv)
-        uvPicks_ = forward ? uv->selectionAfter : uv->selectionBefore;
+        impl_->uvPicks = forward ? uv->selectionAfter : uv->selectionBefore;
     ++selectionSerial_;
     RequestRebuild();
 }
@@ -659,8 +570,8 @@ std::vector<u32> InverseRemap(const std::vector<u32>& remap) {
 void EditSession::PruneMaterialPicks() {
     const usize slots =
         model_ < document_.models.size() ? document_.models[model_].materialSlots.size() : 0;
-    materialPicks_.slot = Clamped(materialPicks_.slot, slots);
-    materialPicks_.texture = Clamped(materialPicks_.texture, document_.textures.size());
+    impl_->materialPicks.slot = Clamped(impl_->materialPicks.slot, slots);
+    impl_->materialPicks.texture = Clamped(impl_->materialPicks.texture, document_.textures.size());
 }
 
 namespace {
@@ -722,24 +633,24 @@ void EditSession::SetPrimaryBone(u32 node) {
 }
 
 std::string EditSession::Remover() const {
-    const std::string& label = journal_.LabelOf(journal_.OpenGroupId());
+    const std::string& label = impl_->journal.LabelOf(impl_->journal.OpenGroupId());
     return label.empty() ? "an edit or an undo in the editor" : "'" + label + "'";
 }
 
 const HandleTable& EditSession::Handles() const {
-    handles_.Sync(document_, model_, Remover());
-    return handles_;
+    impl_->handles.Sync(document_, model_, Remover());
+    return impl_->handles;
 }
 
 void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
-    handles_.Remap(HandleKind::Node, remap, Remover());
-    FollowPoseNodes(poseStrip_, [&remap](u32 node) {
+    impl_->handles.Remap(HandleKind::Node, remap, Remover());
+    FollowPoseNodes(impl_->poseStrip, [&remap](u32 node) {
         return node < remap.size() ? remap[node] : wem::kInvalidNode;
     });
     selection_.Remap(remap);
-    physicsPicks_.Remap(remap);
-    view_.hidden.Remap(remap);
-    view_.frozen.Remap(remap);
+    impl_->physicsPicks.Remap(remap);
+    impl_->view.hidden.Remap(remap);
+    impl_->view.frozen.Remap(remap);
     if (primaryBone_ != wem::kInvalidNode)
         primaryBone_ = primaryBone_ < remap.size() ? remap[primaryBone_] : wem::kInvalidNode;
     // The recent bones: renumbered, and a bone that is gone is forgotten.
@@ -749,57 +660,57 @@ void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
 }
 
 void EditSession::PruneNodeIndices(u32 count) {
-    FollowPoseNodes(poseStrip_,
+    FollowPoseNodes(impl_->poseStrip,
                     [count](u32 node) { return node < count ? node : wem::kInvalidNode; });
     selection_.Prune(count);
-    physicsPicks_.Prune(count);
-    view_.hidden.Prune(count);
-    view_.frozen.Prune(count);
+    impl_->physicsPicks.Prune(count);
+    impl_->view.hidden.Prune(count);
+    impl_->view.frozen.Prune(count);
     if (primaryBone_ != wem::kInvalidNode && primaryBone_ >= count)
         primaryBone_ = wem::kInvalidNode;
     std::erase_if(recentBones_, [count](u32 bone) { return bone >= count; });
 }
 
 void EditSession::FollowMaterials(const EditStep& step, bool forward) {
-    if (const auto* remove = std::get_if<MaterialRemoveEdit>(&step))
-        handles_.Remap(HandleKind::Material, forward ? remove->remap : InverseRemap(remove->remap), Remover());
-    if (const auto* remove = std::get_if<TextureRemoveEdit>(&step))
-        handles_.Remap(HandleKind::Texture, forward ? remove->remap : InverseRemap(remove->remap), Remover());
-    if (const auto* add = std::get_if<MaterialAddEdit>(&step); add && forward)
-        materialPicks_.slot = add->slot;
-    if (const auto* remove = std::get_if<MaterialRemoveEdit>(&step))
-        materialPicks_.slot =
-            forward ? FollowRemoval(materialPicks_.slot, remove->remap) : remove->removed.front();
-    if (const auto* add = std::get_if<TextureAddEdit>(&step); add && forward)
-        materialPicks_.texture = add->texture;
-    if (const auto* remove = std::get_if<TextureRemoveEdit>(&step))
-        materialPicks_.texture =
-            forward ? FollowRemoval(materialPicks_.texture, remove->remap) : remove->removed.front();
+    if (const auto* remove = std::get_if<MaterialRemoveEdit>(&step.kind))
+        impl_->handles.Remap(HandleKind::Material, forward ? remove->remap : InverseRemap(remove->remap), Remover());
+    if (const auto* remove = std::get_if<TextureRemoveEdit>(&step.kind))
+        impl_->handles.Remap(HandleKind::Texture, forward ? remove->remap : InverseRemap(remove->remap), Remover());
+    if (const auto* add = std::get_if<MaterialAddEdit>(&step.kind); add && forward)
+        impl_->materialPicks.slot = add->slot;
+    if (const auto* remove = std::get_if<MaterialRemoveEdit>(&step.kind))
+        impl_->materialPicks.slot =
+            forward ? FollowRemoval(impl_->materialPicks.slot, remove->remap) : remove->removed.front();
+    if (const auto* add = std::get_if<TextureAddEdit>(&step.kind); add && forward)
+        impl_->materialPicks.texture = add->texture;
+    if (const auto* remove = std::get_if<TextureRemoveEdit>(&step.kind))
+        impl_->materialPicks.texture =
+            forward ? FollowRemoval(impl_->materialPicks.texture, remove->remap) : remove->removed.front();
     PruneMaterialPicks();
 }
 
 void EditSession::FollowClips(const EditStep& step, bool forward) {
     // A removal shifts every clip after it down one, and its undo back up.
-    if (const auto* remove = std::get_if<ClipRemoveEdit>(&step)) {
-        const usize held = handles_.Of(HandleKind::Clip).size();
+    if (const auto* remove = std::get_if<ClipRemoveEdit>(&step.kind)) {
+        const usize held = impl_->handles.Of(HandleKind::Clip).size();
         std::vector<u32> remap(held);
         for (u32 c = 0; c < held; ++c)
             remap[c] = forward ? (c < remove->index ? c : c == remove->index ? wem::kInvalidIndex : c - 1)
                                : (c < remove->index ? c : c + 1);
-        handles_.Remap(HandleKind::Clip, remap, Remover());
+        impl_->handles.Remap(HandleKind::Clip, remap, Remover());
     }
     // The Skin pose strip's Animation base names a clip the same way: a removal
     // renumbers it, and a strip on the removed clip goes back to Rest rather
     // than onto whichever animation slid into its index (§11.1).
-    PoseStripState& strip = poseStrip_;
-    if (const auto* add = std::get_if<ClipAddEdit>(&step); add && !forward) {
+    PoseStripState& strip = impl_->poseStrip;
+    if (const auto* add = std::get_if<ClipAddEdit>(&step.kind); add && !forward) {
         if (strip.clip != wem::kInvalidIndex && strip.clip >= document_.clips.size())
             strip.clip = wem::kInvalidIndex;
     }
-    if ((std::holds_alternative<SceneImageEdit>(step) || std::holds_alternative<ScenePlaceEdit>(step)) &&
+    if ((std::holds_alternative<SceneImageEdit>(step.kind) || std::holds_alternative<ScenePlaceEdit>(step.kind)) &&
         strip.clip != wem::kInvalidIndex && strip.clip >= document_.clips.size())
         strip.clip = wem::kInvalidIndex;
-    if (const auto* remove = std::get_if<ClipRemoveEdit>(&step);
+    if (const auto* remove = std::get_if<ClipRemoveEdit>(&step.kind);
         remove && strip.clip != wem::kInvalidIndex) {
         if (forward && strip.clip == remove->index)
             strip.clip = wem::kInvalidIndex;
@@ -813,21 +724,21 @@ void EditSession::FollowClips(const EditStep& step, bool forward) {
         strip.ms = 0;
     }
 
-    TimelineState& timeline = timeline_;
+    TimelineState& timeline = impl_->timeline;
     const u32 before = timeline.clip;
     // The next animation can take the removed one's index: that is another
     // clip even though the number did not move.
     bool replaced = false;
-    if (const auto* add = std::get_if<ClipAddEdit>(&step); add && !forward) {
+    if (const auto* add = std::get_if<ClipAddEdit>(&step.kind); add && !forward) {
         // The undo dropped the last clip.
         if (timeline.clip >= document_.clips.size())
             timeline.clip = wem::kInvalidIndex;
     }
     // A merge's undo takes its loops away, a placement's its frame loop.
-    if ((std::holds_alternative<SceneImageEdit>(step) || std::holds_alternative<ScenePlaceEdit>(step)) &&
+    if ((std::holds_alternative<SceneImageEdit>(step.kind) || std::holds_alternative<ScenePlaceEdit>(step.kind)) &&
         timeline.clip != wem::kInvalidIndex && timeline.clip >= document_.clips.size())
         timeline.clip = wem::kInvalidIndex;
-    if (const auto* remove = std::get_if<ClipRemoveEdit>(&step)) {
+    if (const auto* remove = std::get_if<ClipRemoveEdit>(&step.kind)) {
         const u32 at = remove->index;
         if (forward && timeline.clip != wem::kInvalidIndex) {
             if (timeline.clip == at) {
@@ -858,7 +769,7 @@ void EditSession::FollowClips(const EditStep& step, bool forward) {
     }
     // The key selection names times (§6.4): it follows a move or a copy there
     // and back, and loses whatever a step took away.
-    if (const auto* anim = std::get_if<AnimEdit>(&step); anim && !anim->moved.empty())
+    if (const auto* anim = std::get_if<AnimEdit>(&step.kind); anim && !anim->moved.empty())
         FollowMoves(timeline.keys, anim->moved, forward);
     PruneKeys(document_, model_, timeline.clip, selection_.Nodes(), timeline.filter, timeline.keys);
 }
@@ -867,8 +778,8 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
     // The two steps that renumber a mesh: a merge and a delete. They move the
     // numbering the same way -- a remap forward, its inverse back -- and differ
     // only in what they leave selected.
-    const auto* merge = std::get_if<MeshMergeEdit>(&step);
-    const auto* remove = std::get_if<MeshRemoveEdit>(&step);
+    const auto* merge = std::get_if<MeshMergeEdit>(&step.kind);
+    const auto* remove = std::get_if<MeshRemoveEdit>(&step.kind);
     if (!merge && !remove)
         return;
     const std::vector<u32>& remap = merge ? merge->meshRemap : remove->meshRemap;
@@ -886,7 +797,7 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
             if (remap[from] < through.size())
                 through[remap[from]] = from;
     }
-    handles_.Remap(HandleKind::Mesh, through, Remover());
+    impl_->handles.Remap(HandleKind::Mesh, through, Remover());
     if (meshRemapSinceBuild_.empty()) {
         meshRemapSinceBuild_.resize(through.size());
         for (u32 i = 0; i < meshRemapSinceBuild_.size(); ++i)
@@ -913,19 +824,19 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
     const u32 count = model_ < document_.models.size()
                           ? static_cast<u32>(document_.models[model_].meshes.size())
                           : 0;
-    skinPicks_.RemapMeshes(through, count);
-    skinPicks_.Resize(count);
+    impl_->skinPicks.RemapMeshes(through, count);
+    impl_->skinPicks.Resize(count);
     for (u32 mesh = 0; mesh < count; ++mesh)
-        skinPicks_.Of(mesh).Prune(document_.models[model_].meshes[mesh].vertexCount());
-    if (skinPicks_.primaryMesh < count &&
-        skinPicks_.primaryVertex >= document_.models[model_].meshes[skinPicks_.primaryMesh].vertexCount()) {
-        skinPicks_.primaryMesh = wem::kInvalidIndex;
-        skinPicks_.primaryVertex = wem::kInvalidIndex;
+        impl_->skinPicks.Of(mesh).Prune(document_.models[model_].meshes[mesh].vertexCount());
+    if (impl_->skinPicks.primaryMesh < count &&
+        impl_->skinPicks.primaryVertex >= document_.models[model_].meshes[impl_->skinPicks.primaryMesh].vertexCount()) {
+        impl_->skinPicks.primaryMesh = wem::kInvalidIndex;
+        impl_->skinPicks.primaryVertex = wem::kInvalidIndex;
     }
 }
 
 void EditSession::FollowProfile(const EditStep& step, bool forward) {
-    if (const auto* profile = std::get_if<ProfileEdit>(&step))
+    if (const auto* profile = std::get_if<ProfileEdit>(&step.kind))
         profile_ = forward ? profile->activeAfter : profile->activeBefore;
 }
 
@@ -1054,10 +965,10 @@ bool EditSession::Undo() {
     // Under a gesture, Undo cancels it and nothing else (§5.4).
     if (CancelLive() || CancelHost())
         return true;
-    const u32 group = journal_.UndoGroup();
+    const u32 group = impl_->journal.UndoGroup();
     if (!UndoOne())
         return false;
-    while (group != 0 && journal_.UndoGroup() == group)
+    while (group != 0 && impl_->journal.UndoGroup() == group)
         if (!UndoOne())
             break;
     return true;
@@ -1066,10 +977,10 @@ bool EditSession::Undo() {
 bool EditSession::Redo() {
     if (CancelLive() || CancelHost())
         return true;
-    const u32 group = journal_.RedoGroup();
+    const u32 group = impl_->journal.RedoGroup();
     if (!RedoOne())
         return false;
-    while (group != 0 && journal_.RedoGroup() == group)
+    while (group != 0 && impl_->journal.RedoGroup() == group)
         if (!RedoOne())
             break;
     return true;
@@ -1081,15 +992,15 @@ void EditSession::BeginGroup(std::string label) {
     Settle();
     // The user's own held selection is theirs, not the group's.
     JournalHeldSelection();
-    groupStart_ = journal_.Cursor();
-    journal_.OpenGroup(nextGroup_++, std::move(label));
+    impl_->groupStart = impl_->journal.Cursor();
+    impl_->journal.OpenGroup(impl_->nextGroup++, std::move(label));
 }
 
 void EditSession::EndGroup() {
     if (!GroupOpen())
         return;
     Settle();
-    journal_.CloseGroup();
+    impl_->journal.CloseGroup();
 }
 
 void EditSession::AbortGroup() {
@@ -1097,14 +1008,14 @@ void EditSession::AbortGroup() {
         return;
     CancelLive();
     CancelHost();
-    while (journal_.Cursor() > groupStart_ && UndoOne()) {
+    while (impl_->journal.Cursor() > impl_->groupStart && UndoOne()) {
     }
     // Only the group's own entries go: a group that pushed nothing leaves the
     // redo branch past it, which is the user's.
-    const bool pushed = journal_.GroupAt(groupStart_) == journal_.OpenGroupId();
-    journal_.CloseGroup();
+    const bool pushed = impl_->journal.GroupAt(impl_->groupStart) == impl_->journal.OpenGroupId();
+    impl_->journal.CloseGroup();
     if (pushed)
-        journal_.Truncate(groupStart_);
+        impl_->journal.Truncate(impl_->groupStart);
 }
 
 void EditSession::SetSelectionAsStep(const std::function<void()>& change) {
@@ -1115,9 +1026,9 @@ void EditSession::SetSelectionAsStep(const std::function<void()>& change) {
 }
 
 bool EditSession::UndoOne() {
-    heldSelection_.reset();
+    impl_->heldSelection.reset();
     wem::NodeTree* tree = Nodes();
-    const JournalEntry* stepped = tree ? journal_.Undo(document_, model_) : nullptr;
+    const JournalEntry* stepped = tree ? impl_->journal.Undo(document_, model_) : nullptr;
     if (!stepped)
         return false;
     ++selectionFollowed_;
@@ -1126,7 +1037,7 @@ bool EditSession::UndoOne() {
         return true;
     }
     const EditStep* entry = &std::get<EditStep>(*stepped);
-    if (const auto* remove = std::get_if<NodeRemoveEdit>(entry)) {
+    if (const auto* remove = std::get_if<NodeRemoveEdit>(&entry->kind)) {
         // The removal's remap read backwards: every index that survived it is
         // where it was again. A node that was hidden or frozen and then deleted
         // does not come back either — it was dropped from those sets when it
@@ -1136,7 +1047,7 @@ bool EditSession::UndoOne() {
         // user deleted, selected again where they were.
         selection_.SetAll(remove->removed);
     }
-    if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty()) {
+    if (const auto* link = std::get_if<NodeLinkEdit>(&entry->kind); link && !link->remap.empty()) {
         // A permutation, so the way back is its inverse: the same nodes stay
         // selected, at the indices they had.
         FollowNodeIndices(InverseRemap(link->remap));
@@ -1164,9 +1075,9 @@ bool EditSession::UndoOne() {
 }
 
 bool EditSession::RedoOne() {
-    heldSelection_.reset();
+    impl_->heldSelection.reset();
     wem::NodeTree* tree = Nodes();
-    const JournalEntry* stepped = tree ? journal_.Redo(document_, model_) : nullptr;
+    const JournalEntry* stepped = tree ? impl_->journal.Redo(document_, model_) : nullptr;
     if (!stepped)
         return false;
     ++selectionFollowed_;
@@ -1175,9 +1086,9 @@ bool EditSession::RedoOne() {
         return true;
     }
     const EditStep* entry = &std::get<EditStep>(*stepped);
-    if (const auto* remove = std::get_if<NodeRemoveEdit>(entry))
+    if (const auto* remove = std::get_if<NodeRemoveEdit>(&entry->kind))
         FollowNodeIndices(remove->remap);
-    if (const auto* link = std::get_if<NodeLinkEdit>(entry); link && !link->remap.empty())
+    if (const auto* link = std::get_if<NodeLinkEdit>(&entry->kind); link && !link->remap.empty())
         FollowNodeIndices(link->remap);
     PruneNodeIndices(tree->size());
     numbering_ += RenumbersNodes(*entry) ? 1 : 0;
@@ -1198,6 +1109,261 @@ bool EditSession::RedoOne() {
     if (MovesPresence(*entry))
         FollowPresence();
     return true;
+}
+
+// ---- Each workspace's state, as the header's callers ask for it -----------------
+
+NodeViewOptions& EditSession::View() {
+    return impl_->view;
+}
+
+const NodeViewOptions& EditSession::View() const {
+    return impl_->view;
+}
+
+MeshViewOptions& EditSession::MeshView() {
+    return impl_->meshView;
+}
+
+const MeshViewOptions& EditSession::MeshView() const {
+    return impl_->meshView;
+}
+
+UvViewOptions& EditSession::UvView() {
+    return impl_->uvView;
+}
+
+const UvViewOptions& EditSession::UvView() const {
+    return impl_->uvView;
+}
+
+KeyReduceSettings& EditSession::KeyReduce() {
+    return impl_->keyReduce;
+}
+
+const KeyReduceSettings& EditSession::KeyReduce() const {
+    return impl_->keyReduce;
+}
+
+const ElementSelections& EditSession::ElementPicks() const {
+    return impl_->elementPicks;
+}
+
+ElementSelections& EditSession::ElementPicksToChange() {
+    ++selectionSerial_;
+    return impl_->elementPicks;
+}
+
+const UvSelections& EditSession::UvPicks() const {
+    return impl_->uvPicks;
+}
+
+UvSelections& EditSession::UvPicksToChange() {
+    ++selectionSerial_;
+    return impl_->uvPicks;
+}
+
+OpaqueCache& EditSession::UvCache() {
+    return impl_->uvCache;
+}
+
+OpaqueCache& EditSession::ElementCache() {
+    return impl_->elementCache;
+}
+
+ElementTools& EditSession::ElementToolState() {
+    return impl_->elementTools;
+}
+
+const ElementTools& EditSession::ElementToolState() const {
+    return impl_->elementTools;
+}
+
+TransformOptions& EditSession::Gizmo() {
+    return impl_->transform;
+}
+
+const TransformOptions& EditSession::Gizmo() const {
+    return impl_->transform;
+}
+
+PoseStripState& EditSession::PoseStrip() {
+    return impl_->poseStrip;
+}
+
+const PoseStripState& EditSession::PoseStrip() const {
+    return impl_->poseStrip;
+}
+
+SkinSelection& EditSession::SkinPicks() {
+    return impl_->skinPicks;
+}
+
+const SkinSelection& EditSession::SkinPicks() const {
+    return impl_->skinPicks;
+}
+
+SkinViewOptions& EditSession::SkinView() {
+    return impl_->skinView;
+}
+
+const SkinViewOptions& EditSession::SkinView() const {
+    return impl_->skinView;
+}
+
+PhysicsSelection& EditSession::PhysicsPicks() {
+    return impl_->physicsPicks;
+}
+
+const PhysicsSelection& EditSession::PhysicsPicks() const {
+    return impl_->physicsPicks;
+}
+
+PhysicsViewOptions& EditSession::PhysicsView() {
+    return impl_->physicsView;
+}
+
+const PhysicsViewOptions& EditSession::PhysicsView() const {
+    return impl_->physicsView;
+}
+
+EffectViewOptions& EditSession::EffectView() {
+    return impl_->effectView;
+}
+
+const EffectViewOptions& EditSession::EffectView() const {
+    return impl_->effectView;
+}
+
+SkinToolState& EditSession::SkinTools() {
+    return impl_->skinTool;
+}
+
+const SkinToolState& EditSession::SkinTools() const {
+    return impl_->skinTool;
+}
+
+MaterialSelection& EditSession::MaterialPicks() {
+    return impl_->materialPicks;
+}
+
+const MaterialSelection& EditSession::MaterialPicks() const {
+    return impl_->materialPicks;
+}
+
+MaterialPreviewOptions& EditSession::PreviewOptions() {
+    return impl_->preview;
+}
+
+const MaterialPreviewOptions& EditSession::PreviewOptions() const {
+    return impl_->preview;
+}
+
+TextureSetStaging& EditSession::TextureSets() {
+    return impl_->textureSets;
+}
+
+const TextureSetStaging& EditSession::TextureSets() const {
+    return impl_->textureSets;
+}
+
+TimelineState& EditSession::Timeline() {
+    return impl_->timeline;
+}
+
+const TimelineState& EditSession::Timeline() const {
+    return impl_->timeline;
+}
+
+bool EditSession::HasLive() const {
+    return impl_->live.has_value();
+}
+
+const LiveGesture* EditSession::Live() const {
+    return impl_->live ? &*impl_->live : nullptr;
+}
+
+LiveGesture* EditSession::LiveToChange() {
+    return impl_->live ? &*impl_->live : nullptr;
+}
+
+OpaqueCache& EditSession::Slot(const void* key) {
+    for (auto& [held, slot] : impl_->slots)
+        if (held == key)
+            return slot;
+    return impl_->slots.emplace_back(key, OpaqueCache{}).second;
+}
+
+// ---- The journal, as the header's callers ask about it ---------------------------
+
+bool EditSession::CanUndo() const {
+    return impl_->journal.CanUndo() || HasLive() || host_.has_value();
+}
+
+bool EditSession::CanRedo() const {
+    return impl_->journal.CanRedo();
+}
+
+bool EditSession::GroupOpen() const {
+    return impl_->journal.OpenGroupId() != 0;
+}
+
+usize EditSession::GroupSize() const {
+    return GroupOpen() ? impl_->journal.Cursor() - impl_->groupStart : 0;
+}
+
+const std::string& EditSession::JournalLabelAt(usize index) const {
+    return impl_->journal.LabelOf(impl_->journal.GroupAt(index));
+}
+
+u32 EditSession::JournalGroupAt(usize index) const {
+    return impl_->journal.GroupAt(index);
+}
+
+bool EditSession::JournalSelectionAt(usize index) const {
+    return impl_->journal.SelectionAt(index);
+}
+
+u64 EditSession::UserPushes() const {
+    return impl_->journal.UserPushes();
+}
+
+u64 EditSession::UserSelections() const {
+    return impl_->journal.UserSelections();
+}
+
+const std::string& EditSession::UndoLabel() const {
+    return impl_->journal.LabelOf(impl_->journal.UndoGroup());
+}
+
+const std::string& EditSession::RedoLabel() const {
+    return impl_->journal.LabelOf(impl_->journal.RedoGroup());
+}
+
+bool EditSession::HoldsSelection() const {
+    return impl_->heldSelection.has_value();
+}
+
+usize EditSession::JournalSize() const {
+    return impl_->journal.Size();
+}
+
+usize EditSession::JournalCursor() const {
+    return impl_->journal.Cursor();
+}
+
+bool EditSession::Unsaved() const {
+    // A preview is an edit the file lacks (C47), a host's open projector too.
+    return !impl_->journal.AtSavePoint() || HasLive() || host_.has_value();
+}
+
+void EditSession::MarkSaved(std::filesystem::path path) {
+    savePath_ = std::move(path);
+    impl_->journal.MarkSavePoint();
+}
+
+const EditJournal& EditSession::Journal() const {
+    return impl_->journal;
 }
 
 // ---- The selection's journal -------------------------------------------------
@@ -1242,14 +1408,14 @@ bool Same(const SkinSelection& a, const SkinSelection& b) {
 } // namespace
 
 SelectionState EditSession::CaptureSelection() const {
-    return {selection_,  meshPicks_,   elementPicks_,  uvPicks_,     uvView_.set,
-            skinPicks_, primaryBone_, timeline_.keys, physicsPicks_};
+    return {selection_,  meshPicks_,   impl_->elementPicks,  impl_->uvPicks,     impl_->uvView.set,
+            impl_->skinPicks, primaryBone_, impl_->timeline.keys, impl_->physicsPicks};
 }
 
 bool EditSession::SelectionIs(const SelectionState& state) const {
-    return Same(selection_, state.nodes) && Same(meshPicks_, state.meshes) && Same(elementPicks_, state.elements) &&
-           Same(uvPicks_, state.uv) && Same(skinPicks_, state.skin) && primaryBone_ == state.primaryBone &&
-           timeline_.keys == state.keys && physicsPicks_ == state.physics;
+    return Same(selection_, state.nodes) && Same(meshPicks_, state.meshes) && Same(impl_->elementPicks, state.elements) &&
+           Same(impl_->uvPicks, state.uv) && Same(impl_->skinPicks, state.skin) && primaryBone_ == state.primaryBone &&
+           impl_->timeline.keys == state.keys && impl_->physicsPicks == state.physics;
 }
 
 void EditSession::StepSelection(const SelectionStep& step, bool undo) {
@@ -1260,28 +1426,28 @@ void EditSession::StepSelection(const SelectionStep& step, bool undo) {
     if (!Same(from.meshes, to.meshes))
         meshPicks_ = to.meshes;
     if (!Same(from.elements, to.elements))
-        elementPicks_ = to.elements;
+        impl_->elementPicks = to.elements;
     // Corners and edges are one set's numbering; under another set they would
     // name other wedges, so the entry leaves the UV selection alone there.
-    if (!Same(from.uv, to.uv) && uvView_.set == to.uvSet)
-        uvPicks_ = to.uv;
+    if (!Same(from.uv, to.uv) && impl_->uvView.set == to.uvSet)
+        impl_->uvPicks = to.uv;
     if (!Same(from.skin, to.skin))
-        skinPicks_ = to.skin;
+        impl_->skinPicks = to.skin;
     if (from.primaryBone != to.primaryBone)
         primaryBone_ = to.primaryBone;
     if (from.keys != to.keys)
-        timeline_.keys = to.keys;
+        impl_->timeline.keys = to.keys;
     if (from.physics != to.physics)
-        physicsPicks_ = to.physics;
+        impl_->physicsPicks = to.physics;
     ++selectionSerial_;
 }
 
 void EditSession::JournalHeldSelection() {
-    if (!heldSelection_)
+    if (!impl_->heldSelection)
         return;
-    journal_.Push(SelectionStep{std::move(recordedSelection_), *heldSelection_});
-    recordedSelection_ = std::move(*heldSelection_);
-    heldSelection_.reset();
+    impl_->journal.Push(SelectionStep{std::move(impl_->recordedSelection), *impl_->heldSelection});
+    impl_->recordedSelection = std::move(*impl_->heldSelection);
+    impl_->heldSelection.reset();
 }
 
 void EditSession::RecordSelection(bool acted, bool held) {
@@ -1289,24 +1455,78 @@ void EditSession::RecordSelection(bool acted, bool held) {
     recordedFollowed_ = selectionFollowed_;
     // A UV set switch keeps the faces and drops the rest (EDIT_MODE_UV_DESIGN.md
     // §9.1): the switch's doing, like a step's, and not a selection to undo.
-    if (followed || HasLive() || uvView_.set != recordedSelection_.uvSet) {
-        recordedSelection_ = CaptureSelection();
-        heldSelection_.reset();
+    if (followed || HasLive() || impl_->uvView.set != impl_->recordedSelection.uvSet) {
+        impl_->recordedSelection = CaptureSelection();
+        impl_->heldSelection.reset();
         return;
     }
-    if (SelectionIs(recordedSelection_)) {
-        heldSelection_.reset();
+    if (SelectionIs(impl_->recordedSelection)) {
+        impl_->heldSelection.reset();
         return;
     }
     if (held) {
-        heldSelection_ = CaptureSelection();
+        impl_->heldSelection = CaptureSelection();
         return;
     }
     SelectionState now = CaptureSelection();
-    if (acted || heldSelection_)
-        journal_.Push(SelectionStep{std::move(recordedSelection_), now});
-    recordedSelection_ = std::move(now);
-    heldSelection_.reset();
+    if (acted || impl_->heldSelection)
+        impl_->journal.Push(SelectionStep{std::move(impl_->recordedSelection), now});
+    impl_->recordedSelection = std::move(now);
+    impl_->heldSelection.reset();
 }
+
+// ---- Commit, by kind -----------------------------------------------------------
+//
+// The header declares `Commit` for any type and this defines it for each kind of
+// `EditStep`: a caller holding one kind needs that kind's header and no other.
+
+template <class Kind>
+bool EditSession::Commit(Kind edit) {
+    return Commit(EditStep(std::move(edit)));
+}
+
+static_assert(std::variant_size_v<EditStep::Kinds> == 41, "a kind added to EditStep needs its Commit line below");
+template bool EditSession::Commit<NodeRestEdit>(NodeRestEdit);
+template bool EditSession::Commit<NodePropsEdit>(NodePropsEdit);
+template bool EditSession::Commit<NodeAddEdit>(NodeAddEdit);
+template bool EditSession::Commit<NodeCopyEdit>(NodeCopyEdit);
+template bool EditSession::Commit<NodeRemoveEdit>(NodeRemoveEdit);
+template bool EditSession::Commit<NodeLinkEdit>(NodeLinkEdit);
+template bool EditSession::Commit<MaterialAddEdit>(MaterialAddEdit);
+template bool EditSession::Commit<MaterialBindEdit>(MaterialBindEdit);
+template bool EditSession::Commit<MaterialRenameEdit>(MaterialRenameEdit);
+template bool EditSession::Commit<MaterialValueEdit>(MaterialValueEdit);
+template bool EditSession::Commit<MaterialRemoveEdit>(MaterialRemoveEdit);
+template bool EditSession::Commit<SectionMaterialEdit>(SectionMaterialEdit);
+template bool EditSession::Commit<TextureAddEdit>(TextureAddEdit);
+template bool EditSession::Commit<TextureValueEdit>(TextureValueEdit);
+template bool EditSession::Commit<TextureRemoveEdit>(TextureRemoveEdit);
+template bool EditSession::Commit<AnimEdit>(AnimEdit);
+template bool EditSession::Commit<ClipAddEdit>(ClipAddEdit);
+template bool EditSession::Commit<ClipRemoveEdit>(ClipRemoveEdit);
+template bool EditSession::Commit<ExtentEdit>(ExtentEdit);
+template bool EditSession::Commit<MeshPropsEdit>(MeshPropsEdit);
+template bool EditSession::Commit<MeshMergeEdit>(MeshMergeEdit);
+template bool EditSession::Commit<MeshRemoveEdit>(MeshRemoveEdit);
+template bool EditSession::Commit<SkinEdit>(SkinEdit);
+template bool EditSession::Commit<SkinSetupEdit>(SkinSetupEdit);
+template bool EditSession::Commit<NewPartEdit>(NewPartEdit);
+template bool EditSession::Commit<ProfileEdit>(ProfileEdit);
+template bool EditSession::Commit<RigEdit>(RigEdit);
+template bool EditSession::Commit<LodExportEdit>(LodExportEdit);
+template bool EditSession::Commit<MeshGeometryEdit>(MeshGeometryEdit);
+template bool EditSession::Commit<RebindEdit>(RebindEdit);
+template bool EditSession::Commit<UvSetEdit>(UvSetEdit);
+template bool EditSession::Commit<UvEdit>(UvEdit);
+template bool EditSession::Commit<AnimTransferEdit>(AnimTransferEdit);
+template bool EditSession::Commit<TrackSetEdit>(TrackSetEdit);
+template bool EditSession::Commit<StageEdit>(StageEdit);
+template bool EditSession::Commit<PhysicsEdit>(PhysicsEdit);
+template bool EditSession::Commit<SceneImageEdit>(SceneImageEdit);
+template bool EditSession::Commit<ScenePlaceEdit>(ScenePlaceEdit);
+template bool EditSession::Commit<PortraitCameraEdit>(PortraitCameraEdit);
+template bool EditSession::Commit<ProfileMaskEdit>(ProfileMaskEdit);
+template bool EditSession::Commit<EffectValueEdit>(EffectValueEdit);
+
 
 } // namespace whiteout::flakes::edit

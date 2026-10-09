@@ -17,6 +17,7 @@
 #include "edit/anim_channels.h"
 #include "edit/anim_edits.h"
 #include "edit/corn_guide.h"
+#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_edits.h"
 #include "export/texture_io.h"

@@ -3,6 +3,7 @@
 
 #include "edit/edit_session.h"
 #include "edit/texture_sets.h"
+#include "edit/timeline_state.h"
 #include "localization.h"
 #include "ui/texture_view.h"
 

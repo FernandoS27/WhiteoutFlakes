@@ -1,6 +1,7 @@
 #include "ui/new_model_dialog.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_loader.h"
 #include "edit/edit_scope.h"
 #include "io/wem/wem_import.h"
 #include "localization.h"

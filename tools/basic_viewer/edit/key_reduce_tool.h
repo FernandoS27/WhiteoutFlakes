@@ -72,4 +72,14 @@ AnimEdit ApplyKeyReduction(wem::Document& document, u32 model, const KeyReduceRu
 /// amber at half, red at all of it.
 u32 KeyErrorRgba(f32 share);
 
+/// The Workshop's Reduce Keys options (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1):
+/// a way of working, so the next tab opens where the last one left them.
+struct KeyReduceSettings {
+    f32 percent = 0.1f; ///< ε as a share of the model's height, in percent.
+    u32 search = 0;     ///< `wem::KeyReduceOptions::Search`.
+    u32 measure = 0;    ///< `wem::KeyReduceOptions::Measure`.
+    bool align = false;
+    bool refit = true;
+};
+
 } // namespace whiteout::flakes::edit

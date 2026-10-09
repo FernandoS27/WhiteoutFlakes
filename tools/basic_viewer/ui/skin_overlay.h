@@ -20,6 +20,7 @@
 #include "edit/anim_sample.h"
 #include "edit/skin_edits.h"
 #include "edit/skin_pick.h"
+#include "edit/skin_state.h"
 #include "edit/skin_view.h"
 #include "whiteout/flakes/types.h"
 

@@ -3,6 +3,7 @@
 // undoes to the byte, sized by the gizmo's scale -- the channels bodies take
 // them on, and the Test's wind and blast.
 #include "edit/edit_session.h"
+#include "edit/node_edits.h"
 #include "edit/physics_forces.h"
 #include "edit/physics_list.h"
 #include "physics_humanoid.h"

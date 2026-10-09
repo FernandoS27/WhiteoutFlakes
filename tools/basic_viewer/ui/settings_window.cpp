@@ -7,6 +7,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "session/game_profiles.h"
+#include "session/storage_session.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 

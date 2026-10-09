@@ -8,20 +8,10 @@
 // playback, the embedded Storage Explorer and the UI. Tick runs one frame on
 // the calling thread; the caller owns the outer loop.
 //
+// The subsystems are named here and defined in their own headers: a file that
+// asks the app for one includes that one (COMPILE_TIME_PLAN.md).
 // ============================================================================
 
-#include "app/orbit_camera_input.h"
-#include "app/platform_window.h"
-#include "app/storage_explorer_host.h"
-#include "capture/capture_controller.h"
-#include "documents/document_loader.h"
-#include "documents/document_manager.h"
-#include "documents/playback_controller.h"
-#include "edit/edit_document.h"
-#include "export/model_export_service.h"
-#include "features/game_features.h"
-#include "io/load_task.h"
-#include "session/storage_session.h"
 #include "whiteout/flakes/enums.h"
 #include "whiteout/flakes/gfx_types.h"
 #include "whiteout/flakes/types.h"
@@ -35,6 +25,11 @@
 
 namespace whiteout::flakes::renderer {
 class RenderService;
+using SceneId = u32; // as render_service.h has it
+} // namespace whiteout::flakes::renderer
+
+namespace whiteout::flakes::io {
+class LoadTaskRunner; // io/load_task.h
 }
 
 namespace whiteout::flakes::mcp {
@@ -44,7 +39,19 @@ struct McpOptions;
 
 namespace whiteout::flakes {
 
-class ViewerUI;
+// Each subsystem, and the header a caller of its accessor includes.
+class CaptureController;   // capture/capture_controller.h
+class DocumentLoader;      // documents/document_loader.h
+class DocumentManager;     // documents/document_manager.h
+class EditService;         // edit/edit_document.h
+class GameFeatures;        // features/game_features.h
+class ModelExportService;  // export/model_export_service.h
+class OrbitCameraInput;    // app/orbit_camera_input.h
+class PlatformWindow;      // app/platform_window.h
+class PlaybackController;  // documents/playback_controller.h
+class StorageExplorerHost; // app/storage_explorer_host.h
+class StorageSession;      // session/storage_session.h
+class ViewerUI;            // ui/viewer_ui.h
 
 class ViewerApp {
 public:
@@ -84,63 +91,29 @@ public:
     const renderer::RenderService& Service() const {
         return service_;
     }
-    PlatformWindow& Window() {
-        return window_;
-    }
+    PlatformWindow& Window();
     /// Where every load long enough to freeze the window goes. One thread, tasks
     /// in submission order; the UI polls it once a frame and draws the modal.
-    io::LoadTaskRunner& Tasks() {
-        return tasks_;
-    }
-    DocumentManager& Documents() {
-        return documents_;
-    }
-    const DocumentManager& Documents() const {
-        return documents_;
-    }
-    PlaybackController& Playback() {
-        return playback_;
-    }
-    const PlaybackController& Playback() const {
-        return playback_;
-    }
-    DocumentLoader& Loader() {
-        return loader_;
-    }
-    const DocumentLoader& Loader() const {
-        return loader_;
-    }
+    io::LoadTaskRunner& Tasks();
+    DocumentManager& Documents();
+    const DocumentManager& Documents() const;
+    PlaybackController& Playback();
+    const PlaybackController& Playback() const;
+    DocumentLoader& Loader();
+    const DocumentLoader& Loader() const;
     /// Edit Mode: the gate, the buffer, and when the actor catches up with it.
-    EditService& Edit() {
-        return edit_;
-    }
-    const EditService& Edit() const {
-        return edit_;
-    }
-    StorageSession& Session() {
-        return session_;
-    }
-    StorageExplorerHost& Explorer() {
-        return explorer_;
-    }
+    EditService& Edit();
+    const EditService& Edit() const;
+    StorageSession& Session();
+    StorageExplorerHost& Explorer();
     /// Each null when its format is compiled out.
-    const GameFeatures& Features() const {
-        return features_;
-    }
-    ModelExportService& Exports() {
-        return exports_;
-    }
-    CaptureController& Capture() {
-        return capture_;
-    }
-    ViewerUI& Ui() {
-        return *ui_;
-    }
+    const GameFeatures& Features() const;
+    ModelExportService& Exports();
+    CaptureController& Capture();
+    ViewerUI& Ui();
     /// The MCP server (MCP_SERVER_PLAN.md M0.5), or null while none runs and
     /// in a build without one.
-    mcp::McpHost* Mcp() {
-        return mcp_.get();
-    }
+    mcp::McpHost* Mcp();
     /// Starts the server as @p options say; false, with @p error, when it
     /// could not, or the build has none.
     bool StartMcp(const mcp::McpOptions& options, std::string& error);
@@ -173,37 +146,10 @@ private:
     std::optional<f32> dpiScaleOverride_;
     bool sceneHiddenForCapture_ = false;
 
-    // Declaration order is construction order, and each subsystem takes the
-    // ones above it. Destruction runs the other way.
-    PlatformWindow window_;
-    StorageSession session_;
-    DocumentManager documents_;
-    PlaybackController playback_;
-    DocumentLoader loader_;
-    EditService edit_;
-    GameFeatures features_;
-    ModelExportService exports_;
-    CaptureController capture_;
-    OrbitCameraInput cameraInput_;
-    StorageExplorerHost explorer_;
-    std::unique_ptr<ViewerUI> ui_;
-
-    // The title bar's frame counter.
-    f64 fpsAccum_ = 0.0;
-    i32 fpsFrames_ = 0;
-
-    // Declared before the task runner, so it is destroyed after it: a job a
-    // call started is joined while the call's slot is still alive. Shared, not
-    // unique, so this header compiles in a build without the server.
-    std::shared_ptr<mcp::McpHost> mcp_;
-
-    // LAST member, deliberately. Members are destroyed in reverse declaration
-    // order, so declaring it here is what makes it the FIRST thing torn down —
-    // and its destructor cancels the running task and joins the thread. A task
-    // body captures the Storage Explorer, the provider and this object; every
-    // one of them is still alive while that join happens, because every one of
-    // them is declared above.
-    io::LoadTaskRunner tasks_;
+    /// The subsystems, which this header only names: including the app does not
+    /// include every one of them (viewer_app.cpp).
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 } // namespace whiteout::flakes

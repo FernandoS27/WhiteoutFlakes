@@ -1,5 +1,7 @@
 #include "ui/key_properties.h"
 
+#include "edit/texture_sets.h"
+#include "edit/timeline_state.h"
 #include "imgui_window_chrome.h"
 #include "ui/track_controls.h"
 

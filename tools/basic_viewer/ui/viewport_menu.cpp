@@ -2,13 +2,21 @@
 #include "ui/hotkeys.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_loader.h"
+#include "documents/document_manager.h"
+#include "documents/playback_controller.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/effect_view.h"
+#include "edit/mesh_view.h"
 #include "edit/node_commands.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 #include "edit/node_emphasis.h"
+#include "features/d3_wardrobe.h"
+#include "features/game_features.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "renderer/assets/replaceable_texture_manager.h"
@@ -172,9 +180,9 @@ const char* ViewportMenu::LabelText() {
     const DocumentState& state = app.Documents().ActiveState();
     const edit::EditSession* session = app.Edit().Session();
     if (session && state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
-        state.workshop.tool == WorkshopState::Tool::Portrait) {
+        state.workshop->tool == WorkshopState::Tool::Portrait) {
         const auto& tree = session->Document().models[session->ModelIndex()].nodes;
-        const u32 portrait = PortraitOverlay::CameraOf(tree, state.workshop, session->DrawnProfile());
+        const u32 portrait = PortraitOverlay::CameraOf(tree, *state.workshop, session->DrawnProfile());
         if (portrait < tree.size())
             label_ = tree.nodes[portrait].name;
     }

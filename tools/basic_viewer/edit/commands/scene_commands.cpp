@@ -6,9 +6,11 @@
 #include "edit/commands/command_args.h"
 #include "edit/commands/reflect_json.h"
 
+#include "edit/element_selection.h"
 #include "edit/euler.h"
 #include "edit/handle_table.h"
 #include "edit/pose_metrics.h"
+#include "edit/skin_state.h"
 
 #include <whiteout/models/wem/anim/track_read.h>
 

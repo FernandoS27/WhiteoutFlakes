@@ -9,11 +9,16 @@
 #include "edit/edit_space.h"
 #include "edit/element_refresh.h"
 #include "edit/mesh_pick.h"
+#include "edit/mesh_view.h"
+#include "edit/physics_edits.h"
 #include "edit/select_combine.h"
 #include "edit/skin_print.h"
+#include "edit/transform_options.h"
 #include "export/retopo_quantize.h"
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"
+#include "io/load_task.h"
+#include "io/progress.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
@@ -4213,7 +4218,7 @@ void ElementOverlay::FinishRetopo(const edit::RetopoJob& job, u64 owner, u32 gen
     edit::MeshGeometryEdit edit = edit::FinishRetopo(*session, job);
     retopoStatus_.outcome = edit.empty() ? Outcome::Failed : Outcome::Written;
     if (!edit.empty())
-        session->Commit(edit::EditStep(std::move(edit)));
+        session->Commit(std::move(edit));
 }
 
 u32 ElementOverlay::RetopoTriangles() {

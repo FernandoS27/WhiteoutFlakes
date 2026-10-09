@@ -24,6 +24,8 @@
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
+#include "edit/repose_edits.h"
+#include "edit/timeline_state.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>

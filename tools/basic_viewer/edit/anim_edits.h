@@ -11,6 +11,7 @@
 
 #include "edit/anim_channels.h"
 #include "edit/anim_curves.h"
+#include "edit/anim_keys.h"
 #include "edit/anim_sample.h"
 #include "whiteout/flakes/types.h"
 
@@ -61,13 +62,6 @@ bool IsModelClip(const wem::Document& document, u32 model, u32 clip);
 u32 ClipOfSequence(std::span<const u32> clipSequence, i32 sequence);
 
 // ---- Transform keys -------------------------------------------------------------
-
-/// The Animations workspace's T, R and S toggles (§6.3): which of a node's
-/// transform channels count. A mask of these bits.
-inline constexpr u8 kTrsTranslation = 1u << 0;
-inline constexpr u8 kTrsRotation = 1u << 1;
-inline constexpr u8 kTrsScale = 1u << 2;
-inline constexpr u8 kTrsAll = kTrsTranslation | kTrsRotation | kTrsScale;
 
 /// The bit of @p channel's target, or 0 for a channel that is not a node's
 /// translation, rotation or scale.
@@ -161,16 +155,6 @@ struct KeyMove {
     u32 channel = 0;
     u32 fromMs = 0;
     u32 toMs = 0;
-};
-
-/// A key as the key selection names it (§6.4): its channel, and its time in
-/// whole milliseconds. By time rather than index, because an insert renumbers
-/// a sub-track's indices without moving any key's time.
-struct KeyRef {
-    u32 channel = 0;
-    u32 ms = 0;
-    bool operator==(const KeyRef&) const = default;
-    auto operator<=>(const KeyRef&) const = default;
 };
 
 /// Every key edit, in one shape (§8.1): these sub-tracks were this and are now

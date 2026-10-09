@@ -12,6 +12,14 @@
 // ============================================================================
 
 #include "edit/edit_session.h"
+#include "edit/effect_view.h"
+#include "edit/key_reduce_tool.h"
+#include "edit/node_view.h"
+#include "edit/physics_edits.h"
+#include "edit/skin_state.h"
+#include "edit/timeline_state.h"
+#include "edit/transform_options.h"
+#include "edit/uv_state.h"
 
 namespace whiteout::flakes::edit {
 

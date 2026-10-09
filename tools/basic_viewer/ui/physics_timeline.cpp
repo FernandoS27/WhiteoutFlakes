@@ -9,6 +9,7 @@
 #include "edit/physics_forces.h"
 #include "edit/physics_list.h"
 #include "edit/physics_tune.h"
+#include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"

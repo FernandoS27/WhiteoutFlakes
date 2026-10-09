@@ -18,15 +18,15 @@ Overloaded(Ts...) -> Overloaded<Ts...>;
 } // namespace
 
 bool Empty(const EditStep& edit) {
-    return std::visit([](const auto& step) { return step.empty(); }, edit);
+    return std::visit([](const auto& step) { return step.empty(); }, edit.kind);
 }
 
 void UndoEdit(wem::Document& document, const EditStep& edit, u32 model) {
-    std::visit([&](const auto& step) { Undo(document, step, model); }, edit);
+    std::visit([&](const auto& step) { Undo(document, step, model); }, edit.kind);
 }
 
 void RedoEdit(wem::Document& document, const EditStep& edit, u32 model) {
-    std::visit([&](const auto& step) { Redo(document, step, model); }, edit);
+    std::visit([&](const auto& step) { Redo(document, step, model); }, edit.kind);
 }
 
 void UndoEdit(wem::NodeTree& tree, const EditStep& edit) {
@@ -35,7 +35,7 @@ void UndoEdit(wem::NodeTree& tree, const EditStep& edit) {
             if constexpr (requires { Undo(tree, step); })
                 Undo(tree, step);
         },
-        edit);
+        edit.kind);
 }
 
 void RedoEdit(wem::NodeTree& tree, const EditStep& edit) {
@@ -44,7 +44,7 @@ void RedoEdit(wem::NodeTree& tree, const EditStep& edit) {
             if constexpr (requires { Redo(tree, step); })
                 Redo(tree, step);
         },
-        edit);
+        edit.kind);
 }
 
 bool RenumbersNodes(const EditStep& edit) {
@@ -95,7 +95,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
                       },
-                      edit);
+                      edit.kind);
 }
 
 bool RenumbersMaterials(const EditStep& edit) {
@@ -148,7 +148,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
                       },
-                      edit);
+                      edit.kind);
 }
 
 bool RenumbersClips(const EditStep& edit) {
@@ -197,7 +197,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
                       },
-                      edit);
+                      edit.kind);
 }
 
 bool RenumbersMeshes(const EditStep& edit) {
@@ -245,7 +245,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
                       },
-                      edit);
+                      edit.kind);
 }
 
 std::vector<u32> SkinMeshesOf(const EditStep& edit) {
@@ -315,7 +315,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return std::vector<u32>{}; },
                           [](const EffectValueEdit&) { return std::vector<u32>{}; },
                       },
-                      edit);
+                      edit.kind);
 }
 
 std::vector<u32> ReshapesMeshes(const EditStep& edit) {
@@ -376,7 +376,7 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return std::vector<u32>{}; },
                           [](const EffectValueEdit&) { return std::vector<u32>{}; },
                       },
-                      edit);
+                      edit.kind);
 }
 
 // ---- What a step touched (MCP_NEXT_PLAN.md 7.2) ------------------------------------------
@@ -571,7 +571,7 @@ StepTouch Summarize(const EditStep& step, const wem::Document& document, u32 mod
                 AddChannelNodes(touch, document, model);
             },
         },
-        step);
+        step.kind);
     std::sort(touch.clips.begin(), touch.clips.end());
     std::sort(touch.nodes.begin(), touch.nodes.end());
     std::sort(touch.meshes.begin(), touch.meshes.end());

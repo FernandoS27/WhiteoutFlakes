@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "documents/document.h"
+#include "documents/workshop_state.h"
 #include "edit/node_filter.h"
 #include "imgui_ribbon.h"
 #include "ui/anim_layers_editor.h"

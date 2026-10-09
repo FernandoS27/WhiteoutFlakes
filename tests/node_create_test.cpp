@@ -18,6 +18,7 @@
 // ============================================================================
 
 #include "edit/edit_session.h"
+#include "edit/edit_step.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 

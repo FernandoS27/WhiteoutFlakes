@@ -2,6 +2,8 @@
 
 #include "edit/anim_edits.h"
 #include "edit/edit_session.h"
+#include "edit/handle_table.h"
+#include "edit/node_edits.h"
 
 #include <whiteout/models/wem/reflect_bytes.h>
 
@@ -121,9 +123,9 @@ RestoreReport RestoreCheckpoint(EditSession& session, const CheckpointData& data
             // Written, and taken back when the node reads the same: an entry
             // that changes nothing is never journalled.
             const std::vector<u8> was = wem::ReflectBytes(tree.nodes[node]);
-            EditStep props{SetNodeProps(tree, node, then->props)};
+            NodePropsEdit props = SetNodeProps(tree, node, then->props);
             if (wem::ReflectBytes(tree.nodes[node]) == was) {
-                UndoEdit(tree, props);
+                Undo(tree, props);
                 continue;
             }
             if (session.Commit(std::move(props)) && std::find(moved.begin(), moved.end(), node) == moved.end())

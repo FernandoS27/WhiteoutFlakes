@@ -1,6 +1,7 @@
 #include "edit/anim_mix.h"
 
 #include "edit/edit_session.h"
+#include "edit/timeline_state.h"
 
 #include <whiteout/models/wem/anim/crossing.h>
 

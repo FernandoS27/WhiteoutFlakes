@@ -5,6 +5,8 @@
 #include "edit/commands/command_args.h"
 #include "edit/commands/element_offer.h"
 #include "edit/commands/selection_query.h"
+#include "edit/skin_state.h"
+#include "edit/timeline_state.h"
 
 #include <algorithm>
 

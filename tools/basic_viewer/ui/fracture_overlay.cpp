@@ -3,6 +3,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
@@ -40,14 +41,14 @@ constexpr u32 kNone = ~0u;
 
 bool InFracture(const DocumentState& state) {
     return state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
-           state.workshop.tool == WorkshopState::Tool::Fracture;
+           state.workshop->tool == WorkshopState::Tool::Fracture;
 }
 
 /// Whether the view shows the draft's pieces rather than the model's meshes.
 bool ShowsDraft(const DocumentState& state) {
-    const WorkshopState::Fracture& f = state.workshop.fracture;
-    return f.draft && f.draft->result.ok() && state.workshop.builtPreview != 0 &&
-           !state.workshop.previewGeosetsOfMesh.empty();
+    const WorkshopState::Fracture& f = state.workshop->fracture;
+    return f.draft && f.draft->result.ok() && state.workshop->builtPreview != 0 &&
+           !state.workshop->previewGeosetsOfMesh.empty();
 }
 
 /// @p items into @p set by the editor's one rule (`CombineOf`).
@@ -161,7 +162,7 @@ void FractureOverlay::Build() {
         Publish(false);
         return;
     }
-    WorkshopState::Fracture& f = state.workshop.fracture;
+    WorkshopState::Fracture& f = state.workshop->fracture;
     // The draft is drawn whichever the click picks; with none there are only
     // meshes to pick.
     const bool drawn = ShowsDraft(state);
@@ -765,7 +766,7 @@ void FractureOverlay::Publish(bool shown) {
     if (!shown || !actor)
         return;
     const DocumentState& state = app.Documents().ActiveState();
-    const WorkshopState::Fracture& f = state.workshop.fracture;
+    const WorkshopState::Fracture& f = state.workshop->fracture;
     std::vector<renderer::core::GeosetMark> marks;
     const auto mark = [&](const std::vector<std::vector<u32>>& geosets, u32 mesh, u8 flags) {
         if (mesh < geosets.size())
@@ -779,15 +780,15 @@ void FractureOverlay::Publish(bool shown) {
         if (hovered_ < source.size())
             for (u32 m = 0; m < source.size(); ++m)
                 if (source[m] == source[hovered_])
-                    mark(state.workshop.previewGeosetsOfMesh, m, renderer::core::kMeshElementHovered);
+                    mark(state.workshop->previewGeosetsOfMesh, m, renderer::core::kMeshElementHovered);
     } else if (ShowsDraft(state)) {
         // A picked piece takes the selection colour, which replaces its tint.
         for (const u32 p : f.pieces)
             if (p < f.draft->meshesOfPiece.size())
                 for (const u32 m : f.draft->meshesOfPiece[p])
-                    mark(state.workshop.previewGeosetsOfMesh, m, renderer::core::kMeshElementSelected);
+                    mark(state.workshop->previewGeosetsOfMesh, m, renderer::core::kMeshElementSelected);
         if (hovered_ != kNone)
-            mark(state.workshop.previewGeosetsOfMesh, hovered_, renderer::core::kMeshElementHovered);
+            mark(state.workshop->previewGeosetsOfMesh, hovered_, renderer::core::kMeshElementHovered);
     } else {
         for (const edit::FractureTargetRow& row : f.settings.targets)
             mark(state.geosetsOfMesh, row.mesh, renderer::core::kMeshElementSelected);
@@ -809,7 +810,7 @@ void FractureOverlay::FrameTargets(ViewerApp& app) {
         edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
     Vector3f lo{std::numeric_limits<f32>::max(), std::numeric_limits<f32>::max(), std::numeric_limits<f32>::max()};
     Vector3f hi = lo * -1.0f;
-    for (const edit::FractureTargetRow& row : state.workshop.fracture.settings.targets) {
+    for (const edit::FractureTargetRow& row : state.workshop->fracture.settings.targets) {
         if (row.mesh >= model.meshes.size())
             continue;
         const wem::Extent box = edit::MeshRestBox(model, row.mesh);

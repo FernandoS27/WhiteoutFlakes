@@ -162,7 +162,7 @@ CommandResult ProfileLodExport(CommandContext& context, const json::Value& json)
 CommandResult SetupDone(EditSession& session, SkinSetupEdit edit, std::string done, std::string why) {
     if (edit.empty())
         return CommandResult::Fail(std::move(why));
-    session.Commit(EditStep{std::move(edit)});
+    session.Commit(std::move(edit));
     CommandResult result;
     result.text = std::move(done);
     return result;
@@ -242,7 +242,7 @@ CommandResult ReposeJoints(CommandContext& context, const json::Value& json, int
     for (const u32 node : nodes) {
         SkinSetupEdit edit = verb == 0 ? ResetReposeJoint(owner, node) : LockReposeJoint(owner, node);
         if (!edit.empty())
-            changed |= session.Commit(EditStep{std::move(edit)});
+            changed |= session.Commit(std::move(edit));
     }
     if (!changed)
         return CommandResult::Fail("Nothing changed: it already is so.");

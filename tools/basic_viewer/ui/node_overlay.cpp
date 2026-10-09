@@ -4,9 +4,12 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "documents/repose_state.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/key_reduce_tool.h"
 #include "edit/node_commands.h"
 #include "edit/node_limbs.h"
 #include "edit/node_pick.h"
@@ -15,6 +18,7 @@
 #include "edit/skin_edits.h"
 #include "edit/skin_motion.h"
 #include "edit/skin_pose.h"
+#include "edit/timeline_state.h"
 #include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
 #include "imgui_gizmo.h"
@@ -608,9 +612,9 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     // Reduce Keys wears each bone's share of the tolerance its reduction used
     // (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1), while the viewport shows it.
     const DocumentState& docState = ctx_.app.Documents().ActiveState();
-    const edit::KeyReduceState& reduce = docState.workshop.reduce;
+    const edit::KeyReduceState& reduce = docState.workshop->reduce;
     const bool reducing = docState.workspace == Workspace::Workshop &&
-                          docState.workshop.tool == WorkshopState::Tool::ReduceKeys && reduce.showReduced &&
+                          docState.workshop->tool == WorkshopState::Tool::ReduceKeys && reduce.showReduced &&
                           edit::CurrentRun(reduce.result, session.Serial(), session.Revision(), reduce.serial);
     if (reducing && reduce.result.report.tolerance > 0.0f) {
         tints.assign(tree.size(), 0);
@@ -1274,7 +1278,7 @@ void NodeOverlay::EndReposeDrag(edit::EditSession& session) {
     }
     edit::SkinSetupEdit step = edit::EndReposeGesture(session.Document(), model, reposeGesture_);
     if (!step.empty())
-        session.Commit(edit::EditStep{std::move(step)});
+        session.Commit(std::move(step));
     ctx_.app.Edit().ScoreTPose();
     session.MarkWritten();
     ForgetReposeDrag();
@@ -1302,7 +1306,7 @@ void NodeOverlay::CancelReposeDrag() {
 void NodeOverlay::ForgetReposeDrag() {
     if (reposeDragging_)
         if (Document* doc = ReposeDocument())
-            doc->state.repose.gesturing = false;
+            doc->state.repose->gesturing = false;
     reposeDragging_ = false;
     reposeGesture_ = {};
     moved_ = false;

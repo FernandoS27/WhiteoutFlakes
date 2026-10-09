@@ -10,6 +10,7 @@
 
 #include "edit/commands/command_args.h"
 #include "edit/element_edits.h"
+#include "edit/uv_state.h"
 
 #include <optional>
 #include <string>

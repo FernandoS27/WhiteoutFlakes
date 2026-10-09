@@ -14,6 +14,7 @@
 #include "edit/mesh_edits.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
+#include "edit/physics_simulate.h"
 #include "edit/portrait.h"
 #include "edit/scene_edits.h"
 #include "io/wem/wem_profiles.h"
@@ -48,7 +49,7 @@ CommandResult SceneRescale(CommandContext& context, const json::Value& json) {
     SceneImageEdit step = RescaleSceneEdit(session.Document(), session.ModelIndex(), factor, &result);
     if (step.empty())
         return CommandResult::Fail("The scene could not be rescaled.");
-    session.Commit(EditStep{std::move(step)});
+    session.Commit(std::move(step));
     CommandResult out;
     out.data.set("vertices", Num(result.rescale.verticesScaled));
     out.data.set("nodes", Num(result.rescale.nodesScaled));
@@ -78,7 +79,7 @@ CommandResult ScenePlace(CommandContext& context, const json::Value& json) {
                                          PlacementAbout(pivot, move, turn, scale), &result);
     if (step.empty())
         return CommandResult::Fail("Nothing moved: give translate, rotate or scale.");
-    session.Commit(EditStep{std::move(step)});
+    session.Commit(std::move(step));
     CommandResult out;
     out.data.set("nodes", Num(result.nodesPlaced));
     out.data.set("vertices", Num(result.verticesPlaced));
@@ -153,7 +154,7 @@ CommandResult ScenePortrait(CommandContext& context, const json::Value& json) {
         step.model = model;
         step.renumbersNodes = true;
         document = *step.after;
-        session.Commit(EditStep{std::move(step)});
+        session.Commit(std::move(step));
     }
     CommandResult out;
     out.text = "'" + name + "' is the portrait camera: the first, the one the game looks through. node_edit "
@@ -167,7 +168,7 @@ CommandResult ModelExtents(CommandContext& context, const json::Value&) {
     session.Settle();
     ExtentEdit edit = RecomputeExtents(session.Document(), session.ModelIndex());
     CommandResult out;
-    out.text = session.Commit(EditStep{std::move(edit)})
+    out.text = session.Commit(std::move(edit))
                    ? "Recomputed the model's and every clip's extents from what they show."
                    : "The extents are current.";
     return out;
@@ -290,7 +291,7 @@ CommandResult SceneUnfracture(CommandContext& context, const json::Value& json) 
     session.Document() = *step.after;
     session.Selection().Clear();
     session.MeshPicks().Clear();
-    session.Commit(EditStep{std::move(step)});
+    session.Commit(std::move(step));
     CommandResult out;
     out.data.set("rig", Str(name));
     out.text = "Took fracture " + name + " out: its meshes are whole again, and its bones, bodies, rig and field gone.";
@@ -409,7 +410,7 @@ CommandResult MergeDonor(EditSession& session, const DonorModel& donor, const js
     if (step.empty())
         return CommandResult::Fail(std::string("Nothing was merged: ") +
                                    i18n::English(outcome.refusal ? outcome.refusal : "merge.refused.failed"));
-    session.Commit(EditStep{std::move(step)});
+    session.Commit(std::move(step));
     const wem::Model& merged = document.models[model];
     const std::string group =
         outcome.parts.group < merged.nodes.size() ? merged.nodes.nodes[outcome.parts.group].name : std::string();
@@ -461,7 +462,7 @@ CommandResult FinishRetopoCommand(EditSession& session, const RetopoPrepared& pr
     MeshGeometryEdit edit = FinishRetopo(session, prepared.job);
     if (edit.empty())
         return CommandResult::Fail("No mesh came out of the retopology; nothing was written.");
-    session.Commit(EditStep{std::move(edit)});
+    session.Commit(std::move(edit));
     CommandResult out;
     out.data.set("meshes", Num(summary.meshes));
     out.data.set("failed", Num(summary.failed));
@@ -879,7 +880,7 @@ CommandResult FinishFractureCommand(EditSession& session, const FracturePrepared
     session.Document() = *step.after;
     session.Selection().Clear();
     session.MeshPicks().Clear();
-    session.Commit(EditStep{std::move(step)});
+    session.Commit(std::move(step));
     out.text = "Broke into " + counts + ", rig " + rig + (prepared.bake ? ", baked." : ", set up and not baked.");
     return out;
 }

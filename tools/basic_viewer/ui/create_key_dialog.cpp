@@ -6,6 +6,8 @@
 #include "edit/anim_pose.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/skin_state.h"
+#include "edit/timeline_state.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/node_overlay.h"

@@ -8,6 +8,7 @@
 #include "edit/commands/element_offer.h"
 #include "edit/commands/selection_query.h"
 #include "edit/commands/skin_jobs.h"
+#include "edit/skin_state.h"
 #include "edit/skin_view.h"
 #include "localization.h"
 
@@ -360,7 +361,7 @@ CommandResult SkinMirrorOverride(CommandContext& context, const json::Value& jso
     SkinSetupEdit edit = SetMirrorOverride(session.Document().models[session.ModelIndex()], bone, other);
     if (edit.empty())
         return CommandResult::Fail("Nothing changed: the bone mirrors onto that one already.");
-    session.Commit(EditStep{std::move(edit)});
+    session.Commit(std::move(edit));
     CommandResult result;
     result.text = other == wem::kInvalidNode ? "The bone's mirror is found by name again."
                                              : "The bone mirrors onto '" +
@@ -400,7 +401,7 @@ CommandResult SkinTestPose(CommandContext& context, const json::Value& json) {
     }
     if (edit.empty())
         return CommandResult::Fail("Nothing changed.");
-    session.Commit(EditStep{std::move(edit)});
+    session.Commit(std::move(edit));
     CommandResult result;
     result.text = action == "save"     ? "Saved the test pose '" + name + "'."
                   : action == "rename" ? "Renamed the test pose to '" + name + "'."
@@ -417,7 +418,7 @@ CommandResult SkinClearEnvelope(CommandContext& context, const json::Value& json
     SkinSetupEdit edit = ClearEnvelope(session.Document().models[session.ModelIndex()], bone);
     if (edit.empty())
         return CommandResult::Fail("That bone has no saved envelope.");
-    session.Commit(EditStep{std::move(edit)});
+    session.Commit(std::move(edit));
     CommandResult result;
     result.text = "Cleared the bone's envelope.";
     return result;

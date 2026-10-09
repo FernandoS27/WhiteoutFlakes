@@ -3,8 +3,22 @@
 #include "edit/effect_stage_doc.h"
 #include "edit/uv_edits.h"
 
+#include "app/platform_window.h"
+#include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
+#include "documents/document_loader.h"
+#include "documents/document_manager.h"
+#include "documents/repose_state.h"
+#include "edit/effect_view.h"
+#include "edit/material_preview.h"
+#include "edit/mesh_view.h"
+#include "edit/skin_pose.h"
+#include "edit/timeline_state.h"
 #if WDX_HAVE_MCP
+#include "export/model_export_service.h"
+#include "features/game_features.h"
+#include "features/sc2_animation_files.h"
+#include "features/wow_appearance.h"
 #include "ui/mcp_approval.h"
 #include "ui/mcp_log_window.h"
 #endif
@@ -643,7 +657,7 @@ void ViewerUI::HandleShortcuts() {
             animationTimeline_.EraseSelectedKeys();
         else if (state.workspace == Workspace::Profiles)
             ctx_.app.Edit().RemoveProfile(profilePanel_.Selected(*session));
-        else if (state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::Fracture)
+        else if (state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::Fracture)
             ran = FractureOverlay::DeletePlane(ctx_.app); // the picked plane
         else if (state.workspace == Workspace::Workshop)
             ran = workshopPanel_.EraseSelected();
@@ -867,7 +881,7 @@ void ViewerUI::HandleShortcuts() {
             animationTimeline_.SeekAdjacentKey(1);
     }
     // The Scene Merger's gizmo, its group's framing, and letting the group go.
-    if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::SceneMerge) {
+    if (editing && state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::SceneMerge) {
         WorkshopState& ws = ctx_.app.Edit().Workshop();
         if (Pressed(Hotkey::Move))
             ws.mergeTool = edit::TransformTool::Move;
@@ -881,11 +895,11 @@ void ViewerUI::HandleShortcuts() {
             ws.group.clear();
     }
     // The Portrait Maker's camera, aimed at the subject again.
-    if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::Portrait &&
+    if (editing && state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::Portrait &&
         Pressed(Hotkey::Frame))
         PortraitOverlay::FrameSubject(ctx_.app);
     // The Fracture's targets framed, and its picked pieces let go.
-    if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::Fracture) {
+    if (editing && state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::Fracture) {
         if (Pressed(Hotkey::Frame))
             FractureOverlay::FrameTargets(ctx_.app);
         else if (Pressed(Hotkey::Cancel))
@@ -926,7 +940,7 @@ void ViewerUI::HandleShortcuts() {
         }
     }
     // The same transport keys drive Anim Layers' strip, while it is up.
-    if (editing && state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::AnimLayers) {
+    if (editing && state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::AnimLayers) {
         if (Pressed(Hotkey::GoToStart))
             layerStrip_.GoToStart();
         else if (Pressed(Hotkey::GoToEnd))
@@ -1512,7 +1526,7 @@ void ViewerUI::HandleShortcuts() {
         skinOverlay_.SettleLive();
         // The Fracture's draft steps back through its own history first (§7.2).
         const bool fracture =
-            state.workspace == Workspace::Workshop && state.workshop.tool == WorkshopState::Tool::Fracture;
+            state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::Fracture;
         if (!fracture || !ctx_.app.Edit().UndoFractureSettings())
             session->Undo();
     } else if (Pressed(Hotkey::Redo)) {
@@ -3293,7 +3307,7 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
         }
         if (walk != wem::kInvalidIndex)
             edit::SetClipTrackSet(document, model, walk, set, true, edit::ClipDefaultPriority(document, walk) + 1);
-        session->Commit(edit::EditStep{edit::FinishTrackSets(document, model, before, std::move(appended))});
+        session->Commit(edit::FinishTrackSets(document, model, before, std::move(appended)));
         if (first != wem::kInvalidNode)
             session->Selection().Set(first);
         return true;
@@ -4359,7 +4373,7 @@ bool ViewerUI::ReposeAfterSettleForShot(std::string_view panel) {
         return false;
     edit::SkinSetupEdit step = edit::EndReposeGesture(document, model, gesture);
     if (!step.empty())
-        session->Commit(edit::EditStep{std::move(step)});
+        session->Commit(std::move(step));
     session->MarkWritten();
     return true;
 }

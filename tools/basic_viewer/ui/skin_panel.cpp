@@ -6,6 +6,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/skin_pose.h"
 #include "edit/skin_view.h"
 #include "localization.h"
 #include "renderer/core/weight_colour.h"

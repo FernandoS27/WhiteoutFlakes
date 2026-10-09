@@ -26,6 +26,7 @@
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
 #include "edit/skin_edits.h"
+#include "edit/transform_options.h"
 #include <whiteout/models/wem/rigging/ik.h>
 #include <whiteout/models/wem/rigging/limbs.h>
 

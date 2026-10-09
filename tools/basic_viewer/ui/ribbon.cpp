@@ -1,7 +1,14 @@
 #include "ui/ribbon.h"
 
+#include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #if WDX_HAVE_MCP
+#include "documents/document_manager.h"
+#include "edit/material_preview.h"
+#include "export/model_export_service.h"
+#include "features/game_features.h"
+#include "features/sc2_animation_files.h"
+#include "features/wow_appearance.h"
 #include "ui/mcp_approval.h"
 #endif
 #include "capture/export_window.h"

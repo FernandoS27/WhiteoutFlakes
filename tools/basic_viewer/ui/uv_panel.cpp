@@ -557,7 +557,7 @@ void UvPanel::AddSet() {
         if (const std::optional<edit::UvSetRefusal> refused = edit::AddUvSet(scope, session->UvView().set, edit))
             return {refused->key, refused->set};
         const u32 active = edit.activeAfter;
-        session->Commit(edit::EditStep(std::move(edit)));
+        session->Commit(std::move(edit));
         session->UvView().set = active;
         session->UvPicksToChange().KeepFacesOnly();
         session->RequestRebuild();
@@ -585,7 +585,7 @@ void UvPanel::DeleteSet() {
                     name = materials.materials[refusal->reader.material].name;
             return {refusal->key, refusal->reader.layer, 0, name};
         }
-        session->Commit(edit::EditStep(std::move(edit)));
+        session->Commit(std::move(edit));
         session->UvView().set = set > 0 ? set - 1 : 0;
         session->UvPicksToChange().KeepFacesOnly();
         session->RequestRebuild();

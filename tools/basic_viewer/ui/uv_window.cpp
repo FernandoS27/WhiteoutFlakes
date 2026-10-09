@@ -4,6 +4,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
+#include "edit/profile_edits.h"
 #include "edit/select_combine.h"
 #include "imgui_theme.h"
 #include "localization.h"

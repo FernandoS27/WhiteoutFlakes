@@ -22,7 +22,11 @@ cmake --build build --config Release --target WhiteoutFlakesStandalone
 - Output dir is pinned to **`build/standalone/`** (no per-config subdir — set via
   `RUNTIME_OUTPUT_DIRECTORY_*`). Runtime assets (`shaders/`, `lang/`, `fonts/`)
   are staged next to the exe by a POST_BUILD step.
-- Static gfx lib: `WhiteoutFlakesGfx`; engine/adapter lib: `WhiteoutFlakesLib`.
+- Static gfx lib: `WhiteoutFlakesGfx`; engine/adapter lib: `WhiteoutFlakesLib`;
+  the editor's device-free layer: `WhiteoutFlakesEditCore` (every source under
+  `tools/basic_viewer/edit/` but the few `CMakeLists.txt` names). The viewer
+  links it, and a test that drives the editor does too (`wdx_add_edit_test`)
+  rather than listing those sources.
 
 Reconfigure (`cmake build`) after adding/removing source files — sources are
 listed explicitly in `CMakeLists.txt` (no globbing), so **a new `.cpp` must be
@@ -67,6 +71,23 @@ CI-equivalent viewer build flags (used by the workflows):
   `WhiteoutFlakesLib` or other shared libs.
 - **Match surrounding code.** Mirror the local file's naming, idiom, and comment
   density rather than importing a different house style.
+- **A new edit verb registers a command** in `tools/basic_viewer/edit/commands/`
+  (a schema, a summary, one undo step). The MCP server reaches it through the
+  registry (`command_run`, `edit_batch`, `?ext=all`); only a curated tool needs
+  MCP code. See [`MCP.md`](MCP.md).
+- **Headers stay narrow** ([`COMPILE_TIME_PLAN.md`](COMPILE_TIME_PLAN.md)). A
+  header includes what it holds by value and forward-declares the rest.
+  `edit_session.h`, `documents/document.h`, `edit_document.h` and
+  `app/viewer_app.h` name their parts and include none of them: a file that
+  reads a part includes that part's header. So a workspace's state goes in its
+  own header (`edit/skin_state.h`, `edit/uv_state.h`, …) — or, when new, in a
+  session slot, `EditSession::State<T>()`, with no edit to the session at all —
+  and a feature's per-tab state is a struct `DocumentState` points at. A new
+  edit kind is its header, its place in `EditStep`, and its `Commit` line in
+  `edit_session.cpp`. `python scripts/include-graph.py check` (the
+  `include_budget` test) fails when one of those headers grows back.
+- **The precompiled header holds only what this repo does not edit**: the STL
+  and Dear ImGui (`WDX_VIEWER_PCH`). Never a project or WhiteoutLib header.
 - Reference `file.cpp:line` so it's clickable.
 
 ## Localization (i18n)
@@ -110,4 +131,15 @@ CI-equivalent viewer build flags (used by the workflows):
   non-Debug MSVC) so no console window appears for users. Debug keeps the
   console. `stdout`/`stderr` are captured into the in-app **Log Console**
   (Debug menu) via `tools/common/log_console.*`.
+- **stdout belongs to the protocol under `--mcp-stdio`.** `main()` calls
+  `mcp::TakeStdioFds` first: it keeps fds 0/1 for the transport and points fd 1
+  at stderr. The Log Console echoes to whatever stdout it saves, so
+  `LogConsole::Begin()` must stay after that call, and nothing before it may
+  write to stdout, or the client reads a broken JSON-RPC frame.
+- **A Lua binding never raises while a C++ object is alive.** `wdx_lua` is
+  built with `LUA_USE_LONGJMP`, so a `lua_error` in a C function longjmps past
+  every destructor in its frame. The bindings in `mcp/lua_runner.cpp` return a
+  status instead and the Lua prelude raises at the script's line; the memory
+  cap is granted inside a binding (`Budget::inBinding`) so that no push raises
+  either.
 

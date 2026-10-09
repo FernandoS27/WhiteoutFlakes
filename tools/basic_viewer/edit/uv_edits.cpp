@@ -1128,7 +1128,7 @@ bool CommitUvEdit(EditSession& session, UvEdit& edit) {
     edit.selectionAfter = session.UvPicks();
     if (edit.empty())
         return false;
-    return session.Commit(EditStep(std::move(edit)));
+    return session.Commit(std::move(edit));
 }
 
 // ---- Seams ------------------------------------------------------------------------------
@@ -3147,7 +3147,7 @@ UvRefusal UnwrapForOcclusionCmd(const ElementScope& scope, u32 padding, f32 deta
     edit.activeAfter = 1;
     if (coverage)
         *coverage = least;
-    session.Commit(EditStep(std::move(edit)));
+    session.Commit(std::move(edit));
     return {};
 }
 

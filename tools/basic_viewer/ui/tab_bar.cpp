@@ -1,6 +1,8 @@
 #include "ui/tab_bar.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_manager.h"
+#include "edit/edit_document.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "platform/platform_paths.h"

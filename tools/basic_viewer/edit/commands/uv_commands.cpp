@@ -252,7 +252,7 @@ CommandResult UvSet(CommandContext& context, const json::Value& json, bool add) 
         return CommandResult::Fail(UvSentence(said));
     }
     const u32 active = edit.activeAfter;
-    if (!session.Commit(EditStep(std::move(edit))))
+    if (!session.Commit(std::move(edit)))
         return CommandResult::Fail("Nothing changed.");
     session.UvView().set = add ? active : (set > 0 ? set - 1 : 0);
     session.RequestRebuild();

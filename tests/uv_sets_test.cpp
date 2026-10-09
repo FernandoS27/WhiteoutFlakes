@@ -8,6 +8,7 @@
 // byte-identical reflection.
 
 #include "edit/edit_session.h"
+#include "edit/edit_step.h"
 #include "edit/element_edits.h"
 #include "edit/uv_sets.h"
 

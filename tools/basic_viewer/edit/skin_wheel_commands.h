@@ -16,6 +16,7 @@
 
 #include "edit/edit_session.h"
 #include "edit/skin_brush.h"
+#include "edit/skin_state.h"
 #include "imgui_wheel.h"
 #include "whiteout/flakes/types.h"
 

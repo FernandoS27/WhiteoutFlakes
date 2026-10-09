@@ -25,6 +25,7 @@
 // ============================================================================
 
 #include "edit/edit_step.h"
+#include "edit/texture_set_staging.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -152,49 +153,6 @@ TextureSetEdit ReplaceSetTexture(wem::Document& document, u32 model, wem::Profil
 /// @p edit journalled as one undo step named @p label; inside a group already
 /// open, as that group's. False for an empty one.
 bool CommitTextureSet(EditSession& session, TextureSetEdit edit, std::string label);
-
-// ---- What a keyed set is offered -------------------------------------------------
-//
-// A keyed set's textures are its default and whatever its keys name: a texture
-// added to the set and not keyed yet is in neither, and the file has nowhere
-// to keep it. The session does, until a key names it — by what the texture is
-// rather than by its index, so a removal elsewhere never turns one into
-// another. It is also what makes a layer read as a keyed set before its first
-// key.
-
-class TextureSetStaging {
-public:
-    /// Whether map @p map of layer @p layer is staged as a keyed set.
-    bool Staged(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map) const;
-    void Stage(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map);
-    void Drop(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map);
-
-    /// The document textures offered to the map, in the order they were.
-    std::vector<u32> Offered(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
-                             u32 map) const;
-    /// @p texture offered to the map, staging it. Offered once.
-    void Offer(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer, u32 map,
-               u32 texture);
-    void Withdraw(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer, u32 map,
-                  u32 texture);
-
-    /// A stack operation's old-layer -> new-layer map, followed by every map
-    /// of each: a removed layer's entries go.
-    void Remap(const wem::Model& model, wem::ProfileId profile, u32 slot, std::span<const u32> remap);
-
-private:
-    struct Entry {
-        wem::ProfileId profile = wem::ProfileId::Generic;
-        std::string slot; ///< The slot's name, its join key.
-        u32 layer = 0;
-        u32 map = 0;
-        std::vector<wem::TextureRef> textures;
-    };
-    const Entry* Find(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map) const;
-    Entry* Find(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map);
-
-    std::vector<Entry> entries_;
-};
 
 /// What a key of a keyed set chooses from: @p view's members, then each of
 /// @p offered that is not one of them.

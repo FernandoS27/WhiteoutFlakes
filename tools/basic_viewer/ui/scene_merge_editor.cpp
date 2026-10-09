@@ -2,9 +2,11 @@
 
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
+#include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/mesh_pick.h"
+#include "edit/transform_options.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "storage_explorer.h"

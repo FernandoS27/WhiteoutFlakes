@@ -8,6 +8,7 @@
 #include "edit/effect_clock.h"
 #include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
+#include "edit/effect_view.h"
 #include "io/wem/wem_import.h"
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/frame_ticker.h"
