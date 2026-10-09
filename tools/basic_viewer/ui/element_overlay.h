@@ -120,7 +120,14 @@ public:
     void PublishUv(edit::EditSession& session, edit::MeshLevel level,
                    const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
                    u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel,
-                   const PublishViews& shown = {});
+                   const PublishViews& shown);
+    /// An overload, not a `= {}` default: Clang rejects a default argument that
+    /// needs the nested struct's member initializers before the class is complete.
+    void PublishUv(edit::EditSession& session, edit::MeshLevel level,
+                   const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
+                   u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel) {
+        PublishUv(session, level, selected, marks, serial, hoverMesh, hover, hoverLevel, PublishViews{});
+    }
     /// The 3D pick's inputs, for the Seam tool.
     std::vector<edit::PickTarget> UvTargets(edit::EditSession& session) const {
         return Targets(session);

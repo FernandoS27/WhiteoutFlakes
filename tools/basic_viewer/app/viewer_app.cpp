@@ -1,5 +1,9 @@
 #include "app/viewer_app.h"
 
+#if defined(__APPLE__)
+#include "app/mac_app.h"
+#include "settings_ini.h"
+#endif
 #include "app/orbit_camera_input.h"
 #include "app/platform_window.h"
 #include "app/storage_explorer_host.h"
@@ -37,6 +41,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <system_error>
@@ -129,6 +134,17 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
     events.scroll = [this](f64 yoffset) { impl_->cameraInput.OnScroll(yoffset); };
     // Unsaved edits are asked about before the window goes.
     events.closing = [this] { return impl_->ui->RequestQuit(); };
+#if defined(__APPLE__)
+    events.openPaths = [this](std::vector<std::string> paths) {
+        for (const std::string& path : paths)
+            impl_->ui->OpenPath(io::FsPathFromUtf8(path));
+    };
+    events.trackpadScroll = [this](f64 xoffset, f64 yoffset) {
+        return impl_->cameraInput.OnTrackpadScroll(xoffset, yoffset);
+    };
+    events.magnify = [this](f64 amount) { impl_->cameraInput.OnMagnify(amount); };
+    impl_->cameraInput.SetTrackpadNavigation(LoadTrackpadNavigation());
+#endif
     return impl_->window.Open(width, height, api, visible, dpiScaleOverride_, std::move(events));
 }
 
@@ -192,6 +208,10 @@ void ViewerApp::StopMcpHttp() {
 
 PlatformWindow& ViewerApp::Window() {
     return impl_->window;
+}
+
+OrbitCameraInput& ViewerApp::CameraInput() {
+    return impl_->cameraInput;
 }
 
 io::LoadTaskRunner& ViewerApp::Tasks() {
@@ -349,6 +369,9 @@ void ViewerApp::Tick(f32 dt) {
     // not yet visible — before the panel's BuildWindow acquires visible cells.
     impl_->explorer.NewFrame(dt);
 
+#if defined(__APPLE__)
+    mac::SyncMenu();
+#endif
     impl_->window.BeginImGuiFrame();
     impl_->ui->BuildFrame();
     ImGui::Render();
@@ -434,6 +457,14 @@ void ViewerApp::UpdateTitle(f32 dt) {
     std::snprintf(title, sizeof(title), "%s — %d FPS | %d geo, %d tex, %d nodes, %d parts, %d segs",
                   ui::kWindowTitle, impl_->fpsFrames, nGeo, nTex, nNodes, nParts, nSegs);
     impl_->window.SetTitle(title);
+#if defined(__APPLE__)
+    // Only a file on disk can stand behind the title: a model out of a game's
+    // storage has a path and no file.
+    const std::filesystem::path& file = impl_->documents.ActiveState().modelPath;
+    std::error_code ec;
+    impl_->window.SetDocument(std::filesystem::is_regular_file(file, ec) ? io::PathToUtf8(file) : std::string(),
+                              impl_->edit.AnyUnsaved());
+#endif
     impl_->fpsAccum = 0.0;
     impl_->fpsFrames = 0;
 }

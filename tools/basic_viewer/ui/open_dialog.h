@@ -37,6 +37,8 @@ public:
     /// The native picker, then the open: through the profile picker for an
     /// interchange file, straight to the loader otherwise.
     void PickAndOpen();
+    /// The open alone, for a file named some other way.
+    void Open(const std::filesystem::path& path);
     /// The profile picker modal; draws nothing while no document waits on it.
     void Build();
 

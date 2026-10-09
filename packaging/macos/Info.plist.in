@@ -35,23 +35,58 @@
     <key>LSMinimumSystemVersion</key>
     <string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
 
-    <!-- Document type: open .mdx files via the Finder. -->
+    <!-- Document types: what the Finder's Open With offers the application
+         for, and what may be dropped on its Dock icon. The extensions are
+         documents/model_formats.cpp's, bar `.app`, which is a bundle here. No
+         LSItemContentTypes: with one the extensions are ignored, and
+         `public.data` offered the application for every file there is. -->
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
             <key>CFBundleTypeName</key>
-            <string>Warcraft III MDX Model</string>
+            <string>Warcraft III Model</string>
             <key>CFBundleTypeRole</key>
-            <string>Viewer</string>
+            <string>Editor</string>
             <key>LSHandlerRank</key>
             <string>Default</string>
-            <key>LSItemContentTypes</key>
-            <array>
-                <string>public.data</string>
-            </array>
             <key>CFBundleTypeExtensions</key>
             <array>
                 <string>mdx</string>
+                <string>mdl</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>WEM Model</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Default</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>wem</string>
+            </array>
+        </dict>
+        <!-- Formats other applications own: offered, never taken over. -->
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>3D Model</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>m2</string>
+                <string>wmo</string>
+                <string>m3</string>
+                <string>acr</string>
+                <string>pkb</string>
+                <string>pkfx</string>
+                <string>gltf</string>
+                <string>glb</string>
+                <string>obj</string>
+                <string>fbx</string>
             </array>
         </dict>
     </array>

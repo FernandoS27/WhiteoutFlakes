@@ -118,6 +118,12 @@ public:
     /// may close now. Otherwise the prompt asks about each unsaved tab, and
     /// closes the window itself once every one is answered.
     bool RequestQuit();
+    /// A file handed to the viewer from outside it — dropped on the window,
+    /// opened from the Finder — as File ▸ Open would open it. Raised between
+    /// frames, so it waits for the next one.
+    void OpenPath(std::filesystem::path path) {
+        openQueue_.push_back(std::move(path));
+    }
 
     /// The `--ui-shot` harness: put the UI in the state that shows @p panel (see
     /// harness/ui_shot.h for the names). False for an unknown name or one the
@@ -354,6 +360,7 @@ private:
     /// close renumbers the tabs after it. Closed in turn; one with unsaved
     /// edits asks first, and Cancel drops the rest.
     std::vector<renderer::SceneId> closeQueue_;
+    std::vector<std::filesystem::path> openQueue_;
     /// The `tab-menu` shot: the active tab's menu held open.
     bool tabMenuShot_ = false;
     /// The workspace and tab `KeepEditState` last saw: a frame that changes

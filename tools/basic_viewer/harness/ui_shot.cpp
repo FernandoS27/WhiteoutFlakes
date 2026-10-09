@@ -54,6 +54,8 @@ bool ParseShotKey(std::string_view spec, ImGuiKey* key, ImGuiKey* mods, usize* m
             mods[(*modCount)++] = ImGuiMod_Ctrl;
         else if (name == "alt")
             mods[(*modCount)++] = ImGuiMod_Alt;
+        else if (name == "super") // the Mac's Command key: Dear ImGui swaps it with Ctrl there
+            mods[(*modCount)++] = ImGuiMod_Super;
         else
             return false;
         spec = spec.substr(plus + 1);
@@ -172,7 +174,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // The modifiers held through the drag: down before its press, since a
     // gesture reads them as it begins and never again, and up once the drag
     // has done whatever it does.
-    ImGuiKey held[3] = {};
+    ImGuiKey held[4] = {};
     usize heldCount = 0;
     if (!options.hold.empty()) {
         ImGuiKey none = ImGuiKey_None;
@@ -230,7 +232,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // selection a click or a marquee just made.
     if (!options.key.empty()) {
         ImGuiKey key = ImGuiKey_None;
-        ImGuiKey mods[3] = {};
+        ImGuiKey mods[4] = {};
         usize modCount = 0;
         if (!ParseShotKey(options.key, &key, mods, &modCount)) {
             std::fprintf(stderr, "[uishot] key '%s' is not one this harness spells\n",

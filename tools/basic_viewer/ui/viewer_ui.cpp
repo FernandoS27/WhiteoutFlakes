@@ -210,6 +210,13 @@ void ViewerUI::BuildFrame() {
     FollowGoTo();
     const ui::Rect view = ui::ViewportRect(app);
     ui::SetWindowChrome(chrome, view.min, view.max);
+    // One a frame, and none under a question: a `.wem` asks which profile it
+    // opens as, and the next file waits for the answer.
+    if (!openQueue_.empty() &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+        openDialog_.Open(openQueue_.front());
+        openQueue_.erase(openQueue_.begin());
+    }
     // Before the ribbon, so a key and the button beside it cannot disagree
     // about the journal within one frame.
     HandleShortcuts();
@@ -363,6 +370,7 @@ void ViewerUI::BuildFrame() {
             settings.SetDebugView(DebugView::LightingGrey);
         ctx_.settingsDirty = false;
     }
+    hotkeys::EndFrame();
 }
 
 // The workspace layout (ui/workspace_layout.h, imgui_window_chrome.h), in
@@ -610,6 +618,15 @@ void ViewerUI::HandleShortcuts() {
         if (Pressed(Hotkey::SaveAs)) {
             if (ctx_.app.Exports().Capabilities().saveAs())
                 exportDialogs_.SaveAs();
+            return;
+        }
+        if (Pressed(Hotkey::Settings)) {
+            settings_.Open();
+            return;
+        }
+        // Through the prompt the tab's own close button raises.
+        if (Pressed(Hotkey::CloseTab)) {
+            ctx_.closeTabRequested = ctx_.app.Documents().ActiveIndex();
             return;
         }
         // Preview has no selection: Frame takes in the whole model. Not under

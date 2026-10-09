@@ -92,6 +92,7 @@ public:
         return service_;
     }
     PlatformWindow& Window();
+    OrbitCameraInput& CameraInput();
     /// Where every load long enough to freeze the window goes. One thread, tasks
     /// in submission order; the UI polls it once a frame and draws the modal.
     io::LoadTaskRunner& Tasks();

@@ -2725,6 +2725,7 @@ if(APPLE)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
         tools/basic_viewer/vulkan_surface_macos.mm
         tools/basic_viewer/cocoa_window_macos.mm
+        tools/basic_viewer/app/mac_app.mm
     )
 endif()
 # ---- The edit layer, compiled once (COMPILE_TIME_PLAN.md P3) ----

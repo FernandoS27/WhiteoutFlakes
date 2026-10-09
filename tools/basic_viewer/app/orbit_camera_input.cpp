@@ -163,4 +163,40 @@ void OrbitCameraInput::OnScroll(f64 yoffset) {
     tools::ZoomAlongRay(cam, rayOrigin, rayDir, projection.forward, step);
 }
 
+bool OrbitCameraInput::OnTrackpadScroll(f64 xoffset, f64 yoffset) {
+    if (!trackpadNavigation_)
+        return false;
+    // A tool reading the wheel reads it from ImGui, and a panel scrolls itself:
+    // taken either way, so neither also zooms.
+    if (Locked() || ImGuiWantsMouse() || editorScroll_ || !ImGui::GetCurrentContext())
+        return true;
+    const ImGuiIO& io = ImGui::GetIO();
+    // Dear ImGui's Ctrl is the Command key on a Mac.
+    if (io.KeyCtrl) {
+        OnScroll(yoffset);
+        return true;
+    }
+    // GLFW hands a trackpad's points over as tenths.
+    constexpr f64 kPoints = 10.0;
+    auto& cam = ViewCam();
+    if (io.KeyShift) {
+        PanWithPointer(cam, xoffset * kPoints, yoffset * kPoints);
+        return true;
+    }
+    trackpadX_ += xoffset * kPoints;
+    trackpadY_ += yoffset * kPoints;
+    const i32 dx = static_cast<i32>(trackpadX_);
+    const i32 dy = static_cast<i32>(trackpadY_);
+    trackpadX_ -= dx;
+    trackpadY_ -= dy;
+    if (dx != 0 || dy != 0)
+        cam.Rotate(dx, dy);
+    return true;
+}
+
+void OrbitCameraInput::OnMagnify(f64 amount) {
+    // In wheel notches: one zooms by kScrollZoomShare of the distance.
+    OnScroll(amount / tuning::kScrollZoomShare);
+}
+
 } // namespace whiteout::flakes

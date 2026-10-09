@@ -1,5 +1,8 @@
 #include "app/platform_window.h"
 
+#if defined(__APPLE__)
+#include "app/mac_app.h"
+#endif
 #include "imgui_app_icon.h"
 #include "imgui_theme.h"
 #include "localization.h"
@@ -167,6 +170,9 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
 #if defined(_WIN32)
     EnableDpiAwareness();
 #endif
+#if defined(__APPLE__)
+    mac::InstallOpenHandler();
+#endif
     if (!glfwInit()) {
         std::fprintf(stderr, "glfwInit FAILED\n");
         return false;
@@ -203,6 +209,10 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
     glfwSetCursorPosCallback(window_, &PlatformWindow::CursorPosCallback);
     glfwSetScrollCallback(window_, &PlatformWindow::ScrollCallback);
     glfwSetWindowCloseCallback(window_, &PlatformWindow::WindowCloseCallback);
+#if defined(__APPLE__)
+    glfwSetDropCallback(window_, &PlatformWindow::DropCallback);
+    mac::InstallGestureMonitor();
+#endif
     ApplyWindowChrome(window_);
 
     // The ImGui context before InitDevice: InitBlsShaders calls
@@ -297,8 +307,15 @@ void PlatformWindow::RequestClose() {
 }
 
 void PlatformWindow::PollEvents() {
-    if (!inCallbackRedraw_)
-        glfwPollEvents();
+    if (inCallbackRedraw_)
+        return;
+    glfwPollEvents();
+#if defined(__APPLE__)
+    if (const f64 pinch = mac::TakeMagnify(); pinch != 0.0 && events_.magnify)
+        events_.magnify(pinch);
+    if (std::vector<std::string> paths = mac::TakeOpenedPaths(); !paths.empty() && events_.openPaths)
+        events_.openPaths(std::move(paths));
+#endif
 }
 
 bool PlatformWindow::SyncFramebufferSize() {
@@ -335,6 +352,13 @@ void PlatformWindow::SetTitle(const char* title) {
         glfwSetWindowTitle(window_, title);
 }
 
+void PlatformWindow::SetDocument([[maybe_unused]] const std::string& path, [[maybe_unused]] bool edited) {
+#if defined(__APPLE__)
+    if (window_)
+        mac::SetDocument(glfwGetCocoaWindow(window_), path, edited);
+#endif
+}
+
 void PlatformWindow::OnFramebufferResize(i32 w, i32 h) {
     if (w <= 0 || h <= 0 || !service_.Pipeline().IsDeviceReady())
         return;
@@ -368,10 +392,22 @@ void PlatformWindow::WindowRefreshCallback(GLFWwindow* w) {
         self->RedrawFromCallback();
 }
 
-void PlatformWindow::MouseButtonCallback(GLFWwindow* w, int button, int action, int /*mods*/) {
+void PlatformWindow::MouseButtonCallback(GLFWwindow* w, int button, int action, [[maybe_unused]] int mods) {
     auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
     if (!self || !self->events_.mouseButton)
         return;
+#if defined(__APPLE__)
+    // A Control-click is a right click here, as Dear ImGui already reads it:
+    // the camera has to agree, or one press would both pan and open a menu.
+    if (button == GLFW_MOUSE_BUTTON_LEFT) {
+        if (action == GLFW_PRESS)
+            self->controlClick_ = (mods & GLFW_MOD_CONTROL) != 0;
+        if (self->controlClick_)
+            button = GLFW_MOUSE_BUTTON_RIGHT;
+        if (action == GLFW_RELEASE)
+            self->controlClick_ = false;
+    }
+#endif
     f64 x = 0.0, y = 0.0;
     glfwGetCursorPos(w, &x, &y);
     self->events_.mouseButton(button, action, x, y);
@@ -383,11 +419,29 @@ void PlatformWindow::CursorPosCallback(GLFWwindow* w, double x, double y) {
         self->events_.cursorPos(x, y);
 }
 
-void PlatformWindow::ScrollCallback(GLFWwindow* w, double /*xoff*/, double yoff) {
+void PlatformWindow::ScrollCallback(GLFWwindow* w, [[maybe_unused]] double xoff, double yoff) {
     auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
+#if defined(__APPLE__)
+    // A trackpad's two fingers are offered as that first; a wheel never is.
+    // The coasting after they lift moves nothing: a view that kept turning
+    // could not be put where it was aimed.
+    if (self && self->events_.trackpadScroll && mac::ScrollIsPrecise()) {
+        const bool coasting = mac::ScrollIsMomentum();
+        if (self->events_.trackpadScroll(coasting ? 0.0 : xoff, coasting ? 0.0 : yoff))
+            return;
+    }
+#endif
     if (self && self->events_.scroll)
         self->events_.scroll(yoff);
 }
+
+#if defined(__APPLE__)
+void PlatformWindow::DropCallback(GLFWwindow* w, int count, const char** paths) {
+    auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
+    if (self && self->events_.openPaths && count > 0)
+        self->events_.openPaths(std::vector<std::string>(paths, paths + count));
+}
+#endif
 
 // GLFW has already raised the close flag when this runs; clearing it again is
 // how a close is refused.

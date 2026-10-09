@@ -15,6 +15,13 @@
 //     wheel        zoom toward the pointer; at the orbit's closest it carries
 //                  on through the target instead of stopping
 //
+// And a Mac's trackpad, which has no buttons to hold (the host raises these
+// there alone):
+//
+//     two fingers  orbit; with Shift pan, with Cmd zoom toward the pointer --
+//                  unless trackpad navigation is off, and then it is the wheel
+//     pinch        zoom toward the pointer
+//
 // Orbit is on the RIGHT button because the left one is the only button a
 // selection can be made with, and an editor that has to fight the camera for it
 // is an editor nobody can orbit. Pan is on both of the others, so the button
@@ -44,6 +51,17 @@ public:
     void OnMouseButton(i32 button, i32 action, f64 x, f64 y);
     void OnCursorPos(f64 x, f64 y);
     void OnScroll(f64 yoffset);
+    /// @p xoffset and @p yoffset in OnScroll's units. False when trackpad
+    /// navigation is off: the scroll is then the wheel's.
+    bool OnTrackpadScroll(f64 xoffset, f64 yoffset);
+    /// @p amount is the share the fingers moved apart by.
+    void OnMagnify(f64 amount);
+    void SetTrackpadNavigation(bool on) {
+        trackpadNavigation_ = on;
+    }
+    bool TrackpadNavigation() const {
+        return trackpadNavigation_;
+    }
     /// Once a frame, after the ImGui frame: the clip planes for the orbit's
     /// distance, and the fly keys held with the right button, at a speed in
     /// step with that distance, like pan and zoom.
@@ -86,6 +104,11 @@ private:
     renderer::Camera* viewCamera_ = nullptr;
     bool editorCapture_ = false;
     bool editorScroll_ = false;
+    bool trackpadNavigation_ = true;
+    /// What the two fingers have moved that Camera::Rotate's whole pixels have
+    /// not taken yet.
+    f64 trackpadX_ = 0.0;
+    f64 trackpadY_ = 0.0;
     bool lmbDown_ = false;
     bool rmbDown_ = false;
     bool mmbDown_ = false;

@@ -122,6 +122,12 @@ struct ExportPhysicsDefaults {
 ExportPhysicsDefaults LoadExportPhysics();
 void SaveExportPhysics(const ExportPhysicsDefaults& defaults);
 
+// `[Input] TrackpadNavigation=`: two fingers on a Mac's trackpad orbit the view
+// instead of zooming it (app/orbit_camera_input.h). On unless set to 0; read
+// on a Mac alone.
+bool LoadTrackpadNavigation();
+void SaveTrackpadNavigation(bool on);
+
 // `[Edit] NoMaterialColor=r,g,b`: what the editor draws a mesh that wears no
 // material in, in place of the file's white. The viewer's, never the model's.
 Vector3f LoadNoMaterialColor();

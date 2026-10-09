@@ -57,6 +57,11 @@ std::string unescape(std::string_view in) {
     return out;
 }
 
+void replaceAll(std::string& text, std::string_view from, std::string_view to) {
+    for (auto at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
+        text.replace(at, from.size(), to);
+}
+
 } // namespace
 
 std::span<const LanguageEntry> languages() {
@@ -114,6 +119,24 @@ void Localizer::loadInto(StrMap& map, Language lang) const {
         if (eq == std::string::npos)
             continue;
         map.insert_or_assign(line.substr(0, eq), unescape(line.substr(eq + 1)));
+    }
+
+    // The modifiers a mouse gesture reads, named for the keyboard in front of
+    // the user: the catalog's own Ctrl and Alt, or a Mac's Cmd and Option.
+    // Resolved here, once, so no caller is ever handed a token.
+#if defined(__APPLE__)
+    const std::string cmd = "Cmd";
+    const std::string alt = "Option";
+#else
+    const auto ctrl = map.find(std::string_view{"hotkey.mod.ctrl"});
+    const std::string cmd = ctrl != map.end() ? ctrl->second : "Ctrl";
+    const std::string alt = "Alt";
+#endif
+    for (auto& [key, value] : map) {
+        if (value.find("{mod.") == std::string::npos)
+            continue;
+        replaceAll(value, "{mod.cmd}", cmd);
+        replaceAll(value, "{mod.alt}", alt);
     }
 }
 

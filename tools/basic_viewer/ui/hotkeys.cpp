@@ -16,7 +16,15 @@ namespace {
 
 constexpr ImGuiKeyChord kCtrl = ImGuiMod_Ctrl;
 constexpr ImGuiKeyChord kShift = ImGuiMod_Shift;
-constexpr ImGuiKeyChord kMods = ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiMod_Alt;
+#if defined(__APPLE__)
+// Dear ImGui swaps the two on a Mac: kCtrl is the Command key, and its Super
+// the Control key, which a binding may carry there and nowhere else.
+constexpr ImGuiKeyChord kControl = ImGuiMod_Super;
+constexpr ImGuiKeyChord kBindingMods = ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiMod_Super;
+#else
+constexpr ImGuiKeyChord kBindingMods = ImGuiMod_Ctrl | ImGuiMod_Shift;
+#endif
+constexpr ImGuiKeyChord kMods = kBindingMods | ImGuiMod_Alt;
 
 constexpr Binding K(ImGuiKeyChord chord) {
     return {chord, 0};
@@ -246,6 +254,10 @@ constexpr Command kCommands[] = {
     {H::CurveFlat, "curve_flat", G::Animation, kAnimations | kEffects, {K(kShift | ImGuiKey_F)}},
     {H::CurveLinear, "curve_linear", G::Animation, kAnimations | kEffects, {K(kShift | ImGuiKey_L)}},
     {H::CurveNormalize, "curve_normalize", G::Animation, kAnimations | kEffects, {K(ImGuiKey_N)}},
+
+    // Unbound here: the Mac's table below gives them its keys.
+    {H::Settings, "settings", G::General, kEverywhere, {}},
+    {H::CloseTab, "close_tab", G::General, kEverywhere, {}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);
@@ -257,18 +269,46 @@ static_assert([] {
     return true;
 }());
 
+#if defined(__APPLE__)
+struct MacDefaults {
+    Hotkey id;
+    Binding defaults[2];
+};
+
+// The commands whose keys a Mac spells differently. Cmd+H, Cmd+M and
+// Shift+Cmd+Q never reach the window (Hide, Minimize, Log Out), so what sat on
+// them moves to Control; Delete is Cmd+Backspace, the one key a laptop has.
+constexpr MacDefaults kMacDefaults[] = {
+    {H::Redo, {K(kCtrl | kShift | ImGuiKey_Z), K(kCtrl | ImGuiKey_Y)}},
+    {H::Delete, {K(kCtrl | ImGuiKey_Backspace), K(ImGuiKey_Delete)}},
+    {H::ShowAll, {K(kControl | ImGuiKey_H)}},
+    {H::Symmetrize, {K(kControl | ImGuiKey_M)}},
+    {H::Retopologize, {K(kControl | kShift | ImGuiKey_Q)}},
+    {H::Mirror, {K(kControl | kShift | ImGuiKey_M)}},
+    {H::Settings, {K(kCtrl | ImGuiKey_Comma)}},
+    {H::CloseTab, {K(kCtrl | ImGuiKey_W)}},
+};
+#endif
+
 struct State {
     std::array<std::vector<Binding>, kCount> bindings;
+    std::array<bool, kCount> triggered{};
     bool capturing = false;
     bool flying = false;
     bool flew = false;
 };
 
 std::vector<Binding> Defaults(const Command& command) {
+    const Binding* defaults = command.defaults;
+#if defined(__APPLE__)
+    for (const MacDefaults& mac : kMacDefaults)
+        if (mac.id == command.id)
+            defaults = mac.defaults;
+#endif
     std::vector<Binding> out;
-    for (const Binding& b : command.defaults)
-        if (!b.Empty())
-            out.push_back(b);
+    for (usize i = 0; i < std::size(command.defaults); ++i)
+        if (!defaults[i].Empty())
+            out.push_back(defaults[i]);
     return out;
 }
 
@@ -288,7 +328,12 @@ ImGuiKey KeyOf(const Binding& b) {
 
 ImGuiKeyChord ModsHeld() {
     const ImGuiIO& io = ImGui::GetIO();
-    return (io.KeyCtrl ? ImGuiMod_Ctrl : 0) | (io.KeyShift ? ImGuiMod_Shift : 0) | (io.KeyAlt ? ImGuiMod_Alt : 0);
+    ImGuiKeyChord mods =
+        (io.KeyCtrl ? ImGuiMod_Ctrl : 0) | (io.KeyShift ? ImGuiMod_Shift : 0) | (io.KeyAlt ? ImGuiMod_Alt : 0);
+#if defined(__APPLE__)
+    mods |= io.KeySuper ? ImGuiMod_Super : 0;
+#endif
+    return mods;
 }
 
 bool Matches(const Command& command, const Binding& b, bool repeat, bool down) {
@@ -354,6 +399,51 @@ const char* KeyGlyph(ImGuiKey key) {
     }
 }
 
+#if defined(__APPLE__)
+/// The keys a Mac's menus draw as a glyph. Escaped: the bytes are UTF-8
+/// whatever the compiler takes the file for.
+const char* MacKeyGlyph(ImGuiKey key) {
+    switch (key) {
+    case ImGuiKey_Backspace: return "\xE2\x8C\xAB";
+    case ImGuiKey_Delete: return "\xE2\x8C\xA6";
+    case ImGuiKey_Enter: return "\xE2\x86\xA9";
+    case ImGuiKey_Tab: return "\xE2\x87\xA5";
+    case ImGuiKey_PageUp: return "\xE2\x87\x9E";
+    case ImGuiKey_PageDown: return "\xE2\x87\x9F";
+    case ImGuiKey_Home: return "\xE2\x86\x96";
+    case ImGuiKey_End: return "\xE2\x86\x98";
+    case ImGuiKey_UpArrow: return "\xE2\x86\x91";
+    case ImGuiKey_DownArrow: return "\xE2\x86\x93";
+    case ImGuiKey_LeftArrow: return "\xE2\x86\x90";
+    case ImGuiKey_RightArrow: return "\xE2\x86\x92";
+    default: return nullptr;
+    }
+}
+#endif
+
+/// The modifiers before the key: words and a plus, or a Mac menu's glyphs in
+/// its order, Control, Shift, Command.
+std::string ModsLabel(ImGuiKeyChord chord) {
+    std::string s;
+#if defined(__APPLE__)
+    if (chord & ImGuiMod_Super)
+        s += "\xE2\x8C\x83";
+    if (chord & ImGuiMod_Shift)
+        s += "\xE2\x87\xA7";
+    if (chord & ImGuiMod_Ctrl)
+        s += "\xE2\x8C\x98";
+#else
+    // A Mac's Control key, out of an ini carried over: no key here answers it.
+    if (chord & ImGuiMod_Super)
+        s += "Super+";
+    if (chord & ImGuiMod_Ctrl)
+        s += std::string(i18n::tr("hotkey.mod.ctrl")) + "+";
+    if (chord & ImGuiMod_Shift)
+        s += std::string(i18n::tr("hotkey.mod.shift")) + "+";
+#endif
+    return s;
+}
+
 std::string_view Trim(std::string_view s) {
     while (!s.empty() && (s.front() == ' ' || s.front() == '\t'))
         s.remove_prefix(1);
@@ -410,6 +500,10 @@ void SetBindings(Hotkey hotkey, std::vector<Binding> bindings) {
     Live().bindings[static_cast<usize>(hotkey)] = std::move(bindings);
 }
 
+std::vector<Binding> Defaults(Hotkey hotkey) {
+    return Defaults(Info(hotkey));
+}
+
 bool IsDefault(Hotkey hotkey) {
     const std::span<const Binding> now = Bindings(hotkey);
     const std::vector<Binding> defaults = Defaults(Info(hotkey));
@@ -428,6 +522,8 @@ void ResetAll() {
 bool Pressed(Hotkey hotkey, bool repeat) {
     if (Live().capturing || (Live().flying && Info(hotkey).scope != kFly))
         return false;
+    if (Live().triggered[static_cast<usize>(hotkey)])
+        return true;
     for (const Binding& b : Bindings(hotkey))
         if (Matches(Info(hotkey), b, repeat, false))
             return true;
@@ -453,6 +549,23 @@ void SetCapturing(bool capturing) {
     Live().capturing = capturing;
 }
 
+bool Capturing() {
+    return Live().capturing;
+}
+
+ImGuiKeyChord BindingModsHeld() {
+    return ModsHeld() & kBindingMods;
+}
+
+void Trigger(Hotkey hotkey) {
+    if (hotkey < Hotkey::Count)
+        Live().triggered[static_cast<usize>(hotkey)] = true;
+}
+
+void EndFrame() {
+    Live().triggered.fill(false);
+}
+
 void SetFlying(bool flying) {
     Live().flying = flying;
 }
@@ -471,6 +584,8 @@ std::string Text(const Binding& binding) {
     if (KeyOf(binding) == ImGuiKey_None)
         return {};
     std::string s;
+    if (binding.chord & ImGuiMod_Super)
+        s += "Super+";
     if (binding.chord & ImGuiMod_Ctrl)
         s += "Ctrl+";
     if (binding.chord & ImGuiMod_Shift)
@@ -491,6 +606,8 @@ std::optional<Binding> Parse(std::string_view text) {
             mods |= ImGuiMod_Ctrl;
         else if (mod == "Shift")
             mods |= ImGuiMod_Shift;
+        else if (mod == "Super")
+            mods |= ImGuiMod_Super;
         else
             return std::nullopt;
         text = Trim(text.substr(plus + 1));
@@ -507,11 +624,11 @@ std::string Label(const Binding& binding) {
     const ImGuiKey key = KeyOf(binding);
     if (key == ImGuiKey_None)
         return {};
-    std::string s;
-    if (binding.chord & ImGuiMod_Ctrl)
-        s += std::string(i18n::tr("hotkey.mod.ctrl")) + "+";
-    if (binding.chord & ImGuiMod_Shift)
-        s += std::string(i18n::tr("hotkey.mod.shift")) + "+";
+    const std::string s = ModsLabel(binding.chord);
+#if defined(__APPLE__)
+    if (const char* glyph = MacKeyGlyph(key))
+        return s + glyph;
+#endif
     if (const char* catalog = KeyCatalogName(key))
         return s + i18n::tr(catalog);
     if (const char* glyph = KeyGlyph(key))

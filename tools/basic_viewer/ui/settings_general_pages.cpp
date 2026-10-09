@@ -2,6 +2,7 @@
 
 #include "ui/settings_window.h"
 
+#include "app/orbit_camera_input.h"
 #include "app/viewer_app.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
@@ -565,6 +566,18 @@ void SettingsWindow::BuildGeneralPage() {
             ctx_.MarkSettingsDirty();
         }
     }
+
+#if defined(__APPLE__)
+    // ---- Trackpad navigation ----
+    {
+        bool on = ctx_.app.CameraInput().TrackpadNavigation();
+        if (ImGui::Checkbox(i18n::tr("settings.general.trackpad_navigation"), &on)) {
+            ctx_.app.CameraInput().SetTrackpadNavigation(on);
+            SaveTrackpadNavigation(on);
+        }
+        ImGui::SetItemTooltip("%s", i18n::tr("settings.general.trackpad_navigation.tip"));
+    }
+#endif
 
     ImGui::Separator();
 

@@ -291,6 +291,21 @@ void SaveExportPhysics(const ExportPhysicsDefaults& defaults) {
     ini.Save(file);
 }
 
+bool LoadTrackpadNavigation() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* on = ini.Get("Input.TrackpadNavigation");
+    return on == nullptr || *on != "0";
+}
+
+void SaveTrackpadNavigation(bool on) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Input.TrackpadNavigation", on ? "1" : "0");
+    ini.Save(file);
+}
+
 Vector3f LoadNoMaterialColor() {
     Vector3f color{0.62f, 0.64f, 0.68f};
     IniMap ini;

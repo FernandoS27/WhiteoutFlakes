@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -72,6 +73,15 @@ bool BoundTo(Hotkey hotkey, const std::string& filter) {
         const std::string label = Lower(hotkeys::Label(b));
         if (filter.size() == 1 ? label == filter : label.find(filter) != std::string::npos)
             return true;
+#if defined(__APPLE__)
+        // The label is glyphs there; "cmd" and "control" are what gets typed.
+        std::string words = Lower(hotkeys::Text(b));
+        for (const auto& [from, to] : {std::pair{"super+", "control+"}, std::pair{"ctrl+", "cmd+"}})
+            if (const usize at = words.find(from); at != std::string::npos)
+                words.replace(at, std::strlen(from), to);
+        if (filter.size() > 1 && words.find(filter) != std::string::npos)
+            return true;
+#endif
     }
     return false;
 }
@@ -106,10 +116,11 @@ bool HotkeysWindow::Listen() {
         const ImGuiKey key = static_cast<ImGuiKey>(k);
         if (!Bindable(key) || !ImGui::IsKeyPressed(key, false))
             continue;
-        Binding binding{key | (io.KeyCtrl ? ImGuiMod_Ctrl : 0) | (io.KeyShift ? ImGuiMod_Shift : 0), 0};
+        const ImGuiKeyChord mods = hotkeys::BindingModsHeld();
+        Binding binding{key | mods, 0};
         // A punctuation key is kept as the character it typed, so the binding
         // follows the keyboard layout as the transport's defaults do.
-        if (!hotkeys::Info(listening_).held && !io.KeyCtrl && !IsLetterOrDigit(key))
+        if (!hotkeys::Info(listening_).held && (mods & ~ImGuiMod_Shift) == 0 && !IsLetterOrDigit(key))
             for (const ImWchar typed : io.InputQueueCharacters)
                 if (typed > ' ' && typed < 0x7F && !std::isalnum(static_cast<int>(typed)))
                     binding = Binding{ImGuiKey_None, static_cast<char>(typed)};
@@ -269,9 +280,8 @@ void HotkeysWindow::BuildRow(const Command& command) {
         }
         if (ImGui::IsItemHovered()) {
             std::string defaults;
-            for (const Binding& b : command.defaults)
-                if (!b.Empty())
-                    defaults += (defaults.empty() ? "" : ", ") + hotkeys::Label(b);
+            for (const Binding& b : hotkeys::Defaults(command.id))
+                defaults += (defaults.empty() ? "" : ", ") + hotkeys::Label(b);
             char tip[256];
             std::snprintf(tip, sizeof(tip), i18n::tr("hotkeys.reset.tip"),
                           defaults.empty() ? i18n::tr("hotkey.none") : defaults.c_str());

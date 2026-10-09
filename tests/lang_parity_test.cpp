@@ -198,6 +198,30 @@ TEST_CASE("a translation keeps English's printf conversions and ImGui ids", "[i1
     }
 }
 
+// `{mod.cmd}` and `{mod.alt}` are the two tokens Localizer::loadInto replaces
+// with the platform's key names. Any other spelling would reach the screen as
+// written, and a translation that names the key outright where English has the
+// token would say Ctrl on a Mac.
+TEST_CASE("a modifier token is one the loader replaces, wherever English has one", "[i18n]") {
+    const Catalog english = Load("en");
+    for (const char* code : kCodes) {
+        const Catalog catalog = Load(code);
+        for (const auto& [key, value] : catalog.values) {
+            INFO(code << ": " << key);
+            for (auto at = value.find("{mod."); at != std::string::npos; at = value.find("{mod.", at + 1)) {
+                const std::string token = value.substr(at, 9);
+                CHECK((token == "{mod.cmd}" || token == "{mod.alt}"));
+            }
+            const auto source = english.values.find(key);
+            if (source == english.values.end())
+                continue;
+            for (const char* token : {"{mod.cmd}", "{mod.alt}"})
+                CHECK((value.find(token) != std::string::npos) ==
+                      (source->second.find(token) != std::string::npos));
+        }
+    }
+}
+
 TEST_CASE("the conversion scanner reads what snprintf reads", "[i18n]") {
     CHECK(Joined(Conversions("%d of %s")) == "%d %s");
     CHECK(Joined(Conversions("%.2f ms, %zu tris, 100%%")) == "%.2f %zu %%");

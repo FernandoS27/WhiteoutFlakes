@@ -175,10 +175,13 @@ void MenuBar::BuildFileItems() {
         if (ImGui::MenuItem(i18n::tr("menu.file.close_editor")))
             ctx_.closeEditorRequested = true;
     }
+    // A Mac quits from its application menu, through that prompt too.
+#if !defined(__APPLE__)
     ImGui::Separator();
     // Through the same prompt as the window's close button (ViewerUI).
     if (ImGui::MenuItem(i18n::tr("menu.file.exit")))
         ctx_.quitRequested = true;
+#endif
 }
 
 } // namespace whiteout::flakes

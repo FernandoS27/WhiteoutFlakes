@@ -204,6 +204,21 @@ void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
                 io.Fonts->AddFontFromFileTTF(krStr.c_str(), basePx, &kcfg,
                                              io.Fonts->GetGlyphRangesKorean());
             }
+#if defined(__APPLE__)
+            // The glyphs a Mac's menus spell a shortcut in (Control, Option,
+            // Shift, Command, the arrows and the erasing keys): Noto has only
+            // some, so all of them come from the system's one font.
+            const char* symbols = "/System/Library/Fonts/Apple Symbols.ttf";
+            if (loaded && fs::exists(symbols, ec)) {
+                static const ImWchar kMacKeys[] = {0x2190, 0x2193, 0x2196, 0x2198, 0x21A9, 0x21A9, 0x21DE, 0x21DF,
+                                                   0x21E5, 0x21E7, 0x2303, 0x2303, 0x2318, 0x2318, 0x2325, 0x2326,
+                                                   0x232B, 0x232B, 0};
+                ImFontConfig mcfg;
+                mcfg.MergeMode = true;
+                mcfg.RasterizerMultiply = 1.1f;
+                io.Fonts->AddFontFromFileTTF(symbols, basePx, &mcfg, kMacKeys);
+            }
+#endif
         }
     }
 

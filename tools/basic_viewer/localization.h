@@ -13,6 +13,10 @@
  * fallback, so a missing key resolves to the English text and, failing that, to
  * the key itself (which keeps untranslated strings visible and debuggable).
  *
+ * A value names the modifier a mouse gesture reads as `{mod.cmd}` or
+ * `{mod.alt}`, which loading replaces with the key's name on this platform:
+ * the catalog's own Ctrl and Alt, or Cmd and Option on a Mac.
+ *
  * Switching language only swaps the in-memory catalog. CJK glyphs live in the
  * bundled Noto fonts, which are baked into the ImGui atlas up front (the engine
  * ImGui renderer uses the legacy single-atlas path), so no restart is needed.

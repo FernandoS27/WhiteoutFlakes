@@ -9,12 +9,14 @@
 // here reads the keyboard.
 // ============================================================================
 
+#include "localization.h"
 #include "ui/hotkeys.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 #include <system_error>
@@ -59,7 +61,241 @@ TEST_CASE("a binding reads back as itself", "[hotkeys]") {
     // Alt is the orbit camera's, and a key has to be one ImGui names.
     CHECK_FALSE(hotkeys::Parse("Alt+X"));
     CHECK_FALSE(hotkeys::Parse("Ctrl+NotAKey"));
+    // The Mac's Control key reads back everywhere, so an ini carried across
+    // keeps its line.
+    CHECK(hotkeys::Text(*hotkeys::Parse("Super+Shift+M")) == "Super+Shift+M");
 }
+
+constexpr const char* kShippedDefaults =
+    "file_new=Ctrl+N\n"
+    "file_open=Ctrl+O\n"
+    "file_save=Ctrl+S\n"
+    "file_save_as=Ctrl+Shift+S\n"
+    "undo=Ctrl+Z\n"
+    "redo=Ctrl+Y, Ctrl+Shift+Z\n"
+    "delete=Delete\n"
+    "rename=F2\n"
+    "apply=Enter, KeypadEnter\n"
+    "apply_repeat=Ctrl+Enter, Ctrl+KeypadEnter\n"
+    "cancel=Escape\n"
+    "move=W\n"
+    "rotate=E\n"
+    "scale=R\n"
+    "hide=H\n"
+    "isolate=Shift+H\n"
+    "show_all=Ctrl+H\n"
+    "frame=Z\n"
+    "frame_window=F\n"
+    "isolate_hold=Q\n"
+    "cycle_depth=X\n"
+    "repose_compare=Space\n"
+    "select_all=Ctrl+A\n"
+    "select_none=Ctrl+D\n"
+    "select_invert=Ctrl+I\n"
+    "select_grow=Ctrl+PageUp\n"
+    "select_shrink=Ctrl+PageDown\n"
+    "select_linked=L\n"
+    "select_loop=Shift+L\n"
+    "select_ring=Ctrl+Shift+L\n"
+    "walk_parent=UpArrow\n"
+    "walk_child=DownArrow\n"
+    "walk_previous=LeftArrow\n"
+    "walk_next=RightArrow\n"
+    "level_1=1\n"
+    "level_2=2\n"
+    "level_3=3\n"
+    "level_4=4\n"
+    "level_none=5\n"
+    "level_mesh=6\n"
+    "auto_ik=T\n"
+    "chain_longer=PageUp\n"
+    "chain_shorter=PageDown\n"
+    "set_key=K\n"
+    "go_to_start=Home\n"
+    "go_to_end=End\n"
+    "play_pause='/'\n"
+    "step_back=','\n"
+    "step_forward='.'\n"
+    "previous_key='<'\n"
+    "next_key='>'\n"
+    "mesh_inset=I\n"
+    "mesh_cut=K\n"
+    "mesh_connect=J\n"
+    "mesh_weld=M\n"
+    "mesh_target_weld=Shift+M\n"
+    "mesh_make_face=F\n"
+    "mesh_remove=X, Backspace\n"
+    "mesh_detach=P\n"
+    "mesh_extrude=Shift+E\n"
+    "mesh_duplicate=Shift+D\n"
+    "mesh_flip=Shift+N\n"
+    "mesh_to_quads=Q\n"
+    "mesh_bridge=Shift+B\n"
+    "mesh_chamfer=Ctrl+B\n"
+    "mesh_loop_cut=Ctrl+R\n"
+    "mesh_hinge=G\n"
+    "mesh_collapse=C\n"
+    "mesh_insert_vertex=V\n"
+    "mesh_divide=D\n"
+    "mesh_turn=T\n"
+    "mesh_hard=Shift+S\n"
+    "mesh_soft=S\n"
+    "mesh_slice=Shift+K\n"
+    "mesh_symmetrize=Ctrl+M\n"
+    "mesh_make_planar=Shift+F\n"
+    "mesh_primitive=Shift+A\n"
+    "mesh_to_polygons=Shift+Q\n"
+    "mesh_edit_triangulation=Shift+T\n"
+    "mesh_triangulate=Ctrl+T\n"
+    "mesh_retriangulate=Ctrl+Shift+T\n"
+    "mesh_retopologize=Ctrl+Shift+Q\n"
+    "mesh_control_gizmo=Ctrl+G\n"
+    "mesh_mirror=Ctrl+Shift+M\n"
+    "uv_select_tool=Q\n"
+    "uv_cut_tool=K\n"
+    "uv_mark_seam=C\n"
+    "uv_clear_seam=Shift+C\n"
+    "uv_unwrap=U\n"
+    "uv_resolve=Ctrl+U\n"
+    "uv_relax=Shift+U\n"
+    "uv_pin=P\n"
+    "uv_pack=Shift+P\n"
+    "uv_stack_mirrored=Shift+S\n"
+    "uv_lock=Ctrl+L\n"
+    "uv_path=J\n"
+    "uv_mark_around=Ctrl+Shift+C\n"
+    "uv_straighten=T\n"
+    "uv_rectangle=Shift+T\n"
+    "uv_orient=O\n"
+    "uv_match_density=D\n"
+    "uv_set_density=Shift+D\n"
+    "skin_select_tool=Q\n"
+    "skin_paint_tool=B\n"
+    "skin_envelopes_tool=V\n"
+    "skin_pose_tool=T\n"
+    "skin_eyedropper=I\n"
+    "skin_previous_bone=X\n"
+    "skin_radius=F\n"
+    "skin_strength=Shift+F\n"
+    "skin_radius_down=LeftBracket\n"
+    "skin_radius_up=RightBracket\n"
+    "skin_strength_down=Shift+LeftBracket\n"
+    "skin_strength_up=Shift+RightBracket\n"
+    "skin_copy=Ctrl+C\n"
+    "skin_paste=Ctrl+V\n"
+    "skin_lasso=L\n"
+    "skin_rigid=R\n"
+    "skin_smooth=S\n"
+    "skin_soften=Shift+S\n"
+    "skin_normalize=N\n"
+    "skin_prune=P\n"
+    "skin_mirror=M\n"
+    "skin_select_mirror=Shift+M\n"
+    "physics_add_body=B\n"
+    "physics_ragdoll=Shift+B\n"
+    "physics_add_collider=C\n"
+    "physics_fit=F\n"
+    "physics_mirror=M\n"
+    "physics_pin_brush=P\n"
+    "physics_free_brush=Shift+P\n"
+    "physics_connect=J\n"
+    "select_list=L\n"
+    "physics_lock=Ctrl+L\n"
+    "physics_grow=RightBracket\n"
+    "physics_shrink=LeftBracket\n"
+    "physics_symmetric=Shift+M\n"
+    "physics_switch=K\n"
+    "fly_forward=W\n"
+    "fly_back=S\n"
+    "fly_left=A\n"
+    "fly_right=D\n"
+    "fly_down=Q\n"
+    "fly_up=E\n"
+    "effects_tool_1=1\n"
+    "effects_tool_2=2\n"
+    "effects_tool_3=3\n"
+    "effects_tool_4=4\n"
+    "effects_previous=PageUp\n"
+    "effects_next=PageDown\n"
+    "effects_slower='['\n"
+    "effects_faster=']'\n"
+    "fracture_static=S\n"
+    "fracture_dynamic=D\n"
+    "fracture_pick_meshes=1\n"
+    "fracture_pick_pieces=2\n"
+    "normals_select_tool=Q\n"
+    "normals_aim=W\n"
+    "normals_rotate=E\n"
+    "normals_level_auto=5\n"
+    "normals_auto_smooth=A\n"
+    "normals_group=G\n"
+    "normals_favor=F\n"
+    "normals_reset=X\n"
+    "curve_move=M\n"
+    "curve_add=A\n"
+    "curve_scale_time=S\n"
+    "curve_scale_values=V\n"
+    "curve_smooth=Shift+S\n"
+    "curve_flat=Shift+F\n"
+    "curve_linear=Shift+L\n"
+    "curve_normalize=N\n"
+    "settings=\n"
+    "close_tab=\n";
+
+// The keys every platform but the Mac ships, as the ini spells them: a default
+// that moves is seen here, whichever table it was meant for.
+TEST_CASE("the defaults are the ones shipped", "[hotkeys]") {
+    hotkeys::ResetAll();
+    std::string all;
+    for (const hotkeys::Command& c : hotkeys::Commands()) {
+        std::string keys;
+        for (const Binding& b : c.defaults)
+            if (!b.Empty())
+                keys += (keys.empty() ? "" : ", ") + hotkeys::Text(b);
+        all += std::string(c.name) + "=" + keys + "\n";
+        // What Reset puts back is the table's, except where a Mac has its own.
+#if !defined(__APPLE__)
+        std::string live;
+        for (const Binding& b : hotkeys::Bindings(c.id))
+            live += (live.empty() ? "" : ", ") + hotkeys::Text(b);
+        INFO(c.name);
+        CHECK(live == keys);
+#endif
+    }
+    CHECK(all == kShippedDefaults);
+}
+
+#if defined(__APPLE__)
+TEST_CASE("a Mac moves what Cmd cannot reach, and nothing else", "[hotkeys]") {
+    hotkeys::ResetAll();
+    const auto keys = [](Hotkey hotkey) {
+        std::string s;
+        for (const Binding& b : hotkeys::Bindings(hotkey))
+            s += (s.empty() ? "" : ", ") + hotkeys::Text(b);
+        return s;
+    };
+    CHECK(keys(Hotkey::Redo) == "Ctrl+Shift+Z, Ctrl+Y");
+    CHECK(keys(Hotkey::Delete) == "Ctrl+Backspace, Delete");
+    CHECK(keys(Hotkey::ShowAll) == "Super+H");
+    CHECK(keys(Hotkey::Symmetrize) == "Super+M");
+    CHECK(keys(Hotkey::Mirror) == "Super+Shift+M");
+    CHECK(keys(Hotkey::Retopologize) == "Super+Shift+Q");
+    CHECK(keys(Hotkey::Settings) == "Ctrl+Comma");
+    CHECK(keys(Hotkey::CloseTab) == "Ctrl+W");
+    // Cmd+H, Cmd+M and Shift+Cmd+Q are the system's: nothing ships on them.
+    for (const hotkeys::Command& c : hotkeys::Commands())
+        for (const Binding& b : hotkeys::Bindings(c.id)) {
+            const std::string text = hotkeys::Text(b);
+            INFO(c.name);
+            CHECK(text != "Ctrl+H");
+            CHECK(text != "Ctrl+M");
+            CHECK(text != "Ctrl+Shift+Q");
+            CHECK(text != "Ctrl+Q");
+        }
+    CHECK(hotkeys::IsDefault(Hotkey::Redo));
+    CHECK(hotkeys::Defaults(Hotkey::Undo).size() == 1);
+}
+#endif
 
 TEST_CASE("a conflict is found where the scopes meet, and only there", "[hotkeys]") {
     hotkeys::ResetAll();
@@ -104,6 +340,26 @@ TEST_CASE("the ini keeps a rebinding and an unbinding, and nothing else", "[hotk
     CHECK(hotkeys::Bindings(Hotkey::Undo).empty());
     hotkeys::ResetAll();
     fs::remove(file, ec);
+}
+
+TEST_CASE("a catalog's modifier tokens are named for this keyboard at load", "[hotkeys]") {
+    std::error_code ec;
+    const fs::path dir = fs::temp_directory_path(ec) / "wdx_hotkeys_lang";
+    fs::create_directories(dir, ec);
+    {
+        std::ofstream out(dir / "en.ini", std::ios::binary);
+        out << "hotkey.mod.ctrl=Strg\n"
+               "hint={mod.cmd}+click adds, {mod.cmd}+Shift removes, {mod.alt} pans, {cancel} cancels\n";
+    }
+    i18n::Localizer::instance().load(dir.string(), i18n::Language::English);
+#if defined(__APPLE__)
+    CHECK(std::string(i18n::tr("hint")) == "Cmd+click adds, Cmd+Shift removes, Option pans, {cancel} cancels");
+#else
+    // The catalog's own word for the key, so the sentence reads as it was written.
+    CHECK(std::string(i18n::tr("hint")) == "Strg+click adds, Strg+Shift removes, Alt pans, {cancel} cancels");
+#endif
+    i18n::Localizer::instance().load({}, i18n::Language::English);
+    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("a hint's tokens become the keys bound now", "[hotkeys]") {

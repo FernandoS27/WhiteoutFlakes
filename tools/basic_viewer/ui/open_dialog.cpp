@@ -42,16 +42,18 @@ bool SameUnit(f64 a, f64 b) {
 OpenDialog::OpenDialog(UiContext& ctx) : ctx_(ctx) {}
 
 void OpenDialog::PickAndOpen() {
-    const std::optional<std::filesystem::path> picked = PickModelToOpen();
-    if (!picked)
-        return;
-    if (auto document = ctx_.app.Loader().PeekWemDocument(*picked)) {
-        Ask(*picked, std::move(document));
+    if (const std::optional<std::filesystem::path> picked = PickModelToOpen())
+        Open(*picked);
+}
+
+void OpenDialog::Open(const std::filesystem::path& path) {
+    if (auto document = ctx_.app.Loader().PeekWemDocument(path)) {
+        Ask(path, std::move(document));
         return;
     }
     // Async: an `.m2` or `.m3` picked here may need a game install that is not
     // open yet, and that open is seconds long.
-    ctx_.app.Loader().OpenModelAsync(*picked);
+    ctx_.app.Loader().OpenModelAsync(path);
 }
 
 bool OpenDialog::OpenForShot() {

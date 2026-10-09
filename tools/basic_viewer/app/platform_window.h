@@ -16,6 +16,8 @@
 
 #include <functional>
 #include <optional>
+#include <string>
+#include <vector>
 
 struct GLFWwindow;
 
@@ -34,6 +36,15 @@ struct WindowEvents {
     /// The user asked the window to close — its close button, Alt+F4. False
     /// keeps it open. `RequestClose` does not ask.
     std::function<bool()> closing;
+    // ---- A Mac's alone: nothing raises these anywhere else ----
+    /// Files handed to the application, as UTF-8 paths: dropped on the window,
+    /// or opened from the Finder.
+    std::function<void(std::vector<std::string> paths)> openPaths;
+    /// Two fingers on a trackpad, in `scroll`'s units. True when taken; false
+    /// leaves the event to `scroll`, as a wheel's.
+    std::function<bool(f64 xoffset, f64 yoffset)> trackpadScroll;
+    /// A pinch, as the share the fingers moved apart by.
+    std::function<void(f64 amount)> magnify;
 };
 
 class PlatformWindow {
@@ -66,6 +77,9 @@ public:
     /// the frame loop is stopped, and what keeps the window alive meanwhile.
     bool PollEscape();
     void SetTitle(const char* title);
+    /// A Mac window's document mark: the dot in its close button while edits
+    /// are unsaved, and the file behind its title. Nothing anywhere else.
+    void SetDocument(const std::string& path, bool edited);
     /// Minimise the window: what `--mcp-test-iconify` checks the agent's
     /// renders survive (MCP_SERVER_PLAN.md F7).
     void Iconify();
@@ -91,6 +105,11 @@ private:
     static void CursorPosCallback(GLFWwindow* w, double x, double y);
     static void ScrollCallback(GLFWwindow* w, double xoff, double yoff);
     static void WindowCloseCallback(GLFWwindow* w);
+#if defined(__APPLE__)
+    static void DropCallback(GLFWwindow* w, int count, const char** paths);
+    /// A Control-click is the right button's on a Mac, until that press ends.
+    bool controlClick_ = false;
+#endif
 
     renderer::RenderService& service_;
     WindowEvents events_;

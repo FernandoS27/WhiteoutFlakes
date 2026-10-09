@@ -219,6 +219,10 @@ enum class Hotkey : u16 {
     CurveFlat,
     CurveLinear,
     CurveNormalize,
+    // The application's own, appended likewise. Bound on a Mac alone, where
+    // Cmd+, and Cmd+W are every application's; elsewhere they wait for a key.
+    Settings,
+    CloseTab,
     Count,
 };
 
@@ -263,7 +267,8 @@ enum class Group : u8 {
 
 /// One key and its modifiers (Ctrl and Shift; Alt is the camera's), or a typed
 /// character, which follows the keyboard layout: `/` is Shift+7 on a German
-/// keyboard, where no key is ImGui's Slash.
+/// keyboard, where no key is ImGui's Slash. On a Mac, Dear ImGui's Ctrl is the
+/// Command key and its Super the Control key, a third modifier there alone.
 struct Binding {
     ImGuiKeyChord chord = ImGuiKey_None;
     char character = 0;
@@ -293,6 +298,8 @@ std::optional<Hotkey> Find(std::string_view name);
 
 std::span<const Binding> Bindings(Hotkey hotkey);
 void SetBindings(Hotkey hotkey, std::vector<Binding> bindings);
+/// What Reset puts back: the table's keys, or the Mac's own where it has them.
+std::vector<Binding> Defaults(Hotkey hotkey);
 bool IsDefault(Hotkey hotkey);
 void ResetBindings(Hotkey hotkey);
 void ResetAll();
@@ -306,6 +313,15 @@ bool Down(Hotkey hotkey);
 /// the arrows unowned, and a claim made only on the press is seen a frame late.
 void ClaimKeys(Hotkey hotkey, ImGuiID owner);
 void SetCapturing(bool capturing);
+bool Capturing();
+/// The modifiers a binding can carry that are held now, for the Hotkeys
+/// window's listening.
+ImGuiKeyChord BindingModsHeld();
+/// Run @p hotkey as its key would have: Pressed answers true for it through
+/// the next frame. For a command raised from outside ImGui (the Mac's menu bar).
+void Trigger(Hotkey hotkey);
+/// That frame is over; once a frame, after the UI.
+void EndFrame();
 
 /// While the right button is held in the view (OrbitCameraInput), only the kFly
 /// commands read as pressed or down.
@@ -316,6 +332,7 @@ bool Flew();
 void SetFlew(bool flew);
 
 /// The ini's spelling, `Ctrl+Shift+Z` or `'/'`, in English whatever the UI is.
+/// `Super+` is the Mac's Control key, and matches nothing anywhere else.
 std::string Text(const Binding& binding);
 std::optional<Binding> Parse(std::string_view text);
 /// The UI's spelling, with the modifiers and named keys in the active language.
