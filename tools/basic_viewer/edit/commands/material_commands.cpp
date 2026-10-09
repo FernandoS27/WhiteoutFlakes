@@ -10,6 +10,7 @@
 #include <whiteout/models/wem/native/mdx_native.h>
 
 #include <algorithm>
+#include <iterator>
 
 namespace whiteout::flakes::edit::commands {
 
@@ -24,12 +25,21 @@ u32 Bound(const wem::Model& model, wem::ProfileId profile, u32 slot) {
     return set->slotBindings[slot].byLook[0];
 }
 
-/// A layer's texture set as a command reports it: its kind, a loop's frames
+/// An HD layer's maps as the commands name them, by position; the first is
+/// every layer's colour map.
+constexpr const char* kMapNames[] = {"diffuse", "normal", "orm", "emissive", "team"};
+
+/// Which of a layer's maps a set command edits: "slot", the colour map by default.
+u32 MapArg(Args& args) {
+    return args.Enum("slot", {{"diffuse", 0u}, {"normal", 1u}, {"orm", 2u}, {"emissive", 3u}, {"team", 4u}}, 0u);
+}
+
+/// One map's texture set as a command reports it: its kind, a loop's frames
 /// and clip, a keyed set's textures and how many keys name them.
-json::Value TextureSetSummary(const EditSession& session, u32 slot, u32 layer) {
+json::Value TextureSetSummary(const EditSession& session, u32 slot, u32 layer, u32 map) {
     const wem::Document& document = session.Document();
     const HandleTable& handles = session.Handles();
-    const TextureSetView view = TextureSetOf(document, session.ModelIndex(), session.Profile(), slot, layer);
+    const TextureSetView view = TextureSetOf(document, session.ModelIndex(), session.Profile(), slot, layer, map);
     json::Value out = json::Value::object();
     const auto texture = [&](u32 index) {
         return index < document.textures.size() ? Str(handles.HandleOf(HandleKind::Texture, index)) : json::Value{};
@@ -77,7 +87,21 @@ json::Value MaterialSummary(const EditSession& session, u32 slot) {
         json::Value layers = json::Value::array();
         for (const native::MdxLayer& layer : block->layers) {
             json::Value l = json::Value::object();
-            l.set("texture_set", TextureSetSummary(session, slot, static_cast<u32>(&layer - block->layers.data())));
+            const u32 index = static_cast<u32>(&layer - block->layers.data());
+            l.set("texture_set", TextureSetSummary(session, slot, index, 0));
+            // An HD layer's other slots, where one has a set of its own.
+            json::Value slots = json::Value::object();
+            bool any = false;
+            for (u32 map = 1; map < std::size(kMapNames) && map < layer.subTextures.size(); ++map) {
+                const TextureSetKind kind =
+                    TextureSetOf(document, session.ModelIndex(), session.Profile(), slot, index, map).kind;
+                if (kind == TextureSetKind::Single)
+                    continue;
+                slots.set(kMapNames[map], TextureSetSummary(session, slot, index, map));
+                any = true;
+            }
+            if (any)
+                l.set("slot_texture_sets", std::move(slots));
             const u32 texture = ColourMapOfLayer(layer);
             l.set("texture", texture < document.textures.size()
                                  ? Str(session.Handles().HandleOf(HandleKind::Texture, texture))
@@ -368,8 +392,7 @@ CommandResult MaterialStockSlot(CommandContext& context, const json::Value& json
     Args args(json, session);
     const u32 slot = args.Handle(HandleKind::Material, "material");
     const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
-    const u32 which = args.Enum("slot", {{"diffuse", 0u}, {"normal", 1u}, {"orm", 2u}, {"emissive", 3u}, {"team", 4u}},
-                                0u);
+    const u32 which = MapArg(args);
     if (!args.Ok())
         return args.Failed();
     std::string error;
@@ -421,6 +444,7 @@ CommandResult MaterialTextureLoop(CommandContext& context, const json::Value& js
     Args args(json, session);
     const u32 slot = args.Handle(HandleKind::Material, "material");
     const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    const u32 map = MapArg(args);
     const u32 ms = static_cast<u32>(args.Number("ms", 100.0f));
     const json::Value* list = args.Raw("frames");
     std::vector<LoopFrame> frames;
@@ -437,9 +461,10 @@ CommandResult MaterialTextureLoop(CommandContext& context, const json::Value& js
         return args.Failed();
     std::string why;
     TextureSetEdit edit =
-        SetTextureLoop(session.Document(), session.ModelIndex(), session.Profile(), slot, layer, frames, &why);
+        SetTextureLoop(session.Document(), session.ModelIndex(), session.Profile(), slot, layer, map, frames, &why);
     return SetDone(session, slot, std::move(edit), why, "Texture loop",
-                   "The layer's texture loops over " + std::to_string(frames.size()) + " frame(s), " +
+                   "The layer's " + std::string(kMapNames[map]) + " texture loops over " +
+                       std::to_string(frames.size()) + " frame(s), " +
                        std::to_string(LoopMs(frames)) + " ms a loop, on a global loop of its own clock.",
                    "The layer already loops over those frames.");
 }
@@ -449,6 +474,7 @@ CommandResult MaterialTextureLoopNumbered(CommandContext& context, const json::V
     Args args(json, session);
     const u32 slot = args.Handle(HandleKind::Material, "material");
     const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    const u32 map = MapArg(args);
     const std::string first = args.String("first");
     const u32 count = static_cast<u32>(args.Number("count", 1.0f));
     const u32 ms = static_cast<u32>(args.Number("ms", 100.0f));
@@ -456,11 +482,11 @@ CommandResult MaterialTextureLoopNumbered(CommandContext& context, const json::V
         return args.Failed();
     const std::vector<std::string> paths = NumberedPaths(first, count);
     if (paths.empty())
-        return CommandResult::Fail("first needs a number before its extension to count up from, e.g. "
+        return CommandResult::Fail("first needs a number in its file name to count up from, e.g. "
                                    "Textures\\\\Water0001.blp.");
     std::string why;
     TextureSetEdit edit = AppendLoopFrames(session.Document(), session.ModelIndex(), session.Profile(), slot, layer,
-                                           paths, args.Bool("wrap", true) ? 0x3u : 0u, ms, &why);
+                                           map, paths, args.Bool("wrap", true) ? 0x3u : 0u, ms, &why);
     return SetDone(session, slot, std::move(edit), why, "Texture loop",
                    "Added " + std::to_string(paths.size()) + " frame(s), " + paths.front() + " to " + paths.back() +
                        ", to the layer's texture loop.",
@@ -472,12 +498,14 @@ CommandResult MaterialTextureSetClear(CommandContext& context, const json::Value
     Args args(json, session);
     const u32 slot = args.Handle(HandleKind::Material, "material");
     const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    const u32 map = MapArg(args);
     if (!args.Ok())
         return args.Failed();
-    TextureSetEdit edit = ClearTextureSet(session.Document(), session.ModelIndex(), session.Profile(), slot, layer);
+    TextureSetEdit edit =
+        ClearTextureSet(session.Document(), session.ModelIndex(), session.Profile(), slot, layer, map);
     return SetDone(session, slot, std::move(edit), {}, "Remove texture set",
-                   "The layer shows its one colour map again: its texture keys are gone from every clip.",
-                   "The layer has no texture set: nothing keys its texture.");
+                   "The slot shows its one texture again: its texture keys are gone from every clip.",
+                   "The slot has no texture set: nothing keys its texture.");
 }
 
 CommandResult MaterialTextureSetReplace(CommandContext& context, const json::Value& json) {
@@ -485,17 +513,18 @@ CommandResult MaterialTextureSetReplace(CommandContext& context, const json::Val
     Args args(json, session);
     const u32 slot = args.Handle(HandleKind::Material, "material");
     const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    const u32 map = MapArg(args);
     const u32 from = args.Handle(HandleKind::Texture, "from");
     const u32 to = args.Handle(HandleKind::Texture, "to");
     if (!args.Ok())
         return args.Failed();
     TextureSetEdit edit =
-        ReplaceSetTexture(session.Document(), session.ModelIndex(), session.Profile(), slot, layer, from, to);
+        ReplaceSetTexture(session.Document(), session.ModelIndex(), session.Profile(), slot, layer, map, from, to);
     return SetDone(session, slot, std::move(edit), {}, "Replace set texture",
-                   "Every key of the layer's texture that named '" +
-                       session.Handles().HandleOf(HandleKind::Texture, from) + "' names the other, and its own "
-                       "colour map with them when that was it.",
-                   "Nothing on that layer names that texture.");
+                   "Every key of the slot's texture that named '" +
+                       session.Handles().HandleOf(HandleKind::Texture, from) + "' names the other, and the slot's "
+                       "own texture with them when that was it.",
+                   "Nothing on that slot names that texture.");
 }
 
 CommandResult MaterialCopy(CommandContext& context, const json::Value& json) {
@@ -642,11 +671,14 @@ void RegisterMaterialCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{)" + material + "," + layer +
               R"(},"required":["material"],"additionalProperties":false})",
           {}, MaterialTextureAnimation);
-    // A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md §7.6).
+    // A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md §7.6), one per slot of an HD layer.
+    const std::string map =
+        R"("slot":{"type":"string","enum":["diffuse","normal","orm","emissive","team"],"default":"diffuse",
+            "description":"Which of an HD or Crystal layer's textures; any layer has diffuse, its colour map."})";
     r.Add("material_texture_loop",
           "Make a layer's texture a looping set: frames shown in order on a global loop of their own, under every "
           "animation (water, fire). A keyed set's keys go first.",
-          R"({"type":"object","properties":{)" + material + "," + layer +
+          R"({"type":"object","properties":{)" + material + "," + layer + "," + map +
               R"(,"frames":{"type":"array","minItems":1,"maxItems":512,"items":{"type":"object","properties":{
                 "texture":{"type":"string"},"ms":{"type":"integer","minimum":1,"maximum":600000}},
                 "required":["texture"],"additionalProperties":false},
@@ -656,9 +688,10 @@ void RegisterMaterialCommands(CommandRegistry& r) {
               "required":["material","frames"],"additionalProperties":false})",
           {.idempotent = true}, MaterialTextureLoop);
     r.Add("material_texture_loop_numbered",
-          "Append frames to a layer's texture loop over a numbered run of files counting up from the first "
-          "(Water0001.blp, Water0002.blp, ...); textures the document lacks are added.",
-          R"({"type":"object","properties":{)" + material + "," + layer +
+          "Append frames to a layer's texture loop over a numbered run of files counting up from the first, by "
+          "the last number in its name (Water0001.blp, Water0002.blp, ... or Water_0001_Normal.tif, ...); textures "
+          "the document lacks are added.",
+          R"({"type":"object","properties":{)" + material + "," + layer + "," + map +
               R"(,"first":{"type":"string","minLength":1,"description":"The first file's game path."},
               "count":{"type":"integer","minimum":1,"maximum":512},
               "ms":{"type":"integer","minimum":1,"maximum":600000,"default":100},
@@ -666,15 +699,15 @@ void RegisterMaterialCommands(CommandRegistry& r) {
               "required":["material","first","count"],"additionalProperties":false})",
           {}, MaterialTextureLoopNumbered);
     r.Add("material_texture_set_clear",
-          "Back to one colour map: remove a layer's texture keys from every clip, and its loop when nothing else "
+          "Back to one texture: remove a layer slot's texture keys from every clip, and its loop when nothing else "
           "runs on it.",
-          R"({"type":"object","properties":{)" + material + "," + layer +
+          R"({"type":"object","properties":{)" + material + "," + layer + "," + map +
               R"(},"required":["material"],"additionalProperties":false})",
           {.destructive = true, .idempotent = true}, MaterialTextureSetClear);
     r.Add("material_texture_set_replace",
-          "Point every key of a layer's texture set that names one texture at another, and the layer's own colour "
-          "map when it is that one.",
-          R"({"type":"object","properties":{)" + material + "," + layer +
+          "Point every key of a layer slot's texture set that names one texture at another, and the slot's own "
+          "texture when it is that one.",
+          R"({"type":"object","properties":{)" + material + "," + layer + "," + map +
               R"(,"from":{"type":"string"},"to":{"type":"string"}},
               "required":["material","from","to"],"additionalProperties":false})",
           {.idempotent = true}, MaterialTextureSetReplace);

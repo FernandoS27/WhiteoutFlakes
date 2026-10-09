@@ -273,9 +273,22 @@ std::vector<TrackRow> MaterialTracks(const wem::Document& document, u32 model, w
         };
         rows.push_back(Row(layer(Channel::Alpha), Type::F32, "track.alpha", "track.layer"));
         rows.push_back(Row(layer(Channel::TextureIndex), Type::U32, "track.texture", "track.layer"));
+        const wem::native::MdxLayer* native = NativeLayer(*material, ordinal);
+        // An HD layer's other maps, each a texture track of its own (MATERIALS
+        // §7.6): where the layer has the slot, and wherever something keys it.
+        // The game draws the map's own reflection over the environment slot, so
+        // that one is listed only when a file brought it keyed.
+        constexpr const char* kMapTextures[] = {"track.texture.normal", "track.texture.orm",
+                                                "track.texture.emissive", "track.texture.team",
+                                                "track.texture.environment"};
+        for (u32 map = 1; map < wem::kLayerTextureSlots; ++map) {
+            const Channel channel = wem::LayerTextureChannel(map);
+            const bool offered = native && map < native->subTextures.size() && map + 1 < wem::kLayerTextureSlots;
+            if (offered || FindChannel(source, layer(channel)))
+                rows.push_back(Row(layer(channel), Type::U32, kMapTextures[map - 1], "track.layer"));
+        }
         // Emissive gain where the layer's block holds one, as the Materials form
         // shows it (HD, Crystal and SD on HD) — and wherever something keys it.
-        const wem::native::MdxLayer* native = NativeLayer(*material, ordinal);
         const bool reforged = native && (native->isHd || native->shaderType == wem::native::MdxShaderType::SDOnHD);
         if (reforged || FindChannel(source, layer(Channel::Emissive)))
             rows.push_back(Row(layer(Channel::Emissive), Type::F32, "track.emissive", "track.layer"));

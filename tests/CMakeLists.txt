@@ -425,6 +425,11 @@ wdx_add_test(material_edits_test material_edits_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_motion.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/skin_brush.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/extent_edits.cpp")
+# The Storage Picker's selection of several files (EDIT_MODE_MATERIALS_DESIGN.md
+# 5.5): what plain, Ctrl and Shift clicks make of it, apart from the panel.
+wdx_add_test(explorer_selection_test explorer_selection_test.cpp)
+target_include_directories(explorer_selection_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/model_explorer")
 # A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md 7.6): a file's flipbooks
 # read as a loop or a keyed set, and each verb written where toMdx reads it.
 wdx_add_test(texture_sets_test texture_sets_test.cpp

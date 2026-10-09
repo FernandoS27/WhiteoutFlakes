@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -15,6 +16,10 @@ std::optional<std::filesystem::path> PickModelToOpen();
 
 /// An image for a texture entry, opening in @p folder (the model's own).
 std::optional<std::filesystem::path> PickTextureFile(const std::filesystem::path& folder);
+
+/// The same dialog taking several images at once, a numbered run of frames
+/// say. Empty when the user cancels.
+std::vector<std::filesystem::path> PickTextureFiles(const std::filesystem::path& folder);
 
 /// A PopcornFX effect (`.pkb`) for a PopcornFX emitter, opening in @p folder.
 std::optional<std::filesystem::path> PickEffectFile(const std::filesystem::path& folder);

@@ -102,8 +102,11 @@ public:
     /// Append @p texture unless the document has it already, in which case the
     /// existing entry is selected and the panel says so (§5.1).
     void AddTextureFrom(const edit::wem::TextureRef& texture);
-    /// New texture from the Storage Explorer (§5.5) or a file beside the model
-    /// (§5.6).
+    /// The same for a run of files picked at once, as one undo step: each path
+    /// found or appended, in the order a numbered run reads.
+    void AddTexturesFrom(std::vector<std::string> paths);
+    /// New textures from the Storage Explorer (§5.5) or from files beside the
+    /// model (§5.6). Either takes several at once: a whole sequence.
     void NewTextureFromStorage();
     void NewTextureFromDisk();
     /// Why Browse Disk is refused for the active document, or null: a model
@@ -123,6 +126,11 @@ public:
     void SelectTabForShot(i32 tab) {
         shotTab_ = tab;
     }
+    /// `--ui-shot` only: a run of files for New, added once the Textures tab
+    /// is up, as a pick's arrive there.
+    void AddTexturesForShot(std::vector<std::string> paths) {
+        shotAdd_ = std::move(paths);
+    }
     /// `--ui-shot` only: scroll the panel so the layer form starts at its top.
     /// The whole form is taller than the harness's window.
     void ScrollToLayerFormForShot() {
@@ -131,6 +139,10 @@ public:
     /// `--ui-shot` only: the layer the form opens on, where it is not the first.
     void SelectLayerForShot(u32 layer) {
         shotLayer_ = layer;
+    }
+    /// `--ui-shot` only: the map of that layer whose texture set the form shows.
+    void SelectMapForShot(u32 map) {
+        shotMap_ = map;
     }
 
 private:
@@ -160,26 +172,35 @@ private:
     void BuildLayerForm(edit::EditSession& session, u32 slot, u32 material,
                         edit::wem::native::MdxMaterial block);
     void BuildAnimation(edit::EditSession& session, u32 slot);
-    /// A layer's texture set (§7.6): which kind it is, and that kind's editor.
-    /// True when it wrote the document, whose block the caller then holds stale.
+    /// The texture set of the form's layer and map (§7.6): which kind it is,
+    /// and that kind's editor. True when it wrote the document, whose block the
+    /// caller then holds stale.
     bool BuildTextureSet(edit::EditSession& session, u32 slot, u32 material,
                          const edit::wem::native::MdxMaterial& block);
     bool BuildLoopSet(edit::EditSession& session, u32 slot, const edit::TextureSetView& view);
     bool BuildNumberedFrames(edit::EditSession& session, u32 slot, const edit::TextureSetView& view);
     bool BuildKeyedSet(edit::EditSession& session, u32 slot, u32 material,
                        const edit::wem::native::MdxMaterial& block, const edit::TextureSetView& view);
-    /// The set of the form's layer made @p to, asking first when that drops keys.
+    /// The set of the form's layer and map made @p to, asking first when that
+    /// drops keys.
     bool ChangeSetKind(edit::EditSession& session, u32 slot, const edit::TextureSetView& view,
                        edit::TextureSetKind shown, edit::TextureSetKind to);
     bool BuildSetConfirm(edit::EditSession& session);
-    bool CommitLoop(edit::EditSession& session, u32 slot, std::span<const edit::LoopFrame> frames);
-    /// The form's layer's texture track in the Curve Editor's tool window.
+    /// The kind map @p map of @p layer shows as: its set's, or Keyed for one
+    /// staged as a keyed set before its first key.
+    edit::TextureSetKind SetKindShown(const edit::EditSession& session, u32 slot, u32 layer, u32 map) const;
+    /// @p frames as the loop of map @p map of the form's layer.
+    bool CommitLoop(edit::EditSession& session, u32 slot, u32 map, std::span<const edit::LoopFrame> frames);
+    /// The texture track of the form's layer and map in the Curve Editor's tool
+    /// window.
     void OpenTextureTrack(edit::EditSession& session, u32 slot, const edit::TextureSetView& view);
     /// A texture combo for one row of a set, @p width wide: the document's
     /// textures by label. True when another was picked.
     /// One of @p taken, which the set holds already, is listed and not offered.
+    /// @p shared is how much of their names' start the set's rows have in
+    /// common, which a narrow row leaves out.
     bool SetTextureCombo(const char* id, const edit::wem::Document& document, u32& texture, f32 width,
-                         std::span<const u32> taken = {});
+                         std::span<const u32> taken = {}, usize shared = 0);
     /// A whole-number field journalled once, on the way out: the value typed is
     /// held from the keystroke that parsed it to the frame the field is left,
     /// and until then the field shows the document's.
@@ -192,8 +213,10 @@ private:
     void BuildPreviewPane(edit::EditSession& session, u32 slot);
     /// Draw @p slot's still at (@p x, @p y), @p size across.
     void DrawMaterialThumbnail(edit::EditSession& session, u32 slot, f32 x, f32 y, f32 size);
-    /// A texture combo: every document texture by its label.
-    bool TexturePicker(const char* id, const edit::wem::Document& document, u32& texture);
+    /// A texture combo: every document texture by its label. @p narrower is
+    /// what leads it on its row, taken off its width so its label still lines
+    /// up with the form's others.
+    bool TexturePicker(const char* id, const edit::wem::Document& document, u32& texture, f32 narrower = 0.0f);
     /// A row's thumbnail of document texture @p texture, its top left at
     /// (@p x, @p y).
     void DrawTextureThumbnail(const edit::wem::Document& document, u32 texture, f32 x, f32 y,
@@ -240,6 +263,8 @@ private:
     std::string rebakeReport_;
     bool shotScrollToLayer_ = false;
     u32 shotLayer_ = edit::wem::kInvalidIndex;
+    u32 shotMap_ = edit::wem::kInvalidIndex;
+    std::vector<std::string> shotAdd_;
 
     // ---- Requests made from outside the panel's window (the ribbon, a key),
     // honoured inside it, where the popups live ----
@@ -265,6 +290,9 @@ private:
     // ---- The material form's scratch ----
     u32 formSlot_ = edit::wem::kInvalidIndex;
     u32 formLayer_ = 0;
+    /// Which of the layer's maps the texture set below the rows is of (§7.6):
+    /// 0 the colour map, the rest an HD layer's slots by position.
+    u32 formMap_ = 0;
     std::string nameBuffer_;
     bool gestureActive_ = false;
     edit::MaterialCapture gestureCapture_;
@@ -285,10 +313,12 @@ private:
     int numberedMs_ = 100;
     u32 numberedSlot_ = edit::wem::kInvalidIndex;
     u32 numberedLayer_ = edit::wem::kInvalidIndex;
+    u32 numberedMap_ = 0;
     /// Leaving a keyed set drops its keys in every animation: asked first.
     struct SetConfirm {
         u32 slot = edit::wem::kInvalidIndex;
         u32 layer = 0;
+        u32 map = 0;
         edit::TextureSetKind to = edit::TextureSetKind::Single;
         u32 keys = 0;
         u32 clips = 0;
@@ -300,8 +330,16 @@ private:
     enum class PickPurpose : u8 { None, NewTexture, Relink, LoopFirst };
     PickPurpose pickPurpose_ = PickPurpose::None;
     u32 pickTexture_ = edit::wem::kInvalidIndex;
+    /// A loop's Browse: the material slot, layer and map its frames are for.
+    struct PickMap {
+        u32 slot = edit::wem::kInvalidIndex;
+        u32 layer = 0;
+        u32 map = 0;
+    };
+    PickMap pickMap_;
     bool pickArrived_ = false;
-    std::string pickedPath_;
+    /// What was picked: one path, or the several a New texture takes at once.
+    std::vector<std::string> pickedPaths_;
 
     // ---- The material preview (§9) ----
     std::unique_ptr<MaterialPreviewPool> pool_;

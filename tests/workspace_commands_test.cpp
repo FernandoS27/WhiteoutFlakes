@@ -232,6 +232,37 @@ TEST_CASE("A layer's texture set looped, numbered, replaced, cleared and keyed, 
     UndoesWhole(session, "track_key", key + "\"" + second + "\"}");
     CHECK(kind(Ok(session, "material_layer", m + "}")) == "keyed");
     CHECK_FALSE(Call(session, "track_key", key + "99}").ok);
+
+    // A classic layer has its colour map alone; an HD layer has a set for each
+    // of its slots, beside the colour map's.
+    const std::string loop = R"(,"frames":[{"texture":")" + first + R"("},{"texture":")" + second + R"("}],"ms":50})";
+    CHECK_FALSE(Call(session, "material_texture_loop", m + R"(,"slot":"normal")" + loop).ok);
+    Ok(session, "profile_add", R"({"profile":"wc3_reforged"})");
+    Ok(session, "profile_activate", R"({"profile":"wc3_reforged"})");
+    Ok(session, "material_shader", m + R"(,"shader":"hd"})");
+    const auto slotKind = [](const commands::CommandResult& r, const char* slot) {
+        const json::Value* sets = r.data.arrayOf("layers").at(0).find("slot_texture_sets");
+        const json::Value* set = sets ? sets->find(slot) : nullptr;
+        return set ? set->stringOf("kind") : std::string("single");
+    };
+    const std::string own = kind(Ok(session, "material_layer", m + "}"));
+    const commands::CommandResult normal =
+        UndoesWhole(session, "material_texture_loop", m + R"(,"slot":"normal")" + loop);
+    CHECK(slotKind(normal, "normal") == "loop");
+    CHECK(slotKind(normal, "orm") == "single");
+    CHECK(kind(normal) == own);
+    CHECK_FALSE(Call(session, "material_texture_loop", m + R"(,"slot":"sideways")" + loop).ok);
+    // A slot is keyed on its own channel, a texture by its handle.
+    const std::string ormKey = R"({"clip":")" + clip + R"(","ms":0,"target":{"material":")" + material +
+                               R"(","channel":"ormTextureIndex"},"value":")" + second + R"("})";
+    UndoesWhole(session, "track_key", ormKey);
+    CHECK(slotKind(Ok(session, "material_layer", m + "}"), "orm") == "keyed");
+    UndoesWhole(session, "material_texture_set_replace",
+                m + R"(,"slot":"normal","from":")" + second + R"(","to":")" + first + R"("})");
+    const commands::CommandResult cleared =
+        UndoesWhole(session, "material_texture_set_clear", m + R"(,"slot":"normal"})");
+    CHECK(slotKind(cleared, "normal") == "single");
+    CHECK(slotKind(cleared, "orm") == "keyed");
 }
 
 TEST_CASE("Nodes copied where they stand, one step", "[mcp][workspaces]") {

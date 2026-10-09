@@ -11,6 +11,7 @@
 #include <cctype>
 #include <charconv>
 #include <cstring>
+#include <iterator>
 #include <utility>
 #include <variant>
 
@@ -26,8 +27,9 @@ struct LayerAt {
     const wem::native::MdxMaterial* block = nullptr;
 };
 
-LayerAt FindLayer(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer) {
-    if (model >= document.models.size())
+/// The block of layer @p layer, where the layer has map @p map.
+LayerAt FindLayer(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer, u32 map) {
+    if (model >= document.models.size() || map >= wem::kLayerTextureSlots)
         return {};
     const wem::Model& source = document.models[model];
     const wem::ProfileMaterialSet* set = source.setFor(profile);
@@ -36,6 +38,9 @@ LayerAt FindLayer(const wem::Document& document, u32 model, wem::ProfileId profi
         return {};
     const auto* block = std::get_if<wem::native::MdxMaterial>(&resolved->Native());
     if (!block || layer >= block->layers.size())
+        return {};
+    // Every layer has a colour map; the rest are an HD layer's sub-textures.
+    if (map != 0 && map >= block->layers[layer].subTextures.size())
         return {};
     return {static_cast<u32>(resolved - set->materials.data()), block};
 }
@@ -91,10 +96,16 @@ u32 IndexOf(const wem::Document& document, const wem::Clip* clip) {
     return clip ? static_cast<u32>(clip - document.clips.data()) : kInvalidIndex;
 }
 
-std::string LoopName(const wem::Model& model, u32 slot, u32 layer) {
+std::string LoopName(const wem::Model& model, u32 slot, u32 layer, u32 map) {
+    // A clip's name is the file's, not the interface's: plain words.
+    constexpr const char* kMaps[] = {"", " normal", " ORM", " emissive", " team colour", " environment"};
     const std::string name = slot < model.materialSlots.size() ? model.materialSlots[slot] : std::to_string(slot);
-    return name + " layer " + std::to_string(layer) + " textures";
+    return name + " layer " + std::to_string(layer) + (map < std::size(kMaps) ? kMaps[map] : "") + " textures";
 }
+
+constexpr const char* kNoSuchMap =
+    "the material has no such layer in the profile being edited, or the layer no such texture slot: only an HD "
+    "layer has its six";
 
 /// Take back what a verb applied before it was refused, newest first.
 void Unwind(wem::Document& document, u32 model, std::vector<EditStep>& steps) {
@@ -118,31 +129,33 @@ u32 Resolved(const wem::Document& document, const wem::TextureRef& texture) {
 
 } // namespace
 
-wem::TrackTarget TextureTrack(wem::ProfileId profile, u32 slot, u32 layer) {
+wem::TrackTarget TextureTrack(wem::ProfileId profile, u32 slot, u32 layer, u32 map) {
     wem::TrackTarget target;
     target.kind = wem::TrackTarget::Kind::MaterialLayer;
     target.material.profile = profile;
     target.material.slot = slot;
     target.material.look = 0;
     target.sub = layer;
-    target.channel = wem::Channel::TextureIndex;
+    target.channel = wem::LayerTextureChannel(map);
     return target;
 }
 
 bool IsTextureTrack(const wem::TrackTarget& target, wem::geom::AttrType type) {
-    return target.kind == wem::TrackTarget::Kind::MaterialLayer && target.channel == wem::Channel::TextureIndex &&
-           target.sub != wem::kWholeMaterial && type == wem::geom::AttrType::U32;
+    return target.kind == wem::TrackTarget::Kind::MaterialLayer &&
+           wem::LayerTextureSlot(target.channel) != kInvalidIndex && target.sub != wem::kWholeMaterial &&
+           type == wem::geom::AttrType::U32;
 }
 
-TextureSetView TextureSetOf(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer) {
+TextureSetView TextureSetOf(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
+                            u32 map) {
     TextureSetView view;
-    const LayerAt at = FindLayer(document, model, profile, slot, layer);
+    const LayerAt at = FindLayer(document, model, profile, slot, layer, map);
     if (!at.block)
         return view;
     view.valid = true;
-    view.texture = ColourMapOfLayer(at.block->layers[layer]);
+    view.texture = MapOfLayer(at.block->layers[layer], map);
     view.members.push_back({view.texture, 0, 0});
-    const wem::AnimChannel* channel = FindChannel(document.models[model], TextureTrack(profile, slot, layer));
+    const wem::AnimChannel* channel = FindChannel(document.models[model], TextureTrack(profile, slot, layer, map));
     if (!channel || channel->valueType != wem::geom::AttrType::U32)
         return view;
     view.channel = channel->id;
@@ -198,12 +211,19 @@ u32 LoopMs(std::span<const LoopFrame> frames) {
 }
 
 std::vector<std::string> NumberedPaths(const std::string& first, u32 count) {
+    const auto digit = [&](usize at) { return std::isdigit(static_cast<unsigned char>(first[at])) != 0; };
     const usize folder = first.find_last_of("/\\");
+    const usize name = folder == std::string::npos ? 0 : folder + 1;
     usize end = first.find_last_of('.');
-    if (end == std::string::npos || (folder != std::string::npos && end < folder))
+    if (end == std::string::npos || end < name)
         end = first.size();
+    // The last number of the file's own name: a frame's number is followed by
+    // the extension, or by what the map is (`_0007_Normal`). A folder's is
+    // never the file's.
+    while (end > name && !digit(end - 1))
+        --end;
     usize begin = end;
-    while (begin > 0 && std::isdigit(static_cast<unsigned char>(first[begin - 1])))
+    while (begin > name && digit(begin - 1))
         --begin;
     // Eighteen digits is as far as a 64-bit count reaches without wrapping.
     const usize width = end - begin;
@@ -222,16 +242,56 @@ std::vector<std::string> NumberedPaths(const std::string& first, u32 count) {
     return paths;
 }
 
+bool NumberedPathLess(const std::string& a, const std::string& b) {
+    const auto digit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; };
+    usize i = 0;
+    usize j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (digit(a[i]) && digit(b[j])) {
+            // Two numbers: without their leading zeroes the longer is the larger.
+            usize iEnd = i;
+            usize jEnd = j;
+            while (iEnd < a.size() && digit(a[iEnd]))
+                ++iEnd;
+            while (jEnd < b.size() && digit(b[jEnd]))
+                ++jEnd;
+            usize iFrom = i;
+            usize jFrom = j;
+            while (iFrom + 1 < iEnd && a[iFrom] == '0')
+                ++iFrom;
+            while (jFrom + 1 < jEnd && b[jFrom] == '0')
+                ++jFrom;
+            if (iEnd - iFrom != jEnd - jFrom)
+                return iEnd - iFrom < jEnd - jFrom;
+            if (const int order = a.compare(iFrom, iEnd - iFrom, b, jFrom, jEnd - jFrom); order != 0)
+                return order < 0;
+            i = iEnd;
+            j = jEnd;
+            continue;
+        }
+        const int x = std::tolower(static_cast<unsigned char>(a[i]));
+        const int y = std::tolower(static_cast<unsigned char>(b[j]));
+        if (x != y)
+            return x < y;
+        ++i;
+        ++j;
+    }
+    // One is the other's start: the shorter first, and equal ones by their bytes.
+    if (a.size() - i != b.size() - j)
+        return a.size() - i < b.size() - j;
+    return a < b;
+}
+
 TextureSetEdit SetTextureLoop(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
-                              std::span<const LoopFrame> frames, std::string* why) {
+                              u32 map, std::span<const LoopFrame> frames, std::string* why) {
     const auto refused = [&](const char* reason) {
         if (why)
             *why = reason;
         return TextureSetEdit{};
     };
-    const LayerAt at = FindLayer(document, model, profile, slot, layer);
+    const LayerAt at = FindLayer(document, model, profile, slot, layer, map);
     if (!at.block)
-        return refused("the material has no such layer in the profile being edited");
+        return refused(kNoSuchMap);
     if (frames.empty())
         return refused("a loop needs at least one frame");
     for (const LoopFrame& frame : frames) {
@@ -240,11 +300,11 @@ TextureSetEdit SetTextureLoop(wem::Document& document, u32 model, wem::ProfileId
         if (frame.ms == 0)
             return refused("a frame shows for at least a millisecond");
     }
-    const wem::TrackTarget target = TextureTrack(profile, slot, layer);
+    const wem::TrackTarget target = TextureTrack(profile, slot, layer, map);
     if (const wem::AnimChannel* channel = FindChannel(document.models[model], target);
         channel && channel->valueType != wem::geom::AttrType::U32)
         return refused("the layer's texture track is not a whole number's");
-    const TextureSetView view = TextureSetOf(document, model, profile, slot, layer);
+    const TextureSetView view = TextureSetOf(document, model, profile, slot, layer, map);
     if (view.kind == TextureSetKind::Loop && view.texture == frames.front().texture &&
         std::equal(view.frames.begin(), view.frames.end(), frames.begin(), frames.end()))
         return {};
@@ -258,7 +318,7 @@ TextureSetEdit SetTextureLoop(wem::Document& document, u32 model, wem::ProfileId
     // The still: what plays where nothing reads the track.
     if (view.texture != frames.front().texture) {
         wem::native::MdxMaterial block = *at.block;
-        SetColourMap(block.layers[layer], frames.front().texture);
+        SetMapOfLayer(block.layers[layer], map, frames.front().texture);
         MaterialValueEdit still = SetMaterialBlock(document, model, profile, at.material, block, {}, why);
         if (still.empty()) {
             Unwind(document, model, edit.steps);
@@ -274,7 +334,7 @@ TextureSetEdit SetTextureLoop(wem::Document& document, u32 model, wem::ProfileId
     u32 loop = view.loop;
     if (!stays) {
         NewClip made;
-        made.name = LoopName(document.models[model], slot, layer);
+        made.name = LoopName(document.models[model], slot, layer, map);
         made.duration = static_cast<f32>(total) / 1000.0f;
         made.globalLoop = true;
         ClipAddEdit added = AddClip(document, model, made);
@@ -335,11 +395,11 @@ TextureSetEdit SetTextureLoop(wem::Document& document, u32 model, wem::ProfileId
 }
 
 TextureSetEdit AppendLoopFrames(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
-                                std::span<const std::string> paths, u32 flags, u32 ms, std::string* why) {
-    const TextureSetView view = TextureSetOf(document, model, profile, slot, layer);
+                                u32 map, std::span<const std::string> paths, u32 flags, u32 ms, std::string* why) {
+    const TextureSetView view = TextureSetOf(document, model, profile, slot, layer, map);
     if (!view.valid || paths.empty()) {
         if (why)
-            *why = !view.valid ? "the material has no such layer in the profile being edited" : "no texture was named";
+            *why = !view.valid ? kNoSuchMap : "no texture was named";
         return {};
     }
     TextureSetEdit edit;
@@ -361,7 +421,7 @@ TextureSetEdit AppendLoopFrames(wem::Document& document, u32 model, wem::Profile
         }
         frames.push_back({index, ms});
     }
-    TextureSetEdit loop = SetTextureLoop(document, model, profile, slot, layer, frames, why);
+    TextureSetEdit loop = SetTextureLoop(document, model, profile, slot, layer, map, frames, why);
     if (loop.empty()) {
         Unwind(document, model, edit.steps);
         return {};
@@ -371,9 +431,10 @@ TextureSetEdit AppendLoopFrames(wem::Document& document, u32 model, wem::Profile
     return edit;
 }
 
-TextureSetEdit ClearTextureSet(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer) {
+TextureSetEdit ClearTextureSet(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
+                               u32 map) {
     TextureSetEdit edit;
-    const TextureSetView view = TextureSetOf(document, model, profile, slot, layer);
+    const TextureSetView view = TextureSetOf(document, model, profile, slot, layer, map);
     if (!view.valid || view.kind == TextureSetKind::Single)
         return edit;
     AnimEdit none = SetController(document, model, view.channel, Controller::None);
@@ -388,15 +449,15 @@ TextureSetEdit ClearTextureSet(wem::Document& document, u32 model, wem::ProfileI
 }
 
 TextureSetEdit ReplaceSetTexture(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
-                                 u32 from, u32 to) {
+                                 u32 map, u32 from, u32 to) {
     TextureSetEdit edit;
-    const LayerAt at = FindLayer(document, model, profile, slot, layer);
+    const LayerAt at = FindLayer(document, model, profile, slot, layer, map);
     if (!at.block || from == to || to >= document.textures.size())
         return edit;
-    const TextureSetView view = TextureSetOf(document, model, profile, slot, layer);
+    const TextureSetView view = TextureSetOf(document, model, profile, slot, layer, map);
     if (view.texture == from) {
         wem::native::MdxMaterial block = *at.block;
-        SetColourMap(block.layers[layer], to);
+        SetMapOfLayer(block.layers[layer], map, to);
         if (MaterialValueEdit own = SetMaterialBlock(document, model, profile, at.material, block); !own.empty())
             edit.steps.emplace_back(std::move(own));
     }
@@ -461,45 +522,47 @@ bool CommitTextureSet(EditSession& session, TextureSetEdit edit, std::string lab
 // ---- What a keyed set is offered -------------------------------------------------
 
 const TextureSetStaging::Entry* TextureSetStaging::Find(const wem::Model& model, wem::ProfileId profile, u32 slot,
-                                                        u32 layer) const {
+                                                        u32 layer, u32 map) const {
     if (slot >= model.materialSlots.size())
         return nullptr;
     for (const Entry& entry : entries_)
-        if (entry.profile == profile && entry.layer == layer && entry.slot == model.materialSlots[slot])
+        if (entry.profile == profile && entry.layer == layer && entry.map == map &&
+            entry.slot == model.materialSlots[slot])
             return &entry;
     return nullptr;
 }
 
 TextureSetStaging::Entry* TextureSetStaging::Find(const wem::Model& model, wem::ProfileId profile, u32 slot,
-                                                  u32 layer) {
-    return const_cast<Entry*>(std::as_const(*this).Find(model, profile, slot, layer));
+                                                  u32 layer, u32 map) {
+    return const_cast<Entry*>(std::as_const(*this).Find(model, profile, slot, layer, map));
 }
 
-bool TextureSetStaging::Staged(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer) const {
-    return Find(model, profile, slot, layer) != nullptr;
+bool TextureSetStaging::Staged(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map) const {
+    return Find(model, profile, slot, layer, map) != nullptr;
 }
 
-void TextureSetStaging::Stage(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer) {
-    if (slot >= model.materialSlots.size() || Find(model, profile, slot, layer))
+void TextureSetStaging::Stage(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map) {
+    if (slot >= model.materialSlots.size() || Find(model, profile, slot, layer, map))
         return;
     Entry entry;
     entry.profile = profile;
     entry.slot = model.materialSlots[slot];
     entry.layer = layer;
+    entry.map = map;
     entries_.push_back(std::move(entry));
 }
 
-void TextureSetStaging::Drop(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer) {
-    if (const Entry* entry = Find(model, profile, slot, layer))
+void TextureSetStaging::Drop(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map) {
+    if (const Entry* entry = Find(model, profile, slot, layer, map))
         entries_.erase(entries_.begin() + (entry - entries_.data()));
 }
 
 std::vector<u32> TextureSetStaging::Offered(const wem::Document& document, u32 model, wem::ProfileId profile,
-                                            u32 slot, u32 layer) const {
+                                            u32 slot, u32 layer, u32 map) const {
     std::vector<u32> offered;
     if (model >= document.models.size())
         return offered;
-    const Entry* entry = Find(document.models[model], profile, slot, layer);
+    const Entry* entry = Find(document.models[model], profile, slot, layer, map);
     if (!entry)
         return offered;
     for (const wem::TextureRef& texture : entry->textures) {
@@ -512,11 +575,11 @@ std::vector<u32> TextureSetStaging::Offered(const wem::Document& document, u32 m
 }
 
 void TextureSetStaging::Offer(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
-                              u32 texture) {
+                              u32 map, u32 texture) {
     if (model >= document.models.size() || texture >= document.textures.size())
         return;
-    Stage(document.models[model], profile, slot, layer);
-    Entry* entry = Find(document.models[model], profile, slot, layer);
+    Stage(document.models[model], profile, slot, layer, map);
+    Entry* entry = Find(document.models[model], profile, slot, layer, map);
     if (!entry)
         return;
     const wem::TextureRef& offered = document.textures[texture];
@@ -526,10 +589,10 @@ void TextureSetStaging::Offer(const wem::Document& document, u32 model, wem::Pro
 }
 
 void TextureSetStaging::Withdraw(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot,
-                                 u32 layer, u32 texture) {
+                                 u32 layer, u32 map, u32 texture) {
     if (model >= document.models.size())
         return;
-    if (Entry* entry = Find(document.models[model], profile, slot, layer))
+    if (Entry* entry = Find(document.models[model], profile, slot, layer, map))
         std::erase_if(entry->textures,
                       [&](const wem::TextureRef& each) { return Resolved(document, each) == texture; });
 }

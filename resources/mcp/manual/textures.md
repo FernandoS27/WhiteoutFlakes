@@ -32,11 +32,12 @@ How to put a picture on a mesh with `texture_import`, `asset_find` and `material
 A layer's colour map can change over time in two ways. Both are the layer's `textureIndex` track, whose keys name textures.
 
 - **A looping set** shows frames one after another on a global loop of its own, under every animation: water, fire, a screen. `material_set {op: "texture_loop", material, layer, frames: [{texture, ms}], ms}` makes or replaces it. `ms` is each frame's time unless a frame gives its own. The layer's own texture becomes the first frame.
-- `texture_loop_numbered {first, count, ms}` appends a numbered run of files to the loop (`Textures\Water0001.blp`, `Water0002.blp`, ...) and adds the textures the document lacks.
+- `texture_loop_numbered {first, count, ms}` appends a numbered run of files to the loop (`Textures\Water0001.blp`, `Water0002.blp`, ...) and adds the textures the document lacks. It counts the last number in the file's name, so `Water_0001_Normal.tif` runs on to `Water_0002_Normal.tif`.
 - **A keyed set** is several textures and a default. The layer's own texture is the default: every animation shows it until it keys another one. Key it with `track_edit {op: "key", clip, ms, target: {material, layer, channel: "textureIndex"}, value}`, where `value` is a texture's handle. The texture holds from key to key: the track's controller is `step`.
 - A track is a loop's or the animations', never both: `texture_loop` on a keyed set removes its keys first.
 - `texture_set_replace {from, to}` points every key that names one texture at another. `texture_set_clear` removes the keys and leaves the layer its one texture.
 - `material_set {op: "layer", material}` answers with each layer's `texture_set`: its kind, a loop's frames and clip, a keyed set's textures and how many keys name each.
+- **An HD or Crystal layer has a set for each of its slots**, not only its colour map. The four set ops take `slot: "diffuse" | "normal" | "orm" | "emissive" | "team"` (`diffuse`, the colour map, when omitted), and a slot is keyed on its own channel: `normalTextureIndex`, `ormTextureIndex`, `emissiveTextureIndex`, `teamColorTextureIndex`. A layer's answer lists the slots that have a set under `slot_texture_sets`. A classic layer has its colour map alone.
 
 ## Checking
 

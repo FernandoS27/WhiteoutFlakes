@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes::io {
 class IContentProvider;
@@ -81,10 +82,18 @@ public:
     /// replaces the first.
     void BeginPick(std::function<void(const std::string& listingPath)> onPick, PickKind kind,
                    ::whiteout::models::wem::ProfileId profile);
+    /// The same for a pick that takes several files at once (a run of
+    /// textures): Ctrl and Shift extend the picker's selection, and its button
+    /// hands @p onPick every one of them, in the order they were selected.
+    void BeginPickMany(std::function<void(const std::vector<std::string>& listingPaths)> onPick, PickKind kind,
+                       ::whiteout::models::wem::ProfileId profile);
     void CancelPick();
     bool Picking() const {
-        return static_cast<bool>(pick_);
+        return pick_ || pickMany_;
     }
+    /// `--ui-shot` only: the picker's search box, so a shot has files listed to
+    /// select among.
+    void FilterPickerForShot(const std::string& text);
 
     /// Arm a MODEL pick (the Workshop's donor) and show the explorer: the next
     /// model double-clicked goes to @p onPick whole — its archive path and the
@@ -105,6 +114,10 @@ private:
     void Route(const tools::ActivatedFile& file);
     /// A picker activation: to the armed pick when it is the kind asked for.
     void RoutePick(const tools::ActivatedFile& file);
+    void RoutePickMany(const std::vector<tools::ActivatedFile>& files);
+    bool Wanted(const tools::ActivatedFile& file) const;
+    /// Show the picker for the pick just armed.
+    void ShowPicker(PickKind kind, ::whiteout::models::wem::ProfileId profile, bool many);
     /// Where a product's storage lives, as both panels are told.
     void ApplyGameKeys(tools::StorageExplorer& panel);
     void MakePicker();
@@ -118,6 +131,7 @@ private:
     StorageSession& session_;
     OnActivate onActivate_;
     std::function<void(const std::string&)> pick_;
+    std::function<void(const std::vector<std::string>&)> pickMany_;
     std::function<void(const tools::ActivatedFile&)> modelPick_;
     PickKind pickKind_ = PickKind::Texture;
     std::unique_ptr<tools::StorageExplorer> explorer_;

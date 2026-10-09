@@ -32,6 +32,24 @@ std::optional<std::filesystem::path> PickTextureFile(const std::filesystem::path
     return io::FsPathFromUtf8(outPath.get());
 }
 
+std::vector<std::filesystem::path> PickTextureFiles(const std::filesystem::path& folder) {
+    const nfdu8filteritem_t filters[] = {{"Textures", "blp,dds,tga,png"}};
+    const std::string start = io::PathToUtf8(folder);
+    std::vector<std::filesystem::path> picked;
+    NFD::UniquePathSet set;
+    if (NFD::OpenDialogMultiple(set, filters, 1, start.empty() ? nullptr : start.c_str()) != NFD_OKAY)
+        return picked;
+    nfdpathsetsize_t count = 0;
+    if (NFD::PathSet::Count(set, count) != NFD_OKAY)
+        return picked;
+    for (nfdpathsetsize_t i = 0; i < count; ++i) {
+        NFD::UniquePathSetPathU8 path;
+        if (NFD::PathSet::GetPath(set, i, path) == NFD_OKAY)
+            picked.push_back(io::FsPathFromUtf8(path.get()));
+    }
+    return picked;
+}
+
 std::optional<std::filesystem::path> PickEffectFile(const std::filesystem::path& folder) {
     const nfdu8filteritem_t filters[] = {{"PopcornFX effects", "pkb"}};
     const std::string start = io::PathToUtf8(folder);

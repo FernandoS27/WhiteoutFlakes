@@ -1,4 +1,5 @@
 #include "storage_explorer.h"
+#include "explorer_selection.h"
 #include "imgui_window_chrome.h"
 #include "string_util.h"
 
@@ -481,11 +482,8 @@ void StorageExplorer::ApplyStagedRestore() {
         const std::string folder = ParentOfPath(restoreSelected_);
         const std::string name = NameOfPath(restoreSelected_);
         const std::string archive = browser_.ChildPathAt(folder, name);
-        if (!archive.empty()) {
-            selectedPath_ = archive;
-            treeSelectedDisplay_ = restoreSelected_;
-            selectedKind_ = KindOf(name);
-        }
+        if (!archive.empty())
+            SelectOnly({archive, restoreSelected_, KindOf(name)});
     }
 
     // Where the outline should land. In the tree the grid's folder never moves,
@@ -662,6 +660,13 @@ void StorageExplorer::BuildSearchBar() {
         focusSearch_ = false;
         ImGui::SetKeyboardFocusHere();
     }
+    // Ctrl+A selects every file listed, where several can be: asked here, in
+    // the panel's own window, so it holds whichever of its panes has focus.
+    // A text field being typed in keeps the chord for its own text.
+    if (multiSelect_ && !ImGui::GetIO().WantTextInput &&
+        ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+        ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_A))
+        selectAllRequested_ = true;
     ImGui::SetNextItemWidth(260);
     const bool edited =
         ImGui::InputTextWithHint("##search", "Filter (Ctrl+F)", searchText_, sizeof(searchText_));
@@ -887,27 +892,137 @@ void StorageExplorer::SetView(ExplorerView view) {
 }
 
 void StorageExplorer::ClearSelection() {
-    selectedPath_.clear();
-    treeSelectedDisplay_.clear();
-    selectedKind_ = StorageFileKind::Mdx;
+    selection_.clear();
+    selectedDisplays_.clear();
+    selectionAnchor_.clear();
+    ShowInPreview(nullptr);
 }
 
-void StorageExplorer::Activate(const std::string& archivePath, StorageFileKind kind) {
-    if (!onActivate_ || archivePath.empty())
+void StorageExplorer::ShowInPreview(const Picked* file) {
+    selectedPath_ = file ? file->archive : std::string();
+    // The tree view previews whatever the grid last selected, so the selection
+    // carries everything that view needs to draw it.
+    treeSelectedDisplay_ = file ? file->display : std::string();
+    selectedKind_ = file ? file->kind : StorageFileKind::Mdx;
+}
+
+void StorageExplorer::SetMultiSelect(bool on) {
+    if (multiSelect_ == on)
         return;
+    multiSelect_ = on;
+    // Back to one: the file the preview shows is the one that stays.
+    if (!on && selection_.size() > 1)
+        SelectOnly(Picked{selectedPath_, treeSelectedDisplay_, selectedKind_});
+}
+
+void StorageExplorer::SelectOnly(const Picked& file) {
+    const Picked only = file; // it may be one of the selection's own
+    selection_.assign(1, only);
+    selectedDisplays_ = {only.display};
+    selectionAnchor_ = only.display;
+    ShowInPreview(&selection_.front());
+}
+
+void StorageExplorer::ClickFile(const Picked& clicked, const std::function<std::vector<Picked>()>& listed) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const ClickModifiers mods{multiSelect_ && io.KeyCtrl, multiSelect_ && io.KeyShift};
+    // Only a run needs every file listed.
+    const std::vector<Picked> files = mods.shift && listed ? listed() : std::vector<Picked>{};
+    std::vector<std::string> keys;
+    keys.reserve(files.size());
+    for (const Picked& file : files)
+        keys.push_back(file.display);
+    std::vector<std::string> chosen;
+    chosen.reserve(selection_.size());
+    for (const Picked& file : selection_)
+        chosen.push_back(file.display);
+    ClickSelect(chosen, selectionAnchor_, clicked.display, keys, mods);
+
+    // Back to files: each key is one that was selected, the one clicked, or
+    // one of the run.
+    std::vector<Picked> next;
+    next.reserve(chosen.size());
+    for (const std::string& key : chosen) {
+        const auto has = [&](const Picked& each) { return each.display == key; };
+        if (const auto was = std::find_if(selection_.begin(), selection_.end(), has); was != selection_.end())
+            next.push_back(*was);
+        else if (key == clicked.display)
+            next.push_back(clicked);
+        else if (const auto run = std::find_if(files.begin(), files.end(), has); run != files.end())
+            next.push_back(*run);
+    }
+    selection_ = std::move(next);
+    selectedDisplays_.clear();
+    for (const Picked& file : selection_)
+        selectedDisplays_.insert(file.display);
+    // The preview shows the one clicked while it is selected, else the last.
+    if (IsSelected(clicked.display))
+        ShowInPreview(&clicked);
+    else
+        ShowInPreview(selection_.empty() ? nullptr : &selection_.back());
+}
+
+void StorageExplorer::SelectAll(std::vector<Picked> listed) {
+    if (listed.empty())
+        return;
+    selection_ = std::move(listed);
+    selectedDisplays_.clear();
+    for (const Picked& file : selection_)
+        selectedDisplays_.insert(file.display);
+    if (!IsSelected(treeSelectedDisplay_))
+        ShowInPreview(&selection_.front());
+}
+
+ActivatedFile StorageExplorer::ActivatedOf(const std::string& archivePath, StorageFileKind kind,
+                                           std::shared_ptr<io::IContentProvider> provider) const {
     ActivatedFile af;
     af.path = archivePath;
     af.kind = kind;
     af.isEffect = IsEffectKind(kind);
     af.isTexture = IsTextureKind(kind);
-    af.provider = DetachedProvider();
+    af.provider = std::move(provider);
     if (deliverBytes_ && provider_) {
         if (auto data = provider_->ReadFile(archivePath)) {
             af.bytes = std::move(*data);
             af.hasBytes = true;
         }
     }
-    onActivate_(af);
+    return af;
+}
+
+void StorageExplorer::Activate(const std::string& archivePath, StorageFileKind kind) {
+    if (!onActivate_ || archivePath.empty())
+        return;
+    onActivate_(ActivatedOf(archivePath, kind, DetachedProvider()));
+}
+
+void StorageExplorer::ActivateSelection() {
+    if (selection_.size() <= 1 || !onActivateMany_) {
+        Activate(selectedPath_, selectedKind_);
+        return;
+    }
+    std::vector<ActivatedFile> files;
+    files.reserve(selection_.size());
+    // They leave together, through one provider.
+    const std::shared_ptr<io::IContentProvider> provider = DetachedProvider();
+    for (const Picked& file : selection_)
+        files.push_back(ActivatedOf(file.archive, file.kind, provider));
+    onActivateMany_(files);
+}
+
+bool StorageExplorer::BuildActivateButton() {
+    if (selectedPath_.empty())
+        return false;
+    const bool isTexture = IsTextureKind(selectedKind_);
+    std::string use = !activateLabel_.empty() ? activateLabel_ : isTexture ? "Use this texture" : "Open in viewer";
+    if (selection_.size() > 1 && !activateManyLabel_.empty()) {
+        char many[160];
+        std::snprintf(many, sizeof(many), activateManyLabel_.c_str(), static_cast<int>(selection_.size()));
+        use = many;
+    }
+    if (ImGui::SmallButton(use.c_str()))
+        ActivateSelection();
+    return true;
 }
 
 void StorageExplorer::BuildGrid() {
@@ -948,6 +1063,13 @@ void StorageExplorer::BuildGrid() {
             navAction = Nav::To;
             navTarget = acc;
         }
+    }
+    // The grid has no preview pane to carry the button a selection of several
+    // is used with.
+    if (multiSelect_) {
+        if (BuildActivateButton())
+            ImGui::SameLine();
+        ImGui::TextDisabled("%s", multiSelectHint_.c_str());
     }
     ImGui::Separator();
 
@@ -998,6 +1120,17 @@ void StorageExplorer::BuildGrid() {
     const auto placeholderColor = ImGui::GetColorU32(ImVec4(0.25f, 0.28f, 0.34f, gridAlpha));
 
     const auto& listing = browser_.Current();
+    // Every file of the folder, for a Shift+click's run and for Ctrl+A.
+    const auto listedFiles = [&] {
+        std::vector<Picked> files;
+        files.reserve(listing.modelFiles.size());
+        for (const auto& file : listing.modelFiles)
+            files.push_back(
+                {browser_.ChildPath(file), ChildDisplayPath(browser_.CurrentPath(), file), KindOf(file)});
+        return files;
+    };
+    if (std::exchange(selectAllRequested_, false))
+        SelectAll(listedFiles());
     int col = 0;
     int idx = 0;
     auto beginCell = [&]() {
@@ -1113,13 +1246,8 @@ void StorageExplorer::BuildGrid() {
         }
 
         ImGui::InvisibleButton("##m", ImVec2(cell, cell));
-        if (ImGui::IsItemClicked()) {
-            selectedPath_ = archivePath;
-            // The tree view previews whatever the grid last selected, so the
-            // selection has to carry everything that view needs to draw it.
-            treeSelectedDisplay_ = ChildDisplayPath(browser_.CurrentPath(), file);
-            selectedKind_ = kind;
-        }
+        if (ImGui::IsItemClicked())
+            ClickFile({archivePath, ChildDisplayPath(browser_.CurrentPath(), file), kind}, listedFiles);
         // Double-click opens the file — the host decides what that means.
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
             Activate(archivePath, kind);
@@ -1156,7 +1284,7 @@ void StorageExplorer::BuildGrid() {
             } else {
                 dl->AddRectFilled(p0, p1, placeholderColor, 4.0f);
             }
-            if (selectedPath_ == archivePath) {
+            if (IsSelected(ChildDisplayPath(browser_.CurrentPath(), file))) {
                 dl->AddRect(p0, p1, ImGui::GetColorU32(ImVec4(0.4f, 0.7f, 1.0f, gridAlpha)), 4.0f,
                             0, 2.0f);
             }
@@ -1340,6 +1468,17 @@ void StorageExplorer::BuildTreePane(float width, float height) {
         treeScrollTo_.clear();
     }
 
+    // Every file row, for a Shift+click's run and for Ctrl+A.
+    const auto listedFiles = [&] {
+        std::vector<Picked> files;
+        for (const TreeRow& row : treeRows_)
+            if (!row.isFolder)
+                files.push_back({row.archive, row.path, KindOf(row.name)});
+        return files;
+    };
+    if (std::exchange(selectAllRequested_, false))
+        SelectAll(listedFiles());
+
     const ImU32 arrowCol = ImGui::GetColorU32(ImVec4(0.85f, 0.72f, 0.35f, 1.0f));
     const ImU32 textCol = ImGui::GetColorU32(ImGuiCol_Text);
     // Toggles are DEFERRED: opening a folder reflattens treeRows_, which is the
@@ -1363,14 +1502,12 @@ void StorageExplorer::BuildTreePane(float width, float height) {
 
             const ImVec2 p = ImGui::GetCursorScreenPos();
             const float rowWidth = ImGui::GetContentRegionAvail().x;
-            const bool selected = !row.isFolder && row.path == treeSelectedDisplay_;
+            const bool selected = !row.isFolder && IsSelected(row.path);
             ImGui::Selectable("##row", selected, ImGuiSelectableFlags_AllowDoubleClick);
             const bool hovered = ImGui::IsItemHovered();
             if (ImGui::IsItemClicked()) {
                 if (!row.isFolder) {
-                    selectedPath_ = row.archive;
-                    treeSelectedDisplay_ = row.path;
-                    selectedKind_ = KindOf(row.name);
+                    ClickFile({row.archive, row.path, KindOf(row.name)}, listedFiles);
                 } else if (!treeAutoExpand_) {
                     toggle = row.path;
                 }
@@ -1430,6 +1567,11 @@ void StorageExplorer::BuildPreviewPane() {
         ImGui::Spacing();
         ImGui::TextDisabled("%s", activateLabel_.empty() ? "Double-click opens it in the viewer."
                                                          : "Double-click to use it.");
+        if (multiSelect_ && !multiSelectHint_.empty()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%s", multiSelectHint_.c_str());
+            ImGui::PopTextWrapPos();
+        }
         ImGui::EndChild();
         return;
     }
@@ -1437,11 +1579,7 @@ void StorageExplorer::BuildPreviewPane() {
     ImGui::TextWrapped("%s", treeSelectedDisplay_.empty() ? selectedPath_.c_str()
                                                           : treeSelectedDisplay_.c_str());
     const bool isTexture = IsTextureKind(selectedKind_);
-    const char* use = !activateLabel_.empty() ? activateLabel_.c_str()
-                      : isTexture                ? "Use this texture"
-                                                 : "Open in viewer";
-    if (ImGui::SmallButton(use))
-        Activate(selectedPath_, selectedKind_);
+    BuildActivateButton();
 
     // What a texture preview is for: the numbers you cannot read off the
     // picture. Drawn before the separator so the image still gets the pane.
@@ -1453,6 +1591,11 @@ void StorageExplorer::BuildPreviewPane() {
             ImGui::TextDisabled("%dx%d  %s%s", image->width, image->height, image->format.c_str(),
                                 image->hasAlpha ? "  alpha" : "");
         }
+    }
+    if (multiSelect_ && !multiSelectHint_.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", multiSelectHint_.c_str());
+        ImGui::PopTextWrapPos();
     }
     ImGui::Separator();
 

@@ -436,6 +436,8 @@ void MaterialPanel::BuildGeosetMaterials(edit::EditSession& session) {
 // ---- Textures -----------------------------------------------------------------------
 
 void MaterialPanel::BuildTexturesTab(edit::EditSession& session) {
+    if (!shotAdd_.empty())
+        AddTexturesFrom(std::exchange(shotAdd_, {}));
     if (session.Document().textures.empty()) {
         ImGui::TextDisabled("%s", T("mat.panel.no_textures"));
         if (!notice_.empty())
@@ -691,6 +693,57 @@ void MaterialPanel::AddTextureFrom(const wem::TextureRef& texture) {
     }
     notice_.clear();
     session->Commit(edit::AddTexture(session->Document(), texture));
+}
+
+void MaterialPanel::AddTexturesFrom(std::vector<std::string> paths) {
+    edit::EditSession* session = Session();
+    if (!session || paths.empty())
+        return;
+    const auto entry = [](const std::string& path) {
+        wem::TextureRef texture;
+        texture.path = path;
+        // An empty word is clamp, not "no opinion" (§5.1).
+        texture.flags = 0x3u;
+        return texture;
+    };
+    // One file is the single add, with its own words.
+    if (paths.size() == 1) {
+        AddTextureFrom(entry(paths.front()));
+        return;
+    }
+    // Water9 before Water10, whatever order they were clicked in.
+    std::sort(paths.begin(), paths.end(), edit::NumberedPathLess);
+    paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+    wem::Document& document = session->Document();
+    u32 first = wem::kInvalidIndex;
+    int added = 0;
+    int found = 0;
+    // The whole run is one undo step.
+    session->BeginGroup(T("tex.new.many.undo"));
+    for (const std::string& path : paths) {
+        const wem::TextureRef texture = entry(path);
+        // A duplicate is found, not made (§5.1).
+        u32 index = edit::FindTexture(document, texture);
+        if (index != wem::kInvalidIndex) {
+            ++found;
+        } else {
+            edit::TextureAddEdit add = edit::AddTexture(document, texture);
+            if (add.empty())
+                continue;
+            index = add.texture;
+            session->Commit(std::move(add));
+            ++added;
+        }
+        if (first == wem::kInvalidIndex)
+            first = index;
+    }
+    session->EndGroup();
+    // The run's first is the one selected, added or found.
+    if (first != wem::kInvalidIndex)
+        session->MaterialPicks().texture = first;
+    char note[256];
+    std::snprintf(note, sizeof(note), T("tex.new.many"), added, found);
+    notice_ = note;
 }
 
 void MaterialPanel::Copy() {

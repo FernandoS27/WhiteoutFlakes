@@ -258,6 +258,27 @@ public:
         activateLabel_ = std::move(label);
     }
 
+    // Several files at once, for a host whose pick takes a run of them (a
+    // flipbook's frames). Off by default. On, Ctrl+click adds or removes a
+    // file, Shift+click takes the run from the last one clicked, Ctrl+A every
+    // file listed, and the activate button hands them all to the
+    // SetOnActivateMany callback in the order they were selected. A
+    // double-click still activates the one file under it.
+    void SetMultiSelect(bool on);
+    bool MultiSelect() const {
+        return multiSelect_;
+    }
+    // The activate button's label over several files, with one %d for how
+    // many ("Use %d files"), and a line under it saying how they are selected.
+    // The host's words: this panel is not localised.
+    void SetMultiSelectLabels(std::string activateMany, std::string hint) {
+        activateManyLabel_ = std::move(activateMany);
+        multiSelectHint_ = std::move(hint);
+    }
+    std::size_t SelectionCount() const {
+        return selection_.size();
+    }
+
     // Which browser the panel shows. The user drives this with the switch in
     // the panel's top-right corner; a host can preselect one. Switching to the
     // tree reveals the folder the grid was in, so the two feel like one
@@ -345,6 +366,11 @@ public:
     void SetOnActivate(ActivateCb cb) {
         onActivate_ = std::move(cb);
     }
+    // Fired by the activate button over a selection of several (SetMultiSelect).
+    using ActivateManyCb = std::function<void(const std::vector<ActivatedFile>&)>;
+    void SetOnActivateMany(ActivateManyCb cb) {
+        onActivateMany_ = std::move(cb);
+    }
 
     // The CASC-backed provider the panel reads through.
     std::shared_ptr<io::IContentProvider> Provider() const;
@@ -374,6 +400,34 @@ private:
     // grid cell's double-click and a tree row's.
     void Activate(const std::string& archivePath, StorageFileKind kind);
     void ClearSelection();
+    // One selected file: what the provider reads, its display path (its
+    // identity in both views), and its kind.
+    struct Picked {
+        std::string archive;
+        std::string display;
+        StorageFileKind kind = StorageFileKind::Mdx;
+    };
+    // @p provider is what the file leaves the panel with (DetachedProvider).
+    ActivatedFile ActivatedOf(const std::string& archivePath, StorageFileKind kind,
+                              std::shared_ptr<io::IContentProvider> provider) const;
+    // A click on a file. Plain, it is the selection. With several allowed,
+    // Ctrl adds or removes it and Shift takes the run from the last one
+    // clicked through it, over @p listed: every file the view lists, in order,
+    // asked for only when a run is taken.
+    void ClickFile(const Picked& clicked, const std::function<std::vector<Picked>()>& listed);
+    // @p file alone, whatever keys are held: a restored selection.
+    void SelectOnly(const Picked& file);
+    void SelectAll(std::vector<Picked> listed);
+    bool IsSelected(const std::string& display) const {
+        return selectedDisplays_.count(display) != 0;
+    }
+    // The preview follows @p file, or nothing when the selection is empty.
+    void ShowInPreview(const Picked* file);
+    // Hand the whole selection to the host; one file goes the ordinary way.
+    void ActivateSelection();
+    // The activate button over the selection, and how many it is. False when
+    // nothing is selected.
+    bool BuildActivateButton();
     // The staged half of RestoreState, run by the open that completes.
     void ApplyStagedRestore();
     // Flatten the OPEN subtrees into treeRows_. Only what an expanded folder
@@ -418,6 +472,18 @@ private:
     std::string selectedPath_;
     std::string lastError_;
     ActivateCb onActivate_;
+    ActivateManyCb onActivateMany_;
+    // Every selected file, in the order selected; one unless SetMultiSelect.
+    // selectedPath_ and its two companions are the one the preview shows.
+    bool multiSelect_ = false;
+    std::vector<Picked> selection_;
+    std::set<std::string> selectedDisplays_;
+    std::string selectionAnchor_; // display path of the last file clicked
+    // Ctrl+A, pressed with the panel focused: the view that lists the files
+    // selects them all.
+    bool selectAllRequested_ = false;
+    std::string activateManyLabel_;
+    std::string multiSelectHint_;
     // Kept so a game switch can re-apply them: they belong to the provider's
     // per-product slot, not to one open.
     std::string listfilePath_;

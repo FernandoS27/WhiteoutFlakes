@@ -112,6 +112,14 @@ u32 ColourMapOfLayer(const wem::native::MdxLayer& layer);
 /// the file — the trap this function exists to be the one answer to.
 void SetColourMap(wem::native::MdxLayer& layer, u32 texture);
 
+/// The document texture @p layer's map @p map draws: 0 its colour map, and 1
+/// to 5 an HD or Crystal layer's other slots by position (normal, ORM,
+/// emissive, team colour, environment), which is how the renderer reads them.
+/// `kInvalidIndex` for a map the layer has not.
+u32 MapOfLayer(const wem::native::MdxLayer& layer, u32 map);
+/// Write it where it is read. False, the layer untouched, for a map it has not.
+bool SetMapOfLayer(wem::native::MdxLayer& layer, u32 map, u32 texture);
+
 /// A stack operation's result: the whole new block, and the old-layer ->
 /// new-layer map `setMaterialBlock` carries the channels and features through.
 struct LayerEdit {

@@ -65,9 +65,13 @@
 // Move gizmo with a 5-unit snap, for --ui-shot-drag on one of its handles),
 // edit-materials,
 // edit-materials-hd, edit-materials-textures, edit-materials-delete,
-// edit-materials-storage-pick (the Storage Picker on the profile's game),
+// edit-materials-storage-pick (the Storage Picker on the profile's game, taking
+// several files; WDX_PICK_FILTER fills its search box),
+// edit-materials-textures-many (New over a run of files picked at once),
 // edit-materials-library, edit-materials-options, edit-materials-layer,
 // edit-materials-layer-crystal, edit-materials-layer-sd-on-hd,
+// edit-materials-texset-slot (the texture set of an HD layer's slot past its
+// colour map),
 // edit-materials-texset-loop and edit-materials-texset-keyed (a layer's texture
 // set of each kind), edit-anim (with
 // the Rotate gizmo; WDX_ANIM_CLIP names its animation by how the name starts

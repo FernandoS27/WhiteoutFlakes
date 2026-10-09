@@ -1,22 +1,27 @@
 #pragma once
 
 // ============================================================================
-// A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md §7.6): the textures its
-// colour map steps through, as the Materials workspace shows and edits them.
+// A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md §7.6): the textures one
+// of its maps steps through, as the Materials workspace shows and edits them.
 //
-// A set is no record of its own. It is the layer's flipbook track read back —
-// MDX `KMTF`, a `TextureIndex` channel on the layer whose key values are
+// A set is no record of its own. It is the map's flipbook track read back —
+// MDX `KMTF`, a texture-index channel on the layer whose key values are
 // document textures — and which kind it is is where that track's keys live:
 //
 //  * a LOOP keys a global loop: a strip of frames, each shown for its own
 //    milliseconds, running on its own clock under every animation;
-//  * a KEYED set keys the animations: the layer's own colour map is the
-//    default, which every animation shows until it keys another texture. The
-//    track holds from key to key, so it takes None and Don't Interpolate alone.
+//  * a KEYED set keys the animations: the map's own texture is the default,
+//    which every animation shows until it keys another. The track holds from
+//    key to key, so it takes None and Don't Interpolate alone.
 //
 // So a file that ships either reads as one with nothing converted, and what a
 // set writes is exactly what `toMdx` exports. Device-free and UI-free, as
 // material_edits.h is.
+//
+// WHICH MAP is `map` throughout: 0 the colour map, which every layer has, and
+// 1 to 5 an HD or Crystal layer's other slots by position — normal, ORM,
+// emissive, team colour, environment — each with a track of its own
+// (`wem::LayerTextureChannel`). A map the layer has not has no set.
 // ============================================================================
 
 #include "edit/edit_step.h"
@@ -48,12 +53,13 @@ struct SetMember {
     u32 clips = 0; ///< Animations holding one.
 };
 
-/// A layer's set, read off the document.
+/// One map's set, read off the document.
 struct TextureSetView {
-    /// False for a layer the profile's material does not have.
+    /// False for a layer the profile's material does not have, or a map the
+    /// layer does not.
     bool valid = false;
     TextureSetKind kind = TextureSetKind::Single;
-    /// The layer's own colour map: a keyed set's default, a loop's still.
+    /// The map's own texture: a keyed set's default, a loop's still.
     u32 texture = wem::kInvalidIndex;
     u32 channel = kNoChannel; ///< The flipbook channel, once the table has one.
 
@@ -72,22 +78,31 @@ struct TextureSetView {
     u32 clips = 0; ///< Animations keying it.
 };
 
-/// The flipbook track of layer @p layer of what @p profile binds at @p slot.
-wem::TrackTarget TextureTrack(wem::ProfileId profile, u32 slot, u32 layer);
+/// The flipbook track of map @p map of layer @p layer of what @p profile binds
+/// at @p slot.
+wem::TrackTarget TextureTrack(wem::ProfileId profile, u32 slot, u32 layer, u32 map);
 
-/// Whether @p target is a layer's flipbook track: a key of it names a document
-/// texture. A node's `TextureIndex` is a ribbon's cell, which is no texture.
+/// Whether @p target is a layer's flipbook track, of any of its maps: a key of
+/// it names a document texture. A node's `TextureIndex` is a ribbon's cell,
+/// which is no texture.
 bool IsTextureTrack(const wem::TrackTarget& target, wem::geom::AttrType type);
 
-TextureSetView TextureSetOf(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer);
+TextureSetView TextureSetOf(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
+                            u32 map);
 
 /// The length of a loop of @p frames, in milliseconds.
 u32 LoopMs(std::span<const LoopFrame> frames);
 
-/// @p count paths counting up from the number @p first ends in, its padding
-/// kept: `Water0001.blp`, `Water0002.blp`, ... Empty when no number comes
-/// right before the extension.
+/// @p count paths counting up from the last number in @p first's file name,
+/// its padding kept: `Water0001.blp`, `Water0002.blp`, ... — and, where the
+/// number is not at the name's end, `Water_0001_Normal.tif`,
+/// `Water_0002_Normal.tif`, ... Empty when the name holds no number.
 std::vector<std::string> NumberedPaths(const std::string& first, u32 count);
+
+/// Whether path @p a comes before @p b as a numbered run reads: a run of
+/// digits compares by its value, so `Water9` is before `Water10`, and letters
+/// without their case. The order several files picked at once are added in.
+bool NumberedPathLess(const std::string& a, const std::string& b);
 
 // ---- The journal's entries -----------------------------------------------------
 //
@@ -103,34 +118,36 @@ struct TextureSetEdit {
     }
 };
 
-/// Layer @p layer's set made the loop of @p frames, in order, the first
-/// starting at 0. The layer's own colour map becomes the first frame's, which
-/// is what a still shows. A loop the set has to itself is rewritten and takes
-/// the new length; one it shares is left when the length changes, for a new
-/// global loop of the set's own. A keyed set's keys are removed first. Empty,
-/// the document untouched, for no frames, a frame under a millisecond or over
-/// a texture the document does not hold, and for the loop the layer already
-/// has; @p why receives a refusal's reason.
+/// The set of map @p map of layer @p layer made the loop of @p frames, in
+/// order, the first starting at 0. The map's own texture becomes the first
+/// frame's, which is what a still shows. A loop the set has to itself is
+/// rewritten and takes the new length; one it shares is left when the length
+/// changes, for a new global loop of the set's own. A keyed set's keys are
+/// removed first. Empty, the document untouched, for no frames, a frame under
+/// a millisecond or over a texture the document does not hold, and for the
+/// loop the map already has; @p why receives a refusal's reason.
 TextureSetEdit SetTextureLoop(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
-                              std::span<const LoopFrame> frames, std::string* why = nullptr);
+                              u32 map, std::span<const LoopFrame> frames, std::string* why = nullptr);
 
-/// Frames appended to layer @p layer's loop — made one when the layer has
-/// none — over the textures at @p paths, each found in the table or appended
-/// to it wrapping as @p flags says, each shown @p ms.
+/// Frames appended to the map's loop — made one when it has none — over the
+/// textures at @p paths, each found in the table or appended to it wrapping as
+/// @p flags says, each shown @p ms.
 TextureSetEdit AppendLoopFrames(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
-                                std::span<const std::string> paths, u32 flags, u32 ms, std::string* why = nullptr);
+                                u32 map, std::span<const std::string> paths, u32 flags, u32 ms,
+                                std::string* why = nullptr);
 
-/// Layer @p layer back to its one colour map: its flipbook keys removed from
-/// every clip, and the global loop they ran on with them when nothing else
-/// runs on it. Empty when nothing keys it.
-TextureSetEdit ClearTextureSet(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer);
+/// The map back to its one texture: its flipbook keys removed from every clip,
+/// and the global loop they ran on with them when nothing else runs on it.
+/// Empty when nothing keys it.
+TextureSetEdit ClearTextureSet(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
+                               u32 map);
 
-/// Every key of layer @p layer's set naming texture @p from names @p to, and
-/// the layer's own colour map with them when it is @p from: nothing of the set
-/// names @p from afterwards. An animation whose picture that changes detaches
-/// first, as every key edit does.
+/// Every key of the map's set naming texture @p from names @p to, and the
+/// map's own texture with them when it is @p from: nothing of the set names
+/// @p from afterwards. An animation whose picture that changes detaches first,
+/// as every key edit does.
 TextureSetEdit ReplaceSetTexture(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
-                                 u32 from, u32 to);
+                                 u32 map, u32 from, u32 to);
 
 /// @p edit journalled as one undo step named @p label; inside a group already
 /// open, as that group's. False for an empty one.
@@ -147,20 +164,22 @@ bool CommitTextureSet(EditSession& session, TextureSetEdit edit, std::string lab
 
 class TextureSetStaging {
 public:
-    /// Whether layer @p layer is staged as a keyed set.
-    bool Staged(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer) const;
-    void Stage(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer);
-    void Drop(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer);
+    /// Whether map @p map of layer @p layer is staged as a keyed set.
+    bool Staged(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map) const;
+    void Stage(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map);
+    void Drop(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map);
 
-    /// The document textures offered to the layer, in the order they were.
-    std::vector<u32> Offered(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot,
-                             u32 layer) const;
-    /// @p texture offered to the layer, staging it. Offered once.
-    void Offer(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer, u32 texture);
-    void Withdraw(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer, u32 texture);
+    /// The document textures offered to the map, in the order they were.
+    std::vector<u32> Offered(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,
+                             u32 map) const;
+    /// @p texture offered to the map, staging it. Offered once.
+    void Offer(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer, u32 map,
+               u32 texture);
+    void Withdraw(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer, u32 map,
+                  u32 texture);
 
-    /// A stack operation's old-layer -> new-layer map, followed: a removed
-    /// layer's entry goes.
+    /// A stack operation's old-layer -> new-layer map, followed by every map
+    /// of each: a removed layer's entries go.
     void Remap(const wem::Model& model, wem::ProfileId profile, u32 slot, std::span<const u32> remap);
 
 private:
@@ -168,10 +187,11 @@ private:
         wem::ProfileId profile = wem::ProfileId::Generic;
         std::string slot; ///< The slot's name, its join key.
         u32 layer = 0;
+        u32 map = 0;
         std::vector<wem::TextureRef> textures;
     };
-    const Entry* Find(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer) const;
-    Entry* Find(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer);
+    const Entry* Find(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map) const;
+    Entry* Find(const wem::Model& model, wem::ProfileId profile, u32 slot, u32 layer, u32 map);
 
     std::vector<Entry> entries_;
 };

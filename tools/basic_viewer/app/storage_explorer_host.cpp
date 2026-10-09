@@ -70,6 +70,7 @@ void StorageExplorerHost::ApplyGameKeys(tools::StorageExplorer& panel) {
 
 void StorageExplorerHost::Shutdown() {
     pick_ = nullptr;
+    pickMany_ = nullptr;
     modelPick_ = nullptr;
     explorer_.reset();
     picker_.reset();
@@ -79,6 +80,7 @@ void StorageExplorerHost::MakePicker() {
     picker_ = std::make_unique<tools::StorageExplorer>(service_);
     picker_->SetTaskRunner(&tasks_);
     picker_->SetOnActivate([this](const tools::ActivatedFile& file) { RoutePick(file); });
+    picker_->SetOnActivateMany([this](const std::vector<tools::ActivatedFile>& files) { RoutePickMany(files); });
     ApplyGameKeys(*picker_);
     picker_->SetGameLocked(true);
     picker_->SetTypesLocked(true);
@@ -93,6 +95,18 @@ void StorageExplorerHost::MakePicker() {
 void StorageExplorerHost::BeginPick(std::function<void(const std::string& listingPath)> onPick,
                                     PickKind kind, models::wem::ProfileId profile) {
     pick_ = std::move(onPick);
+    pickMany_ = nullptr;
+    ShowPicker(kind, profile, false);
+}
+
+void StorageExplorerHost::BeginPickMany(std::function<void(const std::vector<std::string>& listingPaths)> onPick,
+                                        PickKind kind, models::wem::ProfileId profile) {
+    pickMany_ = std::move(onPick);
+    pick_ = nullptr;
+    ShowPicker(kind, profile, true);
+}
+
+void StorageExplorerHost::ShowPicker(PickKind kind, models::wem::ProfileId profile, bool many) {
     pickKind_ = kind;
     pickGame_ = io::ProductForWemProfile(profile);
     pickHeroes_ = profile == models::wem::ProfileId::Heroes;
@@ -100,9 +114,12 @@ void StorageExplorerHost::BeginPick(std::function<void(const std::string& listin
         MakePicker();
     picker_->SetWindowTitle(std::string(i18n::tr(kind == PickKind::Effect  ? "storage.picker.effect"
                                                  : kind == PickKind::Model ? "storage.picker.model"
+                                                 : many                    ? "storage.picker.textures"
                                                                            : "storage.picker.texture")) +
                             "###StoragePicker");
     picker_->SetActivateLabel(i18n::tr("storage.picker.use"));
+    picker_->SetMultiSelect(many);
+    picker_->SetMultiSelectLabels(i18n::tr("storage.picker.use_many"), i18n::tr("storage.picker.many_hint"));
     pickerOpen_ = true;
     if (!picker_->Opening() && !picker_->IsOpen())
         picker_->OpenGame(pickGame_, pickHeroes_);
@@ -133,8 +150,14 @@ void StorageExplorerHost::BeginModelPick(std::function<void(const tools::Activat
     SetOpen(true);
 }
 
+void StorageExplorerHost::FilterPickerForShot(const std::string& text) {
+    if (picker_)
+        picker_->SetSearchText(text);
+}
+
 void StorageExplorerHost::CancelPick() {
     pick_ = nullptr;
+    pickMany_ = nullptr;
     modelPick_ = nullptr;
     pickerOpen_ = false;
 }
@@ -150,12 +173,19 @@ void StorageExplorerHost::Route(const tools::ActivatedFile& file) {
         onActivate_(file);
 }
 
+bool StorageExplorerHost::Wanted(const tools::ActivatedFile& file) const {
+    return pickKind_ == PickKind::Effect  ? file.kind == tools::StorageFileKind::Pkb
+           : pickKind_ == PickKind::Model ? file.kind == tools::StorageFileKind::Mdx || file.kind == tools::StorageFileKind::Mdl
+                                          : file.isTexture;
+}
+
 void StorageExplorerHost::RoutePick(const tools::ActivatedFile& file) {
-    const bool wanted =
-        pickKind_ == PickKind::Effect  ? file.kind == tools::StorageFileKind::Pkb
-        : pickKind_ == PickKind::Model ? file.kind == tools::StorageFileKind::Mdx || file.kind == tools::StorageFileKind::Mdl
-                                       : file.isTexture;
-    if (!pick_ || !wanted)
+    // A double-click in a pick of several is a pick of one.
+    if (pickMany_) {
+        RoutePickMany({file});
+        return;
+    }
+    if (!pick_ || !Wanted(file))
         return;
     // Stored as the game names it: the CASC-native form carries the mod
     // chain, which resolves in this viewer and nowhere else (§5.5).
@@ -163,6 +193,19 @@ void StorageExplorerHost::RoutePick(const tools::ActivatedFile& file) {
     pick_ = nullptr;
     pickerOpen_ = false;
     pick(io::ToListingPath(file.path));
+}
+
+void StorageExplorerHost::RoutePickMany(const std::vector<tools::ActivatedFile>& files) {
+    std::vector<std::string> paths;
+    for (const tools::ActivatedFile& file : files)
+        if (Wanted(file))
+            paths.push_back(io::ToListingPath(file.path));
+    if (!pickMany_ || paths.empty())
+        return;
+    auto pick = std::move(pickMany_);
+    pickMany_ = nullptr;
+    pickerOpen_ = false;
+    pick(paths);
 }
 
 void StorageExplorerHost::NewFrame(f32 dt) {
@@ -190,8 +233,10 @@ void StorageExplorerHost::BuildWindow() {
         modelPick_ = nullptr;
     if (pickerOpen_ && picker_)
         picker_->BuildWindow(&pickerOpen_);
-    if (!pickerOpen_)
+    if (!pickerOpen_) {
         pick_ = nullptr;
+        pickMany_ = nullptr;
+    }
 }
 
 bool StorageExplorerHost::RenderThumbnails(f32 dt) {

@@ -2279,22 +2279,37 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // `-texset-loop` and `-texset-keyed` open the layer form on a texture set
     // of that kind (§7.6): the first layer the model ships one on, else one made
     // on the first geoset's material over the document's first textures.
-    const bool setShot = panel == "edit-materials-texset-loop" || panel == "edit-materials-texset-keyed";
+    // `-texset-slot` is the set of an HD layer's slot past its colour map: the
+    // first the model ships, else a loop made on the first HD layer's normal.
+    const bool slotShot = panel == "edit-materials-texset-slot";
+    const bool setShot =
+        panel == "edit-materials-texset-loop" || panel == "edit-materials-texset-keyed" || slotShot;
+    // `-textures-many` is New over a run of files picked at once (§5.1): three
+    // new ones out of order and one the model already has.
+    const bool manyShot = panel == "edit-materials-textures-many";
     if (panel == "edit-materials" || panel == "edit-materials-hd" ||
-        panel == "edit-materials-delete" || panel == "edit-materials-textures" ||
+        panel == "edit-materials-delete" || panel == "edit-materials-textures" || manyShot ||
         panel == "edit-materials-options" || panel == "edit-materials-storage-pick" || layerShot || setShot) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Materials);
-        const bool textures = panel == "edit-materials-textures" || panel == "edit-materials-storage-pick";
+        const bool textures =
+            panel == "edit-materials-textures" || panel == "edit-materials-storage-pick" || manyShot;
         materialPanel_.SelectTabForShot(textures ? 1 : 0);
         if (textures) {
             edit::EditSession* session = app.Edit().Session();
             if (!session || session->Document().textures.empty())
                 return false;
             session->MaterialPicks().texture = 0;
-            if (panel == "edit-materials-storage-pick")
+            if (panel == "edit-materials-storage-pick") {
                 materialPanel_.NewTextureFromStorage();
+                // WDX_PICK_FILTER narrows the picker to the files a shot selects among.
+                if (const char* filter = std::getenv("WDX_PICK_FILTER"))
+                    app.Explorer().FilterPickerForShot(filter);
+            }
+            if (manyShot)
+                materialPanel_.AddTexturesForShot({"Textures\\Run10.blp", "Textures\\Run2.blp", "Textures\\Run1.blp",
+                                                   session->Document().textures[0].path});
             return true;
         }
         edit::EditSession* session = app.Edit().Session();
@@ -2321,38 +2336,63 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             const wem::ProfileId profile = session->Profile();
             const bool loop = panel == "edit-materials-texset-loop";
             const edit::TextureSetKind wanted = loop ? edit::TextureSetKind::Loop : edit::TextureSetKind::Keyed;
+            // The first HD layer met, for a slot's set made here.
+            u32 hdSlot = wem::kInvalidIndex;
+            u32 hdLayer = 0;
             for (u32 slot = 0; slot < model.materialSlots.size(); ++slot) {
                 for (u32 layer = 0;; ++layer) {
-                    const edit::TextureSetView view = edit::TextureSetOf(document, index, profile, slot, layer);
-                    if (!view.valid)
+                    if (!edit::TextureSetOf(document, index, profile, slot, layer, 0).valid)
                         break;
-                    if (view.kind != wanted)
-                        continue;
-                    session->MaterialPicks().slot = slot;
-                    materialPanel_.SelectLayerForShot(layer);
-                    return true;
+                    for (u32 map = slotShot ? 1 : 0; map < wem::kLayerTextureSlots; ++map) {
+                        const edit::TextureSetView view =
+                            edit::TextureSetOf(document, index, profile, slot, layer, map);
+                        if (!view.valid)
+                            break;
+                        if (slotShot && hdSlot == wem::kInvalidIndex) {
+                            hdSlot = slot;
+                            hdLayer = layer;
+                        }
+                        if (slotShot ? view.kind == edit::TextureSetKind::Single : view.kind != wanted)
+                            continue;
+                        session->MaterialPicks().slot = slot;
+                        materialPanel_.SelectLayerForShot(layer);
+                        materialPanel_.SelectMapForShot(map);
+                        return true;
+                    }
                 }
+            }
+            if (slotShot) {
+                if (hdSlot == wem::kInvalidIndex)
+                    return false;
+                session->MaterialPicks().slot = hdSlot;
+                materialPanel_.SelectLayerForShot(hdLayer);
+                materialPanel_.SelectMapForShot(1);
+                std::vector<edit::LoopFrame> frames;
+                for (u32 t = 0; t < document.textures.size() && t < 3; ++t)
+                    frames.push_back({t, 120});
+                return edit::CommitTextureSet(
+                    *session, edit::SetTextureLoop(document, index, profile, hdSlot, hdLayer, 1, frames), "shot");
             }
             const u32 slot = session->MaterialPicks().slot;
             if (loop) {
                 std::vector<edit::LoopFrame> frames;
                 for (u32 t = 0; t < document.textures.size() && t < 4; ++t)
                     frames.push_back({t, 100});
-                return edit::CommitTextureSet(*session, edit::SetTextureLoop(document, index, profile, slot, 0, frames),
-                                              "shot");
+                return edit::CommitTextureSet(
+                    *session, edit::SetTextureLoop(document, index, profile, slot, 0, 0, frames), "shot");
             }
             // Offered two textures, and the second keyed halfway through the
             // first animation: one keyed row, one waiting.
             for (u32 t = 0; t < document.textures.size() && t < 3; ++t)
-                session->TextureSets().Offer(document, index, profile, slot, 0, t);
+                session->TextureSets().Offer(document, index, profile, slot, 0, 0, t);
             const edit::TimelineClips clips = edit::ListTimelineClips(document, index);
             if (clips.animations.empty() || document.textures.size() < 2)
                 return true;
             const u32 clip = clips.animations.front();
-            const wem::TrackTarget target = edit::TextureTrack(profile, slot, 0);
+            const wem::TrackTarget target = edit::TextureTrack(profile, slot, 0, 0);
             session->Commit(edit::AnimateTrack(document, index, clip, target, wem::geom::AttrType::U32,
                                                edit::Controller::Step));
-            const edit::TextureSetView view = edit::TextureSetOf(document, index, profile, slot, 0);
+            const edit::TextureSetView view = edit::TextureSetOf(document, index, profile, slot, 0, 0);
             const u32 other = view.texture == 0 ? 1u : 0u;
             const edit::AnimCapture capture = edit::CaptureClips(
                 document, index, edit::ClipsForTrack(document, index, clip, target, wem::geom::AttrType::U32));
@@ -4948,7 +4988,7 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
             if (source.meshes.empty() || source.meshes[0].sections.empty() || document.textures.size() < 2)
                 return false;
             const wem::TrackTarget target =
-                edit::TextureTrack(session->Profile(), source.meshes[0].sections[0].materialSlot, 0);
+                edit::TextureTrack(session->Profile(), source.meshes[0].sections[0].materialSlot, 0, 0);
             session->Commit(edit::AnimateTrack(document, model, stand, target, wem::geom::AttrType::U32,
                                                edit::Controller::Step));
             const edit::AnimCapture capture = edit::CaptureClips(

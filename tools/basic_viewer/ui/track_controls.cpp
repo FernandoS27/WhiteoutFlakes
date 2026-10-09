@@ -386,9 +386,10 @@ bool TextureField(const char* label, const edit::EditSession& session, const edi
     const wem::MaterialChannelRef& material = row.target.material;
     u32 current = 0;
     std::memcpy(&current, value.data(), sizeof(current));
+    const u32 map = wem::LayerTextureSlot(row.target.channel);
     const std::vector<u32> set = edit::SetTextures(
-        edit::TextureSetOf(document, model, material.profile, material.slot, row.target.sub),
-        session.TextureSets().Offered(document, model, material.profile, material.slot, row.target.sub));
+        edit::TextureSetOf(document, model, material.profile, material.slot, row.target.sub, map),
+        session.TextureSets().Offered(document, model, material.profile, material.slot, row.target.sub, map));
     bool picked = false;
     if (ImGui::BeginCombo(label, ui::TextureLabel(document, current).c_str())) {
         const auto item = [&](u32 texture) {

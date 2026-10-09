@@ -161,8 +161,8 @@ void RestoreAxis(wem::Model& model, const MaterialAxisState& state) {
 //
 // A superset of what `RemoveTexture` writes, so nothing it touches is missed and
 // the policy of which rows it touches stays WEM's: every material, every payload
-// with a texture link, and every `TextureIndex` channel — KRTX and `.m3` frames
-// included, which restoring to their unchanged values costs nothing.
+// with a texture link, and every `TextureIndex` channel and HD slot's — KRTX and
+// `.m3` frames included, which restoring to their unchanged values costs nothing.
 
 TextureAxisState CaptureTextureAxis(const wem::Document& document) {
     TextureAxisState state;
@@ -181,7 +181,7 @@ TextureAxisState CaptureTextureAxis(const wem::Document& document) {
         }
         const auto& channels = model.animChannels.channels;
         for (u32 c = 0; c < channels.size(); ++c) {
-            if (channels[c].target.channel != wem::Channel::TextureIndex)
+            if (wem::LayerTextureSlot(channels[c].target.channel) == kInvalidIndex)
                 continue;
             state.initValues.push_back({m, c, channels[c].initValue});
             indexChannels[m].push_back(channels[c].id);
@@ -427,6 +427,22 @@ void SetColourMap(wem::native::MdxLayer& layer, u32 texture) {
         layer.subTextures.front().textureId = texture;
 }
 
+u32 MapOfLayer(const wem::native::MdxLayer& layer, u32 map) {
+    if (map == 0)
+        return ColourMapOfLayer(layer);
+    return map < layer.subTextures.size() ? layer.subTextures[map].textureId : kInvalidIndex;
+}
+
+bool SetMapOfLayer(wem::native::MdxLayer& layer, u32 map, u32 texture) {
+    if (map != 0 && map >= layer.subTextures.size())
+        return false;
+    if (map == 0)
+        SetColourMap(layer, texture);
+    else
+        layer.subTextures[map].textureId = texture;
+    return true;
+}
+
 namespace {
 
 /// old -> new for a new layer at @p at: everything from @p at down shifts one.
@@ -553,7 +569,7 @@ std::vector<LayerAnimation> AnimationOfSlot(const wem::Document& document, u32 m
         if (!feature) {
             if (t.channel == wem::Channel::Alpha)
                 layer.alpha = std::max(layer.alpha, clips);
-            else if (t.channel == wem::Channel::TextureIndex)
+            else if (wem::LayerTextureSlot(t.channel) != kInvalidIndex)
                 layer.flipbook = std::max(layer.flipbook, clips);
             else if (t.channel == wem::Channel::Emissive)
                 layer.emissive = std::max(layer.emissive, clips);
