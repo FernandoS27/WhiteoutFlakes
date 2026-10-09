@@ -494,7 +494,7 @@ TEST_CASE("Create's types are the tab's five categories", "[edit][create][tool]"
         {Tool::Box, Category::Collision},       {Tool::Sphere, Category::Collision},
         {Tool::Cylinder, Category::Collision},  {Tool::Particle, Category::Effects},
         {Tool::Particle2, Category::Effects},   {Tool::Ribbon, Category::Effects},
-        {Tool::Corn, Category::Effects},
+        {Tool::Corn, Category::Effects},        {Tool::FaceFx, Category::InGame},
     };
     STATIC_REQUIRE(std::size(expected) == static_cast<usize>(Tool::Count));
     for (const auto& [tool, category] : expected) {
@@ -509,6 +509,8 @@ TEST_CASE("Create's types are the tab's five categories", "[edit][create][tool]"
     CHECK(edit::KindOf(Tool::Particle2) == wem::NodeKind::Wc3ParticleEmitter2);
     CHECK(edit::KindOf(Tool::Ribbon) == wem::NodeKind::Wc3RibbonEmitter);
     CHECK(edit::KindOf(Tool::Corn) == wem::NodeKind::Wc3CornEmitter);
+    CHECK(edit::KindOf(Tool::FaceFx) == wem::NodeKind::Wc3FaceFx);
+    CHECK_FALSE(edit::ToolOffered(wem::ProfileId::Sc2, Tool::FaceFx));
     CHECK_FALSE(edit::ToolOffered(wem::ProfileId::Sc2, Tool::Particle2));
     CHECK_FALSE(edit::ToolOffered(wem::ProfileId::Sc2, Tool::Corn));
 
@@ -597,9 +599,12 @@ TEST_CASE("a created node starts as one that works", "[edit][create][tool]") {
     CHECK(std::get<wem::CollisionPayload>(payload(edit::CreateTool::Cylinder)).shape.kind ==
           wem::CollisionShapeKind::Cylinder);
 
-    // A camera is a root whatever parent is asked for: MDX gives it none.
+    // A camera is a root whatever parent is asked for: MDX gives it none. So
+    // is a FaceFX actor, which has no node chunk at all.
     CHECK(edit::BeginDraft(edit::CreateTool::Camera, tree, 1, {}).node.parent ==
           wem::kInvalidNode);
+    CHECK(edit::BeginDraft(edit::CreateTool::FaceFx, tree, 1, {}).node.parent == wem::kInvalidNode);
+    CHECK(std::get<wem::Wc3FaceFxPayload>(payload(edit::CreateTool::FaceFx)).actor.path.empty());
     CHECK(edit::BeginDraft(edit::CreateTool::Helper, tree, 1, {}).node.parent == 1);
     CHECK(edit::BeginDraft(edit::CreateTool::Helper, tree, 99, {}).node.parent ==
           wem::kInvalidNode);
@@ -607,6 +612,13 @@ TEST_CASE("a created node starts as one that works", "[edit][create][tool]") {
 
 TEST_CASE("a created node gets a name nothing has yet", "[edit][create][tool]") {
     wem::NodeTree tree = BuildTree();
+    // A FaceFX actor is "Node", as every shipped file's is, until one is.
+    CHECK(edit::DefaultNodeName(edit::CreateTool::FaceFx, tree) == "Node");
+    {
+        wem::NodeTree named = BuildTree();
+        named.add(MakeNode("Node", wem::kInvalidNode, wem::NodeKind::Wc3FaceFx));
+        CHECK(edit::DefaultNodeName(edit::CreateTool::FaceFx, named) == "Node01");
+    }
     CHECK(edit::DefaultNodeName(edit::CreateTool::Bone, tree) == "Bone01");
     CHECK(edit::DefaultNodeName(edit::CreateTool::Box, tree) == "Collision Box01");
     tree.add(MakeNode("Bone01", 0));
@@ -850,6 +862,84 @@ TEST_CASE("a created PopcornFX emitter exports as a CORN", "[edit][create][tool]
     CHECK(out.alpha == 1.0f);
     REQUIRE(out.node.objectId < exported->pivotPoints.size());
     CheckClose(exported->pivotPoints[out.node.objectId], Vector3f{4, -3, 40});
+}
+
+TEST_CASE("a created FaceFX actor exports as the model's FAFX entry", "[edit][create][tool]") {
+    wem::Document document = DocumentWith(BuildTree());
+    document.declare(wem::ProfileId::Wc3Reforged);
+    document.defaultProfile = wem::ProfileId::Wc3Reforged;
+    edit::EditSession session(std::move(document), wem::ProfileId::Wc3Reforged);
+    wem::NodeTree& tree = *session.Nodes();
+    const wem::MdxConverter converter;
+    const auto without = converter.toMdx(session.Document(), wem::ProfileId::Wc3Reforged, 1800);
+    REQUIRE(without.ok());
+    CHECK(without->faceEffects.empty());
+
+    wem::Node node = Drafted(tree, edit::CreateTool::FaceFx, 1, {FromAbove(4, -3)});
+    CHECK(node.name == "Node");
+    CHECK(node.parent == wem::kInvalidNode);
+    std::get<wem::Wc3FaceFxPayload>(node.payload).actor.path = "Units/Human/Footman/Footman.facefx";
+    edit::NodeAddEdit add = edit::AddNode(tree, std::move(node));
+    REQUIRE(session.Commit(std::move(add)));
+    CHECK(wem::FaceFxActorPath(session.Document().models[session.ModelIndex()]) ==
+          "Units/Human/Footman/Footman.facefx");
+
+    // An entry of its own chunk, and no node chunk: nothing else in the file
+    // grows by it, and no object id is spent on it.
+    const auto exported = converter.toMdx(session.Document(), wem::ProfileId::Wc3Reforged, 1800);
+    REQUIRE(exported.ok());
+    REQUIRE(exported->faceEffects.size() == 1);
+    CHECK(exported->faceEffects[0].name == "Node");
+    CHECK(exported->faceEffects[0].path == "Units/Human/Footman/Footman.facefx");
+    CHECK(exported->helpers.size() == without->helpers.size());
+    CHECK(exported->bones.size() == without->bones.size());
+    CHECK(exported->pivotPoints.size() == without->pivotPoints.size());
+
+    // Classic's reader has no FAFX.
+    const auto classic = converter.toMdx(session.Document(), wem::ProfileId::Wc3Reforged, 800);
+    REQUIRE(classic.ok());
+    CHECK(classic->faceEffects.empty());
+
+    REQUIRE(session.Undo());
+    const auto undone = converter.toMdx(session.Document(), wem::ProfileId::Wc3Reforged, 1800);
+    REQUIRE(undone.ok());
+    CHECK(undone->faceEffects.empty());
+}
+
+TEST_CASE("a camera's target is part of its rest state", "[edit][props][camera]") {
+    // What lets a drag of the target, alone or with its camera, be the one
+    // journal entry a move is (`NodeRestState::cameraTarget`).
+    wem::NodeTree tree = BuildTree();
+    wem::Node made = MakeNode("camera", wem::kInvalidNode, wem::NodeKind::Camera);
+    made.local.translation = Vector3f{0, -50, 10};
+    std::get<wem::CameraPayload>(made.payload).target = Vector3f{0, 0, 10};
+    const u32 camera = edit::AddNode(tree, std::move(made)).node;
+    REQUIRE(camera < tree.size());
+    const auto target = [&] { return std::get<wem::CameraPayload>(tree.nodes[camera].payload).target; };
+
+    // A move leaves the target where it is: a model-space point.
+    std::vector<edit::NodeRestState> before = edit::CaptureNodeRests(tree, {camera});
+    edit::SetNodeLocal(tree, camera, Trs({20, -50, 10}));
+    CheckClose(target(), Vector3f{0, 0, 10});
+    const edit::NodeRestEdit moved = edit::MakeRestEdit(before, tree);
+    REQUIRE_FALSE(moved.empty());
+
+    // The target alone, dragged: a rest edit all the same, undone and redone.
+    before = edit::CaptureNodeRests(tree, {camera});
+    std::get<wem::CameraPayload>(tree.nodes[camera].payload).target = Vector3f{5, 6, 7};
+    const edit::NodeRestEdit aimed = edit::MakeRestEdit(std::move(before), tree);
+    REQUIRE_FALSE(aimed.empty());
+    edit::Undo(tree, aimed);
+    CheckClose(target(), Vector3f{0, 0, 10});
+    CheckClose(tree.nodes[camera].local.translation, Vector3f{20, -50, 10});
+    edit::Redo(tree, aimed);
+    CheckClose(target(), Vector3f{5, 6, 7});
+
+    // And put back where it was, it is no edit.
+    before = edit::CaptureNodeRests(tree, {camera});
+    std::get<wem::CameraPayload>(tree.nodes[camera].payload).target = Vector3f{1, 1, 1};
+    std::get<wem::CameraPayload>(tree.nodes[camera].payload).target = Vector3f{5, 6, 7};
+    CHECK(edit::MakeRestEdit(std::move(before), tree).empty());
 }
 
 TEST_CASE("a camera from the view stands at the eye and looks where the view looks",

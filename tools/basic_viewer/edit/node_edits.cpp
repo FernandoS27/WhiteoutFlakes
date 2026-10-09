@@ -228,6 +228,8 @@ NodeRestState CaptureNodeRest(const NodeTree& tree, u32 node) {
     state.poseMatrices = source.poseMatrices;
     if (const auto* collision = std::get_if<wem::CollisionPayload>(&source.payload))
         state.sphereCentre = collision->shape.sphere.center;
+    if (const auto* camera = std::get_if<wem::CameraPayload>(&source.payload))
+        state.cameraTarget = camera->target;
     return state;
 }
 
@@ -243,6 +245,8 @@ void RestoreNodeRest(NodeTree& tree, const std::vector<NodeRestState>& states) {
         if (auto* collision = std::get_if<wem::CollisionPayload>(&node.payload);
             collision && state.sphereCentre)
             collision->shape.sphere.center = *state.sphereCentre;
+        if (auto* camera = std::get_if<wem::CameraPayload>(&node.payload); camera && state.cameraTarget)
+            camera->target = *state.cameraTarget;
     }
 }
 
@@ -1130,7 +1134,8 @@ NodeRestEdit MakeRestEdit(std::vector<NodeRestState> before, const NodeTree& tre
     bool changed = false;
     for (const NodeRestState& state : before) {
         after.push_back(CaptureNodeRest(tree, state.node));
-        changed |= after.back().pivot != state.pivot || Differs(after.back().local, state.local);
+        changed |= after.back().pivot != state.pivot || Differs(after.back().local, state.local) ||
+                   after.back().cameraTarget != state.cameraTarget;
     }
     if (!changed)
         return edit;

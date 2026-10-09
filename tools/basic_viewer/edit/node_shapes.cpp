@@ -274,6 +274,50 @@ void ArrowHead(const Pen& pen, const Vector3f& tip, const Vector3f& dir, const V
     pen.Line(tip, back - v * (size * 0.5f));
 }
 
+/// What says a `PRE2` is a particle system, and how wide it throws: the cone
+/// its `latitude` opens around the normal — degrees, where a `PREM`'s are
+/// radians — and three of the quads it fires, rising through it. In marker
+/// units, as the normal's arrow is.
+void EmissionCone(const Pen& pen, const Matrix44f& frame, f32 latitudeDegrees, f32 unit) {
+    const Vector3f o = OriginOf(frame);
+    const Vector3f x = AxisOf(frame, 0);
+    const Vector3f y = AxisOf(frame, 1);
+    const Vector3f z = AxisOf(frame, 2);
+    const f32 reach = unit * 2.0f;
+    const f32 spread = std::min(std::abs(latitudeDegrees), 179.0f) * kPi / 180.0f;
+    // A cone with no opening is the arrow, which is drawn already.
+    if (spread > 0.02f) {
+        constexpr i32 kSegments = 16;
+        const f32 along = std::cos(spread) * reach;
+        const f32 out = std::sin(spread) * reach;
+        Vector3f previous = o + z * along + x * out;
+        for (i32 i = 1; i <= kSegments; ++i) {
+            const f32 t = static_cast<f32>(i) * 2.0f * kPi / kSegments;
+            const Vector3f rim = o + z * along + x * (std::cos(t) * out) + y * (std::sin(t) * out);
+            pen.Line(previous, rim);
+            if (i % 4 == 0)
+                pen.Line(o, rim);
+            previous = rim;
+        }
+    }
+    // The quads, where a PREM's spray has droplets. Each a little off the
+    // normal and tipped out of the emitter's plane, so none is skewered on the
+    // arrow or edge-on to a level view, and larger the further it has risen,
+    // as a particle's three sizes usually run. {height, off the axis, half side}.
+    constexpr f32 kQuads[3][3] = {{0.7f, 0.16f, 0.1f}, {1.2f, -0.24f, 0.14f}, {1.7f, 0.2f, 0.18f}};
+    const f32 open = 1.0f + 2.0f * std::min(spread, 1.0f);
+    for (const auto& quad : kQuads) {
+        const Vector3f c = o + z * (unit * quad[0]) + x * (unit * quad[1] * open) -
+                           y * (unit * quad[1] * open * 0.5f);
+        const Vector3f across = x * (unit * quad[2]);
+        const Vector3f tipped = (y * 0.8f + z * (quad[1] > 0.0f ? 0.6f : -0.6f)) * (unit * quad[2]);
+        const Vector3f corner[4] = {c - across - tipped, c + across - tipped, c + across + tipped,
+                                    c - across + tipped};
+        for (i32 i = 0; i < 4; ++i)
+            pen.Line(corner[i], corner[(i + 1) % 4]);
+    }
+}
+
 /// A Warcraft III `PRE2`'s emission area, and the way it fires.
 ///
 /// Placed the way the renderer spawns into it: `PlaneShape` samples ±width/2 by
@@ -285,9 +329,12 @@ void ArrowHead(const Pen& pen, const Vector3f& tip, const Vector3f& dir, const V
 /// not something the plane knows.
 /// @p area false draws the direction arrow alone: an emitter far from the
 /// selection is still WHERE it is and still points somewhere, and its rectangle
-/// is the part that crosses half the viewport (§3).
-void EmissionPlane(const Pen& pen, const Matrix44f& frame, f32 width, f32 length, f32 unit,
-                   bool area = true) {
+/// is the part that crosses half the viewport (§3). With the area comes the
+/// cone (`EmissionCone`), drawn by @p symbol.
+void EmissionPlane(const Pen& pen, const Pen& symbol, const Matrix44f& frame, f32 width, f32 length,
+                   f32 latitudeDegrees, f32 unit, bool area = true) {
+    if (area)
+        EmissionCone(symbol, frame, latitudeDegrees, unit);
     const f32 hx = area ? std::abs(length) * 0.5f : 0.0f;
     const f32 hy = area ? std::abs(width) * 0.5f : 0.0f;
     const auto at = [&](f32 x, f32 y) {
@@ -463,7 +510,12 @@ const Vector3f kRibbonSpanAxis{0.0f, 1.0f, 0.0f};
 /// A Warcraft III ribbon, as the edge it lays down: one line through the node,
 /// `heightAbove` to one side and `heightBelow` to the other, in model units,
 /// with a short tick at each end so where the strip stops reads from any angle.
-void RibbonSpan(const Pen& pen, const Matrix44f& frame, f32 above, f32 below, f32 unit,
+///
+/// @p ticks also draws, with @p symbol, what says it is a ribbon: a length of
+/// the strip that edge leaves behind it, narrowing and waving as it trails
+/// off. Down the node's -X and in marker units — a symbol, since where a
+/// ribbon really trails is wherever the node has just been.
+void RibbonSpan(const Pen& pen, const Pen& symbol, const Matrix44f& frame, f32 above, f32 below, f32 unit,
                 bool ticks = true) {
     const Vector3f top = whiteout::transform_point(kRibbonSpanAxis * above, frame);
     const Vector3f bottom = whiteout::transform_point(kRibbonSpanAxis * -below, frame);
@@ -473,6 +525,22 @@ void RibbonSpan(const Pen& pen, const Matrix44f& frame, f32 above, f32 below, f3
         if (ticks) {
             pen.Line(top - tick, top + tick);
             pen.Line(bottom - tick, bottom + tick);
+            constexpr i32 kSteps = 6;
+            const Vector3f back = AxisOf(frame, 0) * (-unit * 3.0f);
+            const Vector3f wave = AxisOf(frame, 2) * (unit * 0.35f);
+            const Vector3f middle = (top + bottom) * 0.5f;
+            const auto along = [&](const Vector3f& edge, i32 step) {
+                const f32 t = static_cast<f32>(step) / kSteps;
+                // Toward the middle as it goes: a ribbon's end is its thin end.
+                return middle + (edge - middle) * (1.0f - 0.55f * t) + back * t +
+                       wave * (std::sin(t * kPi * 1.5f) * t);
+            };
+            for (i32 step = 1; step <= kSteps; ++step) {
+                symbol.Line(along(top, step - 1), along(top, step));
+                symbol.Line(along(bottom, step - 1), along(bottom, step));
+                if (step % 2 == 0)
+                    symbol.Line(along(top, step), along(bottom, step));
+            }
         }
     }
     // The node itself, which is all a ribbon with both heights at zero is —
@@ -544,15 +612,20 @@ struct CameraBasis {
     bool hasTarget = false;
 };
 
+/// A camera's target where its node stands at @p frame: a model-space point,
+/// placed the way a collision sphere's centre is, so it stays put while the
+/// camera is dragged.
+Vector3f PlacedTarget(const wem::CameraPayload& camera, const Matrix44f& bind, const Matrix44f& frame) {
+    return whiteout::transform_point(camera.target, Matrix44f::inverse(bind) * frame);
+}
+
 CameraBasis CameraBasisOf(const wem::CameraPayload& camera, const Matrix44f& bind,
                           const Matrix44f& frame, const CameraConvention& convention) {
     CameraBasis b;
     b.eye = OriginOf(frame);
     Vector3f upHint{0, 0, 1};
     if (convention.aimsAtTarget) {
-        // A model-space point, placed the way a collision sphere's centre is,
-        // so the target stays put while the camera is dragged.
-        b.target = whiteout::transform_point(camera.target, Matrix44f::inverse(bind) * frame);
+        b.target = PlacedTarget(camera, bind, frame);
         const Vector3f toTarget = b.target - b.eye;
         b.hasTarget = toTarget.length_squared() > 1e-10f;
         b.forward = b.hasTarget ? toTarget.normalized() : AxisOf(frame, 0);
@@ -628,13 +701,56 @@ void CameraFrustum(const Pen& pen, const CameraBasis& b, const wem::CameraPayloa
         pen.Line(b.eye, corner[i]);
         pen.Line(corner[i], corner[(i + 1) % 4]);
     }
-    if (!b.hasTarget)
+    if (b.hasTarget)
+        pen.Line(b.eye, b.target);
+}
+
+/// How big a camera's target is drawn, in camera units: half its box's side.
+constexpr f32 kCameraTargetHalf = 0.3f;
+
+/// The point a camera looks at, as the box 3ds Max gives a camera's target,
+/// square to the view through it. A part of the camera with a state of its
+/// own, so it takes its own pen.
+void CameraTarget(const Pen& pen, const CameraBasis& b, f32 s) {
+    const f32 half = s * kCameraTargetHalf;
+    Vector3f c[8];
+    for (i32 i = 0; i < 8; ++i)
+        c[i] = b.target + b.right * ((i & 1) ? half : -half) + b.up * ((i & 2) ? half : -half) +
+               b.forward * ((i & 4) ? half : -half);
+    constexpr i32 kEdges[12][2] = {{0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7},
+                                   {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    for (const auto& e : kEdges)
+        pen.Line(c[e[0]], c[e[1]]);
+}
+
+/// A FaceFX actor, as the face it moves: a head's outline, two eyes and an
+/// open mouth, drawn in the node's YZ plane so it looks out along +X, the way a
+/// Warcraft III model faces. @p full false keeps the outline and the mouth,
+/// smaller (§3).
+void Face(const Pen& pen, const Matrix44f& frame, f32 unit, bool full) {
+    const Vector3f o = OriginOf(frame);
+    const Vector3f side = AxisOf(frame, 1);
+    const Vector3f up = AxisOf(frame, 2);
+    const f32 s = unit * (full ? 1.25f : 0.7f);
+    const auto oval = [&](f32 atSide, f32 atUp, f32 halfSide, f32 halfUp, i32 segments) {
+        const Vector3f c = o + side * (atSide * s) + up * (atUp * s);
+        Vector3f previous = c + side * (halfSide * s);
+        for (i32 i = 1; i <= segments; ++i) {
+            const f32 t = static_cast<f32>(i) * 2.0f * kPi / static_cast<f32>(segments);
+            const Vector3f p = c + side * (std::cos(t) * halfSide * s) + up * (std::sin(t) * halfUp * s);
+            pen.Line(previous, p);
+            previous = p;
+        }
+    };
+    oval(0.0f, 0.0f, 0.82f, 1.05f, 20);
+    oval(0.0f, -0.46f, 0.3f, 0.2f, 10);
+    if (!full)
         return;
-    pen.Line(b.eye, b.target);
-    const f32 cross = s * 0.3f;
-    pen.Line(b.target - b.right * cross, b.target + b.right * cross);
-    pen.Line(b.target - b.up * cross, b.target + b.up * cross);
-    pen.Line(b.target - b.forward * cross, b.target + b.forward * cross);
+    for (const f32 eye : {-0.32f, 0.32f})
+        oval(eye, 0.3f, 0.13f, 0.09f, 8);
+    // The brow line, which is most of what tells a face from a socket.
+    pen.Line(o + side * (-0.5f * s) + up * (0.56f * s), o + side * (-0.14f * s) + up * (0.5f * s));
+    pen.Line(o + side * (0.5f * s) + up * (0.56f * s), o + side * (0.14f * s) + up * (0.5f * s));
 }
 
 } // namespace
@@ -661,6 +777,16 @@ CameraConvention CameraConventionOf(wem::ProfileId profile) {
         break;
     }
     return convention;
+}
+
+std::optional<Vector3f> CameraTargetOf(const wem::NodeTree& tree, u32 node, const Matrix44f& frame,
+                                       const CameraConvention& convention) {
+    if (node >= tree.size() || !convention.aimsAtTarget || tree.nodes[node].kind != wem::NodeKind::Camera)
+        return std::nullopt;
+    const auto* camera = std::get_if<wem::CameraPayload>(&tree.nodes[node].payload);
+    if (!camera)
+        return std::nullopt;
+    return PlacedTarget(*camera, wem::ToMatrix(tree.worldBind(node)), frame);
 }
 
 f32 BoneFinWidth(f32 length, f32 unit) {
@@ -729,6 +855,9 @@ u32 NodeKindColorRgba(const wem::Node& node) {
         return Rgba(90, 200, 220, 235);
     case wem::NodeKind::VertexWarp:
         return Rgba(210, 120, 190, 235);
+    case wem::NodeKind::Wc3FaceFx:
+        // A skin tone, well off the camera's gold and the emitters' orange.
+        return Rgba(236, 160, 150, 235);
     case wem::NodeKind::Count:
         break;
     }
@@ -840,6 +969,23 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         Pen body = pen;
         body.edges = here.hoverPromoted ? nullptr : edges;
         const f32 unit = std::max(here.unit, 1e-4f);
+        // @p base for one part of a node that is picked in parts (a camera and
+        // its target): the state's ink at weight where that part is picked or
+        // pointed at, the kind's where the other one is.
+        const auto partPen = [&](const Pen& base, bool picked, bool pointed) {
+            Pen part = base;
+            const u32 rgba = NodeStateColorRgba(node, here.emphasis, picked, pointed, here.frozen,
+                                                here.placement);
+            part.color = ToColor(rgba);
+            part.ghost = ghostOf(rgba);
+            part.halfWidth = part.halfWidthPx = 0.0f;
+            if (!here.frozen && (picked || pointed) && cameras.eye && here.pixel > 0.0f) {
+                part.halfWidthPx = kMarkedStrokePixels * 0.5f;
+                part.halfWidth = part.halfWidthPx * here.pixel;
+                part.eye = *cameras.eye;
+            }
+            return part;
+        };
 
         // §3's one question: is this node reduced? Only a REST node ever is,
         // and a FROZEN one always is whatever `detail` says — frozen means "out
@@ -926,14 +1072,15 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             // where an emitter points is what a rigger reads at a glance, and
             // its rectangle is what crosses the viewport.
             if (const auto* pe2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload))
-                EmissionPlane(body, here.frame, pe2->width, pe2->length, unit, !reduced);
+                EmissionPlane(body, Weighted(body, here, cameras), here.frame, pe2->width, pe2->length,
+                              pe2->latitude, unit, !reduced);
             else
                 Diamond(body, here.frame, unit * 0.4f);
             break;
         case wem::NodeKind::Wc3RibbonEmitter:
             if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload))
-                RibbonSpan(body, here.frame, ribbon->heightAbove, ribbon->heightBelow, unit,
-                           !reduced);
+                RibbonSpan(body, Weighted(body, here, cameras), here.frame, ribbon->heightAbove,
+                           ribbon->heightBelow, unit, !reduced);
             else
                 Diamond(body, here.frame, unit * 0.4f);
             break;
@@ -945,7 +1092,11 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                 // About three marker units long, so a camera reads as one at a
                 // glance and its lens still shows around the gizmo's centre.
                 const f32 s = unit * 1.8f;
-                CameraBody(body, basis, s);
+                // Where it aims at a target it is two things to pick
+                // (`CameraPart`), and the state's ink is on the picked one.
+                const bool aims = cameras.convention.aimsAtTarget;
+                const bool bodyPicked = selected && !(aims && view.cameraPart == CameraPart::Target);
+                CameraBody(partPen(body, bodyPicked, hovered == i), basis, s);
                 // The frustum is the part that spans half the view, so a Rest
                 // camera is its body alone (§3). Dimmer than the body either
                 // way, so the camera reads as the thing and the frustum as what
@@ -954,7 +1105,12 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                     Pen sight = pen;
                     sight.color = ToColor(Dim(ink, 0.6f));
                     sight.ghost = ghostOf(Dim(ink, 0.6f));
+                    sight.halfWidth = sight.halfWidthPx = 0.0f;
                     CameraFrustum(sight, basis, *camera, cameras, s);
+                    if (aims)
+                        CameraTarget(partPen(pen, selected && view.cameraPart != CameraPart::Body,
+                                             cameras.hoveredTarget == i),
+                                     basis, s);
                 }
             } else {
                 Diamond(body, here.frame, unit * 0.4f);
@@ -980,6 +1136,9 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         case wem::NodeKind::Wc3CornEmitter:
             Blast(Weighted(body, here, cameras), here.frame, unit, !reduced);
             break;
+        case wem::NodeKind::Wc3FaceFx:
+            Face(Weighted(body, here, cameras), here.frame, unit, !reduced);
+            break;
         case wem::NodeKind::Wc3ParticleEmitter1:
             if (const auto* pe1 = std::get_if<wem::Wc3ParticleEmitter1Payload>(&node.payload))
                 Spray(Weighted(body, here, cameras), here.frame, pe1->latitude, pe1->longitude, unit,
@@ -990,7 +1149,8 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         case wem::NodeKind::ParticleEmitter:
         case wem::NodeKind::RibbonEmitter:
         case wem::NodeKind::Sc2ParticleEmitter:
-        case wem::NodeKind::Sc2RibbonEmitter: {
+        case wem::NodeKind::Sc2RibbonEmitter:
+        case wem::NodeKind::M2ParticleEmitter: {
             // A three-line fan up the node's +Z, the way the systems that have
             // an area fire: an emitter with none still says which way it faces.
             const Vector3f o = OriginOf(here.frame);

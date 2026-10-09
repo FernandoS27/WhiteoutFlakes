@@ -7,6 +7,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_edits.h"
+#include "edit/node_shapes.h"
 #include "edit/transform_options.h"
 #include "localization.h"
 #include "ui/element_overlay.h"
@@ -21,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -46,6 +48,28 @@ Vector3f Along(u32 axis, f32 amount) {
 
 Vector3f EulerDegrees(const Quaternion& q) {
     return edit::EulerOf(q) * kRadToDeg;
+}
+
+/// The selected cameras whose TARGET Move moves, by the part they are picked
+/// by (`edit::CameraPart`), and whether in place of the camera itself.
+struct AimedCameras {
+    std::vector<u32> nodes;
+    bool alone = false;
+};
+
+AimedCameras AimedOf(const edit::EditSession& session) {
+    AimedCameras aimed;
+    const edit::CameraPart part = session.View().cameraPart;
+    if (part == edit::CameraPart::Body || session.Gizmo().tool != edit::TransformTool::Move ||
+        !edit::CameraConventionOf(session.DrawnProfile()).aimsAtTarget)
+        return aimed;
+    const wem::NodeTree& tree = *session.Nodes();
+    for (const u32 node : session.Selection().Nodes())
+        if (tree.nodes[node].kind == wem::NodeKind::Camera &&
+            std::holds_alternative<wem::CameraPayload>(tree.nodes[node].payload))
+            aimed.nodes.push_back(node);
+    aimed.alone = part == edit::CameraPart::Target;
+    return aimed;
 }
 
 } // namespace
@@ -139,10 +163,15 @@ bool TransformBar::ReadNodes(const edit::EditSession& session, f32 out[3], const
         *why = "edit.node.no_rest_rotation";
         return false;
     }
+    // A camera picked by its target alone reads as that point.
+    const AimedCameras aimed = AimedOf(session);
     Vector3f sum{0, 0, 0};
     for (const u32 node : selected) {
         const wem::Transform world = tree.worldBind(node);
-        sum = sum + (tool == edit::TransformTool::Rotate ? EulerDegrees(world.rotation) : world.translation);
+        const bool target = aimed.alone && std::find(aimed.nodes.begin(), aimed.nodes.end(), node) != aimed.nodes.end();
+        sum = sum + (tool == edit::TransformTool::Rotate ? EulerDegrees(world.rotation)
+                     : target                            ? std::get<wem::CameraPayload>(tree.nodes[node].payload).target
+                                                         : world.translation);
     }
     const Vector3f mean = sum * (1.0f / static_cast<f32>(selected.size()));
     out[0] = mean.x;
@@ -155,8 +184,19 @@ void TransformBar::WriteNodes(edit::EditSession& session, u32 axis, f32 from, f3
     wem::NodeTree& tree = *session.Nodes();
     const bool rotating = session.Gizmo().tool == edit::TransformTool::Rotate;
     // Each root by the difference, which is the typed value outright for one
-    // node; a selected node under another rides its ancestor.
-    const std::vector<u32> roots = edit::DragRoots(tree, session.Selection().Nodes());
+    // node; a selected node under another rides its ancestor. A camera picked
+    // by its target moves that, in its place or with it, as a drag does.
+    const AimedCameras aimed = AimedOf(session);
+    std::vector<u32> roots = edit::DragRoots(tree, session.Selection().Nodes());
+    if (aimed.alone)
+        std::erase_if(roots, [&](u32 node) {
+            return std::find(aimed.nodes.begin(), aimed.nodes.end(), node) != aimed.nodes.end();
+        });
+    std::vector<u32> touched = edit::NodesTouchedBy(tree, roots);
+    touched.insert(touched.end(), aimed.nodes.begin(), aimed.nodes.end());
+    std::sort(touched.begin(), touched.end());
+    touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+    std::vector<edit::NodeRestState> before = edit::CaptureNodeRests(tree, touched);
     std::vector<wem::Transform> locals;
     locals.reserve(roots.size());
     for (const u32 node : roots) {
@@ -170,9 +210,13 @@ void TransformBar::WriteNodes(edit::EditSession& session, u32 axis, f32 from, f3
         const Matrix44f parentInv = Matrix44f::inverse(wem::ToMatrix(edit::EffectiveParentBind(tree, node)));
         locals.push_back(wem::FromMatrix(wem::ToMatrix(world) * parentInv));
     }
-    edit::NodeRestEdit entry = edit::SetNodeLocals(tree, roots, locals);
+    edit::SetNodeLocals(tree, roots, locals);
+    for (const u32 node : aimed.nodes) {
+        Vector3f& target = std::get<wem::CameraPayload>(tree.nodes[node].payload).target;
+        target = target + Along(axis, to - from);
+    }
     session.MarkWritten();
-    session.Commit(std::move(entry));
+    session.Commit(edit::MakeRestEdit(std::move(before), tree));
 }
 
 // ---- Mesh ---------------------------------------------------------------------

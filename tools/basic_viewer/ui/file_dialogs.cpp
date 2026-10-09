@@ -68,4 +68,13 @@ std::optional<std::filesystem::path> PickModelFile(const std::filesystem::path& 
     return io::FsPathFromUtf8(outPath.get());
 }
 
+std::optional<std::filesystem::path> PickFaceFxFile(const std::filesystem::path& folder) {
+    const nfdu8filteritem_t filters[] = {{"FaceFX actors", "facefx,facefx_ingame"}};
+    const std::string start = io::PathToUtf8(folder);
+    NFD::UniquePathU8 outPath;
+    if (NFD::OpenDialog(outPath, filters, 1, start.empty() ? nullptr : start.c_str()) != NFD_OKAY)
+        return std::nullopt;
+    return io::FsPathFromUtf8(outPath.get());
+}
+
 } // namespace whiteout::flakes

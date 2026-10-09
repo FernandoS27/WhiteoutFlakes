@@ -22,6 +22,13 @@ enum class SkeletonDepth : u8 { Occlude, Ghost, Always };
 /// permanently. `All` is the debugging view, where everything is drawn whole.
 enum class NodeDetail : u8 { Focused, All };
 
+/// Which part of a selected camera is picked, where it aims at a target
+/// (`CameraConvention::aimsAtTarget`): the camera, the point it looks at, or the
+/// two together. A click in the view picks one and Ctrl adds the other, as 3ds
+/// Max selects a camera and its target; the picked part wears the selection's
+/// colour and is what Move moves.
+enum class CameraPart : u8 { Body, Target, Both };
+
 /// What the Nodes workspace shows, per document. Host view state rather than
 /// document content, kept here because it is per tab exactly as the buffer is.
 struct NodeViewOptions {
@@ -90,6 +97,9 @@ struct NodeViewOptions {
     /// (`EditSession::FollowNodeIndices`).
     IndexSelection hidden;
     IndexSelection frozen;
+    /// The picked part of the selected cameras. View state like the two above,
+    /// and one for the whole selection: a model has a camera or two.
+    CameraPart cameraPart = CameraPart::Body;
 };
 
 } // namespace whiteout::flakes::edit

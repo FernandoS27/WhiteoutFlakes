@@ -288,8 +288,11 @@ MergePlan DefaultMergePlan(const wem::Document& ours, u32 model, const DonorMode
     const bool ourRig = bones > 0 && named * 10 >= bones * 6;
     const bool animationsOnly = intent == MergeIntent::AnimationsOnly;
     bool ourCollision = false;
-    for (const wem::Node& node : our.nodes.nodes)
+    bool ourFace = false;
+    for (const wem::Node& node : our.nodes.nodes) {
         ourCollision = ourCollision || (!node.removed && node.kind == wem::NodeKind::CollisionShape);
+        ourFace = ourFace || (!node.removed && node.kind == wem::NodeKind::Wc3FaceFx);
+    }
 
     plan.meshes.assign(their.meshes.size(), MergeMeshChoice{});
     for (u32 m = 0; m < their.meshes.size(); ++m) {
@@ -332,6 +335,11 @@ MergePlan DefaultMergePlan(const wem::Document& ours, u32 model, const DonorMode
             break;
         case wem::NodeKind::Camera:
             choice.action = wem::MergeNodeAction::Skip;
+            break;
+        case wem::NodeKind::Wc3FaceFx:
+            // The game opens one actor, the first: ours where we name one.
+            if (ourFace || animationsOnly)
+                choice.action = wem::MergeNodeAction::Skip;
             break;
         case wem::NodeKind::CollisionShape:
             if (ourCollision || animationsOnly)

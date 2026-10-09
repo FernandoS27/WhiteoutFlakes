@@ -5,6 +5,7 @@
 
 #include "io/load_task.h"
 
+#include "io/facefx_actor.h"
 #include "io/file_content_provider.h"
 #include "io/storage/storage_paths.h"
 #include "renderer/render_pipeline.h"
@@ -56,6 +57,8 @@ StorageFileKind KindOf(const std::string& name) {
         return StorageFileKind::M3;
     if (ext == "blp" || ext == "dds" || ext == "tga")
         return StorageFileKind::Texture;
+    if (ext == "facefx" || ext == "facefx_ingame")
+        return StorageFileKind::FaceFx;
     return StorageFileKind::Mdx;
 }
 
@@ -1222,6 +1225,8 @@ void StorageExplorer::BuildGrid() {
         const StorageFileKind kind = KindOf(file);
         const bool isEffect = IsEffectKind(kind);
         const bool isTexture = IsTextureKind(kind);
+        // Nothing to render or decode: the cell is its name on a plate.
+        const bool isActor = kind == StorageFileKind::FaceFx;
         beginCell();
         ImGui::PushID(idx++);
         ImGui::BeginGroup();
@@ -1235,7 +1240,7 @@ void StorageExplorer::BuildGrid() {
         // dimensions to letterbox with; a model cell renders square into its
         // own target and has none.
         const TextureThumbnail* image = nullptr;
-        if (onScreen) {
+        if (onScreen && !isActor) {
             if (isTexture) {
                 image = &textures_->Acquire(archivePath, frameCounter_);
                 tex = image->texture;
@@ -1283,6 +1288,11 @@ void StorageExplorer::BuildGrid() {
                 ImGui::SetItemTooltip("%s", image->error.c_str());
             } else {
                 dl->AddRectFilled(p0, p1, placeholderColor, 4.0f);
+                if (isActor) {
+                    const ImVec2 sz = ImGui::CalcTextSize("FaceFX");
+                    dl->AddText(ImVec2(p0.x + (cell - sz.x) * 0.5f, p0.y + (cell - sz.y) * 0.5f),
+                                ImGui::GetColorU32(ImGuiCol_TextDisabled, gridAlpha), "FaceFX");
+                }
             }
             if (IsSelected(ChildDisplayPath(browser_.CurrentPath(), file))) {
                 dl->AddRect(p0, p1, ImGui::GetColorU32(ImVec4(0.4f, 0.7f, 1.0f, gridAlpha)), 4.0f,
@@ -1599,6 +1609,12 @@ void StorageExplorer::BuildPreviewPane() {
     }
     ImGui::Separator();
 
+    if (selectedKind_ == StorageFileKind::FaceFx) {
+        BuildActorPreview();
+        ImGui::EndChild();
+        return;
+    }
+
     // One cell is all this view shows, but the pool keeps the last few alive so
     // clicking back and forth along a folder does not reload each time.
     if (pool_)
@@ -1635,6 +1651,31 @@ void StorageExplorer::BuildPreviewPane() {
                     ImGui::GetColorU32(ImGuiCol_TextDisabled), status);
     }
     ImGui::EndChild();
+}
+
+// What tells two actors apart, and what choosing one costs: Warcraft III plays
+// an actor only on a model that has every bone it binds, by exact name.
+void StorageExplorer::BuildActorPreview() {
+    if (actorOf_ != selectedPath_) {
+        actorOf_ = selectedPath_;
+        actorBones_.clear();
+        const std::optional<std::vector<std::uint8_t>> bytes =
+            provider_ ? provider_->ReadFile(selectedPath_) : std::nullopt;
+        const std::optional<io::FaceFxActor> actor = bytes ? io::ReadFaceFxActor(*bytes) : std::nullopt;
+        actorRead_ = actor.has_value();
+        if (actor)
+            for (const std::string& bone : actor->bones)
+                actorBones_.push_back(io::WarcraftFaceFxBoneName(bone));
+    }
+    if (!actorRead_) {
+        ImGui::TextDisabled("Not a FaceFX actor this can read.");
+        return;
+    }
+    ImGui::Text("FaceFX actor. A model needs these %d bones, by name:", static_cast<int>(actorBones_.size()));
+    ImGui::Indent();
+    for (const std::string& bone : actorBones_)
+        ImGui::TextUnformatted(bone.c_str());
+    ImGui::Unindent();
 }
 
 renderer::SceneId StorageExplorer::DebugFirstCellScene() const {

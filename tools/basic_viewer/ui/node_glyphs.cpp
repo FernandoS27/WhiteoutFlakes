@@ -1,6 +1,7 @@
 #include "ui/node_glyphs.h"
 
 #include <cmath>
+#include <variant>
 
 namespace whiteout::flakes::ui {
 
@@ -68,19 +69,159 @@ void DrawSprayIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
         dl->AddCircleFilled(drop, s * 0.055f, col, 0);
 }
 
+/// A FaceFX actor as the viewport draws one, from the front: the head's
+/// outline, two eyes and an open mouth.
+void DrawFaceIcon(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    dl->AddEllipse(c, ImVec2(s * 0.3f, s * 0.38f), col, 0.0f, 0, 1.4f);
+    dl->AddEllipse(ImVec2(c.x, c.y + s * 0.17f), ImVec2(s * 0.11f, s * 0.07f), col, 0.0f, 0, 1.2f);
+    for (const f32 eye : {-0.12f, 0.12f})
+        dl->AddCircleFilled(ImVec2(c.x + s * eye, c.y - s * 0.1f), s * 0.045f, col, 0);
+}
+
+/// A light of @p kind: the bulb, and how it throws. Rays all round for an omni
+/// light, falling side by side for a directional one, a cone for a spot, and
+/// none for an ambient light, which has a glow and no source to point from.
+void DrawLightSymbol(ImDrawList* dl, wem::LightKind kind, ImVec2 c, f32 size, ImU32 col) {
+    dl->AddCircleFilled(c, size * 0.55f, col, 0);
+    switch (kind) {
+    case wem::LightKind::Directional:
+        for (const f32 across : {-0.9f, 0.0f, 0.9f}) {
+            const ImVec2 from(c.x + across * size, c.y + size * (across == 0.0f ? 0.85f : 0.55f));
+            const ImVec2 to(from.x, c.y + size * 1.9f);
+            dl->AddLine(from, to, col, 1.3f);
+            dl->AddLine(to, ImVec2(to.x - size * 0.22f, to.y - size * 0.3f), col, 1.3f);
+            dl->AddLine(to, ImVec2(to.x + size * 0.22f, to.y - size * 0.3f), col, 1.3f);
+        }
+        return;
+    case wem::LightKind::Spot:
+        dl->AddLine(c, ImVec2(c.x - size * 1.1f, c.y + size * 1.8f), col, 1.3f);
+        dl->AddLine(c, ImVec2(c.x + size * 1.1f, c.y + size * 1.8f), col, 1.3f);
+        dl->AddEllipse(ImVec2(c.x, c.y + size * 1.8f), ImVec2(size * 1.1f, size * 0.3f), col, 0.0f, 0, 1.3f);
+        return;
+    case wem::LightKind::Ambient:
+        dl->AddCircle(c, size * 1.15f, col, 0, 1.3f);
+        return;
+    case wem::LightKind::Omni:
+        break;
+    }
+    for (i32 i = 0; i < 8; ++i) {
+        const f32 a = static_cast<f32>(i) * (kPi / 4.0f);
+        const f32 dx = std::cos(a);
+        const f32 dy = std::sin(a);
+        dl->AddLine(ImVec2(c.x + dx * size * 0.8f, c.y + dy * size * 0.8f),
+                    ImVec2(c.x + dx * size * 1.5f, c.y + dy * size * 1.5f), col, 1.3f);
+    }
+}
+
+/// What an event plays, in the event's diamond: a speaker for a sound, a blot
+/// for a splat, a sole and its toes for a footprint, a spark for a spawn.
+void DrawEventSymbol(ImDrawList* dl, EventCue cue, ImVec2 c, f32 size, ImU32 col) {
+    const f32 s = size;
+    switch (cue) {
+    case EventCue::Sound: {
+        const ImVec2 horn[6] = {ImVec2(c.x - s * 0.95f, c.y - s * 0.3f), ImVec2(c.x - s * 0.5f, c.y - s * 0.3f),
+                                ImVec2(c.x, c.y - s * 0.75f),            ImVec2(c.x, c.y + s * 0.75f),
+                                ImVec2(c.x - s * 0.5f, c.y + s * 0.3f),  ImVec2(c.x - s * 0.95f, c.y + s * 0.3f)};
+        dl->AddPolyline(horn, 6, col, ImDrawFlags_Closed, 1.4f);
+        for (const f32 r : {0.55f, 1.0f}) {
+            dl->PathArcTo(ImVec2(c.x + s * 0.15f, c.y), s * r, -0.75f, 0.75f, 8);
+            dl->PathStroke(col, 0, 1.4f);
+        }
+        return;
+    }
+    case EventCue::Splat: {
+        // A blot: a lobed outline, and the drops thrown clear of it.
+        constexpr i32 kLobes = 14;
+        ImVec2 blot[kLobes];
+        for (i32 i = 0; i < kLobes; ++i) {
+            const f32 a = static_cast<f32>(i) * 2.0f * kPi / kLobes;
+            const f32 r = s * ((i % 2 == 0) ? 0.85f : 0.5f);
+            blot[i] = ImVec2(c.x + std::cos(a) * r, c.y + std::sin(a) * r * 0.8f);
+        }
+        dl->AddPolyline(blot, kLobes, col, ImDrawFlags_Closed, 1.4f);
+        dl->AddCircleFilled(ImVec2(c.x + s * 1.15f, c.y - s * 0.6f), s * 0.16f, col, 0);
+        dl->AddCircleFilled(ImVec2(c.x - s * 1.1f, c.y + s * 0.65f), s * 0.13f, col, 0);
+        return;
+    }
+    case EventCue::Footprint:
+        dl->AddEllipse(ImVec2(c.x, c.y + s * 0.3f), ImVec2(s * 0.5f, s * 0.75f), col, 0.0f, 0, 1.4f);
+        for (const f32 toe : {-0.55f, 0.0f, 0.55f})
+            dl->AddCircleFilled(ImVec2(c.x + s * toe, c.y - s * (toe == 0.0f ? 0.95f : 0.8f)), s * 0.17f, col,
+                                0);
+        return;
+    case EventCue::Spawn: {
+        // A four-pointed spark: something appearing.
+        const ImVec2 spark[8] = {ImVec2(c.x, c.y - s * 1.1f),         ImVec2(c.x + s * 0.25f, c.y - s * 0.25f),
+                                 ImVec2(c.x + s * 1.1f, c.y),         ImVec2(c.x + s * 0.25f, c.y + s * 0.25f),
+                                 ImVec2(c.x, c.y + s * 1.1f),         ImVec2(c.x - s * 0.25f, c.y + s * 0.25f),
+                                 ImVec2(c.x - s * 1.1f, c.y),         ImVec2(c.x - s * 0.25f, c.y - s * 0.25f)};
+        dl->AddPolyline(spark, 8, col, ImDrawFlags_Closed, 1.4f);
+        return;
+    }
+    case EventCue::Other:
+        break;
+    }
+    const ImVec2 diamond[4] = {ImVec2(c.x, c.y - s), ImVec2(c.x + s, c.y), ImVec2(c.x, c.y + s),
+                               ImVec2(c.x - s, c.y)};
+    dl->AddPolyline(diamond, 4, col, ImDrawFlags_Closed, 1.6f);
+}
+
 } // namespace
+
+EventCue EventCueOf(std::string_view name) {
+    if (name.size() < 3)
+        return EventCue::Other;
+    const std::string_view code = name.substr(0, 3);
+    if (code == "SND")
+        return EventCue::Sound;
+    if (code == "SPL" || code == "UBR")
+        return EventCue::Splat;
+    if (code == "FPT")
+        return EventCue::Footprint;
+    if (code == "SPN")
+        return EventCue::Spawn;
+    return EventCue::Other;
+}
+
+void DrawNodeSymbol(ImDrawList* dl, const wem::Node& node, ImVec2 at, f32 size, ImU32 col) {
+    if (const auto* light = std::get_if<wem::LightPayload>(&node.payload); light && node.kind == wem::NodeKind::Light)
+        DrawLightSymbol(dl, light->kind, at, size, col);
+    else if (node.kind == wem::NodeKind::Event)
+        DrawEventSymbol(dl, EventCueOf(node.name), at, size, col);
+    else
+        DrawNodeSymbol(dl, node.kind, at, size, col);
+}
 
 void DrawNodeSymbol(ImDrawList* dl, wem::NodeKind kind, ImVec2 at, f32 size, ImU32 col) {
     const ImVec2 c = at;
     if (kind == wem::NodeKind::Light) {
-        dl->AddCircleFilled(c, size * 0.55f, col, 0);
-        for (i32 i = 0; i < 8; ++i) {
-            const f32 a = static_cast<f32>(i) * (kPi / 4.0f);
-            const f32 dx = std::cos(a);
-            const f32 dy = std::sin(a);
-            dl->AddLine(ImVec2(c.x + dx * size * 0.8f, c.y + dy * size * 0.8f),
-                        ImVec2(c.x + dx * size * 1.5f, c.y + dy * size * 1.5f), col, 1.3f);
+        DrawLightSymbol(dl, wem::LightKind::Omni, c, size, col);
+        return;
+    }
+    if (kind == wem::NodeKind::ForceField) {
+        // What it does to a particle: a ring, and the push out of it.
+        dl->AddCircle(c, size * 0.7f, col, 0, 1.4f);
+        for (i32 i = 0; i < 4; ++i) {
+            const f32 a = kPi * 0.25f + static_cast<f32>(i) * kPi * 0.5f;
+            const ImVec2 d(std::cos(a), std::sin(a));
+            const ImVec2 tip(c.x + d.x * size * 1.55f, c.y + d.y * size * 1.55f);
+            dl->AddLine(ImVec2(c.x + d.x * size * 0.95f, c.y + d.y * size * 0.95f), tip, col, 1.4f);
+            dl->AddLine(tip, ImVec2(tip.x - (d.x + d.y) * size * 0.3f, tip.y - (d.y - d.x) * size * 0.3f), col, 1.4f);
+            dl->AddLine(tip, ImVec2(tip.x - (d.x - d.y) * size * 0.3f, tip.y - (d.y + d.x) * size * 0.3f), col, 1.4f);
         }
+        return;
+    }
+    if (kind == wem::NodeKind::VertexWarp) {
+        // A ring bent out of round, which is what it does to what passes.
+        constexpr i32 kSteps = 24;
+        ImVec2 ring[kSteps];
+        for (i32 i = 0; i < kSteps; ++i) {
+            const f32 a = static_cast<f32>(i) * 2.0f * kPi / kSteps;
+            const f32 r = size * (1.1f + 0.22f * std::sin(a * 4.0f));
+            ring[i] = ImVec2(c.x + std::cos(a) * r, c.y + std::sin(a) * r);
+        }
+        dl->AddPolyline(ring, kSteps, col, ImDrawFlags_Closed, 1.4f);
+        dl->AddCircle(c, size * 0.4f, col, 0, 1.2f);
         return;
     }
     if (wem::IsParticleEmitterKind(kind)) {
@@ -104,9 +245,7 @@ void DrawNodeSymbol(ImDrawList* dl, wem::NodeKind kind, ImVec2 at, f32 size, ImU
         return;
     }
     if (kind == wem::NodeKind::Event) {
-        const ImVec2 diamond[4] = {ImVec2(c.x, c.y - size), ImVec2(c.x + size, c.y), ImVec2(c.x, c.y + size),
-                                   ImVec2(c.x - size, c.y)};
-        dl->AddPolyline(diamond, 4, col, ImDrawFlags_Closed, 1.6f);
+        DrawEventSymbol(dl, EventCue::Other, c, size, col);
         return;
     }
 }
@@ -138,6 +277,9 @@ void DrawNodeIcon(ImDrawList* dl, wem::NodeKind kind, ImVec2 centre, f32 side, I
         return;
     case wem::NodeKind::Wc3ParticleEmitter1:
         DrawSprayIcon(dl, c, s, col);
+        return;
+    case wem::NodeKind::Wc3FaceFx:
+        DrawFaceIcon(dl, c, s, col);
         return;
     case wem::NodeKind::CollisionShape:
         // A wire sphere: its outline and its equator.

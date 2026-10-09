@@ -30,6 +30,7 @@ NodeFamily FamilyOf(wem::NodeKind kind) {
     case wem::NodeKind::Camera:
         return NodeFamily::Camera;
     case wem::NodeKind::Event:
+    case wem::NodeKind::Wc3FaceFx: // shown and hidden with them (`GroupOf`)
         return NodeFamily::Events;
     case wem::NodeKind::CollisionShape:
         return NodeFamily::Collision;

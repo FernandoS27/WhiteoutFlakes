@@ -514,7 +514,8 @@ TEST_CASE("a conversion reads the model's actor and keeps what it binds", "[face
     REQUIRE(closed.ok());
     CHECK(closed.optimized->models[0].nodesKeptForActor);
     CHECK(closed.optimized->nodesRemoved == 0);
-    CHECK(closed.document->models[0].nodes.size() == 6);
+    // The six bones, and the `FAFX` entry's own node.
+    CHECK(closed.document->models[0].nodes.size() == 7);
     CHECK(io::DescribeOptimizeReport(*closed.optimized).find("FaceFX actor could not be read") !=
           std::string::npos);
 

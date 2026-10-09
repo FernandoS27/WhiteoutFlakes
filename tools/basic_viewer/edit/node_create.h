@@ -48,6 +48,7 @@ enum class CreateTool : u8 {
     Particle2, ///< `PRE2`.
     Ribbon,    ///< `RIBB`.
     Corn,      ///< `CORN`: a PopcornFX emitter.
+    FaceFx,    ///< `FAFX`: the FaceFX actor the model names.
     Count
 };
 
@@ -74,7 +75,8 @@ std::span<const CreateStep> StepsOf(CreateTool tool);
 
 /// "Bone01", "Collision Box02", … — the first one no node already answers to.
 /// An attachment takes the first Warcraft III attachment point nothing claims
-/// yet ("Origin Ref", "Overhead Ref", …), since the game finds one by name.
+/// yet ("Origin Ref", "Overhead Ref", …), since the game finds one by name,
+/// and a FaceFX actor "Node", which is what every shipped file calls its own.
 /// Through `UniqueNodeName` (node_edits.h), which Copy uses too.
 std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree);
 
@@ -119,10 +121,15 @@ struct NodeDraft {
     Vector3f grab{0, 0, 0};
 };
 
+/// Whether a node of @p tool is always a root: a camera, whose file gives it
+/// no parent — the exporter writes its local translation as its position —
+/// and a FaceFX actor, which is the model's and stands nowhere in its file.
+constexpr bool RootOnly(CreateTool tool) {
+    return tool == CreateTool::Camera || tool == CreateTool::FaceFx;
+}
+
 /// The parent a node of @p tool gets when @p wanted is asked for: @p wanted if
-/// it exists, the root otherwise — and always the root for a camera. A Warcraft
-/// III camera has no parent, and the exporter writes its local translation as
-/// its position.
+/// it exists, the root otherwise — and always the root for a `RootOnly` tool.
 u32 CreateParent(CreateTool tool, const wem::NodeTree& tree, u32 wanted);
 
 /// A draft of @p tool under `CreateParent(tool, tree, parent)`, named @p name
@@ -130,7 +137,7 @@ u32 CreateParent(CreateTool tool, const wem::NodeTree& tree, u32 wanted);
 /// preview as it stands: an emitter emits, a light lights. What it cannot have
 /// without asking is left for the Edit tab — a `PRE2`'s texture and a ribbon's
 /// material (the export draws with the first of each), a `PREM`'s model, an
-/// event's keys, a PopcornFX emitter's effect.
+/// event's keys, a PopcornFX emitter's effect, a FaceFX actor's file.
 NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std::string name);
 
 /// Measure @p draft's current step from @p ray. @p snap is the grid step, zero

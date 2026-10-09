@@ -32,6 +32,8 @@ const char* NodeKindGroup(wem::NodeKind kind) {
         return "event";
     case wem::NodeKind::CollisionShape:
         return "collision";
+    case wem::NodeKind::Wc3FaceFx:
+        return "facefx";
     case wem::NodeKind::Count:
         return "other";
     default:

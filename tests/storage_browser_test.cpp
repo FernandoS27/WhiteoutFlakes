@@ -44,9 +44,10 @@ using whiteout::flakes::io::StorageBrowser;
 using whiteout::flakes::io::StorageKind;
 
 TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
-    // Warcraft III as it always was, plus the images every game ships.
+    // Warcraft III as it always was, plus the images every game ships and the
+    // FaceFX actors its models name.
     CHECK(BrowseTypesFor(ProductId::Wc3) ==
-          (BrowseType::Models | BrowseType::Effects | BrowseType::Textures));
+          (BrowseType::Models | BrowseType::Effects | BrowseType::Textures | BrowseType::FaceFx));
     // World of Warcraft ships a world of formats this cannot draw; `.m2` and
     // its textures are the whole list.
     CHECK(BrowseTypesFor(ProductId::Wow) ==
@@ -56,21 +57,23 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     // A loose folder has no product record, so it narrows nothing.
     CHECK(BrowseTypesFor(ProductId::Neutral) ==
           (BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
-           BrowseType::M3 | BrowseType::Actor | BrowseType::Textures));
+           BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx));
 
     // Every game is walked for its images and lists none of them: there are
     // far more images than models everywhere, so they are what you go looking
-    // for rather than what you browse through.
+    // for rather than what you browse through. A FaceFX actor is not listed
+    // either: there is nothing of one to open.
     for (ProductId game :
          {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3, ProductId::Neutral}) {
         const BrowseType all = BrowseTypesFor(game);
         INFO(static_cast<unsigned>(all));
         CHECK(Any(all & BrowseType::Textures));
-        CHECK(DefaultEnabledTypes(all) == (all & ~BrowseType::Textures));
+        CHECK(DefaultEnabledTypes(all) == (all & ~(BrowseType::Textures | BrowseType::FaceFx)));
     }
-    // Unless images are all a host walked for (SetOpenTypes): hiding a texture
+    // Unless those are all a host walked for (SetOpenTypes): hiding a
     // picker's only type would leave an empty grid, not a narrower one.
     CHECK(DefaultEnabledTypes(BrowseType::Textures) == BrowseType::Textures);
+    CHECK(DefaultEnabledTypes(BrowseType::FaceFx) == BrowseType::FaceFx);
 
     // Extensions group by what a user would check, not by dialect: two model
     // dialects are one checkbox, two effect dialects are another.
@@ -90,6 +93,9 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypeOfFile("textures/white.BLP") == BrowseType::Textures);
     CHECK(BrowseTypeOfFile("x.dds") == BrowseType::Textures);
     CHECK(BrowseTypeOfFile("x.tga") == BrowseType::Textures);
+    // An actor ships under either extension, and a model names both the same.
+    CHECK(BrowseTypeOfFile("Units\\Human\\Arthas\\Arthas.facefx") == BrowseType::FaceFx);
+    CHECK(BrowseTypeOfFile("units/human/arthas/arthas.FACEFX_INGAME") == BrowseType::FaceFx);
     // Not everything in an archive is a model or a picture.
     // A root; its group files are pieces of it.
     CHECK(BrowseTypeOfFile("world/wmo/a/goldshireinn.wmo") == BrowseType::Wmo);
@@ -102,7 +108,7 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
 
     // Every offerable bit has a label; the empty mask and combinations do not.
     for (BrowseType t : {BrowseType::Models, BrowseType::Effects, BrowseType::M2, BrowseType::Wmo,
-                         BrowseType::M3, BrowseType::Actor, BrowseType::Textures})
+                         BrowseType::M3, BrowseType::Actor, BrowseType::Textures, BrowseType::FaceFx})
         CHECK(std::string(BrowseTypeLabel(t)).size() > 0);
     CHECK(std::string(BrowseTypeLabel(BrowseType::None)).empty());
 }
@@ -154,10 +160,12 @@ TEST_CASE("A Warcraft III browse offers models and effects and images - and hono
     std::string error;
     REQUIRE(br.Open(probe.Wc3Path(), StorageKind::Casc, &error));
     CHECK(br.Product() == ProductId::Wc3);
-    CHECK(br.AvailableTypes() == (BrowseType::Models | BrowseType::Effects | BrowseType::Textures));
-    // Everything the game has except its images, until a host says otherwise.
+    CHECK(br.AvailableTypes() ==
+          (BrowseType::Models | BrowseType::Effects | BrowseType::Textures | BrowseType::FaceFx));
+    // Everything the game has except its images and its FaceFX actors, until a
+    // host says otherwise.
     CHECK(br.EnabledTypes() == DefaultEnabledTypes(br.AvailableTypes()));
-    CHECK_FALSE(Any(br.EnabledTypes() & BrowseType::Textures));
+    CHECK_FALSE(Any(br.EnabledTypes() & (BrowseType::Textures | BrowseType::FaceFx)));
 
     // Found rather than named: which folders a build ships is a property of the
     // install, and a hardcoded one rots on the next patch. Not the first-folder
@@ -190,12 +198,13 @@ TEST_CASE("A Warcraft III browse offers models and effects and images - and hono
     const std::size_t models = countAt(BrowseType::Models);
     const std::size_t effects = countAt(BrowseType::Effects);
     const std::size_t textures = countAt(BrowseType::Textures);
-    std::printf("[browser] wc3 %s: %zu all, %zu models, %zu effects, %zu textures\n",
-                br.CurrentPath().c_str(), all, models, effects, textures);
-    // The three parts partition the whole: nothing counted twice, nothing lost.
-    CHECK(models + effects + textures == all);
-    // ...and what the panel opens on is the whole minus the images.
-    CHECK(countAt(DefaultEnabledTypes(br.AvailableTypes())) == all - textures);
+    const std::size_t actors = countAt(BrowseType::FaceFx);
+    std::printf("[browser] wc3 %s: %zu all, %zu models, %zu effects, %zu textures, %zu actors\n",
+                br.CurrentPath().c_str(), all, models, effects, textures, actors);
+    // The four parts partition the whole: nothing counted twice, nothing lost.
+    CHECK(models + effects + textures + actors == all);
+    // ...and what the panel opens on is the whole minus the images and actors.
+    CHECK(countAt(DefaultEnabledTypes(br.AvailableTypes())) == all - textures - actors);
     CHECK(countAt(BrowseType::None) == 0);
 
     // ...and what is listed is only ever what is enabled.

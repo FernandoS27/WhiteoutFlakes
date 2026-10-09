@@ -47,6 +47,7 @@ constexpr std::array<ToolRow, static_cast<usize>(CreateTool::Count)> kTools = {{
      "edit.create.tool.ribbon"},
     {CreateCategory::Effects, wem::NodeKind::Wc3CornEmitter, "PopcornFX",
      "edit.create.tool.corn"},
+    {CreateCategory::InGame, wem::NodeKind::Wc3FaceFx, "Node", "edit.create.tool.facefx"},
 }};
 
 const ToolRow& Row(CreateTool tool) {
@@ -159,6 +160,7 @@ void SeedPayload(CreateTool tool, wem::NodePayload& payload) {
     // Every multiplier starts at 1, which is the effect as it was authored;
     // the effect itself is the Edit tab's to name.
     case CreateTool::Corn:
+    case CreateTool::FaceFx:
     case CreateTool::Bone:
     case CreateTool::Helper:
     case CreateTool::Attachment:
@@ -234,6 +236,8 @@ std::string DefaultNodeName(CreateTool tool, const wem::NodeTree& tree) {
         for (const char* point : AttachmentPointNames())
             if (!NodeNameTaken(tree, point))
                 return point;
+    if (tool == CreateTool::FaceFx && !NodeNameTaken(tree, Row(tool).stem))
+        return Row(tool).stem;
     return UniqueNodeName(tree, Row(tool).stem);
 }
 
@@ -252,7 +256,7 @@ CreatePlane FacingPlane(const Vector3f& origin, const Vector3f& viewDirection) {
 }
 
 u32 CreateParent(CreateTool tool, const wem::NodeTree& tree, u32 wanted) {
-    return (tool == CreateTool::Camera || wanted >= tree.size()) ? wem::kInvalidNode : wanted;
+    return (RootOnly(tool) || wanted >= tree.size()) ? wem::kInvalidNode : wanted;
 }
 
 NodeDraft BeginDraft(CreateTool tool, const wem::NodeTree& tree, u32 parent, std::string name) {

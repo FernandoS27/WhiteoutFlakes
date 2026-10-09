@@ -20,11 +20,14 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_edits.h"
+#include "edit/node_shapes.h"
 #include "export/texture_io.h"
+#include "io/facefx_actor.h"
 #include "localization.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/curve_editor.h"
 #include "ui/file_dialogs.h"
+#include "ui/node_overlay.h"
 #include "ui/texture_view.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
@@ -32,6 +35,7 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -521,7 +525,7 @@ public:
     }
 
     /// A file's path: typed, or browsed for on disk or in storage. A PopcornFX
-    /// effect's, or the model a `PREM` emits.
+    /// effect's, the model a `PREM` emits, or a FaceFX actor's.
     void Browsed(const char* key, std::string& path, NodeInspector::Browse kind) {
         Text(key, path);
         const char* refusal = panel_.DiskFolder().empty() ? "tex.pick.no_folder" : nullptr;
@@ -543,6 +547,62 @@ public:
         }
         if (panel_.pickNotice_ && panel_.pickNode_ == node_)
             ImGui::TextWrapped("%s", T(panel_.pickNotice_));
+    }
+
+    /// What the game will do with the actor at @p path: nothing where the file
+    /// does not open or one of its bones is not a node here, by exact name
+    /// (`ProcessFacialAnimation` binds all of them or none).
+    void FaceStatus(const std::string& path) {
+        const ImVec4 warn = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
+        // Only the first actor in the file is opened: say so on any other.
+        for (u32 n = 0; n < node_; ++n) {
+            if (tree_.nodes[n].kind != wem::NodeKind::Wc3FaceFx || tree_.nodes[n].removed)
+                continue;
+            char line[256];
+            std::snprintf(line, sizeof(line), T("edit.facefx.not_first"),
+                          NodeInspector::NodeLabel(tree_, n).c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, warn);
+            ImGui::TextWrapped("%s", line);
+            ImGui::PopStyleColor();
+            return;
+        }
+        if (path.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", T("edit.facefx.none"));
+            ImGui::PopStyleColor();
+            return;
+        }
+        const std::optional<std::vector<std::string>>& bones = panel_.FaceBones(path);
+        if (!bones) {
+            ImGui::PushStyleColor(ImGuiCol_Text, warn);
+            ImGui::TextWrapped("%s", T("edit.facefx.unread"));
+            ImGui::PopStyleColor();
+            return;
+        }
+        std::string missing;
+        u32 lacking = 0;
+        for (const std::string& bone : *bones) {
+            const bool held = std::any_of(tree_.nodes.begin(), tree_.nodes.end(), [&](const wem::Node& node) {
+                return !node.removed && node.name == bone;
+            });
+            if (held)
+                continue;
+            if (lacking++ < 16)
+                missing += (missing.empty() ? "" : "\n") + bone;
+        }
+        char line[256];
+        if (lacking == 0) {
+            std::snprintf(line, sizeof(line), T("edit.facefx.binds"), static_cast<int>(bones->size()));
+            ImGui::TextWrapped("%s", line);
+            return;
+        }
+        std::snprintf(line, sizeof(line), T("edit.facefx.lacks"), static_cast<int>(lacking),
+                      static_cast<int>(bones->size()));
+        ImGui::PushStyleColor(ImGuiCol_Text, warn);
+        ImGui::TextWrapped("%s", line);
+        ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", missing.c_str());
     }
 
     /// The animation-visibility guide as the Max exporter's rollout edits it: a
@@ -651,6 +711,21 @@ public:
 
     wem::NodeTree& Tree() {
         return tree_;
+    }
+
+    /// Which of a camera's two parts is picked, and so what a drag in the view
+    /// moves (`edit::CameraPart`). View state, as hidden and frozen are: no
+    /// journal. Not offered where the drawn profile aims a camera by its node.
+    void PickedPart() {
+        if (!edit::CameraConventionOf(session_.DrawnProfile()).aimsAtTarget)
+            return;
+        static constexpr const char* kPartKeys[] = {"edit.create.tool.camera", "edit.panel.target",
+                                                    "edit.camera.part.both"};
+        i32 index = static_cast<i32>(session_.View().cameraPart);
+        if (ui::KeyCombo(T("edit.camera.part"), index, kPartKeys))
+            panel_.overlay_.PickCameraPart(session_, static_cast<edit::CameraPart>(index));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", T("edit.camera.part.tip"));
     }
 
 private:
@@ -805,8 +880,30 @@ private:
 };
 
 // ============================================================================
-// Browsing for a PopcornFX effect, or a PREM's model
+// Browsing for a PopcornFX effect, a PREM's model, or a FaceFX actor
 // ============================================================================
+
+namespace {
+
+/// What a model stores for the actor file picked at @p path: the `.facefx`
+/// name, which the game finds either of an actor's two files by.
+std::string StoredActorPath(const std::string& path) {
+    return io::FaceFxActorPaths(path).front();
+}
+
+} // namespace
+
+const std::optional<std::vector<std::string>>& NodeInspector::FaceBones(const std::string& path) {
+    const Document* doc = ctx_.app.Documents().Active();
+    const void* provider = doc ? doc->provider.get() : nullptr;
+    if (!faceActorRead_ || faceActorPath_ != path || faceActorProvider_ != provider) {
+        faceActorRead_ = true;
+        faceActorPath_ = path;
+        faceActorProvider_ = provider;
+        faceActorBones_ = doc && doc->provider ? io::WarcraftFaceFxBones(*doc->provider, path) : std::nullopt;
+    }
+    return faceActorBones_;
+}
 
 std::filesystem::path NodeInspector::DiskFolder() const {
     const std::filesystem::path& model = ctx_.app.Documents().ActiveState().modelPath;
@@ -822,8 +919,9 @@ void NodeInspector::PickFromDisk(u32 node, Browse kind) {
         return;
     pickNode_ = node;
     pickNotice_ = nullptr;
-    const std::optional<std::filesystem::path> picked =
-        kind == Browse::Model ? PickModelFile(folder) : PickEffectFile(folder);
+    const std::optional<std::filesystem::path> picked = kind == Browse::Model    ? PickModelFile(folder)
+                                                        : kind == Browse::FaceFx ? PickFaceFxFile(folder)
+                                                                                 : PickEffectFile(folder);
     if (!picked)
         return;
     // Relative to the model's folder, as a texture picked from disk is: a model
@@ -833,7 +931,7 @@ void NodeInspector::PickFromDisk(u32 node, Browse kind) {
         pickNotice_ = "tex.pick.outside_folder";
         return;
     }
-    picked_ = *relative;
+    picked_ = kind == Browse::FaceFx ? StoredActorPath(*relative) : *relative;
     pickArrived_ = true;
 }
 
@@ -842,14 +940,17 @@ void NodeInspector::PickFromStorage(u32 node, Browse kind) {
     if (!session)
         return;
     pickNode_ = node;
-    pickNotice_ = kind == Browse::Model ? "edit.field.spawn_model.pick_storage" : "edit.field.effect.pick_storage";
+    using PickKind = StorageExplorerHost::PickKind;
+    pickNotice_ = kind == Browse::Model    ? "edit.field.spawn_model.pick_storage"
+                  : kind == Browse::FaceFx ? "edit.field.facefx.pick_storage"
+                                           : "edit.field.effect.pick_storage";
     ctx_.app.Explorer().BeginPick(
-        [this](const std::string& path) {
-            picked_ = path;
-            pickArrived_ = true;
+        [this, kind](const std::string& path) {
+            picked_ = kind == Browse::FaceFx ? StoredActorPath(path) : path;
             pickNotice_ = nullptr;
+            pickArrived_ = true;
         },
-        kind == Browse::Model ? StorageExplorerHost::PickKind::Model : StorageExplorerHost::PickKind::Effect,
+        kind == Browse::Model ? PickKind::Model : kind == Browse::FaceFx ? PickKind::FaceFx : PickKind::Effect,
         session->Profile());
 }
 
@@ -917,6 +1018,7 @@ void CameraForm(Fields& f, wem::CameraPayload& camera, bool warcraft) {
     // In model space, as MDX stores it: a camera is a root, and the point it
     // looks at does not move with it.
     f.Vec3("edit.panel.target", camera.target, 0.5f);
+    f.PickedPart();
     // Warcraft III 3.0's depth of field, offered where such a file is written.
     if (warcraft && f.Begin("edit.section.depth_of_field")) {
         f.Positive("edit.panel.focus_distance", camera.focusDistance, 0.5f);
@@ -926,6 +1028,11 @@ void CameraForm(Fields& f, wem::CameraPayload& camera, bool warcraft) {
             ImGui::SetTooltip("%s", T("edit.panel.depth_of_field.tip"));
         f.End();
     }
+}
+
+void FaceFxForm(Fields& f, wem::Wc3FaceFxPayload& face) {
+    f.Browsed("edit.field.facefx", face.actor.path, NodeInspector::Browse::FaceFx);
+    f.FaceStatus(face.actor.path);
 }
 
 void CollisionForm(Fields& f, wem::CollisionShapeDesc& shape) {
@@ -1473,6 +1580,9 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         break;
     case wem::NodeKind::Sc2RibbonEmitter:
         Sc2RibbonForm(f, std::get<wem::Sc2RibbonEmitterPayload>(self.payload));
+        break;
+    case wem::NodeKind::Wc3FaceFx:
+        FaceFxForm(f, std::get<wem::Wc3FaceFxPayload>(self.payload));
         break;
     default:
         ImGui::TextWrapped("%s", T("edit.panel.no_properties"));

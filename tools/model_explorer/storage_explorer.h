@@ -44,8 +44,9 @@ namespace whiteout::flakes::tools {
 
 // Concrete type of an activated file (a model dialect, an effect dialect, or
 // an image). Texture is the one kind that is not drawn as a scene: it has no
-// actor, no camera and no animation — the file is already the picture.
-enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo };
+// actor, no camera and no animation — the file is already the picture. A
+// FaceFX actor has no picture at all: its preview is the bones it binds.
+enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo, FaceFx };
 
 // Handed to the activate callback when a file is double-clicked. `path` (the
 // CASC-native archive path) and `provider` (the storage it lives in, the
@@ -392,6 +393,7 @@ private:
     void BuildTree();      // outline + preview panes (inside the open window)
     void BuildTreePane(float width, float height); // the outline half
     void BuildPreviewPane();                       // the one-thumbnail half
+    void BuildActorPreview();                      // ...of a FaceFX actor: its bones
     void BuildViewSwitch(); // the Grid/Tree control in the menu bar
     void BuildFilterBar(); // game combo + one checkbox per browsable type
     void BuildSearchBar(); // search box + match count + zoom
@@ -581,6 +583,12 @@ private:
     // Outline pane width in logical pixels; the splitter between the panes
     // drags it.
     float treeSplit_ = 300.0f;
+
+    // The FaceFX actor the preview lists, read once per selection: the file it
+    // is from, whether that read as an actor, and the bones a model needs.
+    std::string actorOf_;
+    bool actorRead_ = false;
+    std::vector<std::string> actorBones_;
 };
 
 } // namespace whiteout::flakes::tools

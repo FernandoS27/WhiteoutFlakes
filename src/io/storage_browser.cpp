@@ -114,6 +114,9 @@ BrowseType BrowseTypeOfFile(std::string_view fileName) {
     // user's own loose files in a Folder browse.
     if (ext == "blp" || ext == "dds" || ext == "tga")
         return BrowseType::Textures;
+    // An actor ships under either name; a model stores the first for both.
+    if (ext == "facefx" || ext == "facefx_ingame")
+        return BrowseType::FaceFx;
     return BrowseType::None;
 }
 
@@ -123,7 +126,7 @@ BrowseType BrowseTypesFor(ProductId game) {
     // StorageBrowser::SetOpenTypes: a host that shows one kind walks for one.
     switch (game) {
     case ProductId::Wc3:
-        return BrowseType::Models | BrowseType::Effects | BrowseType::Textures;
+        return BrowseType::Models | BrowseType::Effects | BrowseType::Textures | BrowseType::FaceFx;
     case ProductId::Wow:
         // `.m2`, `.wmo` roots and textures. A WoW install also ships `.adt`
         // and the rest of a world, none of which this draws, so offering a
@@ -137,12 +140,12 @@ BrowseType BrowseTypesFor(ProductId game) {
         // Nobody said, which is what a loose folder is: show everything rather
         // than guess which half of a mixed directory was meant.
         return BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
-               BrowseType::M3 | BrowseType::Actor | BrowseType::Textures;
+               BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx;
     }
 }
 
 BrowseType DefaultEnabledTypes(BrowseType available) {
-    const BrowseType drawables = available & ~BrowseType::Textures;
+    const BrowseType drawables = available & ~(BrowseType::Textures | BrowseType::FaceFx);
     // A browse walked for images alone is a texture picker; there, hiding them
     // leaves nothing to pick.
     return Any(drawables) ? drawables : available;
@@ -228,6 +231,8 @@ const char* BrowseTypeLabel(BrowseType one) {
         return "Actors (.acr/.app)";
     case BrowseType::Textures:
         return "Textures (.blp/.dds)";
+    case BrowseType::FaceFx:
+        return "FaceFX actors (.facefx)";
     default:
         return "";
     }

@@ -554,24 +554,31 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const wem::NodeKind kind = edit::ShownKind(node, point.placement);
 
         const ImVec2 c = point.screen;
-        // Bones, helpers, attachments, collision shapes, cameras and the
-        // Warcraft III emitters — PRE2's plane, PREM's spray, CORN's burst and
-        // the ribbon's span — are 3D bodies in the scene (node_shapes.h) and
-        // are deliberately absent here. What is left is the kinds whose marker
-        // is a SYMBOL rather than a shape: a symbol drawn in perspective is a
-        // worse symbol, and a light is not a volume in the model the way a
-        // collider is. Every other emitter system wears its family's glyph.
+        // Bones, helpers, attachments, collision shapes, cameras, a FaceFX
+        // actor's face and the Warcraft III emitters — PRE2's plane, PREM's
+        // spray, CORN's burst and the ribbon's span — are 3D bodies in the
+        // scene (node_shapes.h) and are deliberately absent here. What is left
+        // is the kinds whose marker is a SYMBOL rather than a shape: a symbol
+        // drawn in perspective is a worse symbol, and a light is not a volume
+        // in the model the way a collider is. Every other emitter system wears
+        // its family's glyph.
         const bool hasBody = kind == wem::NodeKind::Wc3ParticleEmitter2 ||
                              kind == wem::NodeKind::Wc3ParticleEmitter1 ||
                              kind == wem::NodeKind::Wc3CornEmitter ||
                              kind == wem::NodeKind::Wc3RibbonEmitter ||
-                             kind == wem::NodeKind::Camera;
+                             kind == wem::NodeKind::Wc3FaceFx || kind == wem::NodeKind::Camera;
         // The symbol thins with the rig (§8.1): a node far from the selection
         // keeps its occludable beacon in the scene, which says where it is,
         // and gives up the glyph that would say it over the model anyway.
         if (!hasBody && (point.emphasis != edit::NodeEmphasis::Rest ||
-                         view.detail == edit::NodeDetail::All))
-            ui::DrawNodeSymbol(dl, kind, c, size, col);
+                         view.detail == edit::NodeDetail::All)) {
+            // The node's own where it is drawn as what it is: which light,
+            // and what an event plays.
+            if (kind == node.kind)
+                ui::DrawNodeSymbol(dl, node, c, size, col);
+            else
+                ui::DrawNodeSymbol(dl, kind, c, size, col);
+        }
         // The attenuation ring is drawn at the light's REAL world radius, so
         // eight lights are eight circles across the whole viewport,
         // permanently. Under `Focused` it belongs to the lights the user is
@@ -661,6 +668,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     cameras.convention = edit::CameraConventionOf(session.DrawnProfile());
     cameras.aspect = camera_.size.x / camera_.size.y;
     cameras.eye = camera_.eye;
+    cameras.hoveredTarget = targetHover_;
     edit::BuildNodeShapes(tree, shapeFrames_, session.Selection(), hovered_, view, overlay,
                           &bodyEdges_, cameras);
     // §10.2's paths, as scene lines like the bodies, so a trail that passes
@@ -734,23 +742,121 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     }
 }
 
+// ---- A camera's target -------------------------------------------------------
+
+void NodeOverlay::CollectTargets(const wem::NodeTree& tree, const edit::EditSession& session) {
+    targets_.clear();
+    if (animating_ || skinning_ || Reposing(session) || ReposeComparing())
+        return;
+    // The session's own view, as every pick reads: never the wheel's preview.
+    const edit::NodeViewOptions& view = session.View();
+    const edit::CameraConvention convention = edit::CameraConventionOf(session.DrawnProfile());
+    for (const NodePoint& point : points_) {
+        if (!point.visible || point.placement || view.frozen.Contains(point.node))
+            continue;
+        // Where it is drawn: a Rest camera is its body alone (node_shapes.cpp).
+        // By the PICK tier, so a target the pointer lit is not one it can grab.
+        if (view.detail == edit::NodeDetail::Focused && point.node < emphasisPick_.size() &&
+            emphasisPick_[point.node] == edit::NodeEmphasis::Rest)
+            continue;
+        const std::optional<Vector3f> at = edit::CameraTargetOf(tree, point.node, point.frame, convention);
+        if (!at)
+            continue;
+        TargetHandle handle;
+        handle.node = point.node;
+        handle.world = *at;
+        handle.onScreen = tools::WorldToScreen(camera_, *at, &handle.screen);
+        targets_.push_back(handle);
+    }
+}
+
+const NodeOverlay::TargetHandle* NodeOverlay::TargetOf(u32 node) const {
+    for (const TargetHandle& handle : targets_)
+        if (handle.node == node)
+            return &handle;
+    return nullptr;
+}
+
+edit::CameraPart NodeOverlay::PickedPart(const edit::EditSession& session) const {
+    for (const u32 node : session.Selection().Nodes())
+        if (TargetOf(node))
+            return session.View().cameraPart;
+    return edit::CameraPart::Body;
+}
+
+void NodeOverlay::PickCameraPart(edit::EditSession& session, edit::CameraPart part) {
+    session.View().cameraPart = part;
+    partSession_ = &session;
+    partPrimary_ = session.Selection().Primary();
+}
+
+void NodeOverlay::PressTarget(edit::EditSession& session, u32 node, bool additive) {
+    edit::NodeSelection& selection = session.Selection();
+    edit::CameraPart& part = session.View().cameraPart;
+    const bool had = selection.Contains(node);
+    if (!additive) {
+        // Already in with its camera: still both, so a drag takes the two, as
+        // a press on any selected marker takes the whole selection.
+        part = had && part == edit::CameraPart::Both ? edit::CameraPart::Both : edit::CameraPart::Target;
+        if (had)
+            selection.Add(node);
+        else
+            selection.Set(node);
+    } else {
+        // Added to its camera, and taken back by the same press.
+        part = !had                                ? edit::CameraPart::Target
+               : part == edit::CameraPart::Body   ? edit::CameraPart::Both
+               : part == edit::CameraPart::Both   ? edit::CameraPart::Body
+                                                  : edit::CameraPart::Target;
+        selection.Add(node);
+    }
+    partSession_ = &session;
+    partPrimary_ = selection.Primary();
+}
+
+bool NodeOverlay::PressBody(edit::EditSession& session, u32 node, bool additive) {
+    edit::CameraPart& part = session.View().cameraPart;
+    if (part == edit::CameraPart::Body)
+        return false;
+    const bool selected = session.Selection().Contains(node);
+    const bool camera = selected && TargetOf(node);
+    if (!additive) {
+        // A plain press on a node outside the selection is a new pick, and on
+        // a camera picked by its target it picks the camera instead. A press
+        // on anything else selected keeps what is picked, as above.
+        if (!selected || (camera && part == edit::CameraPart::Target))
+            part = edit::CameraPart::Body;
+        return false;
+    }
+    if (!camera)
+        return false;
+    part = part == edit::CameraPart::Target ? edit::CameraPart::Both : edit::CameraPart::Target;
+    return true;
+}
+
 // ---- The gizmo --------------------------------------------------------------
 
 bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
                            bool blocked) {
     const u32 primary = session.Selection().Primary();
-    if (primary >= tree.size() || !points_[byNode_[primary]].onScreen)
+    if (primary >= tree.size())
         return false;
 
     const edit::TransformOptions& opts = session.Gizmo();
     const NodePoint& anchor = points_[byNode_[primary]];
+    const bool rotating = opts.tool == edit::TransformTool::Rotate;
+    // A camera picked by its target alone: the gizmo stands on that point,
+    // which has no frame of its own and nothing to turn.
+    const TargetHandle* aim =
+        PickedPart(session) == edit::CameraPart::Target ? TargetOf(primary) : nullptr;
+    if (aim ? rotating || !aim->onScreen : !anchor.onScreen)
+        return false;
 
     // §9.3: a rest ROTATION has nowhere to go on a `PivotRelative` leaf. It
     // still rotates a subtree's rest POSITIONS, which is real and exportable,
     // so the handle stays live for a node with children and is refused — with
     // the reason — for one without.
     const bool pivotRig = tree.rig == wem::RigConvention::PivotRelative;
-    const bool rotating = opts.tool == edit::TransformTool::Rotate;
     const bool rotateIsInert = rotating && pivotRig && tree.children(primary).empty();
     if (rotateIsInert) {
         dl->AddText(ImVec2(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f), kHovered,
@@ -759,8 +865,8 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     }
 
     tools::GizmoFrame frame;
-    frame.origin = anchor.world;
-    switch (opts.space) {
+    frame.origin = aim ? aim->world : anchor.world;
+    switch (aim && opts.space != edit::TransformSpace::View ? edit::TransformSpace::World : opts.space) {
     case edit::TransformSpace::Local:
         for (i32 a = 0; a < 3; ++a)
             frame.axis[a] = AxisOf(anchor.frame, a);
@@ -914,6 +1020,23 @@ void NodeOverlay::BeginDrag(const wem::NodeTree& tree, const edit::EditSession& 
             dragRoots_.push_back(node);
     }
 
+    // What a selected camera is picked by is what of it moves: its target in
+    // place of it, or with it.
+    dragTargets_.clear();
+    dragTargetAt_.clear();
+    const edit::CameraPart part = PickedPart(session);
+    if (part != edit::CameraPart::Body) {
+        for (const u32 node : session.Selection().Nodes()) {
+            const auto* camera = std::get_if<wem::CameraPayload>(&tree.nodes[node].payload);
+            if (!camera || !TargetOf(node))
+                continue;
+            dragTargets_.push_back(node);
+            dragTargetAt_.push_back(camera->target);
+            if (part == edit::CameraPart::Target)
+                std::erase(dragRoots_, node);
+        }
+    }
+
     dragWorld_.clear();
     dragParentInv_.clear();
     for (const u32 node : dragRoots_) {
@@ -922,21 +1045,29 @@ void NodeOverlay::BeginDrag(const wem::NodeTree& tree, const edit::EditSession& 
             Matrix44f::inverse(wem::ToMatrix(edit::EffectiveParentBind(tree, node))));
     }
     dragTouched_ = edit::NodesTouchedBy(tree, dragRoots_);
+    for (const u32 node : dragTargets_)
+        if (!std::binary_search(dragTouched_.begin(), dragTouched_.end(), node))
+            dragTouched_.insert(std::upper_bound(dragTouched_.begin(), dragTouched_.end(), node), node);
     dragBefore_ = edit::CaptureNodeRests(tree, dragTouched_);
 }
 
 void NodeOverlay::ApplyDrag(wem::NodeTree& tree, const Matrix44f& delta) {
-    if (dragRoots_.empty())
+    if (dragRoots_.empty() && dragTargets_.empty())
         return;
-    std::vector<wem::Transform> locals;
-    locals.reserve(dragRoots_.size());
-    for (usize i = 0; i < dragRoots_.size(); ++i) {
-        // The drag is a world-space delta in RENDER space; bring it back into
-        // the document's before asking what local it implies.
-        const Matrix44f world = dragWorld_[i] * docToRender_ * delta * renderToDoc_;
-        locals.push_back(wem::FromMatrix(world * dragParentInv_[i]));
+    // The drag is a world-space delta in RENDER space; bring it back into the
+    // document's before asking what it implies there.
+    const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
+    if (!dragRoots_.empty()) {
+        std::vector<wem::Transform> locals;
+        locals.reserve(dragRoots_.size());
+        for (usize i = 0; i < dragRoots_.size(); ++i)
+            locals.push_back(wem::FromMatrix(dragWorld_[i] * inDocument * dragParentInv_[i]));
+        edit::SetNodeLocals(tree, dragRoots_, locals);
     }
-    edit::SetNodeLocals(tree, dragRoots_, locals);
+    // A target is a model-space point, and follows the drag as one.
+    for (usize i = 0; i < dragTargets_.size(); ++i)
+        if (auto* camera = std::get_if<wem::CameraPayload>(&tree.nodes[dragTargets_[i]].payload))
+            camera->target = whiteout::transform_point(dragTargetAt_[i], inDocument);
     if (edit::EditSession* session = ctx_.app.Edit().Session())
         session->MarkWritten();
 }
@@ -950,6 +1081,11 @@ void NodeOverlay::EndDrag(wem::NodeTree& tree, edit::EditSession& session) {
         entry.before = dragBefore_;
         entry.after = edit::CaptureNodeRests(tree, dragTouched_);
         session.Commit(std::move(entry));
+    } else if (!dragBefore_.empty()) {
+        // A press that never became a drag still wrote what the pointer's
+        // jitter was worth, and journals nothing: back to the press.
+        edit::RestoreNodeRest(tree, dragBefore_);
+        session.MarkWritten();
     }
     CancelDrag();
 }
@@ -960,6 +1096,8 @@ void NodeOverlay::CancelDrag() {
     dragParentInv_.clear();
     dragBefore_.clear();
     dragTouched_.clear();
+    dragTargets_.clear();
+    dragTargetAt_.clear();
     moved_ = false;
 }
 
@@ -1561,7 +1699,26 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             trailHover_ = static_cast<i32>(d);
         }
     }
-    if (trailHover_ >= 0) {
+    // A camera's target, before the markers too: a point of its own to aim
+    // at, where a marker is reachable all along its body.
+    const TargetHandle* aimed = nullptr;
+    if (drag_ == Drag::None && !blocked && ImGui::IsMousePosValid()) {
+        f32 best = ui::kNodePickRadius * ui::kNodePickRadius;
+        for (const TargetHandle& handle : targets_) {
+            const f32 tdx = handle.screen.x - mouse.x;
+            const f32 tdy = handle.screen.y - mouse.y;
+            if (!handle.onScreen || tdx * tdx + tdy * tdy > best)
+                continue;
+            best = tdx * tdx + tdy * tdy;
+            aimed = &handle;
+        }
+    }
+    targetHover_ = aimed ? aimed->node : kNoNode;
+    if (aimed) {
+        ui::DrawPointerHint(dl, NameOrKind(tree.nodes[aimed->node]), kHovered, i18n::tr("edit.panel.target"));
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        hovered_ = kNoNode;
+    } else if (trailHover_ >= 0) {
         // The plate says which key this is — the node and the time — and,
         // when it cannot be moved, why, in the words the gizmo uses.
         const TrailDot& dot = trailDots_[static_cast<usize>(trailHover_)];
@@ -1616,7 +1773,24 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         return;
     }
 
-    if (drag_ == Drag::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && trailHover_ >= 0) {
+    if (drag_ == Drag::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && aimed) {
+        pressAt_ = mouse;
+        moved_ = false;
+        pressAdditive_ = io.KeyCtrl || io.KeyShift;
+        pressRemove_ = false;
+        PressTarget(session, aimed->node, pressAdditive_);
+        // The marker drag, on the target: Move's screen handle without the aim.
+        if (session.Gizmo().tool == edit::TransformTool::Move) {
+            drag_ = Drag::Screen;
+            BeginDrag(tree, session);
+            lastScreenDelta_ = Vector3f{0, 0, 0};
+            grabOrigin_ = aimed->world;
+            Vector3f rayO, rayD;
+            tools::ScreenToRay(camera_, mouse, &rayO, &rayD);
+            if (!tools::RayPlane(rayO, rayD, grabOrigin_, camera_.forward, &grabPoint_))
+                grabPoint_ = grabOrigin_;
+        }
+    } else if (drag_ == Drag::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && trailHover_ >= 0) {
         // A refused dot does nothing on a press: a drag that grabbed and then
         // would not write is worse than one that never grabs (§5.7).
         pressAt_ = mouse;
@@ -1669,7 +1843,9 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         pressAdditive_ = io.KeyCtrl || io.KeyShift;
         pressRemove_ = io.KeyCtrl && io.KeyShift;
         if (hovered_ != kNoNode) {
-            if (pressRemove_) {
+            if (PressBody(session, hovered_, pressAdditive_)) {
+                // A selected camera's other part, added or taken back.
+            } else if (pressRemove_) {
                 selection.Remove(hovered_);
             } else if (io.KeyCtrl) {
                 selection.Toggle(hovered_);
@@ -1684,6 +1860,9 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             } else {
                 selection.Add(hovered_); // already in: make it the primary
             }
+            // `PressBody` has said what the press left picked.
+            partSession_ = &session;
+            partPrimary_ = selection.Primary();
             // Armed, a press on a selected marker under Move is a gesture on
             // the pending pose; under Rotate it only selects.
             if (reposeHeld) {
@@ -2207,6 +2386,13 @@ void NodeOverlay::Build() {
         // pointer is holding.
         points_[byNode_[draft.Index()]].visible = true;
         hovered_ = draft.Index();
+    }
+    CollectTargets(*tree, *session);
+    // A selection that moved on without a press here is of cameras whole.
+    if (session != partSession_ || session->Selection().Primary() != partPrimary_) {
+        session->View().cameraPart = edit::CameraPart::Body;
+        partSession_ = session;
+        partPrimary_ = session->Selection().Primary();
     }
 
     // The background draw list, so the markers sit under every panel and over

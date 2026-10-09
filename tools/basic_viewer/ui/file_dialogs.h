@@ -27,4 +27,7 @@ std::optional<std::filesystem::path> PickEffectFile(const std::filesystem::path&
 /// A Warcraft III model (`.mdx`, `.mdl`) for a particle emitter to emit, opening in @p folder.
 std::optional<std::filesystem::path> PickModelFile(const std::filesystem::path& folder);
 
+/// A FaceFX actor (`.facefx`, or the published `.facefx_ingame`), opened in @p folder.
+std::optional<std::filesystem::path> PickFaceFxFile(const std::filesystem::path& folder);
+
 } // namespace whiteout::flakes

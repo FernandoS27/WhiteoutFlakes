@@ -2104,7 +2104,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-repose-solved" || panel == "edit-nodes-repose-report" ||
         panel == "edit-nodes-repose-fit" || panel == "edit-nodes-repose-free-move" ||
         panel == "edit-nodes-repose-apply" || panel == "edit-nodes-repose-clip" ||
-        panel == "edit-nodes-constraint" || panel == "edit-nodes-gizmos" ||
+        panel == "edit-nodes-constraint" || panel == "edit-nodes-gizmos" || panel == "edit-nodes-kinds" ||
+        panel == "edit-nodes-facefx" || panel == "edit-nodes-facefx-pick" ||
         panel == "edit-nodes-list-filter" || panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list") {
         if (!app.Edit().Enter())
             return false;
@@ -2126,7 +2127,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                                     : edit::SkeletonDepth::Ghost;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel == "edit-nodes-collision" || panel == "edit-nodes-constraint" ||
-                             panel == "edit-nodes-mask";
+                             panel == "edit-nodes-mask" || panel.rfind("edit-nodes-facefx", 0) == 0;
         const bool posing = panel.rfind("edit-nodes-repose", 0) == 0;
         nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
         if (posing) {
@@ -2171,6 +2172,24 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                     session->Selection().Set(i);
                     return true;
                 }
+            }
+            return false;
+        }
+        // The model's FaceFX actor in the Edit tab: its file, and what the
+        // game will do with it. Refused for a model that names none. `-pick`
+        // is its Browse storage button pressed, WDX_PICK_FILTER in the box.
+        if (panel.rfind("edit-nodes-facefx", 0) == 0) {
+            const wem::NodeTree& tree = *session->Nodes();
+            for (u32 i = 0; i < tree.size(); ++i) {
+                if (tree.nodes[i].kind != wem::NodeKind::Wc3FaceFx)
+                    continue;
+                session->Selection().Set(i);
+                if (panel == "edit-nodes-facefx-pick") {
+                    nodeInspector_.BrowseActorForShot(i);
+                    if (const char* filter = std::getenv("WDX_PICK_FILTER"))
+                        app.Explorer().FilterPickerForShot(filter);
+                }
+                return true;
             }
             return false;
         }
@@ -2277,6 +2296,80 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             session->View().detail = edit::NodeDetail::All;
             return place(edit::CreateTool::Corn, 1.0f) && place(edit::CreateTool::Particle, -1.0f) &&
                    app.Edit().Apply();
+        }
+        // Every body and symbol side by side: two rows of nodes over the
+        // model, made as Create makes them. Below, an event for each thing one
+        // plays and the three lights; above, the attach point, the four
+        // emitters and a FaceFX actor. And a camera in front of it all, picked
+        // by its target, so the gizmo stands on the point it looks at.
+        if (panel == "edit-nodes-kinds") {
+            wem::NodeTree& tree = *session->Nodes();
+            const renderer::model::Actor* actor = app.Playback().FocusActor();
+            if (!actor)
+                return false;
+            f32 height = 0.0f;
+            for (u32 i = 0; i < tree.size(); ++i)
+                height = std::max(height, tree.worldBind(i).translation.z);
+            height = std::max(height, 40.0f);
+            const f32 step = height * 0.42f;
+            bool made = true;
+            const auto place = [&](edit::CreateTool tool, f32 column, f32 row, const char* name = "") {
+                edit::NodeDraft draft = edit::BeginDraft(tool, tree, wem::kInvalidNode, name);
+                draft.node.local.translation = Vector3f{0.0f, column * step, height * (1.2f + 0.45f * row)};
+                if (auto* pe2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&draft.node.payload)) {
+                    pe2->length = step * 0.45f;
+                    pe2->width = step * 0.3f;
+                    pe2->latitude = 25.0f;
+                } else if (auto* pe1 = std::get_if<wem::Wc3ParticleEmitter1Payload>(&draft.node.payload)) {
+                    pe1->latitude = 0.35f;
+                    pe1->longitude = 3.14159265f;
+                } else if (auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&draft.node.payload)) {
+                    ribbon->heightAbove = step * 0.22f;
+                    ribbon->heightBelow = step * 0.22f;
+                }
+                made = made && session->Commit(edit::AddNode(tree, std::move(draft.node)));
+                return tree.size() - 1;
+            };
+            place(edit::CreateTool::Event, -3.0f, 0.0f, "SNDxDEMO");
+            place(edit::CreateTool::Event, -2.0f, 0.0f, "SPLxDEMO");
+            place(edit::CreateTool::Event, -1.0f, 0.0f, "FPTxDEMO");
+            place(edit::CreateTool::Event, 0.0f, 0.0f, "SPNxDEMO");
+            place(edit::CreateTool::OmniLight, 1.0f, 0.0f);
+            for (const auto& [column, kind] : {std::pair{2.0f, wem::LightKind::Directional},
+                                               std::pair{3.0f, wem::LightKind::Ambient}}) {
+                const u32 light = place(edit::CreateTool::OmniLight, column, 0.0f);
+                if (auto* payload = std::get_if<wem::LightPayload>(&tree.nodes[light].payload)) {
+                    payload->kind = kind;
+                    payload->attenuationEnd = 0.0f; // no ring across the row
+                }
+            }
+            place(edit::CreateTool::Attachment, -2.5f, 1.0f);
+            place(edit::CreateTool::Particle2, -1.5f, 1.0f);
+            place(edit::CreateTool::Particle, -0.5f, 1.0f);
+            place(edit::CreateTool::Ribbon, 0.5f, 1.0f);
+            place(edit::CreateTool::Corn, 1.5f, 1.0f);
+            const u32 face = place(edit::CreateTool::FaceFx, 2.5f, 1.0f);
+            if (auto* payload = std::get_if<wem::Wc3FaceFxPayload>(&tree.nodes[face].payload))
+                payload->actor.path = "Units/Human/Arthas/Arthas.facefx";
+
+            edit::NodeDraft shot = edit::BeginDraft(edit::CreateTool::Camera, tree, wem::kInvalidNode, {});
+            shot.node.local.translation = Vector3f{height * 1.6f, -height * 1.1f, height * 0.9f};
+            std::get<wem::CameraPayload>(shot.node.payload).target = Vector3f{0.0f, -step, height * 0.8f};
+            made = made && session->Commit(edit::AddNode(tree, std::move(shot.node)));
+            session->Selection().Set(tree.size() - 1);
+            nodeOverlay_.PickCameraPart(*session, edit::CameraPart::Target);
+            session->View().detail = edit::NodeDetail::All;
+            session->Gizmo().tool = edit::TransformTool::Move;
+
+            const Matrix44f toRender =
+                edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
+            const Vector3f centre = whiteout::transform_point(Vector3f{0.0f, 0.0f, height * 1.05f}, toRender);
+            const Vector3f top = whiteout::transform_point(Vector3f{0.0f, 0.0f, height * 2.05f}, toRender);
+            renderer::Camera& view = app.Service().Scene().Camera();
+            view.SetTarget(centre);
+            view.SetDistance((top - centre).length() * 4.4f);
+            view.SetPitch(0.12f);
+            return made && app.Edit().Apply();
         }
         // Profile masks (edit/profile_mask.h): the other Warcraft III profile
         // added beside the drawn one, so the boxes have two to show, then a

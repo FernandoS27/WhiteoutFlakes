@@ -30,6 +30,7 @@ constexpr std::pair<std::string_view, CreateTool> kKinds[] = {
     {"ribbon_emitter", CreateTool::Ribbon},
     {"popcorn_emitter", CreateTool::Corn},
     {"particle_emitter", CreateTool::Particle},
+    {"facefx", CreateTool::FaceFx},
 };
 
 constexpr std::pair<std::string_view, wem::RigRole> kRoles[] = {
@@ -466,13 +467,13 @@ CommandResult IkAddFromRig(CommandContext& context, const json::Value&) {
 } // namespace
 
 void RegisterNodeCommands(CommandRegistry& r) {
-    r.Add("node_add", "Add a node (bone, helper, attachment, event, light, camera, collider, or an effect: "
-                      "particle emitter 2, ribbon, PopcornFX emitter, particle emitter) at a document-space "
-                      "position under a parent.",
+    r.Add("node_add", "Add a node (bone, helper, attachment, event, light, camera, collider, a FaceFX actor, or "
+                      "an effect: particle emitter 2, ribbon, PopcornFX emitter, particle emitter) at a "
+                      "document-space position under a parent.",
           R"({"type":"object","properties":{
             "kind":{"type":"string","enum":["bone","helper","attachment","event","light","camera","collision_box",
                     "collision_sphere","collision_cylinder","particle_emitter_2","ribbon_emitter",
-                    "popcorn_emitter","particle_emitter"]},
+                    "popcorn_emitter","particle_emitter","facefx"]},
             "name":{"type":"string","maxLength":79},
             "parent":{"type":"string","description":"A node handle; the root when omitted."},
             "position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,

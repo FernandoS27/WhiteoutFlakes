@@ -15,6 +15,41 @@
 
 namespace whiteout::flakes {
 
+namespace {
+
+using PickKind = StorageExplorerHost::PickKind;
+
+/// The one type a pick of @p kind lists.
+io::BrowseType ListedFor(PickKind kind) {
+    switch (kind) {
+    case PickKind::Effect:
+        return io::BrowseType::Effects;
+    case PickKind::Model:
+        return io::BrowseType::Models;
+    case PickKind::FaceFx:
+        return io::BrowseType::FaceFx;
+    case PickKind::Texture:
+        break;
+    }
+    return io::BrowseType::Textures;
+}
+
+const char* TitleKeyOf(PickKind kind, bool many) {
+    switch (kind) {
+    case PickKind::Effect:
+        return "storage.picker.effect";
+    case PickKind::Model:
+        return "storage.picker.model";
+    case PickKind::FaceFx:
+        return "storage.picker.facefx";
+    case PickKind::Texture:
+        break;
+    }
+    return many ? "storage.picker.textures" : "storage.picker.texture";
+}
+
+} // namespace
+
 StorageExplorerHost::StorageExplorerHost(renderer::RenderService& service, io::LoadTaskRunner& tasks,
                                          StorageSession& session, OnActivate onActivate)
     : service_(service), tasks_(tasks), session_(session), onActivate_(std::move(onActivate)) {}
@@ -86,7 +121,8 @@ void StorageExplorerHost::MakePicker() {
     picker_->SetTypesLocked(true);
     // Walked once for every kind, so a texture pick after an effect pick
     // re-filters rather than reopens.
-    picker_->SetOpenTypes(io::BrowseType::Textures | io::BrowseType::Effects | io::BrowseType::Models);
+    picker_->SetOpenTypes(io::BrowseType::Textures | io::BrowseType::Effects | io::BrowseType::Models |
+                          io::BrowseType::FaceFx);
     // The tree: a pick is a search for one file, and its preview is big enough
     // to tell two textures apart.
     picker_->SetView(tools::ExplorerView::Tree);
@@ -112,11 +148,7 @@ void StorageExplorerHost::ShowPicker(PickKind kind, models::wem::ProfileId profi
     pickHeroes_ = profile == models::wem::ProfileId::Heroes;
     if (!picker_)
         MakePicker();
-    picker_->SetWindowTitle(std::string(i18n::tr(kind == PickKind::Effect  ? "storage.picker.effect"
-                                                 : kind == PickKind::Model ? "storage.picker.model"
-                                                 : many                    ? "storage.picker.textures"
-                                                                           : "storage.picker.texture")) +
-                            "###StoragePicker");
+    picker_->SetWindowTitle(std::string(i18n::tr(TitleKeyOf(kind, many))) + "###StoragePicker");
     picker_->SetActivateLabel(i18n::tr("storage.picker.use"));
     picker_->SetMultiSelect(many);
     picker_->SetMultiSelectLabels(i18n::tr("storage.picker.use_many"), i18n::tr("storage.picker.many_hint"));
@@ -174,9 +206,17 @@ void StorageExplorerHost::Route(const tools::ActivatedFile& file) {
 }
 
 bool StorageExplorerHost::Wanted(const tools::ActivatedFile& file) const {
-    return pickKind_ == PickKind::Effect  ? file.kind == tools::StorageFileKind::Pkb
-           : pickKind_ == PickKind::Model ? file.kind == tools::StorageFileKind::Mdx || file.kind == tools::StorageFileKind::Mdl
-                                          : file.isTexture;
+    switch (pickKind_) {
+    case PickKind::Effect:
+        return file.kind == tools::StorageFileKind::Pkb;
+    case PickKind::Model:
+        return file.kind == tools::StorageFileKind::Mdx || file.kind == tools::StorageFileKind::Mdl;
+    case PickKind::FaceFx:
+        return file.kind == tools::StorageFileKind::FaceFx;
+    case PickKind::Texture:
+        break;
+    }
+    return file.isTexture;
 }
 
 void StorageExplorerHost::RoutePick(const tools::ActivatedFile& file) {
@@ -214,9 +254,7 @@ void StorageExplorerHost::NewFrame(f32 dt) {
         // storage; a no-op after that.
         FollowPickGame();
         if (picker_->IsOpen() && !picker_->Opening())
-            picker_->SetBrowseTypes(pickKind_ == PickKind::Effect  ? io::BrowseType::Effects
-                                    : pickKind_ == PickKind::Model ? io::BrowseType::Models
-                                                                   : io::BrowseType::Textures);
+            picker_->SetBrowseTypes(ListedFor(pickKind_));
         picker_->NewFrame(dt);
     }
     if (!open_ || !explorer_)

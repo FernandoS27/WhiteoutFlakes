@@ -34,9 +34,13 @@
 // edit-nodes-collision, edit-nodes-camera, edit-nodes-list, edit-nodes-create,
 // edit-nodes-list-filter (Select from List with "ref" typed in its filter),
 // edit-nodes-gizmos (a PopcornFX burst and a particle emitter 1 spray made either
-// side of the model), edit-nodes-mask (a node with children left out of the
-// drawn profile: the helper it stands in as, and its Edit tab's Profiles
-// boxes), edit-nodes-mask-list (that and a leaf left out, listed greyed),
+// side of the model), edit-nodes-kinds (every kind's body and symbol in two rows
+// over the model, and a camera picked by its target), edit-nodes-facefx (the
+// model's FaceFX actor selected, in the Edit tab), edit-nodes-facefx-pick (that
+// with the Storage Picker browsing for its actor file), edit-nodes-mask (a node
+// with children left out of the drawn profile: the helper it stands in as, and
+// its Edit tab's Profiles boxes), edit-nodes-mask-list (that and a leaf left
+// out, listed greyed),
 // edit-mesh-mask (a mesh left out of the drawn profile, and the picked one's
 // Profiles boxes),
 // edit-nodes-wheel (the node wheel over a selection), edit-nodes-wheel-empty

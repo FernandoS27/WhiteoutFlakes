@@ -65,6 +65,7 @@ constexpr const char* kKindKeys[] = {
     "edit.kind.wc3_particle1", "edit.kind.wc3_particle2", "edit.kind.wc3_ribbon",
     "edit.kind.sc2_particle",  "edit.kind.sc2_ribbon",    "edit.kind.wc3_corn",
     "edit.kind.m2_particle",   "edit.kind.sc2_force",     "edit.kind.sc2_warp",
+    "edit.kind.facefx",
 };
 static_assert(std::size(kKindKeys) == static_cast<usize>(wem::NodeKind::Count));
 
@@ -88,7 +89,7 @@ constexpr const char* kToolNoteKeys[] = {
     "edit.create.note.event",    "edit.create.note.omni",      "edit.create.note.camera",
     "edit.create.note.box",      "edit.create.note.sphere",    "edit.create.note.cylinder",
     "edit.create.note.particle", "edit.create.note.particle2", "edit.create.note.ribbon",
-    "edit.create.note.corn",
+    "edit.create.note.corn",     "edit.create.note.facefx",
 };
 static_assert(std::size(kToolNoteKeys) == static_cast<usize>(edit::CreateTool::Count));
 
@@ -849,12 +850,12 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
         ImGui::InputText(T("edit.panel.name"), &none);
         ImGui::EndDisabled();
     }
-    // A camera is always a root (`CreateParent`), so its parent is no choice.
-    const bool camera = create.Armed() && create.Tool() == edit::CreateTool::Camera;
+    // A camera or a FaceFX actor is always a root (`RootOnly`): no choice.
+    const bool rooted = create.Armed() && edit::RootOnly(create.Tool());
     u32& parent = create.Parent();
-    ImGui::BeginDisabled(camera);
+    ImGui::BeginDisabled(rooted);
     if (ImGui::BeginCombo(T("edit.panel.parent"),
-                          NodeLabel(tree, camera ? wem::kInvalidNode : parent).c_str())) {
+                          NodeLabel(tree, rooted ? wem::kInvalidNode : parent).c_str())) {
         if (ImGui::Selectable(T("edit.panel.parent.root"), parent == wem::kInvalidNode))
             parent = wem::kInvalidNode;
         for (u32 i = 0; i < tree.size(); ++i) {
@@ -906,11 +907,21 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
     ImGui::Spacing();
     ImGui::PushItemWidth(-kLabelWidth);
     BuildIdentity(session, tree, node);
+    // A FaceFX actor has no node chunk in its file: its own form is what it is
+    // for, so it comes first, and there are no flags for anything to read.
+    const bool placeless = tree.nodes[node].kind == wem::NodeKind::Wc3FaceFx;
+    const auto kindForm = [&] {
+        ImGui::SeparatorText(T(kKindKeys[static_cast<usize>(tree.nodes[node].kind)]));
+        BuildKindForm(session, tree, node);
+    };
+    if (placeless)
+        kindForm();
     BuildProfiles(session, tree);
     BuildTransform(session, tree, node);
-    BuildFlags(session, tree, node);
-    ImGui::SeparatorText(T(kKindKeys[static_cast<usize>(tree.nodes[node].kind)]));
-    BuildKindForm(session, tree, node);
+    if (!placeless) {
+        BuildFlags(session, tree, node);
+        kindForm();
+    }
     BuildConstraints(session, tree, node);
     ImGui::PopItemWidth();
 }

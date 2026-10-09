@@ -62,6 +62,8 @@ const char* NodeKindGroup(wem::NodeKind kind) {
     case wem::NodeKind::Wc3CornEmitter:
     case wem::NodeKind::M2ParticleEmitter:
         return "emitter";
+    case wem::NodeKind::Wc3FaceFx:
+        return "facefx";
     default:
         return "other";
     }
@@ -462,7 +464,7 @@ void RegisterSceneCommands(CommandRegistry& r) {
             "description":"What to list."},
     "name":{"type":"string","description":"Glob over names: * any run, ? one character. Case-insensitive."},
     "node_kind":{"type":"string",
-                 "enum":["bone","helper","attachment","light","camera","emitter","event","collision","other"],
+                 "enum":["bone","helper","attachment","light","camera","emitter","event","collision","facefx","other"],
                  "description":"nodes only."},
     "rig_side":{"type":"string","enum":["left","right","centre"],"description":"nodes only: the detected side."},
     "clip":{"type":"string","description":"tracks only: the clip's handle."},

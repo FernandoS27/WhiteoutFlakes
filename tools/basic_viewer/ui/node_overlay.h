@@ -108,6 +108,10 @@ public:
     void FrameSelection();
     void FrameAll();
 
+    /// Pick the selected cameras by @p part, as a press in the view does: the
+    /// inspector's choice, which is not then taken for a selection that moved on.
+    void PickCameraPart(edit::EditSession& session, edit::CameraPart part);
+
     /// Create (§11.9): the next click in the view places a node of @p tool,
     /// until it is put down. Link's pick and Create's clicks cannot both be
     /// waiting, so each one begun ends the other.
@@ -181,6 +185,29 @@ private:
     void ApplyDrag(edit::wem::NodeTree& tree, const Matrix44f& delta);
     void EndDrag(edit::wem::NodeTree& tree, edit::EditSession& session);
     void CancelDrag();
+
+    // ---- A camera's target (`edit::CameraPart`) ----
+    /// One camera's target as this frame draws it, which is where it is picked.
+    struct TargetHandle {
+        u32 node = 0;
+        Vector3f world{0, 0, 0};
+        ImVec2 screen{0, 0};
+        bool onScreen = false;
+    };
+    /// Every target the frame draws, of the cameras the drawn profile aims at
+    /// one. None outside the Nodes workspace's rest: Animations keys a target
+    /// on its own track, and an armed repose poses bones.
+    void CollectTargets(const edit::wem::NodeTree& tree, const edit::EditSession& session);
+    const TargetHandle* TargetOf(u32 node) const;
+    /// The part the selection's cameras are picked by; `Body` where it holds
+    /// none with a target, whatever the view last said.
+    edit::CameraPart PickedPart(const edit::EditSession& session) const;
+    /// A press on the target of camera @p node, under the editor's one
+    /// selection rule: plain picks it, Ctrl or Shift adds it to the camera.
+    void PressTarget(edit::EditSession& session, u32 node, bool additive);
+    /// A press on the BODY @p node. True when it only changed which part of a
+    /// selected camera is picked, and the selection rule has nothing left to do.
+    bool PressBody(edit::EditSession& session, u32 node, bool additive);
     /// The pose the markers stand in, in Nodes: the pending repose while
     /// armed, the constrained rest otherwise. The actor shows the same through
     /// the pose feed (`EditService::FeedPose`).
@@ -451,6 +478,18 @@ private:
     /// drag undoes as one step.
     std::vector<edit::NodeRestState> dragBefore_;
     std::vector<u32> dragTouched_;
+    /// The cameras whose TARGET the drag moves, and each one's at the press, in
+    /// the document's space.
+    std::vector<u32> dragTargets_;
+    std::vector<Vector3f> dragTargetAt_;
+
+    std::vector<TargetHandle> targets_;
+    /// The camera whose target the pointer is on, or `kInvalidNode`.
+    u32 targetHover_ = edit::wem::kInvalidNode;
+    /// The selection the picked part was chosen on. One that moved on by any
+    /// other road — the list, an undo, another tab — is a camera picked whole.
+    const edit::EditSession* partSession_ = nullptr;
+    u32 partPrimary_ = edit::wem::kInvalidNode;
     /// Screen-plane drag only: where the ray met the plane at the press, and the
     /// plane's own origin.
     Vector3f grabPoint_{0, 0, 0};

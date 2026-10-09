@@ -56,6 +56,10 @@ struct NodeRestState {
     /// the one payload value that has to ride a move the way the pivot does —
     /// left behind, the marker moves and the sphere the game selects by stays.
     std::optional<Vector3f> sphereCentre;
+    /// A camera's target, the other MODEL-space payload point. A move leaves it
+    /// where it is; it is here so that dragging the target, alone or with its
+    /// camera, is the one step a move is.
+    std::optional<Vector3f> cameraTarget;
 };
 
 /// The nodes one edit touched, before and after. `before` and `after` name the
@@ -451,9 +455,9 @@ NodeLinkEdit LinkNodes(wem::Document& document, u32 model, const std::vector<u32
 /// Pair @p before with what @p tree holds now. Empty when the gesture put
 /// everything back, so a drag that returned to its start journals nothing.
 ///
-/// Only `pivot` and `local` are compared: every other field a rest state holds
-/// is a pure function of those two under §9.2's rewrite, so two states that
-/// agree on them agree entirely.
+/// Only `pivot`, `local` and a camera's target are compared: every other field
+/// a rest state holds is a pure function of the first two under §9.2's rewrite,
+/// so two states that agree on them agree entirely.
 NodeRestEdit MakeRestEdit(std::vector<NodeRestState> before, const wem::NodeTree& tree);
 
 /// The same for a payload gesture. No rest fallout: a payload is the one thing

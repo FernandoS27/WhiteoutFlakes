@@ -1077,6 +1077,178 @@ TEST_CASE("a camera is clicked by its body, never by its frustum") {
     CHECK(HasPoint(Points(scaled), Vector3f{0, 0, 10}));
 }
 
+namespace {
+
+/// How far the overlay's vertices of exactly @p rgba stand from @p from: the
+/// nearest and the farthest, or {-1, -1} where it holds none.
+std::pair<f32, f32> ReachOf(const renderer::SceneOverlay& overlay, u32 rgba, const Vector3f& from) {
+    const auto ch = [rgba](i32 shift) {
+        return static_cast<f32>((rgba >> shift) & 0xFFu) / 255.0f;
+    };
+    const Vector4f want{ch(0), ch(8), ch(16), ch(24)};
+    f32 nearest = -1.0f;
+    f32 farthest = -1.0f;
+    for (const auto* list : {&overlay.Occluded(), &overlay.Always()})
+        for (const renderer::OverlayVertex& v : *list) {
+            if (std::abs(v.color.x - want.x) > 0.01f || std::abs(v.color.y - want.y) > 0.01f ||
+                std::abs(v.color.z - want.z) > 0.01f)
+                continue;
+            const f32 d = (v.position - from).length();
+            nearest = nearest < 0.0f ? d : std::min(nearest, d);
+            farthest = std::max(farthest, d);
+        }
+    return {nearest, farthest};
+}
+
+} // namespace
+
+TEST_CASE("a camera and its target are picked apart, and each wears the selection alone") {
+    // `NodeViewOptions::cameraPart`: the state's ink is on the part that is
+    // picked, and the kind's on the other, so the view says which one Move
+    // will move.
+    wem::NodeTree tree = BuildTree();
+    const Vector3f eye{0, -50, 10};
+    const Vector3f target{0, 0, 10};
+    const std::vector<edit::NodeShapeFrame> frames = WithCamera(tree, eye, Matrix44f::identity());
+    auto& camera = std::get<wem::CameraPayload>(tree.nodes[5].payload);
+    camera.fov = 1.0f;
+    camera.target = target;
+    edit::NodeSelection selection;
+    selection.Set(5);
+    const u32 kind = edit::NodeKindColorRgba(tree.nodes[5]);
+    // The target's box, in camera units: no corner further than this.
+    const f32 box = 1.8f * 0.3f * std::sqrt(3.0f) + kEps;
+
+    const auto build = [&](edit::CameraPart part, u32 hoveredTarget = wem::kInvalidNode) {
+        edit::NodeViewOptions view;
+        view.cameraPart = part;
+        edit::CameraShapeContext context;
+        context.hoveredTarget = hoveredTarget;
+        renderer::SceneOverlay overlay;
+        edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, nullptr, context);
+        return overlay;
+    };
+    {
+        // The camera: its body in the selection's ink, its target in its own.
+        const renderer::SceneOverlay overlay = build(edit::CameraPart::Body);
+        const auto [nearest, farthest] = ReachOf(overlay, edit::kSelectedRgba, eye);
+        CHECK(nearest >= 0.0f);
+        CHECK(farthest < 5.0f);
+        CHECK(ReachOf(overlay, kind, target).first >= 0.0f);
+        CHECK(ReachOf(overlay, kind, target).first <= box);
+    }
+    {
+        // The target: the other way round.
+        const renderer::SceneOverlay overlay = build(edit::CameraPart::Target);
+        const auto [nearest, farthest] = ReachOf(overlay, edit::kSelectedRgba, target);
+        CHECK(nearest >= 0.0f);
+        CHECK(farthest <= box);
+        const auto body = ReachOf(overlay, kind, eye);
+        CHECK(body.first >= 0.0f);
+        CHECK(body.second < 5.0f);
+    }
+    {
+        // Both: one ink, at the camera and at the point it looks at.
+        const renderer::SceneOverlay overlay = build(edit::CameraPart::Both);
+        CHECK(ReachOf(overlay, edit::kSelectedRgba, eye).first < 5.0f);
+        CHECK(ReachOf(overlay, edit::kSelectedRgba, target).first <= box);
+        CHECK(ReachOf(overlay, kind, eye).first < 0.0f);
+    }
+    {
+        // The pointer on the target lights the target, and not the camera.
+        const renderer::SceneOverlay overlay = build(edit::CameraPart::Body, 5);
+        const auto lit = ReachOf(overlay, edit::kHoveredRgba, target);
+        CHECK(lit.first >= 0.0f);
+        CHECK(lit.second <= box);
+        CHECK_FALSE(HasColor(overlay, edit::kSelectedHoveredRgba));
+    }
+
+    // Where the target is picked, which is where it is drawn.
+    const std::optional<Vector3f> at =
+        edit::CameraTargetOf(tree, 5, frames[5].frame, edit::CameraConventionOf(wem::ProfileId::Wc3Reforged));
+    REQUIRE(at.has_value());
+    CHECK((*at - target).length() < kEps);
+    // Not where the camera aims by its own axes, and not on a node that is none.
+    CHECK_FALSE(edit::CameraTargetOf(tree, 5, frames[5].frame, edit::CameraConventionOf(wem::ProfileId::Sc2)));
+    CHECK_FALSE(edit::CameraTargetOf(tree, 1, frames[1].frame, edit::CameraConventionOf(wem::ProfileId::Wc3Reforged)));
+
+    // An unselected camera with the part left on Target is all its own ink.
+    edit::NodeSelection none;
+    edit::NodeViewOptions view;
+    view.cameraPart = edit::CameraPart::Target;
+    renderer::SceneOverlay plain;
+    edit::BuildNodeShapes(tree, frames, none, wem::kInvalidNode, view, plain);
+    CHECK_FALSE(HasColor(plain, edit::kSelectedRgba));
+}
+
+TEST_CASE("a FaceFX actor is a face, and its own hit area") {
+    wem::NodeTree tree = BuildTree();
+    const std::vector<edit::NodeShapeFrame> frames = WithOne(tree, wem::NodeKind::Wc3FaceFx);
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    renderer::SceneOverlay overlay;
+    std::vector<edit::NodeBodyEdge> edges;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, &edges);
+    REQUIRE_FALSE(edges.empty());
+    for (const edit::NodeBodyEdge& edge : edges)
+        CHECK(edge.node == 5u);
+    // A face a marker unit or so across, flat in the node's YZ plane so it
+    // looks out along +X, the way the model does.
+    f32 widest = 0.0f;
+    f32 tallest = 0.0f;
+    for (const Vector3f& p : Points(overlay)) {
+        CHECK(std::abs(p.x) < kEps);
+        widest = std::max(widest, std::abs(p.y));
+        tallest = std::max(tallest, std::abs(p.z - 10.0f));
+    }
+    CHECK(widest > 0.8f);
+    CHECK(tallest > widest);
+    CHECK(tallest < 1.6f);
+
+    // Far from the selection it is its outline and its mouth, smaller.
+    std::vector<edit::NodeShapeFrame> rest = frames;
+    rest[5].emphasis = edit::NodeEmphasis::Rest;
+    renderer::SceneOverlay reduced;
+    edit::BuildNodeShapes(tree, rest, selection, wem::kInvalidNode, view, reduced);
+    CHECK(Points(reduced).size() < Points(overlay).size());
+    CHECK_FALSE(Points(reduced).empty());
+}
+
+TEST_CASE("a PRE2's cone opens by its latitude, and goes with its area") {
+    wem::NodeTree tree = BuildTree();
+    const std::vector<edit::NodeShapeFrame> frames = WithOne(tree, wem::NodeKind::Wc3ParticleEmitter2);
+    auto& pe = std::get<wem::Wc3ParticleEmitter2Payload>(tree.nodes[5].payload);
+    pe.width = 4.0f;
+    pe.length = 6.0f;
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    const auto points = [&](const std::vector<edit::NodeShapeFrame>& with) {
+        renderer::SceneOverlay overlay;
+        edit::BuildNodeShapes(tree, with, selection, wem::kInvalidNode, view, overlay);
+        return Points(overlay);
+    };
+
+    // Thirty degrees off the normal, two marker units out: degrees, where a
+    // PREM's latitude is radians.
+    pe.latitude = 30.0f;
+    const std::vector<Vector3f> open = points(frames);
+    CHECK(HasPoint(open, Vector3f{1.0f, 0.0f, 10.0f + std::sqrt(3.0f)}));
+    CHECK(HasPoint(open, Vector3f{0.0f, -1.0f, 10.0f + std::sqrt(3.0f)}));
+    // No opening is no cone: the arrow is the whole of it.
+    pe.latitude = 0.0f;
+    const std::vector<Vector3f> shut = points(frames);
+    CHECK(shut.size() < open.size());
+    CHECK_FALSE(HasPoint(shut, Vector3f{1.0f, 0.0f, 10.0f + std::sqrt(3.0f)}));
+
+    // Reduced, the cone and the quads go with the rectangle; the arrow stays.
+    pe.latitude = 30.0f;
+    std::vector<edit::NodeShapeFrame> rest = frames;
+    rest[5].emphasis = edit::NodeEmphasis::Rest;
+    const std::vector<Vector3f> reduced = points(rest);
+    CHECK_FALSE(HasPoint(reduced, Vector3f{1.0f, 0.0f, 10.0f + std::sqrt(3.0f)}));
+    CHECK(HasPoint(reduced, Vector3f{0.0f, 0.0f, 12.0f}));
+}
+
 TEST_CASE("a camera looking at itself is still a camera") {
     // A target on the eye has no direction; the camera still draws, down the
     // node's +X, and is still something to click.

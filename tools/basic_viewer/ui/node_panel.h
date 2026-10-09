@@ -39,6 +39,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -107,8 +108,13 @@ public:
     /// (node_payload_forms.cpp). Public only so that file's per-kind form
     /// functions can take one; nothing else has a way to build one.
     class Fields;
-    /// What a field browses for: a PopcornFX effect, or the model a `PREM` emits.
-    enum class Browse : u8 { Effect, Model };
+    /// What a field browses for: a PopcornFX effect, the model a `PREM` emits,
+    /// or a FaceFX actor.
+    enum class Browse : u8 { Effect, Model, FaceFx };
+    /// `--ui-shot` only: the Storage Picker, as @p node's actor field opens it.
+    void BrowseActorForShot(u32 node) {
+        PickFromStorage(node, Browse::FaceFx);
+    }
 
 private:
     /// What a gesture in flight is writing, and therefore what it journals when
@@ -211,6 +217,15 @@ private:
     const char* pickNotice_ = nullptr;
     /// The Visibility guide's free-text exception being typed.
     std::string guideName_;
+
+    /// The bones the FaceFX actor at @p path binds, as the game looks them up
+    /// (`io::WarcraftFaceFxBones`), through the document's own provider; nothing
+    /// where no file opens. Read again only when the path or the document moved.
+    const std::optional<std::vector<std::string>>& FaceBones(const std::string& path);
+    std::string faceActorPath_;
+    const void* faceActorProvider_ = nullptr;
+    bool faceActorRead_ = false;
+    std::optional<std::vector<std::string>> faceActorBones_;
 
     // ---- The forms' texture thumbnails and keyed chips (EDIT_MODE_EFFECTS_DESIGN.md §7.4) ----
     /// The thumbnail cache, begun for the frame on its first use in it.

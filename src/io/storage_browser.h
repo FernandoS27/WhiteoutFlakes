@@ -118,6 +118,10 @@ enum class BrowseType : u32 {
     Textures = 1u << 5,
     // .wmo roots. Appended, never inserted: hosts persist these bits.
     Wmo = 1u << 6,
+    // .facefx / .facefx_ingame — the FaceFX actor a Warcraft III model names.
+    // Not drawable either, and nothing to browse through: a host lists them
+    // only to fill that one field.
+    FaceFx = 1u << 7,
 };
 
 constexpr BrowseType operator|(BrowseType a, BrowseType b) {
@@ -139,12 +143,13 @@ constexpr bool Any(BrowseType t) {
 BrowseType BrowseTypesFor(ProductId game);
 
 // Which of @p available a freshly opened storage LISTS: everything but
-// Textures. Every game ships far more images than models - a World of Warcraft
-// install is mostly `.blp` - so listing them by default buries what the browse
-// was opened for. A checkbox turns them on, and a host that persists its mask
-// keeps that choice.
+// Textures and FaceFx. Every game ships far more images than models - a World
+// of Warcraft install is mostly `.blp` - so listing them by default buries what
+// the browse was opened for. A checkbox turns them on, and a host that persists
+// its mask keeps that choice. An actor file is no more a thing to open than an
+// image is.
 //
-// Unless images are ALL that was walked for (SetOpenTypes(Textures), i.e. a
+// Unless those are ALL that was walked for (SetOpenTypes(Textures), i.e. a
 // texture picker): hiding the only type there is would show an empty grid
 // rather than a narrower one.
 BrowseType DefaultEnabledTypes(BrowseType available);

@@ -33,6 +33,8 @@ NodeKindGroup GroupOf(wem::NodeKind kind) {
     case wem::NodeKind::VertexWarp:
         return NodeKindGroup::Emitters;
     case wem::NodeKind::Event:
+    // The other thing the game plays on the model by name: its lip sync.
+    case wem::NodeKind::Wc3FaceFx:
         return NodeKindGroup::Events;
     case wem::NodeKind::CollisionShape:
         return NodeKindGroup::Collision;

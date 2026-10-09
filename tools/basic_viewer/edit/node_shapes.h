@@ -125,7 +125,17 @@ struct CameraShapeContext {
     /// Where the view is, in the frames' space: what a stroke is turned to
     /// face. Unset draws every line as a hardware line.
     std::optional<Vector3f> eye;
+    /// The camera whose TARGET the pointer is on, which lights that and not
+    /// the camera; `kInvalidNode` for none.
+    u32 hoveredTarget = wem::kInvalidNode;
 };
+
+/// Where the camera @p node looks, in the space @p frame — its node frame —
+/// is in: what its frustum runs out to, and where its target is drawn and
+/// picked. Nothing for a node that is no camera, or where @p convention aims a
+/// camera by its own axes.
+std::optional<Vector3f> CameraTargetOf(const wem::NodeTree& tree, u32 node, const Matrix44f& frame,
+                                       const CameraConvention& convention);
 
 /// Half the width of the fin drawn for a bone @p length long, at a node whose
 /// marker unit is @p unit. Exposed because the PICKER needs it too: a bone that
@@ -190,7 +200,10 @@ inline wem::NodeKind ShownKind(const wem::Node& node, bool placement) {
 /// differently-shaped hit area for the same pixels would only make the two
 /// disagree at the edges. So is a camera's
 /// frustum: it spans half the view, and a click anywhere in it would take the
-/// camera instead of whatever the user was aiming at.
+/// camera instead of whatever the user was aiming at. And its target, which
+/// the caller picks as a point (`CameraTargetOf`): it is a part of the camera
+/// with a state of its own (`NodeViewOptions::cameraPart`), which an edge
+/// tagged with the node could not say.
 void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> frames,
                      const NodeSelection& selection, u32 hovered, const NodeViewOptions& view,
                      renderer::SceneOverlay& out, std::vector<NodeBodyEdge>* edges = nullptr,
