@@ -99,6 +99,19 @@ private:
     std::array<PendingSrv, 2 * kStageBindingShift> pendingSRVs_{};
     std::array<PendingSmp, 2 * kStageBindingShift> pendingSamplers_{};
 
+    // VS storage buffers at t16 and up (the HD bones, the mesh overlay's
+    // elements). slangc emits them at [[buffer(slot)]], the indices the
+    // vertex-buffer slots bind at, so FlushBindings gives each index to
+    // whichever the bound pipeline reads there and restores a vertex buffer
+    // a storage buffer displaced.
+    struct PendingVb {
+        id<MTLBuffer> buffer = nil;
+        u64 offset = 0;
+        bool displaced = false;
+    };
+    std::array<PendingVb, kMaxVertexBufferSlots> pendingVBs_{};
+    std::array<PendingSrv, kMaxVertexBufferSlots> pendingVsStorage_{};
+
     // BindIndexBuffer stash. DrawIndexed reads it. Metal doesn't have a
     // SetIndexBuffer encoder call — the buffer is passed directly into
     // drawIndexedPrimitives at draw time.

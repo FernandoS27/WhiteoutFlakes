@@ -204,6 +204,8 @@ void MetalCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCou
             sr = {};
         for (auto& sm : pendingSamplers_)
             sm = {};
+        pendingVBs_ = {};
+        pendingVsStorage_ = {};
         lastBoundPipeline_ = PipelineHandle::Invalid;
     }
 }
@@ -269,6 +271,8 @@ void MetalCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle de
             sr = {};
         for (auto& sm : pendingSamplers_)
             sm = {};
+        pendingVBs_ = {};
+        pendingVsStorage_ = {};
         lastBoundPipeline_ = PipelineHandle::Invalid;
     }
 }
@@ -337,6 +341,8 @@ bool MetalCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u3
             sr = {};
         for (auto& sm : pendingSamplers_)
             sm = {};
+        pendingVBs_ = {};
+        pendingVsStorage_ = {};
         lastBoundPipeline_ = PipelineHandle::Invalid;
         return frame.renderEncoder != nil;
     }
@@ -497,6 +503,7 @@ void MetalCommandList::BindVertexBuffer(u32 slot, BufferHandle h, u32 /*stride*/
     [frame.renderEncoder setVertexBuffer:buf->buffer
                                   offset:buf->currentOffset() + offset
                                  atIndex:kVertexBufferIndexBase + slot];
+    pendingVBs_[slot] = {buf->buffer, buf->currentOffset() + offset, false};
 }
 
 void MetalCommandList::BindIndexBuffer(BufferHandle h, Format fmt) {
@@ -573,11 +580,21 @@ id<MTLTexture> MetalCommandList::PendingTexture(u32 idx) {
 }
 
 void MetalCommandList::BindShaderResource(ShaderStage stage, u32 slot, BufferHandle h) {
+    auto& state = device_.State();
+    auto* buf = state.buffers.Get(static_cast<u64>(h));
+    // VS t16 and up: see pendingVsStorage_.
+    if (stage == ShaderStage::Vertex && slot >= kVertexBufferIndexBase) {
+        if (slot - kVertexBufferIndexBase >= kMaxVertexBufferSlots)
+            return;
+        auto& ps = pendingVsStorage_[slot - kVertexBufferIndexBase];
+        ps.storage = h;
+        ps.storageOffset = buf ? buf->currentOffset() : 0;
+        ps.isBuffer = true;
+        return;
+    }
     if (slot >= kSrvBindingCount)
         return;
     const u32 idx = EncodeIdx(stage, slot);
-    auto& state = device_.State();
-    auto* buf = state.buffers.Get(static_cast<u64>(h));
     pendingSRVs_[idx].texture = TextureHandle::Invalid;
     pendingSRVs_[idx].storage = h;
     // Capture ring offset at Bind time — see the CB Bind/Flush pattern.
@@ -677,6 +694,32 @@ void MetalCommandList::FlushBindings() {
                                               offset:ps.storageOffset
                                              atIndex:sbIdx];
         }
+    }
+
+    // The indices vertex-buffer slots and VS storage buffers share. A pipeline
+    // with a vertex layout on the slot keeps its vertex buffer there (put back
+    // if an earlier draw's storage buffer took the index); any other pipeline
+    // gets the storage buffer.
+    auto* pso = state.pipelines.Get(static_cast<u64>(lastBoundPipeline_));
+    const u32 vertexSlotMask = pso ? pso->vertexSlotMask : 0u;
+    for (u32 i = 0; i < kMaxVertexBufferSlots; ++i) {
+        auto& vb = pendingVBs_[i];
+        const u32 mtlIdx = kVertexBufferIndexBase + i;
+        if (vertexSlotMask & (1u << i)) {
+            if (vb.displaced && vb.buffer) {
+                [frame.renderEncoder setVertexBuffer:vb.buffer offset:vb.offset atIndex:mtlIdx];
+                vb.displaced = false;
+            }
+            continue;
+        }
+        const auto& ps = pendingVsStorage_[i];
+        if (ps.storage == BufferHandle::Invalid)
+            continue;
+        auto* buf = state.buffers.Get(static_cast<u64>(ps.storage));
+        if (!buf || !buf->buffer)
+            continue;
+        [frame.renderEncoder setVertexBuffer:buf->buffer offset:ps.storageOffset atIndex:mtlIdx];
+        vb.displaced = true;
     }
 
     // Samplers.

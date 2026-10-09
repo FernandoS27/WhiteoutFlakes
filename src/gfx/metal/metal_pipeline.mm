@@ -393,6 +393,7 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
         // VertexBufferLayout at a high buffer index, fed by the
         // device-wide zero buffer at draw time.
         std::vector<u32> phantomBufferIndices;
+        u32 vertexSlotMask = 0;
         const bool needVertexDescriptor =
             !desc.inputLayout.empty() || (vs && !vs->declaredVertexAttrs.empty());
         if (needVertexDescriptor) {
@@ -443,6 +444,7 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
             for (u32 s = 0; s < kMaxVertexBufferSlots; ++s) {
                 if (!slotUsed[s])
                     continue;
+                vertexSlotMask |= 1u << s;
                 MTLVertexBufferLayoutDescriptor* layout =
                     vd.layouts[kVertexBufferIndexBase + s];
                 // Explicit stride wins over the inferred high-water mark —
@@ -642,6 +644,7 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
         entry.depthClip = desc.rasterizer.depthClip ? MTLDepthClipModeClip : MTLDepthClipModeClamp;
         entry.hasFragment = ps && ps->function;
         entry.phantomBufferIndices = std::move(phantomBufferIndices);
+        entry.vertexSlotMask = vertexSlotMask;
 
         return static_cast<PipelineHandle>(state.pipelines.Insert(std::move(entry)));
     }

@@ -197,6 +197,11 @@ struct PipelineEntry {
     // raw Metal buffer indices (kPhantomVertexBufferIndexBase + i).
     std::vector<u32> phantomBufferIndices;
 
+    // Bit N: the vertex descriptor reads vertex-buffer slot N, so Metal buffer
+    // index kVertexBufferIndexBase + N is a vertex buffer under this PSO and
+    // not a VS storage buffer (MetalCommandList::pendingVsStorage_).
+    u32 vertexSlotMask = 0;
+
     // Threads per threadgroup for compute PSOs. Defaults to
     // (kDefaultComputeThreadsX, …Y, …Z) — see the constants above for
     // the "where did 8x8x1 come from" rationale. Renderer-side
