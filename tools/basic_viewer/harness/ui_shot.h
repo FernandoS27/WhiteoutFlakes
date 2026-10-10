@@ -48,7 +48,10 @@
 // its Edit tab's Profiles boxes), edit-nodes-mask-list (that and a leaf left
 // out, listed greyed),
 // edit-mesh-mask (a mesh left out of the drawn profile, and the picked one's
-// Profiles boxes),
+// Profiles boxes), edit-mesh-mask-off (the same, for a --ui-shot-drag/--ui-shot-drop
+// click on the drawn profile's box: the picked mesh greyed too, and no form),
+// edit-mesh-material-profile (two profiles carried and the picked mesh wearing
+// a second material in the other one alone: a Material row per profile),
 // edit-nodes-wheel (the node wheel over a selection), edit-nodes-wheel-empty
 // (its empty ring), edit-nodes-wheel-copy (the Copy submenu over its dimmed
 // parent ring), edit-nodes-wheel-show (the Show submenu, three of its eight

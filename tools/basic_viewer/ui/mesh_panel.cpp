@@ -442,6 +442,14 @@ void MeshPanel::BuildForm(edit::EditSession& session) {
     BuildStatistics(session, picks.Items());
     BuildLodSection(session);
     ImGui::PopItemWidth();
+
+    if (maskRequest_) {
+        const MaskRequest request = *std::exchange(maskRequest_, std::nullopt);
+        if (gestureOpen_)
+            EndGesture(session);
+        session.Commit(edit::SetMeshProfiles(session.Document(), session.ModelIndex(), picks.Items(),
+                                             request.bits, request.on));
+    }
 }
 
 void MeshPanel::BuildMeshSection(edit::EditSession& session) {
@@ -498,7 +506,6 @@ void MeshPanel::BuildMeshSection(edit::EditSession& session) {
     if (masks.empty())
         return;
     ImGui::TextUnformatted(T("edit.mask.section"));
-    const std::vector<u32> meshes = picks.Items();
     const wem::Document& document = session.Document();
     for (const wem::ProfileId profile : edit::kWorkspaceProfiles) {
         if (!document.carries(profile))
@@ -512,12 +519,9 @@ void MeshPanel::BuildMeshSection(edit::EditSession& session) {
         ImGui::PopItemFlag();
         Tip("edit.mask.mesh.tip");
         ImGui::PopID();
-        if (clicked) {
-            if (gestureOpen_)
-                EndGesture(session);
-            session.Commit(edit::SetMeshProfiles(session.Document(), session.ModelIndex(), meshes, bits,
-                                                 share != edit::MaskShare::All));
-        }
+        // A mixed box takes every mesh in on its click.
+        if (clicked)
+            maskRequest_ = MaskRequest{bits, share != edit::MaskShare::All};
     }
 }
 
@@ -534,42 +538,82 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
         for (u32 s = 0; s < model.meshes[m].sections.size(); ++s)
             sections.push_back({m, s});
     }
-    const std::string preview = slots.size() == 1 ? SlotLabel(model, *slots.begin()) : kMixed;
-    // `picked` alone cannot say "nothing was clicked" any more: no material IS
-    // a value now, and it is spelt `kInvalidIndex`.
-    bool chose = false;
-    u32 picked = wem::kInvalidIndex;
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() -
-                            ImGui::GetStyle().ItemSpacing.x);
-    if (ImGui::BeginCombo("##material", preview.c_str())) {
-        // First, above every slot: none. A mesh made here starts with none, so
-        // the state has to be reachable again once one has been chosen.
-        if (ImGui::Selectable(SlotLabel(model, wem::kInvalidIndex).c_str(),
-                              slots.size() == 1 && *slots.begin() == wem::kInvalidIndex)) {
-            picked = wem::kInvalidIndex;
-            chose = true;
-        }
-        for (u32 slot = 0; slot < model.materialSlots.size(); ++slot) {
-            // Disabled where a selected section's profiles do not bind it
-            // (§6.1, the coverage rule); the pick is refused whole anyway.
-            bool usable = true;
-            for (const edit::SectionRef& ref : sections)
-                usable = usable &&
-                         edit::SectionCanUse(model, model.meshes[ref.mesh].sections[ref.section], slot);
-            ImGui::BeginDisabled(!usable);
-            if (ImGui::Selectable(SlotLabel(model, slot).c_str(), slots.size() == 1 && *slots.begin() == slot)) {
-                picked = slot;
-                chose = true;
+    // The combo and its Go To. `shown` is what the combo reads, `usable` what
+    // it offers; no material IS a value, spelt `kInvalidIndex`, so a pick is
+    // an optional.
+    const auto combo = [&](const std::set<u32>& shown, const auto& usable) {
+        std::optional<u32> picked;
+        const std::string preview = shown.size() == 1 ? SlotLabel(model, *shown.begin()) : kMixed;
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() -
+                                ImGui::GetStyle().ItemSpacing.x);
+        if (ImGui::BeginCombo("##material", preview.c_str())) {
+            // First, above every slot: none. A mesh made here starts with none, so
+            // the state has to be reachable again once one has been chosen.
+            if (ImGui::Selectable(SlotLabel(model, wem::kInvalidIndex).c_str(),
+                                  shown.size() == 1 && *shown.begin() == wem::kInvalidIndex))
+                picked = wem::kInvalidIndex;
+            for (u32 slot = 0; slot < model.materialSlots.size(); ++slot) {
+                ImGui::BeginDisabled(!usable(slot));
+                if (ImGui::Selectable(SlotLabel(model, slot).c_str(), shown.size() == 1 && *shown.begin() == slot))
+                    picked = slot;
+                ImGui::EndDisabled();
             }
-            ImGui::EndDisabled();
+            ImGui::EndCombo();
         }
-        ImGui::EndCombo();
+        ImGui::SameLine();
+        // Nothing to go to when the selection wears no material.
+        const bool goable = slots.size() == 1 && *slots.begin() != wem::kInvalidIndex;
+        ui::GoToButton(ctx_, "##gotomaterial", UiContext::GoToRequest::Kind::Material,
+                       goable ? *slots.begin() : wem::kInvalidIndex, goable);
+        return picked;
+    };
+
+    // A document carrying several profiles has a row for each that draws the
+    // selection (§6.1): what the meshes read as wearing there, and a pick that
+    // is that profile's alone.
+    std::vector<wem::ProfileId> profiles;
+    for (const wem::ProfileId profile : edit::kWorkspaceProfiles)
+        if (session.Document().carries(profile) && model.setFor(profile))
+            profiles.push_back(profile);
+    std::optional<u32> picked;
+    std::optional<wem::ProfileId> pickedIn;
+    if (profiles.size() < 2) {
+        // Disabled where a selected section's profiles do not bind it (§6.1,
+        // the coverage rule); the pick is refused whole anyway.
+        picked = combo(slots, [&](u32 slot) {
+            for (const edit::SectionRef& ref : sections)
+                if (!edit::SectionCanUse(model, model.meshes[ref.mesh].sections[ref.section], slot))
+                    return false;
+            return true;
+        });
+    } else {
+        // Read by comparing materials, so once per selection and commit.
+        if (shownSession_ != &session || shownFor_ != picks.Items() || shownGeneration_ != session.Generation()) {
+            shownSession_ = &session;
+            shownFor_ = picks.Items();
+            shownGeneration_ = session.Generation();
+            shown_.clear();
+            for (const wem::ProfileId profile : profiles)
+                shown_.emplace_back(profile, edit::SlotsShownIn(session.Document(), session.ModelIndex(), sections,
+                                                                profile));
+        }
+        for (const auto& [profile, shown] : shown_) {
+            if (shown.empty())
+                continue;
+            ImGui::PushID(static_cast<int>(profile));
+            ImGui::TextUnformatted(T(edit::ProfileNameKey(profile)));
+            Tip("edit.mesh.material.profile.tip");
+            // A material the profile has no block for has nothing to copy.
+            const wem::ProfileId row = profile;
+            if (const std::optional<u32> one = combo(std::set<u32>(shown.begin(), shown.end()), [&](u32 slot) {
+                    return edit::SlotBound(model, slot, row);
+                })) {
+                picked = one;
+                pickedIn = profile;
+            }
+            ImGui::PopID();
+        }
     }
-    ImGui::SameLine();
-    // Nothing to go to when the selection wears no material.
-    const bool goable = slots.size() == 1 && *slots.begin() != wem::kInvalidIndex;
-    ui::GoToButton(ctx_, "##gotomaterial", UiContext::GoToRequest::Kind::Material,
-                   goable ? *slots.begin() : wem::kInvalidIndex, goable);
     // The viewer's colour, not the mesh's: shown where it is being drawn.
     if (slots.count(wem::kInvalidIndex) != 0) {
         const Vector3f& was = app.Edit().NoMaterialColor();
@@ -581,11 +625,23 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
             app.Edit().SetNoMaterialColor(app.Edit().NoMaterialColor(), true);
         Tip("edit.mesh.material.nonecolour.tip");
     }
-    if (chose) {
-        if (gestureOpen_)
-            EndGesture(session);
-        session.Commit(edit::SetSectionMaterials(session.Document(), session.ModelIndex(), sections, picked));
+    if (!picked)
+        return;
+    if (gestureOpen_)
+        EndGesture(session);
+    if (!pickedIn) {
+        session.Commit(edit::SetSectionMaterials(session.Document(), session.ModelIndex(), sections, *picked));
+        return;
     }
+    // A material of their own, its block and the sections on it: one step.
+    session.BeginGroup(T("edit.mesh.material.profile.undo"));
+    for (edit::ProfileMaterialEdit& one :
+         edit::SetSectionMaterialsIn(session.Document(), session.ModelIndex(), sections, *pickedIn, *picked)) {
+        session.Commit(std::move(one.own));
+        session.Commit(std::move(one.block));
+        session.Commit(std::move(one.sections));
+    }
+    session.EndGroup();
 }
 
 void MeshPanel::BuildColourSection(edit::EditSession& session) {

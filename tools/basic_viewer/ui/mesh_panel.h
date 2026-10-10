@@ -18,6 +18,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -115,6 +116,15 @@ private:
     const edit::EditSession* gestureSession_ = nullptr;
     std::vector<edit::MeshPropsEdit::Change> gestureBefore_;
 
+    /// A Profiles box's click, committed once the whole form is drawn: left out
+    /// of the drawn profile a mesh leaves the selection, and the sections under
+    /// the box still read it this frame.
+    struct MaskRequest {
+        u32 bits = 0;
+        bool on = false;
+    };
+    std::optional<MaskRequest> maskRequest_;
+
     u32 anchor_ = ~0u;
     std::string nameBuffer_;
     u32 nameMesh_ = ~0u;
@@ -132,6 +142,13 @@ private:
     bool mergeRequested_ = false;
     bool deleteRequested_ = false;
     std::vector<edit::MergeDifference> differences_;
+
+    // What the Material section's row for each profile reads
+    // (`edit::SlotsShownIn`), kept while the selection and the buffer hold.
+    std::vector<std::pair<::whiteout::models::wem::ProfileId, std::vector<u32>>> shown_;
+    std::vector<u32> shownFor_;
+    u32 shownGeneration_ = ~0u;
+    const edit::EditSession* shownSession_ = nullptr;
 
     // Statistics' written vertex count, which runs the export's own path.
     std::vector<u32> statsFor_;

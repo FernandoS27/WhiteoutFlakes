@@ -171,6 +171,13 @@ CommandResult MaterialAssign(CommandContext& context, const json::Value& json) {
     Args args(json, session);
     const u32 slot = args.Handle(HandleKind::Material, "material");
     const std::vector<u32> meshes = args.Handles(HandleKind::Mesh, "meshes");
+    std::optional<wem::ProfileId> profile;
+    if (args.Has("profile"))
+        profile = args.Enum("profile",
+                            {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
+                             {"wc3_classic", wem::ProfileId::Wc3Classic},
+                             {"generic", wem::ProfileId::Generic}},
+                            session.Profile());
     if (!args.Ok())
         return args.Failed();
     const wem::Model& model = session.Document().models[session.ModelIndex()];
@@ -178,8 +185,33 @@ CommandResult MaterialAssign(CommandContext& context, const json::Value& json) {
     for (const u32 mesh : meshes)
         for (u32 s = 0; s < model.meshes[mesh].sections.size(); ++s)
             sections.push_back({mesh, s});
-    SectionMaterialEdit edit = SetSectionMaterials(session.Document(), session.ModelIndex(), sections, slot);
     CommandResult result;
+    // In one profile: the other profiles keep what the meshes wore.
+    if (profile) {
+        std::vector<ProfileMaterialEdit> edits =
+            SetSectionMaterialsIn(session.Document(), session.ModelIndex(), sections, *profile, slot);
+        if (edits.empty()) {
+            result.text = "Nothing changed: those meshes already wear it in " + std::string(wem::ToString(*profile)) +
+                          ", the profile draws none of them, or it does not bind the material.";
+            return result;
+        }
+        usize own = 0;
+        for (ProfileMaterialEdit& edit : edits) {
+            own += edit.block.empty() ? 0u : 1u;
+            session.Commit(std::move(edit.own));
+            session.Commit(std::move(edit.block));
+            session.Commit(std::move(edit.sections));
+        }
+        result.text = "The meshes wear '" + session.Handles().HandleOf(HandleKind::Material, slot) + "' in " +
+                      std::string(wem::ToString(*profile)) + " and what they wore in the other profiles.";
+        if (own != 0)
+            result.text += " A section has one material, so they have " + std::to_string(own) +
+                           " of their own now, its block in that profile a copy of the named one: scene_query "
+                           "materials lists it.";
+        result.data.set("meshes", HandleList(session, HandleKind::Mesh, meshes));
+        return result;
+    }
+    SectionMaterialEdit edit = SetSectionMaterials(session.Document(), session.ModelIndex(), sections, slot);
     if (edit.empty()) {
         result.text = "Those meshes already wear that material (or a profile they draw in does not bind it).";
         return result;
@@ -616,9 +648,12 @@ void RegisterMaterialCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"texture":{"type":"string"}},
             "required":["texture"],"additionalProperties":false})",
           {}, MaterialAdd);
-    r.Add("material_assign", "Make meshes wear a material, every section of each.",
+    r.Add("material_assign", "Make meshes wear a material, every section of each; with profile, in that profile "
+                             "alone, by a material of their own where the profiles differ.",
           R"({"type":"object","properties":{"material":{"type":"string"},
-            "meshes":{"description":"A mesh handle or a list."}},
+            "meshes":{"description":"A mesh handle or a list."},
+            "profile":{"type":"string","enum":["wc3_reforged","wc3_classic","generic"],
+              "description":"Only what this profile draws; the others keep what the meshes wore."}},
             "required":["material","meshes"],"additionalProperties":false})",
           {false, false, true, false}, MaterialAssign);
     r.Add("material_layer", "Set a material layer's texture, filter mode, alpha, two-sided, unshaded or unfogged.",

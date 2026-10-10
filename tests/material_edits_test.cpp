@@ -924,3 +924,161 @@ TEST_CASE("A texture animation is added on an ordinal, with a block or without",
         CHECK(wem::SameReflected(f.Doc(), before));
     }
 }
+
+TEST_CASE("A block taken from another material brings its keys, and undoes exactly", "[material_edits]") {
+    const wem::ProfileId classic = wem::ProfileId::Wc3Classic;
+    Fixture f;
+    const wem::Document original = f.Doc();
+    // Slot 3 is a plain SD layer, slot 0 a keyed and scrolling one.
+    REQUIRE_FALSE(edit::SameMaterialIn(f.Doc(), 0, classic, 3, 0));
+    REQUIRE(f.session.Commit(edit::ReplaceMaterialFrom(f.Doc(), 0, classic, 3, 0)));
+    CHECK(edit::SameMaterialIn(f.Doc(), 0, classic, 3, 0));
+    // The slot's name stays its material's, and the other profile's block is not touched.
+    CHECK(f.Set(classic).materials[Bound(f.Set(classic), 3)].name == "material_3");
+    CHECK_FALSE(edit::SameMaterialIn(f.Doc(), 0, wem::ProfileId::Wc3Reforged, 3, 0));
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+
+    // What matters: the exported material fades and scrolls as its source does.
+    const mdx::Model out = f.Export(classic);
+    CHECK(out.materials[3].layers[0].alphaTracks.keys_data == out.materials[0].layers[0].alphaTracks.keys_data);
+    const u32 source = out.materials[0].layers[0].textureAnimationId;
+    const u32 copied = out.materials[3].layers[0].textureAnimationId;
+    REQUIRE(source < out.textureAnimations.size());
+    REQUIRE(copied < out.textureAnimations.size());
+    CHECK(out.textureAnimations[copied].translationTracks.keys_data ==
+          out.textureAnimations[source].translationTracks.keys_data);
+
+    // Alike already: nothing to write.
+    CHECK(edit::ReplaceMaterialFrom(f.Doc(), 0, classic, 3, 0).empty());
+    // Slot 1 has no classic block to take, nor one to replace.
+    CHECK(edit::ReplaceMaterialFrom(f.Doc(), 0, classic, 3, 1).empty());
+    CHECK(edit::ReplaceMaterialFrom(f.Doc(), 0, classic, 1, 3).empty());
+
+    const wem::Document replaced = f.Doc();
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    REQUIRE(f.session.Redo());
+    CHECK(wem::SameReflected(f.Doc(), replaced));
+
+    SECTION("the keys of the block that went die with it") {
+        Fixture g;
+        const usize keyed = ChannelsOnSlot(g.Model(), 0);
+        REQUIRE(g.session.Commit(edit::ReplaceMaterialFrom(g.Doc(), 0, classic, 0, 3)));
+        CHECK(ChannelsOnSlot(g.Model(), 0) < keyed);
+        CHECK_FALSE(g.Export(classic).materials[0].layers[0].alphaTracks.isUsed);
+        CHECK(ErrorsOf(g.Doc()) == 0u);
+    }
+}
+
+TEST_CASE("A material in one profile: a slot that answers, the sections' own, or a copy", "[material_edits]") {
+    const wem::ProfileId classic = wem::ProfileId::Wc3Classic;
+    const wem::ProfileId reforged = wem::ProfileId::Wc3Reforged;
+    Fixture f;
+    const wem::Document original = f.Doc();
+    // As the Mesh form commits a pick: its entries in order, one step.
+    const auto commit = [&](std::vector<edit::ProfileMaterialEdit> edits) {
+        f.session.BeginGroup("material in one profile");
+        for (edit::ProfileMaterialEdit& one : edits) {
+            f.session.Commit(std::move(one.own));
+            f.session.Commit(std::move(one.block));
+            f.session.Commit(std::move(one.sections));
+        }
+        f.session.EndGroup();
+    };
+    const auto worn = [&](u32 mesh) { return f.Model().meshes[mesh].sections[0].materialSlot; };
+    const std::vector<edit::SectionRef> first = {{0, 0}};
+
+    // Geoset 0 shares slot 0 with the ribbon: it takes a copy, whose classic
+    // block is slot 3's.
+    std::vector<edit::ProfileMaterialEdit> edits = edit::SetSectionMaterialsIn(f.Doc(), 0, first, classic, 3);
+    REQUIRE(edits.size() == 1u);
+    CHECK_FALSE(edits[0].own.empty());
+    CHECK_FALSE(edits[0].block.empty());
+    commit(std::move(edits));
+    REQUIRE(f.Model().materialSlots.size() == 5u);
+    CHECK(worn(0) == 4u);
+    CHECK(edit::SameMaterialIn(f.Doc(), 0, classic, 4, 3));
+    CHECK(edit::SameMaterialIn(f.Doc(), 0, reforged, 4, 0));
+    // The form's rows read what was picked, not the copy's name.
+    CHECK(edit::SlotsShownIn(f.Doc(), 0, first, classic) == std::vector<u32>{3});
+    CHECK(edit::SlotsShownIn(f.Doc(), 0, first, reforged) == std::vector<u32>{0});
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+    CHECK(f.Export(classic).geosets[0].materialId == 4u);
+    // Picked again, it is so already.
+    CHECK(edit::SetSectionMaterialsIn(f.Doc(), 0, first, classic, 3).empty());
+
+    // The copy is the geoset's alone and made of copies: the next pick
+    // replaces its block where it stands, and nothing is lost.
+    edits = edit::SetSectionMaterialsIn(f.Doc(), 0, first, classic, 2);
+    REQUIRE(edits.size() == 1u);
+    CHECK(edits[0].own.empty());
+    CHECK(edits[0].sections.empty());
+    commit(std::move(edits));
+    CHECK(f.Model().materialSlots.size() == 5u);
+    CHECK(worn(0) == 4u);
+    CHECK(edit::SameMaterialIn(f.Doc(), 0, classic, 4, 2));
+    CHECK(edit::SlotsShownIn(f.Doc(), 0, first, classic) == std::vector<u32>{2});
+
+    // Back to what the other profile wears: slot 0 is that everywhere, so the
+    // geoset wears slot 0 itself again.
+    edits = edit::SetSectionMaterialsIn(f.Doc(), 0, first, classic, 0);
+    REQUIRE(edits.size() == 1u);
+    CHECK(edits[0].own.empty());
+    CHECK(edits[0].block.empty());
+    commit(std::move(edits));
+    CHECK(worn(0) == 0u);
+
+    // And the combination made before is found, not made again.
+    edits = edit::SetSectionMaterialsIn(f.Doc(), 0, first, classic, 2);
+    REQUIRE(edits.size() == 1u);
+    CHECK(edits[0].own.empty());
+    CHECK(edits[0].block.empty());
+    commit(std::move(edits));
+    CHECK(worn(0) == 4u);
+    CHECK(f.Model().materialSlots.size() == 5u);
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+
+    // Geoset 1 wears a Reforged-only material: classic does not draw it.
+    CHECK(edit::SlotsShownIn(f.Doc(), 0, {{1, 0}}, classic).empty());
+    CHECK(edit::SetSectionMaterialsIn(f.Doc(), 0, {{1, 0}}, classic, 3).empty());
+
+    const wem::Document picked = f.Doc();
+    for (u32 step = 0; step < 4; ++step)
+        REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    for (u32 step = 0; step < 4; ++step)
+        REQUIRE(f.session.Redo());
+    CHECK(wem::SameReflected(f.Doc(), picked));
+}
+
+TEST_CASE("A material in one profile, over meshes that wear different ones", "[material_edits]") {
+    const wem::ProfileId classic = wem::ProfileId::Wc3Classic;
+    Fixture f;
+    const wem::Document original = f.Doc();
+    const std::vector<edit::SectionRef> both = {{0, 0}, {2, 0}};
+    std::vector<edit::ProfileMaterialEdit> edits = edit::SetSectionMaterialsIn(f.Doc(), 0, both, classic, 3);
+    REQUIRE(edits.size() == 2u);
+    f.session.BeginGroup("material in one profile");
+    for (edit::ProfileMaterialEdit& one : edits) {
+        f.session.Commit(std::move(one.own));
+        f.session.Commit(std::move(one.block));
+        f.session.Commit(std::move(one.sections));
+    }
+    f.session.EndGroup();
+    // Slot 0 is the ribbon's too, so geoset 0 takes a copy. Slot 2 is geoset
+    // 2's alone, but its blocks exist nowhere else: a copy too, and slot 2 is
+    // left as it was.
+    CHECK(f.Model().materialSlots.size() == 6u);
+    CHECK(f.Model().meshes[0].sections[0].materialSlot == 4u);
+    CHECK(f.Model().meshes[2].sections[0].materialSlot == 5u);
+    CHECK(edit::SameMaterialIn(f.Doc(), 0, classic, 2, 2));
+    CHECK(wem::SameReflected(f.Set(classic).materials[Bound(f.Set(classic), 2)],
+                             original.models[0].setFor(classic)->materials[Bound(f.Set(classic), 2)]));
+    // A material worn as it is reads as itself, whatever copies it.
+    CHECK(edit::SlotsShownIn(f.Doc(), 0, {{1, 0}}, wem::ProfileId::Wc3Reforged) == std::vector<u32>{1});
+    CHECK(edit::SlotsShownIn(f.Doc(), 0, both, classic) == std::vector<u32>{3});
+    CHECK(edit::SlotsShownIn(f.Doc(), 0, both, wem::ProfileId::Wc3Reforged) == std::vector<u32>{0, 2});
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+}

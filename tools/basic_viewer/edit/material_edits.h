@@ -85,6 +85,19 @@ std::vector<u32> ReplacementSlots(const wem::Model& model, u32 slot);
 bool SectionCanUse(const wem::Model& model, const wem::MeshSection& section, u32 slot,
                    wem::ProfileId* missing = nullptr);
 
+/// Whether @p profile draws slots @p a and @p b alike: the same slot, neither
+/// bound, or materials equal by value — their names aside — and keyed alike.
+bool SameMaterialIn(const wem::Document& document, u32 model, wem::ProfileId profile, u32 a, u32 b);
+
+/// What the sections of @p sections that @p profile draws read as wearing
+/// there, ascending: the slot each wears, or — for a slot that is a copy of
+/// another's material in every profile the section is drawn in, and not of the
+/// same one's in all, which is what a per-profile pick
+/// (`SetSectionMaterialsIn`) leaves — the slot it copies in this one. Empty
+/// when @p profile draws none of them.
+std::vector<u32> SlotsShownIn(const wem::Document& document, u32 model, const std::vector<SectionRef>& sections,
+                              wem::ProfileId profile);
+
 /// Slots no section and no payload link names — what Purge removes.
 std::vector<u32> UnusedSlots(const wem::Model& model);
 
@@ -274,6 +287,10 @@ struct MaterialValueEdit {
     /// Textures the edit interned — a Stock neutral the document did not have —
     /// at the end of the table, so undo pops them.
     std::vector<wem::TextureRef> textures;
+    /// The keys a block taken from another material brought with it
+    /// (`ReplaceMaterialFrom`): appended, as a copy's are, so undo pops them.
+    std::vector<wem::AnimChannel> channels;
+    std::vector<MaterialAddEdit::Track> tracks;
 
     bool empty() const {
         return material == wem::kInvalidIndex;
@@ -303,6 +320,21 @@ struct SectionMaterialEdit {
 
     bool empty() const {
         return changes.empty();
+    }
+};
+
+/// The Mesh form's material in one profile (EDIT_MODE_MESH_DESIGN.md §6.1), as
+/// the entries it is, in the order they were written and are committed, inside
+/// one group: a material of their own for sections that shared theirs, its
+/// block in the profile, and the sections on it. A pick another slot already
+/// answers is `sections` alone.
+struct ProfileMaterialEdit {
+    MaterialAddEdit own;
+    MaterialValueEdit block;
+    SectionMaterialEdit sections;
+
+    bool empty() const {
+        return own.empty() && block.empty() && sections.empty();
     }
 };
 
@@ -379,6 +411,27 @@ MaterialRemoveEdit RemoveMaterialSlots(wem::Document& document, u32 model, std::
 /// one of them draws in a profile that does not bind @p slot.
 SectionMaterialEdit SetSectionMaterials(wem::Document& document, u32 model,
                                         const std::vector<SectionRef>& sections, u32 slot);
+
+/// @p slot's material in @p profile made a copy of @p source's there, its keys
+/// with it: the channels that keyed the old one are invalidated, as a removed
+/// layer's are, and the source's are duplicated onto @p slot. Empty when
+/// either is not bound there, or the two already draw alike.
+MaterialValueEdit ReplaceMaterialFrom(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot,
+                                      u32 source);
+
+/// The Mesh form's material in one profile (EDIT_MODE_MESH_DESIGN.md §6.1):
+/// the sections of @p sections that @p profile draws wear @p slot's material
+/// there, and what they wore in every other profile they are drawn in. A
+/// section has one slot, so where no slot is that combination already the
+/// sections get one, with its block in @p profile a copy of @p slot's
+/// (`ReplaceMaterialFrom`): a copy of the slot they wear, or that slot itself
+/// when nothing else uses it and every block of it is a copy already, so that
+/// no block that exists nowhere else is written over. One entry per material
+/// the sections wore; none where nothing changes or @p profile does not bind
+/// @p slot.
+std::vector<ProfileMaterialEdit> SetSectionMaterialsIn(wem::Document& document, u32 model,
+                                                       const std::vector<SectionRef>& sections,
+                                                       wem::ProfileId profile, u32 slot);
 
 /// A material's new native block (§6.1), as one entry. Empty when WEM refuses
 /// the block or the material is unchanged.

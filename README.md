@@ -101,7 +101,8 @@ Slang toolchain.
 
 - **[`tools/basic_viewer/`](tools/basic_viewer/) — `WhiteoutFlakes`** standalone
   GLFW + Dear ImGui viewer with a per-game settings panel, file picker, and
-  cubeb-backed 3D audio. Cross-platform.
+  cubeb-backed 3D audio. Cross-platform. Its [guide](GUIDE.md) explains the
+  interface a part at a time; in the viewer it is Help ▸ Guide (F1).
 - **[`tools/model_explorer/`](tools/model_explorer/) — `WhiteoutFlakesExplorer`**
   CASC/MPQ storage browser with live per-cell model thumbnails.
 - **[`tools/max_plugin/`](tools/max_plugin/) — `WhiteoutFlakes.dlx`** 3ds Max
@@ -235,6 +236,7 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 | `WDX_ENABLE_SATSUMA`           | `ON`  | The exact quad-count solver for Retopologize (fetches libSatsuma, LEMON, libTimekeeper; built with exceptions). Off falls back to a coarser built-in solver. |
 | `WDX_ENABLE_MCP`               | `ON`  | The editor's MCP server for AI agents (viewer only; fetches cpp-httplib). See [MCP.md](MCP.md). |
 | `WDX_ENABLE_LUA`               | `ON`  | The MCP server's `script_run`: Lua 5.4 scripts over the editor's commands (viewer only; fetches Lua). |
+| `WDX_VIEWER_PCH`               | `ON` with MSVC, else `OFF` | Precompile the STL and Dear ImGui for the viewer and its edit layer. Build time only; see [COMPILE_TIME_PLAN.md](COMPILE_TIME_PLAN.md). |
 | `WDX_BUILD_MAX_PLUGIN`         | `OFF` | Build the 3ds Max plugin (Windows; needs `-DMAX_VERSION=<year>`). |
 | `WDX_BUILD_CASC_SERVER`        | `OFF` | Build `wf_casc_server` — local dev replacement for Hive's CASC delivery. |
 | `WDX_BUILD_TESTS`              | `OFF` | Build the Catch2 unit tests under `tests/`. |
@@ -292,6 +294,8 @@ externals/      Submodules: WhiteoutLib (formats, CASC/MPQ, client DBs),
                 Wc3Shaders, GLFW, Dear ImGui, cubeb, Tracy,
                 nativefiledialog-extended.
 prebuilt/       Pre-compiled BLS shader pack + warmed-up PSO trace.
+guide/          The viewer's guide, as sources: scripts/guide.py builds
+                resources/guide/ (staged beside the exe) and GUIDE.md.
 packaging/      Linux .desktop + macOS Info.plist template.
 ```
 

@@ -120,6 +120,60 @@ void RestoreTargets(wem::Model& model, const std::vector<wem::TrackTarget>& targ
         channels[i].target = targets[i];
 }
 
+// ---- A copy's keys ------------------------------------------------------------
+
+/// Every sub-track of @p model's clips that joins a channel @p ids has first,
+/// duplicated to join its second: appended to its own container, and to @p made.
+void CopyTracks(wem::Document& document, u32 model, const std::vector<std::pair<u32, u32>>& ids,
+                std::vector<MaterialAddEdit::Track>& made) {
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        wem::Clip& clip = document.clips[c];
+        if (clip.model != model)
+            continue;
+        for (u32 k = 0; k < clip.containers.size(); ++k) {
+            auto& tracks = clip.containers[k].subTracks;
+            const usize present = tracks.size();
+            for (usize t = 0; t < present; ++t) {
+                const auto joined = std::find_if(ids.begin(), ids.end(), [&](const auto& pair) {
+                    return pair.first == tracks[t].channel;
+                });
+                if (joined == ids.end())
+                    continue;
+                wem::SubTrack copy = tracks[t];
+                copy.channel = joined->second;
+                tracks.push_back(copy);
+                made.push_back({c, k, std::move(copy)});
+            }
+        }
+    }
+}
+
+/// The channels and sub-tracks an entry appended, taken off again last first.
+void PopKeys(wem::Document& document, wem::Model& model, const std::vector<wem::AnimChannel>& channels,
+             const std::vector<MaterialAddEdit::Track>& tracks) {
+    for (auto it = tracks.rbegin(); it != tracks.rend(); ++it) {
+        if (it->clip >= document.clips.size() || it->container >= document.clips[it->clip].containers.size())
+            continue;
+        auto& held = document.clips[it->clip].containers[it->container].subTracks;
+        if (!held.empty() && held.back().channel == it->track.channel)
+            held.pop_back();
+    }
+    for (auto it = channels.rbegin(); it != channels.rend(); ++it) {
+        auto& held = model.animChannels.channels;
+        if (!held.empty() && held.back().id == it->id)
+            held.pop_back();
+    }
+}
+
+void PushKeys(wem::Document& document, wem::Model& model, const std::vector<wem::AnimChannel>& channels,
+              const std::vector<MaterialAddEdit::Track>& tracks) {
+    for (const wem::AnimChannel& channel : channels)
+        model.animChannels.add(channel);
+    for (const MaterialAddEdit::Track& entry : tracks)
+        if (entry.clip < document.clips.size() && entry.container < document.clips[entry.clip].containers.size())
+            document.clips[entry.clip].containers[entry.container].subTracks.push_back(entry.track);
+}
+
 // ---- The material axis --------------------------------------------------------
 
 MaterialAxisState CaptureAxis(const wem::Model& model) {
@@ -683,27 +737,7 @@ MaterialAddEdit CopyMaterial(wem::Document& document, u32 model, u32 slot) {
     }
     for (const wem::AnimChannel& channel : edit.channels)
         target.animChannels.add(channel);
-
-    for (u32 c = 0; c < document.clips.size(); ++c) {
-        wem::Clip& clip = document.clips[c];
-        if (clip.model != model)
-            continue;
-        for (u32 k = 0; k < clip.containers.size(); ++k) {
-            auto& tracks = clip.containers[k].subTracks;
-            const usize present = tracks.size();
-            for (usize t = 0; t < present; ++t) {
-                const auto joined = std::find_if(ids.begin(), ids.end(), [&](const auto& pair) {
-                    return pair.first == tracks[t].channel;
-                });
-                if (joined == ids.end())
-                    continue;
-                wem::SubTrack copy = tracks[t];
-                copy.channel = joined->second;
-                tracks.push_back(copy);
-                edit.tracks.push_back({c, k, std::move(copy)});
-            }
-        }
-    }
+    CopyTracks(document, model, ids, edit.tracks);
     return edit;
 }
 
@@ -822,6 +856,305 @@ SectionMaterialEdit SetSectionMaterials(wem::Document& document, u32 model,
     for (const SectionMaterialEdit::Change& change : edit.changes)
         target.meshes[change.section.mesh].sections[change.section.section].materialSlot = slot;
     return edit;
+}
+
+// ---- A material per profile (EDIT_MODE_MESH_DESIGN.md §6.1) -------------------------
+
+namespace {
+
+/// The channels that key @p slot's material in @p profile, in table order.
+std::vector<u32> KeysOf(const wem::Model& model, wem::ProfileId profile, u32 slot) {
+    std::vector<u32> found;
+    const auto& channels = model.animChannels.channels;
+    for (u32 c = 0; c < channels.size(); ++c)
+        if (wem::IsMaterialTarget(channels[c].target.kind) && channels[c].target.material.profile == profile &&
+            channels[c].target.material.slot == slot)
+            found.push_back(c);
+    return found;
+}
+
+/// Whether @p profile keys slots @p a and @p b alike: channel for channel and,
+/// in every clip, sub-track for sub-track, their ids and the slot aside. What
+/// `CopyMaterial` and `ReplaceMaterialFrom` leave between a copy and its source.
+bool KeyedAlike(const wem::Document& document, u32 model, wem::ProfileId profile, u32 a, u32 b) {
+    const wem::Model& owner = document.models[model];
+    const std::vector<u32> mine = KeysOf(owner, profile, a);
+    const std::vector<u32> theirs = KeysOf(owner, profile, b);
+    if (mine.size() != theirs.size())
+        return false;
+    for (usize k = 0; k < mine.size(); ++k) {
+        wem::AnimChannel left = owner.animChannels.channels[mine[k]];
+        wem::AnimChannel right = owner.animChannels.channels[theirs[k]];
+        const u32 leftId = left.id;
+        const u32 rightId = right.id;
+        left.id = right.id = 0;
+        left.target.material.slot = right.target.material.slot = 0;
+        if (!wem::SameReflected(left, right))
+            return false;
+        for (const wem::Clip& clip : document.clips) {
+            if (clip.model != model)
+                continue;
+            for (const wem::SubTrackContainer& container : clip.containers) {
+                std::vector<wem::SubTrack> lefts, rights;
+                for (const wem::SubTrack& track : container.subTracks) {
+                    if (track.channel != leftId && track.channel != rightId)
+                        continue;
+                    std::vector<wem::SubTrack>& side = track.channel == leftId ? lefts : rights;
+                    side.push_back(track);
+                    side.back().channel = 0;
+                }
+                if (!wem::SameReflected(lefts, rights))
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
+const wem::MeshSection* SectionAt(const wem::Model& model, const SectionRef& ref) {
+    return ref.mesh < model.meshes.size() && ref.section < model.meshes[ref.mesh].sections.size()
+               ? &model.meshes[ref.mesh].sections[ref.section]
+               : nullptr;
+}
+
+/// The profiles of @p model's sets that draw any of @p sections.
+std::vector<wem::ProfileId> ProfilesDrawing(const wem::Model& model, const std::vector<SectionRef>& sections) {
+    std::vector<wem::ProfileId> drawn;
+    for (const wem::ProfileMaterialSet& set : model.profileSets)
+        for (const SectionRef& ref : sections)
+            if (const wem::MeshSection* section = SectionAt(model, ref);
+                section && (section->profiles & wem::ProfileBit(set.profile)) != 0) {
+                drawn.push_back(set.profile);
+                break;
+            }
+    return drawn;
+}
+
+/// @p sections that @p profile draws, by the slot each wears.
+std::vector<std::pair<u32, std::vector<SectionRef>>> WornIn(const wem::Model& model,
+                                                           const std::vector<SectionRef>& sections,
+                                                           wem::ProfileId profile) {
+    std::vector<std::pair<u32, std::vector<SectionRef>>> groups;
+    for (const SectionRef& ref : sections) {
+        const wem::MeshSection* section = SectionAt(model, ref);
+        if (!section || (section->profiles & wem::ProfileBit(profile)) == 0)
+            continue;
+        auto at = std::find_if(groups.begin(), groups.end(),
+                               [&](const auto& group) { return group.first == section->materialSlot; });
+        if (at == groups.end()) {
+            groups.emplace_back(section->materialSlot, std::vector<SectionRef>{});
+            at = groups.end() - 1;
+        }
+        at->second.push_back(ref);
+    }
+    return groups;
+}
+
+/// Whether @p slot is made of copies: in each of @p drawn its material is
+/// alike another slot's. Nothing of it exists in one place alone, which is what
+/// lets a pick rewrite it where it stands, and what tells it from the slots it
+/// copies — a copy and its source are alike both ways, in that profile alone.
+bool MadeOfCopies(const wem::Document& document, u32 model, u32 slot, const std::vector<wem::ProfileId>& drawn) {
+    const u32 slots = static_cast<u32>(document.models[model].materialSlots.size());
+    for (const wem::ProfileId each : drawn) {
+        bool copied = false;
+        for (u32 other = 0; other < slots && !copied; ++other)
+            copied = other != slot && SameMaterialIn(document, model, each, slot, other);
+        if (!copied)
+            return false;
+    }
+    return !drawn.empty();
+}
+
+/// What slot @p worn reads as in @p profile, for sections drawn in @p drawn:
+/// itself, unless it is made of copies and not of one slot's alone — a plain
+/// duplicate — and then the slot it copies there: the lowest that is not made
+/// of copies too.
+u32 ReadsAs(const wem::Document& document, u32 model, u32 worn, wem::ProfileId profile,
+            const std::vector<wem::ProfileId>& drawn) {
+    const u32 slots = static_cast<u32>(document.models[model].materialSlots.size());
+    if (worn >= slots || drawn.size() < 2 || !MadeOfCopies(document, model, worn, drawn))
+        return worn;
+    std::vector<u32> here;
+    for (u32 other = 0; other < slots; ++other) {
+        if (other == worn)
+            continue;
+        bool everywhere = true;
+        bool inThis = false;
+        for (const wem::ProfileId each : drawn) {
+            const bool same = SameMaterialIn(document, model, each, worn, other);
+            everywhere = everywhere && same;
+            inThis = inThis || (same && each == profile);
+        }
+        if (everywhere)
+            return worn;
+        if (inThis)
+            here.push_back(other);
+    }
+    for (const u32 other : here)
+        if (!MadeOfCopies(document, model, other, drawn))
+            return other;
+    return here.empty() ? worn : here.front();
+}
+
+/// `SetSectionMaterialsIn` for sections that all wear @p worn.
+ProfileMaterialEdit WearIn(wem::Document& document, u32 model, const std::vector<SectionRef>& group, u32 worn,
+                           wem::ProfileId profile, u32 slot) {
+    ProfileMaterialEdit edit;
+    wem::Model& target = document.models[model];
+    const u32 slots = static_cast<u32>(target.materialSlots.size());
+    // No material is the section's, not a profile's: nothing to keep in the
+    // other profiles, and nothing to copy into this one.
+    if (worn >= slots || slot >= slots) {
+        edit.sections = SetSectionMaterials(document, model, group, slot);
+        return edit;
+    }
+
+    // A slot that already is the combination: the picked one where the other
+    // profiles agree, the worn one where this profile does, or one made for
+    // it before.
+    const std::vector<wem::ProfileId> drawn = ProfilesDrawing(target, group);
+    const auto answers = [&](u32 candidate) {
+        for (const wem::ProfileId each : drawn)
+            if (!SameMaterialIn(document, model, each, candidate, each == profile ? slot : worn))
+                return false;
+        for (const SectionRef& ref : group)
+            if (!SectionCanUse(target, *SectionAt(target, ref), candidate))
+                return false;
+        return true;
+    };
+    u32 found = answers(slot) ? slot : answers(worn) ? worn : kInvalidIndex;
+    for (u32 candidate = 0; found == kInvalidIndex && candidate < slots; ++candidate)
+        if (answers(candidate))
+            found = candidate;
+    if (found != kInvalidIndex) {
+        edit.sections = SetSectionMaterials(document, model, group, found);
+        return edit;
+    }
+
+    if (!SlotBound(target, slot, profile) || !SlotBound(target, worn, profile))
+        return edit;
+    // Theirs alone and made of copies, the slot is rewritten where it stands:
+    // nothing is lost. Shared with another section or an emitter, or holding
+    // a block that exists nowhere else, it is copied first.
+    const MaterialUsers users = UsersOfSlot(target, worn);
+    u32 own = worn;
+    if (!users.nodes.empty() || users.sections.size() != group.size() ||
+        !MadeOfCopies(document, model, worn, drawn)) {
+        edit.own = CopyMaterial(document, model, worn);
+        if (edit.own.empty())
+            return {};
+        own = edit.own.slot;
+    }
+    edit.block = ReplaceMaterialFrom(document, model, profile, own, slot);
+    if (edit.block.empty()) {
+        if (!edit.own.empty())
+            Undo(document, edit.own, model);
+        return {};
+    }
+    if (own != worn)
+        edit.sections = SetSectionMaterials(document, model, group, own);
+    return edit;
+}
+
+} // namespace
+
+bool SameMaterialIn(const wem::Document& document, u32 model, wem::ProfileId profile, u32 a, u32 b) {
+    if (a == b)
+        return true;
+    if (model >= document.models.size())
+        return false;
+    const wem::ProfileMaterialSet* set = document.models[model].setFor(profile);
+    if (!set)
+        return true;
+    const u32 mine = BoundMaterial(*set, a);
+    const u32 theirs = BoundMaterial(*set, b);
+    const bool bound = mine < set->materials.size();
+    if (!bound || theirs >= set->materials.size())
+        return !bound && theirs >= set->materials.size();
+    if (mine != theirs) {
+        wem::Material renamed = set->materials[mine];
+        renamed.name = set->materials[theirs].name;
+        if (!wem::SameReflected(renamed, set->materials[theirs]))
+            return false;
+    }
+    return KeyedAlike(document, model, profile, a, b);
+}
+
+std::vector<u32> SlotsShownIn(const wem::Document& document, u32 model, const std::vector<SectionRef>& sections,
+                              wem::ProfileId profile) {
+    std::vector<u32> shown;
+    if (model >= document.models.size())
+        return shown;
+    const wem::Model& owner = document.models[model];
+    for (const auto& [worn, group] : WornIn(owner, sections, profile))
+        shown.push_back(ReadsAs(document, model, worn, profile, ProfilesDrawing(owner, group)));
+    std::sort(shown.begin(), shown.end());
+    shown.erase(std::unique(shown.begin(), shown.end()), shown.end());
+    return shown;
+}
+
+MaterialValueEdit ReplaceMaterialFrom(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot,
+                                      u32 source) {
+    MaterialValueEdit edit;
+    if (model >= document.models.size() || SameMaterialIn(document, model, profile, slot, source))
+        return edit;
+    wem::Model& target = document.models[model];
+    wem::ProfileMaterialSet* set = target.setFor(profile);
+    if (!set)
+        return edit;
+    const u32 to = BoundMaterial(*set, slot);
+    const u32 from = BoundMaterial(*set, source);
+    if (to >= set->materials.size() || from >= set->materials.size())
+        return edit;
+    edit.profile = profile;
+    edit.material = to;
+    edit.before = set->materials[to];
+    edit.targetsBefore = ChannelTargets(target);
+    // The slot's name stays its material's (§1.4).
+    wem::Material copy = set->materials[from];
+    copy.name = edit.before.name;
+    set->materials[to] = std::move(copy);
+    edit.after = set->materials[to];
+
+    // The keys of the block that went die with it, as a removed layer's do;
+    // the source's come with the new one, as a copy's do.
+    std::vector<std::pair<u32, u32>> ids;
+    u32 next = target.animChannels.nextFreeId();
+    for (wem::AnimChannel& channel : target.animChannels.channels) {
+        if (!wem::IsMaterialTarget(channel.target.kind) || channel.target.material.profile != profile)
+            continue;
+        if (channel.target.material.slot == slot) {
+            channel.target.material.slot = kInvalidIndex;
+        } else if (channel.target.material.slot == source) {
+            wem::AnimChannel made = channel;
+            made.id = next++;
+            made.target.material.slot = slot;
+            ids.push_back({channel.id, made.id});
+            edit.channels.push_back(std::move(made));
+        }
+    }
+    edit.targetsAfter = ChannelTargets(target);
+    for (const wem::AnimChannel& channel : edit.channels)
+        target.animChannels.add(channel);
+    CopyTracks(document, model, ids, edit.tracks);
+    return edit;
+}
+
+std::vector<ProfileMaterialEdit> SetSectionMaterialsIn(wem::Document& document, u32 model,
+                                                       const std::vector<SectionRef>& sections,
+                                                       wem::ProfileId profile, u32 slot) {
+    std::vector<ProfileMaterialEdit> edits;
+    if (model >= document.models.size())
+        return edits;
+    // Grouped before anything is written: a group's copy is a new slot, and
+    // the next group's sections still name the one they wore.
+    for (const auto& [worn, group] : WornIn(document.models[model], sections, profile)) {
+        ProfileMaterialEdit edit = WearIn(document, model, group, worn, profile, slot);
+        if (!edit.empty())
+            edits.push_back(std::move(edit));
+    }
+    return edits;
 }
 
 MaterialCapture CaptureMaterial(const wem::Document& document, u32 model, wem::ProfileId profile,
@@ -1136,19 +1469,7 @@ void Undo(wem::Document& document, const MaterialAddEdit& edit, u32 model) {
     // journal stepped out of order, and the safe answer is to leave it alone.
     if (edit.slot == wem::kInvalidIndex || edit.slot + 1 != target.materialSlots.size())
         return;
-    for (auto it = edit.tracks.rbegin(); it != edit.tracks.rend(); ++it) {
-        if (it->clip >= document.clips.size() ||
-            it->container >= document.clips[it->clip].containers.size())
-            continue;
-        auto& tracks = document.clips[it->clip].containers[it->container].subTracks;
-        if (!tracks.empty() && tracks.back().channel == it->track.channel)
-            tracks.pop_back();
-    }
-    for (auto it = edit.channels.rbegin(); it != edit.channels.rend(); ++it) {
-        auto& channels = target.animChannels.channels;
-        if (!channels.empty() && channels.back().id == it->id)
-            channels.pop_back();
-    }
+    PopKeys(document, target, edit.channels, edit.tracks);
     for (auto it = edit.materials.rbegin(); it != edit.materials.rend(); ++it)
         if (wem::ProfileMaterialSet* set = target.setFor(it->profile); set && !set->materials.empty())
             set->materials.pop_back();
@@ -1177,12 +1498,7 @@ void Redo(wem::Document& document, const MaterialAddEdit& edit, u32 model) {
         set->materials.push_back(entry.material);
         BindAt(*set, edit.slot, index);
     }
-    for (const wem::AnimChannel& channel : edit.channels)
-        target.animChannels.add(channel);
-    for (const MaterialAddEdit::Track& entry : edit.tracks)
-        if (entry.clip < document.clips.size() &&
-            entry.container < document.clips[entry.clip].containers.size())
-            document.clips[entry.clip].containers[entry.container].subTracks.push_back(entry.track);
+    PushKeys(document, target, edit.channels, edit.tracks);
 }
 
 void Undo(wem::Document& document, const MaterialBindEdit& edit, u32 model) {
@@ -1221,6 +1537,7 @@ void Redo(wem::Document& document, const MaterialRenameEdit& edit, u32 model) {
 
 void Undo(wem::Document& document, const MaterialValueEdit& edit, u32 model) {
     if (wem::Material* material = MaterialAt(document, model, edit.profile, edit.material)) {
+        PopKeys(document, document.models[model], edit.channels, edit.tracks);
         *material = edit.before;
         RestoreTargets(document.models[model], edit.targetsBefore);
     }
@@ -1233,6 +1550,7 @@ void Redo(wem::Document& document, const MaterialValueEdit& edit, u32 model) {
     if (wem::Material* material = MaterialAt(document, model, edit.profile, edit.material)) {
         *material = edit.after;
         RestoreTargets(document.models[model], edit.targetsAfter);
+        PushKeys(document, document.models[model], edit.channels, edit.tracks);
     }
 }
 

@@ -2757,7 +2757,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     }
     if (panel == "edit-mesh" || panel == "edit-mesh-hd" || panel == "edit-mesh-wire" ||
         panel == "edit-mesh-multi" || panel == "edit-mesh-hidden" || panel == "edit-mesh-merge" ||
-        panel == "edit-mesh-mask" ||
+        panel == "edit-mesh-mask" || panel == "edit-mesh-mask-off" || panel == "edit-mesh-material-profile" ||
         panel == "edit-mesh-lods" || panel == "edit-mesh-vertex" || panel == "edit-mesh-edge" ||
         panel == "edit-mesh-border" || panel == "edit-mesh-polygon" || panel == "edit-mesh-move" ||
         panel == "edit-mesh-moved" || panel == "edit-mesh-weld" || panel == "edit-mesh-toquads" ||
@@ -4345,8 +4345,9 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
 
     // A mesh left out of the drawn profile: its row greyed and out of reach,
     // and the picked one's Profiles boxes, the other Warcraft III profile
-    // added so there are two.
-    if (panel == "edit-mesh-mask") {
+    // added so there are two. `-off` is the same, for a click on the drawn
+    // profile's box: the pick leaves the profile under the form showing it.
+    if (panel == "edit-mesh-mask" || panel == "edit-mesh-mask-off") {
         if (drawn.size() < 2 || !AddSiblingProfileForShot(*session))
             return false;
         const wem::ProfileMask bits = edit::ProfileMaskBits(session->Document(), session->Profile()) |
@@ -4354,6 +4355,32 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         const std::vector<u32> out = {drawn[1]};
         if (!session->Commit(edit::SetMeshProfiles(session->Document(), model, out, bits, false)))
             return false;
+        meshPanel_.SelectForShot({drawn.front()});
+        return app.Edit().Apply();
+    }
+    // A material in one profile (§6.1): the other Warcraft III profile added,
+    // a second material made, and the picked mesh wearing it there alone, so
+    // the form's two rows read differently.
+    if (panel == "edit-mesh-material-profile") {
+        const wem::ProfileId other = session->Profile() == wem::ProfileId::Wc3Classic ? wem::ProfileId::Wc3Reforged
+                                                                                      : wem::ProfileId::Wc3Classic;
+        if (!AddSiblingProfileForShot(*session) || !session->Document().carries(other))
+            return false;
+        edit::MaterialAddEdit made = edit::AddMaterial(session->Document(), model, 0);
+        const u32 slot = made.slot;
+        if (!session->Commit(std::move(made)))
+            return false;
+        std::vector<edit::SectionRef> sections;
+        for (u32 s = 0; s < source.meshes[drawn.front()].sections.size(); ++s)
+            sections.push_back({drawn.front(), s});
+        session->BeginGroup("material in one profile");
+        for (edit::ProfileMaterialEdit& one :
+             edit::SetSectionMaterialsIn(session->Document(), model, sections, other, slot)) {
+            session->Commit(std::move(one.own));
+            session->Commit(std::move(one.block));
+            session->Commit(std::move(one.sections));
+        }
+        session->EndGroup();
         meshPanel_.SelectForShot({drawn.front()});
         return app.Edit().Apply();
     }

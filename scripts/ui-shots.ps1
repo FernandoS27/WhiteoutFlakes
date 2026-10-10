@@ -238,6 +238,10 @@ $shots = @(
     @{ panel = "edit-mesh-multi";      args = @() },
     @{ panel = "edit-mesh-hidden";     args = @() },
     @{ panel = "edit-mesh-mask";       args = @() },
+    # A click on the drawn profile's box, at (979, 456) on edit-mesh-mask.png:
+    # the picked mesh leaves the profile and the selection while its form is up.
+    @{ panel = "edit-mesh-mask-off";   args = @("--ui-shot-drag", "979", "456", "979", "456", "--ui-shot-drop") },
+    @{ panel = "edit-mesh-material-profile"; args = @() },
     @{ panel = "edit-nodes-list-filter"; args = @() },
     @{ panel = "edit-nodes-gizmos";    args = @() },
     @{ panel = "dialog-commit-mdx";    args = @() },

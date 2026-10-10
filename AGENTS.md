@@ -54,6 +54,11 @@ CI-equivalent viewer build flags (used by the workflows):
   shader packs). See `BINDINGS.md`; publish with `scripts/vendor-rust.ps1`
   then `scripts/publish-rust.ps1`.
 - `externals/` — submodules (WhiteoutLib, Wc3Shaders, GLFW, ImGui, cubeb, …).
+- `guide/` — the viewer's user guide, as sources. `resources/guide/` (what
+  Help ▸ Guide opens), `GUIDE.md` and `guide/markdown/` are generated and
+  committed: `python scripts/guide.py build`, never by hand. It names controls
+  and keys by catalog key and hotkey command, so the `guide_check` test fails
+  when one it names is renamed or rebound until it is built again.
 - `prebuilt/` — committed BLS shader pack + PSO trace, so a fresh clone renders
   without the Slang toolchain.
 
@@ -75,6 +80,13 @@ CI-equivalent viewer build flags (used by the workflows):
   (a schema, a summary, one undo step). The MCP server reaches it through the
   registry (`command_run`, `edit_batch`, `?ext=all`); only a curated tool needs
   MCP code. See [`MCP.md`](MCP.md).
+- **A workspace's display option is a row of its viewport profile**
+  (`tools/basic_viewer/edit/viewport_profile.h`): the viewport bar draws it,
+  and the workspace's wheel repeats it at the pointer. Never a ribbon button
+  or a panel checkbox, and a row a workspace has no use for is absent from its
+  list, not greyed. Each workspace remembers its own view, and
+  `ViewerApp::ApplyViewport` alone tells the renderer what the main view
+  draws. See [`VIEWPORT_MENU_REDESIGN.md`](VIEWPORT_MENU_REDESIGN.md).
 - **Headers stay narrow** ([`COMPILE_TIME_PLAN.md`](COMPILE_TIME_PLAN.md)). A
   header includes what it holds by value and forward-declares the rest.
   `edit_session.h`, `documents/document.h`, `edit_document.h` and
@@ -88,6 +100,13 @@ CI-equivalent viewer build flags (used by the workflows):
   `include_budget` test) fails when one of those headers grows back.
 - **The precompiled header holds only what this repo does not edit**: the STL
   and Dear ImGui (`WDX_VIEWER_PCH`). Never a project or WhiteoutLib header.
+- **The interface is dark or light** (Preferences ▸ Themes, with any colour
+  theme). A colour written into UI code is right under one of the two at most.
+  On a panel, take the style's colours, or pass an ink picked for dark through
+  `ui::ChromeInk` (`tools/common/imgui_palette.h`). Where a view draws in a
+  colour theme's colours (a timeline's keys, a curve, a strip of bars), its
+  ground is a well from the same header, which stays dark under both. Shoot a
+  new panel with `--ui-shot-interface light` as well.
 - Reference `file.cpp:line` so it's clickable.
 
 ## Localization (i18n)
