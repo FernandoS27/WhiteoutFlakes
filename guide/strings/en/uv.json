@@ -1,0 +1,37 @@
+{
+  "_lang": "English",
+  "title": "UV",
+  "standfirst": "UV decides how each mesh is laid flat over its texture. Seams cut the surface into islands, an unwrap flattens each island, and packing arranges the islands on the texture. The workspace does each of those by hand, or all of them in one step.",
+
+  "alt.shot": "The UV workspace: the UV Editor on the left showing a robe's island laid over its texture with a gizmo round it, the model in the view with the same polygons highlighted, the UV panel on the right with problems, presets and six numbered cards, and six numbered marks.",
+  "fig.shot": "{{UI:ribbon.mode.uv}} at {{UI:uv.level.island}} level. The robe's island is selected in the {{UI:uv.window.title}} and lit on the model.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> The level ({{UI:uv.level.mesh}}, {{UI:uv.level.auto}}, {{UI:uv.level.vertex}}, {{UI:uv.level.edge}}, {{UI:uv.level.face}} or {{UI:uv.level.island}}), the two tools, and the usual linking and growing.",
+  "leg.cut": "<strong>{{UI:ribbon.group.uv_cut}}.</strong> Seams: marking them, clearing them, having them found.",
+  "leg.folded": "<strong>{{UI:ribbon.group.uv_unwrap}}, {{UI:ribbon.group.uv_pack}}, {{UI:ribbon.group.uv_check}}, {{UI:ribbon.group.uv_straighten}} and {{UI:ribbon.group.uv_arrange}}</strong>, each folded to one button at this width. A click opens the group.",
+  "leg.window": "<strong>The {{UI:uv.window.title}}.</strong> The islands over the texture, with a toolbar, tools and a gizmo of its own. It docks against the left of the view.",
+  "leg.view": "<strong>The view.</strong> The same selection, on the model. Picking works in both.",
+  "leg.panel": "<strong>The {{UI:ribbon.mode.uv}} panel.</strong> The problems found, the three main commands, {{UI:uv.tool.quick_unwrap}}, then the steps of the work as numbered cards.",
+
+  "for.p1": "Everything here happens in two places at once: on the model in the view, and on the flat layout in the {{UI:uv.window.title}}. A selection made in one shows in the other. So a seam can be picked on the model, where it is easy to see where it runs, and the island it makes can be moved in the window, where it is easy to see what it covers.",
+  "for.p2": "The panel is laid out in the order of the work: {{UI:uv.card.cut}}, {{UI:uv.card.unwrap}}, {{UI:uv.card.straighten}}, {{UI:uv.card.arrange}}, {{UI:uv.card.pack}}, {{UI:uv.card.check}}. Above the cards, {{UI:uv.tool.quick_unwrap}} runs the whole sequence for one kind of model: {{UI:uv.preset.character}} ({{UIT:uv.preset.character.for}}), {{UI:uv.preset.prop}} ({{UIT:uv.preset.prop.for}}) or {{UI:uv.preset.hard_surface}} ({{UIT:uv.preset.hard_surface.for}}).",
+
+  "c.gizmo.name": "Move, turn, size",
+  "c.gizmo": "In the {{UI:uv.window.title}}, on the selected vertices, edges, polygons or islands. The window's field takes them typed as well: {{UIT:edit.uv.typed.unreadable}}",
+
+  "s.meshes": "<strong>Which meshes.</strong> At {{UI:uv.level.mesh}} level a click in the view picks the meshes to work on, and the box at the top of the {{UI:uv.window.title}} does the same by name. The other levels then work inside them.",
+  "s.set": "<strong>Which set.</strong> A mesh can carry more than one set of coordinates. The number beside the mesh box is {{UIT:uv.window.set}}, and the panel's {{UI:uv.panel.sets}} section adds and deletes sets.",
+  "s.backdrop": "<strong>What the layout lies over</strong>, from the window's toolbar: the mesh's {{UI:uv.window.backdrop.texture}}, a {{UI:uv.window.backdrop.checker}}, or {{UI:uv.window.backdrop.none}}. {{UI:uv.window.stretch}} adds {{UIT:uv.window.stretch.tip}}, and {{UI:uv.window.overlaps}} tints texels that two islands cover. The model in the view has its own: the <a href=\"navigation.html#menu-modes\">view bar</a>'s second plate puts the checker on it, and its third the stretch.",
+  "s.live": "<strong>{{UI:uv.window.live}}.</strong> {{UIT:uv.window.live.tip}}.",
+  "s.mirror": "<strong>{{UI:uv.tool.mirror}}.</strong> {{UIT:uv.tool.mirror.tip}}.",
+  "s.pack": "<strong>How islands are packed</strong>, in the {{UI:uv.card.pack}} card: the padding between islands, whether they may be turned to fit, which of them move, and the texels per unit that {{UI:uv.tool.set_density}} scales to.",
+
+  "w.1": "Choose the meshes, and look at what the {{UI:uv.window.title}} shows: a model from a game already has a layout.",
+  "w.2": "For a new layout in one step, press the {{UI:uv.tool.quick_unwrap}} preset that fits the model and look at the result.",
+  "w.3": "To build one by hand, mark seams where the texture is allowed to break ({{KEY:uv_mark_seam}}), then {{UI:uv.tool.unwrap}} ({{KEY:uv_unwrap}}).",
+  "w.4": "{{UI:uv.tool.relax}} what is stretched, straighten what should be straight, and stack mirrored halves that are to share one patch of texture.",
+  "w.5": "{{UI:uv.tool.lock}} the islands that must stay where they are, then {{UI:uv.tool.pack}} ({{KEY:uv_pack}}).",
+  "w.6": "Read the {{UI:uv.card.check}} card. Each kind of problem has {{UI:uv.panel.select}}, which shows where it is, and {{UI:uv.panel.fix}}.",
+  "note": "<strong>The texture was painted for the layout the model came with.</strong> Move an island and the picture no longer falls where it should. The program asks before a preset replaces a shipped layout, and {{UI:edit.undo}} puts it back. To keep the painting and change the layout, add a second set here, unwrap that, and use {{UI:mat.rebake}} in <a href=\"materials.html\">Materials</a>, on its {{UI:mat.panel.tab.textures}} tab, to redraw the textures through the new set.",
+
+  "next": "Next: Normals"
+}

@@ -47,6 +47,10 @@ void RedoEdit(wem::NodeTree& tree, const EditStep& edit) {
         edit.kind);
 }
 
+bool PlacesCameraOnly(const EditStep& edit) {
+    return std::holds_alternative<PortraitCameraEdit>(edit.kind);
+}
+
 bool RenumbersNodes(const EditStep& edit) {
     return std::visit(Overloaded{
                           [](const NodeRestEdit&) { return false; },

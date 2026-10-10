@@ -72,6 +72,7 @@ bool MeshWheelNeedsSelection(MeshWheelCommand command) {
     case C::SetLevel:
     case C::ShowAll:
     case C::Frame:
+    case C::HiddenMeshes:
     case C::SelectAll:
     case C::SelectNone:
     case C::SelectInvert:
@@ -216,6 +217,8 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
         r.Add(ui::Icon::Visible, "edit.wheel.unhide_all", PackMeshWheel(C::ShowAll), state.anyHidden);
         r.Command(ui::Icon::Extents, "edit.wheel.frame", C::Frame);
         r.EndSectors();
+        // The viewport bar's Show row, at the pointer too.
+        r.Toggle(ui::Icon::None, "viewport.show.hidden_meshes", C::HiddenMeshes, state.hiddenMeshes);
         break;
     case MeshSubmenu::Select:
         r.Command(ui::Icon::SelectAll, "edit.select_all", C::SelectAll);

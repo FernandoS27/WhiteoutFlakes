@@ -56,9 +56,9 @@ public:
     /// The view's camera while the stage is up, else null.
     renderer::Camera* ViewCamera();
 
-    /// Around the main view's render only: the stage's debug view (off), its
-    /// grid and its backdrop, and the user's back after (§3.7). The ini never
-    /// sees them, because it is written inside the ImGui frame.
+    /// Around the main view's render only: the stage's backdrop, and the
+    /// user's background back after (§3.7). Its view and its grid are the
+    /// Effects workspace's viewport profile's.
     void BeginMainView();
     void EndMainView();
 
@@ -143,8 +143,6 @@ private:
     std::vector<std::unique_ptr<State>> states_;
     // The user's settings while the main view draws the stage.
     bool guarding_ = false;
-    DebugView savedView_ = DebugView::Off;
-    DisplayFlags savedFlags_;
     u32 savedBackground_ = 0;
 };
 

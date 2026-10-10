@@ -12,6 +12,7 @@
 // at, as `repose` and `workshop` are (COMPILE_TIME_PLAN.md).
 // ============================================================================
 
+#include "documents/workspace.h"
 #include "whiteout/flakes/display.h"
 #include "whiteout/flakes/types.h"
 
@@ -46,50 +47,10 @@ struct ReposeState;   // documents/repose_state.h
 struct WorkshopState; // documents/workshop_state.h
 
 /// Whether this document has a live `wem::Document` behind it
-/// (EDIT_MODE_DESIGN.md §1). Independent of @ref Workspace: a document in Edit
-/// mode showing the Preview workspace is still editable, it is just not showing
-/// the editor chrome.
+/// (EDIT_MODE_DESIGN.md §1). Independent of @ref Workspace
+/// (documents/workspace.h): a document in Edit mode showing the Preview
+/// workspace is still editable, it is just not showing the editor chrome.
 enum class ViewerMode : u8 { Preview, Edit };
-
-/// Which rail tab is selected. Only meaningful in `Edit`; later workspaces
-/// (modelling, UV mapping, Looks) append here. The rail's order is
-/// `kWorkspaces`' (ribbon.cpp), not this one: Mesh sits between Nodes and
-/// Materials there.
-enum class Workspace : u8 {
-    Preview,
-    Nodes,
-    Materials,
-    Animations,
-    Mesh,
-    Skin,
-    Profiles,
-    Uv,
-    Workshop,
-    Physics,
-    Effects,
-    Normals,
-};
-inline constexpr u32 kWorkspaceCount = static_cast<u32>(Workspace::Normals) + 1;
-
-/// A workspace's name where one is written down -- the settings file, the MCP
-/// server -- and back; nullopt for a name no workspace has.
-inline const char* WorkspaceKey(Workspace w) {
-    constexpr const char* kKeys[kWorkspaceCount] = {"preview", "nodes",    "materials", "animations",
-                                                    "mesh",    "skin",     "profiles",  "uv",
-                                                    "workshop", "physics", "effects",   "normals"};
-    return static_cast<u32>(w) < kWorkspaceCount ? kKeys[static_cast<u32>(w)] : "?";
-}
-inline std::optional<Workspace> WorkspaceFromKey(std::string_view key) {
-    for (u32 i = 0; i < kWorkspaceCount; ++i)
-        if (key == WorkspaceKey(static_cast<Workspace>(i)))
-            return static_cast<Workspace>(i);
-    return std::nullopt;
-}
-
-/// The Skin workspace's first entry has set the node view to bones in x-ray
-/// (EDIT_MODE_SKIN_DESIGN.md §2.2). Per tab, like every other view option, and
-/// never set again: the toggles are the user's after that.
-/// (Declared beside the other per-document view state in `DocumentState`.)
 
 /// What the Animations workspace last posed the actor at
 /// (EDIT_MODE_ANIMATIONS_DESIGN.md §4.1): it poses again only when one of the
@@ -169,9 +130,6 @@ struct DocumentState {
     DocumentState& operator=(DocumentState&&) noexcept;
     ~DocumentState();
 
-    /// The Skin workspace has set the node view to bones in x-ray once
-    /// (EDIT_MODE_SKIN_DESIGN.md §2.2); the toggles are the user's after that.
-    bool skinViewSet = false;
     std::filesystem::path modelPath;
     /// The actor the sequence dropdown, the team colour and the exports act on.
     u32 focusActor = 0;
@@ -278,8 +236,8 @@ struct DocumentState {
     /// toggle, or leaving the workspace with it on, rebuilds when it differs.
     std::optional<::whiteout::models::wem::ProfileId> builtSkinAs;
     /// The Normals workspace's Clay view (EDIT_MODE_NORMALS_DESIGN.md §6.3): the
-    /// actor is built with its normal and ORM maps left out while it is on, and
-    /// rebuilt when what it was built with differs.
+    /// actor is built with its normal and ORM maps left out while it is on
+    /// without Normal Maps, and rebuilt when what it was built with differs.
     bool clay = true;
     bool builtClay = false;
     /// Whether the actor was last built with its pose stages baked

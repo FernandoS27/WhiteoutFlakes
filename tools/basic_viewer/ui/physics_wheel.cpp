@@ -97,6 +97,7 @@ edit::PhysicsWheelState PhysicsWheel::State(const edit::EditSession& session, ed
         }
     state.showJoints = view.showJoints;
     state.showCloth = view.showCloth;
+    state.showDrivers = view.showDrivers;
     state.anyHidden = !view.hidden.empty() || view.isolated;
     state.simulate = view.simulate;
     const std::vector<u32> bones = edit::Resolve(model, picks, edit::PhysicsNeed::Bones).ids;
@@ -368,6 +369,9 @@ void PhysicsWheel::Run(edit::EditSession& session, u32 id) {
         break;
     case C::ShowCloth:
         view.showCloth = !view.showCloth;
+        break;
+    case C::ShowDrivers:
+        view.showDrivers = !view.showDrivers;
         break;
     case C::Simulate:
         ctx_.app.Edit().SetPhysicsSimulate(arg != 0);

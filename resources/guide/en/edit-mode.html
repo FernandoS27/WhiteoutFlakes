@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit Mode - WhiteoutFlakes Guide</title>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view bar</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch current" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Edit Mode</a>
+<a class="sec" href="edit-mode.html#workspaces">The eleven workspaces</a>
+<a class="sec" href="edit-mode.html#enter">Getting in, saving, getting out</a>
+<a class="sec" href="edit-mode.html#apply">Apply, Undo and Redo</a>
+<a class="sec" href="edit-mode.html#select">Selecting</a>
+<a class="sec" href="edit-mode.html#gizmo">Move, Rotate and Scale</a>
+<a class="sec" href="edit-mode.html#wheel">The wheel</a>
+<a class="sec" href="edit-mode.html#tools">Tools that show first and change after</a>
+<a class="sec" href="edit-mode.html#keys">Keys the workspaces share</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodes</a>
+<a class="sec" href="nodes.html#for">What it is for</a>
+<a class="sec" href="nodes.html#controls">The controls that matter most</a>
+<a class="sec" href="nodes.html#setup">Setting it up</a>
+<a class="sec" href="nodes.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">What it is for</a>
+<a class="sec" href="mesh.html#controls">The controls that matter most</a>
+<a class="sec" href="mesh.html#setup">Setting it up</a>
+<a class="sec" href="mesh.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">What it is for</a>
+<a class="sec" href="uv.html#controls">The controls that matter most</a>
+<a class="sec" href="uv.html#setup">Setting it up</a>
+<a class="sec" href="uv.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normals</a>
+<a class="sec" href="normals.html#for">What it is for</a>
+<a class="sec" href="normals.html#controls">The controls that matter most</a>
+<a class="sec" href="normals.html#setup">Setting it up</a>
+<a class="sec" href="normals.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">What it is for</a>
+<a class="sec" href="skin.html#controls">The controls that matter most</a>
+<a class="sec" href="skin.html#setup">Setting it up</a>
+<a class="sec" href="skin.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physics</a>
+<a class="sec" href="physics.html#for">What it is for</a>
+<a class="sec" href="physics.html#modes">Two modes</a>
+<a class="sec" href="physics.html#controls">The controls that matter most</a>
+<a class="sec" href="physics.html#setup">Setting it up</a>
+<a class="sec" href="physics.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materials</a>
+<a class="sec" href="materials.html#for">What it is for</a>
+<a class="sec" href="materials.html#controls">The controls that matter most</a>
+<a class="sec" href="materials.html#setup">Setting it up</a>
+<a class="sec" href="materials.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effects</a>
+<a class="sec" href="effects.html#for">What it is for</a>
+<a class="sec" href="effects.html#controls">The controls that matter most</a>
+<a class="sec" href="effects.html#setup">Setting it up</a>
+<a class="sec" href="effects.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">What it is for</a>
+<a class="sec" href="animations.html#controls">The controls that matter most</a>
+<a class="sec" href="animations.html#setup">Setting it up</a>
+<a class="sec" href="animations.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profiles</a>
+<a class="sec" href="profiles.html#for">What it is for</a>
+<a class="sec" href="profiles.html#controls">The controls that matter most</a>
+<a class="sec" href="profiles.html#setup">Setting it up</a>
+<a class="sec" href="profiles.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Workshop</a>
+<a class="sec" href="workshop.html#for">What it is for</a>
+<a class="sec" href="workshop.html#tools">The tools</a>
+<a class="sec" href="workshop.html#controls">The controls of Anim Transfer</a>
+<a class="sec" href="workshop.html#work">How the work goes</a>
+</div>
+</div>
+<div class="nav-ch" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n">▸</span>Tutorial: a house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="edit-mode">
+<p class="eyebrow">Chapter 2</p>
+<h1>Edit Mode</h1>
+<p class="standfirst">Edit Mode turns a model into a document that can be changed, and splits the work into eleven workspaces, one for each part of a model. This chapter is the way in: what each workspace is for, how to enter and leave, and what they all share. Each workspace then has a page of its own.</p>
+
+<h2 id="workspaces">The eleven workspaces</h2>
+<p>The rail down the left edge lists them. A click on one changes the ribbon, the panel and the tools in the view, and nothing else: they all edit the same document, so a change made in one is there in every other. The order below is the rail's, and it is roughly the order a model is built in: the skeleton, the surface, how the surface is textured and shaded, how it follows the skeleton, then what it looks like and how it moves.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Workspace</th><th>What it edits</th></tr></thead>
+    <tbody>
+      <tr><td><a href="nodes.html"><span class="ui">Nodes</span></a></td><td>The rig: bones, helpers, attachment points, lights, cameras, emitters, event objects and collision shapes, their hierarchy and where they rest.</td></tr>
+      <tr><td><a href="mesh.html"><span class="ui">Mesh</span></a></td><td>The geometry: whole meshes, and below them vertices, edges, borders and polygons.</td></tr>
+      <tr><td><a href="uv.html"><span class="ui">UV</span></a></td><td>How each mesh is laid flat over its texture.</td></tr>
+      <tr><td><a href="normals.html"><span class="ui">Normals</span></a></td><td>How the surface catches the light: smooth and hard edges, and the tangents a normal map reads.</td></tr>
+      <tr><td><a href="skin.html"><span class="ui">Skin</span></a></td><td>Which bones move which points, and by how much.</td></tr>
+      <tr><td><a href="physics.html"><span class="ui">Physics</span></a></td><td>Bodies, joints, ragdolls, cloth and force fields, and a simulation recorded into an animation.</td></tr>
+      <tr><td><a href="materials.html"><span class="ui">Materials</span></a></td><td>Materials, their layers, and the textures they draw.</td></tr>
+      <tr><td><a href="effects.html"><span class="ui">Effects</span></a></td><td>Particle emitters and ribbons, each played alone on a stage.</td></tr>
+      <tr><td><a href="animations.html"><span class="ui">Animations</span></a></td><td>Animations and their keys, on a timeline.</td></tr>
+      <tr><td><a href="profiles.html"><span class="ui">Profiles</span></a></td><td>Which games the document is written for, and what each of them keeps.</td></tr>
+      <tr><td><a href="workshop.html"><span class="ui">Workshop</span></a></td><td>Tools that work on the whole model, or bring something over from another one.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><span class="ui">Effects</span> is on the rail only for a model whose profile can hold an emitter. <span class="ui">Preview</span>, the tab above them all, edits nothing: it shows the model you are editing playing as the game would draw it.</p>
+<p>The <a href="navigation.html#menu">view bar</a> in the corner of the view is there in every workspace. Each has its own rows on it and remembers its own view. <span class="ui">Grid</span> and <span class="ui">Geosets</span>, which hides a part of the model that is in the way, are on the third plate of every workspace that draws the model.</p>
+
+<h2 id="enter">Getting in, saving, getting out</h2>
+<p><span class="ui">Edit Model</span>, in the ribbon's <span class="ui">Edit</span> group, is the way in. Its tooltip says what it does: Convert this model to an editable document. It is live for a Warcraft III model, and for a document that carries a Warcraft III or a Generic profile. For any other model it is greyed, and its tooltip gives the reason.</p>
+<p>A game's file has to be converted, and the conversion can tidy the model on the way in. Unless it has been told not to ask, <span class="ui">Edit Model</span> first lists what it may tidy and waits for <span class="ui">Edit</span>. None of these choices changes what the model draws or how it animates. They are remembered, and <span class="ui">Settings</span> holds the same list under <span class="ui">Optimize on conversion</span>. A <code>.wem</code> file is a document already, and goes in without being asked anything.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Choice</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Merge meshes that draw alike</span></td><td>Meshes with the same material, flags, vertex layout and geoset animation become one.</td></tr>
+      <tr><td><span class="ui">Including translucent ones</span></td><td>A translucent mesh is sorted by its own centre. Merged ones sort as one, which can change how overlapping glows layer.</td></tr>
+      <tr><td><span class="ui">Remove bones and helpers that do nothing</span></td><td>An unanimated bone or helper is replaced by its parent, and one that holds nothing is dropped. Warcraft III models only; bones the game looks up by name (bone_head, bone_chest, ...) are kept.</td></tr>
+      <tr><td><span class="ui">Keep the bones the T-pose reads</span></td><td>Entering Edit Mode only. Every limb&#x27;s joints and every bone of its hand or foot stay, so Reposing&#x27;s T-Pose tool aims and rolls the hands and feet as it would on the model as it came.</td></tr>
+      <tr><td><span class="ui">Merge duplicate materials and textures</span></td><td>Identical materials and textures become one, and the ones nothing uses are dropped.</td></tr>
+      <tr><td><span class="ui">Remove keys no frame can tell apart</span></td><td>Keys outside a sequence, tracks that only hold their rest, repeated values, and keys the game&#x27;s own curve already passes through. Every frame reads the same.</td></tr>
+      <tr><td><span class="ui">Ask when entering Edit Mode</span></td><td>Edit Model shows these choices before it converts a model. Off, it converts with them as set here.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Once in, the status line at the top right says which game the model is edited as. <span class="ui">Save</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the document to a <code>.wem</code> file, which keeps everything the workspaces can edit. A file for a game is an export: see <a href="index.html#file">the File menu</a>. <span class="ui">Close Editor</span>, in the same menu, is the way out. It asks before it throws unsaved edits away.</p>
+
+<h2 id="apply">Apply, Undo and Redo</h2>
+<p>In Edit Mode the <span class="ui">Edit</span> group holds three commands about the document itself. <span class="ui">Undo</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) and <span class="ui">Redo</span> (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) step back and forward through the edits, whichever workspace made them.</p>
+<p><span class="ui">Apply</span> is about the picture. The view draws a copy of the model that the program builds from the document, and it builds a new one a moment after each edit. On a heavy model one rebuild can take long enough to stall the pointer, so the program stops rebuilding by itself. From then on <span class="ui">Apply</span> is lit whenever the view is behind, and a press shows the edits that are waiting. Nothing is lost while they wait: they are in the document already.</p>
+
+<h2 id="select">Selecting</h2>
+<p>A click in the view selects what is under the pointer and lets go of everything else. A drag draws a box and selects what falls inside it. <kbd>Shift</kbd> adds to what is selected. <kbd>Ctrl</kbd> toggles or takes away, and exactly how differs a little from one workspace to the next. Each workspace spells its own rule out in a hint line, at the top of its panel or along the bottom of the view.</p>
+<p>When several things are selected, one of them is the <strong>primary</strong>, as a rule the one picked last. A command that needs a single target uses it: the mesh the others are merged into, the bone a weight is given to.</p>
+<p><span class="ui">Mesh</span>, <span class="ui">UV</span>, <span class="ui">Normals</span>, <span class="ui">Skin</span> and <span class="ui">Physics</span> select at more than one level: whole meshes or their vertices, edges and polygons, a bone or the body on it. The number keys <kbd>1</kbd> to <kbd>4</kbd> switch level, and the ribbon's first group shows which one is on.</p>
+
+<h2 id="gizmo">Move, Rotate and Scale</h2>
+<p>A selection that can be moved wears a gizmo, and dragging one of its handles moves, turns or sizes the selection. <span class="ui">Move</span> (<kbd>W</kbd>), <span class="ui">Rotate</span> (<kbd>E</kbd>) and <span class="ui">Scale</span> (<kbd>R</kbd>) choose which, in the ribbon's <span class="ui">Transform</span> group. Not every workspace has all three.</p>
+<p><span class="ui">Space</span> chooses whose axes the gizmo lines up with: the model's (<span class="ui">World</span>), the selection's own (<span class="ui">Local</span>), those of what it hangs from (<span class="ui">Parent</span>), or the screen's (<span class="ui">View</span>). <span class="ui">Snap</span> makes a drag go in steps of the number beside it. <kbd>Ctrl</kbd> held during a drag does the opposite of the tick: it snaps when snapping is off, and moves freely when it is on.</p>
+<p>In <span class="ui">Nodes</span> and <span class="ui">Mesh</span> a strip under the view shows the transform as numbers, and they can be typed. The tooltip on <span class="ui">Move</span>'s three fields reads: World position; the average when several are selected. Type a value and press Enter to move it there.</p>
+
+<h2 id="wheel">The wheel</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/wheel.webp" width="324" height="525" loading="lazy" alt="A ring of eight commands around the pointer, among them Frame Selection, Isolate Selection, Hide Selection and Select Subtree, with a list of nine more under it.">
+    <figcaption>The wheel in <span class="ui">Nodes</span>, opened on a selected bone.</figcaption>
+  </figure>
+  <div>
+    <p>A click of the right button that does not drag opens the workspace's wheel at the pointer: a ring of the commands most likely to be wanted for what is selected, with more in a list under it. A click on a sector runs it. Some sectors open a second ring around the first.</p>
+    <p><kbd>Esc</kbd> steps back one ring, and from the first ring closes the wheel. A second right click, or a click away from it, closes it too. None of these does anything to the model.</p>
+    <p><span class="ui">Nodes</span>, <span class="ui">Animations</span>, <span class="ui">Mesh</span>, <span class="ui">UV</span>, <span class="ui">Normals</span>, <span class="ui">Skin</span> and <span class="ui">Physics</span> each have one. The right button also orbits the view, and the two never collide: a press that moves is the camera, and a press that does not is the wheel.</p>
+  </div>
+</div>
+
+<h2 id="tools">Tools that show first and change after</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tool-caddy.webp" width="420" height="420" loading="lazy" alt="A hero with part of its robe drawn as a white wire preview, and beside it a small box titled Chamfer with Amount and Segments fields, an Open tick, and the buttons Apply, plus and Cancel.">
+    <figcaption><span class="ui">Chamfer</span>, waiting. The preview is in the view, and its box has <span class="ui">Apply</span>, <strong>+</strong> and <span class="ui">Cancel</span>.</figcaption>
+  </figure>
+  <div>
+    <p>Many commands do not act at once. They put a preview in the view and a small box of numbers beside it, named after the tool, and wait. Drag the handle in the view or type in the box until the preview is right.</p>
+    <p><span class="ui">Apply</span> (<kbd>Enter</kbd>) then makes the change, as one step for <span class="ui">Undo</span>. <span class="ui">Cancel</span> (<kbd>Esc</kbd>, or a right click) leaves the model as it was. The <strong>+</strong> between them does what its tooltip says: Apply, then start the same tool again on what it made (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>).</p>
+    <p>This is how most of <span class="ui">Mesh</span>'s tools work, and the same two keys finish or abandon a waiting tool in <span class="ui">UV</span>, <span class="ui">Skin</span>, <span class="ui">Physics</span> and the <span class="ui">Workshop</span>.</p>
+  </div>
+</div>
+
+<h2 id="keys">Keys the workspaces share</h2>
+<p>Each workspace has keys of its own, given on its page. The ones below mean the same thing wherever they work. Any key can be changed in <span class="ui">Preferences</span> ▸ <span class="ui">Hotkeys</span>, and a tooltip always shows a command's key as it is bound now.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>To</th><th>Key</th><th>Works in</th></tr></thead>
+    <tbody>
+      <tr><td>Undo, and redo</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd><br><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Everywhere.</td></tr>
+      <tr><td>Move, Rotate, Scale</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd></td><td><span class="ui">Nodes</span>, <span class="ui">Mesh</span>, <span class="ui">UV</span>, <span class="ui">Skin</span>, <span class="ui">Physics</span>, <span class="ui">Animations</span> and the <span class="ui">Workshop</span>; Scale where the workspace has it. In <span class="ui">Normals</span> the first two keys aim and turn normals instead.</td></tr>
+      <tr><td>Select all, none, the inverse</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>A</kbd><br><kbd>Ctrl</kbd>+<kbd>D</kbd><br><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><span class="ui">Mesh</span>, <span class="ui">UV</span>, <span class="ui">Normals</span>, <span class="ui">Skin</span> and <span class="ui">Physics</span>. Elsewhere they are buttons in the <span class="ui">Selection</span> group.</td></tr>
+      <tr><td>Grow or shrink the selection</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>PgUp</kbd><br><kbd>Ctrl</kbd>+<kbd>PgDn</kbd></td><td><span class="ui">Mesh</span>, <span class="ui">UV</span>, <span class="ui">Normals</span> and <span class="ui">Skin</span>.</td></tr>
+      <tr><td>Switch level</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td><span class="ui">Mesh</span>, <span class="ui">UV</span>, <span class="ui">Normals</span>, <span class="ui">Skin</span> and <span class="ui">Physics</span>.</td></tr>
+      <tr><td>Hide the selection, show it alone, show everything</td><td class="keys"><kbd>H</kbd><br><kbd>Shift</kbd>+<kbd>H</kbd><br><kbd>Ctrl</kbd>+<kbd>H</kbd></td><td><span class="ui">Nodes</span>, <span class="ui">Animations</span>, <span class="ui">Mesh</span>, <span class="ui">Skin</span> and <span class="ui">Physics</span>. Hiding changes the view, never the model.</td></tr>
+      <tr><td>Frame the selection</td><td class="keys"><kbd>Z</kbd></td><td>Everywhere but <span class="ui">Materials</span> and <span class="ui">Profiles</span>. With nothing selected it frames everything the workspace edits.</td></tr>
+      <tr><td>Finish a waiting tool, or abandon it</td><td class="keys"><kbd>Enter</kbd>, <kbd>Keypad Enter</kbd><br><kbd>Esc</kbd></td><td><span class="ui">Mesh</span>, <span class="ui">UV</span>, <span class="ui">Skin</span>, <span class="ui">Physics</span> and the <span class="ui">Workshop</span>. Esc also closes a menu or a wheel anywhere.</td></tr>
+      <tr><td>Delete what is selected</td><td class="keys"><kbd>Del</kbd></td><td>Nodes, meshes, keys, materials, effects, bodies: whatever the workspace selects.</td></tr>
+      <tr><td>Open this guide at the workspace's page</td><td class="keys"><kbd>F1</kbd></td><td>Everywhere.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p class="next"><a href="nodes.html">Next: Nodes</a></p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+</body>
+</html>

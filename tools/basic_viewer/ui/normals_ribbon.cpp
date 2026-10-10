@@ -224,22 +224,8 @@ void NormalsRibbon::BuildTangents() {
             overlay_.RebuildTangents();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ui::Tooltip(Tip("edit.normals.tangents.rebuild.tip").c_str());
-        ImGui::SameLine();
-        const edit::TangentShow shown = session ? overlay_.Options(*session).tangents : edit::TangentShow::Off;
-        const auto show = [this, session](edit::TangentShow what) {
-            return [this, session, what] {
-                edit::NormalsViewOptions& options = overlay_.Options(*session);
-                options.tangents = options.tangents == what ? edit::TangentShow::Off : what;
-            };
-        };
-        Columns(
-            {
-                {"##ntan.lines", ui::Icon::Curve, "edit.normals.tangents.show.lines", nullptr,
-                 show(edit::TangentShow::Lines), shown == edit::TangentShow::Lines},
-                {"##ntan.mirrored", ui::Icon::Mirror, "edit.normals.tangents.show.mirrored", nullptr,
-                 show(edit::TangentShow::Mirrored), shown == edit::TangentShow::Mirrored},
-            },
-            session != nullptr);
+        // Whether they are drawn is the viewport bar's (Show ▸ Tangents), as
+        // every display option is.
     });
 }
 
@@ -253,24 +239,10 @@ void NormalsRibbon::BuildCheck() {
                 problems += row.note ? 0u : row.count;
         const std::string label = problems == 0 ? std::string(T("edit.normals.check.none"))
                                                 : std::to_string(problems);
+        // The count alone: Clay, Groups, Lines and Hard edges are the
+        // viewport bar's rows (VIEWPORT_MENU_REDESIGN.md §9.2), and the
+        // wheel's View ring repeats them at the pointer.
         ui::RibbonButton("##ncheck.count", ui::Icon::ViewProblems, label.c_str(), session != nullptr, problems != 0);
-        ImGui::SameLine();
-        if (!session)
-            return;
-        edit::NormalsViewOptions& options = overlay_.Options(*session);
-        const auto toggle = [](bool& value) { return [&value] { value = !value; }; };
-        Columns(
-            {
-                {"##nview.clay", ui::Icon::Material, "edit.normals.view.clay", "edit.normals.view.clay.tip",
-                 toggle(options.clay), options.clay},
-                {"##nview.groups", ui::Icon::Islands, "edit.normals.view.groups", "edit.normals.view.groups.tip",
-                 toggle(options.groups), options.groups},
-                {"##nview.lines", ui::Icon::Curve, "edit.normals.view.lines", "edit.normals.view.lines.tip",
-                 toggle(options.lines), options.lines},
-                {"##nview.hard", ui::Icon::Hard, "edit.normals.view.hard", "edit.normals.view.hard.tip",
-                 toggle(options.hardEdges), options.hardEdges},
-            },
-            true);
     });
 }
 

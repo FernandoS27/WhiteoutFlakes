@@ -622,6 +622,8 @@ constexpr std::array kOptions = {
         ROW_FLAG(drawTraceOptions.sdHdr)},
     Option{"--draw-trace-debug-view", "", "i", Group::Gates, "<view>", "a DebugView value",
         ROW_INT(drawTraceOptions.debugView)},
+    Option{"--draw-trace-edges", "", "", Group::Gates, "", "every geoset's edges over the view",
+        ROW_FLAG(drawTraceOptions.edges)},
     Option{"--draw-trace-select", "", "i", Group::Gates, "<stride>", "select every Nth vertex/face",
         ROW_INT(drawTraceOptions.selectStride)},
     Option{"--draw-trace-mark", "", "s", Group::Gates, "<id[,id]>", "mark those geosets selected",

@@ -319,3 +319,87 @@ TEST_CASE("a weight view adds its style and nothing else", "[debugview][skin]") 
         CHECK(both.tonemap == plain.tonemap);
     }
 }
+
+TEST_CASE("edges over a view add the edge style and drop no pass", "[debug_view][edges]") {
+    // The viewport's Edges toggle (VIEWPORT_MENU_REDESIGN.md §12): one more
+    // style on the frame, as marks and weights are. Over Off that is the real
+    // frame with lines on it -- 3ds Max's Edged Faces.
+    for (i32 v = 0; v <= kLastView; ++v) {
+        const DebugView view = static_cast<DebugView>(v);
+        CAPTURE(v);
+        const DebugFrame plain = ResolveDebugFrame(view);
+        const DebugFrame edged = ResolveDebugFrame(view, false, false, true);
+        CHECK(edged.overlay.edges);
+        CHECK(edged.overlay.Any());
+        // Every geoset draws its edges, so no geoset is skipped as unmarked.
+        CHECK_FALSE(edged.overlay.MarksOnly());
+        CHECK(edged.view == plain.view);
+        CHECK(edged.surfaceView == plain.surfaceView);
+        CHECK(edged.debugSurfaces == plain.debugSurfaces);
+        CHECK(edged.drawSurfaces == plain.drawSurfaces);
+        CHECK(edged.overlay.faces == plain.overlay.faces);
+        CHECK(edged.overlay.vertices == plain.overlay.vertices);
+        CHECK(edged.overlay.translucent == plain.overlay.translucent);
+        CHECK(edged.overlay.shaded == plain.overlay.shaded);
+        CHECK(edged.gtao == plain.gtao);
+        CHECK(edged.gtaoAoOnly == plain.gtaoAoOnly);
+        CHECK(edged.deferredLights == plain.deferredLights);
+        CHECK(edged.bloom == plain.bloom);
+        CHECK(edged.dof == plain.dof);
+        CHECK(edged.refraction == plain.refraction);
+        CHECK(edged.distortion == plain.distortion);
+        CHECK(edged.tonemap == plain.tonemap);
+        CHECK(edged.effects == plain.effects);
+        CHECK(edged.Active() == plain.Active());
+        if (plain.overlay.edges) {
+            // A view that already draws its edges keeps its own: colour and depth.
+            CHECK_FALSE(edged.overlay.edgesOver);
+            CHECK(edged.overlay.occluded == plain.overlay.occluded);
+        } else {
+            CHECK(edged.overlay.edgesOver);
+            // Over drawn surfaces the far side hides; where the view draws
+            // none, nothing does.
+            CHECK(edged.overlay.occluded == plain.drawSurfaces);
+        }
+        // Off, the flag is not there at all.
+        CHECK_FALSE(plain.overlay.edgesOver);
+    }
+}
+
+TEST_CASE("Shaded with edges is the real frame, and See-Through with edges is the wireframe", "[debug_view][edges]") {
+    const DebugFrame shaded = ResolveDebugFrame(DebugView::Off, false, false, true);
+    CHECK_FALSE(shaded.Active());
+    CHECK(shaded.drawSurfaces);
+    CHECK_FALSE(shaded.debugSurfaces);
+    CHECK(shaded.gtao);
+    CHECK(shaded.deferredLights);
+    CHECK(shaded.bloom);
+    CHECK(shaded.dof);
+    CHECK(shaded.refraction);
+    CHECK(shaded.distortion);
+    CHECK(shaded.tonemap);
+    // Particles and ribbons still draw: edges alone hide nothing.
+    CHECK(shaded.effects);
+    CHECK(shaded.overlay.occluded);
+
+    // Every edge, nothing hidden, the faces faint behind them.
+    const DebugFrame wire = ResolveDebugFrame(DebugView::SeeThrough, false, false, true);
+    CHECK(wire.overlay.edges);
+    CHECK_FALSE(wire.overlay.occluded);
+    CHECK(wire.overlay.faces);
+    CHECK(wire.overlay.translucent);
+    CHECK_FALSE(wire.drawSurfaces);
+
+    // Clay with edges is lit, tonemapped grey under the wire.
+    const DebugFrame clay = ResolveDebugFrame(DebugView::LightingGrey, false, false, true);
+    CHECK(clay.tonemap);
+    CHECK(clay.overlay.occluded);
+    CHECK(clay.overlay.edgesOver);
+
+    // With marks as well, both styles and still every pass.
+    const DebugFrame both = ResolveDebugFrame(DebugView::Off, true, false, true);
+    CHECK(both.overlay.marks);
+    CHECK(both.overlay.edges);
+    CHECK(both.effects);
+    CHECK(both.tonemap);
+}

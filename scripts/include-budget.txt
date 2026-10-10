@@ -8,7 +8,7 @@
 # Each names what it hands on and includes only what it holds by value. A new
 # line here should be rare: a feature's state goes in the feature's own header.
 allow tools/basic_viewer/edit/edit_session.h tools/basic_viewer/edit/edit_scope.h tools/basic_viewer/edit/index_selection.h tools/basic_viewer/edit/opaque_cache.h include/whiteout/flakes/types.h externals/WhiteoutLib/include/whiteout/models/wem/document.h externals/WhiteoutLib/include/whiteout/models/wem/nodes/presence.h externals/WhiteoutLib/include/whiteout/models/wem/profile.h
-allow tools/basic_viewer/documents/document.h include/whiteout/flakes/display.h include/whiteout/flakes/types.h externals/WhiteoutLib/include/whiteout/models/wem/profile.h
+allow tools/basic_viewer/documents/document.h tools/basic_viewer/documents/workspace.h include/whiteout/flakes/display.h include/whiteout/flakes/types.h externals/WhiteoutLib/include/whiteout/models/wem/profile.h
 allow tools/basic_viewer/edit/edit_document.h tools/basic_viewer/documents/document.h tools/basic_viewer/edit/edit_scope.h include/whiteout/flakes/types.h externals/WhiteoutLib/include/whiteout/models/wem/fwd.h externals/WhiteoutLib/include/whiteout/models/wem/profile.h
 allow tools/basic_viewer/app/viewer_app.h include/whiteout/flakes/enums.h include/whiteout/flakes/gfx_types.h include/whiteout/flakes/types.h
 
@@ -21,7 +21,8 @@ forbid tools/basic_viewer/documents/document.h  externals/WhiteoutLib/include/wh
 forbid tools/basic_viewer/edit/edit_document.h  externals/WhiteoutLib/include/whiteout/models/wem/converters.h
 
 # ---- The hubs -----------------------------------------------------------------
-reach tools/basic_viewer/edit/edit_session.h    157
+# 158: edit/viewport_profile.cpp resolves a workspace's view from its session.
+reach tools/basic_viewer/edit/edit_session.h    158
 reach tools/basic_viewer/edit/edit_step.h        26
 reach tools/basic_viewer/documents/document.h   110
 reach tools/basic_viewer/edit/edit_document.h     87
@@ -52,7 +53,8 @@ reach tools/basic_viewer/edit/uv_sets.h             38
 # ---- Each workspace's state -----------------------------------------------------
 reach tools/basic_viewer/edit/skin_state.h          41
 reach tools/basic_viewer/edit/uv_state.h            52
-reach tools/basic_viewer/edit/node_view.h           35
+# 36: the Skin wheel lists the node view's emphasis rows (edit/skin_wheel_commands.cpp).
+reach tools/basic_viewer/edit/node_view.h           36
 reach tools/basic_viewer/edit/timeline_state.h      29
 reach tools/basic_viewer/edit/transform_options.h   47
 reach tools/basic_viewer/documents/repose_state.h    12

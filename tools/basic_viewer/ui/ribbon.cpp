@@ -3,9 +3,13 @@
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #if WDX_HAVE_MCP
+#include "documents/document_loader.h"
 #include "documents/document_manager.h"
+#include "documents/model_formats.h"
+#include "documents/playback_controller.h"
 #include "edit/material_preview.h"
 #include "export/model_export_service.h"
+#include "features/d3_wardrobe.h"
 #include "features/game_features.h"
 #include "features/sc2_animation_files.h"
 #include "features/wow_appearance.h"
@@ -28,6 +32,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "progress_dialog.h"
+#include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "ui/animation_manager.h"
@@ -60,6 +65,7 @@
 #include "ui/widgets.h"
 #include "ui/workspace_layout.h"
 #include "whiteout/flakes/util/path_utf8.h"
+#include "whiteout/flakes/util/replaceable_paths.h"
 
 #include <imgui.h>
 
@@ -2663,6 +2669,32 @@ void Ribbon::BuildPlaybackGroup() {
                 animationWindow_.SetOpen(!animationWindow_.IsOpen());
             Tip("toolbar.animfiles.tip");
         }
+
+        // What runs beside the clock: the cloth's simulated shape, and Diablo
+        // III's ragdoll, which a gameplay event starts and no model file
+        // carries. Each where the model has one, and the cloth's while it is
+        // off whatever the model, so it can always be put back.
+        auto& settings = ctx_.app.Service().Settings();
+        const renderer::model::Actor* focus = playback.FocusActor();
+        const bool cloth = settings.ClothDeform();
+        const bool showCloth = !cloth || (focus && !focus->render.deformStaging.empty());
+        D3Wardrobe* d3 = ctx_.app.Features().D3();
+        const bool showRagdoll = d3 && d3->HasRagdoll();
+        if (showCloth || showRagdoll) {
+            static constexpr std::array<const char*, 2> kSimKeys = {"menu.debug.physics.deform",
+                                                                    "menu.debug.physics.ragdoll"};
+            const f32 w = ColumnWidth(kSimKeys.data(), static_cast<i32>(kSimKeys.size()));
+            ui::BeginRibbonRows(3, 0.0f);
+            if (showCloth && ui::RibbonSmallButton("##clothdeform", ui::Icon::Cloth,
+                                                   i18n::tr("menu.debug.physics.deform"), true, cloth, w)) {
+                settings.SetClothDeform(!cloth);
+                ctx_.MarkSettingsDirty();
+            }
+            if (showRagdoll && ui::RibbonSmallButton("##ragdoll", ui::Icon::Ragdoll,
+                                                     i18n::tr("menu.debug.physics.ragdoll"), true, d3->Ragdoll(), w))
+                d3->SetRagdoll(!d3->Ragdoll());
+            ui::EndRibbonRows();
+        }
     });
 }
 
@@ -2759,7 +2791,82 @@ void Ribbon::BuildLookGroup() {
         if (wow)
             BuildWmoDoodadSets(*wow);
         BuildD3Equip();
+        BuildWc3Look();
     });
+}
+
+// Warcraft III's own look: which pipeline draws it, which of the game's three
+// art overlays its files resolve through, and the tileset its replaceable
+// textures wear. For a Warcraft III model, as Skin is for a WoW one and Equip
+// for a Diablo III one; with nothing open they are what the next file opens as.
+void Ribbon::BuildWc3Look() {
+    ViewerApp& app = ctx_.app;
+    const DocumentState& state = app.Documents().ActiveState();
+    const std::filesystem::path& path = state.modelPath;
+    // Another game's model is drawn by its own profile and reads none of this.
+    const bool foreign = !path.empty() && !state.edit &&
+                         (IsModelKind(path, ModelKind::ForeignModel) || IsModelKind(path, ModelKind::D3Actor));
+    if (foreign)
+        return;
+    const bool open = ui::RibbonButton("##wc3lookbtn", ui::Icon::Settings, i18n::tr("toolbar.wc3"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (open)
+        ImGui::OpenPopup("##wc3look");
+    if (ShotHolds("##wc3look"))
+        ImGui::OpenPopup("##wc3look", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.wc3.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (!ImGui::BeginPopup("##wc3look"))
+        return;
+    ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+    // Both reload the file, which an edit session's buffer is not: there the
+    // session's profile decides the pipeline.
+    const bool editing = state.mode == ViewerMode::Edit;
+    ImGui::BeginDisabled(editing);
+    // "Reforged Graphics": the HD pipeline for every model.
+    bool reforged = app.Loader().ForceHd();
+    if (ImGui::MenuItem(i18n::tr("menu.view.reforged"), nullptr, &reforged)) {
+        app.Loader().SetForceHd(reforged);
+        ctx_.MarkSettingsDirty();
+    }
+    // Which of Warcraft III's three CASC overlays a read resolves through.
+    // Separate from the render mode because 3.0.0 made them separate questions:
+    // Reforged and Definitive are different files drawn the same way. "Follow
+    // Render Mode" is the pre-3.0.0 behaviour (SD ⇒ Classic, HD ⇒ Reforged), and
+    // a storage browse still overrides it per model.
+    ImGui::SeparatorText(i18n::tr("menu.view.art_tier"));
+    struct ArtTierChoice {
+        const char* key;
+        std::optional<Wc3ArtTier> tier;
+    };
+    static const ArtTierChoice kArtTiers[] = {
+        {"menu.view.art_tier_auto", std::nullopt},
+        {"menu.view.art_tier_classic", Wc3ArtTier::Classic},
+        {"menu.view.art_tier_reforged", Wc3ArtTier::Reforged},
+        {"menu.view.art_tier_definitive", Wc3ArtTier::Definitive},
+    };
+    const std::optional<Wc3ArtTier> tier = app.Service().Settings().GetArtTier();
+    for (const ArtTierChoice& choice : kArtTiers)
+        if (ImGui::MenuItem(i18n::tr(choice.key), nullptr, tier == choice.tier) && tier != choice.tier) {
+            app.Loader().SetArtTier(choice.tier);
+            ctx_.MarkSettingsDirty();
+        }
+    ImGui::EndDisabled();
+    if (editing && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("toolbar.wc3.editing"));
+    // The tileset reloads nothing, so it stays live while editing.
+    if (ImGui::BeginMenu(i18n::tr("menu.view.tileset"))) {
+        const i32 count = static_cast<i32>(io::Tileset::Count);
+        const i32 current = static_cast<i32>(io::GetCurrentTileset());
+        for (i32 i = 0; i < count; ++i)
+            if (ImGui::MenuItem(io::TilesetName(static_cast<io::Tileset>(i)), nullptr, i == current)) {
+                app.Service().Replaceables().SetTileset(static_cast<io::Tileset>(i));
+                ctx_.MarkSettingsDirty();
+            }
+        ImGui::EndMenu();
+    }
+    ImGui::PopItemFlag();
+    ImGui::EndPopup();
 }
 
 // A world map object's furniture comes in MODS sets that the placement turns

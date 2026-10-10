@@ -97,6 +97,8 @@ void Visit(A& a, B& b, F&& f) {
     f("WeightOpacity", a.skinView.opacity, b.skinView.opacity, 0u);
     f("WeightPoints", a.skinView.points, b.skinView.points, 3u);
     f("SkinVisibleOnly", a.skinView.visibleOnly, b.skinView.visibleOnly, 0u);
+    f("SkinBones", a.skinView.bones, b.skinView.bones, 0u);
+    f("SkinDepth", a.skinView.depth, b.skinView.depth, 3u);
     f("BrushRadius", a.brush.radiusPixels, b.brush.radiusPixels, 0u);
     f("BrushStrength", a.brush.strength, b.brush.strength, 0u);
     f("BrushTarget", a.brush.target, b.brush.target, 0u);
@@ -127,6 +129,7 @@ void Visit(A& a, B& b, F&& f) {
     f("NormalsKeepHard", a.normals.keepHard, b.normals.keepHard, 0u);
     f("NormalsUvSeams", a.normals.hardAtUvSeams, b.normals.hardAtUvSeams, 0u);
     f("NormalsClay", a.normals.clay, b.normals.clay, 0u);
+    f("NormalsNormalMaps", a.normals.normalMaps, b.normals.normalMaps, 0u);
     f("NormalsHardEdges", a.normals.hardEdges, b.normals.hardEdges, 0u);
     f("NormalsGroups", a.normals.groups, b.normals.groups, 0u);
     f("NormalsLines", a.normals.lines, b.normals.lines, 0u);
@@ -187,7 +190,6 @@ void Visit(A& a, B& b, F&& f) {
     f("EffectsGrid", a.effects.grid, b.effects.grid, 0u);
     f("EffectsLenses", a.effects.lenses, b.effects.lenses, kLensAll + 1u);
     f("EffectsAllShapes", a.effects.allShapes, b.effects.allShapes, 0u);
-    f("EffectsFollow", a.effects.follow, b.effects.follow, 0u);
     f("EffectsRadius", a.effects.radius, b.effects.radius, 0u);
     f("EffectsPeriod", a.effects.period, b.effects.period, 0u);
     f("EffectsFullTurn", a.effects.fullTurn, b.effects.fullTurn, 0u);

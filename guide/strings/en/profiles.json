@@ -1,0 +1,33 @@
+{
+  "_lang": "English",
+  "title": "Profiles",
+  "standfirst": "Profiles decides which games the document is written for. One geometry, one skeleton and one set of animations can carry a set of materials for each profile, and the active profile is the one every other workspace edits and the view draws.",
+
+  "alt.shot": "The Profiles workspace: the hero playing in the view, and the Profiles panel on the right with a table of three profiles, Warcraft III Reforged marked Active and the other two Not carried, the active one's details under it, and two numbered marks.",
+  "fig.shot": "{{UI:ribbon.mode.profiles}}, on a Reforged model that carries no other profile yet.",
+  "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} and {{UI:profiles.delete}}. {{UI:ribbon.group.playback}} follows, because a set is judged by how it draws.",
+  "leg.panel": "<strong>The {{UI:ribbon.mode.profiles}} panel.</strong> A row for each profile with its state, then the selected one's details and the same three commands.",
+
+  "for.p1": "A profile is a target the document is written for, with its own way of drawing a surface. There are three: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_classic}} and {{UI:profiles.name.generic}}. The panel says it in one line: {{UIT:profiles.panel.intro}} Each profile is in one of three states.",
+  "th.state": "State",
+  "th.means": "The profile",
+  "st.active": "Is the one being edited and drawn. There is always exactly one.",
+  "st.carried": "Has a set of materials in the document, kept and saved, but not the one on screen.",
+  "st.absent": "Has no set. {{UI:profiles.add}} makes one.",
+  "for.p2": "For the selected profile the panel counts its materials and the sections it draws, and says which file it is written as. A classic and a Reforged Warcraft III file are different versions of the same format, and a document that carries both profiles can be exported as either.",
+  "for.p3": "{{UIT:profiles.panel.independent}}",
+
+  "c.derive": "In the panel, beside {{UI:profiles.add}}: which carried profile the new set is worked out from.",
+
+  "s.masks": "<strong>What each profile includes.</strong> A profile need not hold every part of the model. The <a href=\"nodes.html\">Nodes</a> and <a href=\"mesh.html\">Mesh</a> panels each have a {{UI:edit.mask.section}} section, with a tick for each profile the node or the mesh is written for.",
+  "s.materials": "<strong>Its materials</strong> are edited in <a href=\"materials.html\">Materials</a>, which always shows the active profile's set.",
+  "s.effects": "<strong>What it can hold.</strong> The active profile decides which kinds of node can be made, and so whether the rail has {{UI:ribbon.mode.effects}}.",
+
+  "w.1": "Enter Edit Mode. A model comes in carrying the profile of the file it was, and that one is active.",
+  "w.2": "To target the other generation of Warcraft III as well, press {{UI:profiles.add}} and pick it. Its materials are derived from the ones the model has.",
+  "w.3": "Press {{UI:profiles.activate}} on the new one. The view now draws it, and Materials edits it.",
+  "w.4": "Put right what the derivation could not know, in Materials, then go back to the first profile the same way.",
+  "note": "<strong>Generic is for other programs.</strong> {{UIT:profiles.detail.generic}}",
+
+  "next": "Next: Workshop"
+}

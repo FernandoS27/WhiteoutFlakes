@@ -19,16 +19,20 @@
 // menu-preferences, menu-help, hotkeys (Preferences ▸ Hotkeys), hotkeys-conflict (the
 // same with Hide moved onto Cycle Depth's key, in memory only), interface
 // (Preferences ▸ Interface), interface-reset (its Reset Interface question), themes (Preferences ▸ Themes),
-// about (Help ▸ About), tab-menu (the active tab's right-click menu), viewport-menu,
+// about (Help ▸ About), tab-menu (the active tab's right-click menu),
+// viewport-view, viewport-shading and viewport-show (the viewport bar's three
+// plates, each with its menu open), viewport-debug (Shading's Debug View
+// submenu), viewport-geosets (Show's Geosets submenu, geoset 0 hidden),
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
 // dialog-mdx, dialog-mdl (Export MDX to a text target:
 // the dialect row; on a `.wem` both generations live), dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, dialog-commit-mdx, dialog-commit-m3
 // (File > Commit on a map / an SC2Map that is never read: the model path, the
-// import list line and the export's own rows), edit-view, edit-view-camera,
-// edit-view-nodes, edit-view-anim, edit-view-geosets (geoset 0 hidden),
-// edit-view-weights (the Skin workspace's Weights submenu),
+// import list line and the export's own rows), edit-view-camera (after Create
+// Camera From View), edit-<workspace>-view, -shading and -show (the bar's
+// plates in an edit workspace, by its settings name: edit-skin-shading) and
+// -eye (the same workspace with the bar's eye off, Show open),
 // edit-nodes,
 // edit-nodes-selected, edit-nodes-xray, edit-nodes-inspect, edit-nodes-emitter,
 // edit-nodes-collision, edit-nodes-camera, edit-nodes-list, edit-nodes-create,
@@ -49,6 +53,8 @@
 // (its empty ring), edit-nodes-wheel-copy (the Copy submenu over its dimmed
 // parent ring), edit-nodes-wheel-show (the Show submenu, three of its eight
 // filters off, so both states of the check pip are in one picture),
+// edit-nodes-wheel-show-selected (the same off the selection ring, where Show
+// is a list row),
 // edit-nodes-wheel-onnode (nothing selected, and --ui-shot-pointer on a node at
 // the ring's centre, which the harness puts mid-view — 640 400 lands on the
 // footman's torso: the ring the node under a right click earns, §11.5),
@@ -107,7 +113,7 @@
 // edit-curves-texture (a layer's texture track: the key bar's texture by name),
 // edit-mesh (one mesh selected, the next hovered), edit-mesh-hd (the same
 // on a Reforged model: marks through the tonemap, other LODs' rows dimmed),
-// edit-mesh-wire (the same in Wireframe), edit-mesh-multi (three selected),
+// edit-mesh-wire (the same in See-Through with Edges), edit-mesh-multi (three selected),
 // edit-mesh-hidden (ghosts), edit-mesh-merge (the merge's popup), edit-mesh-lods
 // (generation on, three meshes selected, the LODs section's counts),
 // edit-mesh-lods-preview (the same with Preview level on a generated level),

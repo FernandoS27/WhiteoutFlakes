@@ -8,6 +8,7 @@
 // offered somewhere, so none is unreachable.
 
 #include "edit/mesh_wheel_commands.h"
+#include "edit/viewport_profile.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -301,5 +302,32 @@ TEST_CASE("no ring hands back a command with an argument out of its range") {
         check(edit::BuildMeshRing(At(level)));
         for (const MeshSubmenu submenu : kSubmenus)
             check(edit::BuildMeshSubmenu(submenu, At(level)));
+    }
+}
+
+TEST_CASE("the wheel holds every row the viewport bar lists for it", "[viewport][wheel]") {
+    // VIEWPORT_MENU_REDESIGN.md §9.3: a display option is a row of the bar,
+    // repeated at the pointer. A row the table gives this workspace's wheel
+    // and no ring offers fails here, as does one with no command named below.
+    MeshWheelState state = At(MeshLevel::Mesh);
+    state.hiddenMeshes = false;
+    const edit::MeshWheelRing view = edit::BuildMeshSubmenu(MeshSubmenu::View, state);
+    for (const edit::ViewRow row : edit::RowsOf(Workspace::Mesh)) {
+        if (!edit::InfoOf(row).wheel)
+            continue;
+        INFO(edit::InfoOf(row).key);
+        switch (row) {
+        case edit::ViewRow::HiddenMeshes: {
+            const MeshWheelItem* item = Find(view, C::HiddenMeshes);
+            REQUIRE(item != nullptr);
+            // A toggle that says which way it is thrown and stays up.
+            CHECK(item->check == tools::WheelCheck::Off);
+            CHECK(item->sticky);
+            CHECK(item->enabled);
+            break;
+        }
+        default:
+            FAIL("no command on the Mesh wheel for this row");
+        }
     }
 }

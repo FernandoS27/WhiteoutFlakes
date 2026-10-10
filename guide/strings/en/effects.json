@@ -1,0 +1,37 @@
+{
+  "_lang": "English",
+  "title": "Effects",
+  "standfirst": "Effects edits particle emitters and ribbons. The model leaves the view and the selected effect plays alone on a stage, where its area, its spread and its flight are handles to drag, and its look over a particle's life is laid out in the panel.",
+
+  "alt.shot": "The Effects workspace: a cloud of purple particles on an empty stage with white outlines and an orange axis drawn over it, the Effects panel on the right with a list of effects, a grid of texture cells and a strip of colours over the particle's life, and seven numbered marks.",
+  "fig.shot": "{{UI:ribbon.mode.effects}}: one of a model's particle emitters on the stage, with {{UI:effects.tool.flight}} in hand.",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}.</strong> {{UI:effects.new}}, {{UI:effects.duplicate}}, {{UI:effects.delete}} and {{UI:effects.rename}}.",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}.</strong> Which part of the effect the handles in the view edit. For this kind of emitter: {{UI:effects.tool.area}}, {{UI:effects.tool.spread}}, {{UI:effects.tool.flight}} and {{UI:effects.tool.aim}}.",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}.</strong> {{UI:effects.motion}}, {{UI:effects.show}} and {{UI:effects.emit}}: how the stage carries the effect and what stands beside it.",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}.</strong> Play, restart and step, the speed, and which of the model's animations is running.",
+  "leg.view": "<strong>The stage.</strong> The effect, with the handles of the tool in hand drawn over it.",
+  "leg.panel": "<strong>The {{UI:effects.panel.title}} panel.</strong> The model's effects, then the form of the selected one: {{UI:effects.texture}}, {{UI:effects.life}}, {{UI:effects.numbers}}.",
+  "leg.strip": "<strong>The strip.</strong> Where the animation is, and whether the effect emits there.",
+
+  "for.p1": "An effect is a node, and <a href=\"nodes.html\">Nodes</a> is where it is placed and linked. But what makes it an effect is a long form of numbers and a look that only shows in motion. So this workspace takes the model off the screen and plays the effect by itself, the same way every time, so that a change can be seen for what it is.",
+  "for.p2": "The kinds are Warcraft III's. {{UI:effects.new}}'s tooltip names them: {{UIT:effects.new.tip}} The rail has {{UI:ribbon.mode.effects}} only for a model whose profile can hold one of them.",
+
+  "c.ribbon": "A ribbon has three tools of its own in place of the first three.",
+  "c.next": "The effect before, and the one after, in the panel's list.",
+
+  "s.animation": "<strong>{{UI:effects.animation}}.</strong> {{UIT:effects.animation.tip}} An effect that looks dead is often just in an animation it does not emit in.",
+  "s.motion": "<strong>{{UI:effects.motion}}.</strong> {{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}.</strong> {{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}.</strong> {{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}.</strong> {{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}.</strong> {{UIT:effects.tick.tip}}",
+
+  "w.1": "Pick an effect in the panel's list. {{KEY:effects_previous}} and {{KEY:effects_next}} step through it.",
+  "w.2": "Pick an animation the effect emits in: the ones marked * in the {{UI:effects.animation}} box.",
+  "w.3": "Shape it in the view with the gizmo's tools, {{KEY:effects_tool_1}} to {{KEY:effects_tool_4}}.",
+  "w.4": "Set its look in the panel: the texture and which of its cells play, then colour, opacity and size at the start, the middle and the end of a particle's life.",
+  "w.5": "Read {{UI:effects.numbers}}. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong.",
+  "note": "<strong>A ribbon has to move.</strong> A ribbon is a trail, so standing still it draws nothing. Give the stage a {{UI:effects.motion}} other than {{UI:effects.motion.still}}.",
+
+  "next": "Next: Animations"
+}

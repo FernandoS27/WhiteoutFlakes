@@ -8,6 +8,7 @@
 #include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/commands/command_registry.h"
 #include "edit/edit_space.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/node_commands.h"
@@ -20,6 +21,7 @@
 #include "edit/skin_pose.h"
 #include "edit/timeline_state.h"
 #include "edit/tpose_edits.h"
+#include "edit/viewport_profile.h"
 #include "edit/wheel_commands.h"
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"
@@ -215,7 +217,9 @@ NodeOverlay::NodeOverlay(UiContext& ctx) : ctx_(ctx) {}
 // ---- Projection -------------------------------------------------------------
 
 const edit::NodeViewOptions& NodeOverlay::DrawnView(const edit::EditSession& session) const {
-    return ctx_.wheelPreview && !skinning_ ? ctx_.wheelPreview->view : session.View();
+    if (skinning_ || !ctx_.app.OverlaysShown())
+        return skinView_;
+    return ctx_.wheelPreview ? ctx_.wheelPreview->view : session.View();
 }
 
 void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) {
@@ -2173,6 +2177,55 @@ void NodeOverlay::FrameSelection() {
         FrameNodes(session->Selection().Nodes());
 }
 
+void NodeOverlay::CreateCameraFromView() {
+    ViewerApp& app = ctx_.app;
+    edit::EditSession* session = app.Edit().Session();
+    const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    const model::Actor* actor = app.Playback().FocusActor();
+    const edit::commands::CommandSpec* command = edit::commands::Registry().Get("node_camera");
+    if (!tree || !actor || !command)
+        return;
+    // The view, taken into the document: the command speaks document space.
+    const renderer::Camera& camera = app.Service().Scene().Camera();
+    const Matrix44f renderToDoc = Matrix44f::inverse(
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space));
+    const Vector3f eye = whiteout::transform_point(camera.GetSource(), renderToDoc);
+    const Vector3f target = whiteout::transform_point(camera.GetTarget(), renderToDoc);
+    // A clip plane is a distance along the view, so it scales as the view does
+    // between the two spaces.
+    const f32 along = (camera.GetTarget() - camera.GetSource()).length();
+    const f32 scale = along > 1e-6f ? (target - eye).length() / along : 1.0f;
+    // What the view shows now, which a `CAM_` camera fixes vertically.
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const f32 fov = camera.DiagonalFovAt(viewport->Size.y > 1.0f ? viewport->Size.x / viewport->Size.y : 1.0f);
+
+    namespace json = edit::commands::json;
+    const auto point = [](const Vector3f& v) {
+        json::Value list = json::Value::array();
+        for (const f32 c : {v.x, v.y, v.z})
+            list.push(json::Value::number(c));
+        return list;
+    };
+    json::Value args = json::Value::object();
+    args.set("eye", point(eye));
+    args.set("target", point(target));
+    args.set("fov_deg", json::Value::number(fov * 180.0 / 3.14159265358979));
+    args.set("near", json::Value::number(camera.GetNearZ() * scale));
+    args.set("far", json::Value::number(camera.GetFarZ() * scale));
+    const usize before = tree->size();
+    edit::commands::CommandContext context{*session};
+    if (!command->run(context, args).ok || tree->size() <= before)
+        return;
+    const u32 made = static_cast<u32>(tree->size() - 1);
+    std::string name = tree->nodes[made].name;
+    session->Selection().Set(made);
+    // The drawn model lists the camera once it is rebuilt from the buffer, which
+    // is asked for now, as Play asks: the picture is the same either way, and
+    // the View plate names the camera from the next frame.
+    app.Playback().StickToCamera(std::move(name));
+    app.Edit().SyncIfStale();
+}
+
 void NodeOverlay::FrameAll() {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
@@ -2325,6 +2378,16 @@ void NodeOverlay::Build() {
     // Link (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3). A drag the workspace changed
     // under ends where it is.
     skinning_ = state.workspace == Workspace::Skin;
+    if (skinning_)
+        skinView_ = edit::SkinRigView(*session);
+    // The viewport bar's eye is off: no kind is drawn, and so none is picked.
+    if (!ctx_.app.OverlaysShown()) {
+        if (!skinning_)
+            skinView_ = session->View();
+        for (u32 g = 0; g < static_cast<u32>(edit::NodeKindGroup::Count); ++g)
+            edit::SetGroupShown(skinView_, static_cast<edit::NodeKindGroup>(g), false);
+        skinView_.showLabels = false;
+    }
     const bool animating = state.workspace == Workspace::Animations;
     if (animating != animating_) {
         if (keyDragging_)

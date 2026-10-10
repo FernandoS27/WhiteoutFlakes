@@ -31,6 +31,7 @@
 #include "edit/node_emphasis.h"
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
+#include "edit/node_view.h"
 #include "ui/node_create_tool.h"
 #include "whiteout/flakes/types.h"
 
@@ -107,6 +108,11 @@ public:
     /// before the overlay has drawn once.
     void FrameSelection();
     void FrameAll();
+    /// 3ds Max's "Create Camera From View": a camera node where the view
+    /// stands, looking where it looks, and the view then looking through it.
+    /// The registered `node_camera` command, with the view read here: a
+    /// command touches the document and may not ask the app for a camera.
+    void CreateCameraFromView();
 
     /// Pick the selected cameras by @p part, as a press in the view does: the
     /// inspector's choice, which is not then taken for a selection that moved on.
@@ -325,6 +331,9 @@ private:
     /// bone rather than a node selection the user never made
     /// (EDIT_MODE_READABILITY_DESIGN.md §4).
     bool skinning_ = false;
+    /// The rig as Skin draws it this frame (`edit::SkinRigView`), or any
+    /// workspace's with every kind put away while the viewport bar's eye is off.
+    edit::NodeViewOptions skinView_;
 
     // ---- The Animations workspace ----
     /// The frames come from the pose at the playhead, not the rest; the gizmo,

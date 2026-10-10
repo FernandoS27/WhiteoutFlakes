@@ -155,6 +155,16 @@ NormalsWheelRing BuildNormalsSubmenu(NormalsSubmenu submenu, const NormalsWheelS
         r.Toggle(ui::Icon::Curve, "edit.normals.view.lines", C::Lines, state.lines);
         r.EndSectors();
         r.Command(ui::Icon::Extents, "edit.wheel.frame", C::Frame);
+        // The tangent display, one of three: "Tangents: Lines".
+        for (u32 show = 0; show < 3; ++show) {
+            constexpr const char* kShows[] = {"edit.normals.tangents.show.off", "edit.normals.tangents.show.lines",
+                                              "edit.normals.tangents.show.mirrored"};
+            constexpr ui::Icon kIcons[] = {ui::Icon::Hidden, ui::Icon::Curve, ui::Icon::Mirror};
+            NormalsWheelItem& item = r.Add(kIcons[show], kShows[show], PackNormalsWheel(C::Tangents, show));
+            item.label = std::string(r.T("ribbon.group.normals_tangents")) + ": " + r.T(kShows[show]);
+            item.check = state.tangents == show ? WheelCheck::On : WheelCheck::Off;
+            item.sticky = true;
+        }
         break;
     case NormalsSubmenu::None:
         break;

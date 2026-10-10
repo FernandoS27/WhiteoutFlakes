@@ -83,6 +83,12 @@ enum class SkinWheelCommand : u8 {
     Contours,
     PointsShown,
     HiddenMeshes,
+    // View ▸'s tail: the rig as this workspace draws it. Its own Bones and
+    // Depth (an `edit::SkeletonDepth`), then the shared node view's emphasis
+    // rows, by their `wheel::ShowRow`.
+    ShowBones,
+    ShowDepth,
+    ShowRig,
     // The Empty ring, and its list.
     Generate,       ///< 0 Heat, 1 Geodesic, 2 Envelopes, 3 Rigid per Island.
     ShowAll,
@@ -138,6 +144,11 @@ struct SkinWheelState {
     std::string primaryName;
     BrushState brush;
     SkinViewOptions view;
+    /// The shared node view's emphasis, which View ▸ lists under Skin's own
+    /// Bones and Depth (VIEWPORT_MENU_REDESIGN.md §8.7).
+    u8 hierarchyRadius = 1;
+    bool dimUnrelated = true;
+    bool isolateFocus = false;
     bool anyHidden = false;
     bool clipboard = false;
     /// Soften needs a far bone to blend to (§9.4).

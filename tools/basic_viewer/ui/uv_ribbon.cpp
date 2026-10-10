@@ -357,24 +357,11 @@ void UvRibbon::BuildCheck() {
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", T("uv.ribbon.problems.tip"));
         ImGui::SameLine();
-        const edit::UvViewOptions options = session ? session->UvView() : edit::UvViewOptions{};
+        // Sets alone: Checker and Stretch are the viewport bar's Shading and
+        // Show, and the UV window's own strip has them beside the window.
         bool sets = false;
         Columns(
             {
-                {"##uv.checker", ui::Icon::Frames, "uv.window.backdrop.checker", nullptr,
-                 [session] {
-                     if (!session)
-                         return;
-                     edit::UvBackdrop& backdrop = session->UvView().backdrop;
-                     backdrop = backdrop == edit::UvBackdrop::Checker ? edit::UvBackdrop::Texture : edit::UvBackdrop::Checker;
-                 },
-                 options.backdrop == edit::UvBackdrop::Checker},
-                {"##uv.stretch", ui::Icon::Heat, "uv.window.stretch", "uv.window.stretch.tip",
-                 [session] {
-                     if (session)
-                         session->UvView().stretch = !session->UvView().stretch;
-                 },
-                 options.stretch},
                 {"##uv.sets", ui::Icon::Texture, "ribbon.group.uv_sets", nullptr, [&sets] { sets = true; }},
             },
             session != nullptr);

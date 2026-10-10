@@ -2490,6 +2490,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/edit_document.cpp
     # The options a new tab opens with, kept in the ini's [Edit] section.
     tools/basic_viewer/edit/edit_defaults.cpp
+    tools/basic_viewer/edit/viewport_profile.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/basic_viewer/ui/viewer_ui.cpp
     tools/basic_viewer/ui/menu_bar.cpp

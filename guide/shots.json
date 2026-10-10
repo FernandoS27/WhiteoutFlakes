@@ -5,7 +5,7 @@
     "callouts": [
       {"n": 1, "box": [0, 0, 92, 72], "at": [0.86, 0.88]},
       {"n": 2, "box": [96, 2, 222, 20], "at": [1.0, 0.5], "dx": 18, "dy": 3},
-      {"n": 3, "box": [1232, 22, 60, 96], "at": [0.5, 0.5]},
+      {"n": 3, "box": [1322, 22, 60, 96], "at": [0.5, 0.5]},
       {"n": 4, "window": "##tabbar", "at": [0.0, 0.5], "dx": 262},
       {"n": 5, "window": "##viewportlabelwindow", "at": [1.0, 0.5], "dx": 20},
       {"n": 6, "window": "##viewcube", "at": [0.0, 0.55], "dx": -12},
@@ -13,7 +13,7 @@
       {"n": 8, "box": [1296, 2, 296, 20], "at": [0.0, 0.5], "dx": -24, "dy": 3}
     ]
   },
-  "ribbon-preview": {"from": "window-preview", "crop": {"box": [92, 0, 1150, 121]}},
+  "ribbon-preview": {"from": "window-preview", "crop": {"box": [92, 0, 1226, 121]}},
   "view-cube": {"from": "window-preview", "crop": {"window": "##viewcube", "pad": 4}},
 
   "window-edit": {
@@ -52,12 +52,138 @@
   "panel-tray-capture": {"panel": "edit-layout-minimized", "model": "$CORPUS/Conversions/kaelthas.mdx"},
   "panel-tray": {"from": "panel-tray-capture", "crop": {"box": [92, 800, 560, 100]}},
 
-  "view-menu-capture": {"panel": "viewport-menu", "scene": true, "model": "$CORPUS/Conversions/kaelthas.mdx"},
-  "view-menu": {"from": "view-menu-capture", "crop": {"union": [{"popups": true}, {"window": "##viewportlabelwindow"}], "pad": 8}},
+  "view-bar-capture": {"panel": "main", "scene": true, "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "view-bar": {"from": "view-bar-capture", "crop": {"window": "##viewportlabelwindow", "pad": [8, 8, 150, 26]}},
+  "view-bar-view-capture": {"panel": "viewport-view", "scene": true, "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "view-bar-view": {"from": "view-bar-view-capture", "crop": {"union": [{"popups": true}, {"window": "##viewportlabelwindow"}], "pad": 8}},
+  "view-bar-shading-capture": {"panel": "viewport-shading", "scene": true, "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "view-bar-shading": {"from": "view-bar-shading-capture", "crop": {"union": [{"popups": true}, {"window": "##viewportlabelwindow"}], "pad": 8}},
+  "view-bar-show-capture": {"panel": "viewport-show", "scene": true, "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "view-bar-show": {"from": "view-bar-show-capture", "crop": {"union": [{"popups": true}, {"window": "##viewportlabelwindow"}], "pad": 8}},
 
   "view-front-capture": {
     "panel": "main", "scene": true, "model": "$CORPUS/Conversions/kaelthas.mdx",
     "drag": [1556, 243, 1556, 243], "drop": true
   },
-  "view-front": {"from": "view-front-capture", "crop": {"box": [660, 150, 940, 600]}}
+  "view-front": {"from": "view-front-capture", "crop": {"box": [660, 150, 940, 600]}},
+
+  "wheel-capture": {"panel": "edit-nodes-wheel", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "wheel": {"from": "wheel-capture", "crop": {"popups": true, "pad": 14}},
+  "tool-caddy-capture": {"panel": "edit-mesh-chamfer", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "tool-caddy": {"from": "tool-caddy-capture", "crop": {"box": [640, 250, 420, 420]}},
+
+  "ws-nodes": {
+    "panel": "edit-nodes-inspect", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 305, 32]},
+      {"n": 2, "box": [725, 121, 69, 32]},
+      {"n": 3, "box": [803, 121, 387, 32]},
+      {"n": 4, "box": [1400, 153, 100, 18]},
+      {"n": 5, "window": "##transformbar", "at": [0.36, 0.5]}
+    ]
+  },
+  "ws-mesh": {
+    "panel": "edit-mesh-polygon", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 120, 32]},
+      {"n": 2, "box": [540, 121, 163, 32]},
+      {"n": 3, "box": [712, 121, 304, 32]},
+      {"n": 4, "box": [1025, 121, 293, 32]},
+      {"n": 5, "box": [1400, 153, 100, 18]},
+      {"n": 6, "window": "##transformbar", "at": [0.36, 0.5]}
+    ]
+  },
+  "ws-uv": {
+    "panel": "edit-uv-window", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 285, 32]},
+      {"n": 2, "box": [705, 121, 285, 32]},
+      {"n": 3, "box": [998, 121, 427, 32]},
+      {"n": 4, "box": [350, 153, 100, 18]},
+      {"n": 5, "box": [950, 160, 100, 20]},
+      {"n": 6, "box": [1400, 153, 100, 18]}
+    ]
+  },
+  "ws-normals": {
+    "panel": "edit-normals-groups", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 300, 32]},
+      {"n": 2, "box": [720, 121, 155, 32]},
+      {"n": 3, "box": [884, 121, 168, 32]},
+      {"n": 4, "box": [1061, 121, 78, 32]},
+      {"n": 5, "box": [1148, 121, 78, 32]},
+      {"n": 6, "box": [1400, 153, 100, 18]},
+      {"n": 7, "box": [398, 866, 40, 28]},
+      {"n": 8, "box": [300, 156, 40, 26]}
+    ]
+  },
+  "ws-skin": {
+    "panel": "edit-skin-brush", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 177, 32]},
+      {"n": 2, "box": [597, 121, 182, 32]},
+      {"n": 3, "box": [788, 121, 163, 32]},
+      {"n": 4, "box": [960, 121, 140, 32]},
+      {"n": 5, "box": [1400, 153, 100, 18]},
+      {"n": 6, "box": [500, 876, 40, 26]}
+    ]
+  },
+  "ws-physics": {
+    "panel": "edit-physics-ragdoll", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 81, 32]},
+      {"n": 2, "box": [501, 121, 97, 32]},
+      {"n": 3, "box": [607, 121, 104, 32]},
+      {"n": 4, "box": [908, 121, 103, 32]},
+      {"n": 5, "box": [1020, 121, 184, 32]},
+      {"n": 6, "box": [1213, 121, 78, 32]},
+      {"n": 7, "box": [1400, 153, 100, 18]}
+    ]
+  },
+  "ws-physics-simulate": {"panel": "edit-physics-simulate", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "ws-materials": {
+    "panel": "edit-materials", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 226, 32]},
+      {"n": 2, "box": [646, 121, 378, 32]},
+      {"n": 3, "box": [1033, 121, 157, 32]},
+      {"n": 4, "box": [1400, 153, 100, 18]}
+    ]
+  },
+  "ws-effects": {
+    "panel": "edit-effects-flight", "model": "$CORPUS/MDL/Master Medivh.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 163, 32]},
+      {"n": 2, "box": [583, 121, 315, 32]},
+      {"n": 3, "box": [907, 121, 146, 32]},
+      {"n": 4, "box": [1062, 121, 394, 32]},
+      {"n": 5, "box": [960, 230, 40, 40]},
+      {"n": 6, "box": [1400, 153, 60, 18]},
+      {"n": 7, "box": [680, 876, 40, 26]}
+    ]
+  },
+  "ws-animations": {
+    "panel": "edit-anim", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 226, 32]},
+      {"n": 2, "box": [646, 121, 466, 32]},
+      {"n": 3, "box": [1121, 121, 346, 32]},
+      {"n": 4, "box": [1400, 153, 100, 18]},
+      {"n": 5, "box": [1080, 872, 60, 26]}
+    ]
+  },
+  "ws-profiles": {
+    "panel": "edit-profiles", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [411, 121, 175, 32]},
+      {"n": 2, "box": [1400, 153, 100, 18]}
+    ]
+  },
+  "ws-workshop": {
+    "panel": "edit-workshop-tools", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "callouts": [
+      {"n": 1, "box": [540, 220, 40, 40]},
+      {"n": 2, "box": [1340, 153, 100, 18]}
+    ]
+  }
 }

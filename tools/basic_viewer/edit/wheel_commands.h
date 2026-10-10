@@ -21,6 +21,7 @@
 #include "edit/node_view.h"
 
 #include <optional>
+#include <vector>
 
 namespace whiteout::flakes::edit {
 
@@ -66,6 +67,8 @@ enum ShowRow : u32 {
     kShowHierarchy0,
     kShowDimUnrelated = kShowHierarchy0 + kMaxHierarchyRadius + 1,
     kShowFocus,
+    /// The nodes' names: the viewport bar's row, here too.
+    kShowNames,
     kShowRowEnd,
 };
 
@@ -136,6 +139,29 @@ struct WheelPreview {
     /// columns — flickers while the pointer wanders the ring.
     NodeSelection selection;
 };
+
+/// One list row of a wheel's `Show ▸`: a toggle, or one value of a pick. The
+/// words are catalog keys, so the caller makes the text.
+struct ShowListRow {
+    u32 id = 0; ///< A `wheel::ShowRow`.
+    /// What the row is a value of ("Depth"), or null for a toggle.
+    const char* group = nullptr;
+    /// The row's own words; a printf format for @ref number when it has one.
+    const char* key = nullptr;
+    i32 number = -1;
+    bool on = false;
+};
+
+/// `Show ▸`'s list rows under the eight kinds, in the viewport bar's order:
+/// Names and Depth, which the bar's Show menu holds too, then the emphasis
+/// rows. The one list every surface that shows them reads, so none can lack a
+/// row another has (VIEWPORT_MENU_REDESIGN.md §9.3).
+std::vector<ShowListRow> ShowRows(const NodeViewOptions& view);
+/// The emphasis rows alone -- Detail, Hierarchy Highlight, Dim Unrelated and
+/// Focus Selection -- which live on the wheels and nowhere else (§8.3).
+/// Without @p detail for a workspace that draws bones alone, where there is
+/// nothing for Detail to reduce.
+std::vector<ShowListRow> EmphasisRows(const NodeViewOptions& view, bool detail = true);
 
 /// Run @p id of @p menu against @p view and @p selection when it is a command
 /// that changes only those two, and say whether it was one. False touches

@@ -38,12 +38,45 @@ bool ApplyShowRow(u32 id, NodeViewOptions& view) {
     case kShowFocus:
         SetIsolateFocus(view, !view.isolateFocus);
         return true;
+    case kShowNames:
+        view.showLabels = !view.showLabels;
+        return true;
     default:
         return false;
     }
 }
 
 } // namespace
+
+std::vector<ShowListRow> EmphasisRows(const NodeViewOptions& view, bool detail) {
+    std::vector<ShowListRow> rows;
+    if (detail) {
+        rows.push_back({kShowDetailFocused, "edit.show.detail", "edit.show.detail.focused", -1,
+                        view.detail == NodeDetail::Focused});
+        rows.push_back({kShowDetailAll, "edit.show.detail", "edit.show.detail.all", -1,
+                        view.detail == NodeDetail::All});
+    }
+    for (u32 hops = 0; hops <= kMaxHierarchyRadius; ++hops)
+        rows.push_back({kShowHierarchy0 + hops, nullptr, "edit.show.hierarchy.n", static_cast<i32>(hops),
+                        view.hierarchyRadius == hops});
+    rows.push_back({kShowDimUnrelated, nullptr, "edit.show.dim_unrelated", -1, view.dimUnrelated});
+    rows.push_back({kShowFocus, nullptr, "edit.show.focus", -1, view.isolateFocus});
+    return rows;
+}
+
+std::vector<ShowListRow> ShowRows(const NodeViewOptions& view) {
+    std::vector<ShowListRow> rows;
+    rows.push_back({kShowNames, nullptr, "edit.show.labels", -1, view.showLabels});
+    // In the order of how much rig you see, which is the order `X` cycles.
+    rows.push_back({kShowDepthOcclude, "edit.show.depth", "edit.show.depth.occlude", -1,
+                    view.depth == SkeletonDepth::Occlude});
+    rows.push_back({kShowDepthGhost, "edit.show.depth", "edit.show.depth.ghost", -1,
+                    view.depth == SkeletonDepth::Ghost});
+    rows.push_back({kShowDepthXray, "edit.show.depth", "edit.show.xray", -1, view.depth == SkeletonDepth::Always});
+    for (const ShowListRow& row : EmphasisRows(view))
+        rows.push_back(row);
+    return rows;
+}
 
 bool ApplyViewCommand(const wem::NodeTree& tree, Menu menu, u32 id, NodeViewOptions& view,
                       NodeSelection& selection) {

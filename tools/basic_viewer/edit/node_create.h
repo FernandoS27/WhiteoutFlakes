@@ -162,6 +162,12 @@ struct ViewCamera {
     f32 farClip = 0;
 };
 
+/// A camera node in document space: a root at @p eye, looking at @p target.
+/// @p fov is diagonal, in radians; a lens or a clip plane of 0 keeps what
+/// Create gives a camera. Named @p name, or as Create names one.
+wem::Node CameraAt(const wem::NodeTree& tree, std::string name, const Vector3f& eye, const Vector3f& target,
+                   f32 fov, f32 nearClip, f32 farClip);
+
 /// @p view as a camera node, taken into the document through @p renderToDoc: a
 /// root at the eye, looking at the view's target, seeing what the view sees.
 /// Named as Create names a camera.

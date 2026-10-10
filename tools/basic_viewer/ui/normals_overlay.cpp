@@ -315,13 +315,6 @@ void NormalsOverlay::StandDown() {
     if (!active_)
         return;
     active_ = false;
-    // Clay was the workspace's; the view goes back to what it was.
-    if (claySet_) {
-        renderer::RenderSettings& settings = ctx_.app.Service().Settings();
-        if (settings.GetDebugView() == DebugView::LightingGrey)
-            settings.SetDebugView(DebugView::Off);
-        claySet_ = false;
-    }
     // The tint's sections go with it: the Mesh and UV cages draw none.
     if (const renderer::model::Actor* actor = ctx_.app.Playback().FocusActor(); actor && groupsSent_ != ~0u) {
         if (edit::EditSession* session = ctx_.app.Edit().Session()) {
@@ -364,9 +357,10 @@ void NormalsOverlay::Build() {
     // Retired by any change it did not come from: an undo, another edit.
     if (!notice_.empty() && session->Generation() != noticeGeneration_)
         ClearNotice();
-    // The document's Clay follows the option, which the panel, the ribbon and
-    // the viewport menu all set.
-    ctx_.app.Documents().ActiveState().clay = Options(*session).clay;
+    // The document's Clay is the rebuild's half of the option: the actor
+    // without its normal maps, which Shading ▸ Normal Maps puts back under
+    // the same grey.
+    ctx_.app.Documents().ActiveState().clay = Options(*session).clay && !Options(*session).normalMaps;
 
     const edit::ElementScope scope = Scope(*session);
     const ImGuiIO& io = ImGui::GetIO();
@@ -382,7 +376,6 @@ void NormalsOverlay::Build() {
     const bool taken = RunGizmo(*session, scope, blocked);
     Interact(*session, scope, blocked || taken);
     wantsMouse_ = wantsMouse_ || taken;
-    SyncClay(*session);
     Publish(*session, scope);
     DrawLines(*session, scope);
     DrawStatus(*session);
@@ -621,23 +614,21 @@ bool NormalsOverlay::RunGizmo(edit::EditSession& session, const edit::ElementSco
     return result.hovered || result.dragging;
 }
 
-void NormalsOverlay::SyncClay(edit::EditSession& session) {
-    renderer::RenderSettings& settings = ctx_.app.Service().Settings();
-    const DebugView current = settings.GetDebugView();
-    if (Options(session).clay) {
-        // Never over a view the user picked: only over none, or our own.
-        if (current == DebugView::Off) {
-            settings.SetDebugView(DebugView::LightingGrey);
-            claySet_ = true;
-        }
-    } else if (claySet_ && current == DebugView::LightingGrey) {
-        settings.SetDebugView(DebugView::Off);
-        claySet_ = false;
+edit::NormalsViewOptions NormalsOverlay::Shown(edit::EditSession& session) const {
+    edit::NormalsViewOptions options = Options(session);
+    // The viewport bar's eye is off: what Show lists is put away, and Clay,
+    // which is the surface, stays.
+    if (!ctx_.app.OverlaysShown()) {
+        options.hardEdges = false;
+        options.groups = false;
+        options.lines = false;
+        options.tangents = edit::TangentShow::Off;
     }
+    return options;
 }
 
 void NormalsOverlay::Publish(edit::EditSession& session, const edit::ElementScope& scope) {
-    const edit::NormalsViewOptions& options = Options(session);
+    const edit::NormalsViewOptions options = Shown(session);
     const MeshLevel level = session.Level();
     // The Mesh level's cage has no dots and no element selection: the Polygon
     // level's picture with nothing selected in it.
@@ -697,7 +688,7 @@ void NormalsOverlay::Publish(edit::EditSession& session, const edit::ElementScop
 }
 
 void NormalsOverlay::DrawLines(edit::EditSession& session, const edit::ElementScope& scope) {
-    const edit::NormalsViewOptions& options = Options(session);
+    const edit::NormalsViewOptions options = Shown(session);
     const renderer::model::Actor* actor = ctx_.app.Playback().FocusActor();
     const bool tangents = options.tangents == edit::TangentShow::Lines;
     if (!actor || (!options.lines && !tangents && preview_.empty())) {

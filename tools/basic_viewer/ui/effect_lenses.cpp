@@ -107,7 +107,7 @@ void EffectOverlay::BuildRibbon(edit::EditSession& session, u32 node, u32 stageN
     const f32 life = std::max(payload.lifespan, 0.25f);
     const f32 gravity = payload.gravity;
     const u32 tool = session.EffectView().tool;
-    const bool all = session.EffectView().allShapes;
+    const bool all = session.EffectView().allShapes && ctx_.app.OverlaysShown();
     const Vector4f ink{0.72f, 0.52f, 1.0f, 1.0f};
     const Vector4f faint{0.72f, 0.52f, 1.0f, 0.45f};
     const auto shapeColour = [&](u32 of) { return of == tool ? ink : faint; };
@@ -206,7 +206,7 @@ f32 EffectOverlay::PlayingValue(const edit::EditSession& session, u32 node, u32 
 
 void EffectOverlay::BuildLenses(edit::EditSession& session, u32 effect, u32 stageNode, const edit::Basis& s,
                                 renderer::SceneOverlay& overlay, renderer::model::Actor& actor) {
-    const u32 lenses = session.EffectView().lenses;
+    const u32 lenses = ctx_.app.OverlaysShown() ? session.EffectView().lenses : 0u;
     if (lenses == 0 || effect != boundsEffect_) {
         bounds_.Clear();
         boundsEffect_ = effect;

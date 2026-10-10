@@ -13,6 +13,7 @@
 #include "edit/node_commands.h"
 #include "edit/node_emphasis.h"
 #include "edit/wheel_commands.h"
+#include "edit/viewport_profile.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -619,4 +620,81 @@ TEST_CASE("a kneecap does not make the hip branch", "[commands][auto-ik]") {
     after.Set(4);
     edit::ExpandChain(tree, view, after);
     CHECK(Selected(after) == std::vector<u32>{2, 3, 4});
+}
+
+TEST_CASE("Show's list holds every row the viewport bar gives the node wheel", "[commands][viewport]") {
+    // VIEWPORT_MENU_REDESIGN.md §9.3. One function lists the rows -- the node
+    // wheel draws it, under the eight kinds -- so the wheel cannot lack a row
+    // the bar has, as it lacked Names.
+    using namespace edit::wheel;
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    const std::vector<edit::ShowListRow> rows = edit::ShowRows(view);
+    const auto listed = [&](u32 id) {
+        for (const edit::ShowListRow& row : rows)
+            if (row.id == id)
+                return true;
+        return false;
+    };
+    for (const Workspace workspace : {Workspace::Nodes, Workspace::Animations}) {
+        for (const edit::ViewRow row : edit::RowsOf(workspace)) {
+            if (!edit::InfoOf(row).wheel)
+                continue;
+            INFO(edit::InfoOf(row).key);
+            switch (row) {
+            case edit::ViewRow::NodeKinds: {
+                // The ring's eight sectors: each a filter the click flips.
+                edit::NodeSelection selection;
+                for (u32 g = 0; g < static_cast<u32>(edit::NodeKindGroup::Count); ++g) {
+                    edit::NodeViewOptions flipped;
+                    REQUIRE(edit::ApplyViewCommand(tree, Menu::Show, g, flipped, selection));
+                    CHECK_FALSE(edit::GroupShown(flipped, static_cast<edit::NodeKindGroup>(g)));
+                }
+                break;
+            }
+            case edit::ViewRow::Names:
+                CHECK(listed(kShowNames));
+                break;
+            case edit::ViewRow::Depth:
+                CHECK(listed(kShowDepthOcclude));
+                CHECK(listed(kShowDepthGhost));
+                CHECK(listed(kShowDepthXray));
+                break;
+            case edit::ViewRow::Detail:
+                CHECK(listed(kShowDetailFocused));
+                CHECK(listed(kShowDetailAll));
+                break;
+            case edit::ViewRow::Hierarchy:
+                for (u32 hops = 0; hops <= edit::kMaxHierarchyRadius; ++hops)
+                    CHECK(listed(kShowHierarchy0 + hops));
+                break;
+            case edit::ViewRow::DimUnrelated:
+                CHECK(listed(kShowDimUnrelated));
+                break;
+            case edit::ViewRow::FocusSelection:
+                CHECK(listed(kShowFocus));
+                break;
+            default:
+                FAIL("no row on the node wheel for this one");
+            }
+        }
+    }
+    // Every row the list offers is one the click can run, and running it is
+    // what the row's tick then says.
+    for (const edit::ShowListRow& row : rows) {
+        edit::NodeViewOptions after;
+        edit::NodeSelection selection;
+        REQUIRE(edit::ApplyViewCommand(tree, Menu::Show, row.id, after, selection));
+        bool on = false;
+        for (const edit::ShowListRow& now : edit::ShowRows(after))
+            if (now.id == row.id)
+                on = now.on;
+        // A toggle flips; a pick's row is on once it is picked.
+        CHECK(on == (row.group != nullptr || row.number >= 0 ? true : !row.on));
+    }
+    // Names is the bar's row, flipped by the same field.
+    edit::NodeViewOptions named;
+    edit::NodeSelection selection;
+    REQUIRE(edit::ApplyViewCommand(tree, Menu::Show, kShowNames, named, selection));
+    CHECK(named.showLabels);
 }

@@ -1551,4 +1551,22 @@ std::vector<CameraPreset> MdxModelAdapter::GetCameraPresets() {
     return presets;
 }
 
+bool MdxModelAdapter::PlaceCamera(usize index, const whiteout::mdx::Camera& values) {
+    if (index >= model_.cameras.size())
+        return false;
+    whiteout::mdx::Camera& camera = model_.cameras[index];
+    camera.name = values.name;
+    camera.position = values.position;
+    camera.targetPosition = values.targetPosition;
+    camera.fieldOfView = values.fieldOfView;
+    camera.nearClippingPlane = values.nearClippingPlane;
+    camera.farClippingPlane = values.farClippingPlane;
+    if constexpr (kDefaultCoordSpace == CoordSpace::Max) {
+        // As the constructor turned the ones it was built with.
+        swizPos(camera.position);
+        swizPos(camera.targetPosition);
+    }
+    return true;
+}
+
 } // namespace whiteout::flakes::io

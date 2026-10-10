@@ -1,0 +1,37 @@
+{
+  "_lang": "English",
+  "title": "Nodes",
+  "standfirst": "Nodes is the skeleton, and everything else in a model that is a point rather than a surface: bones, helpers, attachment points, lights, cameras, emitters, event objects and collision shapes. Here they are made, named, hung from one another and put where they rest.",
+
+  "alt.shot": "The Nodes workspace: a hero with its skeleton drawn over it and a gizmo on the selected root bone, the Node panel on the right showing that bone's name, parent, rest transform and flags, and five numbered marks.",
+  "fig.shot": "{{UI:ribbon.mode.nodes}}, with the root bone selected and the panel on its {{UI:edit.panel.tab.edit}} tab.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> {{UI:edit.select_all}}, {{UI:edit.select_invert}}, {{UI:edit.select_none}}, {{UI:edit.select_subtree}}, the {{UI:edit.select_list}} window, and {{UI:edit.delete}}.",
+  "leg.hierarchy": "<strong>{{UI:ribbon.group.hierarchy}}.</strong> {{UI:edit.link}} and {{UI:edit.unlink}}: which node hangs from which.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}} and {{UI:edit.repose}}, with the gizmo's {{UI:edit.space}} and {{UI:edit.snap}}.",
+  "leg.panel": "<strong>The {{UI:edit.panel.title}} panel</strong>, in three tabs: {{UI:edit.panel.tab.create}}, {{UI:edit.panel.tab.repose}} and {{UI:edit.panel.tab.edit}}.",
+  "leg.strip": "<strong>The strip.</strong> Where the selected node is, as three numbers that can be typed.",
+
+  "for.p1": "The view draws every node over the model. A click picks one, and the panel's {{UI:edit.panel.tab.edit}} tab then shows what it is: its name, its kind and its parent under {{UI:edit.panel.section.identity}}, where it rests under {{UI:edit.panel.section.transform}}, its {{UI:edit.panel.section.flags}}, and after those the form of its kind. A light, a camera, an emitter, an event and a collision shape each have fields of their own there.",
+  "for.p2": "What this workspace sets is the <strong>rest</strong>: where each node is when no animation moves it. {{UI:edit.move}} and {{UI:edit.rotate}} shift the skeleton under the skin, and the mesh stays where it is. To move a joint and have the mesh come with it, turn on {{UI:edit.repose}}. To move it over time, go to <a href=\"animations.html\">Animations</a>, where the same gizmo writes keys instead.",
+
+  "c.create": "{{UIT:edit.create.pick}} The types come in five groups: {{UI:edit.create.category.skeleton}}, {{UI:edit.create.category.ingame}}, {{UI:edit.create.category.scene}}, {{UI:edit.create.category.collision}} and {{UI:edit.create.category.effects}}. A bone keeps asking for the next joint under it until a right click ends the chain.",
+  "c.subtree": "Adds everything that hangs under the selected nodes. A <kbd>Shift</kbd> click on a node does the same for that node.",
+  "c.walk.name": "The arrow keys",
+  "c.walk": "Step the selection to the parent, to the first child, or to the sibling before or after. With <kbd>Ctrl</kbd> the node stepped to is added instead.",
+  "c.depth": "How the skeleton shows through the model: {{UI:edit.show.depth.occlude}}, {{UI:edit.show.depth.ghost}} or {{UI:edit.show.xray}}. The key steps through the three.",
+  "c.isolate_hold": "Shows the selected nodes alone for as long as the key is down.",
+
+  "s.kinds": "<strong>Which kinds are drawn.</strong> A full rig is a crowd. The third plate of the <a href=\"navigation.html#menu-modes\">view bar</a> turns each kind of node on and off, with their names and {{UI:edit.show.depth}}, so the bones are not buried under attachment points. The wheel's {{UI:edit.wheel.show}} menu has those and a few more, {{UI:edit.show.dim_unrelated}} and {{UI:edit.show.focus}} among them.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> {{UI:edit.space.local}} moves a node along its own axes, {{UI:edit.space.parent}} along its parent's, {{UI:edit.space.world}} along the model's.",
+  "s.frozen": "<strong>{{UI:edit.node.hidden}} and {{UI:edit.node.frozen}}</strong>, two ticks under {{UI:edit.panel.section.identity}}. A hidden node is not drawn. A frozen one is drawn grey and cannot be picked, which keeps it out of the way of a click meant for its neighbour. Both are about the view and are not written to the model.",
+  "s.masks": "<strong>{{UI:edit.mask.section}}.</strong> In a document that carries more than one profile, this section of the {{UI:edit.panel.tab.edit}} tab says which of them the node is written for. See <a href=\"profiles.html\">Profiles</a>.",
+
+  "w.1": "Pick a node in the view. When the one you want is buried, open {{UI:edit.select_list}} ({{KEY:select_list}}) and pick it by name.",
+  "w.2": "Read it, and change it, in the {{UI:edit.panel.tab.edit}} tab.",
+  "w.3": "To add a node, open the {{UI:edit.panel.tab.create}} tab, give it a name and a parent, press its type, and click in the view.",
+  "w.4": "To change what a node hangs from, select it, press {{UI:edit.link}}, and click its new parent.",
+  "w.5": "To change the pose the whole model rests in, turn on {{UI:edit.repose}}, pose the model, and press {{UI:edit.repose.make_rest}} in the {{UI:edit.panel.tab.repose}} tab. The same tab holds {{UI:edit.tpose}}, which works the limbs into a T-pose or an A-pose for you.",
+  "note": "<strong>Constraints.</strong> The {{UI:edit.panel.tab.edit}} tab ends with {{UI:edit.constraints.section}}, where other nodes drive this one: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} or {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
+
+  "next": "Next: Mesh"
+}

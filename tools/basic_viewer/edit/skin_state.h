@@ -73,6 +73,12 @@ struct SkinViewOptions {
     bool visibleOnly = true;
     /// Show ▸ Hidden Meshes, as the Mesh workspace has it (§3.5).
     bool hiddenMeshes = true;
+    /// The rig as this workspace draws it (VIEWPORT_MENU_REDESIGN.md §8.7): its
+    /// bones, and always over the mesh, because the bone under the surface is
+    /// what a weight is aimed at. Skin's own, so Nodes and Animations keep theirs.
+    /// The depth is an `edit::SkeletonDepth`, named here rather than included.
+    bool bones = true;
+    u8 depth = 2; ///< `SkeletonDepth::Always`.
     /// By Bone's threshold: a point counts when the primary bone's weight is
     /// above it (§3.3).
     f32 byBoneThreshold = 0.0f;

@@ -35,6 +35,12 @@ constexpr Binding C(char character) {
 
 constexpr u16 kEditing = kNodes | kAnimations | kMesh | kUv | kSkin | kPhysics;
 constexpr u16 kRig = kNodes | kAnimations;
+// Where Shading has See-Through and Edges, which together are the wireframe:
+// not UV, whose cage is always up, nor Normals, nor the Effects stage, which
+// draws no model.
+constexpr u16 kWire = kPreview | kNodes | kAnimations | kMesh | kMaterials | kProfiles | kWorkshop | kPhysics;
+// And Edges alone where the surface is the workspace's own: the weights.
+constexpr u16 kEdges = kWire | kSkin;
 
 using G = Group;
 using H = Hotkey;
@@ -265,6 +271,15 @@ constexpr Command kCommands[] = {
 
     // Help ▸ Guide, on the key help has everywhere.
     {H::Guide, "guide", G::General, kEverywhere, {K(ImGuiKey_F1)}},
+
+    // The viewport bar's Shading. 3ds Max's keys: Edged Faces, and its
+    // wireframe, which here is See-Through with Edges. Each where the
+    // workspace's Shading has the rows (edit/viewport_profile.h, which
+    // viewport_profile_test holds these scopes to).
+    {H::ViewEdges, "view_edges", G::View, kEdges, {K(ImGuiKey_F4)}},
+    {H::ViewWireframe, "view_wireframe", G::View, kWire, {K(ImGuiKey_F3)}},
+    // The eye. Unbound: a key is the user's to give.
+    {H::ViewOverlays, "view_overlays", G::View, kEverywhere, {}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

@@ -13,11 +13,13 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
+#include "edit/viewport_profile.h"
 #include "export/model_export_service.h"
 #include "features/game_features.h"
 #include "imgui_theme.h"
 #include "io/load_task.h"
 #include "session/storage_session.h"
+#include "settings/setting_descriptors.h"
 #include "io/file_content_provider.h"
 #if WDX_HAVE_MCP
 #include "mcp/mcp_host.h"
@@ -82,6 +84,7 @@ struct ViewerApp::Impl {
     CaptureController capture;
     OrbitCameraInput cameraInput;
     StorageExplorerHost explorer;
+    edit::ViewportStates viewport;
     std::unique_ptr<ViewerUI> ui;
 
     // The title bar's frame counter.
@@ -257,6 +260,18 @@ const EditService& ViewerApp::Edit() const {
     return impl_->edit;
 }
 
+edit::ViewportStates& ViewerApp::Views() {
+    return impl_->viewport;
+}
+
+const edit::ViewportStates& ViewerApp::Views() const {
+    return impl_->viewport;
+}
+
+bool ViewerApp::OverlaysShown() const {
+    return !impl_->viewport.overlaysOff;
+}
+
 StorageSession& ViewerApp::Session() {
     return impl_->session;
 }
@@ -310,7 +325,9 @@ void ViewerApp::Tick(f32 dt) {
         return;
 
     // A queued animation capture owns the frame (its own UI frame and render
-    // loop) and skips the normal tick.
+    // loop) and skips the normal tick. It draws the view as the bar has it.
+    impl_->capture.SetEdgedFaces(
+        edit::ResolveViewport(impl_->edit.ActiveWorkspace(), impl_->viewport, impl_->edit.Session()).edges);
     if (impl_->capture.RunPending())
         return;
 
@@ -343,6 +360,7 @@ void ViewerApp::Tick(f32 dt) {
             told = true;
             impl_->mcp->Drain();
             impl_->edit.Tick(dt);
+            ApplyViewport();
             UpdateEngine();
             if (impl_->mcp->RenderParked())
                 service_.SetActiveScene(impl_->documents.ActiveScene());
@@ -392,6 +410,9 @@ void ViewerApp::Tick(f32 dt) {
 
     // After the frame, whose viewport menu may have changed the set.
     impl_->playback.PublishHiddenGeosets();
+    // And the view, before the tick: a workspace that holds events off holds
+    // them off for the tick that would fire them.
+    ApplyViewport();
 
     UpdateEngine();
 
@@ -411,6 +432,25 @@ void ViewerApp::Tick(f32 dt) {
 
     RenderViewport();
     UpdateTitle(dt);
+}
+
+void ViewerApp::ApplyViewport() {
+    const edit::ViewportFrame frame =
+        edit::ResolveViewport(impl_->edit.ActiveWorkspace(), impl_->viewport, impl_->edit.Session());
+    RenderSettings& settings = service_.Settings();
+    settings.SetDebugView(frame.view);
+    // The flags travel with the render mode, which is not the view's.
+    DisplayFlags flags = settings.GetDisplayFlags();
+    flags.showGrid = frame.grid;
+    flags.showParticles = frame.particles;
+    flags.showRibbons = frame.ribbons;
+    flags.showEvents = frame.events;
+    flags.showCollisions = frame.collisions;
+    flags.showLights = frame.lights;
+    settings.SetDisplayFlags(flags);
+    for (const settings::BoolSetting* overlay : settings::kPhysicsOverlays)
+        (settings.*overlay->set)(frame.physics);
+    settings.SetLodOverride(frame.lod);
 }
 
 void ViewerApp::UpdateEngine() {
@@ -446,6 +486,10 @@ void ViewerApp::RenderViewport() {
     vp.scene = ViewScene();
     vp.target = impl_->window.Target();
     vp.camera = &service_.SceneAt(vp.scene).Camera();
+    // Edges are this render's alone (renderer::Viewport), so they need no
+    // writer: resolved here, for the workspace on screen.
+    vp.edgedFaces =
+        edit::ResolveViewport(impl_->edit.ActiveWorkspace(), impl_->viewport, impl_->edit.Session()).edges;
     // The stage's own debug view, grid and backdrop, around this render only.
     impl_->ui->Effects().BeginMainView();
     service_.Pipeline().RenderViewport(vp);

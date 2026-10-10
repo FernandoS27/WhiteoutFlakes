@@ -126,6 +126,8 @@ struct DrawTraceOptions {
     bool sdHdr = false;
     /// A DebugView value (include/whiteout/flakes/enums.h); -1 leaves it off.
     i32 debugView = -1;
+    /// The viewport's Edges over that view (renderer::Viewport::edgedFaces).
+    bool edges = false;
     /// Select every Nth vertex and triangle of every geoset (the mesh overlay's
     /// selection arm); 0 selects nothing.
     i32 selectStride = 0;

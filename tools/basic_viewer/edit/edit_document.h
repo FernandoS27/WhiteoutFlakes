@@ -430,8 +430,13 @@ public:
     /// the ladder made and pins it there, 0 rebuilds from the document. It
     /// never drives the saved LOD override (C17), and the element levels are
     /// unavailable meanwhile, since the drawn meshes are not the document's.
+    /// Mesh's and Preview's: any other workspace draws the document.
     void SetLodPreview(u32 level);
     u32 LodPreview() const;
+    /// Why the export would write no ladder to preview, as a catalog key: a
+    /// classic file, a build without the simplifier, generation off. Null
+    /// where a level can be picked.
+    const char* LodPreviewBlocked() const;
     bool LodPreviewing() const {
         return LodPreview() != 0;
     }

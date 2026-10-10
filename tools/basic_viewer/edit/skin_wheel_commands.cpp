@@ -2,6 +2,7 @@
 
 #include "edit/skin_bone_tree.h"
 #include "edit/skin_view.h"
+#include "edit/wheel_commands.h"
 
 #include <algorithm>
 #include <cmath>
@@ -249,6 +250,37 @@ void BoneRing(Ring& r, const std::vector<SkinWheelBone>& bones, C command, bool 
     r.out.sectors = static_cast<i32>(std::min(r.out.items.size(), kSkinWheelBones));
 }
 
+/// View ▸'s tail: the rig, as the node wheel's Show lists it. Rows, so no
+/// direction moves and the first rings, whose lists are full, gain none.
+/// Bones and Depth are Skin's own; the emphasis rows are the node view's, and
+/// Detail is not among them, since bones are all this workspace draws.
+void RigRows(Ring& r) {
+    const SkinWheelState& s = r.state;
+    r.Toggle(ui::Icon::None, "edit.show.bones", C::ShowBones, s.view.bones);
+    constexpr const char* kDepths[] = {"edit.show.depth.occlude", "edit.show.depth.ghost", "edit.show.xray"};
+    for (u32 depth = 0; depth < 3; ++depth) {
+        SkinWheelItem& item = r.Add(ui::Icon::None, std::string(r.T("edit.show.depth")) + ": " + r.T(kDepths[depth]),
+                                    PackSkinWheel(C::ShowDepth, depth));
+        item.check = s.view.depth == depth ? WheelCheck::On : WheelCheck::Off;
+        item.sticky = true;
+    }
+    NodeViewOptions rig;
+    rig.hierarchyRadius = s.hierarchyRadius;
+    rig.dimUnrelated = s.dimUnrelated;
+    rig.isolateFocus = s.isolateFocus;
+    for (const ShowListRow& row : EmphasisRows(rig, /*detail=*/false)) {
+        std::string text = r.T(row.key);
+        if (row.number >= 0) {
+            char label[64];
+            std::snprintf(label, sizeof(label), r.T(row.key), row.number);
+            text = label;
+        }
+        SkinWheelItem& item = r.Add(ui::Icon::None, std::move(text), PackSkinWheel(C::ShowRig, row.id));
+        item.check = row.on ? WheelCheck::On : WheelCheck::Off;
+        item.sticky = true;
+    }
+}
+
 void ViewRing(Ring& r) {
     const SkinViewOptions& v = r.state.view;
     // A `core::WeightViewMode`, by value: the session names it without
@@ -269,6 +301,7 @@ void ViewRing(Ring& r) {
     r.Toggle(ui::Icon::None, "skin.wheel.points.all", C::PointsShown, v.points == 1, 1);
     r.Toggle(ui::Icon::None, "skin.wheel.points.none", C::PointsShown, v.points == 2, 2);
     r.Toggle(ui::Icon::None, "skin.wheel.hidden_meshes", C::HiddenMeshes, v.hiddenMeshes);
+    RigRows(r);
 }
 
 void AutoRing(Ring& r) {

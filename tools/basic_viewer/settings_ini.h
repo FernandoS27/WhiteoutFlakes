@@ -39,8 +39,16 @@ std::filesystem::path AssetDir();
 // These are viewer-side prefs the caller applies after load; the rest of the
 // settings live on RenderService. LoadSettingsIni populates them from disk;
 // SaveSettingsIni reads them.
+//
+// The view's own keys -- the debug view, the six display flags, the physics
+// overlays and the LOD override -- are the renderer's for a host with one view
+// (the Max plugin). The viewer keeps them per workspace and reads and writes
+// them itself (edit/viewport_profile.h), so that a workspace holding particles
+// off is never saved as the user having turned them off.
+enum class ViewKeys : u8 { Renderer, Callers };
+
 void LoadSettingsIni(renderer::RenderService& service, bool& loopNonLoopingPolicy, bool& forceHd,
-                     std::string& languageCode);
+                     std::string& languageCode, ViewKeys view = ViewKeys::Renderer);
 
 // Settings a tool holds in place of the user's while it is up (the Portrait
 // Maker's lighting): saved as the user had them, never as the tool set them.
@@ -51,7 +59,8 @@ struct HeldSettings {
 };
 
 void SaveSettingsIni(const renderer::RenderService& service, bool loopNonLoopingPolicy, bool forceHd,
-                     const std::string& languageCode, const HeldSettings& held = {});
+                     const std::string& languageCode, const HeldSettings& held = {},
+                     ViewKeys view = ViewKeys::Renderer);
 
 // Reads only the keys that must land on RenderSettings *before* the
 // render thread spins up — currently `GraphicsDebug` (the validation

@@ -123,6 +123,7 @@ bool LiveInSimulate(const PhysicsWheelItem& item) {
     case C::FrameAll:
     case C::ShowJoints:
     case C::ShowCloth:
+    case C::ShowDrivers:
     case C::Symmetric:
     case C::Simulate:
         return true;
@@ -484,6 +485,7 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
         r.EndSectors();
         r.Toggle(ui::Icon::Link, "physics.show_joints", PackPhysicsWheel(C::ShowJoints), state.showJoints);
         r.Toggle(ui::Icon::Cloth, "physics.show_cloth", PackPhysicsWheel(C::ShowCloth), state.showCloth);
+        r.Toggle(ui::Icon::PickPoint, "physics.show_drivers", PackPhysicsWheel(C::ShowDrivers), state.showDrivers);
         r.Toggle(ui::Icon::Mirror, "physics.symmetric", PackPhysicsWheel(C::Symmetric), state.symmetric);
         r.Toggle(ui::Icon::Settings, "physics.mode.setup", PackPhysicsWheel(C::Simulate, 0), !state.simulate);
         r.Toggle(ui::Icon::Animation, "physics.mode.simulate", PackPhysicsWheel(C::Simulate, 1), state.simulate);

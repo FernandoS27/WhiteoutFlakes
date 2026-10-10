@@ -41,6 +41,12 @@ struct Viewport {
     // it redraws the host's live ImDrawData on top of its own scene (and, if
     // that UI samples this viewport's texture, feeds back recursively).
     bool drawImGui = true;
+
+    // Every geoset's edges drawn over whatever the debug view draws
+    // (core::ResolveDebugFrame's `edgesWanted`). The viewport's rather than a
+    // global setting, so a thumbnail or a preview rendered through the same
+    // pipeline never inherits the main view's.
+    bool edgedFaces = false;
 };
 
 } // namespace whiteout::flakes::renderer

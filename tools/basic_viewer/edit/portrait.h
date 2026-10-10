@@ -117,6 +117,14 @@ inline void Redo(wem::Document& document, const PortraitCameraEdit& edit, u32 mo
         Redo(document.models[model].nodes, edit);
 }
 
+/// The session's revision as the last step that was not a camera's left it,
+/// in a session slot (`EditSession::State`). An actor built at or past it is
+/// behind by cameras alone, and is handed them with no rebuild: a camera is
+/// nothing the model draws, so nothing playing restarts for one.
+struct DrawnRevision {
+    u32 at = 0;
+};
+
 /// Swap @p node into the first camera's place, so the portrait looks through
 /// it: the two nodes trade indices and every referencer follows. The first of
 /// the cameras @p profile's file holds, given one (`CameraNodes`). False when

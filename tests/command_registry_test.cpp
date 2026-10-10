@@ -15,8 +15,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <set>
 #include <string>
+#include <variant>
 
 using namespace whiteout;
 using namespace whiteout::flakes;
@@ -277,4 +279,43 @@ TEST_CASE("select takes a where clause and is one journal entry", "[mcp][select]
     const commands::CommandResult bad = Call(session, "select", R"({"where":{"colour":"red"}})");
     CHECK_FALSE(bad.ok);
     CHECK(bad.error.find("colour") != std::string::npos);
+}
+
+TEST_CASE("node_camera makes a camera by its eye and its target, as one undo step", "[commands][viewport]") {
+    // VIEWPORT_MENU_REDESIGN.md §9.1: Create Camera From View was a verb inside
+    // the viewport menu. It is a command now, and the host passes it the view.
+    edit::EditSession session = NewSession();
+    const commands::CommandSpec* spec = commands::Registry().Get("node_camera");
+    REQUIRE(spec != nullptr);
+    CHECK(spec->area == "node");
+    CHECK_FALSE(spec->hints.readOnly);
+
+    const usize before = session.Nodes()->size();
+    UndoesWhole(session, "node_camera",
+                R"({"name":"Shot","eye":[100,20,50],"target":[0,0,40],"fov_deg":60,"near":8,"far":4000})");
+    // UndoesWhole leaves it redone: one node more, and it is the camera asked for.
+    const wem::NodeTree& tree = *session.Nodes();
+    REQUIRE(tree.size() == before + 1);
+    const wem::Node& node = tree.nodes[NodeOf(session, "Shot")];
+    REQUIRE(node.kind == wem::NodeKind::Camera);
+    CHECK(node.parent == wem::kInvalidNode);
+    CHECK(node.local.translation.x == 100.0f);
+    CHECK(node.local.translation.z == 50.0f);
+    const wem::CameraPayload& camera = std::get<wem::CameraPayload>(node.payload);
+    CHECK(camera.target.z == 40.0f);
+    CHECK(std::abs(camera.fov - 60.0f * 3.14159265f / 180.0f) < 1e-4f);
+    CHECK(camera.nearClip == 8.0f);
+    CHECK(camera.farClip == 4000.0f);
+
+    // A lens left out keeps what Create gives a camera; it does not become zero.
+    const commands::CommandResult plain = Call(session, "node_camera", R"({"eye":[10,0,0],"target":[0,0,0]})");
+    REQUIRE(plain.ok);
+    const wem::CameraPayload& kept = std::get<wem::CameraPayload>(session.Nodes()->nodes.back().payload);
+    CHECK(kept.fov > 0.0f);
+    CHECK(kept.farClip > kept.nearClip);
+
+    // A camera that looks at where it stands is refused, and so is one with no target.
+    CHECK_FALSE(Call(session, "node_camera", R"({"eye":[1,2,3],"target":[1,2,3]})").ok);
+    CHECK_FALSE(Call(session, "node_camera", R"({"eye":[1,2,3]})").ok);
+    CHECK_FALSE(Call(session, "node_camera", R"({"eye":[0,0,0],"target":[1,0,0],"near":10,"far":5})").ok);
 }

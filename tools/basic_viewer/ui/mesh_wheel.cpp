@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/mesh_view.h"
 #include "edit/mesh_edits.h"
 #include "localization.h"
 #include "ui/element_overlay.h"
@@ -57,6 +58,7 @@ edit::MeshWheelState MeshWheel::State(const edit::EditSession& session) const {
                           ? !session.MeshPicks().Empty()
                           : !session.ElementPicks().EmptyAt(state.level);
     state.anyHidden = !ctx_.app.Documents().ActiveState().hiddenGeosets.empty();
+    state.hiddenMeshes = session.MeshView().hiddenMeshes;
     // An armed press is a tool in flight too, so the ring says the same thing
     // about it: starting another would settle this one.
     state.previewing = session.HasLive() || elements_.ToolArmed();
@@ -285,6 +287,9 @@ void MeshWheel::Run(edit::EditSession& session, u32 id) {
         break;
     case C::ShowAll:
         meshes_.ShowAll();
+        break;
+    case C::HiddenMeshes:
+        session.MeshView().hiddenMeshes = !session.MeshView().hiddenMeshes;
         break;
     case C::Frame:
         // The element selection when it has one, else the meshes: Z's rule.

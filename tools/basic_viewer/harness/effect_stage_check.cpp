@@ -9,6 +9,7 @@
 #include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/effect_view.h"
+#include "edit/viewport_profile.h"
 #include "io/wem/wem_import.h"
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/frame_ticker.h"
@@ -712,14 +713,16 @@ Outcome MainViewUntouched(Ctx& c) {
     if (edit::EffectNodes(c.session->Document(), c.session->ModelIndex(), c.session->DrawnProfile()).empty())
         return Say(Verdict::Skip, "no effect");
     renderer::RenderSettings& settings = c.service.Settings();
-    const DebugView userView = settings.GetDebugView();
-    const DisplayFlags userFlags = settings.GetDisplayFlags();
+    edit::ViewportStates& viewport = c.app.Views();
+    const edit::ViewportStates userViewport = viewport;
     const u32 userBackground = settings.BackgroundColorRaw();
-    // What the main view has up meanwhile: an ORM view, no grid, a colour.
-    settings.SetDebugView(DebugView::Roughness);
-    DisplayFlags flags = userFlags;
-    flags.showGrid = false;
-    settings.SetDisplayFlags(flags);
+    // What the workspace it returns to has up meanwhile: an ORM view, no
+    // grid, a colour. The view is each workspace's own (edit/viewport_profile.h),
+    // and the app's writer is what tells the renderer.
+    c.app.Edit().SetWorkspace(Workspace::Nodes);
+    viewport.Of(Workspace::Nodes).view = DebugView::Roughness;
+    viewport.SetShown(Workspace::Nodes, edit::kShowGrid, false);
+    c.app.ApplyViewport();
     settings.SetBackgroundColor(12, 34, 56);
     const DebugView view = settings.GetDebugView();
     const DisplayFlags held = settings.GetDisplayFlags();
@@ -737,18 +740,24 @@ Outcome MainViewUntouched(Ctx& c) {
         stage.RenderOffscreen(1.0f / 60.0f);
         const bool up = stage.ViewScene() != 0 && stage.ViewScene() != c.doc.scene;
         drewStage = drewStage || up;
-        // The main render's bracket: what the stage sets, it takes back.
+        // The frame's writer, then the main render's bracket: what the stage
+        // sets, it takes back.
+        c.app.ApplyViewport();
         stage.BeginMainView();
-        if (up && settings.GetDebugView() != DebugView::Off)
-            return Say(Verdict::Fail, "the stage drew under the user's debug view");
+        const bool stageView = settings.GetDebugView() == DebugView::Off && settings.ShowParticles();
         stage.EndMainView();
+        if (up && !stageView) {
+            viewport = userViewport;
+            return Say(Verdict::Fail, "the stage drew under another workspace's view");
+        }
     }
     c.app.Edit().SetWorkspace(Workspace::Nodes);
+    c.app.ApplyViewport();
 
     const DisplayFlags after = settings.GetDisplayFlags();
     const bool sameFlags = after.showGrid == held.showGrid && after.showParticles == held.showParticles &&
                            after.showRibbons == held.showRibbons;
-    const bool sameView = settings.GetDebugView() == view;
+    const bool sameView = settings.GetDebugView() == view && view == DebugView::Roughness;
     const bool sameBackground = settings.BackgroundColorRaw() == background;
     const Vector3f eyeAfter = c.service.SceneAt(c.doc.scene).Camera().GetSource();
     const Vector3f targetAfter = c.service.SceneAt(c.doc.scene).Camera().GetTarget();
@@ -756,8 +765,8 @@ Outcome MainViewUntouched(Ctx& c) {
                             targetAfter.x == target.x && targetAfter.y == target.y && targetAfter.z == target.z;
     const renderer::model::Actor* actorAfter = c.app.Playback().FocusActor();
     const bool sameTeam = !actorAfter || actorAfter->teamColor == team;
-    settings.SetDebugView(userView);
-    settings.SetDisplayFlags(userFlags);
+    viewport = userViewport;
+    c.app.ApplyViewport();
     settings.SetBackgroundColor(static_cast<u8>(userBackground & 0xFF), static_cast<u8>((userBackground >> 8) & 0xFF),
                                 static_cast<u8>((userBackground >> 16) & 0xFF));
     if (!drewStage)

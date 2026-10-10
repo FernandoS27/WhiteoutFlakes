@@ -195,9 +195,6 @@ private:
     /// the last thing done; a change undoes it and runs it again.
     void DrawAdjust(edit::EditSession& session);
     Command AdjustCommand(Adjust kind, const edit::UvViewOptions& options) const;
-    /// The 3D view's checker follows the window's Checker backdrop, through
-    /// whichever stream carries the active set (§10.3).
-    void SyncChecker(edit::EditSession& session);
     void StandDown();
 
     UiContext& ctx_;
@@ -244,8 +241,6 @@ private:
     std::vector<std::vector<u32>> marks_;
     std::vector<std::vector<u32>> flagged_;
     u32 marksSerial_ = 0;
-    /// This overlay set the render setting's checker, and takes it back.
-    bool checkerSet_ = false;
     UvProjectorTool projector_;
     /// What Adjust last runs again, and the step it made: the box is up only
     /// while that step is still the last one.

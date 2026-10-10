@@ -60,7 +60,7 @@ void LoadStartupSettingsFromIni(RenderService& service) {
 }
 
 void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& forceHd,
-                     std::string& languageCode) {
+                     std::string& languageCode, ViewKeys view) {
     IniMap ini;
     ini.Load(SettingsIniPath());
 
@@ -99,7 +99,7 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
             service.Settings().SetArtTier(static_cast<Wc3ArtTier>(v));
     }
 
-    {
+    if (view == ViewKeys::Renderer) {
         DisplayFlags df = service.Settings().GetDisplayFlags();
         bool dirty = false;
         auto loadFlag = [&](const char* key, bool& field) {
@@ -121,7 +121,8 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
             service.Settings().SetDisplayFlags(df);
     }
 
-    settings::Load(service.Settings(), ini, settings::kPhysicsOverlays);
+    if (view == ViewKeys::Renderer)
+        settings::Load(service.Settings(), ini, settings::kPhysicsOverlays);
     settings::Load(service.Settings(), ini, settings::kClothDeform);
     settings::Load(service.Settings(), ini, settings::kPhysicsSubstepping);
 
@@ -132,17 +133,17 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
     }
     // The key predates DebugView and keeps its name: the values are the same
     // integers, and one that is not a view turns the debug view off.
-    if (auto* s = ini.Get(KeyOf("HdDebugMode"))) {
+    if (auto* s = ini.Get(KeyOf("HdDebugMode")); s && view == ViewKeys::Renderer) {
         i32 v = 0;
         if (ParseInt(*s, v))
             service.Settings().SetHdDebugMode(v);
-        // The UV workspace sets the checkers and takes them back on leaving;
-        // a file saved while it was up must not open Preview on one.
-        const DebugView view = service.Settings().GetDebugView();
-        if (view == DebugView::UvChecker || view == DebugView::UvChecker2)
+        // A file the viewer saved while its UV workspace was up may hold a
+        // checker, which nobody picked.
+        const DebugView debugView = service.Settings().GetDebugView();
+        if (debugView == DebugView::UvChecker || debugView == DebugView::UvChecker2)
             service.Settings().SetDebugView(DebugView::Off);
     }
-    if (auto* s = ini.Get(KeyOf("LodOverride"))) {
+    if (auto* s = ini.Get(KeyOf("LodOverride")); s && view == ViewKeys::Renderer) {
         i32 v = 0;
         if (ParseInt(*s, v) && v >= -1 && v <= 3)
             service.Settings().SetLodOverride(v);
@@ -264,7 +265,7 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
 }
 
 void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bool forceHd,
-                     const std::string& languageCode, const HeldSettings& held) {
+                     const std::string& languageCode, const HeldSettings& held, ViewKeys view) {
     const fs::path path = SettingsIniPath();
     // Round-trip: load existing values first so unrelated keys (older
     // settings, future additions) don't get nuked when a single setting
@@ -298,7 +299,9 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
             std::string(tools::BackendNameOf(service.Settings().DefaultBackend()).iniName));
     ini.Set(KeyOf("PreferredDevice"), service.Settings().PreferredDevice());
 
-    {
+    // What a file already holds of these stays in it, for a build from
+    // before the view was the caller's.
+    if (view == ViewKeys::Renderer) {
         const DisplayFlags df = service.Settings().GetDisplayFlags();
         auto saveFlag = [&](const char* key, bool v) { ini.Set(KeyOf(key), v ? "1" : "0"); };
         saveFlag("ShowGrid", df.showGrid);
@@ -307,14 +310,14 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
         saveFlag("ShowEvents", df.showEvents);
         saveFlag("ShowCollisions", df.showCollisions);
         saveFlag("ShowLights", df.showLights);
+        settings::Save(service.Settings(), ini, settings::kPhysicsOverlays);
+        ini.Set(KeyOf("HdDebugMode"), ToString(service.Settings().HdDebugMode()));
+        ini.Set(KeyOf("LodOverride"), ToString(service.Settings().LodOverride()));
     }
-    settings::Save(service.Settings(), ini, settings::kPhysicsOverlays);
     settings::Save(service.Settings(), ini, settings::kClothDeform);
     settings::Save(service.Settings(), ini, settings::kPhysicsSubstepping);
     ini.Set(KeyOf("LightingMode"),
             ToString(static_cast<u32>(held.lighting.value_or(service.Settings().GetLightingMode()))));
-    ini.Set(KeyOf("HdDebugMode"), ToString(service.Settings().HdDebugMode()));
-    ini.Set(KeyOf("LodOverride"), ToString(service.Settings().LodOverride()));
     ini.Set(KeyOf("Tileset"), ToString(static_cast<u32>(io::GetCurrentTileset())));
     ini.Set(KeyOf("IblMode"), ToString(static_cast<u32>(held.ibl.value_or(service.Settings().GetIblMode()))));
     if (const auto* shadow = service.GetShadowService()) {

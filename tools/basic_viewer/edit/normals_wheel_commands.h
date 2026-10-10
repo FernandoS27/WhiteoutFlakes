@@ -55,6 +55,7 @@ enum class NormalsWheelCommand : u8 {
     HardEdges,
     Groups,
     Lines,
+    Tangents, ///< A `TangentShow`.
     Frame,
     Count,
 };
@@ -80,6 +81,7 @@ struct NormalsWheelState {
     bool hardEdges = true;
     bool groups = false;
     bool lines = false;
+    u8 tangents = 0; ///< A `TangentShow`.
 };
 
 struct NormalsWheelItem {

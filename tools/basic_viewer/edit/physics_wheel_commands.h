@@ -136,6 +136,7 @@ enum class PhysicsWheelCommand : u8 {
     FrameAll,
     ShowJoints,
     ShowCloth,
+    ShowDrivers,
     ChangeShape, ///< A `PhysicsShapeKind`, for the active shape.
     AddShape,    ///< In the last body kind.
     RemoveShape, ///< The active shape.
@@ -203,6 +204,7 @@ struct PhysicsWheelState {
     wem::ForceVolume fieldVolume = wem::ForceVolume::Sphere;
     bool showJoints = true;
     bool showCloth = true;
+    bool showDrivers = true;
     bool anyHidden = false;
     bool simulate = false;
     /// Why each verb cannot run, as a catalog key; null when it can.

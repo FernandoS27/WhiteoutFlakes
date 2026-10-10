@@ -50,8 +50,6 @@ struct EffectViewOptions {
     /// The Gizmo group's active tool (§5.1): for a `PRE2`, Area, Spread, Flight;
     /// 3 is Aim, every kind's.
     u32 tool = 0;
-    /// Camera ▸ Follow the emitter.
-    bool follow = false;
     /// The paths' popover (§3.4): radius and period, 0 for the kind's default.
     f32 radius = 0.0f;
     f32 period = 0.0f;

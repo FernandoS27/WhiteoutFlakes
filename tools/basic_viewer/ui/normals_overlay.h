@@ -101,10 +101,6 @@ public:
     void BlockForFrame() {
         blockFrame_ = true;
     }
-    /// Whether the grey view on screen is Clay's, not one the user picked.
-    bool ClaySet() const {
-        return claySet_;
-    }
     bool LinesCapped() const {
         return linesCapped_;
     }
@@ -118,7 +114,9 @@ private:
     void SelectAt(edit::EditSession& session, const edit::ElementScope& scope, bool doubleClick);
     void SelectIn(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 pointer);
     bool RunGizmo(edit::EditSession& session, const edit::ElementScope& scope, bool blocked);
-    void SyncClay(edit::EditSession& session);
+    /// The options as the view draws them this frame: the session's, less
+    /// what the viewport bar's eye hides while it is off.
+    edit::NormalsViewOptions Shown(edit::EditSession& session) const;
     void Publish(edit::EditSession& session, const edit::ElementScope& scope);
     void DrawLines(edit::EditSession& session, const edit::ElementScope& scope);
     void DrawStatus(edit::EditSession& session);
@@ -161,7 +159,6 @@ private:
     std::vector<edit::NormalLine> lines_;
     f32 linesSize_ = 0.0f; ///< The offered meshes' span, which a line's length is a share of.
     bool linesCapped_ = false;
-    bool claySet_ = false;
     bool blockFrame_ = false; ///< `BlockForFrame`'s request, taken by the next Build.
 
     std::string notice_;

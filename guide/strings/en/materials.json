@@ -1,0 +1,41 @@
+{
+  "_lang": "English",
+  "title": "Materials",
+  "standfirst": "Materials edits what the surface is drawn with: the model's materials, the layers each one is built from, and the textures the layers name. A sample at the top of the panel shows the selected material by itself, while the model keeps playing in the view.",
+
+  "alt.shot": "The Materials workspace: the hero playing in the view, and the Materials panel on the right with a lit sphere wearing the selected material, a list holding that one material, and below it the material's name, its layers and the first layer's blend mode and textures. Four numbered marks.",
+  "fig.shot": "{{UI:ribbon.mode.materials}}, on a Reforged model with one material.",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}.</strong> {{UI:mat.new}}, {{UI:mat.copy}}, {{UI:mat.delete}}, {{UI:mat.rename}} and {{UI:mat.purge}}. They act on materials or on textures, whichever tab the panel is on.",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}.</strong> How the sample is shown: its {{UI:preview.shape}}, its {{UI:preview.backdrop}}, its {{UI:preview.tiling}}, which {{UI:preview.view}} of the material, and whether it animates.",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}.</strong> The model in the view plays here, so its transport stays.",
+  "leg.panel": "<strong>The {{UI:ribbon.mode.materials}} panel</strong>, in two tabs. {{UI:mat.panel.tab.materials}} has the sample, the list, and the selected material's form. {{UI:mat.panel.tab.textures}} lists every texture the model names.",
+
+  "for.p1": "A material is a stack of <strong>layers</strong>, drawn one over the other. Each layer has a {{UI:mat.field.filter_mode}}, which says how it lies over what is under it, the textures it reads, an {{UI:mat.field.alpha}}, and a set of {{UI:mat.field.shading}} switches. A Reforged (HD) layer reads six textures, one for each job: {{UI:mat.slot.diffuse}}, {{UI:mat.slot.normal}}, {{UI:mat.slot.orm}}, {{UI:mat.slot.emissive}}, {{UI:mat.slot.team}} and {{UI:mat.slot.environment}}.",
+  "for.p2": "A mesh wears one material, and a material can be worn by many meshes. The list says how many use each one, {{UI:mat.section.used_by}} names them, and {{UI:mat.section.geosets}} is where a mesh is given a different one.",
+  "for.p3": "Materials belong to a profile. A document that carries both the Reforged and the Classic profile has two sets of materials over one geometry, and this workspace edits the set of the active profile: see <a href=\"profiles.html\">Profiles</a>.",
+
+  "c.purge": "Deletes every material that no mesh and no emitter uses.",
+  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} and {{UI:mat.layer.down}} build the stack. {{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} or {{UI:edit.filter.modulate2x}}.",
+  "c.shading": "A tick for each: {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} and {{UI:mat.bit.ambient_occlusion}} among them.",
+  "c.shader": "Which of the game's shaders draws the layer: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} or {{UI:mat.shader.sd}}.",
+  "c.tvanim": "{{UI:curves.add_texture_animation}} gives the layer one. The {{UI:tvanim.open}} then moves, turns and scales the layer's UVs over time.",
+  "c.tex.new": "On the {{UI:mat.panel.tab.textures}} tab. {{UIT:tex.new.tip}}",
+  "c.tex.relink": "On the {{UI:mat.panel.tab.textures}} tab, where {{UI:mat.rename}} becomes {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.rebake": "On the {{UI:mat.panel.tab.textures}} tab. Redraws the textures from one of the model's UV sets into another, so that a new layout keeps the old painting.",
+
+  "s.shape": "<strong>{{UI:preview.shape}} and {{UI:preview.backdrop}}.</strong> The sample is a {{UI:preview.shape.sphere}}, a {{UI:preview.shape.box}}, a {{UI:preview.shape.cylinder}} or a {{UI:preview.shape.plane}}, over a {{UI:preview.backdrop.checker}}, the {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} or {{UI:preview.backdrop.white}}. A checker shows through whatever is transparent.",
+  "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, or one channel of the material alone: its colour, its normals, its roughness and so on.",
+  "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, on each layer: which of the mesh's sets of UVs the layer reads.",
+
+  "w.1": "Pick a material in the list. The sample shows it.",
+  "w.2": "Change a layer: its textures, its blend mode, its alpha, its switches. The sample and the model both follow.",
+  "w.3": "To bring in a new image, go to the {{UI:mat.panel.tab.textures}} tab and press {{UI:tex.new}}. It can come from a game's archives, from disk, or be a replaceable one such as the team colour.",
+  "w.4": "To give a mesh another material, use {{UI:mat.section.geosets}} here, or the material box in the <a href=\"mesh.html\">Mesh</a> panel.",
+  "w.5": "{{UI:mat.purge}} what is left unused, on each tab.",
+  "note": "<strong>A Generic profile's materials are not edited here.</strong> {{UIT:mat.panel.generic}}",
+
+  "next": "Next: Effects"
+}

@@ -1,0 +1,32 @@
+{
+  "_lang": "English",
+  "title": "Workshop",
+  "standfirst": "The Workshop holds the tools that work on the whole model, or that bring something in from another one. Each is a small workspace of its own: picking one changes the ribbon's {{UI:ribbon.group.workshop}} group, the panel, and what the view shows.",
+
+  "alt.shot": "The Workshop: its tool menu open under the ribbon, listing five tools under Animation, four under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.",
+  "fig.shot": "The {{UI:ribbon.mode.workshop}}, with its tool menu open and the {{UI:workshop.tool.scene_rescale}} picked.",
+  "leg.tool": "<strong>The tool button</strong>, first in the {{UI:ribbon.group.workshop}} group, with its menu open. Its tooltip: {{UIT:workshop.tool.tip}}. Whatever else is in the group belongs to the tool that is picked.",
+  "leg.panel": "<strong>The {{UI:ribbon.mode.workshop}} panel.</strong> The same choice in a box under {{UI:workshop.tool}}, then the tool's form.",
+
+  "for.p1": "The other workspaces each edit one part of a model, one thing at a time. A Workshop tool is a whole job: change the model's size, bring another model's animations across, break a wall into rubble. It asks for a few choices, shows what would happen, and does it in one press.",
+  "for.p2": "There are ten, in three groups: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} and {{UI:workshop.category.camera}}.",
+
+  "h.tools": "The tools",
+  "th.tool": "Tool",
+  "t.anim_transfer": "Plays another model's animations on this model's skeleton, and brings over the ones you choose. The two skeletons do not have to match: the tool pairs their bones, and you correct the pairs it got wrong.",
+  "t.track_sets": "Groups tracks that an animation plays on a layer of its own, over the rest of the animation, as StarCraft II's split-body animations do. The StarCraft II export writes them. Other formats play every track together.",
+  "t.fracture": "Breaks the picked meshes into pieces, along planes you place or around a centre. Each piece gets a bone of its own, which physics moves or you key, and a blast can be played on the draft before any of it is made part of the model.",
+  "tools.p1": "Most of them share one habit, which their own descriptions repeat: the view previews the result while the form is being filled in, and the model changes only when the tool's main button is pressed. That press is one step for {{UI:edit.undo}}.",
+
+  "h.transfer": "The controls of Anim Transfer",
+  "transfer.p1": "{{UI:workshop.tool.anim_transfer}} is the tool the Workshop opens on, and the one with the most to set. The other tools' forms are short, and every control in them has a tooltip.",
+
+  "w.1": "Pick the tool, from the ribbon's menu or the panel's box.",
+  "w.2": "For {{UI:workshop.tool.anim_transfer}}: pick the donor model, from disk or out of a game's archives.",
+  "w.3": "Tick the animations to bring, and choose whether they are added, merged by name, or replace the model's own.",
+  "w.4": "Look down the {{UI:workshop.equivalence}} table. A row with no donor gets no motion. Click its donor cell to give it one.",
+  "w.5": "Tick {{UI:workshop.preview}}, play an animation ({{KEY:play_pause}}), and when it looks right press {{UI:workshop.transfer}}.",
+  "note": "<strong>One of these tools is also reachable from where it is needed.</strong> {{UI:ribbon.reduce_keys}} in the <a href=\"animations.html\">Animations</a> ribbon goes straight to the Workshop with {{UI:workshop.tool.reduce_keys}} picked.",
+
+  "next": "Next: the tutorial, a house from a box"
+}

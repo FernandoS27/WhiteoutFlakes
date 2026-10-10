@@ -841,6 +841,15 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
                 overlay_.BeginCreate(tool);
         }
     }
+    // Under the Camera type: one made where the view stands, looking where it
+    // looks. A press, not a tool to place, so it is a row of its own.
+    if (static_cast<i32>(edit::CategoryOf(edit::CreateTool::Camera)) == category_ &&
+        edit::ToolOffered(session.DrawnProfile(), edit::CreateTool::Camera)) {
+        if (ImGui::Button(T("viewport.view.create_camera"), ImVec2(-FLT_MIN, 0.0f)))
+            overlay_.CreateCameraFromView();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("viewport.view.create_camera.tip"));
+    }
 
     ImGui::SeparatorText(T("edit.create.name_parent"));
     ImGui::PushItemWidth(-kLabelWidth);

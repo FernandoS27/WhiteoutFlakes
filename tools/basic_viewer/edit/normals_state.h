@@ -37,6 +37,9 @@ struct NormalsViewOptions {
 
     /// The views (§6.3). Clay is on when the workspace is first entered.
     bool clay = true;
+    /// Clay with the model's normal maps left in: off, the actor is built
+    /// without them, so the grey shades by the vertex normals alone.
+    bool normalMaps = false;
     bool hardEdges = true;
     bool groups = false;
     bool lines = false;

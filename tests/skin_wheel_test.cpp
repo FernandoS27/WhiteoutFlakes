@@ -8,6 +8,8 @@
 
 #include "edit/skin_view.h"
 #include "edit/skin_wheel_commands.h"
+#include "edit/viewport_profile.h"
+#include "edit/wheel_commands.h"
 
 #include <whiteout/models/wem/nodes/tree.h>
 
@@ -330,7 +332,13 @@ TEST_CASE("U5 every id a ring hands back is one the dispatch can run", "[skin][w
                     CHECK(arg < 6u); // core::WeightViewMode::Count_
                     break;
                 case C::PointsShown:
+                case C::ShowDepth:
                     CHECK(arg < 3u);
+                    break;
+                case C::ShowRig:
+                    // An emphasis row of the node wheel's own id space.
+                    CHECK(arg >= static_cast<u32>(edit::wheel::kShowHierarchy0));
+                    CHECK(arg < static_cast<u32>(edit::wheel::kShowRowEnd));
                     break;
                 case C::Generate:
                     CHECK(arg <= static_cast<u32>(edit::SkinAutoMethod::RigidPerIsland));
@@ -361,4 +369,76 @@ TEST_CASE("U5 every id a ring hands back is one the dispatch can run", "[skin][w
         CAPTURE(static_cast<u32>(c));
         CHECK(offered.count(static_cast<C>(c)) == 1u);
     }
+}
+
+TEST_CASE("the wheel holds every row the viewport bar lists for it", "[skin][wheel][viewport]") {
+    // VIEWPORT_MENU_REDESIGN.md §8.7, §9.3. Before this the wheel had no row
+    // for the rig at all, and the viewport menu was the only way to Depth.
+    edit::SkinWheelState state = Full();
+    state.view.bones = false;
+    state.view.depth = 1; // Ghost
+    state.hierarchyRadius = 2;
+    state.dimUnrelated = false;
+    state.isolateFocus = true;
+    const edit::SkinWheelRing view = edit::BuildSkinSubmenu(SkinSubmenu::View, state);
+    // The rig's rows are the tail of View's list: the six views keep their
+    // directions, and the first rings, whose lists are full, gain no row.
+    const edit::SkinWheelRing& show = view;
+    CHECK(view.sectors == 6);
+    const auto in = [](const edit::SkinWheelRing& ring, C command, u32 arg) -> const SkinWheelItem* {
+        for (const SkinWheelItem& item : ring.items)
+            if (item.opens == SkinSubmenu::None && item.id == edit::PackSkinWheel(command, arg))
+                return &item;
+        return nullptr;
+    };
+    const auto pipped = [](const SkinWheelItem* item, bool on) {
+        REQUIRE(item != nullptr);
+        CHECK(item->sticky);
+        CHECK(item->check == (on ? tools::WheelCheck::On : tools::WheelCheck::Off));
+    };
+    for (const edit::ViewRow row : edit::RowsOf(Workspace::Skin)) {
+        if (!edit::InfoOf(row).wheel)
+            continue;
+        INFO(edit::InfoOf(row).key);
+        switch (row) {
+        case edit::ViewRow::WeightViews:
+            for (u32 mode = 0; mode < 6; ++mode)
+                CHECK(in(view, C::SetView, mode) != nullptr);
+            break;
+        case edit::ViewRow::WeightContours:
+            CHECK(Find(view, C::Contours) != nullptr);
+            break;
+        case edit::ViewRow::Points:
+            for (u32 which = 0; which < 3; ++which)
+                CHECK(in(view, C::PointsShown, which) != nullptr);
+            break;
+        case edit::ViewRow::HiddenMeshes:
+            CHECK(Find(view, C::HiddenMeshes) != nullptr);
+            break;
+        case edit::ViewRow::Bones:
+            pipped(in(show, C::ShowBones, 0), false);
+            break;
+        case edit::ViewRow::Depth:
+            for (u32 depth = 0; depth < 3; ++depth)
+                pipped(in(show, C::ShowDepth, depth), depth == 1);
+            break;
+        case edit::ViewRow::Hierarchy:
+            for (u32 hops = 0; hops <= edit::kMaxHierarchyRadius; ++hops)
+                pipped(in(show, C::ShowRig, edit::wheel::kShowHierarchy0 + hops), hops == 2);
+            break;
+        case edit::ViewRow::DimUnrelated:
+            pipped(in(show, C::ShowRig, edit::wheel::kShowDimUnrelated), false);
+            break;
+        case edit::ViewRow::FocusSelection:
+            pipped(in(show, C::ShowRig, edit::wheel::kShowFocus), true);
+            break;
+        default:
+            FAIL("no command on the Skin wheel for this row");
+        }
+    }
+    // None of the rig's rows is a sector, and every first ring reaches View.
+    for (usize i = 0; i < static_cast<usize>(view.sectors); ++i)
+        CHECK(edit::SkinWheelCommandOf(view.items[i].id) == C::SetView);
+    for (const SkinRing ring : {SkinRing::Selection, SkinRing::Empty, SkinRing::Paint})
+        CHECK(edit::BuildSkinRing(ring, state).items[7].opens == SkinSubmenu::View);
 }

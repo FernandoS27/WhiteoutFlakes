@@ -1,17 +1,19 @@
 #pragma once
 
 // ============================================================================
-// The viewport's menu: a label in the 3D view's top-left corner, where 3ds Max
-// puts its viewport labels, that opens every display option in one place — the
-// camera the view is seen through, how the geometry is drawn and which geosets,
-// the debug views, what else the scene shows, and in the Nodes and Animations
-// workspaces which nodes it marks.
-// The label names the camera and the geometry mode, so the view says what it is
-// without being opened.
+// The viewport bar (VIEWPORT_MENU_REDESIGN.md): three plates in the 3D view's
+// top-left corner, where 3ds Max puts its viewport labels, one for each thing
+// a view is asked -- through what it looks (View), how it draws the model
+// (Shading), and what else it shows (Show). The first two say their answer, so
+// the view reads without being opened.
 //
-// Everything here writes the setting it names; the renderer draws what the
-// settings say (DEBUG_VIEW_DESIGN.md §9 for the geometry modes).
+// Which rows each menu holds is the active workspace's, from one table
+// (edit/viewport_profile.h): a row a workspace has no use for is absent. A row
+// writes the workspace's view state or the session's view options and nothing
+// else; the app tells the renderer (ViewerApp::ApplyViewport).
 // ============================================================================
+
+#include "edit/viewport_profile.h"
 
 #include <string>
 
@@ -28,75 +30,85 @@ class ViewportMenu {
 public:
     ViewportMenu(UiContext& ctx, MeshOverlay& meshOverlay, SkinOverlay& skinOverlay);
 
-    /// The label and, once it is clicked, its menu. Before the node overlay, so
-    /// the overlay sees the label's claim on the mouse.
+    /// The plates and, once one is clicked, its menu. Before the node overlay,
+    /// so the overlay sees the bar's claim on the mouse.
     void Build();
 
-    /// Show ▸ View Cube.
+    /// View ▸ View Cube.
     bool ShowViewCube() const {
         return showViewCube_;
     }
 
-    /// A submenu the `--ui-shot` harness holds open under the menu.
-    enum class ShotSubmenu { None, Nodes, Geosets, Weights, Stage };
+    enum class Plate : u8 { None, View, Shading, Show };
+    /// A submenu the `--ui-shot` harness holds open under its plate's menu.
+    enum class ShotSubmenu : u8 { None, DebugViews, Geosets };
 
-    /// The `--ui-shot` harness: hold the menu open — re-requested every frame,
-    /// because a window appearing takes focus and closes popups — and
+    /// The `--ui-shot` harness: hold @p plate's menu open -- re-requested every
+    /// frame, because a window appearing takes focus and closes popups -- and
     /// @p submenu under it.
-    void HoldOpenForShot(ShotSubmenu submenu = ShotSubmenu::None) {
-        shotHold_ = true;
+    void HoldOpenForShot(Plate plate, ShotSubmenu submenu = ShotSubmenu::None) {
+        shotPlate_ = plate;
         shotSubmenu_ = submenu;
     }
 
-    /// 3ds Max's "Create Camera From View": a camera node where the view stands,
-    /// looking where it looks, and the view then looking through it. View ▸
-    /// Create Camera From View, and the harness.
-    void CreateCameraFromView();
+    /// Shading ▸ Edges, and its key: where the workspace has them.
+    void ToggleEdges();
+    /// See-Through with Edges, and back to what was up: the wireframe's key.
+    void ToggleWireframe();
+    /// The eye: every Show row off and back on, no tick changed.
+    void ToggleOverlays();
 
 private:
-    /// What the label says: the camera, then the geometry mode or the debug
-    /// view in its place.
-    const char* LabelText();
-    void BuildItems();
-    /// Perspective or, under Camera, one of the model's cameras; and a camera
-    /// made from the view.
-    void BuildView();
-    void BuildGeometry();
-    void BuildDebugViews();
-    void BuildLod();
+    /// What a menu's rows read and write this frame.
+    struct Frame {
+        Workspace workspace = Workspace::Preview;
+        edit::EditSession* session = nullptr;
+        /// What the app will tell the renderer: the plates and the greyed rows
+        /// speak of what is drawn, which a workspace's own surface decides.
+        edit::ViewportFrame resolved;
+    };
+    Frame FrameNow() const;
+
+    /// One plate: its glyph, its words if it has any, and a caret.
+    bool PlateButton(const char* id, int icon, const char* text, bool open, bool struck = false);
+    /// The plate's menu, hung under it: every row of @p menu the workspace has.
+    void BuildMenu(edit::ViewMenu menu, const Frame& frame);
+    /// One row, whichever menu it is in. The one place a row is drawn.
+    void BuildRow(edit::ViewRow row, const Frame& frame);
+    void BuildCameras();
+    /// The surface radio's row for one of the four.
+    void BuildSurface(edit::ViewRow row, DebugView view, const Frame& frame);
+    void BuildDebugViews(const Frame& frame);
+    /// The level drawn: a parsed file's own, or the one an edited document's
+    /// export will write.
+    void BuildLod(const Frame& frame);
     /// Geosets ▸: a checkbox per geoset of the focus actor, which hides it from
-    /// view without touching the model (DocumentState::hiddenGeosets); in the
-    /// Mesh workspace, the selection's Hide and Isolate above them.
+    /// view without touching the model (DocumentState::hiddenGeosets).
     void BuildGeosets();
-    void BuildShow();
-    void BuildPhysics();
-    /// The node markers' filters, which gate picking as well.
-    void BuildNodes();
-    /// Weights ▸ (EDIT_MODE_SKIN_DESIGN.md §2.5): the view, its contours and
-    /// opacity, the dots, and what a click selects.
-    void BuildWeights();
-    void BuildGraphics();
-    /// The session whose node bodies the view draws: the Nodes or Animations
-    /// workspace's, or null anywhere else.
-    edit::EditSession* NodesShown();
-    /// The session while the Effects workspace is up: Stage ▸ shows, and what
-    /// the stage does not draw hides (EDIT_MODE_EFFECTS_DESIGN.md §2.5).
-    edit::EditSession* EffectsShown();
-    void BuildStage(edit::EditSession& session);
-    /// The session while the Skin workspace is up, which is the only place
-    /// Weights ▸ appears; null otherwise.
-    edit::EditSession* WeightsShown();
+    void BuildWrittenAs(edit::EditSession& session);
+    /// What the Shading plate reads: the surface, the workspace's own, or the
+    /// debug view picked in its place, and Edges when they are on.
+    std::string ShadingText(const Frame& frame);
+    std::string ViewText();
+    /// A surface's or a debug view's name, as its row has it.
+    const char* ViewName(DebugView view) const;
+    /// The chip: what is hidden, and the way back.
+    void BuildHiddenChip(const Frame& frame);
+    void ShowAllHidden(const Frame& frame);
+    /// A renderer flag's tick, as a row that keeps its menu open.
+    void FlagRow(edit::ViewRow row, const Frame& frame, const char* disabledTip = nullptr);
 
     UiContext& ctx_;
     MeshOverlay& meshOverlay_;
     SkinOverlay& skinOverlay_;
-    std::string label_;
+    std::string viewText_;
+    std::string shadingText_;
     bool showViewCube_ = true;
-    bool shotHold_ = false;
+    Plate shotPlate_ = Plate::None;
     ShotSubmenu shotSubmenu_ = ShotSubmenu::None;
-    /// The hidden-and-frozen note was clicked: open the menu on `Nodes ▸`,
-    /// once, next frame (EDIT_MODE_READABILITY_DESIGN.md §8.4).
-    bool openNodes_ = false;
+    /// What each workspace had up before the wireframe's key, to go back to.
+    edit::ViewportState beforeWire_[kWorkspaceCount];
+    bool wired_[kWorkspaceCount] = {};
 };
 
 } // namespace whiteout::flakes

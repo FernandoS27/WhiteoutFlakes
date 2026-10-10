@@ -346,7 +346,7 @@ void EffectOverlay::BuildPre2(edit::EditSession& session, u32 node, const edit::
     const Vector3f zG = flight.zG;
     const f32 variation = values[4];
     const u32 tool = session.EffectView().tool;
-    const bool all = session.EffectView().allShapes;
+    const bool all = session.EffectView().allShapes && ctx_.app.OverlaysShown();
     const bool axisEndOn = edit::AxisEndOn(s.z, projection.forward);
 
     std::vector<Handle> handles;
@@ -544,7 +544,7 @@ void EffectOverlay::BuildPrem(edit::EditSession& session, u32 node, const edit::
     flight.zG = edit::GravityAxis(s, wem::hasFlag(source.flags, wem::NodeFlags::ModelSpace));
     flight.forward = projection.forward;
     const u32 tool = session.EffectView().tool;
-    const bool all = session.EffectView().allShapes;
+    const bool all = session.EffectView().allShapes && ctx_.app.OverlaysShown();
     const bool axisEndOn = edit::AxisEndOn(s.z, projection.forward);
     const auto shapeColour = [&](u32 of) { return of == tool ? kShape : kFaint; };
     std::vector<Handle> handles;

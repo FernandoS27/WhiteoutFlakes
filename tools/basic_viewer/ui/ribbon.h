@@ -79,6 +79,7 @@ private:
     void BuildPlaybackGroup();
     void BuildSceneGroup();
     void BuildLookGroup();
+    void BuildWc3Look();
     void BuildToolsGroup();
     // ---- The Nodes workspace (EDIT_MODE_DESIGN.md §4) ----
     /// All, None, Invert, Subtree and List; and Delete, in Nodes only — in

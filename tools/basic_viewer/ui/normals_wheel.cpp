@@ -58,6 +58,7 @@ edit::NormalsWheelState NormalsWheel::State(edit::EditSession& session) const {
     state.hardEdges = options.hardEdges;
     state.groups = options.groups;
     state.lines = options.lines;
+    state.tangents = static_cast<u8>(options.tangents);
     return state;
 }
 
@@ -179,6 +180,9 @@ void NormalsWheel::Run(edit::EditSession& session, u32 id) {
         break;
     case C::Lines:
         options.lines = !options.lines;
+        break;
+    case C::Tangents:
+        options.tangents = static_cast<edit::TangentShow>(edit::NormalsWheelArgOf(id));
         break;
     case C::Frame:
         // The key's own fallback: with nothing selected, the meshes.

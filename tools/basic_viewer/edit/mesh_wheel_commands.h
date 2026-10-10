@@ -93,6 +93,7 @@ enum class MeshWheelCommand : u8 {
     Isolate,
     ShowAll,
     Frame,
+    HiddenMeshes, ///< The ghosts of the meshes the model hides at rest.
     // Level >.
     SetLevel, ///< A `MeshLevel`.
     Count,
@@ -120,6 +121,8 @@ struct MeshWheelState {
     bool selection = false;
     /// A mesh's geometry is hidden, so Show All has something to do.
     bool anyHidden = false;
+    /// `MeshViewOptions::hiddenMeshes`.
+    bool hiddenMeshes = true;
     /// A tool's preview is open: the ring's tools would settle it, and say so.
     bool previewing = false;
     /// Merge would run (the panel's own check).

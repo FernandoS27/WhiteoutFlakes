@@ -227,6 +227,10 @@ enum class Hotkey : u16 {
     TvAnimOpen,
     // Help ▸ Guide, appended likewise.
     Guide,
+    // The viewport bar's (VIEWPORT_MENU_REDESIGN.md §11), appended likewise.
+    ViewEdges,
+    ViewWireframe,
+    ViewOverlays,
     Count,
 };
 

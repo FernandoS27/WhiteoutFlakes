@@ -8,7 +8,8 @@
     python scripts/guide.py coverage [prefix]   what the guide has not named yet
     python scripts/guide.py web <dir>           the one-page edition, for publishing
 
-Reads   guide/guide.json                   the chapters, in order, and the languages
+Reads   guide/guide.json                   the chapters, in order, and the languages; a chapter
+                                           with `parts` is a section, and each part a page of its own
         guide/shell.html                   what every page shares
         guide/pages/<chapter>.html         a chapter's structure: markup and tokens
         guide/strings/<lang>/<chapter>.json    its prose, one file a language
@@ -24,7 +25,8 @@ Writes  resources/guide/<lang>/<chapter>.html, resources/guide/guide.css,
 
 Tokens  {{T:key}}        prose, from the chapter's strings (or `_shell`'s)
         {{UI:key}}       a catalog value as the interface shows it, marked up; {{UIT:key}} as bare text
-        {{KEY:command}}  that command's default keys, as key caps; {{KEYT:command}} as bare text
+        {{KEY:command}}  that command's default keys, as key caps; {{KEYT:command}} as bare text;
+                         {{KEY1:command}} the first of them alone, for a sentence
         {{IMG:name}}     a picture's address; its `<img>` also gets the picture's size
 
 Nothing generated is edited by hand. The pictures are the one output `build`
@@ -59,7 +61,7 @@ QUALITY = 82  # as the Mill guide's: a fifth of the PNG, and 11 px text still re
 
 T_TOKEN = re.compile(r"\{\{T:([\w.\-]+)\}\}")
 UI_TOKEN = re.compile(r"\{\{(UIT?):([\w.\-]+)\}\}")
-KEY_TOKEN = re.compile(r"\{\{(KEYT?):(\w+)\}\}")
+KEY_TOKEN = re.compile(r"\{\{(KEY[T1]?):(\w+)\}\}")
 IMG_TOKEN = re.compile(r"\{\{IMG:([\w\-]+)\}\}")
 IMG_TAG = re.compile(r'<img src="\{\{IMG:([\w\-]+)\}\}"')
 ANY_TOKEN = re.compile(r"\{\{[^}]*\}\}")
@@ -243,7 +245,17 @@ class Sources:
     def __init__(self) -> None:
         config = json.loads((GUIDE / "guide.json").read_text(encoding="utf-8"))
         self.languages: list[str] = config["languages"]
-        self.chapters: list[str] = config["chapters"]
+        # Every page in reading order, a section's parts after it; `parent` says whose part one is.
+        self.chapters: list[str] = []
+        self.parent: dict[str, str] = {}
+        for entry in config["chapters"]:
+            section, parts = (entry, []) if isinstance(entry, str) else (entry["id"], entry["parts"])
+            self.chapters.append(section)
+            for part in parts:
+                self.chapters.append(part)
+                self.parent[part] = section
+        if repeated := sorted({c for c in self.chapters if self.chapters.count(c) > 1}):
+            raise GuideError(f"guide.json names {repeated} twice")
         if self.chapters[:1] != ["index"]:
             raise GuideError("guide.json: the first chapter is `index`, the page Help > Guide falls back to")
         self.shell = (GUIDE / "shell.html").read_text(encoding="utf-8")
@@ -323,6 +335,8 @@ class Renderer:
         value = self.catalog[key]
         if re.search(r"%[-+ #0-9.]*[a-zA-Z]", value):
             raise GuideError(f"{{{{UI:{key}}}}} is a format string ({value!r}); write the sentence in the strings")
+        # A tooltip that ends on its command's token ends on its key; a page's table has a column for it.
+        value = re.sub(r"\s*\{(\w+)\}$", lambda m: "" if m.group(1) in self.s.hotkeys else m.group(0), value)
         # A hint names its keys as {command} tokens (hotkeys::Expand).
         value = re.sub(r"\{(\w+)\}", lambda m: self.key_text(m.group(1)) if m.group(1) in self.s.hotkeys else m.group(0),
                        value)
@@ -340,8 +354,9 @@ class Renderer:
     def key_text(self, name: str) -> str:
         return ", ".join("+".join(parts) for parts in self.keys(name))
 
-    def key_html(self, name: str) -> str:
-        return ", ".join("+".join(f"<kbd>{html.escape(p)}</kbd>" for p in parts) for parts in self.keys(name))
+    def key_html(self, name: str, first: bool = False) -> str:
+        return ", ".join("+".join(f"<kbd>{html.escape(p)}</kbd>" for p in parts)
+                         for parts in self.keys(name)[:1 if first else None])
 
     def text(self, template: str, part: str) -> str:
         """@p template with every token but the pictures' filled in."""
@@ -357,8 +372,8 @@ class Renderer:
         out = T_TOKEN.sub(prose, template)
         out = UI_TOKEN.sub(lambda m: (f'<span class="ui">{html.escape(self.ui_text(m.group(2)))}</span>'
                                       if m.group(1) == "UI" else html.escape(self.ui_text(m.group(2)))), out)
-        out = KEY_TOKEN.sub(lambda m: self.key_html(m.group(2)) if m.group(1) == "KEY"
-                            else html.escape(self.key_text(m.group(2))), out)
+        out = KEY_TOKEN.sub(lambda m: html.escape(self.key_text(m.group(2))) if m.group(1) == "KEYT"
+                            else self.key_html(m.group(2), first=m.group(1) == "KEY1"), out)
         return out
 
     def title(self, chapter: str) -> str:
@@ -417,20 +432,34 @@ document.addEventListener('click', function (event) {
 
 
 def nav(r: Renderer, current: str | None, web: bool) -> str:
-    """The rail: every chapter, and the sections of the one being read."""
+    """The rail: every chapter, a section's parts under it, and the headings of the page being read."""
+    parent = r.s.parent
     out = []
     number = 0
+    group = None  # the section whose parts are being listed
     for chapter in r.s.chapters:
+        part = chapter in parent
+        if group and not part:
+            out.append("</div>")
+            group = None
+        if not part and chapter in parent.values():
+            group = chapter
+            # A narrow page lists a section's parts only while one of them, or it, is being read.
+            is_open = " open" if chapter in (current, parent.get(current or "")) else ""
+            out.append(f'<div class="nav-group{is_open}">')
         here = " current" if chapter == current else ""
         href = f"#{chapter}" if web else f"{chapter}.html"
-        # A tutorial is not one of the numbered chapters: it carries a mark instead.
-        mark = TUTORIAL_MARK if chapter.startswith("tutorial-") else str(number)
-        number += mark != TUTORIAL_MARK
-        out.append(f'<div class="nav-ch{here}" data-ch="{chapter}">')
+        # A tutorial is not one of the numbered chapters: it carries a mark instead. A part
+        # carries none, and stands under its section's number.
+        mark = "" if part else TUTORIAL_MARK if chapter.startswith("tutorial-") else str(number)
+        number += mark.isdigit()
+        out.append(f'<div class="nav-ch{" part" if part else ""}{here}" data-ch="{chapter}">')
         out.append(f'<a class="ch" href="{href}"><span class="n">{mark}</span>{html.escape(r.title(chapter))}</a>')
         for ident, words in r.sections(chapter):
             target = f"#{chapter}-{ident}" if web else f"{chapter}.html#{ident}"
             out.append(f'<a class="sec" href="{target}">{html.escape(words)}</a>')
+        out.append("</div>")
+    if group:
         out.append("</div>")
     return "\n".join(out)
 
@@ -469,6 +498,9 @@ WEB_SCRIPT = """<script>
     chapters.forEach(function (c) { c.hidden = c !== chapter; });
     [].forEach.call(document.querySelectorAll('.nav-ch'), function (n) {
       n.classList.toggle('current', n.getAttribute('data-ch') === chapter.id);
+    });
+    [].forEach.call(document.querySelectorAll('.nav-group'), function (g) {
+      g.classList.toggle('open', !!g.querySelector('.nav-ch.current'));
     });
     if (el && el !== chapter) { el.scrollIntoView(); } else { window.scrollTo(0, 0); }
   }
@@ -770,7 +802,7 @@ def _capture(name: str, shot: dict, exe: Path, roots: dict[str, str], work: Path
     for stale in (png, rects):
         stale.unlink(missing_ok=True)
     run = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
-                         env={**os.environ, **shot.get("env", {})})
+                         env={**os.environ, **{k: path(v) for k, v in shot.get("env", {}).items()}})
     if f"[uishot] {shot['panel']}:" not in run.stdout or not png.exists() or not rects.exists():
         tail = (run.stderr or run.stdout).strip().splitlines()[-3:]
         raise GuideError(f"{name}: the viewer took no picture of {shot['panel']}: {' | '.join(tail)}")

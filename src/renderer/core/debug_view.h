@@ -156,11 +156,22 @@ inline constexpr DebugFrame ResolveDebugFrameView(DebugView v) {
 // (EDIT_MODE_SKIN_DESIGN.md §4.4). It adds the overlay's `weights` style beside
 // `marks` and, like it, changes nothing else — a frame with neither is
 // byte-identical to one before either existed.
+// `edgesWanted`: the viewport draws its edges over whatever the view is
+// (Viewport::edgedFaces; 3ds Max's Edged Faces). It adds the overlay's `edges`
+// style and, like the two above, drops no pass: over Off the frame is the real
+// one with lines on it. A view that already draws its edges is left as it is.
 inline constexpr DebugFrame ResolveDebugFrame(DebugView v, bool marksWanted = false,
-                                              bool weightsWanted = false) {
+                                              bool weightsWanted = false, bool edgesWanted = false) {
     DebugFrame f = ResolveDebugFrameView(v);
     f.overlay.marks = marksWanted;
     f.overlay.weights = weightsWanted;
+    if (edgesWanted && !f.overlay.edges) {
+        f.overlay.edges = true;
+        f.overlay.edgesOver = true;
+        // Over drawn surfaces the far side hides; over See-Through, which
+        // draws none, nothing does: that pair is the wireframe.
+        f.overlay.occluded = f.drawSurfaces;
+    }
     return f;
 }
 

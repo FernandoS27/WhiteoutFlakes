@@ -189,7 +189,7 @@ void MeshPanel::BuildCreateTab(edit::EditSession& session) {
         char step[192];
         std::snprintf(step, sizeof(step), T("edit.mesh.step.of"),
                       static_cast<int>(edit::StepNumber(draft)),
-                      static_cast<int>(edit::StepCount(draft)), T(edit::StepKey(draft)));
+                      static_cast<int>(edit::StepCount(draft)), hotkeys::Expand(T(edit::StepKey(draft))).c_str());
         ImGui::TextWrapped("%s", step);
     }
 
@@ -838,7 +838,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             std::snprintf(step, sizeof(step), T("edit.mesh.step.of"),
                           static_cast<int>(edit::StepNumber(draft)),
                           static_cast<int>(edit::StepCount(draft)),
-                          T(edit::StepKey(draft)));
+                          hotkeys::Expand(T(edit::StepKey(draft))).c_str());
             ImGui::TextWrapped("%s", step);
         }
         if (running != edit::ToolId::None) {
@@ -1162,7 +1162,8 @@ void MeshPanel::BuildLodSection(edit::EditSession& session) {
 
     // Preview level (§8.3): the actor rebuilt from a copy with the ladder
     // made, pinned to one level; never the viewport's saved override (C17).
-    ImGui::BeginDisabled(classic || !simplifier || !held.generate);
+    // The viewport bar's LOD row is the same pick.
+    ImGui::BeginDisabled(ctx_.app.Edit().LodPreviewBlocked() != nullptr);
     const u32 previewing = ctx_.app.Edit().LodPreview();
     static constexpr const char* kLevels[] = {"-", "1", "2", "3"};
     if (ImGui::BeginCombo(T("edit.mesh.lods.preview"), kLevels[std::min<u32>(previewing, 3)])) {

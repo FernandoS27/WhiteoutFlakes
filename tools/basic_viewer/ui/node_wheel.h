@@ -150,10 +150,10 @@ private:
     const edit::EditSession* session_ = nullptr;
     bool shotHold_ = false;
     ShotSubmenu shotSubmenu_ = ShotSubmenu::None;
-    /// `Show ▸`'s ten formatted rows (§11.3), refilled every frame. A fixed
-    /// array rather than a vector: the items point INTO these strings, and a
+    /// `Show ▸`'s formatted rows (§11.3), refilled every frame and reserved
+    /// before the first is made: the items point INTO these strings, and a
     /// vector that grew would move short ones out from under the pointers.
-    std::array<std::string, 10> showLabels_;
+    std::vector<std::string> showLabels_;
     /// `Rig ▸`'s rows, "Role: Body" and the like, for the same reason.
     std::vector<std::string> rigLabels_;
     std::optional<edit::WheelPreview> preview_;

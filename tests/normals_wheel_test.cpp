@@ -4,6 +4,7 @@
 // `normal_edits_test`'s, which has the commands.
 
 #include "edit/normals_wheel_commands.h"
+#include "edit/viewport_profile.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -217,8 +218,42 @@ TEST_CASE("normals wheel: every command is in a ring, once", "[edit][normals][wh
         }
     for (u32 c = 1; c < static_cast<u32>(C::Count); ++c) {
         INFO("command " << c);
-        // SetLevel is four entries, one a level.
-        CHECK(seen.count(c) == (c == static_cast<u32>(C::SetLevel) ? 4u : 1u));
+        // SetLevel is four entries, one a level; the tangent display three.
+        const u32 entries = c == static_cast<u32>(C::SetLevel) ? 4u : c == static_cast<u32>(C::Tangents) ? 3u : 1u;
+        CHECK(seen.count(c) == entries);
     }
     CHECK(edit::BuildNormalsSubmenu(S::None, state).items.empty());
+}
+
+TEST_CASE("normals wheel: it holds every row the viewport bar lists for it", "[edit][normals][wheel][viewport]") {
+    edit::NormalsWheelState state;
+    state.tangents = 2; // Mirrored halves
+    const edit::NormalsWheelRing view = edit::BuildNormalsSubmenu(S::View, state);
+    for (const edit::ViewRow row : edit::RowsOf(Workspace::Normals)) {
+        if (!edit::InfoOf(row).wheel)
+            continue;
+        INFO(edit::InfoOf(row).key);
+        switch (row) {
+        case edit::ViewRow::HardEdges:
+            CHECK(Find(view, C::HardEdges) != nullptr);
+            break;
+        case edit::ViewRow::Groups:
+            CHECK(Find(view, C::Groups) != nullptr);
+            break;
+        case edit::ViewRow::Lines:
+            CHECK(Find(view, C::Lines) != nullptr);
+            break;
+        case edit::ViewRow::Tangents:
+            // One of three, the current one pipped, and they stay up.
+            for (u32 show = 0; show < 3; ++show) {
+                const edit::NormalsWheelItem* item = Find(view, C::Tangents, show);
+                REQUIRE(item != nullptr);
+                CHECK(item->sticky);
+                CHECK(item->check == (show == 2 ? WheelCheck::On : WheelCheck::Off));
+            }
+            break;
+        default:
+            FAIL("no command on the Normals wheel for this row");
+        }
+    }
 }

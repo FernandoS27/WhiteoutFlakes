@@ -4,7 +4,7 @@
 
 Chapter 1
 
-The view is one camera that circles a point. The mouse turns it, slides it and moves it nearer, a cube in the corner says which way it faces, and one menu decides what it draws. All of this is the same in Preview mode and in every editing workspace.
+The view is one camera that circles a point. The mouse turns it, slides it and moves it nearer, a cube in the corner says which way it faces, and a bar of three small menus decides what it draws. The mouse and the cube are the same in Preview mode and in every editing workspace; the bar holds what each one needs.
 
 <a id="mouse"></a>
 ## The mouse
@@ -49,84 +49,98 @@ The UV Editor and the curve windows are views of their own, and <kbd>F</kbd> fra
 
 The cube in the view's top right corner turns with the camera, so the faces that show are the sides of the model the view is looking at. In the default colour theme each face wears the colour of the axis it looks along. A click on a face turns the view to look straight at that side of the model: Front, Back, Left, Right, Top or Bottom.
 
-Home resets the camera to a three-quarter view of the middle of the grid, from a fixed distance. That suits a model the size of a Warcraft III unit; for one much larger or smaller, <kbd>Z</kbd> is the better way back. The cube is hidden while the view looks through one of the model's own cameras, and *View Cube* in the view menu turns it off altogether.
+Home resets the camera to a three-quarter view of the middle of the grid, from a fixed distance. That suits a model the size of a Warcraft III unit; for one much larger or smaller, <kbd>Z</kbd> is the better way back. The cube is hidden while the view looks through one of the model's own cameras, and *View Cube* in the view bar's first menu turns it off altogether.
 
 ![The view looking straight at the front of the model, with the cube in the corner showing its Front face.](../../resources/guide/img/view-front.webp)
 
 After a click on the cube's Front face.
 
 <a id="menu"></a>
-## The view menu
+## The view bar
 
-The label in the view's top left corner names what the view looks through and how it draws the model: Perspective and Shaded, as a model opens. A click on it opens the view menu. Everything in it is about the picture and nothing in it changes the model, with one exception that is marked.
+Three plates sit in the view's top left corner, one for each thing a view is asked: what it looks through, how it draws the model, and what else it shows. The first two say their answer, Perspective and Shaded as a model opens, so the view can be read without opening anything. A click on a plate opens its menu. Everything in the three is about the picture, and nothing in them changes the model.
 
-![The view menu open under its label, in four sections: View, Geometry, Show and Graphics.](../../resources/guide/img/view-menu.webp)
+![The view bar: three dark plates reading Perspective, Shaded and an eye, over the top left corner of the view.](../../resources/guide/img/view-bar.webp)
 
-The view menu in Preview mode.
+The view bar in Preview mode.
 
 <a id="menu-view"></a>
-### View
+### The first plate: what the view looks through
+
+![The first plate's menu: Perspective and View Cube.](../../resources/guide/img/view-bar-view.webp)
+
+A model with no cameras of its own.
 
 |  |  |
 |---|---|
 | *Perspective* | The free camera, which the mouse moves. |
-| *Camera* | The model's own cameras, by name. Greyed when it has none. See [Model cameras](#cameras). |
-| *Create Camera From View* | Adds a camera where the view stands, looking where it looks, and switches the view to it. This one changes the model, so it needs Edit Mode, and a format that has cameras. |
+| The model's cameras | Each of the model's own cameras, by name, under Perspective. Absent when it has none. See [Model cameras](#cameras). |
+| *View Cube* | Whether the View Cube is drawn. |
 
-<a id="menu-geometry"></a>
-### Geometry
+<a id="menu-shading"></a>
+### The second plate: how the model is drawn
+
+A surface, and edges over it. The surface is one of four, and *Edges* is a switch that lies over whichever is up, so four surfaces and one switch draw eight pictures.
+
+![The second plate's menu: Shaded, Unshaded, Clay and See-Through, then Edges, then Debug View and a line of LOD buttons.](../../resources/guide/img/view-bar-shading.webp)
+
+The second plate in Preview mode.
 
 |  |  |
 |---|---|
 | *Shaded* | The model as its game draws it. |
 | *Unshaded* | Its colour textures with no lighting. |
-| *Wireframe* | Every edge and nothing else, with nothing hidden behind anything. |
-| *Wireframe + White Mesh* | Lit white surfaces with their edges drawn on them: the shape without the textures. |
+| *Clay* | Lit grey: the shape, with the textures left out. |
 | *See-Through* | Translucent grey faces, so what is inside or behind shows. |
-| *UV Checker* | A checkerboard in place of the textures, which shows how they are stretched over the surface. *UV Checker (second set)* reads the model's second set of texture coordinates. |
-| *Debug View* | One channel of the model's materials at a time: albedo, normals, roughness, metalness, the team-colour mask and more. The list is the one that fits the model's materials, and its first line says which. |
-| *LOD* | Which level of detail is drawn: by the model's size on screen, or one level forced. Absent in Edit Mode, where a document holds the full-detail level alone. |
-| *Geosets* | A tick for every geoset, with *Show All* and *Hide All*. A greyed one is hidden by the model itself at this moment, so ticking it shows nothing. |
+| *Edges* <kbd>F4</kbd> | The mesh's edges, drawn over the surface. Over a surface the far side is hidden; over *See-Through* nothing is, and that pair is the wireframe, which <kbd>F3</kbd> goes to and comes back from. |
+| *Debug View* | One channel of the model's materials at a time: normals, roughness, metalness, the team-colour mask and more, and a checkerboard through each set of texture coordinates. The list is the one that fits the model's materials, and its first line says which. A channel takes the surface's place until a surface is picked again. |
+| *LOD* | Which level of detail is drawn: by the model's size on screen, or one level forced, which the plate then names after the surface. In Edit Mode a document holds the full-detail level alone, so the row is there in *Preview* and *Mesh* only, and a level it draws is that level as the export will write it. It is greyed, with the reason in its tooltip, where the export writes no level but the first. |
+
+A surface other than *Shaded* draws the model alone, so *Particles* and *Ribbons* in the third menu grey while one is up, and say why. *Edges* alone hide nothing.
 
 <a id="menu-show"></a>
-### Show
+### The third plate: what else is drawn
+
+![The third plate's menu: Grid, then Particles, Ribbons and Event Objects, then Collision Markers, Light Markers and Physics, then Geosets.](../../resources/guide/img/view-bar-show.webp)
+
+The third plate in Preview mode.
 
 |  |  |
 |---|---|
-| *Grid* | The grid on the ground. |
-| *View Cube* | The View Cube. |
+| *Grid* | The grid on the ground. One switch for every workspace. |
 | *Particles* | What the model's particle emitters give off. |
 | *Ribbons* | The trails of its ribbon emitters. |
 | *Event Objects* | What its event objects set off as an animation plays. |
 | *Collision Markers* | The model's collision shapes, as outlines. |
 | *Light Markers* | A marker at each of its lights. |
-| *Physics* | Outlines of a model's physics: *Show Dynamic Physics*, *Show Kinematic Physics*, *Show Static Physics* and *Show Cloth*. *Cloth Deform* turns the cloth simulation's effect on the mesh on and off, and *Ragdoll* turns on the ragdoll of a Diablo III actor that has one. |
+| *Physics* | Outlines of the model's physics bodies and cloth. |
+| *Geosets* | A tick for every geoset, with *Show All* and *Hide All*. A greyed one is hidden by the model itself at this moment, so ticking it shows nothing. In Edit Mode every workspace that draws the model has the list, and what is hidden in one is hidden in all of them. The eyes in the Mesh panel are the same ticks, one for each mesh. |
 
-<a id="menu-graphics"></a>
-### Graphics
+The third plate has two halves. The arrow opens the list. The eye turns off everything the view draws over the model, and a second click brings it back with every tick where it was: a clean look at the model, or a picture of it. The model's own particles, ribbons and geosets are not overlays and stay, and so does whatever a workspace is editing.
 
-|  |  |
-|---|---|
-| *Reforged Graphics* | Draws every model through the Reforged (HD) pipeline. |
-| *Warcraft III Art* | Which of the game's art sets a Warcraft III file is read from: *Classic*, *Reforged (HD)* or *Definitive (DE)*. *Follow Render Mode* takes Classic or Reforged to match the setting above. |
-| *Tileset* | Which Warcraft III tileset a model's tileset-dependent textures are taken from. |
+When part of the model is hidden, a note beside the plates says how much, and its × shows everything again.
 
 <a id="menu-modes"></a>
-### What a workspace adds
+### What each workspace has
 
-In Edit Mode the menu grows by what the workspace draws. Each of these is described in its workspace's chapter.
+In Edit Mode each workspace has its own rows in the second and third menus, and a row it has no use for is absent rather than greyed: a model at rest gives off no particles, so Mesh and Skin do not offer them. Each workspace remembers its own view, so the checker that UV opens on is still Shaded in Mesh. The workspace's wheel menu repeats the same switches at the pointer. *Grid* and *Geosets* are in the third menu of every workspace that draws the model, and the table leaves them out.
 
-| In | The menu adds |
-|---|---|
-| *Nodes*, *Animations*, *Skin* | *Nodes*: which kinds of node are drawn, their names, and how strongly the skeleton shows through the model. *Collision Markers* and *Light Markers* leave the menu here, because the node kinds draw them. |
-| *Skin* | *Weights*: which weight view colours the mesh, and what a click selects. |
-| *Mesh* | *Hidden Meshes*: ghosts of the meshes the model hides at rest. |
-| *Effects* | The stage's own options in place of the model's: its backdrop, grid and lenses. |
+| In | The second plate | The third plate |
+|---|---|---|
+| *Nodes*, *Animations* | The four surfaces and *Edges*. | Which kinds of node are drawn, their names, and *Depth*: how strongly the skeleton shows through the model. Animations keeps the particles, ribbons and event objects. |
+| *Mesh* | The four surfaces, *Edges*, and *LOD*: one level of detail, as the export will write it. | *Hidden Meshes*: ghosts of the meshes the model hides at rest. |
+| *UV* | *Checker*, on the set being edited, *Shaded* or *Unshaded*. | *Stretch*: heat on the faces stretched most. |
+| *Normals* | *Clay*, which leaves the normal maps out until *Normal Maps* puts them back, *Shaded* or *See-Through*. | *Hard edges*, *Groups*, *Lines*, and the tangents. |
+| *Skin* | Which weight view colours the mesh, its opacity and contours, and *Edges*. | The bones and their depth, which points get a dot, and *Hidden Meshes*. |
+| *Physics* | The four surfaces and *Edges*. | *Joints*, *Cloth* and *Drivers*. |
+| *Effects* | What the stage is drawn on: its backdrop. | The stage's ground grid, its lenses, and the other tools' gizmo shapes. |
+
+What is not about the picture is on the ribbon. A Warcraft III model has *Warcraft III* in the Look group: *Reforged Graphics*, which draws every model through the Reforged (HD) pipeline; *Warcraft III Art*, which of the game's art sets a file is read from; and *Tileset*. *Cloth Deform* and, for a Diablo III actor that has one, *Ragdoll* are beside Play. *Create Camera From View* changes the model, so it is in the Nodes workspace, under the Camera type of its Create tab.
 
 <a id="cameras"></a>
 ## Model cameras
 
-A model can carry cameras of its own: a Warcraft III unit's portrait camera is one. *Camera* in the view menu lists them, and picking one makes the view look through it. The label then shows the camera's name in place of Perspective.
+A model can carry cameras of its own: a Warcraft III unit's portrait camera is one. The view bar's first menu lists them by name, and picking one makes the view look through it. The plate then shows the camera's name in place of Perspective.
 
 While the view looks through a model's camera, the mouse does not move it and the View Cube is gone: orbiting would move a camera that belongs to the model. *Perspective* gives the view back to the free camera, and so does <kbd>Z</kbd> in Preview mode.
 
@@ -140,4 +154,4 @@ A trackpad has no buttons to hold, so on a Mac two fingers orbit, two fingers wi
 
 *Preferences* ▸ *Interface* has a choice between *Right hand* and *Left hand*. With the left hand, the mouse's two buttons trade places everywhere in the program: the right one clicks and drags, and the left one orbits. The rest of this guide names the buttons as a right hand holds them.
 
-[Back to the window](../../GUIDE.md)
+[Next: Edit Mode](edit-mode.md)

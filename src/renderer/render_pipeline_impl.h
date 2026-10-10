@@ -83,6 +83,8 @@ struct RenderPipeline::Impl {
     // scene-pass / tonemap ImGui blocks gate on it so off-screen viewports
     // (thumbnails) don't redraw the UI on top of their scene.
     bool frameDrawImGui_ = true;
+    /// Viewport::edgedFaces of the viewport being rendered.
+    bool frameEdgedFaces_ = false;
 
     RenderMode frameRenderMode_ = RenderMode::SD;
     // The profile the in-flight frame is running, latched beside the mode and

@@ -528,14 +528,6 @@ void UvOverlay::StandDown() {
     if (!active_)
         return;
     active_ = false;
-    // The checker was the workspace's; the view goes back to what it was.
-    if (checkerSet_) {
-        renderer::RenderSettings& settings = ctx_.app.Service().Settings();
-        const DebugView view = settings.GetDebugView();
-        if (view == DebugView::UvChecker || view == DebugView::UvChecker2)
-            settings.SetDebugView(DebugView::Off);
-        checkerSet_ = false;
-    }
     marksKey_.clear();
     hover_ = {};
     dragMesh_ = ~0u;
@@ -575,31 +567,11 @@ void UvOverlay::Build() {
     if (projector_.TakeApply())
         ApplyProjector();
     Interact(*session, scope, blocked || projecting);
-    SyncChecker(*session);
     Publish(*session, scope);
     DrawStatus(*session);
     DrawAdjust(*session);
     // The window says where it is again next frame, if it is still up.
     window_ = {};
-}
-
-void UvOverlay::SyncChecker(edit::EditSession& session) {
-    renderer::RenderSettings& settings = ctx_.app.Service().Settings();
-    const DebugView current = settings.GetDebugView();
-    const bool checker = current == DebugView::UvChecker || current == DebugView::UvChecker2;
-    if (session.UvView().backdrop == edit::UvBackdrop::Checker) {
-        // Set 0 rides the first stream; any other set rides the second while
-        // the workspace is up (§9.1).
-        const DebugView want = session.UvView().set >= 1 ? DebugView::UvChecker2 : DebugView::UvChecker;
-        // Never over a view the user picked: only over none, or our own.
-        if (current != want && (current == DebugView::Off || checker)) {
-            settings.SetDebugView(want);
-            checkerSet_ = true;
-        }
-    } else if (checkerSet_ && checker) {
-        settings.SetDebugView(DebugView::Off);
-        checkerSet_ = false;
-    }
 }
 
 void UvOverlay::LiveWrite(edit::EditSession& session, const edit::UvTransformGesture& gesture) {
@@ -912,6 +884,8 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
                                                              : session.UvView().level;
     const u32 meshCount = static_cast<u32>(scope.offered.size());
     const edit::UvViewOptions& options = session.UvView();
+    // Not while the viewport bar's eye is off: the heat is an overlay.
+    const bool stretched = options.stretch && ctx_.app.OverlaysShown();
 
     // The cuts, the marks and the stretched faces, made again only when what
     // they are made from moves: the mesh's view, the set, the session, the
@@ -930,7 +904,7 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
         if (target) {
             key = (static_cast<u64>(prepared->key.topology) << 40) ^ (static_cast<u64>(prepared->key.positions) << 20) ^
                   (static_cast<u64>(session.Generation()) << 4) ^ static_cast<u64>(options.set) ^
-                  (options.stretch ? (static_cast<u64>(options.stretchThreshold * 1000.0f) << 52) : 0ull) ^
+                  (stretched ? (static_cast<u64>(options.stretchThreshold * 1000.0f) << 52) : 0ull) ^
                   (target->serial * 0x9E3779B97F4A7C15ull);
         }
         if (key == marksKey_[m])
@@ -951,7 +925,7 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
             if ((state & edit::UvPickTarget::kEdgeMarked) && !(state & edit::UvPickTarget::kEdgeBorder))
                 marks_[m].push_back(e);
         }
-        if (options.stretch) {
+        if (stretched) {
             const std::vector<f32> stretch = uv::FaceStretch(*at, target->islands, options.set);
             for (u32 f = 0; f < stretch.size(); ++f)
                 if (stretch[f] > options.stretchThreshold)

@@ -5,6 +5,7 @@
 #include "edit/physics_edits.h"
 #include "edit/physics_ragdoll.h"
 #include "edit/physics_wheel_commands.h"
+#include "edit/viewport_profile.h"
 #include "physics_humanoid.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -315,3 +316,37 @@ TEST_CASE("physics wheel: a field's ring, the Create ring's fields and the Test'
     CHECK(opens(edit::BuildPhysicsRing(StateOf(PhysicsRing::Test)), PhysicsSubmenu::TestWorld));
 }
 
+
+TEST_CASE("physics wheel: it holds every row the viewport bar lists for it", "[edit][physics][wheel][viewport]") {
+    edit::PhysicsWheelState state = StateOf(PhysicsRing::Empty);
+    state.showDrivers = false;
+    const edit::PhysicsWheelRing view = edit::BuildPhysicsSubmenu(PhysicsSubmenu::View, state);
+    const auto find = [&](C command) -> const edit::PhysicsWheelItem* {
+        for (const edit::PhysicsWheelItem& item : view.items)
+            if (item.id != 0 && edit::PhysicsWheelCommandOf(item.id) == command)
+                return &item;
+        return nullptr;
+    };
+    for (const edit::ViewRow row : edit::RowsOf(Workspace::Physics)) {
+        if (!edit::InfoOf(row).wheel)
+            continue;
+        INFO(edit::InfoOf(row).key);
+        switch (row) {
+        case edit::ViewRow::Joints:
+            CHECK(find(C::ShowJoints) != nullptr);
+            break;
+        case edit::ViewRow::Cloth:
+            CHECK(find(C::ShowCloth) != nullptr);
+            break;
+        case edit::ViewRow::Drivers: {
+            const edit::PhysicsWheelItem* item = find(C::ShowDrivers);
+            REQUIRE(item != nullptr);
+            CHECK(item->check == tools::WheelCheck::Off);
+            CHECK(item->sticky);
+            break;
+        }
+        default:
+            FAIL("no command on the Physics wheel for this row");
+        }
+    }
+}

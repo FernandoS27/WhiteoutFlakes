@@ -368,7 +368,8 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
     diamonds_.clear();
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const edit::PhysicsPick* primary = picks.Primary();
-    if (view.showJoints) {
+    const bool overlays = ctx_.app.OverlaysShown();
+    if (view.showJoints && overlays) {
         const Matrix44f toDoc = Matrix44f::inverse(toRender_);
         const f32 docPerRender = transform_normal(Vector3f{1, 0, 0}, toDoc).length();
         for (const wem::PhysicsJoint& joint : model.physics.joints) {
@@ -513,7 +514,7 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
         const ImU32 colour = picked || hovered ? ink(self, 0) : IM_COL32(200, 200, 210, 160);
         dl->AddCircleFilled(at, picked || hovered ? dot * 1.6f : dot, colour, 10);
     }
-    if (view.showCloth) {
+    if (view.showCloth && overlays) {
         const std::span<const ClothState> states = ctx_.app.Edit().PhysicsClothStates();
         for (const wem::Cloth& cloth : model.physics.cloths) {
             if (cloth.cage.mesh >= model.meshes.size() || Hidden(view, cloth.id))
@@ -543,7 +544,7 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
     // A clip baked in full detail, as its keys play: each driver where it
     // stands, a square in the cloth's ink (§12).
     const edit::TimelineState& timeline = session.Timeline();
-    if (view.showDrivers && view.simulate && view.sim.showBaked &&
+    if (view.showDrivers && overlays && view.simulate && view.sim.showBaked &&
         edit::IsModelClip(session.Document(), session.ModelIndex(), timeline.clip)) {
         wem::Pose posed;
         posed.frame.assign(frames_.begin(), frames_.end());

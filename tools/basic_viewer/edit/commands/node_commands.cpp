@@ -130,6 +130,45 @@ CommandResult NodeAdd(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+/// A camera by where it stands and what it looks at, which `node_add` cannot
+/// say: it places a node by a position and a turn. What Create Camera From
+/// View runs, with the view the host read for it.
+CommandResult NodeCamera(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::optional<Vector3f> eye = args.Vec3("eye");
+    const std::optional<Vector3f> target = args.Vec3("target");
+    const f32 fovDegrees = args.Number("fov_deg", 0.0f);
+    const f32 nearClip = args.Number("near", 0.0f);
+    const f32 farClip = args.Number("far", 0.0f);
+    const std::string name = args.String("name");
+    if (!args.Ok() || NameTooLong(name, args))
+        return args.Failed();
+    if (!eye || !target)
+        return CommandResult::Fail("eye and target are both needed: where the camera stands and what it looks at.");
+    if ((*target - *eye).length() < 1e-6f)
+        return CommandResult::Fail("eye and target are the same point; a camera looks from one at the other.");
+    if (fovDegrees < 0.0f || fovDegrees > 179.0f || nearClip < 0.0f || farClip < 0.0f ||
+        (farClip > 0.0f && nearClip >= farClip))
+        return CommandResult::Fail("fov_deg is 0 to 179 (0 keeps the default), and near is under far.");
+    wem::NodeTree* tree = session.Nodes();
+    if (!tree)
+        return CommandResult::Fail("The document holds no model to add a camera to.");
+    if (!ToolOffered(session.DrawnProfile(), CreateTool::Camera))
+        return CommandResult::Fail(std::string("A camera is not a node ") + wem::ToString(session.DrawnProfile()) +
+                                   " can hold.");
+    constexpr f32 kRadians = 3.14159265358979f / 180.0f;
+    NodeAddEdit add = AddNode(*tree, CameraAt(*tree, name, *eye, *target, fovDegrees * kRadians, nearClip, farClip));
+    if (add.empty())
+        return CommandResult::Fail("The camera could not be added.");
+    const u32 index = add.node;
+    session.Commit(std::move(add));
+    CommandResult result;
+    result.data = NodeSummary(session, index);
+    result.text = "Added camera '" + session.Handles().HandleOf(HandleKind::Node, index) + "'.";
+    return result;
+}
+
 CommandResult NodeRename(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -481,6 +520,20 @@ void RegisterNodeCommands(CommandRegistry& r) {
             "rotate":{"description":"[x,y,z] degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}; world space."}},
             "required":["kind"],"additionalProperties":false})",
           {}, NodeAdd);
+    r.Add("node_camera", "Add a camera by where it stands and what it looks at, with its lens and clip planes: "
+                         "a root node in document space. What Create Camera From View makes of the view.",
+          R"({"type":"object","properties":{
+            "name":{"type":"string","maxLength":79},
+            "eye":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,
+                   "description":"Where the camera stands, in document space."},
+            "target":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,
+                      "description":"The point it looks at."},
+            "fov_deg":{"type":"number","minimum":0,"maximum":179,
+                       "description":"Diagonal field of view; 0 or omitted keeps Create's."},
+            "near":{"type":"number","minimum":0,"description":"Near clip; 0 or omitted keeps Create's."},
+            "far":{"type":"number","minimum":0,"description":"Far clip; 0 or omitted keeps Create's."}},
+            "required":["eye","target"],"additionalProperties":false})",
+          {}, NodeCamera);
     r.Add("node_rename", "Rename a node. The old handle keeps resolving for this session.",
           R"({"type":"object","properties":{"node":{"type":"string"},"name":{"type":"string","maxLength":79}},
             "required":["node","name"],"additionalProperties":false})",

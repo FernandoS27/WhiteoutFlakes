@@ -1,0 +1,546 @@
+// ============================================================================
+// The viewport bar's table (VIEWPORT_MENU_REDESIGN.md §10, its plan's V0).
+//
+// One table says which rows each workspace's menus hold, one state per
+// workspace remembers its view, and one function turns the two into what the
+// renderer is told. That function is the whole policy, so it is what is tested:
+//
+//   * a workspace's own surface (UV's checker, Normals' clay) is resolved for
+//     that workspace and never written into another's state;
+//   * a flag a workspace does not offer is what its profile holds, whatever
+//     another workspace has ticked -- no particles in Mesh;
+//   * the settings file stores the state, never a resolved frame, and a file
+//     from before the bar lands where §10.5 says.
+//
+// Device-free: a document built in memory and an ini map.
+// ============================================================================
+
+#include "edit/edit_session.h"
+#include "edit/effect_view.h"
+#include "edit/node_view.h"
+#include "edit/normals_state.h"
+#include "edit/skin_state.h"
+#include "edit/uv_state.h"
+#include "edit/viewport_profile.h"
+#include "ini_file.h"
+
+#include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/converters.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <fstream>
+#include <set>
+#include <string>
+
+#ifndef WDX_LANG_DIR
+#error "WDX_LANG_DIR must name resources/lang"
+#endif
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+namespace wem = ::whiteout::models::wem;
+
+namespace {
+
+/// One bone: all a session needs to exist.
+edit::EditSession Session() {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = "viewport_fixture";
+    mdx::Bone root;
+    root.node.name = "root";
+    root.node.objectId = 0;
+    root.node.parentId = mdx::Node::NO_PARENT;
+    root.node.type = mdx::Node::NodeType::Bone;
+    model.bones.push_back(std::move(root));
+    model.pivotPoints = {{0, 0, 0}};
+    wem::MdxConverter converter;
+    wem::Result<wem::Document> document = converter.fromMdx(model);
+    REQUIRE(document.ok());
+    return edit::EditSession(std::move(*document), wem::ProfileId::Wc3Reforged);
+}
+
+std::set<std::string> EnglishKeys() {
+    std::set<std::string> keys;
+    std::ifstream in(std::string(WDX_LANG_DIR) + "/en.ini", std::ios::binary);
+    REQUIRE(in.is_open());
+    std::string line;
+    while (std::getline(in, line)) {
+        const auto eq = line.find('=');
+        if (eq != std::string::npos && line[0] != '#' && line[0] != ';' && line[0] != '[')
+            keys.insert(line.substr(0, eq));
+    }
+    return keys;
+}
+
+constexpr Workspace kEvery[] = {Workspace::Preview,  Workspace::Nodes,    Workspace::Materials, Workspace::Animations,
+                                Workspace::Mesh,     Workspace::Skin,     Workspace::Profiles,  Workspace::Uv,
+                                Workspace::Workshop, Workspace::Physics,  Workspace::Effects,   Workspace::Normals};
+static_assert(std::size(kEvery) == kWorkspaceCount);
+
+constexpr edit::ShowFlag kEveryFlag[] = {edit::kShowGrid,   edit::kShowParticles,  edit::kShowRibbons, edit::kShowEvents,
+                                         edit::kShowCollisions, edit::kShowLights, edit::kShowPhysics};
+
+} // namespace
+
+TEST_CASE("every workspace has rows, each row once, and nothing it offers is also held", "[viewport]") {
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        const edit::ViewportProfile& profile = edit::ProfileOf(workspace);
+        REQUIRE(!profile.rows.empty());
+        std::set<edit::ViewRow> seen;
+        for (const edit::ViewRow row : profile.rows)
+            CHECK(seen.insert(row).second);
+        // Every workspace looks through something, draws somehow, and has a grid.
+        CHECK(edit::Offers(workspace, edit::ViewRow::Perspective));
+        CHECK(edit::Offers(workspace, edit::ViewRow::ViewCube));
+        CHECK(edit::Offers(workspace, edit::ViewRow::Grid));
+        const u32 offered = edit::FlagsOffered(workspace);
+        CHECK((offered & profile.held) == 0);
+        // What it opens with ticked is something it can untick.
+        CHECK((profile.shown & ~offered) == 0);
+    }
+}
+
+TEST_CASE("every row's words are in the catalog", "[viewport]") {
+    const std::set<std::string> keys = EnglishKeys();
+    for (u32 r = 0; r < static_cast<u32>(edit::ViewRow::Count); ++r) {
+        const edit::ViewRowInfo& info = edit::InfoOf(static_cast<edit::ViewRow>(r));
+        INFO(info.key);
+        CHECK(keys.count(info.key) == 1);
+    }
+    for (const edit::DebugViewRow& view : edit::DebugViewRows()) {
+        CHECK(keys.count(view.pbrKey) == 1);
+        CHECK(keys.count(view.legacyKey) == 1);
+    }
+}
+
+TEST_CASE("the rows a user can reach are the design's count, per workspace", "[viewport]") {
+    // VIEWPORT_MENU_REDESIGN.md §0's table, for a Reforged model drawn in HD,
+    // and since its first follow-up Geosets wherever a model is drawn and the
+    // level in Mesh.
+    const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
+    CHECK(rows(Workspace::Preview) == 35);
+    CHECK(rows(Workspace::Nodes) == 22);
+    CHECK(rows(Workspace::Mesh) == 16);
+    CHECK(rows(Workspace::Uv) == 9);
+    CHECK(rows(Workspace::Normals) == 15);
+    CHECK(rows(Workspace::Skin) == 24);
+    CHECK(rows(Workspace::Physics) == 13);
+    CHECK(rows(Workspace::Materials) == 26);
+    CHECK(rows(Workspace::Effects) == 18);
+    CHECK(rows(Workspace::Animations) == 25);
+    CHECK(rows(Workspace::Profiles) == 26);
+    CHECK(rows(Workspace::Workshop) == 13);
+    // A legacy model's Debug View is one row shorter (§5.4).
+    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 34);
+}
+
+TEST_CASE("particles and ribbons are offered where a model plays and nowhere else", "[viewport]") {
+    // The request's own example.
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        const bool plays = workspace == Workspace::Preview || workspace == Workspace::Materials ||
+                           workspace == Workspace::Animations || workspace == Workspace::Profiles ||
+                           workspace == Workspace::Workshop;
+        CHECK(edit::Offers(workspace, edit::ViewRow::Particles) == plays);
+        CHECK(edit::Offers(workspace, edit::ViewRow::Ribbons) == plays);
+    }
+}
+
+TEST_CASE("geosets can be hidden wherever the model is drawn, and a level picked where it is looked at",
+          "[viewport]") {
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        // The stage draws no model.
+        CHECK(edit::Offers(workspace, edit::ViewRow::Geosets) == (workspace != Workspace::Effects));
+        CHECK(edit::Offers(workspace, edit::ViewRow::Lod) ==
+              (workspace == Workspace::Preview || workspace == Workspace::Mesh));
+    }
+}
+
+TEST_CASE("a workspace at rest draws no effects, markers or physics, whatever Preview has ticked", "[viewport]") {
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    for (const edit::ShowFlag flag : kEveryFlag)
+        states.SetShown(Workspace::Preview, flag, true);
+    const edit::ViewportFrame preview = edit::ResolveViewport(Workspace::Preview, states, nullptr);
+    CHECK(preview.particles);
+    CHECK(preview.ribbons);
+    CHECK(preview.events);
+    CHECK(preview.collisions);
+    CHECK(preview.lights);
+    CHECK(preview.physics);
+
+    for (const Workspace workspace : {Workspace::Nodes, Workspace::Mesh, Workspace::Uv, Workspace::Normals,
+                                      Workspace::Skin, Workspace::Physics}) {
+        INFO(WorkspaceKey(workspace));
+        const edit::ViewportFrame frame = edit::ResolveViewport(workspace, states, &session);
+        CHECK(!frame.particles);
+        CHECK(!frame.ribbons);
+        CHECK(!frame.events);
+        CHECK(!frame.collisions);
+        CHECK(!frame.lights);
+        CHECK(!frame.physics);
+        CHECK(frame.grid);
+    }
+}
+
+TEST_CASE("what a workspace holds is on though it offers no row for it", "[viewport]") {
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    // The stage is made of effects, whatever any tick says.
+    states.SetShown(Workspace::Preview, edit::kShowParticles, false);
+    states.SetShown(Workspace::Preview, edit::kShowRibbons, false);
+    const edit::ViewportFrame stage = edit::ResolveViewport(Workspace::Effects, states, &session);
+    CHECK(stage.particles);
+    CHECK(stage.ribbons);
+    // And it is never under a debug view, which would hide them.
+    states.Of(Workspace::Effects).view = DebugView::Roughness;
+    CHECK(edit::ResolveViewport(Workspace::Effects, states, &session).view == DebugView::Off);
+    // Its grid is its own.
+    session.EffectView().grid = false;
+    CHECK(!edit::ResolveViewport(Workspace::Effects, states, &session).grid);
+    CHECK(edit::ResolveViewport(Workspace::Preview, states, nullptr).grid);
+
+    // Materials and Profiles play the model as the game plays it.
+    CHECK(edit::ResolveViewport(Workspace::Materials, states, &session).events);
+    CHECK(edit::ResolveViewport(Workspace::Profiles, states, &session).events);
+}
+
+TEST_CASE("UV's checker is UV's surface, and no other workspace's view moves for it", "[viewport]") {
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    // A view left up in Preview: the leak was that UV then showed no checker.
+    states.Of(Workspace::Preview).view = DebugView::SeeThrough;
+    const edit::ViewportStates before = states;
+
+    session.UvView().backdrop = edit::UvBackdrop::Checker;
+    CHECK(edit::ResolveViewport(Workspace::Uv, states, &session).view == DebugView::UvChecker);
+    // Any set past the first rides the second stream.
+    session.UvView().set = 1;
+    CHECK(edit::ResolveViewport(Workspace::Uv, states, &session).view == DebugView::UvChecker2);
+    session.UvView().set = 0;
+
+    // Preview resolves what Preview had, and nothing wrote a state.
+    CHECK(edit::ResolveViewport(Workspace::Preview, states, &session).view == DebugView::SeeThrough);
+    CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).view == DebugView::Off);
+    for (const Workspace workspace : kEvery)
+        CHECK(states.Of(workspace).view == before.Of(workspace).view);
+
+    // Off the checker, UV shows its own state's view.
+    session.UvView().backdrop = edit::UvBackdrop::Texture;
+    CHECK(edit::ResolveViewport(Workspace::Uv, states, &session).view == DebugView::Off);
+    states.Of(Workspace::Uv).view = DebugView::Albedo;
+    CHECK(edit::ResolveViewport(Workspace::Uv, states, &session).view == DebugView::Albedo);
+}
+
+TEST_CASE("Normals' clay is Normals' surface, and leaving it leaves Preview as it was", "[viewport]") {
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    states.Of(Workspace::Preview).view = DebugView::Albedo;
+
+    edit::NormalsViewOptions& normals = session.State<edit::NormalsViewOptions>();
+    REQUIRE(normals.clay);
+    CHECK(edit::ResolveViewport(Workspace::Normals, states, &session).view == DebugView::LightingGrey);
+    CHECK(edit::ResolveViewport(Workspace::Preview, states, &session).view == DebugView::Albedo);
+    CHECK(states.Of(Workspace::Preview).view == DebugView::Albedo);
+
+    normals.clay = false;
+    CHECK(edit::ResolveViewport(Workspace::Normals, states, &session).view == DebugView::Off);
+    states.Of(Workspace::Normals).view = DebugView::SeeThrough;
+    CHECK(edit::ResolveViewport(Workspace::Normals, states, &session).view == DebugView::SeeThrough);
+}
+
+TEST_CASE("a shared row is one tick for every workspace, and the rest are each workspace's own", "[viewport]") {
+    REQUIRE(edit::InfoOf(edit::ViewRow::Grid).shared);
+    edit::ViewportStates states;
+    states.SetShown(Workspace::Mesh, edit::kShowGrid, false);
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        CHECK(!states.Shown(workspace, edit::kShowGrid));
+    }
+    // Particles off in Animations stay on in Preview.
+    states.SetShown(Workspace::Animations, edit::kShowParticles, false);
+    CHECK(states.Shown(Workspace::Preview, edit::kShowParticles));
+    CHECK(!edit::ResolveViewport(Workspace::Animations, states, nullptr).particles);
+    CHECK(edit::ResolveViewport(Workspace::Preview, states, nullptr).particles);
+}
+
+TEST_CASE("the LOD pick is a parsed file's, and Edges only where the profile has them", "[viewport]") {
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    states.Of(Workspace::Preview).lod = 2;
+    CHECK(edit::ResolveViewport(Workspace::Preview, states, nullptr).lod == 2);
+    // An edited document holds level 0 alone: the level its row pins is the
+    // document's own preview, never the saved state's.
+    CHECK(edit::ResolveViewport(Workspace::Preview, states, &session).lod == -1);
+    states.Of(Workspace::Mesh).lod = 2;
+    CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).lod == -1);
+
+    states.Of(Workspace::Mesh).edges = true;
+    states.Of(Workspace::Uv).edges = true;
+    CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).edges);
+    CHECK(!edit::ResolveViewport(Workspace::Uv, states, &session).edges);
+}
+
+TEST_CASE("the state survives the settings file, and it is the state that is saved", "[viewport]") {
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    states.Of(Workspace::Preview).view = DebugView::Roughness;
+    states.Of(Workspace::Preview).lod = 1;
+    states.Of(Workspace::Mesh).view = DebugView::SeeThrough;
+    states.Of(Workspace::Mesh).edges = true;
+    states.SetShown(Workspace::Preview, edit::kShowCollisions, true);
+    states.SetShown(Workspace::Preview, edit::kShowPhysics, true);
+    states.SetShown(Workspace::Animations, edit::kShowRibbons, false);
+    states.SetShown(Workspace::Preview, edit::kShowGrid, false);
+
+    // Saved while Mesh is up, which holds particles off: Preview's tick is
+    // still what the file gets.
+    REQUIRE(!edit::ResolveViewport(Workspace::Mesh, states, &session).particles);
+    ini::IniMap file;
+    edit::SaveViewport(file, states);
+    REQUIRE(file.Get("Viewport.preview.Particles"));
+    CHECK(*file.Get("Viewport.preview.Particles") == "1");
+    // A row a workspace does not offer has no key of its own.
+    CHECK(!file.Get("Viewport.mesh.Particles"));
+    // The level is a setting for a parsed file alone, and that is Preview's.
+    CHECK(file.Get("Viewport.preview.Lod"));
+    CHECK(!file.Get("Viewport.mesh.Lod"));
+    CHECK(file.Get("Viewport.Grid"));
+
+    edit::ViewportStates loaded;
+    edit::LoadViewport(file, loaded);
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        CHECK(loaded.Of(workspace).view == states.Of(workspace).view);
+        CHECK(loaded.Of(workspace).edges == states.Of(workspace).edges);
+        CHECK(loaded.Of(workspace).lod == states.Of(workspace).lod);
+        for (const edit::ShowFlag flag : kEveryFlag)
+            if (edit::FlagsOffered(workspace) & flag)
+                CHECK(loaded.Shown(workspace, flag) == states.Shown(workspace, flag));
+    }
+    // The eye is a session's, never the file's.
+    states.overlaysOff = true;
+    ini::IniMap again;
+    edit::SaveViewport(again, states);
+    edit::ViewportStates fresh;
+    edit::LoadViewport(again, fresh);
+    CHECK(!fresh.overlaysOff);
+}
+
+TEST_CASE("a settings file from before the bar opens into the picture it left", "[viewport]") {
+    ini::IniMap file;
+    file.Set("Display.HdDebugMode", "10"); // Roughness
+    file.Set("Display.ShowGrid", "0");
+    file.Set("Display.ShowParticles", "0");
+    file.Set("Display.ShowRibbons", "1");
+    file.Set("Display.ShowEvents", "0");
+    file.Set("Display.ShowCollisions", "1");
+    file.Set("Display.ShowLights", "0");
+    file.Set("Display.ShowPhysicsDynamic", "0");
+    file.Set("Display.ShowPhysicsCloth", "1");
+    file.Set("Display.LodOverride", "2");
+
+    edit::ViewportStates states;
+    edit::LoadViewport(file, states);
+    const edit::ViewportFrame preview = edit::ResolveViewport(Workspace::Preview, states, nullptr);
+    CHECK(preview.view == DebugView::Roughness);
+    CHECK(!preview.grid);
+    CHECK(!preview.particles);
+    CHECK(preview.ribbons);
+    CHECK(!preview.events);
+    CHECK(preview.collisions);
+    CHECK(!preview.lights);
+    // Four overlays were four toggles: any of them is the one row.
+    CHECK(preview.physics);
+    CHECK(preview.lod == 2);
+    // The one tick there was is every workspace's that offers the row.
+    CHECK(!states.Shown(Workspace::Animations, edit::kShowParticles));
+    CHECK(!states.Shown(Workspace::Workshop, edit::kShowEvents));
+    // The view was one global, and it was Preview's: no other workspace opens on it.
+    CHECK(states.Of(Workspace::Mesh).view == DebugView::Off);
+
+    // A checker saved while the UV workspace was up was never Preview's pick.
+    ini::IniMap checker;
+    checker.Set("Display.HdDebugMode", "25");
+    edit::ViewportStates fromChecker;
+    edit::LoadViewport(checker, fromChecker);
+    CHECK(fromChecker.Of(Workspace::Preview).view == DebugView::Off);
+
+    // Once the bar has saved, the old keys are not read again.
+    ini::IniMap both;
+    both.Set("Display.HdDebugMode", "10");
+    both.Set("Viewport.preview.View", "1");
+    edit::ViewportStates fromBoth;
+    edit::LoadViewport(both, fromBoth);
+    CHECK(fromBoth.Of(Workspace::Preview).view == DebugView::Albedo);
+    // And a number that is no view is no view.
+    ini::IniMap bad;
+    bad.Set("Viewport.preview.View", "99");
+    edit::ViewportStates fromBad;
+    edit::LoadViewport(bad, fromBad);
+    CHECK(fromBad.Of(Workspace::Preview).view == DebugView::Off);
+}
+
+TEST_CASE("Skin draws its own rig, and the node view Nodes and Animations share is not rewritten", "[viewport]") {
+    edit::EditSession session = Session();
+    // What a user left in Nodes.
+    session.View().showHelpers = true;
+    session.View().showBones = false;
+    session.View().depth = edit::SkeletonDepth::Ghost;
+    session.View().hierarchyRadius = 2;
+
+    const edit::NodeViewOptions rig = edit::SkinRigView(session);
+    // Skin opens on bones, always over the mesh, and no other kind.
+    CHECK(rig.showBones);
+    CHECK(rig.depth == edit::SkeletonDepth::Always);
+    CHECK(!rig.showHelpers);
+    CHECK(!rig.showAttachments);
+    CHECK(!rig.showCollision);
+    // Emphasis stays the shared view's.
+    CHECK(rig.hierarchyRadius == 2);
+    // And Nodes still has what it had.
+    CHECK(session.View().showHelpers);
+    CHECK(!session.View().showBones);
+    CHECK(session.View().depth == edit::SkeletonDepth::Ghost);
+
+    session.SkinView().bones = false;
+    session.SkinView().depth = static_cast<u8>(edit::SkeletonDepth::Occlude);
+    const edit::NodeViewOptions put = edit::SkinRigView(session);
+    CHECK(!put.showBones);
+    CHECK(put.depth == edit::SkeletonDepth::Occlude);
+}
+
+TEST_CASE("the old wireframe views open as a surface with Edges", "[viewport]") {
+    // VIEWPORT_MENU_REDESIGN.md §5.2: four views existed for edges alone. A
+    // file that holds one opens on the pair that draws it now.
+    struct Was {
+        const char* number;
+        DebugView view;
+    };
+    const Was cases[] = {
+        {"20", DebugView::SeeThrough},   // Wireframe
+        {"21", DebugView::Albedo},       // Unshaded + Wireframe + Vertices
+        {"22", DebugView::Off},          // Team Color + Wireframe
+        {"23", DebugView::LightingGrey}, // Wireframe + White Mesh
+    };
+    for (const Was& was : cases) {
+        INFO(was.number);
+        ini::IniMap legacy;
+        legacy.Set("Display.HdDebugMode", was.number);
+        edit::ViewportStates states;
+        edit::LoadViewport(legacy, states);
+        CHECK(states.Of(Workspace::Preview).view == was.view);
+        CHECK(states.Of(Workspace::Preview).edges);
+
+        // And from a file the bar's first build saved.
+        ini::IniMap saved;
+        saved.Set("Viewport.mesh.View", was.number);
+        edit::ViewportStates again;
+        edit::LoadViewport(saved, again);
+        CHECK(again.Of(Workspace::Mesh).view == was.view);
+        CHECK(again.Of(Workspace::Mesh).edges);
+    }
+    // See-Through alone was never a wireframe.
+    ini::IniMap through;
+    through.Set("Display.HdDebugMode", "24");
+    edit::ViewportStates states;
+    edit::LoadViewport(through, states);
+    CHECK(states.Of(Workspace::Preview).view == DebugView::SeeThrough);
+    CHECK(!states.Of(Workspace::Preview).edges);
+}
+
+TEST_CASE("a workspace opens only on a view its Shading can leave again", "[viewport]") {
+    ini::IniMap file;
+    // A material channel: Preview, Materials and Profiles have the submenu.
+    for (const char* workspace : {"preview", "materials", "profiles", "mesh", "nodes", "uv", "skin"})
+        file.Set(std::string("Viewport.") + workspace + ".View", "10");
+    // Clay in UV, which has no such row, and in Normals, where it is the
+    // session's option; an Edges tick where there is no Edges row.
+    file.Set("Viewport.normals.View", "6");
+    file.Set("Viewport.uv.Edges", "1");
+    file.Set("Viewport.physics.View", "6");
+    edit::ViewportStates states;
+    edit::LoadViewport(file, states);
+    CHECK(states.Of(Workspace::Preview).view == DebugView::Roughness);
+    CHECK(states.Of(Workspace::Materials).view == DebugView::Roughness);
+    CHECK(states.Of(Workspace::Profiles).view == DebugView::Roughness);
+    CHECK(states.Of(Workspace::Mesh).view == DebugView::Off);
+    CHECK(states.Of(Workspace::Nodes).view == DebugView::Off);
+    CHECK(states.Of(Workspace::Uv).view == DebugView::Off);
+    CHECK(states.Of(Workspace::Skin).view == DebugView::Off);
+    CHECK(states.Of(Workspace::Normals).view == DebugView::Off);
+    CHECK(!states.Of(Workspace::Uv).edges);
+    // Clay is one of the four where a workspace has the four.
+    CHECK(states.Of(Workspace::Physics).view == DebugView::LightingGrey);
+}
+
+TEST_CASE("the chip counts what the workspace can hide: meshes where there are meshes", "[viewport]") {
+    edit::EditSession session = Session();
+    // Three meshes; the second was built as two geosets, and one geoset of the
+    // third is hidden without the other.
+    const std::vector<std::vector<u32>> meshes = {{0}, {1, 2}, {3, 4}};
+    const std::vector<i32> hidden = {1, 2, 3};
+
+    // An edited document: a mesh is hidden when all of it is.
+    CHECK(edit::HiddenCount(Workspace::Mesh, &session, hidden, meshes).hidden == 1);
+    // A parsed file has geosets and nothing else to count.
+    CHECK(edit::HiddenCount(Workspace::Preview, nullptr, hidden, {}).hidden == 3);
+    CHECK(edit::HiddenCount(Workspace::Preview, nullptr, {}, {}).hidden == 0);
+
+    // The rig, where its bodies are drawn, and never where they are not.
+    session.View().hidden.Add(0);
+    session.View().frozen.Add(0);
+    const edit::HiddenNote nodes = edit::HiddenCount(Workspace::Nodes, &session, {}, meshes);
+    CHECK(nodes.hidden == 1);
+    CHECK(nodes.frozen == 1);
+    CHECK(edit::HiddenCount(Workspace::Animations, &session, {}, meshes).hidden == 1);
+    CHECK(edit::HiddenCount(Workspace::Skin, &session, hidden, meshes).hidden == 2);
+    const edit::HiddenNote mesh = edit::HiddenCount(Workspace::Mesh, &session, {}, meshes);
+    CHECK(mesh.hidden == 0);
+    CHECK(mesh.frozen == 0);
+}
+
+TEST_CASE("the eye takes the overlays away and leaves every tick where it was", "[viewport]") {
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    for (const edit::ShowFlag flag : kEveryFlag)
+        states.SetShown(Workspace::Preview, flag, true);
+    const edit::ViewportStates before = states;
+    const edit::ViewportFrame on = edit::ResolveViewport(Workspace::Preview, states, nullptr);
+
+    states.overlaysOff = true;
+    const edit::ViewportFrame off = edit::ResolveViewport(Workspace::Preview, states, nullptr);
+    // What is drawn over the model goes.
+    CHECK(!off.grid);
+    CHECK(!off.collisions);
+    CHECK(!off.lights);
+    CHECK(!off.physics);
+    // The model's own effects are the model: a clean look still has them.
+    CHECK(off.particles);
+    CHECK(off.ribbons);
+    CHECK(off.events);
+    CHECK(off.view == on.view);
+    // The stage's ground grid is an overlay too.
+    CHECK(!edit::ResolveViewport(Workspace::Effects, states, &session).grid);
+    // No tick moved, so on again is where it was.
+    CHECK(states.shared == before.shared);
+    for (const Workspace workspace : kEvery)
+        CHECK(states.Of(workspace).shown == before.Of(workspace).shown);
+    states.overlaysOff = false;
+    CHECK(edit::ResolveViewport(Workspace::Preview, states, nullptr) == on);
+
+    // What it hides is every Show row but the model's own: its effects, its
+    // geosets and the ghosts of its hidden meshes.
+    for (u32 r = 0; r < static_cast<u32>(edit::ViewRow::Count); ++r) {
+        const edit::ViewRow row = static_cast<edit::ViewRow>(r);
+        const bool effects = row == edit::ViewRow::Particles || row == edit::ViewRow::Ribbons ||
+                             row == edit::ViewRow::Events || row == edit::ViewRow::Geosets ||
+                             row == edit::ViewRow::HiddenMeshes;
+        INFO(edit::InfoOf(row).key);
+        CHECK(edit::EyeHides(row) == (edit::InfoOf(row).menu == edit::ViewMenu::Show && !effects));
+    }
+}

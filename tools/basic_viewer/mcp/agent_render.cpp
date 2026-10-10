@@ -160,7 +160,9 @@ void DrawOverlay(Canvas& canvas, const SheetOverlay& overlay, const Matrix44f& t
 DebugView ViewOf(AgentShading shading) {
     switch (shading) {
     case AgentShading::Clay:
-        return DebugView::LightingWhite;
+        // The viewport bar's Clay, so the word is one picture: lit grey, which
+        // does not saturate under Warcraft III's SD rig as white does.
+        return DebugView::LightingGrey;
     case AgentShading::Wire:
         return DebugView::WireframeWhite;
     case AgentShading::Normals:

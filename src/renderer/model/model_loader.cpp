@@ -3241,6 +3241,9 @@ void ModelLoader::CommitPendingUploads() {
         if (mi->render.skinDirty) {
             CreateNodePalette(*mi);
             mi->render.skinDirty = false;
+            // A tick that posed it before now had no buffer to write: this
+            // frame's upload is still owed (RenderPipeline::RenderViewport).
+            mi->paletteFresh = false;
         }
     }
 }

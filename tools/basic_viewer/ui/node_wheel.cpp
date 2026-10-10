@@ -82,6 +82,9 @@ Menu MenuOf(NodeWheel::Submenu submenu) {
     return Menu::Ring;
 }
 
+/// Create ▸'s row past the types, whose ids are a `CreateTool` each.
+constexpr u32 kCreateCameraFromView = static_cast<u32>(edit::CreateTool::Count);
+
 /// The Display group's eight filters, in the order Show ▸ and Select by Kind ▸
 /// list them — which is `NodeKindGroup`'s own order.
 constexpr std::array<const char*, static_cast<usize>(edit::NodeKindGroup::Count)> kGroupKeys = {
@@ -164,6 +167,10 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
         // Rig ▸, beside the walk, as a row: no learnt direction moves for it
         // (EDIT_MODE_AUTO_IK_PLAN.md A3).
         out.push_back({Opens(ui::Icon::None, "edit.wheel.rig", true), Submenu::Rig, 0});
+        // Show ▸ here too, a row for the same reason: its emphasis rows are
+        // all about a selection, and the empty ring is the one that opens
+        // without one (VIEWPORT_MENU_REDESIGN.md §8.3).
+        out.push_back({Opens(ui::Icon::None, "edit.wheel.show", true), Submenu::Show, 0});
         // Repose ▸ beside it while the mode is armed, a row for the same reason.
         if (structural && ctx_.app.Edit().Repose().open)
             out.push_back({Opens(ui::Icon::TPose, "edit.wheel.repose", true), Submenu::Repose, 0});
@@ -244,39 +251,30 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         //
         // All sticky and all pipped. A radio group draws `On` for the member
         // that is current and `Off` for the others, which is what makes three
-        // rows read as one choice rather than three switches. They mirror the
-        // viewport menu row for row and call the same setters (§6).
-        usize slot = 0;
-        const auto row = [&](std::string text, u32 id, bool on) {
-            showLabels_[slot] = std::move(text);
-            out.push_back({WheelItem{ui::Icon::None, showLabels_[slot].c_str(), true, false,
-                                     nullptr,
-                                     on ? tools::WheelCheck::On : tools::WheelCheck::Off},
-                           Submenu::None, id, true});
-            ++slot;
-        };
-        // "Depth: Ghost" rather than "Ghost": the list is one column of ten and
-        // a bare value would not say what it is a value of.
-        const auto named = [](const char* group, const char* value) {
-            return std::string(T(group)) + ": " + T(value);
-        };
-        row(named("edit.show.depth", "edit.show.depth.occlude"), kShowDepthOcclude,
-            view.depth == edit::SkeletonDepth::Occlude);
-        row(named("edit.show.depth", "edit.show.depth.ghost"), kShowDepthGhost,
-            view.depth == edit::SkeletonDepth::Ghost);
-        row(named("edit.show.depth", "edit.show.xray"), kShowDepthXray,
-            view.depth == edit::SkeletonDepth::Always);
-        row(named("edit.show.detail", "edit.show.detail.focused"), kShowDetailFocused,
-            view.detail == edit::NodeDetail::Focused);
-        row(named("edit.show.detail", "edit.show.detail.all"), kShowDetailAll,
-            view.detail == edit::NodeDetail::All);
-        for (u32 hops = 0; hops <= edit::kMaxHierarchyRadius; ++hops) {
-            char label[64];
-            std::snprintf(label, sizeof(label), T("edit.show.hierarchy.n"), hops);
-            row(label, kShowHierarchy0 + hops, view.hierarchyRadius == hops);
+        // rows read as one choice rather than three switches. The rows are
+        // `edit::ShowRows`', which the viewport bar and the Skin wheel read too.
+        const std::vector<edit::ShowListRow> rows = edit::ShowRows(view);
+        showLabels_.clear();
+        // The items point INTO these strings: no growth past here.
+        showLabels_.reserve(rows.size());
+        for (const edit::ShowListRow& row : rows) {
+            // "Depth: Ghost" rather than "Ghost": the list is one column and a
+            // bare value would not say what it is a value of.
+            std::string text;
+            if (row.group) {
+                text = std::string(T(row.group)) + ": " + T(row.key);
+            } else if (row.number >= 0) {
+                char label[64];
+                std::snprintf(label, sizeof(label), T(row.key), row.number);
+                text = label;
+            } else {
+                text = T(row.key);
+            }
+            showLabels_.push_back(std::move(text));
+            out.push_back({WheelItem{ui::Icon::None, showLabels_.back().c_str(), true, false, nullptr,
+                                     row.on ? tools::WheelCheck::On : tools::WheelCheck::Off},
+                           Submenu::None, row.id, true});
         }
-        row(T("edit.show.dim_unrelated"), kShowDimUnrelated, view.dimUnrelated);
-        row(T("edit.show.focus"), kShowFocus, view.isolateFocus);
         return;
     }
     case Submenu::Create: {
@@ -292,6 +290,11 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
                            Submenu::None, t});
         }
         sectors = static_cast<i32>(out.size());
+        // A camera from the view, under the types: a row, since it places
+        // nothing and so arms nothing.
+        if (edit::ToolOffered(session->DrawnProfile(), edit::CreateTool::Camera))
+            out.push_back({WheelItem{ui::Icon::None, T("viewport.view.create_camera"), true, false, nullptr},
+                           Submenu::None, kCreateCameraFromView});
         return;
     }
     case Submenu::Pose: {
@@ -428,7 +431,10 @@ void NodeWheel::Run(Submenu from, u32 id) {
     if (edit::ApplyViewCommand(*tree, MenuOf(from), id, session->View(), session->Selection()))
         return;
     if (from == Submenu::Create) {
-        overlay_.BeginCreate(static_cast<edit::CreateTool>(id));
+        if (id == kCreateCameraFromView)
+            overlay_.CreateCameraFromView();
+        else
+            overlay_.BeginCreate(static_cast<edit::CreateTool>(id));
         return;
     }
     if (from == Submenu::Repose) {
@@ -604,10 +610,10 @@ void NodeWheel::Build() {
         session_ = session;
         popup_.Open(at, harness);
         // Each shot submenu hangs off the ring that offers it: Copy off the
-        // selection ring, Show off the empty one.
+        // selection ring, Show off either.
         if (harness && shotSubmenu_ == ShotSubmenu::Copy && ring_ == Ring::Selection)
             popup_.OpenSubmenu(static_cast<u8>(Submenu::Copy));
-        if (harness && shotSubmenu_ == ShotSubmenu::Show && ring_ == Ring::Empty)
+        if (harness && shotSubmenu_ == ShotSubmenu::Show)
             popup_.OpenSubmenu(static_cast<u8>(Submenu::Show));
         if (harness && shotSubmenu_ == ShotSubmenu::Pose && ring_ == Ring::Selection &&
             !StructuralEdits())

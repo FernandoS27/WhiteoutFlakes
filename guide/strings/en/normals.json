@@ -1,0 +1,34 @@
+{
+  "_lang": "English",
+  "title": "Normals",
+  "standfirst": "Normals decides how the surface catches the light: which edges shade smooth and which shade hard, where a normal is bent by hand, and the tangents a normal map is read through. None of it moves a vertex.",
+
+  "alt.shot": "The Normals workspace: a hero drawn in flat pastel patches, one colour for each smooth group, the Normals panel on the right listing four kinds of problem with Select and Fix buttons, and eight numbered marks.",
+  "fig.shot": "{{UI:ribbon.mode.normals}}, drawn as {{UI:viewport.shading.clay}} with {{UI:edit.normals.view.groups}} on: each smooth group in a colour of its own.",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> The level, the three tools ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} and {{UI:edit.normals.rotate}}), and selection by loop, by smooth group or by hard edge.",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} and {{UI:edit.normals.group}}.",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> What is done to normals one by one: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copy and paste, {{UI:edit.mesh.tool.flip}}.",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, which makes them again from the normals and the UVs.",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> The count of problems. The panel lists them.",
+  "leg.panel": "<strong>The {{UI:ribbon.mode.normals}} panel.</strong> The problems by kind, the smoothing commands with their angle, then a card for each of the ribbon's groups.",
+  "leg.hint": "<strong>The hint.</strong> What a click does at the level that is on.",
+  "leg.bar": "<strong>The view bar.</strong> How the model is drawn while its normals are worked on is chosen here, not on the ribbon: {{UI:viewport.shading.clay}} on the second plate, and the smooth groups, hard edges and normal lines on the third.",
+
+  "for.p1": "Whether an edge reads as a crease or as a curve is not in the shape. It is in the normals on either side of it. Where the two sides share a normal the light rolls over the edge, and the edge is <strong>soft</strong>. Where they do not, the light breaks, and the edge is <strong>hard</strong>. This workspace sets that, edge by edge or all at once by angle. The polygons that hard edges enclose are a <strong>smooth group</strong>.",
+  "for.p2": "Past that it edits normals directly: aiming them away from a point, turning them, copying one onto others. A normal set by hand is <strong>custom</strong>, and stays as it was set until {{UI:edit.normals.reset}} hands it back. And it rebuilds <strong>tangents</strong>, which a normal map is read through and which go wrong when the UVs or the normals under them change.",
+
+  "s.view": "<strong>A view that shows shading and nothing else.</strong> It is set on the <a href=\"navigation.html#menu-modes\">view bar</a>, and the wheel repeats it. The second plate has {{UI:viewport.shading.clay}}: {{UIT:edit.normals.view.clay.tip}}. The third has {{UI:edit.normals.view.groups}}: {{UIT:edit.normals.view.groups.tip}}. {{UI:edit.normals.view.hard}}: {{UIT:edit.normals.view.hard.tip}}. {{UI:edit.normals.view.lines}}: {{UIT:edit.normals.view.lines.tip}}. The tangents are drawn from the same plate.",
+  "s.angle": "<strong>The angle</strong> beside {{UI:edit.normals.auto_smooth}} in the panel. Faces that meet more sharply than it get a hard edge. It starts at 60 degrees.",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong> and <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong>, under {{UI:edit.normals.card.smooth}}: what {{UI:edit.normals.auto_smooth}} leaves alone, and where it always breaks.",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}.</strong> How the faces round a vertex share its normal: {{UI:edit.normals.weighting.even}}, {{UI:edit.normals.weighting.angle}}, {{UI:edit.normals.weighting.area}} or {{UI:edit.normals.weighting.area_angle}}.",
+  "s.level": "<strong>The level.</strong> The first one after {{UI:edit.mesh.level.mesh}} is automatic ({{KEY:normals_level_auto}}): {{UIT:edit.normals.level.auto.tip}}. It suits most of the work, since {{UI:edit.mesh.tool.hard}} and {{UI:edit.mesh.tool.soft}} take edges and {{UI:edit.normals.group}} takes polygons.",
+
+  "w.1": "On the view bar, set the second plate to {{UI:viewport.shading.clay}}, or tick {{UI:edit.normals.view.groups}} on the third, so that shading is all there is to see.",
+  "w.2": "Press {{UI:edit.normals.auto_smooth}}, and move its angle until most edges are right.",
+  "w.3": "Put the rest right by hand: select edges and press {{UI:edit.mesh.tool.hard}} or {{UI:edit.mesh.tool.soft}}, or select polygons and press {{UI:edit.normals.group}}.",
+  "w.4": "Where a face that should be flat still shades as if it bent, select it and press {{UI:edit.normals.favor}}.",
+  "w.5": "{{UI:edit.normals.tangents.rebuild}} the tangents, then work through what {{UI:ribbon.group.normals_check}} still lists. Each kind of problem has a button that selects it and one that fixes it.",
+  "note": "<strong>A normal map was baked for the normals the mesh had.</strong> Change the normals of a mesh that wears one and the map no longer reads as it was painted; the panel says so when it applies. And a Warcraft III file keeps custom normals as they are, but does not remember that they were custom.",
+
+  "next": "Next: Skin"
+}

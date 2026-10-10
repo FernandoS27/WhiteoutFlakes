@@ -551,19 +551,11 @@ void EffectStage::BeginMainView() {
     const State* state = Active();
     if (!state || !state->scene || guarding_)
         return;
+    // The view and the flags are the workspace's profile's
+    // (edit/viewport_profile.h); the backdrop is this render's alone.
     renderer::RenderSettings& settings = app_.Service().Settings();
-    savedView_ = settings.GetDebugView();
-    savedFlags_ = settings.GetDisplayFlags();
     savedBackground_ = settings.BackgroundColorRaw();
     guarding_ = true;
-    // Every debug view turns effects off, and the stage is effects (§2.5).
-    settings.SetDebugView(DebugView::Off);
-    const edit::EditSession* session = app_.Edit().Session();
-    DisplayFlags flags = savedFlags_;
-    flags.showGrid = session ? session->EffectView().grid : true;
-    flags.showParticles = true;
-    flags.showRibbons = true;
-    settings.SetDisplayFlags(flags);
     switch (state->backdrop) {
     case edit::EffectBackdrop::Grey:
         settings.SetBackgroundColor(128, 128, 128);
@@ -581,8 +573,6 @@ void EffectStage::EndMainView() {
     if (!guarding_)
         return;
     renderer::RenderSettings& settings = app_.Service().Settings();
-    settings.SetDebugView(savedView_);
-    settings.SetDisplayFlags(savedFlags_);
     settings.SetBackgroundColor(static_cast<u8>(savedBackground_ & 0xFF), static_cast<u8>((savedBackground_ >> 8) & 0xFF),
                                 static_cast<u8>((savedBackground_ >> 16) & 0xFF));
     guarding_ = false;

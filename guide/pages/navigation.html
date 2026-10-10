@@ -67,78 +67,92 @@
 
 <h2 id="menu">{{T:h.menu}}</h2>
 <p>{{T:menu.p1}}</p>
+<figure class="cut">
+  <img src="{{IMG:view-bar}}" alt="{{T:alt.bar}}">
+  <figcaption>{{T:fig.bar}}</figcaption>
+</figure>
+
+<h3 id="menu-view">{{T:h.menu.view}}</h3>
 <div class="cols">
   <figure class="cut">
-    <img src="{{IMG:view-menu}}" alt="{{T:alt.menu}}">
-    <figcaption>{{T:fig.menu}}</figcaption>
+    <img src="{{IMG:view-bar-view}}" alt="{{T:alt.bar.view}}">
+    <figcaption>{{T:fig.bar.view}}</figcaption>
   </figure>
-  <div>
-    <h3 id="menu-view">{{UIT:viewport.section.view}}</h3>
-    <div class="tw">
-      <table>
-        <tbody>
-          <tr><td>{{UI:viewport.view.perspective}}</td><td>{{T:m.perspective}}</td></tr>
-          <tr><td>{{UI:viewport.view.camera}}</td><td>{{T:m.camera}}</td></tr>
-          <tr><td>{{UI:viewport.view.create_camera}}</td><td>{{T:m.create_camera}}</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <h3 id="menu-geometry">{{UIT:viewport.section.geometry}}</h3>
-    <div class="tw">
-      <table>
-        <tbody>
-          <tr><td>{{UI:viewport.shading.shaded}}</td><td>{{T:m.shaded}}</td></tr>
-          <tr><td>{{UI:viewport.shading.unshaded}}</td><td>{{T:m.unshaded}}</td></tr>
-          <tr><td>{{UI:viewport.shading.wireframe}}</td><td>{{T:m.wireframe}}</td></tr>
-          <tr><td>{{UI:viewport.shading.wireframe_white}}</td><td>{{T:m.wireframe_white}}</td></tr>
-          <tr><td>{{UI:viewport.shading.see_through}}</td><td>{{T:m.see_through}}</td></tr>
-          <tr><td>{{UI:viewport.shading.uv_checker}}</td><td>{{T:m.uv_checker}}</td></tr>
-          <tr><td>{{UI:menu.debug.debugview}}</td><td>{{T:m.debugview}}</td></tr>
-          <tr><td>{{UI:menu.debug.lod}}</td><td>{{T:m.lod}}</td></tr>
-          <tr><td>{{UI:viewport.geosets}}</td><td>{{T:m.geosets}}</td></tr>
-        </tbody>
-      </table>
-    </div>
+  <div class="tw">
+    <table>
+      <tbody>
+        <tr><td>{{UI:viewport.view.perspective}}</td><td>{{T:m.perspective}}</td></tr>
+        <tr><td>{{T:m.cameras.name}}</td><td>{{T:m.camera}}</td></tr>
+        <tr><td>{{UI:menu.view.viewcube}}</td><td>{{T:m.viewcube}}</td></tr>
+      </tbody>
+    </table>
   </div>
 </div>
-<h3 id="menu-show">{{UIT:viewport.section.show}}</h3>
-<div class="tw">
-  <table>
-    <tbody>
-      <tr><td>{{UI:menu.view.grid}}</td><td>{{T:m.grid}}</td></tr>
-      <tr><td>{{UI:menu.view.viewcube}}</td><td>{{T:m.viewcube}}</td></tr>
-      <tr><td>{{UI:menu.view.particles}}</td><td>{{T:m.particles}}</td></tr>
-      <tr><td>{{UI:menu.view.ribbons}}</td><td>{{T:m.ribbons}}</td></tr>
-      <tr><td>{{UI:menu.view.events}}</td><td>{{T:m.events}}</td></tr>
-      <tr><td>{{UI:menu.debug.collisions}}</td><td>{{T:m.collisions}}</td></tr>
-      <tr><td>{{UI:menu.debug.lights}}</td><td>{{T:m.lights}}</td></tr>
-      <tr><td>{{UI:menu.debug.physics}}</td><td>{{T:m.physics}}</td></tr>
-    </tbody>
-  </table>
+
+<h3 id="menu-shading">{{T:h.menu.shading}}</h3>
+<p>{{T:shading.p1}}</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="{{IMG:view-bar-shading}}" alt="{{T:alt.bar.shading}}">
+    <figcaption>{{T:fig.bar.shading}}</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <tbody>
+        <tr><td>{{UI:viewport.shading.shaded}}</td><td>{{T:m.shaded}}</td></tr>
+        <tr><td>{{UI:viewport.shading.unshaded}}</td><td>{{T:m.unshaded}}</td></tr>
+        <tr><td>{{UI:viewport.shading.clay}}</td><td>{{T:m.clay}}</td></tr>
+        <tr><td>{{UI:viewport.shading.see_through}}</td><td>{{T:m.see_through}}</td></tr>
+        <tr><td>{{UI:viewport.shading.edges}}<br>{{KEY:view_edges}}</td><td>{{T:m.edges}}</td></tr>
+        <tr><td>{{UI:menu.debug.debugview}}</td><td>{{T:m.debugview}}</td></tr>
+        <tr><td>{{UI:menu.debug.lod}}</td><td>{{T:m.lod}}</td></tr>
+      </tbody>
+    </table>
+  </div>
 </div>
-<h3 id="menu-graphics">{{UIT:viewport.section.graphics}}</h3>
-<div class="tw">
-  <table>
-    <tbody>
-      <tr><td>{{UI:menu.view.reforged}}</td><td>{{T:m.reforged}}</td></tr>
-      <tr><td>{{UI:menu.view.art_tier}}</td><td>{{T:m.art_tier}}</td></tr>
-      <tr><td>{{UI:menu.view.tileset}}</td><td>{{T:m.tileset}}</td></tr>
-    </tbody>
-  </table>
+<p>{{T:shading.p2}}</p>
+
+<h3 id="menu-show">{{T:h.menu.show}}</h3>
+<div class="cols">
+  <figure class="cut">
+    <img src="{{IMG:view-bar-show}}" alt="{{T:alt.bar.show}}">
+    <figcaption>{{T:fig.bar.show}}</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <tbody>
+        <tr><td>{{UI:menu.view.grid}}</td><td>{{T:m.grid}}</td></tr>
+        <tr><td>{{UI:menu.view.particles}}</td><td>{{T:m.particles}}</td></tr>
+        <tr><td>{{UI:menu.view.ribbons}}</td><td>{{T:m.ribbons}}</td></tr>
+        <tr><td>{{UI:menu.view.events}}</td><td>{{T:m.events}}</td></tr>
+        <tr><td>{{UI:menu.debug.collisions}}</td><td>{{T:m.collisions}}</td></tr>
+        <tr><td>{{UI:menu.debug.lights}}</td><td>{{T:m.lights}}</td></tr>
+        <tr><td>{{UI:menu.debug.physics}}</td><td>{{T:m.physics}}</td></tr>
+        <tr><td>{{UI:viewport.geosets}}</td><td>{{T:m.geosets}}</td></tr>
+      </tbody>
+    </table>
+  </div>
 </div>
+<p>{{T:show.eye}}</p>
+<p>{{T:show.hidden}}</p>
+
 <h3 id="menu-modes">{{T:h.menu.modes}}</h3>
 <p>{{T:menu.modes.p}}</p>
 <div class="tw">
   <table>
-    <thead><tr><th>{{T:th.where}}</th><th>{{T:th.adds}}</th></tr></thead>
+    <thead><tr><th>{{T:th.where}}</th><th>{{T:th.shading}}</th><th>{{T:th.show}}</th></tr></thead>
     <tbody>
-      <tr><td>{{UI:ribbon.mode.nodes}}, {{UI:ribbon.mode.animations}}, {{UI:ribbon.mode.skin}}</td><td>{{T:mm.nodes}}</td></tr>
-      <tr><td>{{UI:ribbon.mode.skin}}</td><td>{{T:mm.skin}}</td></tr>
-      <tr><td>{{UI:ribbon.mode.mesh}}</td><td>{{T:mm.mesh}}</td></tr>
-      <tr><td>{{UI:ribbon.mode.effects}}</td><td>{{T:mm.effects}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.nodes}}, {{UI:ribbon.mode.animations}}</td><td>{{T:mm.four}}</td><td>{{T:mm.nodes}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.mesh}}</td><td>{{T:mm.mesh.shading}}</td><td>{{T:mm.mesh}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.uv}}</td><td>{{T:mm.uv.shading}}</td><td>{{T:mm.uv}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.normals}}</td><td>{{T:mm.normals.shading}}</td><td>{{T:mm.normals}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.skin}}</td><td>{{T:mm.skin.shading}}</td><td>{{T:mm.skin}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.physics}}</td><td>{{T:mm.four}}</td><td>{{T:mm.physics}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.effects}}</td><td>{{T:mm.effects.shading}}</td><td>{{T:mm.effects}}</td></tr>
     </tbody>
   </table>
 </div>
+<p>{{T:menu.moved}}</p>
 
 <h2 id="cameras">{{T:h.cameras}}</h2>
 <p>{{T:cameras.p1}}</p>
@@ -150,4 +164,4 @@
 <h2 id="hand">{{T:h.hand}}</h2>
 <p>{{T:hand.p1}}</p>
 
-<p class="next"><a href="index.html">{{T:back}}</a></p>
+<p class="next"><a href="edit-mode.html">{{T:next}}</a></p>

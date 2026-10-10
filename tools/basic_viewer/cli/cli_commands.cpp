@@ -7,9 +7,11 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
+#include "edit/viewport_profile.h"
 #include "export/model_export_service.h"
 #include "features/game_features.h"
 #include "features/sc2_animation_files.h"
+#include "ini_file.h"
 #include "io/load_task.h"
 #include "session/storage_session.h"
 #include "string_util.h"
@@ -90,7 +92,14 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     bool loopPolicy = app.Playback().LoopNonLooping();
     bool forceHdPolicy = app.Loader().ForceHd();
     std::string languageCode = "en";
-    LoadSettingsIni(renderer, loopPolicy, forceHdPolicy, languageCode);
+    LoadSettingsIni(renderer, loopPolicy, forceHdPolicy, languageCode, ViewKeys::Callers);
+    {
+        // What each workspace's view shows, which the app tells the renderer
+        // every frame (ViewerApp::ApplyViewport).
+        ini::IniMap file;
+        file.Load(SettingsIniPath());
+        edit::LoadViewport(file, app.Views());
+    }
     app.Playback().SetLoopNonLooping(loopPolicy);
     app.Loader().SetForceHd(forceHdPolicy);
     hotkeys::Load(SettingsIniPath());
@@ -104,12 +113,10 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     // it later must not re-apply (see ViewerApp::ApplyProfile).
     app.Session().ApplyProfile(app.Session().SettingsProfile(), /*force=*/true);
 
-    // After the profile, because loading settings overwrites the flag block.
-    if (options.showCollisions) {
-        auto df = renderer.Settings().GetDisplayFlags();
-        df.showCollisions = true;
-        renderer.Settings().SetDisplayFlags(df);
-    }
+    if (options.showCollisions)
+        app.Views().SetShown(Workspace::Preview, edit::kShowCollisions, true);
+    // For the runs that render without a tick: a capture, an export.
+    app.ApplyViewport();
 }
 
 // The documents the command line names. A scripted run loads them now: its

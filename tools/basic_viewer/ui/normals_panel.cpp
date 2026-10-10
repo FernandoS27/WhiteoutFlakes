@@ -278,15 +278,6 @@ void NormalsPanel::Build() {
                 if (ImGui::Button(Id("edit.normals.tangents.build").c_str()))
                     overlay_.BuildTangents();
             }
-            static constexpr const char* kShow[] = {"edit.normals.tangents.show.off", "edit.normals.tangents.show.lines",
-                                                    "edit.normals.tangents.show.mirrored"};
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
-            if (ImGui::BeginCombo(Id("edit.normals.tangents.show").c_str(), T(kShow[static_cast<u32>(options.tangents)]))) {
-                for (u32 s = 0; s < 3; ++s)
-                    if (ImGui::Selectable(T(kShow[s]), static_cast<u32>(options.tangents) == s))
-                        options.tangents = static_cast<edit::TangentShow>(s);
-                ImGui::EndCombo();
-            }
         }
 
         u32 problems = 0;
@@ -305,16 +296,8 @@ void NormalsPanel::Build() {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
             ImGui::SliderFloat(Id("edit.normals.check.faint_angle").c_str(), &options.faintAngle, 0.0f, 45.0f,
                                "%.0f\xC2\xB0");
-            ImGui::Checkbox(Id("edit.normals.view.clay").c_str(), &options.clay);
-            TipOf("edit.normals.view.clay.tip");
-            ImGui::SameLine();
-            ImGui::Checkbox(Id("edit.normals.view.hard").c_str(), &options.hardEdges);
-            TipOf("edit.normals.view.hard.tip");
-            ImGui::Checkbox(Id("edit.normals.view.groups").c_str(), &options.groups);
-            TipOf("edit.normals.view.groups.tip");
-            ImGui::SameLine();
-            ImGui::Checkbox(Id("edit.normals.view.lines").c_str(), &options.lines);
-            TipOf("edit.normals.view.lines.tip");
+            // How long a line is drawn; whether lines are drawn at all is the
+            // viewport bar's Show.
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
             f32 length = options.lineLength * 100.0f;
             if (ImGui::SliderFloat(Id("edit.normals.view.line_length").c_str(), &length, 0.5f, 20.0f, "%.1f%%"))

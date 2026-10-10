@@ -15,6 +15,7 @@
 #include "edit/anim_layers.h"
 #include "edit/anim_mix.h"
 #include "edit/mesh_edits.h"
+#include "edit/portrait.h"
 #include "edit/pose_feed.h"
 #include "edit/skin_edits.h"
 #include "edit/skin_pose.h"
@@ -26,6 +27,7 @@
 #include "edit/workshop_donor.h"
 #include "export/lod_simplify.h"
 #include "io/load_task.h"
+#include "io/mdx_model_adapter.h"
 #include "io/storage/storage_paths.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
@@ -111,6 +113,51 @@ bool RestsTheModel(Workspace workspace) {
     return workspace == Workspace::Nodes || workspace == Workspace::Mesh ||
            workspace == Workspace::Skin || workspace == Workspace::Uv || workspace == Workspace::Physics ||
            workspace == Workspace::Normals;
+}
+
+/// The buffer's cameras handed to the actor on screen, when they are all it is
+/// behind by (`edit::PlacesCameraOnly`): no rebuild, so the animation and the
+/// effects play on. False when it is behind by more, or is not an actor that
+/// takes them; the rebuild is still owed then.
+bool SyncCameras(DocumentState& state, PlaybackController& playback) {
+    edit::EditSession& session = *state.edit;
+    // Behind by cameras alone: built at or past the last step that was not one.
+    if (!session.Stale() ||
+        session.Revision() - session.PendingEdits() < session.State<edit::DrawnRevision>().at)
+        return false;
+    // Only a buffer drawn as the file it is: a derived copy's cameras are the
+    // derive's. And only an actor that reads them off its own source.
+    model::Actor* hero = playback.FocusActor();
+    auto* source = hero && !hero->sourceTemplate && session.Profile() == session.DrawnProfile()
+                       ? dynamic_cast<io::MdxModelAdapter*>(hero->animation.Source().get())
+                       : nullptr;
+    if (!source || session.ModelIndex() >= session.Document().models.size())
+        return false;
+    // In the export's order, which is the source's.
+    const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
+    const std::vector<u32> cameras = edit::CameraNodes(tree, session.DrawnProfile());
+    if (cameras.size() != source->SourceModel().cameras.size())
+        return false;
+    for (usize i = 0; i < cameras.size(); ++i) {
+        // As the export writes one (`MdxConverter`).
+        const wem::Node& node = tree.nodes[cameras[i]];
+        ::whiteout::mdx::Camera camera;
+        camera.name = node.name;
+        camera.position = node.local.translation;
+        if (const auto* payload = std::get_if<wem::CameraPayload>(&node.payload)) {
+            camera.fieldOfView = payload->fov;
+            camera.nearClippingPlane = payload->nearClip;
+            camera.farClippingPlane = payload->farClip;
+            camera.targetPosition = payload->target;
+        }
+        source->PlaceCamera(i, camera);
+    }
+    // The list is re-read as a rebuild re-reads it: the camera the view looks
+    // through is found again by name, and moves with the edit.
+    playback.RefreshCameraPresets(hero);
+    session.MarkBuilt();
+    state.sinceLastEdit = 0.0f;
+    return true;
 }
 
 /// Whether the actor is built as clay: the Normals workspace's view of what
@@ -459,6 +506,8 @@ void EditService::CloseEditor() {
     repose.clipScaled.clear();
     repose.tpose.solved = {};
     repose.tpose.score.reset();
+    // A level left up in Preview was this buffer's ladder.
+    doc->state.lodPreview = 0;
     doc->state.edit.reset();
     doc->state.mode = ViewerMode::Preview;
     status_.clear();
@@ -585,11 +634,6 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
             state.geosetElements.clear();
             ++state.geosetElementsSerial;
         }
-        // So is Preview level: every other workspace draws the document (§8.3).
-        if (workspace == Workspace::Mesh && state.lodPreview != 0 && state.edit) {
-            state.lodPreview = 0;
-            state.edit->RequestRebuild();
-        }
         if (state.restorePlaying)
             playback_.SetPaused(false);
         break;
@@ -685,6 +729,12 @@ void EditService::EnterSkin(DocumentState& state) {
 
 void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     DocumentState& state = doc.state;
+    // Preview level is Mesh's and Preview's, which look at the model: every
+    // other workspace edits the document, and so draws it (§8.3).
+    if (workspace != Workspace::Mesh && workspace != Workspace::Preview && state.lodPreview != 0 && state.edit) {
+        state.lodPreview = 0;
+        state.edit->RequestRebuild();
+    }
     switch (workspace) {
     case Workspace::Nodes:
     // Mesh stands still for Nodes' reason and two of its own: at rest a pivot
@@ -703,26 +753,9 @@ void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     case Workspace::Skin:
     // Physics fits and previews from rest (WEM_PHYSICS_DESIGN.md §9).
     case Workspace::Physics:
-        // The rig this workspace is about is its BONES, and a rig is inside the
-        // mesh it drives — so the first entry shows bones in x-ray and leaves
-        // every other kind out. The viewport menu's toggles are the user's from
-        // then on (§2.5).
-        if (workspace == Workspace::Skin && state.edit && !state.skinViewSet) {
-            state.skinViewSet = true;
-            edit::NodeViewOptions& view = state.edit->View();
-            view.showHelpers = false;
-            view.showAttachments = false;
-            view.showLights = false;
-            view.showCameras = false;
-            view.showEmitters = false;
-            view.showEvents = false;
-            view.showCollision = false;
-            view.showBones = true;
-            // Skin opens on the rig ALWAYS over the mesh: the whole point of
-            // the workspace is the bone under the surface, and a ghost of it
-            // is not something to aim a weight at.
-            view.depth = edit::SkeletonDepth::Always;
-        }
+        // The rig Skin draws is its own (`SkinViewOptions::bones`, `depth`):
+        // bones in x-ray, with the node view Nodes and Animations share left
+        // as they have it.
         if (workspace == Workspace::Skin && state.edit)
             EnterSkin(state);
         // Nodes poses its constraints at rest through the pose feed, and
@@ -2231,6 +2264,21 @@ u32 EditService::LodPreview() const {
     return doc && doc->state.edit ? doc->state.lodPreview : 0;
 }
 
+const char* EditService::LodPreviewBlocked() const {
+    const Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return nullptr;
+    const edit::EditSession& session = *doc->state.edit;
+    if (io::MdxVersionForWemProfile(session.DrawnProfile()) <= 800)
+        return "edit.mesh.lods.classic";
+    if (!LodSimplifierAvailable())
+        return "edit.mesh.lods.nomeshopt";
+    const std::vector<wem::Model>& models = session.Document().models;
+    if (session.ModelIndex() >= models.size() || !models[session.ModelIndex()].lodExport.generate)
+        return "viewport.lod.generate_off";
+    return nullptr;
+}
+
 void EditService::SetLodPreview(u32 level) {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit || doc->state.lodPreview == level)
@@ -2270,6 +2318,8 @@ void EditService::SettleSwitchedAway() {
 void EditService::SyncIfStale() {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit || !doc->state.edit->Stale())
+        return;
+    if (SyncCameras(doc->state, playback_))
         return;
     RebuildActor(*doc);
 }
@@ -2483,6 +2533,10 @@ void EditService::Tick(f32 dt) {
         state.sinceLastEdit = 0.0f;
         return;
     }
+    // A camera moved, and nothing the actor draws: it is handed the cameras at
+    // once and plays on, where a rebuild would restart it.
+    if (SyncCameras(state, playback_))
+        return;
     if (!state.autoRebuild)
         return;
     state.sinceLastEdit += dt;

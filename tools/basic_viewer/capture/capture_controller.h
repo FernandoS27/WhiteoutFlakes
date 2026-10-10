@@ -38,6 +38,11 @@ public:
     void Request(ExportRecipe recipe);
     /// Run the queued capture, if any. True when one ran: it owned the frame.
     bool RunPending();
+    /// Whether the main view draws its edges (the viewport bar's Shading),
+    /// which a capture's own frames then draw too. Set by the app each tick.
+    void SetEdgedFaces(bool on) {
+        edgedFaces_ = on;
+    }
 
     /// True while a run owns the frame loop. The run builds the viewer's UI frame
     /// when capturing the overlay, so anything in it that would drive the model
@@ -65,6 +70,7 @@ private:
     DocumentManager& documents_;
     PlaybackController& playback_;
     std::function<void()> buildUiFrame_;
+    bool edgedFaces_ = false;
 
     bool pending_ = false;
     ExportRecipe pendingRecipe_;

@@ -1,0 +1,42 @@
+{
+  "_lang": "English",
+  "title": "Mesh",
+  "standfirst": "Mesh edits the model's surface. At its top level it works on whole meshes: which ones there are, what each wears, how they merge and split. Below that it is a modelling tool for vertices, edges, borders and polygons.",
+
+  "alt.shot": "The Mesh workspace at Polygon level: a hero drawn with its polygon edges, part of its robe selected, a ribbon of small glyph buttons, the Mesh panel on the right with a list of meshes and a grid of tool buttons, and six numbered marks.",
+  "fig.shot": "{{UI:ribbon.mode.mesh}} at {{UI:edit.mesh.level.polygon}} level, with part of the robe selected.",
+  "leg.level": "<strong>{{UI:ribbon.group.level}}.</strong> What a click selects: {{UI:edit.mesh.level.mesh}}, {{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} or {{UI:edit.mesh.level.polygon}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> All, none and the inverse, growing and shrinking, what is linked, loops and rings, converting a selection to another level, and whether a drag is a box or a lasso.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> The gizmo, its space and its snap, and the switches that change what a move does.",
+  "leg.tools": "<strong>The level's own groups.</strong> Here {{UI:ribbon.group.polygon}}, {{UI:ribbon.group.parts}} and {{UI:ribbon.group.topology}}. Every button is a glyph, and its tooltip has its name.",
+  "leg.panel": "<strong>The {{UI:ribbon.mode.mesh}} panel.</strong> The list of meshes, the hint line for the level, and under {{UI:edit.mesh.section.tool}} the same tools as buttons with their names on.",
+  "leg.strip": "<strong>The strip.</strong> The transform as numbers.",
+
+  "for.p1": "A model's surface is one or more meshes, each wearing one material. A Warcraft III file calls them geosets. At {{UI:edit.mesh.level.mesh}} level the panel lists them, each with an eye that hides it from the view, and shows a form for the selected ones: name, material, vertex colour and alpha, flags and statistics. The ribbon merges, duplicates and deletes them, makes new shapes, and holds the tools that rework a mesh whole: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} and the {{UI:edit.mesh.tool.lattice}}.",
+  "for.p2": "At the four element levels the right half of the ribbon becomes that level's tools, and the panel shows them again by name under {{UI:edit.mesh.section.tool}}. That grid is the easier place to learn them from.",
+  "for.p3": "A model from a game is all triangles. {{UI:edit.mesh.tool.to_quads}} and {{UI:edit.mesh.tool.to_polygons}} join them into quads and larger polygons to work with, and keep the file's triangles underneath. That is why an edge here is never a diagonal, and why the {{UI:ribbon.group.topology}} group has tools that only choose triangles.",
+
+  "controls.p1": "Most of these put up a preview and wait for {{KEY1:apply}}: see <a href=\"edit-mode.html#tools\">tools that show first</a>. Each works at the levels where it makes sense, and its button is in that level's group.",
+  "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} and {{UI:edit.mesh.level.polygon}}, in that order. The key of the level you are on, or {{KEYT:level_none}}, goes back to {{UI:edit.mesh.level.mesh}}.",
+  "c.shift.name": "<kbd>Shift</kbd> on the gizmo",
+  "c.shift": "At {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} and {{UI:edit.mesh.level.edge}} level, <kbd>Shift</kbd> held as a drag begins works on new geometry instead of the selection: {{UI:edit.move}} extrudes, {{UI:edit.scale}} insets and {{UI:edit.rotate}} hinges. It is done when the button is let go, with no box to confirm.",
+  "c.delete": "Deletes the selected polygons and leaves a hole, where {{UI:edit.mesh.tool.remove}} closes the surface over what it takes out.",
+
+  "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. With it off, a click or a box takes only what faces you.",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",
+  "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}.</strong> {{UIT:edit.mesh.tool.preserve_uvs.tip}}.",
+  "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}.</strong> {{UIT:edit.mesh.transform.recompute_normals.tip}}.",
+  "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong> and <strong>{{UI:edit.mesh.transform.weld_on_snap}}.</strong> {{UIT:edit.mesh.transform.snap_vertex.tip}}. {{UIT:edit.mesh.transform.weld_on_snap.tip}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> For a mesh the four mean: {{UIT:edit.space.mesh.tip}}.",
+  "s.hidden": "<strong>What is drawn.</strong> A mesh's eye in the panel hides it from the view only. {{UI:viewport.geosets}}, on the third plate of the <a href=\"navigation.html#menu-modes\">view bar</a>, has the same ticks geoset by geoset, with {{UI:viewport.geosets.show_all}} and {{UI:viewport.geosets.hide_all}}. {{UI:viewport.show.hidden_meshes}}, under it, draws a ghost of each mesh the model itself hides at rest.",
+  "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>, in the {{UI:ribbon.group.lods}} group at {{UI:edit.mesh.level.mesh}} level. {{UIT:edit.mesh.lods.generate.tip}}. With it on, {{UI:menu.debug.lod}} on the view bar's second plate picks one of those levels to look at, and {{UI:edit.mesh.lods.preview}} in the panel is the same pick: {{UIT:edit.mesh.lods.preview.tip}}.",
+
+  "w.1": "Pick the level: {{KEY:level_1}} to {{KEY:level_4}}.",
+  "w.2": "Select. A click, <kbd>Shift</kbd> to add, a double click for a loop. {{KEY:select_linked}} takes everything connected to the selection and {{KEY:select_grow}} grows it by a ring.",
+  "w.3": "Move it with the gizmo, or start a tool: from the ribbon, from the panel's grid, from the wheel, or by its key.",
+  "w.4": "Adjust the preview, then {{KEY1:apply}}. {{KEY:undo}} takes back the whole tool.",
+  "work.tutorial": "The <a href=\"tutorial-house.html\">tutorial</a> builds a house this way, starting from a box.",
+  "note": "<strong>New surface needs a texture.</strong> A tool that makes polygons cannot invent what is painted on them. {{UI:edit.mesh.tool.extrude}}'s own tooltip says so: “{{UIT:edit.mesh.tool.extrude.tip}}”. Unwrap what a tool made in <a href=\"uv.html\">UV</a>.",
+
+  "next": "Next: UV"
+}

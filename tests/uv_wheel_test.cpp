@@ -3,6 +3,7 @@
 // selection refuses dim with its sentence, the centre repeating the last one.
 
 #include "edit/uv_wheel_commands.h"
+#include "edit/viewport_profile.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -217,4 +218,24 @@ TEST_CASE("uv wheel: the Level ring ends with Mesh, the one checked while it is 
     CHECK(checked() == std::vector<i32>{5});
     state.meshLevel = false;
     CHECK(checked() == std::vector<i32>{3}); // the Face level
+}
+
+TEST_CASE("uv wheel: it holds every row the viewport bar lists for it", "[edit][uv][wheel][viewport]") {
+    edit::UvWheelState state;
+    const edit::UvWheelRing view = edit::BuildUvSubmenu(edit::UvSubmenu::View, state);
+    for (const edit::ViewRow row : edit::RowsOf(Workspace::Uv)) {
+        if (!edit::InfoOf(row).wheel)
+            continue;
+        INFO(edit::InfoOf(row).key);
+        switch (row) {
+        case edit::ViewRow::UvChecker:
+            CHECK(Find(view, C::Checker) != nullptr);
+            break;
+        case edit::ViewRow::Stretch:
+            CHECK(Find(view, C::Stretch) != nullptr);
+            break;
+        default:
+            FAIL("no command on the UV wheel for this row");
+        }
+    }
 }

@@ -55,6 +55,11 @@ public:
 
     std::vector<::whiteout::flakes::renderer::model::CameraPreset> GetCameraPresets() override;
 
+    /// Camera @p index's own values taken from @p values, in the file's space,
+    /// its keys kept: an editor's move of it, which the next `GetCameraPresets`
+    /// reads with no respawn. False when the model has no such camera.
+    bool PlaceCamera(usize index, const whiteout::mdx::Camera& values);
+
     // The union of every non-excluded sequence's extent — the box the model
     // occupies as it *animates*, not its bind pose. Death / dissipate / birth
     // are skipped because they fling, collapse or scale the model and would

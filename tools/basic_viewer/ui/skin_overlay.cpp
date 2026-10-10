@@ -289,7 +289,7 @@ SkinOverlay::Under SkinOverlay::UnderPointer(ImVec2 at) const {
     const wem::Model& mdl = session->Document().models[session->ModelIndex()];
     // The rig is drawn in x-ray over the surface, so the marker is what the
     // pointer is on when there is one (UX §4.3).
-    if (session->View().showBones)
+    if (session->SkinView().bones && ctx_.app.OverlaysShown())
         under.marker = MarkerAt(mdl.nodes, at);
     const std::span<const skinning::PointTable> points = session->AllPoints();
     Vector3f origin, direction;
@@ -1675,7 +1675,8 @@ void SkinOverlay::PublishView(const edit::EditSession& session, u32 handle) {
     view.opacity = session.SkinView().opacity;
     view.contours = session.SkinView().contours;
     view.limit = static_cast<u8>(wem::Profile(session.DrawnProfile()).maxBoneInfluences);
-    view.points = static_cast<core::WeightPoints>(session.SkinView().points);
+    view.points = ctx_.app.OverlaysShown() ? static_cast<core::WeightPoints>(session.SkinView().points)
+                                           : core::WeightPoints::None;
     ctx_.app.Service().SetWeightView(handle, view);
 }
 
@@ -3073,7 +3074,7 @@ SkinOverlay::EnvelopeHandles SkinOverlay::DrawEnvelope(const edit::EditSession& 
     // Show setting decides. It matters here -- the Skin workspace opens with
     // the rig x-ray, and a capsule that insisted on the depth test would be the
     // one line set in the viewport the model was allowed to hide.
-    const bool always = session.View().depth == edit::SkeletonDepth::Always;
+    const bool always = session.SkinView().depth == static_cast<u8>(edit::SkeletonDepth::Always);
     const renderer::OverlayDepth solid =
         always ? renderer::OverlayDepth::Always : renderer::OverlayDepth::Front;
     const wem::Model& mdl = session.Document().models[session.ModelIndex()];

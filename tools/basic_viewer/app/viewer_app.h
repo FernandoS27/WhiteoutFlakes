@@ -37,6 +37,10 @@ class McpHost;
 struct McpOptions;
 } // namespace whiteout::flakes::mcp
 
+namespace whiteout::flakes::edit {
+struct ViewportStates; // edit/viewport_profile.h
+}
+
 namespace whiteout::flakes {
 
 // Each subsystem, and the header a caller of its accessor includes.
@@ -105,6 +109,24 @@ public:
     /// Edit Mode: the gate, the buffer, and when the actor catches up with it.
     EditService& Edit();
     const EditService& Edit() const;
+    /// What each workspace's view shows (VIEWPORT_MENU_REDESIGN.md §10): the
+    /// viewport bar and the wheels write it, and `ApplyViewport` alone tells
+    /// the renderer.
+    edit::ViewportStates& Views();
+    const edit::ViewportStates& Views() const;
+    /// False while the viewport bar's eye is off (§6.5): what an overlay draws
+    /// from a session's view options -- the rig, the weight points, the
+    /// normals' lines, the physics wire, the stage's lenses -- asks this, as
+    /// the renderer's flags are held by `ApplyViewport`. What a workspace is
+    /// editing (a cage, a selection's marks, a gizmo) does not ask.
+    bool OverlaysShown() const;
+    /// The active workspace's view to the renderer: its debug view, its
+    /// display flags, its physics overlays and its LOD. The one writer of
+    /// those for the main view. `Tick` calls it after the interface is built
+    /// and before the engine's tick, which fires events under the flag that
+    /// shows them; a run that renders without ticking calls it once the
+    /// settings are read.
+    void ApplyViewport();
     StorageSession& Session();
     StorageExplorerHost& Explorer();
     /// Each null when its format is compiled out.

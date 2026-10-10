@@ -387,22 +387,30 @@ bool AdvanceDraft(NodeDraft& draft, const CreateRay& ray) {
     return false;
 }
 
+wem::Node CameraAt(const wem::NodeTree& tree, std::string name, const Vector3f& eye, const Vector3f& target,
+                   f32 fov, f32 nearClip, f32 farClip) {
+    wem::Node node = BeginDraft(CreateTool::Camera, tree, wem::kInvalidNode, std::move(name)).node;
+    node.local.translation = eye; // a root, so its local is where it stands
+    auto& camera = std::get<wem::CameraPayload>(node.payload);
+    camera.target = target;
+    if (fov > 0.0f)
+        camera.fov = fov;
+    if (nearClip > 0.0f)
+        camera.nearClip = nearClip;
+    if (farClip > 0.0f)
+        camera.farClip = farClip;
+    return node;
+}
+
 wem::Node CameraFromView(const wem::NodeTree& tree, const ViewCamera& view,
                          const Matrix44f& renderToDoc) {
-    wem::Node node = BeginDraft(CreateTool::Camera, tree, wem::kInvalidNode, {}).node;
     const Vector3f eye = whiteout::transform_point(view.eye, renderToDoc);
     const Vector3f target = whiteout::transform_point(view.target, renderToDoc);
     // A clip plane is a distance along the view, so it scales as the view does
     // between the two spaces.
     const f32 along = (view.target - view.eye).length();
     const f32 scale = along > 1e-6f ? (target - eye).length() / along : 1.0f;
-    node.local.translation = eye; // a root, so its local is where it stands
-    auto& camera = std::get<wem::CameraPayload>(node.payload);
-    camera.target = target;
-    camera.fov = view.fov;
-    camera.nearClip = view.nearClip * scale;
-    camera.farClip = view.farClip * scale;
-    return node;
+    return CameraAt(tree, {}, eye, target, view.fov, view.nearClip * scale, view.farClip * scale);
 }
 
 } // namespace whiteout::flakes::edit

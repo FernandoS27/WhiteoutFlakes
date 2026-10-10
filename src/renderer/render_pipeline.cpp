@@ -2308,6 +2308,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     impl_->activeTarget_ = &target;
     impl_->activeCamera_ = vp.camera ? vp.camera : &rs_.Scene().Camera();
     impl_->frameDrawImGui_ = vp.drawImGui;
+    impl_->frameEdgedFaces_ = vp.edgedFaces;
     struct ActiveFrameGuard {
         RenderService* rs;
         const RenderTarget** target;
@@ -2341,13 +2342,15 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         profiles::wow::CullWmoViews(rs_.Scene().Actors().All(), FrameCamera(), aspect,
                                     ActiveProfile().WorldScale(), rs_.Scene().WowCameraWmo(),
                                     static_cast<u32>(rs_.Scene().WowZoneState().viewCullClock * 1000.0));
-        // What this camera draws that the tick's left unanimated still needs a
-        // palette this frame, at the pose it last had.
-        for (auto& [h, a] : rs_.Scene().Actors().All())
-            if (!a->paletteFresh && !(a->viewCulled && a->shadowCulled))
-                rs_.Ticker().UploadPalette(*a);
     }
 #endif
+    // What this camera draws that the tick left without a palette still needs
+    // one this frame, at the pose it last had: an actor a cull left unanimated,
+    // and one whose buffers the commit above only now made (it is drawn in its
+    // bind pose for a frame otherwise).
+    for (auto& [h, a] : rs_.Scene().Actors().All())
+        if (!a->paletteFresh && !(a->viewCulled && a->shadowCulled))
+            rs_.Ticker().UploadPalette(*a);
 
     // Apply any pending settings changes before drawing.
     if (rs_.Settings().ConsumeIblModeDirty())
@@ -2405,8 +2408,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (marksWanted && weightsWanted)
             break;
     }
-    impl_->frameDebug_ =
-        core::ResolveDebugFrame(rs_.Settings().GetDebugView(), marksWanted, weightsWanted);
+    impl_->frameDebug_ = core::ResolveDebugFrame(rs_.Settings().GetDebugView(), marksWanted, weightsWanted,
+                                                 impl_->frameEdgedFaces_);
     const core::DebugFrame& dbg = impl_->frameDebug_;
     {
         const gfx::Format outFmt = (target.swap != gfx::SwapChainHandle::Invalid)

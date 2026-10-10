@@ -6,6 +6,7 @@
 #include "edit/edit_session.h"
 #include "edit/skin_edits.h"
 #include "edit/skin_view.h"
+#include "edit/wheel_commands.h"
 #include "localization.h"
 #include "ui/skin_overlay.h"
 #include "ui/ui_context.h"
@@ -76,6 +77,9 @@ edit::SkinWheelState SkinWheel::State(const edit::EditSession& session, SkinSubm
         state.primary = wem::kInvalidNode;
     state.brush = session.SkinTools().brush;
     state.view = session.SkinView();
+    state.hierarchyRadius = session.View().hierarchyRadius;
+    state.dimUnrelated = session.View().dimUnrelated;
+    state.isolateFocus = session.View().isolateFocus;
     state.anyHidden = !ctx_.app.Documents().ActiveState().hiddenGeosets.empty();
     state.clipboard = overlay_.HasClipboard();
     const edit::SkinProblems& problems = overlay_.Frame().problems;
@@ -325,6 +329,19 @@ void SkinWheel::Run(edit::EditSession& session, u32 id) {
     case C::HiddenMeshes:
         view.hiddenMeshes = !view.hiddenMeshes;
         return;
+    case C::ShowBones:
+        view.bones = !view.bones;
+        return;
+    case C::ShowDepth:
+        view.depth = static_cast<u8>(arg);
+        return;
+    case C::ShowRig: {
+        // The node wheel's own function, on the view the two share.
+        edit::NodeSelection none;
+        if (const wem::NodeTree* tree = session.Nodes())
+            edit::ApplyViewCommand(*tree, edit::wheel::Menu::Show, arg, session.View(), none);
+        return;
+    }
     case C::Generate:
         switch (static_cast<edit::SkinAutoMethod>(arg)) {
         case edit::SkinAutoMethod::Heat:

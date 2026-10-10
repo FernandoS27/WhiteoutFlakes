@@ -1,0 +1,44 @@
+{
+  "_lang": "English",
+  "title": "Physics",
+  "standfirst": "Physics gives a model bodies that collide, joints that hold them together, ragdolls made of both, cloth that hangs and swings, and forces that push on them. It has two modes: one to build these at rest and try them out, and one to run them over an animation and record the result as keys.",
+
+  "alt.shot": "The Physics workspace in Set up mode: a hero with a capsule outlined round each bone and a gizmo on one of them, the Physics panel on the right showing that body's state, material and shape, and seven numbered marks.",
+  "fig.shot": "{{UI:ribbon.mode.physics}} in {{UI:physics.mode.setup}} mode. A ragdoll has been made for the whole figure: a capsule on each bone, joined at the joints.",
+  "leg.mode": "<strong>{{UI:physics.mode}}.</strong> {{UI:physics.mode.setup}} or {{UI:physics.mode.simulate}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> What a click picks ({{UI:physics.pick.bones}}, {{UI:physics.pick.bodies}}, {{UI:physics.pick.joints}} or {{UI:physics.pick.everything}}) and the {{UI:physics.ribbon.list}} of all of them by name.",
+  "leg.create": "<strong>{{UI:ribbon.group.physics_create}}.</strong> {{UI:physics.ragdoll}}, {{UI:physics.wheel.body}}, {{UI:physics.wheel.joint}}, {{UI:physics.create.setups}} and {{UI:physics.mirror}}. The gizmo's group follows it.",
+  "leg.tune": "<strong>{{UI:ribbon.group.physics_tune}}.</strong> The shape, state and material of what is picked, a joint's range, and the masses.",
+  "leg.test": "<strong>{{UI:ribbon.group.physics_test}}.</strong> {{UI:physics.play}} lets the rig fall, here and now.",
+  "leg.cloth": "<strong>{{UI:ribbon.group.physics_cloth}}</strong>, folded at this width: choosing faces, making cloth of them, its colliders and its pins.",
+  "leg.panel": "<strong>The {{UI:ribbon.mode.physics}} panel</strong>, in three tabs: {{UI:physics.tab.create}}, {{UI:physics.tab.ragdoll}} and {{UI:physics.tab.edit}}. Here {{UI:physics.tab.edit}} shows the picked body.",
+
+  "for.p1": "A <strong>body</strong> is a bone given a shape and a mass. A <strong>joint</strong> ties two bodies together and limits how one may turn against the other. A <strong>ragdoll</strong> is a set of both that is let go as one. Most of what there is to decide about a body is its state:",
+  "th.state": "State",
+  "th.means": "The body",
+  "for.p2": "<strong>Cloth</strong> is a different thing. It is not bones at all, but chosen faces of a mesh: {{UIT:physics.make_cloth.tip}}",
+
+  "h.modes": "Two modes",
+  "modes.p1": "{{UI:physics.mode.setup}} is for building. Its tooltip: {{UIT:physics.mode.setup.tip}} The model stands still, and the {{UI:ribbon.group.physics_test}} group drops what you have built onto the grid to see how it behaves.",
+  "alt.simulate": "The Physics workspace in Simulate mode: the hero's ragdoll collapsed on the grid, and under the view a timeline with one lane for each body, every lane marked Dynamic, and a red playhead.",
+  "fig.simulate": "{{UI:physics.mode.simulate}} mode. The ribbon's groups are now {{UI:physics.sim.group.switch}}, {{UI:physics.sim.world}} and {{UI:physics.bake.group}}, and each body has a lane under the view.",
+  "modes.p2": "{{UI:physics.mode.simulate}} is for an animation. Its tooltip: {{UIT:physics.mode.simulate.tip}} The lanes show, along the length of the animation, when each body follows its keys and when physics has it. A game plays keys, so the last step is {{UI:physics.bake.bake}}: {{UIT:physics.bake.bake.tip}}",
+
+  "c.switch": "In {{UI:physics.mode.simulate}} mode, at the playhead. {{UIT:physics.sim.switch.dynamic.tip}} {{UIT:physics.sim.switch.follows.tip}} The key switches the picked bodies from one to the other.",
+
+  "s.pick": "<strong>What a click picks.</strong> {{KEY:level_1}} to {{KEY:level_4}}: bones, bodies, joints, or everything. A new rig starts from bones, because a bone with no body yet has nothing else to click.",
+  "s.symmetric": "<strong>{{UI:physics.symmetric}}</strong> ({{KEY:physics_symmetric}}). {{UIT:physics.symmetric.tip}}",
+  "s.material": "<strong>{{UI:physics.inspector.material}}</strong>, in the panel's {{UI:physics.tab.edit}} tab: what the body is made of, which sets its density, its friction and how much it bounces. The mass under it follows from the density and the shape.",
+  "s.test": "<strong>The test.</strong> {{UI:physics.test.start}}, {{UI:physics.test.drop}} and {{UI:physics.test.speed}}, in the {{UI:ribbon.group.physics_test}} group, set up what {{UI:physics.play}} runs.",
+  "s.world": "<strong>{{UI:physics.test.world}}.</strong> {{UIT:physics.test.world.tip}} {{UIT:physics.test.world.note}}",
+  "s.show": "<strong>What is drawn</strong>, on the third plate of the <a href=\"navigation.html#menu-modes\">view bar</a> and on the wheel. {{UI:physics.show_joints}}: {{UIT:physics.show_joints.tip}} {{UI:physics.show_cloth}}: {{UIT:physics.show_cloth.tip}}",
+
+  "w.1": "In {{UI:physics.mode.setup}} mode, with nothing picked, press {{UI:physics.ragdoll}}. With nothing picked it makes one for the whole figure.",
+  "w.2": "Press {{UI:physics.play}} and watch it fall. While it plays, drag a body to pull it about. {{UI:physics.reset}} puts it back.",
+  "w.3": "Put right what looks wrong: {{UI:physics.fit}} for a shape that does not sit on its bone, a joint's {{UI:physics.inspector.range}} for a limb that folds the wrong way, {{UI:physics.wheel.balance}} for a rig whose heavy parts hang from light ones. The panel lists the problems it can see for itself, and many have a {{UI:physics.problems.fix}}.",
+  "w.4": "Go to {{UI:physics.mode.simulate}}, pick the animation, and decide at the playhead where the bodies go {{UI:physics.sim.switch.dynamic}} and where they go back to {{UI:physics.sim.switch.follows}}.",
+  "w.5": "Press {{UI:physics.bake.bake}}. {{UI:physics.bake.unbake}} puts the animation's own keys back.",
+  "note": "<strong>Cloth has a workflow of its own</strong>, in the {{UI:ribbon.group.physics_cloth}} group: {{UI:physics.cloth.choose}}, {{UI:physics.make_cloth}}, a {{UI:physics.add_collider}} on each bone it should drape over, and the {{UI:physics.pin_brush}} brush for the edge it hangs from. {{UIT:physics.cloth.choose.note}}",
+
+  "next": "Next: Materials"
+}

@@ -929,12 +929,6 @@ void PhysicsRibbon::BuildCloth() {
              [this] { ToggleBrush(true); }, noCloth, view.brush == Brush::Pin, Hotkey::PhysicsPinBrush},
             {"##physics.free_brush", ui::Icon::Unlocked, "physics.free_brush", "physics.free_brush.tip",
              [this] { ToggleBrush(false); }, noCloth, view.brush == Brush::Free, Hotkey::PhysicsFreeBrush},
-            {"##physics.show_cloth", ui::Icon::Visible, "physics.show_cloth", "physics.show_cloth.tip",
-             [&view] { view.showCloth = !view.showCloth; }, nullptr, view.showCloth},
-            {"##physics.show_joints", ui::Icon::Link, "physics.show_joints", "physics.show_joints.tip",
-             [&view] { view.showJoints = !view.showJoints; }, nullptr, view.showJoints},
-            {"##physics.show_drivers", ui::Icon::PickPoint, "physics.show_drivers", "physics.show_drivers.tip",
-             [&view] { view.showDrivers = !view.showDrivers; }, nullptr, view.showDrivers},
         });
         // What Rig from stage acts on.
         ImGui::NewLine();

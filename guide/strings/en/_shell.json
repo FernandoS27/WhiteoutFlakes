@@ -4,5 +4,30 @@
   "shell.guide": "Guide",
   "shell.contents": "Chapters",
   "shell.footer.built": "The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.",
-  "shell.footer.marks": "Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns."
+  "shell.footer.marks": "Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.",
+
+  "_ws": "What a workspace is for, in one line: the window chapter's table and Edit Mode's share them.",
+  "ws.preview": "The model playing as the game draws it. Nothing is edited here.",
+  "ws.nodes": "The rig: bones, helpers, attachment points, lights, cameras, emitters, event objects and collision shapes, their hierarchy and where they rest.",
+  "ws.mesh": "The geometry: whole meshes, and below them vertices, edges, borders and polygons.",
+  "ws.uv": "How each mesh is laid flat over its texture.",
+  "ws.normals": "How the surface catches the light: smooth and hard edges, and the tangents a normal map reads.",
+  "ws.skin": "Which bones move which points, and by how much.",
+  "ws.physics": "Bodies, joints, ragdolls, cloth and force fields, and a simulation recorded into an animation.",
+  "ws.materials": "Materials, their layers, and the textures they draw.",
+  "ws.effects": "Particle emitters and ribbons, each played alone on a stage.",
+  "ws.animations": "Animations and their keys, on a timeline.",
+  "ws.profiles": "Which games the document is written for, and what each of them keeps.",
+  "ws.workshop": "Tools that work on the whole model, or bring something over from another one.",
+
+  "_part": "What every workspace's page shares.",
+  "part.eyebrow": "Edit Mode · Workspace",
+  "part.h.for": "What it is for",
+  "part.h.controls": "The controls that matter most",
+  "part.h.setup": "Setting it up",
+  "part.h.work": "How the work goes",
+  "part.th.control": "Control",
+  "part.th.does": "What it does",
+  "part.th.key": "Key",
+  "part.up": "Edit Mode: what every workspace shares"
 }

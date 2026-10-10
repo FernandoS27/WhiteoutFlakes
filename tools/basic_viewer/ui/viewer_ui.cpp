@@ -43,6 +43,7 @@
 #include "edit/profile_edits.h"
 #include "edit/skin_bone_tree.h"
 #include "edit/tpose_edits.h"
+#include "edit/viewport_profile.h"
 #include "edit/track_set_edits.h"
 #include "imgui_ribbon.h"
 #include "imgui_viewcube.h"
@@ -57,6 +58,7 @@
 #include "renderer/core/weight_slots.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
+#include "ini_file.h"
 #include "settings_ini.h"
 #include "ui/curve_tree.h"
 #include "ui/curve_window.h"
@@ -371,16 +373,15 @@ void ViewerUI::BuildFrame() {
 
     KeepEditState();
     if (ctx_.settingsDirty) {
-        // Clay is the Normals workspace's, not a view the user picked: a file
-        // saved while it is up must not open Preview in grey.
-        renderer::RenderSettings& settings = app.Service().Settings();
-        const bool clay = normalsOverlay_.ClaySet() && settings.GetDebugView() == DebugView::LightingGrey;
-        if (clay)
-            settings.SetDebugView(DebugView::Off);
         SaveSettingsIni(app.Service(), app.Playback().LoopNonLooping(), app.Loader().ForceHd(),
-                        i18n::languageCode(i18n::Localizer::instance().current()), portraitOverlay_.Held());
-        if (clay)
-            settings.SetDebugView(DebugView::LightingGrey);
+                        i18n::languageCode(i18n::Localizer::instance().current()), portraitOverlay_.Held(),
+                        ViewKeys::Callers);
+        // What each workspace's view shows: the states, never what the
+        // renderer was last told, which is one workspace's and what it holds.
+        ini::IniMap file;
+        file.Load(SettingsIniPath());
+        edit::SaveViewport(file, app.Views());
+        file.Save(SettingsIniPath());
         ctx_.settingsDirty = false;
     }
     hotkeys::EndFrame();
@@ -645,6 +646,20 @@ void ViewerUI::HandleShortcuts() {
         // Through the prompt the tab's own close button raises.
         if (Pressed(Hotkey::CloseTab)) {
             ctx_.closeTabRequested = ctx_.app.Documents().ActiveIndex();
+            return;
+        }
+        // The viewport bar's: each does nothing where the workspace's Shading
+        // has no such row, which the bar itself decides.
+        if (Pressed(Hotkey::ViewEdges)) {
+            viewportMenu_.ToggleEdges();
+            return;
+        }
+        if (Pressed(Hotkey::ViewWireframe)) {
+            viewportMenu_.ToggleWireframe();
+            return;
+        }
+        if (Pressed(Hotkey::ViewOverlays)) {
+            viewportMenu_.ToggleOverlays();
             return;
         }
         // Preview has no selection: Frame takes in the whole model. Not under
@@ -1873,6 +1888,24 @@ void ViewerUI::BuildUnsavedModal() {
     }
 }
 
+namespace {
+
+/// The viewport bar's plate a shot's name ends in, or none.
+ViewportMenu::Plate ShotPlate(std::string_view panel) {
+    const auto ends = [&](std::string_view suffix) {
+        return panel.size() > suffix.size() && panel.substr(panel.size() - suffix.size()) == suffix;
+    };
+    if (ends("-view"))
+        return ViewportMenu::Plate::View;
+    if (ends("-shading"))
+        return ViewportMenu::Plate::Shading;
+    if (ends("-show"))
+        return ViewportMenu::Plate::Show;
+    return ViewportMenu::Plate::None;
+}
+
+} // namespace
+
 bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // Whatever the user arranged, a shot is of the default layout.
     ui::UseDefaultLayoutForShot();
@@ -1957,8 +1990,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (panel == "edit-effects-numbers")
             effectPanel_.ScrollToNumbersForShot();
-        if (panel == "edit-effects-menu")
-            viewportMenu_.HoldOpenForShot(ViewportMenu::ShotSubmenu::Stage);
+        if (const ViewportMenu::Plate plate = ShotPlate(panel); plate != ViewportMenu::Plate::None)
+            viewportMenu_.HoldOpenForShot(plate);
         if (panel == "edit-effects-lens-paths")
             session->EffectView().lenses = edit::kLensPaths | edit::kLensAge;
         else if (panel == "edit-effects-lens-quads")
@@ -2070,42 +2103,52 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         tabMenuShot_ = true;
         return true;
     }
-    if (panel == "viewport-menu") {
-        viewportMenu_.HoldOpenForShot();
-        return true;
+    // The viewport bar over Preview (VIEWPORT_MENU_REDESIGN.md §4): each of
+    // its three plates' menus, and the two submenus.
+    {
+        using Plate = ViewportMenu::Plate;
+        using Submenu = ViewportMenu::ShotSubmenu;
+        if (panel == "viewport-view" || panel == "viewport-shading" || panel == "viewport-show") {
+            viewportMenu_.HoldOpenForShot(ShotPlate(panel));
+            return true;
+        }
+        if (panel == "viewport-debug") {
+            viewportMenu_.HoldOpenForShot(Plate::Shading, Submenu::DebugViews);
+            return true;
+        }
+        if (panel == "viewport-geosets") {
+            // Geoset 0 hidden, which the model behind the list must show and
+            // the chip beside the plates must count. By id, and before the
+            // geosets have uploaded, which the set is built to outlast.
+            app.Documents().ActiveState().hiddenGeosets = {0};
+            viewportMenu_.HoldOpenForShot(Plate::Show, Submenu::Geosets);
+            return true;
+        }
     }
-    // The same menu over the editor's scene: as it opens, and after Create
-    // Camera From View — whose picture, outside the menu, must be this one; in
-    // the Nodes and Animations workspaces, with the Nodes submenu open; and with
-    // the Geosets submenu open and geoset 0 hidden, which the model behind it
-    // must show.
-    if (panel == "edit-view" || panel == "edit-view-camera" || panel == "edit-view-nodes" ||
-        panel == "edit-view-anim" || panel == "edit-view-geosets" ||
-        panel == "edit-view-weights") {
+    // Create Camera From View, whose picture outside the panel must be the one
+    // before it: the view then looks through the camera it made.
+    if (panel == "edit-view-camera") {
         if (!app.Edit().Enter())
             return false;
-        using Submenu = ViewportMenu::ShotSubmenu;
-        Submenu submenu = Submenu::None;
-        if (panel == "edit-view-camera")
-            viewportMenu_.CreateCameraFromView();
-        if (panel == "edit-view-nodes" || panel == "edit-view-anim") {
-            app.Edit().SetWorkspace(panel == "edit-view-nodes" ? Workspace::Nodes : Workspace::Animations);
-            submenu = Submenu::Nodes;
-        }
-        if (panel == "edit-view-weights") {
-            // Weights ▸ is the Skin workspace's alone (§2.5), so the workspace
-            // has to be up for the menu to hold it open.
-            app.Edit().SetWorkspace(Workspace::Skin);
-            submenu = Submenu::Weights;
-        }
-        if (panel == "edit-view-geosets") {
-            // By id, and before the geosets have uploaded, which the set is
-            // built to outlast. Every source numbers them from 0.
-            app.Documents().ActiveState().hiddenGeosets = {0};
-            submenu = Submenu::Geosets;
-        }
-        viewportMenu_.HoldOpenForShot(submenu);
+        nodeOverlay_.CreateCameraFromView();
         return true;
+    }
+    // edit-<workspace>-view, -shading and -show: the same three plates in an
+    // edit workspace, by its settings name (`WorkspaceKey`). Effects takes its
+    // own way in above, with an effect on the stage. And -eye: the workspace
+    // with the bar's eye off, its Show menu open on the rows that greys.
+    const bool eye = panel.size() > 4 && panel.substr(panel.size() - 4) == "-eye";
+    if (const ViewportMenu::Plate plate = eye ? ViewportMenu::Plate::Show : ShotPlate(panel);
+        plate != ViewportMenu::Plate::None && panel.rfind("edit-", 0) == 0) {
+        const std::string_view key = panel.substr(5, panel.rfind('-') - 5);
+        if (const std::optional<Workspace> workspace = WorkspaceFromKey(key)) {
+            if (!app.Edit().Enter())
+                return false;
+            app.Edit().SetWorkspace(*workspace);
+            app.Views().overlaysOff = eye;
+            viewportMenu_.HoldOpenForShot(plate);
+            return true;
+        }
     }
     if (panel == "settings-general") {
         settings_.ShowGeneralForShot();
@@ -2132,6 +2175,12 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         exportWindow_.Open(app.Playback().ActiveSequence());
         return true;
     }
+    // The Look group's Warcraft III rows, which the viewport menu held before
+    // (VIEWPORT_MENU_REDESIGN.md §9.1).
+    if (panel == "wc3-look") {
+        ribbon_.HoldPopupOpen("##wc3look");
+        return true;
+    }
     if (panel == "d3-equip") {
         ribbon_.HoldPopupOpen("##d3equip");
         const D3Wardrobe* d3 = app.Features().D3();
@@ -2156,6 +2205,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-create" || panel == "edit-nodes-camera" ||
         panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" ||
         panel == "edit-nodes-wheel-copy" || panel == "edit-nodes-wheel-show" ||
+        panel == "edit-nodes-wheel-show-selected" ||
         panel == "edit-nodes-wheel-onnode" || panel == "edit-nodes-frozen" ||
         panel == "edit-nodes-gizmo-drag" || panel == "edit-nodes-repose" ||
         panel == "edit-nodes-repose-solved" || panel == "edit-nodes-repose-report" ||
@@ -2300,9 +2350,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         // pointer, so nothing is hovered and nothing can fire — which is what
         // the baseline wants: the sectors as they are laid out, not one lit.
         if (panel.rfind("edit-nodes-wheel", 0) == 0) {
-            // Show ▸ hangs off the EMPTY ring, so its shot takes that one too.
-            const bool show = panel == "edit-nodes-wheel-show";
-            const bool empty = show || panel == "edit-nodes-wheel-empty";
+            // Show ▸ hangs off both rings: `-show` takes the empty one, and
+            // `-show-selected` the selection's, where it is a list row.
+            const bool show = panel == "edit-nodes-wheel-show" || panel == "edit-nodes-wheel-show-selected";
+            const bool empty = panel == "edit-nodes-wheel-show" || panel == "edit-nodes-wheel-empty";
             // §11.5's own shot: nothing selected, and `--ui-shot-pointer` over
             // a node. The wheel must reach Ring A off the HOVER alone, so this
             // one arranges no selection at all.
@@ -2711,6 +2762,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-mesh-border" || panel == "edit-mesh-polygon" || panel == "edit-mesh-move" ||
         panel == "edit-mesh-moved" || panel == "edit-mesh-weld" || panel == "edit-mesh-toquads" ||
         panel == "edit-mesh-quads" || panel == "edit-mesh-retopo" || panel == "edit-mesh-lods-preview" ||
+        panel == "edit-mesh-lod-bar" ||
         panel == "edit-mesh-extrude" || panel == "edit-mesh-extrude-edge" ||
         panel == "edit-mesh-edge-border" ||
         panel == "edit-mesh-extrude-fast" || panel == "edit-mesh-extrude-fast-drop" ||
@@ -3109,8 +3161,8 @@ bool ViewerUI::OpenNormalsForShot(std::string_view panel) {
     edit::EditSession* session = app.Edit().Session();
     if (!session)
         return false;
-    // A persisted setting, as the skin shots say.
-    app.Service().Settings().SetDebugView(DebugView::Off);
+    // A saved setting, as the skin shots say.
+    app.Views().Of(Workspace::Normals) = {};
     edit::NormalsViewOptions& options = normalsOverlay_.Options(*session);
     options = edit::NormalsViewOptions{};
     if (panel == "edit-normals-groups")
@@ -3145,8 +3197,8 @@ bool ViewerUI::OpenUvForShot(std::string_view panel) {
     edit::EditSession* session = app.Edit().Session();
     if (!session)
         return false;
-    // A persisted setting, as the skin shots say.
-    app.Service().Settings().SetDebugView(DebugView::Off);
+    // A saved setting, as the skin shots say.
+    app.Views().Of(Workspace::Uv) = {};
     edit::UvViewOptions& options = session->UvView();
     if (panel == "edit-uv-seams") {
         options.tool = edit::UvTool::CutBrush;
@@ -4711,6 +4763,16 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         app.Edit().SetLodPreview(2);
         return true;
     }
+    if (panel == "edit-mesh-lod-bar") {
+        // The viewport bar's LOD row over the same ladder: generation on,
+        // level 2 picked, and the Shading plate open on it.
+        wem::LodExport lods = source.lodExport;
+        lods.generate = true;
+        session->Commit(edit::SetLodExport(session->Document(), model, lods));
+        app.Edit().SetLodPreview(2);
+        viewportMenu_.HoldOpenForShot(ViewportMenu::Plate::Shading);
+        return true;
+    }
     if (panel == "edit-mesh-lods") {
         // EDIT_MODE_MODELLING_PLAN.md MX2: generation on, the three biggest
         // drawn meshes selected, and the section open with its counts.
@@ -4749,8 +4811,11 @@ bool ViewerUI::OpenMeshForShot(std::string_view panel) {
         return true;
     }
 
-    if (panel == "edit-mesh-wire")
-        app.Service().Settings().SetDebugView(DebugView::Wireframe);
+    if (panel == "edit-mesh-wire") {
+        // The wireframe: See-Through with Edges (VIEWPORT_MENU_REDESIGN.md §5.2).
+        app.Views().Of(Workspace::Mesh).view = DebugView::SeeThrough;
+        app.Views().Of(Workspace::Mesh).edges = true;
+    }
     picks.Set(drawn.front());
     if (drawn.size() > 1)
         meshOverlay_.HoverForShot(drawn[1]);
@@ -5064,11 +5129,11 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         return false;
     const wem::Model& model = session->Document().models[session->ModelIndex()];
     edit::SkinViewOptions& view = session->SkinView();
-    // The geometry mode is a PERSISTED setting, so a shot would otherwise
-    // inherit whatever the last session left in the ini. These shots are about
-    // the weight picture over the shaded model, so they say so, exactly as
+    // The surface is a SAVED setting, so a shot would otherwise inherit
+    // whatever the last session left in the ini. These shots are about the
+    // weight picture over the shaded model, so they say so, exactly as
     // `edit-mesh-wire` says Wireframe.
-    app.Service().Settings().SetDebugView(DebugView::Off);
+    app.Views().Of(Workspace::Skin) = {};
     // The hook runs before the first frame, so the derived state is asked for
     // rather than waited on.
     skinOverlay_.RefreshForShot();
@@ -5092,8 +5157,8 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
     // can be judged on a rig of a hundred bones. `edit-skin-wheel` is the
     // workspace as it opens too, with the ring over it.
     if (panel != "edit-skin" && panel != "edit-skin-wheel") {
-        session->View().depth = edit::SkeletonDepth::Occlude;
-        session->View().showBones = false;
+        view.depth = static_cast<u8>(edit::SkeletonDepth::Occlude);
+        view.bones = false;
         // And they frame the model: a shot of a weight picture is no use at
         // whatever distance the file's own camera left the view at.
         skinOverlay_.FrameOnNextBuild();
@@ -5207,7 +5272,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         // Skin workspace opens x-ray. The rig itself stays off, as it does for
         // every other view shot: a hundred bones over the capsule is a shot of
         // the rig, not of the envelope.
-        session->View().depth = edit::SkeletonDepth::Always;
+        view.depth = static_cast<u8>(edit::SkeletonDepth::Always);
         return true;
     }
     if (panel == "edit-skin-brush" || panel == "edit-skin-radial") {
@@ -5287,8 +5352,10 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         // Here from the point under `--ui-shot-pointer`.
         if (panel == "edit-skin-wheel-paint")
             session->SkinTools().tool = edit::SkinTool::Paint;
-        skinWheel_.HoldOpenForShot(panel == "edit-skin-wheel-bones" ? edit::SkinSubmenu::BonesHere
-                                                                    : edit::SkinSubmenu::None);
+        // `-view` opens View, whose list ends in the rig's rows.
+        skinWheel_.HoldOpenForShot(panel == "edit-skin-wheel-bones"  ? edit::SkinSubmenu::BonesHere
+                                   : panel == "edit-skin-wheel-view" ? edit::SkinSubmenu::View
+                                                                     : edit::SkinSubmenu::None);
         if (panel != "edit-skin-wheel")
             return true;
     }

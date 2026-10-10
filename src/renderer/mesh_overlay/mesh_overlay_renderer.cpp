@@ -401,8 +401,9 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         colourView = DebugView::SeeThrough;
     }
     // Marks and ghosts drawn into an HDR scene the tonemap follows take the
-    // values it maps back onto their colours' hue; nothing else moves.
-    const bool linearColours = (marksOnly || draw.ghost) && frame_.tonemap &&
+    // values it maps back onto their colours' hue; nothing else moves. Edges
+    // laid over the view are drawn into that scene as marks are.
+    const bool linearColours = (marksOnly || draw.ghost || style.edgesOver) && frame_.tonemap &&
                                draw.target.rtv == RenderPipeline::kHdrSceneFormat;
     const core::MeshOverlayColors colors = core::MeshOverlayColorsFor(
         colourView, view->teamColor, background_, linearColours ? exposure_ : 0.0f, selected_, hovered_);
@@ -482,9 +483,11 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             c->depthPull = depthPull_;
             std::memcpy(c->clipToView, clipToView_, sizeof(clipToView_));
             Copy4(c->faceColor, colors.face);
-            // A level's cage is in the neutral wire colour whatever the view.
-            Copy4(c->edgeColor, displayed && pass == core::MeshOverlayPass::Edges ? colors.wire
-                                                                                  : colors.edge);
+            // A level's cage is in the neutral wire colour whatever the view,
+            // and so are edges laid over a view that draws no surfaces: the
+            // wireframe. Over surfaces they are the view's own dark edge.
+            const bool wire = displayed || (style.edgesOver && !frame_.drawSurfaces);
+            Copy4(c->edgeColor, wire && pass == core::MeshOverlayPass::Edges ? colors.wire : colors.edge);
             Copy4(c->vertexColor, colors.vertex);
             Copy4(c->selectedColor, colors.selected);
             Copy4(c->hoveredColor, colors.hovered);

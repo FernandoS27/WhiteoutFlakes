@@ -207,6 +207,12 @@ struct MeshOverlayStyle {
     // weight colour at the view's opacity, and dots for the element states.
     // Like `marks`, it draws whatever the view is, and adds nothing else.
     bool weights = false;
+    // The edges were asked for OVER the view rather than by it (the host's
+    // Edges toggle, core::ResolveDebugFrame). Over drawn surfaces they are the
+    // dark edge the unshaded and white-mesh wireframes draw; where the view
+    // draws none they are the wire that reads against the background. In a
+    // tonemapped frame they take the values that survive it, as marks do.
+    bool edgesOver = false;
 
     bool Any() const {
         return faces || edges || vertices || marks || weights;

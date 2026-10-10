@@ -448,6 +448,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     renderer::Viewport vp;
     vp.target = tid;
     vp.camera = &cam;
+    vp.edgedFaces = o.edges;
 
     auto& rec = dbg::DrawTraceRecorder::Instance();
     rec.Clear();

@@ -155,6 +155,12 @@ target_compile_definitions(lang_parity_test PRIVATE
 #
 # G0 — the scope gate and the edit buffer.
 wdx_add_edit_test(edit_session_test edit_session_test.cpp)
+# The viewport bar's table: each workspace's rows, what its view remembers, and
+# the one function that resolves the two for the renderer
+# (VIEWPORT_MENU_REDESIGN.md §10).
+wdx_add_edit_test(viewport_profile_test viewport_profile_test.cpp)
+target_compile_definitions(viewport_profile_test PRIVATE
+    WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
 # A PopcornFX emitter's animation-visibility guide, as the Nodes form edits it.
 wdx_add_edit_test(corn_guide_test corn_guide_test.cpp)
 target_include_directories(corn_guide_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer")
@@ -336,7 +342,7 @@ target_include_directories(skin_wheel_test PRIVATE
 # The Mesh wheel's rings: the eight sectors of each level in order, the
 # directions every ring shares, what refuses with nothing selected, and the plane
 # and axis arguments no other control reaches.
-wdx_add_test(mesh_wheel_test mesh_wheel_test.cpp
+wdx_add_edit_test(mesh_wheel_test mesh_wheel_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/mesh_wheel_commands.cpp")
 target_include_directories(mesh_wheel_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
@@ -573,7 +579,7 @@ target_link_libraries(uv_workflow_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(uv_workflow_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/src")
 # U8: the UV wheel's rings -- the fixed directions, what each level lacks,
 # what refuses with nothing selected (EDIT_MODE_UV_PLAN.md §13.5).
-wdx_add_test(uv_wheel_test uv_wheel_test.cpp
+wdx_add_edit_test(uv_wheel_test uv_wheel_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/uv_wheel_commands.cpp")
 target_include_directories(uv_wheel_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
@@ -581,7 +587,7 @@ target_include_directories(uv_wheel_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
 # The Normals wheel's rings (EDIT_MODE_NORMALS_DESIGN.md §12): one ring whatever
 # is selected, and each entry dim exactly where its command would refuse.
-wdx_add_test(normals_wheel_test normals_wheel_test.cpp
+wdx_add_edit_test(normals_wheel_test normals_wheel_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/normals_wheel_commands.cpp")
 target_include_directories(normals_wheel_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
@@ -612,7 +618,7 @@ wdx_add_edit_test(uv_pick_test uv_pick_test.cpp)
 # drag from each one means (EDIT_MODE_UV_DESIGN.md §7.1).
 wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/uv_gizmo.cpp")
-foreach(_edit_test edit_session_test node_edit_test node_create_test node_remove_test
+foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
                    node_commands_test node_copy_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test
                    gizmo_math_test gizmo_handle_test

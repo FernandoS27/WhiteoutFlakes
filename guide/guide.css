@@ -128,6 +128,17 @@ body {
   .nav-ch.current { margin-bottom: 10px; }
 }
 
+/* A section's parts: pages of their own, under its number and without one. A narrow page
+   lists them only while the section is being read. */
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-ch.part a.ch { padding: 5px 10px 5px 39px; font-size: 14px; font-weight: 400; }
+.nav-ch.part a.ch .n { display: none; }
+.nav-ch.part a.sec { margin-left: 45px; }
+.nav-group:not(.open) .nav-ch.part { display: none; }
+@media (min-width: 1000px) {
+  .nav-group:not(.open) .nav-ch.part { display: flex; }
+}
+
 .rail a:focus-visible, article a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* --------------------------------------------------------------- article */
