@@ -212,11 +212,11 @@ def load_hotkeys() -> dict[str, dict]:
 
 def load_workspaces() -> list[str]:
     """`WorkspaceKey`'s names. Help > Guide opens `<key>.html` from a workspace (ui/help_guide.cpp)."""
-    text = (ROOT / "tools" / "basic_viewer" / "documents" / "document.h").read_text(encoding="utf-8")
+    text = (ROOT / "tools" / "basic_viewer" / "documents" / "workspace.h").read_text(encoding="utf-8")
     table = re.search(r"kKeys\[kWorkspaceCount\]\s*=\s*\{(.*?)\};", text, re.S)
     keys = re.findall(r'"(\w+)"', table.group(1)) if table else []
     if not keys:
-        raise GuideError("documents/document.h: WorkspaceKey's table is not where guide.py reads it")
+        raise GuideError("documents/workspace.h: WorkspaceKey's table is not where guide.py reads it")
     return keys
 
 
@@ -627,7 +627,7 @@ def markdown(body: str, title: str, image_base: str, link) -> str:
 
     def walk(el: ET.Element) -> None:
         tag, cls = el.tag, el.get("class", "")
-        if tag in ("div", "section") and cls in ("", "tw", "cols"):
+        if tag in ("div", "section") and cls in ("", "tw", "cols", "pair"):
             for child in el:
                 walk(child)
         elif cls == "cards":

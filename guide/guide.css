@@ -185,6 +185,7 @@ article.chapter > * { grid-column: 1; min-width: 0; }
 article.chapter > figure,
 article.chapter > .tw,
 article.chapter > .cols,
+article.chapter > .pair,
 article.chapter > .cards,
 article.chapter > .legend { grid-column: 1 / -1; }
 
@@ -327,6 +328,10 @@ ol.legend li strong { color: var(--text); }
 .cols > figure figcaption { display: table-caption; caption-side: bottom; }
 .cols .tw { max-width: none; }
 .cols p { max-width: 68ch; }
+
+/* Two pictures to compare, side by side. */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; max-width: 1100px; }
+.pair > figure img { width: 100%; }
 
 /* A page to choose from: each card is one link, a picture over what it leads to. */
 .cards {

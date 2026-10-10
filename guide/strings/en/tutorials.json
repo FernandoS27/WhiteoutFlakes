@@ -19,5 +19,10 @@
   "mana.text": "Warcraft III's Water Elemental is repainted with the fifty frames of a fountain, the frames are set playing on a loop, and the pattern is sent drifting across its body.",
   "mana.meta": "{{UIT:ribbon.mode.materials}} and {{UIT:ribbon.mode.animations}} · twelve steps · needs Warcraft III: Reforged",
 
+  "repose.alt": "Warcraft III's grunt standing square to the view with its arms held out and down, its skeleton drawn over it in white.",
+  "repose.title": "A rest pose for the grunt",
+  "repose.text": "A model of the Definitive Edition rests in a twisted crouch. One press stands it in the pose its Reforged model rests in, the head and hands are set by hand, and the pose becomes the rest with every animation playing as before.",
+  "repose.meta": "{{UIT:ribbon.mode.nodes}} · eight steps · needs Warcraft III with its Definitive Edition art",
+
   "how.p1": "The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read <a href=\"index.html\">The window</a> and <a href=\"navigation.html\">Moving around the view</a> first."
 }

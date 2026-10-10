@@ -60,5 +60,22 @@
   "uvmap-ring-soffit": {"source": "TutorialUVMapping.mp4", "cuts": [[301.2, 302.8], [306.8, 312.8]], "crop": [110, 30, 1810, 1110], "width": 1280},
   "uvmap-again":       {"source": "TutorialUVMapping.mp4", "from": 315.6, "to": 326.2, "crop": [110, 30, 1810, 1110], "width": 1280},
   "uvmap-ring-trim":   {"source": "TutorialUVMapping.mp4", "cuts": [[333.4, 335.6], [351.2, 355.5]], "crop": [110, 30, 1810, 1110], "width": 1280},
-  "uvmap-save":        {"source": "TutorialUVMapping.mp4", "from": 368.4, "to": 383.6, "crop": [0, 30, 1920, 1110], "width": 1280}
+  "uvmap-save":        {"source": "TutorialUVMapping.mp4", "from": 368.4, "to": 383.6, "crop": [0, 30, 1920, 1110], "width": 1280},
+
+  "repose-before":   {"source": "TutorialReposing.mp4", "at": 12.6, "crop": [600, 215, 800, 760]},
+  "repose-done":     {"source": "TutorialReposing.mp4", "at": 100.6, "crop": [560, 205, 800, 760]},
+  "repose-optimize": {"source": "TutorialReposing.mp4", "at": 8.8, "crop": [404, 146, 340, 292]},
+  "repose-report":   {"source": "TutorialReposing.mp4", "at": 22.6, "crop": [1600, 555, 315, 545]},
+  "repose-off":      {"source": "TutorialReposing.mp4", "at": 90.6, "crop": [1600, 850, 315, 168]},
+  "repose-would":    {"source": "TutorialReposing.mp4", "at": 98.1, "crop": [1600, 530, 315, 605]},
+
+  "repose-open":      {"source": "TutorialReposing.mp4", "from": 0.6, "to": 6.8, "crop": [0, 30, 1920, 1110], "width": 1280},
+  "repose-edit":      {"source": "TutorialReposing.mp4", "from": 6.9, "to": 13.2, "crop": [0, 30, 1920, 1110], "width": 1280},
+  "repose-solve":     {"source": "TutorialReposing.mp4", "from": 13.2, "to": 22.4, "crop": [110, 30, 1810, 1110], "width": 1280},
+  "repose-list":      {"source": "TutorialReposing.mp4", "from": 40.4, "to": 44.6, "crop": [110, 30, 1330, 905], "width": 1280},
+  "repose-head-move": {"source": "TutorialReposing.mp4", "cuts": [[46.0, 51.4], [53.6, 57.2]], "crop": [110, 30, 1810, 1110], "width": 1280},
+  "repose-head-turn": {"source": "TutorialReposing.mp4", "cuts": [[65.6, 68.6], [72.6, 76.2]], "crop": [110, 30, 1810, 1110], "width": 1280},
+  "repose-hands":     {"source": "TutorialReposing.mp4", "from": 78.2, "to": 90.0, "crop": [110, 30, 1810, 1110], "width": 1280},
+  "repose-rest":      {"source": "TutorialReposing.mp4", "from": 90.0, "to": 100.8, "crop": [110, 30, 1810, 1110], "width": 1280},
+  "repose-preview":   {"source": "TutorialReposing.mp4", "cuts": [[106.8, 108.8], [112.6, 120.4]], "crop": [0, 30, 1920, 900], "width": 1280, "fps": 8}
 }

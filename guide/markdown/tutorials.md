@@ -30,4 +30,12 @@ Warcraft III's Water Elemental is repainted with the fifty frames of a fountain,
 
 Materials and Animations · twelve steps · needs Warcraft III: Reforged
 
+### [A rest pose for the grunt](tutorial-repose.md)
+
+![Warcraft III's grunt standing square to the view with its arms held out and down, its skeleton drawn over it in white.](../../resources/guide/img/repose-done.webp)
+
+A model of the Definitive Edition rests in a twisted crouch. One press stands it in the pose its Reforged model rests in, the head and hands are set by hand, and the pose becomes the rest with every animation playing as before.
+
+Nodes · eight steps · needs Warcraft III with its Definitive Edition art
+
 The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read [The window](../../GUIDE.md) and [Moving around the view](navigation.md) first.

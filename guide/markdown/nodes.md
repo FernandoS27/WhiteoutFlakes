@@ -54,7 +54,7 @@ What this workspace sets is the **rest**: where each node is when no animation m
 2. Read it, and change it, in the *Edit* tab.
 3. To add a node, open the *Create* tab, give it a name and a parent, press its type, and click in the view.
 4. To change what a node hangs from, select it, press *Link*, and click its new parent.
-5. To change the pose the whole model rests in, turn on *Reposing*, pose the model, and press *Make this the rest pose* in the *Reposing* tab. The same tab holds *T-Pose*, which works the limbs into a T-pose or an A-pose for you.
+5. To change the pose the whole model rests in, turn on *Reposing*, pose the model, and press *Make this the rest pose* in the *Reposing* tab. The same tab holds *T-Pose*, which works the limbs into a T-pose or an A-pose for you. [A rest pose for the grunt](tutorial-repose.md) does all of this on a model from the game.
 
 > **Constraints.** The *Edit* tab ends with *Constraints*, where other nodes drive this one: *Position*, *Orientation*, *Look At* or *Link*. Constraints pose the node at rest and while it animates. Each animation keys a weight or a Link source's Enabled on its own, in the Curve Editor under this node. Every export bakes them into keys.
 

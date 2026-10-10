@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: a rest pose for the grunt - WhiteoutFlakes Guide</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view bar</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Edit Mode</a>
+<button class="fold" type="button" aria-label="Show or hide this section&#x27;s pages" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">The eleven workspaces</a>
+<a class="sec" href="edit-mode.html#enter">Getting in, saving, getting out</a>
+<a class="sec" href="edit-mode.html#apply">Apply, Undo and Redo</a>
+<a class="sec" href="edit-mode.html#select">Selecting</a>
+<a class="sec" href="edit-mode.html#gizmo">Move, Rotate and Scale</a>
+<a class="sec" href="edit-mode.html#wheel">The wheel</a>
+<a class="sec" href="edit-mode.html#tools">Tools that show first and change after</a>
+<a class="sec" href="edit-mode.html#keys">Keys the workspaces share</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodes</a>
+<a class="sec" href="nodes.html#for">What it is for</a>
+<a class="sec" href="nodes.html#controls">The controls that matter most</a>
+<a class="sec" href="nodes.html#setup">Setting it up</a>
+<a class="sec" href="nodes.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">What it is for</a>
+<a class="sec" href="mesh.html#controls">The controls that matter most</a>
+<a class="sec" href="mesh.html#setup">Setting it up</a>
+<a class="sec" href="mesh.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">What it is for</a>
+<a class="sec" href="uv.html#controls">The controls that matter most</a>
+<a class="sec" href="uv.html#setup">Setting it up</a>
+<a class="sec" href="uv.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normals</a>
+<a class="sec" href="normals.html#for">What it is for</a>
+<a class="sec" href="normals.html#controls">The controls that matter most</a>
+<a class="sec" href="normals.html#setup">Setting it up</a>
+<a class="sec" href="normals.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">What it is for</a>
+<a class="sec" href="skin.html#controls">The controls that matter most</a>
+<a class="sec" href="skin.html#setup">Setting it up</a>
+<a class="sec" href="skin.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physics</a>
+<a class="sec" href="physics.html#for">What it is for</a>
+<a class="sec" href="physics.html#modes">Two modes</a>
+<a class="sec" href="physics.html#controls">The controls that matter most</a>
+<a class="sec" href="physics.html#setup">Setting it up</a>
+<a class="sec" href="physics.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materials</a>
+<a class="sec" href="materials.html#for">What it is for</a>
+<a class="sec" href="materials.html#controls">The controls that matter most</a>
+<a class="sec" href="materials.html#setup">Setting it up</a>
+<a class="sec" href="materials.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effects</a>
+<a class="sec" href="effects.html#for">What it is for</a>
+<a class="sec" href="effects.html#controls">The controls that matter most</a>
+<a class="sec" href="effects.html#setup">Setting it up</a>
+<a class="sec" href="effects.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">What it is for</a>
+<a class="sec" href="animations.html#controls">The controls that matter most</a>
+<a class="sec" href="animations.html#setup">Setting it up</a>
+<a class="sec" href="animations.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profiles</a>
+<a class="sec" href="profiles.html#for">What it is for</a>
+<a class="sec" href="profiles.html#controls">The controls that matter most</a>
+<a class="sec" href="profiles.html#setup">Setting it up</a>
+<a class="sec" href="profiles.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Workshop</a>
+<a class="sec" href="workshop.html#for">What it is for</a>
+<a class="sec" href="workshop.html#tools">The tools</a>
+<a class="sec" href="workshop.html#controls">The controls of Anim Transfer</a>
+<a class="sec" href="workshop.html#work">How the work goes</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>A house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>A UV map for the house</a>
+<a class="sec" href="tutorial-uv.html#tools">What it uses</a>
+<a class="sec" href="tutorial-uv.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Into the UV workspace</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. See where the map breaks</a>
+<a class="sec" href="tutorial-uv.html#base">4. The first seam: round the base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Three more loops</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Take a cut out: the gable</a>
+<a class="sec" href="tutorial-uv.html#roof">7. The roof, and the short edges</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Flatten and pack: Quick unwrap</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Rings</a>
+<a class="sec" href="tutorial-uv.html#save">10. Check, and save</a>
+<a class="sec" href="tutorial-uv.html#paint">What next: paint it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>A mana elemental</a>
+<a class="sec" href="tutorial-mana.html#tools">What it uses</a>
+<a class="sec" href="tutorial-mana.html#open">1. Open the Water Elemental</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Into Edit Mode, and to Materials</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Bring in the fifty frames</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Give the body the first frame</a>
+<a class="sec" href="tutorial-mana.html#normal">5. The same for the normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Set the frames playing</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. The normal map&#x27;s set</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Open the TVAnim Editor</a>
+<a class="sec" href="tutorial-mana.html#global">9. A global loop to key it on</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Two keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Ease it in and out</a>
+<a class="sec" href="tutorial-mana.html#play">12. Play it</a>
+<a class="sec" href="tutorial-mana.html#next">13. Keep it</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>A rest pose for the grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">What it uses</a>
+<a class="sec" href="tutorial-repose.html#open">1. Open the grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Into Edit Mode, and to Nodes</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Turn on Reposing, and solve</a>
+<a class="sec" href="tutorial-repose.html#head">4. Lift the head</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Turn the head to the front</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Bring the hands out</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Make it the rest</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Play it</a>
+<a class="sec" href="tutorial-repose.html#save">Then save it</a>
+<a class="sec" href="tutorial-repose.html#next">What next</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-repose">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: a rest pose for the grunt</h1>
+<p class="standfirst">A model of Warcraft III's Definitive Edition plays as it should and rests as it should not: with no animation moving it, the grunt is a twisted crouch with its axe over its head. <span class="ui">Reposing</span> gives it a rest worth working on. One press stands it in the pose its Reforged model rests in, the head and the hands are set by hand, and the pose becomes the rest with every animation playing as it did. Eight steps, each a clip you can play, all in <span class="ui">Nodes</span>.</p>
+
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/repose-before.webp" width="800" height="760" loading="lazy" alt="The grunt in the Nodes workspace as its file rests it: crouched and twisted, its axe arm over its head, its skeleton drawn in white over it.">
+    <figcaption>The rest the game ships.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/repose-done.webp" width="800" height="760" loading="lazy" alt="The same grunt standing square to the view with its arms held out and down, its skeleton in white.">
+    <figcaption>The rest after step 7.</figcaption>
+  </figure>
+</div>
+<p>The <strong>rest</strong> is where a model stands when nothing animates it. The game never shows it, because an animation is always playing, and each animation says where every bone goes whatever the rest was. The editor shows it all the time: <span class="ui">Nodes</span> opens on it, and modelling, skinning and posing all start from it. Reforged's models rest standing, arms out and down. The Definitive Edition's do not, and before much else can be done to one it has to be stood up. That is what this page does.</p>
+<p>The steps follow a recording of it being done, and each names what was pressed and why it works. The model comes out of the game's own archives, so this needs Warcraft III installed with its Definitive Edition art, where the program can find it. Nothing is written back to the game. If the window's parts are new to you, read <a href="index.html">The window</a> first, and <a href="nodes.html">Nodes</a> for the workspace this happens in.</p>
+<div class="note"><p><strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The clips have no sound, and pauses in the recording have been shortened.</p></div>
+<div class="note warn"><p><strong>A box edged in amber is a warning.</strong> The recording is a first try and shows it: it turns the wrong joint, undoes two drags, moves each hand by eye, ticks one box it had no need of, and stops without saving. Each is marked where it happens, with what to do instead.</p></div>
+
+<h2 id="tools">What it uses</h2>
+<p>Eight things, in the program's own words. The steps below say when each is pressed.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Tool</th><th>Where</th><th>What its tooltip says</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Edit Model</span></td><td>The ribbon, in <span class="ui">Preview</span></td><td>Convert this model to an editable document</td><td></td></tr>
+      <tr><td><span class="ui">Reposing</span></td><td>The ribbon's <span class="ui">Transform</span> group</td><td>Reposing: move or turn any node and the mesh follows; when the pose is right, make it the rest. The T-Pose tool is inside.</td><td></td></tr>
+      <tr><td><span class="ui">Solve</span></td><td>The <span class="ui">Reposing</span> tab</td><td>Straighten every limb the rig record names onto its canonical direction. Nothing moved by hand is solved over.</td><td></td></tr>
+      <tr><td><span class="ui">List</span></td><td>The ribbon's <span class="ui">Selection</span> group</td><td>Select from a list of every node in the model: pick rows in the tree (Ctrl and Shift add), then Select.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Move</span>, <span class="ui">Rotate</span></td><td>The ribbon's <span class="ui">Transform</span> group</td><td>The two gizmos. While <span class="ui">Reposing</span> is on, what they move goes into the pose, and the mesh follows.</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Auto IK</span></td><td>Under <span class="ui">Space</span> and <span class="ui">Snap</span>, while <span class="ui">Reposing</span> is on</td><td>Auto IK while Reposing: on, Move reaches with a hand or a foot, swivels an elbow or a knee, and moves the Body with the planted feet held; off, Move moves the node itself. Either way the change goes into the pose, not into a key.</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Mirror</span></td><td>The top of the <span class="ui">Reposing</span> tab</td><td>A limb, or a node moved or turned on its own, takes its partner on the other side along, reflected across the figure.</td><td></td></tr>
+      <tr><td><span class="ui">Make this the rest pose</span></td><td>The end of the <span class="ui">Reposing</span> tab</td><td>Move the mesh, the pivots, the bind frames and every key onto this pose, and empty the pose. The animations play the same.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Two words run through all of it. The <strong>pose</strong> is what <span class="ui">Reposing</span> builds: a turn or a move for each joint, laid over the rest and thrown away as easily as it was made. The <strong>rest</strong> is the model itself. Nothing in steps 3 to 6 touches the model; step 7 does, once.</p>
+
+<h2 id="open">1. Open the grunt</h2>
+<p>The Definitive Edition's art is in the game's <code>_de.w3mod</code> folder. Reforged's is beside it, in <code>_hd.w3mod</code>.</p>
+<ol>
+  <li>Press <span class="ui">Storage</span> in the ribbon's <span class="ui">Tools</span> group. The <span class="ui">Storage Explorer</span> opens over the view.</li>
+  <li>With Warcraft III chosen as the game, go down through <code>_de.w3mod</code>, <code>units</code> and <code>orc</code> to <code>grunt</code>. The recording's explorer lists the files as a tree and is there already, from an earlier visit.</li>
+  <li>Double-click <code>grunt.mdx</code>. The model opens in a tab of its own and plays, and the line at the window's top right gives its full path.</li>
+  <li>Close the explorer with the cross in its corner.</li>
+  <li>The recording then chooses <code>Stand 1</code> in the ribbon's <span class="ui">Animation</span> list and turns the view to the front. The grunt stands and breathes as it does in the game. Nothing here looks wrong.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-open-play.webp"><img src="../img/repose-open.webp" width="1280" height="740" loading="lazy" alt="The grunt from the front in Preview, standing with its axe held low, the ribbon above it showing the animation Stand 1."></a>
+  <figcaption>The model as the game plays it. The fault is in a pose no animation shows.</figcaption>
+</figure>
+
+<h2 id="edit">2. Into Edit Mode, and to Nodes</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-optimize.webp" width="340" height="292" loading="lazy" alt="The list under Edit Model: six ticked choices, one unticked, and the buttons Edit and Cancel, with the pointer on Edit.">
+  </figure>
+  <div>
+    <ol>
+      <li>Press <span class="ui">Edit Model</span>: "Convert this model to an editable document". A list of what the conversion may tidy drops under it.</li>
+      <li>Leave <span class="ui">Keep the bones the T-pose reads</span> ticked, as it is. Its tooltip: "Entering Edit Mode only. Every limb&#x27;s joints and every bone of its hand or foot stay, so Reposing&#x27;s T-Pose tool aims and rolls the hands and feet as it would on the model as it came." Then press <span class="ui">Edit</span>.</li>
+      <li>On the rail, choose <span class="ui">Nodes</span>.</li>
+      <li>The animation stops and the model goes to its rest. This is what the file binds its mesh to: a crouch turned half away from the front, one arm over the head. The red and white pieces at its hip are the gore of its decay animation, which the other animations keep out of sight.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-edit-play.webp"><img src="../img/repose-edit.webp" width="1280" height="740" loading="lazy" alt="The window in Edit Mode with Nodes lit on the rail, and the grunt crouched at the right of the view with its skeleton drawn over it."></a>
+  <figcaption><span class="ui">Edit Model</span>, <span class="ui">Edit</span>, then <span class="ui">Nodes</span> on the rail. On the way the pointer rests on <span class="ui">UV</span> for a moment; it is not pressed.</figcaption>
+</figure>
+<div class="note"><p><strong>Why a rest like this plays correctly.</strong> A key says where a bone goes, measured from where it rests. Rest a bone badly and give every key the turn that undoes it, and the animation looks the same as one on a good rest. Many of the Definitive Edition's files are like that, which is why nobody playing the game sees it.</p></div>
+
+<h2 id="solve">3. Turn on Reposing, and solve</h2>
+<p>In <span class="ui">Nodes</span>, <span class="ui">Move</span> and <span class="ui">Rotate</span> shift the skeleton under the skin and leave the mesh where it is. <span class="ui">Reposing</span> changes that: "Reposing: move or turn any node and the mesh follows; when the pose is right, make it the rest. The T-Pose tool is inside."</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-report.webp" width="315" height="545" loading="lazy" alt="The T-Pose section after the solve: the five ticks, the buttons HD's A-pose and Strict T, a slider at 45 degrees, the line HD twin: grunt, the Solve button, and under it four rows for the arms and legs and the line Nothing is more than 5 degrees off.">
+    <figcaption>The report under <span class="ui">Solve</span>. A row a limb: how far it was turned, where its target came from, and whether it got there.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Press <span class="ui">Reposing</span> in the ribbon's <span class="ui">Transform</span> group. The panel turns to its <span class="ui">Reposing</span> tab, and <span class="ui">Auto IK</span> appears, lit, under <span class="ui">Space</span> and <span class="ui">Snap</span>.</li>
+      <li>The tab's <span class="ui">T-Pose</span> section has five ticks. <span class="ui">Arms</span>, <span class="ui">Legs</span>, <span class="ui">Hands and feet</span> and <span class="ui">Symmetry</span> start ticked. The recording ticks <span class="ui">Spine and head</span> as well, so the solve may turn the spine, the neck and the head too.</li>
+      <li>Under the ticks a line reads "HD twin: grunt". The program has found the same unit's Reforged model in the game, and each bone will be aimed where that model's bone points. With no twin, the targets are a pose measured over Reforged's models as a whole.</li>
+      <li>Press <span class="ui">Solve</span>: "Straighten every limb the rig record names onto its canonical direction. Nothing moved by hand is solved over." On its way there the recording rests the pointer on <span class="ui">HD&#x27;s A-pose</span>, whose tooltip says what the pose is: "Arms 45 degrees down and 11 back, elbows 21, knees bent, feet 11 degrees out: the pose every Reforged HD rig ships in."</li>
+      <li>The grunt stands. The tab's top line reads "18 posed, 0 yours": eighteen joints were turned, none of them by hand. The tab's name gets a dot, because the pose is an edit like any other and <span class="ui">Undo</span> takes it back.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-solve-play.webp"><img src="../img/repose-solve.webp" width="1280" height="785" loading="lazy" alt="The grunt standing in the view after the solve, arms out and down, with the Reposing tab beside it listing four limbs as on target."></a>
+  <figcaption><span class="ui">Reposing</span>, a tick, and <span class="ui">Solve</span>. The arms were turned 89 and 67 degrees and the legs 67 and 99 to get here.</figcaption>
+</figure>
+<div class="note"><p><strong>The model has not changed yet.</strong> The pose lies over the rest, and the mesh, the pivots and the keys are as they were. Hold <kbd>Space</kbd> to see the rest in place of the pose. <span class="ui">Discard the pose</span>, at the end of the tab, empties the pose: "Put every node back where it rests, in one step."</p></div>
+
+<h2 id="head">4. Lift the head</h2>
+<p>The solve leaves the grunt's head bowed and turned to one side, its face under its horns. The report does not object: its <span class="ui">head</span> row compares the bone that runs up to the head, from the last joint of the neck, with the twin's. It does not look at where the face points, and by its measure this head is right. The eye says otherwise, and the next two steps are done by eye.</p>
+<ol>
+  <li>Press <span class="ui">List</span> in the ribbon's <span class="ui">Selection</span> group (<kbd>L</kbd>). Type <code>head</code> in the box at its top: the tree keeps the rows that match and the rows above them. Click <code>bone_head</code> and press <span class="ui">Select</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-list-play.webp"><img src="../img/repose-list.webp" width="1280" height="871" loading="lazy" alt="The grunt from the front after the solve, its head bowed, with the gizmo now on its head."></a>
+  <figcaption><span class="ui">List</span>, <code>head</code>, <code>bone_head</code>, <span class="ui">Select</span>. The joints of a neck sit inside one another, and a click in the view takes whichever is nearest. A name is surer.</figcaption>
+</figure>
+<div class="note warn"><p><strong>The recording's first try is on the wrong joint.</strong> Before this clip it opens <span class="ui">List</span>, types <code>head</code> and picks <code>neck_C0_1_jnt</code>, two rows above <code>bone_head</code>. It turns that joint twice with <span class="ui">Rotate</span> and takes the second turn back with <span class="ui">Undo</span>. The first, ten degrees, stays in the pose to the end as one of "yours". When you have turned a joint you did not mean to, press <span class="ui">Undo</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) until the count at the top of the tab is what it was.</p></div>
+<ol start="2">
+  <li>Choose <span class="ui">Move</span> (<kbd>W</kbd>). A plate beside the gizmo says what a drag will do, and on the head it says <span class="ui">Chain</span>: the head goes where it is dragged and the joints of the neck bend to let it.</li>
+  <li>Orbit until you see the head from one side. Drag one of the gizmo's squares, which move in a plane, up and back until the head sits over the shoulders. The recording drags a square from the front quarter, then an arrow, seen from the front, to centre the head.</li>
+  <li>The tab's top line now counts what was set by hand, and the button reads "Solve — keeps your 2": a second solve would leave those joints alone.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-move-play.webp"><img src="../img/repose-head-move.webp" width="1280" height="785" loading="lazy" alt="The grunt from the front with its head upright, the Move gizmo on the head and a plate under it reading Chain."></a>
+  <figcaption><span class="ui">Move</span> on the head, with <span class="ui">Auto IK</span> on. The neck bends, and the head comes up with it.</figcaption>
+</figure>
+<div class="note"><p><strong>The report now lists the head, at 45 degrees off when this step is done.</strong> Lifting the head moved the bone that row measures away from the twin's. On this model the row and the eye do not agree, and nothing reads the row when the pose becomes the rest. Go by the eye.</p></div>
+<div class="note warn"><p><strong>A drag that goes too far is undone, not dragged back.</strong> After this clip the recording drags the head once more from the side, the report jumps, and it presses <span class="ui">Undo</span>. That is the right answer: <span class="ui">Undo</span> puts every joint of the neck back exactly, and a second drag by eye does not.</p></div>
+
+<h2 id="turn">5. Turn the head to the front</h2>
+<ol>
+  <li>With the head still selected, choose <span class="ui">Rotate</span> (<kbd>E</kbd>). The plate says <span class="ui">Turn</span>, and the gizmo is a set of rings, one for each axis.</li>
+  <li>Drag the ring that lies flat round the head to face it forward. The readout at the gizmo follows the drag; the recording stops at 37 degrees.</li>
+  <li>Orbit over the top and round the back to see what is left, then drag an upright ring to tip the face up: 17 degrees in the recording.</li>
+  <li>Look from the front. The face looks straight out, and the top line reads "19 posed, 3 yours".</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-turn-play.webp"><img src="../img/repose-head-turn.webp" width="1280" height="785" loading="lazy" alt="The grunt from its front quarter, its head upright and facing forward, its skeleton drawn over it and nothing selected."></a>
+  <figcaption>Two rings: one to face the head forward, one to tip it up.</figcaption>
+</figure>
+<div class="note"><p><strong>The report's head row does not move while you turn.</strong> It measures the bone that runs up to the head, and a turn about the head's own joint leaves that bone where it is. The row reads 45.1 before these two turns and after them.</p></div>
+
+<h2 id="hands">6. Bring the hands out</h2>
+<p>This step is taste. The solve put the arms where the Reforged grunt has them. The recording wants the hands further from the body.</p>
+<ol>
+  <li>Click the joint at a wrist. Resting the pointer on a joint names it before you click: this one is <code>arm_L0_end_jnt</code>.</li>
+  <li>Choose <span class="ui">Move</span>. On a hand the plate says <span class="ui">Reach</span>: the hand goes where it is dragged, and the elbow and the shoulder turn to let it reach.</li>
+  <li>Turn the view to the front and drag the gizmo's square outwards. Then click the other wrist, <code>arm_R0_end_jnt</code>, and do the same.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-hands-play.webp"><img src="../img/repose-hands.webp" width="1280" height="785" loading="lazy" alt="The grunt from the front with both arms a little wider than before and the Move gizmo on its right wrist."></a>
+  <figcaption>A wrist, <span class="ui">Move</span>, a drag; then the other wrist.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Each hand is dragged by eye, and the two arms end up different.</strong> The report has the left arm 11.2 and 12.5 degrees off its target and the right 9.4 and 11.0. Tick <span class="ui">Mirror</span>, at the top of the tab, before the first drag: "A limb, or a node moved or turned on its own, takes its partner on the other side along, reflected across the figure." One drag then moves both arms alike, and the second is not needed.</p></div>
+<figure class="cut">
+  <img src="../img/repose-off.webp" width="315" height="168" loading="lazy" alt="The report's Still off list: four rows for the two arms, between 9.4 and 12.5 degrees off, and one for the head at 45.1.">
+  <figcaption>What the report says after both drags.</figcaption>
+</figure>
+
+<h2 id="rest">7. Make it the rest</h2>
+<ol>
+  <li>Click an empty part of the view so that nothing is selected, and orbit round the figure. This is the last look before the model changes.</li>
+  <li>Scroll the tab to its end. <span class="ui">Animations</span> is set to <span class="ui">play as before</span>: "Every clip looks exactly as it did: the rest changes and nothing else. What a recovered T-pose needs." Leave it.</li>
+  <li><span class="ui">What that would do</span> lists what the change will cost, before you pay it. Read it; the list beside the picture says what its rows mean.</li>
+  <li>Press <span class="ui">Make this the rest pose</span>: "Move the mesh, the pivots, the bind frames and every key onto this pose, and empty the pose. The animations play the same." The top line goes back to "0 posed, 0 yours". The figure does not move: the pose is the rest now, and nothing lies over it.</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-would.webp" width="315" height="605" loading="lazy" alt="The end of the Reposing tab: Animations set to play as before, Favour the animations ticked, five lines under What that would do, fourteen rows that begin non-uniform scale, and the buttons Make this the rest pose and Discard the pose.">
+  </figure>
+  <div>
+    <ul>
+      <li><strong>19 posed; 121 nodes move with them.</strong> The joints of the pose, and everything that hangs from them.</li>
+      <li><strong>Vertices moved.</strong> The mesh is rebuilt standing: every vertex goes where its bones now put it.</li>
+      <li><strong>63188 keys rewritten, 37 added.</strong> Every key of every animation is measured again from the new rest. That is how the animations come out the same.</li>
+      <li><strong>Worst vertex 15.74% of the model.</strong> A vertex that follows one bone lands exactly. One shared between bones is pulled a different way by each, and this is the widest any was pulled, as a share of the model's size.</li>
+      <li><strong>Non-uniform scale</strong>, a row a node. These joints carry a scale that is not the same on every axis, which a change of rest cannot move cleanly. They are listed and left as they are.</li>
+    </ul>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-rest-play.webp"><img src="../img/repose-rest.webp" width="1280" height="785" loading="lazy" alt="The grunt standing from the front with its skeleton in white, and the Reposing tab's top line reading 0 posed, 0 yours."></a>
+  <figcaption>A look round, the end of the tab, and <span class="ui">Make this the rest pose</span>.</figcaption>
+</figure>
+<div class="note warn"><p><strong>The recording ticks <span class="ui">Favour the animations</span> first, and had no need to.</strong> Its tooltip: "Solve each vertex for the rest that moves least across the clips, instead of skinning it once. It cuts the badly served vertices by about a third and moves the rest mesh itself by a few per cent of the model, which is why a clean pose is the default." In the recording's report the tick takes the vertices moved from 8070 to 8662, adds the row "rest mesh drifts 4.76% of the model", and leaves the worst vertex where it was, because that row measures something the tick does not change. For a rest you mean to work on, leave it unticked: the rest you get is then exactly the pose you made.</p></div>
+
+<h2 id="preview">8. Play it</h2>
+<ol>
+  <li>On the rail, choose <span class="ui">Preview</span>. <code>Stand 1</code> plays as it did in step 1.</li>
+  <li>Choose <code>Walk 1</code> in the <span class="ui">Animation</span> list, orbit, and go back to <code>Stand 1</code>. The animations are the ones the game ships, on a rest it does not.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-preview-play.webp"><img src="../img/repose-preview.webp" width="1280" height="600" loading="lazy" alt="The grunt in Preview from the front, standing with its axe held low, as in step 1."></a>
+  <figcaption>The same two animations as before the change.</figcaption>
+</figure>
+
+<h2 id="save">Then save it</h2>
+<div class="note warn"><p><strong>The recording stops here without saving.</strong> The dot is still on the tab's name, and closing the tab would lose the new rest.</p></div>
+<ol>
+  <li>Press <span class="ui">Save</span> in the ribbon (<kbd>Ctrl</kbd>+<kbd>S</kbd>). The model came out of the game and has no file of its own yet, so the first save asks for a name. Its tooltip: "Save the model as a WEM file (.wem); later saves write to it without asking".</li>
+  <li>For a file the game reads, press <span class="ui">Export</span> and choose <span class="ui">Export to MDX</span>.</li>
+</ol>
+<p>Either way the game's own files stay as they were. The model was read out of its archives, and what you save is a file of yours.</p>
+
+<h2 id="next">What next</h2>
+<p>The tab holds more than the recording uses. <span class="ui">Strict T</span> solves a textbook T in place of Reforged's pose: "Arms level, every joint straight, feet forward: for a retarget to a rig that wants a textbook T." <span class="ui">From a clip</span> starts from a moment of an animation: "Replace the whole pose with the clip at this moment. Then it is a pose like any other: correct it by hand and make it the rest." And the four buttons under <span class="ui">Selection</span> act on the joints you have selected: <span class="ui">Zero</span>, <span class="ui">Mirror from the other side</span>, <span class="ui">Straighten this limb</span> and <span class="ui">Match the twin</span>.</p>
+<p>The grunt now stands when nothing moves it, and the workspaces that start from the rest have something to start from: <a href="mesh.html">Mesh</a> to change its shape, <a href="skin.html">Skin</a> for its weights, <a href="animations.html">Animations</a> to pose and key it. Any other model of the Definitive Edition is stood up the same way, and when the solve leaves nothing you want to change, steps 1 to 3 and step 7 are all of it.</p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>
