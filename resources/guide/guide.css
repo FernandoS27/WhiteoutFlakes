@@ -128,16 +128,46 @@ body {
   .nav-ch.current { margin-bottom: 10px; }
 }
 
-/* A section's parts: pages of their own, under its number and without one. A narrow page
-   lists them only while the section is being read. */
+/* A section's parts: pages of their own, under its number and without one. They are listed
+   while the section is open: while it or one of them is being read, while its fold button
+   says so, and always for a section guide.json keeps open. So the rail stays short enough
+   for its last rows to be in sight. */
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
 .nav-ch.part a.ch { padding: 5px 10px 5px 39px; font-size: 14px; font-weight: 400; }
 .nav-ch.part a.ch .n { display: none; }
 .nav-ch.part a.sec { margin-left: 45px; }
 .nav-group:not(.open) .nav-ch.part { display: none; }
-@media (min-width: 1000px) {
-  .nav-group:not(.open) .nav-ch.part { display: flex; }
+
+.nav-ch.folds { position: relative; }
+.nav-ch.folds > a.ch { padding-right: 38px; }
+.rail button.fold {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
 }
+.rail button.fold::before {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin: 0 auto;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateX(-1px) rotate(-45deg);
+}
+.nav-group.open button.fold::before { transform: translateY(-2px) rotate(45deg); }
+.rail button.fold:hover { color: var(--text); background: var(--raised); }
+.nav-ch.current button.fold { color: var(--on-accent); }
+.nav-ch.current button.fold:hover { color: var(--on-accent); background: rgba(255, 255, 255, 0.2); }
+.rail button.fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .rail a:focus-visible, article a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -153,6 +183,7 @@ article.chapter > * { grid-column: 1; min-width: 0; }
 article.chapter > figure,
 article.chapter > .tw,
 article.chapter > .cols,
+article.chapter > .cards,
 article.chapter > .legend { grid-column: 1 / -1; }
 
 .eyebrow {
@@ -295,6 +326,38 @@ ol.legend li strong { color: var(--text); }
 .cols .tw { max-width: none; }
 .cols p { max-width: 68ch; }
 
+/* A page to choose from: each card is one link, a picture over what it leads to. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 24px;
+  max-width: 1100px;
+  margin: 14px 0 28px;
+}
+a.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+a.card:hover { border-color: var(--accent); }
+a.card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  background: var(--frame);
+}
+a.card .card-title { padding: 14px 18px 0; font-size: 18px; font-weight: 600; }
+a.card:hover .card-title { color: var(--accent-soft); }
+a.card .card-text { padding: 6px 18px 0; font-size: 14.5px; line-height: 1.55; color: var(--soft); }
+a.card .card-meta { margin-top: auto; padding: 14px 18px 16px; font-size: 12.5px; color: var(--dim); }
+
 /* ---------------------------------------------------------------- tables */
 
 .tw { overflow-x: auto; max-width: 1100px; margin: 4px 0 24px; }
@@ -384,5 +447,6 @@ footer {
 footer p { margin: 0 0 6px; max-width: 86ch; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .rail a { transition: color 0.12s, background-color 0.12s; }
+  .rail a, a.card { transition: color 0.12s, background-color 0.12s, border-color 0.12s; }
+  .rail button.fold::before { transition: transform 0.12s; }
 }

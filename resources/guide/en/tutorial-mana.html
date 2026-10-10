@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: a mana elemental - WhiteoutFlakes Guide</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view bar</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Edit Mode</a>
+<button class="fold" type="button" aria-label="Show or hide this section&#x27;s pages" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">The eleven workspaces</a>
+<a class="sec" href="edit-mode.html#enter">Getting in, saving, getting out</a>
+<a class="sec" href="edit-mode.html#apply">Apply, Undo and Redo</a>
+<a class="sec" href="edit-mode.html#select">Selecting</a>
+<a class="sec" href="edit-mode.html#gizmo">Move, Rotate and Scale</a>
+<a class="sec" href="edit-mode.html#wheel">The wheel</a>
+<a class="sec" href="edit-mode.html#tools">Tools that show first and change after</a>
+<a class="sec" href="edit-mode.html#keys">Keys the workspaces share</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodes</a>
+<a class="sec" href="nodes.html#for">What it is for</a>
+<a class="sec" href="nodes.html#controls">The controls that matter most</a>
+<a class="sec" href="nodes.html#setup">Setting it up</a>
+<a class="sec" href="nodes.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">What it is for</a>
+<a class="sec" href="mesh.html#controls">The controls that matter most</a>
+<a class="sec" href="mesh.html#setup">Setting it up</a>
+<a class="sec" href="mesh.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">What it is for</a>
+<a class="sec" href="uv.html#controls">The controls that matter most</a>
+<a class="sec" href="uv.html#setup">Setting it up</a>
+<a class="sec" href="uv.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normals</a>
+<a class="sec" href="normals.html#for">What it is for</a>
+<a class="sec" href="normals.html#controls">The controls that matter most</a>
+<a class="sec" href="normals.html#setup">Setting it up</a>
+<a class="sec" href="normals.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">What it is for</a>
+<a class="sec" href="skin.html#controls">The controls that matter most</a>
+<a class="sec" href="skin.html#setup">Setting it up</a>
+<a class="sec" href="skin.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physics</a>
+<a class="sec" href="physics.html#for">What it is for</a>
+<a class="sec" href="physics.html#modes">Two modes</a>
+<a class="sec" href="physics.html#controls">The controls that matter most</a>
+<a class="sec" href="physics.html#setup">Setting it up</a>
+<a class="sec" href="physics.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materials</a>
+<a class="sec" href="materials.html#for">What it is for</a>
+<a class="sec" href="materials.html#controls">The controls that matter most</a>
+<a class="sec" href="materials.html#setup">Setting it up</a>
+<a class="sec" href="materials.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effects</a>
+<a class="sec" href="effects.html#for">What it is for</a>
+<a class="sec" href="effects.html#controls">The controls that matter most</a>
+<a class="sec" href="effects.html#setup">Setting it up</a>
+<a class="sec" href="effects.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">What it is for</a>
+<a class="sec" href="animations.html#controls">The controls that matter most</a>
+<a class="sec" href="animations.html#setup">Setting it up</a>
+<a class="sec" href="animations.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profiles</a>
+<a class="sec" href="profiles.html#for">What it is for</a>
+<a class="sec" href="profiles.html#controls">The controls that matter most</a>
+<a class="sec" href="profiles.html#setup">Setting it up</a>
+<a class="sec" href="profiles.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Workshop</a>
+<a class="sec" href="workshop.html#for">What it is for</a>
+<a class="sec" href="workshop.html#tools">The tools</a>
+<a class="sec" href="workshop.html#controls">The controls of Anim Transfer</a>
+<a class="sec" href="workshop.html#work">How the work goes</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>A house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>A mana elemental</a>
+<a class="sec" href="tutorial-mana.html#tools">What it uses</a>
+<a class="sec" href="tutorial-mana.html#open">1. Open the Water Elemental</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Into Edit Mode, and to Materials</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Bring in the fifty frames</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Give the body the first frame</a>
+<a class="sec" href="tutorial-mana.html#normal">5. The same for the normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Set the frames playing</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. The normal map&#x27;s set</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Open the TVAnim Editor</a>
+<a class="sec" href="tutorial-mana.html#global">9. A global loop to key it on</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Two keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Ease it in and out</a>
+<a class="sec" href="tutorial-mana.html#play">12. Play it</a>
+<a class="sec" href="tutorial-mana.html#next">13. Keep it</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-mana">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: a mana elemental</h1>
+<p class="standfirst">Warcraft III's Water Elemental becomes a mana elemental without one vertex moving. Its water is repainted with the fifty frames of one of the game's own fountains, the frames are set playing on a loop, and the pattern is sent drifting across its body. Twelve steps, each a clip you can play, in two workspaces: <span class="ui">Materials</span> and <span class="ui">Animations</span>.</p>
+
+<figure class="cut">
+  <img src="../img/mana-done.webp" width="840" height="800" loading="lazy" alt="The Water Elemental seen from the front, its body now violet with a pale marbling, standing in a splash of light blue water.">
+  <figcaption>The body after step 7: the fountain's frames, playing.</figcaption>
+</figure>
+<p>The steps follow a recording of it being made, and each names what was pressed and why it works. The model and every texture come out of the game's own archives, so this one needs Warcraft III: Reforged installed where the program can find it. If the window's parts are new to you, read <a href="index.html">The window</a> first, and <a href="edit-mode.html">Edit Mode</a> for what the workspaces share.</p>
+<div class="note"><p><strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The clips have no sound, pauses in the recording have been shortened, and a slip of the pointer here and there has been cut out.</p></div>
+
+<h2 id="tools">What it uses</h2>
+<p>Ten things, each in the program's own words. The steps below say where each one is.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Tool</th><th>Where</th><th>What its tooltip says</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Storage</span></td><td>The ribbon</td><td>Storage Explorer</td></tr>
+      <tr><td><span class="ui">Edit Model</span></td><td>The ribbon</td><td>Convert this model to an editable document</td></tr>
+      <tr><td><span class="ui">New</span></td><td><span class="ui">Materials</span>, on the <span class="ui">Textures</span> tab</td><td>Add textures: from storage or from disk, several at once, or a replaceable one.</td></tr>
+      <tr><td><span class="ui">Delete</span></td><td><span class="ui">Materials</span>, on the <span class="ui">Textures</span> tab</td><td>Delete the selected texture. What uses it takes a texture you pick.</td></tr>
+      <tr><td><span class="ui">Looping set</span></td><td><span class="ui">Materials</span>, under a layer's textures</td><td>Frames shown one after another on a loop of their own, under every animation: water, fire, a screen.</td></tr>
+      <tr><td><span class="ui">Add numbered frames</span></td><td>In a looping set</td><td>Frames over a numbered run of files: Water0001, Water0002 and so on, counting the last number in the name. Textures the document lacks are added to it.</td></tr>
+      <tr><td><span class="ui">TVAnim Editor</span></td><td><span class="ui">Animations</span>, on the ribbon</td><td>Texture animation editor: move, turn and scale a layer&#x27;s UVs over time</td></tr>
+      <tr><td><span class="ui">Add</span></td><td>The <span class="ui">TVAnim Editor</span></td><td>Give this layer a texture animation. No file changes until a key is set.</td></tr>
+      <tr><td><span class="ui">Sequences</span></td><td><span class="ui">Animations</span>, on the ribbon</td><td>Create, duplicate, reverse and delete the model&#x27;s animations and global loops, and edit their names, lengths and flags</td></tr>
+      <tr><td>The curve button</td><td>At the right end of a track's row</td><td>Open this track&#x27;s curves in their own window</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Two ideas run through all of it. A <strong>texture set</strong> is several textures taking turns in one slot of a layer. A <strong>global loop</strong> is a clock of its own that keeps running under whatever animation is playing: what is keyed on one never stops and never waits for an animation to start.</p>
+
+<h2 id="open">1. Open the Water Elemental</h2>
+<p>The model is in the game, so it is opened out of the game.</p>
+<ol>
+  <li>Press <span class="ui">Storage</span> in the ribbon's <span class="ui">Tools</span> group. The <span class="ui">Storage Explorer</span> opens over the view.</li>
+  <li>With Warcraft III chosen as the game, go down through <code>_hd.w3mod</code>, <code>units</code> and <code>human</code> to <code>waterelemental</code>. The row of folder names above the tiles shows where you are. In the recording the explorer opens there already, from an earlier visit.</li>
+  <li>Double-click <code>waterelemental.mdx</code>. The model opens in a tab of its own and plays.</li>
+  <li>Close the explorer with the cross in its corner.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-open-play.webp"><img src="../img/mana-open.webp" width="960" height="709" loading="lazy" alt="The Water Elemental in the view, blue, just opened, with the ribbon above it."></a>
+  <figcaption>The model as the game ships it. <code>_hd.w3mod</code> is where the game keeps its Reforged art.</figcaption>
+</figure>
+
+<h2 id="edit">2. Into Edit Mode, and to Materials</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-optimize.webp" width="335" height="300" loading="lazy" alt="The list under Edit Model: five ticked choices, one unticked, and the buttons Edit and Cancel.">
+  </figure>
+  <div>
+    <ol>
+      <li>Press <span class="ui">Edit Model</span>: "Convert this model to an editable document". A list of what the conversion may tidy drops under it. The recording leaves it as it is and presses <span class="ui">Edit</span>. <a href="edit-mode.html#enter">Edit Mode</a> says what each tick does.</li>
+      <li>The model is a document now. The status line at the top right says which game it is edited as and what the conversion tidied.</li>
+      <li>On the rail, choose <span class="ui">Materials</span>.</li>
+      <li>On the panel, open the <span class="ui">Textures</span> tab. It lists every texture the model names, each with a number and with how many layers use it. The recording's panel is on that tab already, and its click on it is the first thing in the next clip.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-edit-play.webp"><img src="../img/mana-edit.webp" width="760" height="720" loading="lazy" alt="The left of the window in Edit Mode: the rail with Materials lit, and the Materials ribbon with its Library group."></a>
+  <figcaption><span class="ui">Edit Model</span>, <span class="ui">Edit</span>, then <span class="ui">Materials</span> on the rail. The ribbon's <span class="ui">Library</span> group is the one the next steps use.</figcaption>
+</figure>
+
+<h2 id="frames">3. Bring in the fifty frames</h2>
+<p>The fountain's frames are in the game and not yet in the model. <span class="ui">New</span> brings them in: "Add textures: from storage or from disk, several at once, or a replaceable one."</p>
+<ol>
+  <li>Press <span class="ui">New</span> in the ribbon's <span class="ui">Library</span> group and choose <span class="ui">From Storage</span>. A picker opens, a tree of the game's files with a preview beside it.</li>
+  <li>Open <code>_hd.w3mod</code>, <code>textures</code>, <code>water</code>. The recording's picker is there already.</li>
+  <li>Click <code>war3_fountainpower_diff_0049.dds</code>, the last frame. Scroll up and Shift-click <code>war3_fountainpower_diff_0000.dds</code>, the first. Everything between the two is selected, and the button over the preview, which read <span class="ui">Use this file</span>, now counts fifty files.</li>
+  <li>Press that button. The picker closes, the list grows by fifty rows marked <span class="ui">unused</span>, and a line under the list says how many textures were added.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mana-picker.webp" width="960" height="636" loading="lazy" alt="The picker: a list of file names with war3_fountainpower_diff_0000 to 0013 and beyond highlighted, a violet preview, and a button reading Use 50 files.">
+  <figcaption>Fifty files selected with two clicks. Ctrl-click adds or drops one file at a time.</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mana-frames-play.webp"><img src="../img/mana-frames.webp" width="1280" height="622" loading="lazy" alt="The picker gone, and the Textures tab's list ending in new rows named war3_fountainpower, each marked unused."></a>
+  <figcaption><span class="ui">New</span>, <span class="ui">From Storage</span>, a click, a Shift-click, and the button.</figcaption>
+</figure>
+<div class="note"><p><strong>The folder holds more than one fountain.</strong> Beside <code>war3_fountainpower</code> there are <code>war3_fountainmana</code>, <code>war3_fountainblood</code>, <code>war3_fountaindefiled</code>, <code>war3_fountainfel</code> and <code>war3_fountainwater</code>, fifty frames each. The recording looks through them in step 5. Any of them goes in the same way.</p></div>
+
+<h2 id="swap">4. Give the body the first frame</h2>
+<p>The body's water is one texture, <code>War3_WaterIntense_Diff_0000.tif</code>. The recording does not edit the layer that uses it. It deletes the texture, and deleting asks what should stand in: "Delete the selected texture. What uses it takes a texture you pick."</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-delete.webp" width="380" height="235" loading="lazy" alt="The Delete Texture dialog: the name War3_WaterIntense_Diff_0000.tif, the line Used by 1 layer, and under They will use a box holding war3_fountainpower_diff_0000.dds.">
+  </figure>
+  <div>
+    <ol>
+      <li>Click a row to see its texture in the preview at the top of the tab. The recording looks at the first new frame, then scrolls up to row 9, the water. Resting the pointer on a row gives its full path.</li>
+      <li>Right-click the row and choose <span class="ui">Delete</span>. With the row selected, <span class="ui">Delete</span> on the ribbon does the same.</li>
+      <li>The dialog names the texture and counts what uses it: one layer. Open the box under <span class="ui">They will use</span> and choose <code>war3_fountainpower_diff_0000.dds</code>.</li>
+      <li>Press <span class="ui">Delete</span>. The layer now reads the fountain's first frame, and the body turns violet.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-swap-diffuse-play.webp"><img src="../img/mana-swap-diffuse.webp" width="960" height="553" loading="lazy" alt="The elemental with a violet body in the view, and the Textures tab beside it."></a>
+  <figcaption>One texture out, another in its place. The list is a row shorter, so every number after row 9 has dropped by one.</figcaption>
+</figure>
+<p>The same swap can be made on the <span class="ui">Materials</span> tab, by choosing the frame in the layer's <span class="ui">Diffuse</span> box. Deleting does it in one go and leaves no unused texture behind.</p>
+
+<h2 id="normal">5. The same for the normal map</h2>
+<p>A Reforged layer reads six textures. <span class="ui">Diffuse</span> is the colour. <span class="ui">Normal</span> is the fine relief the light catches on, and the body's is still the old water's. The fountain has fifty normal maps of its own, so steps 3 and 4 are done once more.</p>
+<ol>
+  <li><span class="ui">New</span>, <span class="ui">From Storage</span>. The picker opens where it was left.</li>
+  <li>Click <code>war3_fountainwater_0000_normal.dds</code>, scroll down, Shift-click <code>war3_fountainwater_0049_normal.dds</code>, and press the button.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-normals-play.webp"><img src="../img/mana-normals.webp" width="1280" height="622" loading="lazy" alt="The Textures tab's list ending in new rows named war3_fountainwater, greenish-yellow in their thumbnails and marked unused."></a>
+  <figcaption>The fifty normal maps, brought in. On the way the recording scrolls through the rest of the folder.</figcaption>
+</figure>
+<ol start="3">
+  <li>Back in the list, right-click row 9, which is now <code>War3_WaterIntense_0000_Normal.tif</code>, and choose <span class="ui">Delete</span>.</li>
+  <li>Under <span class="ui">They will use</span> choose <code>war3_fountainwater_0000_normal.dds</code>, far down the box, and press <span class="ui">Delete</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-swap-normal-play.webp"><img src="../img/mana-swap-normal.webp" width="960" height="553" loading="lazy" alt="The violet elemental and the Textures tab, whose row 9 is now War3_FountainWater."></a>
+  <figcaption>The second swap. The body now has the fountain's colour and the fountain's relief, one frame of each.</figcaption>
+</figure>
+
+<h2 id="loop">6. Set the frames playing</h2>
+<p>One frame is a still picture. A looping set plays all fifty: "Frames shown one after another on a loop of their own, under every animation: water, fire, a screen."</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-diffuse-play.webp"><img src="../img/mana-loop-diffuse.webp" width="640" height="940" loading="lazy" alt="The Materials panel, widened: material_3's layer with six texture rows, Looping set chosen for Diffuse, and a list of frames 0040 to 0049 at 33 ms each."></a>
+    <figcaption>Fifty frames at 33 ms: a loop of 1.65 seconds. The view shows it at once.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Open the panel's <span class="ui">Materials</span> tab and click <code>material_3</code> in the list. It is the material the body wears, and its sample is violet now.</li>
+      <li>Under <span class="ui">Layers</span> the material has one layer, and the layer has a row for each texture it reads. The small button at the left end of a row chooses that slot's texture set. Press the one on the <span class="ui">Diffuse</span> row.</li>
+      <li>The box under the six rows says <span class="ui">Single texture</span>. Open it and choose <span class="ui">Looping set</span>. The set starts with one frame, the slot's own texture, shown for 100 ms.</li>
+      <li>Type 33 in that frame's time. With one frame in the set, the frame's own field and <span class="ui">Frame time (ms)</span> above it are the same number. 33 ms a frame is thirty frames a second.</li>
+      <li>Open <span class="ui">Add numbered frames</span>. <span class="ui">First texture</span> already holds the file after the slot's own, the one numbered 0001. Type 49 in <span class="ui">Frames</span>. The line under the fields spells the run out, from 0001 to 0049.</li>
+      <li>Press <span class="ui">Add frames</span>. The set now counts 50 frames and 1650 ms a loop, and lists them with a time each.</li>
+    </ol>
+    <div class="note"><p><strong>The panel is narrow for file names this long.</strong> Halfway through, the recording drags the panel's left edge to widen it, and the names can be read whole.</p></div>
+    <div class="note"><p><strong><span class="ui">Add numbered frames</span> does not need the files to be in the model.</strong> Its tooltip: "Frames over a numbered run of files: Water0001, Water0002 and so on, counting the last number in the name. Textures the document lacks are added to it." Step 3 could have brought in the first frame alone. Bringing in all fifty, as the recording does, puts them in the list to be looked at first.</p></div>
+  </div>
+</div>
+
+<h2 id="loopn">7. The normal map's set</h2>
+<p>The relief has to change with the colour, so the <span class="ui">Normal</span> slot gets the same set.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-normal-play.webp"><img src="../img/mana-loop-normal.webp" width="640" height="940" loading="lazy" alt="The Materials panel with Looping set chosen for Normal and a list of normal-map frames 0040 to 0049 at 33 ms each."></a>
+    <figcaption>Two sets of the same length stay in step: a colour frame is always shown with the normal map of the same number. A slot's button wears a dot once the slot holds a set.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Press the set button on the <span class="ui">Normal</span> row. The box under the rows now speaks for that slot, and says <span class="ui">Single texture</span> again.</li>
+      <li>Choose <span class="ui">Looping set</span> and type 33 in the frame's time.</li>
+      <li><span class="ui">Add numbered frames</span> is still open from step 6. <span class="ui">First texture</span> holds the normal map numbered 0001 and <span class="ui">Frames</span> still says 49. Its <span class="ui">Frame time (ms)</span>, though, says 100: that field is filled in when the section first shows a set, which here was before the 33 was typed. Type 33 in it.</li>
+      <li>Press <span class="ui">Add frames</span>: 50 frames, 1650 ms a loop.</li>
+    </ol>
+    <p>Orbit round the model and look. The body's surface now changes thirty times a second, under whatever animation plays.</p>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-look-play.webp"><img src="../img/mana-look.webp" width="720" height="527" loading="lazy" alt="The elemental seen from the front and a little above: a violet body with moving highlights."></a>
+  <figcaption>The recording turns the view to look at the result from the front, from above and from the side.</figcaption>
+</figure>
+
+<h2 id="tvanim">8. Open the TVAnim Editor</h2>
+<p>The frames change the picture. The rest of the tutorial moves the picture across the body, which is a texture animation, and it has an editor of its own: "Texture animation editor: move, turn and scale a layer&#x27;s UVs over time"</p>
+<ol>
+  <li>On the rail, choose <span class="ui">Animations</span>.</li>
+  <li>Press <span class="ui">TVAnim Editor</span> in the ribbon's <span class="ui">Animation</span> group. Its window docks at the left of the view.</li>
+  <li>In the window's first box choose <code>material_3</code>. The second box is the layer, and this material has only the one. The canvas shows the layer's texture, repeated in every direction, with the UVs of the meshes that wear it drawn over it.</li>
+  <li>Press <span class="ui">Add</span>, beside the two boxes: "Give this layer a texture animation. No file changes until a key is set." The line at the foot of the window, which says the layer has no texture animation, has the same button. A box with handles appears round the UVs, and three rows under the canvas: <span class="ui">Translation</span>, <span class="ui">Rotation</span> and <span class="ui">Scale</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-tvanim-play.webp"><img src="../img/mana-tvanim.webp" width="1280" height="740" loading="lazy" alt="The Animations workspace with the TVAnim Editor docked at the left: a violet texture, the body's UVs inside a box with handles, and three track rows below."></a>
+  <figcaption>The layer has a texture animation and no key yet. The timeline under the view now carries the layer's name.</figcaption>
+</figure>
+<p>The line at the foot of the window says where a key would go: into the animation on the timeline, here Stand 1, and nowhere else. It also names the other choice, a global loop, and its <span class="ui">Global Loops</span> button opens the window the next step uses.</p>
+
+<h2 id="global">9. A global loop to key it on</h2>
+<p>Keyed in Stand 1, the drift would play only while the elemental stands. On a global loop it runs under every animation. The two looping sets of steps 6 and 7 already run on global loops, which the program made for them.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-newloop.webp" width="562" height="444" loading="lazy" alt="The Sequences window with its New form filled in: the name ManaTVGlobalLopp, Kind set to Global loop, Based on greyed, Duration 9.000, and Create and Cancel.">
+  </figure>
+  <div>
+    <ol>
+      <li>Press <span class="ui">Sequences</span>, beside <span class="ui">TVAnim Editor</span> on the ribbon: "Create, duplicate, reverse and delete the model&#x27;s animations and global loops, and edit their names, lengths and flags"</li>
+      <li>Press <span class="ui">New</span>.</li>
+      <li>Type a name. The recording's is <code>ManaTVGlobalLopp</code>.</li>
+      <li>Set <span class="ui">Kind</span> to <span class="ui">Global loop</span>. The <span class="ui">Looping</span> tick goes and <span class="ui">Based on</span> greys out: a global loop starts empty.</li>
+      <li>Type 9 in <span class="ui">Duration</span>. The length is in seconds, and nine is how long one pass of the drift will take.</li>
+      <li>Press <span class="ui">Create</span>. The fields under the window's buttons now show the new loop: its name, its length, and the line that gives its kind. The list above them still shows the animations, because the global loops are further down it. Close the window.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-globalloop-play.webp"><img src="../img/mana-globalloop.webp" width="1280" height="740" loading="lazy" alt="The Animations workspace after the Sequences window is closed: the TVAnim Editor and the timeline both name ManaTVGlobalLopp, and the timeline's ruler runs from 0 to 540."></a>
+  <figcaption><span class="ui">Sequences</span>, <span class="ui">New</span>, a name, the kind, nine seconds, <span class="ui">Create</span>. The picture beside the steps is the form just before <span class="ui">Create</span> is pressed.</figcaption>
+</figure>
+<p>The new loop is on the timeline at once. Its name is in the box at the timeline's left and at the top of the <span class="ui">TVAnim Editor</span>, and the ruler runs to 540: nine seconds, at the timeline's sixty frames a second. While the loop stands still on the timeline, the view draws the model without its splash and its mist. They are back when it plays.</p>
+
+<h2 id="keys">10. Two keys</h2>
+<p>Two keys are enough: where the UVs lie when the loop starts, and where they lie when it ends. The texture repeats, so UVs moved by exactly one tile lie on the same picture. Starting one tile to one side and ending one tile to the other makes both ends of the loop look alike.</p>
+<ol>
+  <li>Roll the wheel over the canvas to zoom out, until there is a tile's room on every side of the UVs.</li>
+  <li>The playhead is at the loop's start. Drag inside the box, down and to the right. The UVs slide over the texture, a label at the pointer counts U and V, and an outline stays where they rest. When you let go, the <span class="ui">Translation</span> row shows a key mark and a 1: the drag wrote a key.</li>
+  <li>A drag is by eye, and the fields make it exact. Double-click a field to type in it, and give each of the row's two fields a 1: "Changing this value keys the track at the playhead".</li>
+  <li>Drag the scrubber at the top of the timeline to its end, 540.</li>
+  <li>Drag the box up and to the left, past where it rests, and type -1 in both fields. The row counts 2 keys. The line under the rows is a reminder that two meshes wear this material, and both move.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-keys-play.webp"><img src="../img/mana-keys.webp" width="1280" height="803" loading="lazy" alt="The TVAnim Editor with the playhead at 540: the UVs' box one tile up and left of their resting outline, and the Translation row reading 2 keys, Linear, -1.000 and -1.000."></a>
+  <figcaption>Key 1 at the start, one tile down and right. Key 2 at the end, one tile up and left.</figcaption>
+</figure>
+<p>Between the two keys the UVs cross two whole tiles on the diagonal in nine seconds.</p>
+
+<h2 id="ease">11. Ease it in and out</h2>
+<p>A track starts out <span class="ui">Linear</span>: one steady speed from key to key. The recording gives the drift a pulse instead, slow away from the start, fastest in the middle, slow into the end. That takes curves with handles.</p>
+<ol>
+  <li>In the <span class="ui">Translation</span> row, open the box that says <span class="ui">Linear</span> and choose <span class="ui">Bezier</span>. Its tooltip is a reminder that the choice is the track's, not this loop's: "Changes this attribute in every animation".</li>
+  <li>Press the button at the right end of the row: "Open this track&#x27;s curves in their own window". Drag the new window's corner to make it larger.</li>
+  <li>The graph has time along the top and the value up the side. The track has three curves, X, Y and Z, and three buttons with those letters over the graph. X and Y hold the two numbers typed in step 10, which are equal, so one curve lies exactly on the other. Z is not used and lies flat at 0.</li>
+  <li>Click the key at the right end. Its time and values show under the graph, and a handle appears beside it on the curve. Drag the handle until it is level with the key. The curve now flattens as it arrives.</li>
+  <li>Click the key at the left end and level its handle the same way.</li>
+  <li>That shaped the curve on top, Y. Press the Y button to hide it, and X is underneath, still a straight line. Level its two handles as well, then press Y again to show both.</li>
+  <li>Close the curve window.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-ease-play.webp"><img src="../img/mana-ease.webp" width="1280" height="803" loading="lazy" alt="The TVAnim Editor with the Translation row set to Bezier, and the view behind it clear again after the curve window was closed."></a>
+  <figcaption>Both curves leave the first key level and reach the last one level.</figcaption>
+</figure>
+<p><span class="ui">Flat</span> on the curve window's toolbar (<kbd>Shift</kbd>+<kbd>F</kbd>) levels a handle without the drag: "Level each selected tangent: slope 0 on both sides of the key".</p>
+
+<h2 id="play">12. Play it</h2>
+<ol>
+  <li>Press <span class="ui">Play</span> on the timeline, or <kbd>/</kbd>.</li>
+  <li>Orbit the view while it plays.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-play-play.webp"><img src="../img/mana-play.webp" width="1120" height="703" loading="lazy" alt="The loop playing: the UVs' box part of the way along its path in the TVAnim Editor, and the elemental in the view seen from one side."></a>
+  <figcaption>The box slides across the canvas, the row's two numbers run from 1 down to -1, and on the model the marbling drifts over the body while the frames play through it.</figcaption>
+</figure>
+<p>At -1 the texture lies exactly as it does at 1, two whole tiles away, so the loop closes without a seam.</p>
+
+<h2 id="next">13. Keep it</h2>
+<p><span class="ui">Save</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the model to its own <code>.wem</code> file, and asks where the first time. <span class="ui">Export</span> converts it instead, to a file for the game.</p>
+<p>Only the body's material was changed. The splash at its base and the mist over its head are particle effects and still the colour of water: they belong to the <a href="effects.html">Effects</a> workspace. For what else a material and a timeline can do, see <a href="materials.html">Materials</a> and <a href="animations.html">Animations</a>.</p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

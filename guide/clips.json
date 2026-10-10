@@ -1,5 +1,5 @@
 {
-  "_": "A tutorial's stills and clips, cut from screen recordings by `guide.py clips --source <folder>`. `source` is a file in that folder, times are seconds into it, `crop` is x, y, width, height in its pixels. An entry with `from`/`to` or `cuts` is a clip: `<name>.webp` is the still it ends on and `<name>-play.webp` the animation.",
+  "_": "A tutorial's stills and clips, cut from screen recordings by `guide.py clips --source <folder>`. `source` is a file in that folder, times are seconds into it, `crop` is x, y, width, height in its pixels. An entry with `from`/`to` or `cuts` is a clip: `<name>.webp` is the still it ends on and `<name>-play.webp` the animation. `calm` lists rectangles, in the same pixels, where something moves by itself behind the step (a model playing): they are redrawn a few times a second, which is most of such a clip's size. Nothing of the interface may lie half inside one.",
 
   "house-new":    {"source": "Modeling_01.png", "crop": [104, 52, 320, 137]},
   "house-dialog": {"source": "Modeling_02.png", "crop": [591, 455, 737, 258]},
@@ -14,5 +14,26 @@
   "house-corners": {"source": "Modeling_08.mp4", "from": 7.5, "to": 46.0, "crop": [110, 180, 1810, 930]},
   "house-mirror":  {"source": "Modeling_09.mp4", "from": 3.5, "to": 18.0, "crop": [110, 180, 1810, 930]},
   "house-slice":   {"source": "Modeling_09.mp4", "from": 27.0, "to": 56.5, "crop": [110, 180, 1810, 930]},
-  "house-lattice": {"source": "Modeling_09.mp4", "cuts": [[58.5, 71.0], [83.0, 95.0], [124.0, 131.8]], "crop": [110, 180, 1810, 930]}
+  "house-lattice": {"source": "Modeling_09.mp4", "cuts": [[58.5, 71.0], [83.0, 95.0], [124.0, 131.8]], "crop": [110, 180, 1810, 930]},
+
+  "mana-done":         {"source": "TutorialManaElemental.mp4", "at": 134.0, "crop": [560, 212, 840, 800]},
+  "mana-optimize":     {"source": "TutorialManaElemental.mp4", "at": 8.5, "crop": [405, 140, 335, 300]},
+  "mana-picker":       {"source": "TutorialManaElemental.mp4", "at": 25.6, "crop": [124, 228, 1014, 672]},
+  "mana-delete":       {"source": "TutorialManaElemental.mp4", "at": 38.3, "crop": [770, 465, 380, 235]},
+  "mana-newloop":      {"source": "TutorialManaElemental.mp4", "at": 174.3, "crop": [676, 372, 562, 444]},
+
+  "mana-open":         {"source": "TutorialManaElemental.mp4", "from": 0.6, "to": 5.6, "crop": [110, 40, 1300, 960]},
+  "mana-edit":         {"source": "TutorialManaElemental.mp4", "cuts": [[5.8, 10.6], [13.3, 14.6]], "crop": [0, 30, 760, 720]},
+  "mana-frames":       {"source": "TutorialManaElemental.mp4", "from": 14.8, "to": 27.4, "crop": [110, 50, 1810, 880], "width": 1280, "fps": 8},
+  "mana-swap-diffuse": {"source": "TutorialManaElemental.mp4", "from": 28.0, "to": 43.4, "crop": [600, 200, 1320, 760], "calm": [[620, 215, 600, 745]]},
+  "mana-normals":      {"source": "TutorialManaElemental.mp4", "from": 44.4, "to": 64.6, "crop": [110, 50, 1810, 880], "width": 1280, "fps": 8},
+  "mana-swap-normal":  {"source": "TutorialManaElemental.mp4", "from": 64.8, "to": 78.9, "crop": [600, 200, 1320, 760], "calm": [[620, 215, 600, 745]]},
+  "mana-loop-diffuse": {"source": "TutorialManaElemental.mp4", "from": 80.0, "to": 113.0, "crop": [1280, 200, 640, 940], "fps": 8},
+  "mana-loop-normal":  {"source": "TutorialManaElemental.mp4", "from": 113.4, "to": 128.6, "crop": [1280, 200, 640, 940], "fps": 8},
+  "mana-look":         {"source": "TutorialManaElemental.mp4", "from": 128.8, "to": 136.4, "crop": [110, 212, 1268, 928], "width": 720, "fps": 8},
+  "mana-tvanim":       {"source": "TutorialManaElemental.mp4", "cuts": [[139.2, 146.15], [150.9, 152.0]], "crop": [0, 30, 1920, 1110], "width": 1280, "calm": [[690, 235, 700, 780]]},
+  "mana-globalloop":   {"source": "TutorialManaElemental.mp4", "from": 152.4, "to": 177.0, "crop": [0, 30, 1920, 1110], "width": 1280},
+  "mana-keys":         {"source": "TutorialManaElemental.mp4", "from": 177.0, "to": 207.6, "crop": [110, 205, 1490, 935], "width": 1280},
+  "mana-ease":         {"source": "TutorialManaElemental.mp4", "from": 207.8, "to": 249.3, "crop": [110, 205, 1490, 935], "width": 1280},
+  "mana-play":         {"source": "TutorialManaElemental.mp4", "from": 249.4, "to": 254.4, "crop": [110, 205, 1490, 935], "width": 1120}
 }

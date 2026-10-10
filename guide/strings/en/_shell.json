@@ -3,6 +3,7 @@
   "shell.name": "WhiteoutFlakes Guide",
   "shell.guide": "Guide",
   "shell.contents": "Chapters",
+  "shell.fold": "Show or hide this section's pages",
   "shell.footer.built": "The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.",
   "shell.footer.marks": "Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.",
 

@@ -2,6 +2,7 @@
   "_lang": "English",
   "eyebrow": "Tutorial",
   "title": "Tutorial: a house from a box",
+  "nav": "A house from a box",
   "standfirst": "One box becomes a small house: a floor, walls, an overhanging roof with a ridge, a recessed gable and bevelled corners. Then one end is mirrored onto the other, the walls are cut for more points, and the whole of it is bent out of square. Ten steps, each a clip you can play, and all of it in the {{UI:ribbon.mode.mesh}} workspace.",
 
   "alt.done": "The finished house in the view: a bevelled floor slab, four walls and a pitched roof with a ridge cap.",

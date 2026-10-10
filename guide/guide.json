@@ -6,6 +6,6 @@
     {"id": "edit-mode",
      "parts": ["nodes", "mesh", "uv", "normals", "skin", "physics", "materials", "effects", "animations",
                "profiles", "workshop"]},
-    "tutorial-house"
+    {"id": "tutorials", "open": true, "parts": ["tutorial-house", "tutorial-mana"]}
   ]
 }

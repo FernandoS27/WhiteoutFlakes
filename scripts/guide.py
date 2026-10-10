@@ -248,8 +248,11 @@ class Sources:
         # Every page in reading order, a section's parts after it; `parent` says whose part one is.
         self.chapters: list[str] = []
         self.parent: dict[str, str] = {}
+        self.stays: set[str] = set()  # sections whose parts the rail always lists (`"open": true`)
         for entry in config["chapters"]:
             section, parts = (entry, []) if isinstance(entry, str) else (entry["id"], entry["parts"])
+            if not isinstance(entry, str) and entry.get("open"):
+                self.stays.add(section)
             self.chapters.append(section)
             for part in parts:
                 self.chapters.append(part)
@@ -379,6 +382,11 @@ class Renderer:
     def title(self, chapter: str) -> str:
         return re.sub(r"<[^>]+>", "", self.s.strings[self.code][chapter]["title"])
 
+    def nav_title(self, chapter: str) -> str:
+        """What the rail calls a chapter: its `nav` string, where its title says more than the rail needs."""
+        table = self.s.strings[self.code][chapter]
+        return re.sub(r"<[^>]+>", "", table.get("nav") or table["title"])
+
     def sections(self, chapter: str) -> list[tuple[str, str]]:
         """A chapter's `<h2 id>`s and their words, for the rail."""
         body = self.text(self.s.pages[chapter], chapter)
@@ -431,6 +439,43 @@ document.addEventListener('click', function (event) {
 </script>"""
 
 
+# Help > Guide opens a page with `?theme=dark` or `?theme=light`, the interface's own
+# (ui/help_guide.cpp). The page wears it, over whatever the system prefers, and hands it on to
+# every page it links to. In the head, so the first paint is already the right one.
+THEME_SCRIPT = r"""<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>"""
+
+# The rail: a section's fold button lists and hides its parts, and the row of the page being
+# read is scrolled to where it can be seen.
+RAIL_SCRIPT = """<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>"""
+
+
 def nav(r: Renderer, current: str | None, web: bool) -> str:
     """The rail: every chapter, a section's parts under it, and the headings of the page being read."""
     parent = r.s.parent
@@ -442,19 +487,27 @@ def nav(r: Renderer, current: str | None, web: bool) -> str:
         if group and not part:
             out.append("</div>")
             group = None
+        folds = False  # whether this row is a section with a fold button
         if not part and chapter in parent.values():
             group = chapter
-            # A narrow page lists a section's parts only while one of them, or it, is being read.
-            is_open = " open" if chapter in (current, parent.get(current or "")) else ""
-            out.append(f'<div class="nav-group{is_open}">')
+            # A section's parts are listed while it or one of them is being read, while its
+            # fold button says so, and always for a section guide.json keeps open.
+            stays = chapter in r.s.stays
+            is_open = stays or chapter in (current, parent.get(current or ""))
+            folds = not stays
+            out.append(f'<div class="nav-group{" stay" if stays else ""}{" open" if is_open else ""}">')
         here = " current" if chapter == current else ""
         href = f"#{chapter}" if web else f"{chapter}.html"
-        # A tutorial is not one of the numbered chapters: it carries a mark instead. A part
-        # carries none, and stands under its section's number.
-        mark = "" if part else TUTORIAL_MARK if chapter.startswith("tutorial-") else str(number)
+        # The tutorials are not numbered chapters: their section carries a mark instead. A part
+        # carries none, and stands under its section's number or mark.
+        mark = "" if part else TUTORIAL_MARK if chapter.startswith("tutorial") else str(number)
         number += mark.isdigit()
-        out.append(f'<div class="nav-ch{" part" if part else ""}{here}" data-ch="{chapter}">')
-        out.append(f'<a class="ch" href="{href}"><span class="n">{mark}</span>{html.escape(r.title(chapter))}</a>')
+        out.append(f'<div class="nav-ch{" part" if part else ""}{" folds" if folds else ""}{here}" data-ch="{chapter}">')
+        out.append(f'<a class="ch" href="{href}"><span class="n">{mark}</span>{html.escape(r.nav_title(chapter))}</a>')
+        if folds:
+            label = html.escape(re.sub(r"<[^>]+>", "", r.s.strings[r.code]["_shell"]["shell.fold"]), quote=True)
+            out.append(f'<button class="fold" type="button" aria-label="{label}" '
+                       f'aria-expanded="{"true" if is_open else "false"}"></button>')
         for ident, words in r.sections(chapter):
             target = f"#{chapter}-{ident}" if web else f"{chapter}.html#{ident}"
             out.append(f'<a class="sec" href="{target}">{html.escape(words)}</a>')
@@ -481,8 +534,8 @@ def page(r: Renderer, chapter: str, sizes: dict[str, tuple[int, int]]) -> str:
             f'<html lang="{HTML_LANG.get(r.code, r.code)}">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f"<title>{html.escape(title)}</title>\n"
-            '<link rel="stylesheet" href="../guide.css">\n</head>\n<body>\n' + shell + "\n"
-            + (CLIP_SCRIPT + "\n" if 'class="clip"' in body else "") + "</body>\n</html>\n")
+            '<link rel="stylesheet" href="../guide.css">\n' + THEME_SCRIPT + "\n</head>\n<body>\n" + shell + "\n"
+            + RAIL_SCRIPT + "\n" + (CLIP_SCRIPT + "\n" if 'class="clip"' in body else "") + "</body>\n</html>\n")
 
 
 # The one-page edition keeps every chapter in the file and shows one at a time, because a
@@ -500,7 +553,9 @@ WEB_SCRIPT = """<script>
       n.classList.toggle('current', n.getAttribute('data-ch') === chapter.id);
     });
     [].forEach.call(document.querySelectorAll('.nav-group'), function (g) {
-      g.classList.toggle('open', !!g.querySelector('.nav-ch.current'));
+      var open = g.classList.toggle('open', g.classList.contains('stay') || !!g.querySelector('.nav-ch.current'));
+      var fold = g.querySelector('button.fold');
+      if (fold) { fold.setAttribute('aria-expanded', open ? 'true' : 'false'); }
     });
     if (el && el !== chapter) { el.scrollIntoView(); } else { window.scrollTo(0, 0); }
   }
@@ -530,7 +585,8 @@ def web_page(r: Renderer, sizes: dict[str, tuple[int, int]]) -> str:
     # The interface's own face, where there is a network to fetch it over.
     fonts = ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
              'family=Noto+Sans:wght@400;500;600&display=swap">')
-    return f"<title>{html.escape(name)}</title>\n{fonts}\n<style>\n{r.s.css}</style>\n{shell}\n{WEB_SCRIPT}\n{CLIP_SCRIPT}\n"
+    return (f"<title>{html.escape(name)}</title>\n{fonts}\n<style>\n{r.s.css}</style>\n{shell}\n"
+            f"{WEB_SCRIPT}\n{RAIL_SCRIPT}\n{CLIP_SCRIPT}\n")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -574,6 +630,16 @@ def markdown(body: str, title: str, image_base: str, link) -> str:
         if tag in ("div", "section") and cls in ("", "tw", "cols"):
             for child in el:
                 walk(child)
+        elif cls == "cards":
+            # A page to choose from: each card is a link round a picture and its lines.
+            for card in el.findall("a"):
+                img = card.find("img")
+                lines = [_inline(span, link) for span in card.findall("span")]
+                out.append(f"### [{lines[0]}]({link(card.get('href', ''))})")
+                if img is not None:
+                    alt = re.sub(r"\s+", " ", img.get("alt", "")).strip()
+                    out.append(f"![{alt}]({image_base}{Path(img.get('src', '')).name})")
+                out.extend(lines[1:])
         elif cls == "note":
             paras = [_inline(p, link) for p in el.findall("p")] or [_inline(el, link)]
             out.append("\n>\n".join("> " + p for p in paras))
@@ -586,7 +652,8 @@ def markdown(body: str, title: str, image_base: str, link) -> str:
             out.append(_inline(el, link))
         elif tag in ("ul", "ol"):
             mark = (lambda i: f"{i}.") if tag == "ol" else (lambda i: "-")
-            out.append("\n".join(f"{mark(i)} {_inline(li, link)}" for i, li in enumerate(el.findall("li"), 1)))
+            first = int(el.get("start", "1"))  # a list that goes on after a picture
+            out.append("\n".join(f"{mark(i)} {_inline(li, link)}" for i, li in enumerate(el.findall("li"), first)))
         elif tag == "table":
             head = el.find("thead/tr")
             rows = [[cell(td) for td in tr] for tr in el.findall("tbody/tr")]
@@ -874,7 +941,9 @@ def _moving(clip: dict) -> bool:
 def cmd_clips(sources: Sources, names: list[str], folder: Path) -> int:
     """`guide/clips.json` into WebP. A recording's dead time is where the size goes, so a clip
     is sampled at `fps`, a frame in which nothing changed is dropped and its time given to the
-    one before it, and no pause lasts longer than `hold`."""
+    one before it, and no pause lasts longer than `hold`. The rest of it goes on what moves by
+    itself behind the step, a model playing: `calm` names such rectangles, in the recording's
+    pixels, and they are redrawn `calm_fps` times a second."""
     try:
         import cv2
         import numpy as np
@@ -897,6 +966,18 @@ def cmd_clips(sources: Sources, names: list[str], folder: Path) -> int:
             height = round(frame.shape[0] * width / frame.shape[1])
             frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
         return cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+    def calm_mask(clip: dict, shape):
+        """Where the fitted picture is `calm`, or None."""
+        if not clip.get("calm"):
+            return None
+        cx, cy, cw, ch = clip.get("crop") or (0, 0, 0, 0)
+        sx, sy = (shape[1] / cw, shape[0] / ch) if cw and ch else (1.0, 1.0)
+        mask = np.zeros(shape[:2], bool)
+        for x, y, w, h in clip["calm"]:
+            mask[max(0, round((y - cy) * sy)):max(0, round((y + h - cy) * sy)),
+                 max(0, round((x - cx) * sx)):max(0, round((x + w - cx) * sx))] = True
+        return mask if mask.any() else None
 
     def still(name: str, rgb) -> None:
         out = IMG / f"{name}.webp"
@@ -934,6 +1015,8 @@ def cmd_clips(sources: Sources, names: list[str], folder: Path) -> int:
 
         fps, hold = clip.get("fps", 10), clip.get("hold", 0.6)
         step = 1.0 / fps
+        every = max(1, round(fps / clip.get("calm_fps", 2.5)))  # sampled frames a calm redraw
+        calm, since = None, 0
         frames, times = [], []  # what is shown, and for how long (s)
         for start, end in clip.get("cuts") or [[clip.get("from", 0.0), clip.get("to", length)]]:
             pause = 0.0  # how long the picture has stood still
@@ -941,6 +1024,17 @@ def cmd_clips(sources: Sources, names: list[str], folder: Path) -> int:
             first = True  # a cut's first frame is always shown: it is where the story jumps
             while at < min(end, length) - 1e-6:
                 rgb = fitted(read(at), clip)
+                if not frames:
+                    calm = calm_mask(clip, rgb.shape)
+                elif calm is not None:
+                    # A calm part keeps the last picture until its turn. When most of the rest
+                    # changes too, a dialog has dimmed the window, and all of it is shown at once.
+                    since += 1
+                    rest = (np.abs(rgb.astype(np.int16) - frames[-1].astype(np.int16)) > 4).any(axis=2) & ~calm
+                    if since < every and not first and int(rest.sum()) * 2 < int((~calm).sum()):
+                        rgb = np.where(calm[..., None], frames[-1], rgb)
+                    else:
+                        since = 0
                 if frames:
                     # What the recording's own codec moved is put back, so a part of the
                     # picture that stood still is the same bytes in both and costs nothing.
