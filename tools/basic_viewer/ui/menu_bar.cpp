@@ -1,5 +1,6 @@
 #include "ui/menu_bar.h"
 
+#include "app/platform_window.h"
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #include "capture/export_window.h"
@@ -17,6 +18,7 @@
 #include "ui/animation_manager.h"
 #include "ui/curve_editor.h"
 #include "ui/export_dialogs.h"
+#include "ui/help_guide.h"
 #include "ui/hotkeys.h"
 #include "ui/hotkeys_window.h"
 #include "ui/interface_window.h"
@@ -107,6 +109,11 @@ void MenuBar::BuildStrip() {
     }
 
     if (ImGui::BeginMenu(i18n::tr("menu.help"))) {
+        // Greyed where no guide is staged beside the exe.
+        const DocumentState& shown = ctx_.app.Documents().ActiveState();
+        if (ImGui::MenuItem(i18n::tr("menu.help.guide"), hotkeys::Label(hotkeys::Hotkey::Guide).c_str(), false,
+                            !GuidePage(shown).empty()))
+            OpenGuide(shown, ctx_.app.Window().Visible());
         if (ImGui::MenuItem(i18n::tr("menu.help.about")))
             about_.Open();
         ImGui::EndMenu();

@@ -241,7 +241,8 @@ constexpr const char* kShippedDefaults =
     "curve_normalize=N\n"
     "settings=\n"
     "close_tab=\n"
-    "tvanim_open=\n";
+    "tvanim_open=\n"
+    "guide=F1\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

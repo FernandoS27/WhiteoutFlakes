@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moving around the view - WhiteoutFlakes Guide</title>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch current" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view menu</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-ch" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n">▸</span>Tutorial: a house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="navigation">
+<p class="eyebrow">Chapter 1</p>
+<h1>Moving around the view</h1>
+<p class="standfirst">The view is one camera that circles a point. The mouse turns it, slides it and moves it nearer, a cube in the corner says which way it faces, and one menu decides what it draws. All of this is the same in Preview mode and in every editing workspace.</p>
+
+<h2 id="mouse">The mouse</h2>
+<p>The camera looks at a target and circles it. When a model opens, the target is the middle of the model.</p>
+<figure class="diagram">
+  <svg viewBox="0 0 150 230" role="img" aria-label="A mouse with its right button, wheel and left button in three colours.">
+    <path class="left" d="M12 96V62A60 54 0 0 1 72 8V96Z"/>
+    <path class="right" d="M78 8A60 54 0 0 1 138 62V96H78Z"/>
+    <path class="body" d="M12 102H138V162A63 60 0 0 1 12 162Z"/>
+    <rect class="wheel" x="62" y="28" width="26" height="50" rx="13"/>
+  </svg>
+  <ul>
+    <li class="right"><strong>Right button.</strong> Drag to orbit. Hold it and press the fly keys to move through the scene. In Edit Mode a click with no drag opens the workspace's wheel menu.</li>
+    <li class="wheel"><strong>Wheel.</strong> Roll to zoom toward the pointer. Press it and drag to pan.</li>
+    <li class="left"><strong>Left button.</strong> Drag to pan, wherever nothing else takes the button. In Edit Mode it selects and drags, and <kbd>Alt</kbd> hands it back to the camera.</li>
+  </ul>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>To</th><th>Do this</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Orbit</td><td>Drag with the right button.</td><td>The view turns about its target. A press that barely moves counts as a click, so opening the wheel menu never nudges the view.</td></tr>
+      <tr><td>Pan</td><td>Drag with the middle button. In Preview mode, the left button does the same.</td><td>What was under the pointer stays under it. In Edit Mode the left button belongs to the workspace, and holding <kbd>Alt</kbd> makes a left drag pan again.</td></tr>
+      <tr><td>Zoom</td><td>Roll the wheel.</td><td>Toward whatever is under the pointer, not toward the middle of the view. At its closest the camera does not stop: it carries on through the target.</td></tr>
+      <tr><td>Fly</td><td>Hold the right button and press the fly keys.</td><td>See below.</td></tr>
+      <tr><td>Frame</td><td class="keys"><kbd>Z</kbd></td><td>Brings the model, or what is selected, back into the middle of the view.</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="note"><p><strong>Orbit is on the right button so that the left one is free to select.</strong> An editor in which a selection and the camera share a button is one where every missed click turns the view. Here the two never meet: the right and middle buttons are always the camera's.</p></div>
+
+<h2 id="fly">Flying</h2>
+<p>While the right button is held, six keys move the camera itself instead of circling the target. This is how to get inside a large model, such as a building, where orbiting only swings around the outside.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Keys</th><th>Moves the camera</th></tr></thead>
+    <tbody>
+      <tr><td class="keys"><kbd>W</kbd> <kbd>S</kbd></td><td>Forward and back, along the line of sight.</td></tr>
+      <tr><td class="keys"><kbd>A</kbd> <kbd>D</kbd></td><td>Left and right.</td></tr>
+      <tr><td class="keys"><kbd>E</kbd> <kbd>Q</kbd></td><td>Up and down.</td></tr>
+      <tr><td class="keys"><kbd>Shift</kbd></td><td>Held with any of them: faster.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>The speed follows the distance to the target, so a small model is not overshot and a large one is not a crawl. Once a key has moved the camera, dragging looks around from where the camera stands rather than orbiting, until the button is let go. While the button is down these keys are the camera's alone, whatever they do elsewhere: <kbd>W</kbd> is Move in the editing workspaces, and does not switch tools while you fly.</p>
+
+<h2 id="frame">Framing</h2>
+<p><kbd>Z</kbd> points the camera at the model and pulls it back until the whole of it is in view. It keeps the direction the view was facing. In an editing workspace it frames what is selected, and with nothing selected everything the workspace edits. It is the way back from any view that has lost the model.</p>
+<p>The UV Editor and the curve windows are views of their own, and <kbd>F</kbd> frames what is in them.</p>
+
+<h2 id="cube">The View Cube</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/view-cube.webp" width="114" height="136" loading="lazy" alt="The View Cube: a small cube with Top, Left and Front written on its faces, under a Home button.">
+  </figure>
+  <div>
+    <p>The cube in the view's top right corner turns with the camera, so the faces that show are the sides of the model the view is looking at. In the default colour theme each face wears the colour of the axis it looks along. A click on a face turns the view to look straight at that side of the model: Front, Back, Left, Right, Top or Bottom.</p>
+    <p>Home resets the camera to a three-quarter view of the middle of the grid, from a fixed distance. That suits a model the size of a Warcraft III unit; for one much larger or smaller, <kbd>Z</kbd> is the better way back. The cube is hidden while the view looks through one of the model's own cameras, and <span class="ui">View Cube</span> in the view menu turns it off altogether.</p>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/view-front.webp" width="940" height="600" loading="lazy" alt="The view looking straight at the front of the model, with the cube in the corner showing its Front face.">
+  <figcaption>After a click on the cube's Front face.</figcaption>
+</figure>
+
+<h2 id="menu">The view menu</h2>
+<p>The label in the view's top left corner names what the view looks through and how it draws the model: Perspective and Shaded, as a model opens. A click on it opens the view menu. Everything in it is about the picture and nothing in it changes the model, with one exception that is marked.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/view-menu.webp" width="187" height="605" loading="lazy" alt="The view menu open under its label, in four sections: View, Geometry, Show and Graphics.">
+    <figcaption>The view menu in Preview mode.</figcaption>
+  </figure>
+  <div>
+    <h3 id="menu-view">View</h3>
+    <div class="tw">
+      <table>
+        <tbody>
+          <tr><td><span class="ui">Perspective</span></td><td>The free camera, which the mouse moves.</td></tr>
+          <tr><td><span class="ui">Camera</span></td><td>The model's own cameras, by name. Greyed when it has none. See <a href="#cameras">Model cameras</a>.</td></tr>
+          <tr><td><span class="ui">Create Camera From View</span></td><td>Adds a camera where the view stands, looking where it looks, and switches the view to it. This one changes the model, so it needs Edit Mode, and a format that has cameras.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 id="menu-geometry">Geometry</h3>
+    <div class="tw">
+      <table>
+        <tbody>
+          <tr><td><span class="ui">Shaded</span></td><td>The model as its game draws it.</td></tr>
+          <tr><td><span class="ui">Unshaded</span></td><td>Its colour textures with no lighting.</td></tr>
+          <tr><td><span class="ui">Wireframe</span></td><td>Every edge and nothing else, with nothing hidden behind anything.</td></tr>
+          <tr><td><span class="ui">Wireframe + White Mesh</span></td><td>Lit white surfaces with their edges drawn on them: the shape without the textures.</td></tr>
+          <tr><td><span class="ui">See-Through</span></td><td>Translucent grey faces, so what is inside or behind shows.</td></tr>
+          <tr><td><span class="ui">UV Checker</span></td><td>A checkerboard in place of the textures, which shows how they are stretched over the surface. <span class="ui">UV Checker (second set)</span> reads the model's second set of texture coordinates.</td></tr>
+          <tr><td><span class="ui">Debug View</span></td><td>One channel of the model's materials at a time: albedo, normals, roughness, metalness, the team-colour mask and more. The list is the one that fits the model's materials, and its first line says which.</td></tr>
+          <tr><td><span class="ui">LOD</span></td><td>Which level of detail is drawn: by the model's size on screen, or one level forced. Absent in Edit Mode, where a document holds the full-detail level alone.</td></tr>
+          <tr><td><span class="ui">Geosets</span></td><td>A tick for every geoset, with <span class="ui">Show All</span> and <span class="ui">Hide All</span>. A greyed one is hidden by the model itself at this moment, so ticking it shows nothing.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<h3 id="menu-show">Show</h3>
+<div class="tw">
+  <table>
+    <tbody>
+      <tr><td><span class="ui">Grid</span></td><td>The grid on the ground.</td></tr>
+      <tr><td><span class="ui">View Cube</span></td><td>The View Cube.</td></tr>
+      <tr><td><span class="ui">Particles</span></td><td>What the model's particle emitters give off.</td></tr>
+      <tr><td><span class="ui">Ribbons</span></td><td>The trails of its ribbon emitters.</td></tr>
+      <tr><td><span class="ui">Event Objects</span></td><td>What its event objects set off as an animation plays.</td></tr>
+      <tr><td><span class="ui">Collision Markers</span></td><td>The model's collision shapes, as outlines.</td></tr>
+      <tr><td><span class="ui">Light Markers</span></td><td>A marker at each of its lights.</td></tr>
+      <tr><td><span class="ui">Physics</span></td><td>Outlines of a model's physics: <span class="ui">Show Dynamic Physics</span>, <span class="ui">Show Kinematic Physics</span>, <span class="ui">Show Static Physics</span> and <span class="ui">Show Cloth</span>. <span class="ui">Cloth Deform</span> turns the cloth simulation's effect on the mesh on and off, and <span class="ui">Ragdoll</span> turns on the ragdoll of a Diablo III actor that has one.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3 id="menu-graphics">Graphics</h3>
+<div class="tw">
+  <table>
+    <tbody>
+      <tr><td><span class="ui">Reforged Graphics</span></td><td>Draws every model through the Reforged (HD) pipeline.</td></tr>
+      <tr><td><span class="ui">Warcraft III Art</span></td><td>Which of the game's art sets a Warcraft III file is read from: <span class="ui">Classic</span>, <span class="ui">Reforged (HD)</span> or <span class="ui">Definitive (DE)</span>. <span class="ui">Follow Render Mode</span> takes Classic or Reforged to match the setting above.</td></tr>
+      <tr><td><span class="ui">Tileset</span></td><td>Which Warcraft III tileset a model's tileset-dependent textures are taken from.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3 id="menu-modes">What a workspace adds</h3>
+<p>In Edit Mode the menu grows by what the workspace draws. Each of these is described in its workspace's chapter.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>In</th><th>The menu adds</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Nodes</span>, <span class="ui">Animations</span>, <span class="ui">Skin</span></td><td><span class="ui">Nodes</span>: which kinds of node are drawn, their names, and how strongly the skeleton shows through the model. <span class="ui">Collision Markers</span> and <span class="ui">Light Markers</span> leave the menu here, because the node kinds draw them.</td></tr>
+      <tr><td><span class="ui">Skin</span></td><td><span class="ui">Weights</span>: which weight view colours the mesh, and what a click selects.</td></tr>
+      <tr><td><span class="ui">Mesh</span></td><td><span class="ui">Hidden Meshes</span>: ghosts of the meshes the model hides at rest.</td></tr>
+      <tr><td><span class="ui">Effects</span></td><td>The stage's own options in place of the model's: its backdrop, grid and lenses.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="cameras">Model cameras</h2>
+<p>A model can carry cameras of its own: a Warcraft III unit's portrait camera is one. <span class="ui">Camera</span> in the view menu lists them, and picking one makes the view look through it. The label then shows the camera's name in place of Perspective.</p>
+<p>While the view looks through a model's camera, the mouse does not move it and the View Cube is gone: orbiting would move a camera that belongs to the model. <span class="ui">Perspective</span> gives the view back to the free camera, and so does <kbd>Z</kbd> in Preview mode.</p>
+
+<h2 id="trackpad">On a Mac's trackpad</h2>
+<p>A trackpad has no buttons to hold, so on a Mac two fingers orbit, two fingers with <kbd>Shift</kbd> pan, and two fingers with <kbd>Cmd</kbd> zoom toward the pointer. A pinch zooms as well. <span class="ui">Trackpad navigation</span> in the settings turns this off, and two fingers then zoom as a mouse wheel does.</p>
+
+<h2 id="hand">For the left hand</h2>
+<p><span class="ui">Preferences</span> ▸ <span class="ui">Interface</span> has a choice between <span class="ui">Right hand</span> and <span class="ui">Left hand</span>. With the left hand, the mouse's two buttons trade places everywhere in the program: the right one clicks and drags, and the left one orbits. The rest of this guide names the buttons as a right hand holds them.</p>
+
+<p class="next"><a href="index.html">Back to the window</a></p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+</body>
+</html>

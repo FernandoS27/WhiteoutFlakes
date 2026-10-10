@@ -1,0 +1,18 @@
+{
+  "_": "A tutorial's stills and clips, cut from screen recordings by `guide.py clips --source <folder>`. `source` is a file in that folder, times are seconds into it, `crop` is x, y, width, height in its pixels. An entry with `from`/`to` or `cuts` is a clip: `<name>.webp` is the still it ends on and `<name>-play.webp` the animation.",
+
+  "house-new":    {"source": "Modeling_01.png", "crop": [104, 52, 320, 137]},
+  "house-dialog": {"source": "Modeling_02.png", "crop": [591, 455, 737, 258]},
+  "house-empty":  {"source": "Modeling_03.png", "width": 1280},
+  "house-done":   {"source": "Modeling_09.mp4", "at": 145.0, "crop": [110, 215, 1415, 890]},
+
+  "house-floor":   {"source": "Modeling_04.mp4", "from": 0.4, "to": 14.0, "crop": [110, 180, 1810, 930]},
+  "house-walls":   {"source": "Modeling_05.mp4", "from": 0.3, "to": 22.3, "crop": [110, 180, 1810, 930]},
+  "house-roof":    {"source": "Modeling_06.mp4", "from": 0.4, "to": 38.8, "crop": [110, 180, 1810, 930]},
+  "house-ridge":   {"source": "Modeling_06.mp4", "from": 44.2, "to": 57.8, "crop": [110, 180, 1810, 930]},
+  "house-gable":   {"source": "Modeling_07.mp4", "from": 10.6, "to": 25.8, "crop": [110, 180, 1810, 930]},
+  "house-corners": {"source": "Modeling_08.mp4", "from": 7.5, "to": 46.0, "crop": [110, 180, 1810, 930]},
+  "house-mirror":  {"source": "Modeling_09.mp4", "from": 3.5, "to": 18.0, "crop": [110, 180, 1810, 930]},
+  "house-slice":   {"source": "Modeling_09.mp4", "from": 27.0, "to": 56.5, "crop": [110, 180, 1810, 930]},
+  "house-lattice": {"source": "Modeling_09.mp4", "cuts": [[58.5, 71.0], [83.0, 95.0], [124.0, 131.8]], "crop": [110, 180, 1810, 930]}
+}

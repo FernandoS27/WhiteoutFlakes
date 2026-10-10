@@ -3,7 +3,8 @@
 // ============================================================================
 // What the process has to settle with its platform before any device exists:
 // a UTF-8 argv, the MoltenVK environment, the pipeline cache and the backend a
-// platform can actually start; and the file browser a file is shown in.
+// platform can actually start; and the file browser a file is shown in, and
+// the web browser a page is.
 // ============================================================================
 
 #include "whiteout/flakes/gfx_types.h"
@@ -41,5 +42,9 @@ void ConfigurePipelineCache();
 /// The platform's file browser opened on @p file's folder, @p file selected
 /// where it can be (Explorer, Finder).
 void RevealInFileBrowser(const std::filesystem::path& file);
+
+/// @p page, an HTML file on disk, in the system's web browser: whatever the
+/// platform opens such a file with.
+void OpenInBrowser(const std::filesystem::path& page);
 
 } // namespace whiteout::flakes::platform

@@ -60,6 +60,7 @@
 #include "settings_ini.h"
 #include "ui/curve_tree.h"
 #include "ui/curve_window.h"
+#include "ui/help_guide.h"
 #include "ui/hotkeys.h"
 #include "ui/tab_bar.h"
 #include "ui/theme_ink.h"
@@ -633,6 +634,11 @@ void ViewerUI::HandleShortcuts() {
         }
         if (Pressed(Hotkey::Settings)) {
             settings_.Open();
+            return;
+        }
+        // Not from the hidden window of a scripted run (ViewerApp::Open).
+        if (Pressed(Hotkey::Guide)) {
+            OpenGuide(ctx_.app.Documents().ActiveState(), ctx_.app.Window().Visible());
             return;
         }
         // Through the prompt the tab's own close button raises.

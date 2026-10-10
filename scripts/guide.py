@@ -4,6 +4,7 @@
     python scripts/guide.py build               write every generated file
     python scripts/guide.py check               fail if one differs from its sources
     python scripts/guide.py shots [name ...]    take the pictures: needs the viewer and the models
+    python scripts/guide.py clips [name ...]    cut a tutorial's stills and clips out of its recordings
     python scripts/guide.py coverage [prefix]   what the guide has not named yet
     python scripts/guide.py web <dir>           the one-page edition, for publishing
 
@@ -12,12 +13,14 @@ Reads   guide/guide.json                   the chapters, in order, and the langu
         guide/pages/<chapter>.html         a chapter's structure: markup and tokens
         guide/strings/<lang>/<chapter>.json    its prose, one file a language
         guide/shots.json                   every picture, as a `--ui-shot`
+        guide/clips.json                   a tutorial's stills and clips, as parts of recordings
         guide/guide.css
         resources/lang/<lang>.ini          the interface's own words
         tools/basic_viewer/ui/hotkeys.*    its command keys
+        tools/basic_viewer/documents/document.h    the workspaces' keys (`coverage`)
 
 Writes  resources/guide/<lang>/<chapter>.html, resources/guide/guide.css,
-        resources/guide/img/*.webp (`shots`), GUIDE.md and guide/markdown/*.md
+        resources/guide/img/*.webp (`shots`, `clips`), GUIDE.md and guide/markdown/*.md
 
 Tokens  {{T:key}}        prose, from the chapter's strings (or `_shell`'s)
         {{UI:key}}       a catalog value as the interface shows it, marked up; {{UIT:key}} as bare text
@@ -25,8 +28,12 @@ Tokens  {{T:key}}        prose, from the chapter's strings (or `_shell`'s)
         {{IMG:name}}     a picture's address; its `<img>` also gets the picture's size
 
 Nothing generated is edited by hand. The pictures are the one output `build`
-does not make: WebP bytes depend on the Pillow version, so `shots` writes them
-and `check` only asks that `img/` holds exactly the ones the pages use.
+does not make: WebP bytes depend on the Pillow version, so `shots` and `clips`
+write them and `check` only asks that `img/` holds exactly the ones the pages use.
+
+A clip is two pictures: `<name>.webp`, a still of where it ends, and
+`<name>-play.webp`, the animation. A page links the first to the second, so
+the clip plays when it is asked to and a reader with no script still reaches it.
 """
 
 from __future__ import annotations
@@ -201,6 +208,16 @@ def load_hotkeys() -> dict[str, dict]:
     return commands
 
 
+def load_workspaces() -> list[str]:
+    """`WorkspaceKey`'s names. Help > Guide opens `<key>.html` from a workspace (ui/help_guide.cpp)."""
+    text = (ROOT / "tools" / "basic_viewer" / "documents" / "document.h").read_text(encoding="utf-8")
+    table = re.search(r"kKeys\[kWorkspaceCount\]\s*=\s*\{(.*?)\};", text, re.S)
+    keys = re.findall(r'"(\w+)"', table.group(1)) if table else []
+    if not keys:
+        raise GuideError("documents/document.h: WorkspaceKey's table is not where guide.py reads it")
+    return keys
+
+
 def binding_parts(binding: dict, catalog: dict[str, str]) -> list[str]:
     """One binding as the words `hotkeys::Label` joins with `+`."""
     if binding["char"]:
@@ -227,10 +244,17 @@ class Sources:
         config = json.loads((GUIDE / "guide.json").read_text(encoding="utf-8"))
         self.languages: list[str] = config["languages"]
         self.chapters: list[str] = config["chapters"]
+        if self.chapters[:1] != ["index"]:
+            raise GuideError("guide.json: the first chapter is `index`, the page Help > Guide falls back to")
         self.shell = (GUIDE / "shell.html").read_text(encoding="utf-8")
         self.css = (GUIDE / "guide.css").read_text(encoding="utf-8")
         self.pages = {c: (GUIDE / "pages" / f"{c}.html").read_text(encoding="utf-8") for c in self.chapters}
         self.shots: dict[str, dict] = json.loads((GUIDE / "shots.json").read_text(encoding="utf-8"))
+        clips = GUIDE / "clips.json"
+        self.clips: dict[str, dict] = ({k: v for k, v in json.loads(clips.read_text(encoding="utf-8")).items()
+                                        if not k.startswith("_")} if clips.exists() else {})
+        if both := sorted(set(self.shots) & self.clip_pictures()):
+            raise GuideError(f"shots.json and clips.json both make {both[:6]}")
         self.hotkeys = load_hotkeys()
         self.catalogs = {code: load_catalog(code) for code in self.languages}
         self.strings = {code: self._strings(code) for code in self.languages}
@@ -257,6 +281,12 @@ class Sources:
                     raise GuideError(f"strings/{code}/{part}.json has keys English does not: {extra[:6]}")
                 if empty := sorted(k for k in have if not table[k].strip()):
                     raise GuideError(f"strings/{code}/{part}.json leaves {empty[:6]} empty")
+
+    def clip_pictures(self) -> set[str]:
+        """Every picture `clips` writes: an entry's still, and its animation when it has a length."""
+        names = set(self.clips)
+        names.update(f"{name}-play" for name, clip in self.clips.items() if "at" not in clip and _moving(clip))
+        return names
 
     def used_images(self) -> list[str]:
         names: set[str] = set()
@@ -366,14 +396,38 @@ def place_images(body: str, base: str, sizes: dict[str, tuple[int, int]]) -> str
     return IMG_TOKEN.sub(lambda m: f"{base}{m.group(1)}.webp", IMG_TAG.sub(tag, body))
 
 
+TUTORIAL_MARK = "\u25b8"
+
+# A clip is a still linked to its animation (`figure.clip`). A click puts the animation in
+# the still's place and a second click puts the still back; with no script the link opens it.
+CLIP_SCRIPT = """<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>"""
+
+
 def nav(r: Renderer, current: str | None, web: bool) -> str:
     """The rail: every chapter, and the sections of the one being read."""
     out = []
-    for number, chapter in enumerate(r.s.chapters):
+    number = 0
+    for chapter in r.s.chapters:
         here = " current" if chapter == current else ""
         href = f"#{chapter}" if web else f"{chapter}.html"
+        # A tutorial is not one of the numbered chapters: it carries a mark instead.
+        mark = TUTORIAL_MARK if chapter.startswith("tutorial-") else str(number)
+        number += mark != TUTORIAL_MARK
         out.append(f'<div class="nav-ch{here}" data-ch="{chapter}">')
-        out.append(f'<a class="ch" href="{href}"><span class="n">{number}</span>{html.escape(r.title(chapter))}</a>')
+        out.append(f'<a class="ch" href="{href}"><span class="n">{mark}</span>{html.escape(r.title(chapter))}</a>')
         for ident, words in r.sections(chapter):
             target = f"#{chapter}-{ident}" if web else f"{chapter}.html#{ident}"
             out.append(f'<a class="sec" href="{target}">{html.escape(words)}</a>')
@@ -398,7 +452,8 @@ def page(r: Renderer, chapter: str, sizes: dict[str, tuple[int, int]]) -> str:
             f'<html lang="{HTML_LANG.get(r.code, r.code)}">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f"<title>{html.escape(title)}</title>\n"
-            '<link rel="stylesheet" href="../guide.css">\n</head>\n<body>\n' + shell + "\n</body>\n</html>\n")
+            '<link rel="stylesheet" href="../guide.css">\n</head>\n<body>\n' + shell + "\n"
+            + (CLIP_SCRIPT + "\n" if 'class="clip"' in body else "") + "</body>\n</html>\n")
 
 
 # The one-page edition keeps every chapter in the file and shows one at a time, because a
@@ -443,7 +498,7 @@ def web_page(r: Renderer, sizes: dict[str, tuple[int, int]]) -> str:
     # The interface's own face, where there is a network to fetch it over.
     fonts = ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
              'family=Noto+Sans:wght@400;500;600&display=swap">')
-    return f"<title>{html.escape(name)}</title>\n{fonts}\n<style>\n{r.s.css}</style>\n{shell}\n{WEB_SCRIPT}\n"
+    return f"<title>{html.escape(name)}</title>\n{fonts}\n<style>\n{r.s.css}</style>\n{shell}\n{WEB_SCRIPT}\n{CLIP_SCRIPT}\n"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -509,9 +564,15 @@ def markdown(body: str, title: str, image_base: str, link) -> str:
         elif tag == "figure":
             caption = el.find("figcaption")
             img = el.find("img")
+            plays = el.find("a")
+            if img is None and plays is not None:
+                img = plays.find("img")  # a clip: the still, linked to its animation
             if img is not None:
                 alt = re.sub(r"\s+", " ", img.get("alt", "")).strip()
-                out.append(f"![{alt}]({image_base}{Path(img.get('src', '')).name})")
+                picture = f"![{alt}]({image_base}{Path(img.get('src', '')).name})"
+                if plays is not None and plays.find("img") is not None:
+                    picture = f"[{picture}]({image_base}{Path(plays.get('href', '')).name})"
+                out.append(picture)
             # A drawing does not survive the trip; the table after it says the same.
             if caption is not None and img is not None:
                 out.append(_inline(caption, link))
@@ -588,11 +649,13 @@ def cmd_check(sources: Sources) -> int:
         print(f"no picture: resources/guide/img/{name}.webp")
     for name in sorted(have - want):
         print(f"a picture no page uses: resources/guide/img/{name}.webp")
-    for name in sorted(want - set(sources.shots)):
-        print(f"guide/shots.json does not say how {name} is taken")
-    bad += len(want ^ have) + len(want - set(sources.shots))
+    made = set(sources.shots) | sources.clip_pictures()
+    for name in sorted(want - made):
+        print(f"neither guide/shots.json nor guide/clips.json says how {name} is made")
+    bad += len(want ^ have) + len(want - made)
     if bad:
-        print("the guide differs from its sources: run `python scripts/guide.py build` (and `shots` for a picture)")
+        print("the guide differs from its sources: run `python scripts/guide.py build` "
+              "(and `shots` or `clips` for a picture)")
         return 1
     print("the guide is current")
     return 0
@@ -627,6 +690,8 @@ def cmd_coverage(sources: Sources, prefix: str | None) -> int:
         by_family[key.split(".")[0]] = by_family.get(key.split(".")[0], 0) + 1
     for family, count in sorted(by_family.items(), key=lambda kv: -kv[1]):
         print(f"  {count:4d}  {family}")
+    if unwritten := [w for w in load_workspaces() if w not in sources.chapters]:
+        print(f"workspaces Help > Guide has no chapter for yet (a chapter named by the key): {', '.join(unwritten)}")
     if prefix:
         for key in left:
             if key.startswith(prefix):
@@ -650,28 +715,33 @@ def _find(windows: list[dict], name: str) -> dict:
 def _box(spec: dict, rects: dict) -> tuple[float, float, float, float]:
     """A crop or a callout's ground, as (x0, y0, x1, y1) in the capture."""
     windows = rects["windows"]
+
+    def around(boxes: list) -> tuple[float, float, float, float]:
+        return (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes))
+
     if "box" in spec:
-        x, y, w, h = spec["box"]
+        x0, y0, x1, y1 = around([spec["box"]])
     elif "window" in spec:
-        x, y, w, h = _find(windows, spec["window"])["rect"]
+        x0, y0, x1, y1 = around([_find(windows, spec["window"])["rect"]])
     elif spec.get("view"):
-        x, y, w, h = rects["view"]
+        x0, y0, x1, y1 = around([rects["view"]])
     elif spec.get("popups"):
         boxes = [w["rect"] for w in windows if w["popup"] or w["menu"]]
         if not boxes:
             raise GuideError("the shot has no popup open")
-        x, y = min(b[0] for b in boxes), min(b[1] for b in boxes)
-        w, h = max(b[0] + b[2] for b in boxes) - x, max(b[1] + b[3] for b in boxes) - y
+        x0, y0, x1, y1 = around(boxes)
     elif spec.get("tooltip"):
-        x, y, w, h = next(w["rect"] for w in reversed(windows) if w["tooltip"])
+        x0, y0, x1, y1 = around([w["rect"] for w in windows if w["tooltip"]][-1:])
     elif "union" in spec:
-        boxes = [_box(part, rects) for part in spec["union"]]
-        return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+        parts = [_box(part, rects) for part in spec["union"]]
+        x0, y0 = min(p[0] for p in parts), min(p[1] for p in parts)
+        x1, y1 = max(p[2] for p in parts), max(p[3] for p in parts)
     else:
         raise GuideError(f"a crop names nothing: {spec}")
     pad = spec.get("pad", 0)
     left, top, right, bottom = pad if isinstance(pad, list) else [pad] * 4
-    return (x - left, y - top, x + w + right, y + h + bottom)
+    return (x0 - left, y0 - top, x1 + right, y1 + bottom)
 
 
 def _capture(name: str, shot: dict, exe: Path, roots: dict[str, str], work: Path) -> None:
@@ -715,7 +785,7 @@ def cmd_shots(sources: Sources, names: list[str], exe: Path, roots: dict[str, st
     IMG.mkdir(parents=True, exist_ok=True)
     shots = sources.shots
     used = set(sources.used_images())
-    wanted = set(names) if names else used
+    wanted = set(names) if names else used & set(shots)
     if unknown := sorted(wanted - set(shots)):
         raise GuideError(f"guide/shots.json has no {unknown}")
 
@@ -759,6 +829,127 @@ def cmd_shots(sources: Sources, names: list[str], exe: Path, roots: dict[str, st
 
 
 # ---------------------------------------------------------------------------------------------
+# clips: a tutorial's pictures, cut out of screen recordings
+# ---------------------------------------------------------------------------------------------
+
+VIDEO = (".mp4", ".mkv", ".mov", ".webm")
+
+
+def _moving(clip: dict) -> bool:
+    return str(clip.get("source", "")).lower().endswith(VIDEO)
+
+
+def cmd_clips(sources: Sources, names: list[str], folder: Path) -> int:
+    """`guide/clips.json` into WebP. A recording's dead time is where the size goes, so a clip
+    is sampled at `fps`, a frame in which nothing changed is dropped and its time given to the
+    one before it, and no pause lasts longer than `hold`."""
+    try:
+        import cv2
+        import numpy as np
+        from PIL import Image
+    except ImportError as error:
+        raise GuideError(f"clips needs Pillow, numpy and opencv-python: {error}") from None
+
+    wanted = names or list(sources.clips)
+    if unknown := sorted(set(wanted) - set(sources.clips)):
+        raise GuideError(f"guide/clips.json has no {unknown}")
+    IMG.mkdir(parents=True, exist_ok=True)
+
+    def fitted(frame, clip: dict):
+        """A frame cropped and scaled as the entry asks, RGB."""
+        if "crop" in clip:
+            x, y, w, h = clip["crop"]
+            frame = frame[y:y + h, x:x + w]
+        width = min(clip.get("width", 960), frame.shape[1])
+        if width != frame.shape[1]:
+            height = round(frame.shape[0] * width / frame.shape[1])
+            frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
+        return cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+    def still(name: str, rgb) -> None:
+        out = IMG / f"{name}.webp"
+        Image.fromarray(rgb).save(out, format="WEBP", quality=QUALITY, method=6)
+        print(f"  {name:28s} {rgb.shape[1]}x{rgb.shape[0]}  {out.stat().st_size / 1024:6.0f} KB")
+
+    total = 0
+    for name in wanted:
+        clip = sources.clips[name]
+        source = folder / clip["source"]
+        if not source.exists():
+            raise GuideError(f"{name}: no {source} (--source names the folder the recordings are in)")
+        if not _moving(clip):
+            frame = cv2.imread(str(source), cv2.IMREAD_COLOR)
+            if frame is None:
+                raise GuideError(f"{name}: {source} is not a picture this build of OpenCV reads")
+            still(name, fitted(frame, clip))
+            continue
+
+        video = cv2.VideoCapture(str(source))
+        rate = video.get(cv2.CAP_PROP_FPS) or 30.0
+        length = video.get(cv2.CAP_PROP_FRAME_COUNT) / rate
+
+        def read(seconds: float):
+            video.set(cv2.CAP_PROP_POS_FRAMES, round(seconds * rate))
+            ok, frame = video.read()
+            if not ok:
+                raise GuideError(f"{name}: {clip['source']} has no frame at {seconds} s")
+            return frame
+
+        if "at" in clip:
+            still(name, fitted(read(clip["at"]), clip))
+            video.release()
+            continue
+
+        fps, hold = clip.get("fps", 10), clip.get("hold", 0.6)
+        step = 1.0 / fps
+        frames, times = [], []  # what is shown, and for how long (s)
+        for start, end in clip.get("cuts") or [[clip.get("from", 0.0), clip.get("to", length)]]:
+            pause = 0.0  # how long the picture has stood still
+            at = start
+            first = True  # a cut's first frame is always shown: it is where the story jumps
+            while at < min(end, length) - 1e-6:
+                rgb = fitted(read(at), clip)
+                if frames:
+                    # What the recording's own codec moved is put back, so a part of the
+                    # picture that stood still is the same bytes in both and costs nothing.
+                    # No more than its noise: a wider margin leaves a ghost of what was there.
+                    moved = (np.abs(rgb.astype(np.int16) - frames[-1].astype(np.int16)) > 4).any(axis=2)
+                    rgb = np.where(moved[..., None], rgb, frames[-1])
+                    changed = int(moved.sum()) > 6
+                else:
+                    changed = True
+                if changed or first:
+                    frames.append(rgb)
+                    times.append(step)
+                    pause = 0.0
+                elif pause < hold:
+                    times[-1] += step
+                    pause += step
+                first = False
+                at += step
+        video.release()
+        if not frames:
+            raise GuideError(f"{name}: nothing between its times in {clip['source']}")
+        times[-1] = clip.get("end", 2.0)
+
+        still(name, frames[-1])
+        out = IMG / f"{name}-play.webp"
+        images = [Image.fromarray(f) for f in frames]
+        images[0].save(out, format="WEBP", save_all=True, append_images=images[1:], loop=0,
+                       duration=[round(t * 1000) for t in times], quality=clip.get("quality", 60), method=6,
+                       minimize_size=True)
+        size = out.stat().st_size
+        total += size
+        print(f"  {name + '-play':28s} {frames[0].shape[1]}x{frames[0].shape[0]}  {size / 1024:6.0f} KB  "
+              f"{len(frames)} frames, {sum(times):.1f} s")
+    if total:
+        print(f"  clips: {total / 1048576:.1f} MB")
+    for stray in sorted({p.stem for p in IMG.glob('*.webp')} - set(sources.used_images())):
+        print(f"  not used by any page: resources/guide/img/{stray}.webp")
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------
 
 
 def main(argv: list[str]) -> int:
@@ -766,7 +957,7 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 0
     command, rest = argv[0], argv[1:]
-    options: dict[str, list[str]] = {"--exe": [], "--root": [], "--work": []}
+    options: dict[str, list[str]] = {"--exe": [], "--root": [], "--work": [], "--source": []}
     plain = []
     while rest:
         arg = rest.pop(0)
@@ -795,6 +986,11 @@ def main(argv: list[str]) -> int:
             roots[key] = value
         work = Path((options["--work"] or [str(ROOT / "build-guide" / "shots")])[0])
         return cmd_shots(sources, plain, exe, roots, work)
+    if command == "clips":
+        folder = (options["--source"] or [os.environ.get("WDX_GUIDE_CLIPS", "")])[0]
+        if not folder:
+            raise GuideError("clips needs --source <folder>, where the recordings are")
+        return cmd_clips(sources, plain, Path(folder))
     raise GuideError(f"no command {command!r}; see --help")
 
 

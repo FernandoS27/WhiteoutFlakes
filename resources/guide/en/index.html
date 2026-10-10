@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The window - WhiteoutFlakes Guide</title>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch current" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view menu</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-ch" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n">▸</span>Tutorial: a house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="index">
+<p class="eyebrow">Chapter 0</p>
+<h1>The window</h1>
+<p class="standfirst">WhiteoutFlakes draws models from Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III as their games draw them, and edits the ones it can write back. This chapter names the parts of its window. Every later chapter uses these names.</p>
+
+<figure class="shot">
+  <img src="../img/window-preview.webp" width="1600" height="900" loading="lazy" alt="The WhiteoutFlakes window with a Warcraft III hero standing on a grid, three document tabs above it, and eight numbered marks on the parts the list below names.">
+  <figcaption>A model as it opens, in Preview mode. Three files are open, each in a tab.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong>The tile.</strong> A click opens the File menu. Its mark turns while a file is loading.</li>
+  <li><strong>The menus</strong>: <span class="ui">Tools</span>, <span class="ui">Preferences</span>, <span class="ui">Language</span> and <span class="ui">Help</span>.</li>
+  <li><strong>The ribbon.</strong> The commands, in groups with a caption under each.</li>
+  <li><strong>The document tabs.</strong> One for each open model.</li>
+  <li><strong>The view's label.</strong> It says what the view looks through and how it draws the model. A click opens the view menu.</li>
+  <li><strong>The View Cube.</strong> It shows which way the view faces, and a click on a face turns the view to it.</li>
+  <li><strong>The view.</strong> The model, the grid it stands on, and whatever the current mode draws over it.</li>
+  <li><strong>The status line.</strong> The path of the file in the active tab.</li>
+</ol>
+
+<h2 id="modes">Two modes</h2>
+<p>A file opens in <strong>Preview mode</strong>. The model plays, the camera moves around it, and nothing in the file can change. The ribbon holds what a viewer needs: the animation, the team colour, the lighting.</p>
+<p><span class="ui">Edit Model</span> turns the model into a document that can be edited, and the window into <strong>Edit Mode</strong>. A rail of workspaces appears down the left edge, and the ribbon's middle groups now belong to whichever workspace is picked. The mode is the tab's own: one tab can be edited while the next is only looked at.</p>
+<figure class="shot">
+  <img src="../img/window-edit.webp" width="1600" height="900" loading="lazy" alt="The same window in Edit Mode, on the Nodes workspace: a rail of twelve workspace tabs down the left, the model's skeleton drawn over it, a panel on the right, and six numbered marks.">
+  <figcaption>Edit Mode, on the <span class="ui">Nodes</span> workspace.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong>The rail.</strong> <span class="ui">Preview</span> and the editing workspaces. The lit tab is the one the window is in.</li>
+  <li><strong>The <span class="ui">Edit</span> group</strong> now holds <span class="ui">Apply</span>, <span class="ui">Undo</span> and <span class="ui">Redo</span>.</li>
+  <li><strong>The workspace's own groups.</strong> Here <span class="ui">Selection</span>, <span class="ui">Hierarchy</span> and <span class="ui">Transform</span>.</li>
+  <li><strong>The workspace's panel.</strong> What is selected, and the forms that edit it.</li>
+  <li><strong>The strip under the view.</strong> Each workspace puts its own there: here the numbers of the transform, in Animations the timeline.</li>
+  <li><strong>The status line</strong> now says which game the model is edited as.</li>
+</ol>
+<p><span class="ui">Edit Model</span> is live for a Warcraft III model, and for a document that carries a Warcraft III or a Generic profile. For any other model it is greyed, and its tooltip says why. The only way back out of Edit Mode is <span class="ui">Close Editor</span> in the File menu, which asks before it throws unsaved edits away.</p>
+
+<h2 id="file">The tile and the File menu</h2>
+<p>The tile at the head of the rail is a menu, not a mode: opening and saving are things every mode does. The ribbon's <span class="ui">Document</span> group repeats its most used rows as buttons.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/file-menu.webp" width="246" height="264" loading="lazy" alt="The File menu open under the tile in Edit Mode: New Model, Open Model, Save, Save As, Export, Commit, Export Animation Frames, Close Editor and Exit, with their keys.">
+    <figcaption>The File menu, in Edit Mode. In Preview mode it has no <span class="ui">Save</span> and no <span class="ui">Close Editor</span>.</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Command</th><th>What it does</th><th>Key</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">New Model</span></td><td>Asks for a name and for the profile the model is authored in, then opens an empty model in a tab of its own, already in Edit Mode.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>N</kbd></td></tr>
+        <tr><td><span class="ui">Open Model</span></td><td>Opens a file in a new tab.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>O</kbd></td></tr>
+        <tr><td><span class="ui">Save</span></td><td>Edit Mode only. Writes the edits to the document's <code>.wem</code> file. The first save asks where that file goes, and later saves write to it without asking.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></td></tr>
+        <tr><td><span class="ui">Save As</span></td><td>Writes the model again in the format it has: an <code>.mdx</code> or <code>.mdl</code>, an <code>.m3</code>, or in Edit Mode a <code>.wem</code>. Greyed for a format the program cannot write, such as <code>.m2</code>.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+        <tr><td><span class="ui">Export</span></td><td>Converts the model to another format: WEM, MDX, M3, glTF, OBJ or FBX. A row is live when this model can be written that way.</td><td></td></tr>
+        <tr><td><span class="ui">Commit</span></td><td>Exports the model straight into an archive that already exists, with every texture and effect it names: a Warcraft III map or MPQ, or a StarCraft II map, mod or MPQ.</td><td></td></tr>
+        <tr><td><span class="ui">Export Animation Frames</span></td><td>Opens the window that renders an animation to image frames or to a video. Live when the model has animations.</td><td></td></tr>
+        <tr><td><span class="ui">Close Editor</span></td><td>Edit Mode only. Leaves Edit Mode and loads the file again as it is on disk.</td><td></td></tr>
+        <tr><td><span class="ui">Exit</span></td><td>Closes the program, asking about each tab with unsaved edits first.</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="note"><p><strong>Save, Save As and Export are three different things.</strong> Save keeps your work as an editable document. Save As rewrites a file in its own format. Export converts, and what it writes is a copy for a game or another program, not the document you are editing.</p></div>
+
+<h2 id="menus">The menus</h2>
+<p>The four menus above the ribbon hold what is not about the open model.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="The Language menu open, listing eleven languages each in its own script, with English ticked.">
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Menu</th><th>Holds</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">Tools</span></td><td><span class="ui">Storage Explorer</span>, which browses a game's archives and opens models out of them; <span class="ui">Settings</span>; and the <span class="ui">Log Console</span>, which shows what the program has printed. In Edit Mode also <span class="ui">Sequences</span>, <span class="ui">Curve Editor</span> and <span class="ui">TVAnim Editor</span>, live in the workspaces that use them. <span class="ui">MCP Log</span> lists the calls of an AI agent connected to the editor.</td></tr>
+        <tr><td><span class="ui">Preferences</span></td><td><span class="ui">Hotkeys</span> changes any command's keys. <span class="ui">Interface</span> puts panels and windows back where they started, and sets which hand holds the mouse. <span class="ui">Themes</span> picks a dark or light interface and the colours drawn over a model.</td></tr>
+        <tr><td><span class="ui">Language</span></td><td>Eleven languages. The whole interface changes the moment one is picked.</td></tr>
+        <tr><td><span class="ui">Help</span></td><td><span class="ui">Guide</span>, or <kbd>F1</kbd>, opens this guide in your browser. In Edit Mode it opens at the chapter of the workspace on screen, if the guide has one. <span class="ui">About WhiteoutFlakes</span> shows the version and when it was built, the licence, and the third-party components the program uses.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<p>To the right of the menus the row is a status line. Work running in the background reports its progress there, an AI agent connected to the editor is shown there, and the far right names the open file or, in Edit Mode, the game the model is edited as.</p>
+
+<h2 id="ribbon">The ribbon</h2>
+<p>The ribbon holds the commands of the current mode. A group is a run of controls on a card with its caption underneath. <span class="ui">Document</span> is always first and <span class="ui">Tools</span> always last. What lies between them belongs to the mode: in Preview mode the groups below, in Edit Mode the groups of the workspace the rail is on.</p>
+<figure class="cut">
+  <img src="../img/ribbon-preview.webp" width="1150" height="121" loading="lazy" alt="The ribbon in Preview mode: the groups Document, Edit, Playback, Scene, Look and Tools.">
+  <figcaption>The ribbon in Preview mode.</figcaption>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>Group</th><th>Holds</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Document</span></td><td><span class="ui">New</span>, <span class="ui">Open</span>, <span class="ui">Save As</span>, <span class="ui">Export</span> and <span class="ui">Frames</span>: the File menu's rows. While a model is being edited, <span class="ui">Save</span> takes the place of <span class="ui">New</span>.</td></tr>
+      <tr><td><span class="ui">Edit</span></td><td><span class="ui">Edit Model</span>, which enters Edit Mode. In Edit Mode: <span class="ui">Apply</span>, <span class="ui">Undo</span> and <span class="ui">Redo</span>.</td></tr>
+      <tr><td><span class="ui">Playback</span></td><td><span class="ui">Play</span> or <span class="ui">Pause</span>, and <span class="ui">Restart</span>.</td></tr>
+      <tr><td><span class="ui">Scene</span></td><td><span class="ui">Animation</span>: which of the model's animations plays. The group is absent for a model with none.</td></tr>
+      <tr><td><span class="ui">Look</span></td><td><span class="ui">Team</span>, the colour the model's team-coloured parts wear, and <span class="ui">Lighting</span>. A World of Warcraft or Diablo III model adds its own controls here.</td></tr>
+      <tr><td><span class="ui">Tools</span></td><td><span class="ui">Storage</span> opens the Storage Explorer and <span class="ui">Settings</span> the settings.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3 id="tooltips">Tooltips</h3>
+<p>Rest the pointer on a control and a tooltip says what it does. Where the command has a key, the tooltip's last line names it, as the key is bound now. Many buttons in the editing workspaces are a glyph with no word on them, and the tooltip is where their names are.</p>
+<figure class="cut">
+  <img src="../img/ribbon-tooltip.webp" width="894" height="122" loading="lazy" alt="The Mesh workspace's ribbon with the pointer on a glyph button; a tooltip under it reads Extrude, a sentence on what it does, and Shortcut: Shift+E.">
+  <figcaption>The pointer on a glyph in the Mesh workspace. The tooltip gives the command's name, what it does, and its key.</figcaption>
+</figure>
+<h3 id="folding">When the window is narrow</h3>
+<p>A ribbon wider than the window folds from the right. Each group that no longer fits becomes one button with a caret, and a click on it opens the group's controls as a drop-down. The order never changes, so a command is always in the same place counting from the left.</p>
+<figure class="cut">
+  <img src="../img/ribbon-folded.webp" width="876" height="204" loading="lazy" alt="A narrow window in the Animations workspace: the last two groups have folded into one Tools button, whose drop-down shows the Animation group and the Tools group side by side.">
+  <figcaption>The Animations workspace at 1280 pixels. Its <span class="ui">Animation</span> and <span class="ui">Tools</span> groups share one drop-down.</figcaption>
+</figure>
+
+<h2 id="rail">The rail and the workspaces</h2>
+<p>In Edit Mode the rail lists the workspaces. Each one edits one part of the model, with a ribbon, a panel and tools in the view made for that part. They are all views of the same document: a change made in one is there in every other.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Workspace</th><th>What it is for</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Preview</span></td><td>The model playing as the game draws it. Nothing is edited here.</td></tr>
+      <tr><td><span class="ui">Nodes</span></td><td>The rig: bones, helpers, attachment points, lights, cameras, emitters, event objects and collision shapes, their hierarchy and where they rest.</td></tr>
+      <tr><td><span class="ui">Mesh</span></td><td>The geometry: whole meshes, and below them vertices, edges, borders and polygons.</td></tr>
+      <tr><td><span class="ui">UV</span></td><td>How each mesh is laid flat over its texture.</td></tr>
+      <tr><td><span class="ui">Normals</span></td><td>How the surface catches the light: smooth and hard edges, and the tangents a normal map reads.</td></tr>
+      <tr><td><span class="ui">Skin</span></td><td>Which bones move which points, and by how much.</td></tr>
+      <tr><td><span class="ui">Physics</span></td><td>Bodies, joints, ragdolls, cloth and force fields, and a simulation recorded into an animation.</td></tr>
+      <tr><td><span class="ui">Materials</span></td><td>Materials, their layers, and the textures they draw.</td></tr>
+      <tr><td><span class="ui">Effects</span></td><td>Particle emitters and ribbons, each played alone on a stage.</td></tr>
+      <tr><td><span class="ui">Animations</span></td><td>Animations and their keys, on a timeline.</td></tr>
+      <tr><td><span class="ui">Profiles</span></td><td>Which games the document is written for, and what each of them keeps.</td></tr>
+      <tr><td><span class="ui">Workshop</span></td><td>Tools that work on the whole model, or bring something over from another one.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><span class="ui">Preview</span> always heads the rail. The rest can be put in any order: press a tab and drag it past its neighbour. A right click on a tab offers <span class="ui">Reset Tab Order</span>. <span class="ui">Effects</span> is on the rail only for a model whose profile can hold an emitter.</p>
+
+<h2 id="tabs">Document tabs</h2>
+<p>Every open model has a tab, named after its file. A click makes it the active one, and everything else in the window then shows that model. A tab keeps its own mode, workspace and view. The cross closes a tab, and so does a middle click on it. Tabs can be dragged into another order. A dot in place of the cross means the tab has edits that are not saved, and closing it asks whether to save them.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tab-menu.webp" width="322" height="179" loading="lazy" alt="Three document tabs, with the right-click menu of the active one open: Close, Close Others, Close Tabs to the Right, Close Saved, Close All, Copy Path and Show in Folder.">
+    <figcaption>A right click on a tab.</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">Close</span></td><td>Closes this tab.</td></tr>
+        <tr><td><span class="ui">Close Others</span></td><td>Closes every tab but this one.</td></tr>
+        <tr><td><span class="ui">Close Tabs to the Right</span></td><td>Closes the tabs after this one.</td></tr>
+        <tr><td><span class="ui">Close Saved</span></td><td>Closes every tab that has no unsaved edits.</td></tr>
+        <tr><td><span class="ui">Close All</span></td><td>Closes every tab. Those with unsaved edits ask in turn, and Cancel on any of them keeps the rest open.</td></tr>
+        <tr><td><span class="ui">Copy Path</span></td><td>Puts the file's path on the clipboard.</td></tr>
+        <tr><td><span class="ui">Show in Folder</span></td><td>Opens the file's folder with the file selected. Greyed for a model read out of a game archive, which has a path but no file.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 id="panels">Panels, windows and the tray</h2>
+<p>Each editing workspace has a panel, docked against the right edge of the view. Drag its inner edge to make it wider or narrower. Drag its title bar away from the edge, or press the Float button in the title bar, and it becomes a window of its own. Drag it back to the edge, or press Dock, and it docks again.</p>
+<figure class="cut">
+  <img src="../img/panel-floating.webp" width="720" height="550" loading="lazy" alt="The Nodes workspace's panel floating over the view as a window, with Dock, Minimize and Maximize buttons in its title bar.">
+  <figcaption>The Nodes panel torn off its edge. Its title bar now has Dock, Minimize and Maximize.</figcaption>
+</figure>
+<p>Minimize takes a panel or a window out of the way without closing it. It waits as a button in the <strong>tray</strong>, a strip along the bottom of the view, and a click on the button brings it back. A minimized panel gives its room back to the view.</p>
+<figure class="cut">
+  <img src="../img/panel-tray.webp" width="560" height="100" loading="lazy" alt="The bottom left of the view with two buttons in the tray, Node and Select from List, above the strip that shows the transform's numbers.">
+  <figcaption>The tray, holding the Nodes panel and a window.</figcaption>
+</figure>
+<p>The windows a workspace opens have the same title bar: Minimize, Maximize, which fills the view, and Close. A double click on the title maximizes a window and puts it back. Two windows dock against the view's left edge instead of floating: the UV Editor and the TVAnim Editor. The program remembers how everything was left. <span class="ui">Preferences</span> ▸ <span class="ui">Interface</span> puts one panel, every window, or the whole layout back as it started.</p>
+
+<h2 id="open">Opening a model</h2>
+<p><span class="ui">Open Model</span> in the File menu, <span class="ui">Open</span> on the ribbon and <kbd>Ctrl</kbd>+<kbd>O</kbd> all ask for a file. The Storage Explorer opens a model straight out of a game's archives. Started with no file, the program asks for one.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Files</th><th>What they are</th></tr></thead>
+    <tbody>
+      <tr><td><code>.mdx</code> <code>.mdl</code></td><td>Warcraft III models, classic and Reforged.</td></tr>
+      <tr><td><code>.m2</code> <code>.wmo</code></td><td>World of Warcraft models and world map objects.</td></tr>
+      <tr><td><code>.m3</code></td><td>StarCraft II and Heroes of the Storm models. Their animation files (<code>.m3a</code>) are attached from the ribbon once the model is open.</td></tr>
+      <tr><td><code>.acr</code> <code>.app</code></td><td>Diablo III actors and appearances.</td></tr>
+      <tr><td><code>.pkb</code> <code>.pkfx</code></td><td>PopcornFX effects, as Warcraft III Reforged uses them. One opens by itself, playing.</td></tr>
+      <tr><td><code>.wem</code></td><td>The editor's own document. Opening one asks which of the profiles it carries to show it as.</td></tr>
+      <tr><td><code>.glb</code> <code>.gltf</code> <code>.fbx</code> <code>.obj</code></td><td>glTF, FBX and OBJ. Opening one shows the size it will have and lets its numbers be read as another unit.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>The textures a game's model names come out of that game's own archives, which the program finds by itself for each installed game. <span class="ui">Settings</span> can point a game somewhere else.</p>
+
+<p class="next"><a href="navigation.html">Next: moving around the view</a></p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+</body>
+</html>

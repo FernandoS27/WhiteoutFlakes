@@ -92,6 +92,8 @@ public:
     /// Minimise the window: what `--mcp-test-iconify` checks the agent's
     /// renders survive (MCP_SERVER_PLAN.md F7).
     void Iconify();
+    /// False for the hidden window of a scripted run (Open's `visible`).
+    bool Visible() const;
 
     /// The interface's colours (imgui_theme.h), and the title bar tinted to
     /// the menu strip they give. The window comes up in the dark one.

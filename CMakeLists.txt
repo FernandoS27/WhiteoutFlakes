@@ -2503,6 +2503,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/themes_window.cpp
     # Help ▸ About: the version, the licence and the third-party components.
     tools/basic_viewer/ui/about_window.cpp
+    # Help ▸ Guide: the staged guide's page for what the window shows.
+    tools/basic_viewer/ui/help_guide.cpp
     tools/basic_viewer/ui/viewport_menu.cpp
     tools/basic_viewer/ui/ribbon.cpp
     tools/basic_viewer/ui/d3_equip_popup.cpp
@@ -3054,6 +3056,11 @@ add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts"
         "${WDX_ASSET_STAGE_DIR}/fonts"
+    # The guide Help ▸ Guide opens: pages built by scripts/guide.py and
+    # committed, as the prebuilt shaders are.
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/guide"
+        "${WDX_ASSET_STAGE_DIR}/guide"
     VERBATIM)
 
 # ---- MCP server (viewer only) ----
@@ -3312,6 +3319,8 @@ if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
             DESTINATION ${CMAKE_INSTALL_BINDIR}/lang)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/fonts)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/guide/"
+            DESTINATION ${CMAKE_INSTALL_BINDIR}/guide)
     if(WDX_ENABLE_MCP)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/mcp/"
                 DESTINATION ${CMAKE_INSTALL_BINDIR}/mcp)
@@ -3408,6 +3417,8 @@ if(APPLE)
             DESTINATION WhiteoutFlakes.app/Contents/Resources/lang)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/"
             DESTINATION WhiteoutFlakes.app/Contents/Resources/fonts)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/guide/"
+            DESTINATION WhiteoutFlakes.app/Contents/Resources/guide)
     if(WDX_ENABLE_MCP)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/mcp/"
                 DESTINATION WhiteoutFlakes.app/Contents/Resources/mcp)

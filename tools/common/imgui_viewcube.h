@@ -280,8 +280,13 @@ inline void DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const 
         drawFaceLabel(i);
     }
 
-    if (hoverFace >= 0 && clicked)
-        camera.SnapToAxisView(kFaceN[hoverFace]);
+    // Through the same mirror the cube is drawn with (`cy` above): the camera
+    // yaw that shows a face is its normal's with x negated. Passing the normal
+    // itself showed Back for a click on Front.
+    if (hoverFace >= 0 && clicked) {
+        const Vector3f& n = kFaceN[hoverFace];
+        camera.SnapToAxisView(Vector3f{-n.x, n.y, n.z});
+    }
 
     ImGui::End();
     ImGui::PopStyleVar(2);

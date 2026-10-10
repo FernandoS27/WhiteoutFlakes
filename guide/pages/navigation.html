@@ -1,0 +1,153 @@
+<p class="eyebrow">{{T:eyebrow}}</p>
+<h1>{{T:title}}</h1>
+<p class="standfirst">{{T:standfirst}}</p>
+
+<h2 id="mouse">{{T:h.mouse}}</h2>
+<p>{{T:mouse.p1}}</p>
+<figure class="diagram">
+  <svg viewBox="0 0 150 230" role="img" aria-label="{{T:d.aria}}">
+    <path class="left" d="M12 96V62A60 54 0 0 1 72 8V96Z"/>
+    <path class="right" d="M78 8A60 54 0 0 1 138 62V96H78Z"/>
+    <path class="body" d="M12 102H138V162A63 60 0 0 1 12 162Z"/>
+    <rect class="wheel" x="62" y="28" width="26" height="50" rx="13"/>
+  </svg>
+  <ul>
+    <li class="right">{{T:d.right}}</li>
+    <li class="wheel">{{T:d.wheel}}</li>
+    <li class="left">{{T:d.left}}</li>
+  </ul>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:th.to}}</th><th>{{T:th.do}}</th><th>{{T:th.note}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{T:g.orbit}}</td><td>{{T:g.orbit.do}}</td><td>{{T:g.orbit.note}}</td></tr>
+      <tr><td>{{T:g.pan}}</td><td>{{T:g.pan.do}}</td><td>{{T:g.pan.note}}</td></tr>
+      <tr><td>{{T:g.zoom}}</td><td>{{T:g.zoom.do}}</td><td>{{T:g.zoom.note}}</td></tr>
+      <tr><td>{{T:g.fly}}</td><td>{{T:g.fly.do}}</td><td>{{T:g.fly.note}}</td></tr>
+      <tr><td>{{T:g.frame}}</td><td class="keys">{{KEY:frame}}</td><td>{{T:g.frame.note}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="note"><p>{{T:mouse.note}}</p></div>
+
+<h2 id="fly">{{T:h.fly}}</h2>
+<p>{{T:fly.p1}}</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:th.key}}</th><th>{{T:th.moves}}</th></tr></thead>
+    <tbody>
+      <tr><td class="keys">{{KEY:fly_forward}} {{KEY:fly_back}}</td><td>{{T:fly.forward}}</td></tr>
+      <tr><td class="keys">{{KEY:fly_left}} {{KEY:fly_right}}</td><td>{{T:fly.side}}</td></tr>
+      <tr><td class="keys">{{KEY:fly_up}} {{KEY:fly_down}}</td><td>{{T:fly.up}}</td></tr>
+      <tr><td class="keys"><kbd>{{UIT:hotkey.mod.shift}}</kbd></td><td>{{T:fly.fast}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>{{T:fly.p2}}</p>
+
+<h2 id="frame">{{T:h.frame}}</h2>
+<p>{{T:frame.p1}}</p>
+<p>{{T:frame.p2}}</p>
+
+<h2 id="cube">{{T:h.cube}}</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="{{IMG:view-cube}}" alt="{{T:alt.cube}}">
+  </figure>
+  <div>
+    <p>{{T:cube.p1}}</p>
+    <p>{{T:cube.p2}}</p>
+  </div>
+</div>
+<figure class="cut">
+  <img src="{{IMG:view-front}}" alt="{{T:alt.front}}">
+  <figcaption>{{T:fig.front}}</figcaption>
+</figure>
+
+<h2 id="menu">{{T:h.menu}}</h2>
+<p>{{T:menu.p1}}</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="{{IMG:view-menu}}" alt="{{T:alt.menu}}">
+    <figcaption>{{T:fig.menu}}</figcaption>
+  </figure>
+  <div>
+    <h3 id="menu-view">{{UIT:viewport.section.view}}</h3>
+    <div class="tw">
+      <table>
+        <tbody>
+          <tr><td>{{UI:viewport.view.perspective}}</td><td>{{T:m.perspective}}</td></tr>
+          <tr><td>{{UI:viewport.view.camera}}</td><td>{{T:m.camera}}</td></tr>
+          <tr><td>{{UI:viewport.view.create_camera}}</td><td>{{T:m.create_camera}}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 id="menu-geometry">{{UIT:viewport.section.geometry}}</h3>
+    <div class="tw">
+      <table>
+        <tbody>
+          <tr><td>{{UI:viewport.shading.shaded}}</td><td>{{T:m.shaded}}</td></tr>
+          <tr><td>{{UI:viewport.shading.unshaded}}</td><td>{{T:m.unshaded}}</td></tr>
+          <tr><td>{{UI:viewport.shading.wireframe}}</td><td>{{T:m.wireframe}}</td></tr>
+          <tr><td>{{UI:viewport.shading.wireframe_white}}</td><td>{{T:m.wireframe_white}}</td></tr>
+          <tr><td>{{UI:viewport.shading.see_through}}</td><td>{{T:m.see_through}}</td></tr>
+          <tr><td>{{UI:viewport.shading.uv_checker}}</td><td>{{T:m.uv_checker}}</td></tr>
+          <tr><td>{{UI:menu.debug.debugview}}</td><td>{{T:m.debugview}}</td></tr>
+          <tr><td>{{UI:menu.debug.lod}}</td><td>{{T:m.lod}}</td></tr>
+          <tr><td>{{UI:viewport.geosets}}</td><td>{{T:m.geosets}}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<h3 id="menu-show">{{UIT:viewport.section.show}}</h3>
+<div class="tw">
+  <table>
+    <tbody>
+      <tr><td>{{UI:menu.view.grid}}</td><td>{{T:m.grid}}</td></tr>
+      <tr><td>{{UI:menu.view.viewcube}}</td><td>{{T:m.viewcube}}</td></tr>
+      <tr><td>{{UI:menu.view.particles}}</td><td>{{T:m.particles}}</td></tr>
+      <tr><td>{{UI:menu.view.ribbons}}</td><td>{{T:m.ribbons}}</td></tr>
+      <tr><td>{{UI:menu.view.events}}</td><td>{{T:m.events}}</td></tr>
+      <tr><td>{{UI:menu.debug.collisions}}</td><td>{{T:m.collisions}}</td></tr>
+      <tr><td>{{UI:menu.debug.lights}}</td><td>{{T:m.lights}}</td></tr>
+      <tr><td>{{UI:menu.debug.physics}}</td><td>{{T:m.physics}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3 id="menu-graphics">{{UIT:viewport.section.graphics}}</h3>
+<div class="tw">
+  <table>
+    <tbody>
+      <tr><td>{{UI:menu.view.reforged}}</td><td>{{T:m.reforged}}</td></tr>
+      <tr><td>{{UI:menu.view.art_tier}}</td><td>{{T:m.art_tier}}</td></tr>
+      <tr><td>{{UI:menu.view.tileset}}</td><td>{{T:m.tileset}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3 id="menu-modes">{{T:h.menu.modes}}</h3>
+<p>{{T:menu.modes.p}}</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:th.where}}</th><th>{{T:th.adds}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:ribbon.mode.nodes}}, {{UI:ribbon.mode.animations}}, {{UI:ribbon.mode.skin}}</td><td>{{T:mm.nodes}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.skin}}</td><td>{{T:mm.skin}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.mesh}}</td><td>{{T:mm.mesh}}</td></tr>
+      <tr><td>{{UI:ribbon.mode.effects}}</td><td>{{T:mm.effects}}</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="cameras">{{T:h.cameras}}</h2>
+<p>{{T:cameras.p1}}</p>
+<p>{{T:cameras.p2}}</p>
+
+<h2 id="trackpad">{{T:h.trackpad}}</h2>
+<p>{{T:trackpad.p1}}</p>
+
+<h2 id="hand">{{T:h.hand}}</h2>
+<p>{{T:hand.p1}}</p>
+
+<p class="next"><a href="index.html">{{T:back}}</a></p>

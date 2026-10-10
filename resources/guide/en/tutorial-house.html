@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: a house from a box - WhiteoutFlakes Guide</title>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view menu</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-ch current" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n">▸</span>Tutorial: a house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-house">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: a house from a box</h1>
+<p class="standfirst">One box becomes a small house: a floor, walls, an overhanging roof with a ridge, a recessed gable and bevelled corners. Then one end is mirrored onto the other, the walls are cut for more points, and the whole of it is bent out of square. Ten steps, each a clip you can play, and all of it in the <span class="ui">Mesh</span> workspace.</p>
+
+<figure class="cut">
+  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="The finished house in the view: a bevelled floor slab, four walls and a pitched roof with a ridge cap.">
+  <figcaption>Where the tutorial ends.</figcaption>
+</figure>
+<p>The steps follow a recording of the house being made, and each names what was pressed and why it works. Nothing here needs a game installed, a texture or a file to start from. If the window's parts are new to you, read <a href="index.html">The window</a> first; the camera is in <a href="navigation.html">Moving around the view</a>.</p>
+<div class="note"><p><strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The clips have no sound, and pauses in the recording have been shortened.</p></div>
+
+<h2 id="tools">What the house uses</h2>
+<p>Ten things, each in the program's own words. The steps below say where each one is.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Tool</th><th>What its tooltip says</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Box</span></td><td>Pick a shape, then click in the view to place it, size its base and raise it. It becomes a new mesh.</td><td></td></tr>
+      <tr><td><span class="ui">Polygon</span></td><td>Polygons: triangles, quads and larger</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Edge</span></td><td>Edges; diagonals are not edges</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Mesh</span></td><td>Whole meshes: material, colour, flags, merge</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Inset</span></td><td>A ring of polygons inside the selection; the texture stays where it was</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">Extrude</span></td><td>Lift the selected polygons, with walls around them. The walls&#x27; UVs are one line of the texture until they are unwrapped</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Chamfer</span></td><td>Replace each selected edge with a strip</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Symmetrize</span></td><td>Replace one side of the mesh with a mirror of the other</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Slice</span></td><td>Cut the selected polygons along a plane</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Control Gizmo</span></td><td>Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Two more are not buttons. The <strong>wheel</strong> is the menu a right-click opens in the view; the steps use it to change level. And <strong>Shift held as a gizmo drag begins</strong> turns that drag into a tool, which is how the walls and the roof are raised.</p>
+
+<h2 id="new">1. A new model</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="The ribbon's New button with its tooltip, New Model and its shortcut.">
+  </figure>
+  <div>
+    <ol>
+      <li>Press <span class="ui">New</span> on the ribbon, or <kbd>Ctrl</kbd>+<kbd>N</kbd>.</li>
+      <li>Give the model a name and choose the profile it is authored in. The recording calls it SimpleHouse and takes the classic Warcraft III profile.</li>
+      <li>Press <span class="ui">Create</span>. The model opens in Edit Mode, empty. Choose <span class="ui">Mesh</span> on the rail if another workspace is showing.</li>
+    </ol>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="The New Model dialog: a name field, three profiles to choose from, and Create and Cancel.">
+  <figcaption>The dialog asks one question: Which profile is it authored in? That decides its materials, the file it is written as, and where its textures come from. The choice is not final: Another can be added later in the Profiles workspace.</figcaption>
+</figure>
+<figure class="shot">
+  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="The whole window in Edit Mode with the Mesh workspace open: an empty grid in the view and the Mesh panel on the right.">
+  <figcaption>An empty model in the Mesh workspace. The panel on the right has two tabs: <span class="ui">Overview</span>, which lists the model's meshes, and <span class="ui">Create</span>, which makes new ones.</figcaption>
+</figure>
+
+<h2 id="floor">2. The floor: a box</h2>
+<p>The floor is a flat box, and it is the only shape the house is made from. Everything after it is pulled out of this one mesh.</p>
+<ol>
+  <li>Open the panel's <span class="ui">Create</span> tab and press <span class="ui">Box</span>.</li>
+  <li>Click in the view where one corner of the floor goes. The panel counts the steps: the first is "Click the first corner".</li>
+  <li>Move the pointer. The base follows it across the grid. Click to set it.</li>
+  <li>Move up. The box rises. Click when it is as thick as a floor slab should be. Until that last click, a right-click goes back a step.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="A wide, flat box lying on the grid, just made, with the Create tab open beside it."></a>
+  <figcaption>Three clicks: a corner, the base, the height.</figcaption>
+</figure>
+<p>The numbers beside <span class="ui">Size</span> follow the box while it grows. They are half-extents: half its width, half its depth and half its height.</p>
+
+<h2 id="walls">3. The walls</h2>
+<p>The walls come out of the floor's top face. That needs the face on its own, so the workspace has to pick polygons rather than whole meshes: that is its level.</p>
+<ol>
+  <li>Right-click in the view. On the wheel choose <span class="ui">Level</span>, then <span class="ui">Polygon</span>. The key is <kbd>4</kbd>.</li>
+  <li>Click the top of the slab. It takes the selection's colour and the gizmo appears on it.</li>
+  <li>Switch the gizmo to scale (<kbd>R</kbd>). Hold <kbd>Shift</kbd>, then drag the gizmo inward. A ring of new polygons appears round the face and the face shrinks inside it. This margin is the step the walls stand back from.</li>
+  <li>Switch back to move (<kbd>W</kbd>). Hold <kbd>Shift</kbd> and drag the arrow that points up. The face rises and walls are built under it.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="The slab with a smaller box standing on it: the walls, raised from the top face."></a>
+  <figcaption>Polygon level, then two Shift-drags: one with scale for the margin, one with move for the walls.</figcaption>
+</figure>
+<div class="note"><p><strong>Shift held as a gizmo drag begins makes new geometry.</strong> A move extrudes the selection, a scale insets it and a rotation hinges it on the edge nearest the pointer. Without Shift the same drag only moves what is selected. Shift is read once, as the drag starts, and the whole drag is one step for <span class="ui">Undo</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</p></div>
+<p>While you drag, the label beside the gizmo gives the amount: a distance for a move, a factor for a scale. The Mesh panel repeats the gestures for the level you are in. At the Polygon level it reads: "Click select · Shift add · Ctrl toggle · Ctrl+Shift remove · Double-click loop · Shift-drag the gizmo extrudes · Right-click menu · Alt pan".</p>
+
+<h2 id="roof">4. The roof</h2>
+<p>The roof is the same two gestures, alternated: Shift-drag up for a new band, then scale the top without Shift to give the band its slope. The top face of the walls is still selected, so start at once.</p>
+<ol>
+  <li>Move tool, Shift-drag up a little. This short band is the underside of the eaves.</li>
+  <li>Scale tool, no Shift: drag outward. The top face grows and the band flares past the walls. That is the overhang.</li>
+  <li>Move tool, Shift-drag up again, further. This is the lower part of the roof.</li>
+  <li>Scale tool, no Shift, and this time drag only the handle that runs across the house. The face narrows on that axis alone, so the two long sides lean in and the ends stay upright.</li>
+  <li>Once more: Shift-drag up, then narrow across until the top is a thin strip. That strip is the ridge.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="The house with a pitched roof in two slopes that overhangs the walls, seen from a corner."></a>
+  <figcaption>Extrude, flare, extrude, narrow, extrude, narrow. The face on top stays selected throughout.</figcaption>
+</figure>
+<p>A handle on one of the gizmo's axes scales along that axis only, and the square between two axes scales both. The pitch is a matter of taste here: drag, look, drag again. Each release is one step to undo.</p>
+
+<h3 id="ridge">The ridge cap</h3>
+<p>The strip left on top becomes a cap. Shift-drag it up with the move tool, then scale it along the length of the house, without Shift, so that it runs a little past both ends.</p>
+<figure class="clip">
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="The roof seen from above one end, with a raised cap along its ridge."></a>
+  <figcaption>One more extrusion, lengthened along the ridge.</figcaption>
+</figure>
+
+<h2 id="gable">5. A recessed gable</h2>
+<p>The end wall under the roof is a gable. Here it is set back behind a frame, with the two tools the Shift-drags stand in for. Used as tools they show their amount as a number, and they wait for <span class="ui">Apply</span>.</p>
+<ol>
+  <li>Click the upper polygon of the gable, then Shift-click the lower one. The panel counts two polygons.</li>
+  <li>Press <span class="ui">Inset</span> in the panel's <span class="ui">Tool</span> section, or <kbd>I</kbd>. A ring is drawn round the selection. Drag it inward: "Drag the ring inward for the inset · Apply or Enter, Keypad Enter to finish".</li>
+  <li>Press <span class="ui">Extrude</span>, or <kbd>Shift</kbd>+<kbd>E</kbd>, and drag its arrow into the house. A height below zero pushes the polygons in instead of lifting them.</li>
+  <li>Finish each tool with <span class="ui">Apply</span> or <kbd>Enter</kbd>, <kbd>Keypad Enter</kbd>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="One end of the house: the gable sits back inside a frame that follows the roof's outline."></a>
+  <figcaption>Inset for the frame, then a negative extrusion for the depth. Both are left on <span class="ui">Group</span>, so the two polygons move as one piece.</figcaption>
+</figure>
+<p>A tool that is open has a small window beside the selection with its fields, and the same fields in the panel. Nothing is final until it is applied: <kbd>Esc</kbd> or a right-click drops it.</p>
+
+<h2 id="corners">6. Bevelled corners</h2>
+<p>The floor slab has four sharp upright corners. Chamfer replaces each with a flat strip. It works on edges, so the level changes again.</p>
+<ol>
+  <li>Right-click, <span class="ui">Level</span>, <span class="ui">Edge</span>; or <kbd>2</kbd>.</li>
+  <li>Click one upright corner edge of the slab. Orbit, and Shift-click the other three. The panel counts four edges.</li>
+  <li>Press <span class="ui">Chamfer</span> in the panel, or <kbd>Ctrl</kbd>+<kbd>B</kbd>. Drag the arrow for the width: "Drag the arrow for the width · Apply or Enter, Keypad Enter to finish".</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="The house from a low corner: each corner of the floor slab is cut off by a flat strip."></a>
+  <figcaption>Four edges, one chamfer. With <span class="ui">Segments</span> at 1 each corner becomes a single flat face.</figcaption>
+</figure>
+
+<h2 id="mirror">7. The other end, by mirror</h2>
+<p>Only one end has the recessed gable. Rather than build the other by hand, copy one half of the house over the other half. <span class="ui">Symmetrize</span> does that: "Replace one side of the mesh with a mirror of the other".</p>
+<ol>
+  <li>Go back to whole meshes: right-click, <span class="ui">Level</span>, <span class="ui">Mesh</span>; or <kbd>5</kbd>. Click the house.</li>
+  <li>Look at it from the side and drag it along its length until the model's origin, where the grid's two axis lines cross, is under the middle of the house.</li>
+  <li>Right-click, <span class="ui">Symmetrize</span>, <span class="ui">Mirror Y</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="The house seen from the front, selected as a whole mesh, the same at both ends."></a>
+  <figcaption>The mesh is slid onto the origin, then mirrored along its length.</figcaption>
+</figure>
+<div class="note"><p><strong>From the wheel, Symmetrize mirrors across the plane through the model's origin</strong>, not through the middle of the mesh. That is why the house is moved first. <span class="ui">Mirror from the + side</span>, under the wheel, says which half is kept: switched on, the half on the positive side of the axis replaces the other. Whatever was on the other half is gone.</p></div>
+
+<h2 id="slice">8. More points to bend</h2>
+<p>The last step bends the house, and a surface can only bend where it has points. Each wall is still one flat piece from end to end, so it gets two cuts first.</p>
+<ol>
+  <li>Go to the <span class="ui">Polygon</span> level and select the polygons the cut should pass through. The recording takes one half of the house at a time.</li>
+  <li>Press <span class="ui">Slice</span> in the panel, or <kbd>Shift</kbd>+<kbd>K</kbd>. Set <span class="ui">Plane</span> to <span class="ui">Across Y</span>, which stands the cutting plane across the length of the house.</li>
+  <li>Place the plane with its gizmo and apply: "Move or turn the plane with the gizmo · Apply or Enter, Keypad Enter to cut". Then do the same on the other half.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="The house from the front with new edges running up its wall and over its roof."></a>
+  <figcaption>Two slices, one in each half. The cut runs through every selected polygon the plane meets.</figcaption>
+</figure>
+
+<h2 id="bend">9. Bend it</h2>
+<p>A house drawn with a ruler looks like one. <span class="ui">Control Gizmo</span> puts a cage round the mesh and lets the cage be pulled about: "Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it".</p>
+<ol>
+  <li>At the <span class="ui">Mesh</span> level, with the house selected, press <kbd>Ctrl</kbd>+<kbd>G</kbd>. Its button is in the ribbon's <span class="ui">Transform</span> group.</li>
+  <li>Click a control point, or drag a box round several. Move them with the gizmo. The mesh inside follows: "Click or drag round control points · move them with the gizmo · Apply or Enter, Keypad Enter to finish".</li>
+  <li>Turn the view and pull from another side. When the house leans the way you want, apply.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="The house inside a cage of control points, with some corners pulled outward and the walls leaning after them."></a>
+  <figcaption>A lattice of four by four by four points, some of them pulled out of line.</figcaption>
+</figure>
+<p><span class="ui">Subdivisions</span> sets how fine the cage is: "Cells along each of the lattice&#x27;s axes: X, Y and Z. A new count fits a new lattice, every point at rest." And <span class="ui">Reset</span> starts over: "Put every control point back where the lattice was fitted".</p>
+
+<h2 id="next">10. Keep it</h2>
+<p><span class="ui">Save</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the model to its own <code>.wem</code> file, and asks where the first time. <span class="ui">Export</span> converts it instead: to a game's format, or to one another program reads.</p>
+<p>The house has a shape and nothing else: the panel lists it with no material. What it is painted with belongs to the Materials workspace, and where a texture lands on it to the UV workspace.</p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

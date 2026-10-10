@@ -262,6 +262,9 @@ constexpr Command kCommands[] = {
     // Unbound everywhere: the ribbon and the menu open it, and a key is the
     // user's to give.
     {H::TvAnimOpen, "tvanim_open", G::Animation, kAnimations, {}},
+
+    // Help ▸ Guide, on the key help has everywhere.
+    {H::Guide, "guide", G::General, kEverywhere, {K(ImGuiKey_F1)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

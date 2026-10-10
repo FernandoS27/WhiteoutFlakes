@@ -82,6 +82,7 @@ bool ParseShotKey(std::string_view spec, ImGuiKey* key, ImGuiKey* mods, usize* m
         {"escape", ImGuiKey_Escape}, {"enter", ImGuiKey_Enter},
         {"backspace", ImGuiKey_Backspace}, {"delete", ImGuiKey_Delete},
         {"tab", ImGuiKey_Tab}, {"space", ImGuiKey_Space},
+        {"f1", ImGuiKey_F1}, {"f2", ImGuiKey_F2},
     };
     for (const auto& [name, named] : kNamed)
         if (spec == name) {

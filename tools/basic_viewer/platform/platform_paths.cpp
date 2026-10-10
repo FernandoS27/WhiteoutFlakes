@@ -160,4 +160,16 @@ void RevealInFileBrowser(const fs::path& file) {
 #endif
 }
 
+void OpenInBrowser(const fs::path& page) {
+#if defined(_WIN32)
+    ::ShellExecuteW(nullptr, L"open", page.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#elif defined(__APPLE__)
+    std::system(("open \"" + page.string() + "\"").c_str());
+#else
+    // In the background: where xdg-open starts the browser itself, it returns
+    // when that browser closes.
+    std::system(("xdg-open \"" + page.string() + "\" >/dev/null 2>&1 &").c_str());
+#endif
+}
+
 } // namespace whiteout::flakes::platform

@@ -225,6 +225,8 @@ enum class Hotkey : u16 {
     CloseTab,
     // The TVAnim Editor's window, appended likewise; it waits for a key.
     TvAnimOpen,
+    // Help ▸ Guide, appended likewise.
+    Guide,
     Count,
 };
 

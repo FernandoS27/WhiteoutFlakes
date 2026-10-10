@@ -373,6 +373,10 @@ void PlatformWindow::Iconify() {
         glfwIconifyWindow(window_);
 }
 
+bool PlatformWindow::Visible() const {
+    return window_ && glfwGetWindowAttrib(window_, GLFW_VISIBLE) == GLFW_TRUE;
+}
+
 void PlatformWindow::SetTitle(const char* title) {
     if (window_)
         glfwSetWindowTitle(window_, title);
