@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: a UV map for the house - WhiteoutFlakes Guide</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view bar</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Edit Mode</a>
+<button class="fold" type="button" aria-label="Show or hide this section&#x27;s pages" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">The eleven workspaces</a>
+<a class="sec" href="edit-mode.html#enter">Getting in, saving, getting out</a>
+<a class="sec" href="edit-mode.html#apply">Apply, Undo and Redo</a>
+<a class="sec" href="edit-mode.html#select">Selecting</a>
+<a class="sec" href="edit-mode.html#gizmo">Move, Rotate and Scale</a>
+<a class="sec" href="edit-mode.html#wheel">The wheel</a>
+<a class="sec" href="edit-mode.html#tools">Tools that show first and change after</a>
+<a class="sec" href="edit-mode.html#keys">Keys the workspaces share</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodes</a>
+<a class="sec" href="nodes.html#for">What it is for</a>
+<a class="sec" href="nodes.html#controls">The controls that matter most</a>
+<a class="sec" href="nodes.html#setup">Setting it up</a>
+<a class="sec" href="nodes.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">What it is for</a>
+<a class="sec" href="mesh.html#controls">The controls that matter most</a>
+<a class="sec" href="mesh.html#setup">Setting it up</a>
+<a class="sec" href="mesh.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">What it is for</a>
+<a class="sec" href="uv.html#controls">The controls that matter most</a>
+<a class="sec" href="uv.html#setup">Setting it up</a>
+<a class="sec" href="uv.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normals</a>
+<a class="sec" href="normals.html#for">What it is for</a>
+<a class="sec" href="normals.html#controls">The controls that matter most</a>
+<a class="sec" href="normals.html#setup">Setting it up</a>
+<a class="sec" href="normals.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">What it is for</a>
+<a class="sec" href="skin.html#controls">The controls that matter most</a>
+<a class="sec" href="skin.html#setup">Setting it up</a>
+<a class="sec" href="skin.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physics</a>
+<a class="sec" href="physics.html#for">What it is for</a>
+<a class="sec" href="physics.html#modes">Two modes</a>
+<a class="sec" href="physics.html#controls">The controls that matter most</a>
+<a class="sec" href="physics.html#setup">Setting it up</a>
+<a class="sec" href="physics.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materials</a>
+<a class="sec" href="materials.html#for">What it is for</a>
+<a class="sec" href="materials.html#controls">The controls that matter most</a>
+<a class="sec" href="materials.html#setup">Setting it up</a>
+<a class="sec" href="materials.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effects</a>
+<a class="sec" href="effects.html#for">What it is for</a>
+<a class="sec" href="effects.html#controls">The controls that matter most</a>
+<a class="sec" href="effects.html#setup">Setting it up</a>
+<a class="sec" href="effects.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">What it is for</a>
+<a class="sec" href="animations.html#controls">The controls that matter most</a>
+<a class="sec" href="animations.html#setup">Setting it up</a>
+<a class="sec" href="animations.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profiles</a>
+<a class="sec" href="profiles.html#for">What it is for</a>
+<a class="sec" href="profiles.html#controls">The controls that matter most</a>
+<a class="sec" href="profiles.html#setup">Setting it up</a>
+<a class="sec" href="profiles.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Workshop</a>
+<a class="sec" href="workshop.html#for">What it is for</a>
+<a class="sec" href="workshop.html#tools">The tools</a>
+<a class="sec" href="workshop.html#controls">The controls of Anim Transfer</a>
+<a class="sec" href="workshop.html#work">How the work goes</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>A house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>A UV map for the house</a>
+<a class="sec" href="tutorial-uv.html#tools">What it uses</a>
+<a class="sec" href="tutorial-uv.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Into the UV workspace</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. See where the map breaks</a>
+<a class="sec" href="tutorial-uv.html#base">4. The first seam: round the base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Three more loops</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Take a cut out: the gable</a>
+<a class="sec" href="tutorial-uv.html#roof">7. The roof, and the short edges</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Flatten and pack: Quick unwrap</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Rings</a>
+<a class="sec" href="tutorial-uv.html#save">10. Check, and save</a>
+<a class="sec" href="tutorial-uv.html#paint">What next: paint it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>A mana elemental</a>
+<a class="sec" href="tutorial-mana.html#tools">What it uses</a>
+<a class="sec" href="tutorial-mana.html#open">1. Open the Water Elemental</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Into Edit Mode, and to Materials</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Bring in the fifty frames</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Give the body the first frame</a>
+<a class="sec" href="tutorial-mana.html#normal">5. The same for the normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Set the frames playing</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. The normal map&#x27;s set</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Open the TVAnim Editor</a>
+<a class="sec" href="tutorial-mana.html#global">9. A global loop to key it on</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Two keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Ease it in and out</a>
+<a class="sec" href="tutorial-mana.html#play">12. Play it</a>
+<a class="sec" href="tutorial-mana.html#next">13. Keep it</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-uv">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: a UV map for the house</h1>
+<p class="standfirst">The house from the first tutorial has a shape, and a map nobody laid out: a texture put on it would smear down the walls. Here it is cut along its edges, one command flattens and packs the pieces, and what that command reports is put right. Ten steps, each a clip you can play, all of it in the <span class="ui">UV</span> workspace, and then the way out to a paint program.</p>
+
+<figure class="cut">
+  <img src="../img/uvmap-done.webp" width="960" height="575" loading="lazy" alt="The UV Editor with the tile filled by straight-edged pieces outlined in red, beside the whole house in the view with red lines along its edges.">
+  <figcaption>The map late in step 9: every part of the house has a piece of the tile to itself.</figcaption>
+</figure>
+<p>The steps follow a recording of the map being made, and each names what was pressed and why it works. Both ends of it are in the <code>samples</code> folder that comes with the program: <code>SimpleHouse.wem</code> is the house to start from, and <code>SimpleHouseUnwrapped.wem</code> is the map the recording saves, to compare yours with. The house is the one that <a href="tutorial-house.html">A house from a box</a> builds, so one you made yourself does as well; its counts of islands and seams will differ from the ones quoted here. Nothing needs a game installed.</p>
+<p>If the workspace is new to you, its own page, <a href="uv.html">UV</a>, says what each part of it is. The camera is in <a href="navigation.html">Moving around the view</a>.</p>
+<div class="note"><p><strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The clips have no sound, and pauses in the recording have been shortened.</p></div>
+<div class="note warn"><p><strong>A box edged in amber is a warning.</strong> The recording goes wrong in a few places, as a first map does. It opens the file twice, lands on the wrong level, takes a while to find how a cut is removed, cuts more by hand than it had to, and leaves one mistake in the map it saves. Each is marked where it happens, with what to do instead.</p></div>
+
+<h2 id="tools">What it uses</h2>
+<p>Nine things, in the program's own words where it has them. The steps below say when each is pressed.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Tool</th><th>Where</th><th>What it does</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Edge</span>, <span class="ui">Polygon</span>, <span class="ui">Island</span></td><td>The ribbon's <span class="ui">Selection</span> group</td><td>What a click selects: an edge, a polygon, or a whole island.</td><td class="keys"><kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Loop</span></td><td>The ribbon's <span class="ui">Selection</span> group</td><td>Carries a selected edge on from edge to edge, as far as the mesh leads it.</td><td class="keys"><kbd>Shift</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Mark seam</span></td><td>The ribbon's <span class="ui">Cut</span> group</td><td>Cut the selected edges; on faces, their border, so they come out as their own island</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Mirror</span></td><td>The ribbon's <span class="ui">Cut</span> group</td><td>Every cut and clear is made on the other side of the figure too</td><td></td></tr>
+      <tr><td><span class="ui">Clear seams inside</span></td><td>The wheel: a right-click in the view</td><td>Removes every seam between two of the selected polygons, and sews the pieces into one.</td><td></td></tr>
+      <tr><td><span class="ui">Live unwrap</span></td><td>The ribbon's <span class="ui">Unwrap</span> group</td><td>Re-solve free islands as marks and pins change</td><td></td></tr>
+      <tr><td><span class="ui">Quick unwrap</span></td><td>The ribbon's <span class="ui">Unwrap</span> group</td><td>A whole map in one step: seams, unwrap, stack or orient, density and pack</td><td></td></tr>
+      <tr><td><span class="ui">Hard surface</span></td><td>Under <span class="ui">Quick unwrap</span></td><td>Seams at sharp angles, unwrap, orient, rectangles, match density, pack. Also: mechanical, structure, architecture</td><td></td></tr>
+      <tr><td><span class="ui">Rings</span></td><td>The top of the <span class="ui">UV</span> panel</td><td>Counts the islands that came out as rings. <span class="ui">Select</span> shows them and <span class="ui">Fix</span> cuts them open.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Three words carry the rest. A <strong>seam</strong> is an edge the map is allowed to break along. An <strong>island</strong> is a piece of the surface with no seam through it, laid flat in one piece. The <strong>tile</strong> is the square of the texture, which the islands share. Cut too little and a piece cannot lie flat without stretching; cut too much and the painting has more joins than it needs.</p>
+
+<h2 id="open">1. Open the house</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-profile.webp" width="752" height="164" loading="lazy" alt="The box Open as profile: the file's name, a sentence about profiles, one choice, Warcraft III (Classic), and the buttons Open and Cancel.">
+  </figure>
+  <div>
+    <ol>
+      <li>Press <span class="ui">Open</span> in the ribbon and choose <code>SimpleHouse.wem</code> in the <code>samples</code> folder. Not <code>SimpleHouseUnwrapped.wem</code>: that one is already done.</li>
+      <li>A box asks which profile to open it as: "A WEM file can carry one material set per profile over the same geometry. Which one should this model be opened as?" The house carries one, Warcraft III (Classic), marked "in the file". Press <span class="ui">Open</span>.</li>
+      <li>The house opens in a tab of its own and stands in <span class="ui">Preview</span>.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-open-play.webp"><img src="../img/uvmap-open.webp" width="1280" height="740" loading="lazy" alt="The house in Preview, plain white on the grid, with one tab above it."></a>
+  <figcaption>The question, then the house in <span class="ui">Preview</span>. It has no texture, and is drawn white.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Do not open a file that is already open.</strong> In the recording the house was open before the clip begins, so opening it made a second tab with the same name, and the clip ends by closing the older one. Each tab holds its own copy of the model: an edit made in one is not in the other. If the tab is there, click it.</p></div>
+
+<h2 id="enter">2. Into the UV workspace</h2>
+<p>A <code>.wem</code> file is a document already, so there is no <span class="ui">Edit Model</span> step as there is for a model taken out of a game. The rail's workspaces are open to it at once.</p>
+<ol>
+  <li>On the rail, choose <span class="ui">UV</span>.</li>
+  <li>Read what opens. On the left is the <span class="ui">UV Editor</span>: the tile, with the map as the file has it. On the right the panel counts 5 islands and lists what is wrong with them: <span class="ui">Overlapping</span> 4, <span class="ui">Flipped</span> 3, <span class="ui">Stretched</span> 5, <span class="ui">Rings</span> 1. In the view the house wears a checker.</li>
+  <li>Roll the wheel over the <span class="ui">UV Editor</span> to bring the whole tile into sight, and orbit the house. Point at a face on the model and it lights in the window as well; the same works the other way round.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-enter-play.webp"><img src="../img/uvmap-enter.webp" width="1280" height="740" loading="lazy" alt="The UV workspace just opened: the UV Editor with a crowded tile, the house striped in bright colours, and the panel listing four kinds of problem."></a>
+  <figcaption><span class="ui">UV</span> on the rail, then a look at both halves of the workspace.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/uvmap-before.webp" width="960" height="575" loading="lazy" alt="The tile with every island crowded into its lower half, and the house beside it with bands of colour drawn out down its walls and roof.">
+  <figcaption>Before. The checker should be squares of one size. Here it is stripes: whole walls are squeezed into a sliver of the tile, on top of one another.</figcaption>
+</figure>
+<p>Nobody laid this map out. It is what the modelling left behind, and a texture put on the house now would smear the way the checker does. Every row of the problem list is gone by the end of step 9.</p>
+
+<h2 id="shaded">3. See where the map breaks</h2>
+<p>The checker shows stretch and hides the cuts. The second plate of the <a href="navigation.html#menu-modes">view bar</a> changes that: its tooltip is "How the model is drawn", and in this workspace it offers three rows.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/uvmap-shaded-play.webp"><img src="../img/uvmap-shaded.webp" width="640" height="760" loading="lazy" alt="The house lit and white with its edges drawn, a red line round the base and a red line across the gable."></a>
+    <figcaption><span class="ui">Unshaded</span>, then <span class="ui">Shaded</span>. Red is a cut; the other lines are ordinary edges.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Click the plate, which reads <span class="ui">Checker</span>, and choose <span class="ui">Unshaded</span>. The house goes flat white with its edges drawn.</li>
+      <li>Open it again and choose <span class="ui">Shaded</span>: the same lines over a lit surface, which is easier to read while orbiting. The recording stays on it to the end.</li>
+      <li>Look at the red lines. Each is a cut: an edge where the map already breaks. They are the file's own, since nothing has been marked yet. One runs straight across the gable.</li>
+    </ol>
+    <div class="note"><p><strong>The panel says 0 seams, and the house has red lines.</strong> Both are true. The <span class="ui">Cut</span> card counts the seams you mark, and the lines are breaks the file came with. Remember the one across the gable: step 6 takes it out.</p></div>
+  </div>
+</div>
+
+<h2 id="base">4. The first seam: round the base</h2>
+<p>A seam is marked on edges, so the level changes first. The workspace opens on <span class="ui">Auto</span>, where a click takes an edge if one is within reach and the face if not. The recording picks <span class="ui">Edge</span>, so that a click can only be an edge.</p>
+<ol>
+  <li>In the ribbon's <span class="ui">Selection</span> group, press the level button whose tooltip reads "UV edges", or press <kbd>2</kbd>. The status bar under the view now begins <span class="ui">Edge</span> and lists what a click does: "Click: edge · Double-click: loop · Drag: marquee · J: path · C: mark seam · Shift+C: clear".</li>
+  <li>Click one edge of the rim where the top of the base meets its side. It takes the selection's colour, and a box is drawn round it in the <span class="ui">UV Editor</span>.</li>
+  <li>Press <span class="ui">Loop</span> (<kbd>Shift</kbd>+<kbd>L</kbd>). The selection runs on from edge to edge until it has gone round the base. A double-click on the edge does the same.</li>
+  <li>Press <span class="ui">Mark seam</span> (<kbd>C</kbd>): "Cut the selected edges; on faces, their border, so they come out as their own island". The loop turns red.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-base-play.webp"><img src="../img/uvmap-base.webp" width="1280" height="785" loading="lazy" alt="The house from a corner with a line round the top rim of its base, and the panel's Cut card reading 42 seams."></a>
+  <figcaption>Edge level, one click, <span class="ui">Loop</span>, <span class="ui">Mark seam</span>.</figcaption>
+</figure>
+<p>Three things change with the first mark. The <span class="ui">Cut</span> card starts to count: 42 seams in the recording. The panel's first line goes from 5 islands to 6, because the loop has cut one piece off the rest. And the tab gets a dot: the document has an edit to save.</p>
+
+<h2 id="loops">5. Three more loops</h2>
+<p>Every rim is the same three presses: click one edge of it, <span class="ui">Loop</span>, <span class="ui">Mark seam</span>. Orbit until the edge you want is in plain sight before you click. A click on the wrong edge is put right by clicking the right one.</p>
+<ol>
+  <li>The top of the walls. Orbit low and click an edge where a wall meets the underside of the eaves, then <span class="ui">Loop</span> and <span class="ui">Mark seam</span>. The card reads 52.</li>
+  <li>The edge of the roof. Click an edge a little higher, where the underside of the eaves meets the rim of the roof, then <span class="ui">Loop</span> and <span class="ui">Mark seam</span>: 58. Two red lines now run round the house one above the other, with the band under the eaves between them.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-walls-play.webp"><img src="../img/uvmap-walls.webp" width="1280" height="785" loading="lazy" alt="The house from low down with two red lines under its roof, and in the UV Editor a crooked island hanging out of the tile. An orange line on the panel says an island now overlaps another."></a>
+  <figcaption>Two loops, and the map jumps: the warning below is about that.</figcaption>
+</figure>
+<div class="note warn"><p><strong>The map moves while you cut, and that is not an error.</strong> The second of these seams slits an island open, and <span class="ui">Live unwrap</span> flattens it again at once: "Re-solve free islands as marks and pins change". In the <span class="ui">UV Editor</span> a crooked piece now hangs out of the tile, and an orange line at the top of the panel, repeated at the foot of the window, says it overlaps another island and offers <span class="ui">Pack (Shift+P)</span>. Leave the button alone. Packing belongs at the end, over every island at once, and step 8 does it. The recording does not press it either; the line goes with the next click.</p></div>
+<ol start="3">
+  <li>The gable's frame. The recessed gable sits inside a frame, and the frame's outline is three runs of edges: up one slope, down the other, and along the foot. Click an edge of one run and press <span class="ui">Loop</span>; hold <kbd>Shift</kbd> for the next run, so that it is added to the selection and does not replace it. The recording has one slope selected as the clip begins and adds the other two. <span class="ui">Mark seam</span>: 68 seams, and 11 islands.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-trim-play.webp"><img src="../img/uvmap-trim.webp" width="1280" height="785" loading="lazy" alt="One end of the house with a red outline round the frame of its gable, and the panel reading 11 islands and 68 seams."></a>
+  <figcaption>The frame's outline, in three runs. <span class="ui">Mirror</span> marks the same five edges on the other gable.</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">Loop</span> goes only as far as the mesh leads it.</strong> Before this clip the recording spends some seconds pressing it on edges that have nowhere to go. A loop runs on where there is one way straight ahead, and stops at a corner. When it adds nothing, select the next run with <kbd>Shift</kbd> held, or mark the edge by itself, as step 7 does five times.</p></div>
+
+<h2 id="gable">6. Take a cut out: the gable</h2>
+<p>Now the red line from step 3. It is a cut the file came with, across the middle of the gable, and it would leave the gable in two islands, with a join through the one wall most worth painting in one piece. Nothing that adds seams will take it away. It is cleared by hand, and on faces, not on the edge.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-wheel.webp" width="330" height="600" loading="lazy" alt="The wheel open over the house: a ring of eight commands with Again: Around selection at its centre, and under it a list in which Clear seams inside is lit.">
+  </figure>
+  <div>
+    <ol>
+      <li>Press the level button whose tooltip reads "Polygons", or <kbd>3</kbd>.</li>
+      <li>Click the upper face of the gable, then <kbd>Shift</kbd>-click the lower one. Two faces and nothing else.</li>
+      <li>Right-click in the view. The wheel opens, with a list under its ring. Choose <span class="ui">Clear seams inside</span>. Every seam between two selected faces goes, and the pieces are sewn into one island. The line across the gable is now drawn like any other edge.</li>
+      <li>Orbit to the other end of the house and do the same to the other gable.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-gable-clear-play.webp"><img src="../img/uvmap-gable-clear.webp" width="1280" height="785" loading="lazy" alt="One end of the house: the gable inside its frame, with no red line across it."></a>
+  <figcaption>The recording's way through it: the gable picked, then the wheel and <span class="ui">Clear seams inside</span>. Its selection is wider than two faces, which the second warning below is about.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-othergable.webp" width="745" height="560" loading="lazy" alt="The other end of the house, seen from above its eaves: a red line still runs across the gable.">
+    <figcaption>The far gable in the recording's last minute. Its cut is still there.</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>The recording clears one gable and not the other.</strong> <span class="ui">Mirror</span> was lit, and it does repeat <span class="ui">Mark seam</span> on the far side of the house. This row of the wheel works on the faces that are selected and nowhere else. So the far gable keeps its red line to the last frame, and in the map the recording saves, that gable is two islands. Do both ends.</p></div>
+    <div class="note warn"><p><strong>Select the two faces, not the island.</strong> On its way the recording changes to the <span class="ui">Island</span> level, which widens the selection from the gable to everything joined to it: the frame as well. The clear then takes all that lies inside that: the five seams marked a minute earlier in step 5, so the card drops from 68 to 63, and the breaks the file had across the frame itself. With nothing left to cross it, that frame comes out as a ring in step 9.</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>What does not work, from the forty seconds before the clip.</strong> With only the cut's own edge selected, the recording goes to <span class="ui">Clear seam</span> in the ribbon, and the line stays. It also tries <span class="ui">Around selection</span>, which is the opposite of what is wanted: "Cut the border of the faces the selection covers, from any level". The wheel's centre still names it as the last command. With faces selected, the status bar spells out which key does which: "Click: face · Double-click: part · Drag: marquee · C: cut the border · Shift+C: clear the seams inside · U: unwrap exactly these".</p></div>
+
+<h2 id="roof">7. The roof, and the short edges</h2>
+<p>Back at the <span class="ui">Edge</span> level (<kbd>2</kbd>): one more loop, and then the edges no loop reaches.</p>
+<ol>
+  <li>Click an edge where a slope of the roof meets the ridge cap.</li>
+  <li><span class="ui">Loop</span>, then <span class="ui">Mark seam</span>. The card goes from 63 to 71, and the top of the other slope is marked with it.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ridge-play.webp"><img src="../img/uvmap-ridge.webp" width="1280" height="785" loading="lazy" alt="The roof from the front with a line along the top of its slope, under the ridge cap, and the card reading 71 seams."></a>
+  <figcaption>The top of one slope. The other is marked with it.</figcaption>
+</figure>
+<ol start="3">
+  <li>What is left are short edges that no loop runs through. Each is one click and one <span class="ui">Mark seam</span>, and the card goes up by two each time, because <span class="ui">Mirror</span> marks its twin at the other end of the house: 73, 75, 77, 79, 81.</li>
+  <li>In the recording's order: two at the ends of the roof, where the ridge cap stops; an upright corner of the walls, at the back; and two at the base's bevelled corners, where the loop of step 4 ran past a short edge.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-leftovers-play.webp"><img src="../img/uvmap-leftovers.webp" width="1280" height="785" loading="lazy" alt="The back of the house close up, with red lines down a corner of the walls and at the base's bevelled corner, and the card reading 81 seams."></a>
+  <figcaption>Five short edges, one after another. The clip jumps between them.</figcaption>
+</figure>
+<div class="note warn"><p><strong>The wrong level.</strong> Part-way through, the recording reaches for the <span class="ui">Island</span> level and lands on the button beside it, <span class="ui">Mesh</span>. The next click turns the whole house the selection's colour, the box at the top of the <span class="ui">UV Editor</span> reads Mesh 0 where it said <span class="ui">All meshes</span>, and the status bar begins <span class="ui">Mesh</span>. Nothing is harmed: that level chooses which meshes the workspace works on, and this model has one. Press the level you meant, or <kbd>6</kbd> to go back to the UVs.</p></div>
+<figure class="cut">
+  <img src="../img/uvmap-meshlevel.webp" width="960" height="604" loading="lazy" alt="The whole house in the selection's colour, the UV Editor's box reading Mesh 0, and a status bar that begins Mesh.">
+  <figcaption>The slip: the whole house selected at the <span class="ui">Mesh</span> level.</figcaption>
+</figure>
+<div class="note"><p><strong>Looking for what is still joined.</strong> At the <span class="ui">Island</span> level (<kbd>4</kbd>), pointing at the model lights one island at a time, in the view and in the <span class="ui">UV Editor</span>. That is how the recording finds the last corners of the base: the band it points at runs on round a corner it should stop at.</p></div>
+
+<h2 id="quick">8. Flatten and pack: Quick unwrap</h2>
+<p>The seams say where the surface may come apart. Flattening each piece, turning it square, giving all of them one scale and packing them into the tile is one command.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-seams.webp" width="745" height="885" loading="lazy" alt="The house from the front with red lines along every rim and corner.">
+    <figcaption>Every seam the recording marks by hand: 81 on the card.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Click <span class="ui">Unwrap</span> in the ribbon. At this width the group is folded to one button, and the click opens it.</li>
+      <li>Point at <span class="ui">Quick unwrap</span> ("A whole map in one step: seams, unwrap, stack or orient, density and pack") and choose <span class="ui">Hard surface</span>. It is the one for buildings, machines, structures, and its tooltip is its recipe: "Seams at sharp angles, unwrap, orient, rectangles, match density, pack. Also: mechanical, structure, architecture".</li>
+      <li>It asks before it replaces a map that came with the file. The 10 islands it names are the ones nothing has worked on yet: the panel's first line reads 16 islands, 6 touched. Press <span class="ui">Re-unwrap</span>. <span class="ui">Undo</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) brings the old map back.</li>
+      <li>The tile fills with straight-edged pieces, and the panel's list of problems shrinks to one row.</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/uvmap-ask.webp" width="380" height="122" loading="lazy" alt="A box asking: Re-unwrap all 10 islands of SimpleHouse? The shipped layout will be replaced. Undo restores it. Its buttons are Re-unwrap and Cancel.">
+    </figure>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-quick-play.webp"><img src="../img/uvmap-quick.webp" width="1280" height="785" loading="lazy" alt="The tile packed with straight pieces, the house beside it, and the panel reading 34 islands, 127 seams and Rings 2."></a>
+  <figcaption>Three clicks and an answer: 34 islands, and one kind of problem left.</figcaption>
+</figure>
+<p>The card now reads 127 seams: the preset marked 46 of its own. It cuts every edge where two faces meet at more than the angle on the slider beside <span class="ui">By angle</span> in the <span class="ui">Cut</span> card, which is 60 degrees until you change it, and it adds to the seams already there. It never removes one, which is why the gable had to be cleared by hand.</p>
+<div class="note warn"><p><strong>Most of the loops in steps 4, 5 and 7 were not needed.</strong> They run along square corners, and those are what the preset cuts by itself. Pressed on the house as it ships, with nothing marked, <span class="ui">Hard surface</span> gives 27 islands with no overlap and no stretch, two of them rings. What it cannot do is take a cut out, so each gable stays in two pieces unless step 6 is done first. And it cuts only where faces meet at more than its angle: a join you want across a flat or gently bent surface is yours to mark. On a model of your own, clear by hand the cuts you do not want, mark by hand the joins no angle gives away, and leave the square corners to the preset.</p></div>
+
+<h2 id="rings">9. Rings</h2>
+<p>One row is left, <span class="ui">Rings</span> 2, and an orange line at the top of the panel says an island came out as a ring and should be cut to lay it out straight. A ring is a band of faces that runs right round something and joins up with itself. It has no end to unroll from, so it lies flat as a frame with an empty middle. The recording's house has two. The first is the band under the eaves, which the two loops of step 5 cut loose above and below without cutting it across.</p>
+<ol>
+  <li>Find it. Press the level button whose tooltip reads "Whole islands" (<kbd>4</kbd>) and click the ring in the <span class="ui">UV Editor</span>. Its faces light on the model, all the way round under the roof. <span class="ui">Select</span> on the <span class="ui">Rings</span> row selects every ring at once.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-result-play.webp"><img src="../img/uvmap-result.webp" width="1280" height="785" loading="lazy" alt="The UV Editor zoomed in on a six-sided ring with an empty middle, and on the house the band under the eaves in the selection's colour."></a>
+  <figcaption>The ring in the window is the band under the eaves on the model.</figcaption>
+</figure>
+<ol start="2">
+  <li>Cut it across. At the <span class="ui">Edge</span> level (<kbd>2</kbd>), click one of the short edges that cross the band, at a corner at the back of the house, where a join shows least.</li>
+  <li><span class="ui">Mark seam</span>. The row drops to <span class="ui">Rings</span> 1, and the card reads 129: the edge and its mirror.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-soffit-play.webp"><img src="../img/uvmap-ring-soffit.webp" width="1280" height="785" loading="lazy" alt="The back of the house with a short red edge across the band under the eaves at a corner, and the panel reading Rings 1."></a>
+  <figcaption>One edge across the band, at the back.</figcaption>
+</figure>
+<ol start="4">
+  <li>In the <span class="ui">UV Editor</span> the band still looks like a ring. It has been slit, not straightened. Open <span class="ui">Unwrap</span> and run <span class="ui">Quick unwrap</span> with <span class="ui">Hard surface</span> again. This time it asks nothing, because every island has been worked on since the file laid it out, and the band comes out open.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-again-play.webp"><img src="../img/uvmap-again.webp" width="1280" height="785" loading="lazy" alt="The tile repacked: the ring is gone, and two pieces shaped like gables lie along the bottom."></a>
+  <figcaption>The preset a second time, with no question.</figcaption>
+</figure>
+<ol start="5">
+  <li>The second ring is the frame round the gable that step 6 cleared too widely. If you selected only the two faces there, you do not have it. Click the short edge that crosses the frame at one of its lower corners, and press <span class="ui">Mark seam</span>. The panel says <span class="ui">No problems</span>. The preset once more lays the frame out open; the next clip begins with it.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-trim-play.webp"><img src="../img/uvmap-ring-trim.webp" width="1280" height="785" loading="lazy" alt="A lower corner of the gable's frame seen close up, and the panel reading 38 islands, 133 seams and No problems."></a>
+  <figcaption>The frame cut at a lower corner. The recording is zoomed in close here; the edge is the short one where the frame's foot meets its slope.</figcaption>
+</figure>
+<div class="note"><p><strong>The program will cut a ring for you.</strong> The <span class="ui">Cut it</span> button in the orange line, and <span class="ui">Fix</span> on the <span class="ui">Rings</span> row, choose a seam themselves. The recording cuts by hand, which lets it put the join at the back. Which bands come out as rings depends on what was cut before the preset ran, so yours may not be the recording's: <span class="ui">Select</span> on the row shows them.</p></div>
+<div class="note warn"><p><strong>Two unwraps are enough.</strong> The recording runs the preset three times: after the hand seams, after the first ring and after the second. The first shows where the rings are. Cut all of them, and one more run lays them out together.</p></div>
+<div class="note warn"><p><strong>A band cut once opens into a horseshoe.</strong> The map the recording saves has three, each with empty tile between its arms. The panel finds no problem with that, and it is not the tightest use of the tile. Cut a band at every corner and each side becomes an island of its own.</p></div>
+<div class="note warn"><p><strong>Through the roof.</strong> Between the two rings the recording rolls the wheel once too often, and the view passes inside the house: all edges and no walls. Roll back out. The clips leave it out.</p></div>
+
+<h2 id="save">10. Check, and save</h2>
+<ol>
+  <li>Orbit once round the house, underneath as well. Every red line is a seam, and the panel says <span class="ui">No problems</span>.</li>
+  <li>Put the checker back for a moment: the view bar's second plate, <span class="ui">Checker</span>. Squares of one size all over the house are what an even map looks like. The recording stays on <span class="ui">Shaded</span>.</li>
+  <li>Press <span class="ui">Save</span> in the ribbon (<kbd>Ctrl</kbd>+<kbd>S</kbd>). The top right of the window says the file was saved, and the dot on the tab goes.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-save-play.webp"><img src="../img/uvmap-save.webp" width="1280" height="740" loading="lazy" alt="The whole window: the tile packed, the house from the front, No problems on the panel, and Saved SimpleHouse.wem at the top right."></a>
+  <figcaption>The preset a last time, a look at the result, and <span class="ui">Save</span>.</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">Save</span> writes over the file you opened.</strong> If that is the sample, press <span class="ui">Save As</span> first and give your house a name of its own. The sample then stays as it came, for a second try or for the next person.</p></div>
+
+<h2 id="paint">What next: paint it</h2>
+<p>The map decides where paint lands. The painting itself is done in a paint program, and FBX is the way there: it carries the mesh and this map, and nearly every such program reads it.</p>
+<ol>
+  <li>Press <span class="ui">Export</span> in the ribbon's <span class="ui">Document</span> group and choose <span class="ui">Export to FBX</span>.</li>
+  <li>The box that opens says what it writes: "Write this model as Autodesk FBX, with its skeleton, skin and animations." The house has no skeleton and no animation, so the mesh and its map are the whole of the file.</li>
+  <li>Open the <code>.fbx</code> in whatever you paint with. Substance 3D Painter, ArmorPaint, 3DCoat and Blender paint on the model itself and write the texture out as a picture. Photoshop, GIMP and other 2D editors paint the flat picture; for those, have one of the 3D programs write out the layout first, as a guide to paint over.</li>
+</ol>
+<p>The finished picture comes back through <a href="materials.html">Materials</a>. On its <span class="ui">Textures</span> tab, <span class="ui">New</span> and then <span class="ui">From Disk</span> add it to the model, and a material is made over it: "Add a material, in every profile this model carries, over the selected texture." <a href="tutorial-mana.html">A mana elemental</a> shows textures being brought in and put to use.</p>
+<p>The <code>samples</code> folder has a set painted this way, in its <code>House</code> folder: <code>House_Albedo.dds</code>, <code>House_Normal.dds</code> and <code>House_ORM.dds</code>. They were painted over the recording's map, so they fit <code>SimpleHouseUnwrapped.wem</code>. A map you made yourself lays its islands elsewhere and needs a painting of its own.</p>
+<div class="note"><p><strong>Paint once the map is final.</strong> A texture is painted for one layout: move an island afterwards and the paint no longer falls where it was put. The <a href="uv.html">UV</a> page says how to change a map and keep a painting, through a second set.</p></div>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

@@ -17,6 +17,8 @@
   --pan: #4fd1b5;
   --zoom: #e7b65a;
   --orbit: #7fb5ff;
+  /* A note that warns. */
+  --warn: #e7b65a;
 
   --body: "Noto Sans", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial,
           "Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei", sans-serif;
@@ -30,7 +32,7 @@
     --ground: #eceef1; --surface: #f6f7f9; --raised: #dfe3e9; --hairline: #c9cfd8;
     --text: #1a2028; --soft: #3a4553; --dim: #5d6877;
     --accent: #1c6be6; --accent-soft: #1557c0; --on-accent: #ffffff; --frame: #aab2be;
-    --pan: #0f8f78; --zoom: #a66a00; --orbit: #1c6be6;
+    --pan: #0f8f78; --zoom: #a66a00; --orbit: #1c6be6; --warn: #a66a00;
     color-scheme: light;
   }
 }
@@ -38,7 +40,7 @@
   --ground: #eceef1; --surface: #f6f7f9; --raised: #dfe3e9; --hairline: #c9cfd8;
   --text: #1a2028; --soft: #3a4553; --dim: #5d6877;
   --accent: #1c6be6; --accent-soft: #1557c0; --on-accent: #ffffff; --frame: #aab2be;
-  --pan: #0f8f78; --zoom: #a66a00; --orbit: #1c6be6;
+  --pan: #0f8f78; --zoom: #a66a00; --orbit: #1c6be6; --warn: #a66a00;
   color-scheme: light;
 }
 
@@ -394,6 +396,8 @@ td.keys { white-space: nowrap; }
 }
 .note p:last-child { margin-bottom: 0; }
 .note strong { color: var(--text); }
+/* Where a recording went wrong, and what to do instead. */
+.note.warn { border-left-color: var(--warn); }
 
 /* -------------------------------------------------------- the mouse drawing */
 

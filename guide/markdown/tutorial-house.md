@@ -188,4 +188,4 @@ A lattice of four by four by four points, some of them pulled out of line.
 
 *Save* (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the model to its own `.wem` file, and asks where the first time. *Export* converts it instead: to a game's format, or to one another program reads.
 
-The house has a shape and nothing else: the panel lists it with no material. What it is painted with belongs to the Materials workspace, and where a texture lands on it to the UV workspace.
+The house has a shape and nothing else: the panel lists it with no material. What it is painted with belongs to the Materials workspace, and where a texture lands on it to the UV workspace: [A UV map for the house](tutorial-uv.md) carries on from here.

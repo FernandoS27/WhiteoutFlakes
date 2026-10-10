@@ -35,5 +35,30 @@
   "mana-globalloop":   {"source": "TutorialManaElemental.mp4", "from": 152.4, "to": 177.0, "crop": [0, 30, 1920, 1110], "width": 1280},
   "mana-keys":         {"source": "TutorialManaElemental.mp4", "from": 177.0, "to": 207.6, "crop": [110, 205, 1490, 935], "width": 1280},
   "mana-ease":         {"source": "TutorialManaElemental.mp4", "from": 207.8, "to": 249.3, "crop": [110, 205, 1490, 935], "width": 1280},
-  "mana-play":         {"source": "TutorialManaElemental.mp4", "from": 249.4, "to": 254.4, "crop": [110, 205, 1490, 935], "width": 1120}
+  "mana-play":         {"source": "TutorialManaElemental.mp4", "from": 249.4, "to": 254.4, "crop": [110, 205, 1490, 935], "width": 1120},
+
+  "uvmap-before":     {"source": "TutorialUVMapping.mp4", "at": 16.0, "crop": [110, 200, 1495, 895]},
+  "uvmap-done":       {"source": "TutorialUVMapping.mp4", "at": 330.4, "crop": [110, 200, 1495, 895]},
+  "uvmap-profile":    {"source": "TutorialUVMapping.mp4", "at": 1.0, "crop": [584, 501, 752, 164]},
+  "uvmap-wheel":      {"source": "TutorialUVMapping.mp4", "at": 121.3, "crop": [905, 530, 330, 600]},
+  "uvmap-meshlevel":  {"source": "TutorialUVMapping.mp4", "at": 203.9, "crop": [110, 200, 1495, 940]},
+  "uvmap-seams":      {"source": "TutorialUVMapping.mp4", "at": 262.0, "crop": [855, 205, 745, 885]},
+  "uvmap-ask":        {"source": "TutorialUVMapping.mp4", "at": 275.2, "crop": [790, 524, 380, 122]},
+  "uvmap-othergable": {"source": "TutorialUVMapping.mp4", "at": 366.4, "crop": [855, 500, 745, 560]},
+
+  "uvmap-open":        {"source": "TutorialUVMapping.mp4", "from": 0.6, "to": 3.5, "crop": [0, 30, 1920, 1110], "width": 1280},
+  "uvmap-enter":       {"source": "TutorialUVMapping.mp4", "from": 7.0, "to": 17.4, "crop": [0, 30, 1920, 1110], "width": 1280, "fps": 8},
+  "uvmap-shaded":      {"source": "TutorialUVMapping.mp4", "from": 17.6, "to": 24.0, "crop": [855, 205, 745, 885], "width": 640},
+  "uvmap-base":        {"source": "TutorialUVMapping.mp4", "from": 24.2, "to": 35.6, "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-walls":       {"source": "TutorialUVMapping.mp4", "from": 37.6, "to": 49.8, "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-trim":        {"source": "TutorialUVMapping.mp4", "from": 57.4, "to": 66.6, "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-gable-clear": {"source": "TutorialUVMapping.mp4", "cuts": [[104.8, 107.8], [118.2, 123.6]], "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-ridge":       {"source": "TutorialUVMapping.mp4", "cuts": [[132.0, 137.8], [141.8, 146.8]], "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-leftovers":   {"source": "TutorialUVMapping.mp4", "cuts": [[155.8, 158.6], [171.8, 174.4], [188.6, 192.6], [197.8, 201.2], [238.6, 241.8]], "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-quick":       {"source": "TutorialUVMapping.mp4", "from": 263.6, "to": 280.6, "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-result":      {"source": "TutorialUVMapping.mp4", "from": 283.6, "to": 298.4, "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-ring-soffit": {"source": "TutorialUVMapping.mp4", "cuts": [[301.2, 302.8], [306.8, 312.8]], "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-again":       {"source": "TutorialUVMapping.mp4", "from": 315.6, "to": 326.2, "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-ring-trim":   {"source": "TutorialUVMapping.mp4", "cuts": [[333.4, 335.6], [351.2, 355.5]], "crop": [110, 30, 1810, 1110], "width": 1280},
+  "uvmap-save":        {"source": "TutorialUVMapping.mp4", "from": 368.4, "to": 383.6, "crop": [0, 30, 1920, 1110], "width": 1280}
 }

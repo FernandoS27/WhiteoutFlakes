@@ -9,6 +9,11 @@
   "house.text": "One box becomes a small house: walls, an overhanging roof, a recessed gable and bevelled corners. Then it is mirrored, cut and bent out of square.",
   "house.meta": "{{UIT:ribbon.mode.mesh}} · ten steps · needs no game, texture or file",
 
+  "uv.alt": "The UV Editor with a tile full of straight-edged pieces, beside the house with red seams along its edges.",
+  "uv.title": "A UV map for the house",
+  "uv.text": "The house gets a map to paint on: seams cut along its rims, one command to flatten and pack the pieces, and two rings put right. With a warning wherever the recording goes wrong.",
+  "uv.meta": "{{UIT:ribbon.mode.uv}} · ten steps · needs no game: the house is in the samples folder, before and after",
+
   "mana.alt": "Warcraft III's Water Elemental with a violet, marbled body, standing in a splash of light blue water.",
   "mana.title": "A mana elemental",
   "mana.text": "Warcraft III's Water Elemental is repainted with the fifty frames of a fountain, the frames are set playing on a loop, and the pattern is sent drifting across its body.",

@@ -110,5 +110,5 @@
 
   "h.next": "10. Keep it",
   "next.p1": "{{UI:menu.file.save}} ({{KEY:file_save}}) writes the model to its own <code>.wem</code> file, and asks where the first time. {{UI:menu.file.export}} converts it instead: to a game's format, or to one another program reads.",
-  "next.p2": "The house has a shape and nothing else: the panel lists it with no material. What it is painted with belongs to the Materials workspace, and where a texture lands on it to the UV workspace."
+  "next.p2": "The house has a shape and nothing else: the panel lists it with no material. What it is painted with belongs to the Materials workspace, and where a texture lands on it to the UV workspace: <a href=\"tutorial-uv.html\">A UV map for the house</a> carries on from here."
 }

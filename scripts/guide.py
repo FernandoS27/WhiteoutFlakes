@@ -640,7 +640,7 @@ def markdown(body: str, title: str, image_base: str, link) -> str:
                     alt = re.sub(r"\s+", " ", img.get("alt", "")).strip()
                     out.append(f"![{alt}]({image_base}{Path(img.get('src', '')).name})")
                 out.extend(lines[1:])
-        elif cls == "note":
+        elif cls in ("note", "note warn"):
             paras = [_inline(p, link) for p in el.findall("p")] or [_inline(el, link)]
             out.append("\n>\n".join("> " + p for p in paras))
         elif tag == "h1":

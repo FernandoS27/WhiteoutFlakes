@@ -14,6 +14,14 @@ One box becomes a small house: walls, an overhanging roof, a recessed gable and 
 
 Mesh · ten steps · needs no game, texture or file
 
+### [A UV map for the house](tutorial-uv.md)
+
+![The UV Editor with a tile full of straight-edged pieces, beside the house with red seams along its edges.](../../resources/guide/img/uvmap-done.webp)
+
+The house gets a map to paint on: seams cut along its rims, one command to flatten and pack the pieces, and two rings put right. With a warning wherever the recording goes wrong.
+
+UV · ten steps · needs no game: the house is in the samples folder, before and after
+
 ### [A mana elemental](tutorial-mana.md)
 
 ![Warcraft III's Water Elemental with a violet, marbled body, standing in a splash of light blue water.](../../resources/guide/img/mana-done.webp)
