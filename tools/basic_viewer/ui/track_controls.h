@@ -44,6 +44,8 @@ const char* ControllerRefusalKey(edit::Controller controller, const wem::TrackTa
 /// CURVE §5.9), in words, or empty when it can: no animation, a camera's
 /// rotation or scale, or a track on another clock.
 std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& row);
+/// The same of @p clip, whatever the timeline shows.
+std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& row, u32 clip);
 
 /// A square button the height of a frame with @p icon drawn in it: the ⤴ of a
 /// track row, and the like. Dimmed and inert when not @p enabled.
@@ -104,6 +106,31 @@ bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& v
 /// there and then.
 bool TextureField(const char* label, const edit::EditSession& session, const edit::TrackRow& row,
                   std::vector<u8>& value);
+
+/// Set Default Value (CURVE §7.3), pending until it is answered: the tracks,
+/// which share one kind of value, the value, and the animations it goes in.
+struct DefaultValue {
+    std::vector<edit::TrackRow> rows;
+    std::vector<u8> value;
+    EulerHold euler;
+    /// Only the animations whose name contains @ref token, not every one.
+    bool named = false;
+    std::string token;
+    bool replace = false;
+};
+
+/// Why @p row can take no default: `KeyRefusal` of the model's animations,
+/// which are what it is set in. Empty when it can.
+std::string DefaultRefusal(const edit::EditSession& session, const edit::TrackRow& row);
+
+/// Asks for @p rows' default, starting on what the first shows at the playhead.
+/// Where it goes is kept from the last time; Replace is not.
+void OpenDefaultValue(const edit::EditSession& session, DefaultValue& state, std::vector<edit::TrackRow> rows);
+
+/// Its modal, once per window as `BuildNoneConfirm`'s: the value, every
+/// animation or those named alike, and the animations it will go in said
+/// before it does. True when it wrote.
+bool BuildDefaultValue(edit::EditSession& session, DefaultValue& state);
 
 } // namespace track_ui
 

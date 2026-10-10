@@ -6,8 +6,11 @@
 #include "edit/timeline_state.h"
 #include "localization.h"
 #include "ui/texture_view.h"
+#include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
+#include <imgui_stdlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +27,7 @@ constexpr f32 kDegToRad = kPi / 180.0f;
 constexpr f32 kRadToDeg = 180.0f / kPi;
 
 constexpr const char* kNoneConfirmId = "###tracknoneconfirm";
+constexpr const char* kDefaultValueId = "###trackdefaultvalue";
 
 const char* T(const char* key) {
     return i18n::tr(key);
@@ -143,9 +147,12 @@ const char* ControllerRefusalKey(edit::Controller controller, const wem::TrackTa
 }
 
 std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& row) {
+    return KeyRefusal(session, row, session.Timeline().clip);
+}
+
+std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& row, u32 clip) {
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    const u32 clip = session.Timeline().clip;
     const wem::TrackTarget& target = row.target;
     if (target.kind == wem::TrackTarget::Kind::Node && model < document.models.size() &&
         target.node < document.models[model].nodes.size() &&
@@ -423,6 +430,142 @@ bool TextureField(const char* label, const edit::EditSession& session, const edi
     if (picked)
         std::memcpy(value.data(), &current, sizeof(current));
     return picked;
+}
+
+std::string DefaultRefusal(const edit::EditSession& session, const edit::TrackRow& row) {
+    // A track keys on one clock (ANIM §1.4), so what one animation refuses
+    // they all do.
+    const std::vector<u32> animations = edit::AnimationsNamed(session.Document(), session.ModelIndex(), {});
+    return KeyRefusal(session, row, animations.empty() ? wem::kInvalidIndex : animations.front());
+}
+
+void OpenDefaultValue(const edit::EditSession& session, DefaultValue& state, std::vector<edit::TrackRow> rows) {
+    if (rows.empty())
+        return;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const edit::TimelineState& timeline = session.Timeline();
+    // A keyed track's values are its channel's type, whatever its row says.
+    for (edit::TrackRow& row : rows)
+        if (const wem::AnimChannel* channel = edit::FindChannel(document.models[model], row.target))
+            row.type = channel->valueType;
+    const edit::TrackRow& first = rows.front();
+    const wem::AnimChannel* channel = edit::FindChannel(document.models[model], first.target);
+    state.value = channel ? edit::SampleChannel(document, model, *channel,
+                                                edit::PoseTime{timeline.clip, timeline.ms, static_cast<i32>(timeline.ms)})
+                          : edit::RestValue(document, model, first);
+    state.euler = {};
+    state.replace = false;
+    state.rows = std::move(rows);
+}
+
+bool BuildDefaultValue(edit::EditSession& session, DefaultValue& state) {
+    if (state.rows.empty())
+        return false;
+    char title[128];
+    std::snprintf(title, sizeof(title), "%s%s", T("defaultvalue.title"), kDefaultValueId);
+    if (!ImGui::IsPopupOpen(title))
+        ImGui::OpenPopup(title);
+    bool changed = false;
+    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        wem::Document& document = session.Document();
+        const u32 model = session.ModelIndex();
+        const edit::TrackRow& row = state.rows.front();
+        char line[320];
+        if (state.rows.size() == 1)
+            std::snprintf(line, sizeof(line), "%s \xC2\xB7 %s", TrackName(row).c_str(),
+                          OwnerName(session, row.target).c_str());
+        else
+            std::snprintf(line, sizeof(line), T("defaultvalue.tracks"), TrackName(row).c_str(),
+                          static_cast<int>(state.rows.size()));
+        ImGui::TextUnformatted(line);
+
+        const f32 field = ui::kSettingsFieldWidth;
+        ImGui::SetNextItemWidth(field);
+        if (edit::IsTextureTrack(row.target, row.type))
+            TextureField(T("defaultvalue.value"), session, row, state.value);
+        else
+            ValueField(T(row.target.channel == wem::Channel::Visibility ? "track.visibility" : "defaultvalue.value"),
+                       row, state.value, state.euler);
+
+        // Every animation, or those named alike: the field picks the second.
+        if (ImGui::RadioButton(T("defaultvalue.all"), !state.named))
+            state.named = false;
+        if (ImGui::RadioButton(T("defaultvalue.named"), state.named))
+            state.named = true;
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(field);
+        if (ImGui::InputTextWithHint("##defaulttoken", T("defaultvalue.token.hint"), &state.token) ||
+            ImGui::IsItemActivated())
+            state.named = true;
+        ImGui::Checkbox(T("defaultvalue.replace"), &state.replace);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("defaultvalue.replace.tip"));
+
+        const std::vector<u32> clips =
+            edit::AnimationsNamed(document, model, state.named ? std::string_view(state.token) : std::string_view());
+        std::vector<wem::TrackTarget> targets;
+        for (const edit::TrackRow& each : state.rows)
+            targets.push_back(each.target);
+
+        // Where it will go, said before it does: each animation by name, and
+        // the ones that animate the track already, which Replace decides.
+        // Wide enough for a long name beside its note, whatever the rows above came to.
+        const ImVec2 list(std::max(ImGui::GetContentRegionAvail().x, field * 2.2f),
+                          ImGui::GetTextLineHeightWithSpacing() * 8.0f + ImGui::GetStyle().WindowPadding.y * 2.0f);
+        if (ImGui::BeginChild("##defaultclips", list, ImGuiChildFlags_Borders)) {
+            const char* animated = T("defaultvalue.animated");
+            const f32 edge =
+                ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(animated).x;
+            for (const u32 clip : clips) {
+                const edit::DefaultEffect one =
+                    edit::PreviewTrackDefault(document, model, std::span<const u32>(&clip, 1), targets, state.replace);
+                ImGui::BeginDisabled(one.set == 0);
+                ImGui::TextUnformatted(document.clips[clip].name.c_str());
+                ImGui::EndDisabled();
+                if (one.animated != 0) {
+                    ImGui::SameLine(edge);
+                    ImGui::TextDisabled("%s", animated);
+                }
+            }
+        }
+        ImGui::EndChild();
+
+        const edit::DefaultEffect effect = edit::PreviewTrackDefault(document, model, clips, targets, state.replace);
+        if (clips.empty()) {
+            ui::Warn(ui::kWarnAmber, T("defaultvalue.no_match"));
+        } else {
+            std::snprintf(line, sizeof(line), T("defaultvalue.count"), static_cast<int>(effect.set));
+            ImGui::TextUnformatted(line);
+            if (effect.animated != 0 && state.replace) {
+                std::snprintf(line, sizeof(line), T("defaultvalue.replaced"), static_cast<int>(effect.animated),
+                              static_cast<int>(effect.keys));
+                ui::Warn(ui::kWarnAmber, line);
+            } else if (effect.animated != 0) {
+                std::snprintf(line, sizeof(line), T("defaultvalue.kept"), static_cast<int>(effect.animated));
+                ImGui::TextDisabled("%s", line);
+            }
+        }
+
+        ImGui::BeginDisabled(effect.set == 0);
+        if (ImGui::Button(T("defaultvalue.set"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+            changed = session.Commit(
+                edit::SetTrackDefault(document, model, clips, targets, row.type, state.value, state.replace));
+            state.rows.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)) ||
+            hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
+            state.rows.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    } else if (!ImGui::IsPopupOpen(title)) {
+        state.rows.clear();
+    }
+    return changed;
 }
 
 } // namespace whiteout::flakes::track_ui

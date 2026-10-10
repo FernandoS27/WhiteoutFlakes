@@ -31,9 +31,34 @@ bool IsPoseSource(const wem::Document& document, u32 model, u32 clip) {
     return IsModelClip(document, model, clip) && !IsGlobalLoop(document.clips[clip]);
 }
 
+bool PosesChannel(const wem::Document& document, u32 model, u32 clip, u32 node, u8 kind) {
+    if (!IsModelClip(document, model, clip) || model >= document.models.size())
+        return false;
+    const wem::AnimChannel* channel = TrsChannel(document.models[model], node, kind);
+    if (!channel)
+        return false;
+    const wem::Clip* owner = wem::ClockOwner(document, model, channel->id);
+    if (IsGlobalLoop(document.clips[clip]))
+        return owner == &document.clips[clip];
+    // Keyed nowhere, it rests in every animation.
+    return !owner || !IsGlobalLoop(*owner);
+}
+
+PoseTime SourceTime(const wem::Document& document, u32 model, u32 clip, u32 ms, PoseTime playhead) {
+    // One clip at one time, whatever the playhead mixes.
+    playhead.mix = nullptr;
+    if (IsModelClip(document, model, clip) && IsGlobalLoop(document.clips[clip])) {
+        playhead.globalMs = static_cast<i32>(ms);
+    } else {
+        playhead.clip = clip;
+        playhead.ms = ms;
+    }
+    return playhead;
+}
+
 AnimEdit CreateKeys(wem::Document& document, u32 model, u32 dstClip, std::span<const u32> nodes,
                     u8 filter, u32 dstMs, const NodePose& source, const NodePose& destinationNow,
-                    std::optional<MirrorAxis> mirror) {
+                    std::optional<MirrorAxis> mirror, u32 sourceClip) {
     if (!IsModelClip(document, model, dstClip) || model >= document.models.size())
         return {};
     const wem::Model& shape = document.models[model];
@@ -57,8 +82,10 @@ AnimEdit CreateKeys(wem::Document& document, u32 model, u32 dstClip, std::span<c
             continue;
         const wem::Transform before = TransformAt(destinationNow, onto);
         for (const u8 kind : {kTrsTranslation, kTrsRotation, kTrsScale}) {
-            if (!(filter & kind) || !TrsChannel(shape, from, kind) ||
-                !CanKey(document, model, dstClip, onto, kind).ok())
+            const bool posed = sourceClip == wem::kInvalidIndex
+                                   ? TrsChannel(shape, from, kind) != nullptr
+                                   : PosesChannel(document, model, sourceClip, from, kind);
+            if (!(filter & kind) || !posed || !CanKey(document, model, dstClip, onto, kind).ok())
                 continue;
             WriteKey(document, model, dstClip, onto, kind, dstMs, KindBytes(kind, value),
                      KindBytes(kind, before));

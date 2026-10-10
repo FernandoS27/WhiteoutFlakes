@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -2000,6 +2001,156 @@ AnimEdit AnimateTrack(wem::Document& document, u32 model, u32 clip, const wem::T
     ConvertTrack(track, type, to);
     EditedContainer(document.clips[clip]).subTracks.push_back(std::move(track));
     HoldOtherAnimations(document, model, clip, channel.id, false);
+    return DiffClips(document, model, capture);
+}
+
+// ---- A default value, in many animations (CURVE §7.3) -------------------------------------------
+
+namespace {
+
+/// Whether `SetTrackDefault` may write @p target in @p clip at all.
+bool TakesDefault(const wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target) {
+    return IsModelClip(document, model, clip) && !IsGlobalLoop(document.clips[clip]) &&
+           CanKeyTrack(document, model, clip, target).ok();
+}
+
+} // namespace
+
+std::vector<u32> AnimationsNamed(const wem::Document& document, u32 model, std::string_view token) {
+    const auto lowered = [](std::string_view text) {
+        std::string out(text);
+        for (char& c : out)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return out;
+    };
+    // A word is typed with a space after it as often as not.
+    const usize first = token.find_first_not_of(' ');
+    const std::string needle =
+        first == std::string_view::npos ? std::string() : lowered(token.substr(first, token.find_last_not_of(' ') - first + 1));
+    std::vector<u32> clips;
+    for (const u32 clip : ListTimelineClips(document, model).animations)
+        if (needle.empty() || lowered(document.clips[clip].name).find(needle) != std::string::npos)
+            clips.push_back(clip);
+    return clips;
+}
+
+bool ChangesIn(const wem::Document& document, u32 clip, u32 channel) {
+    if (clip >= document.clips.size())
+        return false;
+    const wem::Clip& source = document.clips[clip];
+    const wem::SubTrack* track = FindSubTrack(source, channel);
+    if (!track || track->times.empty())
+        return false;
+    // A key's value leads its tangents.
+    const usize stride = track->values.size() / track->times.size();
+    const usize size = stride / std::max<usize>(wem::ValuesPerKey(track->interp), 1);
+    const u8* first = nullptr;
+    for (usize k = 0; k < track->times.size(); ++k) {
+        if (!IsGlobalLoop(source) && !Inside(track->times[k], source))
+            continue;
+        const u8* at = track->values.data() + k * stride;
+        if (!first)
+            first = at;
+        else if (std::memcmp(first, at, size) != 0)
+            return true;
+    }
+    return false;
+}
+
+DefaultEffect PreviewTrackDefault(const wem::Document& document, u32 model, std::span<const u32> clips,
+                                  std::span<const wem::TrackTarget> targets, bool replace) {
+    DefaultEffect effect;
+    if (model >= document.models.size())
+        return effect;
+    for (const u32 clip : clips) {
+        bool set = false;
+        bool animated = false;
+        for (const wem::TrackTarget& target : targets) {
+            if (!TakesDefault(document, model, clip, target))
+                continue;
+            const wem::AnimChannel* channel = FindChannel(document.models[model], target);
+            const bool changes = channel && ChangesIn(document, clip, channel->id);
+            if (changes) {
+                animated = true;
+                for (const f32 t : FindSubTrack(document.clips[clip], channel->id)->times)
+                    effect.keys += Inside(t, document.clips[clip]) ? 1u : 0u;
+            }
+            set = set || !changes || replace;
+        }
+        effect.set += set ? 1u : 0u;
+        effect.animated += animated ? 1u : 0u;
+    }
+    return effect;
+}
+
+AnimEdit SetTrackDefault(wem::Document& document, u32 model, std::span<const u32> clips,
+                         std::span<const wem::TrackTarget> targets, wem::geom::AttrType type,
+                         std::span<const u8> value, bool replace) {
+    if (model >= document.models.size() || value.size() != wem::geom::AttrTypeSize(type))
+        return {};
+    wem::Model& owner = document.models[model];
+    // Who takes it is read off the clips as they stand: a detach keys a clip's
+    // edges with what plays there, and an imported default would read animated.
+    struct Write {
+        wem::TrackTarget target;
+        std::vector<u32> clips;
+    };
+    std::vector<Write> writes;
+    std::vector<u32> touched;
+    for (const wem::TrackTarget& target : targets) {
+        if (target.kind == wem::TrackTarget::Kind::Node && target.node >= owner.nodes.size())
+            continue;
+        const wem::AnimChannel* channel = FindChannel(owner, target);
+        if (channel && channel->valueType != type)
+            continue;
+        Write write{target, {}};
+        for (const u32 clip : clips)
+            if (TakesDefault(document, model, clip, target) &&
+                (replace || !channel || !ChangesIn(document, clip, channel->id)))
+                write.clips.push_back(clip);
+        if (write.clips.empty())
+            continue;
+        // The hold keys of §7.2 may land in every other animation.
+        for (const u32 clip : ClipsForTrack(document, model, write.clips.front(), target, type))
+            touched.push_back(clip);
+        touched.insert(touched.end(), write.clips.begin(), write.clips.end());
+        writes.push_back(std::move(write));
+    }
+    if (writes.empty())
+        return {};
+    std::sort(touched.begin(), touched.end());
+    touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+    const AnimCapture capture = CaptureClips(document, model, touched);
+
+    for (const Write& write : writes) {
+        if (!FindChannel(owner, write.target)) {
+            wem::AnimChannel made;
+            made.id = owner.animChannels.nextFreeId();
+            made.target = write.target;
+            made.valueType = type;
+            owner.animChannels.add(made);
+        }
+        const wem::AnimChannel channel = *FindChannel(owner, write.target);
+        const bool wasKeyed = KeyedAnywhere(document, model, channel.id);
+        // The channel's controller, read before a replace takes the last
+        // sub-track that says it.
+        const Controller to = ControllerOf(document, model, channel);
+        const wem::Interpolation interp = ControllerFor(document, model, channel);
+        const std::vector<u8> held = HeldValue(write.target, type, value);
+        for (const u32 clip : write.clips) {
+            Detach(document, model, clip);
+            wem::SubTrack one;
+            one.channel = channel.id;
+            one.interp = interp;
+            KeyAny(one, type, 0, held, held, false);
+            ConvertTrack(one, type, to);
+            if (wem::SubTrack* track = MutableTrack(document.clips[clip], channel.id))
+                *track = std::move(one);
+            else
+                EditedContainer(document.clips[clip]).subTracks.push_back(std::move(one));
+        }
+        HoldOtherAnimations(document, model, write.clips.front(), channel.id, wasKeyed);
+    }
     return DiffClips(document, model, capture);
 }
 

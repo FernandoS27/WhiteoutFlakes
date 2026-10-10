@@ -2,9 +2,10 @@
 
 // ============================================================================
 // Create Key (EDIT_MODE_READABILITY_DESIGN.md §10.7): the pose the selection has
-// at some other time — in this animation or another — keyed here, optionally
-// onto each node's mirror. And its quick path, Copy Pose / Paste Pose, which is
-// the same write with a clipboard standing in for the source.
+// at some other time — in this clip or another, animation or global loop —
+// keyed here, optionally onto each node's mirror. And its quick path, Copy Pose
+// / Paste Pose, which is the same write with a clipboard standing in for the
+// source.
 //
 // Its own file rather than a corner of anim_edits because the mirror is
 // node_edits' reflection and WhiteoutLib's pairing, and neither belongs in
@@ -22,10 +23,20 @@
 
 namespace whiteout::flakes::edit {
 
-/// Whether @p clip can be read as a pose: one of @p model's ANIMATIONS. A
-/// global loop is a clock, not a pose — it runs on the world clock through
-/// every animation, so there is no one time to read it at.
+/// Whether @p clip poses every node: one of @p model's ANIMATIONS, which is
+/// what a new animation can start from (§10.8). A global loop poses only the
+/// channels it runs (`PosesChannel`).
 bool IsPoseSource(const wem::Document& document, u32 model, u32 clip);
+
+/// Whether @p clip poses @p node's @p kind, one clock per channel (A§1.4): a
+/// global loop the channels that run on it, an animation every other one the
+/// node animates. What Create Key copies out of @p clip.
+bool PosesChannel(const wem::Document& document, u32 model, u32 clip, u32 node, u8 kind);
+
+/// The moment Create Key reads @p clip at @p ms: its own clock there, and the
+/// other where @p playhead has it, so the ghost of the pose stands in the
+/// picture on screen. Nothing on the other clock is written.
+PoseTime SourceTime(const wem::Document& document, u32 model, u32 clip, u32 ms, PoseTime playhead = {});
 
 /// §10.7. @p nodes' pose in @p source keyed at @p dstMs of @p dstClip — with
 /// @p mirror, each node's pose reflected and written onto its MIRROR instead,
@@ -42,9 +53,14 @@ bool IsPoseSource(const wem::Document& document, u32 model, u32 clip);
 /// and a channel appended for it. So an unmirrored paste never appends one. A
 /// mirrored paste may need its pair's, which the returned entry carries and
 /// undoes like any other append. One entry.
+///
+/// @p sourceClip is the clip @p source was read in (`SourceTime`), and narrows
+/// that to the channels it poses (`PosesChannel`): its time says nothing of a
+/// channel on the other clock. A clipboard names none: a pose taken at the
+/// playhead has both clocks in it.
 AnimEdit CreateKeys(wem::Document& document, u32 model, u32 dstClip, std::span<const u32> nodes,
                     u8 filter, u32 dstMs, const NodePose& source, const NodePose& destinationNow,
-                    std::optional<MirrorAxis> mirror = std::nullopt);
+                    std::optional<MirrorAxis> mirror = std::nullopt, u32 sourceClip = wem::kInvalidIndex);
 
 /// What a mirrored Create Key will do, said before it is done: each node and
 /// the one it writes onto, and the nodes it will skip. The pairing is the

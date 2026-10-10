@@ -83,6 +83,12 @@ TEST_CASE("track_key keys a node's visibility and a material layer's alpha, each
         Call(session, "track_key", R"({"clip":"Stand","ms":0,"target":{"node":"head","channel":"visibility"},"value":1})");
     CHECK_FALSE(wrong.ok);
     CHECK(wrong.error.find("no such track") != std::string::npos);
+    // One value through every animation, Stand's keys replaced; then through
+    // those named alike.
+    const std::string visibility = R"({"node":")" + ref + R"(","channel":"visibility"})";
+    UndoesWhole(session, "track_default", R"({"target":)" + visibility + R"(,"value":0,"replace":true})");
+    UndoesWhole(session, "track_default", R"({"target":)" + visibility + R"(,"value":1,"name_contains":"decay"})");
+    CHECK_FALSE(Call(session, "track_default", R"({"target":)" + visibility + R"(,"value":1,"name_contains":"swim"})").ok);
 
     edit::NewModelSpec spec;
     spec.profile = wem::ProfileId::Wc3Classic;
@@ -142,6 +148,11 @@ TEST_CASE("Clips from poses, a pose copied and mirrored, a clip mirrored, keys r
                 R"({"from_clip":"Attack","from_ms":400,"clip":"Stand","ms":200,"nodes":["upperarm_R"]})");
     UndoesWhole(session, "clip_copy_pose",
                 R"({"from_clip":"Attack","from_ms":400,"clip":"Stand","ms":300,"nodes":["upperarm_R"],"mirror":true})");
+    // A global loop is a source too, for the channels it runs.
+    Ok(session, "clip_add", R"({"name":"Blink","duration_ms":1000,"global":true})");
+    Ok(session, "key_set", R"({"clip":"Blink","node":"head","ms":0,"scale":[2,2,2]})");
+    Ok(session, "key_set", R"({"clip":"Blink","node":"head","ms":500,"scale":[1,1,1]})");
+    UndoesWhole(session, "clip_copy_pose", R"({"from_clip":"Blink","from_ms":0,"clip":"Blink","ms":1000,"nodes":["head"]})");
     UndoesWhole(session, "clip_mirror", R"({"clip":"Attack"})");
     // A straight line keyed every tenth of a second: all but its ends go.
     for (u32 ms = 0; ms <= 1000; ms += 100)

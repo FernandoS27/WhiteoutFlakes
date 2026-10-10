@@ -192,6 +192,7 @@ private:
     u32 materialNumbering_ = ~0u;
     u32 meshNumbering_ = ~0u;
     track_ui::NoneConfirm noneConfirm_;
+    track_ui::DefaultValue defaultValue_;
 };
 
 } // namespace whiteout::flakes

@@ -11,6 +11,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/color_theme.h"
+#include "ui/ui_layout.h"
 
 #include "gfx/gfx.h"
 
@@ -18,6 +19,7 @@
 #include <whiteout/textures/texture.h>
 
 #include <imgui.h>
+#include <imgui_internal.h> // the context's window list
 
 #include <cfloat>
 #include <chrono>
@@ -89,6 +91,53 @@ bool ParseShotKey(std::string_view spec, ImGuiKey* key, ImGuiKey* mods, usize* m
     return false;
 }
 
+/// @p text inside a JSON string: a window's name is whatever its caller typed.
+std::string JsonText(std::string_view text) {
+    std::string out;
+    for (const char c : text) {
+        if (c == '"' || c == '\\')
+            out += '\\';
+        if (static_cast<unsigned char>(c) >= 0x20)
+            out += c;
+    }
+    return out;
+}
+
+/// `--ui-shot-rects`: the 3D view and every window of the frame just drawn, in
+/// the order they are painted, so the last one that holds a point is the one
+/// seen there. A window keeps its ImGui name: the part after `###` is its id
+/// in every language.
+bool WriteWindowRects(const ViewerApp& app, const std::filesystem::path& out, i32 width, i32 height) {
+    const ui::Rect view = ui::ViewportRect(app);
+    char line[256];
+    std::snprintf(line, sizeof(line), "{\"size\":[%d,%d],\"view\":[%.0f,%.0f,%.0f,%.0f],\"windows\":[", width, height,
+                  static_cast<double>(view.min.x), static_cast<double>(view.min.y),
+                  static_cast<double>(view.max.x - view.min.x), static_cast<double>(view.max.y - view.min.y));
+    std::string json = line;
+    bool first = true;
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+        if (!window->Active || window->Hidden)
+            continue;
+        const auto has = [window](ImGuiWindowFlags flag) { return (window->Flags & flag) != 0 ? "true" : "false"; };
+        std::snprintf(line, sizeof(line),
+                      "\",\"rect\":[%.0f,%.0f,%.0f,%.0f],\"popup\":%s,\"menu\":%s,\"tooltip\":%s,\"child\":%s}",
+                      static_cast<double>(window->Pos.x), static_cast<double>(window->Pos.y),
+                      static_cast<double>(window->Size.x), static_cast<double>(window->Size.y),
+                      has(ImGuiWindowFlags_Popup), has(ImGuiWindowFlags_ChildMenu), has(ImGuiWindowFlags_Tooltip),
+                      has(ImGuiWindowFlags_ChildWindow));
+        json += first ? "\n{\"name\":\"" : ",\n{\"name\":\"";
+        json += JsonText(window->Name);
+        json += line;
+        first = false;
+    }
+    json += "\n]}\n";
+    std::error_code ec;
+    if (!out.parent_path().empty())
+        std::filesystem::create_directories(out.parent_path(), ec);
+    std::ofstream file(out, std::ios::binary);
+    return file && file.write(json.data(), static_cast<std::streamsize>(json.size()));
+}
+
 } // namespace
 
 i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
@@ -119,7 +168,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // is as deterministic as the chrome over it.
     const bool editWorkspace = options.panel.rfind("edit-", 0) == 0;
     app.Playback().SetPaused(true);
-    app.SetSceneHiddenForCapture(!editWorkspace);
+    app.SetSceneHiddenForCapture(!editWorkspace && !options.scene);
 
     // The pointer, posted as an ImGui event before every frame that is about
     // to be built. Every frame rather than once: the backend owns `MousePos`
@@ -312,6 +361,11 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         !file.write(reinterpret_cast<const char*>(png.data()),
                     static_cast<std::streamsize>(png.size()))) {
         std::fprintf(stderr, "[uishot] cannot write %s\n", io::PathToUtf8(options.out).c_str());
+        return 3;
+    }
+    // Of the captured frame: nothing has been built since.
+    if (!options.rects.empty() && !WriteWindowRects(app, options.rects, w, h)) {
+        std::fprintf(stderr, "[uishot] cannot write %s\n", io::PathToUtf8(options.rects).c_str());
         return 3;
     }
     // Which ribbon groups fit, as a line a script can assert on rather than a

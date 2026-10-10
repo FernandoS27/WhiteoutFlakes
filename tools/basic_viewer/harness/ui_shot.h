@@ -102,6 +102,8 @@
 // on), edit-curves-filters (the tree on rotations alone, helpers left out),
 // edit-curves-visibility (a track window on a visibility's first key: the key
 // bar's box and number) and -multi (on its first two, set together),
+// edit-curves-default (the first visibility's Set Default Value, for
+// animations named "stand"),
 // edit-curves-texture (a layer's texture track: the key bar's texture by name),
 // edit-mesh (one mesh selected, the next hovered), edit-mesh-hd (the same
 // on a Reforged model: marks through the tonemap, other LODs' rows dimmed),
@@ -338,6 +340,17 @@
 // nothing. Where the operator's hand left the real mouse is not an input to a
 // capture, and `ImGui::IsMousePosValid()` is what the viewer's hover paths
 // test, so a shot has to state the absence rather than assume it.
+//
+// `--ui-shot-scene` draws the document's scene under a panel that is not an
+// `edit-` one. Those get the empty scene so that a picture is the same from
+// run to run; this is for a picture meant to be looked at rather than compared
+// (GUIDE_DESIGN.md §5). `--ui-shot-height <px>` takes the shot that tall.
+//
+// `--ui-shot-rects <out.json>` writes where the frame's windows were drawn:
+// the 3D view, and every ImGui window on screen from the back to the front,
+// with its name, its rectangle and whether it is a popup, a tooltip or a
+// child. What a script cuts a panel or a menu out of the picture by, in place
+// of pixels measured on one capture.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -400,8 +413,13 @@ struct UiShotOptions {
     /// `left` or `right`: the drag's press goes through the window as that
     /// button of a mouse. Empty posts a left press to Dear ImGui.
     std::string button;
-    /// The window's width; the height stays kUiShotHeight.
+    /// Draw the document's scene under a panel that is not an `edit-` one.
+    bool scene = false;
+    /// Where the frame's windows are written, as JSON; empty writes nothing.
+    std::filesystem::path rects;
+    /// The window's size.
     i32 width = kUiShotWidth;
+    i32 height = kUiShotHeight;
 };
 
 /// Opens the panel, settles, captures one frame and writes it. Returns 0 on

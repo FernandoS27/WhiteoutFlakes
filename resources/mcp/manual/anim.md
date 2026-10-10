@@ -38,7 +38,7 @@ A walk is quickest built from one leg's swing: key it, `mirror_pose` it onto the
 ## More from clips
 
 - `clip_edit {op: "from_pose", name, from_clip, ms}` makes a clip keyed with another clip's pose: a Death's last frame as a Decay's first.
-- `copy_pose {from_clip, from_ms, clip, ms, nodes?, mirror?}` keys a pose from one time onto another; `mirror: true` lands it on the other side.
+- `copy_pose {from_clip, from_ms, clip, ms, nodes?, mirror?}` keys a pose from one time onto another; `mirror: true` lands it on the other side. `from_clip` may be a global loop: it gives the channels it runs, an animation the rest.
 - `mirror {clip}` plays a whole clip with the sides swapped: a left-handed Attack from a right-handed one.
 - `reduce {clips?, percent?}` drops every key the curves do not need, within `percent` of the model's height (0.1 by default).
 - `set {record: {clip}, fields}` writes a clip's own fields as `record_get` reads them: `moveSpeed`, `rarity`, the extents.
@@ -51,6 +51,7 @@ A walk is quickest built from one leg's swing: key it, `mirror_pose` it onto the
 - `animate {clip, target, controller}` sets the interpolation: step, linear, hermite, tcb or bezier (a Warcraft III rotation takes no Bezier).
 - `tangents {in, out}` and `tcb {tension, continuity, bias}` shape one key; `flatten` and `linearize` shape many.
 - `move`, `copy {by_ms}` and `scale {what: time | value, factor}` work on a track's keys, or a node's (`node` and `channels` instead of `target`).
+- `default {target, value, name_contains?, replace?}` holds one value through every animation, or through those whose name contains a word: `value: 0` everywhere, then `value: 1, name_contains: "Alternate"`, sets up a part only the alternate form shows. An animation whose keys change the value keeps them unless `replace: true`.
 
 ## Events
 

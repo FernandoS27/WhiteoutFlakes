@@ -558,6 +558,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     openPending_ = false;
     ImGui::EndChild();
     track_ui::BuildNoneConfirm(session, noneConfirm_);
+    track_ui::BuildDefaultValue(session, defaultValue_);
     // The click is answered once the whole tree has been walked, because a
     // Shift range reads `order_`, and mid-walk it holds only the rows above.
     if (clicked_ >= 0)
@@ -724,6 +725,25 @@ void CurveTree::RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWi
                 ImGui::SetTooltip("%s", T(refused));
         }
         ImGui::EndMenu();
+    }
+    // Set Default Value (§7.3): this row and, when its curve is among those
+    // shown, the same track of every other owner shown, so a selection of nodes
+    // is hidden in one go.
+    if (!edit::IsEventsTarget(row.target)) {
+        const std::string refused = track_ui::DefaultRefusal(session, row);
+        if (ImGui::MenuItem(T("curves.default_value"), nullptr, false, refused.empty())) {
+            std::vector<edit::TrackRow> rows{row};
+            const auto same = [&](const edit::TrackRow& other) { return edit::SameTarget(other.target, row.target); };
+            if (std::any_of(shown_.begin(), shown_.end(), same))
+                for (const edit::TrackRow& other : shown_)
+                    if (!same(other) && other.target.kind == row.target.kind &&
+                        other.target.channel == row.target.channel && other.type == row.type &&
+                        track_ui::DefaultRefusal(session, other).empty())
+                        rows.push_back(other);
+            track_ui::OpenDefaultValue(session, defaultValue_, std::move(rows));
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", refused.empty() ? T("curves.default_value.tip") : refused.c_str());
     }
     if (ImGui::MenuItem(T("curves.open_window")))
         editor.OpenTrack(row);

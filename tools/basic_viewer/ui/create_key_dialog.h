@@ -2,9 +2,9 @@
 
 // ============================================================================
 // Create Key (EDIT_MODE_READABILITY_DESIGN.md §10.7): the selection's pose at
-// some other time — in this animation or another — keyed at a time here, as 3ds
+// some other time — in this clip or another — keyed at a time here, as 3ds
 // Max's Create Key does, plus the two rows a Warcraft III model needs: which
-// ANIMATION the pose comes from, and Mirror.
+// CLIP the pose comes from, animation or global loop, and Mirror.
 //
 // Non-modal, like Sequences. It says what it will refuse and what it
 // will pair before OK rather than after, and while it is up the source pose
@@ -26,7 +26,7 @@ class CreateKeyDialog {
 public:
     CreateKeyDialog(UiContext& ctx, NodeOverlay& overlay);
 
-    /// Open on the timeline's animation at 0 ms, with the destination at the
+    /// Open on the timeline's clip at 0 ms, with the destination at the
     /// playhead: "frame 0 of this" is the pose most often wanted.
     void Open();
     /// The `--ui-shot` harness: open with Mirror on, so the pair list is in

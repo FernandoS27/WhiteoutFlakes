@@ -23,6 +23,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -585,6 +586,40 @@ NoneEffect PreviewNone(const wem::Document& document, u32 model, u32 channel);
 /// is keyed somewhere already (`SetController` is that case).
 AnimEdit AnimateTrack(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
                       wem::geom::AttrType type, Controller to);
+
+// ---- A default value, in many animations (CURVE §7.3) -----------------------------------
+//
+// One value held through each of a set of animations: every one, or those
+// named alike. How a visibility is set up before it is keyed by hand: hidden
+// everywhere, then shown in every "Alternate".
+
+/// @p model's animations whose name contains @p token, case ignored, and every
+/// one for an empty token. Never a global loop.
+std::vector<u32> AnimationsNamed(const wem::Document& document, u32 model, std::string_view token);
+
+/// Whether @p clip's own keys of @p channel hold more than one value: it
+/// animates the track, where one value however often keyed is only a default.
+bool ChangesIn(const wem::Document& document, u32 clip, u32 channel);
+
+/// What `SetTrackDefault` would do, asked before it does.
+struct DefaultEffect {
+    u32 set = 0;      ///< Animations that take the value on one of the tracks.
+    u32 animated = 0; ///< Animations that animate one (`ChangesIn`), kept or replaced.
+    u32 keys = 0;     ///< The keys of those, which a replace removes.
+};
+DefaultEffect PreviewTrackDefault(const wem::Document& document, u32 model, std::span<const u32> clips,
+                                  std::span<const wem::TrackTarget> targets, bool replace);
+
+/// Each of @p targets, of value @p type, holding @p value through each of
+/// @p clips: one key at 0 in place of what the clip keyed of it. An animation
+/// that animates a track (`ChangesIn`) keeps its keys unless @p replace. A
+/// track's channel is made when it has none, each clip written detaches, and
+/// the animations left out go on showing what they did (§7.2). One entry.
+/// A track on a global loop's clock is passed over, as is a global loop among
+/// @p clips.
+AnimEdit SetTrackDefault(wem::Document& document, u32 model, std::span<const u32> clips,
+                         std::span<const wem::TrackTarget> targets, wem::geom::AttrType type,
+                         std::span<const u8> value, bool replace = false);
 
 /// One key as Key Properties shows it.
 struct KeyView {

@@ -1015,6 +1015,90 @@ TEST_CASE("an edit in one animation leaves every other one as it played", "[anim
     CHECK(GeosetAlphaPlayed(document, b, 1).front() == 0.5f);
 }
 
+TEST_CASE("a default value is one key in every animation named", "[anim][curves][c3]") {
+    // CURVE §7.3: a part hidden everywhere, then shown in every Alternate.
+    wem::Document document = Import(Keyable());
+    const u32 a = ClipNamed(document, "A");
+    const u32 b = ClipNamed(document, "B");
+    for (const char* name : {"Stand Alternate", "Walk alternate"})
+        REQUIRE_FALSE(edit::AddClip(document, 0, {name, 1.0f, false, true}).empty());
+    const u32 stand = ClipNamed(document, "Stand Alternate");
+    const u32 walk = ClipNamed(document, "Walk alternate");
+    // Every animation and never the global loop; a word whatever its case.
+    const std::vector<u32> every = edit::AnimationsNamed(document, 0, "");
+    CHECK(every == std::vector<u32>{a, b, stand, walk});
+    const std::vector<u32> alternates = edit::AnimationsNamed(document, 0, " ALTERNATE ");
+    CHECK(alternates == std::vector<u32>{stand, walk});
+    CHECK(edit::AnimationsNamed(document, 0, "swim").empty());
+
+    const edit::TrackRow visible =
+        RowOf(document, edit::NodeTracks(document, 0, NodeNamed(document, "attachment")), wem::Channel::Visibility);
+    const wem::TrackTarget targets[] = {visible.target};
+    wem::Document before = document;
+    edit::AnimEdit entry = edit::SetTrackDefault(document, 0, every, targets, visible.type, BytesOf(0.0f));
+    REQUIRE_FALSE(entry.empty());
+    const u32 id = edit::FindChannel(document.models[0], visible.target)->id;
+    for (const u32 clip : every) {
+        CHECK(edit::KeyTimes(document, clip, id) == std::vector<u32>{0u});
+        CHECK(SampleF32(document, id, clip, 500) == 0.0f);
+    }
+    for (const wem::Clip& clip : document.clips)
+        if (edit::IsGlobalLoop(clip))
+            CHECK(edit::FindSubTrack(clip, id) == nullptr);
+    CheckUndoRedo(document, entry, before);
+
+    // The Alternates alone; the others keep theirs.
+    before = document;
+    entry = edit::SetTrackDefault(document, 0, alternates, targets, visible.type, BytesOf(1.0f));
+    CHECK(SampleF32(document, id, stand, 500) == 1.0f);
+    CHECK(SampleF32(document, id, walk, 500) == 1.0f);
+    CHECK(SampleF32(document, id, a, 500) == 0.0f);
+    CheckUndoRedo(document, entry, before);
+    // Asked again, nothing changes.
+    CHECK(edit::SetTrackDefault(document, 0, alternates, targets, visible.type, BytesOf(1.0f)).empty());
+
+    // An animation keyed by hand since animates the track, and keeps its keys
+    // until Replace says otherwise.
+    KeyEntry(document, stand, visible, 500, BytesOf(0.0f));
+    REQUIRE(edit::ChangesIn(document, stand, id));
+    CHECK_FALSE(edit::ChangesIn(document, walk, id));
+    edit::DefaultEffect effect = edit::PreviewTrackDefault(document, 0, every, targets, false);
+    CHECK(effect.set == 3u);
+    CHECK(effect.animated == 1u);
+    CHECK(effect.keys == 2u);
+    edit::SetTrackDefault(document, 0, every, targets, visible.type, BytesOf(1.0f));
+    CHECK(edit::KeyTimes(document, stand, id) == std::vector<u32>{0u, 500u});
+    CHECK(SampleF32(document, id, a, 500) == 1.0f);
+    effect = edit::PreviewTrackDefault(document, 0, every, targets, true);
+    CHECK(effect.set == 4u);
+    before = document;
+    entry = edit::SetTrackDefault(document, 0, every, targets, visible.type, BytesOf(0.0f), /*replace=*/true);
+    for (const u32 clip : every) {
+        CHECK(edit::KeyTimes(document, clip, id) == std::vector<u32>{0u});
+        CHECK(SampleF32(document, id, clip, 700) == 0.0f);
+    }
+    CheckUndoRedo(document, entry, before);
+
+    // §7.2 rides along: a hidden geoset shown in the Alternates stays hidden in
+    // the animations left out, which nothing keyed before.
+    const edit::TrackRow hidden = RowOf(document, edit::GeosetTracks(document, 0, 0), wem::Channel::Alpha);
+    const wem::TrackTarget alpha[] = {hidden.target};
+    const std::vector<f32> aBefore = GeosetAlphaPlayed(document, a, 0);
+    REQUIRE(aBefore.front() == 0.0f);
+    before = document;
+    entry = edit::SetTrackDefault(document, 0, alternates, alpha, hidden.type, BytesOf(1.0f));
+    REQUIRE_FALSE(entry.empty());
+    CHECK(GeosetAlphaPlayed(document, a, 0) == aBefore);
+    CHECK(GeosetAlphaPlayed(document, stand, 0)[400] == 1.0f);
+    CheckUndoRedo(document, entry, before);
+
+    // A track on a global loop's clock has no animation to be set in.
+    const wem::TrackTarget looped[] = {edit::TrsTarget(NodeNamed(document, "looped"), edit::kTrsTranslation)};
+    CHECK(edit::PreviewTrackDefault(document, 0, every, looped, true).set == 0u);
+    CHECK(edit::SetTrackDefault(document, 0, every, looped, wem::geom::AttrType::F32x3, BytesOf(Vector3f{1, 2, 3}), true)
+              .empty());
+}
+
 TEST_CASE("a handle sets the slope and the tangent commands do what they say", "[anim][curves][c4]") {
     for (const edit::Controller controller : {edit::Controller::Hermite, edit::Controller::Bezier}) {
         INFO((controller == edit::Controller::Hermite ? "hermite" : "bezier"));

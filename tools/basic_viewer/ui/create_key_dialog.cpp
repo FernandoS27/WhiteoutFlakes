@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -68,11 +69,13 @@ void CreateKeyDialog::Build() {
     const std::vector<u32>& selected = session->Selection().Nodes();
     const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
 
-    // A global loop is a clock, not a pose, so the list is animations alone;
-    // a source that stopped being one (a delete, an undo) falls back to the
-    // first that is.
-    if (!edit::IsPoseSource(document, model, source_))
-        source_ = clips.animations.empty() ? wem::kInvalidIndex : clips.animations.front();
+    // Any clip of the model: an animation poses the channels the animations
+    // key, a global loop the ones it runs. A source that stopped being one (a
+    // delete, an undo) falls back to the first there is.
+    if (!edit::IsModelClip(document, model, source_))
+        source_ = !clips.animations.empty()    ? clips.animations.front()
+                  : !clips.globalLoops.empty() ? clips.globalLoops.front()
+                                               : wem::kInvalidIndex;
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -94,11 +97,19 @@ void CreateKeyDialog::Build() {
     // ---- Where the pose comes from, and where it goes ----
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
     if (ImGui::BeginCombo(i18n::tr("createkey.source"), document.clips[source_].name.c_str())) {
-        for (const u32 clip : clips.animations) {
+        const auto item = [&](u32 clip) {
             ImGui::PushID(static_cast<int>(clip));
             if (ImGui::Selectable(document.clips[clip].name.c_str(), clip == source_))
                 source_ = clip;
             ImGui::PopID();
+        };
+        // The timeline's own list: the global loops under their header.
+        for (const u32 clip : clips.animations)
+            item(clip);
+        if (!clips.globalLoops.empty()) {
+            ImGui::SeparatorText(i18n::tr("timeline.global_loops"));
+            for (const u32 clip : clips.globalLoops)
+                item(clip);
         }
         ImGui::EndCombo();
     }
@@ -120,6 +131,9 @@ void CreateKeyDialog::Build() {
     };
     timeField("createkey.source_time", "createkey.source_time.frames", sourceMs_,
               static_cast<i32>(edit::ClipMs(document.clips[source_])));
+    // The source's own clock at that time; the other stays at the playhead.
+    const edit::PoseTime sourceTime = edit::SourceTime(document, model, source_, static_cast<u32>(sourceMs_),
+                                                       app.Edit().PlayheadTime());
 
     const bool destinationOk = edit::IsModelClip(document, model, timeline.clip);
     const i32 destinationEnd =
@@ -144,15 +158,16 @@ void CreateKeyDialog::Build() {
     // used, because the pairing is a heuristic.
     const auto axis = static_cast<edit::MirrorAxis>(session->SkinTools().mirrorAxis);
     ImGui::Checkbox(i18n::tr("createkey.mirror"), &mirror_);
-    // Where the keys LAND: each node's pair under Mirror, the node otherwise.
-    // What is refused below is asked of these, not of the selection — a pair's
-    // channel can be on a global loop when its source's is not.
-    std::vector<u32> landing = selected;
+    // Each key's two ends: the node its pose is read from, and where it LANDS,
+    // its pair under Mirror and itself otherwise. What the destination refuses
+    // below is asked of the landing, not of the selection — a pair's channel
+    // can be on a global loop when its source's is not.
+    std::vector<std::pair<u32, u32>> writes;
+    for (const u32 node : selected)
+        writes.push_back({node, node});
     if (mirror_) {
         const edit::MirrorPlan plan = edit::PlanMirror(tree, selected, axis);
-        landing.clear();
-        for (const auto& [from, onto] : plan.pairs)
-            landing.push_back(onto);
+        writes = plan.pairs;
         char heading[128];
         std::snprintf(heading, sizeof(heading), i18n::tr("createkey.pairs"),
                       static_cast<int>(plan.pairs.size()), static_cast<int>(plan.unmatched.size()));
@@ -169,21 +184,30 @@ void CreateKeyDialog::Build() {
     }
 
     // ---- What it will refuse, said before OK ----
+    bool posed = false;
     bool anything = false;
     if (selected.empty()) {
         ui::Warn(ui::kWarnAmber, i18n::tr("createkey.select"));
     } else {
-        for (const u32 node : landing) {
+        for (const auto& [from, onto] : writes) {
             for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation, edit::kTrsScale}) {
-                if (!(filter & kind))
+                // A channel on the other clock is not the source's to give,
+                // so the destination is not asked about it.
+                if (!(filter & kind) || !edit::PosesChannel(document, model, source_, from, kind))
                     continue;
-                const std::string why = overlay_.KeyRefusalFor(*session, node, kind);
+                posed = true;
+                const std::string why = overlay_.KeyRefusalFor(*session, onto, kind);
                 if (why.empty()) {
                     anything = true;
                     continue;
                 }
-                ui::Warn(ui::kWarnAmber, (std::string(NameOf(tree, node)) + ": " + why).c_str());
+                ui::Warn(ui::kWarnAmber, (std::string(NameOf(tree, onto)) + ": " + why).c_str());
             }
+        }
+        if (!posed && filter != 0 && !writes.empty()) {
+            char line[320];
+            std::snprintf(line, sizeof(line), i18n::tr("createkey.not_posed"), document.clips[source_].name.c_str());
+            ui::Warn(ui::kWarnAmber, line);
         }
     }
 
@@ -191,14 +215,14 @@ void CreateKeyDialog::Build() {
     ImGui::BeginDisabled(!anything || filter == 0 || !destinationOk);
     if (ImGui::Button(i18n::tr("createkey.ok"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
         const u32 at = static_cast<u32>(destinationMs_);
-        const edit::NodePose source = edit::PoseNodes(
-            document, model, edit::PoseTime{source_, static_cast<u32>(sourceMs_), sourceMs_});
+        const edit::NodePose source = edit::PoseNodes(document, model, sourceTime);
         const edit::NodePose now =
             edit::PoseNodes(document, model, edit::PoseTime{timeline.clip, at, static_cast<i32>(at)});
         session->Commit(edit::CreateKeys(document, model, timeline.clip, selected, filter, at,
                                          source, now,
                                          mirror_ ? std::optional<edit::MirrorAxis>(axis)
-                                                 : std::nullopt));
+                                                 : std::nullopt,
+                                         source_));
         open_ = false;
     }
     ImGui::EndDisabled();
@@ -210,8 +234,7 @@ void CreateKeyDialog::Build() {
     // The pose about to be pasted, standing beside the pose there now (§10.7):
     // the overlay draws it next frame as a ghost of the selection's subtree.
     if (open_) {
-        sourcePose_ = edit::PoseNodes(
-            document, model, edit::PoseTime{source_, static_cast<u32>(sourceMs_), sourceMs_});
+        sourcePose_ = edit::PoseNodes(document, model, sourceTime);
         ctx_.createKeySource = &sourcePose_;
     }
 }

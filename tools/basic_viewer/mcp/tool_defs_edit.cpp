@@ -267,7 +267,7 @@ constexpr RouterOp kTrackOps[] = {
     {"key", "track_key"},           {"erase", "track_erase"},       {"animate", "track_animate"},
     {"tangents", "key_tangents"},   {"tcb", "key_tcb"},             {"move", "keys_move"},
     {"copy", "keys_move", kCopyKeys}, {"scale", "keys_scale"},      {"flatten", "keys_flatten"},
-    {"linearize", "keys_linearize"},
+    {"linearize", "keys_linearize"}, {"default", "track_default"},
 };
 constexpr RouterOp kStageOps[] = {
     {"add", "stage_add"},           {"set", "record_set", kStageRecord}, {"remove", "stage_remove"},
@@ -312,6 +312,9 @@ constexpr Router kWorkspaceRouters[] = {
      "- tangents {clip, ms, target, in, out}; tcb {clip, ms, target, tension, continuity, bias}\n"
      "- move / copy {clip, target | node, ms?, by_ms}; scale {clip, target | node, ms?, what: time|value, factor, "
      "pivot_ms?}; flatten / linearize {clip, target | node, ms?}: a Hermite or Bezier track's tangents.\n"
+     "- default {target, value, name_contains?, replace?}: one value held through every animation, or those "
+     "whose name contains a word (\"Alternate\"); an animation whose keys change the value keeps them unless "
+     "replace.\n"
      "Events (a sound, a splat) are clip_edit's event_add.",
      kTrackOps},
     {"stage_edit", "Constraints and IK stages",

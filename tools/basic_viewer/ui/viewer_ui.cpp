@@ -2772,7 +2772,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     const bool curves = panel == "edit-curves-track" || panel == "edit-curves-rest" || panel == "edit-curves" ||
                         panel == "edit-curves-normalized" || panel == "edit-curves-filters" ||
                         panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi" ||
-                        panel == "edit-curves-texture";
+                        panel == "edit-curves-default" || panel == "edit-curves-texture";
     if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
         panel == "edit-anim-dialog-multi" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
@@ -5429,8 +5429,11 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
     // `edit-curves-visibility`: the first visibility Stand keys, in a track
     // window on its first key — the key bar's box and number — and `-multi`
     // on its first two, which take one value together.
-    if (panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi") {
-        const usize count = panel == "edit-curves-visibility" ? 1 : 2;
+    // `edit-curves-default`: the first visibility's Set Default Value, keyed
+    // or not, asked of the animations named "stand".
+    if (panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi" ||
+        panel == "edit-curves-default") {
+        const usize count = panel == "edit-curves-default" ? 0 : panel == "edit-curves-visibility" ? 1 : 2;
         const wem::NodeTree* nodes = session->Nodes();
         for (u32 n = 0; nodes && n < nodes->size(); ++n) {
             for (const edit::TrackRow& row : edit::NodeTracks(document, model, n)) {
@@ -5441,7 +5444,10 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
                 CurveWindow* window = curveEditor_.TrackWindow(row.target);
                 if (!window)
                     return false;
-                window->SelectForShot(row.target, 0, count);
+                if (panel == "edit-curves-default")
+                    window->DefaultForShot(*session, row, "stand");
+                else
+                    window->SelectForShot(row.target, 0, count);
                 return true;
             }
         }

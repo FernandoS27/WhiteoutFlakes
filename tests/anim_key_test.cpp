@@ -1857,8 +1857,8 @@ TEST_CASE("no paste appends a channel", "[anim][a6]") {
 }
 
 TEST_CASE("a global loop is not a pose source", "[anim][a6]") {
-    // It runs on the world clock through every animation: there is no one time
-    // to read it at, so the dialog does not offer it.
+    // It poses only the channels it runs, so a new animation cannot start
+    // from one and the Sequences dialog does not offer it.
     edit::EditSession session = Session();
     wem::Document& document = session.Document();
     CHECK(edit::IsPoseSource(document, 0, ClipNamed(document, "Walk")));
@@ -1868,6 +1868,53 @@ TEST_CASE("a global loop is not a pose source", "[anim][a6]") {
     document.clips.push_back(loop);
     CHECK_FALSE(edit::IsPoseSource(document, 0, static_cast<u32>(document.clips.size() - 1)));
     CHECK_FALSE(edit::IsPoseSource(document, 0, wem::kInvalidIndex));
+}
+
+TEST_CASE("Create Key copies a global loop on its own clock", "[anim][a6]") {
+    // A clip poses the channels on its clock (§1.4): `plain` turns in the loop
+    // and moves in Walk, so the loop gives its turn and Walk its move.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 plain = NodeNamed(document, "plain");
+    REQUIRE(session.Commit(edit::AddClip(document, 0, {"Blink", 1.0f, true, true})));
+    const u32 loop = static_cast<u32>(document.clips.size() - 1);
+    const Quaternion turned = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.3f);
+    edit::WriteKey(document, 0, loop, plain, edit::kTrsRotation, 200, Bytes(turned), Bytes(Quaternion{0, 0, 0, 1}));
+    CHECK(edit::PosesChannel(document, 0, loop, plain, edit::kTrsRotation));
+    CHECK_FALSE(edit::PosesChannel(document, 0, loop, plain, edit::kTrsTranslation));
+    CHECK(edit::PosesChannel(document, 0, walk, plain, edit::kTrsTranslation));
+    CHECK_FALSE(edit::PosesChannel(document, 0, walk, plain, edit::kTrsRotation));
+
+    // The loop at 200 with the playhead in Walk: its own clock moves there,
+    // and the animations' stays where the playhead has it.
+    const edit::PoseTime playhead{walk, 600, 0};
+    const edit::NodePose source = edit::PoseNodes(document, 0, edit::SourceTime(document, 0, loop, 200, playhead));
+    CHECK(Close(source.r[plain], turned, 1e-5f));
+    CHECK((source.t[plain] - edit::PoseNodes(document, 0, playhead).t[plain]).length() < 1e-5f);
+
+    // Keyed further along the loop, the turn alone.
+    const std::vector<u32> nodes = {plain};
+    const edit::NodePose now = edit::PoseNodes(document, 0, edit::PoseTime{loop, 700, 700});
+    REQUIRE_FALSE(
+        edit::CreateKeys(document, 0, loop, nodes, edit::kTrsAll, 700, source, now, std::nullopt, loop).empty());
+    const wem::SubTrack* track = TrackOf(document, loop, plain, edit::kTrsRotation);
+    REQUIRE(track != nullptr);
+    const std::vector<u32> times = TimesOf(*track);
+    const auto at = std::find(times.begin(), times.end(), 700u);
+    REQUIRE(at != times.end());
+    CHECK(Close(ValueAt<Quaternion>(*track, static_cast<usize>(at - times.begin())), turned, 1e-5f));
+
+    // Stand cannot take the loop's turn, and the move in that pose is Walk's,
+    // not the loop's to give. Nor does Walk's pose give the loop its turn.
+    CHECK(edit::CreateKeys(document, 0, stand, nodes, edit::kTrsAll, 400, source,
+                           edit::PoseNodes(document, 0, edit::PoseTime{stand, 400, 400}), std::nullopt, loop)
+              .empty());
+    CHECK(edit::CreateKeys(document, 0, loop, nodes, edit::kTrsAll, 400,
+                           edit::PoseNodes(document, 0, edit::SourceTime(document, 0, walk, 600)),
+                           edit::PoseNodes(document, 0, edit::PoseTime{loop, 400, 400}), std::nullopt, walk)
+              .empty());
 }
 
 TEST_CASE("a mirrored Create Key writes on the pair, and nothing for a node with none",

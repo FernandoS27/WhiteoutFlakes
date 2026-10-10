@@ -526,6 +526,7 @@ bool CurveWindow::Build(edit::EditSession& session) {
         keyBarHeight_ = ImGui::GetCursorPosY() - barTop;
         BuildContextMenu(session);
         track_ui::BuildNoneConfirm(session, noneConfirm_);
+        track_ui::BuildDefaultValue(session, defaultValue_);
     }
     ImGui::End();
     if (!open) {
@@ -1249,6 +1250,12 @@ void CurveWindow::SelectForShot(const wem::TrackTarget& target, usize first, usi
     shotTarget_ = target;
     shotFirst_ = first;
     shotCount_ = count;
+}
+
+void CurveWindow::DefaultForShot(const edit::EditSession& session, const edit::TrackRow& row, std::string token) {
+    track_ui::OpenDefaultValue(session, defaultValue_, {row});
+    defaultValue_.named = true;
+    defaultValue_.token = std::move(token);
 }
 
 // ---- Framing (§10) --------------------------------------------------------------------
@@ -2178,6 +2185,13 @@ void CurveWindow::BuildContextMenu(edit::EditSession& session) {
         }
         ImGui::EndMenu();
     }
+    // Set Default Value (§7.3) for the one track: several are the tree's.
+    const std::string refused =
+        rows.size() == 1 ? track_ui::DefaultRefusal(session, rows.front()) : std::string();
+    if (ImGui::MenuItem(T("curves.default_value"), nullptr, false, rows.size() == 1 && refused.empty() && !playing))
+        track_ui::OpenDefaultValue(session, defaultValue_, rows);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", refused.empty() ? T("curves.default_value.tip") : refused.c_str());
     ImGui::Separator();
     if (ImGui::MenuItem(T("curves.frame"), hotkeys::Label(hotkeys::Hotkey::FrameWindow).c_str()))
         Frame(session);

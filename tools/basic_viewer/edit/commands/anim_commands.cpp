@@ -532,6 +532,28 @@ std::optional<std::vector<u8>> ValueArg(Args& args, std::string_view key, geom::
     return out;
 }
 
+/// `value` as a key of @p row holds it. A layer's texture is named as
+/// everything else names one, by its handle; a number is its index in the
+/// table, which has to hold it.
+std::optional<std::vector<u8>> TrackValueArg(Args& args, const EditSession& session, const TrackRow& row,
+                                             geom::AttrType type) {
+    const bool texture = IsTextureTrack(row.target, type);
+    if (const json::Value* named = args.Raw("value"); texture && named && named->isString()) {
+        const u32 handle = args.Handle(HandleKind::Texture, "value");
+        return args.Ok() ? std::optional<std::vector<u8>>(Bytes(handle)) : std::nullopt;
+    }
+    std::optional<std::vector<u8>> value = ValueArg(args, "value", type);
+    if (value && texture) {
+        u32 index = 0;
+        std::memcpy(&index, value->data(), sizeof(index));
+        const usize textures = session.Document().textures.size();
+        if (index >= textures)
+            args.Fail("value " + std::to_string(index) + " is past the document's " + std::to_string(textures) +
+                      " texture(s); a texture's handle names it");
+    }
+    return value;
+}
+
 /// The keys a key command names in @p clip: one track's (target), or a node's
 /// channels (node, channels), at the times ms lists or all of them.
 std::vector<KeyRef> KeysArg(Args& args, const EditSession& session, u32 clip) {
@@ -598,24 +620,7 @@ CommandResult TrackKey(CommandContext& context, const json::Value& json) {
         return args.Failed();
     const geom::AttrType type = TypeOf(session, *row);
     wem::Document& document = session.Document();
-    // A layer's texture is named as everything else names one, by its handle;
-    // a number is its index in the table, which has to hold it.
-    std::optional<std::vector<u8>> value;
-    if (const json::Value* named = args.Raw("value");
-        IsTextureTrack(row->target, type) && named && named->isString()) {
-        const u32 texture = args.Handle(HandleKind::Texture, "value");
-        if (args.Ok())
-            value = Bytes(texture);
-    } else {
-        value = ValueArg(args, "value", type);
-        if (value && IsTextureTrack(row->target, type)) {
-            u32 texture = 0;
-            std::memcpy(&texture, value->data(), sizeof(texture));
-            if (texture >= document.textures.size())
-                args.Fail("value " + std::to_string(texture) + " is past the document's " +
-                          std::to_string(document.textures.size()) + " texture(s); a texture's handle names it");
-        }
-    }
+    const std::optional<std::vector<u8>> value = TrackValueArg(args, session, *row, type);
     if (!args.Ok())
         return args.Failed();
     const u32 model = session.ModelIndex();
@@ -669,6 +674,42 @@ CommandResult TrackAnimate(CommandContext& context, const json::Value& json) {
             edit = SetController(document, model, channel->id, to);
     return Committed(session, std::move(edit), "The track is animated, its keys interpolated that way.",
                      "Nothing changed: the track is animated that way already, or its clock is another clip's.");
+}
+
+CommandResult TrackDefault(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::string named = args.String("name_contains");
+    const bool replace = args.Bool("replace", false);
+    const std::optional<TrackRow> row = TrackArg(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    const geom::AttrType type = TypeOf(session, *row);
+    const std::optional<std::vector<u8>> value = TrackValueArg(args, session, *row, type);
+    if (!args.Ok())
+        return args.Failed();
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const std::vector<u32> clips = AnimationsNamed(document, model, named);
+    if (clips.empty())
+        return CommandResult::Fail(named.empty() ? "The model has no animation."
+                                                 : "No animation's name contains '" + named + "'.");
+    const KeyGate gate = CanKeyTrack(document, model, clips.front(), row->target);
+    if (!gate.ok())
+        return CommandResult::Fail(std::string("Cannot key that: ") + RefusalText(gate.refusal) + ".");
+    const wem::TrackTarget targets[] = {row->target};
+    const DefaultEffect effect = PreviewTrackDefault(document, model, clips, targets, replace);
+    if (effect.set == 0)
+        return CommandResult::Fail("Every animation named animates the track already and keeps its keys; "
+                                   "replace: true replaces them.");
+    const u32 kept = replace ? 0u : effect.animated;
+    return Committed(session, SetTrackDefault(document, model, clips, targets, type, *value, replace),
+                     "The track holds the value through " + std::to_string(effect.set) + " animation(s)" +
+                         (kept != 0 ? "; " + std::to_string(kept) + " animate it and keep their keys (replace: true "
+                                                                     "replaces them)"
+                                    : std::string()) +
+                         ".",
+                     "Nothing changed: those animations hold that value already.");
 }
 
 CommandResult KeyTangents(CommandContext& context, const json::Value& json) {
@@ -843,13 +884,11 @@ CommandResult ClipCopyPose(CommandContext& context, const json::Value& json) {
         return args.Failed();
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    if (!IsPoseSource(document, model, from))
-        return CommandResult::Fail("from_clip must be one of the model's animations, not a global loop.");
-    const NodePose source = PoseNodes(document, model, PoseTime{from, fromMs, static_cast<i32>(fromMs)});
+    const NodePose source = PoseNodes(document, model, SourceTime(document, model, from, fromMs));
     const NodePose now = PoseNodes(document, model, PoseTime{clip, ms, static_cast<i32>(ms)});
     return Committed(session,
                      CreateKeys(document, model, clip, nodes, filter, ms, source, now,
-                                mirror ? std::optional<MirrorAxis>(axis) : std::nullopt),
+                                mirror ? std::optional<MirrorAxis>(axis) : std::nullopt, from),
                      std::string(mirror ? "Mirrored" : "Copied") + " the pose at " + std::to_string(fromMs) + " ms onto " +
                          std::to_string(ms) + " ms.",
                      "Nothing changed: no named node is animated in from_clip, or the pose is there already.");
@@ -1062,6 +1101,15 @@ void RegisterAnimCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"clip":{"type":"string"},)" + target +
               R"(,"controller":{"type":"string","enum":["step","linear","hermite","tcb","bezier"]}},"required":["clip","target","controller"],"additionalProperties":false})",
           {.idempotent = true}, TrackAnimate);
+    r.Add("track_default",
+          "Hold one value on a track through every animation, or those whose name contains a word: one key at 0 "
+          "in each. Hidden everywhere, then shown in every Alternate, is two calls.",
+          R"({"type":"object","properties":{)" + target +
+              R"(,"value":{"description":"As track_key's."},
+              "name_contains":{"type":"string","description":"Only the animations whose name contains this, case ignored; every animation when absent."},
+              "replace":{"type":"boolean","default":false,"description":"Also where an animation's keys change the value: they are replaced by the one key. Off, such an animation is left as it is."}},
+              "required":["target","value"],"additionalProperties":false})",
+          {.destructive = true, .idempotent = true}, TrackDefault);
     r.Add("key_tangents", "Set a Hermite or Bezier key's in and out tangents (whole values of the track's type).",
           R"({"type":"object","properties":{"clip":{"type":"string"},"ms":{"type":"integer","minimum":0},)" + target +
               R"(,"in":{},"out":{}},"required":["clip","ms","target","in","out"],"additionalProperties":false})",
@@ -1095,7 +1143,7 @@ void RegisterAnimCommands(CommandRegistry& r) {
           {}, ClipFromPose);
     r.Add("clip_copy_pose",
           "Key a clip at ms with the pose another (or the same) clip has at from_ms: all nodes or the named ones, "
-          "mirrored onto the other side when asked.",
+          "mirrored onto the other side when asked. A global loop gives the channels it runs, an animation the rest.",
           R"({"type":"object","properties":{"from_clip":{"type":"string"},"from_ms":{"type":"integer","minimum":0},
             "clip":{"type":"string"},"ms":{"type":"integer","minimum":0},"nodes":{"description":"Node handles; all when absent."},
             "channels":{"type":"array","items":{"type":"string","enum":["translate","rotate","scale"]}},
