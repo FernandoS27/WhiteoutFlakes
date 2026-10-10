@@ -8,6 +8,7 @@
 #include "edit/edit_session.h"
 #include "edit/skin_pose.h"
 #include "edit/skin_view.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "renderer/core/weight_colour.h"
 #include "ui/skin_overlay.h"
@@ -235,7 +236,7 @@ void SkinPanel::BuildBones() {
             overlay_.ShowUnpairedBones(false);
         } else {
             ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), T("skin.panel.unpaired"),
+            ImGui::TextColored(ui::ChromeInk(ImVec4(1.0f, 0.75f, 0.35f, 1.0f)), T("skin.panel.unpaired"),
                                static_cast<unsigned>(unpaired.size()));
             ImGui::SameLine();
             if (ImGui::SmallButton(T("skin.panel.showall")))
@@ -727,7 +728,7 @@ void SkinPanel::BuildBrush() {
         return;
 
     if (session->PrimaryBone() == wem::kInvalidNode) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.35f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImVec4(1.0f, 0.75f, 0.35f, 1.0f)));
         ImGui::TextWrapped("%s", T("skin.brush.nobone"));
         ImGui::PopStyleColor();
     }
@@ -873,7 +874,7 @@ void SkinPanel::BuildEnvelope() {
         // other, so there was nothing to measure. A leaf at the origin -- a
         // Warcraft III root often is one -- is the common case. The fields
         // stay live, because typing a radius is exactly what is left to do.
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.35f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImVec4(1.0f, 0.75f, 0.35f, 1.0f)));
         ImGui::TextWrapped("%s", T("skin.envelope.nothing"));
         ImGui::PopStyleColor();
     }
@@ -1073,7 +1074,7 @@ void SkinPanel::BuildClassic() {
     }
     ImGui::Text(T("skin.panel.classic.groups"), groups.c_str());
     if (summary.overflowing != 0)
-        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), T("skin.panel.classic.overflow"),
+        ImGui::TextColored(ui::ChromeInk(ImVec4(1.0f, 0.45f, 0.35f, 1.0f)), T("skin.panel.classic.overflow"),
                            summary.overflowing);
     ImGui::Text(T("skin.panel.classic.snapped"), summary.snapped);
 

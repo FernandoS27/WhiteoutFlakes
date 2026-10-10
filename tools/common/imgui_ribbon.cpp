@@ -1,4 +1,5 @@
 #include "imgui_ribbon.h"
+#include "imgui_palette.h"
 
 #include <imgui_internal.h>
 
@@ -3543,7 +3544,10 @@ f32 LargeButtonWidth(const char* label) {
 /// The group as a drop-down: one large button wearing the group's icon and
 /// caption, and the body inside the popup it opens. The caption band under it
 /// carries a chevron instead of the caption, which the button already says.
-void CollapsedGroup(const char* caption, Icon icon, const std::function<void()>& body) {
+/// @p alsoHolds is a second caption HoldGroupOpen opens it by: the group that
+/// shares this drop-down (RibbonGroupPair).
+void CollapsedGroup(const char* caption, Icon icon, const std::function<void()>& body,
+                    const char* alsoHolds = nullptr) {
     const f32 left = ImGui::GetCursorScreenPos().x;
     const f32 lit = GroupCard(ImGui::GetID("##card"), left, left + LargeButtonWidth(caption));
     s_ribbon.onCard = true;
@@ -3554,7 +3558,9 @@ void CollapsedGroup(const char* caption, Icon icon, const std::function<void()>&
     // The `--ui-shot` harness has no pointer, and a group that collapsed is a
     // group no shot can show. Re-requested every frame, because a window
     // appearing takes focus and closes popups.
-    if (clicked || (s_heldGroup != nullptr && std::strcmp(s_heldGroup, caption) == 0))
+    const bool held = s_heldGroup != nullptr && (std::strcmp(s_heldGroup, caption) == 0 ||
+                                                 (alsoHolds && std::strcmp(s_heldGroup, alsoHolds) == 0));
+    if (clicked || held)
         ImGui::OpenPopup("##groupdrop");
 
     SetNextPopupUnder(anchor);
@@ -3576,6 +3582,43 @@ void CollapsedGroup(const char* caption, Icon icon, const std::function<void()>&
                                                   ImVec2(cx, cy + w * 0.7f),
                                                   ImGui::GetColorU32(ImGuiCol_TextDisabled));
     GroupTail(nullptr, left, right, lit);
+}
+
+/// A group inline on its card, or its drop-down when it would run past the
+/// edge or leave less than @p after for what follows it. Inside the caller's
+/// PushID.
+void InlineOrCollapsed(const char* caption, Icon icon, const std::function<void()>& body, ImGuiID id,
+                       f32 after) {
+    const f32 left = ImGui::GetCursorScreenPos().x;
+    const f32 measured = MeasuredWidth(id);
+    // An unmeasured group draws inline and is measured by doing so; a measured
+    // one that would run past the edge — or leave no room for the groups after
+    // it even collapsed — collapses, and so does everything after it.
+    if (s_ribbon.collapsing || (measured > 0.0f && left + measured + after > s_ribbon.bodyRight)) {
+        if (!s_ribbon.collapsing)
+            s_collapsingFrom = caption;
+        s_ribbon.collapsing = true;
+        CollapsedGroup(caption, icon, body);
+        return;
+    }
+
+    // The card is drawn after the group, which is the only way to know how wide
+    // to make it, and under it: its own layer, merged beneath the body's.
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    s_cardLayers.Split(dl, 2);
+    s_cardLayers.SetCurrentChannel(dl, 1);
+    s_ribbon.onCard = true;
+    ImGui::BeginGroup();
+    body();
+    ImGui::EndGroup();
+    s_ribbon.onCard = false;
+    const f32 bodyLeft = ImGui::GetItemRectMin().x;
+    const f32 right = ImGui::GetItemRectMax().x;
+    s_cardLayers.SetCurrentChannel(dl, 0);
+    const f32 lit = GroupCard(id, bodyLeft, right);
+    s_cardLayers.Merge(dl);
+    RecordWidth(id, right - left);
+    GroupTail(caption, bodyLeft, right, lit);
 }
 
 } // namespace
@@ -3602,41 +3645,76 @@ void RibbonFoldedGroup(const char* caption, Icon icon, const std::function<void(
 void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& body) {
     ImGui::PushID(caption);
     const ImGuiID id = ImGui::GetID("##group");
-    const f32 left = ImGui::GetCursorScreenPos().x;
-    const f32 measured = MeasuredWidth(id);
     // The drop-down this group becomes is RibbonButton at its caption.
     const f32 dropW = LargeButtonWidth(caption);
     s_thisRow.push_back(GroupSlot{id, dropW + 2.0f * s_ribbon.groupGap});
-    // An unmeasured group draws inline and is measured by doing so; a measured
-    // one that would run past the edge — or leave no room for the groups after
-    // it even collapsed — collapses, and so does everything after it.
-    if (s_ribbon.collapsing ||
-        (measured > 0.0f && left + measured + CollapsedAfter(id) > s_ribbon.bodyRight)) {
-        if (!s_ribbon.collapsing)
-            s_collapsingFrom = caption;
-        s_ribbon.collapsing = true;
-        CollapsedGroup(caption, icon, body);
+    InlineOrCollapsed(caption, icon, body, id, CollapsedAfter(id));
+    ImGui::PopID();
+}
+
+void RibbonGroupPair(const char* caption, Icon icon, const std::function<void()>& body,
+                     const char* lastCaption, Icon lastIcon, const std::function<void()>& lastBody) {
+    const f32 gap = 2.0f * s_ribbon.groupGap;
+    const f32 lastSlot = LargeButtonWidth(lastCaption) + gap;
+    // The id RibbonGroup gives the last one, so it is measured once however it
+    // is drawn.
+    ImGui::PushID(lastCaption);
+    const ImGuiID lastId = ImGui::GetID("##group");
+    ImGui::PopID();
+    // One slot for the two, whichever way they draw: what the groups before
+    // them reserve must not follow the choice below, or a row that folded for
+    // two drop-downs would keep them and stay folded.
+    s_thisRow.push_back(GroupSlot{lastId, lastSlot});
+
+    if (ImGui::GetCursorScreenPos().x + LargeButtonWidth(caption) + lastSlot <= s_ribbon.bodyRight) {
+        ImGui::PushID(caption);
+        InlineOrCollapsed(caption, icon, body, ImGui::GetID("##group"), lastSlot);
+        ImGui::PopID();
+        ImGui::PushID(lastCaption);
+        InlineOrCollapsed(lastCaption, lastIcon, lastBody, lastId, 0.0f);
         ImGui::PopID();
         return;
     }
 
-    // The card is drawn after the group, which is the only way to know how wide
-    // to make it, and under it: its own layer, merged beneath the body's.
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    s_cardLayers.Split(dl, 2);
-    s_cardLayers.SetCurrentChannel(dl, 1);
-    s_ribbon.onCard = true;
-    ImGui::BeginGroup();
-    body();
-    ImGui::EndGroup();
-    s_ribbon.onCard = false;
-    const f32 bodyLeft = ImGui::GetItemRectMin().x;
-    const f32 right = ImGui::GetItemRectMax().x;
-    s_cardLayers.SetCurrentChannel(dl, 0);
-    const f32 lit = GroupCard(id, bodyLeft, right);
-    s_cardLayers.Merge(dl);
-    RecordWidth(id, right - left);
-    GroupTail(caption, bodyLeft, right, lit);
+    if (!s_ribbon.collapsing)
+        s_collapsingFrom = caption;
+    s_ribbon.collapsing = true;
+    ImGui::PushID(lastCaption);
+    CollapsedGroup(
+        lastCaption, lastIcon,
+        [&] {
+            // Side by side as on the row, each over its caption, a rule between.
+            const f32 top = s_ribbon.bodyOrigin.y;
+            const f32 captionY = top + s_ribbon.layout.contentH;
+            ImGui::BeginGroup();
+            body();
+            ImGui::EndGroup();
+            const f32 lo = ImGui::GetItemRectMin().x;
+            const f32 mid = ImGui::GetItemRectMax().x;
+            ImGui::SameLine(0.0f, gap);
+            ImGui::BeginGroup();
+            lastBody();
+            ImGui::EndGroup();
+            const f32 lastLo = ImGui::GetItemRectMin().x;
+            const f32 hi = ImGui::GetItemRectMax().x;
+
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImU32 ink = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+            const auto under = [&](const char* text, f32 from, f32 to) {
+                dl->AddText(ImVec2(std::floor((from + to - ImGui::CalcTextSize(text).x) * 0.5f), captionY), ink,
+                            text);
+            };
+            under(caption, lo, mid);
+            under(lastCaption, lastLo, hi);
+            // Mixed opaque, as a card's edge is: the border colour is lost on a popup.
+            const f32 rule = std::floor((mid + lastLo) * 0.5f);
+            dl->AddLine(ImVec2(rule, top), ImVec2(rule, captionY + s_ribbon.layout.captionH),
+                        Mix(ImGui::GetColorU32(ImGuiCol_PopupBg), ImGui::GetColorU32(ImGuiCol_Text), 0.22f));
+            // The captions are on the draw list; this is their band.
+            ImGui::SetCursorScreenPos(ImVec2(lo, captionY));
+            ImGui::Dummy(ImVec2(hi - lo, s_ribbon.layout.captionH));
+        },
+        caption);
     ImGui::PopID();
 }
 
@@ -3684,7 +3762,7 @@ ImU32 GlyphColour(bool enabled, bool active, f32 lit) {
     if (!enabled)
         return ImGui::GetColorU32(ImGuiCol_TextDisabled);
     const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
-    return active ? text : Mix(text, Mix(ImGui::GetColorU32(ImGuiCol_ButtonHovered), IM_COL32_WHITE, 0.62f), lit);
+    return active ? text : Mix(text, AccentInk(0.62f), lit);
 }
 
 } // namespace
@@ -3796,7 +3874,7 @@ void TooltipText(const char* text) {
         const char* end = std::strchr(line, '\n');
         const bool keys = *line == kTooltipKeysMark;
         if (keys)
-            ImGui::PushStyleColor(ImGuiCol_Text, kKeysColour);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(kKeysColour));
         ImGui::TextUnformatted(line + (keys ? 1 : 0), end);
         if (keys)
             ImGui::PopStyleColor();

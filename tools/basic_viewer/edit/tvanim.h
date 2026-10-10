@@ -162,6 +162,11 @@ struct TvGame {
     /// The widest turn the game plays between two keys of @p type the way it
     /// was keyed, in radians; 0 for no limit. What the next-key notice reads.
     f32 (*widestTurn)(wem::geom::AttrType type);
+    /// The widest turn about @p pivot that two keys play as that turn (§5.4):
+    /// between them the game turns about its own centre while the translation
+    /// runs straight, so the set swings off the pivot, further the wider the
+    /// span. In radians; 0 for no limit, which is the game's own centre.
+    f32 (*widestTurnAbout)(const Vector2f& pivot);
     /// Convert to Keys (§3.4): @p subject's rate written as the keys the file
     /// would hold for it, on a global loop of its period, and the rate zeroed.
     /// The document is written; the entries are the caller's to journal.
@@ -225,6 +230,9 @@ struct TvGesture {
     TvSubject subject;
     KeyDrag keys;
     u32 ms = 0;
+    /// Where the global loops stood on the press: a turn about a pivot reads
+    /// the span behind the playhead (§5.4).
+    i32 globalMs = 0;
     u8 tracks = 0; ///< `TvBit`s: what it writes.
     /// What the three tracks showed on the press, and each as a key of its
     /// track's type: what a first key away from 0 holds at 0.
@@ -254,9 +262,12 @@ TvGate BeginTvGesture(wem::Document& document, u32 model, const TvGame& game, co
 /// One frame: the document back on the press's base, then @p values keyed at
 /// the playhead on the gesture's tracks. @p turned is the whole turn since the
 /// press, which the values' angle cannot say past half a circle; a turn the
-/// game would play the short way gets in-between keys (§5.4).
+/// game would play the short way gets in-between keys (§5.4). @p about is the
+/// point a turn was made about where the gesture writes Translation with it:
+/// the in-between keys are then on both tracks, and close enough together
+/// that the game plays the turn about that point.
 void TrackTvGesture(wem::Document& document, u32 model, const TvGame& game, TvGesture& gesture,
-                    const TvValues& values, f32 turned);
+                    const TvValues& values, f32 turned, const Vector2f* about = nullptr);
 
 /// The release: every track the gesture wrote, as one entry. A gesture that
 /// ended where it began puts the press's state back and returns an empty one.

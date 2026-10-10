@@ -9,6 +9,7 @@
 #include "edit/effect_edits.h"
 #include "edit/effect_inspect.h"
 #include "edit/effect_stage_doc.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "renderer/effect_inspect.h"
 #include "renderer/particle/base/emitter_desc.h"
@@ -378,11 +379,11 @@ void EffectAids::BuildTexture(edit::EditSession& session, u32 node) {
         ImGui::TextDisabled("%s, %s", info, cell);
         if (image->width % static_cast<int>(cols) != 0 || image->height % static_cast<int>(rows) != 0) {
             ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextColored(kWarn, "%s", T("effects.texture.uneven"));
+            ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T("effects.texture.uneven"));
             ImGui::PopTextWrapPos();
         }
     } else if (textureMissing_) {
-        ImGui::TextColored(kWarn, "%s", T("tex.preview.missing"));
+        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T("tex.preview.missing"));
     }
     ImGui::PopID();
 }
@@ -640,7 +641,7 @@ void EffectAids::BuildNumbers(edit::EditSession& session, u32 node) {
         warnings.push_back("effects.warn.never_emits");
     ImGui::PushTextWrapPos(0.0f);
     for (const char* key : warnings)
-        ImGui::TextColored(kWarn, "%s", T(key));
+        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T(key));
     ImGui::PopTextWrapPos();
     ImGui::PopID();
 }
@@ -712,7 +713,7 @@ void EffectAids::BuildRibbonMaterial(edit::EditSession& session, u32 node) {
     ImGui::PushID("material");
     if (noMaterial_) {
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(kWarn, "%s", T("effects.warn.no_material"));
+        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T("effects.warn.no_material"));
         ImGui::PopTextWrapPos();
         ImGui::PopID();
         return;
@@ -745,7 +746,7 @@ void EffectAids::BuildRibbonMaterial(edit::EditSession& session, u32 node) {
     ImGui::BeginGroup();
     ImGui::TextUnformatted(p.materialSlot < model.materialSlots.size() ? model.materialSlots[p.materialSlot].c_str() : "");
     if (extraLayers_)
-        ImGui::TextColored(kWarn, "%s", T("effects.ribbon.first_layer_only"));
+        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T("effects.ribbon.first_layer_only"));
     ImGui::EndGroup();
 
     // The first layer's texture, with the grid as the runtime cuts a ribbon's:
@@ -975,7 +976,7 @@ void EffectAids::BuildRibbonNumbers(edit::EditSession& session, u32 node) {
         warnings.push_back("effects.warn.missing_texture");
     ImGui::PushTextWrapPos(0.0f);
     for (const char* key : warnings)
-        ImGui::TextColored(kWarn, "%s", T(key));
+        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T(key));
     ImGui::PopTextWrapPos();
     ImGui::PopID();
 }

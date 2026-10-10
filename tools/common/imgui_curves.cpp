@@ -1,5 +1,7 @@
 #include "imgui_curves.h"
 
+#include "imgui_palette.h"
+
 #include "imgui_timeline.h"
 
 #include <algorithm>
@@ -280,8 +282,8 @@ void DrawTags(ImDrawList* dl, const std::vector<Tag>& tags, ImVec2 lo, ImVec2 hi
     constexpr f32 kBar = 2.0f;
     const f32 row = textHeight + 3.0f;
     const f32 space = ImGui::CalcTextSize(" ").x;
-    const ImU32 plate = Faded(ImGui::GetColorU32(ImGuiCol_TitleBgActive), 0.88f);
-    const ImU32 plain = ImGui::GetColorU32(ImGuiCol_Text);
+    const ImU32 plate = Faded(ui::WellPlate(), 0.88f);
+    const ImU32 plain = ui::WellInk();
     std::vector<ImVec4> placed;
     placed.reserve(groups.size());
     for (const Group& group : groups) {
@@ -615,9 +617,13 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
 
     // ---- The picture ----
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImU32 dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    // The graph is a canvas, dark under either interface, and what is on it is
+    // in a well's ink; the ruler over it is the interface's own.
+    const ImU32 ground = ui::CanvasColor();
+    const ImU32 dim = ui::WellInkQuiet();
+    const ImU32 rulerInk = ImGui::GetColorU32(ImGuiCol_TextDisabled);
     const ImU32 grid = Faded(dim, 0.25f);
-    dl->AddRectFilled(graphMin, graphMax, ImGui::GetColorU32(ImGuiCol_FrameBg));
+    dl->AddRectFilled(graphMin, graphMax, ground);
     dl->AddRectFilled(rulerMin, rulerMax, ImGui::GetColorU32(ImGuiCol_TitleBg));
 
     // The ruler: the timeline's own ladder.
@@ -639,11 +645,11 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
         if (!isMajor && x < labelEnd)
             continue;
         dl->AddLine(ImVec2(x, rulerMax.y - (isMajor ? in.rulerHeight * 0.45f : in.rulerHeight * 0.2f)),
-                    ImVec2(x, rulerMax.y), dim);
+                    ImVec2(x, rulerMax.y), rulerInk);
         if (isMajor) {
             char label[32];
             FormatSeconds(label, sizeof(label), t);
-            dl->AddText(ImVec2(x + 3.0f, rulerMin.y + 1.0f), dim, label);
+            dl->AddText(ImVec2(x + 3.0f, rulerMin.y + 1.0f), rulerInk, label);
             labelEnd = x + 3.0f + ImGui::CalcTextSize(label).x + 3.0f;
             dl->AddLine(ImVec2(x, graphMin.y), ImVec2(x, graphMax.y), grid);
         }
@@ -762,7 +768,6 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     // at full size where there is room, and down to a point where there is not,
     // so a curve keyed every frame is not a string of beads. The selected ones
     // are drawn whole, and over the rest.
-    const ImU32 ground = ImGui::GetColorU32(ImGuiCol_FrameBg);
     for (usize i = 0; i < in.dots.size(); ++i) {
         const CurveDot& dot = in.dots[i];
         if (dot.selected)
@@ -806,7 +811,7 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
                               IM_COL32_WHITE);
             dl->AddQuadFilled(top, right, bottom, left, col);
         } else {
-            dl->AddQuadFilled(top, right, bottom, left, ImGui::GetColorU32(ImGuiCol_FrameBg));
+            dl->AddQuadFilled(top, right, bottom, left, ground);
             dl->AddQuad(top, right, bottom, left, col, 1.6f);
         }
     }

@@ -1,10 +1,12 @@
 #pragma once
 
 // ============================================================================
-// Preferences ▸ Themes: the colour themes (ui/color_theme.h), one card each
-// with pictures of what it colours -- the timeline's three lanes, a patch of
-// mesh with a face selected and one under the pointer, the gizmo with a handle
-// in hand, and a rig. A click wears the theme at once and saves it.
+// Preferences ▸ Themes: the interface's two grounds (imgui_theme.h), a card
+// each with a window in its colours, and the colour themes (ui/color_theme.h),
+// one card each with pictures of what it colours -- the timeline's three
+// lanes, a patch of mesh with a face selected and one under the pointer, the
+// gizmo with a handle in hand, and a rig. Any of one goes with any of the
+// other; a click wears the choice and saves it.
 //
 // It also keeps told whoever holds colours of its own: a mesh's selection and
 // the ground's lines are the renderer's to draw, the gizmo is a shared widget
@@ -18,6 +20,7 @@
 
 namespace whiteout::flakes {
 
+enum class InterfaceTheme : unsigned char; // imgui_theme.h
 struct UiContext;
 
 class ThemesWindow {
@@ -33,6 +36,7 @@ public:
 
 private:
     void Card(ui::ColorTheme theme, f32 width);
+    void InterfaceCard(InterfaceTheme theme, f32 width);
     /// Hands @p theme to everything that holds colours of its own: the
     /// renderer's marks and ground lines, the gizmo and the nodes' inks.
     void Wear(ui::ColorTheme theme);
@@ -41,6 +45,9 @@ private:
     bool open_ = false;
     /// The theme last handed over; none before the first frame.
     std::optional<ui::ColorTheme> applied_;
+    /// The interface a click asked for, worn before the next frame is built:
+    /// a style is not changed under a window that is being drawn with it.
+    std::optional<InterfaceTheme> wantInterface_;
 };
 
 } // namespace whiteout::flakes

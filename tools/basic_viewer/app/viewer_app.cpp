@@ -15,6 +15,7 @@
 #include "edit/edit_document.h"
 #include "export/model_export_service.h"
 #include "features/game_features.h"
+#include "imgui_theme.h"
 #include "io/load_task.h"
 #include "session/storage_session.h"
 #include "io/file_content_provider.h"
@@ -145,7 +146,13 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
     events.magnify = [this](f64 amount) { impl_->cameraInput.OnMagnify(amount); };
     impl_->cameraInput.SetTrackpadNavigation(LoadTrackpadNavigation());
 #endif
-    return impl_->window.Open(width, height, api, visible, dpiScaleOverride_, std::move(events));
+    if (!impl_->window.Open(width, height, api, visible, dpiScaleOverride_, std::move(events)))
+        return false;
+    // What Preferences keeps beside the layout: the interface's colours, and
+    // which hand holds the mouse.
+    impl_->window.SetInterfaceTheme(LoadLightInterface() ? InterfaceTheme::Light : InterfaceTheme::Dark);
+    SetLeftHandedMouse(LoadLeftHandedMouse());
+    return true;
 }
 
 void ViewerApp::Close() {

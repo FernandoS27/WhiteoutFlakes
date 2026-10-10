@@ -9,6 +9,7 @@
 #include "edit/node_edits.h"
 #include "edit/node_shapes.h"
 #include "edit/transform_options.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "ui/element_overlay.h"
 #include "ui/ui_context.h"
@@ -119,7 +120,7 @@ void TransformBar::Build() {
             ImGui::PushID(static_cast<int>(axis));
             ImGui::SameLine();
             // The gizmo's own axis colour, so a field reads as the handle it types for.
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::Ink(ui::Colors().axis[axis]));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ui::Ink(ui::Colors().axis[axis])));
             ImGui::TextUnformatted(axis == 0 ? "X" : axis == 1 ? "Y" : "Z");
             ImGui::PopStyleColor();
             ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);

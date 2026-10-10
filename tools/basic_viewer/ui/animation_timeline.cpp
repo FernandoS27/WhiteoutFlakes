@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "edit/timeline_state.h"
 #include "edit/tvanim.h"
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "imgui_timeline.h"
 #include "localization.h"
@@ -204,7 +205,7 @@ bool KeyButton(const char* id, const char* label, bool enabled) {
     const ImU32 ink = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     const f32 cy = std::floor((p0.y + p1.y) * 0.5f);
     ui::DrawIcon(dl, ui::Icon::KeyedOnly, ImVec2(std::floor(p0.x + pad + glyph * 0.5f), cy), h,
-                 enabled ? Mixed(accent, IM_COL32_WHITE, 0.55f) : ink);
+                 enabled ? ui::AccentInk(0.55f) : ink);
     dl->AddText(ImVec2(std::floor(p0.x + pad * 1.5f + glyph), std::floor(cy - ImGui::GetTextLineHeight() * 0.5f)), ink,
                 label);
     return pressed && enabled;
@@ -235,9 +236,9 @@ bool KindToggle(const char* labelKey, const char* tipKey, const ui::Rgba& colour
     const ImVec4 lifted = ImGui::ColorConvertU32ToFloat4(fill);
     const bool dark = ui::ReadsDarkOn({lifted.x, lifted.y, lifted.z, 1.0f});
     dl->AddText(ImVec2(std::floor((p0.x + p1.x - size.x) * 0.5f), std::floor((p0.y + p1.y - size.y) * 0.5f)),
-                !on    ? Mixed(kind, ImGui::GetColorU32(ImGuiCol_Text), 0.25f)
-                : dark ? Mixed(ground, IM_COL32_BLACK, 0.35f)
-                       : ImGui::GetColorU32(ImGuiCol_Text),
+                !on    ? ui::ChromeInk(Mixed(kind, ImGui::GetColorU32(ImGuiCol_Text), 0.25f))
+                : dark ? ui::DarkInk()
+                       : ui::WellInk(),
                 label);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr(tipKey));
@@ -531,7 +532,7 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
             ImGui::TextDisabled("(%+.3f)", static_cast<double>(keyMoveOffset_) / 1000.0);
         }
         if (!overwritten_.empty())
-            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "%s", i18n::tr("timeline.overwrite"));
+            ImGui::TextColored(ui::ChromeInk(ImVec4(1.0f, 0.45f, 0.35f, 1.0f)), "%s", i18n::tr("timeline.overwrite"));
         ImGui::EndTooltip();
     } else if (bar.hoveredColumn >= 0 && !bar.marquee && !ImGui::IsPopupOpen("##keymenu")) {
         // What a column holds: each node's name, and which of T, R and S it

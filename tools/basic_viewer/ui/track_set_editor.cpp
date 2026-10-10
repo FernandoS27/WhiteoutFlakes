@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "edit/node_shapes.h"
 #include "edit/track_set_edits.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "ui/node_glyphs.h"
 #include "ui/ui_context.h"
@@ -400,7 +401,7 @@ bool TrackSetEditor::BuildNodeRow(edit::EditSession& session, u32 set, u32 node)
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(side, side));
     ui::DrawNodeIcon(ImGui::GetWindowDrawList(), self.kind, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side,
-                     edit::NodeKindColorRgba(self));
+                     ui::ChromeInk(edit::NodeKindColorRgba(self)));
     ImGui::SameLine();
     // The name picks the node, so the viewport shows what the row is.
     if (ImGui::Selectable(NameOf(self), session.Selection().Contains(node)))

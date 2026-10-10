@@ -115,7 +115,8 @@ private:
     /// Opens a gesture on @p tracks; false where it is refused.
     bool OpenGesture(edit::EditSession& session, u8 tracks);
     /// One frame of it: @p values written, the view told.
-    void TrackGesture(edit::EditSession& session, const edit::TvValues& values, f32 turned);
+    void TrackGesture(edit::EditSession& session, const edit::TvValues& values, f32 turned,
+                      const Vector2f* about = nullptr);
     void EndGesture(edit::EditSession& session, bool keep);
     /// The drag, while the session's host slot still holds it: Undo cancels it
     /// and a command settles it without the window.

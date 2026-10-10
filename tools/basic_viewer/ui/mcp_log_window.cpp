@@ -1,6 +1,7 @@
 #include "ui/mcp_log_window.h"
 
 #include "app/viewer_app.h"
+#include "imgui_palette.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "mcp/mcp_host.h"
@@ -70,7 +71,7 @@ void DrawMcpLog(ViewerApp& app, bool* open) {
                 ImGui::SetTooltip("%s", row.arguments.c_str());
             ImGui::TableNextColumn();
             if (row.error)
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.94f, 0.45f, 0.40f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImVec4(0.94f, 0.45f, 0.40f, 1.0f)));
             ImGui::TextUnformatted(row.outcome.c_str());
             if (row.error)
                 ImGui::PopStyleColor();
@@ -91,7 +92,7 @@ void DrawMcpLog(ViewerApp& app, bool* open) {
                         ImGui::SetTooltip("%s", child.arguments.c_str());
                     ImGui::TableNextColumn();
                     if (child.error)
-                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.94f, 0.45f, 0.40f, 1.0f));
+                        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImVec4(0.94f, 0.45f, 0.40f, 1.0f)));
                     ImGui::TextUnformatted(child.outcome.c_str());
                     if (child.error)
                         ImGui::PopStyleColor();

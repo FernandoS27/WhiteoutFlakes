@@ -29,6 +29,7 @@
 #include "ui/theme_ink.h"
 
 #include "imgui_gizmo.h"
+#include "imgui_palette.h"
 #include "imgui_theme.h"
 
 #include <whiteout/models/wem/skinning/generate.h>
@@ -1503,7 +1504,7 @@ void SkinOverlay::DrawToolHint(edit::SkinTool tool) const {
     // A shade under the words, so they read over a bright model as well.
     dl->AddRectFilled(ImVec2(at.x - pad, at.y - pad * 0.5f), ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
                       IM_COL32(16, 18, 22, 140), pad);
-    dl->AddText(at, ImGui::GetColorU32(ImGuiCol_TextDisabled), text);
+    dl->AddText(at, ui::WellInkQuiet(), text);
 }
 
 void SkinOverlay::DrawSelectBadge(bool blocked) const {

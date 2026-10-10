@@ -1,6 +1,7 @@
 #include "ui/node_filter_bar.h"
 
 #include "edit/node_shapes.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "ui/node_glyphs.h"
 
@@ -71,8 +72,9 @@ bool NodeFamilyChips(const char* id, u32& families, std::span<const u32> counts)
                                                       : ImGuiCol_FrameBg,
                                               on ? 0.55f : 1.0f);
         dl->AddRectFilled(at, ImVec2(at.x + side, at.y + side), back, style.FrameRounding);
+        const ImU32 ink = ChromeInk(FamilyInk(family));
         DrawNodeIcon(dl, edit::FamilyIconKind(family), ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side,
-                     on ? FamilyInk(family) : Faded(FamilyInk(family), 0.35f));
+                     on ? ink : Faded(ink, 0.35f));
         if (clicked) {
             families ^= edit::NodeFamilyBit(family);
             changed = true;
@@ -104,6 +106,8 @@ bool NodeFamilyChips(const char* id, u32& families, std::span<const u32> counts)
 }
 
 void NodeRowLabel(wem::NodeKind kind, ImU32 ink, std::string_view name, std::string_view found, bool dim) {
+    // A kind's ink is picked for the view; a row is on the panel.
+    ink = ChromeInk(ink);
     const f32 side = ImGui::GetTextLineHeight();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 at = ImGui::GetCursorScreenPos();

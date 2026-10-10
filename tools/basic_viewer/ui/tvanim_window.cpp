@@ -573,10 +573,11 @@ void TvAnimWindow::BuildToolStrip(edit::TvAnimState& state) {
         const char* key;
         const char* tip;
     };
+    // The default first, as the UV window lists its own.
     static constexpr Pivot kPivots[] = {
+        {edit::TvPivot::Set, ui::Icon::Extents, "##tv.pivot.set", "tvanim.pivot.set", "tvanim.pivot.other.tip"},
         {edit::TvPivot::Texture, ui::Icon::Texture, "##tv.pivot.texture", "tvanim.pivot.texture",
          "tvanim.pivot.texture.tip"},
-        {edit::TvPivot::Set, ui::Icon::Extents, "##tv.pivot.set", "tvanim.pivot.set", "tvanim.pivot.other.tip"},
         {edit::TvPivot::Cursor, ui::Icon::SnapVertex, "##tv.pivot.cursor", "tvanim.pivot.cursor",
          "tvanim.pivot.other.tip"},
     };
@@ -744,8 +745,13 @@ void TvAnimWindow::BuildCanvas(edit::EditSession& session, edit::TvAnimState& st
 
 Vector2f TvAnimWindow::PivotOf(const edit::TvAnimState& state) const {
     switch (state.pivot) {
-    case edit::TvPivot::Set:
-        return frame_.game->box(frame_.values, geometry_.low, geometry_.high).centre;
+    case edit::TvPivot::Set: {
+        // A set that fills its texture has its centre a hair off the
+        // texture's: within what the game's part calls no swing at all, the
+        // turn is about the texture's, and writes one track.
+        const Vector2f centre = frame_.game->box(frame_.values, geometry_.low, geometry_.high).centre;
+        return frame_.game->widestTurnAbout(centre) > 0.0f ? centre : frame_.game->centre();
+    }
     case edit::TvPivot::Cursor:
         return state.cursor;
     default:
@@ -881,10 +887,11 @@ bool TvAnimWindow::OpenGesture(edit::EditSession& session, u8 tracks) {
     return true;
 }
 
-void TvAnimWindow::TrackGesture(edit::EditSession& session, const edit::TvValues& values, f32 turned) {
+void TvAnimWindow::TrackGesture(edit::EditSession& session, const edit::TvValues& values, f32 turned,
+                                const Vector2f* about) {
     if (!GestureOpen(session))
         return;
-    edit::TrackTvGesture(session.Document(), session.ModelIndex(), *frame_.game, *gesture_, values, turned);
+    edit::TrackTvGesture(session.Document(), session.ModelIndex(), *frame_.game, *gesture_, values, turned, about);
     session.MarkWritten();
     // On screen as it happens (§7); the release rebuilds.
     ctx_.liveLayerUv.Set(ctx_.app, session, gesture_->subject, frame_.game->matrix(values));
@@ -981,6 +988,7 @@ bool TvAnimWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, edit::Tv
     const bool snap = state.snap != io.KeyCtrl;
     edit::TvValues values = press;
     f32 turned = 0.0f;
+    const Vector2f* about = nullptr;
     switch (uv_gizmo::ModeOf(dragHit_.handle)) {
     case uv_gizmo::Mode::Move: {
         // Shift holds a free move to its main axis. Along the box's own axes,
@@ -1006,6 +1014,7 @@ bool TvAnimWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, edit::Tv
         turned = uv_gizmo::SnapTurn(turn_, snap ? 15.0f * kPi / 180.0f : 0.0f);
         values = game.turn(press, turned, pressPivot_);
         dragTurn_ = turned;
+        about = &pressPivot_;
         break;
     }
     case uv_gizmo::Mode::Scale: {
@@ -1020,7 +1029,7 @@ bool TvAnimWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, edit::Tv
         break;
     }
     lastScreen_ = Vec(io.MousePos);
-    TrackGesture(session, values, turned);
+    TrackGesture(session, values, turned, about);
     // The set and the box are this frame's already; the next frame draws them
     // where the write put them.
     DrawGizmo(dl);
@@ -1247,7 +1256,7 @@ void TvAnimWindow::BuildTyped(edit::EditSession& session, edit::TvAnimState& sta
                                   : tool == edit::TvTool::Rotate ? game.turn(gesture.press, turned, pivot)
                                                                  : game.scale(gesture.press, typed.scale, pivot);
     edit::TrackTvGesture(session.Document(), session.ModelIndex(), game, gesture, values,
-                         tool == edit::TvTool::Rotate ? turned : 0.0f);
+                         tool == edit::TvTool::Rotate ? turned : 0.0f, tool == edit::TvTool::Rotate ? &pivot : nullptr);
     session.Commit(edit::EndTvGesture(session.Document(), session.ModelIndex(), gesture));
     session.MarkWritten();
     typed_[0] = '\0';

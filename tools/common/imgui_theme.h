@@ -7,15 +7,31 @@
 #include <array>
 #include <string>
 
+struct ImVec4;
+
 namespace whiteout::flakes {
 
-// The menu bar's background as 8-bit RGB. The OS title bar is tinted to it so
-// the window chrome runs into the menu strip.
-inline constexpr std::array<unsigned char, 3> kMenuBarBgRgb = {38, 45, 56};
+// The interface's two grounds (Preferences > Themes in the viewer). Dark is the
+// "Dark Ruda" above; Light is the same blues on a pale ground.
+enum class InterfaceTheme : unsigned char { Dark, Light };
 
-// Applies the theme to the current ImGui context. Call once after
-// ImGui::CreateContext() and before NewFrame.
+// Applies the theme to the current ImGui context: the sizes, and the dark
+// interface's colours. Call once after ImGui::CreateContext() and before
+// NewFrame.
 void ApplyImGuiTheme();
+
+// The colours alone, so it can be called again at any time: the sizes are
+// scaled once (ApplyImGuiDpiScale) and are not this function's to set.
+void ApplyInterfaceTheme(InterfaceTheme theme);
+// The one last applied: Dark until another is.
+InterfaceTheme ActiveInterfaceTheme();
+// A theme's colour for a style slot (an ImGuiCol_), whether or not it is the
+// one in use: what a picture of the theme is drawn with. Needs no context.
+ImVec4 InterfaceColor(InterfaceTheme theme, int slot);
+
+// The menu bar's background in the interface in use, as 8-bit RGB. The OS
+// title bar is tinted to it so the window chrome runs into the menu strip.
+std::array<unsigned char, 3> MenuBarBgRgb();
 
 // Rebuilds the font atlas at the host's monitor DPI scale and reapplies the
 // scaled style sizes. `fontsDir` (UTF-8) is a directory holding the bundled

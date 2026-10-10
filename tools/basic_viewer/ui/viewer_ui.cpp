@@ -3020,7 +3020,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 // first textured layer some mesh wears. `edit-tvanim` has the texture
 // animation added, all of the gizmo on its box, for a --ui-shot-drag from a
 // handle; `-turned` the same under Rotate's ring; `-empty` the layer as it
-// came, with the notice that offers Add.
+// came, with the notice that offers Add; `-ribbon` that with the Animation
+// group's drop-down held open, which at 1280 is the one it shares with Tools.
 bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -3055,13 +3056,16 @@ bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
         }
     app.Edit().SetTimelineClip(stand);
     app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
-    if (panel != "edit-tvanim-empty")
+    const bool ribbon = panel == "edit-tvanim-ribbon";
+    if (panel != "edit-tvanim-empty" && !ribbon)
         session->Commit(edit::AddTextureAnimation(document, model, session->Profile(), slot, ordinal));
     ctx_.OpenTvAnim(slot, ordinal);
     session->State<edit::TvAnimState>().gizmo =
         panel == "edit-tvanim-turned" ? edit::TvGizmoMode::Rotate : edit::TvGizmoMode::All;
     tvAnimWindow_.Frame();
-    return panel == "edit-tvanim" || panel == "edit-tvanim-turned" || panel == "edit-tvanim-empty";
+    if (ribbon)
+        ui::HoldGroupOpen(i18n::tr("ribbon.group.animation"));
+    return panel == "edit-tvanim" || panel == "edit-tvanim-turned" || panel == "edit-tvanim-empty" || ribbon;
 }
 
 bool ViewerUI::OpenNormalsForShot(std::string_view panel) {

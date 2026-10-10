@@ -10,6 +10,7 @@
 #include "edit/uv_sets.h"
 #include "edit/uv_wheel_commands.h"
 #include "export/uv_charts.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "ui/material_panel.h"
 #include "ui/ui_context.h"
@@ -224,7 +225,8 @@ void UvPanel::BuildProblems(edit::EditSession& session) {
             continue;
         any = true;
         ImGui::PushID(static_cast<int>(row));
-        ImGui::TextColored(kWarn, "%s", Say("uv.panel.problem.row", T(kRowKeys[row]), static_cast<int>(count)).c_str());
+        ImGui::TextColored(ui::ChromeInk(kWarn), "%s",
+                           Say("uv.panel.problem.row", T(kRowKeys[row]), static_cast<int>(count)).c_str());
         ImGui::SameLine(ImGui::GetContentRegionMax().x - 110.0f);
         if (ImGui::SmallButton(T("uv.panel.select")))
             SelectProblem(which);
@@ -301,7 +303,7 @@ void UvPanel::Card(u32 step, const char* key, bool warn, const std::string& stat
     char name[128];
     std::snprintf(name, sizeof(name), "%u %s", step, T(key));
     if (warn)
-        ImGui::TextColored(kWarn, "%s", name);
+        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", name);
     else
         ImGui::TextUnformatted(name);
     // The status and the fold, at the right.

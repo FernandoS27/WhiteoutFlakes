@@ -10,6 +10,7 @@
 #include "edit/edit_session.h"
 #include "edit/list_click.h"
 #include "edit/node_shapes.h"
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
 #include "ui/merge_window_common.h"
@@ -340,8 +341,9 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
         if (choice.action == wem::MergeNodeAction::Into) {
             const f32 side = ImGui::GetTextLineHeight();
             const ImVec2 at = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + side * 0.35f, at.y + side * 0.6f), side * 0.22f,
-                                                        ImGui::ColorConvertFloat4ToU32(TierColour(choice.tier)));
+            ImGui::GetWindowDrawList()->AddCircleFilled(
+                ImVec2(at.x + side * 0.35f, at.y + side * 0.6f), side * 0.22f,
+                ImGui::ColorConvertFloat4ToU32(ui::ChromeInk(TierColour(choice.tier))));
             ImGui::Dummy(ImVec2(side * 0.7f, side));
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", T(TierKey(choice.tier)));

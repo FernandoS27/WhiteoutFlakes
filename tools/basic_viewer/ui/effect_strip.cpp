@@ -5,6 +5,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_stage_doc.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "ui/effect_stage.h"
 #include "ui/ui_context.h"
@@ -73,7 +74,7 @@ void EffectStrip::Build() {
         }
         const auto notice = [](const char* text) {
             ImGui::SameLine();
-            ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.35f, 1.0f), "%s", text);
+            ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.75f, 0.35f, 1.0f)), "%s", text);
         };
         if (stage_.Loading())
             notice(T("effects.loading"));

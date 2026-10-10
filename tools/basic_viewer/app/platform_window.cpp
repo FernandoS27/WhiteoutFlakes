@@ -32,7 +32,7 @@
 #include <GLFW/glfw3native.h>
 namespace whiteout::flakes {
 VkResult CreateVulkanSurfaceMacOS(VkInstance instance, void* nsWindow, VkSurfaceKHR* outSurface);
-void SetCocoaWindowChrome(void* nsWindow, float r, float g, float b);
+void SetCocoaWindowChrome(void* nsWindow, float r, float g, float b, bool dark);
 } // namespace whiteout::flakes
 #endif
 #if defined(_WIN32)
@@ -66,6 +66,8 @@ namespace whiteout::flakes {
 
 namespace {
 
+bool s_leftHandedMouse = false;
+
 #if defined(_WIN32)
 // Per-monitor V2 awareness before any HWND exists. Without it Windows
 // bitmap-stretches the whole window on scaled displays, which is what makes
@@ -80,32 +82,45 @@ void EnableDpiAwareness() {
 }
 #endif
 
-// The embedded icon, and the title bar and border tinted to the ImGui menu bar
-// so the OS chrome runs into the menu strip.
-void ApplyWindowChrome(GLFWwindow* window) {
+// The embedded icon. A Mac's and a window manager's are not the window's to set.
+void ApplyWindowIcon(GLFWwindow* window) {
 #if defined(_WIN32)
     // GLFW's glfwSetWindowIcon takes RGBA pixels; the embedded Win32 resource is
     // already what WM_SETICON wants.
     HWND hwnd = glfwGetWin32Window(window);
     HMODULE hMod = nullptr;
-    ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&ApplyWindowChrome),
+    ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&ApplyWindowIcon),
                          &hMod);
     HINSTANCE hInst = hMod ? reinterpret_cast<HINSTANCE>(hMod) : ::GetModuleHandle(nullptr);
     if (HICON hIcon = ::LoadIconW(hInst, MAKEINTRESOURCEW(IDI_WHITEOUT_ICON))) {
         ::SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hIcon));
         ::SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hIcon));
     }
+#else
+    (void)window;
+#endif
+}
+
+// The title bar and border tinted to the ImGui menu bar of the interface in
+// use, so the OS chrome runs into the menu strip, and the title's own ink told
+// which of the two grounds it stands on.
+void TintWindowChrome(GLFWwindow* window) {
+    const std::array<unsigned char, 3> bar = MenuBarBgRgb();
+    const bool dark = ActiveInterfaceTheme() == InterfaceTheme::Dark;
+#if defined(_WIN32)
+    HWND hwnd = glfwGetWin32Window(window);
     // Silently ignored on older Windows.
-    const BOOL useDark = TRUE;
-    const COLORREF chrome = RGB(kMenuBarBgRgb[0], kMenuBarBgRgb[1], kMenuBarBgRgb[2]);
+    const BOOL useDark = dark ? TRUE : FALSE;
+    const COLORREF chrome = RGB(bar[0], bar[1], bar[2]);
     ::DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &useDark, sizeof(useDark));
     ::DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &chrome, sizeof(chrome));
     ::DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &chrome, sizeof(chrome));
 #elif defined(__APPLE__)
-    SetCocoaWindowChrome(glfwGetCocoaWindow(window), kMenuBarBgRgb[0] / 255.0f, kMenuBarBgRgb[1] / 255.0f,
-                         kMenuBarBgRgb[2] / 255.0f);
+    SetCocoaWindowChrome(glfwGetCocoaWindow(window), bar[0] / 255.0f, bar[1] / 255.0f, bar[2] / 255.0f, dark);
 #else
-    (void)window; // the window manager picks the icon
+    (void)window;
+    (void)bar;
+    (void)dark;
 #endif
 }
 
@@ -213,11 +228,13 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
     glfwSetDropCallback(window_, &PlatformWindow::DropCallback);
     mac::InstallGestureMonitor();
 #endif
-    ApplyWindowChrome(window_);
+    ApplyWindowIcon(window_);
 
     // The ImGui context before InitDevice: InitBlsShaders calls
     // RenderService::EnsureImGui, whose renderer reads io.Fonts on first Render.
     InitImGui(dpiScale);
+    // After it: the tint is the style's menu bar.
+    TintWindowChrome(window_);
 
     if (!service_.Pipeline().InitDevice(api)) {
         std::fprintf(stderr, "Pipeline().InitDevice FAILED\n");
@@ -278,7 +295,16 @@ void PlatformWindow::InitImGui(std::optional<f32> dpiScale) {
 
     // GLFW handles input only; the engine adapter draws.
     ImGui_ImplGlfw_InitForOther(window_, true);
+    // Over Dear ImGui's own callback, which hands a press on to the camera's:
+    // a left-hand mouse trades its buttons before either reads one.
+    imguiMouseButton_ = glfwSetMouseButtonCallback(window_, &PlatformWindow::HandedMouseButtonCallback);
     imguiInitialised_ = true;
+}
+
+void PlatformWindow::SetInterfaceTheme(InterfaceTheme theme) {
+    ApplyInterfaceTheme(theme);
+    if (window_)
+        TintWindowChrome(window_);
 }
 
 void PlatformWindow::Close() {
@@ -390,6 +416,33 @@ void PlatformWindow::FramebufferSizeCallback(GLFWwindow* w, int width, int heigh
 void PlatformWindow::WindowRefreshCallback(GLFWwindow* w) {
     if (auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w)))
         self->RedrawFromCallback();
+}
+
+void SetLeftHandedMouse(bool on) {
+    s_leftHandedMouse = on;
+}
+
+bool LeftHandedMouse() {
+    return s_leftHandedMouse;
+}
+
+void PlatformWindow::HandedMouseButtonCallback(GLFWwindow* w, int button, int action, int mods) {
+    auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
+    if (!self || !self->imguiMouseButton_)
+        return;
+    if (s_leftHandedMouse) {
+        if (button == GLFW_MOUSE_BUTTON_LEFT)
+            button = GLFW_MOUSE_BUTTON_RIGHT;
+        else if (button == GLFW_MOUSE_BUTTON_RIGHT)
+            button = GLFW_MOUSE_BUTTON_LEFT;
+    }
+    self->imguiMouseButton_(w, button, action, mods);
+}
+
+void PlatformWindow::PostMouseButton(bool right, bool down) {
+    if (window_)
+        HandedMouseButtonCallback(window_, right ? GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT,
+                                  down ? GLFW_PRESS : GLFW_RELEASE, 0);
 }
 
 void PlatformWindow::MouseButtonCallback(GLFWwindow* w, int button, int action, [[maybe_unused]] int mods) {

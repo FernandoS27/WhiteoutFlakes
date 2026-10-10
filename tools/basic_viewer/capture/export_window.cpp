@@ -6,6 +6,7 @@
 #include "capture/export_runner.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "imgui_palette.h"
 #include "imgui_window_chrome.h"
 #include "io/load_task.h"
 #include "localization.h"
@@ -352,7 +353,7 @@ void ExportWindow::BuildQueue() {
         if (!resolved) {
             // An unresolved clip stays visible with its reason. It contributes
             // no frames and the footer says so.
-            ImGui::PushStyleColor(ImGuiCol_Text, kAmber);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(kAmber));
             ImGui::TextUnformatted(Fmt("%s  -  %s", SequenceLabel(clip),
                                        T("dialog.export.clip_missing")));
             ImGui::PopStyleColor();

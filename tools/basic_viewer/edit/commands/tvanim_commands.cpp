@@ -174,7 +174,9 @@ CommandResult Transform(CommandContext& context, const json::Value& json) {
     if (const json::Value* raw = args.Raw("pivot"); raw && raw->isString() && raw->asString() == "set") {
         Vector2f low, high;
         TvSetBounds(document, model, subject, low, high);
-        pivot = game.box(now, low, high).centre;
+        // As the window's: a set on the texture's centre turns about it.
+        if (const Vector2f centre = game.box(now, low, high).centre; game.widestTurnAbout(centre) > 0.0f)
+            pivot = centre;
     } else if (raw && raw->isArray()) {
         if (const std::optional<Vector2f> at = PairArg(args, "pivot"))
             pivot = *at;
@@ -193,14 +195,14 @@ CommandResult Transform(CommandContext& context, const json::Value& json) {
     const TvValues values = move     ? game.move(gesture.press, *move)
                             : rotate ? game.turn(gesture.press, turned, pivot)
                                      : game.scale(gesture.press, *scale, pivot);
-    TrackTvGesture(document, model, game, gesture, values, turned);
+    TrackTvGesture(document, model, game, gesture, values, turned, rotate ? &pivot : nullptr);
     const u32 inBetweens = gesture.inBetweens;
     if (!session.Commit(EndTvGesture(document, model, gesture)))
         return CommandResult::Fail("Nothing changed: that transform moves nothing.");
     CommandResult result;
     result.text = "Keyed the layer's texture animation at " + std::to_string(ms) + " ms of '" +
                   session.Handles().HandleOf(HandleKind::Clip, clip) + "'" +
-                  (inBetweens ? ", with " + std::to_string(inBetweens) + " in-between rotation key(s)." : ".");
+                  (inBetweens ? ", with " + std::to_string(inBetweens) + " in-between key(s)." : ".");
     result.data = ValuesOf(values);
     return result;
 }
@@ -223,7 +225,8 @@ void RegisterTvAnimCommands(CommandRegistry& r) {
     r.Add("tvanim_transform",
           "Move, turn or scale the whole UV set of a layer at a time of a clip, as keys of its texture animation: one "
           "of move, rotate or scale. A turn or scale about a pivot other than the texture's centre keys the "
-          "translation with it. The layer needs a texture animation (material_texture_animation).",
+          "translation with it, and a turn then gets in-between keys on both tracks, close enough that the game "
+          "plays it about that pivot. The layer needs a texture animation (material_texture_animation).",
           R"({"type":"object","properties":{)" + layer +
               R"(,"clip":{"type":"string"},"ms":{"type":"integer","minimum":0},
               "move":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2,"description":"[du, dv] in UV units, as the set moves over the texture."},

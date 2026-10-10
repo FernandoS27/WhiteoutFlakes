@@ -10,6 +10,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_shapes.h"
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
 #include "ui/merge_window_common.h"
@@ -46,7 +47,8 @@ const char* StateKey(edit::VisState state) {
 /// A cell's glyph, drawn: a dot its own keys, a filled square shown, an empty
 /// one hidden, a ring following another. An override is drawn bright.
 void Glyph(ImDrawList* dl, ImVec2 centre, f32 size, const edit::VisCell& cell, bool selected) {
-    const ImU32 ink = cell.overridden ? IM_COL32(255, 210, 120, 255) : ImGui::GetColorU32(ImGuiCol_Text);
+    const ImU32 ink =
+        cell.overridden ? ui::ChromeInk(IM_COL32(255, 210, 120, 255)) : ImGui::GetColorU32(ImGuiCol_Text);
     const f32 r = size * 0.3f;
     switch (cell.state) {
     case edit::VisState::Own:
@@ -210,7 +212,8 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
                     const ImVec2 at = ImGui::GetCursorScreenPos();
                     ImGui::GetWindowDrawList()->AddCircleFilled(
                         ImVec2(at.x + side * 0.3f, at.y + cell * 0.5f), side * 0.18f,
-                        row.key.donor ? IM_COL32(220, 150, 70, 255) : IM_COL32(110, 190, 110, 255));
+                        ui::ChromeInk(row.key.donor ? IM_COL32(220, 150, 70, 255)
+                                                    : IM_COL32(110, 190, 110, 255)));
                     ImGui::Dummy(ImVec2(side * 0.6f, side));
                     ImGui::SameLine();
                     if (row.key.mesh) {

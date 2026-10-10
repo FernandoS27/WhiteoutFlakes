@@ -178,8 +178,9 @@
 // applied over the biggest island, or Set density at twice its own),
 // edit-tvanim (the TVAnim Editor on the first layer that takes a texture
 // animation, one added, for --ui-shot-drag from a gizmo handle),
-// edit-tvanim-turned (that under the Rotate gizmo alone) and
-// edit-tvanim-empty (the layer with none added: the notice and Add),
+// edit-tvanim-turned (that under the Rotate gizmo alone),
+// edit-tvanim-empty (the layer with none added: the notice and Add) and
+// edit-tvanim-ribbon (that with the ribbon's Animation group held open),
 // edit-workshop (the Workshop as it opens, no donor), edit-workshop-self (the
 // model's own file as the donor), edit-workshop-donor (the file
 // WDX_WORKSHOP_DONOR names as the donor) and edit-workshop-transfer (that, with
@@ -298,7 +299,15 @@
 // say, so a layout can be judged in its longest words. `--ui-shot-width <px>`
 // takes it that wide, for what fits at 1920 as well as at 1280.
 // `--ui-shot-theme <key>` takes it in that colour theme (ui/color_theme.h), and
-// without it every shot wears the default one.
+// without it every shot wears the default one. `--ui-shot-interface light`
+// takes it under the light interface (imgui_theme.h), and without it every
+// shot is of the dark one.
+//
+// `--ui-shot-button <left|right>` sends the drag's press through the window as
+// that button of a mouse would arrive, instead of posting a left press to
+// Dear ImGui: through `--ui-shot-hand left`'s trade of the two, and on to the
+// camera. It reads the real keyboard as a real press does, so it is not for
+// use with `--ui-shot-hold`.
 //
 // `--ui-shot-pointer <x> <y>` puts a pointer in the picture. A capture has no
 // mouse of its own — the window is never focused, so the backend posts no
@@ -383,6 +392,14 @@ struct UiShotOptions {
     /// A colour theme's key (`traditional`, `ember`) the shot wears; empty is
     /// the default theme, whatever the settings say.
     std::string theme;
+    /// `light` for the light interface; anything else is the dark one,
+    /// whatever the settings say.
+    std::string interfaceTheme;
+    /// `left` for a mouse held in the left hand; anything else is the right.
+    std::string hand;
+    /// `left` or `right`: the drag's press goes through the window as that
+    /// button of a mouse. Empty posts a left press to Dear ImGui.
+    std::string button;
     /// The window's width; the height stays kUiShotHeight.
     i32 width = kUiShotWidth;
 };

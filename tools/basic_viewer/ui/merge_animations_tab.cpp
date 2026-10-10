@@ -9,6 +9,7 @@
 #include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "imgui_palette.h"
 #include "imgui_theme.h"
 #include "ui/merge_window_common.h"
 #include "ui/ui_context.h"
@@ -270,7 +271,7 @@ void SceneMergeWindow::BuildAnimations(edit::EditSession& session, WorkshopState
                     else
                         ImGui::TextDisabled("%s  %.2f s", use.into.c_str(), static_cast<double>(length));
                 } else {
-                    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), "%s", T("merge.warn.missing"));
+                    ImGui::TextColored(ui::ChromeInk(ImVec4(1.0f, 0.75f, 0.35f, 1.0f)), "%s", T("merge.warn.missing"));
                 }
             }
             ImGui::PopID();

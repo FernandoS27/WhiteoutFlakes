@@ -9,6 +9,7 @@
 #include "features/game_features.h"
 #include "features/sc2_animation_files.h"
 #include "features/wow_appearance.h"
+#include "imgui_palette.h"
 #include "ui/mcp_approval.h"
 #endif
 #include "capture/export_window.h"
@@ -2065,7 +2066,7 @@ void Ribbon::BuildSkinMirrorMenu() {
                         !session->SkinPicks().Empty()))
         skinOverlay_.SelectMirror();
     if (skinOverlay_.LastUnmapped() != 0)
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), i18n::tr("skin.mirror.unmapped"),
+        ImGui::TextColored(ui::ChromeInk(ImVec4(1.0f, 0.75f, 0.35f, 1.0f)), i18n::tr("skin.mirror.unmapped"),
                            skinOverlay_.LastUnmapped());
     // The bones the map found no twin for, which a wrong mirror always starts
     // from. Walked only while this menu is open.
@@ -2839,7 +2840,7 @@ void Ribbon::BuildD3Equip() {
 }
 
 void Ribbon::BuildToolsGroup() {
-    ui::RibbonGroup(i18n::tr("ribbon.group.tools"), ui::Icon::Settings, [&] {
+    const auto tools = [this] {
         const bool explorerOpen = ctx_.app.Explorer().IsOpen();
         if (ui::RibbonButton("##explorer", ui::Icon::Storage, i18n::tr("ribbon.explorer"), true, explorerOpen))
             ctx_.app.Explorer().SetOpen(!explorerOpen);
@@ -2847,43 +2848,50 @@ void Ribbon::BuildToolsGroup() {
 
         if (ui::RibbonButton("##settingsbtn", ui::Icon::Settings, i18n::tr("menu.settings")))
             settings_.Open();
+    };
+    // What the Animations workspace alone opens has a group of its own before
+    // Tools. A pair, so that group takes no room from Transform: at 1280 the
+    // two share Tools' drop-down, which is all the row has room for.
+    if (ActiveWorkspace() == Workspace::Animations)
+        ui::RibbonGroupPair(
+            i18n::tr("ribbon.group.animation"), ui::Icon::Animation, [this] { BuildAnimationTools(); },
+            i18n::tr("ribbon.group.tools"), ui::Icon::Settings, tools);
+    else
+        ui::RibbonGroup(i18n::tr("ribbon.group.tools"), ui::Icon::Settings, tools);
+}
 
-        if (Mode() == ViewerMode::Edit) {
-            // Sequences, in the workspace whose clips it lists (§7.1).
-            if (ActiveWorkspace() == Workspace::Animations) {
-                if (ui::RibbonButton("##sequencesbtn", ui::Icon::Sequences, i18n::tr("ribbon.sequences"), true,
-                                     animationManager_.IsOpen())) {
-                    if (animationManager_.IsOpen())
-                        animationManager_.Close();
-                    else
-                        animationManager_.Open();
-                }
-                Tip("ribbon.sequences.tip");
-                // The Curve Editor, in the workspace whose curves it edits
-                // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.1).
-                if (ui::RibbonButton("##curveeditorbtn", ui::Icon::Curve, i18n::tr("ribbon.curve_editor")))
-                    curveEditor_.OpenTool();
-                Tip("ribbon.curve_editor.tip");
-                // The TVAnim Editor beside it (EDIT_MODE_TVANIM_DESIGN.md §2.1),
-                // where the session's game has its part written.
-                if (const edit::EditSession* session = ctx_.app.Edit().Session();
-                    session && edit::TvGameOf(session->Profile())) {
-                    if (ui::RibbonButton("##tvanimbtn", ui::Icon::Texture, i18n::tr("ribbon.tvanim"), true,
-                                         TvAnimWindowUp(ctx_.app)))
-                        ctx_.ToggleTvAnim();
-                    Tip("ribbon.tvanim.tip", Hotkey::TvAnimOpen);
-                }
-                // Reduce Keys is a Workshop tool: it previews on a copy and
-                // wants the Workshop's panel (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
-                if (ui::RibbonButton("##reducekeysbtn", ui::Icon::Purge, i18n::tr("ribbon.reduce_keys"))) {
-                    ctx_.app.Edit().Workshop().tool = WorkshopState::Tool::ReduceKeys;
-                    ctx_.app.Edit().SetWorkspace(Workspace::Workshop);
-                    ctx_.app.Edit().TouchWorkshop();
-                }
-                Tip("ribbon.reduce_keys.tip");
-            }
-        }
-    });
+void Ribbon::BuildAnimationTools() {
+    // Sequences, in the workspace whose clips it lists (§7.1).
+    if (ui::RibbonButton("##sequencesbtn", ui::Icon::Sequences, i18n::tr("ribbon.sequences"), true,
+                         animationManager_.IsOpen())) {
+        if (animationManager_.IsOpen())
+            animationManager_.Close();
+        else
+            animationManager_.Open();
+    }
+    Tip("ribbon.sequences.tip");
+    // The Curve Editor, in the workspace whose curves it edits
+    // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.1).
+    if (ui::RibbonButton("##curveeditorbtn", ui::Icon::Curve, i18n::tr("ribbon.curve_editor")))
+        curveEditor_.OpenTool();
+    Tip("ribbon.curve_editor.tip");
+    // The TVAnim Editor beside it (EDIT_MODE_TVANIM_DESIGN.md §2.1), where the
+    // session's game has its part written.
+    if (const edit::EditSession* session = ctx_.app.Edit().Session();
+        session && edit::TvGameOf(session->Profile())) {
+        if (ui::RibbonButton("##tvanimbtn", ui::Icon::Texture, i18n::tr("ribbon.tvanim"), true,
+                             TvAnimWindowUp(ctx_.app)))
+            ctx_.ToggleTvAnim();
+        Tip("ribbon.tvanim.tip", Hotkey::TvAnimOpen);
+    }
+    // Reduce Keys is a Workshop tool: it previews on a copy and wants the
+    // Workshop's panel (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
+    if (ui::RibbonButton("##reducekeysbtn", ui::Icon::Purge, i18n::tr("ribbon.reduce_keys"))) {
+        ctx_.app.Edit().Workshop().tool = WorkshopState::Tool::ReduceKeys;
+        ctx_.app.Edit().SetWorkspace(Workspace::Workshop);
+        ctx_.app.Edit().TouchWorkshop();
+    }
+    Tip("ribbon.reduce_keys.tip");
 }
 
 } // namespace whiteout::flakes

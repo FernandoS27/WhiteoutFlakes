@@ -8,6 +8,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_shapes.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "storage_explorer.h"
 #include "ui/file_dialogs.h"
@@ -246,7 +247,7 @@ void WorkshopPanel::BuildDonor(edit::EditSession& session) {
     if (!ws.donor) {
         Note("workshop.donor.none");
         if (!ws.status.empty())
-            ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.35f, 1.0f), "%s", ws.status.c_str());
+            ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), "%s", ws.status.c_str());
         return;
     }
     ImGui::TextUnformatted(ws.donorName.c_str());
@@ -489,7 +490,7 @@ void WorkshopPanel::BuildDonorCell(edit::EditSession& session, u32 node) {
     const f32 side = ImGui::GetTextLineHeight();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + side * 0.35f, at.y + side * 0.55f), side * 0.22f,
-                                                ImGui::ColorConvertFloat4ToU32(MatchColour(how)));
+                                                ImGui::ColorConvertFloat4ToU32(ui::ChromeInk(MatchColour(how))));
     ImGui::Dummy(ImVec2(side * 0.7f, side));
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Text, source < theirs.size() ? ImGui::GetStyleColorVec4(ImGuiCol_Text)

@@ -10,6 +10,7 @@
 #include "edit/physics_list.h"
 #include "edit/physics_tune.h"
 #include "edit/timeline_state.h"
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
@@ -1500,7 +1501,8 @@ void PhysicsTimeline::BuildControls(edit::EditSession& session, f32 height) {
         const f32 side = ImGui::GetFrameHeight();
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(side, side));
-        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + side * 0.5f, p.y + side * 0.5f), side * 0.22f, lamp);
+        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + side * 0.5f, p.y + side * 0.5f), side * 0.22f,
+                                                    ui::ChromeInk(lamp));
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s\n%s", state, settled);
     }

@@ -3,7 +3,9 @@
 #include "io/load_task.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
+#include "app/platform_window.h"
 #include "app/viewer_app.h"
+#include "imgui_theme.h"
 #include "ui/viewer_ui.h"
 #include "whiteout/flakes/util/path_utf8.h"
 #include "imgui_ribbon.h"
@@ -96,6 +98,8 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     ui::SetMotion(false);
     // In the default theme, or the one asked for: never the settings'.
     ui::SetColorTheme(ui::ColorThemeFromKey(options.theme).value_or(ui::ColorTheme::Aurora));
+    app.Window().SetInterfaceTheme(options.interfaceTheme == "light" ? InterfaceTheme::Light : InterfaceTheme::Dark);
+    SetLeftHandedMouse(options.hand == "left");
     // Before the panel opens, so the first frame is already in its words.
     if (!options.language.empty())
         i18n::Localizer::instance().setLanguage(i18n::languageFromCode(options.language));
@@ -196,8 +200,15 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // pointer settled — which is what made the handle under it hot — then
     // to the end with the button held. A few frames each, because the grab is
     // decided on the press's frame and the solve runs on the ones after.
+    // The press, as Dear ImGui takes one, or as the window takes a mouse's.
+    const auto press = [&](bool down) {
+        if (options.button.empty())
+            ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+        else
+            app.Window().PostMouseButton(options.button == "right", down);
+    };
     if (options.drag) {
-        ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        press(true);
         for (i32 i = 0; i < 2; ++i) {
             placePointer();
             app.Tick(0.0f);
@@ -212,7 +223,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         // gizmo drag journals there, and either can rebuild the actor -- so
         // settle again rather than counting frames.
         if (options.drop) {
-            ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            press(false);
             const auto dropped = std::chrono::steady_clock::now() + kSettleTimeout;
             lastActivity = ~0ull;
             quiet = 0;

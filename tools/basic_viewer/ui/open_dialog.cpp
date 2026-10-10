@@ -11,6 +11,7 @@
 #include "ui/length_units.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
@@ -219,7 +220,7 @@ void OpenDialog::BuildUnits() {
             return std::abs(std::log(fileUnits * wem::CentimetresPer(a) / kTypicalSide)) <
                    std::abs(std::log(fileUnits * wem::CentimetresPer(b) / kTypicalSide));
         });
-    ImGui::TextColored(ImVec4(ui::kCautionText.r, ui::kCautionText.g, ui::kCautionText.b, ui::kCautionText.a),
+    ImGui::TextColored(ui::CautionInk(),
                        "%s", i18n::tr(largest < kSmallestSide ? "dialog.wem.units_small" : "dialog.wem.units_large"));
     if (chosen != suggested) {
         char label[96];

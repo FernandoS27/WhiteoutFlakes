@@ -1,4 +1,5 @@
 #include "log_console.h"
+#include "imgui_palette.h"
 #include "imgui_window_chrome.h"
 #include "string_util.h"
 
@@ -191,7 +192,7 @@ void LogConsole::DrawUi(bool* open) {
             if (!filter_.PassFilter(ln.text.c_str())) continue;
             const bool tinted = ln.sev != Severity::Info;
             if (tinted)
-                ImGui::PushStyleColor(ImGuiCol_Text, ln.sev == Severity::Error ? errCol : warnCol);
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ln.sev == Severity::Error ? errCol : warnCol));
             ImGui::TextUnformatted(ln.text.c_str());
             if (tinted) ImGui::PopStyleColor();
         }

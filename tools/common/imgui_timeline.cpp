@@ -1,5 +1,7 @@
 #include "imgui_timeline.h"
 
+#include "imgui_palette.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -352,7 +354,7 @@ TimeSliderResult TimeSlider(const char* id, u32 playheadMs, u32 durationMs, cons
     const ImVec2 g0(groove0, p0.y + inset);
     const ImVec2 g1(groove1, p1.y - inset);
     const f32 grooveRound = (g1.y - g0.y) * 0.5f;
-    const ImU32 well = Mixed(ground, IM_COL32_BLACK, 0.38f);
+    const ImU32 well = ui::Sunk(ground);
     dl->AddRectFilled(g0, g1, well, grooveRound);
     if (hx > g0.x + grooveRound)
         dl->AddRectFilled(g0, ImVec2(hx, g1.y), Mixed(well, accent, 0.30f), grooveRound, ImDrawFlags_RoundCornersLeft);
@@ -505,7 +507,10 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
     // The ruler stands a shade proud of the strip and the keys lie in a well
     // under it, so the two bands part without a rule between them.
     const ImU32 rulerGround = Mixed(ground, ink, 0.08f);
-    const ImU32 well = Mixed(ground, IM_COL32_BLACK, 0.38f);
+    const ImU32 well = ui::WellColor();
+    // What is drawn on the well is in its ink, which is the interface's own
+    // only under the dark one.
+    const ImU32 wellInk = ui::WellInk();
     dl->AddRectFilled(p0, ImVec2(p1.x, rulerBottom), rulerGround);
     dl->AddRectFilled(ImVec2(p0.x, rulerBottom), p1, well);
 
@@ -529,8 +534,8 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
     const ImU32 minorTick = Mixed(rulerGround, ink, 0.28f);
     const ImU32 majorTick = Mixed(rulerGround, ink, 0.55f);
     const ImU32 labelInk = Mixed(rulerGround, ink, 0.78f);
-    const ImU32 rule = Mixed(well, ink, 0.13f);
-    const ImU32 quiet = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    const ImU32 rule = Mixed(well, wellInk, 0.13f);
+    const ImU32 quiet = ui::WellInkQuiet();
     const f32 rulerH = rulerBottom - p0.y;
     const auto drawTick = [&](f32 ms, const char* label) {
         const f32 x = std::floor(timeline::MsToX(axis, ms)) + 0.5f;
@@ -593,7 +598,7 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
         if (column.selected)
             dl->AddRectFilled(b0, b1, Mixed(well, accent, 0.40f), 2.0f);
         else if (hot)
-            dl->AddRectFilled(b0, b1, Mixed(well, ink, 0.24f * s_hover.lit), 2.0f);
+            dl->AddRectFilled(b0, b1, Mixed(well, wellInk, 0.24f * s_hover.lit), 2.0f);
         const f32 round = w >= 4.0f ? 1.5f : 0.0f;
         bool drawn = false;
         for (u32 k = 0; k < 3; ++k) {
@@ -629,7 +634,7 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
         const ImVec2 at(std::floor(p1.x - w - 8.0f), std::floor(keysMid - textH * 0.5f));
         dl->AddRectFilled(ImVec2(at.x - 5.0f, at.y - 1.0f), ImVec2(at.x + w + 5.0f, at.y + textH + 1.0f), well,
                           3.0f);
-        dl->AddText(at, labelInk, style.note);
+        dl->AddText(at, Mixed(ui::LightInterface() ? well : rulerGround, wellInk, 0.78f), style.note);
     }
 
     if (result.marquee) {
@@ -669,16 +674,19 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
                      durationMs));
     if (const f32 shown = Lit(self + 1u, seeks, style.motion); shown > 0.0f) {
         const f32 gx = std::floor(timeline::MsToX(axis, s_hover.seekMs)) + 0.5f;
-        dl->AddLine(ImVec2(gx, p0.y), ImVec2(gx, p1.y), Faded(ink, 0.5f * shown));
+        dl->AddLine(ImVec2(gx, p0.y), ImVec2(gx, rulerBottom), Faded(ink, 0.5f * shown));
+        dl->AddLine(ImVec2(gx, rulerBottom), ImVec2(gx, p1.y), Faded(wellInk, 0.5f * shown));
         FormatPointerTime(text, sizeof(text), static_cast<u32>(s_hover.seekMs), style.fps);
         const ImVec2 textSize = ImGui::CalcTextSize(text);
         const f32 tagW = textSize.x + 10.0f;
         const f32 x0 = std::clamp(std::floor(gx - tagW * 0.5f), p0.x + 1.0f, std::max(p0.x + 1.0f, p1.x - 1.0f - tagW));
         const ImVec2 t0(x0, p0.y + 1.0f);
         const ImVec2 t1(x0 + tagW, rulerBottom - 1.0f);
-        dl->AddRectFilled(t0, t1, Faded(Mixed(ground, IM_COL32_BLACK, 0.55f), shown), 3.0f);
-        dl->AddRect(t0, t1, Faded(Mixed(accent, ink, 0.30f), shown), 3.0f);
-        dl->AddText(ImVec2(x0 + 5.0f, std::floor((t0.y + t1.y - textSize.y) * 0.5f)), Faded(ink, shown), text);
+        // A dark tag under either interface: it stands over the ruler's own text.
+        const ImU32 tag = ui::LightInterface() ? well : Mixed(ground, IM_COL32_BLACK, 0.55f);
+        dl->AddRectFilled(t0, t1, Faded(tag, shown), 3.0f);
+        dl->AddRect(t0, t1, Faded(Mixed(accent, wellInk, 0.30f), shown), 3.0f);
+        dl->AddText(ImVec2(x0 + 5.0f, std::floor((t0.y + t1.y - textSize.y) * 0.5f)), Faded(wellInk, shown), text);
     }
     dl->PopClipRect();
     return result;

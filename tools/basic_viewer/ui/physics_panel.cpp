@@ -17,6 +17,7 @@
 #include "edit/physics_simulate.h"
 #include "edit/physics_wheel_commands.h"
 #include "edit/timeline_state.h"
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/hotkeys.h"
@@ -709,7 +710,7 @@ void PhysicsPanel::BuildClipTab(edit::EditSession& session) {
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         if (outOfDate)
-            ImGui::TextColored(ImVec4(ui::kErrorText.r, ui::kErrorText.g, ui::kErrorText.b, ui::kErrorText.a), "%s",
+            ImGui::TextColored(ui::ErrorInk(), "%s",
                                T("physics.clip.state.out_of_date"));
         else
             ImGui::TextDisabled("%s", T(baked ? "physics.clip.state.baked" : "physics.clip.state.not_baked"));
@@ -749,7 +750,7 @@ void PhysicsPanel::BuildClipTab(edit::EditSession& session) {
     const EditService::BakeStatus& last = editor.LastBake();
     const bool ours = last.session == session.Serial();
     if (ours && last.refused != nullptr) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(ui::kErrorText.r, ui::kErrorText.g, ui::kErrorText.b, ui::kErrorText.a));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ErrorInk());
         ImGui::TextWrapped("%s %s", T(last.refused), last.error.c_str());
         ImGui::PopStyleColor();
     } else if (ours && last.clips > 0) {
@@ -1255,7 +1256,7 @@ void PhysicsPanel::BuildClothForm(edit::EditSession& session) {
     // The readout: what the faces would make (§4.2).
     const edit::ChosenFaces& chosen = faces.Chosen(session);
     if (chosen.split) {
-        ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.35f, 1.0f), "%s", T("physics.cloth.why.meshes"));
+        ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), "%s", T("physics.cloth.why.meshes"));
     } else if (!chosen.empty()) {
         const wem::ClothPreview& preview = faces.Preview(session);
         char line[256];
@@ -2146,7 +2147,7 @@ void PhysicsPanel::BuildBody(edit::EditSession& session, bool& editing) {
                 warn = mass > held || (mass > 0.0f && held / mass > 10.0f);
             }
         if (warn)
-            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(235, 90, 80, 255));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(IM_COL32(235, 90, 80, 255)));
         ImGui::TextWrapped("%s", line.c_str());
         if (warn)
             ImGui::PopStyleColor();
@@ -2824,7 +2825,7 @@ void PhysicsPanel::BuildJoint(edit::EditSession& session, bool& editing) {
             char text[160];
             std::snprintf(text, sizeof text, T("physics.inspector.frames_disagree"), static_cast<double>(angle),
                           static_cast<double>(gap));
-            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(235, 90, 80, 255));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(IM_COL32(235, 90, 80, 255)));
             ImGui::TextWrapped("%s", text);
             ImGui::PopStyleColor();
             for (const bool holder : {true, false}) {
@@ -3194,7 +3195,7 @@ void PhysicsPanel::BuildProblems(edit::EditSession& session) {
         }
         if (row.profile != wem::ProfileId::Count)
             sentence = std::string(wem::ToString(row.profile)) + ": " + sentence;
-        ImGui::PushStyleColor(ImGuiCol_Text, colourOf(row.severity));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(colourOf(row.severity)));
         ImGui::TextWrapped("%s", sentence.c_str());
         ImGui::PopStyleColor();
         ImGui::BeginDisabled(row.picks.empty());
@@ -3231,7 +3232,7 @@ void PhysicsPanel::BuildProblems(edit::EditSession& session) {
             continue;
         }
         ImGui::PushID(id++);
-        ImGui::PushStyleColor(ImGuiCol_Text, colourOf(group.front().severity));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(colourOf(group.front().severity)));
         const bool open = ImGui::TreeNodeEx("##kind", ImGuiTreeNodeFlags_SpanAvailWidth, "%s (%d)", T(title),
                                             static_cast<int>(group.size()));
         ImGui::PopStyleColor();

@@ -14,6 +14,7 @@
 #include "ui/merge_window_common.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 
@@ -330,7 +331,7 @@ void SceneMergeWindow::BuildFooter(edit::EditSession& session, WorkshopState& ws
     if (!r.warnings.empty()) {
         ImGui::SameLine();
         std::snprintf(line, sizeof(line), T("merge.options.warnings"), static_cast<u32>(r.warnings.size()));
-        ImGui::TextColored(ImVec4(ui::kCautionText.r, ui::kCautionText.g, ui::kCautionText.b, ui::kCautionText.a),
+        ImGui::TextColored(ui::CautionInk(),
                            "%s", line);
         if (ImGui::IsItemClicked())
             ShowForShot(Tab::Summary, -1);
@@ -400,13 +401,11 @@ void SceneMergeWindow::BuildSummary(edit::EditSession& session, WorkshopState& w
         Note("merge.summary.none");
         return;
     }
-    const ImVec4 caution(ui::kCautionText.r, ui::kCautionText.g, ui::kCautionText.b, ui::kCautionText.a);
     for (u32 w = 0; w < r.warnings.size(); ++w) {
         const edit::MergeWarning& warning = r.warnings[w];
         ImGui::PushID(static_cast<int>(w));
-        ImGui::PushStyleColor(ImGuiCol_Text, warning.kind == edit::MergeWarningKind::Refused
-                                                 ? ImVec4(ui::kErrorText.r, ui::kErrorText.g, ui::kErrorText.b, 1.0f)
-                                                 : caution);
+        ImGui::PushStyleColor(ImGuiCol_Text, warning.kind == edit::MergeWarningKind::Refused ? ui::ErrorInk()
+                                                                                             : ui::CautionInk());
         // A click takes the row's tab, the row selected.
         if (ImGui::Selectable(Said(warning).c_str())) {
             const Tab to = TabOf(warning);

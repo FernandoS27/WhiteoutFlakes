@@ -1,5 +1,7 @@
 #include "imgui_clip_bars.h"
 
+#include "imgui_palette.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -548,11 +550,12 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 end(g.at.x + g.size.x, g.at.y + g.size.y);
     dl->PushClipRect(g.at, end, true);
-    dl->AddRectFilled(ImVec2(g.at.x, g.rulerBottom), end, ImGui::GetColorU32(ImGuiCol_WindowBg));
+    // The bars carry white labels and edges, so their ground stays a dark one.
+    dl->AddRectFilled(ImVec2(g.at.x, g.rulerBottom), end, ui::StripColor());
     for (i32 r = 0; r < rows; ++r)
         if (r % 2 == 1)
             dl->AddRectFilled(ImVec2(g.at.x, g.RowTop(r)), ImVec2(end.x, g.RowTop(r) + g.rowHeight),
-                              ImGui::GetColorU32(ImGuiCol_FrameBg, 0.35f));
+                              ui::StripRowColor());
     // Outside the output: before its start and past its end.
     const ImU32 outside = IM_COL32(0, 0, 0, 70);
     const f32 zeroX = MsToX(view, 0.0);
@@ -591,7 +594,7 @@ ClipBarsResult ClipBars(const char* id, const ClipBarsInput& in, ClipBarsState& 
     if (in.note) {
         const ImVec2 text = ImGui::CalcTextSize(in.note);
         dl->AddText(ImVec2(g.at.x + (g.size.x - text.x) * 0.5f, g.rulerBottom + (end.y - g.rulerBottom - text.y) * 0.5f),
-                    ImGui::GetColorU32(ImGuiCol_TextDisabled), in.note);
+                    ui::WellInkQuiet(), in.note);
     }
     dl->PopClipRect();
     ImGui::PopID();

@@ -1,6 +1,7 @@
 #include "ui/widgets.h"
 #include "ui/hotkeys.h"
 
+#include "imgui_palette.h"
 #include "localization.h"
 #include "ui/ui_metrics.h"
 
@@ -74,13 +75,13 @@ void HelpMarker(const char* text) {
 }
 
 void Warn(ImU32 colour, const char* text) {
-    ImGui::PushStyleColor(ImGuiCol_Text, colour);
+    ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(colour));
     ImGui::TextWrapped("%s", text);
     ImGui::PopStyleColor();
 }
 
 void ErrorText(const char* caption, const char* detail) {
-    ImGui::TextColored(ImVec4(kErrorText.r, kErrorText.g, kErrorText.b, kErrorText.a), "%s: %s", caption, detail);
+    ImGui::TextColored(ErrorInk(), "%s: %s", caption, detail);
 }
 
 bool GoToButton(UiContext& ctx, const char* id, UiContext::GoToRequest::Kind kind, u32 index, bool enabled) {

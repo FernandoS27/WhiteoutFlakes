@@ -1,8 +1,9 @@
 // macOS window chrome — Cocoa equivalent of the Windows DwmSetWindow-
 // Attribute path in viewer_app.cpp, kept native to macOS conventions:
 //
-//   • NSAppearanceNameDarkAqua forces dark traffic-light pucks and dark
-//     control rendering (mirrors DWMWA_USE_IMMERSIVE_DARK_MODE on Win11).
+//   • The window's appearance follows the interface: NSAppearanceNameDarkAqua
+//     forces dark traffic-light pucks and dark control rendering under the
+//     dark one (mirrors DWMWA_USE_IMMERSIVE_DARK_MODE on Win11).
 //   • The title bar stays in its own region above the contentView, so the
 //     red/yellow/green buttons never land on top of the ImGui menu strip
 //     — the menu sits naturally below the title bar.
@@ -18,14 +19,15 @@
 
 namespace whiteout::flakes {
 
-void SetCocoaWindowChrome(void* nsWindow, float r, float g, float b) {
+void SetCocoaWindowChrome(void* nsWindow, float r, float g, float b, bool dark) {
     if (!nsWindow)
         return;
     NSWindow* window = static_cast<NSWindow*>(nsWindow);
 
-    // Dark traffic-light pucks + dark default control rendering. Equivalent
-    // to DWMWA_USE_IMMERSIVE_DARK_MODE on Windows 10/11.
-    window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    // Dark traffic-light pucks + dark default control rendering under the dark
+    // interface, the light ones under the light. Equivalent to
+    // DWMWA_USE_IMMERSIVE_DARK_MODE on Windows 10/11.
+    window.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
 
     // Leave the title bar as a separate region above the contentView —
     // i.e. clear NSWindowStyleMaskFullSizeContentView in case some caller

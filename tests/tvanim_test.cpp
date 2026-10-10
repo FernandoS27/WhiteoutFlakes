@@ -172,7 +172,8 @@ struct Fixture {
         const edit::TvValues values = tool == edit::TvTool::Move     ? game.move(gesture.press, amount)
                                       : tool == edit::TvTool::Rotate ? game.turn(gesture.press, turned, pivot)
                                                                      : game.scale(gesture.press, amount, pivot);
-        edit::TrackTvGesture(Doc(), 0, game, gesture, values, turned);
+        edit::TrackTvGesture(Doc(), 0, game, gesture, values, turned,
+                             tool == edit::TvTool::Rotate ? &pivot : nullptr);
         if (inBetweens)
             *inBetweens = gesture.inBetweens;
         return session.Commit(edit::EndTvGesture(Doc(), 0, gesture));
@@ -466,6 +467,66 @@ TEST_CASE("a turn of more than 120 degrees from the key before brings in-between
         u32 added = 7;
         REQUIRE(f.Drag(subject, stand, 900, edit::TvTool::Rotate, {}, Degrees(400.0f), centre, &added));
         CHECK(added == 0u);
+    }
+}
+
+// The game turns about the texture's centre and nothing else, so a turn about
+// another point is a turn and a translation: exact at a key, and between two
+// keys a swing unless they are close.
+TEST_CASE("a turn about a pivot is played about it between its keys too", "[tvanim][v3]") {
+    Fixture f;
+    const edit::TvSubject subject = f.Added();
+    const u32 stand = ClipNamed(f.Doc(), "Stand");
+    const Vector2f pivot{0.1f, 0.9f};
+
+    SECTION("from the key at 0") {
+        u32 added = 0;
+        REQUIRE(f.Drag(subject, stand, 1000, edit::TvTool::Rotate, {}, Degrees(90.0f), pivot, &added));
+        // Cut finer than the rotation alone would need, and on both tracks.
+        CHECK(added >= 4u);
+        CHECK(f.KeysIn(subject, TvTrack::Rotation, stand) == added + 2);
+        CHECK(f.KeysIn(subject, TvTrack::Translation, stand) == added + 2);
+        // The point under the pivot stays under it the whole way, and the set
+        // turns round it at an even pace.
+        f32 worst = 0.0f;
+        for (u32 ms = 0; ms <= 1000; ms += 10) {
+            const edit::TvValues at = f.Sample(subject, stand, ms);
+            const Vector2f p = Apply(f.game.matrix(at), pivot);
+            worst = std::max(worst, std::hypot(p.x - pivot.x, p.y - pivot.y));
+            CHECK(at.angle == Approx(Degrees(90.0f) * static_cast<f32>(ms) / 1000.0f).margin(1e-3f));
+        }
+        CHECK(worst <= 1.0f / 256.0f + 5e-4f);
+    }
+    SECTION("from a later key, with nothing ahead of it moved") {
+        REQUIRE(f.Drag(subject, stand, 300, edit::TvTool::Rotate, {}, Degrees(10.0f), f.game.centre()));
+        const edit::TvValues was = f.Sample(subject, stand, 150);
+        REQUIRE(f.Drag(subject, stand, 900, edit::TvTool::Rotate, {}, Degrees(60.0f), pivot));
+        for (const u32 ms : {0u, 150u, 300u}) {
+            const edit::TvValues now = f.Sample(subject, stand, ms);
+            CHECK(now.translation.x == Approx(0.0f).margin(1e-5f));
+            CHECK(now.translation.y == Approx(0.0f).margin(1e-5f));
+        }
+        CHECK(f.Sample(subject, stand, 150).angle == Approx(was.angle).margin(1e-5f));
+        // From 300 on, the set's point that the 10 degrees there had brought
+        // under the pivot stays under it.
+        const Vector2f c = f.game.centre();
+        const Vector2f arm = Turned(Vector2f{pivot.x - c.x, pivot.y - c.y}, -Degrees(10.0f));
+        const Vector2f under{c.x + arm.x, c.y + arm.y};
+        f32 worst = 0.0f;
+        for (u32 ms = 300; ms <= 900; ms += 10) {
+            const Vector2f p = Apply(f.game.matrix(f.Sample(subject, stand, ms)), under);
+            worst = std::max(worst, std::hypot(p.x - pivot.x, p.y - pivot.y));
+        }
+        CHECK(worst <= 1.0f / 256.0f + 5e-4f);
+    }
+    SECTION("a typed turn is cut the same") {
+        u32 added = 0;
+        REQUIRE(f.Drag(subject, stand, 1000, edit::TvTool::Rotate, {}, Degrees(360.0f), pivot, &added));
+        // A whole turn about a point this far off needs far more than the two
+        // keys that hold the rotation's own 120 degrees.
+        CHECK(added > 2u);
+        const Vector2f p = Apply(f.game.matrix(f.Sample(subject, stand, 500)), pivot);
+        CHECK(std::hypot(p.x - pivot.x, p.y - pivot.y) <= 1.0f / 256.0f + 5e-4f);
     }
 }
 

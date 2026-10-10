@@ -5,6 +5,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/normal_edits.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "ui/hotkeys.h"
 #include "ui/normals_overlay.h"
@@ -93,7 +94,7 @@ void NormalsPanel::Build() {
         ImGui::TextUnformatted(Say("edit.normals.status.header", status.meshes, status.fileVertices).c_str());
         if (!overlay_.Notice().empty()) {
             ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextColored(overlay_.NoticeRefused() ? kWarn : ImVec4(0.55f, 0.85f, 0.6f, 1.0f), "%s",
+            ImGui::TextColored(ui::ChromeInk(overlay_.NoticeRefused() ? kWarn : ImVec4(0.55f, 0.85f, 0.6f, 1.0f)), "%s",
                                overlay_.Notice().c_str());
             ImGui::PopTextWrapPos();
         }
@@ -113,7 +114,7 @@ void NormalsPanel::Build() {
             if (problem.note)
                 ImGui::TextDisabled("%s", text.c_str());
             else
-                ImGui::TextColored(kWarn, "%s", text.c_str());
+                ImGui::TextColored(ui::ChromeInk(kWarn), "%s", text.c_str());
             if (problem.level != edit::MeshLevel::Mesh) {
                 ImGui::SameLine();
                 if (ImGui::SmallButton(Id("edit.normals.check.select").c_str()))

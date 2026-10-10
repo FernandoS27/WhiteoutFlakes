@@ -8,6 +8,7 @@
 #include "edit/element_pick.h"
 #include "edit/select_combine.h"
 #include "edit/uv_wheel_commands.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "ui/element_overlay.h"
 #include "ui/mesh_overlay.h"
@@ -513,7 +514,7 @@ void UvOverlay::DrawNoticeRow() {
     if (notice_.empty())
         return;
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.35f, 1.0f), "%s", notice_.c_str());
+    ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), "%s", notice_.c_str());
     ImGui::PopTextWrapPos();
     if (next_.Has()) {
         if (ImGui::SmallButton(NextLabel().c_str()))
@@ -1098,7 +1099,7 @@ void UvOverlay::StatusRow(edit::EditSession& session, f32 wrap, const char* gizm
     ImGui::SameLine();
     ImGui::TextDisabled("%s", hotkeys::Expand(hint).c_str());
     if (!notice_.empty()) {
-        ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.35f, 1.0f), "%s", notice_.c_str());
+        ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), "%s", notice_.c_str());
         if (next_.Has()) {
             ImGui::SameLine();
             if (ImGui::SmallButton(NextLabel().c_str()))

@@ -378,6 +378,13 @@ void RibbonGroup(const char* caption, Icon icon, const std::function<void()>& bo
 /// seldom used, so it never takes the room of the ones before it. It is not
 /// what RibbonCollapsedFrom reports, which is about width.
 void RibbonFoldedGroup(const char* caption, Icon icon, const std::function<void()>& body);
+/// Two RibbonGroups at the end of the row that take one drop-down's room from
+/// the groups before them: with room for both they are two groups, and with
+/// room for one they share the last one's drop-down, side by side over their
+/// captions. For a workspace's own tools beside the ones every workspace has,
+/// so that adding the first folds nothing before it.
+void RibbonGroupPair(const char* caption, Icon icon, const std::function<void()>& body,
+                     const char* lastCaption, Icon lastIcon, const std::function<void()>& lastBody);
 
 /// Hold the collapsed group whose caption is @p caption open, or nothing with
 /// nullptr. For `--ui-shot`, which has no pointer to click a group's caret

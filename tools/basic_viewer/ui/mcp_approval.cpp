@@ -1,6 +1,7 @@
 #include "ui/mcp_approval.h"
 
 #include "app/viewer_app.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "mcp/mcp_host.h"
 #include "mcp/mcp_token.h"
@@ -86,7 +87,7 @@ bool DrawMcpIndicator(ViewerApp& app) {
     // A dot, green while serving and amber while a call runs or waits, drawn
     // rather than typed: the UI font need not carry a circle glyph.
     const bool busy = host->Busy();
-    const ImU32 colour = busy ? IM_COL32(242, 191, 64, 255) : IM_COL32(89, 204, 115, 255);
+    const ImU32 colour = ui::ChromeInk(busy ? IM_COL32(242, 191, 64, 255) : IM_COL32(89, 204, 115, 255));
     const f32 line = ImGui::GetTextLineHeight();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const ImVec2 size(line + ImGui::CalcTextSize("MCP").x, line);

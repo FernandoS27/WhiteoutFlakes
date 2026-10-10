@@ -101,6 +101,8 @@ $shots = @(
     @{ panel = "edit-tvanim";          args = @("--ui-shot-drag", "365", "410", "425", "410") },
     @{ panel = "edit-tvanim-turned";   args = @("--ui-shot-drag", "438", "296", "484", "400") },
     @{ panel = "edit-tvanim-empty";    args = @() },
+    # The Animation group's drop-down, which at 1280 it shares with Tools.
+    @{ panel = "edit-tvanim-ribbon";   args = @() },
     @{ panel = "edit-workshop";        args = @() },
     @{ panel = "edit-physics";         args = @() },
     @{ panel = "edit-physics-ragdoll"; args = @() },

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <set>
 
 namespace whiteout::flakes::edit {
@@ -102,6 +103,11 @@ bool Near(const TvValues& a, const TvValues& b) {
            std::fabs(a.scale.x - b.scale.x) <= kStill && std::fabs(a.scale.y - b.scale.y) <= kStill;
 }
 
+/// Where the cut @p share of the way from @p fromMs to @p toMs lands.
+u32 CutMs(u32 fromMs, u32 toMs, f32 share) {
+    return fromMs + static_cast<u32>(static_cast<f32>(toMs - fromMs) * share + 0.5f);
+}
+
 /// @p from to @p to on @p channel's track in @p clip cut into @p spans equal
 /// turns: the keys between, each @p before where it is the track's first.
 u32 WriteInBetweens(wem::Document& document, u32 model, const TvGame& game, u32 clip, const TrackRow& row,
@@ -114,7 +120,7 @@ u32 WriteInBetweens(wem::Document& document, u32 model, const TvGame& game, u32 
     u32 written = 0;
     for (u32 i = 1; i < spans; ++i) {
         const f32 share = static_cast<f32>(i) / static_cast<f32>(spans);
-        const u32 at = fromMs + static_cast<u32>(static_cast<f32>(toMs - fromMs) * share + 0.5f);
+        const u32 at = CutMs(fromMs, toMs, share);
         if (at <= fromMs || at >= toMs)
             continue;
         const std::vector<u8> value = game.encode(TvTrack::Rotation, type, Vector2f{fromAngle + span * share, 0.0f});
@@ -122,6 +128,48 @@ u32 WriteInBetweens(wem::Document& document, u32 model, const TvGame& game, u32 
         ++written;
     }
     return written;
+}
+
+/// §5.4, a turn about a pivot: Translation's keys over the span behind the
+/// playhead, so that the game turns the set about @p about there and not only
+/// at the playhead. Each holds what the track showed at its time carried
+/// through its share of the turn: one where the span starts, which keeps the
+/// picture there, one with each of the rotation's @p spans cuts, and the
+/// track's own keys inside the span. All read before the first is written.
+void WriteCarried(wem::Document& document, u32 model, const TvGame& game, const TvGesture& gesture, f32 turned,
+                  const Vector2f& about, u32 spans) {
+    const u32 clip = gesture.keys.clip;
+    const u32 fromMs = gesture.previousMs;
+    const u32 toMs = gesture.ms;
+    if (toMs <= fromMs)
+        return;
+    spans = std::min(spans, toMs - fromMs);
+    std::map<u32, f32> shares{{fromMs, 0.0f}};
+    for (u32 i = 1; i < spans; ++i) {
+        const f32 share = static_cast<f32>(i) / static_cast<f32>(spans);
+        if (const u32 at = CutMs(fromMs, toMs, share); at > fromMs && at < toMs)
+            shares.emplace(at, share);
+    }
+    if (const wem::AnimChannel* channel = ChannelOf(document, model, gesture.subject, TvTrack::Translation))
+        for (const u32 at : KeyTimes(document, clip, channel->id))
+            if (at > fromMs && at < toMs)
+                shares.emplace(at, static_cast<f32>(at - fromMs) / static_cast<f32>(toMs - fromMs));
+
+    std::vector<std::pair<u32, Vector2f>> keys;
+    keys.reserve(shares.size());
+    for (const auto& [at, share] : shares) {
+        const PoseTime when{clip, at, gesture.globalMs + static_cast<i32>(at) - static_cast<i32>(toMs)};
+        TvValues base = SampleTv(document, model, game, gesture.subject, when);
+        // The angle as the game plays the span: a sample cannot say more than
+        // half a circle.
+        base.angle = gesture.previousAngle + gesture.pressFromPrevious * share;
+        keys.emplace_back(at, game.turn(base, turned * share, about).translation);
+    }
+    const TrackRow& row = gesture.subject.rows[IndexOf(TvTrack::Translation)];
+    const wem::geom::AttrType type = TypeOf(document, model, gesture.subject, TvTrack::Translation);
+    for (const auto& [at, value] : keys)
+        WriteTrackKey(document, model, clip, row.target, type, at, game.encode(TvTrack::Translation, type, value),
+                      gesture.before[IndexOf(TvTrack::Translation)]);
 }
 
 } // namespace
@@ -376,6 +424,7 @@ TvGate BeginTvGesture(wem::Document& document, u32 model, const TvGame& game, co
     // writes over this base (ANIM §5.4).
     gesture.keys = BeginKeyDrag(document, model, clip);
     gesture.ms = std::min(ms, ClipMs(document.clips[clip]));
+    gesture.globalMs = when.globalMs;
 
     // The rotation key a turn is counted from (§5.4): the one before the
     // playhead, or the key at 0 that a track's first key away from 0 brings.
@@ -407,24 +456,33 @@ TvGate BeginTvGesture(wem::Document& document, u32 model, const TvGame& game, co
 }
 
 void TrackTvGesture(wem::Document& document, u32 model, const TvGame& game, TvGesture& gesture,
-                    const TvValues& values, f32 turned) {
+                    const TvValues& values, f32 turned, const Vector2f* about) {
     if (!gesture.open)
         return;
     ResetKeyDrag(document, model, gesture.keys);
     gesture.inBetweens = 0;
     const u32 clip = gesture.keys.clip;
+    // The cuts of the span behind the playhead (§5.4): what the rotation needs
+    // to be played the way round it was dragged, and more where the turn is
+    // about a pivot, whose Translation keys then share them.
+    const bool turns = (gesture.tracks & TvBit(TvTrack::Rotation)) && gesture.hasPrevious && !gesture.steppedTurn;
+    const bool carried = turns && about && (gesture.tracks & TvBit(TvTrack::Translation));
+    const f32 span = gesture.pressFromPrevious + turned;
+    u32 spans = turns ? game.turnSpans(TypeOf(document, model, gesture.subject, TvTrack::Rotation), span) : 1;
+    if (carried) {
+        if (const f32 widest = game.widestTurnAbout(*about); widest > 0.0f)
+            spans = std::max(spans, static_cast<u32>(std::ceil(std::fabs(turned) / widest - 1e-4f)));
+        WriteCarried(document, model, game, gesture, turned, *about, spans);
+    }
     for (const TvTrack track : kTracks) {
         if (!(gesture.tracks & TvBit(track)))
             continue;
         const TrackRow& row = gesture.subject.rows[IndexOf(track)];
         const wem::geom::AttrType type = TypeOf(document, model, gesture.subject, track);
         const std::vector<u8>& before = gesture.before[IndexOf(track)];
-        if (track == TvTrack::Rotation && gesture.hasPrevious && !gesture.steppedTurn) {
-            const f32 span = gesture.pressFromPrevious + turned;
+        if (track == TvTrack::Rotation && turns)
             gesture.inBetweens = WriteInBetweens(document, model, game, clip, row, type, gesture.previousMs,
-                                                 gesture.previousAngle, gesture.ms, span,
-                                                 game.turnSpans(type, span), before);
-        }
+                                                 gesture.previousAngle, gesture.ms, span, spans, before);
         WriteTrackKey(document, model, clip, row.target, type, gesture.ms,
                       game.encode(track, type, TvComponent(values, track)), before);
     }

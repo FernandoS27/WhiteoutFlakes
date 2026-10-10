@@ -7,8 +7,10 @@
 // ============================================================================
 
 #include "color_pack.h"
+#include "imgui_palette.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_context.h"
+#include "ui/ui_metrics.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -52,6 +54,14 @@ void HelpMarker(const char* text);
 void Warn(ImU32 colour, const char* text);
 inline constexpr ImU32 kWarnAmber = IM_COL32(230, 170, 60, 255);
 inline constexpr ImU32 kWarnRed = IM_COL32(230, 90, 80, 255);
+/// `kErrorText` and `kCautionText` (ui_metrics.h) as the interface in use
+/// needs them: themselves under the dark one, darkened under the light.
+inline ImVec4 ErrorInk() {
+    return ChromeInk(ImVec4(kErrorText.r, kErrorText.g, kErrorText.b, kErrorText.a));
+}
+inline ImVec4 CautionInk() {
+    return ChromeInk(ImVec4(kCautionText.r, kCautionText.g, kCautionText.b, kCautionText.a));
+}
 
 /// "<caption>: <detail>" in the error colour: a failed save or attach, said in
 /// the dialog that caused it.

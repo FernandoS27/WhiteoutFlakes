@@ -7,6 +7,7 @@
 #include "edit/list_click.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_tune.h"
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
@@ -244,7 +245,7 @@ void PhysicsListWindow::BuildRows(edit::EditSession& session, const std::vector<
         // A row a problem names, in the warning ink (§6.4, §15).
         const bool trouble = std::find(problemPicks_.begin(), problemPicks_.end(), target) != problemPicks_.end();
         if (trouble)
-            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(235, 110, 90, 255));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(IM_COL32(235, 110, 90, 255)));
         if (row.jointPick)
             jointPicks_.push_back(*row.jointPick);
         // The row's own target, the whole width, under the joint column's.

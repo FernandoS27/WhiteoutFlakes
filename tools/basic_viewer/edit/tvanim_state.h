@@ -18,7 +18,7 @@ namespace whiteout::flakes::edit {
 /// What Rotate and Scale work about (§5.2).
 enum class TvPivot : u8 {
     Texture, ///< The game's own: one track per key.
-    Set,     ///< The set's centre; writes Translation with it.
+    Set,     ///< The set's centre, where the gizmo stands; writes Translation with it.
     Cursor,  ///< The 2D cursor; the same.
 };
 
@@ -36,7 +36,8 @@ struct TvAnimState {
     u32 ordinal = ::whiteout::models::wem::kInvalidIndex;
     u32 feature = ::whiteout::models::wem::kInvalidIndex;
     TvGizmoMode gizmo = TvGizmoMode::All;
-    TvPivot pivot = TvPivot::Texture;
+    /// The set's own centre: a gizmo turns what it stands on (USER, 2026-10-09).
+    TvPivot pivot = TvPivot::Set;
     Vector2f cursor{0.5f, 0.5f};
     /// Move to a cell of the grid, Rotate to 15 degrees, Scale to 10 %; Ctrl
     /// inverts it for one drag (§5.3).

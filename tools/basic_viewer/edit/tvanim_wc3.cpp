@@ -26,6 +26,9 @@ namespace mdx_uv = ::whiteout::models::wem::mdx_uv;
 /// goes the short way, so past half a circle it plays the other way round; a
 /// third of one leaves room for a later nudge.
 constexpr f32 kWidestTurn = 2.0943951023931953f;
+/// §5.4: how far a set may swing off the point it was turned about between
+/// two of that turn's keys, in UV: a texel of a 256 texture.
+constexpr f32 kMostSwing = 1.0f / 256.0f;
 constexpr u32 kSphereEnvMap = 0x2;
 
 mdx_uv::UvValues ToMdx(const TvValues& values) {
@@ -238,6 +241,16 @@ u32 TurnSpans(wem::geom::AttrType type, f32 radians) {
     return std::max(1u, static_cast<u32>(std::ceil(std::fabs(radians) / widest - 1e-4f)));
 }
 
+/// Between two keys of a turn about `p` the angle runs evenly and so does the
+/// translation, where a turn about `p` wants it on an arc: halfway the set is
+/// `|c - p| * (1 - cos(span / 2))` off its place, and nowhere further.
+f32 WidestTurnAbout(const Vector2f& pivot) {
+    const f32 arm = std::hypot(pivot.x - Centre().x, pivot.y - Centre().y);
+    if (arm <= kMostSwing)
+        return 0.0f;
+    return 2.0f * std::acos(1.0f - kMostSwing / arm);
+}
+
 // ---- Convert to Keys (§3.4) -----------------------------------------------------------
 
 bool Keyed(const wem::Document& document, u32 model, const TrackRow& row) {
@@ -345,6 +358,7 @@ constexpr TvGame kWarcraft{
     .scale = Scale,
     .turnSpans = TurnSpans,
     .widestTurn = WidestTurn,
+    .widestTurnAbout = WidestTurnAbout,
     .convert = Convert,
 };
 

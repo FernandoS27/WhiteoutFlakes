@@ -1,5 +1,6 @@
 #include "ui/hotkeys_window.h"
 
+#include "imgui_palette.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "settings_ini.h"
@@ -174,7 +175,7 @@ void HotkeysWindow::Build() {
         hotkeys::Save(SettingsIniPath());
     }
     if (listening_ != Hotkey::Count) {
-        ImGui::TextColored(kWarn, "%s", i18n::tr("hotkeys.listening"));
+        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", i18n::tr("hotkeys.listening"));
         ImGui::SameLine();
         if (ImGui::SmallButton(i18n::tr("app.cancel")))
             StopListening();
@@ -294,7 +295,7 @@ void HotkeysWindow::BuildRow(const Command& command) {
             names += (names.empty() ? "" : ", ") + CommandName(other);
         char line[512];
         std::snprintf(line, sizeof(line), i18n::tr("hotkeys.conflict"), names.c_str());
-        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(kWarn));
         ImGui::TextWrapped("%s", line);
         ImGui::PopStyleColor();
     }

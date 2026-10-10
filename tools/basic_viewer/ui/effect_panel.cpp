@@ -6,6 +6,7 @@
 #include "edit/edit_session.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/node_edits.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "ui/effect_stage.h"
 #include "ui/node_glyphs.h"
@@ -170,7 +171,7 @@ void EffectPanel::BuildList(const std::vector<u32>& effects) {
             ImGui::Dummy(ImVec2(rowHeight, rowHeight));
             if (i < emitting_.size() && emitting_[i])
                 dl->AddCircleFilled(ImVec2(dot.x + rowHeight * 0.5f, dot.y + rowHeight * 0.5f), rowHeight * 0.18f,
-                                    IM_COL32(120, 210, 120, 255));
+                                    ui::ChromeInk(IM_COL32(120, 210, 120, 255)));
         }
         ImGui::PopID();
     }

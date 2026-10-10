@@ -9,6 +9,7 @@
 #include "edit/fracture_edits.h"
 #include "edit/mesh_stats.h"
 #include "edit/physics_list.h"
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/fracture_overlay.h"
@@ -528,7 +529,7 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
             // One that parts nothing reads in amber, and its tip says why.
             const bool idle = drafted && i < f.draft->result.planeParts.size() && f.draft->result.planeParts[i] == 0;
             if (idle)
-                ImGui::PushStyleColor(ImGuiCol_Text, ui::kWarnAmber);
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ui::kWarnAmber));
             if (ImGui::RadioButton(name, f.plane == i))
                 f.plane = f.plane == i ? ~0u : i;
             if (idle)

@@ -595,6 +595,16 @@ target_include_directories(color_theme_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
+# The interface's two themes, which a colour theme goes with either of: the
+# dark one's numbers, the light one's contrast, and a view's grounds the same
+# under both. imgui_theme.cpp also bakes the fonts, hence the embedded Roboto
+# header WhiteoutFlakesEmbedded generates.
+wdx_add_test(interface_theme_test interface_theme_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_theme.cpp")
+target_include_directories(interface_theme_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                           "${EMBED_OUT_DIR}")
+add_dependencies(interface_theme_test WhiteoutFlakesEmbedded)
 # U8: the UV window's pick, device-free (EDIT_MODE_UV_PLAN.md §13.3), and the
 # 3D view's over the element casts (EDIT_MODE_UV_REDESIGN_PLAN.md R1).
 wdx_add_edit_test(uv_pick_test uv_pick_test.cpp)

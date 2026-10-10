@@ -24,6 +24,7 @@
 #include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "export/texture_io.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "texture_thumbnail_cache.h"
@@ -1552,7 +1553,7 @@ void MaterialPanel::BuildTexturePane(edit::EditSession& session, u32 texture) {
         ImGui::TextDisabled("%s, %s", info, T(image.hasAlpha ? "tex.preview.alpha" : "tex.preview.no_alpha"));
     } else if (!image.error.empty()) {
         // Missing here is missing on the model: it draws the placeholder.
-        ImGui::TextColored(ImVec4(0.9f, 0.55f, 0.35f, 1.0f), "%s", T("tex.preview.missing"));
+        ImGui::TextColored(ui::ChromeInk(ImVec4(0.9f, 0.55f, 0.35f, 1.0f)), "%s", T("tex.preview.missing"));
     }
 }
 

@@ -14,6 +14,7 @@
 #include "edit/profile_mask.h"
 #include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
+#include "imgui_palette.h"
 #include "localization.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/file_dialogs.h"
@@ -413,7 +414,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
     // The bones' colours while armed, named once.
     const auto swatch = [](u32 rgba, const char* key) {
         const ImVec4 c = ImGui::ColorConvertU32ToFloat4(rgba);
-        ImGui::TextColored(c, "%s", T(key));
+        ImGui::TextColored(ui::ChromeInk(c), "%s", T(key));
     };
     swatch(edit::kTPoseTwinRgba, "edit.repose.legend.twin");
     ImGui::SameLine();
@@ -811,9 +812,11 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
         icon.resetPayloadForKind();
         const ImVec2 lo = ImGui::GetItemRectMin();
         const ImVec2 hi = ImGui::GetItemRectMax();
+        // On the accent the kind's own ink reads; on the panel it is darkened.
+        const ImU32 ink = edit::NodeKindColorRgba(icon);
         ui::DrawNodeIcon(ImGui::GetWindowDrawList(), icon.kind,
                          ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f),
-                         std::min(cell.x, cell.y) * 0.8f, edit::NodeKindColorRgba(icon));
+                         std::min(cell.x, cell.y) * 0.8f, category_ == c ? ink : ui::ChromeInk(ink));
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", T(kCategoryKeys[c]));
         ImGui::PopID();

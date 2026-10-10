@@ -1,8 +1,10 @@
 #include "ui/interface_window.h"
 
+#include "app/platform_window.h"
 #include "documents/document.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "settings_ini.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -129,11 +131,33 @@ void InterfaceWindow::Build() {
         ImGui::EndTooltip();
     }
 
+    BuildMouse(wrap);
+
     ImGui::Separator();
     if (ImGui::Button(T("interface.reset_all")))
         askReset_ = true;
     BuildResetQuestion();
     ImGui::End();
+}
+
+void InterfaceWindow::BuildMouse(f32 wrap) {
+    ImGui::SeparatorText(T("interface.mouse"));
+    const bool left = LeftHandedMouse();
+    bool want = left;
+    if (ImGui::RadioButton(T("interface.mouse.right"), !left))
+        want = false;
+    ImGui::SameLine();
+    if (ImGui::RadioButton(T("interface.mouse.left"), left))
+        want = true;
+    if (want != left) {
+        SetLeftHandedMouse(want);
+        SaveLeftHandedMouse(want);
+    }
+    ImGui::PushTextWrapPos(wrap);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextUnformatted(T("interface.mouse.tip"));
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
 }
 
 void InterfaceWindow::BuildPanels() {

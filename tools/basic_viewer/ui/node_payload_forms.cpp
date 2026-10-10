@@ -23,6 +23,7 @@
 #include "edit/event_objects.h"
 #include "edit/node_shapes.h"
 #include "export/texture_io.h"
+#include "imgui_palette.h"
 #include "io/facefx_actor.h"
 #include "localization.h"
 #include "texture_thumbnail_cache.h"
@@ -564,7 +565,7 @@ public:
             char line[256];
             std::snprintf(line, sizeof(line), T("edit.facefx.not_first"),
                           NodeInspector::NodeLabel(tree_, n).c_str());
-            ImGui::PushStyleColor(ImGuiCol_Text, warn);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
             ImGui::TextWrapped("%s", line);
             ImGui::PopStyleColor();
             return;
@@ -577,7 +578,7 @@ public:
         }
         const std::optional<std::vector<std::string>>& bones = panel_.FaceBones(path);
         if (!bones) {
-            ImGui::PushStyleColor(ImGuiCol_Text, warn);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
             ImGui::TextWrapped("%s", T("edit.facefx.unread"));
             ImGui::PopStyleColor();
             return;
@@ -601,7 +602,7 @@ public:
         }
         std::snprintf(line, sizeof(line), T("edit.facefx.lacks"), static_cast<int>(lacking),
                       static_cast<int>(bones->size()));
-        ImGui::PushStyleColor(ImGuiCol_Text, warn);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
         ImGui::TextWrapped("%s", line);
         ImGui::PopStyleColor();
         if (ImGui::IsItemHovered())
@@ -678,7 +679,7 @@ public:
         } else if (rows && !code.empty() && (!row || row->asset.empty())) {
             char line[256];
             std::snprintf(line, sizeof(line), T(row ? "edit.event.no_asset" : "edit.event.no_row"), code.c_str());
-            ImGui::PushStyleColor(ImGuiCol_Text, warn);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
             ImGui::TextWrapped("%s", line);
             ImGui::PopStyleColor();
         } else if (row) {
@@ -706,7 +707,7 @@ public:
                 firesIn += (firesIn.empty() ? "" : ", ") + document.clips[c].name + " (" + std::to_string(times) + ")";
         }
         if (firesIn.empty()) {
-            ImGui::PushStyleColor(ImGuiCol_Text, warn);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
             ImGui::TextWrapped("%s", T("edit.event.fires_nowhere"));
             ImGui::PopStyleColor();
         } else {

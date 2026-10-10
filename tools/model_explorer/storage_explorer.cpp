@@ -1,5 +1,6 @@
 #include "storage_explorer.h"
 #include "explorer_selection.h"
+#include "imgui_palette.h"
 #include "imgui_window_chrome.h"
 #include "string_util.h"
 
@@ -742,7 +743,7 @@ void StorageExplorer::BuildEmptyHint() {
     // so "no path set" and "no listfile loaded" are different facts and only
     // the second one explains an empty tree.
     if (browser_.Product() == ProductId::Wow && !browser_.HasListfile()) {
-        ImGui::TextColored(ImVec4(1, 0.8f, 0.4f, 1), "No listfile was found.");
+        ImGui::TextColored(ui::ChromeInk(ImVec4(1, 0.8f, 0.4f, 1)), "No listfile was found.");
         ImGui::TextWrapped(
             "A World of Warcraft root is keyed by fileDataID, not by path: the names to "
             "browse are not in the install at all. Point the host at a community listfile "
@@ -848,7 +849,7 @@ void StorageExplorer::BuildWindow(bool* pOpen) {
                                "MPQ archives, or any folder of loose files.");
         if (!lastError_.empty()) {
             ImGui::Spacing();
-            ImGui::TextColored(ImVec4(1, 0.4f, 0.4f, 1), "%s", lastError_.c_str());
+            ImGui::TextColored(ui::ChromeInk(ImVec4(1, 0.4f, 0.4f, 1)), "%s", lastError_.c_str());
         }
         ImGui::End();
         return;

@@ -87,6 +87,10 @@ private:
     /// Link and Unlink: the selection's parent.
     void BuildHierarchyGroup();
     void BuildTransformGroup();
+    // ---- The Animations workspace ----
+    /// The Animation group's buttons, which BuildToolsGroup places before
+    /// Tools: Sequences, Curve Editor, TVAnim Editor and Reduce Keys.
+    void BuildAnimationTools();
     // ---- The Materials workspace (EDIT_MODE_MATERIALS_DESIGN.md §2.3) ----
     /// New, Copy, Delete, Rename and Purge, for whichever list the panel shows.
     void BuildLibraryGroup();
@@ -163,9 +167,8 @@ private:
     NodeListWindow& nodeList_;
     /// The Library group acts on the list this panel shows.
     MaterialPanel& materialPanel_;
-    /// Tools ▸ Animations, in every Edit Mode workspace.
+    /// The Animation group's Sequences and Curve Editor.
     AnimationManager& animationManager_;
-    /// Tools ▸ Curve Editor, in Animations.
     CurveEditor& curveEditor_;
     /// Merge asks the panel, which owns the popup; framing asks the overlay.
     MeshPanel& meshPanel_;

@@ -27,6 +27,15 @@ class RenderService;
 
 namespace whiteout::flakes {
 
+enum class InterfaceTheme : unsigned char; // imgui_theme.h
+
+/// A mouse held in the left hand (Preferences ▸ Interface): its left and right
+/// buttons trade places before Dear ImGui or the camera reads either, so the
+/// button under the index finger is the one that selects. The user's, not a
+/// window's.
+void SetLeftHandedMouse(bool on);
+bool LeftHandedMouse();
+
 struct WindowEvents {
     /// Paint one frame from inside a GLFW callback. Re-entrant calls are dropped.
     std::function<void()> redraw;
@@ -84,6 +93,13 @@ public:
     /// renders survive (MCP_SERVER_PLAN.md F7).
     void Iconify();
 
+    /// The interface's colours (imgui_theme.h), and the title bar tinted to
+    /// the menu strip they give. The window comes up in the dark one.
+    void SetInterfaceTheme(InterfaceTheme theme);
+    /// A press or a release of the mouse's left or right button, as GLFW would
+    /// report one: for the capture harness, which has no mouse.
+    void PostMouseButton(bool right, bool down);
+
     GLFWwindow* Handle() const {
         return window_;
     }
@@ -102,6 +118,9 @@ private:
     static void FramebufferSizeCallback(GLFWwindow* w, int width, int height);
     static void WindowRefreshCallback(GLFWwindow* w);
     static void MouseButtonCallback(GLFWwindow* w, int button, int action, int mods);
+    /// The one GLFW calls: it hands on to Dear ImGui's, which hands on to the
+    /// one above.
+    static void HandedMouseButtonCallback(GLFWwindow* w, int button, int action, int mods);
     static void CursorPosCallback(GLFWwindow* w, double x, double y);
     static void ScrollCallback(GLFWwindow* w, double xoff, double yoff);
     static void WindowCloseCallback(GLFWwindow* w);
@@ -117,6 +136,7 @@ private:
     gfx::GfxApi backend_ = gfx::GfxApi::D3D12;
     renderer::RenderTargetId target_ = 0;
     bool imguiInitialised_ = false;
+    void (*imguiMouseButton_)(GLFWwindow*, int, int, int) = nullptr;
     i32 lastFbW_ = 0;
     i32 lastFbH_ = 0;
     bool inCallbackRedraw_ = false;

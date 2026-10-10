@@ -17,6 +17,7 @@
 #include "edit/node_emphasis.h"
 #include "features/d3_wardrobe.h"
 #include "features/game_features.h"
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "renderer/assets/replaceable_texture_manager.h"
@@ -151,7 +152,8 @@ bool LabelButton(const char* text, bool open) {
                       lit ? ImGui::GetColorU32(ImGuiCol_ButtonHovered)
                           : ToU32(ui::kViewportLabelPlate),
                       style.FrameRounding);
-    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    // The plate is dark under either interface; lit, it is the interface's own.
+    const ImU32 ink = lit ? ImGui::GetColorU32(ImGuiCol_Text) : ui::WellInk();
     const f32 midY = at.y + h * 0.5f;
     ui::DrawIcon(dl, ui::Icon::Cube, ImVec2(at.x + pad + icon * 0.5f, midY), icon, ink);
     const f32 textX = at.x + pad + icon + pad;
@@ -240,7 +242,7 @@ void ViewportMenu::Build() {
                     std::snprintf(note, sizeof(note), i18n::tr("viewport.nodes_note.frozen"),
                                   static_cast<int>(frozen));
                 ImGui::SameLine();
-                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::WellInkQuiet());
                 ImGui::PushStyleColor(ImGuiCol_Button, ToU32(ui::kViewportLabelPlate));
                 if (ImGui::Button(note))
                     openNodes_ = true;

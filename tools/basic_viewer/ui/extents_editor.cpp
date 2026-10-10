@@ -8,6 +8,7 @@
 #include "edit/edit_session.h"
 #include "edit/extent_edits.h"
 #include "edit/extents_tool.h"
+#include "imgui_palette.h"
 #include "io/load_task.h"
 #include "io/progress.h"
 #include "localization.h"
@@ -255,7 +256,7 @@ void ExtentsEditor::BuildModel(const edit::EditSession& session, const edit::Mod
     const bool apart =
         edit::GapMatters(edit::ExtentGap(stated, measured->model), edit::LongestSide(measured->model));
     if (apart)
-        ImGui::PushStyleColor(ImGuiCol_Text, MeasuredInk());
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(MeasuredInk()));
     ImGui::TextUnformatted(SizeOf(measured->model).c_str());
     if (apart)
         ImGui::PopStyleColor();
@@ -313,7 +314,7 @@ bool ExtentsEditor::BuildAnimations(const edit::EditSession& session, edit::Exte
         if (!fresh)
             ImGui::TextDisabled("-");
         else if (const f32 gap = edit::ExtentGap(clip.bounds, *fresh); edit::GapMatters(gap, size))
-            ImGui::TextColored(MeasuredInk(), "%.2f", static_cast<double>(gap));
+            ImGui::TextColored(ui::ChromeInk(MeasuredInk()), "%.2f", static_cast<double>(gap));
         else
             ImGui::TextDisabled("%.2f", static_cast<double>(gap));
         ImGui::TableNextColumn();

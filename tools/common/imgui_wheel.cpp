@@ -1,5 +1,7 @@
 #include "imgui_wheel.h"
 
+#include "imgui_palette.h"
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -216,8 +218,9 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
     const f32 back = style.dimmed ? 0.32f : 1.0f;
 
     const ImU32 accent = style.accent != 0 ? (style.accent | IM_COL32_A_MASK) : ImGui::GetColorU32(ImGuiCol_ButtonActive);
-    const ImU32 plain = ImGui::GetColorU32(ImGuiCol_Text);
-    const ImU32 grey = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    // The plate is dark under either interface, so its inks are a well's.
+    const ImU32 plain = ui::WellInk();
+    const ImU32 grey = ui::WellInkQuiet();
     const ImU32 solid = kPlate | IM_COL32_A_MASK;
     // What a lit sector or row is filled with: the plate, well on its way to
     // the accent. Mixed, not washed over the plate — the hosts blend in linear

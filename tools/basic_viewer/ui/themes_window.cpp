@@ -1,8 +1,11 @@
 #include "ui/themes_window.h"
 
+#include "app/platform_window.h"
 #include "app/viewer_app.h"
 #include "edit/node_shapes.h"
 #include "imgui_gizmo.h"
+#include "imgui_palette.h"
+#include "imgui_theme.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "renderer/render_service.h"
@@ -140,6 +143,48 @@ void DrawRig(ImDrawList* dl, ImVec2 lo, ImVec2 hi, const ui::ThemeColors& colors
                     ImVec2(tip.x - box * 1.4f, tip.y + box), ui::Ink(colors.nodes.attachment));
 }
 
+/// An interface in small: a window in its colours, with its menu strip, two
+/// lines of text, a field and a button lit.
+void DrawInterface(ImDrawList* dl, ImVec2 lo, ImVec2 hi, InterfaceTheme theme) {
+    const auto colour = [theme](ImGuiCol slot) {
+        return ImGui::ColorConvertFloat4ToU32(InterfaceColor(theme, slot)) | IM_COL32_A_MASK;
+    };
+    const f32 w = hi.x - lo.x;
+    const f32 h = hi.y - lo.y;
+    const f32 pad = std::floor(h * 0.12f);
+    const f32 strip = std::floor(h * 0.22f);
+    dl->AddRectFilled(lo, hi, colour(ImGuiCol_WindowBg), 3.0f);
+    dl->AddRectFilled(lo, ImVec2(hi.x, lo.y + strip), colour(ImGuiCol_MenuBarBg), 3.0f, ImDrawFlags_RoundCornersTop);
+    const f32 stroke = std::max(2.0f, std::floor(h * 0.07f));
+    f32 y = lo.y + strip + pad;
+    dl->AddRectFilled(ImVec2(lo.x + pad, y), ImVec2(lo.x + w * 0.66f, y + stroke), colour(ImGuiCol_Text),
+                      stroke * 0.5f);
+    y += stroke * 2.2f;
+    dl->AddRectFilled(ImVec2(lo.x + pad, y), ImVec2(lo.x + w * 0.46f, y + stroke), colour(ImGuiCol_TextDisabled),
+                      stroke * 0.5f);
+    const f32 row = std::floor(h * 0.20f);
+    const ImVec2 field(lo.x + pad, hi.y - pad - row);
+    dl->AddRectFilled(field, ImVec2(lo.x + w * 0.54f, field.y + row), colour(ImGuiCol_FrameBg), 2.0f);
+    dl->AddRectFilled(ImVec2(lo.x + w * 0.60f, field.y), ImVec2(hi.x - pad, field.y + row),
+                      colour(ImGuiCol_ButtonActive), 2.0f);
+    dl->AddRect(lo, hi, colour(ImGuiCol_Border), 3.0f);
+}
+
+/// A card's plate and the mark that says whether it is the one worn: a ring,
+/// filled for the one that is.
+void DrawPlate(ImDrawList* dl, ImVec2 lo, ImVec2 hi, bool active, bool hovered, f32 pad, f32 mark) {
+    const ImU32 ground = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonActive);
+    const f32 round = ImGui::GetStyle().FrameRounding * 1.5f;
+    dl->AddRectFilled(lo, hi, Mixed(ground, ink, hovered ? 0.09f : 0.05f), round);
+    dl->AddRect(lo, hi, active ? accent : Mixed(ground, ink, hovered ? 0.30f : 0.12f), round, 0, active ? 2.0f : 1.0f);
+    const ImVec2 centre(lo.x + pad + mark * 0.5f, lo.y + pad + ImGui::GetTextLineHeight() * 0.5f);
+    dl->AddCircle(centre, mark * 0.42f, active ? accent : Mixed(ground, ink, 0.45f), 20, 1.5f);
+    if (active)
+        dl->AddCircleFilled(centre, mark * 0.22f, accent, 16);
+}
+
 /// A node ink as the edit layer takes one, at @p alpha of 255: a kind's own
 /// is 235, as it always was.
 u32 NodeInk(const ui::Rgba& c, i32 alpha = 235) {
@@ -194,6 +239,11 @@ void ThemesWindow::Wear(ui::ColorTheme theme) {
 }
 
 void ThemesWindow::Build() {
+    if (wantInterface_) {
+        ctx_.app.Window().SetInterfaceTheme(*wantInterface_);
+        SaveLightInterface(*wantInterface_ == InterfaceTheme::Light);
+        wantInterface_.reset();
+    }
     const ui::ColorTheme active = ui::ActiveColorTheme();
     if (applied_ != active) {
         Wear(active);
@@ -212,7 +262,12 @@ void ThemesWindow::Build() {
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
     ImGui::TextUnformatted(T("themes.intro"));
     ImGui::PopTextWrapPos();
-    ImGui::Spacing();
+    ImGui::SeparatorText(T("themes.interface"));
+    const f32 half = std::floor((width - ImGui::GetStyle().ItemSpacing.x) * 0.5f);
+    InterfaceCard(InterfaceTheme::Dark, half);
+    ImGui::SameLine();
+    InterfaceCard(InterfaceTheme::Light, half);
+    ImGui::SeparatorText(T("themes.colours"));
     Card(ui::ColorTheme::Aurora, width);
     Card(ui::ColorTheme::Traditional, width);
     ImGui::SeparatorText(T("themes.vision"));
@@ -243,29 +298,17 @@ void ThemesWindow::Card(ui::ColorTheme theme, f32 width) {
         ui::SetColorTheme(theme);
         SaveColorThemeKey(ui::ColorThemeKey(theme));
     }
-    const bool hovered = ImGui::IsItemHovered();
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImU32 ground = ImGui::GetColorU32(ImGuiCol_WindowBg);
-    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
-    const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonActive);
-    const f32 round = style.FrameRounding * 1.5f;
-    dl->AddRectFilled(lo, hi, Mixed(ground, ink, hovered ? 0.09f : 0.05f), round);
-    dl->AddRect(lo, hi, active ? accent : Mixed(ground, ink, hovered ? 0.30f : 0.12f), round, 0, active ? 2.0f : 1.0f);
-
-    // Which one is worn: a ring, filled for the one that is.
-    const ImVec2 centre(lo.x + pad + mark * 0.5f, lo.y + pad + line * 0.5f);
-    dl->AddCircle(centre, mark * 0.42f, active ? accent : Mixed(ground, ink, 0.45f), 20, 1.5f);
-    if (active)
-        dl->AddCircleFilled(centre, mark * 0.22f, accent, 16);
+    DrawPlate(dl, lo, hi, active, ImGui::IsItemHovered(), pad, mark);
 
     const f32 textX = lo.x + pad * 2.0f + mark;
-    dl->AddText(ImVec2(textX, lo.y + pad), ink, T(words.name));
+    dl->AddText(ImVec2(textX, lo.y + pad), ImGui::GetColorU32(ImGuiCol_Text), T(words.name));
     dl->AddText(nullptr, 0.0f, ImVec2(textX, lo.y + pad + line + style.ItemInnerSpacing.y),
                 ImGui::GetColorU32(ImGuiCol_TextDisabled), T(words.tip), nullptr, textW);
 
-    const ImU32 well = Mixed(ground, IM_COL32_BLACK, 0.38f);
+    const ImU32 well = ui::WellColor();
     const f32 top = lo.y + pad;
     const f32 bottom = hi.y - pad;
     f32 right = hi.x - pad;
@@ -282,6 +325,37 @@ void ThemesWindow::Card(ui::ColorTheme theme, f32 width) {
     DrawPatch(dl, patch, ImVec2(patch.x + patchW, bottom), colors, well);
     const ImVec2 lanes = slot(lanesW);
     DrawLanes(dl, lanes, ImVec2(lanes.x + lanesW, bottom), colors, well);
+}
+
+void ThemesWindow::InterfaceCard(InterfaceTheme theme, f32 width) {
+    const bool light = theme == InterfaceTheme::Light;
+    const char* name = T(light ? "themes.interface.light" : "themes.interface.dark");
+    const char* tip = T(light ? "themes.interface.light.tip" : "themes.interface.dark.tip");
+    const bool active = theme == ActiveInterfaceTheme();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 line = ImGui::GetTextLineHeight();
+    const f32 pad = style.FramePadding.x * 2.0f;
+    const f32 mark = line;
+    const f32 pictureW = line * 5.2f;
+    const f32 textW = width - mark - pictureW - pad * 4.0f;
+    // As tall as the longer of the two tips, so the pair stands level.
+    const f32 tipH = std::max(ImGui::CalcTextSize(T("themes.interface.dark.tip"), nullptr, false, textW).y,
+                              ImGui::CalcTextSize(T("themes.interface.light.tip"), nullptr, false, textW).y);
+    const f32 height = std::max(line + tipH + style.ItemInnerSpacing.y, line * 3.2f) + pad * 2.0f;
+
+    // Worn at the top of the next frame, not under this window.
+    if (ImGui::InvisibleButton(light ? "interface.light" : "interface.dark", ImVec2(width, height)) && !active)
+        wantInterface_ = theme;
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    DrawPlate(dl, lo, hi, active, ImGui::IsItemHovered(), pad, mark);
+
+    const f32 textX = lo.x + pad * 2.0f + mark;
+    dl->AddText(ImVec2(textX, lo.y + pad), ImGui::GetColorU32(ImGuiCol_Text), name);
+    dl->AddText(nullptr, 0.0f, ImVec2(textX, lo.y + pad + line + style.ItemInnerSpacing.y),
+                ImGui::GetColorU32(ImGuiCol_TextDisabled), tip, nullptr, textW);
+    DrawInterface(dl, ImVec2(hi.x - pad - pictureW, lo.y + pad), ImVec2(hi.x - pad, hi.y - pad), theme);
 }
 
 } // namespace whiteout::flakes

@@ -11,6 +11,7 @@
 #include "edit/element_view.h"
 #include "edit/select_combine.h"
 #include "imgui_gizmo.h"
+#include "imgui_palette.h"
 #include "imgui_theme.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
@@ -776,7 +777,8 @@ void NormalsOverlay::DrawStatus(edit::EditSession& session) {
         ImGui::SameLine();
         ImGui::TextDisabled("%s", hotkeys::Expand(i18n::tr(hint)).c_str());
         if (!notice_.empty())
-            ImGui::TextColored(noticeRefused_ ? ImVec4(0.95f, 0.6f, 0.35f, 1.0f) : ImVec4(0.55f, 0.85f, 0.6f, 1.0f),
+            ImGui::TextColored(ui::ChromeInk(noticeRefused_ ? ImVec4(0.95f, 0.6f, 0.35f, 1.0f)
+                                                            : ImVec4(0.55f, 0.85f, 0.6f, 1.0f)),
                                "%s", notice_.c_str());
         if (linesCapped_ && options.lines)
             ImGui::TextDisabled("%s", i18n::tr("edit.normals.view.lines_capped"));

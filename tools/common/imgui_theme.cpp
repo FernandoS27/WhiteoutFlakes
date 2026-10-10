@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -48,7 +49,14 @@ void ApplyImGuiTheme() {
     style.ButtonTextAlign = ImVec2(0.5f, 0.5f);
     style.SelectableTextAlign = ImVec2(0.0f, 0.0f);
 
-    ImVec4* c = style.Colors;
+    ApplyInterfaceTheme(InterfaceTheme::Dark);
+}
+
+namespace {
+
+InterfaceTheme s_interface = InterfaceTheme::Dark;
+
+void DarkColors(ImVec4* c) {
     c[ImGuiCol_Text] = ImVec4(0.9490196f, 0.95686275f, 0.9764706f, 1.0f);
     c[ImGuiCol_TextDisabled] = ImVec4(0.35686275f, 0.41960785f, 0.46666667f, 1.0f);
     c[ImGuiCol_WindowBg] = ImVec4(0.10980392f, 0.14901961f, 0.16862746f, 1.0f);
@@ -62,8 +70,7 @@ void ApplyImGuiTheme() {
     c[ImGuiCol_TitleBg] = ImVec4(0.08627451f, 0.11764706f, 0.13725491f, 0.65f);
     c[ImGuiCol_TitleBgActive] = ImVec4(0.078431375f, 0.09803922f, 0.11764706f, 1.0f);
     c[ImGuiCol_TitleBgCollapsed] = ImVec4(0.0f, 0.0f, 0.0f, 0.51f);
-    c[ImGuiCol_MenuBarBg] = ImVec4(kMenuBarBgRgb[0] / 255.0f, kMenuBarBgRgb[1] / 255.0f,
-                                   kMenuBarBgRgb[2] / 255.0f, 1.0f);
+    c[ImGuiCol_MenuBarBg] = ImVec4(38.0f / 255.0f, 45.0f / 255.0f, 56.0f / 255.0f, 1.0f);
     c[ImGuiCol_ScrollbarBg] = ImVec4(0.019607844f, 0.019607844f, 0.019607844f, 0.39f);
     c[ImGuiCol_ScrollbarGrab] = ImVec4(0.2f, 0.24705882f, 0.28627452f, 1.0f);
     c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.1764706f, 0.21960784f, 0.24705882f, 1.0f);
@@ -103,6 +110,109 @@ void ApplyImGuiTheme() {
     c[ImGuiCol_NavWindowingHighlight] = ImVec4(1.0f, 1.0f, 1.0f, 0.7f);
     c[ImGuiCol_NavWindowingDimBg] = ImVec4(0.8f, 0.8f, 0.8f, 0.2f);
     c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.8f, 0.8f, 0.8f, 0.35f);
+}
+
+// The same blues on a pale ground. Text is dark on every ground a widget
+// fills, the accents included, so a hovered or pressed button is a tint and
+// not the saturated blue the dark interface puts white text on.
+void LightColors(ImVec4* c) {
+    c[ImGuiCol_Text] = ImVec4(0.102f, 0.125f, 0.157f, 1.0f);
+    c[ImGuiCol_TextDisabled] = ImVec4(0.45f, 0.49f, 0.54f, 1.0f);
+    c[ImGuiCol_WindowBg] = ImVec4(0.925f, 0.933f, 0.945f, 1.0f);
+    c[ImGuiCol_ChildBg] = ImVec4(0.957f, 0.961f, 0.969f, 1.0f);
+    c[ImGuiCol_PopupBg] = ImVec4(0.98f, 0.98f, 0.985f, 0.98f);
+    c[ImGuiCol_Border] = ImVec4(0.66f, 0.69f, 0.74f, 1.0f);
+    c[ImGuiCol_BorderShadow] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_FrameBg] = ImVec4(0.82f, 0.84f, 0.875f, 1.0f);
+    c[ImGuiCol_FrameBgHovered] = ImVec4(0.72f, 0.81f, 0.95f, 1.0f);
+    c[ImGuiCol_FrameBgActive] = ImVec4(0.62f, 0.75f, 0.95f, 1.0f);
+    c[ImGuiCol_TitleBg] = ImVec4(0.84f, 0.855f, 0.88f, 1.0f);
+    c[ImGuiCol_TitleBgActive] = ImVec4(0.76f, 0.785f, 0.825f, 1.0f);
+    c[ImGuiCol_TitleBgCollapsed] = ImVec4(1.0f, 1.0f, 1.0f, 0.51f);
+    c[ImGuiCol_MenuBarBg] = ImVec4(222.0f / 255.0f, 225.0f / 255.0f, 231.0f / 255.0f, 1.0f);
+    c[ImGuiCol_ScrollbarBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.06f);
+    c[ImGuiCol_ScrollbarGrab] = ImVec4(0.70f, 0.73f, 0.775f, 1.0f);
+    c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.60f, 0.64f, 0.69f, 1.0f);
+    c[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.30f, 0.52f, 0.86f, 1.0f);
+    c[ImGuiCol_CheckMark] = ImVec4(0.11f, 0.42f, 0.90f, 1.0f);
+    c[ImGuiCol_SliderGrab] = ImVec4(0.13f, 0.45f, 0.92f, 1.0f);
+    c[ImGuiCol_SliderGrabActive] = ImVec4(0.10f, 0.40f, 0.86f, 1.0f);
+    c[ImGuiCol_Button] = ImVec4(0.80f, 0.825f, 0.86f, 1.0f);
+    c[ImGuiCol_ButtonHovered] = ImVec4(0.56f, 0.74f, 1.0f, 1.0f);
+    // The accent: light enough to carry the text, dark enough to stand off the
+    // window as a line (tests/interface_theme_test.cpp holds both).
+    c[ImGuiCol_ButtonActive] = ImVec4(0.20f, 0.53f, 0.97f, 1.0f);
+    c[ImGuiCol_Header] = ImVec4(0.70f, 0.74f, 0.80f, 0.55f);
+    c[ImGuiCol_HeaderHovered] = ImVec4(0.50f, 0.70f, 1.0f, 0.8f);
+    c[ImGuiCol_HeaderActive] = ImVec4(0.42f, 0.65f, 1.0f, 1.0f);
+    c[ImGuiCol_Separator] = ImVec4(0.76f, 0.79f, 0.83f, 1.0f);
+    c[ImGuiCol_SeparatorHovered] = ImVec4(0.20f, 0.53f, 0.97f, 0.78f);
+    c[ImGuiCol_SeparatorActive] = ImVec4(0.20f, 0.53f, 0.97f, 1.0f);
+    c[ImGuiCol_ResizeGrip] = ImVec4(0.25882354f, 0.5882353f, 0.9764706f, 0.25f);
+    c[ImGuiCol_ResizeGripHovered] = ImVec4(0.25882354f, 0.5882353f, 0.9764706f, 0.67f);
+    c[ImGuiCol_ResizeGripActive] = ImVec4(0.25882354f, 0.5882353f, 0.9764706f, 0.95f);
+    c[ImGuiCol_InputTextCursor] = c[ImGuiCol_Text];
+    c[ImGuiCol_Tab] = ImVec4(0.925f, 0.933f, 0.945f, 1.0f);
+    c[ImGuiCol_TabHovered] = ImVec4(0.50f, 0.70f, 1.0f, 0.8f);
+    c[ImGuiCol_TabActive] = ImVec4(0.80f, 0.825f, 0.86f, 1.0f);
+    c[ImGuiCol_TabUnfocused] = ImVec4(0.925f, 0.933f, 0.945f, 1.0f);
+    c[ImGuiCol_TabUnfocusedActive] = ImVec4(0.925f, 0.933f, 0.945f, 1.0f);
+    c[ImGuiCol_PlotLines] = ImVec4(0.39f, 0.39f, 0.39f, 1.0f);
+    c[ImGuiCol_PlotLinesHovered] = ImVec4(0.85f, 0.30f, 0.22f, 1.0f);
+    c[ImGuiCol_PlotHistogram] = ImVec4(0.80f, 0.56f, 0.0f, 1.0f);
+    c[ImGuiCol_PlotHistogramHovered] = ImVec4(0.90f, 0.45f, 0.0f, 1.0f);
+    c[ImGuiCol_TableHeaderBg] = ImVec4(0.84f, 0.855f, 0.88f, 1.0f);
+    c[ImGuiCol_TableBorderStrong] = ImVec4(0.62f, 0.65f, 0.70f, 1.0f);
+    c[ImGuiCol_TableBorderLight] = ImVec4(0.76f, 0.78f, 0.82f, 1.0f);
+    c[ImGuiCol_TableRowBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(0.0f, 0.0f, 0.0f, 0.05f);
+    c[ImGuiCol_TextLink] = ImVec4(0.11f, 0.42f, 0.90f, 1.0f);
+    c[ImGuiCol_TextSelectedBg] = ImVec4(0.25882354f, 0.5882353f, 0.9764706f, 0.35f);
+    c[ImGuiCol_TreeLines] = c[ImGuiCol_Border];
+    c[ImGuiCol_DragDropTarget] = ImVec4(0.90f, 0.50f, 0.0f, 0.95f);
+    c[ImGuiCol_NavHighlight] = ImVec4(0.20f, 0.53f, 0.97f, 1.0f);
+    c[ImGuiCol_NavWindowingHighlight] = ImVec4(0.0f, 0.0f, 0.0f, 0.5f);
+    c[ImGuiCol_NavWindowingDimBg] = ImVec4(0.2f, 0.2f, 0.2f, 0.2f);
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.2f, 0.2f, 0.2f, 0.35f);
+}
+
+// Dear ImGui's own first: it has slots neither table names (the text cursor,
+// a tab's overline), and they must not stay the other theme's.
+void SetColors(ImGuiStyle& style, InterfaceTheme theme) {
+    if (theme == InterfaceTheme::Light) {
+        ImGui::StyleColorsLight(&style);
+        LightColors(style.Colors);
+    } else {
+        ImGui::StyleColorsDark(&style);
+        DarkColors(style.Colors);
+    }
+}
+
+} // namespace
+
+void ApplyInterfaceTheme(InterfaceTheme theme) {
+    SetColors(ImGui::GetStyle(), theme);
+    s_interface = theme;
+}
+
+ImVec4 InterfaceColor(InterfaceTheme theme, int slot) {
+    static const std::array<ImGuiStyle, 2> styles = [] {
+        std::array<ImGuiStyle, 2> made;
+        SetColors(made[0], InterfaceTheme::Dark);
+        SetColors(made[1], InterfaceTheme::Light);
+        return made;
+    }();
+    return styles[theme == InterfaceTheme::Light ? 1 : 0].Colors[slot];
+}
+
+InterfaceTheme ActiveInterfaceTheme() {
+    return s_interface;
+}
+
+std::array<unsigned char, 3> MenuBarBgRgb() {
+    const ImVec4& bg = ImGui::GetStyle().Colors[ImGuiCol_MenuBarBg];
+    const auto byte = [](float v) { return static_cast<unsigned char>(v * 255.0f + 0.5f); };
+    return {byte(bg.x), byte(bg.y), byte(bg.z)};
 }
 
 namespace {
