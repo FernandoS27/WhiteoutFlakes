@@ -181,8 +181,10 @@
 // edit-tvanim (the TVAnim Editor on the first layer that takes a texture
 // animation, one added, for --ui-shot-drag from a gizmo handle),
 // edit-tvanim-turned (that under the Rotate gizmo alone),
-// edit-tvanim-empty (the layer with none added: the notice and Add) and
-// edit-tvanim-ribbon (that with the ribbon's Animation group held open),
+// edit-tvanim-empty (the layer with none added: the notice and Add),
+// edit-tvanim-ribbon (that with the ribbon's Animation group held open) and
+// edit-tvanim-loop (the first layer animated on a global loop, on that loop's
+// timeline at its last frame, or at WDX_ANIM_MS),
 // edit-workshop (the Workshop as it opens, no donor), edit-workshop-self (the
 // model's own file as the donor), edit-workshop-donor (the file
 // WDX_WORKSHOP_DONOR names as the donor) and edit-workshop-transfer (that, with

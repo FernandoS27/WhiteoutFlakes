@@ -358,8 +358,11 @@ void CurveWindow::Resample(const edit::EditSession& session, Shown& shown, const
     if (times.empty())
         return;
     const std::vector<u8> fallback = edit::RestValue(document, model, *channel);
+    // A global loop is drawn on its own timeline, whose last frame is its end:
+    // the game's wrap would put the last key's dot on the first key's value.
     const std::vector<u8> bytes = edit::SampleSubTrackBatch(clip, *track, type, times, fallback,
-                                                            edit::HeldByRenderer(document, model, *channel));
+                                                            edit::HeldByRenderer(document, model, *channel),
+                                                            /*holdEnd=*/true);
     const usize size = wem::geom::AttrTypeSize(type);
     if (bytes.size() != times.size() * size)
         return;
@@ -1708,7 +1711,7 @@ void CurveWindow::BeginAdd(edit::EditSession& session, const CurveGraphResult& r
     if (onCurve) {
         const i32 at[] = {static_cast<i32>(ms)};
         value = edit::SampleSubTrackBatch(document.clips[clip], *sub, row.type, at, rest,
-                                          edit::HeldByRenderer(document, model, *channel));
+                                          edit::HeldByRenderer(document, model, *channel), /*holdEnd=*/true);
     }
     Vector3f near{};
     if (shown.rotation && value.size() == sizeof(Quaternion)) {

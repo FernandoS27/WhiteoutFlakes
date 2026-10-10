@@ -788,12 +788,13 @@ FrameState MdxModelAdapter::Evaluate(const ::whiteout::flakes::PoseRequest& req)
     // sampling nothing rather than by sampling at t = 0: see MdxHierarchy.
     hierarchy_.Evaluate(timeMs, seqStart, seqEnd, model_.globalSequences, boneWorld, allNodes,
                         &camera, globalTimeMs, /*bindPose=*/sequenceIdx < 0, req.overrides,
-                        transition);
+                        transition, req.holdGlobalEnd);
 
     fs.boneWorldMatrices = std::move(allNodes);
 
     auto effectiveTime = [&](u32 gsId) -> std::tuple<i32, i32, i32> {
-        const TrackTime at = GlobalSequenceTime(gsId, model_.globalSequences, timeMs, seqStart, seqEnd, globalTimeMs);
+        const TrackTime at = GlobalSequenceTime(gsId, model_.globalSequences, timeMs, seqStart, seqEnd, globalTimeMs,
+                                                req.holdGlobalEnd);
         return {at.time, at.start, at.end};
     };
 

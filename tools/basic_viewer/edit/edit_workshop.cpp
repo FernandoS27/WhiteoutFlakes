@@ -370,6 +370,7 @@ void EditService::TickWorkshopLayers(DocumentState& state, renderer::model::Acto
         actor.globalClockMs.reset();
     else
         actor.globalClockMs = static_cast<i32>(ws.layersMs);
+    actor.globalClockHoldsEnd = false;
 }
 
 u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {

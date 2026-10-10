@@ -28,10 +28,14 @@ void PoseActorAt(model::Actor& actor, const PoseRequest& request) {
     // The pin first: a global loop's time IS the global clock, so for one of
     // those the pin is the whole pose and the actor's own sequence is left
     // where it was (§11.1).
-    if (request.clock == PoseRequest::Clock::Pin)
+    if (request.clock == PoseRequest::Clock::Pin) {
         actor.globalClockMs = static_cast<i32>(request.ms);
-    else if (request.clock == PoseRequest::Clock::Free)
+        // On a loop's own timeline the last frame is its end, not its start.
+        actor.globalClockHoldsEnd = request.globalLoop;
+    } else if (request.clock == PoseRequest::Clock::Free) {
         actor.globalClockMs.reset();
+        actor.globalClockHoldsEnd = false;
+    }
     if (request.globalLoop)
         return;
 

@@ -59,7 +59,15 @@ struct PoseTime {
     /// Whether the global loops play at all: off for a rest, which is where
     /// the model stands with nothing playing.
     bool globals = true;
+    /// @ref globalMs is a still time on a global loop's timeline, where the
+    /// last frame is a picture of its own: a loop it is at the end of reads its
+    /// end, and not the start the game wraps to (`wem::ClipWindow`). Taken as
+    /// set when @ref clip is itself a global loop.
+    bool holdLoopEnds = false;
 };
+
+/// Whether @p when reads a global loop's end at its end (@ref PoseTime::holdLoopEnds).
+bool HoldsLoopEnds(const wem::Document& document, u32 model, const PoseTime& when);
 
 /// @p when as the `Animator` plays it: @ref PoseTime::mix, or its clip at its
 /// playhead over the global loops.

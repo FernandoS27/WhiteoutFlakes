@@ -717,6 +717,8 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
         if (!actor.restPose && playlistClips.size() > 1)
             req.clips = playlistClips;
         req.globalTimeMs = globalTimeMs;
+        req.holdGlobalEnd = actor.role == ActorRole::Unit && actor.globalClockMs &&
+                            actor.globalClockHoldsEnd && !actor.restPose;
         req.world = actor.ScaledWorldTransform();
         req.cameraPos = ctx.camPos;
         req.view = ctx.view;

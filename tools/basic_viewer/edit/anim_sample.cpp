@@ -59,15 +59,16 @@ std::optional<std::vector<u8>> SampleKeyed(const wem::Document& document, u32 mo
     const wem::SubTrack* track = source ? FindSubTrack(*source, channel.id) : nullptr;
     if (!track)
         return std::vector<u8>(outside.begin(), outside.end());
-    return SampleSubTrack(*source, *track, channel.valueType, ClipWindow(*source, when.ms, when.globalMs),
-                          outside, HeldByRenderer(document, model, channel));
+    return SampleSubTrack(*source, *track, channel.valueType,
+                          ClipWindow(*source, when.ms, when.globalMs, HoldsLoopEnds(document, model, when)), outside,
+                          HeldByRenderer(document, model, channel));
 }
 
 } // namespace
 
-namespace {
-
-} // namespace
+bool HoldsLoopEnds(const wem::Document& document, u32 model, const PoseTime& when) {
+    return when.holdLoopEnds || (IsModelClip(document, model, when.clip) && IsGlobalLoop(document.clips[when.clip]));
+}
 
 std::vector<u8> RestValue(const wem::Document& document, u32 model, const TrackRow& row) {
     const wem::AnimChannel* channel =
@@ -207,14 +208,18 @@ Quaternion ComposeDelta(const Quaternion& track, const Quaternion& delta) {
 }
 
 wem::Mix MixOf(const PoseTime& when) {
-    if (when.mix)
-        return *when.mix;
+    if (when.mix) {
+        wem::Mix mix = *when.mix;
+        mix.holdLoopEnds = mix.holdLoopEnds || when.holdLoopEnds;
+        return mix;
+    }
     wem::Mix mix;
     if (when.clip != wem::kInvalidIndex)
         mix.plays.push_back(wem::Play{when.clip, static_cast<f32>(when.ms) / 1000.0f, 1.0f, true});
     // A negative global clock reads every global loop at the animation's time.
     mix.worldSeconds = static_cast<f32>(when.globalMs >= 0 ? when.globalMs : static_cast<i32>(when.ms)) / 1000.0f;
     mix.globals = when.globals;
+    mix.holdLoopEnds = when.holdLoopEnds;
     return mix;
 }
 
@@ -235,8 +240,10 @@ NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& whe
     // (WEM_ANIMATION_RUNTIME_DESIGN.md §7.1): one clip at the playhead reads as
     // it did through the Warcraft III sampler, which `[a1]` holds.
     const wem::Animator animator(document, model);
+    wem::Mix mix = MixOf(when);
+    mix.holdLoopEnds = mix.holdLoopEnds || HoldsLoopEnds(document, model, when);
     wem::Pose sampled;
-    animator.sample(MixOf(when), sampled, true);
+    animator.sample(mix, sampled, true);
     const u32 count = document.models[model].nodes.size();
 
     // The hand moves, on top of the animation and before anything composes: a
@@ -264,7 +271,7 @@ NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& whe
     // pose feed's, which does. They rewrite the locals they place, which a key
     // must not take back in: a linked node would key its carrier twice.
     if (constrain && !document.models[model].poseStages.empty()) {
-        wem::StageRunner(document, model).constrain(animator, MixOf(when), sampled);
+        wem::StageRunner(document, model).constrain(animator, mix, sampled);
         pose.linked.assign(count, 0);
         for (const wem::PoseStage& stage : document.models[model].poseStages)
             if (stage.enabled && stage.kind == wem::StageKind::Link && !stage.driven.empty() &&

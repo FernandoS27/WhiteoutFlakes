@@ -59,14 +59,17 @@ static T EvaluateTrackImpl(const Track<T>& track, i32 timeMs, i32 seqStart, i32 
 }
 
 TrackTime GlobalSequenceTime(u32 globalSequenceId, const std::vector<u32>& globalSequences, i32 timeMs,
-                             i32 seqStart, i32 seqEnd, i32 globalTimeMs) {
+                             i32 seqStart, i32 seqEnd, i32 globalTimeMs, bool holdEnd) {
     if (globalSequenceId == Track<f32>::kNoGlobalSequence || globalSequenceId >= globalSequences.size())
         return {timeMs, seqStart, seqEnd};
     const u32 duration = globalSequences[globalSequenceId];
     if (duration == 0)
         return {0, 0, 0x3FFFFFFF};
     const i32 loopTime = globalTimeMs >= 0 ? globalTimeMs : timeMs;
-    return {(i32)std::fmod((f32)loopTime, (f32)duration), 0, (i32)duration};
+    i32 time = (i32)std::fmod((f32)loopTime, (f32)duration);
+    if (holdEnd && loopTime > 0 && time == 0)
+        time = (i32)duration;
+    return {time, 0, (i32)duration};
 }
 
 f32 EvaluateTrackF32(const Track<f32>& track, i32 timeMs, i32 seqStart, i32 seqEnd, f32 defaultVal,
@@ -397,7 +400,7 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
                             const MdxBillboardCamera* camera,
                             i32 globalTimeMs, bool bindPose,
                             std::span<const ::whiteout::flakes::NodeOverride> overrides,
-                            std::span<const MdxBlendClip> transition) const {
+                            std::span<const MdxBlendClip> transition, bool holdGlobalEnd) const {
     i32 nc = (i32)nodes_.size();
     allNodeMatrices.resize(nc);
 
@@ -421,7 +424,7 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
         if (!track || !track->isUsed)
             return {timeMs, seqStart, seqEnd};
         return GlobalSequenceTime(track->globalSequenceId, globalSequences, timeMs, seqStart, seqEnd,
-                                  globalTimeMs);
+                                  globalTimeMs, holdGlobalEnd);
     };
 
     // At the rest pose a node contributes nothing: the pivot chain IS the bind
@@ -457,7 +460,7 @@ void MdxHierarchy::Evaluate(i32 timeMs, i32 seqStart, i32 seqEnd,
         if (!track->isUsed)
             return {c.timeMs, c.seqStart, c.seqEnd};
         return GlobalSequenceTime(track->globalSequenceId, globalSequences, c.timeMs, c.seqStart,
-                                  c.seqEnd, globalTimeMs);
+                                  c.seqEnd, globalTimeMs, holdGlobalEnd);
     };
     auto clipVec3 = [&](const MdxBlendClip& c, const Track<Vector3f>* tr, const Vector3f& def) {
         if (!tr)

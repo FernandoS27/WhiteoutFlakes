@@ -224,6 +224,12 @@ struct PoseRequest {
     /// when a track carries a global sequence id.
     i32 globalTimeMs = -1;
 
+    /// @brief A global sequence @ref globalTimeMs stands at the end of (a whole
+    ///        number of its lengths past 0) is read at its end, where the wrap
+    ///        reads its start. For a host's still clock on a loop's last
+    ///        frame; a running clock leaves it off. Warcraft III only.
+    bool holdGlobalEnd = false;
+
     /// @brief World-space root transform of the actor being evaluated.
     Matrix44f world = Matrix44f::identity();
 

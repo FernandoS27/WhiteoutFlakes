@@ -48,7 +48,9 @@ PoseTime SourceTime(const wem::Document& document, u32 model, u32 clip, u32 ms, 
     // One clip at one time, whatever the playhead mixes.
     playhead.mix = nullptr;
     if (IsModelClip(document, model, clip) && IsGlobalLoop(document.clips[clip])) {
+        // A time on the loop's own timeline: its last frame is its end.
         playhead.globalMs = static_cast<i32>(ms);
+        playhead.holdLoopEnds = true;
     } else {
         playhead.clip = clip;
         playhead.ms = ms;

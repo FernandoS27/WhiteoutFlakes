@@ -72,6 +72,7 @@
 #include <imgui.h>
 #include <imgui_internal.h> // SetKeyOwner: the arrows are ImGui's nav keys
 #include <nfd.hpp>
+#include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/physics/bake.h>
 
 #include <cstdlib>
@@ -3028,6 +3029,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 // handle; `-turned` the same under Rotate's ring; `-empty` the layer as it
 // came, with the notice that offers Add; `-ribbon` that with the Animation
 // group's drop-down held open, which at 1280 is the one it shares with Tools.
+// `-loop` is the first layer whose texture animation runs on a global loop, on
+// that loop's own timeline at its last frame, or at WDX_ANIM_MS.
 bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -3039,6 +3042,30 @@ bool ViewerUI::OpenTvAnimForShot(std::string_view panel) {
         return false;
     wem::Document& document = session->Document();
     const u32 model = session->ModelIndex();
+    if (panel == "edit-tvanim-loop") {
+        for (u32 s = 0; s < document.models[model].materialSlots.size(); ++s)
+            for (const edit::TvLayer& layer : game->layers(document, model, session->Profile(), s)) {
+                const edit::TvSubject subject =
+                    edit::ResolveTvSubject(document, model, *game, session->Profile(), s, layer.ordinal);
+                if (!subject.HasFeature())
+                    continue;
+                for (const edit::TrackRow& row : subject.rows) {
+                    const wem::Clip* owner =
+                        row.channel != edit::kNoChannel ? wem::ClockOwner(document, model, row.channel) : nullptr;
+                    if (!owner || !edit::IsGlobalLoop(*owner))
+                        continue;
+                    const char* at = std::getenv("WDX_ANIM_MS");
+                    app.Edit().SetTimelineClip(static_cast<u32>(owner - document.clips.data()));
+                    app.Edit().SeekTimeline(at && *at ? static_cast<u32>(std::max(std::atoi(at), 0))
+                                                      : edit::ClipMs(*owner));
+                    ctx_.OpenTvAnim(s, layer.ordinal);
+                    session->State<edit::TvAnimState>().gizmo = edit::TvGizmoMode::All;
+                    tvAnimWindow_.Frame();
+                    return true;
+                }
+            }
+        return false;
+    }
     u32 slot = wem::kInvalidIndex;
     u32 ordinal = wem::kInvalidIndex;
     for (u32 s = 0; s < document.models[model].materialSlots.size() && slot == wem::kInvalidIndex; ++s)

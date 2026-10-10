@@ -229,6 +229,11 @@ struct Actor {
     // a timeline is one picture however long the scene has run. Host policy on
     // engine state, in the same category as `restPose`.
     std::optional<i32> globalClockMs;
+    // With the clock pinned: a global sequence it stands at the end of is
+    // evaluated at its end, where the wrap alone shows its start
+    // (`PoseRequest::holdGlobalEnd`). The editor's still playhead on a global
+    // loop's last frame.
+    bool globalClockHoldsEnd = false;
 
     // Where this actor's turrets should point, in model space. Empty releases
     // them back to their animation, which is the resting state and the default.

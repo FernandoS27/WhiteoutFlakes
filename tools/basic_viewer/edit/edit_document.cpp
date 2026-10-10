@@ -596,6 +596,7 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
     case Workspace::Animations:
         if (actor) {
             actor->globalClockMs.reset();
+            actor->globalClockHoldsEnd = false;
             actor->holdClothDeform = false;
             // The timeline's Loop was the actor's while the workspace was up; the
             // persisted policy is the user's, and every rebuild stamps it (§4.5).
@@ -925,6 +926,8 @@ edit::PoseTime EditService::PlayheadTime() const {
     when.globalMs = actor->globalClockMs
                         ? *actor->globalClockMs
                         : service_.Scene().GetAnimationTime() - actor->animation.BirthTimeMs();
+    // As the actor shows it: a paused playhead at a global loop's end.
+    when.holdLoopEnds = actor->globalClockMs && actor->globalClockHoldsEnd;
     if (edit::IsModelClip(document, model, timeline.clip) &&
         !edit::IsGlobalLoop(document.clips[timeline.clip])) {
         when.clip = timeline.clip;
@@ -1694,6 +1697,7 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
         ResolveTimelineClip(state);
     if (!edit::IsModelClip(document, session.ModelIndex(), timeline.clip)) {
         actor.globalClockMs = 0;
+        actor.globalClockHoldsEnd = false;
         return;
     }
     const wem::Clip& clip = document.clips[timeline.clip];
@@ -1703,6 +1707,7 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
         // Playing: the global loops run on the scene clock and the playhead
         // follows the play (§4.5).
         actor.globalClockMs.reset();
+        actor.globalClockHoldsEnd = false;
         state.timelinePose = {};
         // The play simulates them as it goes: a stop keeps what it left.
         TimelineEffects& effects = state.timelineEffects;
@@ -1731,6 +1736,9 @@ void EditService::TickTimeline(DocumentState& state, model::Actor& actor) {
     // timeline is one picture however long the scene has run (§4.1).
     timeline.ms = std::min(timeline.ms, duration);
     actor.globalClockMs = static_cast<i32>(timeline.ms);
+    // A loop's own timeline ends on its last frame: the game's wrap would show
+    // the first there, and a key on the end could not be seen or dragged.
+    actor.globalClockHoldsEnd = edit::IsGlobalLoop(clip);
     const TimelinePose& posed = state.timelinePose;
     if (posed.actor != actor.handle || posed.clip != timeline.clip || posed.ms != timeline.ms)
         PoseAtPlayhead(state, actor);

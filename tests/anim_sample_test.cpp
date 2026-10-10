@@ -470,6 +470,69 @@ TEST_CASE("a global loop answers at the pinned clock and not at the sequence's",
     CHECK_FALSE(Close(early[looped], late[looped], 1e-3f));
 }
 
+TEST_CASE("a still clock on a global loop's timeline reads the loop's end at its end", "[anim][a1]") {
+    // The game wraps a loop's clock, so its length reads as 0 and a key on the
+    // last frame is never the picture. A paused playhead on the loop's own
+    // timeline holds the end (§4.1), in the sampler and the renderer alike.
+    const wem::Document document = Import(FlaggedRig());
+    const mdx::Model exported = Export(document);
+    const wem::MdxExportMap map = wem::MdxExportMapOf(document, 0, document.defaultProfile);
+    io::MdxHierarchy hierarchy;
+    hierarchy.Build(exported);
+    const wem::NodeTree& tree = document.models[0].nodes;
+    u32 looped = wem::kInvalidNode;
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (tree.nodes[n].name == "looped")
+            looped = n;
+    REQUIRE(looped != wem::kInvalidNode);
+    u32 loop = wem::kInvalidIndex;
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (edit::IsGlobalLoop(document.clips[c]))
+            loop = c;
+    REQUIRE(loop != wem::kInvalidIndex);
+    const u32 clip = ClipNamed(document, "B");
+    const i32 bone = hierarchy.ObjectIdToNodeIndex(static_cast<i32>(map.nodeObjectId[looped]));
+    REQUIRE(bone >= 0);
+    const auto renderer = [&](i32 global, bool hold) {
+        std::vector<Matrix44f> bones;
+        std::vector<Matrix44f> all;
+        hierarchy.Evaluate(2300, 2000, 3000, exported.globalSequences, bones, all, nullptr, global, false, {}, {}, hold);
+        return all[static_cast<usize>(bone)];
+    };
+
+    edit::PoseTime held{clip, 300, 1700};
+    held.holdLoopEnds = true;
+    const Matrix44f start = edit::PoseAt(document, 0, {clip, 300, 0})[looped];
+    const Matrix44f end = edit::PoseAt(document, 0, held)[looped];
+    CHECK(Close(edit::PoseAt(document, 0, {clip, 300, 1700})[looped], start, 1e-3f));
+    CHECK_FALSE(Close(end, start, 1e-3f));
+    CHECK(Close(renderer(1700, false), start, 1e-3f));
+    CHECK(Close(renderer(1700, true), end, 1e-3f));
+    // Only the end: anywhere else the hold reads what the wrap reads.
+    held.globalMs = 900;
+    CHECK(Close(edit::PoseAt(document, 0, held)[looped], edit::PoseAt(document, 0, {clip, 300, 900})[looped], 1e-3f));
+    CHECK(Close(renderer(900, true), renderer(900, false), 1e-3f));
+
+    // The value a key drag starts from: the last key's, and the first's only by
+    // the wrap. A time on the loop's own timeline holds without being asked.
+    const wem::AnimChannel* channel = edit::TrsChannel(document.models[0], looped, edit::kTrsTranslation);
+    REQUIRE(channel);
+    const wem::SubTrack* track = edit::FindSubTrack(document.clips[loop], channel->id);
+    REQUIRE(track);
+    REQUIRE(track->values.size() == track->times.size() * sizeof(Vector3f));
+    const std::vector<u8> first(track->values.begin(), track->values.begin() + sizeof(Vector3f));
+    const std::vector<u8> last(track->values.end() - sizeof(Vector3f), track->values.end());
+    REQUIRE(first != last);
+    held.globalMs = 1700;
+    CHECK(edit::SampleChannel(document, 0, *channel, {clip, 300, 1700}) == first);
+    CHECK(edit::SampleChannel(document, 0, *channel, held) == last);
+    CHECK(edit::SampleChannel(document, 0, *channel, {loop, 1700, 1700}) == last);
+    // The Curve Editor's read, which puts a key's dot on its curve.
+    const i32 at[] = {1700};
+    CHECK(edit::SampleSubTrackBatch(document.clips[loop], *track, channel->valueType, at, first) == first);
+    CHECK(edit::SampleSubTrackBatch(document.clips[loop], *track, channel->valueType, at, first, false, true) == last);
+}
+
 TEST_CASE("at rest every marker frame is worldBind", "[anim][a1]") {
     wem::Document document = Import(FlaggedRig());
     document.clips.clear();

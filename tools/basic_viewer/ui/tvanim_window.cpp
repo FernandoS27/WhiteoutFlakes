@@ -1377,6 +1377,8 @@ void TvAnimWindow::BuildNotice(edit::EditSession& session, edit::TvAnimState& st
     if (text.empty())
         return;
     ImGui::SameLine();
+    // An id of its own: the header's Add and Convert wear the same words.
+    label += "###tvnotice";
     if (act != Act::None && ImGui::Button(label.c_str())) {
         switch (act) {
         case Act::Add:

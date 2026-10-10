@@ -40,10 +40,12 @@ struct TrackTime {
 /// Where a track on global sequence @p globalSequenceId samples: that loop's
 /// time on @p globalTimeMs (or on @p timeMs while it is negative), over the
 /// whole loop. A track on none, or on one the model does not list, samples
-/// the playing sequence.
+/// the playing sequence. With @p holdEnd, a loop the clock stands at the end
+/// of is sampled at its end and not at the start the wrap gives
+/// (`PoseRequest::holdGlobalEnd`).
 TrackTime GlobalSequenceTime(whiteout::u32 globalSequenceId,
                              const std::vector<whiteout::u32>& globalSequences, i32 timeMs,
-                             i32 seqStart, i32 seqEnd, i32 globalTimeMs);
+                             i32 seqStart, i32 seqEnd, i32 globalTimeMs, bool holdEnd = false);
 
 struct HierarchyNode {
     i32 objectId = 0;
@@ -126,7 +128,8 @@ public:
                   const MdxBillboardCamera* camera = nullptr,
                   i32 globalTimeMs = -1, bool bindPose = false,
                   std::span<const ::whiteout::flakes::NodeOverride> overrides = {},
-                  std::span<const MdxBlendClip> transition = {}) const;
+                  std::span<const MdxBlendClip> transition = {},
+                  bool holdGlobalEnd = false) const;
 
     i32 BoneCount() const {
         return boneCount_;

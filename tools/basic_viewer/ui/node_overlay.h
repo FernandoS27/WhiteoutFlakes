@@ -339,6 +339,7 @@ private:
         u32 clip = edit::wem::kInvalidIndex;
         u32 ms = 0;
         i32 globalMs = 0;
+        bool holdLoopEnds = false;
         bool valid = false;
         bool operator==(const PoseKey&) const = default;
     };
