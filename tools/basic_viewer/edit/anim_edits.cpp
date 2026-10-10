@@ -1519,6 +1519,11 @@ std::vector<u32> ClipsForTrack(const wem::Document& document, u32 model, u32 cli
 
 void HoldOtherAnimations(wem::Document& document, u32 model, u32 clip, u32 channelId, bool wasKeyed,
                          std::optional<wem::Interpolation> interp) {
+    HoldOtherAnimations(document, model, std::span<const u32>(&clip, 1), channelId, wasKeyed, interp);
+}
+
+void HoldOtherAnimations(wem::Document& document, u32 model, std::span<const u32> edited, u32 channelId,
+                         bool wasKeyed, std::optional<wem::Interpolation> interp) {
     if (model >= document.models.size())
         return;
     const wem::AnimChannel* found = document.models[model].animChannels.find(channelId);
@@ -1543,7 +1548,8 @@ void HoldOtherAnimations(wem::Document& document, u32 model, u32 clip, u32 chann
     const wem::Interpolation controller = interp ? *interp : ControllerFor(document, model, channel);
     for (u32 c = 0; c < document.clips.size(); ++c) {
         const wem::Clip& other = document.clips[c];
-        if (c == clip || other.model != model || IsGlobalLoop(other) || FindSubTrack(other, channelId))
+        if (std::find(edited.begin(), edited.end(), c) != edited.end() || other.model != model ||
+            IsGlobalLoop(other) || FindSubTrack(other, channelId))
             continue;
         Detach(document, model, c);
         wem::SubTrack hold;
@@ -1918,6 +1924,84 @@ AnimEdit EraseKeys(wem::Document& document, u32 model, u32 clip, std::span<const
         for (wem::SubTrackContainer& container : document.clips[clip].containers)
             std::erase_if(container.subTracks, [&](const wem::SubTrack& t) { return t.channel == channel; });
         HoldOtherAnimations(document, model, clip, channel, wasKeyed, interp);
+    }
+    return DiffClips(document, model, capture);
+}
+
+ClearEffect PreviewClearTracks(const wem::Document& document, u32 model, std::span<const u32> clips,
+                               std::span<const wem::TrackTarget> targets) {
+    ClearEffect effect;
+    if (model >= document.models.size())
+        return effect;
+    for (const u32 clip : clips) {
+        if (!IsModelClip(document, model, clip))
+            continue;
+        const wem::Clip& source = document.clips[clip];
+        u32 keys = 0;
+        for (const wem::TrackTarget& target : targets) {
+            if (IsEventsTarget(target)) {
+                keys += static_cast<u32>(EventTimes(document, clip, target.node).size());
+                continue;
+            }
+            const wem::AnimChannel* channel = FindChannel(document.models[model], target);
+            const wem::SubTrack* track = channel ? FindSubTrack(source, channel->id) : nullptr;
+            if (!track)
+                continue;
+            for (const f32 t : track->times)
+                keys += IsGlobalLoop(source) || Inside(t, source) ? 1u : 0u;
+        }
+        effect.keys += keys;
+        effect.clips += keys != 0 ? 1u : 0u;
+    }
+    return effect;
+}
+
+AnimEdit ClearTracks(wem::Document& document, u32 model, std::span<const u32> clips,
+                     std::span<const wem::TrackTarget> targets) {
+    if (model >= document.models.size())
+        return {};
+    std::vector<u32> within;
+    for (const u32 clip : clips)
+        if (IsModelClip(document, model, clip) && std::find(within.begin(), within.end(), clip) == within.end())
+            within.push_back(clip);
+    if (within.empty())
+        return {};
+    // The hold keys of §7.2 may land in every animation left out.
+    std::vector<u32> touched = within;
+    for (const wem::TrackTarget& target : targets)
+        if (const wem::AnimChannel* channel = FindChannel(document.models[model], target))
+            for (const u32 clip : ClipsForTrack(document, model, within.front(), target, channel->valueType))
+                touched.push_back(clip);
+    std::sort(touched.begin(), touched.end());
+    touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+    const AnimCapture capture = CaptureClips(document, model, touched);
+
+    for (const wem::TrackTarget& target : targets) {
+        if (IsEventsTarget(target)) {
+            // An event has no curve to hold at an edge: nothing detaches (§4.11).
+            for (const u32 clip : within)
+                std::erase_if(document.clips[clip].events,
+                              [&](const wem::ClipEvent& event) { return event.node == target.node; });
+            continue;
+        }
+        const wem::AnimChannel* found = FindChannel(document.models[model], target);
+        if (!found)
+            continue;
+        const u32 channel = found->id;
+        const bool wasKeyed = KeyedAnywhere(document, model, channel);
+        // Read before the last sub-track that says it goes.
+        const wem::Interpolation interp = ControllerFor(document, model, *found);
+        bool erased = false;
+        for (const u32 clip : within) {
+            if (!FindSubTrack(document.clips[clip], channel))
+                continue;
+            Detach(document, model, clip);
+            for (wem::SubTrackContainer& container : document.clips[clip].containers)
+                std::erase_if(container.subTracks, [&](const wem::SubTrack& t) { return t.channel == channel; });
+            erased = true;
+        }
+        if (erased)
+            HoldOtherAnimations(document, model, within, channel, wasKeyed, interp);
     }
     return DiffClips(document, model, capture);
 }

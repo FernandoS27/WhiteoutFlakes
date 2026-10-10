@@ -52,6 +52,12 @@ struct TimelineClips {
     bool empty() const {
         return animations.empty() && globalLoops.empty();
     }
+    /// Both, in the order listed.
+    std::vector<u32> all() const {
+        std::vector<u32> clips = animations;
+        clips.insert(clips.end(), globalLoops.begin(), globalLoops.end());
+        return clips;
+    }
 };
 TimelineClips ListTimelineClips(const wem::Document& document, u32 model);
 
@@ -425,6 +431,9 @@ std::vector<u32> ClipsForTrack(const wem::Document& document, u32 model, u32 cli
 /// the channel's keeps the track from reading Mixed.
 void HoldOtherAnimations(wem::Document& document, u32 model, u32 clip, u32 channel, bool wasKeyed,
                          std::optional<wem::Interpolation> interp = std::nullopt);
+/// The same after an edit of several: none of @p clips takes a hold key.
+void HoldOtherAnimations(wem::Document& document, u32 model, std::span<const u32> clips, u32 channel, bool wasKeyed,
+                         std::optional<wem::Interpolation> interp = std::nullopt);
 
 /// Set Key (§5.6): every @p nodes' channel the @p filter lets through and
 /// `CanKey` allows, keyed at @p ms with the value it shows in @p pose, which
@@ -561,6 +570,24 @@ AnimEdit MoveKeys(wem::Document& document, u32 model, u32 clip, std::span<const 
 /// @p keys erased as one entry (§6.6). A sub-track left with no keys goes; its
 /// channel stays in the table.
 AnimEdit EraseKeys(wem::Document& document, u32 model, u32 clip, std::span<const KeyRef> keys);
+
+/// What `ClearTracks` would erase, asked before it does: the clips' own keys
+/// of the tracks, an event counting as one, and how many clips hold any.
+struct ClearEffect {
+    u32 keys = 0;
+    u32 clips = 0;
+};
+ClearEffect PreviewClearTracks(const wem::Document& document, u32 model, std::span<const u32> clips,
+                               std::span<const wem::TrackTarget> targets);
+
+/// Every key each of @p targets has in each of @p clips erased, as one entry
+/// (CURVE §5.6): the sub-track goes, the channel stays, and an events track
+/// loses its events. A global loop is a clip like any other here. An animation
+/// left out goes on showing what it did (CURVE §7.2); given every clip of the
+/// model, none is left out and the track plays its rest, which is None's
+/// result (CURVE §6.2) for the transforms that cannot pick None.
+AnimEdit ClearTracks(wem::Document& document, u32 model, std::span<const u32> clips,
+                     std::span<const wem::TrackTarget> targets);
 
 // ---- Controllers and Key Properties (§3.6, §6.7) --------------------------------------
 

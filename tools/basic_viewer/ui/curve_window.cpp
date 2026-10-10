@@ -530,6 +530,7 @@ bool CurveWindow::Build(edit::EditSession& session) {
         BuildContextMenu(session);
         track_ui::BuildNoneConfirm(session, noneConfirm_);
         track_ui::BuildDefaultValue(session, defaultValue_);
+        track_ui::BuildClearKeys(session, clearKeys_);
     }
     ImGui::End();
     if (!open) {
@@ -1259,6 +1260,10 @@ void CurveWindow::DefaultForShot(const edit::EditSession& session, const edit::T
     track_ui::OpenDefaultValue(session, defaultValue_, {row});
     defaultValue_.named = true;
     defaultValue_.token = std::move(token);
+}
+
+void CurveWindow::ClearForShot(const edit::TrackRow& row) {
+    track_ui::OpenClearKeys(clearKeys_, {row});
 }
 
 // ---- Framing (§10) --------------------------------------------------------------------
@@ -2195,6 +2200,17 @@ void CurveWindow::BuildContextMenu(edit::EditSession& session) {
         track_ui::OpenDefaultValue(session, defaultValue_, rows);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", refused.empty() ? T("curves.default_value.tip") : refused.c_str());
+    // Delete All Keys (§5.6), of the one track as well: it asks where first.
+    bool keyed = false;
+    if (rows.size() == 1) {
+        const wem::TrackTarget target[] = {rows.front().target};
+        keyed = edit::PreviewClearTracks(document, model, edit::ListTimelineClips(document, model).all(), target)
+                    .keys != 0;
+    }
+    if (ImGui::MenuItem(T("curves.delete_all_keys"), nullptr, false, keyed && !playing))
+        track_ui::OpenClearKeys(clearKeys_, rows);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("curves.delete_all_keys.tip"));
     ImGui::Separator();
     if (ImGui::MenuItem(T("curves.frame"), hotkeys::Label(hotkeys::Hotkey::FrameWindow).c_str()))
         Frame(session);

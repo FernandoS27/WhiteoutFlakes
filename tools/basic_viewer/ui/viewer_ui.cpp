@@ -2831,7 +2831,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     const bool curves = panel == "edit-curves-track" || panel == "edit-curves-rest" || panel == "edit-curves" ||
                         panel == "edit-curves-normalized" || panel == "edit-curves-filters" ||
                         panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi" ||
-                        panel == "edit-curves-default" || panel == "edit-curves-texture";
+                        panel == "edit-curves-default" || panel == "edit-curves-clear" ||
+                        panel == "edit-curves-texture";
     if (panel == "edit-anim" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
         panel == "edit-anim-dialog-multi" ||
         panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
@@ -5416,6 +5417,26 @@ bool ViewerUI::OpenCurvesForShot(std::string_view panel, u32 stand, u32 best) {
         window->SelectForShot(row.target, 1, 1);
         keyProperties_.Open({channel->id, edit::KeyTimes(document, stand, channel->id)[1]});
         return true;
+    }
+
+    // `edit-curves-clear`: Delete All Keys asked of the busiest bone's first
+    // keyed transform.
+    if (panel == "edit-curves-clear") {
+        if (best == wem::kInvalidNode)
+            return false;
+        for (const u8 kind : {edit::kTrsTranslation, edit::kTrsRotation, edit::kTrsScale}) {
+            const wem::AnimChannel* channel = edit::TrsChannel(document.models[model], best, kind);
+            if (keys(channel) == 0)
+                continue;
+            const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
+            curveEditor_.OpenTrack(row);
+            CurveWindow* window = curveEditor_.TrackWindow(row.target);
+            if (!window)
+                return false;
+            window->ClearForShot(row);
+            return true;
+        }
+        return false;
     }
 
     if (panel == "edit-curves-rest") {

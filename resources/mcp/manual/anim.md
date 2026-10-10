@@ -52,6 +52,7 @@ A walk is quickest built from one leg's swing: key it, `mirror_pose` it onto the
 - `tangents {in, out}` and `tcb {tension, continuity, bias}` shape one key; `flatten` and `linearize` shape many.
 - `move`, `copy {by_ms}` and `scale {what: time | value, factor}` work on a track's keys, or a node's (`node` and `channels` instead of `target`).
 - `default {target, value, name_contains?, replace?}` holds one value through every animation, or through those whose name contains a word: `value: 0` everywhere, then `value: 1, name_contains: "Alternate"`, sets up a part only the alternate form shows. An animation whose keys change the value keeps them unless `replace: true`.
+- `clear {target, clip? | name_contains?}` erases every key of a track: in every clip, global loops included, which leaves it animated nowhere and playing its rest (the way to stop animating a transform, which takes no None); in one `clip`; or in the animations whose name contains a word.
 
 ## Events
 

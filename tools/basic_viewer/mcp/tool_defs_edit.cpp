@@ -267,7 +267,7 @@ constexpr RouterOp kTrackOps[] = {
     {"key", "track_key"},           {"erase", "track_erase"},       {"animate", "track_animate"},
     {"tangents", "key_tangents"},   {"tcb", "key_tcb"},             {"move", "keys_move"},
     {"copy", "keys_move", kCopyKeys}, {"scale", "keys_scale"},      {"flatten", "keys_flatten"},
-    {"linearize", "keys_linearize"}, {"default", "track_default"},
+    {"linearize", "keys_linearize"}, {"default", "track_default"},  {"clear", "track_clear"},
 };
 constexpr RouterOp kStageOps[] = {
     {"add", "stage_add"},           {"set", "record_set", kStageRecord}, {"remove", "stage_remove"},
@@ -315,6 +315,8 @@ constexpr Router kWorkspaceRouters[] = {
      "- default {target, value, name_contains?, replace?}: one value held through every animation, or those "
      "whose name contains a word (\"Alternate\"); an animation whose keys change the value keeps them unless "
      "replace.\n"
+     "- clear {target, clip? | name_contains?}: every key of the track erased, in every clip (it then plays its "
+     "rest), in one clip, or in the animations whose name contains a word.\n"
      "Events (a sound, a splat) are clip_edit's event_add.",
      kTrackOps},
     {"stage_edit", "Constraints and IK stages",

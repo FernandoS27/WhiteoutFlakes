@@ -1099,6 +1099,101 @@ TEST_CASE("a default value is one key in every animation named", "[anim][curves]
               .empty());
 }
 
+TEST_CASE("a track's keys are erased everywhere or only where named", "[anim][curves][c3]") {
+    // CURVE §5.6: Delete All Keys.
+    wem::Document document = Import(Keyable());
+    const u32 a = ClipNamed(document, "A");
+    const u32 b = ClipNamed(document, "B");
+    const std::vector<u32> every = edit::ListTimelineClips(document, 0).all();
+    REQUIRE(every.size() == 3u);
+    const u32 onlyA[] = {a};
+
+    // A position keyed in both animations, which None refuses.
+    const edit::TrackRow position =
+        RowOf(document, edit::NodeTracks(document, 0, NodeNamed(document, "bone")), wem::Channel::Translation);
+    KeyEntry(document, a, position, 500, BytesOf(Vector3f{1, 2, 3}));
+    KeyEntry(document, b, position, 250, BytesOf(Vector3f{4, 5, 6}));
+    const u32 id = edit::FindChannel(document.models[0], position.target)->id;
+    const wem::TrackTarget targets[] = {position.target};
+    const edit::ClearEffect effect = edit::PreviewClearTracks(document, 0, every, targets);
+    CHECK(effect.keys == 4u);
+    CHECK(effect.clips == 2u);
+
+    // One animation alone: the other keeps its keys. Asked again, nothing goes.
+    wem::Document before = document;
+    edit::AnimEdit entry = edit::ClearTracks(document, 0, onlyA, targets);
+    REQUIRE_FALSE(entry.empty());
+    CHECK(edit::FindSubTrack(document.clips[a], id) == nullptr);
+    CHECK(edit::KeyTimes(document, b, id) == std::vector<u32>{0u, 250u});
+    CheckUndoRedo(document, entry, before);
+    CHECK(edit::PreviewClearTracks(document, 0, onlyA, targets).keys == 0u);
+    CHECK(edit::ClearTracks(document, 0, onlyA, targets).empty());
+    edit::Undo(document, entry, 0);
+
+    // Everywhere: keyed nowhere, the channel kept, one step back.
+    before = document;
+    entry = edit::ClearTracks(document, 0, every, targets);
+    REQUIRE_FALSE(entry.empty());
+    for (const wem::Clip& clip : document.clips)
+        CHECK(edit::FindSubTrack(clip, id) == nullptr);
+    CHECK(document.models[0].animChannels.find(id) != nullptr);
+    CheckUndoRedo(document, entry, before);
+
+    // §7.2 rides along for the animation left out: the half-alpha geoset keyed
+    // in A alone plays 1 in B, and B holds that 1 once A's keys go.
+    const edit::TrackRow half = RowOf(document, edit::GeosetTracks(document, 0, 1), wem::Channel::Alpha);
+    REQUIRE(half.channel != edit::kNoChannel);
+    REQUIRE(edit::FindSubTrack(document.clips[b], half.channel) == nullptr);
+    const std::vector<f32> bBefore = GeosetAlphaPlayed(document, b, 1);
+    REQUIRE(bBefore.front() == 1.0f);
+    const wem::TrackTarget alpha[] = {half.target};
+    before = document;
+    entry = edit::ClearTracks(document, 0, onlyA, alpha);
+    REQUIRE_FALSE(entry.empty());
+    CHECK(edit::FindSubTrack(document.clips[a], half.channel) == nullptr);
+    CHECK(GeosetAlphaPlayed(document, b, 1) == bBefore);
+    CheckUndoRedo(document, entry, before);
+    // Everywhere leaves no animation out, and none is held: the static plays.
+    edit::Undo(document, entry, 0);
+    REQUIRE_FALSE(edit::ClearTracks(document, 0, every, alpha).empty());
+    for (const wem::Clip& clip : document.clips)
+        CHECK(edit::FindSubTrack(clip, half.channel) == nullptr);
+    CHECK(GeosetAlphaPlayed(document, b, 1).front() == 0.5f);
+
+    // A track on a global loop's clock: the animations hold no key of it, and
+    // everywhere takes the loop's.
+    const wem::TrackTarget looped[] = {edit::TrsTarget(NodeNamed(document, "looped"), edit::kTrsTranslation)};
+    const u32 loopId = edit::FindChannel(document.models[0], looped[0])->id;
+    const std::vector<u32> animations = edit::AnimationsNamed(document, 0, "");
+    CHECK(edit::PreviewClearTracks(document, 0, animations, looped).keys == 0u);
+    CHECK(edit::ClearTracks(document, 0, animations, looped).empty());
+    CHECK(edit::PreviewClearTracks(document, 0, every, looped).keys == 2u);
+    before = document;
+    entry = edit::ClearTracks(document, 0, every, looped);
+    REQUIRE_FALSE(entry.empty());
+    for (const wem::Clip& clip : document.clips)
+        CHECK(edit::FindSubTrack(clip, loopId) == nullptr);
+    CheckUndoRedo(document, entry, before);
+
+    // An events row loses its events, and the animation stays on its timeline.
+    wem::Document fired = Import(Everything());
+    const u32 event = NodeNamed(fired, "SNDxEVENT");
+    const u32 fa = ClipNamed(fired, "A");
+    const u32 fb = ClipNamed(fired, "B");
+    REQUIRE_FALSE(edit::AddEvent(fired, 0, fa, event, 250).empty());
+    REQUIRE_FALSE(edit::AddEvent(fired, 0, fb, event, 400).empty());
+    const wem::TrackTarget events[] = {edit::EventTrack(fired, 0, event)->target};
+    const u32 onlyFa[] = {fa};
+    CHECK(edit::PreviewClearTracks(fired, 0, onlyFa, events).keys == 1u);
+    entry = edit::ClearTracks(fired, 0, onlyFa, events);
+    REQUIRE_FALSE(entry.empty());
+    CHECK(edit::EventTimes(fired, fa, event).empty());
+    CHECK(edit::EventTimes(fired, fb, event) == std::vector<u32>{400});
+    CHECK(edit::OnImportedTimeline(fired.clips[fa]));
+    edit::Undo(fired, entry, 0);
+    CHECK(edit::EventTimes(fired, fa, event) == std::vector<u32>{250});
+}
+
 TEST_CASE("a handle sets the slope and the tangent commands do what they say", "[anim][curves][c4]") {
     for (const edit::Controller controller : {edit::Controller::Hermite, edit::Controller::Bezier}) {
         INFO((controller == edit::Controller::Hermite ? "hermite" : "bezier"));

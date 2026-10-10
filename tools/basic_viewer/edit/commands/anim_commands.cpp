@@ -712,6 +712,35 @@ CommandResult TrackDefault(CommandContext& context, const json::Value& json) {
                      "Nothing changed: those animations hold that value already.");
 }
 
+CommandResult TrackClear(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const bool one = args.Has("clip");
+    const bool named = args.Has("name_contains");
+    const u32 clip = one ? ModelClip(args, session) : wem::kInvalidIndex;
+    const std::string token = args.String("name_contains");
+    const std::optional<TrackRow> row = TrackArg(args, session);
+    if (!args.Ok())
+        return args.Failed();
+    if (one && named)
+        return CommandResult::Fail("clip and name_contains each say where: give one, or neither for every clip.");
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const std::vector<u32> clips = one     ? std::vector<u32>{clip}
+                                   : named ? AnimationsNamed(document, model, token)
+                                           : ListTimelineClips(document, model).all();
+    if (named && clips.empty())
+        return CommandResult::Fail("No animation's name contains '" + token + "'.");
+    const wem::TrackTarget targets[] = {row->target};
+    const ClearEffect effect = PreviewClearTracks(document, model, clips, targets);
+    if (effect.keys == 0)
+        return CommandResult::Fail("The track has no key there.");
+    return Committed(session, ClearTracks(document, model, clips, targets),
+                     "Erased the track's " + std::to_string(effect.keys) + " key(s) in " +
+                         std::to_string(effect.clips) + " clip(s).",
+                     "Nothing was erased.");
+}
+
 CommandResult KeyTangents(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -1110,6 +1139,14 @@ void RegisterAnimCommands(CommandRegistry& r) {
               "replace":{"type":"boolean","default":false,"description":"Also where an animation's keys change the value: they are replaced by the one key. Off, such an animation is left as it is."}},
               "required":["target","value"],"additionalProperties":false})",
           {.destructive = true, .idempotent = true}, TrackDefault);
+    r.Add("track_clear",
+          "Erase every key of a track: in every clip, global loops included, which leaves it animated nowhere and "
+          "playing its rest; in the animations whose name contains a word; or in one clip.",
+          R"({"type":"object","properties":{)" + target +
+              R"(,"clip":{"type":"string","description":"Only this clip."},
+              "name_contains":{"type":"string","description":"Only the animations whose name contains this, case ignored. Not with clip."}},
+              "required":["target"],"additionalProperties":false})",
+          {.destructive = true, .idempotent = true}, TrackClear);
     r.Add("key_tangents", "Set a Hermite or Bezier key's in and out tangents (whole values of the track's type).",
           R"({"type":"object","properties":{"clip":{"type":"string"},"ms":{"type":"integer","minimum":0},)" + target +
               R"(,"in":{},"out":{}},"required":["clip","ms","target","in","out"],"additionalProperties":false})",

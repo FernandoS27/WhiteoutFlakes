@@ -139,6 +139,20 @@ TEST_CASE("Keys moved, copied, scaled, flattened and linearized, each one step",
     CHECK_FALSE(Call(session, "keys_move", R"({"clip":"Walk","node":"chest","ms":[333],"by_ms":10})").ok);
 }
 
+TEST_CASE("track_clear erases a track's keys in one clip and where named and everywhere", "[mcp][anim]") {
+    // The pelvis moves in Walk and in the two Decays.
+    edit::EditSession session = Warrior();
+    const std::string pelvis = R"({"target":{"node":"pelvis","channel":"translation"})";
+    UndoesWhole(session, "track_clear", pelvis + R"(,"clip":"Walk"})");
+    UndoesWhole(session, "track_clear", pelvis + R"(,"name_contains":"decay f"})");
+    const commands::CommandResult rest = UndoesWhole(session, "track_clear", pelvis + "}");
+    CHECK(rest.text.find("in 1 clip(s)") != std::string::npos);
+    // Nothing is left to erase; a word no animation carries; where said twice.
+    CHECK_FALSE(Call(session, "track_clear", pelvis + "}").ok);
+    CHECK_FALSE(Call(session, "track_clear", pelvis + R"(,"name_contains":"swim"})").ok);
+    CHECK_FALSE(Call(session, "track_clear", pelvis + R"(,"clip":"Walk","name_contains":"walk"})").ok);
+}
+
 TEST_CASE("Clips from poses, a pose copied and mirrored, a clip mirrored, keys reduced", "[mcp][anim]") {
     edit::EditSession session = Warrior();
     const commands::CommandResult made =

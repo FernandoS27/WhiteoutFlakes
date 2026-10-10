@@ -109,7 +109,8 @@
 // edit-curves-visibility (a track window on a visibility's first key: the key
 // bar's box and number) and -multi (on its first two, set together),
 // edit-curves-default (the first visibility's Set Default Value, for
-// animations named "stand"),
+// animations named "stand"), edit-curves-clear (Delete All Keys asked of the
+// busiest bone's first keyed transform),
 // edit-curves-texture (a layer's texture track: the key bar's texture by name),
 // edit-mesh (one mesh selected, the next hovered), edit-mesh-hd (the same
 // on a Reforged model: marks through the tonemap, other LODs' rows dimmed),

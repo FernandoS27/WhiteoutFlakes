@@ -28,6 +28,7 @@ constexpr f32 kRadToDeg = 180.0f / kPi;
 
 constexpr const char* kNoneConfirmId = "###tracknoneconfirm";
 constexpr const char* kDefaultValueId = "###trackdefaultvalue";
+constexpr const char* kClearKeysId = "###trackclearkeys";
 
 const char* T(const char* key) {
     return i18n::tr(key);
@@ -551,6 +552,120 @@ bool BuildDefaultValue(edit::EditSession& session, DefaultValue& state) {
         if (ImGui::Button(T("defaultvalue.set"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
             changed = session.Commit(
                 edit::SetTrackDefault(document, model, clips, targets, row.type, state.value, state.replace));
+            state.rows.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(T("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f)) ||
+            hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
+            state.rows.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    } else if (!ImGui::IsPopupOpen(title)) {
+        state.rows.clear();
+    }
+    return changed;
+}
+
+void OpenClearKeys(ClearKeys& state, std::vector<edit::TrackRow> rows) {
+    state.rows = std::move(rows);
+}
+
+bool BuildClearKeys(edit::EditSession& session, ClearKeys& state) {
+    if (state.rows.empty())
+        return false;
+    char title[128];
+    std::snprintf(title, sizeof(title), "%s%s", T("clearkeys.title"), kClearKeysId);
+    if (!ImGui::IsPopupOpen(title))
+        ImGui::OpenPopup(title);
+    bool changed = false;
+    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        wem::Document& document = session.Document();
+        const u32 model = session.ModelIndex();
+        const edit::TrackRow& row = state.rows.front();
+        char line[320];
+        if (state.rows.size() == 1)
+            std::snprintf(line, sizeof(line), "%s \xC2\xB7 %s", TrackName(row).c_str(),
+                          OwnerName(session, row.target).c_str());
+        else
+            std::snprintf(line, sizeof(line), T("defaultvalue.tracks"), TrackName(row).c_str(),
+                          static_cast<int>(state.rows.size()));
+        ImGui::TextUnformatted(line);
+
+        // Everywhere, the animations named alike, or the timeline's clip alone.
+        using Where = ClearKeys::Where;
+        const u32 here = session.Timeline().clip;
+        const bool hasHere = edit::IsModelClip(document, model, here);
+        if (!hasHere && state.where == Where::Here)
+            state.where = Where::Everywhere;
+        const f32 field = ui::kSettingsFieldWidth;
+        if (ImGui::RadioButton(T("clearkeys.everywhere"), state.where == Where::Everywhere))
+            state.where = Where::Everywhere;
+        if (ImGui::RadioButton(T("defaultvalue.named"), state.where == Where::Named))
+            state.where = Where::Named;
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(field);
+        if (ImGui::InputTextWithHint("##cleartoken", T("defaultvalue.token.hint"), &state.token) ||
+            ImGui::IsItemActivated())
+            state.where = Where::Named;
+        if (hasHere) {
+            std::snprintf(line, sizeof(line), T("clearkeys.here"), document.clips[here].name.c_str());
+            if (ImGui::RadioButton(line, state.where == Where::Here))
+                state.where = Where::Here;
+        }
+
+        std::vector<u32> clips;
+        if (state.where == Where::Everywhere)
+            clips = edit::ListTimelineClips(document, model).all();
+        else if (state.where == Where::Named)
+            clips = edit::AnimationsNamed(document, model, state.token);
+        else
+            clips = {here};
+        std::vector<wem::TrackTarget> targets;
+        for (const edit::TrackRow& each : state.rows)
+            targets.push_back(each.target);
+
+        // What goes, said before it does: each clip by name with its keys, and
+        // one named that holds none dimmed, so a word's reach is checked too.
+        const ImVec2 list(std::max(ImGui::GetContentRegionAvail().x, field * 2.2f),
+                          ImGui::GetTextLineHeightWithSpacing() * 8.0f + ImGui::GetStyle().WindowPadding.y * 2.0f);
+        if (ImGui::BeginChild("##clearclips", list, ImGuiChildFlags_Borders)) {
+            const f32 edge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+            for (const u32 clip : clips) {
+                const u32 keys = edit::PreviewClearTracks(document, model, std::span<const u32>(&clip, 1), targets).keys;
+                if (keys == 0 && state.where == Where::Everywhere)
+                    continue;
+                ImGui::BeginDisabled(keys == 0);
+                ImGui::TextUnformatted(document.clips[clip].name.c_str());
+                ImGui::EndDisabled();
+                if (keys != 0) {
+                    char count[16];
+                    std::snprintf(count, sizeof(count), "%u", keys);
+                    ImGui::SameLine(edge - ImGui::CalcTextSize(count).x);
+                    ImGui::TextDisabled("%s", count);
+                }
+            }
+        }
+        ImGui::EndChild();
+
+        const edit::ClearEffect effect = edit::PreviewClearTracks(document, model, clips, targets);
+        if (effect.keys == 0) {
+            ui::Warn(ui::kWarnAmber,
+                     T(state.where == Where::Named && clips.empty() ? "defaultvalue.no_match" : "clearkeys.none"));
+        } else {
+            std::snprintf(line, sizeof(line), T("clearkeys.count"), static_cast<int>(effect.keys),
+                          static_cast<int>(effect.clips));
+            ui::Warn(ui::kWarnAmber, line);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", T("clearkeys.note"));
+            ImGui::PopStyleColor();
+        }
+
+        ImGui::BeginDisabled(effect.keys == 0);
+        if (ImGui::Button(T("clearkeys.delete"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
+            changed = session.Commit(edit::ClearTracks(document, model, clips, targets));
             state.rows.clear();
             ImGui::CloseCurrentPopup();
         }

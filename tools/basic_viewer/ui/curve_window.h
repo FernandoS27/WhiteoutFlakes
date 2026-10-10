@@ -99,6 +99,8 @@ public:
                        bool frame = false);
     /// Set Default Value asked of @p row, for the animations named @p token.
     void DefaultForShot(const edit::EditSession& session, const edit::TrackRow& row, std::string token);
+    /// Delete All Keys asked of @p row.
+    void ClearForShot(const edit::TrackRow& row);
     void SetNormalize(bool on) {
         refitValues_ = refitValues_ || normalize_ != on;
         normalize_ = on;
@@ -321,6 +323,7 @@ private:
     edit::KeyRef eulerKey_{~0u, ~0u};
     track_ui::NoneConfirm noneConfirm_;
     track_ui::DefaultValue defaultValue_;
+    track_ui::ClearKeys clearKeys_;
 
     /// The tool window's tree, beside the graph.
     f32 treeWidth_ = 0.0f;

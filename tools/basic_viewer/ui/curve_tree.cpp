@@ -559,6 +559,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     ImGui::EndChild();
     track_ui::BuildNoneConfirm(session, noneConfirm_);
     track_ui::BuildDefaultValue(session, defaultValue_);
+    track_ui::BuildClearKeys(session, clearKeys_);
     // The click is answered once the whole tree has been walked, because a
     // Shift range reads `order_`, and mid-walk it holds only the rows above.
     if (clicked_ >= 0)
@@ -726,22 +727,26 @@ void CurveTree::RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWi
         }
         ImGui::EndMenu();
     }
-    // Set Default Value (§7.3): this row and, when its curve is among those
-    // shown, the same track of every other owner shown, so a selection of nodes
-    // is hidden in one go.
+    // This row and, when its curve is among those shown, the same track of
+    // every other owner shown that `takes` lets through: a selection of nodes
+    // takes a command in one go.
+    const auto alike = [&](const auto& takes) {
+        std::vector<edit::TrackRow> rows{row};
+        const auto same = [&](const edit::TrackRow& other) { return edit::SameTarget(other.target, row.target); };
+        if (std::any_of(shown_.begin(), shown_.end(), same))
+            for (const edit::TrackRow& other : shown_)
+                if (!same(other) && other.target.kind == row.target.kind &&
+                    other.target.channel == row.target.channel && other.type == row.type && takes(other))
+                    rows.push_back(other);
+        return rows;
+    };
+    // Set Default Value (§7.3), so a selection of nodes is hidden in one go.
     if (!edit::IsEventsTarget(row.target)) {
         const std::string refused = track_ui::DefaultRefusal(session, row);
-        if (ImGui::MenuItem(T("curves.default_value"), nullptr, false, refused.empty())) {
-            std::vector<edit::TrackRow> rows{row};
-            const auto same = [&](const edit::TrackRow& other) { return edit::SameTarget(other.target, row.target); };
-            if (std::any_of(shown_.begin(), shown_.end(), same))
-                for (const edit::TrackRow& other : shown_)
-                    if (!same(other) && other.target.kind == row.target.kind &&
-                        other.target.channel == row.target.channel && other.type == row.type &&
-                        track_ui::DefaultRefusal(session, other).empty())
-                        rows.push_back(other);
-            track_ui::OpenDefaultValue(session, defaultValue_, std::move(rows));
-        }
+        if (ImGui::MenuItem(T("curves.default_value"), nullptr, false, refused.empty()))
+            track_ui::OpenDefaultValue(session, defaultValue_, alike([&](const edit::TrackRow& other) {
+                return track_ui::DefaultRefusal(session, other).empty();
+            }));
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", refused.empty() ? T("curves.default_value.tip") : refused.c_str());
     }
@@ -756,6 +761,18 @@ void CurveTree::RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWi
     }
     if (ImGui::MenuItem(T("curves.frame")))
         window.FrameTrack(session, row.target);
+    // Delete All Keys (§5.6), last and apart: it asks where before it erases.
+    ImGui::Separator();
+    std::vector<edit::TrackRow> rows = alike([](const edit::TrackRow&) { return true; });
+    std::vector<wem::TrackTarget> targets;
+    for (const edit::TrackRow& each : rows)
+        targets.push_back(each.target);
+    const bool keyed =
+        edit::PreviewClearTracks(document, model, edit::ListTimelineClips(document, model).all(), targets).keys != 0;
+    if (ImGui::MenuItem(T("curves.delete_all_keys"), nullptr, false, keyed))
+        track_ui::OpenClearKeys(clearKeys_, std::move(rows));
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("curves.delete_all_keys.tip"));
     ImGui::EndPopup();
 }
 

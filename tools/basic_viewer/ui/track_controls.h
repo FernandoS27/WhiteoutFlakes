@@ -132,6 +132,26 @@ void OpenDefaultValue(const edit::EditSession& session, DefaultValue& state, std
 /// before it does. True when it wrote.
 bool BuildDefaultValue(edit::EditSession& session, DefaultValue& state);
 
+/// Delete All Keys (CURVE §5.6), pending until it is answered: the tracks, and
+/// which clips their keys go from.
+struct ClearKeys {
+    enum class Where : u8 {
+        Everywhere, ///< Every animation and global loop.
+        Named,      ///< The animations whose name contains @ref token.
+        Here,       ///< The timeline's clip alone.
+    };
+    std::vector<edit::TrackRow> rows;
+    Where where = Where::Everywhere;
+    std::string token;
+};
+
+/// Asks before @p rows' keys go. Where they go from is kept from the last time.
+void OpenClearKeys(ClearKeys& state, std::vector<edit::TrackRow> rows);
+
+/// Its modal, once per window as `BuildNoneConfirm`'s: where, the clips that
+/// lose keys with how many each, and the warning. True when it erased.
+bool BuildClearKeys(edit::EditSession& session, ClearKeys& state);
+
 } // namespace track_ui
 
 } // namespace whiteout::flakes
