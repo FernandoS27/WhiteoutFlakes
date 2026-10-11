@@ -1106,7 +1106,9 @@ def main(argv: list[str]) -> int:
         return cmd_web(sources, Path(plain[0]))
     if command == "shots":
         exe = Path((options["--exe"] or [os.environ.get("WDX_GUIDE_EXE", str(ROOT / "build/standalone/WhiteoutFlakes.exe"))])[0])
-        roots = {k[len("WDX_GUIDE_ROOT_"):]: v for k, v in os.environ.items() if k.startswith("WDX_GUIDE_ROOT_")}
+        # The samples ship with the sources; every other root is this machine's to name.
+        roots = {"SAMPLES": str(ROOT / "resources" / "samples")}
+        roots.update({k[len("WDX_GUIDE_ROOT_"):]: v for k, v in os.environ.items() if k.startswith("WDX_GUIDE_ROOT_")})
         for pair in options["--root"]:
             key, _, value = pair.partition("=")
             roots[key] = value

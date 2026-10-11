@@ -261,7 +261,7 @@ The map decides where paint lands. The painting itself is done in a paint progra
 2. The box that opens says what it writes: "Write this model as Autodesk FBX, with its skeleton, skin and animations." The house has no skeleton and no animation, so the mesh and its map are the whole of the file.
 3. Open the `.fbx` in whatever you paint with. Substance 3D Painter, ArmorPaint, 3DCoat and Blender paint on the model itself and write the texture out as a picture. Photoshop, GIMP and other 2D editors paint the flat picture; for those, have one of the 3D programs write out the layout first, as a guide to paint over.
 
-The finished picture comes back through [Materials](materials.md). On its *Textures* tab, *New* and then *From Disk* add it to the model, and a material is made over it: "Add a material, in every profile this model carries, over the selected texture." [A mana elemental](tutorial-mana.md) shows textures being brought in and put to use.
+The finished picture comes back through [Materials](materials.md). On its *Textures* tab, *New* and then *From Disk* add it to the model, and a material is made over it: "Add a material, in every profile this model carries, over the selected texture." [Profiles and materials for the house](tutorial-materials.md) does it with this house, step by step.
 
 The `samples` folder has a set painted this way, in its `House` folder: `House_Albedo.dds`, `House_Normal.dds` and `House_ORM.dds`. They were painted over the recording's map, so they fit `SimpleHouseUnwrapped.wem`. A map you made yourself lays its islands elsewhere and needs a painting of its own.
 

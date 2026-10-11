@@ -26,7 +26,7 @@
   "w.1": "Enter Edit Mode. A model comes in carrying the profile of the file it was, and that one is active.",
   "w.2": "To target the other generation of Warcraft III as well, press {{UI:profiles.add}} and pick it. Its materials are derived from the ones the model has.",
   "w.3": "Press {{UI:profiles.activate}} on the new one. The view now draws it, and Materials edits it.",
-  "w.4": "Put right what the derivation could not know, in Materials, then go back to the first profile the same way.",
+  "w.4": "Put right what the derivation could not know, in Materials, then go back to the first profile the same way. <a href=\"tutorial-materials.html\">Profiles and materials for the house</a> does all of this on a model that starts with no materials.",
   "note": "<strong>Generic is for other programs.</strong> {{UIT:profiles.detail.generic}}",
 
   "next": "Next: Workshop"

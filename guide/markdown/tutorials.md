@@ -22,6 +22,14 @@ The house gets a map to paint on: seams cut along its rims, one command to flatt
 
 UV · ten steps · needs no game: the house is in the samples folder, before and after
 
+### [Profiles and materials for the house](tutorial-materials.md)
+
+![The house painted: a blue slate roof, dark timber frames over plaster, lit windows and a stone base.](../../resources/guide/img/mats-done.webp)
+
+The mapped house gets a Reforged profile beside its Classic one, three painted pictures come in as textures, a material is made of them, and the mesh is given it to wear. Then the house is bent a little and saved.
+
+Profiles, Materials and Mesh · ten steps · the house and its pictures are in the samples folder; one step you can skip reads Warcraft III's files
+
 ### [A mana elemental](tutorial-mana.md)
 
 ![Warcraft III's Water Elemental with a violet, marbled body, standing in a splash of light blue water.](../../resources/guide/img/mana-done.webp)
