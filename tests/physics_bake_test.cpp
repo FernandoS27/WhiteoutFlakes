@@ -1360,6 +1360,3 @@ TEST_CASE("a bake over a constrained node plays as recorded, the constraint on, 
         CHECK(ReflectBytes(document.models[0].animChannels) == ReflectBytes(original.models[0].animChannels));
     }
 }
-
-// TEMPORARY PROBE, remove:
-#include "C:/Users/ferna/AppData/Local/Temp/claude/c--Projects-WhiteoutFlakes/8647b495-9a88-4496-9079-b0d6b7f0370b/scratchpad/constraint_probe.inc"
