@@ -277,6 +277,8 @@ enum class Icon {
     More,    ///< Three dots in a row: what did not fit.
     // The Workshop's Soft Body, after the rest so no value moves.
     SoftBody, ///< A rounded blob with a highlight.
+    // The Animations timeline's Copy Key, after the rest so no value moves.
+    CopyKey, ///< A key's outline, and the key copied from it in front.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

@@ -1877,8 +1877,13 @@ void Ribbon::BuildSkinToolGroup() {
                 const usize i = row * 2 + column;
                 const Tool& tool = kTools[i];
                 const bool lit = session && session->SkinTools().tool == tool.tool;
-                if (ui::RibbonSmallButton(tool.id, tool.icon, labels[i], session != nullptr, lit, width) && session)
-                    session->SkinTools().tool = tool.tool;
+                if (ui::RibbonSmallButton(tool.id, tool.icon, labels[i], session != nullptr, lit, width) && session) {
+                    // Pose is Test Pose's way in, and pressed while up, its way out.
+                    if (lit && tool.tool == edit::SkinTool::Pose)
+                        skinOverlay_.SetTestPose(false);
+                    else
+                        session->SkinTools().tool = tool.tool;
+                }
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                     ui::Tooltip(TipText(i18n::tr(tool.tip), tool.hotkey).c_str());
             }

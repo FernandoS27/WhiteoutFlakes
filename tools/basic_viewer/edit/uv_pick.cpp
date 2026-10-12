@@ -1,7 +1,9 @@
 #include "edit/uv_pick.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/select.h>
 #include <whiteout/models/wem/geometry/uv/layout.h>
+#include <whiteout/models/wem/skinning/points.h>
 
 #include <algorithm>
 #include <cmath>
@@ -854,30 +856,6 @@ bool Joined(const geom::Topology& topology, const uv::UvIslands& islands, geom::
            islands.wedgeOf(topology.next(h)) == islands.wedgeOf(other);
 }
 
-bool IsQuad(const geom::Topology& topology, geom::FaceId face) {
-    u32 sides = 0;
-    for ([[maybe_unused]] const geom::HalfedgeId h : topology.fh(face))
-        ++sides;
-    return sides == 4;
-}
-
-/// Past @p h's head: the halfedge the grid line goes on with, or invalid where
-/// the head is not four quads of one island.
-geom::HalfedgeId GridStep(const geom::Topology& topology, const uv::UvIslands& islands, geom::HalfedgeId h) {
-    // Round the head, one outgoing halfedge per face.
-    const geom::HalfedgeId first = topology.next(h);
-    geom::HalfedgeId out = first;
-    geom::HalfedgeId across;
-    for (u32 k = 0; k < 4; ++k) {
-        if (!Joined(topology, islands, out) || !IsQuad(topology, topology.face(out)))
-            return {};
-        if (k == 1)
-            across = out;
-        out = topology.next(topology.opposite(out));
-    }
-    return out == first ? across : geom::HalfedgeId{};
-}
-
 } // namespace
 
 std::vector<u32> UvLoopInWindow(const wem::Mesh& view, const uv::UvIslands& islands, u32 side) {
@@ -904,14 +882,35 @@ std::vector<u32> UvLoopInWindow(const wem::Mesh& view, const uv::UvIslands& isla
                 break;
         }
     } else {
-        // Both ways from the edge.
-        for (const geom::HalfedgeId start : {h, topology.opposite(h)}) {
-            geom::HalfedgeId at = start;
-            for (u32 steps = 0; steps < guard && at.valid(); ++steps) {
-                out.push_back(UvEdgeSide(view, islands, at.value()));
-                at = GridStep(topology, islands, at);
-                if (at == start)
-                    break;
+        // The line the Mesh levels' loop finds through the edge, triangles and
+        // all, as far as it stays inside this island: on from the edge
+        // through the wedges its pieces share.
+        const wem::skinning::PointTable points = wem::skinning::BuildPointTable(view);
+        const std::vector<u32> loop =
+            geom::EdgeLoop(view, points, geom::Topology::edge(h), geom::JoinDiagonals(view)).edges;
+        const u32 island = islands.islandOf(topology.face(h).value());
+        struct Piece {
+            geom::HalfedgeId side;
+            u32 ends[2];
+            bool taken = false;
+        };
+        std::vector<Piece> pieces;
+        for (const u32 e : loop) {
+            const geom::HalfedgeId side = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            if (Joined(topology, islands, side) && islands.islandOf(topology.face(side).value()) == island)
+                pieces.push_back({side, {islands.wedgeOf(side), islands.wedgeOf(topology.next(side))}});
+        }
+        std::vector<u32> reached = {islands.wedgeOf(h), islands.wedgeOf(topology.next(h))};
+        for (bool grew = true; grew;) {
+            grew = false;
+            for (Piece& piece : pieces) {
+                if (piece.taken || (std::find(reached.begin(), reached.end(), piece.ends[0]) == reached.end() &&
+                                    std::find(reached.begin(), reached.end(), piece.ends[1]) == reached.end()))
+                    continue;
+                piece.taken = true;
+                grew = true;
+                reached.insert(reached.end(), {piece.ends[0], piece.ends[1]});
+                out.push_back(UvEdgeSide(view, islands, piece.side.value()));
             }
         }
     }

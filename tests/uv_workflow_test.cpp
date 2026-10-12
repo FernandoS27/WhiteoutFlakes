@@ -20,6 +20,7 @@
 
 #include <catch2/catch_approx.hpp>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 
@@ -258,7 +259,77 @@ std::vector<Vector2f> UvsOfSet(const wem::Mesh& mesh, u32 set) {
 
 } // namespace
 
+/// A sheet as a game's file holds it: @p columns x @p rows quads, each two
+/// triangles, mapped at its own proportions.
+wem::Mesh TriangleSheet(u32 columns, u32 rows) {
+    geom::MeshBuilder builder;
+    wem::MeshSection section;
+    section.name = "sheet";
+    section.materialSlot = 0;
+    builder.addSection(std::move(section));
+    std::vector<geom::VertexId> v;
+    for (u32 y = 0; y <= rows; ++y)
+        for (u32 x = 0; x <= columns; ++x)
+            v.push_back(builder.addVertex(Vector3f{static_cast<f32>(x), static_cast<f32>(y), 0.0f}));
+    const f32 size = static_cast<f32>(std::max(columns, rows));
+    for (u32 y = 0; y < rows; ++y)
+        for (u32 x = 0; x < columns; ++x) {
+            const u32 cx[4] = {x, x + 1, x + 1, x};
+            const u32 cy[4] = {y, y, y + 1, y + 1};
+            for (const auto& t : {std::array<u32, 3>{0, 1, 2}, std::array<u32, 3>{0, 2, 3}}) {
+                const geom::VertexId corners[3] = {v[cy[t[0]] * (columns + 1) + cx[t[0]]],
+                                                   v[cy[t[1]] * (columns + 1) + cx[t[1]]],
+                                                   v[cy[t[2]] * (columns + 1) + cx[t[2]]]};
+                const geom::FaceId face = builder.addFace(corners, 0);
+                for (u32 c = 0; c < 3; ++c) {
+                    builder.setCornerAttr(face, c, geom::names::kNormal, Vector3f{0, 0, 1});
+                    builder.setCornerAttr(face, c, geom::names::uv(0),
+                                          Vector2f{static_cast<f32>(cx[t[c]]) / size, static_cast<f32>(cy[t[c]]) / size});
+                }
+            }
+        }
+    return builder.build().mesh;
+}
+
 // ---- The common paths --------------------------------------------------------------
+
+TEST_CASE("uv workflow: Loop and Ring walk a triangulated mesh as its quads, and say when they cannot",
+          "[edit][uv][workflow]") {
+    Bench bench(TriangleSheet(4, 4));
+    REQUIRE(bench.View().topology().faceCount() == 32u);
+    const auto p = [](u32 x, u32 y) { return Vector3f{static_cast<f32>(x), static_cast<f32>(y), 0.0f}; };
+    const auto selected = [&] { return edit::ActiveUvPicks(bench.session).Find(0)->edges.Items(); };
+    const auto sides = [&](std::vector<u32> list) {
+        std::sort(list.begin(), list.end());
+        return list;
+    };
+
+    // The line y = 2 from one edge of it, and the ring across it.
+    bench.SelectEdges({bench.SideAt(p(1, 2), p(2, 2))});
+    Ran(edit::UvSelect(bench.Scope(), edit::ElementCommand::Loop));
+    CHECK(selected() == sides({bench.SideAt(p(0, 2), p(1, 2)), bench.SideAt(p(1, 2), p(2, 2)),
+                               bench.SideAt(p(2, 2), p(3, 2)), bench.SideAt(p(3, 2), p(4, 2))}));
+    // Again, with the line already held: nothing to add, and nothing to say.
+    Ran(edit::UvSelect(bench.Scope(), edit::ElementCommand::Loop));
+    bench.SelectEdges({bench.SideAt(p(1, 2), p(2, 2))});
+    Ran(edit::UvSelect(bench.Scope(), edit::ElementCommand::Ring));
+    CHECK(selected() == sides({bench.SideAt(p(1, 0), p(2, 0)), bench.SideAt(p(1, 1), p(2, 1)),
+                               bench.SideAt(p(1, 2), p(2, 2)), bench.SideAt(p(1, 3), p(2, 3)),
+                               bench.SideAt(p(1, 4), p(2, 4))}));
+
+    // The cut across a quad has no ring, and the command says so.
+    const u32 cut = bench.SideAt(p(1, 1), p(2, 2));
+    bench.SelectEdges({cut});
+    const edit::UvRefusal said = edit::UvSelect(bench.Scope(), edit::ElementCommand::Ring);
+    REQUIRE(said.Refused());
+    CHECK(std::string(said.key) == "edit.uv.refused.walk_none");
+    CHECK(selected() == std::vector<u32>{cut});
+    // Faces are no start for either.
+    bench.SelectFaces({0});
+    const edit::UvRefusal level = edit::UvSelect(bench.Scope(), edit::ElementCommand::Loop);
+    REQUIRE(level.Refused());
+    CHECK(std::string(level.key) == "edit.uv.refused.walk_level");
+}
 
 TEST_CASE("uv workflow W1: hand-cut an arm with edge loops", "[edit][uv][workflow]") {
     Bench bench(FoldedTube(8, 4, 1.0f));

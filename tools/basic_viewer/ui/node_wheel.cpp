@@ -312,9 +312,9 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         out.push_back({Sector(ui::Icon::KeyedOnly, "timeline.set_key", keyable,
                               setKeyNote_.empty() ? nullptr : setKeyNote_.c_str()),
                        Submenu::None, kPoseSetKey});
-        // Create Key opens a window (§10.7): the one sector here that never
+        // Copy Key opens a window (§10.7): the one sector here that never
         // previews, and closes the ring because a dialog is taking over.
-        out.push_back({Sector(ui::Icon::AddKey, "edit.wheel.pose.create_key", true), Submenu::None,
+        out.push_back({Sector(ui::Icon::CopyKey, "edit.wheel.pose.create_key", true), Submenu::None,
                        kPoseCreateKey});
         out.push_back({Sector(ui::Icon::Copy, "edit.wheel.pose.copy", true), Submenu::None,
                        kPoseCopy});
@@ -484,7 +484,7 @@ void NodeWheel::Run(Submenu from, u32 id) {
             poseNumbering_ = session->Numbering();
             return;
         case kPosePaste:
-            // Create Key with the clipboard for its source (§10.7): the same
+            // Copy Key with the clipboard for its source (§10.7): the same
             // write, the same two rules, one entry.
             if (CanPastePose(*session))
                 session->Commit(edit::CreateKeys(document, model, timeline.clip, poseCopy_.nodes,

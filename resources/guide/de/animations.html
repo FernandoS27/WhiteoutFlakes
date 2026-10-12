@@ -242,7 +242,7 @@
   <li><strong><span class="ui">Transformieren</span>.</strong> <span class="ui">Verschieben</span>, <span class="ui">Drehen</span>, <span class="ui">Skalieren</span> und <span class="ui">Auto-IK</span>, dazu <span class="ui">Überblenden</span> unter Raum und Raster des Gizmos.</li>
   <li><strong><span class="ui">Animation</span>.</strong> Die Fenster: <span class="ui">Sequenzen</span>, <span class="ui">Kurveneditor</span>, <span class="ui">TVAnim-Editor</span> und <span class="ui">Keys reduzieren</span>.</li>
   <li><strong>Das Panel <span class="ui">Animation</span>.</strong> Die Spuren des ausgewählten Knotens, jede mit der Zahl ihrer Keys, ihrer Interpolation und ihrem Wert am Abspielkopf, und darunter die <span class="ui">Mischung</span>.</li>
-  <li><strong>Die Zeitleiste.</strong> Ein Scrubber, ein Lineal, die Keys der ausgewählten Knoten und eine Zeile mit dem Namen der Animation, der Wiedergabesteuerung, <span class="ui">Key setzen</span> und den Filtern.</li>
+  <li><strong>Die Zeitleiste.</strong> Ein Scrubber, ein Lineal, die Keys der ausgewählten Knoten und eine Zeile mit dem Namen der Animation, der Wiedergabesteuerung, <span class="ui">Key setzen</span>, <span class="ui">Key kopieren</span> und den Filtern.</li>
 </ol>
 
 <h2 id="for">Wofür er da ist</h2>
@@ -256,13 +256,14 @@
     <thead><tr><th>Bedienelement</th><th>Was es tut</th><th>Taste</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Key setzen</span></td><td>Die ausgewählten Knoten an ihrer jetzigen Stelle keyen, auf den Kanälen, die der Filter zeigt</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Key kopieren</span></td><td>Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet mit der Quelle, von der zuletzt kopiert wurde.</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Auto-IK</span></td><td>Auto-IK: Verschieben greift mit Hand oder Fuß, schwenkt Knie oder Ellbogen und bewegt den Körper, während aufgesetzte Füße stehen bleiben; Drehen dreht den Körper. Alles andere greift mit einer Kette: Bild auf und Bild ab stellen ihre Länge ein.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Überblenden</span></td><td>Überblenden ± ms: Ein Schlüsselzug klingt über die Schlüssel so weit links und rechts des Abspielkopfs aus. 0 setzt nur den Schlüssel am Abspielkopf.</td><td></td></tr>
       <tr><td><span class="ui">Abspielen</span></td><td>Spielt die Animation ab und hält sie an.</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">Einen Schritt zurück</span><br><span class="ui">Einen Schritt vor</span></td><td>Einen Schritt zurück und einen vor auf der Zeitleiste.</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
       <tr><td><span class="ui">Vorheriger Key</span><br><span class="ui">Nächster Key</span></td><td>Zum Key davor und zum Key danach, bei dem, was gezeigt wird.</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
       <tr><td><span class="ui">Zum Anfang</span><br><span class="ui">Zum Ende</span></td><td>Zum ersten und zum letzten Moment der Animation.</td><td class="keys"><kbd>Pos1</kbd><br><kbd>Ende</kbd></td></tr>
-      <tr><td>Ein Rechtsklick auf die Keys</td><td><span class="ui">Keys löschen</span>, <span class="ui">Key erstellen</span>, <span class="ui">Key-Eigenschaften</span>, <span class="ui">Controller</span> und <span class="ui">Filter</span>. Keys werden auf der Spur ausgewählt und an ihr entlanggezogen, um sie in der Zeit zu verschieben.</td><td class="keys"><kbd>Entf</kbd></td></tr>
+      <tr><td>Ein Rechtsklick auf die Keys</td><td><span class="ui">Keys löschen</span>, <span class="ui">Key kopieren</span>, <span class="ui">Key-Eigenschaften</span>, <span class="ui">Controller</span> und <span class="ui">Filter</span>. Keys werden auf der Spur ausgewählt und an ihr entlanggezogen, um sie in der Zeit zu verschieben.</td><td class="keys"><kbd>Entf</kbd></td></tr>
       <tr><td><span class="ui">Sequenzen</span></td><td>Animationen und globale Schleifen des Modells anlegen, duplizieren, umkehren und löschen und ihre Namen, Längen und Optionen bearbeiten</td><td></td></tr>
       <tr><td><span class="ui">Kurveneditor</span></td><td>Die Kurven der Animation bearbeiten: jede Spur der Knoten, Materialien und Geosets</td><td></td></tr>
       <tr><td><span class="ui">TVAnim-Editor</span></td><td>Texturanimations-Editor: die UVs einer Ebene über die Zeit verschieben, drehen und skalieren</td><td></td></tr>

@@ -66,6 +66,9 @@ struct PickView {
     Vector3f origin{0, 0, 0};                         ///< The pointer's ray.
     Vector3f direction{0, 0, 1};
     Vector3f eye{0, 0, 0};                            ///< The camera, in render space.
+    /// The view's direction there, unit, where the view is orthographic and a
+    /// point is seen along it rather than from the eye; zero otherwise.
+    Vector3f sight{0, 0, 0};
     /// Select Through (§4.4): nothing the surface hides is skipped.
     bool through = false;
 };

@@ -243,11 +243,11 @@
   <li><strong><span class="ui">權重</span>。</strong>按一下就改寫選取點權重的命令。圖中它們呈灰色，因為沒有選取任何東西。</li>
   <li><strong><span class="ui">產生</span>。</strong><span class="ui">自動</span>產生權重、複製與貼上權重，以及從另一個網格移轉權重。</li>
   <li><strong><span class="ui">蒙皮</span>面板。</strong>權重檢視及其不透明度、各有一種顏色和點數的骨骼、筆刷、以數字表示的選取範圍權重，以及問題。</li>
-  <li><strong>姿勢橫條。</strong><span class="ui">靜止</span>或某個<span class="ui">動畫</span>，以及一個可在其中拖動的滑桿，用來觀察蒙皮的運動。</li>
+  <li><strong>姿勢橫條。</strong><span class="ui">測試姿勢</span>開啟測試姿勢：此時可選<span class="ui">靜止</span>或某個<span class="ui">動畫</span>，以及一個可在其中拖動的滑桿，用來觀察蒙皮的運動。關閉時，模型處於靜止。</li>
 </ol>
 
 <h2 id="for">用途</h2>
-<p>一個點的權重說明它跟隨哪些骨骼，以及各佔多少比例。檢視依權重為網格上色，面板的<span class="ui">骨骼</span>清單則給每根骨骼一種顏色，並列出它所掌握的點數。其中一根骨骼是<strong>主要</strong>骨骼：筆刷是為它繪製的，<span class="ui">剛性</span>之類的命令也是把點交給它。在清單中選取它。</p>
+<p>一個點的權重說明它跟隨哪些骨骼，以及各佔多少比例。檢視依權重為網格上色，面板的<span class="ui">骨骼</span>清單則給每根骨骼一種顏色，並列出它所掌握的點數。其中一根骨骼是<strong>主要</strong>骨骼：筆刷是為它繪製的，<span class="ui">剛性</span>之類的命令也是把點交給它。在清單中選取它。在視圖中按住 <kbd>Alt</kbd> 按一下骨骼也能選取它。</p>
 <p>設定權重有三種方法，最好依這個順序使用。先為整個模型產生權重。再選取點並按<span class="ui">權重</span>群組裡的命令，修正整片區域。最後用筆刷把關節收尾。之後<span class="ui">擺姿</span>可以彎折模型而不改變它，這是檢驗這三者唯一真正可靠的方法。</p>
 
 <h2 id="controls">最重要的控制項</h2>
@@ -258,7 +258,7 @@
       <tr><td><span class="ui">選取</span></td><td>在檢視中選取點、面、孤島或網格</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">繪製</span></td><td>用筆刷繪製權重，對象是主要骨骼。按住 Ctrl 為減少，按住 Shift 為平滑。Esc 取消這一筆。</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">封套</span></td><td>調整每根骨骼的影響膠囊</td><td class="keys"><kbd>V</kbd></td></tr>
-      <tr><td><span class="ui">擺姿</span></td><td>手動移動骨骼，查看蒙皮如何跟隨</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">擺姿</span></td><td>進入測試姿勢，手動移動骨骼，查看蒙皮如何跟隨。再按一次即回到靜止。</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">自動</span></td><td>為選取範圍或整個模型產生權重。它的箭頭用來選擇方法。<span class="ui">熱度</span>：從每個點可見的骨骼沿表面擴散的權重。以可取消的工作執行。<span class="ui">測地線</span>：依穿過模型體積的距離計算的權重，可觸及盔甲、綁帶與重疊的部件。以可取消的工作執行。另外兩種是<span class="ui">包絡</span>和<span class="ui">依島剛性</span>。</td><td></td></tr>
       <tr><td><span class="ui">剛性</span></td><td>將每個選取的點整體指定給主骨骼</td><td class="keys"><kbd>R</kbd></td></tr>
       <tr><td><span class="ui">平滑權重</span></td><td>平滑：將每個選取的點向鄰點混合，每按一次一輪</td><td class="keys"><kbd>S</kbd></td></tr>

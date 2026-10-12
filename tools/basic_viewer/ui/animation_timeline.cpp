@@ -247,14 +247,14 @@ bool KindToggle(const char* labelKey, const char* tipKey, const ui::Rgba& colour
 
 /// The tooltip of a button that wears no word: its name, and under it what it
 /// does, in the quieter ink.
-void NamedTip(const char* nameKey, const char* tipKey) {
+void NamedTip(const char* nameKey, const char* tipKey, std::optional<hotkeys::Hotkey> hotkey = std::nullopt) {
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         return;
     ImGui::BeginTooltip();
     ImGui::TextUnformatted(i18n::tr(nameKey));
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
-    ui::TooltipText(i18n::tr(tipKey));
+    ui::TooltipText(hotkey ? hotkeys::WithKeys(i18n::tr(tipKey), *hotkey).c_str() : i18n::tr(tipKey));
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
     ImGui::EndTooltip();
@@ -609,8 +609,8 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     bool folded[PartCount] = {};
     f32 clipWidth = ui::kTimelineClipComboWidth;
     f32 timeWidth = ui::kTimelineTimeFieldWidth;
-    f32 over = inset * 3.0f + clipWidth + gap * 2.0f + TransportWidth() + timeWidth + KeyButtonWidth(setKey) -
-               ImGui::GetWindowWidth();
+    f32 over = inset * 3.0f + clipWidth + gap * 2.0f + TransportWidth() + timeWidth + KeyButtonWidth(setKey) +
+               inner + frame - ImGui::GetWindowWidth();
     for (i32 p = 0; p < PartCount; ++p)
         if (partWidth[p] > 0.0f)
             over += partGap[p] + partWidth[p];
@@ -678,6 +678,11 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
         SetKey();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ui::Tooltip(hotkeys::WithKeys(i18n::tr("timeline.set_key.tip"), hotkeys::Hotkey::SetKey).c_str());
+    // Copy Key beside it: a key from another time or animation, to here (§10.7).
+    ImGui::SameLine(0.0f, inner);
+    if (IconButton("##timelinecopykey", ui::Icon::CopyKey, ground, !session.Selection().Empty()))
+        ctx_.createKeyRequested = true;
+    NamedTip("createkey.title", "timeline.create_key.tip", hotkeys::Hotkey::CopyKey);
 
     // One section, on the row or, folded, in the More button's list: there a
     // toggle that wears no word on the row is a checkbox that says its name.
@@ -1169,7 +1174,7 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
     if (ImGui::MenuItem(i18n::tr("timeline.delete_keys"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str(), false, !timeline.keys.empty()))
         EraseSelectedKeys();
     // §10.7: a pose from anywhere to here, from the strip it lands on.
-    if (ImGui::MenuItem(i18n::tr("timeline.create_key"), nullptr, false,
+    if (ImGui::MenuItem(i18n::tr("timeline.create_key"), hotkeys::Label(hotkeys::Hotkey::CopyKey).c_str(), false,
                         !session.Selection().Empty()))
         ctx_.createKeyRequested = true;
     if (menuOnColumn_) {

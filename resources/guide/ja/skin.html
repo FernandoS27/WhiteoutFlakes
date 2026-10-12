@@ -243,11 +243,11 @@
   <li><strong><span class="ui">ウェイト</span>。</strong>選択した点のウェイトを、1 回押すだけで書き換えるコマンド。ここでは何も選択されていないので、グレー表示になっています。</li>
   <li><strong><span class="ui">生成</span>。</strong><span class="ui">自動</span>でのウェイト生成、ウェイトのコピーと貼り付け、別のメッシュからの転送。</li>
   <li><strong><span class="ui">スキン</span>パネル。</strong>ウェイト表示とその不透明度、それぞれに色と点の数が付いたボーン、ブラシ、数値で表した選択のウェイト、そして問題。</li>
-  <li><strong>ポーズのストリップ。</strong><span class="ui">レスト</span>または<span class="ui">アニメーション</span>と、その中を動かすスライダー。スキンの動きを見るためのものです。</li>
+  <li><strong>ポーズのストリップ。</strong><span class="ui">テストポーズ</span>でテストポーズをオンにすると、<span class="ui">レスト</span>または<span class="ui">アニメーション</span>と、その中を動かすスライダーでスキンの動きを見られます。オフのあいだ、モデルはレストのままです。</li>
 </ol>
 
 <h2 id="for">用途</h2>
-<p>点のウェイトは、その点がどのボーンに、どんな割合で従うかを示します。ビューはウェイトに応じてメッシュに色を付け、パネルの<span class="ui">ボーン</span>リストには、各ボーンの色と、そのボーンが持つ点の数が表示されます。ボーンの 1 つが<strong>プライマリ</strong>です。ブラシが塗る対象のボーンであり、<span class="ui">リジッド</span>などのコマンドが点を与える先のボーンです。プライマリは、リストで選びます。</p>
+<p>点のウェイトは、その点がどのボーンに、どんな割合で従うかを示します。ビューはウェイトに応じてメッシュに色を付け、パネルの<span class="ui">ボーン</span>リストには、各ボーンの色と、そのボーンが持つ点の数が表示されます。ボーンの 1 つが<strong>プライマリ</strong>です。ブラシが塗る対象のボーンであり、<span class="ui">リジッド</span>などのコマンドが点を与える先のボーンです。プライマリは、リストで選びます。ビュー上で <kbd>Alt</kbd> を押しながらボーンをクリックしても選べます。</p>
 <p>ウェイトを設定する方法は 3 つあり、この順に使うのが最善です。まず、モデル全体のウェイトを生成します。次に、点を選択して<span class="ui">ウェイト</span>グループのコマンドを押し、領域ごとまとめて修正します。最後に、ブラシで関節を仕上げます。そのあと<span class="ui">ポーズ</span>で、モデルを変更せずに曲げてみます。どの方法についても、これが唯一の本当のテストです。</p>
 
 <h2 id="controls">特に重要なコントロール</h2>
@@ -258,7 +258,7 @@
       <tr><td><span class="ui">選択</span></td><td>ビューでポイント・面・アイランド・メッシュを選ぶ</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">ペイント</span></td><td>ブラシでウェイトを塗る（プライマリのボーンが対象）。Ctrlで減算、Shiftでスムーズ。Escでストロークを取り消します。</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">エンベロープ</span></td><td>各ボーンの影響カプセルを整える</td><td class="keys"><kbd>V</kbd></td></tr>
-      <tr><td><span class="ui">ポーズ</span></td><td>ボーンを手で動かしてスキンの追従を見る</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">ポーズ</span></td><td>テストポーズに入り、ボーンを手で動かしてスキンの追従を見ます。もう一度押すとレストに戻ります。</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">自動</span></td><td>選択範囲、または モデル全体のウェイトを生成します。その矢印で、方法を選びます。<span class="ui">ヒート</span>：各点から見えるボーンを起点に、表面に沿って広がるウェイト。キャンセル可能なタスクとして実行します。<span class="ui">測地線</span>：モデルの内部を通る距離によるウェイト。鎧、ストラップ、重なり合うパーツにも届きます。キャンセル可能なタスクとして実行します。残りの 2 つは、<span class="ui">エンベロープ</span>と<span class="ui">アイランドごとに剛体</span>です。</td><td></td></tr>
       <tr><td><span class="ui">リジッド</span></td><td>選択した点をすべて主ボーンに割り当てます</td><td class="keys"><kbd>R</kbd></td></tr>
       <tr><td><span class="ui">ウェイトをスムーズ</span></td><td>スムーズ: 選択した各ポイントを近傍に寄せる。1 クリックで 1 パス</td><td class="keys"><kbd>S</kbd></td></tr>

@@ -948,7 +948,10 @@ i32 RenderPipeline::ComputeSelectedLod() const {
     Matrix44f proj = rs_.Pipeline().FrameCamera().ProjectionLH(aspect);
 
     f32 projM11 = proj.data[1][1];
-    f32 screenPixels = projM11 / viewDist * (f32)Height() * 0.5f;
+    // An orthographic view has no distance in it: a unit covers the same
+    // pixels wherever it stands.
+    const f32 perUnit = rs_.Pipeline().FrameCamera().IsOrthographic() ? projM11 : projM11 / viewDist;
+    f32 screenPixels = perUnit * (f32)Height() * 0.5f;
     if (screenPixels <= 0.001f)
         return 3;
     f32 deviation = 5.0f / screenPixels;

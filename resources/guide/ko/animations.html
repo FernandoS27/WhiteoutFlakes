@@ -242,7 +242,7 @@
   <li><strong><span class="ui">변환</span>.</strong> <span class="ui">이동</span>, <span class="ui">회전</span>, <span class="ui">스케일</span>, <span class="ui">자동 IK</span>, 그리고 기즈모의 좌표계와 스냅 아래에 <span class="ui">블렌드</span>.</li>
   <li><strong><span class="ui">애니메이션</span>.</strong> 창들: <span class="ui">시퀀스</span>, <span class="ui">커브 편집기</span>, <span class="ui">TVAnim 편집기</span>, <span class="ui">키 줄이기</span>.</li>
   <li><strong><span class="ui">애니메이션</span> 패널.</strong> 선택한 노드의 트랙들이 각각 키 개수, 보간 방식, 재생 헤드 위치의 값과 함께 나오고, 그 아래에 <span class="ui">믹스</span>가 있습니다.</li>
-  <li><strong>타임라인.</strong> 스크러버, 눈금자, 선택한 노드의 키, 그리고 애니메이션 이름, 재생 컨트롤, <span class="ui">키 설정</span>, 필터가 있는 줄.</li>
+  <li><strong>타임라인.</strong> 스크러버, 눈금자, 선택한 노드의 키, 그리고 애니메이션 이름, 재생 컨트롤, <span class="ui">키 설정</span>, <span class="ui">키 복사</span>, 필터가 있는 줄.</li>
 </ol>
 
 <h2 id="for">용도</h2>
@@ -256,13 +256,14 @@
     <thead><tr><th>컨트롤</th><th>하는 일</th><th>키</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">키 설정</span></td><td>선택한 노드를 현재 위치에서 키로 설정합니다. 필터에 표시된 채널이 대상입니다</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">키 복사</span></td><td>선택한 노드의 포즈를 다른 시간이나 다른 애니메이션에서 재생 헤드 위치의 키로 복사합니다. 창은 마지막으로 복사한 소스로 열립니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">자동 IK</span></td><td>자동 IK: 이동은 손이나 발로 뻗고, 무릎이나 팔꿈치를 돌리며, 디딘 발을 그대로 둔 채 몸을 움직입니다. 회전은 몸을 돌립니다. 그 밖의 것은 체인으로 뻗으며, PgUp과 PgDn으로 길이를 정합니다.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">블렌드</span></td><td>블렌드 ± ms: 키 드래그가 재생 헤드 앞뒤로 이만큼 떨어진 키까지 서서히 퍼집니다. 0이면 재생 헤드에만 키를 넣습니다.</td><td></td></tr>
       <tr><td><span class="ui">재생</span></td><td>애니메이션을 재생하고, 멈춥니다.</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">한 단계 뒤로</span><br><span class="ui">한 단계 앞으로</span></td><td>타임라인을 따라 한 단계 뒤로, 앞으로.</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
       <tr><td><span class="ui">이전 키</span><br><span class="ui">다음 키</span></td><td>표시된 것에서 앞의 키로, 뒤의 키로.</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
       <tr><td><span class="ui">처음으로</span><br><span class="ui">끝으로</span></td><td>애니메이션의 첫 순간과 마지막 순간으로.</td><td class="keys"><kbd>Home</kbd><br><kbd>End</kbd></td></tr>
-      <tr><td>키를 오른쪽 클릭</td><td><span class="ui">키 삭제</span>, <span class="ui">키 만들기</span>, <span class="ui">키 속성</span>, <span class="ui">컨트롤러</span>, <span class="ui">필터</span>. 키는 트랙에서 선택하고, 트랙을 따라 드래그해 시간을 옮깁니다.</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td>키를 오른쪽 클릭</td><td><span class="ui">키 삭제</span>, <span class="ui">키 복사</span>, <span class="ui">키 속성</span>, <span class="ui">컨트롤러</span>, <span class="ui">필터</span>. 키는 트랙에서 선택하고, 트랙을 따라 드래그해 시간을 옮깁니다.</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">시퀀스</span></td><td>모델의 애니메이션과 전역 루프를 만들고 복제, 반전, 삭제하며 이름, 길이, 옵션을 편집합니다</td><td></td></tr>
       <tr><td><span class="ui">커브 편집기</span></td><td>애니메이션의 커브 편집: 노드, 머티리얼, 지오셋의 모든 트랙</td><td></td></tr>
       <tr><td><span class="ui">TVAnim 편집기</span></td><td>텍스처 애니메이션 편집기: 레이어의 UV를 시간에 따라 이동, 회전, 스케일</td><td></td></tr>

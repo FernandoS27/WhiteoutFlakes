@@ -9,7 +9,7 @@
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}、{{UI:edit.scale}}和{{UI:edit.auto_ik}}，操控器的坐标系和吸附下面还有{{UI:edit.blend}}。",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}。</strong>各个窗口：{{UI:ribbon.sequences}}、{{UI:ribbon.curve_editor}}、{{UI:ribbon.tvanim}}和{{UI:ribbon.reduce_keys}}。",
   "leg.panel": "<strong>{{UI:animations.panel.title}}面板。</strong>选中节点的各条轨道，每条都有它的关键帧数、插值方式和播放头处的值，它们下面是{{UI:mix.title}}。",
-  "leg.timeline": "<strong>时间轴。</strong>一个时间滑块、一把标尺、选中节点的关键帧，以及一行控件：动画的名称、播放控制、{{UI:timeline.set_key}}和各个过滤器。",
+  "leg.timeline": "<strong>时间轴。</strong>一个时间滑块、一把标尺、选中节点的关键帧，以及一行控件：动画的名称、播放控制、{{UI:timeline.set_key}}、{{UI:createkey.title}}和各个过滤器。",
 
   "for.p1": "模型的运动是一份有名称的动画列表，每个动画是一段时间，每个节点在其中最多有三条关键帧轨道：{{UI:timeline.channel.translation}}、{{UI:timeline.channel.rotation}}和{{UI:timeline.channel.scale}}。时间轴一次显示一个动画，以及所选对象的关键帧。",
   "for.p2": "摆姿势是直接在模型上做的。选中一根骨骼，把播放头放到这个姿势该在的地方，然后拖动操控器：这次拖动就在那里写入一个关键帧。节点工作区编辑的是节点静止时的位置，这个工作区绝不碰它。面板里的字段也是同样的道理：改一个值，轨道就在播放头处被设上关键帧。",

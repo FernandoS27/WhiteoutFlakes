@@ -127,6 +127,10 @@ public:
     /// shows them; a run that renders without ticking calls it once the
     /// settings are read.
     void ApplyViewport();
+    /// Why the view cannot be orthographic now, as a catalog key, or null. A
+    /// Warcraft III model is drawn either way; the other games' renderers
+    /// rebuild positions from depth as a perspective view has them.
+    const char* OrthographicBlocked() const;
     StorageSession& Session();
     StorageExplorerHost& Explorer();
     /// Each null when its format is compiled out.

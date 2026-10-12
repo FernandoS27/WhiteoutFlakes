@@ -889,6 +889,7 @@ edit::PickView ElementOverlay::PickViewAt(ImVec2 pointer) const {
     view.pointer = {pointer.x - camera_.origin.x, pointer.y - camera_.origin.y};
     tools::ScreenToRay(camera_, pointer, &view.origin, &view.direction);
     view.eye = app.Service().Scene().Camera().GetSource();
+    view.sight = tools::SightAlong(camera_);
     view.through = session->ElementToolState().through;
     return view;
 }

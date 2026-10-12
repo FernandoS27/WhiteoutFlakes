@@ -25,7 +25,7 @@ constexpr f32 kGroundMarkExtent = 1.0e6f;
 
 Vector4f DepthCopyViewAxis(const Matrix44f& view, const Matrix44f& proj, const Vector3f& cameraPos) {
     // +z_view for a left-handed view, -z_view for a right-handed one.
-    const f32 sign = proj.data[2][3] < 0.0f ? -1.0f : 1.0f;
+    const f32 sign = proj.data[2][2] < 0.0f ? -1.0f : 1.0f;
     Vector3f f{view.data[0][2] * sign, view.data[1][2] * sign, view.data[2][2] * sign};
     const f32 len = std::sqrt(f.x * f.x + f.y * f.y + f.z * f.z);
     if (len > 0.0f)

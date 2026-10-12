@@ -37,6 +37,7 @@ namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
 
+class NodeOverlay;
 struct UiContext;
 
 namespace edit {
@@ -45,7 +46,9 @@ class EditSession;
 
 class SkinOverlay {
 public:
-    explicit SkinOverlay(UiContext& ctx);
+    /// @p nodes draws the rig here, and so is who knows which bone the pointer
+    /// is on.
+    SkinOverlay(UiContext& ctx, NodeOverlay& nodes);
 
     void Build();
 
@@ -272,8 +275,14 @@ public:
 
     // ---- The pose (§11.2) ----
 
-    /// Reset: every bone moved by hand goes back to the base pose. Not
-    /// journalled -- a hand pose was never in the document (§11.1).
+    /// Test Pose on or off: what the strip's switch, the Pose tool and its key
+    /// do. Off stops a stress run, puts the Pose tool down and stands the
+    /// model at rest, keeping the pose for the next time. An undo step, as
+    /// every hand move in it is (`edit::TestPoseState`).
+    void SetTestPose(bool on);
+    bool TestPose() const;
+    /// Reset: every bone moved by hand goes back to the base pose. Never the
+    /// document's -- a hand pose is not in it (§11.1) -- and undone all the same.
     void ResetPose();
     /// Whether any bone is moved by hand: what makes the strip say Test Pose.
     bool Posed() const;
@@ -301,7 +310,7 @@ public:
     // ---- Saved test poses (§11.5) ----
 
     /// Recall a saved pose: its base and every node's delta become the
-    /// session's pose. Not journalled (§11.1).
+    /// session's pose. It writes nothing (§11.1).
     void RecallPose(u32 pose);
     /// Save the pose as it stands under @p name, over one of that name if it is
     /// there. One `SkinSetupEdit` over the pose list and every node.
@@ -395,6 +404,13 @@ public:
     bool EnvelopePreviewing() const {
         return envelopePreview_;
     }
+    /// A radius field of the panel, as the weight slider is done: the gesture
+    /// captures once, every frame of the drag writes the envelope and its
+    /// preview, and letting go commits ONE `SkinSetupEdit`. Beginning one that
+    /// is open does nothing.
+    void BeginEnvelopeEdit();
+    void WriteEnvelope(const wem::Envelope& envelope);
+    void EndEnvelopeEdit();
 
     /// The harness has no pointer: hold this point as hovered (§14's shots).
     void HoverForShot(u32 mesh, u32 point) {
@@ -454,6 +470,10 @@ private:
     /// The Pose tool (§11.2): the gizmo on the primary bone, and a click that
     /// makes another bone primary. Returns whether it took the mouse.
     bool RunPoseTool(edit::EditSession& session, bool blocked);
+    /// Alt aims at a bone, whatever the tool: the one under the pointer is lit
+    /// and named, and a click makes it the primary, as Blender's weight paint
+    /// picks one. A drag is still the camera's pan.
+    void RunBonePick(edit::EditSession& session, bool blocked);
     /// The Bone marker within a marker's reach of @p at, nearest first, or
     /// kInvalidNode: what a Pose click picks and Bones Here offers first.
     u32 MarkerAt(const wem::NodeTree& tree, ImVec2 at) const;
@@ -500,6 +520,7 @@ private:
     Vector3f AcrossAxis(const wem::NodeTree& tree, u32 bone) const;
 
     UiContext& ctx_;
+    NodeOverlay& nodes_;
     tools::CameraProjection camera_;
     Matrix44f toRender_ = Matrix44f::identity();
     edit::SkinCast cast_;
@@ -599,6 +620,9 @@ private:
     u64 writtenPoseKey_ = ~0ull;
     /// New Part, waiting for the click that gives it a hinge (§9.2).
     bool newPart_ = false;
+    /// Alt's press, and where: its release picks the bone if it has not moved.
+    bool aimPress_ = false;
+    ImVec2 aimAt_{0.0f, 0.0f};
 
     // ---- The brush (§7) ----
     /// The stroke: what it has captured, where its last dab fell, and the mesh
@@ -677,6 +701,12 @@ private:
     /// The preview's session, so a cancel restores into the document the
     /// capture was taken from.
     u64 previewSerial_ = 0;
+    /// A panel field's gesture (BeginEnvelopeEdit): open, whose, and on which
+    /// bone. It shares `envelopeSetup_` with a handle's drag, which the one
+    /// pointer cannot be making at the same time.
+    bool envelopeTyping_ = false;
+    u64 typingSerial_ = 0;
+    u32 typingBone_ = ::whiteout::models::wem::kInvalidNode;
     /// The measured default the panel and the tool both ask for each frame: a
     /// walk over every point of every mesh, keyed on what it reads.
     mutable wem::Envelope measured_;

@@ -295,6 +295,12 @@ Matrix44f ShadowService::CameraSliceProjLH(const Matrix44f& camProj, f32 cameraN
     const f32 f = std::min(cameraFarZ, farSplit);
     if (f <= n)
         return m;
+    // Orthographic (the last diagonal term is 1): z is linear, with no divide.
+    if (camProj.data[3][3] != 0.0f) {
+        m.data[2][2] = 1.0f / (f - n);
+        m.data[3][2] = -n / (f - n);
+        return m;
+    }
     m.data[2][2] = f / (f - n);
     m.data[3][2] = -n * f / (f - n);
     return m;

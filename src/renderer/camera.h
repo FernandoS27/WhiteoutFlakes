@@ -30,6 +30,7 @@ public:
     static constexpr f32 kDefaultDistance = 350.0f;
     static constexpr f32 kMinPitch = -1.5607963f;
     static constexpr f32 kMaxPitch = 1.5607963f;
+    static constexpr f32 kHalfTurnPitch = 1.5707963f; ///< Straight down: an axis view's alone.
     static constexpr f32 kMinDistance = 15.0f;
     static constexpr f32 kMaxDistance = 8000.0f;
     static constexpr f32 kFactorPitch = 0.02f;
@@ -111,7 +112,7 @@ public:
     }
     /// Rotate's turn, about the eye instead of the target.
     void Look(i32 dx, i32 dy) {
-        const Vector3f eye = GetSource();
+        const Vector3f eye = GetOrbitSource();
         Rotate(dx, dy);
         const f32 cosP = cosf(pitch_);
         target_ = {eye.x - distance_ * cosP * cosf(yaw_), eye.y - distance_ * cosP * sinf(yaw_),
@@ -130,13 +131,19 @@ public:
     Vector3f GetTarget() const {
         return (mode_ == Mode::Direct) ? directTarget_ : target_;
     }
+    /// Where the view is drawn from. Orthographic, that is further back than
+    /// the orbit's own eye, by the framed subject's width: the distance there
+    /// is the view's scale and nothing else, and an eye that came in with a
+    /// zoom would put its near plane through the subject.
     Vector3f GetSource() const {
         if (mode_ == Mode::Direct)
             return directPosition_;
-        f32 cosP = cosf(pitch_);
-        return Vector3f(target_.x + distance_ * cosP * cosf(yaw_),
-                        target_.y + distance_ * cosP * sinf(yaw_),
-                        target_.z + distance_ * sinf(pitch_));
+        return OrbitEye(IsOrthographic() ? distance_ + 2.0f * subjectRadius_ : distance_);
+    }
+    /// The orbit's own eye, `GetDistance()` from its target: what a host
+    /// navigates by, and takes a camera's place from.
+    Vector3f GetOrbitSource() const {
+        return mode_ == Mode::Direct ? directPosition_ : OrbitEye(distance_);
     }
 
     void SetPitch(f32 p) {
@@ -222,6 +229,21 @@ public:
         zFar_ = farZ;
     }
 
+    /// An orthographic view for the free orbit: as tall as the perspective one
+    /// is at the target, so the subject keeps its size across the switch and a
+    /// zoom is still the distance. A model's own camera (`SetDirectPose`) is
+    /// its lens, whatever this says.
+    void SetOrthographic(bool on) {
+        orthographic_ = on;
+    }
+    bool IsOrthographic() const {
+        return orthographic_ && mode_ == Mode::Orbital;
+    }
+    /// Half the orthographic view's height, in world units.
+    f32 OrthographicHalfHeight(f32 aspect) const {
+        return distance_ * std::tan(0.5f * VerticalFovAt(aspect));
+    }
+
     // A model camera's own depth of field, carried on the camera as Warcraft
     // III's HCAMERA carries it: while set, the DoF pass focuses here instead of
     // on RenderSettings' Dof* knobs, and a 0 in either turns it off.
@@ -286,6 +308,8 @@ public:
     }
 
     Matrix44f ProjectionLH(f32 aspect) const {
+        if (IsOrthographic())
+            return Orthographic(aspect, 1.0f);
         if (fovVertical_ > 0.0f)
             return Matrix44f::perspective_fov_lh(fovVertical_, aspect, zNear_, zFar_);
         return Matrix44f::perspective_diag_sgcompat(fovDiagonal_, aspect, zNear_, zFar_);
@@ -297,6 +321,8 @@ public:
         return fovVertical_ > 0.0f ? fovVertical_ : 2.0f * std::atan(std::tan(0.5f * fovDiagonal_ * invDiag));
     }
     Matrix44f ProjectionRH(f32 aspect) const {
+        if (IsOrthographic())
+            return Orthographic(aspect, -1.0f);
         return Matrix44f::perspective_fov_rh(VerticalFovAt(aspect), aspect, zNear_, zFar_);
     }
 
@@ -329,6 +355,10 @@ public:
         if (std::abs(viewDir.z) > 0.99f) {
             SetYaw(kDefaultYaw);
             SetPitch(viewDir.z > 0 ? kTopBottomPitch : -kTopBottomPitch);
+            // Straight down or up where the view is orthographic, and a plan:
+            // the up is the yaw's there, so the pole is no degenerate view.
+            if (IsOrthographic())
+                pitch_ = viewDir.z > 0 ? kHalfTurnPitch : -kHalfTurnPitch;
         } else {
             SetYaw(std::atan2(viewDir.y, viewDir.x));
             SetPitch(0.0f);
@@ -336,6 +366,27 @@ public:
     }
 
 private:
+    Vector3f OrbitEye(f32 distance) const {
+        const f32 cosP = cosf(pitch_);
+        return Vector3f(target_.x + distance * cosP * cosf(yaw_), target_.y + distance * cosP * sinf(yaw_),
+                        target_.z + distance * sinf(pitch_));
+    }
+
+    // Clip z runs 0 at the near plane to 1 at the far one, as the perspective
+    // matrices have it; @p forward is the sign of view z ahead of the eye, +1
+    // for the left-handed view and -1 for the right-handed one.
+    Matrix44f Orthographic(f32 aspect, f32 forward) const {
+        const f32 halfHeight = (std::max)(OrthographicHalfHeight(aspect), 1e-6f);
+        const f32 depth = zFar_ - zNear_;
+        Matrix44f r{};
+        r.data[0][0] = 1.0f / (halfHeight * aspect);
+        r.data[1][1] = 1.0f / halfHeight;
+        r.data[2][2] = forward / depth;
+        r.data[3][2] = -zNear_ / depth;
+        r.data[3][3] = 1.0f;
+        return r;
+    }
+
     Vector3f ViewUp() const {
         return mode_ == Mode::Direct ? ComputeUpFromLookDirection() : ComputeUpFromAngles();
     }
@@ -419,6 +470,8 @@ private:
     f32 localYaw_ = 0.0f, localPitch_ = 0.0f, localRoll_ = 0.0f;
     f32 fovDiagonal_ = kDefaultFovDiagonal;
     f32 fovVertical_ = 0.0f; // above 0 it replaces fovDiagonal_ (SetFovVertical)
+    // How the host draws the orbit, not part of a pose: Reset leaves it.
+    bool orthographic_ = false;
     f32 zNear_ = kDefaultNearZ;
     f32 zFar_ = kDefaultFarZ;
 

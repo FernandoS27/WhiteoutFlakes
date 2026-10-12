@@ -10,9 +10,9 @@
   "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}。</strong>選択した点のウェイトを、1 回押すだけで書き換えるコマンド。ここでは何も選択されていないので、グレー表示になっています。",
   "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}。</strong>{{UI:skin.generate.auto}}でのウェイト生成、ウェイトのコピーと貼り付け、別のメッシュからの転送。",
   "leg.panel": "<strong>{{UI:ribbon.mode.skin}}パネル。</strong>ウェイト表示とその不透明度、それぞれに色と点の数が付いたボーン、ブラシ、数値で表した選択のウェイト、そして問題。",
-  "leg.strip": "<strong>ポーズのストリップ。</strong>{{UI:skin.pose.rest}}または{{UI:skin.pose.animation}}と、その中を動かすスライダー。スキンの動きを見るためのものです。",
+  "leg.strip": "<strong>ポーズのストリップ。</strong>{{UI:skin.pose.test}}でテストポーズをオンにすると、{{UI:skin.pose.rest}}または{{UI:skin.pose.animation}}と、その中を動かすスライダーでスキンの動きを見られます。オフのあいだ、モデルはレストのままです。",
 
-  "for.p1": "点のウェイトは、その点がどのボーンに、どんな割合で従うかを示します。ビューはウェイトに応じてメッシュに色を付け、パネルの{{UI:skin.panel.bones}}リストには、各ボーンの色と、そのボーンが持つ点の数が表示されます。ボーンの 1 つが<strong>プライマリ</strong>です。ブラシが塗る対象のボーンであり、{{UI:skin.assign.rigid}}などのコマンドが点を与える先のボーンです。プライマリは、リストで選びます。",
+  "for.p1": "点のウェイトは、その点がどのボーンに、どんな割合で従うかを示します。ビューはウェイトに応じてメッシュに色を付け、パネルの{{UI:skin.panel.bones}}リストには、各ボーンの色と、そのボーンが持つ点の数が表示されます。ボーンの 1 つが<strong>プライマリ</strong>です。ブラシが塗る対象のボーンであり、{{UI:skin.assign.rigid}}などのコマンドが点を与える先のボーンです。プライマリは、リストで選びます。ビュー上で <kbd>Alt</kbd> を押しながらボーンをクリックしても選べます。",
   "for.p2": "ウェイトを設定する方法は 3 つあり、この順に使うのが最善です。まず、モデル全体のウェイトを生成します。次に、点を選択して{{UI:ribbon.group.skin.assign}}グループのコマンドを押し、領域ごとまとめて修正します。最後に、ブラシで関節を仕上げます。そのあと{{UI:skin.tool.pose}}で、モデルを変更せずに曲げてみます。どの方法についても、これが唯一の本当のテストです。",
 
   "c.paint": "{{UIT:skin.tool.paint.tip}}（プライマリのボーンが対象）。{{UIT:skin.brush.keys}}",

@@ -281,6 +281,9 @@ constexpr Command kCommands[] = {
     // The Workshop's Soft Body: what a click in its view does.
     {H::SoftChoose, "soft_choose", G::Workshop, kWorkshop, {K(ImGuiKey_C)}},
     {H::SoftPaint, "soft_paint", G::Workshop, kWorkshop, {K(ImGuiKey_B)}},
+
+    // Beside Set Key's K.
+    {H::CopyKey, "copy_key", G::Animation, kAnimations, {K(kShift | ImGuiKey_K)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

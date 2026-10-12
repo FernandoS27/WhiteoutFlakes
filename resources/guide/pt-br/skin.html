@@ -243,11 +243,11 @@
   <li><strong><span class="ui">Pesos</span>.</strong> Comandos que reescrevem os pesos dos pontos selecionados com um único clique. Aqui eles estão em cinza porque nada está selecionado.</li>
   <li><strong><span class="ui">Gerar</span>.</strong> Os pesos de <span class="ui">Auto</span>, copiá-los e colá-los, e transferi-los de outra malha.</li>
   <li><strong>O painel <span class="ui">Pele</span>.</strong> A visualização de pesos e a opacidade dela, os ossos, cada um com uma cor e uma contagem de pontos, o pincel, os pesos da seleção em números, e os problemas.</li>
-  <li><strong>A faixa de pose.</strong> <span class="ui">Repouso</span> ou uma <span class="ui">Animação</span>, e um controle deslizante que a percorre, para ver a pele se mover.</li>
+  <li><strong>A faixa de pose.</strong> <span class="ui">Pose de teste</span> liga uma pose de teste: então <span class="ui">Repouso</span> ou uma <span class="ui">Animação</span>, e um controle deslizante que a percorre, para ver a pele se mover. Desligada, o modelo fica em repouso.</li>
 </ol>
 
 <h2 id="for">Para que serve</h2>
-<p>Os pesos de um ponto dizem quais ossos ele segue e em que proporções. A vista colore a malha por eles, e a lista <span class="ui">Ossos</span> do painel dá a cada osso uma cor e o número de pontos que ele segura. Um osso é o <strong>principal</strong>: aquele para o qual o pincel pinta, e aquele ao qual comandos como <span class="ui">Rígido</span> entregam pontos. Escolha-o na lista.</p>
+<p>Os pesos de um ponto dizem quais ossos ele segue e em que proporções. A vista colore a malha por eles, e a lista <span class="ui">Ossos</span> do painel dá a cada osso uma cor e o número de pontos que ele segura. Um osso é o <strong>principal</strong>: aquele para o qual o pincel pinta, e aquele ao qual comandos como <span class="ui">Rígido</span> entregam pontos. Escolha-o na lista. Na vista, <kbd>Alt</kbd> e um clique num osso também o escolhe.</p>
 <p>Há três maneiras de definir pesos, e o melhor é usá-las nesta ordem. Gere-os para o modelo inteiro. Corrija regiões inteiras selecionando pontos e pressionando um comando do grupo <span class="ui">Pesos</span>. Termine as articulações com o pincel. <span class="ui">Posar</span> então dobra o modelo sem alterá-lo, e esse é o único teste de verdade para qualquer uma delas.</p>
 
 <h2 id="controls">Os controles mais importantes</h2>
@@ -258,7 +258,7 @@
       <tr><td><span class="ui">Selecionar</span></td><td>Escolha pontos, faces, ilhas ou malhas na vista</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Pintar</span></td><td>Pinte pesos com um pincel, para o osso principal. Ctrl subtrai e Shift suaviza enquanto mantidos. Esc cancela o traço.</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Envelopes</span></td><td>Molde a cápsula de influência de cada osso</td><td class="keys"><kbd>V</kbd></td></tr>
-      <tr><td><span class="ui">Posar</span></td><td>Mova ossos à mão para ver como a pele acompanha</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Posar</span></td><td>Entra na pose de teste e move ossos à mão para ver como a pele acompanha. Pressionado de novo, volta ao repouso.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Auto</span></td><td>Gerar pesos para a seleção ou para o modelo inteiro. A seta dele escolhe como. <span class="ui">Calor</span>: Pesos que se espalham pela superfície a partir do osso que cada ponto consegue ver. Executa como uma tarefa que pode ser cancelada. <span class="ui">Geodésico</span>: Pesos pela distância através do volume do modelo; alcança armaduras, correias e peças sobrepostas. Executa como uma tarefa que pode ser cancelada. Os outros dois são <span class="ui">Envelopes</span> e <span class="ui">Rígido por ilha</span>.</td><td></td></tr>
       <tr><td><span class="ui">Rígido</span></td><td>Atribuir cada ponto selecionado inteiramente ao osso principal</td><td class="keys"><kbd>R</kbd></td></tr>
       <tr><td><span class="ui">Suavizar pesos</span></td><td>Suavizar: mistura cada ponto selecionado com os vizinhos, uma passada por clique</td><td class="keys"><kbd>S</kbd></td></tr>

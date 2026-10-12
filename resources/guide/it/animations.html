@@ -242,7 +242,7 @@
   <li><strong><span class="ui">Trasforma</span>.</strong> <span class="ui">Sposta</span>, <span class="ui">Ruota</span>, <span class="ui">Scala</span> e <span class="ui">IK automatica</span>, e <span class="ui">Sfumatura</span> sotto lo spazio e lo scatto del gizmo.</li>
   <li><strong><span class="ui">Animazione</span>.</strong> Le finestre: <span class="ui">Sequenze</span>, <span class="ui">Editor delle curve</span>, <span class="ui">Editor TVAnim</span> e <span class="ui">Riduci chiavi</span>.</li>
   <li><strong>Il pannello <span class="ui">Animazione</span>.</strong> Le tracce del nodo selezionato, ognuna con il suo numero di chiavi, come interpola e il suo valore alla testina, e sotto di esse il <span class="ui">Mix</span>.</li>
-  <li><strong>La timeline.</strong> Un cursore di scorrimento, un righello, le chiavi dei nodi selezionati, e una riga con il nome dell'animazione, i controlli di riproduzione, <span class="ui">Imposta chiave</span> e i filtri.</li>
+  <li><strong>La timeline.</strong> Un cursore di scorrimento, un righello, le chiavi dei nodi selezionati, e una riga con il nome dell'animazione, i controlli di riproduzione, <span class="ui">Imposta chiave</span>, <span class="ui">Copia chiave</span> e i filtri.</li>
 </ol>
 
 <h2 id="for">A cosa serve</h2>
@@ -256,13 +256,14 @@
     <thead><tr><th>Controllo</th><th>Cosa fa</th><th>Tasto</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Imposta chiave</span></td><td>Crea chiavi per i nodi selezionati dove si trovano ora, sui canali mostrati dal filtro</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copia chiave</span></td><td>Copia la posa dei nodi selezionati da un altro istante o da un&#x27;altra animazione in una chiave alla testina. La finestra si apre sull&#x27;ultima sorgente da cui si è copiato.</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">IK automatica</span></td><td>IK automatica: Sposta raggiunge con una mano o un piede, ruota un ginocchio o un gomito e muove il corpo mentre i piedi appoggiati restano fermi; Ruota gira il corpo. Il resto raggiunge con una catena: PagSu e PagGiù ne impostano la lunghezza.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Sfumatura</span></td><td>Sfumatura ± ms: un trascinamento di chiave sfuma sulle chiavi fino a questa distanza da ogni lato della testina. 0 crea solo la chiave alla testina.</td><td></td></tr>
       <tr><td><span class="ui">Riproduci</span></td><td>Riproduce l'animazione, e la ferma.</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">Indietro di un passo</span><br><span class="ui">Avanti di un passo</span></td><td>Un passo indietro e uno avanti lungo la timeline.</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
       <tr><td><span class="ui">Chiave precedente</span><br><span class="ui">Chiave successiva</span></td><td>Alla chiave precedente, e a quella successiva, di ciò che è mostrato.</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
       <tr><td><span class="ui">Vai all&#x27;inizio</span><br><span class="ui">Vai alla fine</span></td><td>Al primo e all'ultimo istante dell'animazione.</td><td class="keys"><kbd>Home</kbd><br><kbd>Fine</kbd></td></tr>
-      <tr><td>Un clic destro sulle chiavi</td><td><span class="ui">Elimina chiavi</span>, <span class="ui">Crea chiave</span>, <span class="ui">Proprietà chiave</span>, <span class="ui">Controller</span> e <span class="ui">Filtro</span>. Le chiavi si selezionano sulla traccia e si trascinano lungo di essa per spostarle nel tempo.</td><td class="keys"><kbd>Canc</kbd></td></tr>
+      <tr><td>Un clic destro sulle chiavi</td><td><span class="ui">Elimina chiavi</span>, <span class="ui">Copia chiave</span>, <span class="ui">Proprietà chiave</span>, <span class="ui">Controller</span> e <span class="ui">Filtro</span>. Le chiavi si selezionano sulla traccia e si trascinano lungo di essa per spostarle nel tempo.</td><td class="keys"><kbd>Canc</kbd></td></tr>
       <tr><td><span class="ui">Sequenze</span></td><td>Crea, duplica, inverti ed elimina le animazioni e i cicli globali del modello, e modificane nomi, durate e opzioni</td><td></td></tr>
       <tr><td><span class="ui">Editor delle curve</span></td><td>Modifica le curve dell&#x27;animazione: ogni traccia di nodi, materiali e geoset</td><td></td></tr>
       <tr><td><span class="ui">Editor TVAnim</span></td><td>Editor dell&#x27;animazione della texture: sposta, ruota e scala le UV di un livello nel tempo</td><td></td></tr>

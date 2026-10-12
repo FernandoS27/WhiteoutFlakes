@@ -7,11 +7,13 @@
 #include "edit/edit_session.h"
 #include "edit/skin_pose.h"
 #include "localization.h"
+#include "ui/hotkeys.h"
 #include "ui/skin_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 
 #include <imgui.h>
@@ -27,6 +29,45 @@ namespace wem = ::whiteout::models::wem;
 
 const char* T(const char* key) {
     return i18n::tr(key);
+}
+
+/// The strip's switch: the Pose glyph and its words, in the accent while on.
+bool SwitchButton(const char* id, const char* label, bool on) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 h = ImGui::GetFrameHeight();
+    const f32 pad = style.FramePadding.x;
+    const f32 glyph = std::floor(h * 0.8f);
+    const ImVec2 text = ImGui::CalcTextSize(label);
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(pad * 3.0f + glyph + text.x, h));
+    const ImVec2 p0 = ImGui::GetItemRectMin();
+    const ImVec2 p1 = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImGuiCol fill = on ? ImGuiCol_ButtonActive : ImGui::IsItemHovered() ? ImGuiCol_ButtonHovered : ImGuiCol_Button;
+    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(fill), style.FrameRounding);
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    const f32 cy = std::floor((p0.y + p1.y) * 0.5f);
+    ui::DrawIcon(dl, ui::Icon::Pose, ImVec2(std::floor(p0.x + pad + glyph * 0.5f), cy), h, ink);
+    dl->AddText(ImVec2(std::floor(p0.x + pad * 2.0f + glyph), std::floor(cy - text.y * 0.5f)), ink, label);
+    return pressed;
+}
+
+/// A word on the view's plate that is a button: the plate is dark under either
+/// interface, so it wears the well's ink until the pointer lights it.
+bool PlateWord(const char* id, const char* label, bool enabled = true) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const ImVec2 text = ImGui::CalcTextSize(label);
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(text.x + style.FramePadding.x * 2.0f, ImGui::GetFrameHeight()));
+    const bool lit = enabled && ImGui::IsItemHovered();
+    ImGui::EndDisabled();
+    const ImVec2 p0 = ImGui::GetItemRectMin();
+    const ImVec2 p1 = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p0, p1, lit ? ImGui::GetColorU32(ImGuiCol_ButtonHovered) : IM_COL32(255, 255, 255, 26),
+                      style.FrameRounding);
+    const ImU32 ink = lit ? ImGui::GetColorU32(ImGuiCol_Text) : enabled ? ui::WellInk() : ui::WellInkQuiet();
+    dl->AddText(ImVec2(std::floor(p0.x + style.FramePadding.x), std::floor((p0.y + p1.y - text.y) * 0.5f)), ink, label);
+    return pressed && enabled;
 }
 
 } // namespace
@@ -58,13 +99,29 @@ void PoseStrip::Build() {
         const edit::TimelineClips clips =
             edit::ListTimelineClips(document, session->ModelIndex());
 
+        // Test Pose is a mode with one way in and out on the strip: off, the
+        // model is at rest and nothing else is offered; on, everything after
+        // this poses it, and none of it is the model.
+        if (SwitchButton("##skin.pose.test", T("skin.pose.test"), pose.testing))
+            overlay_.SetTestPose(!pose.testing);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("skin.pose.test.tip"));
+        if (!pose.testing) {
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", T("skin.pose.test.off"));
+            lastRight_ = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+            stripWidth_ = ImGui::GetWindowWidth();
+            ImGui::End();
+            return;
+        }
+        ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(T("skin.pose.label"));
+        ImGui::TextUnformatted("|");
         ImGui::SameLine();
 
-        // Rest is where the workspace opens. The tooltip says why the surface
-        // does not move when a weight changes, because the question will come
-        // (§11.1).
+        // The base. Rest's tooltip says why the surface does not move when a
+        // weight changes, because the question will come (§11.1).
         if (ImGui::RadioButton(T("skin.pose.rest"), pose.rest) && !pose.rest) {
             pose.rest = true;
             pose.playing = false;
@@ -114,7 +171,7 @@ void PoseStrip::Build() {
         const u32 duration = named ? edit::ClipMs(document.clips[pose.clip]) : 0;
         ImGui::SameLine();
         const f32 scrub = std::max(ImGui::GetFontSize() * 5.0f,
-                                   ImGui::GetContentRegionAvail().x - TailWidth(*session) -
+                                   ImGui::GetContentRegionAvail().x - TailWidth() -
                                        ImGui::GetStyle().ItemSpacing.x);
         ImGui::SetNextItemWidth(scrub);
         i32 ms = static_cast<i32>(pose.ms);
@@ -139,9 +196,55 @@ void PoseStrip::Build() {
         stripWidth_ = ImGui::GetWindowWidth();
     }
     ImGui::End();
+    if (session->PoseStrip().testing)
+        BuildPlate(*session);
 }
 
-f32 PoseStrip::TailWidth(const edit::EditSession& session) const {
+void PoseStrip::BuildPlate(edit::EditSession& session) {
+    // Under the viewport bar, where the eye already is: a window of its own, as
+    // the bar is, so a click on it is not a click in the view.
+    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    ImGui::SetNextWindowPos(ImVec2(view.min.x + ui::kViewportLabelInset,
+                                   view.min.y + ui::kViewportLabelInset * 2.0f + ImGui::GetFrameHeight()));
+    constexpr ImGuiWindowFlags kFlags =
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavInputs;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const ui::Rgba& plate = ui::kViewportLabelPlate;
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(plate.r, plate.g, plate.b, plate.a));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(style.FramePadding.x, 2.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, style.FrameRounding);
+    const bool shown = ImGui::Begin("##skintestposeplate", nullptr, kFlags);
+    // The ground is drawn: what is on it asks the interface's own, which is
+    // how the palette tells light from dark.
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor();
+    if (shown) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::AccentInk(0.55f));
+        ImGui::TextUnformatted(T("skin.pose.test"));
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::WellInkQuiet());
+        ImGui::TextUnformatted(T("skin.pose.test.note"));
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        if (PlateWord("##plate.reset", T("skin.pose.reset"), !session.PoseStrip().deltas.empty()))
+            overlay_.ResetPose();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T("skin.pose.reset.tip"));
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        if (PlateWord("##plate.exit", T("skin.pose.test.exit")))
+            overlay_.SetTestPose(false);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", hotkeys::WithKeys(T("skin.pose.test.exit.tip"), hotkeys::Hotkey::SkinPoseTool).c_str());
+    }
+    ImGui::End();
+}
+
+f32 PoseStrip::TailWidth() const {
     // Every control after the scrub, as BuildFlex and BuildPoses draw them.
     const ImGuiStyle& style = ImGui::GetStyle();
     const f32 fh = ImGui::GetFrameHeight();
@@ -156,8 +259,6 @@ f32 PoseStrip::TailWidth(const edit::EditSession& session) const {
     w += gap + fh;                                                          // Stress
     w += gap + bar;                                                         // |
     w += gap + fh;                                                          // Reset
-    if (!session.PoseStrip().deltas.empty())
-        w += gap + ImGui::CalcTextSize(T("skin.pose.test")).x;             // Test Pose
     w += gap + button("skin.pose.poses");                                   // Poses
     return w + gap;
 }
@@ -273,15 +374,6 @@ void PoseStrip::BuildPoses() {
     if (ui::RibbonIconButton("##skin.pose.reset", ui::Icon::Restart, T("skin.pose.reset.tip"), !strip.deltas.empty()) ==
         ui::RibbonPress::Main)
         overlay_.ResetPose();
-
-    // Any bone moved by hand makes this a test pose. It is not a third radio
-    // button, so it is said here instead (§11.1).
-    if (!strip.deltas.empty()) {
-        ImGui::SameLine();
-        ImGui::TextUnformatted(T("skin.pose.test"));
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", T("skin.pose.test.tip"));
-    }
 
     ImGui::SameLine();
     if (ImGui::Button(T("skin.pose.poses")))

@@ -9,7 +9,7 @@
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}、{{UI:edit.scale}}、{{UI:edit.auto_ik}} と、ギズモの座標系とスナップの下にある{{UI:edit.blend}}。",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}。</strong>ウィンドウ：{{UI:ribbon.sequences}}、{{UI:ribbon.curve_editor}}、{{UI:ribbon.tvanim}}、{{UI:ribbon.reduce_keys}}。",
   "leg.panel": "<strong>{{UI:animations.panel.title}}パネル。</strong>選択したノードのトラックが並び、それぞれに、キーの数、補間の方法、再生ヘッドの位置での値が表示されます。その下に{{UI:mix.title}}があります。",
-  "leg.timeline": "<strong>タイムライン。</strong>スクラバー、ルーラー、選択したノードのキー、そしてアニメーションの名前、再生コントロール、{{UI:timeline.set_key}}、フィルターが並ぶ行。",
+  "leg.timeline": "<strong>タイムライン。</strong>スクラバー、ルーラー、選択したノードのキー、そしてアニメーションの名前、再生コントロール、{{UI:timeline.set_key}}、{{UI:createkey.title}}、フィルターが並ぶ行。",
 
   "for.p1": "モデルの動きは、名前の付いたアニメーションのリストです。それぞれが一続きの時間であり、その中に、ノードごとに最大 3 本のキーのトラックがあります。{{UI:timeline.channel.translation}}、{{UI:timeline.channel.rotation}}、{{UI:timeline.channel.scale}}です。タイムラインには、一度に 1 つのアニメーションと、選択されているもののキーが表示されます。",
   "for.p2": "ポーズは、モデルの上で付けます。ボーンを選択し、ポーズを置きたい位置に再生ヘッドを移して、ギズモをドラッグします。このドラッグが、そこにキーを書き込みます。ノードが静止時にどこにあるかは「ノード」で編集するもので、このワークスペースがそれに触れることは決してありません。パネルのフィールドも、同じように動作します。値を変えると、そのトラックの再生ヘッドの位置にキーが打たれます。",

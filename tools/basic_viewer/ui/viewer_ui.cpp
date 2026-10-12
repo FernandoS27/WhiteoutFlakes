@@ -177,7 +177,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       physicsOverlay_(ctx_, elementOverlay_), physicsList_(ctx_, physicsOverlay_), physicsRibbon_(ctx_, physicsOverlay_, physicsList_),
       physicsPanel_(ctx_, physicsList_, physicsOverlay_, physicsRibbon_),
       physicsWheel_(ctx_, physicsOverlay_, physicsList_, physicsPanel_, physicsRibbon_),
-      skinOverlay_(ctx_),
+      skinOverlay_(ctx_, nodeOverlay_),
       sceneMergeOverlay_(ctx_),
       sceneMergeWindow_(ctx_),
       portraitOverlay_(ctx_),
@@ -321,7 +321,7 @@ void ViewerUI::BuildFrame() {
     // the overlay's own claim on it (Create armed, Link picking) this frame
     // rather than a frame late (EDIT_MODE_WHEEL_PLAN.md §1).
     nodeWheel_.Build();
-    // Create Key, asked for by the timeline's menu or the wheel's Pose this
+    // Copy Key, asked for by the timeline, its menu or the wheel's Pose this
     // frame; its source ghost is drawn by the overlay the frame after.
     if (ctx_.createKeyRequested) {
         ctx_.createKeyRequested = false;
@@ -947,6 +947,9 @@ void ViewerUI::HandleShortcuts() {
     if (animations) {
         if (Pressed(Hotkey::SetKey))
             animationTimeline_.SetKey();
+        // Where the timeline's button is lit: with nodes selected.
+        if (Pressed(Hotkey::CopyKey) && !session->Selection().Empty())
+            ctx_.createKeyRequested = true;
         if (Pressed(Hotkey::GoToStart))
             animationTimeline_.GoToStart();
         else if (Pressed(Hotkey::GoToEnd))
@@ -1631,7 +1634,11 @@ void ViewerUI::HandleShortcuts() {
         };
         for (const auto& [hotkey, tool] : kTools) {
             if (Pressed(hotkey)) {
-                tools.tool = tool;
+                // Pose's key is Test Pose's: in with it, and pressed again, out.
+                if (tool == edit::SkinTool::Pose && tools.tool == tool)
+                    skinOverlay_.SetTestPose(false);
+                else
+                    tools.tool = tool;
                 return;
             }
         }
@@ -3026,7 +3033,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             }
             return false;
         }
-        // §10.7: Create Key over the busiest node, Mirror on, its source ghost
+        // §10.7: Copy Key over the busiest node, Mirror on, its source ghost
         // standing beside the pose there now.
         if (panel == "edit-anim-createkey") {
             if (best == wem::kInvalidNode)
@@ -5542,6 +5549,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
         if (clips.animations.empty())
             return true;
         edit::PoseStripState& pose = session->PoseStrip();
+        edit::SetTestPose(pose, true);
         pose.rest = false;
         pose.clip = clips.animations.front();
         pose.ms = edit::ClipMs(session->Document().clips[pose.clip]) / 3;
@@ -5579,6 +5587,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
             return true;
         session->SetPrimaryBone(best);
         session->SkinTools().tool = edit::SkinTool::Pose;
+        edit::SetTestPose(session->PoseStrip(), true);
         edit::SetDelta(session->PoseStrip().deltas,
                        {best, Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 0.6f), {0, 0, 0}});
         return true;
@@ -5597,6 +5606,7 @@ bool ViewerUI::OpenSkinForShot(std::string_view panel) {
             edit::ListTimelineClips(session->Document(), session->ModelIndex());
         if (!clips.animations.empty()) {
             edit::PoseStripState& pose = session->PoseStrip();
+            edit::SetTestPose(pose, true);
             pose.rest = false;
             pose.clip = clips.animations.front();
             pose.ms = edit::ClipMs(session->Document().clips[pose.clip]) / 3;

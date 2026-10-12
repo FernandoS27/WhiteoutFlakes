@@ -192,8 +192,9 @@ std::vector<u32> UvSidesOfEdges(const wem::Mesh& view, const wem::geom::uv::UvIs
 
 /// The Edge level's double-click in the window (R§6.3), from the UV edge
 /// @p side: on an island's border, the run of that border all round; inside
-/// an island, the grid line through quads, both ways, to a vertex that is not
-/// four quads of the island. Sides as `UvEdgeSide` spells them.
+/// an island, the Mesh levels' loop through the edge (`geom::EdgeLoop`, over
+/// triangles too), both ways, as far as it stays inside the island. Sides as
+/// `UvEdgeSide` spells them.
 std::vector<u32> UvLoopInWindow(const wem::Mesh& view, const wem::geom::uv::UvIslands& islands, u32 side);
 
 } // namespace whiteout::flakes::edit

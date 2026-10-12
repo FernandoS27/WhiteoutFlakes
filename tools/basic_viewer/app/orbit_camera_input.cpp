@@ -143,6 +143,12 @@ void OrbitCameraInput::Update(f32 dt) {
     rmbFlying_ = true;
     hotkeys::SetFlew(true);
     const f32 speed = StepDistance(cam) * tuning::kFlySpeed * (ImGui::GetIO().KeyShift ? tuning::kFlyFast : 1.0f);
+    // Orthographic, nothing is nearer for going forward: there it is a zoom.
+    if (cam.IsOrthographic()) {
+        cam.ZoomSmooth(forward * speed * dt);
+        cam.Fly(right * speed * dt, 0.0f, up * speed * dt);
+        return;
+    }
     cam.Fly(right * speed * dt, forward * speed * dt, up * speed * dt);
 }
 

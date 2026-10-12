@@ -242,7 +242,7 @@
   <li><strong><span class="ui">Transform</span>.</strong> <span class="ui">Move</span>, <span class="ui">Rotate</span>, <span class="ui">Scale</span> and <span class="ui">Auto IK</span>, and <span class="ui">Blend</span> under the gizmo's space and snap.</li>
   <li><strong><span class="ui">Animation</span>.</strong> The windows: <span class="ui">Sequences</span>, <span class="ui">Curve Editor</span>, <span class="ui">TVAnim Editor</span> and <span class="ui">Reduce Keys</span>.</li>
   <li><strong>The <span class="ui">Animation</span> panel.</strong> The selected node's tracks, each with its count of keys, how it interpolates and its value at the playhead, and under them the <span class="ui">Mix</span>.</li>
-  <li><strong>The timeline.</strong> A scrubber, a ruler, the keys of the selected nodes, and a row with the animation's name, the transport, <span class="ui">Set Key</span> and the filters.</li>
+  <li><strong>The timeline.</strong> A scrubber, a ruler, the keys of the selected nodes, and a row with the animation's name, the transport, <span class="ui">Set Key</span>, <span class="ui">Copy Key</span> and the filters.</li>
 </ol>
 
 <h2 id="for">What it is for</h2>
@@ -256,13 +256,14 @@
     <thead><tr><th>Control</th><th>What it does</th><th>Key</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Set Key</span></td><td>Key the selected nodes where they are now, on the channels the filter shows</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copy Key</span></td><td>Copy the selected nodes&#x27; pose from another time or animation to a key at the playhead. The window opens on the last source it copied from.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Auto IK</span></td><td>Auto IK: Move reaches with a hand or a foot, swings a knee or an elbow, and moves the body while planted feet hold; Rotate turns the body. Anything else reaches with a chain: PgUp and PgDn set its length.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Blend</span></td><td>Blend ± ms: a key drag fades across the keys this far either side of the playhead. 0 keys the playhead alone.</td><td></td></tr>
       <tr><td><span class="ui">Play</span></td><td>Plays the animation, and stops it.</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">Back one step</span><br><span class="ui">Forward one step</span></td><td>One step back and forward along the timeline.</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
       <tr><td><span class="ui">Previous key</span><br><span class="ui">Next key</span></td><td>To the key before, and the key after, on what is shown.</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
       <tr><td><span class="ui">Go to start</span><br><span class="ui">Go to end</span></td><td>To the first and the last moment of the animation.</td><td class="keys"><kbd>Home</kbd><br><kbd>End</kbd></td></tr>
-      <tr><td>A right click on the keys</td><td><span class="ui">Delete Keys</span>, <span class="ui">Create Key</span>, <span class="ui">Key Properties</span>, <span class="ui">Controller</span> and <span class="ui">Filter</span>. Keys are selected on the track and dragged along it to move them in time.</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td>A right click on the keys</td><td><span class="ui">Delete Keys</span>, <span class="ui">Copy Key</span>, <span class="ui">Key Properties</span>, <span class="ui">Controller</span> and <span class="ui">Filter</span>. Keys are selected on the track and dragged along it to move them in time.</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">Sequences</span></td><td>Create, duplicate, reverse and delete the model&#x27;s animations and global loops, and edit their names, lengths and flags</td><td></td></tr>
       <tr><td><span class="ui">Curve Editor</span></td><td>Edit the animation&#x27;s curves: every track of the nodes, materials and geosets</td><td></td></tr>
       <tr><td><span class="ui">TVAnim Editor</span></td><td>Texture animation editor: move, turn and scale a layer&#x27;s UVs over time</td><td></td></tr>

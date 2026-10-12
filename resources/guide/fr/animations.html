@@ -242,7 +242,7 @@
   <li><strong><span class="ui">Transformer</span>.</strong> <span class="ui">Déplacer</span>, <span class="ui">Pivoter</span>, <span class="ui">Échelle</span> et <span class="ui">IK auto</span>, et <span class="ui">Fondu</span> sous le repère et l'aimantation du gizmo.</li>
   <li><strong><span class="ui">Animation</span>.</strong> Les fenêtres : <span class="ui">Séquences</span>, <span class="ui">Éditeur de courbes</span>, <span class="ui">Éditeur TVAnim</span> et <span class="ui">Réduire les clés</span>.</li>
   <li><strong>Le panneau <span class="ui">Animation</span>.</strong> Les pistes du nœud sélectionné, chacune avec son nombre de clés, sa façon d'interpoler et sa valeur à la tête de lecture, et en dessous le <span class="ui">Mélange</span>.</li>
-  <li><strong>La timeline.</strong> Une barre de défilement, une règle, les clés des nœuds sélectionnés, et une rangée avec le nom de l'animation, les commandes de lecture, <span class="ui">Définir la clé</span> et les filtres.</li>
+  <li><strong>La timeline.</strong> Une barre de défilement, une règle, les clés des nœuds sélectionnés, et une rangée avec le nom de l'animation, les commandes de lecture, <span class="ui">Définir la clé</span>, <span class="ui">Copier une clé</span> et les filtres.</li>
 </ol>
 
 <h2 id="for">À quoi il sert</h2>
@@ -256,13 +256,14 @@
     <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th><th>Touche</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Définir la clé</span></td><td>Poser une clé sur les nœuds sélectionnés là où ils sont, sur les canaux que le filtre affiche</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copier une clé</span></td><td>Copier la pose des nœuds sélectionnés depuis un autre instant ou une autre animation vers une clé à la tête de lecture. La fenêtre s&#x27;ouvre sur la dernière source copiée.</td><td class="keys"><kbd>Maj</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">IK auto</span></td><td>IK auto : Déplacer atteint avec une main ou un pied, fait pivoter un genou ou un coude et déplace le corps pendant que les pieds posés restent en place ; Pivoter tourne le corps. Le reste atteint avec une chaîne : Pg. préc. et Pg. suiv. règlent sa longueur.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Fondu</span></td><td>Fondu ± ms : un glissement de clé s&#x27;estompe sur les clés jusqu&#x27;à cette distance de chaque côté de la tête de lecture. 0 ne pose que la clé de la tête.</td><td></td></tr>
       <tr><td><span class="ui">Lire</span></td><td>Lit l'animation, et l'arrête.</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">Un pas en arrière</span><br><span class="ui">Un pas en avant</span></td><td>Un pas en arrière et un pas en avant le long de la timeline.</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
       <tr><td><span class="ui">Clé précédente</span><br><span class="ui">Clé suivante</span></td><td>À la clé d'avant, et à la clé d'après, sur ce qui est montré.</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
       <tr><td><span class="ui">Aller au début</span><br><span class="ui">Aller à la fin</span></td><td>Au premier et au dernier instant de l'animation.</td><td class="keys"><kbd>Début</kbd><br><kbd>Fin</kbd></td></tr>
-      <tr><td>Un clic droit sur les clés</td><td><span class="ui">Supprimer les clés</span>, <span class="ui">Créer une clé</span>, <span class="ui">Propriétés de la clé</span>, <span class="ui">Contrôleur</span> et <span class="ui">Filtre</span>. Les clés se sélectionnent sur la piste et se font glisser le long de celle-ci pour les déplacer dans le temps.</td><td class="keys"><kbd>Suppr</kbd></td></tr>
+      <tr><td>Un clic droit sur les clés</td><td><span class="ui">Supprimer les clés</span>, <span class="ui">Copier une clé</span>, <span class="ui">Propriétés de la clé</span>, <span class="ui">Contrôleur</span> et <span class="ui">Filtre</span>. Les clés se sélectionnent sur la piste et se font glisser le long de celle-ci pour les déplacer dans le temps.</td><td class="keys"><kbd>Suppr</kbd></td></tr>
       <tr><td><span class="ui">Séquences</span></td><td>Créer, dupliquer, inverser et supprimer les animations et les boucles globales du modèle, et modifier leurs noms, durées et options</td><td></td></tr>
       <tr><td><span class="ui">Éditeur de courbes</span></td><td>Modifier les courbes de l&#x27;animation : chaque piste des nœuds, matériaux et geosets</td><td></td></tr>
       <tr><td><span class="ui">Éditeur TVAnim</span></td><td>Éditeur d&#x27;animation de texture : déplacer, tourner et mettre à l&#x27;échelle les UV d&#x27;une couche dans le temps</td><td></td></tr>

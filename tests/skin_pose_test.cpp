@@ -187,6 +187,63 @@ TEST_CASE("S6 posing a bone leaves the document byte-identical", "[skin_pose]") 
     CHECK((OriginOf(rest, kBone0) - OriginOf(posed, kBone0)).length() < 1e-5f);
 }
 
+TEST_CASE("S6 Test Pose and each hand move in it are undo steps that leave the document alone", "[skin_pose]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    edit::PoseStripState& strip = f.session.PoseStrip();
+    // A frame as the host ends one: nothing changed, nothing journalled.
+    f.session.RecordSelection(/*acted=*/false, /*held=*/false);
+    const usize entries = f.session.JournalSize();
+
+    // In, by a click.
+    edit::SetTestPose(strip, true);
+    f.session.RecordSelection(true, false);
+    CHECK(f.session.JournalSize() == entries + 1);
+
+    // A drag: held while it moves, one entry on its release.
+    const Quaternion turn = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, kPi * 0.25f);
+    edit::SetDelta(strip.deltas, {kBone1, Quaternion::from_axis_angle(Vector3f{1, 0, 0}, kPi * 0.1f), {0, 0, 0}});
+    f.session.RecordSelection(false, true);
+    edit::SetDelta(strip.deltas, {kBone1, turn, {0, 0, 0}});
+    f.session.RecordSelection(false, true);
+    f.session.RecordSelection(true, false);
+    CHECK(f.session.JournalSize() == entries + 2);
+    // None of it is the document's, or makes it unsaved.
+    CHECK(wem::SameReflected(f.Doc(), original));
+    CHECK_FALSE(f.session.Unsaved());
+
+    // What Flex writes over a bone is Flex's, and no step: the hand's is under it.
+    edit::HoldForFlex(strip.flexHeld, strip.deltas, kBone2);
+    edit::SetDelta(strip.deltas, {kBone2, Quaternion::from_axis_angle(Vector3f{0, 1, 0}, 0.3f), {0, 0, 0}});
+    CHECK(strip.deltas.size() == 2u);
+    CHECK(edit::HandDeltas(strip).size() == 1u);
+    f.session.RecordSelection(true, false);
+    CHECK(f.session.JournalSize() == entries + 2);
+    edit::ReleaseFlex(strip.deltas, strip.flexHeld);
+
+    // Back through the move, then out of Test Pose; and forward again.
+    REQUIRE(f.session.Undo());
+    CHECK(strip.testing);
+    CHECK(strip.deltas.empty());
+    REQUIRE(f.session.Undo());
+    CHECK_FALSE(strip.testing);
+    REQUIRE(f.session.Redo());
+    REQUIRE(f.session.Redo());
+    CHECK(strip.testing);
+    REQUIRE(strip.deltas.size() == 1u);
+    CHECK(strip.deltas[0].node == kBone1);
+    CHECK(strip.deltas[0].rotation.x == turn.x);
+    CHECK(wem::SameReflected(f.Doc(), original));
+
+    // Off stands the model at rest and keeps the pose for the next time.
+    edit::SetTestPose(strip, false);
+    CHECK(strip.AtRest());
+    CHECK(strip.deltas.empty());
+    edit::SetTestPose(strip, true);
+    REQUIRE(strip.deltas.size() == 1u);
+    CHECK(strip.deltas[0].rotation.x == turn.x);
+}
+
 TEST_CASE("S6 an identity delta is no test pose", "[skin_pose]") {
     // A drag that ends where it started leaves nothing behind, so `deltas`
     // stays empty and the strip does not claim a test pose (§11.2).

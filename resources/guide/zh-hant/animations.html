@@ -242,7 +242,7 @@
   <li><strong><span class="ui">變換</span>。</strong><span class="ui">移動</span>、<span class="ui">旋轉</span>、<span class="ui">縮放</span>與<span class="ui">自動 IK</span>，以及位於操控器的座標系和吸附下方的<span class="ui">混合</span>。</li>
   <li><strong><span class="ui">動畫</span>。</strong>各個視窗：<span class="ui">序列</span>、<span class="ui">曲線編輯器</span>、<span class="ui">TVAnim 編輯器</span>與<span class="ui">精簡關鍵影格</span>。</li>
   <li><strong><span class="ui">動畫</span>面板。</strong>所選節點的軌道，每條都列出關鍵影格數、插值方式和播放頭處的值，下方則是<span class="ui">混合</span>。</li>
-  <li><strong>時間軸。</strong>一個時間滑桿、一把尺規、所選節點的關鍵影格，以及放著動畫名稱、播放控制、<span class="ui">設定關鍵影格</span>和篩選器的一列。</li>
+  <li><strong>時間軸。</strong>一個時間滑桿、一把尺規、所選節點的關鍵影格，以及放著動畫名稱、播放控制、<span class="ui">設定關鍵影格</span>、<span class="ui">複製關鍵影格</span>和篩選器的一列。</li>
 </ol>
 
 <h2 id="for">用途</h2>
@@ -256,13 +256,14 @@
     <thead><tr><th>控制項</th><th>作用</th><th>按鍵</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">設定關鍵影格</span></td><td>在所選節點目前的位置為其設定關鍵影格，作用於篩選器顯示的通道</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">複製關鍵影格</span></td><td>把所選節點在另一時間或另一動畫中的姿勢複製為播放頭處的關鍵影格。視窗會以上次複製所用的來源開啟。</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">自動 IK</span></td><td>自動 IK：移動以手或腳伸及、擺動膝或肘，並在著地的腳保持不動時移動身體；旋轉會轉動身體。其他節點以鏈伸及：PgUp 與 PgDn 設定其長度。</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">混合</span></td><td>混合 ± 毫秒：拖曳關鍵影格會漸變到播放頭前後此範圍內的關鍵影格。0 只設定播放頭處的關鍵影格。</td><td></td></tr>
       <tr><td><span class="ui">播放</span></td><td>播放動畫，以及停止播放。</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">後退一步</span><br><span class="ui">前進一步</span></td><td>沿時間軸後退一步、前進一步。</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
       <tr><td><span class="ui">上一個關鍵影格</span><br><span class="ui">下一個關鍵影格</span></td><td>移到目前顯示內容的上一個關鍵影格，以及下一個關鍵影格。</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
       <tr><td><span class="ui">移至開頭</span><br><span class="ui">移至結尾</span></td><td>移到動畫的第一個時刻和最後一個時刻。</td><td class="keys"><kbd>Home</kbd><br><kbd>End</kbd></td></tr>
-      <tr><td>在關鍵影格上按右鍵</td><td><span class="ui">刪除關鍵影格</span>、<span class="ui">建立關鍵影格</span>、<span class="ui">關鍵影格屬性</span>、<span class="ui">控制器</span>與<span class="ui">篩選器</span>。關鍵影格在軌道上選取，沿著軌道拖曳就能在時間上移動它們。</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td>在關鍵影格上按右鍵</td><td><span class="ui">刪除關鍵影格</span>、<span class="ui">複製關鍵影格</span>、<span class="ui">關鍵影格屬性</span>、<span class="ui">控制器</span>與<span class="ui">篩選器</span>。關鍵影格在軌道上選取，沿著軌道拖曳就能在時間上移動它們。</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">序列</span></td><td>建立、複製、反轉和刪除模型的動畫與全域循環，並編輯其名稱、長度與選項</td><td></td></tr>
       <tr><td><span class="ui">曲線編輯器</span></td><td>編輯動畫的曲線：節點、材質與幾何體的每一條軌跡</td><td></td></tr>
       <tr><td><span class="ui">TVAnim 編輯器</span></td><td>紋理動畫編輯器：隨時間平移、旋轉和縮放圖層的 UV</td><td></td></tr>

@@ -243,11 +243,11 @@
   <li><strong><span class="ui">Pesi</span>.</strong> Comandi che riscrivono i pesi dei punti selezionati con una sola pressione. Qui sono in grigio perché non è selezionato nulla.</li>
   <li><strong><span class="ui">Genera</span>.</strong> I pesi <span class="ui">Auto</span>, il loro copia e incolla, e il trasferimento da un'altra mesh.</li>
   <li><strong>Il pannello <span class="ui">Pelle</span>.</strong> La vista dei pesi e la sua opacità, le ossa con un colore e un conteggio di punti ciascuna, il pennello, i pesi della selezione come numeri, e i problemi.</li>
-  <li><strong>La striscia di posa.</strong> <span class="ui">Riposo</span> o un'<span class="ui">Animazione</span>, e un cursore per scorrerla, per guardare la pelle muoversi.</li>
+  <li><strong>La striscia di posa.</strong> <span class="ui">Posa di prova</span> attiva una posa di prova: allora <span class="ui">Riposo</span> o un'<span class="ui">Animazione</span>, e un cursore per scorrerla, per guardare la pelle muoversi. Disattivata, il modello resta a riposo.</li>
 </ol>
 
 <h2 id="for">A cosa serve</h2>
-<p>I pesi di un punto dicono quali ossa segue e in quali quote. La vista colora la mesh in base a essi, e l'elenco <span class="ui">Ossa</span> del pannello dà a ogni osso un colore e il numero di punti che tiene. Un osso è il <strong>primario</strong>: quello per cui dipinge il pennello, e quello a cui comandi come <span class="ui">Rigido</span> assegnano i punti. Sceglilo nell'elenco.</p>
+<p>I pesi di un punto dicono quali ossa segue e in quali quote. La vista colora la mesh in base a essi, e l'elenco <span class="ui">Ossa</span> del pannello dà a ogni osso un colore e il numero di punti che tiene. Un osso è il <strong>primario</strong>: quello per cui dipinge il pennello, e quello a cui comandi come <span class="ui">Rigido</span> assegnano i punti. Sceglilo nell'elenco. Nella vista, anche <kbd>Alt</kbd> e un clic su un osso lo sceglie.</p>
 <p>Ci sono tre modi di impostare i pesi, ed è meglio usarli in quest'ordine. Generarli per l'intero modello. Correggere intere regioni selezionando dei punti e premendo un comando del gruppo <span class="ui">Pesi</span>. Rifinire le articolazioni con il pennello. <span class="ui">Posa</span> piega poi il modello senza cambiarlo, ed è l'unica vera prova per ciascuno di essi.</p>
 
 <h2 id="controls">I controlli che contano di più</h2>
@@ -258,7 +258,7 @@
       <tr><td><span class="ui">Seleziona</span></td><td>Scegli punti, facce, isole o mesh nella vista</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Dipingi</span></td><td>Dipingi i pesi con un pennello, per l'osso primario. Ctrl sottrae e Maiusc leviga finché sono tenuti. Esc annulla la pennellata.</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Inviluppi</span></td><td>Modella la capsula d&#x27;influenza di ogni osso</td><td class="keys"><kbd>V</kbd></td></tr>
-      <tr><td><span class="ui">Posa</span></td><td>Muovi le ossa a mano per vedere come segue la pelle</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Posa</span></td><td>Entra nella posa di prova e muovi le ossa a mano per vedere come segue la pelle. Premuto di nuovo, torna al riposo.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Auto</span></td><td>Genera i pesi per la selezione o per tutto il modello. La sua freccia sceglie come. <span class="ui">Calore</span>: Pesi che si diffondono sulla superficie dall&#x27;osso che ogni punto può vedere. Viene eseguito come un&#x27;attività annullabile. <span class="ui">Geodetico</span>: Pesi in base alla distanza attraverso il volume del modello; raggiunge armature, cinghie e parti sovrapposte. Viene eseguito come un&#x27;attività annullabile. Gli altri due sono <span class="ui">Inviluppi</span> e <span class="ui">Rigido per isola</span>.</td><td></td></tr>
       <tr><td><span class="ui">Rigido</span></td><td>Assegna ogni punto selezionato interamente all&#x27;osso principale</td><td class="keys"><kbd>R</kbd></td></tr>
       <tr><td><span class="ui">Leviga i pesi</span></td><td>Leviga: fonde ogni punto selezionato con i vicini, una passata per clic</td><td class="keys"><kbd>S</kbd></td></tr>

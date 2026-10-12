@@ -80,6 +80,61 @@ TEST_CASE("a projected point unprojects onto the ray that hits it", "[gizmo]") {
     }
 }
 
+TEST_CASE("an orthographic view has no vanishing point, and is the perspective one's size at the target",
+          "[gizmo][camera]") {
+    renderer::Camera camera = MakeCamera();
+    const tools::CameraProjection perspective = Projection(camera);
+    camera.SetOrthographic(true);
+    REQUIRE(camera.IsOrthographic());
+    const tools::CameraProjection cp = Projection(camera);
+    REQUIRE(cp.orthographic);
+
+    // What is at the target's depth lands where the perspective view put it.
+    for (const Vector3f& p : {Vector3f{0, 0, 0}, Vector3f{0, 30, 10}, Vector3f{0, -55, -40}}) {
+        ImVec2 was, now;
+        REQUIRE(tools::WorldToScreen(perspective, p, &was));
+        REQUIRE(tools::WorldToScreen(cp, p, &now));
+        CHECK(now.x == Catch::Approx(was.x).margin(0.05));
+        CHECK(now.y == Catch::Approx(was.y).margin(0.05));
+    }
+    // Nearer or further, a point stays on its pixel, and a unit is as wide.
+    ImVec2 at, nearer, further;
+    f32 depth = 0.0f, depthNearer = 0.0f;
+    REQUIRE(tools::WorldToScreen(cp, Vector3f{0, 30, 10}, &at, &depth));
+    REQUIRE(tools::WorldToScreen(cp, Vector3f{120, 30, 10}, &nearer, &depthNearer));
+    REQUIRE(tools::WorldToScreen(cp, Vector3f{-150, 30, 10}, &further));
+    CHECK(nearer.x == Catch::Approx(at.x).margin(0.01));
+    CHECK(nearer.y == Catch::Approx(at.y).margin(0.01));
+    CHECK(further.x == Catch::Approx(at.x).margin(0.01));
+    CHECK(tools::PixelsPerUnit(cp, Vector3f{120, 0, 0}) == Catch::Approx(tools::PixelsPerUnit(cp, Vector3f{-150, 0, 0})));
+    // The depth still orders them, where clip w no longer does.
+    CHECK(depthNearer == Catch::Approx(depth - 120.0f).margin(0.01));
+
+    // Every pixel's ray runs along the view, and still reaches its point.
+    Vector3f origin, dir, centreOrigin, centreDir;
+    tools::ScreenToRay(cp, ImVec2(kWidth * 0.5f, kHeight * 0.5f), &centreOrigin, &centreDir);
+    tools::ScreenToRay(cp, at, &origin, &dir);
+    CHECK(dir.dot(centreDir) == Catch::Approx(1.0f).margin(1e-5));
+    CHECK(dir.dot(cp.forward) == Catch::Approx(1.0f).margin(1e-5));
+    CHECK(DistanceToRay(Vector3f{0, 30, 10}, origin, dir) < 0.05f);
+
+    // A zoom is still the distance, and never brings the eye into what was framed.
+    camera.SetSubjectRadius(60.0f);
+    camera.SetDistance(20.0f);
+    const tools::CameraProjection close = Projection(camera);
+    CHECK(tools::PixelsPerUnit(close, Vector3f{0, 0, 0}) == Catch::Approx(tools::PixelsPerUnit(cp, Vector3f{0, 0, 0}) * 10.0f));
+    CHECK((camera.GetSource() - camera.GetTarget()).length() == Catch::Approx(140.0f));
+    CHECK((camera.GetOrbitSource() - camera.GetTarget()).length() == Catch::Approx(20.0f));
+    const Vector4f front = tools::MulRow(Vector3f{59, 0, 0}, 1.0f, close.viewProj);
+    CHECK(front.z > 0.0f);
+    CHECK(front.z < 1.0f);
+
+    // A model's own camera is its lens, whatever the orbit is drawn through.
+    camera.SetDirectPose(Vector3f{200, 0, 0}, Vector3f{0, 0, 0});
+    CHECK_FALSE(camera.IsOrthographic());
+    CHECK_FALSE(Projection(camera).orthographic);
+}
+
 TEST_CASE("the screen rect is where the projection lands", "[gizmo]") {
     const renderer::Camera camera = MakeCamera();
     const tools::CameraProjection cp = Projection(camera);

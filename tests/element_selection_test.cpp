@@ -222,6 +222,51 @@ bool Surrounds(const wem::Mesh& view, const wem::skinning::PointTable& points,
 
 } // namespace
 
+TEST_CASE("Loop and Ring walk an imported mesh's triangles as the quads they cut", "[elements][selection]") {
+    // As a game's file holds it: two triangles a quad, and nothing joined.
+    wem::Document document = Import(Grid(5, 5));
+    const edit::PreparedMesh prepared = edit::PrepareView(document.models[0].meshes[0], {});
+    const wem::Mesh& view = *prepared.copy;
+    REQUIRE(view.faceSet().faceCount() == 50u);
+    edit::ElementSelection s;
+
+    const u32 edge = EdgeAt(view, P(2, 2), P(3, 2));
+    REQUIRE(edge != wem::kInvalidIndex);
+    s.edges.Set(edge);
+    CHECK(edit::RunElementCommand(s, MeshLevel::Edge, ElementCommand::Loop, view, prepared.points));
+    CHECK(s.edges.Count() == 5);
+    for (u32 x = 0; x < 5; ++x)
+        CHECK(s.edges.Contains(EdgeAt(view, P(static_cast<f32>(x), 2), P(static_cast<f32>(x + 1), 2))));
+    s.edges.Set(edge);
+    CHECK(edit::RunElementCommand(s, MeshLevel::Edge, ElementCommand::Ring, view, prepared.points));
+    CHECK(s.edges.Count() == 6);
+    for (u32 y = 0; y <= 5; ++y)
+        CHECK(s.edges.Contains(EdgeAt(view, P(2, static_cast<f32>(y)), P(3, static_cast<f32>(y)))));
+    CHECK(edit::ElementsOfDoubleClick(MeshLevel::Edge, edge, view, prepared.points).size() == 5);
+
+    // A face loop through the edge two triangles share: both triangles of
+    // every quad in the column.
+    const geom::Topology& topology = view.topology();
+    const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(edge), 0);
+    s.polygons.SetAll({std::min(topology.face(h).value(), topology.face(topology.opposite(h)).value()),
+                       std::max(topology.face(h).value(), topology.face(topology.opposite(h)).value())});
+    CHECK(edit::RunElementCommand(s, MeshLevel::Polygon, ElementCommand::Loop, view, prepared.points));
+    CHECK(s.polygons.Count() == 10);
+
+    // The cut across a quad has no ring, and its loop is the cuts that carry
+    // it straight on: here every quad is cut the same way, corner to corner.
+    const u32 cut = EdgeAt(view, P(2, 2), P(3, 3));
+    REQUIRE(cut != wem::kInvalidIndex);
+    s.edges.Set(cut);
+    CHECK_FALSE(edit::RunElementCommand(s, MeshLevel::Edge, ElementCommand::Ring, view, prepared.points));
+    CHECK(s.edges.Items() == std::vector<u32>{cut});
+    CHECK(edit::RunElementCommand(s, MeshLevel::Edge, ElementCommand::Loop, view, prepared.points));
+    CHECK(s.edges.Count() == 5);
+    for (u32 i = 0; i < 5; ++i)
+        CHECK(s.edges.Contains(EdgeAt(view, P(static_cast<f32>(i), static_cast<f32>(i)),
+                                      P(static_cast<f32>(i + 1), static_cast<f32>(i + 1)))));
+}
+
 TEST_CASE("The level commands run over the prepared view", "[elements][selection]") {
     // Five by five, so a face in the middle has a full ring of faces round it
     // and one more: at the rim nothing unselected is beside a face, and a

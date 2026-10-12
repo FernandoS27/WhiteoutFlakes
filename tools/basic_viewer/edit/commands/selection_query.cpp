@@ -511,17 +511,19 @@ std::vector<u32> QueryElements(const EditSession& session, const PreparedMesh& v
             if (edge == wem::kInvalidIndex)
                 return true;
             const geom::EdgeId id(edge);
+            // Over the quads a triangulated mesh was cut from, as the keys walk it.
+            const std::vector<u8> diagonals = geom::JoinDiagonals(space.mesh);
             geom::ElementSet walked;
             switch (level) {
             case MeshLevel::Border:
                 walked = geom::BorderLoop(space.mesh, view.points, id);
                 break;
             case MeshLevel::Polygon:
-                walked = geom::FaceLoop(space.mesh, view.points, id);
+                walked = geom::FaceLoop(space.mesh, view.points, id, diagonals);
                 break;
             default:
-                walked = key == "loop" ? geom::EdgeLoop(space.mesh, view.points, id)
-                                       : geom::EdgeRing(space.mesh, view.points, id);
+                walked = key == "loop" ? geom::EdgeLoop(space.mesh, view.points, id, diagonals)
+                                       : geom::EdgeRing(space.mesh, view.points, id, diagonals);
                 break;
             }
             if (level == MeshLevel::Vertex)

@@ -54,7 +54,7 @@ void BuildSdVsCbA(SdVsCbA& out, const FrameInputs& in, const MatParams& mat) {
     // camera, where that z is negative and every fog mode reads "no fog". Turn
     // the view space half a turn about Y, the difference between the two
     // cameras; the lights turn with it, so the per-vertex lighting is unchanged.
-    if (in.projection.data[2][3] < 0.0f) {
+    if (in.projection.data[2][2] < 0.0f) {
         for (auto& row : out.world.data) {
             row[0] = -row[0];
             row[2] = -row[2];

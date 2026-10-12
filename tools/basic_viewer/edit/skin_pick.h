@@ -146,8 +146,12 @@ std::vector<u32> PointsOfHit(const wem::Model& model, const wem::skinning::Point
 /// document space. @p from is where along eye-to-point the ray starts, as a
 /// fraction: the near plane's crossing, since what lies between the eye and it
 /// is clipped away and hides nothing on screen.
+///
+/// @p along is the view's direction, unit, where the view is orthographic: the
+/// point is then seen along it, from the eye's plane, and @p eye is any point
+/// of that plane. Zero is a perspective view.
 bool PointVisible(const SkinCast& cast, const wem::skinning::PointTable& points, u32 mesh,
-                  u32 point, const Vector3f& eye, f32 from = 1e-4f);
+                  u32 point, const Vector3f& eye, f32 from = 1e-4f, const Vector3f& along = {});
 
 /// One mesh's share of a region pick.
 struct SkinRegionPick {
@@ -172,7 +176,8 @@ std::vector<SkinRegionPick> PickSkinInPolygon(const wem::Model& model, const Ski
                                               const Matrix44f& viewProjection,
                                               std::span<const Vector2f> polygon,
                                               std::span<const u8> pickable, SkinPickMode mode,
-                                              bool visibleOnly, const Vector3f& eye);
+                                              bool visibleOnly, const Vector3f& eye,
+                                              const Vector3f& along = {});
 
 /// The vertices of @p points, over the whole mesh: what the selection holds.
 /// Sorted, with no repeats.

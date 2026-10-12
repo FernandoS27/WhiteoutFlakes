@@ -597,6 +597,7 @@ void FollowPoseNodes(PoseStripState& strip, Through&& through) {
         deltas = std::move(kept);
     };
     follow(strip.deltas);
+    follow(strip.parked);
     follow(strip.flexHeld);
     follow(strip.stress.deltasBefore);
     StressState& stress = strip.stress;
@@ -1429,14 +1430,15 @@ bool Same(const SkinSelection& a, const SkinSelection& b) {
 } // namespace
 
 SelectionState EditSession::CaptureSelection() const {
-    return {selection_,  meshPicks_,   impl_->elementPicks,  impl_->uvPicks,     impl_->uvView.set,
-            impl_->skinPicks, primaryBone_, impl_->timeline.keys, impl_->physicsPicks};
+    return {selection_,       meshPicks_,   impl_->elementPicks,  impl_->uvPicks,      impl_->uvView.set,
+            impl_->skinPicks, primaryBone_, impl_->timeline.keys, impl_->physicsPicks, TestPoseOf(impl_->poseStrip)};
 }
 
 bool EditSession::SelectionIs(const SelectionState& state) const {
     return Same(selection_, state.nodes) && Same(meshPicks_, state.meshes) && Same(impl_->elementPicks, state.elements) &&
            Same(impl_->uvPicks, state.uv) && Same(impl_->skinPicks, state.skin) && primaryBone_ == state.primaryBone &&
-           impl_->timeline.keys == state.keys && impl_->physicsPicks == state.physics;
+           impl_->timeline.keys == state.keys && impl_->physicsPicks == state.physics &&
+           TestPoseOf(impl_->poseStrip) == state.pose;
 }
 
 void EditSession::StepSelection(const SelectionStep& step, bool undo) {
@@ -1460,6 +1462,8 @@ void EditSession::StepSelection(const SelectionStep& step, bool undo) {
         impl_->timeline.keys = to.keys;
     if (from.physics != to.physics)
         impl_->physicsPicks = to.physics;
+    if (!(from.pose == to.pose))
+        SetTestPose(impl_->poseStrip, to.pose);
     ++selectionSerial_;
 }
 

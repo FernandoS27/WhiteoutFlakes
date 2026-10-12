@@ -234,6 +234,8 @@ enum class Hotkey : u16 {
     // The Workshop's Soft Body, appended likewise.
     SoftChoose,
     SoftPaint,
+    // Animations' Copy Key (EDIT_MODE_READABILITY_DESIGN.md §10.7), appended likewise.
+    CopyKey,
     Count,
 };
 

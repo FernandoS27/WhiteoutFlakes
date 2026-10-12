@@ -49,7 +49,17 @@ struct CameraProjection {
     /// The rect NDC is mapped onto, in ImGui's screen coordinates.
     ImVec2 origin{0, 0};
     ImVec2 size{1, 1};
+    /// The projection is orthographic: every sight line runs along `forward`
+    /// rather than out of `eye`, which is then only a point of the eye's plane.
+    bool orthographic = false;
 };
+
+/// The direction every point is seen along, for a cast that asks what hides
+/// it: `forward` under an orthographic view, and zero under a perspective one,
+/// whose sight lines meet at the eye and are the eye's to give.
+inline Vector3f SightAlong(const CameraProjection& cp) {
+    return cp.orthographic ? cp.forward : Vector3f{0, 0, 0};
+}
 
 /// `p * m` for a row vector with the given w.
 inline Vector4f MulRow(const Vector3f& p, f32 w, const Matrix44f& m) {
@@ -78,6 +88,7 @@ inline CameraProjection MakeCameraProjection(const renderer::Camera& camera, ImV
     cp.up = Vector3f{view.data[0][1], view.data[1][1], view.data[2][1]}.normalized();
     const Vector3f back{view.data[0][2], view.data[1][2], view.data[2][2]};
     cp.forward = (-back).normalized();
+    cp.orthographic = camera.IsOrthographic();
     return cp;
 }
 
@@ -93,8 +104,9 @@ inline bool WorldToScreen(const CameraProjection& cp, const Vector3f& p, ImVec2*
     if (out)
         *out = ImVec2(cp.origin.x + (clip.x * inv * 0.5f + 0.5f) * cp.size.x,
                       cp.origin.y + (0.5f - clip.y * inv * 0.5f) * cp.size.y);
+    // A perspective w is that distance already; an orthographic one is 1.
     if (depth)
-        *depth = clip.w;
+        *depth = cp.orthographic ? (p - cp.eye).dot(cp.forward) : clip.w;
     return true;
 }
 

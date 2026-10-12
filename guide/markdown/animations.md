@@ -14,7 +14,7 @@ Animations edits how the model moves: its animations, and the keys on every trac
 2. ***Transform*.** *Move*, *Rotate*, *Scale* and *Auto IK*, and *Blend* under the gizmo's space and snap.
 3. ***Animation*.** The windows: *Sequences*, *Curve Editor*, *TVAnim Editor* and *Reduce Keys*.
 4. **The *Animation* panel.** The selected node's tracks, each with its count of keys, how it interpolates and its value at the playhead, and under them the *Mix*.
-5. **The timeline.** A scrubber, a ruler, the keys of the selected nodes, and a row with the animation's name, the transport, *Set Key* and the filters.
+5. **The timeline.** A scrubber, a ruler, the keys of the selected nodes, and a row with the animation's name, the transport, *Set Key*, *Copy Key* and the filters.
 
 <a id="for"></a>
 ## What it is for
@@ -31,13 +31,14 @@ More than nodes can move: a material's alpha, a layer's texture, a mesh's colour
 | Control | What it does | Key |
 |---|---|---|
 | *Set Key* | Key the selected nodes where they are now, on the channels the filter shows | <kbd>K</kbd> |
+| *Copy Key* | Copy the selected nodes' pose from another time or animation to a key at the playhead. The window opens on the last source it copied from. | <kbd>Shift</kbd>+<kbd>K</kbd> |
 | *Auto IK* | Auto IK: Move reaches with a hand or a foot, swings a knee or an elbow, and moves the body while planted feet hold; Rotate turns the body. Anything else reaches with a chain: PgUp and PgDn set its length. | <kbd>T</kbd> |
 | *Blend* | Blend ± ms: a key drag fades across the keys this far either side of the playhead. 0 keys the playhead alone. |  |
 | *Play* | Plays the animation, and stops it. | <kbd>/</kbd> |
 | *Back one step* *Forward one step* | One step back and forward along the timeline. | <kbd>,</kbd> <kbd>.</kbd> |
 | *Previous key* *Next key* | To the key before, and the key after, on what is shown. | <kbd><</kbd> <kbd>></kbd> |
 | *Go to start* *Go to end* | To the first and the last moment of the animation. | <kbd>Home</kbd> <kbd>End</kbd> |
-| A right click on the keys | *Delete Keys*, *Create Key*, *Key Properties*, *Controller* and *Filter*. Keys are selected on the track and dragged along it to move them in time. | <kbd>Del</kbd> |
+| A right click on the keys | *Delete Keys*, *Copy Key*, *Key Properties*, *Controller* and *Filter*. Keys are selected on the track and dragged along it to move them in time. | <kbd>Del</kbd> |
 | *Sequences* | Create, duplicate, reverse and delete the model's animations and global loops, and edit their names, lengths and flags |  |
 | *Curve Editor* | Edit the animation's curves: every track of the nodes, materials and geosets |  |
 | *TVAnim Editor* | Texture animation editor: move, turn and scale a layer's UVs over time |  |

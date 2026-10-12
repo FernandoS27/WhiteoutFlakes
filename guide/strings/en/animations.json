@@ -9,7 +9,7 @@
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} and {{UI:edit.auto_ik}}, and {{UI:edit.blend}} under the gizmo's space and snap.",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> The windows: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}} and {{UI:ribbon.reduce_keys}}.",
   "leg.panel": "<strong>The {{UI:animations.panel.title}} panel.</strong> The selected node's tracks, each with its count of keys, how it interpolates and its value at the playhead, and under them the {{UI:mix.title}}.",
-  "leg.timeline": "<strong>The timeline.</strong> A scrubber, a ruler, the keys of the selected nodes, and a row with the animation's name, the transport, {{UI:timeline.set_key}} and the filters.",
+  "leg.timeline": "<strong>The timeline.</strong> A scrubber, a ruler, the keys of the selected nodes, and a row with the animation's name, the transport, {{UI:timeline.set_key}}, {{UI:createkey.title}} and the filters.",
 
   "for.p1": "A model's motion is a list of named animations, each a stretch of time, and for each node up to three tracks of keys in it: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}} and {{UI:timeline.channel.scale}}. The timeline shows one animation at a time, and the keys of whatever is selected.",
   "for.p2": "Posing is done on the model. Select a bone, put the playhead where the pose belongs, and drag the gizmo: the drag writes a key there. Nodes edits where a node rests, and this workspace never touches that. The panel's fields work the same way: change a value and the track is keyed at the playhead.",

@@ -164,6 +164,13 @@ float3 decodeNormalVS(float2 uv)
     return n / len;
 }
 
+// An orthographic projection's last diagonal term is 1, a perspective one's 0.
+// View XY then does not grow with depth, and clip w is not the view Z.
+bool isOrthographic()
+{
+    return g_cb.proj[3][3] != 0.0;
+}
+
 // Reconstruct a view-space position from a screen UV + the corresponding
 // linear view-Z. Uses invProj so the reconstruction is independent of FOV
 // / aspect.
@@ -182,6 +189,8 @@ float3 viewPosFromUV(float2 uv, float viewZ)
     float4 ndc = float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.5, 1.0);
     float4 v   = mul(g_cb.invProj, ndc);
     v.xyz /= v.w;
+    if (isOrthographic())
+        return float3(v.xy, viewZ);
     // v.z is the reconstructed view Z at depth=0.5; scale the whole vector
     // so its .z matches the real viewZ from the depth buffer.
     float invVz = 1.0 / max(abs(v.z), 1e-4);
@@ -256,8 +265,10 @@ GtaoMainOut gtaoTrace<let SLICES : int, let STEPS : int>(VsOut input)
     // projection's diagonal. proj[0][0] = 1/(tanHalfFovX*aspect),
     // proj[1][1] = 1/tanHalfFovY. At depth viewZ a unit world step covers
     // proj.x * 0.5 NDC units, which is half the viewport width.
-    float radiusNdcX = g_cb.proj[0][0] * radiusWS / max(viewZ, 0.1);
-    float radiusNdcY = g_cb.proj[1][1] * radiusWS / max(viewZ, 0.1);
+    // Orthographic, a world step covers the same NDC at every depth.
+    const float perDepth = isOrthographic() ? 1.0 : 1.0 / max(viewZ, 0.1);
+    float radiusNdcX = g_cb.proj[0][0] * radiusWS * perDepth;
+    float radiusNdcY = g_cb.proj[1][1] * radiusWS * perDepth;
     float2 radiusUv  = float2(radiusNdcX, radiusNdcY) * 0.5; // NDC→UV scale
 
     float2 pixelCoord = uv * g_cb.viewport.xy;
@@ -495,6 +506,11 @@ float gtao_temporal_ps(VsOut input) : SV_Target
     // the new frame.
     float prevDepth     = g_linearDepthHistory.SampleLevel(g_sampler, prevUv, 0).x;
     float expectedDepth = prevClip.w;
+    // Orthographic, w is 1 and the view Z is in clip z, which is linear in it:
+    // z * proj[2][2] plus the offset, whichever of the two off-diagonal slots
+    // this matrix's layout keeps that in (the other holds 0).
+    if (isOrthographic())
+        expectedDepth = (prevClip.z - (g_cb.proj[3][2] + g_cb.proj[2][3])) / g_cb.proj[2][2];
     float relErr        = abs(prevDepth - expectedDepth) / max(expectedDepth, 0.1);
     if (prevDepth <= 0.001 || prevDepth >= SKY_SENTINEL || relErr > 0.1)
         return current;

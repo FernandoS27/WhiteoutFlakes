@@ -10,9 +10,9 @@
   "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}.</strong> Comandos que reescrevem os pesos dos pontos selecionados com um único clique. Aqui eles estão em cinza porque nada está selecionado.",
   "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}.</strong> Os pesos de {{UI:skin.generate.auto}}, copiá-los e colá-los, e transferi-los de outra malha.",
   "leg.panel": "<strong>O painel {{UI:ribbon.mode.skin}}.</strong> A visualização de pesos e a opacidade dela, os ossos, cada um com uma cor e uma contagem de pontos, o pincel, os pesos da seleção em números, e os problemas.",
-  "leg.strip": "<strong>A faixa de pose.</strong> {{UI:skin.pose.rest}} ou uma {{UI:skin.pose.animation}}, e um controle deslizante que a percorre, para ver a pele se mover.",
+  "leg.strip": "<strong>A faixa de pose.</strong> {{UI:skin.pose.test}} liga uma pose de teste: então {{UI:skin.pose.rest}} ou uma {{UI:skin.pose.animation}}, e um controle deslizante que a percorre, para ver a pele se mover. Desligada, o modelo fica em repouso.",
 
-  "for.p1": "Os pesos de um ponto dizem quais ossos ele segue e em que proporções. A vista colore a malha por eles, e a lista {{UI:skin.panel.bones}} do painel dá a cada osso uma cor e o número de pontos que ele segura. Um osso é o <strong>principal</strong>: aquele para o qual o pincel pinta, e aquele ao qual comandos como {{UI:skin.assign.rigid}} entregam pontos. Escolha-o na lista.",
+  "for.p1": "Os pesos de um ponto dizem quais ossos ele segue e em que proporções. A vista colore a malha por eles, e a lista {{UI:skin.panel.bones}} do painel dá a cada osso uma cor e o número de pontos que ele segura. Um osso é o <strong>principal</strong>: aquele para o qual o pincel pinta, e aquele ao qual comandos como {{UI:skin.assign.rigid}} entregam pontos. Escolha-o na lista. Na vista, <kbd>Alt</kbd> e um clique num osso também o escolhe.",
   "for.p2": "Há três maneiras de definir pesos, e o melhor é usá-las nesta ordem. Gere-os para o modelo inteiro. Corrija regiões inteiras selecionando pontos e pressionando um comando do grupo {{UI:ribbon.group.skin.assign}}. Termine as articulações com o pincel. {{UI:skin.tool.pose}} então dobra o modelo sem alterá-lo, e esse é o único teste de verdade para qualquer uma delas.",
 
   "c.paint": "{{UIT:skin.tool.paint.tip}}, para o osso principal. {{UIT:skin.brush.keys}}",

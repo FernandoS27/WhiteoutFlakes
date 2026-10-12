@@ -24,6 +24,7 @@ using M = ViewMenu;
 constexpr ViewRowInfo kInfo[] = {
     // menu, key, choices, wheel, flag, shared, group
     {M::View, "viewport.view.perspective", 1, false, 0, false, 0},
+    {M::View, "viewport.view.orthographic", 1, false, 0, false, 0},
     {M::View, "viewport.view.camera", 0, false, 0, false, 1},
     {M::View, "menu.view.viewcube", 1, false, 0, false, 2},
 
@@ -83,7 +84,7 @@ static_assert(std::size(kInfo) == static_cast<usize>(ViewRow::Count), "a ViewRow
 
 // ---- Each workspace's rows (§8.1) --------------------------------------------
 
-#define WDX_VIEW_ROWS R::Perspective, R::Cameras, R::ViewCube
+#define WDX_VIEW_ROWS R::Perspective, R::Orthographic, R::Cameras, R::ViewCube
 // The four surfaces are every workspace's that draws the model, whatever its
 // own surface is: which of them helps is the user's to say.
 #define WDX_FOUR_ROWS R::Shaded, R::Unshaded, R::Clay, R::SeeThrough
@@ -117,7 +118,7 @@ constexpr ViewRow kPhysics[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid, R::Geo
 constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::DebugViews, R::Grid,
                                   R::Particles,  R::Ribbons,       R::Geosets};
 // The stage has no model cameras and draws no model: its second plate is what
-// it is drawn on.
+// it is drawn on. Its camera is its own, and perspective.
 constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube, R::Backdrop, R::Grid, R::Lenses, R::GizmoShapes};
 constexpr ViewRow kAnimations[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,      R::Particles, R::Ribbons,
                                    R::Events,     R::Geosets,       R::NodeKinds, R::Names,     R::Depth,
@@ -404,6 +405,7 @@ ViewportFrame ResolveViewport(Workspace workspace, const ViewportStates& states,
     frame.view = state.view;
     frame.edges = state.edges && Offers(workspace, ViewRow::Edges);
     frame.vertices = state.vertices && Offers(workspace, ViewRow::Vertices);
+    frame.orthographic = states.orthographic && Offers(workspace, ViewRow::Orthographic);
     frame.grid = overlays && on(kShowGrid);
     frame.particles = on(kShowParticles);
     frame.ribbons = on(kShowRibbons);
@@ -456,6 +458,7 @@ void LoadViewport(const ini::IniMap& file, ViewportStates& states) {
     for (const FlagKey& flag : kFlagKeys)
         if (bool on = false; (flag.flag & kSharedFlags) && ReadBool(file, std::string("Viewport.") + flag.key, on))
             states.SetShown(Workspace::Preview, flag.flag, on);
+    ReadBool(file, "Viewport.Orthographic", states.orthographic);
     for (u32 w = 0; w < kWorkspaceCount; ++w) {
         const Workspace workspace = static_cast<Workspace>(w);
         ViewportState& state = states.Of(workspace);
@@ -477,6 +480,7 @@ void SaveViewport(ini::IniMap& file, const ViewportStates& states) {
     for (const FlagKey& flag : kFlagKeys)
         if (flag.flag & kSharedFlags)
             file.Set(std::string("Viewport.") + flag.key, states.Shown(Workspace::Preview, flag.flag) ? "1" : "0");
+    file.Set("Viewport.Orthographic", states.orthographic ? "1" : "0");
     for (u32 w = 0; w < kWorkspaceCount; ++w) {
         const Workspace workspace = static_cast<Workspace>(w);
         const ViewportState& state = states.Of(workspace);

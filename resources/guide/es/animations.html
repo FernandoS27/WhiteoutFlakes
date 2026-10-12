@@ -242,7 +242,7 @@
   <li><strong><span class="ui">Transformar</span>.</strong> <span class="ui">Mover</span>, <span class="ui">Rotar</span>, <span class="ui">Escalar</span> e <span class="ui">IK automática</span>, y <span class="ui">Mezcla</span> bajo el espacio y el ajuste del gizmo.</li>
   <li><strong><span class="ui">Animación</span>.</strong> Las ventanas: <span class="ui">Secuencias</span>, <span class="ui">Editor de curvas</span>, <span class="ui">Editor TVAnim</span> y <span class="ui">Reducir claves</span>.</li>
   <li><strong>El panel <span class="ui">Animación</span>.</strong> Las pistas del nodo seleccionado, cada una con su recuento de claves, cómo interpola y su valor en el cabezal, y debajo de ellas la <span class="ui">Mezcla</span>.</li>
-  <li><strong>La línea de tiempo.</strong> Una barra de tiempo que se arrastra, una regla, las claves de los nodos seleccionados, y una fila con el nombre de la animación, los controles de reproducción, <span class="ui">Fijar clave</span> y los filtros.</li>
+  <li><strong>La línea de tiempo.</strong> Una barra de tiempo que se arrastra, una regla, las claves de los nodos seleccionados, y una fila con el nombre de la animación, los controles de reproducción, <span class="ui">Fijar clave</span>, <span class="ui">Copiar clave</span> y los filtros.</li>
 </ol>
 
 <h2 id="for">Para qué sirve</h2>
@@ -256,13 +256,14 @@
     <thead><tr><th>Control</th><th>Qué hace</th><th>Tecla</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Fijar clave</span></td><td>Crea claves de los nodos seleccionados donde están ahora, en los canales que muestra el filtro</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copiar clave</span></td><td>Copia la pose de los nodos seleccionados desde otro momento u otra animación a una clave en el cabezal. La ventana se abre con el último origen del que se copió.</td><td class="keys"><kbd>Mayús</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">IK automática</span></td><td>IK automática: Mover alcanza con una mano o un pie, gira una rodilla o un codo y mueve el cuerpo mientras los pies apoyados se quedan quietos; Rotar gira el cuerpo. Lo demás alcanza con una cadena: RePág y AvPág fijan su longitud.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Mezcla</span></td><td>Mezcla ± ms: arrastrar una clave se difumina por las claves hasta esta distancia a cada lado del cabezal. 0 solo pone la clave del cabezal.</td><td></td></tr>
       <tr><td><span class="ui">Reproducir</span></td><td>Reproduce la animación, y la detiene.</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">Un paso atrás</span><br><span class="ui">Un paso adelante</span></td><td>Un paso atrás y un paso adelante por la línea de tiempo.</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
       <tr><td><span class="ui">Clave anterior</span><br><span class="ui">Clave siguiente</span></td><td>A la clave anterior, y a la siguiente, de lo que se muestra.</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
       <tr><td><span class="ui">Ir al inicio</span><br><span class="ui">Ir al final</span></td><td>Al primer instante y al último de la animación.</td><td class="keys"><kbd>Inicio</kbd><br><kbd>Fin</kbd></td></tr>
-      <tr><td>Un clic derecho en las claves</td><td><span class="ui">Eliminar claves</span>, <span class="ui">Crear clave</span>, <span class="ui">Propiedades de la clave</span>, <span class="ui">Controlador</span> y <span class="ui">Filtro</span>. Las claves se seleccionan en la pista y se arrastran a lo largo de ella para moverlas en el tiempo.</td><td class="keys"><kbd>Supr</kbd></td></tr>
+      <tr><td>Un clic derecho en las claves</td><td><span class="ui">Eliminar claves</span>, <span class="ui">Copiar clave</span>, <span class="ui">Propiedades de la clave</span>, <span class="ui">Controlador</span> y <span class="ui">Filtro</span>. Las claves se seleccionan en la pista y se arrastran a lo largo de ella para moverlas en el tiempo.</td><td class="keys"><kbd>Supr</kbd></td></tr>
       <tr><td><span class="ui">Secuencias</span></td><td>Crea, duplica, invierte y elimina las animaciones y los bucles globales del modelo, y edita sus nombres, duraciones y opciones</td><td></td></tr>
       <tr><td><span class="ui">Editor de curvas</span></td><td>Editar las curvas de la animación: cada pista de los nodos, materiales y geosets</td><td></td></tr>
       <tr><td><span class="ui">Editor TVAnim</span></td><td>Editor de animación de textura: mueve, gira y escala las UV de una capa en el tiempo</td><td></td></tr>

@@ -190,8 +190,11 @@ std::string ViewportMenu::ViewText() {
     ViewerApp& app = ctx_.app;
     const std::vector<CameraPreset>& presets = app.Playback().CameraPresets();
     const std::optional<i32> camera = app.Playback().ActiveCameraPreset();
-    std::string text = camera && *camera < static_cast<i32>(presets.size()) ? CameraName(presets, *camera)
-                                                                            : std::string(T("viewport.view.perspective"));
+    // The free camera by its lens, as the view is drawn through it now.
+    const bool orthographic = app.Service().SceneAt(app.ViewScene()).Camera().IsOrthographic();
+    std::string text = camera && *camera < static_cast<i32>(presets.size())
+                           ? CameraName(presets, *camera)
+                           : std::string(T(orthographic ? "viewport.view.orthographic" : "viewport.view.perspective"));
     // The Portrait Maker looks through its camera without a preset.
     const DocumentState& state = app.Documents().ActiveState();
     const edit::EditSession* session = app.Edit().Session();
@@ -445,11 +448,23 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
     const char* label = T(edit::InfoOf(row).key);
     switch (row) {
     // ---- View -----------------------------------------------------------------
-    case ViewRow::Perspective: {
+    case ViewRow::Perspective:
+    case ViewRow::Orthographic: {
+        // The free camera through either lens; a model's camera has its own.
         PlaybackController& playback = app.Playback();
         const bool free = !playback.ActiveCameraPreset();
-        if (Radio(label, free) && !free)
-            playback.ActivateCameraPreset(std::nullopt);
+        const bool wanted = row == ViewRow::Orthographic;
+        const char* blocked = wanted ? app.OrthographicBlocked() : nullptr;
+        const bool now = app.Views().orthographic && !app.OrthographicBlocked();
+        if (ImGui::MenuItem(label, nullptr, free && now == wanted, blocked == nullptr)) {
+            ImGui::CloseCurrentPopup();
+            if (!free)
+                playback.ActivateCameraPreset(std::nullopt);
+            app.Views().orthographic = wanted;
+            ctx_.MarkSettingsDirty();
+        }
+        if (blocked)
+            ItemTip(blocked);
         break;
     }
     case ViewRow::Cameras:

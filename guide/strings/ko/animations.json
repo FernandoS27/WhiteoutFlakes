@@ -9,7 +9,7 @@
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}}, {{UI:edit.auto_ik}}, 그리고 기즈모의 좌표계와 스냅 아래에 {{UI:edit.blend}}.",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> 창들: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}}, {{UI:ribbon.reduce_keys}}.",
   "leg.panel": "<strong>{{UI:animations.panel.title}} 패널.</strong> 선택한 노드의 트랙들이 각각 키 개수, 보간 방식, 재생 헤드 위치의 값과 함께 나오고, 그 아래에 {{UI:mix.title}}가 있습니다.",
-  "leg.timeline": "<strong>타임라인.</strong> 스크러버, 눈금자, 선택한 노드의 키, 그리고 애니메이션 이름, 재생 컨트롤, {{UI:timeline.set_key}}, 필터가 있는 줄.",
+  "leg.timeline": "<strong>타임라인.</strong> 스크러버, 눈금자, 선택한 노드의 키, 그리고 애니메이션 이름, 재생 컨트롤, {{UI:timeline.set_key}}, {{UI:createkey.title}}, 필터가 있는 줄.",
 
   "for.p1": "모델의 움직임은 이름이 붙은 애니메이션의 목록입니다. 애니메이션은 저마다 한 구간의 시간이며, 그 안에 노드마다 키 트랙이 최대 세 개 있습니다: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}}, {{UI:timeline.channel.scale}}. 타임라인은 한 번에 애니메이션 하나와, 선택한 것의 키를 보여 줍니다.",
   "for.p2": "포즈는 모델 위에서 잡습니다. 본을 선택하고, 포즈가 들어갈 자리에 재생 헤드를 두고, 기즈모를 드래그합니다. 그 드래그가 거기에 키를 씁니다. 노드가 편집하는 것은 노드가 기본 포즈에서 있는 자리이며, 이 작업 공간은 그것을 절대 건드리지 않습니다. 패널의 필드도 똑같이 동작합니다. 값을 바꾸면 재생 헤드 위치에서 트랙에 키가 들어갑니다.",

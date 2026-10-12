@@ -657,10 +657,8 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
                 // the view the user had goes back with it, as its Stop does.
                 if (pose.stress.restore)
                     state.edit->SkinView().view = pose.stress.viewBefore;
-                pose.deltas.clear();
-                pose.flexHeld.clear();
-                pose.flex.on = false;
                 pose.stress = {};
+                edit::SetTestPose(pose, edit::TestPoseState{});
                 // The overrides themselves are the overlay's to take back: its
                 // next `Build` sees the workspace is gone and removes ITS
                 // entries, which is not the same as emptying the vector (C23).
@@ -742,6 +740,8 @@ void EditService::EnterSkin(DocumentState& state) {
     edit::EditSession& session = *state.edit;
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     session.SkinPicks().Resize(static_cast<u32>(model.meshes.size()));
+    // At rest, whatever an undo stepped in another workspace put back.
+    edit::SetTestPose(session.PoseStrip(), edit::TestPoseState{});
     // The Bone view needs a bone, and the first one is as good an opening as
     // the list's own first row (EDIT_MODE_SKIN_DESIGN.md §5.2).
     if (session.PrimaryBone() == wem::kInvalidNode) {

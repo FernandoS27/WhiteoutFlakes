@@ -243,11 +243,11 @@
   <li><strong><span class="ui">Pesos</span>.</strong> Comandos que reescriben de una sola pulsación los pesos de los puntos seleccionados. Aquí están en gris porque no hay nada seleccionado.</li>
   <li><strong><span class="ui">Generar</span>.</strong> Los pesos de <span class="ui">Auto</span>, copiarlos y pegarlos, y transferirlos desde otra malla.</li>
   <li><strong>El panel <span class="ui">Piel</span>.</strong> La vista de pesos y su opacidad, los huesos con un color y un recuento de puntos cada uno, el pincel, los pesos de la selección en números, y los problemas.</li>
-  <li><strong>La tira de pose.</strong> <span class="ui">Reposo</span> o una <span class="ui">Animación</span>, y un deslizador que la recorre, para ver cómo se mueve la piel.</li>
+  <li><strong>La tira de pose.</strong> <span class="ui">Pose de prueba</span> enciende una pose de prueba: entonces <span class="ui">Reposo</span> o una <span class="ui">Animación</span>, y un deslizador que la recorre, para ver cómo se mueve la piel. Apagada, el modelo queda en reposo.</li>
 </ol>
 
 <h2 id="for">Para qué sirve</h2>
-<p>Los pesos de un punto dicen a qué huesos sigue y en qué proporciones. La vista colorea la malla según ellos, y la lista <span class="ui">Huesos</span> del panel da a cada hueso un color y el número de puntos que tiene. Un hueso es el <strong>principal</strong>: aquel para el que pinta el pincel, y aquel al que comandos como <span class="ui">Rígido</span> asignan puntos. Elígelo en la lista.</p>
+<p>Los pesos de un punto dicen a qué huesos sigue y en qué proporciones. La vista colorea la malla según ellos, y la lista <span class="ui">Huesos</span> del panel da a cada hueso un color y el número de puntos que tiene. Un hueso es el <strong>principal</strong>: aquel para el que pinta el pincel, y aquel al que comandos como <span class="ui">Rígido</span> asignan puntos. Elígelo en la lista. En la vista, <kbd>Alt</kbd> y un clic sobre un hueso también lo elige.</p>
 <p>Hay tres formas de fijar pesos, y lo mejor es usarlas en este orden. Generarlos para todo el modelo. Corregir regiones enteras seleccionando puntos y pulsando un comando del grupo <span class="ui">Pesos</span>. Terminar las articulaciones con el pincel. <span class="ui">Posar</span> dobla entonces el modelo sin cambiarlo, que es la única prueba real de cualquiera de ellas.</p>
 
 <h2 id="controls">Los controles más importantes</h2>
@@ -258,7 +258,7 @@
       <tr><td><span class="ui">Seleccionar</span></td><td>Elige puntos, caras, islas o mallas en la vista</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Pintar</span></td><td>Pinta pesos con un pincel, para el hueso principal. Ctrl resta y Mayús suaviza mientras se mantienen. Esc cancela el trazo.</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Envolventes</span></td><td>Da forma a la cápsula de influencia de cada hueso</td><td class="keys"><kbd>V</kbd></td></tr>
-      <tr><td><span class="ui">Posar</span></td><td>Mueve huesos a mano para ver cómo sigue la piel</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Posar</span></td><td>Entra en Pose de prueba y mueve huesos a mano para ver cómo sigue la piel. Al pulsarlo otra vez, vuelve al reposo.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Auto</span></td><td>Generar pesos para la selección o para todo el modelo. Su flecha elige cómo. <span class="ui">Calor</span>: Pesos que se extienden por la superficie desde el hueso que cada punto puede ver. Se ejecuta como una tarea que puedes cancelar. <span class="ui">Geodésico</span>: Pesos según la distancia a través del volumen del modelo; alcanza armaduras, correas y piezas superpuestas. Se ejecuta como una tarea que puedes cancelar. Los otros dos son <span class="ui">Envolventes</span> y <span class="ui">Rígido por isla</span>.</td><td></td></tr>
       <tr><td><span class="ui">Rígido</span></td><td>Asignar cada punto seleccionado por completo al hueso principal</td><td class="keys"><kbd>R</kbd></td></tr>
       <tr><td><span class="ui">Suavizar pesos</span></td><td>Suavizar: mezcla cada punto seleccionado con sus vecinos, una pasada por clic</td><td class="keys"><kbd>S</kbd></td></tr>

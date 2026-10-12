@@ -362,9 +362,15 @@ MeshOverlayColors MeshOverlayDisplayColors(DebugView view, u32 teamColorRgb, u32
 // `fraction` of the eye distance at every depth. For either handedness of
 // Matrix44f::perspective_fov_*, |P[3][2]| = fn / (f - n), and moving a point a
 // fraction k toward the eye moves NDC z by k * fn / ((f - n) * w).
+//
+// An orthographic projection (its last diagonal term is 1) has no eye distance
+// in it and no divide: the pull is `fraction` of three half heights of the view,
+// about what a perspective one of that height is seen from, as clip z.
 inline f32 MeshOverlayDepthPull(const Matrix44f& projection, f32 fraction) {
-    const f32 c = projection.data[3][2];
-    return fraction * (c < 0.0f ? -c : c);
+    const auto size = [](f32 v) { return v < 0.0f ? -v : v; };
+    if (projection.data[3][3] != 0.0f)
+        return fraction * 3.0f * size(projection.data[2][2]) / size(projection.data[1][1]);
+    return fraction * size(projection.data[3][2]);
 }
 
 // What a shaded face scales its clip position by: the reciprocal of the

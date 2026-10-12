@@ -880,7 +880,9 @@ void SkinPanel::BuildEnvelope() {
     }
 
     const f32 field = ImGui::GetFontSize() * 6.0f;
+    bool began = false;
     bool moved = false;
+    bool ended = false;
     // The label is translated and the id is not: two rows of Inner and Outer
     // would otherwise be one widget each.
     const auto radius = [&](const char* key, const char* id, f32& value) {
@@ -889,6 +891,8 @@ void SkinPanel::BuildEnvelope() {
         ImGui::SetNextItemWidth(field);
         if (ImGui::DragFloat(label, &value, 0.01f, 0.0f, 0.0f, "%.3f"))
             moved = true;
+        began = began || ImGui::IsItemActivated();
+        ended = ended || ImGui::IsItemDeactivated();
     };
     ImGui::TextUnformatted(T("skin.envelope.start"));
     radius("skin.envelope.inner", "is", envelope.innerStart);
@@ -904,13 +908,18 @@ void SkinPanel::BuildEnvelope() {
                               T("skin.envelope.falloff.gaussian")};
     i32 falloff = static_cast<i32>(envelope.falloff);
     ImGui::SetNextItemWidth(field * 1.6f);
+    // A field held is one entry, exactly as a handle's release is (§8.2):
+    // written live while it is dragged or typed in, committed when let go.
+    if (began)
+        overlay_.BeginEnvelopeEdit();
+    if (moved)
+        overlay_.WriteEnvelope(envelope);
+    if (ended)
+        overlay_.EndEnvelopeEdit();
     if (ImGui::Combo(T("skin.envelope.falloff"), &falloff, falloffs, IM_ARRAYSIZE(falloffs))) {
         envelope.falloff = static_cast<wem::EnvelopeFalloff>(falloff);
-        moved = true;
-    }
-    // A typed value is one entry, exactly as a handle's release is (§8.2).
-    if (moved)
         overlay_.SetEnvelope(envelope);
+    }
 
     ImGui::TextUnformatted(T("skin.envelope.preset"));
     struct Preset {

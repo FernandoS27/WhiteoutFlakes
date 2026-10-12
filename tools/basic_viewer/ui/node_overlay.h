@@ -94,6 +94,14 @@ public:
         return hovered_;
     }
 
+    /// The Skin workspace's Alt pick: the bone whose marker or body is under
+    /// @p at as this frame drew the rig, or `kInvalidNode`; and the bone to
+    /// draw as hovered next frame. The rig is drawn here and worked there.
+    u32 BoneUnder(ImVec2 at) const;
+    void LightBone(u32 node) {
+        litByHost_ = node;
+    }
+
     /// Something over the view owns the mouse this frame whatever ImGui says:
     /// the node wheel, whose popup covers the ring but not the click that
     /// dismisses it (EDIT_MODE_WHEEL_PLAN.md §1). Cleared every frame, so a
@@ -319,6 +327,8 @@ private:
     bool wantsMouse_ = false;
     /// @ref BlockForFrame, consumed and cleared by the next `Build`.
     bool blockedByHost_ = false;
+    /// @ref LightBone, the same way.
+    u32 litByHost_ = edit::wem::kInvalidNode;
     bool linkPick_ = false;
     /// The pick is Rides With…'s rather than Link's.
     bool ridePick_ = false;

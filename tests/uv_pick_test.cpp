@@ -12,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -407,6 +408,30 @@ wem::Mesh Grid() {
     return mesh;
 }
 
+/// `Grid`, every quad cut into two triangles from its lower left corner.
+wem::Mesh TriangleGrid() {
+    std::vector<Vector3f> positions;
+    for (u32 y = 0; y <= 3; ++y)
+        for (u32 x = 0; x <= 3; ++x)
+            positions.push_back({static_cast<f32>(x), static_cast<f32>(y), 0.0f});
+    std::vector<std::vector<u32>> faces;
+    std::vector<std::vector<Vector2f>> uvs;
+    for (u32 y = 0; y < 3; ++y)
+        for (u32 x = 0; x < 3; ++x) {
+            const u32 v[4] = {y * 4 + x, y * 4 + x + 1, (y + 1) * 4 + x + 1, (y + 1) * 4 + x};
+            for (const auto& t : {std::array<u32, 3>{v[0], v[1], v[2]}, std::array<u32, 3>{v[0], v[2], v[3]}}) {
+                faces.push_back({t[0], t[1], t[2]});
+                std::vector<Vector2f> corner;
+                for (const u32 i : t)
+                    corner.push_back({positions[i].x / 3.0f, positions[i].y / 3.0f});
+                uvs.push_back(corner);
+            }
+        }
+    wem::Mesh mesh = Quads(positions, faces, uvs);
+    uv::EnsureUvSet(mesh, 0);
+    return mesh;
+}
+
 /// The sides as vertex pairs, lower first.
 std::vector<std::pair<u32, u32>> PairsOf(const wem::Mesh& mesh, const std::vector<u32>& sides) {
     const geom::Topology& topology = mesh.topology();
@@ -449,4 +474,25 @@ TEST_CASE("uv pick: the window's loop inside an island is the grid line", "[edit
     CHECK(PairsOf(mesh, loop) == expected);
     // From either side of the edge, the same line.
     CHECK(edit::UvLoopInWindow(mesh, islands, mesh.topology().opposite(h).value()) == loop);
+}
+
+TEST_CASE("uv pick: the window's loop on triangles is the line of the quads they cut", "[edit][uv][pick]") {
+    const wem::Mesh mesh = TriangleGrid();
+    const uv::UvIslands islands = uv::BuildUvIslands(mesh, 0);
+    REQUIRE(islands.count == 1u);
+    const geom::HalfedgeId h = mesh.topology().findHalfedge(geom::VertexId(5), geom::VertexId(6));
+    REQUIRE(h.valid());
+    const std::vector<u32> loop = edit::UvLoopInWindow(mesh, islands, h.value());
+    const std::vector<std::pair<u32, u32>> expected = {{4, 5}, {5, 6}, {6, 7}};
+    CHECK(PairsOf(mesh, loop) == expected);
+    // Up the grid too, where the cuts arrive at every vertex.
+    const geom::HalfedgeId up = mesh.topology().findHalfedge(geom::VertexId(5), geom::VertexId(9));
+    REQUIRE(up.valid());
+    const std::vector<std::pair<u32, u32>> column = {{1, 5}, {5, 9}, {9, 13}};
+    CHECK(PairsOf(mesh, edit::UvLoopInWindow(mesh, islands, up.value())) == column);
+    // The cut across a quad follows the cuts that carry it straight on.
+    const geom::HalfedgeId cut = mesh.topology().findHalfedge(geom::VertexId(5), geom::VertexId(10));
+    REQUIRE(cut.valid());
+    const std::vector<std::pair<u32, u32>> across = {{0, 5}, {5, 10}, {10, 15}};
+    CHECK(PairsOf(mesh, edit::UvLoopInWindow(mesh, islands, cut.value())) == across);
 }

@@ -287,6 +287,18 @@ bool RingPointFacesEye(const Vector3f& point, const Vector3f& origin, const Vect
     return (point - eye).dot(point - origin) <= 0.0f;
 }
 
+namespace {
+
+/// The same, as @p camera sees it: an orthographic one along its own forward,
+/// which is every sight line it has.
+bool RingPointFaces(const CameraProjection& camera, const Vector3f& point, const Vector3f& origin) {
+    if (camera.orthographic)
+        return camera.forward.dot(point - origin) <= 0.0f;
+    return RingPointFacesEye(point, origin, camera.eye);
+}
+
+} // namespace
+
 void SetGizmoColors(const GizmoColors& colors) {
     s_colors = colors;
 }
@@ -365,9 +377,8 @@ GizmoResult DrawGizmo(ImDrawList* dl, const CameraProjection& camera, const Gizm
             ok = WorldToScreen(camera, p, &view[a].ring[i]);
             // At the segment's middle, which is where the draw asked before.
             const f32 m = ((static_cast<f32>(i) + 0.5f) / kRingSegments) * 2.0f * kPi;
-            view[a].facing[i] = RingPointFacesEye(
-                frame.origin + u * (std::cos(m) * length) + v * (std::sin(m) * length),
-                frame.origin, camera.eye);
+            view[a].facing[i] = RingPointFaces(
+                camera, frame.origin + u * (std::cos(m) * length) + v * (std::sin(m) * length), frame.origin);
         }
         view[a].ringOk = ok;
         view[a].usable &= ok;

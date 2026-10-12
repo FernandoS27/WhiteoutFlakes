@@ -243,11 +243,11 @@
   <li><strong><span class="ui">权重</span>。</strong>按一下就改写选中点权重的命令。这里它们是灰的，因为什么都没选。</li>
   <li><strong><span class="ui">生成</span>。</strong><span class="ui">自动</span>生成权重，复制和粘贴权重，以及从另一个网格传递权重。</li>
   <li><strong><span class="ui">蒙皮</span>面板。</strong>权重视图及其不透明度，各有一种颜色和一个点数的骨骼，笔刷，以数值表示的所选内容的权重，以及问题。</li>
-  <li><strong>姿势横条。</strong><span class="ui">静止</span>或某个<span class="ui">动画</span>，以及一个在其中拖动的滑块，用来观察蒙皮的运动。</li>
+  <li><strong>姿势横条。</strong><span class="ui">测试姿势</span>开启测试姿势：此时可选<span class="ui">静止</span>或某个<span class="ui">动画</span>，以及一个在其中拖动的滑块，用来观察蒙皮的运动。关闭时，模型处于静止。</li>
 </ol>
 
 <h2 id="for">它的用途</h2>
-<p>一个点的权重说明它跟随哪些骨骼，各占多大份额。视图按权重给网格上色，面板的<span class="ui">骨骼</span>列表给每根骨骼一种颜色，并给出它拥有的点数。其中一根骨骼是<strong>主骨骼</strong>：笔刷为它绘制，<span class="ui">刚性</span>这类命令也把点交给它。在列表里选定它。</p>
+<p>一个点的权重说明它跟随哪些骨骼，各占多大份额。视图按权重给网格上色，面板的<span class="ui">骨骼</span>列表给每根骨骼一种颜色，并给出它拥有的点数。其中一根骨骼是<strong>主骨骼</strong>：笔刷为它绘制，<span class="ui">刚性</span>这类命令也把点交给它。在列表里选定它。在视图中按住 <kbd>Alt</kbd> 单击骨骼也能选中它。</p>
 <p>设定权重有三种方式，最好按下面的顺序使用。先为整个模型生成权重。再选中点，按<span class="ui">权重</span>组里的命令，成片地修正。最后用笔刷把关节处收拾好。之后用<span class="ui">摆姿</span>掰弯模型而不改动它，这是对其中任何一种方式唯一真正的检验。</p>
 
 <h2 id="controls">最重要的控件</h2>
@@ -258,7 +258,7 @@
       <tr><td><span class="ui">选择</span></td><td>在视图中选取点、面、孤岛或网格</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">绘制</span></td><td>为主骨骼用笔刷绘制权重。按住 Ctrl 为减少，按住 Shift 为平滑。Esc 取消这一笔。</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">封套</span></td><td>调整每根骨骼的影响胶囊</td><td class="keys"><kbd>V</kbd></td></tr>
-      <tr><td><span class="ui">摆姿</span></td><td>手动移动骨骼，查看蒙皮如何跟随</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">摆姿</span></td><td>进入测试姿势，手动移动骨骼，查看蒙皮如何跟随。再按一次即回到静止。</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">自动</span></td><td>为选中部分或整个模型生成权重。它的箭头选择用哪种方法。<span class="ui">热度</span>：从每个点可见的骨骼沿表面扩散的权重。以可取消的任务运行。<span class="ui">测地线</span>：按穿过模型体积的距离计算的权重，可触及盔甲、绑带和重叠的部件。以可取消的任务运行。另外两种是<span class="ui">包络</span>和<span class="ui">按岛刚性</span>。</td><td></td></tr>
       <tr><td><span class="ui">刚性</span></td><td>将每个选中的点整体指定给主骨骼</td><td class="keys"><kbd>R</kbd></td></tr>
       <tr><td><span class="ui">平滑权重</span></td><td>平滑：将每个选中的点向邻点混合，每点一次一轮</td><td class="keys"><kbd>S</kbd></td></tr>

@@ -4,6 +4,7 @@
 #include "renderer/model/model_instance.h"
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -20,6 +21,84 @@ i32 RendererNodeOf(const model::Actor& actor, std::span<const u32> nodeObjectId,
     }
     const auto* adapter = dynamic_cast<const io::MdxModelAdapter*>(actor.animation.Source().get());
     return adapter ? adapter->Hierarchy().ObjectIdToNodeIndex(static_cast<i32>(objectId)) : -1;
+}
+
+bool operator==(const TestPoseState& a, const TestPoseState& b) {
+    if (a.on != b.on || a.rest != b.rest || a.hand.size() != b.hand.size())
+        return false;
+    for (usize i = 0; i < a.hand.size(); ++i) {
+        const NodeDelta& x = a.hand[i];
+        const NodeDelta& y = b.hand[i];
+        if (x.node != y.node || x.rotation.x != y.rotation.x || x.rotation.y != y.rotation.y ||
+            x.rotation.z != y.rotation.z || x.rotation.w != y.rotation.w || x.translation.x != y.translation.x ||
+            x.translation.y != y.translation.y || x.translation.z != y.translation.z)
+            return false;
+    }
+    return true;
+}
+
+std::vector<NodeDelta> HandDeltas(const PoseStripState& strip) {
+    // A stress run clears the hand moves to walk one bone at a time, and
+    // holds them to give back.
+    if (strip.stress.restore)
+        return strip.stress.deltasBefore;
+    std::vector<NodeDelta> hand = strip.deltas;
+    for (const NodeDelta& before : strip.flexHeld)
+        SetDelta(hand, before);
+    return hand;
+}
+
+TestPoseState TestPoseOf(const PoseStripState& strip) {
+    if (!strip.testing)
+        return {false, strip.parkedRest, strip.parked};
+    return {true, strip.rest, HandDeltas(strip)};
+}
+
+void SetTestPose(PoseStripState& strip, const TestPoseState& state) {
+    if (!state.on) {
+        strip.testing = false;
+        strip.parkedRest = state.rest;
+        strip.parked = state.hand;
+        // The model at rest: no base, no bone moved, and nothing moving one.
+        strip.rest = true;
+        strip.playing = false;
+        strip.deltas.clear();
+        strip.flexHeld.clear();
+        strip.flex.on = false;
+        // A stress run still out has only its weight view left to give back.
+        strip.stress.deltasBefore.clear();
+        strip.stress.flexBefore.on = false;
+        return;
+    }
+    strip.testing = true;
+    strip.parkedRest = true;
+    strip.parked.clear();
+    strip.rest = state.rest;
+    if (strip.rest)
+        strip.playing = false;
+    if (strip.stress.restore) {
+        strip.stress.deltasBefore = state.hand;
+        return;
+    }
+    // A bone Flex is writing keeps Flex's motion, and goes back to the hand's
+    // when Flex stops.
+    std::vector<NodeDelta> deltas = state.hand;
+    for (NodeDelta& before : strip.flexHeld) {
+        const NodeDelta* flexed = FindDelta(strip.deltas, before.node);
+        const NodeDelta now = flexed ? *flexed : NodeDelta{before.node};
+        const NodeDelta* hand = FindDelta(state.hand, before.node);
+        before = hand ? *hand : NodeDelta{before.node};
+        SetDelta(deltas, now);
+    }
+    strip.deltas = std::move(deltas);
+}
+
+void SetTestPose(PoseStripState& strip, bool on) {
+    if (on == strip.testing)
+        return;
+    TestPoseState state = TestPoseOf(strip);
+    state.on = on;
+    SetTestPose(strip, state);
 }
 
 void PoseActorAt(model::Actor& actor, const PoseRequest& request) {

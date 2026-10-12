@@ -2,9 +2,10 @@
 
 // ============================================================================
 // The Skin workspace's pose strip (EDIT_MODE_SKIN_DESIGN.md §11.1), under the
-// view where the Animations timeline sits: where the pose comes from (Rest, an
-// animation at a time, or hand-posed bones), the Flex motions, and the saved
-// test poses.
+// view where the Animations timeline sits: Test Pose's switch, and while it is
+// on, where the pose comes from (Rest, an animation at a time, or hand-posed
+// bones), the Flex motions, and the saved test poses. Off, the model is at
+// rest and the strip is the switch alone; on, a plate over the view says so.
 //
 // SK0 builds the strip's frame and its Rest row; SK2 the Animation pose, SK3
 // Flex, the joints, the stress test and the saved poses.
@@ -41,7 +42,10 @@ public:
 private:
     /// The width of everything after the scrub, measured before the scrub is
     /// drawn so the scrub takes only what is left (UX §8).
-    f32 TailWidth(const edit::EditSession& session) const;
+    f32 TailWidth() const;
+    /// The plate over the view while Test Pose is on: that the model on screen
+    /// is a test, and the way back to rest.
+    void BuildPlate(edit::EditSession& session);
     /// Flex, the joint menu and the stress test (§9.3, §11.3).
     void BuildFlex();
     /// Reset, and the saved test poses (§11.1, §11.5).

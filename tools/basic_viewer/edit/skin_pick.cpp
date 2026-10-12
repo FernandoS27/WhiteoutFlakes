@@ -266,7 +266,7 @@ std::vector<u32> PointsOfHit(const wem::Model& model, const skinning::PointTable
 }
 
 bool PointVisible(const SkinCast& cast, const skinning::PointTable& points, u32 mesh, u32 point,
-                  const Vector3f& eye, f32 from) {
+                  const Vector3f& seenFrom, f32 from, const Vector3f& along) {
     if (!cast.Ready(mesh))
         return true;
     const SkinMeshCast& posed = cast.Of(mesh);
@@ -278,6 +278,8 @@ bool PointVisible(const SkinCast& cast, const skinning::PointTable& points, u32 
     if (vertex >= posed.posed.size())
         return true;
     const Vector3f& at = posed.posed[vertex];
+    // Orthographic, the sight line starts straight behind the point.
+    const Vector3f eye = along.length_squared() > 0.0f ? at - along * (at - seenFrom).dot(along) : seenFrom;
     const Vector3f ray = at - eye;
     const f32 length = ray.length();
     if (!(length > 1e-6f))
@@ -316,7 +318,7 @@ std::vector<SkinRegionPick> PickSkinInPolygon(const wem::Model& model, const Ski
                                               const Matrix44f& viewProjection,
                                               std::span<const Vector2f> polygon,
                                               std::span<const u8> pickable, SkinPickMode mode,
-                                              bool visibleOnly, const Vector3f& eye) {
+                                              bool visibleOnly, const Vector3f& eye, const Vector3f& along) {
     std::vector<SkinRegionPick> caught;
     if (polygon.size() < 3)
         return caught;
@@ -359,7 +361,7 @@ std::vector<SkinRegionPick> PickSkinInPolygon(const wem::Model& model, const Ski
                     if (zAt - zEye > 1e-12f)
                         from = -zEye / (zAt - zEye);
                 }
-                if (!PointVisible(cast, table, m, p, eye, from))
+                if (!PointVisible(cast, table, m, p, eye, from, along))
                     continue;
             }
             inside.push_back(p);

@@ -23,10 +23,12 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "renderer/scene_overlay.h"
+#include "ui/node_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/theme_ink.h"
+#include "ui/widgets.h"
 
 #include "imgui_gizmo.h"
 #include "imgui_palette.h"
@@ -89,7 +91,7 @@ bool Hidden(const DocumentState& state, u32 geoset) {
 
 } // namespace
 
-SkinOverlay::SkinOverlay(UiContext& ctx) : ctx_(ctx) {}
+SkinOverlay::SkinOverlay(UiContext& ctx, NodeOverlay& nodes) : ctx_(ctx), nodes_(nodes) {}
 
 // ---- The frame ----------------------------------------------------------------
 
@@ -155,6 +157,28 @@ bool SkinOverlay::Prepare(edit::EditSession& session) {
 bool SkinOverlay::Posed() const {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     return session && !session->PoseStrip().deltas.empty();
+}
+
+bool SkinOverlay::TestPose() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    return session && session->PoseStrip().testing;
+}
+
+void SkinOverlay::SetTestPose(bool on) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::PoseStripState& strip = session->PoseStrip();
+    if (!on) {
+        // What the run put up and wrote over goes back first, so the pose
+        // kept for the next time is the user's.
+        if (strip.stress.running)
+            StopStress();
+        posing_ = false;
+        if (session->SkinTools().tool == edit::SkinTool::Pose)
+            session->SkinTools().tool = edit::SkinTool::Select;
+    }
+    edit::SetTestPose(strip, on);
 }
 
 void SkinOverlay::RefreshPose(edit::EditSession& session) {
@@ -311,6 +335,57 @@ SkinOverlay::Under SkinOverlay::UnderPointer(ImVec2 at) const {
         }
     }
     return under;
+}
+
+namespace {
+
+/// The bone that weighs most among @p influences, or `kInvalidNode` for none.
+u32 HeaviestBone(std::span<const wem::geom::Influence> influences) {
+    u32 best = wem::kInvalidNode;
+    f32 heaviest = 0.0f;
+    for (const wem::geom::Influence& influence : influences)
+        if (influence.weight > heaviest) {
+            heaviest = influence.weight;
+            best = influence.bone;
+        }
+    return best;
+}
+
+} // namespace
+
+void SkinOverlay::RunBonePick(edit::EditSession& session, bool blocked) {
+    const ImGuiIO& io = ImGui::GetIO();
+    // Never under a gesture: a stroke with Alt pressed mid-way is still a stroke.
+    const bool busy = stroke_ || posing_ || pressing_ || envelopeHandle_ != 0 || radial_ != 0 || newPart_;
+    if (!io.KeyAlt || busy || blocked || !ImGui::IsMousePosValid()) {
+        aimPress_ = false;
+        return;
+    }
+    // The bone drawn under the pointer; where the rig is put away, or the
+    // pointer is on none of it, the one that weighs most on the surface there.
+    u32 bone = nodes_.BoneUnder(io.MousePos);
+    if (bone == wem::kInvalidNode)
+        bone = HeaviestBone(UnderPointer(io.MousePos).influences);
+    const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
+    if (bone < tree.size()) {
+        nodes_.LightBone(bone);
+        const wem::Node& node = tree.nodes[bone];
+        ui::DrawPointerHint(ImGui::GetBackgroundDrawList(), node.name.empty() ? wem::ToString(node.kind) : node.name.c_str(),
+                            ui::PointerWaiting(), i18n::tr("skin.hint.pickbone"));
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        aimPress_ = true;
+        aimAt_ = io.MousePos;
+    }
+    if (!aimPress_ || ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        return;
+    aimPress_ = false;
+    // A press that travelled was the camera's pan, which Alt still is.
+    const f32 dx = io.MousePos.x - aimAt_.x;
+    const f32 dy = io.MousePos.y - aimAt_.y;
+    if (bone < tree.size() && std::sqrt(dx * dx + dy * dy) <= ui::kMarqueeThreshold)
+        session.SetPrimaryBone(bone);
 }
 
 bool SkinOverlay::RunPoseTool(edit::EditSession& session, bool blocked) {
@@ -764,6 +839,7 @@ void SkinOverlay::StartStress() {
         return;
     const wem::Model& mdl = session->Document().models[session->ModelIndex()];
     edit::PoseStripState& strip = session->PoseStrip();
+    edit::SetTestPose(strip, true);
     strip.stress = {};
     strip.stress.bones = edit::BonesOfSelection(mdl, session->SkinPicks());
     if (strip.stress.bones.empty())
@@ -809,6 +885,8 @@ void SkinOverlay::RecallStressRow(usize row) {
         StopStress();
     if (row >= strip.stress.rows.size())
         return;
+    // The list stays in the panel with Test Pose off: a row is a pose to look at.
+    edit::SetTestPose(strip, true);
     const edit::StressRow& found = strip.stress.rows[row];
     const wem::Model& mdl = session->Document().models[session->ModelIndex()];
     strip.flex = found.at;
@@ -879,8 +957,9 @@ void SkinOverlay::RecallPose(u32 pose) {
         return;
     const wem::TestPose& saved = mdl.testPoses[pose];
     edit::PoseStripState& strip = session->PoseStrip();
-    // Recalling is not journalled and writes nothing: it is where the user is
-    // looking, not what the model is (§11.1).
+    edit::SetTestPose(strip, true);
+    // Recalling writes nothing: it is where the user is looking, not what the
+    // model is (§11.1).
     const bool hasClip = edit::IsModelClip(session->Document(), session->ModelIndex(), saved.clip);
     strip.rest = !hasClip;
     strip.playing = false;
@@ -925,6 +1004,8 @@ void SkinOverlay::ResetPose() {
     if (!session)
         return;
     session->PoseStrip().deltas.clear();
+    // With what Flex held of them: turned on again, it starts from the reset.
+    session->PoseStrip().flexHeld.clear();
     session->PoseStrip().flex.on = false;
     posing_ = false;
 }
@@ -967,6 +1048,8 @@ edit::EditSession* SkinOverlay::SessionOf(u64 serial) const {
 void SkinOverlay::SwitchSession(edit::EditSession* session) {
     // The old document's uncommitted state goes back into THAT document: the
     // preview's capture is its weights, and an open gesture its entry.
+    if (envelopeTyping_)
+        EndEnvelopeEdit();
     SettleEnvelopePreview();
     if (weightGesture_)
         EndWeightGesture();
@@ -989,6 +1072,7 @@ void SkinOverlay::SwitchSession(edit::EditSession* session) {
     pressing_ = marquee_ = lasso_ = false;
     trail_.clear();
     posing_ = poseMoved_ = poseCancelled_ = false;
+    aimPress_ = false;
     envelopeHandle_ = 0;
     newPart_ = false;
     stressSample_ = -1;
@@ -1114,6 +1198,8 @@ void SkinOverlay::SettleEnvelopePreview() {
 }
 
 void SkinOverlay::SettleLive() {
+    if (envelopeTyping_)
+        EndEnvelopeEdit();
     SettleEnvelopePreview();
     if (weightGesture_)
         EndWeightGesture();
@@ -1144,11 +1230,26 @@ void SkinOverlay::Build() {
     // are that tool's section, and another tool's first write would otherwise
     // be restored over by a cancel it never sees (§8.2).
     if (session) {
-        const edit::SkinTool tool = session->SkinTools().tool;
+        // The Pose tool is Test Pose's: taking it up goes in, and out of Test
+        // Pose -- by its switch, or an undo -- there is nothing for it to move.
+        edit::PoseStripState& strip = session->PoseStrip();
+        edit::SkinTool& held = session->SkinTools().tool;
+        if (held == edit::SkinTool::Pose && !strip.testing) {
+            if (lastTool_ != edit::SkinTool::Pose)
+                edit::SetTestPose(strip, true);
+            else
+                held = edit::SkinTool::Select;
+        }
+        if (!strip.testing && strip.stress.running)
+            StopStress();
+        const edit::SkinTool tool = held;
         if (tool != lastTool_ && tool != edit::SkinTool::Envelopes)
             SettleEnvelopePreview();
         lastTool_ = tool;
     }
+    // A field's gesture ends when its field does, as a weight's below.
+    if (envelopeTyping_ && !ImGui::IsAnyItemActive())
+        EndEnvelopeEdit();
     const bool shown = InSkin(state) && session && actor;
     if (!shown) {
         hoverMesh_ = hoverPoint_ = kNone;
@@ -1173,6 +1274,7 @@ void SkinOverlay::Build() {
         // The hand pose goes with the workspace: the pose feed shows it only
         // here (§11.2, WEM_ANIMATION_RUNTIME_DESIGN.md §7.2).
         posing_ = false;
+        aimPress_ = false;
         poseKey_ = ~0ull;
         pose_ = {};
         Publish(false);
@@ -1230,6 +1332,7 @@ void SkinOverlay::Build() {
     default:
         break;
     }
+    RunBonePick(*session, io.WantCaptureMouse || wheelBlock);
     DrawToolHint(session->SkinTools().tool);
     DrawHover();
     Publish(true);
@@ -1359,7 +1462,10 @@ void SkinOverlay::Interact(edit::EditSession& session, bool blocked) {
         trail_.clear();
         const std::vector<edit::SkinRegionPick> caught = edit::PickSkinInPolygon(
             mdl, cast_, points, toRender_, camera_.viewProj, polygon, pickable_, mode,
-            session.SkinView().visibleOnly, EyeInDocument());
+            session.SkinView().visibleOnly, EyeInDocument(),
+            camera_.orthographic
+                ? ::whiteout::transform_normal(camera_.forward, Matrix44f::inverse(toRender_)).normalized()
+                : Vector3f{0, 0, 0});
         // One rule for every workspace (UX §5.1): Shift or Ctrl adds, both
         // take away.
         const edit::SelectCombine combine =
@@ -1867,15 +1973,7 @@ void SkinOverlay::Eyedropper() {
     // I is at its most useful with the brush up. The dominant bone of the
     // point is the heaviest over its members, which for a point that agrees
     // is simply the heaviest influence.
-    const Under under = UnderPointer(ImGui::GetIO().MousePos);
-    u32 best = wem::kInvalidNode;
-    f32 heaviest = 0.0f;
-    for (const wem::geom::Influence& influence : under.influences) {
-        if (influence.weight > heaviest) {
-            heaviest = influence.weight;
-            best = influence.bone;
-        }
-    }
+    const u32 best = HeaviestBone(UnderPointer(ImGui::GetIO().MousePos).influences);
     if (best != wem::kInvalidNode)
         session->SetPrimaryBone(best);
 }
@@ -2965,6 +3063,53 @@ void SkinOverlay::SetEnvelope(const wem::Envelope& envelope) {
     if (!setup.empty())
         session->Commit(std::move(setup));
     PreviewEnvelopes(*session);
+}
+
+void SkinOverlay::BeginEnvelopeEdit() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (envelopeTyping_ || envelopeHandle_ != 0 || !session)
+        return;
+    const wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    const u32 bone = session->PrimaryBone();
+    if (bone >= mdl.nodes.size())
+        return;
+    // What the bone's setup is before the field writes it live, as a handle's
+    // press takes it.
+    envelopeTyping_ = true;
+    typingSerial_ = session->Serial();
+    typingBone_ = bone;
+    envelopeSetup_ = {};
+    const u32 nodes[1]{bone};
+    edit::CaptureSkinNodes(envelopeSetup_, mdl, nodes);
+}
+
+void SkinOverlay::WriteEnvelope(const wem::Envelope& envelope) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    // A change with no activation before it still gets its "before".
+    BeginEnvelopeEdit();
+    if (!envelopeTyping_ || typingSerial_ != session->Serial() || typingBone_ != session->PrimaryBone())
+        return;
+    session->Document().models[session->ModelIndex()].nodes.nodes[typingBone_].skin.envelope = envelope;
+    PreviewEnvelopes(*session);
+}
+
+void SkinOverlay::EndEnvelopeEdit() {
+    if (!envelopeTyping_)
+        return;
+    envelopeTyping_ = false;
+    // Into the document the capture was taken from, whichever is active now.
+    edit::EditSession* session = SessionOf(typingSerial_);
+    if (!session) {
+        envelopeSetup_ = {};
+        return;
+    }
+    wem::Model& mdl = session->Document().models[session->ModelIndex()];
+    edit::SkinSetupEdit setup = edit::MakeSkinSetupEdit(mdl, std::move(envelopeSetup_));
+    envelopeSetup_ = {};
+    if (!setup.empty())
+        session->Commit(std::move(setup));
 }
 
 void SkinOverlay::ApplyEnvelopePreset(skinning::EnvelopePreset preset) {

@@ -242,7 +242,7 @@
   <li><strong><span class="ui">变换</span>。</strong><span class="ui">移动</span>、<span class="ui">旋转</span>、<span class="ui">缩放</span>和<span class="ui">自动 IK</span>，操控器的坐标系和吸附下面还有<span class="ui">混合</span>。</li>
   <li><strong><span class="ui">动画</span>。</strong>各个窗口：<span class="ui">序列</span>、<span class="ui">曲线编辑器</span>、<span class="ui">TVAnim 编辑器</span>和<span class="ui">精简关键帧</span>。</li>
   <li><strong><span class="ui">动画</span>面板。</strong>选中节点的各条轨道，每条都有它的关键帧数、插值方式和播放头处的值，它们下面是<span class="ui">混合</span>。</li>
-  <li><strong>时间轴。</strong>一个时间滑块、一把标尺、选中节点的关键帧，以及一行控件：动画的名称、播放控制、<span class="ui">设置关键帧</span>和各个过滤器。</li>
+  <li><strong>时间轴。</strong>一个时间滑块、一把标尺、选中节点的关键帧，以及一行控件：动画的名称、播放控制、<span class="ui">设置关键帧</span>、<span class="ui">复制关键帧</span>和各个过滤器。</li>
 </ol>
 
 <h2 id="for">它的用途</h2>
@@ -256,13 +256,14 @@
     <thead><tr><th>控件</th><th>作用</th><th>按键</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">设置关键帧</span></td><td>在所选节点当前的位置为其设置关键帧，作用于过滤器显示的通道</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">复制关键帧</span></td><td>把所选节点在另一时间或另一动画中的姿势复制为播放头处的关键帧。窗口会以上次复制所用的来源打开。</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">自动 IK</span></td><td>自动 IK：移动以手或脚够到目标、摆动膝或肘，并在着地的脚保持不动时移动身体；旋转会转动身体。其他节点以链够到目标：PgUp 和 PgDn 设置链长。</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">混合</span></td><td>混合 ± 毫秒：拖动关键帧会渐变到播放头前后此范围内的关键帧。0 只设置播放头处的关键帧。</td><td></td></tr>
       <tr><td><span class="ui">播放</span></td><td>播放动画，以及停止播放。</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">后退一步</span><br><span class="ui">前进一步</span></td><td>沿时间轴后退一步和前进一步。</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
       <tr><td><span class="ui">上一个关键帧</span><br><span class="ui">下一个关键帧</span></td><td>跳到所显示内容的上一个关键帧和下一个关键帧。</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
       <tr><td><span class="ui">转到开头</span><br><span class="ui">转到结尾</span></td><td>跳到动画的第一刻和最后一刻。</td><td class="keys"><kbd>Home</kbd><br><kbd>End</kbd></td></tr>
-      <tr><td>在关键帧上右键单击</td><td><span class="ui">删除关键帧</span>、<span class="ui">创建关键帧</span>、<span class="ui">关键帧属性</span>、<span class="ui">控制器</span>和<span class="ui">过滤器</span>。关键帧在轨道上选中，再沿轨道拖动，就能在时间上移动它们。</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td>在关键帧上右键单击</td><td><span class="ui">删除关键帧</span>、<span class="ui">复制关键帧</span>、<span class="ui">关键帧属性</span>、<span class="ui">控制器</span>和<span class="ui">过滤器</span>。关键帧在轨道上选中，再沿轨道拖动，就能在时间上移动它们。</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">序列</span></td><td>创建、复制、反转和删除模型的动画与全局循环，并编辑其名称、时长和选项</td><td></td></tr>
       <tr><td><span class="ui">曲线编辑器</span></td><td>编辑动画的曲线：节点、材质和几何体的每一条轨迹</td><td></td></tr>
       <tr><td><span class="ui">TVAnim 编辑器</span></td><td>纹理动画编辑器：随时间平移、旋转和缩放图层的 UV</td><td></td></tr>

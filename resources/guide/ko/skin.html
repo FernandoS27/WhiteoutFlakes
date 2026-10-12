@@ -243,11 +243,11 @@
   <li><strong><span class="ui">가중치</span>.</strong> 선택한 점의 가중치를 한 번 눌러 다시 쓰는 명령들입니다. 여기서는 아무것도 선택되어 있지 않아 회색으로 비활성화되어 있습니다.</li>
   <li><strong><span class="ui">생성</span>.</strong> <span class="ui">자동</span> 가중치, 가중치 복사와 붙여넣기, 그리고 다른 메시에서 가중치 전송하기.</li>
   <li><strong><span class="ui">스킨</span> 패널.</strong> 가중치 뷰와 그 불투명도, 각각 색과 점 개수가 붙은 본들, 브러시, 수치로 나타낸 선택의 가중치, 그리고 문제.</li>
-  <li><strong>포즈 스트립.</strong> <span class="ui">레스트</span> 또는 <span class="ui">애니메이션</span>, 그리고 그것을 훑는 슬라이더로 스킨이 움직이는 모습을 지켜봅니다.</li>
+  <li><strong>포즈 스트립.</strong> <span class="ui">테스트 포즈</span>로 테스트 포즈를 켜면 <span class="ui">레스트</span> 또는 <span class="ui">애니메이션</span>, 그리고 그것을 훑는 슬라이더로 스킨이 움직이는 모습을 지켜봅니다. 꺼 두면 모델은 레스트 상태입니다.</li>
 </ol>
 
 <h2 id="for">용도</h2>
-<p>점의 가중치는 그 점이 어느 본을 어떤 비율로 따르는지 말해 줍니다. 뷰는 가중치로 메시를 색칠하고, 패널의 <span class="ui">본</span> 목록은 본마다 색과 그 본이 가진 점의 개수를 보여 줍니다. 본 하나가 <strong>기본</strong> 본입니다. 브러시가 칠하는 대상이자, <span class="ui">리지드</span> 같은 명령이 점을 넘겨주는 본입니다. 목록에서 고릅니다.</p>
+<p>점의 가중치는 그 점이 어느 본을 어떤 비율로 따르는지 말해 줍니다. 뷰는 가중치로 메시를 색칠하고, 패널의 <span class="ui">본</span> 목록은 본마다 색과 그 본이 가진 점의 개수를 보여 줍니다. 본 하나가 <strong>기본</strong> 본입니다. 브러시가 칠하는 대상이자, <span class="ui">리지드</span> 같은 명령이 점을 넘겨주는 본입니다. 목록에서 고릅니다.뷰에서 <kbd>Alt</kbd>를 누른 채 본을 클릭해도 선택됩니다.</p>
 <p>가중치를 정하는 방법은 세 가지이며, 이 순서대로 쓰는 것이 가장 좋습니다. 모델 전체에 가중치를 생성합니다. 점을 선택하고 <span class="ui">가중치</span> 그룹의 명령을 눌러 영역을 통째로 바로잡습니다. 관절은 브러시로 마무리합니다. 그런 다음 <span class="ui">포즈</span> 도구로 모델을 바꾸지 않은 채 구부려 봅니다. 이것이 그 어느 방법이든 제대로 시험하는 유일한 길입니다.</p>
 
 <h2 id="controls">가장 중요한 컨트롤</h2>
@@ -258,7 +258,7 @@
       <tr><td><span class="ui">선택</span></td><td>뷰에서 점, 면, 아일랜드, 메시를 선택</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">페인트</span></td><td>기본 본을 대상으로 브러시로 가중치를 칠하기. Ctrl은 빼기, Shift는 부드럽게. Esc는 획을 취소합니다.</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">엔벌로프</span></td><td>각 본의 영향 캡슐을 다듬기</td><td class="keys"><kbd>V</kbd></td></tr>
-      <tr><td><span class="ui">포즈</span></td><td>본을 직접 움직여 스킨이 따라오는지 보기</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">포즈</span></td><td>테스트 포즈로 들어가 본을 직접 움직여 스킨이 따라오는지 봅니다. 다시 누르면 레스트로 돌아갑니다.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">자동</span></td><td>선택 영역 또는 모델 전체의 가중치를 생성합니다. 버튼의 화살표로 방식을 고릅니다. <span class="ui">히트</span>: 각 점에서 보이는 본으로부터 표면을 따라 퍼지는 웨이트입니다. 취소할 수 있는 작업으로 실행됩니다. <span class="ui">측지</span>: 모델 내부를 통과하는 거리에 따른 웨이트로, 갑옷, 끈, 겹친 부품까지 닿습니다. 취소할 수 있는 작업으로 실행됩니다. 나머지 둘은 <span class="ui">엔벨로프</span>와 <span class="ui">아일랜드별 강체</span>입니다.</td><td></td></tr>
       <tr><td><span class="ui">리지드</span></td><td>선택한 점을 모두 기본 본에 할당합니다</td><td class="keys"><kbd>R</kbd></td></tr>
       <tr><td><span class="ui">가중치 부드럽게</span></td><td>부드럽게: 선택한 점을 이웃 쪽으로 섞습니다. 클릭마다 한 번</td><td class="keys"><kbd>S</kbd></td></tr>

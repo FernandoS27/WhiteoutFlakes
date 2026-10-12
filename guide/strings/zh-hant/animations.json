@@ -9,7 +9,7 @@
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}、{{UI:edit.scale}}與{{UI:edit.auto_ik}}，以及位於操控器的座標系和吸附下方的{{UI:edit.blend}}。",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}。</strong>各個視窗：{{UI:ribbon.sequences}}、{{UI:ribbon.curve_editor}}、{{UI:ribbon.tvanim}}與{{UI:ribbon.reduce_keys}}。",
   "leg.panel": "<strong>{{UI:animations.panel.title}}面板。</strong>所選節點的軌道，每條都列出關鍵影格數、插值方式和播放頭處的值，下方則是{{UI:mix.title}}。",
-  "leg.timeline": "<strong>時間軸。</strong>一個時間滑桿、一把尺規、所選節點的關鍵影格，以及放著動畫名稱、播放控制、{{UI:timeline.set_key}}和篩選器的一列。",
+  "leg.timeline": "<strong>時間軸。</strong>一個時間滑桿、一把尺規、所選節點的關鍵影格，以及放著動畫名稱、播放控制、{{UI:timeline.set_key}}、{{UI:createkey.title}}和篩選器的一列。",
 
   "for.p1": "模型的動作是一份具名動畫的清單，每個動畫是一段時間，而每個節點在其中最多有三條關鍵影格軌道：{{UI:timeline.channel.translation}}、{{UI:timeline.channel.rotation}}與{{UI:timeline.channel.scale}}。時間軸一次顯示一個動畫，以及所選對象的關鍵影格。",
   "for.p2": "擺姿勢是直接在模型上進行的。選取一根骨骼，把播放頭放到這個姿勢該在的位置，然後拖曳操控器：這一拖就在那裡寫入一個關鍵影格。「節點」編輯的是節點靜止時的位置，而這個工作區絕不會去動它。面板的欄位也是同樣的道理：改一個值，就在播放頭處為軌道設定關鍵影格。",

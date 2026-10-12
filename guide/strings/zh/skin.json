@@ -10,9 +10,9 @@
   "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}。</strong>按一下就改写选中点权重的命令。这里它们是灰的，因为什么都没选。",
   "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}。</strong>{{UI:skin.generate.auto}}生成权重，复制和粘贴权重，以及从另一个网格传递权重。",
   "leg.panel": "<strong>{{UI:ribbon.mode.skin}}面板。</strong>权重视图及其不透明度，各有一种颜色和一个点数的骨骼，笔刷，以数值表示的所选内容的权重，以及问题。",
-  "leg.strip": "<strong>姿势横条。</strong>{{UI:skin.pose.rest}}或某个{{UI:skin.pose.animation}}，以及一个在其中拖动的滑块，用来观察蒙皮的运动。",
+  "leg.strip": "<strong>姿势横条。</strong>{{UI:skin.pose.test}}开启测试姿势：此时可选{{UI:skin.pose.rest}}或某个{{UI:skin.pose.animation}}，以及一个在其中拖动的滑块，用来观察蒙皮的运动。关闭时，模型处于静止。",
 
-  "for.p1": "一个点的权重说明它跟随哪些骨骼，各占多大份额。视图按权重给网格上色，面板的{{UI:skin.panel.bones}}列表给每根骨骼一种颜色，并给出它拥有的点数。其中一根骨骼是<strong>主骨骼</strong>：笔刷为它绘制，{{UI:skin.assign.rigid}}这类命令也把点交给它。在列表里选定它。",
+  "for.p1": "一个点的权重说明它跟随哪些骨骼，各占多大份额。视图按权重给网格上色，面板的{{UI:skin.panel.bones}}列表给每根骨骼一种颜色，并给出它拥有的点数。其中一根骨骼是<strong>主骨骼</strong>：笔刷为它绘制，{{UI:skin.assign.rigid}}这类命令也把点交给它。在列表里选定它。在视图中按住 <kbd>Alt</kbd> 单击骨骼也能选中它。",
   "for.p2": "设定权重有三种方式，最好按下面的顺序使用。先为整个模型生成权重。再选中点，按{{UI:ribbon.group.skin.assign}}组里的命令，成片地修正。最后用笔刷把关节处收拾好。之后用{{UI:skin.tool.pose}}掰弯模型而不改动它，这是对其中任何一种方式唯一真正的检验。",
 
   "c.paint": "为主骨骼{{UIT:skin.tool.paint.tip}}。{{UIT:skin.brush.keys}}",

@@ -30,7 +30,8 @@ struct NodeViewOptions; // node_view.h
 enum class ViewRow : u8 {
     // ---- View: through what.
     Perspective,
-    Cameras, ///< The model's own, listed in place.
+    Orthographic, ///< The free camera again, with no vanishing point.
+    Cameras,      ///< The model's own, listed in place.
     ViewCube,
     // ---- Shading: drawn how. The four surfaces, then a workspace's own.
     Shaded,
@@ -170,6 +171,9 @@ struct ViewportStates {
     u32 shared = 0;
     /// The eye (§6.5): every Show row off, no tick changed. Never saved.
     bool overlaysOff = false;
+    /// The free camera is orthographic. One for every workspace, as the
+    /// camera it is drawn through is.
+    bool orthographic = false;
 
     ViewportState& Of(Workspace workspace) {
         return of[static_cast<u32>(workspace)];
@@ -187,6 +191,8 @@ struct ViewportFrame {
     DebugView view = DebugView::Off;
     bool edges = false;
     bool vertices = false;
+    /// The free camera's lens, where the workspace offers the choice.
+    bool orthographic = false;
     bool grid = false;
     bool particles = false;
     bool ribbons = false;

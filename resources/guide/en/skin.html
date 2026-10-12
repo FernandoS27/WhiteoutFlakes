@@ -243,11 +243,11 @@
   <li><strong><span class="ui">Weights</span>.</strong> Commands that rewrite the selected points' weights in one press. They are greyed here because nothing is selected.</li>
   <li><strong><span class="ui">Generate</span>.</strong> <span class="ui">Auto</span> weights, copying and pasting them, and transferring them from another mesh.</li>
   <li><strong>The <span class="ui">Skin</span> panel.</strong> The weight view and its opacity, the bones with a colour and a count of points each, the brush, the selection's weights as numbers, and the problems.</li>
-  <li><strong>The pose strip.</strong> <span class="ui">Rest</span> or an <span class="ui">Animation</span>, and a slider through it, to watch the skin move.</li>
+  <li><strong>The pose strip.</strong> <span class="ui">Test Pose</span> switches a test pose on: then <span class="ui">Rest</span> or an <span class="ui">Animation</span>, and a slider through it, to watch the skin move. Off, the model stands at rest.</li>
 </ol>
 
 <h2 id="for">What it is for</h2>
-<p>A point's weights say which bones it follows and in what shares. The view colours the mesh by them, and the panel's <span class="ui">Bones</span> list gives each bone a colour and the number of points it holds. One bone is the <strong>primary</strong>: the one the brush paints for, and the one that commands such as <span class="ui">Rigid</span> give points to. Pick it in the list.</p>
+<p>A point's weights say which bones it follows and in what shares. The view colours the mesh by them, and the panel's <span class="ui">Bones</span> list gives each bone a colour and the number of points it holds. One bone is the <strong>primary</strong>: the one the brush paints for, and the one that commands such as <span class="ui">Rigid</span> give points to. Pick it in the list. In the view, <kbd>Alt</kbd> and a click on a bone picks it too.</p>
 <p>There are three ways to set weights, and they are best used in this order. Generate them for the whole model. Correct whole regions by selecting points and pressing a command in the <span class="ui">Weights</span> group. Finish the joints with the brush. <span class="ui">Pose</span> then bends the model without changing it, which is the only real test of any of them.</p>
 
 <h2 id="controls">The controls that matter most</h2>
@@ -258,7 +258,7 @@
       <tr><td><span class="ui">Select</span></td><td>Pick points, faces, islands or meshes in the view</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Paint</span></td><td>Paint weights with a brush, for the primary bone. Ctrl subtracts and Shift smooths while held. Esc cancels the stroke.</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Envelopes</span></td><td>Shape each bone&#x27;s capsule of influence</td><td class="keys"><kbd>V</kbd></td></tr>
-      <tr><td><span class="ui">Pose</span></td><td>Move bones by hand to see how the skin follows</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Pose</span></td><td>Go into Test Pose and move bones by hand to see how the skin follows. Pressed again, it goes back to rest.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Auto</span></td><td>Generate weights for the selection, or for the whole model. Its arrow chooses how. <span class="ui">Heat</span>: Weights that spread over the surface from the bone each point can see. Runs as a task you can cancel. <span class="ui">Geodesic</span>: Weights by distance through the model&#x27;s volume, which reaches armour, straps and overlapping parts. Runs as a task you can cancel. The other two are <span class="ui">Envelopes</span> and <span class="ui">Rigid per Island</span>.</td><td></td></tr>
       <tr><td><span class="ui">Rigid</span></td><td>Send every selected point wholly to the primary bone</td><td class="keys"><kbd>R</kbd></td></tr>
       <tr><td><span class="ui">Smooth weights</span></td><td>Smooth: blend each selected point toward its neighbours, one pass per click</td><td class="keys"><kbd>S</kbd></td></tr>

@@ -10,9 +10,10 @@
 // than a second copy that drifts (§11.1).
 //
 // SK3 adds the bones moved by hand (§11.2) and the Flex motions (§11.3). Both
-// are session state: moving a bone to look at a weight is not an edit, and
-// nothing here is journalled. Only SAVING a pose writes the document, and that
-// is a `SkinSetupEdit` (§11.5).
+// are session state: moving a bone to look at a weight is not an edit of the
+// document. It is undone all the same, as a selection is (`TestPoseState`):
+// a bone turned by mistake goes back with Undo. Only SAVING a pose writes the
+// document, and that is a `SkinSetupEdit` (§11.5).
 //
 // The motion itself is in `skin_motion.h`, which knows nothing of an actor: the
 // host sampler has to reach it, and every test that samples a pose would
@@ -81,12 +82,21 @@ struct PoseRequest {
 void PoseActorAt(renderer::model::Actor& actor, const PoseRequest& request);
 
 /// Where the Skin workspace's pose comes from (§11.1). Session state, kept per
-/// document: moving to another pose is never journalled and never writes the
-/// document, as with the selection.
+/// document: moving to another pose never writes the document, as with the
+/// selection.
 struct PoseStripState {
-    /// Rest is where the workspace opens. At rest every skin matrix of a
-    /// `PivotRelative` rig is the identity, so weights change nothing that can
-    /// be seen on the surface — the weight view is what shows them.
+    /// Test Pose: on, the model stands in the pose below; off, at rest, with
+    /// nothing below shown or running. Off is where the workspace opens, and
+    /// every field below is then at its rest (`SetTestPose`).
+    bool testing = false;
+    /// The pose Test Pose was turned off on, for the next time it is turned
+    /// on: its base, and the bones moved by hand.
+    bool parkedRest = true;
+    std::vector<NodeDelta> parked;
+    /// The base: the rest pose, or an animation at a time. At rest every skin
+    /// matrix of a `PivotRelative` rig is the identity, so weights change
+    /// nothing that can be seen on the surface — the weight view is what
+    /// shows them.
     bool rest = true;
     /// The clip the Animation pose is at, and how far into it.
     u32 clip = ::whiteout::models::wem::kInvalidIndex;
@@ -111,5 +121,26 @@ struct PoseStripState {
         return rest && deltas.empty();
     }
 };
+
+/// What an undo step holds of the test pose, beside the selection
+/// (`SelectionState`): whether Test Pose is on, its base, and the bones moved
+/// by hand. Not the animation's time, which a scrub and a play move every
+/// frame, nor what Flex and a stress run write, which is theirs to take back.
+struct TestPoseState {
+    bool on = false;
+    bool rest = true;
+    std::vector<NodeDelta> hand;
+};
+bool operator==(const TestPoseState& a, const TestPoseState& b);
+
+/// The bones moved by hand: `deltas` without what Flex or a stress run has
+/// written over them.
+std::vector<NodeDelta> HandDeltas(const PoseStripState& strip);
+/// @p strip's pose as a step holds it, and a step's put back.
+TestPoseState TestPoseOf(const PoseStripState& strip);
+void SetTestPose(PoseStripState& strip, const TestPoseState& state);
+/// Test Pose on or off. Off puts the model at rest and keeps the pose for the
+/// next time; on brings that pose back.
+void SetTestPose(PoseStripState& strip, bool on);
 
 } // namespace whiteout::flakes::edit

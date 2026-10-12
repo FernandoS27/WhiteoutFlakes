@@ -118,6 +118,11 @@ bool RunElementCommand(ElementSelection& selection, MeshLevel level, ElementComm
         return false;
     const geom::ElementSet set = ToSet(selection, level);
     std::vector<u32> result;
+    // Loop and Ring walk a triangulated mesh as the quads To Quads would make
+    // of it: a game's mesh is triangles, and has no loop otherwise.
+    const std::vector<u8> diagonals = command == ElementCommand::Loop || command == ElementCommand::Ring
+                                          ? geom::JoinDiagonals(view)
+                                          : std::vector<u8>{};
     switch (command) {
     case ElementCommand::All:
         result = AllOf(level, view);
@@ -149,7 +154,7 @@ bool RunElementCommand(ElementSelection& selection, MeshLevel level, ElementComm
     case ElementCommand::Loop:
         if (level == MeshLevel::Edge) {
             result = OverEdges(
-                set.edges, [&](geom::EdgeId e) { return geom::EdgeLoop(view, points, e); }, false);
+                set.edges, [&](geom::EdgeId e) { return geom::EdgeLoop(view, points, e, diagonals); }, false);
         } else if (level == MeshLevel::Polygon) {
             // A face loop runs through an edge two selected faces share.
             const geom::Topology& topology = view.topology();
@@ -166,7 +171,7 @@ bool RunElementCommand(ElementSelection& selection, MeshLevel level, ElementComm
                 }
             }
             result = OverEdges(
-                shared, [&](geom::EdgeId e) { return geom::FaceLoop(view, points, e); }, true);
+                shared, [&](geom::EdgeId e) { return geom::FaceLoop(view, points, e, diagonals); }, true);
             // The faces it started from stay.
             result.insert(result.end(), set.faces.begin(), set.faces.end());
             std::sort(result.begin(), result.end());
@@ -179,7 +184,7 @@ bool RunElementCommand(ElementSelection& selection, MeshLevel level, ElementComm
         if (level != MeshLevel::Edge)
             return false;
         result = OverEdges(
-            set.edges, [&](geom::EdgeId e) { return geom::EdgeRing(view, points, e); }, false);
+            set.edges, [&](geom::EdgeId e) { return geom::EdgeRing(view, points, e, diagonals); }, false);
         break;
     }
     if (level == MeshLevel::Vertex)
@@ -224,7 +229,7 @@ std::vector<u32> ElementsOfDoubleClick(MeshLevel level, u32 element, const wem::
         return {};
     switch (level) {
     case MeshLevel::Edge:
-        return geom::EdgeLoop(view, points, geom::EdgeId(element)).edges;
+        return geom::EdgeLoop(view, points, geom::EdgeId(element), geom::JoinDiagonals(view)).edges;
     case MeshLevel::Border:
         return geom::BorderLoop(view, points, geom::EdgeId(element)).edges;
     case MeshLevel::Vertex: {

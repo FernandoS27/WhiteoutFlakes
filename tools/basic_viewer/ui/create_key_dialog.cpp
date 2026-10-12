@@ -35,19 +35,35 @@ const char* NameOf(const wem::NodeTree& tree, u32 node) {
     return here.name.empty() ? wem::ToString(here.kind) : here.name.c_str();
 }
 
+/// Where the last copy in a document was taken from (`EditSession::State`): one
+/// key goes to playhead after playhead without being named again. The clip by
+/// its name, which an animation added or removed since does not move.
+struct CopyKeySource {
+    std::string clip;
+    i32 ms = 0;
+};
+
 } // namespace
 
 CreateKeyDialog::CreateKeyDialog(UiContext& ctx, NodeOverlay& overlay)
     : ctx_(ctx), overlay_(overlay) {}
 
 void CreateKeyDialog::Open() {
-    const edit::EditSession* session = ctx_.app.Edit().Session();
+    edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
-    source_ = session->Timeline().clip;
-    sourceMs_ = 0;
+    TakeSource(*session);
     destinationMs_ = static_cast<i32>(session->Timeline().ms);
     open_ = true;
+}
+
+void CreateKeyDialog::TakeSource(edit::EditSession& session) {
+    const CopyKeySource& kept = session.State<CopyKeySource>();
+    sourceOf_ = session.Serial();
+    sourceName_ = kept.clip;
+    sourceMs_ = kept.ms;
+    // A document's first: its timeline's clip. Any other is found by its name.
+    source_ = kept.clip.empty() ? session.Timeline().clip : wem::kInvalidIndex;
 }
 
 void CreateKeyDialog::Build() {
@@ -69,6 +85,19 @@ void CreateKeyDialog::Build() {
     const std::vector<u32>& selected = session->Selection().Nodes();
     const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
 
+    // Another tab's document has a source of its own.
+    if (session->Serial() != sourceOf_)
+        TakeSource(*session);
+    // The source is kept across openings, and an animation added or removed
+    // since renumbers the clips: it is the one of its name, wherever that is now.
+    if (!sourceName_.empty() &&
+        (!edit::IsModelClip(document, model, source_) || document.clips[source_].name != sourceName_)) {
+        source_ = wem::kInvalidIndex;
+        for (const std::vector<u32>* list : {&clips.animations, &clips.globalLoops})
+            for (const u32 clip : *list)
+                if (source_ == wem::kInvalidIndex && document.clips[clip].name == sourceName_)
+                    source_ = clip;
+    }
     // Any clip of the model: an animation poses the channels the animations
     // key, a global loop the ones it runs. A source that stopped being one (a
     // delete, an undo) falls back to the first there is.
@@ -113,6 +142,7 @@ void CreateKeyDialog::Build() {
         }
         ImGui::EndCombo();
     }
+    sourceName_ = document.clips[source_].name;
     // A time in the timeline's scale: milliseconds, or whole frames of it,
     // held as the millisecond each frame lands on.
     const u32 fps = edit::FramesPerSecond(timeline.scale);
@@ -131,6 +161,7 @@ void CreateKeyDialog::Build() {
     };
     timeField("createkey.source_time", "createkey.source_time.frames", sourceMs_,
               static_cast<i32>(edit::ClipMs(document.clips[source_])));
+    session->State<CopyKeySource>() = {sourceName_, sourceMs_};
     // The source's own clock at that time; the other stays at the playhead.
     const edit::PoseTime sourceTime = edit::SourceTime(document, model, source_, static_cast<u32>(sourceMs_),
                                                        app.Edit().PlayheadTime());

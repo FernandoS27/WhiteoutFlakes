@@ -243,11 +243,11 @@
   <li><strong><span class="ui">Poids</span>.</strong> Des commandes qui réécrivent les poids des points sélectionnés en un seul appui. Elles sont grisées ici parce que rien n'est sélectionné.</li>
   <li><strong><span class="ui">Générer</span>.</strong> Les poids <span class="ui">Auto</span>, leur copier-coller, et leur transfert depuis un autre maillage.</li>
   <li><strong>Le panneau <span class="ui">Peau</span>.</strong> La vue des poids et son opacité, les os avec chacun une couleur et un nombre de points, le pinceau, les poids de la sélection en nombres, et les problèmes.</li>
-  <li><strong>La bande de pose.</strong> <span class="ui">Repos</span> ou une <span class="ui">Animation</span>, et un curseur pour la parcourir, afin de regarder la peau bouger.</li>
+  <li><strong>La bande de pose.</strong> <span class="ui">Pose de test</span> active une pose de test : alors <span class="ui">Repos</span> ou une <span class="ui">Animation</span>, et un curseur pour la parcourir, afin de regarder la peau bouger. Désactivée, le modèle reste au repos.</li>
 </ol>
 
 <h2 id="for">À quoi il sert</h2>
-<p>Les poids d'un point disent quels os il suit et dans quelles proportions. La vue colore le maillage d'après eux, et la liste <span class="ui">Os</span> du panneau donne à chaque os une couleur et le nombre de points qu'il tient. Un os est le <strong>principal</strong> : celui pour lequel le pinceau peint, et celui auquel des commandes comme <span class="ui">Rigide</span> donnent des points. Choisissez-le dans la liste.</p>
+<p>Les poids d'un point disent quels os il suit et dans quelles proportions. La vue colore le maillage d'après eux, et la liste <span class="ui">Os</span> du panneau donne à chaque os une couleur et le nombre de points qu'il tient. Un os est le <strong>principal</strong> : celui pour lequel le pinceau peint, et celui auquel des commandes comme <span class="ui">Rigide</span> donnent des points. Choisissez-le dans la liste. Dans la vue, <kbd>Alt</kbd> et un clic sur un os le choisit aussi.</p>
 <p>Il y a trois façons de régler les poids, et mieux vaut les employer dans cet ordre. Générez-les pour tout le modèle. Corrigez des régions entières en sélectionnant des points et en appuyant sur une commande du groupe <span class="ui">Poids</span>. Finissez les articulations au pinceau. <span class="ui">Poser</span> plie ensuite le modèle sans le modifier, ce qui est le seul vrai test de chacune d'elles.</p>
 
 <h2 id="controls">Les contrôles qui comptent le plus</h2>
@@ -258,7 +258,7 @@
       <tr><td><span class="ui">Sélectionner</span></td><td>Choisir des points, faces, îlots ou maillages dans la vue</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">Peindre</span></td><td>Peindre les poids au pinceau, pour l'os principal. Ctrl soustrait et Maj lisse tant que la touche est tenue. Échap annule le trait.</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Enveloppes</span></td><td>Façonner la capsule d&#x27;influence de chaque os</td><td class="keys"><kbd>V</kbd></td></tr>
-      <tr><td><span class="ui">Poser</span></td><td>Déplacer les os à la main pour voir comment la peau suit</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Poser</span></td><td>Entrer en pose de test et déplacer les os à la main pour voir comment la peau suit. Une nouvelle pression ramène au repos.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Auto</span></td><td>Générer les poids pour la sélection ou pour tout le modèle. Sa flèche choisit comment. <span class="ui">Chaleur</span> : Des poids qui se répandent sur la surface depuis l&#x27;os que chaque point peut voir. S&#x27;exécute comme une tâche annulable. <span class="ui">Géodésique</span> : Des poids selon la distance à travers le volume du modèle ; atteint armures, sangles et pièces qui se chevauchent. S&#x27;exécute comme une tâche annulable. Les deux autres sont <span class="ui">Enveloppes</span> et <span class="ui">Rigide par île</span>.</td><td></td></tr>
       <tr><td><span class="ui">Rigide</span></td><td>Attribuer chaque point sélectionné entièrement à l&#x27;os principal</td><td class="keys"><kbd>R</kbd></td></tr>
       <tr><td><span class="ui">Lisser les poids</span></td><td>Lisser : mélange chaque point sélectionné avec ses voisins, une passe par clic</td><td class="keys"><kbd>S</kbd></td></tr>

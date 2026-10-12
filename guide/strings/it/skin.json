@@ -10,9 +10,9 @@
   "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}.</strong> Comandi che riscrivono i pesi dei punti selezionati con una sola pressione. Qui sono in grigio perché non è selezionato nulla.",
   "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}.</strong> I pesi {{UI:skin.generate.auto}}, il loro copia e incolla, e il trasferimento da un'altra mesh.",
   "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.skin}}.</strong> La vista dei pesi e la sua opacità, le ossa con un colore e un conteggio di punti ciascuna, il pennello, i pesi della selezione come numeri, e i problemi.",
-  "leg.strip": "<strong>La striscia di posa.</strong> {{UI:skin.pose.rest}} o un'{{UI:skin.pose.animation}}, e un cursore per scorrerla, per guardare la pelle muoversi.",
+  "leg.strip": "<strong>La striscia di posa.</strong> {{UI:skin.pose.test}} attiva una posa di prova: allora {{UI:skin.pose.rest}} o un'{{UI:skin.pose.animation}}, e un cursore per scorrerla, per guardare la pelle muoversi. Disattivata, il modello resta a riposo.",
 
-  "for.p1": "I pesi di un punto dicono quali ossa segue e in quali quote. La vista colora la mesh in base a essi, e l'elenco {{UI:skin.panel.bones}} del pannello dà a ogni osso un colore e il numero di punti che tiene. Un osso è il <strong>primario</strong>: quello per cui dipinge il pennello, e quello a cui comandi come {{UI:skin.assign.rigid}} assegnano i punti. Sceglilo nell'elenco.",
+  "for.p1": "I pesi di un punto dicono quali ossa segue e in quali quote. La vista colora la mesh in base a essi, e l'elenco {{UI:skin.panel.bones}} del pannello dà a ogni osso un colore e il numero di punti che tiene. Un osso è il <strong>primario</strong>: quello per cui dipinge il pennello, e quello a cui comandi come {{UI:skin.assign.rigid}} assegnano i punti. Sceglilo nell'elenco. Nella vista, anche <kbd>Alt</kbd> e un clic su un osso lo sceglie.",
   "for.p2": "Ci sono tre modi di impostare i pesi, ed è meglio usarli in quest'ordine. Generarli per l'intero modello. Correggere intere regioni selezionando dei punti e premendo un comando del gruppo {{UI:ribbon.group.skin.assign}}. Rifinire le articolazioni con il pennello. {{UI:skin.tool.pose}} piega poi il modello senza cambiarlo, ed è l'unica vera prova per ciascuno di essi.",
 
   "c.paint": "{{UIT:skin.tool.paint.tip}}, per l'osso primario. {{UIT:skin.brush.keys}}",

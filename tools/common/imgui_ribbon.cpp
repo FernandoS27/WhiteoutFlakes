@@ -1262,6 +1262,20 @@ void DrawCurveTool(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
     case Icon::KeyedOnly:
         FillKey(dl, c, s * 0.21f, s * 0.28f, col);
         break;
+    case Icon::CopyKey: {
+        // The key it is taken from, an outline up and to the left, and the
+        // copy solid in front of it: a copy glyph's two sheets, as keys.
+        const ImVec2 from(c.x - s * 0.13f, c.y - s * 0.07f);
+        const f32 w = s * 0.15f;
+        const f32 h = s * 0.21f;
+        dl->PathLineTo(ImVec2(from.x, from.y - h));
+        dl->PathLineTo(ImVec2(from.x + w, from.y));
+        dl->PathLineTo(ImVec2(from.x, from.y + h));
+        dl->PathLineTo(ImVec2(from.x - w, from.y));
+        dl->PathStroke(col, ImDrawFlags_Closed, th);
+        FillKey(dl, ImVec2(c.x + s * 0.12f, c.y + s * 0.07f), s * 0.16f, s * 0.22f, col);
+        break;
+    }
     case Icon::Pointer: {
         // The arrow every desktop draws, on its own grid 11 wide and 19 tall: a
         // head and a tail apart, since at this size a filled outline closes the
@@ -2989,6 +3003,7 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::KeyedOnly:
     case Icon::Pointer:
     case Icon::KeyProperties:
+    case Icon::CopyKey:
         DrawCurveTool(dl, icon, centre, size, col);
         break;
     case Icon::Stop:
@@ -3178,8 +3193,9 @@ constexpr const char* kIconNames[] = {
     "Transform",
     "Loop", "Magnet", "Gamepad", "More",
     "SoftBody",
+    "CopyKey",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::SoftBody) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::CopyKey) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

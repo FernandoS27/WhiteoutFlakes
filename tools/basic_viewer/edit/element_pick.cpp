@@ -71,6 +71,8 @@ struct Frame {
     Matrix44f toClip;
     Matrix44f toDocument;
     Vector3f eye;
+    /// The view's direction where it is orthographic, unit; zero otherwise.
+    Vector3f sight{0, 0, 0};
     Vector3f origin;
     Vector3f direction;
     bool ok = false;
@@ -80,6 +82,8 @@ Frame FrameOf(const PickView& view) {
     f.toClip = view.documentToRender * view.viewProjection;
     f.toDocument = Matrix44f::inverse(view.documentToRender);
     f.eye = ::whiteout::transform_point(view.eye, f.toDocument);
+    const Vector3f sight = ::whiteout::transform_normal(view.sight, f.toDocument);
+    f.sight = sight.length_squared() > 0.0f ? sight.normalized() : Vector3f{0, 0, 0};
     f.origin = ::whiteout::transform_point(view.origin, f.toDocument);
     f.direction = ::whiteout::transform_normal(view.direction, f.toDocument);
     f.ok = Finite(f.eye) && Finite(f.origin) && Finite(f.direction);
@@ -91,7 +95,9 @@ Frame FrameOf(const PickView& view) {
 /// Stops a hair short of the point, as Skin's `PointVisible` does.
 bool Visible(std::span<const PickTarget> targets, const Frame& f, u32 mesh, const Vector3f& at,
              std::span<const u32> own) {
-    const Vector3f ray = at - f.eye;
+    // Orthographic, the sight line starts straight behind the point.
+    const Vector3f eye = f.sight.length_squared() > 0.0f ? at - f.sight * (at - f.eye).dot(f.sight) : f.eye;
+    const Vector3f ray = at - eye;
     if (!(ray.length() > 1e-6f))
         return true;
     const f32 tMax = 1.0f - 1e-3f;
@@ -99,7 +105,7 @@ bool Visible(std::span<const PickTarget> targets, const Frame& f, u32 mesh, cons
     for (const PickTarget& t : targets) {
         if (!t.cast || t.cast->bvh.empty())
             continue;
-        const geom::RayHit hit = t.cast->bvh.raycast(f.eye, ray, tMin, tMax);
+        const geom::RayHit hit = t.cast->bvh.raycast(eye, ray, tMin, tMax);
         if (!hit.hit())
             continue;
         if (t.mesh != mesh)

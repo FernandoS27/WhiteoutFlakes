@@ -120,22 +120,47 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // VIEWPORT_MENU_REDESIGN.md §0's table, for a Reforged model drawn in HD;
     // since its first follow-up Geosets wherever a model is drawn and the
     // level in Mesh; since its second Vertices beside Edges, and the four
-    // surfaces wherever a model is drawn.
+    // surfaces wherever a model is drawn; since its third Orthographic
+    // beside Perspective, wherever the view is the model's.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
-    CHECK(rows(Workspace::Preview) == 36);
-    CHECK(rows(Workspace::Nodes) == 23);
-    CHECK(rows(Workspace::Mesh) == 17);
-    CHECK(rows(Workspace::Uv) == 11);
-    CHECK(rows(Workspace::Normals) == 16);
-    CHECK(rows(Workspace::Skin) == 29);
-    CHECK(rows(Workspace::Physics) == 14);
-    CHECK(rows(Workspace::Materials) == 27);
+    CHECK(rows(Workspace::Preview) == 37);
+    CHECK(rows(Workspace::Nodes) == 24);
+    CHECK(rows(Workspace::Mesh) == 18);
+    CHECK(rows(Workspace::Uv) == 12);
+    CHECK(rows(Workspace::Normals) == 17);
+    CHECK(rows(Workspace::Skin) == 30);
+    CHECK(rows(Workspace::Physics) == 15);
+    CHECK(rows(Workspace::Materials) == 28);
     CHECK(rows(Workspace::Effects) == 18);
-    CHECK(rows(Workspace::Animations) == 26);
-    CHECK(rows(Workspace::Profiles) == 27);
-    CHECK(rows(Workspace::Workshop) == 14);
+    CHECK(rows(Workspace::Animations) == 27);
+    CHECK(rows(Workspace::Profiles) == 28);
+    CHECK(rows(Workspace::Workshop) == 15);
     // A legacy model's Debug View is one row shorter (§5.4).
-    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 35);
+    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 36);
+}
+
+TEST_CASE("the free camera's lens is one for every workspace that draws the model, and is saved", "[viewport]") {
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        // The stage looks through a camera of its own.
+        CHECK(edit::Offers(workspace, edit::ViewRow::Orthographic) == (workspace != Workspace::Effects));
+        CHECK(!edit::ResolveViewport(workspace, states, &session).orthographic);
+    }
+    states.orthographic = true;
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        CHECK(edit::ResolveViewport(workspace, states, &session).orthographic == (workspace != Workspace::Effects));
+    }
+
+    ini::IniMap file;
+    edit::SaveViewport(file, states);
+    REQUIRE(file.Get("Viewport.Orthographic"));
+    CHECK(*file.Get("Viewport.Orthographic") == "1");
+    edit::ViewportStates loaded;
+    edit::LoadViewport(file, loaded);
+    CHECK(loaded.orthographic);
 }
 
 TEST_CASE("the four surfaces are offered wherever the model is drawn, and Vertices wherever Edges are",

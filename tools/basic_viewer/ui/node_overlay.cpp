@@ -687,7 +687,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
             edit::BuildTrailLines(tree.nodes[node], path, view, overlay);
         }
     }
-    // §10.7: Create Key's source pose while its dialog is up, on the
+    // §10.7: Copy Key's source pose while its window is up, on the
     // selection's subtree, in a tint of its own — neither the before nor the
     // after of §10.4, because it is neither: it is the pose about to arrive.
     if (animating_ && ctx_.createKeySource) {
@@ -2085,6 +2085,13 @@ void NodeOverlay::BeginCreate(edit::CreateTool tool) {
     create_.Arm(tool, ctx_.app.Edit().Session());
 }
 
+u32 NodeOverlay::BoneUnder(ImVec2 at) const {
+    if (!skinning_)
+        return kNoNode;
+    return edit::PickAt(picks_, bodyPicks_, at, ui::kNodePickRadius, ui::kNodeLinkPickRadius,
+                        ui::kNodeBodyPickRadius);
+}
+
 void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSession& session,
                              bool blocked) {
     const ImGuiIO& io = ImGui::GetIO();
@@ -2189,7 +2196,7 @@ void NodeOverlay::CreateCameraFromView() {
     const renderer::Camera& camera = app.Service().Scene().Camera();
     const Matrix44f renderToDoc = Matrix44f::inverse(
         edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space));
-    const Vector3f eye = whiteout::transform_point(camera.GetSource(), renderToDoc);
+    const Vector3f eye = whiteout::transform_point(camera.GetOrbitSource(), renderToDoc);
     const Vector3f target = whiteout::transform_point(camera.GetTarget(), renderToDoc);
     // A clip plane is a distance along the view, so it scales as the view does
     // between the two spaces.
@@ -2378,8 +2385,11 @@ void NodeOverlay::Build() {
     // Link (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3). A drag the workspace changed
     // under ends where it is.
     skinning_ = state.workspace == Workspace::Skin;
-    if (skinning_)
+    if (skinning_) {
         skinView_ = edit::SkinRigView(*session);
+        // Its one hover is the skin overlay's, which is built after this.
+        hovered_ = std::exchange(litByHost_, kNoNode);
+    }
     // The viewport bar's eye is off: no kind is drawn, and so none is picked.
     if (!ctx_.app.OverlaysShown()) {
         if (!skinning_)
@@ -2471,7 +2481,6 @@ void NodeOverlay::Build() {
     // means to make. The Pose tool moves bones through its own overrides (§11.2),
     // which is SK3's.
     if (state.workspace == Workspace::Skin) {
-        hovered_ = kNoNode;
         tools::ResetGizmo(tools::GizmoOwner::Nodes);
         wantsMouse_ = false;
         return;

@@ -14,6 +14,7 @@
 #include "edit/edit_step.h"
 #include "edit/element_selection.h"
 #include "edit/physics_select.h"
+#include "edit/skin_pose.h"
 #include "edit/skin_state.h"
 #include "edit/uv_edit.h"
 #include "whiteout/flakes/types.h"
@@ -40,6 +41,9 @@ struct SelectionState {
     u32 primaryBone = ::whiteout::models::wem::kInvalidNode;
     std::vector<KeyRef> keys;
     PhysicsSelection physics;
+    /// Skin's test pose: no more the document than a selection is, and undone
+    /// as one, so a bone turned by hand goes back where a painted weight does.
+    TestPoseState pose;
 };
 
 /// A click, a marquee, Select All: the selection before and after, journalled

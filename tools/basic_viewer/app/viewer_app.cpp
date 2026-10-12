@@ -452,6 +452,17 @@ void ViewerApp::ApplyViewport() {
     for (const settings::BoolSetting* overlay : settings::kPhysicsOverlays)
         (settings.*overlay->set)(frame.physics);
     settings.SetLodOverride(frame.lod);
+    // The camera the main view is drawn through; a thumbnail's and a
+    // preview's are their own.
+    service_.SceneAt(ViewScene()).Camera().SetOrthographic(frame.orthographic && !OrthographicBlocked());
+}
+
+const char* ViewerApp::OrthographicBlocked() const {
+    // An actor that names its own shading model is an M2, an M3 or a Diablo III
+    // one; Warcraft III's leave it to the profile.
+    const renderer::model::Actor* actor = impl_->playback.FocusActor();
+    const bool own = actor && actor->shadingModel != renderer::core::ShadingModelId::None;
+    return own ? "viewport.view.orthographic.blocked" : nullptr;
 }
 
 void ViewerApp::UpdateEngine() {
@@ -463,7 +474,7 @@ void ViewerApp::UpdateEngine() {
     // The camera pose to the sound emitter before the tick fires SND events, so
     // 3D-positioned event objects pan and attenuate against this frame's camera.
     const auto& cam = service_.Scene().Camera();
-    const Vector3f eye = cam.GetSource();
+    const Vector3f eye = cam.GetOrbitSource();
     service_.Sound().SetListener(eye, cam.GetTarget() - eye, cam.GetUp());
 
     // Tick publishes the scene and restores the default one on exit, so the

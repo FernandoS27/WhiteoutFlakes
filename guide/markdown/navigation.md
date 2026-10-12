@@ -67,13 +67,14 @@ The view bar in Preview mode.
 <a id="menu-view"></a>
 ### The first plate: what the view looks through
 
-![The first plate's menu: Perspective and View Cube.](../../resources/guide/img/view-bar-view.webp)
+![The first plate's menu: Perspective, Orthographic and View Cube.](../../resources/guide/img/view-bar-view.webp)
 
 A model with no cameras of its own.
 
 |  |  |
 |---|---|
 | *Perspective* | The free camera, which the mouse moves. |
+| *Orthographic* | The free camera with no vanishing point: parallel lines stay parallel, and the View Cube's faces give true front, side and top views. For Warcraft III models. |
 | The model's cameras | Each of the model's own cameras, by name, under Perspective. Absent when it has none. See [Model cameras](#cameras). |
 | *View Cube* | Whether the View Cube is drawn. |
 

@@ -1315,7 +1315,7 @@ std::vector<u32> LoopOf(const ElementScope& scope, u32 mesh, u32 edge) {
     const wem::Mesh* at = ViewMesh(scope, mesh);
     if (!view || !at || !at->hasConnectivity())
         return {};
-    return geom::EdgeLoop(*at, view->points, geom::EdgeId(edge)).edges;
+    return geom::EdgeLoop(*at, view->points, geom::EdgeId(edge), geom::JoinDiagonals(*at)).edges;
 }
 
 std::vector<u32> PreviewPath(const ElementScope& scope, u32 mesh, u32 from, u32 to, const Vector3f& visible) {
@@ -3132,6 +3132,10 @@ UvRefusal UvSelect(const ElementScope& scope, ElementCommand command) {
     const u32 set = SetOf(scope);
     const UvLevel level = LevelOf(scope);
     UvSelections& picks = scope.session.UvPicksToChange();
+    // What Loop and Ring say when they select nothing more: whether they had
+    // an edge to start from, and whether any walk left it.
+    bool walkFrom = false;
+    bool walkedOn = false;
     for (const u32 m : UvMeshes(scope)) {
         const PreparedMesh* prepared = scope.views.Of(m);
         const wem::Mesh* view = ViewMesh(scope, m);
@@ -3219,14 +3223,26 @@ UvRefusal UvSelect(const ElementScope& scope, ElementCommand command) {
         case ElementCommand::Ring: {
             if (level != UvLevel::Edge)
                 break;
+            // Over the quads a triangulated mesh was cut from, as the Mesh
+            // levels walk it.
+            const std::vector<u8> diagonals = geom::JoinDiagonals(*view);
+            const auto pointsOf = [&](u32 e) {
+                const geom::HalfedgeId side = geom::Topology::halfedge(geom::EdgeId(e), 0);
+                const u32 a = prepared->points.pointOfVertex(topology.from(side).value());
+                const u32 b = prepared->points.pointOfVertex(topology.to(side).value());
+                return std::pair{std::min(a, b), std::max(a, b)};
+            };
             std::vector<u32> out;
             for (const u32 h : selection.edges.Items()) {
                 if (h >= topology.halfedgeCount())
                     continue;
                 const geom::EdgeId edge = geom::Topology::edge(geom::HalfedgeId(h));
                 const geom::ElementSet walked = command == ElementCommand::Loop
-                                                    ? geom::EdgeLoop(*view, prepared->points, edge)
-                                                    : geom::EdgeRing(*view, prepared->points, edge);
+                                                    ? geom::EdgeLoop(*view, prepared->points, edge, diagonals)
+                                                    : geom::EdgeRing(*view, prepared->points, edge, diagonals);
+                walkFrom = true;
+                for (const u32 e : walked.edges)
+                    walkedOn = walkedOn || pointsOf(e) != pointsOf(edge.value());
                 for (const u32 e : walked.edges)
                     for (u32 side = 0; side < 2; ++side) {
                         const geom::HalfedgeId side_h = geom::Topology::halfedge(geom::EdgeId(e), side);
@@ -3240,6 +3256,12 @@ UvRefusal UvSelect(const ElementScope& scope, ElementCommand command) {
         case ElementCommand::Sharp:
             break;
         }
+    }
+    if (command == ElementCommand::Loop || command == ElementCommand::Ring) {
+        if (!walkFrom)
+            return {"edit.uv.refused.walk_level"};
+        if (!walkedOn)
+            return {"edit.uv.refused.walk_none"};
     }
     return {};
 }
