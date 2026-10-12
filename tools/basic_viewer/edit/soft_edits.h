@@ -396,6 +396,14 @@ PhysicsEdit ResetSoftSwings(wem::Document& document, u32 model, u32 body);
 /// How many bones @p body uses as they are, and how many of them swing.
 void SoftSwingCount(const wem::SoftBody& body, u32& bones, u32& swinging);
 
+/// How far @p jiggle's swing moves the body in a clip, as a share of the
+/// body's size. @p over is that clip's run's (`SoftJiggleResult::over`): the
+/// most one way of swinging moves a point, over the *Limit*, which the ceiling
+/// then holds to 1.
+f32 SoftSwingReach(const wem::SoftEffect& jiggle, f32 over);
+/// Under this share of the body's size a swing is not seen.
+constexpr f32 kSoftSwingSeen = 0.01f;
+
 // ---- Kicks (§8.3) and what the body meets --------------------------------
 
 /// One of a Jiggle's kicks: an instant change of speed round a place.
@@ -404,7 +412,9 @@ struct SoftKick {
     wem::SoftPlace place; ///< A mesh, a face and weights on it. It has no radius.
     /// Model space; none is into the body at its place.
     Vector3f direction{0, 0, 0};
-    f32 strength = 2.0f; ///< In g.
+    /// In g. A body swings as a whole by the share of it a kick reaches, so
+    /// one of a few g is not seen: this one is.
+    f32 strength = 10.0f;
 };
 
 /// How long the span a mark is kept as is, seconds: its start is the mark.
@@ -416,8 +426,9 @@ std::vector<SoftKick> SoftKicksOf(const wem::SoftBody& body);
 bool SoftIsKick(const wem::SoftBody& body, u32 id);
 
 /// A kick added to the body's Jiggle: @p kick's place, direction and
-/// strength, under the body's next effect id, which @p made receives. Empty
-/// when the body has no Jiggle.
+/// strength, under the body's next effect id, which @p made receives. Given
+/// no place it lands on the body's front (a Bulge's `SoftDefaultPlace`): one
+/// with none does nothing. Empty when the body has no Jiggle.
 PhysicsEdit AddSoftKick(wem::Document& document, u32 model, u32 body, const SoftKick& kick, u32* made);
 /// The kick with @p kick's id replaced by @p kick. Empty when nothing changes.
 PhysicsEdit SetSoftKick(wem::Document& document, u32 model, u32 body, const SoftKick& kick);

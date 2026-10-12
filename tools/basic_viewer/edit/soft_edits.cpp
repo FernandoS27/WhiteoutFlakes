@@ -2125,14 +2125,17 @@ bool SoftIsKick(const wem::SoftBody& body, u32 id) {
 PhysicsEdit AddSoftKick(wem::Document& document, u32 model, u32 body, const SoftKick& kick, u32* made) {
     if (KicksIn(document, model, body) == nullptr)
         return {};
+    const wem::SoftPlace place = kick.place.mesh != wem::kInvalidIndex
+                                     ? kick.place
+                                     : SoftDefaultPlace(document, model, body, wem::SoftEffectKind::Bulge);
     PhysicsState before = CapturePhysics(document, model);
     wem::SoftBody& owner = *document.models[model].physics.softBody(body);
     wem::SoftJiggle& jiggle = *KicksIn(document, model, body);
     const u32 id = owner.nextEffect++;
     jiggle.kickIds.push_back(id);
-    jiggle.kickMesh.push_back(kick.place.mesh);
-    jiggle.kickFace.push_back(kick.place.face);
-    jiggle.kickWeights.push_back(kick.place.weights);
+    jiggle.kickMesh.push_back(place.mesh);
+    jiggle.kickFace.push_back(place.face);
+    jiggle.kickWeights.push_back(place.weights);
     jiggle.kickDirection.push_back(kick.direction);
     jiggle.kickStrength.push_back(kick.strength);
     if (made)
@@ -2224,6 +2227,13 @@ PhysicsEdit SetSoftColliders(wem::Document& document, u32 model, u32 body, std::
     PhysicsState before = CapturePhysics(document, model);
     owner.physics.softBody(body)->colliders = std::move(wanted);
     return FinishPhysics(document, model, std::move(before));
+}
+
+f32 SoftSwingReach(const wem::SoftEffect& jiggle, f32 over) {
+    if (!jiggle.jiggle)
+        return 0.0f;
+    return std::clamp(over, 0.0f, 1.0f) * std::clamp(jiggle.jiggle->limit, 0.01f, 4.0f) *
+           std::clamp(jiggle.amount, 0.0f, 4.0f);
 }
 
 void SoftSwingCount(const wem::SoftBody& body, u32& bones, u32& swinging) {

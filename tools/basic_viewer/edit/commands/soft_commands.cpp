@@ -1086,7 +1086,7 @@ CommandResult SoftKickCommand(CommandContext& context, const json::Value& json) 
     u32 which = named ? static_cast<u32>(std::max(args.Number("kick", 0.0f), 0.0f)) : 0;
     const std::optional<Vector3f> direction = args.Has("direction") ? args.Vec3("direction") : std::nullopt;
     const bool hasStrength = args.Has("strength");
-    const f32 strength = args.Number("strength", 2.0f);
+    const f32 strength = args.Number("strength", SoftKick{}.strength);
     const std::optional<u32> clip = args.OptionalHandle(HandleKind::Clip, "clip");
     if (!args.Ok())
         return args.Failed();
@@ -1168,9 +1168,13 @@ CommandResult SoftKickCommand(CommandContext& context, const json::Value& json) 
     const bool placed = kick.place.mesh != wem::kInvalidIndex;
     char strong[32];
     std::snprintf(strong, sizeof strong, "%.1f", static_cast<double>(kick.strength));
+    bool lands = false;
+    for (const u32 each : SoftClips(session.Document(), session.ModelIndex()))
+        lands = lands || !SoftKickMarks(session.Document(), session.ModelIndex(), each, id, which).empty();
     out.text = std::string(add ? "Added kick " : "Changed kick ") + std::to_string(which) + ": " + strong + " g" +
                (placed ? "" : ", not placed yet (place {mesh, face, weights}), so it does nothing") +
-               ". It lands where at puts it in a clip, and only where the Jiggle acts.";
+               (lands ? ". It lands where at puts it in a clip, and only where the Jiggle acts."
+                      : ". It lands in no animation yet: clip and at say when.");
     return out;
 }
 
@@ -1729,13 +1733,39 @@ CommandResult FinishSoftBake(EditSession& session, const SoftBakeJob& prepared, 
         one.set("area_by_bones", std::move(byBones));
         bodies.push(std::move(one));
     }
+    // What each Jiggle did, a clip: nothing else says a swing no eye would
+    // find. The reports are in the order the clips were baked in.
+    json::Value swings = json::Value::array();
+    const std::vector<u32> order = wem::BakeOrder(session.Document(), clips);
+    std::string quiet;
+    for (usize c = 0; c < order.size() && c < done.reports.size(); ++c)
+        for (const wem::BakeReport::SoftLine& line : done.reports[c].soft) {
+            const wem::SoftBody* body = owner.physics.softBody(line.body);
+            const wem::SoftEffect* jiggle = body != nullptr ? SoftJiggleOf(*body) : nullptr;
+            if (jiggle == nullptr || !jiggle->enabled)
+                continue;
+            const f32 reach = SoftSwingReach(*jiggle, line.push);
+            json::Value row = json::Value::object();
+            row.set("clip", Str(session.Handles().HandleOf(HandleKind::Clip, order[c])));
+            row.set("body", Num(line.body));
+            row.set("reach", Approx(reach));
+            row.set("push_over_limit", Approx(line.push));
+            row.set("at_end", Approx(line.atEnd));
+            swings.push(std::move(row));
+            if (reach < kSoftSwingSeen)
+                quiet += (quiet.empty() ? "" : ", ") + session.Document().clips[order[c]].name;
+        }
     out.data.set("clips", ClipHandles(session, clips));
     out.data.set("bodies", std::move(bodies));
+    out.data.set("jiggle", std::move(swings));
     out.data.set("dry_run", json::Value::boolean(dry));
     out.data.set("changed", json::Value::boolean(wrote));
     out.text = std::string(dry ? "A bake would write " : "Baked ") + std::to_string(keys) + " key(s) of the soft bodies in " +
                std::to_string(clips.size()) + " clip(s)" +
                (dry ? ". Nothing was written." : wrote ? ", as one undo step." : ": the keys it already held, so nothing changed.");
+    if (!quiet.empty())
+        out.text += " The Jiggle moves the body under a hundredth of its size in " + quiet +
+                    ": little there throws it (jiggle[].reach). A kick, a lower looseness or a larger amount shows it.";
     return out;
 }
 
@@ -1915,7 +1945,9 @@ void RegisterSoftCommands(CommandRegistry& r) {
     r.Add("soft_kick",
           "A kick of a soft body's Jiggle: an instant change of speed round a place on the body, in g, which throws "
           "the body's swing. add: true makes one; kick: its id changes it; remove: true takes it away with its "
-          "marks. place is {mesh, face, weights} as an effect's is, and until it has one a kick does nothing. "
+          "marks. place is {mesh, face, weights} as an effect's is, or {point}; a new one given none lands on the "
+          "body's front. A body swings as a whole by the share of it a kick reaches: under about 5 g one is hard to "
+          "see. "
           "direction is [x, y, z] in the model's space; [0, 0, 0], or none, is into the body where it lands. at, "
           "with clip, replaces when it lands in that animation: seconds from its start.",
           R"({"type":"object","properties":{"body":{"description":"A soft body's id or name; the only one when absent."},
@@ -1923,7 +1955,7 @@ void RegisterSoftCommands(CommandRegistry& r) {
             "remove":{"type":"boolean","default":false},
             "place":{"type":"object","description":"{point: [x, y, z]}, the face of the body nearest a point of the model, or {mesh, face, weights}: a face and weights on its first triangle."},
             "direction":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
-            "strength":{"type":"number","minimum":0,"maximum":50,"default":2,"description":"In g."},
+            "strength":{"type":"number","minimum":0,"maximum":50,"default":10,"description":"In g. Under about 5 a kick is hard to see."},
             "clip":{"description":"A clip handle: where at lands."},
             "at":{"description":"Seconds from the clip's start: a number or a list. [] clears its marks there."}},
             "additionalProperties":false})",

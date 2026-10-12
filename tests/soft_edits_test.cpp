@@ -2415,6 +2415,58 @@ TEST_CASE("G-S3 a Jiggle's kicks are its own, with their marks, and a body meets
     CHECK_FALSE(wem::Validate(session.Document(), wem::ValidateLevel::Structural).hasErrors());
 }
 
+TEST_CASE("soft a kick given no place lands on the body's front, hard enough to see, and a swing says how far it goes",
+          "[soft][edits][jiggle][kicks]") {
+    edit::EditSession session{Figure(), wem::ProfileId::Wc3Reforged};
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    const auto model = [&]() -> const wem::Model& { return session.Document().models[0]; };
+    u32 made = 0;
+    edit::SoftMakeOptions options;
+    options.detail = 8;
+    REQUIRE(session.Commit(
+        edit::MakeSoft(session.Document(), 0, wem::ProfileId::Wc3Reforged, Upper(model()), options, &made)));
+    const auto body = [&]() -> const wem::SoftBody& { return *model().physics.softBody(made); };
+    u32 jiggle = 0;
+    REQUIRE(session.Commit(edit::AddSoftEffect(session.Document(), 0, made, wem::SoftEffectKind::Jiggle, &jiggle)));
+    // How far the Jiggle swings over the Stand, as its run measures it.
+    const auto reach = [&] {
+        const wem::Document& document = session.Document();
+        const u32 steps = 30;
+        const f32 dt = document.clips[stand].duration / static_cast<f32>(steps);
+        const wem::SoftGoalRun goal = wem::RunSoftGoal(document, 0, made, stand, steps, dt, ExactPose(document, stand));
+        return edit::SoftSwingReach(*body().effect(jiggle), wem::SwingSoft(document, 0, made, goal, nullptr).swing.over);
+    };
+    const f32 still = reach();
+
+    // A kick as the panel adds one: no place said. It is put on the body's front.
+    u32 kick = 0;
+    REQUIRE(session.Commit(edit::AddSoftKick(session.Document(), 0, made, edit::SoftKick{}, &kick)));
+    const edit::SoftKick placed = edit::SoftKicksOf(body()).back();
+    CHECK(placed.id == kick);
+    REQUIRE(placed.place.mesh != wem::kInvalidIndex);
+    const wem::SoftPlace front = edit::SoftDefaultPlace(session.Document(), 0, made, wem::SoftEffectKind::Bulge);
+    CHECK(placed.place.mesh == front.mesh);
+    CHECK(placed.place.face == front.face);
+    {
+        const wem::SoftRig rig(model(), made);
+        CHECK(wem::ResolveSoftPlace(model(), rig, placed.place).valid);
+    }
+    // Marked nowhere it lands nowhere. Marked, it throws the swing far enough to see.
+    CHECK(reach() == Approx(still));
+    const f32 mark[] = {0.1f};
+    REQUIRE(session.Commit(edit::SetSoftKickMarks(session.Document(), 0, stand, made, kick, mark)));
+    const f32 kicked = reach();
+    CHECK(kicked > still);
+    CHECK(kicked >= edit::kSoftSwingSeen);
+
+    // The reach is the push, held to the Limit, by the Amount.
+    wem::SoftEffect value = *body().effect(jiggle);
+    CHECK(edit::SoftSwingReach(value, 0.5f) == Approx(0.5f * value.jiggle->limit * value.amount));
+    CHECK(edit::SoftSwingReach(value, 7.0f) == Approx(value.jiggle->limit * value.amount));
+    value.amount = 0.0f;
+    CHECK(edit::SoftSwingReach(value, 7.0f) == 0.0f);
+}
+
 TEST_CASE("G-S2 a Bulge from contact has a row with nothing to meet, and one for too few lumps to show it",
           "[soft][edits][contact]") {
     edit::EditSession session{Figure(), wem::ProfileId::Wc3Reforged};

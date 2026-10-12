@@ -1899,6 +1899,13 @@ bool SoftEditor::BuildJiggle(edit::EditSession& session, const wem::SoftBody& bo
                   static_cast<double>(std::log(100.0f) / (wem::SoftDampingOf(jiggle.bounce) * 6.2831853f * looseness)));
     Note(line);
     if (const wem::SoftRun* run = st.preview.RunOf(body.id)) {
+        // How far, in the animation shown: one that moves slowly throws it
+        // too little to see, and nothing else here says so.
+        const f32 reach = edit::SoftSwingReach(value, run->swing.over);
+        std::snprintf(line, sizeof line, T("soft.jiggle.reach"), static_cast<double>(reach * 100.0f));
+        Note(line);
+        if (reach < edit::kSoftSwingSeen)
+            Note(T("soft.jiggle.quiet"));
         if (run->swing.over > 1.0f)
             Note(T("soft.jiggle.limited"));
         if (run->swing.atEnd > 0.1f)
@@ -1958,14 +1965,27 @@ bool SoftEditor::BuildKicks(edit::EditSession& session, const wem::SoftBody& bod
         edit::CancelSoftEffect(session.Document(), modelIndex, st.hold);
     };
     if (add) {
+        // It lands at once, as an effect added shows at once: on the body's
+        // front, at the playhead of the animation the strip is on, one undo
+        // step. The next click on the body moves it.
         settle();
+        if (!edit::IsModelClip(session.Document(), modelIndex, soft.clip))
+            soft.clip = edit::SoftClipToShow(session.Document(), modelIndex, id, soft.clip);
+        const bool shown = edit::IsModelClip(session.Document(), modelIndex, soft.clip);
         u32 made = 0;
-        if (session.Commit(edit::AddSoftKick(session.Document(), modelIndex, id, edit::SoftKick{}, &made))) {
-            // New, it has no place: the next click on the body gives it one.
+        session.BeginGroup(T("soft.kick.add"));
+        const bool added = session.Commit(edit::AddSoftKick(session.Document(), modelIndex, id, edit::SoftKick{}, &made));
+        if (added && shown) {
+            const f32 mark[] = {static_cast<f32>(soft.ms) / 1000.0f};
+            session.Commit(edit::SetSoftKickMarks(session.Document(), modelIndex, soft.clip, id, made, mark));
+        }
+        session.EndGroup();
+        if (added) {
             soft.kick = made;
             soft.kicking = true;
             soft.placing = false;
             soft.painting = false;
+            Play(session);
         }
         return true;
     }
@@ -1994,7 +2014,7 @@ bool SoftEditor::BuildKicks(edit::EditSession& session, const wem::SoftBody& bod
         // Its strength is written when the slider is let go.
         f32 strength = kickHeld_ == kick.id ? kickStrength_ : kick.strength;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-        if (ImGui::SliderFloat(Id("soft.kick.strength").c_str(), &strength, 0.5f, 20.0f, "%.1f g",
+        if (ImGui::SliderFloat(Id("soft.kick.strength").c_str(), &strength, 0.5f, 50.0f, "%.1f g",
                                ImGuiSliderFlags_AlwaysClamp)) {
             kickHeld_ = kick.id;
             kickStrength_ = strength;

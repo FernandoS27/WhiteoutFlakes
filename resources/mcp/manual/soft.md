@@ -43,6 +43,8 @@ How to make part of a model soft (a belly, a slime, a creature of water), give i
 - `span {effect, clip | clips | every, from?, to?, ease_in?, ease_out?}`, in seconds. With no `to` it is the whole clip. The eases lie inside the span.
 - A looping clip closes: a Wobble, a Ripple and a pulse make whole cycles a loop.
 - A Jiggle acts in every clip. In a clip played once it starts at rest and may still swing at the end; a lower `bounce` settles it sooner.
+- A Jiggle answers how fast the body's motion changes, so a slow Stand may throw it under a hundredth of the size, which no eye finds. `bake` says how far it swings in each clip: `jiggle[].reach`, a share of the size (`push_over_limit` over 1 is a swing the limit held back). To show more in a quiet clip, lower `looseness` (0.5 to 0.7 fills a 2 s Stand), or add a kick.
+- `kick {add: true, clip, at}` lands on the body's front at 10 g unless `place` and `strength` say otherwise. A body swings as a whole by the share of itself a kick reaches: under about 5 g one is hard to see.
 
 ## Checking
 

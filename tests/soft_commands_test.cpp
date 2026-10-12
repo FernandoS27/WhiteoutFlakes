@@ -431,6 +431,8 @@ TEST_CASE("soft commands: a bake runs only from its tool, a dry run writes nothi
           static_cast<double>(Physics(session).soft[0].lumps.size()));
     CHECK(body.find("keyed_in_place")->size() == static_cast<usize>(body.numberOf("bones_as_they_are")));
     CHECK(body.find("area_by_bones")->size() == 4u);
+    // No Jiggle: no swing to say anything of.
+    CHECK(dry.data.find("jiggle")->size() == 0u);
 
     // The bake: one undo step; then nothing needs it.
     const commands::CommandResult baked = curated("{}");
@@ -817,6 +819,50 @@ TEST_CASE("soft commands: soft_link says when a bone used as it is comes to be r
     CHECK(kindOf("b1") == wem::SoftLumpKind::Copy);
     // The link's own bone is carried with its keys: it stays as it is.
     CHECK(kindOf("b2") == wem::SoftLumpKind::Bone);
+}
+
+TEST_CASE("soft commands: a bake says how far a Jiggle swings in a clip, and a kick given no place lands at once",
+          "[soft][commands][kicks]") {
+    edit::EditSession session{soft_fixture::Figure(), wem::ProfileId::Wc3Reforged};
+    const auto model = [&]() -> const wem::Model& { return session.Document().models[0]; };
+    Ok(session, "soft_make", Naming(session, "meshes", edit::HandleKind::Mesh, 0, R"(,"name":"Jelly","detail":8)"));
+    const auto body = [&]() -> const wem::SoftBody& { return model().physics.soft[0]; };
+    Ok(session, "soft_effect_add", R"({"kind":"jiggle"})");
+    const commands::CommandSpec* bake = commands::Registry().Get("soft_bake");
+    REQUIRE(bake != nullptr);
+    const std::string clip(session.Handles().HandleOf(edit::HandleKind::Clip, 0));
+    // A dry run of that clip's bake: the Jiggle's row there.
+    const auto swing = [&] {
+        json::ParseResult parsed = json::Parse(R"({"dry_run":true,"clips":[")" + clip + R"("]})");
+        REQUIRE(parsed.ok());
+        const commands::CommandResult dry =
+            mcp::RunGrouped(session, *bake, *parsed.value, "MCP: soft_body bake", nullptr, /*curated=*/true);
+        INFO(dry.error << dry.text);
+        REQUIRE(dry.ok);
+        REQUIRE(dry.data.find("jiggle")->size() == 1u);
+        const json::Value& row = dry.data.find("jiggle")->at(0);
+        CHECK(row.find("clip")->asString() == clip);
+        CHECK(row.find("body")->asU32() == body().id);
+        // What is not seen is said in words too.
+        CHECK((dry.text.find("little there throws it") != std::string::npos) ==
+              (row.numberOf("reach") < static_cast<double>(edit::kSoftSwingSeen)));
+        return row.numberOf("reach");
+    };
+    const double quiet = swing();
+    // No place and no strength said: on the body's front, at the strength that shows.
+    const commands::CommandResult added =
+        UndoesWhole(session, "soft_kick", R"({"add":true,"clip":")" + clip + R"(","at":0.1})");
+    REQUIRE(edit::SoftKicksOf(body()).size() == 1u);
+    CHECK(edit::SoftKicksOf(body())[0].place.mesh != wem::kInvalidIndex);
+    CHECK(edit::SoftKicksOf(body())[0].strength == edit::SoftKick{}.strength);
+    CHECK(added.text.find("not placed") == std::string::npos);
+    REQUIRE(added.data.find("lands")->size() == 1u);
+    const double kicked = swing();
+    CHECK(kicked > quiet);
+    CHECK(kicked >= static_cast<double>(edit::kSoftSwingSeen));
+    // One added with no mark says that it lands nowhere yet.
+    const commands::CommandResult bare = Ok(session, "soft_kick", R"({"add":true})");
+    CHECK(bare.text.find("lands in no animation yet") != std::string::npos);
 }
 
 TEST_CASE("soft commands: a Jiggle's kick is added, placed, marked and removed; a body's colliders are listed and set",
