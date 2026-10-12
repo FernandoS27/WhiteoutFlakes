@@ -3,18 +3,19 @@
   "title": "Taller",
   "standfirst": "El Taller contiene las herramientas que trabajan sobre el modelo entero, o que traen algo de otro modelo. Cada una es un pequeño espacio de trabajo propio: elegir una cambia el grupo {{UI:ribbon.group.workshop}} de la cinta de opciones, el panel y lo que muestra la vista.",
 
-  "alt.shot": "El Taller: su menú de herramientas abierto bajo la cinta de opciones, con cinco herramientas bajo Animación, cuatro bajo Escena y una bajo Cámara, con Reescalar escena marcada, y el formulario de esa herramienta en el panel de la derecha. Dos marcas numeradas.",
+  "alt.shot": "El Taller: su menú de herramientas abierto bajo la cinta de opciones, con seis herramientas bajo Animación, cuatro bajo Escena y una bajo Cámara, con Reescalar escena marcada, y el formulario de esa herramienta en el panel de la derecha. Dos marcas numeradas.",
   "fig.shot": "El {{UI:ribbon.mode.workshop}}, con su menú de herramientas abierto y {{UI:workshop.tool.scene_rescale}} elegida.",
   "leg.tool": "<strong>El botón de herramienta</strong>, el primero del grupo {{UI:ribbon.group.workshop}}, con su menú abierto. Su descripción emergente: {{UIT:workshop.tool.tip}}. Todo lo demás que haya en el grupo pertenece a la herramienta elegida.",
   "leg.panel": "<strong>El panel {{UI:ribbon.mode.workshop}}.</strong> La misma elección en un cuadro bajo {{UI:workshop.tool}} y, después, el formulario de la herramienta.",
 
   "for.p1": "Los demás espacios de trabajo editan cada uno una parte de un modelo, una cosa cada vez. Una herramienta del Taller es un trabajo entero: cambiar el tamaño del modelo, traer las animaciones de otro modelo, romper un muro en escombros. Pide unas pocas decisiones, muestra lo que pasaría y lo hace de una sola pulsación.",
-  "for.p2": "Hay diez, en tres grupos: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} y {{UI:workshop.category.camera}}.",
+  "for.p2": "Hay once, en tres grupos: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} y {{UI:workshop.category.camera}}.",
 
   "h.tools": "Las herramientas",
   "th.tool": "Herramienta",
   "t.anim_transfer": "Reproduce las animaciones de otro modelo en el esqueleto de este, y trae las que elijas. Los dos esqueletos no tienen por qué coincidir: la herramienta empareja sus huesos, y tú corriges las parejas en las que se ha equivocado.",
   "t.track_sets": "Agrupa pistas que una animación reproduce en una capa propia, por encima del resto de la animación, como hacen las animaciones de cuerpo dividido de StarCraft II. La exportación a StarCraft II los escribe. Los demás formatos reproducen todas las pistas juntas.",
+  "t.soft_body": "Vuelve blanda una parte del modelo. Su piel sigue unos bultos que crea la herramienta, sobre las animaciones se ponen efectos como una onda, un temblor, una hinchazón o un derretimiento, y un horneado escribe lo que hacen los bultos como claves en huesos, que cualquier juego reproduce. El tutorial <a href=\"tutorial-soft.html\">Un cuerpo blando para el elemental de agua</a> lo recorre.",
   "t.fracture": "Rompe las mallas elegidas en piezas, a lo largo de planos que colocas o alrededor de un centro. Cada pieza recibe un hueso propio, que mueve la física o al que tú pones claves, y sobre el borrador se puede reproducir una explosión antes de que nada de ello pase a formar parte del modelo.",
   "tools.p1": "La mayoría comparten una costumbre, que sus propias descripciones repiten: la vista muestra una vista previa del resultado mientras se rellena el formulario, y el modelo solo cambia cuando se pulsa el botón principal de la herramienta. Esa pulsación es un solo paso para {{UI:edit.undo}}.",
 

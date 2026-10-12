@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チュートリアル：ウォーターエレメンタルのソフトボディ - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
+<a class="sec" href="workshop.html#work">作業の流れ</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のマテリアルと法線</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#material">4. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">5. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">6. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#look">7. 別の 2 通りの表示で見る</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線とタンジェント</a>
+<a class="sec" href="tutorial-materials.html#save">10. 全体を見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>ウォーターエレメンタルのソフトボディ</a>
+<a class="sec" href="tutorial-soft.html#tools">使うもの</a>
+<a class="sec" href="tutorial-soft.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 編集モードに入り、ツールへ</a>
+<a class="sec" href="tutorial-soft.html#points">3. 柔らかくする部分を選ぶ</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. ランプ</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. リップルを、すべてのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#squash">6. スクワッシュとストレッチを、7 つのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. ジグルを、歩行と攻撃に</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 攻撃には、もっと強いスクワッシュとストレッチを</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 水たまりからの誕生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. スウェイを、Stand 2 に</a>
+<a class="sec" href="tutorial-soft.html#blob">11. ウォブルとブロブを、Stand 3 に</a>
+<a class="sec" href="tutorial-soft.html#death">12. 滴り落ちる死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. ベイクする</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 再生する</a>
+<a class="sec" href="tutorial-soft.html#save">15. 保存する</a>
+<a class="sec" href="tutorial-soft.html#bones">16. ボーンを見る</a>
+<a class="sec" href="tutorial-soft.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-soft">
+<p class="eyebrow">チュートリアル</p>
+<h1>チュートリアル：ウォーターエレメンタルのソフトボディ</h1>
+<p class="standfirst">Warcraft III のウォーターエレメンタルは水でできていますが、アニメーションは、ほかのクリーチャーと同じように付けられています。アニメーションがボーンを回し、スキンは、ボーンが運ぶところへ動くだけで、それ以外のどこへも行きません。波打つところも、遅れるところも、膨らむところも、どこにもありません。<span class="ui">ソフトボディ</span>ツールは、その 2 つ目の動きを、最初の動きの上に重ねます。うねりがスキンの上を走り、腕がパンチに向かって伸び、体は、誕生のときには水たまりから立ち上がり、死亡のときにはストランドになって流れ落ちます。そして、そのすべてが、最後にはボーンのキーになります。ゲームが再生できるのは、それだけだからです。16 のステップがあり、1 つを除いて、どれにも再生できるクリップが付いています。そのほぼすべてを、<span class="ui">ワークショップ</span>の 1 つのツールで行います。</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/soft-birth-after-play.webp"><img src="../img/soft-birth-after.webp" width="540" height="444" loading="lazy" alt="プレビューで右側から見たウォーターエレメンタル。誕生のしぶきの下で、水たまりから半分ほど立ち上がり、前かがみになっている。"></a>
+    <figcaption>ステップを終えたあとの <code>Birth</code>：ボディが水たまりから立ち上がります。</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/soft-death-after-play.webp"><img src="../img/soft-death-after.webp" width="540" height="444" loading="lazy" alt="右側から見た、死亡の終わりのエレメンタル。細くなった姿で、腕と胸から地面まで、水のストランドが垂れ下がっている。"></a>
+    <figcaption><code>Death 1</code>：振り回され、細くなり、ストランドになって流れ落ちます。</figcaption>
+  </figure>
+</div>
+<p>ゲームの中のモデルは、柔らかくなれません。モデルにあるのは、ボーンだけです。スキンのすべての点は、いくつかのボーンに乗っていて、アニメーションとは、それらのボーンのキーのことです。そこで、このツールは、ボーンから柔らかさを作ります。選んだ部分に、スキンが乗るための<strong>ランプ</strong>をひと組与え、ボディがどう動くかを指定する<strong>エフェクト</strong>を追加すると、<strong>ベイク</strong>が、各アニメーションで各ランプが何をすべきかを計算し、それをキーとして書き込みます。ファイルの中では、ランプはほかと変わらないボーンで、ゲームは、それと知らずに再生します。</p>
+<p>各ステップは録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。録画では、モデルをゲーム自身のアーカイブから取り出しているので、その方法で始めるには、Definitive Edition のアートを含む Warcraft III がインストールされている必要があります。ゲームがない場合は、プログラムに付属する <code>samples</code> フォルダーの <code>WaterElementalDE.wem</code> から始めます。その方法は、ステップ 1 にあります。その隣の <code>WaterElementalSoftBodyFinal.wem</code> は、完成したモデルで、ソフトボディが、エフェクトも、バーも、ベイクも含めて丸ごと入っています。録画が終わったあとにもう少し手を加えてあるので、設定の一部は下のものと違い、死亡は 1 秒長く、最後は水たまりになります。ウィンドウの各部になじみがなければ、先に<a href="index.html">ウィンドウ</a>を読んでください。この作業を行うワークスペースについては、<a href="workshop.html">ワークショップ</a>を読んでください。</p>
+<div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。クリップに音声はなく、間は短くしてあります。</p></div>
+<div class="note warn"><p><strong>琥珀色の縁取りのボックスは、注意書きです。</strong>下に 2 つあります。この録画は、1 点を除いて、最後までうまくいっています。攻撃と死亡が、ボディがまだ揺れているうちに終わるのを、そのままにしているのです。どうすればよいかは、ステップ 13 にあります。もう 1 つはステップ 16 にあり、押すとすべてのエフェクトがキーに変わるボタンについてのものです。</p></div>
+
+<h2 id="tools">使うもの</h2>
+<p>8 個あり、プログラム自身の言葉で示します。それぞれをいつ押すかは、下のステップで説明します。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>ツール</th><th>場所</th><th>プログラムの説明</th><th>キー</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">ソフトボディ</span></td><td><span class="ui">ワークショップ</span>のツールのボックス</td><td>柔らかくする点を選びます。点が乗るボーンごとにランプが 1 つ作られます。ベイクするまでは、モデルは元のとおりに再生されます。</td><td></td></tr>
+      <tr><td><span class="ui">点を選ぶ</span></td><td>リボンの<span class="ui">ワークショップ</span>グループと、パネル</td><td>柔らかくする部分をビューで選びます。メッシュ全体、またはメッシュと同じように面を選べます。選んだ部分の点が領域になります。</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">ソフトボディを作成</span></td><td>パネルの<span class="ui">ランプ</span>セクション</td><td>選んだ点をソフトボディにします。元に戻す 1 ステップです。ベイクするまでは、モデルは元のとおりに再生されます。</td><td></td></tr>
+      <tr><td><span class="ui">エフェクトを追加</span></td><td>リボンの<span class="ui">ワークショップ</span>グループと、パネル</td><td>ソフトボディにエフェクトを追加します: 膨らみ、こぶ、揺れ。</td><td></td></tr>
+      <tr><td><span class="ui">すべてのアニメーションで</span></td><td>パネルにある、エフェクトのフォーム</td><td>スパンを配置していないすべてのアニメーションでオンになります。アニメーションにスパンを配置すると、そこではスパンが優先されます。</td><td></td></tr>
+      <tr><td><span class="ui">配置</span></td><td>ビューの下のストリップにある、エフェクトの行</td><td>このアニメーション全体にエフェクトを配置します。</td><td></td></tr>
+      <tr><td><span class="ui">ベイク</span></td><td>リボンの<span class="ui">ワークショップ</span>グループと、パネル</td><td>ソフトボディの動きをキーとしてアニメーションに書き込みます。</td><td></td></tr>
+      <tr><td><span class="ui">ランプを実際のボーンにする</span></td><td>パネルの最下部</td><td>コピーとサーフェスのランプをボーンとしてモデルに追加します。レーンはスキン ウェイトに、ベイク済みトラックはキーになります。スキンやアニメーションで手作業で編集するための方法です。実行後、ソフトボディはなくなります。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>このページは、4 つの言葉で成り立っています。<strong>ランプ</strong>は、スキンの柔らかい部分が乗るハンドルです。その下にあるボーンごとに 1 つあり、さらにサーフェスの上にも配られます。<strong>エフェクト</strong>は、ボディの動き方の 1 つです。さざ波、揺れ、膨らみといったものです。<strong>スパン</strong>は、アニメーションの中でエフェクトが作用する区間で、ビューの下のストリップに、バーとして描かれます。<strong>ベイク</strong>は、あるアニメーションでエフェクトが行うことを、ランプのキーに変えます。</p>
+<p>アニメーションをベイクするまで、モデルは、そのアニメーションを元のとおりに再生します。ビューが表示しているのは、プレビューです。ですから、このページのどのエフェクトも、試して、変えて、捨てることができ、ステップ 13 までは、何の代償も払わずに済みます。</p>
+
+<h2 id="open">1. ウォーターエレメンタルを開く</h2>
+<ol>
+  <li>リボンの<span class="ui">ツール</span>グループの<span class="ui">ストレージ</span>を押します。ビューの上に、<span class="ui">ストレージエクスプローラー</span>が開きます。</li>
+  <li>ゲームとして Warcraft III を選んだ状態で、<code>_de.w3mod</code>、<code>units</code>、<code>human</code> と下りていき、<code>waterelemental</code> まで進みます。録画のエクスプローラーは、ファイルをツリーで表示していて、以前に開いたときのまま、最初からそこにいます。</li>
+  <li><code>waterelemental.mdx</code> をダブルクリックします。モデルは専用のタブで開き、<code>Stand 1</code> を再生します。隅の × 印で、エクスプローラーを閉じます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-open-play.webp"><img src="../img/soft-open.webp" width="1280" height="740" loading="lazy" alt="プレビューで正面から見たウォーターエレメンタル。青い水でできた姿で、頭にはひれがあり、両方の手首に赤い腕輪を着け、足元には水しぶきがある。"></a>
+  <figcaption><span class="ui">ストレージ</span>、ファイルのダブルクリック、そしてエクスプローラーを閉じたところ。</figcaption>
+</figure>
+<ol start="4">
+  <li>リボンの<span class="ui">アニメーション</span>リストを開きます。エレメンタルには、8 つのアニメーションがあります。<code>Stand 1</code>、<code>Stand 2</code>、<code>Stand 3</code>、<code>Walk 1</code>、<code>Death 1</code>、<code>Birth</code>、<code>Attack 1</code>、<code>Cinematic Stand One</code> です。</li>
+  <li>録画は、そのままステップ 2 へ進みます。それに続く前に、8 つのうちのいくつかを再生し、ビューを回します。動きよりも、スキンをよく見てください。腕が振られても、胸は元の形のままです。こぶしが止まっても、その先へ動き続けるものは何もありません。そのあと、<code>Stand 1</code> に戻します。</li>
+</ol>
+<div class="note"><p><strong>ゲームがない場合。</strong><span class="ui">開く</span>を押し、<code>samples</code> フォルダーの <code>WaterElementalDE.wem</code> を選びます。どのプロファイルとして開くかを尋ねるボックスが出ます。このファイルが持つプロファイルは、<span class="ui">Warcraft III (Definitive Edition)</span> の 1 つです。<span class="ui">開く</span>を押します。これは、同じモデルをドキュメントとして保存したものなので、ステップ 2 では、そのままレールへ進みます。録画と違う点が、3 つあります。体は、水のフレームのセットを順に再生するテクスチャをまとっています。<a href="tutorial-mana.html">マナエレメンタル</a>で説明している方法で作ったものです。テクスチャはゲームのものなので、ゲームがなければ、テクスチャなしで描かれます。そして、メッシュは、録画のモデルの 2 つに対して 3 つあり、点の数は、録画のモデルの 3049 に対して 2772 です。ボーンとランプは録画のものと同じで、ベイクの結果は、録画のものとキー 100 個以内の差に収まります。</p></div>
+
+<h2 id="edit">2. 編集モードに入り、ツールへ</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-optimize.webp" width="340" height="292" loading="lazy" alt="「モデルを編集」の下のリスト。見出しは「変換で最適化するもの:」で、チェックの入った選択肢が 6 つ、入っていない選択肢が 1 つ（「半透明のものも含める」）あり、「編集」と「キャンセル」のボタンがある。ポインターは「編集」の上にある。">
+  </figure>
+  <div>
+    <ol>
+      <li><span class="ui">モデルを編集</span>を押します：「このモデルを編集可能なドキュメントに変換します」。その下に、変換で整理できるもののリストが開きます。</li>
+      <li>チェックは最初のままにして、<span class="ui">編集</span>を押します。レールのワークスペースが使えるようになり、ウィンドウの右上に、何が整理されたかが表示されます：「最適化: メッシュ 0 個を結合、0 個を破棄、ノード 11 個を削除、マテリアル 0 個を結合または削除、キー 1046 個を削除。」</li>
+      <li>レールで、最後のワークスペースである<span class="ui">ワークショップ</span>を選びます。最初のツールである<span class="ui">アニメーション転送</span>が選ばれた状態で開きます。</li>
+    </ol>
+  </div>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-tools.webp" width="313" height="440" loading="lazy" alt="開いた状態の、パネルのツールのボックス。「アニメーション」の下に「アニメーション転送」、「トラックセット」、「ポーズステージ」、「アニメーションレイヤー」、「キーを削減」、「ソフトボディ」、「シーン」の下に「シーンのスケール変更」、「シーンの結合」、「破砕」、「範囲」、「カメラ」の下に「ポートレート作成」がある。ポインターは「ソフトボディ」の上にある。">
+    <figcaption>ツールのボックス：3 つのグループに、11 個のツール。</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>パネルの上部で、<span class="ui">ツール</span>という文字の横にあるボックスを開き、<span class="ui">ソフトボディ</span>を選びます。<span class="ui">アニメーション</span>の下の、最後のツールです。リボンの<span class="ui">ワークショップ</span>グループの最初のボタンでも、同じリストが開きます。</li>
+      <li>リボンのグループには、このツール自身のボタンが並びます。<span class="ui">点を選ぶ</span>、<span class="ui">柔らかさをペイント</span>、<span class="ui">エフェクトを追加</span>、<span class="ui">再生</span>、<span class="ui">ベイク</span>です。最初のボタン以外は、ソフトボディができるまで薄く表示されます。パネルには、何をするかが書かれています：「柔らかくする点を選びます。点が乗るボーンごとにランプが 1 つ作られます。ベイクするまでは、モデルは元のとおりに再生されます。」その下の<span class="ui">メッシュ</span>に、モデルの 2 つのメッシュが 2379 点と 670 点で並び、最後にこうあります：「まだ点が選ばれていません。」</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/soft-edit-play.webp"><img src="../img/soft-edit.webp" width="1280" height="740" loading="lazy" alt="「ソフトボディ」ツールを選んだワークショップ。ビューにはエレメンタルがあり、リボンには「ソフトボディ」、「点を選ぶ」、「柔らかさをペイント」、「エフェクトを追加」、「再生」、「ベイク」と表示され、パネルには 2 つのメッシュが並んでいる。"></a>
+  <figcaption><span class="ui">モデルを編集</span>、<span class="ui">編集</span>、レールの<span class="ui">ワークショップ</span>、そしてパネルのボックスから<span class="ui">ソフトボディ</span>。</figcaption>
+</figure>
+<div class="note"><p><strong>このページの数は、それらのチェックで決まります。</strong>11 個のノードを取り除いたのは、<span class="ui">何もしないボーンとヘルパーを削除</span>です：「アニメーションのないボーンやヘルパーは親に置き換えられ、何も保持しないものは削除されます。Warcraft III のモデルのみ。ゲームが名前で参照するボーン（bone_head、bone_chest など）は残ります。」このチェックを外して変換したモデルには、それらが残り、ツールが数えるボーンは、下のステップより多くなります。</p></div>
+
+<h2 id="points">3. 柔らかくする部分を選ぶ</h2>
+<ol>
+  <li>リボンかパネルの<span class="ui">点を選ぶ</span>を押します（<kbd>C</kbd>）：「柔らかくする部分をビューで選びます。メッシュ全体、またはメッシュと同じように面を選べます。選んだ部分の点が領域になります。」モデルは、ワイヤーフレームを重ねて描かれます。</li>
+  <li><span class="ui">クリックで選ぶ</span>は、最初から<span class="ui">メッシュ</span>に設定されています。この設定では、ビューでクリックするとメッシュ全体が選ばれ、ドラッグすると、それが横切るすべてのメッシュが、後ろにあるものも含めて選ばれます。</li>
+  <li>エレメンタル全体を、矩形のドラッグで囲みます。<span class="ui">メッシュ</span>の下の両方の行にチェックが入り、モデルがピンク色になります。モデル全体が領域になった、ということです。</li>
+  <li>リストの下の 2 行を読みます。「3049 / 3049 点、サーフェス 6、ボーン 26」は、モデルのすべての点が、スキンの 6 つの別々の部分にあり、26 本のボーンに乗っている、という意味です。「ボーン 1 本 28 %、2 本 20 %、3 本以上 52 %」は、そのスキンがボーンの間でどう分け合われているかを示します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-points-play.webp"><img src="../img/soft-points.webp" width="1280" height="785" loading="lazy" alt="ビューにピンク色で描かれたエレメンタル。パネルでは両方のメッシュにチェックが入り、その下に「3049 / 3049 点、サーフェス 6、ボーン 26」という行がある。"></a>
+  <figcaption><span class="ui">点を選ぶ</span>と、1 回のドラッグ。</figcaption>
+</figure>
+<div class="note"><p><strong>クリックではなく、ドラッグです。</strong>エレメンタルは、2 つのメッシュでできています。体と、腕輪と頭のひれを持つ 2 つ目のメッシュです。クリックでは、ポインターの下にあるほうだけが選ばれ、もう一方は硬いまま残ります。硬い腕輪は、その中の腕が伸びたり膨らんだりしている間も、アニメーションが置いた位置から動きません。<span class="ui">モデル全体</span>なら、1 回押すだけですべてのメッシュが選ばれ、<span class="ui">メッシュ</span>の下の行にチェックを入れれば、そのメッシュが選ばれます。</p></div>
+
+<h2 id="lumps">4. ランプ</h2>
+<p>領域を選ぶと、<span class="ui">ランプ</span>セクションに、ツールがその領域のために何を作るかが表示されます。ランプは、柔らかいスキンが乗ることになるもので、書き出したファイルでは、すべてのランプがボーンです。つまり、ソフトボディのコストがボーン何本になるかは、ここで決めます。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-lumps.webp" width="313" height="460" loading="lazy" alt="領域を選んだあとの「ランプ」セクション。「ボーンごとに 1 つ: そのまま 9、コピー 17」、「サーフェス上に 16、最大のボーン 5 本、領域の 52 %」、「エクスポートしたファイルでボーンが 33 本増えます」とあり、「すべてのボーンをコピー」と「チェーンをそのまま使う」は、どちらもチェックが入っていない。「ディテール」は 16、名前は Soft で、「ソフトボディを作成」ボタンがある。">
+    <figcaption>ツールが提案する内容。</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>ボーンごとに 1 つ: そのまま 9、コピー 17。</strong>「スケルトンの末端で領域だけが使うボーンは、そのまま使われます。それ以外はコピーされます。コピーは元のボーンにぶら下がり、アニメーションのキーは変わりません。」</li>
+      <li><strong>サーフェス上に 16、最大のボーン 5 本、領域の 52 %。</strong>ボーンとボーンの間で、スキンそのものの上に立つランプです。16 個で、体の半分に届きます。</li>
+      <li><strong>エクスポートしたファイルでボーンが 33 本増えます。</strong>「モデルをエクスポートすると、コピーとサーフェス ランプはそれぞれボーンになります。」コピーが 17 個、サーフェス上が 16 個です。</li>
+    </ul>
+  </div>
+</div>
+<ol>
+  <li>このセクションでは、何も変えません。録画では、ツールが提案する内容のままで、ボディを作っています。</li>
+  <li>録画が手を付けていないものが、3 つあります。自分のボディで必要になったときのために、挙げておきます。<span class="ui">すべてのボーンをコピー</span>：「そのまま使えるボーンもコピーするので、アニメーションのキーは一切変わりません。1 本につきボーンが 1 本増えます。」<span class="ui">チェーンをそのまま使う</span>：「領域の外のものが乗っていなければ、下にボーンがあるボーンもそのまま使います。しなる尻尾や触手向けです。そのようなボーンは回転だけします。」そして、16 のままにしている<span class="ui">ディテール</span>：「最大のボーンのサーフェスに配るランプの数。1 本につき 3 つ以上。ボーンだけでは出せない波、傾き、こぶを補います。」</li>
+  <li><span class="ui">縁のブレンド</span>は、そのままにします。メッシュ全体からなる領域には、ブレンドする縁がないからです。名前も、<code>Soft</code> のままにします。この名前は、ステップ 16 でもう一度出てきます：「ボディの名前。エクスポート時に作られるボーンの接頭辞にもなります。」</li>
+  <li><span class="ui">ソフトボディを作成</span>を押します：「選んだ点をソフトボディにします。元に戻す 1 ステップです。ベイクするまでは、モデルは元のとおりに再生されます。」</li>
+  <li>モデルは元の色に戻り、その上にマークが付きます。リボンの<span class="ui">柔らかさをペイント</span>と<span class="ui">エフェクトを追加</span>が点灯します。ビューの下にはストリップが開いていて、<span class="ui">静止</span>と表示されています。そして、パネルは、このボディ自身のものになります。名前、領域、ランプ、空のエフェクトのリストがあり、最下部の行に、何が作られたかが書かれています：「3049 点で作成: そのままのボーン 9、コピー 17、サーフェス ランプ 16。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-make-play.webp"><img src="../img/soft-make.webp" width="1280" height="785" loading="lazy" alt="再び青くなったエレメンタル。小さな青緑色の点と四角に覆われている。ビューの下のストリップには「静止」と表示され、パネルには Soft というソフトボディが 1 つ、メッシュ 2、エフェクト 0 で並んでいる。"></a>
+  <figcaption><span class="ui">ソフトボディを作成</span>。ビューの下のストリップが、エフェクトを配置する場所です。</figcaption>
+</figure>
+<div class="note"><p><strong>マークの意味。</strong>パネルの<span class="ui">表示</span>セクションで、マークの表示と非表示を切り替えます。<span class="ui">ランプ</span>：「ランプを種類ごとに表示: そのまま使うボーンはひし形、コピーは四角、サーフェス上は点。」<span class="ui">柔らかさ</span>：「各点を柔らかさで表示: 柔らかい所は青緑、中間は黄、硬い所は赤。」このボディは全体が柔らかいので、点はすべて青緑です。</p></div>
+<div class="note"><p><strong>9 本のボーンは、そのまま使われます。</strong>スケルトンの末端にあって、ほかに何も乗っていないボーンです。エレメンタルが立っている水しぶきの 8 本のボーンと、頭です。ベイクは、アニメーション自身のキーの代わりに、それらのボーンそのものにキーを書き込み、<span class="ui">ベイク解除</span>で、元のキーが戻ります。最初のエフェクトを追加したときから、パネルは、問題のリストと、ベイクのボタンの下に、グレーでそのことを表示します。これは情報であって、直すべきものは何もありません。<span class="ui">すべてのボーンをコピー</span>を使えば、それらのキーには手が付きませんが、ボーンが 9 本増えます。</p></div>
+
+<h2 id="ripple">5. リップルを、すべてのアニメーションに</h2>
+<p>最初のエフェクトは、いちばん控えめなものです。エレメンタルが何をしていても、スキンの上を絶えず走り続ける、ゆっくりとしたうねりです。</p>
+<ol>
+  <li>パネルかリボンの<span class="ui">エフェクトを追加</span>を押します：「ソフトボディにエフェクトを追加します: 膨らみ、こぶ、揺れ。」9 つが並びます。<span class="ui">膨張</span>、<span class="ui">バルジ</span>、<span class="ui">ジグル</span>、<span class="ui">ウォブル</span>、<span class="ui">ブロブ化</span>、<span class="ui">ドリップ</span>、<span class="ui">スクワッシュ &amp; ストレッチ</span>、<span class="ui">メルト</span>、<span class="ui">リップル</span>です。<span class="ui">リップル</span>を選びます。</li>
+  <li>3 つのものが反応します。ストリップは、<span class="ui">静止</span>から <code>Stand 1</code> に切り替わり、「リップル」という名前の行と、アニメーション全体にわたるバーを表示して、再生を始めます。パネルには、エフェクトのフォームが開きます。そして、エフェクトのリストの上に、グレーの行が現れます：「エフェクトへの追従誤差は平均で最大移動量の 21 % 以内、最も外れた点で 146 %」。</li>
+  <li><span class="ui">速度</span>をドラッグして、1.50 /s から 0.48 /s まで下げます：「進む速さ (1 秒あたりの領域数)。」</li>
+  <li><span class="ui">波長</span>をドラッグして、x0.50 から x0.61 まで上げます：「うねりの長さ (領域の倍数)。ランプは領域の半分より短いうねりを描けません。」残りは、最初のままにします。<span class="ui">方向</span>が<span class="ui">サーフェス</span>になっているのも、そのままです。</li>
+  <li>フォームの<span class="ui">すべてのアニメーションで</span>にチェックを入れます：「スパンを配置していないすべてのアニメーションでオンになります。アニメーションにスパンを配置すると、そこではスパンが優先されます。」パネルの下のほうで、「必要な 1 個のアニメーションをベイク」と表示されていたボタンの数が、8 になります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-ripple-play.webp"><img src="../img/soft-ripple.webp" width="1280" height="785" loading="lazy" alt="エフェクトが 1 つある「ソフトボディ」ツール。ビューの下のストリップは Stand 1 になっていて、「リップル」という名前の行と、アニメーションと同じ長さのバーがある。パネルには「リップル」のフォームがあり、「波長」は x0.61、「速度」は 0.48 /s で、「すべてのアニメーションで」にチェックが入っている。"></a>
+  <figcaption><span class="ui">エフェクトを追加</span>、<span class="ui">リップル</span>、速度、波長、そしてチェック。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-ripple-look-play.webp"><img src="../img/soft-ripple-look.webp" width="480" height="455" loading="lazy" alt="ツールのビューで右側から見たエレメンタル。マークが点々と付いていて、かすかなうねりがその上を通っている。"></a>
+    <figcaption><code>Stand 1</code> での、リップルだけの状態。</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>ビューを回して、見てみます。うねりは小さく、ゆっくりで、表面よりも輪郭のほうが見やすくなっています。</li>
+    </ol>
+    <div class="note"><p><strong>これは、プレビューです。</strong>ストリップは、アニメーションの長さの横にオレンジ色で<span class="ui">未ベイク</span>と表示して、そのことを知らせています。パネルの<span class="ui">クリップ</span>セクションも同じです：「未ベイク: ファイルではこのアニメーションがソフトボディなしで再生されます。」ここから先で追加するエフェクトも、ステップ 13 までは、どれも同じです。</p></div>
+    <div class="note"><p><strong>フォームは、このことを正直に伝えています。</strong>名前の下のグレーの行に、こうあります：「ランプが描くのは長いうねりで、輪ではありません。ボーン上では最も弱いエフェクトです。」ボーンでできたソフトボディは、うねったり傾いたりはできますが、池に広がる細かな輪を描くことはできません。</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>リストの上の、グレーの行。</strong>表示中のアニメーションで、ランプが、エフェクトの求める動きにどれだけ近く従えるかを示していて、エフェクトごと、アニメーションごとに変わります。そのツールチップ：「エフェクトが求める位置から点がどれだけ離れているかを、エフェクトの最大移動量に対する割合で示します。サーフェス全体の平均と、最も離れた 1 点の値です。ディテールを上げて小さくなるのは、ランプが足りない所だけです。「表示」の「ゴール」が外れた点を示します。」読むべきなのは、最初の数値です。2 つ目は 1 点だけの値で、リップルがあると、<span class="ui">ディテール</span>がいくつでも、150 % 近くのままです。細いパーツの表面に沿ったうねりは、ランプが描ける範囲を超えているからです。ベイクが描くのは、このステップのゆっくりとしたうねりで、それはきれいに出ます。</p></div>
+
+<h2 id="squash">6. スクワッシュとストレッチを、7 つのアニメーションに</h2>
+<ol>
+  <li>もう一度<span class="ui">エフェクトを追加</span>を押し、<span class="ui">スクワッシュ &amp; ストレッチ</span>を選びます。ストリップに、2 つ目の行とオレンジ色のバーができます。エフェクトは、追加したときにストリップが表示しているアニメーションに配置されるので、これは <code>Stand 1</code> に入ります。</li>
+  <li>その<span class="ui">モード</span>は、<span class="ui">動きから</span>です：「「動きから」はアニメーション内のボディ自身の移動を読み取ります。「キー」はスパン上の量に従います。」そのため、キーを打つものは何もありません。ボディは、速く移動するところでは進む方向に伸び、止まるところではつぶれます。録画では、このエフェクトの設定を、すべて最初のままにしています。</li>
+  <li>ストリップ上の、そのバーを右クリックします。メニューに、<span class="ui">クリップ全体に</span>、<span class="ui">すべてのアニメーションで</span>、<span class="ui">アニメーションを選ぶ</span>、<span class="ui">クリア</span>が出ます。<span class="ui">アニメーションを選ぶ</span>を開きます。8 つのアニメーションが並び、<code>Stand 1</code> にチェックが入っています。</li>
+  <li><code>Attack 1</code> を除いて、残りに 1 つずつチェックを入れます。チェックを入れていく間、メニューは開いたままで、パネルのエフェクトの行は、「7 個のアニメーション」まで数え上がります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-squash-play.webp"><img src="../img/soft-squash.webp" width="1280" height="785" loading="lazy" alt="エフェクトが 2 つあるツール。ストリップは Stand 1 になっていて、「リップル」の緑色のバーと、「スクワッシュ &amp; ストレッチ」のオレンジ色のバーがある。パネルには「スクワッシュ &amp; ストレッチ」のフォームがある。"></a>
+  <figcaption><span class="ui">スクワッシュ &amp; ストレッチ</span>を追加し、次にそのバーを右クリックして、チェックを 6 回。</figcaption>
+</figure>
+<ol start="5">
+  <li>ストリップの左にあるボックスを開きます。<span class="ui">静止</span>と 8 つのアニメーションが並び、アニメーションには、それぞれ<span class="ui">未ベイク</span>と表示されています。ここからベイクまでのステップは、ほとんどすべて、このボックスから始まります。表示中のアニメーションにバーのないエフェクトは、そこでは、行に<span class="ui">配置</span>ボタンが表示されます。リップルのバーには、チェックだけで作用しているところではどこでも、「すべてのアニメーション」と表示されます。</li>
+</ol>
+<figure class="cut">
+  <img src="../img/soft-strip-box.webp" width="520" height="259" loading="lazy" alt="ビューの上に開いた、ストリップのボックス。「静止」に続いて、Stand 1、Stand 2、Stand 3、Walk 1、Death 1、Birth、Attack 1、Cinematic Stand One が並び、それぞれの後ろに「未ベイク」という文字がある。その下には、2 本のバーがある Stand 1 のストリップがある。">
+  <figcaption>ストリップのボックス。</figcaption>
+</figure>
+<div class="note"><p><strong>なぜ 1 回押すのではなく、6 回チェックを入れるのか。</strong><span class="ui">すべてのアニメーションで</span>を使うと、エフェクトは 8 つすべてに入りますが、攻撃には、ステップ 8 で、もっと強い専用のものを与えるからです。8 つのうち 3 つは、ストリップ上で<span class="ui">ループ</span>ではなく <span class="ui">1 回再生</span>と表示されています。<code>Death 1</code>、<code>Birth</code>、<code>Attack 1</code> は終わりで止まり、ストリップの再生ボタンで、もう一度始まります。</p></div>
+
+<h2 id="jiggle">7. ジグルを、歩行と攻撃に</h2>
+<p>ここまでのエフェクトは、動きの上に重ねた形でした。<span class="ui">ジグル</span>は違います。ボディに重さを与えるので、ボディは、アニメーションに振られると遅れ、そのあとで揺れ戻ります。</p>
+<ol>
+  <li>ストリップのボックスで <code>Walk 1</code> を選び、<span class="ui">エフェクトを追加</span>を押して、<span class="ui">ジグル</span>を選びます。<span class="ui">プリセット</span>は<span class="ui">ゼリー</span>で、<span class="ui">すべてのアニメーションで</span>には最初からチェックが入っているので、その紫色のバーには「すべてのアニメーション」と表示されます。</li>
+  <li>スライダーの下の、グレーの行を読みます。最初の行は、プリセットの振る舞いを示します：「1 秒に 1.6 回揺れ、押されてから 4.7 秒で静止します」。2 つ目の行は、表示中のアニメーションについてのものです：「このアニメーションでは、ボディの大きさの約 3.2% 揺れます。」</li>
+  <li><span class="ui">すべてのアニメーションで</span>のチェックを外します。リストの行は「どのアニメーションにもなし」という表示になり、ストリップからそのバーが消え、フォームにはこう表示されます：「まだどのアニメーションでも作用しません。ビュー下のストリップに配置するか、「すべてのアニメーションで」にチェックを入れます。」</li>
+  <li>ストリップのジグルの行にある<span class="ui">配置</span>を押します：「このアニメーション全体にエフェクトを配置します。」紫色のバーが、歩行全体を覆います。</li>
+  <li>ビューを横に回して、歩行を見ます。ボディは、ボーンより少し遅れて、揺すられながら進みます。</li>
+  <li>ストリップのボックスで <code>Attack 1</code> を選び、そこでも<span class="ui">配置</span>を押します。行の表示は「2 個のアニメーション」になります。</li>
+  <li>攻撃では、フォームに表示されることが増えます。「このアニメーションでは、ボディの大きさの約 8.0% 揺れます。」次に「このアニメーションでは、ボディが限度の許す以上に強く振られます。押す力は抑えられました。」そして「このアニメーションは、ボディがまだ揺れているうちに終わります。」最初の行の 8.0% は、<span class="ui">限度</span>そのもので、2 つ目の行は、そこに達したことを知らせています：「アニメーションが置いた位置から各部分が揺れてよい最大の距離 (領域サイズに対する割合)。」初期値は 8 % で、録画では、そのままにしています。3 つ目の行は、ステップ 13 で直します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jiggle-play.webp"><img src="../img/soft-jiggle.webp" width="1280" height="785" loading="lazy" alt="Attack 1 を表示した、エフェクトが 3 つあるツール。「リップル」には「すべてのアニメーション」と表示されたバーがあり、「スクワッシュ &amp; ストレッチ」には「配置」ボタンがあってバーはなく、「ジグル」には紫色のバーがある。パネルには「ジグル」のフォームがあり、「プリセット」は「ゼリー」になっている。"></a>
+  <figcaption><code>Walk 1</code> で<span class="ui">ジグル</span>を追加し、そのチェックを外し、次に、そこと <code>Attack 1</code> で<span class="ui">配置</span>。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-walk-play.webp"><img src="../img/soft-walk.webp" width="480" height="442" loading="lazy" alt="ツールのビューで右側から見た、歩行中のエレメンタル。マークが点々と付いている。"></a>
+    <figcaption>ジグルを付けた <code>Walk 1</code>。</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>なぜ、すべてのアニメーションではないのか。</strong>ジグルは、ボディの動きが変わる速さに応えます。歩行はボディを揺すり、攻撃はボディを振ります。静かな Stand アニメーションは、ボディをほとんど動かしません。そういうところでは、フォームがそう知らせます：「小さすぎて見えません。ジグルはボディの動きが変わる速さに応えますが、このアニメーションの動きはゆっくりです。ゆるさを下げるとより大きく揺れ、キックはすぐに揺らします。」録画では、あとのステップ 11 と 12 で、さらに 2 つのアニメーションにジグルを配置します。このエフェクトには、ほかと違う点がもう 1 つあります：「ボディのジグルは 1 つだけです。」</p></div>
+  </div>
+</div>
+
+<h2 id="attack">8. 攻撃には、もっと強いスクワッシュとストレッチを</h2>
+<ol>
+  <li><code>Attack 1</code> のままにします。リップルはチェックによって、ジグルはバーによって、ここにあります。<span class="ui">スクワッシュ &amp; ストレッチ</span>は、ここにはありません。その行には<span class="ui">配置</span>が表示され、バーはありません。</li>
+  <li><span class="ui">エフェクトを追加</span>を押し、もう一度<span class="ui">スクワッシュ &amp; ストレッチ</span>を選びます。新しいエフェクトは「スクワッシュ &amp; ストレッチ 2」という名前になり、攻撃全体にわたる緑色のバーができます。</li>
+  <li>そのフォームで、<span class="ui">ストレッチ</span>を 60 % から 100 % までドラッグします：「スピードが出ているときに伸びる量。」<span class="ui">スクワッシュ</span>も、60 % から 100 % までドラッグします：「停止、着地、折り返しのときにつぶれる量。」</li>
+  <li><span class="ui">量</span>をドラッグして、100 % から 126 % まで上げます：「下のストレッチとスクワッシュを動きにどれだけ適用するか。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-attack-play.webp"><img src="../img/soft-attack.webp" width="1280" height="785" loading="lazy" alt="Attack 1 を表示した、エフェクトが 4 つあるツール。4 つ目は「スクワッシュ &amp; ストレッチ 2」という名前の緑色のバーである。パネルにはそのフォームがあり、「量」は 126 %、「ストレッチ」と「スクワッシュ」は 100 % になっている。"></a>
+  <figcaption>1 つのアニメーションのための 2 つ目の<span class="ui">スクワッシュ &amp; ストレッチ</span>と、3 つのスライダー。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-attack-look-play.webp"><img src="../img/soft-attack-look.webp" width="480" height="373" loading="lazy" alt="ツールのビューで右側から見た、打ちかかっているエレメンタル。片方の腕が前に長く引き伸ばされ、マークが後ろに尾を引いている。"></a>
+    <figcaption>ストリップから再生した <code>Attack 1</code>。</figcaption>
+  </figure>
+  <div>
+    <ol start="5">
+      <li>ストリップの再生ボタンを押して、攻撃をもう一度見ます。1 回再生されて、止まります。腕は、遅れて出て、長く伸びて届くようになりました。</li>
+    </ol>
+    <div class="note"><p><strong>1 つのボディに、エフェクトはいくつでも。</strong>各エフェクトには、名前と、ストリップ上の行と、パネルのリストで名前の横に付くチェックがあります：「オフにすると、エフェクトは何もしませんが、設定とスパンは保持されます。」ストリップかリストでエフェクトの名前をクリックすると、そのフォームが開きます。録画では、この方法で前のエフェクトを何度か見直していますが、何も変えていません。</p></div>
+  </div>
+</div>
+
+<h2 id="birth">9. 水たまりからの誕生</h2>
+<p><code>Birth</code> は、エレメンタルが召喚されたときにゲームが再生するアニメーションで、1 回だけ再生されます。逆再生の<span class="ui">メルト</span>を使うと、その中で、ボディが水たまりから立ち上がります。</p>
+<ol>
+  <li>ストリップのボックスで <code>Birth</code> を選び、<span class="ui">エフェクトを追加</span>を押して、<span class="ui">メルト</span>を選びます。マゼンタのバーが、アニメーション全体を覆います。</li>
+  <li>フォームには、このエフェクトがバーをどう読むかが書かれています：「メルトは区間を進行度として読みます。区間の始めではボディは立っており、終わりでは水たまりです。」つまり、最初のままでは、誕生とは逆向きです。エレメンタルは、始めに立っていて、終わりには水たまりになっています。</li>
+  <li><span class="ui">順序</span>を<span class="ui">下から</span>に設定します：「どの部分から溶けるか。」</li>
+  <li><span class="ui">逆再生</span>にチェックを入れます：「ボディが水たまりから立ち上がります。召喚されたクリーチャーの誕生です。」これで、アニメーションの終わりには、エレメンタルが立っています。</li>
+  <li><span class="ui">水たまりの大きさ</span>をドラッグして、x1.50 から x1.82 まで上げます：「広がる最大の幅 (フットプリントの倍数)。深さはボディの体積から読み取られます。」その下のグレーの行も、それに従います：「最後の深さは高さの 24 %」。録画では、いくつかの大きさを試してから、この値に落ち着いています。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-melt-play.webp"><img src="../img/soft-melt.webp" width="1280" height="785" loading="lazy" alt="Birth を表示した、エフェクトが 5 つあるツール。5 つ目は「メルト」という名前のマゼンタのバーで、パネルにはそのフォームがある。「順序」は「下から」、「水たまりの大きさ」は x1.82 で、「逆再生」にチェックが入っている。"></a>
+  <figcaption><span class="ui">メルト</span>を追加し、下から進むように設定して逆再生にし、水たまりを広げたところ。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-birth-look-play.webp"><img src="../img/soft-birth-look.webp" width="480" height="373" loading="lazy" alt="ツールのビューで右側から見たエレメンタル。誕生のしぶきの下で、低く青いかたまりが地面から立ち上がりつつある。"></a>
+    <figcaption>ストリップから再生した <code>Birth</code>。</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>ストリップの再生ボタンを押し、ビューを横に回します。ボディは、誕生のしぶきの下で平たく横たわり、自分自身の中から立ち上がります。</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>フォームの残り。</strong><span class="ui">固さ</span>：「外側が流れる間、中央がどれだけ立っているか。0 はゼリーで中央が先に垂れます。最大は氷で、芯が最後まで残ります。」<span class="ui">むら</span>：「シードに応じて、部分ごとに溶ける速さが少し変わります。」そして、<span class="ui">Decay アニメーションでは溶けたまま</span>：「Decay という名前で独自の区間を置かないアニメーションは、水たまりを保持します。」録画では、この 3 つを最初のままにしています。</p></div>
+
+<h2 id="sway">10. スウェイを、Stand 2 に</h2>
+<p><code>Stand 1</code> は、リップルとスクワッシュ &amp; ストレッチだけのままにします。残りの 2 つの Stand アニメーションには、それぞれ専用の動きを与え、そのアニメーションだけに、それもその一部だけに配置します。</p>
+<ol>
+  <li>ストリップのボックスで <code>Stand 2</code> を選び、<span class="ui">エフェクトを追加</span>を押して、<span class="ui">ウォブル</span>を選びます。青いバーが、アニメーション全体を覆います。</li>
+  <li><span class="ui">パターン</span>を<span class="ui">スウェイ</span>に設定します：「ゼリーは軸方向に伸びながら横方向に細くなることを交互に繰り返します。スウェイは上部を土台の上で傾けます。ロールはボディに沿って波を走らせます。」</li>
+  <li>バーを短くします。右端を左へ、アニメーションの中ほどまでドラッグします。ドラッグしている間、バーの横のラベルに、そのスパンが秒で表示されます。次に、左端を少し右へドラッグします。端は、再生ヘッドと、ほかのバーの端にスナップするので、録画では、先に、バーの上にあるルーラーで、バーを始めたい位置に再生ヘッドを置いています。録画のバーは、アニメーションの 4.934 秒のうちの「0.091 - 2.527 s」になっています。</li>
+  <li><span class="ui">量</span>をドラッグして、8 % から 30 % まで上げます：「揺れ幅。領域サイズに対する割合です。」</li>
+  <li><span class="ui">速度</span>をドラッグして、1.00 /s から 0.20 /s まで下げます：「1 秒あたりの揺れの回数。ループ アニメーションでは、ループが閉じるように 1 ループあたりの整数回に丸められます。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-sway-play.webp"><img src="../img/soft-sway.webp" width="1280" height="785" loading="lazy" alt="Stand 2 を表示した、エフェクトが 6 つあるツール。6 つ目は「ウォブル」という名前の青いバーで、アニメーションの前半を覆っている。パネルにはそのフォームがあり、「パターン」は「スウェイ」、「量」は 30 %、「速度」は 0.20 /s である。"></a>
+  <figcaption><code>Stand 2</code>：<span class="ui">スウェイ</span>に設定してバーを短くし、そのあと大きく、遅くした<span class="ui">ウォブル</span>。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand2-play.webp"><img src="../img/soft-stand2.webp" width="480" height="301" loading="lazy" alt="ツールのビューの、Stand 2 のエレメンタル。上半身が、片側へ大きく曲がっている。"></a>
+    <figcaption>スウェイを付けた <code>Stand 2</code>。</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>ストリップの再生ボタンを押します。体全体が、片側へ大きく傾いてから戻り、アニメーションの残りでは、ゲームのとおりに立っています。</li>
+    </ol>
+    <div class="note"><p><strong>バーは、エフェクトが作用する場所です。</strong>短くすると、アニメーションの残りは元のままになります。ここでは、スウェイが Stand アニメーションの前半を使い、後半はゲームのままです。バーの操作方法は、ストリップに書かれています：「バーをドラッグで移動、端をドラッグで長さ変更、上の角をドラッグでイーズを設定。右クリックでその他の操作。」</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>30 % は、かなりの量です。</strong>量は、領域の大きさに対する割合で、ここでの領域は、腕も含めた体全体です。8 % でも、すでに手首の幅を超えています。30 % では、エレメンタルは、頭がこぶしと同じ高さになるまで体を曲げます。録画で選んだのは、この値です。Stand アニメーションらしく見えるスウェイにしたい場合は、最初の 8 % の近くにとどめてください。</p></div>
+
+<h2 id="blob">11. ウォブルとブロブを、Stand 3 に</h2>
+<ol>
+  <li>ストリップのボックスで <code>Stand 3</code> を選び、2 つ目の<span class="ui">ウォブル</span>を追加します。名前は「ウォブル 2」で、青緑色のバーが付きます。その<span class="ui">パターン</span>は<span class="ui">ゼリー</span>のまま、<span class="ui">速度</span>は 1.00 /s のままにして、<span class="ui">量</span>をドラッグして、8 % から 30 % まで上げます。</li>
+  <li>ステップ 10 と同じように、そのバーを両端から短くして、アニメーションの中ほどにします。録画では、アニメーションの 2.767 秒のうちの「0.419 - 1.549 s」です。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jelly-play.webp"><img src="../img/soft-jelly.webp" width="1280" height="785" loading="lazy" alt="Stand 3 を表示した、エフェクトが 7 つあるツール。7 つ目は「ウォブル 2」という名前の青緑色のバーで、アニメーションの中ほどにある。パネルにはそのフォームがあり、「量」は 30 % になっている。"></a>
+  <figcaption><code>Stand 3</code>：アニメーションの中ほどに置いた、大きな 2 つ目の<span class="ui">ウォブル</span>。</figcaption>
+</figure>
+<ol start="3">
+  <li>ジグルの行にある<span class="ui">配置</span>を押します。これで、ジグルは 3 つ目のアニメーションでも作用します。ここでは、30 % のウォブルのおかげで、ジグルが応える動きがたっぷりあります。</li>
+  <li>パネルのリストでジグルの行をクリックしてフォームを開き、<span class="ui">その場に保つ</span>にチェックを入れます：「ボディ全体がひとかたまりで遅れる揺れを取り除きます。」設定は、バーではなくエフェクトに属するので、これは、歩行と攻撃にも適用されます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-keep-play.webp"><img src="../img/soft-keep.webp" width="1280" height="785" loading="lazy" alt="Stand 3 を表示したツール。「ジグル」の紫色のバーが、アニメーション全体にわたっている。パネルには「ジグル」のフォームがあり、「その場に保つ」にチェックが入っている。"></a>
+  <figcaption>ジグルの<span class="ui">配置</span>と、<span class="ui">その場に保つ</span>。</figcaption>
+</figure>
+<ol start="5">
+  <li><span class="ui">ブロブ化</span>を追加します。最初のままでは、<span class="ui">量</span>が 100 %、<span class="ui">丸さ</span>が 80 % で、エレメンタルは、腕が引き込まれた、なめらかな 1 つの袋になります。量のツールチップは、スライダーが 0 % から 100 % で表示するところを、0 から 1 で数えています：「0 はモデルのまま、1 はブロブです。各ランプに置いた球から作る丸い形です。」</li>
+  <li>そのバーを、ウォブルのバーに合わせます。左端を「ウォブル 2」のバーが始まる位置までドラッグし、右端を、「ウォブル 2」のバーの終わりにスナップするまで左へドラッグします。スナップすると、点線が表示されます。</li>
+  <li>再生ヘッドをバーの中に置いた状態で、体が丸みを帯びながらも、まだエレメンタルに見えるところまで、エフェクトを弱めます。<span class="ui">量</span>は、40 % にします。<span class="ui">膨らみ</span>は、5 % から 23 % まで上げます：「丸くなるときに体積を少し増やします。」<span class="ui">丸さ</span>は、80 % から 13 % まで下げます：「球が届く範囲。低いとブロブはボディに沿い、しわだけを埋めます。半分でボディ全体を丸め、最大で 1 つの球になります。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-blob-play.webp"><img src="../img/soft-blob.webp" width="1280" height="785" loading="lazy" alt="Stand 3 を表示した、エフェクトが 8 つあるツール。「ウォブル 2」と「ブロブ化」のバーが、アニメーションの中ほどで上下に並んでいる。パネルには「ブロブ化」のフォームがあり、「量」は 40 %、「丸さ」は 13 %、「膨らみ」は 23 % である。"></a>
+  <figcaption><span class="ui">ブロブ化</span>を追加してバーを合わせ、そして 3 つのスライダー。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand3-play.webp"><img src="../img/soft-stand3.webp" width="480" height="322" loading="lazy" alt="ツールのビューの、Stand 3 のエレメンタル。太く丸みを帯びて伸び上がり、しわが埋まっている。"></a>
+    <figcaption>すべてを付けた <code>Stand 3</code>。</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>何が融合するか。</strong>フォームのグレーの行「ここでは、サイズの 16 % より近いパーツが融合します。」は、ブロブがボディの 2 つのパーツをつなぐには、それらがどれだけ近くなければならないかを示します。腕と胸、あるいは両方のこぶしです。この値は、再生ヘッドのある位置で読み取られ、<span class="ui">丸さ</span>を下げると、一緒に下がります。</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>ジグルの限度は、ここにも現れます。</strong>このアニメーションでは、ジグルのフォームに、こう加わります：「このアニメーションでは、ボディが限度の許す以上に強く振られます。押す力は抑えられました。」30 % のウォブルは、8 % の揺れではついていけないほど遠くまで、ボディを振ります。これは、<span class="ui">限度</span>が役目を果たしているということで、録画では、そのままにしています。</p></div>
+
+<h2 id="death">12. 滴り落ちる死亡</h2>
+<p><code>Death 1</code> も 1 回だけ再生されるアニメーションで、録画で最も大きく変えるアニメーションでもあります。ここでは、リップルのほかに、4 つのエフェクトが作用します。</p>
+<ol>
+  <li>ストリップのボックスで <code>Death 1</code> を選び、ジグルの行にある<span class="ui">配置</span>を押します。ジグルにとって、4 つ目のアニメーションです。</li>
+  <li>「スクワッシュ &amp; ストレッチ」のオレンジ色のバーを右クリックし、<span class="ui">クリア</span>を選びます。このアニメーションからバーが消え、エフェクトは 6 つのアニメーションに残ります。</li>
+  <li>「スクワッシュ &amp; ストレッチ 2」の行にある<span class="ui">配置</span>を押します。これで、攻撃の強いスクワッシュ &amp; ストレッチが、死亡でも作用します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-death-play.webp"><img src="../img/soft-death.webp" width="1280" height="785" loading="lazy" alt="Death 1 を表示したツール。「リップル」、「ジグル」、「スクワッシュ &amp; ストレッチ 2」のバーがアニメーション全体にわたっていて、ほかの行には「配置」ボタンがある。"></a>
+  <figcaption>ジグルを配置し、1 つ目のスクワッシュ &amp; ストレッチをクリアして、2 つ目を配置したところ。</figcaption>
+</figure>
+<ol start="4">
+  <li><span class="ui">膨張</span>を追加します。最初は 50 % で、ボディは風船のように膨らみます。</li>
+  <li>その<span class="ui">量</span>をドラッグして、ゼロを通り越して -32 % まで下げます：「ボディの体積が増える量。負の値ではボーンに向かってしぼみます。」死んでいく体が、細くなります。</li>
+  <li><span class="ui">ドリップ</span>を追加します。腕と胸から地面まで、ストランドが垂れ下がります。<span class="ui">サイト</span>をドラッグして、6 から 16 まで上げます：「ストランドの本数。液体が流れ着く場所、つまり低い点やオーバーハングを超えて下を向く面に下がります。集水の大きい順に、間隔を空けて配置されます。」スライダーの下の行は、「ストランド 16 本、ボーン 48 本」という表示になります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-drip-play.webp"><img src="../img/soft-drip.webp" width="1280" height="785" loading="lazy" alt="Death 1 を表示した、エフェクトが 10 個あるツール。死亡の終わりのエレメンタルから、青いストランドが地面まで垂れ下がっている。パネルには「ドリップ」のフォームがあり、「サイト」は 16 になっている。"></a>
+  <figcaption>しぼむように変えた<span class="ui">膨張</span>と、ストランド 16 本の<span class="ui">ドリップ</span>。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-death-look-play.webp"><img src="../img/soft-death-look.webp" width="480" height="309" loading="lazy" alt="ツールのビューで、死亡の途中にあるエレメンタル。後ろへ振られ、腕から水のストランドが引き出されている。"></a>
+    <figcaption>ストリップから再生した <code>Death 1</code>。</figcaption>
+  </figure>
+  <div>
+    <ol start="7">
+      <li>死亡を何度か再生し、ビューをそのまわりで回します。このようなアニメーションでストランドがどう振る舞うかは、フォームに書かれています：「1 回再生では、ストランドは区間の始まりから伸びて保持されます。ループ アニメーションでは、常にその長さで垂れ下がります。」</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>ストランドは、専用のメッシュとボーンでできています。</strong>16 本は、Soft Drips という名前の新しい 1 つのメッシュで、ストランド 1 本につき 3 本のボーンに乗っています。メッシュもボーンも、ベイクを待たずに、エフェクトと一緒にモデルに追加されます。ボーンは、48 本増えます。ストランドの 1 本は頭から垂れ下がるので、頭は、ここでコピーされます。パネルでは、そのまま使うボーンの数が 9 から 8 になり、ボディ自身のコストは、ボーン 33 本から 34 本になります。フォームの<span class="ui">プリセット</span>ボックスにはマテリアルが並んでいて、録画では、<span class="ui">スライム</span>のままにしています：「マテリアル: ネックの細り方、流れる速さ、太さ、ストランドのずれ具合を決めます。」</p></div>
+
+<h2 id="bake">13. ベイクする</h2>
+<p>10 個のエフェクトを配置しましたが、モデルは、まだゲームに収録されているままです。ストリップでは、どのアニメーションにも<span class="ui">未ベイク</span>と表示されています。ベイクは、アニメーションに沿ってボディを 1 コマずつ進め、各ランプが何をするかを計算して、それをキーとして書き込みます。</p>
+<ol>
+  <li>パネルを<span class="ui">クリップ</span>セクションまで下にスクロールします。録画は、まだ <code>Death 1</code> のままですが、どのアニメーションでもかまいません。</li>
+  <li>「必要な 8 個のアニメーションをベイク」と表示されている、長いボタンを押します：「ソフトボディが作用していて、未ベイクまたは古くなっているアニメーションを順番にベイクします。取り消しは 1 ステップです。」</li>
+  <li>進行状況のバーが、アニメーションを 1 つずつ数えていき、その横に<span class="ui">キャンセル</span>があります。録画では、1 つにつき 1 秒あまりかかっています。終わると、ストリップの表示は<span class="ui">ベイク済み</span>になり、セクションには、何が書き込まれたかが表示されます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bake-play.webp"><img src="../img/soft-bake.webp" width="1280" height="785" loading="lazy" alt="ベイクのあとのツール。Death 1 のストリップには「ベイク済み」と表示され、パネルの「クリップ」セクションには、「ベイク済み: ランプ 90」で始まる行がある。"></a>
+  <figcaption>ボタン、カウント、そして結果。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-baked.webp" width="313" height="536" loading="lazy" alt="ベイクのあとの「クリップ」セクション。「ベイク済み: ランプ 90、キー 18417、誤差 0.066 以内、追従誤差 2 % 以内」、「再ベイク」と「ベイク解除」のボタン、「前回のベイク、アニメーション 8 個: ランプ 90、キー 93027、誤差 0.103 以内、追従誤差 19 % 以内」、「ベイクは 8 本のボーンに直接キーを打ちます。」がある。その下に「問題 (3)」があり、グレーの行が 2 つあって、1 つ目には「すべてのボーンをコピー」というボタンが付いている。3 つ目の行は、オレンジ色である。">
+    <figcaption>録画でのベイク。</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>ランプ 90、キー 18417。</strong>最初の行は、ストリップが表示しているアニメーション、つまり死亡のものです。90 個のランプすべてに、そこでキーが付きました。そのまま使う 8 本のボーン、18 個のコピー、サーフェス上の 16 個、そしてストランドの 48 本のボーンです。</li>
+      <li><strong>前回のベイク、アニメーション 8 個: キー 93027。</strong>2 つ目の行は、1 回押した分の全体です。これが、ソフトボディがファイルに追加する量です。</li>
+      <li><strong>誤差 0.066 以内。</strong>キーで表したボディが、1 コマずつ進めたボディからどれだけ離れるかを、モデル自身の単位で示します。エレメンタルの高さは、その単位で約 190 です。</li>
+      <li><strong>追従誤差。</strong>ステップ 5 のグレーの行の、最初の数値です。点が、エフェクトの求めた位置から最終的にどれだけ離れているかを、平均で、エフェクトの最大移動量に対する割合で示します。</li>
+      <li><strong><span class="ui">再ベイク</span>と<span class="ui">ベイク解除</span>。</strong>ベイクは、最終的なものではありません。エフェクトを変えると、そのアニメーションは古くなり、もう一度ベイクすることになります。<span class="ui">ベイク解除</span>：「アニメーションのキーをベイク前の状態に戻します。」</li>
+    </ul>
+    <div class="note"><p><strong>問題 (3)。</strong>3 つのうち 2 つはグレーで、情報です。1 つ目は、ステップ 4 のボーンがもう一度出てきたもので、今は 8 本になっています。<span class="ui">すべてのボーンをコピー</span>というボタンが付いていて、押すと、それらのコピーを使ってボディを作り直します。2 つ目は、3 個のベイク済みアニメーションで、ボディがジグルの<span class="ui">限度</span>の許す以上に強く振られ、そこでは押す力が抑えられた、と知らせています。攻撃、死亡、<code>Stand 3</code> のことです。どちらにも、問題はありません。</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>3 つ目はオレンジ色で、録画ではそのままにしています。</strong>「Soft, 2 個の 1 回再生アニメーションが、ボディがまだ揺れているうちに終わります。ジグルのイーズ アウトを長くするか、バウンスを下げてください。」<code>Attack 1</code> と <code>Death 1</code> のことです。1 回再生のアニメーションのあと、ゲームは別のアニメーションに移るので、最後のフレームでポーズからずれているボディは、そこで飛んでしまいます。対処は、ストリップの上でできます。<code>Attack 1</code> を選び、ジグルのバーの右上の角を、左へ 3 分の 1 秒ほどドラッグします。これがイーズ アウトで、その間に、揺れは消えていきます。<code>Death 1</code> でも、同じようにします。どちらのアニメーションも古くなるので、長いボタンをもう一度押します。ボタンの数は、今度は 2 です。リストからその行は消え、ボディは、どちらのアニメーションでも、最後のフレームで、アニメーションの位置にあります。</p></div>
+
+<h2 id="preview">14. 再生する</h2>
+<ol>
+  <li>レールで<span class="ui">プレビュー</span>を選びます。マークは消え、モデルは、ソフトボディ付きで再生されます。ベイク済みのアニメーションは、モデルが再生されるところならどこでも、ソフトボディを再生します。</li>
+  <li>録画と同じように、<span class="ui">アニメーション</span>リストで 8 つを順に見ていき、ビューを回します。誕生と死亡は、ページの最初にある 2 つのクリップです。ここのクリップには、<code>Stand 2</code>、<code>Stand 3</code>、<code>Walk 1</code>、<code>Attack 1</code> が映っています。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-preview-play.webp"><img src="../img/soft-preview.webp" width="640" height="539" loading="lazy" alt="プレビューで右側から見た、打ちかかっているエレメンタル。両腕が、前に長く引き伸ばされている。"></a>
+  <figcaption><span class="ui">プレビュー</span>：ベイクした、8 つのうちの 4 つ。</figcaption>
+</figure>
+
+<h2 id="save">15. 保存する</h2>
+<ol>
+  <li>レールで<span class="ui">ワークショップ</span>に戻ります。ツールは、離れたときのままです。リボンの<span class="ui">ドキュメント</span>グループの<span class="ui">名前を付けて保存</span>を押します（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>）。モデルはゲームから取り出したもので、まだ専用のファイルがありません。自分のフォルダーと名前を選びます。録画では、プログラムの <code>samples</code> フォルダーへ行き、そこにある <code>WaterElementalSoftBodyFinal.wem</code> を選んで、置き換えに同意しています。</li>
+  <li>ウィンドウの右上に「WaterElementalSoftBodyFinal.wem に保存しました」と表示され、タブの名前から点が消えます。ソフトボディは、エフェクトも、バーも、ベイクも含めて <code>.wem</code> に丸ごと保持されます。そのため、このファイルは、ツールで、離れたときのままの状態で開きます。</li>
+  <li>ゲームが読めるファイルにするには、<span class="ui">書き出し</span>を押し、<span class="ui">MDX に書き出し</span>を選びます。書き出しでは、ステップ 16 を行うかどうかに関係なく、各ランプがボーンとして、各ベイクがそのボーンのキーとして書き込まれます。</li>
+</ol>
+<p>書き出す前に、ベイクしてください。エフェクトがあってベイクのないアニメーションは、書き出しのボックスで、途中でベイクするように指定しない限り、ゲームに収録されているままの状態で書き出されます。そういうアニメーションが残っている間は、パネルの問題のリストが、そのことを知らせます。どちらの場合も、ゲーム自身のファイルは元のままです。モデルはゲームのアーカイブから読み出したもので、保存するのは自分のファイルです。</p>
+
+<h2 id="bones">16. ボーンを見る</h2>
+<p>このステップは、中をのぞいてみるもので、省いてもかまいません。書き出したファイルには、このステップがなくても、ボーンが入ります。このステップでわかるのは、それらのボーンがどういうものか、です。録画では、保存のあとにこれを行っているので、録画のファイルには、ソフトボディが残っています。</p>
+<ol>
+  <li>パネルの最下部にある<span class="ui">ランプを実際のボーンにする</span>を押します：「コピーとサーフェスのランプをボーンとしてモデルに追加します。レーンはスキン ウェイトに、ベイク済みトラックはキーになります。スキンやアニメーションで手作業で編集するための方法です。実行後、ソフトボディはなくなります。」</li>
+  <li>先に、ボックスが、それが何を意味するかを知らせます：「モデルのすべてのソフトボディがボーンになり、エフェクトの動きはそのキーとして残ります。実行後、ボディとそのエフェクト、スパンはなくなります。」<span class="ui">ボーンにする</span>を押します。</li>
+  <li>ツールは最初の画面に戻り、ボディはなく、「34 本のボーンを 67006 個のキーで作成しました。」という行があります。ストリップは消えています。メッシュのリストには、3 つ目の行として、400 点の Soft Drips があります。ストランドです。モデルは、直前と同じように再生されます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bones-play.webp"><img src="../img/soft-bones.webp" width="1280" height="785" loading="lazy" alt="「ボーンにする」のあと、最初の画面に戻った「ソフトボディ」ツール。ストリップはなく、リストにはメッシュが 3 つあって、3 つ目の名前は Soft Drips で、「34 本のボーンを 67006 個のキーで作成しました。」という行がある。"></a>
+  <figcaption><span class="ui">ランプを実際のボーンにする</span>、そのボックス、そして<span class="ui">ボーンにする</span>。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-nodes-name.webp" width="480" height="540" loading="lazy" alt="「ノード」ワークスペースのエレメンタル。その上にスケルトンが淡い色の線で描かれていて、ポインターのところのラベルには、spine_C0_5_jnt の上に Soft_03 と表示されている。">
+    <figcaption><span class="ui">ノード</span>。作られたボーンの 1 つに、ポインターを置いています。</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>レールで<span class="ui">ノード</span>を選びます。モデルの上に、スケルトンが描かれます。関節の上にポインターを置くと、その名前と、それがぶら下がっているボーンが表示されます。画像では、<code>spine_C0_5_jnt</code> の下の <code>Soft_03</code> が表示されています。</li>
+      <li>3 種類あります。各コピーは、元のボーンにちなんだ名前を持ち、そのボーンにぶら下がっています。<code>arm_L0_end_jnt</code> の下の <code>arm_L0_end_jnt_soft</code> が、そうです。サーフェスのランプは、ボディにちなんで <code>Soft_01</code> から <code>Soft_16</code> までの名前が付き、それぞれ、自分が立っているスキンのボーンにぶら下がっています。この 2 種類が、34 本です。ストランドのボーンは、ステップ 12 からモデルに入っていて、ストランド 1 本につき 3 本あります。<code>Drip 02 base</code>、<code>Drip 02 neck</code>、<code>Drip 02 tip</code> は、<code>spine_C0_5_jnt</code> にぶら下がっています。そのすべてが、ベイクが書き込んだキーを持っています。今では普通のボーンなので、<span class="ui">スキン</span>と<span class="ui">アニメーション</span>で、ほかのボーンと同じように編集できます。</li>
+    </ol>
+  </div>
+</div>
+<div class="note warn"><p><strong>このあと、エフェクトはなくなります。</strong>リップルの速度も、メルトの水たまりも、ストリップのすべてのバーも、キーになっていて、編集できるものとして残るのは、キーだけです。<span class="ui">元に戻す</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）を 1 回押せば、ボディは、持っていたものすべてと一緒に戻ります。ステップ 15 のファイルにも、ボディはそのまま入っています。このステップのあとでもう一度保存する場合は、別の名前で保存してください。</p></div>
+
+<h2 id="next">次にすること</h2>
+<p>このツールには、録画で使っていないエフェクトが 1 つあります。<span class="ui">バルジ</span>は、ボディ上のある場所にこぶを盛り上げ、それを手足に沿って送ることもできます。順方向に進む<span class="ui">メルト</span>は、死亡のアニメーションに向いていて、サンプルの死亡は、それで終わります。<span class="ui">柔らかさをペイント</span>は、ボディの一部を硬くします：「各点の柔らかさをペイントします。ボディは最初すべて柔らかいので、ブラシは「減算」から始まります: ストロークはその下を硬くします。Ctrl を押しながらでブラシの逆の動作、Shift でスムーズにします。作り直してもペイントは保たれます。」</p>
+<p><span class="ui">剛体として乗る</span>は、腕輪のようなパーツのためのものです：「チェックすると、パーツはひとかたまりでボディと一緒に動いて回り、伸びません：腕輪、鞍、鎧など。外すと、乗るためにボディに加わったパーツは抜け、もとからボディだったパーツは再び柔らかくなります。」そして、<span class="ui">エフェクトを追加</span>の横にある<span class="ui">クイック スタート</span>は、1 回押すだけで、ボディ全体を設定します：「1 回のクリックでボディのエフェクトと作用する場所を設定します。どれも出発点にすぎません。」その選択肢の 1 つが、<span class="ui">水のエレメンタル</span>です。</p>
+<p><a href="workshop.html">ワークショップ</a>に、このワークスペースのほかのツールの一覧があります。作られたボーンのキーを手で変えられるのは、<a href="animations.html">アニメーション</a>です。<a href="tutorial-mana.html">マナエレメンタル</a>では、ウォーターエレメンタルの Reforged のモデルを塗り替え、<a href="tutorial-repose.html">グラントの静止ポーズ</a>では、Definitive Edition の別のモデルを立たせます。</p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

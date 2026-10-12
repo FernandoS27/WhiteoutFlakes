@@ -28,5 +28,10 @@
   "repose.text": "Un modèle de la Definitive Edition repose accroupi et tordu. Un seul appui le dresse dans la pose où repose son modèle Reforged, la tête et les mains sont réglées à la main, et la pose devient le repos, toutes les animations étant jouées comme avant.",
   "repose.meta": "{{UIT:ribbon.mode.nodes}} · huit étapes · demande Warcraft III avec ses graphismes Definitive Edition",
 
+  "soft.alt": "L'Élémentaire d'eau de Warcraft III vu de son côté droit, en train de frapper, les deux bras étirés tout en longueur devant lui.",
+  "soft.title": "Un corps mou pour l'élémentaire d'eau",
+  "soft.text": "L'Élémentaire d'eau bouge comme n'importe quelle créature faite d'os. Ici, il est rendu mou : une ondulation court sur sa peau, son bras s'étire dans le coup de poing, il s'élève hors d'une flaque à sa naissance et coule en filets à sa mort, et une cuisson écrit tout cela sous forme de clés qu'un jeu sait jouer.",
+  "soft.meta": "{{UIT:ribbon.mode.workshop}} · seize étapes · l'élémentaire est dans le dossier samples, avant et après",
+
   "how.p1": "Les étapes suivent des enregistrements, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href=\"index.html\">La fenêtre</a> et <a href=\"navigation.html\">Se déplacer dans la vue</a>."
 }

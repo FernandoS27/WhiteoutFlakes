@@ -42,12 +42,13 @@ How to make part of a model soft (a belly, a slime, a creature of water), give i
 
 - `span {effect, clip | clips | every, from?, to?, ease_in?, ease_out?}`, in seconds. With no `to` it is the whole clip. The eases lie inside the span.
 - A looping clip closes: a Wobble, a Ripple and a pulse make whole cycles a loop.
-- A Jiggle acts in every clip. In a clip played once it starts at rest and may still swing at the end; a lower `bounce` settles it sooner.
+- A Jiggle acts in every clip. In a clip played once it starts at rest and may still swing at the end: `bake` says by how much, over the limit, in `jiggle[].at_end`. A span of the Jiggle in that clip with an `ease_out` ends it at rest (`at_end` 0); a lower `bounce` settles it sooner.
 - A Jiggle answers how fast the body's motion changes, so a slow Stand may throw it under a hundredth of the size, which no eye finds. `bake` says how far it swings in each clip: `jiggle[].reach`, a share of the size (`push_over_limit` over 1 is a swing the limit held back). To show more in a quiet clip, lower `looseness` (0.5 to 0.7 fills a 2 s Stand), or add a kick.
 - `kick {add: true, clip, at}` lands on the body's front at 10 g unless `place` and `strength` say otherwise. A body swings as a whole by the share of itself a kick reaches: under about 5 g one is hard to see.
 
 ## Checking
 
+- `bake` says how the lumps follow the effects, a body: `follows_within` is how far the points end from where the effects ask them, on average, as a share of the effects' largest move, and `worst_point` the same for the one point that is farthest. More `detail` brings them down only where lumps are too few. A wave much shorter than the body, or a swell along the surface of a thin part, is missed at any `detail`: lengthen it, or say it `along: "bones"`, which the lumps carry exactly.
 - `render {clip, ms: [...]}` with one fixed view, `{eye, target}`, draws the same camera in every tile. Compare a tile with the same one before the body was made (`history {action: "checkpoint", snapshot: "document"}`, then `render {compare}`).
 - Look for: thin parts pinched or ballooned (an amount too large), fingers or fins left behind as threads (`limit` too large, `looseness` too low), a crest laid flat (`weight`), a second outline (two bodies where one was wanted).
 - `quick_start {start}` sets a body's effects and clips at once; `water_elemental` is the recipe below.

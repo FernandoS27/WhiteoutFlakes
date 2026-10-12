@@ -6,7 +6,7 @@ Edit Mode · Workspace
 
 The Workshop holds the tools that work on the whole model, or that bring something in from another one. Each is a small workspace of its own: picking one changes the ribbon's *Workshop* group, the panel, and what the view shows.
 
-![The Workshop: its tool menu open under the ribbon, listing five tools under Animation, four under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.](../../resources/guide/img/ws-workshop.webp)
+![The Workshop: its tool menu open under the ribbon, listing six tools under Animation, four under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.](../../resources/guide/img/ws-workshop.webp)
 
 The *Workshop*, with its tool menu open and the *Scene Rescaler* picked.
 
@@ -18,7 +18,7 @@ The *Workshop*, with its tool menu open and the *Scene Rescaler* picked.
 
 The other workspaces each edit one part of a model, one thing at a time. A Workshop tool is a whole job: change the model's size, bring another model's animations across, break a wall into rubble. It asks for a few choices, shows what would happen, and does it in one press.
 
-There are ten, in three groups: *Animation*, *Scene* and *Camera*.
+There are eleven, in three groups: *Animation*, *Scene* and *Camera*.
 
 <a id="tools"></a>
 ## The tools
@@ -30,6 +30,7 @@ There are ten, in three groups: *Animation*, *Scene* and *Camera*.
 | *Pose Stages* | Constraints, IK and physics that run on the pose after the animation, in this order. An export bakes them into keys. |
 | *Anim Layers* | Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation. |
 | *Reduce Keys* | Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply. |
+| *Soft Body* | Makes a part of the model soft. Its skin rides lumps the tool makes, effects such as a ripple, a jiggle, a swell or a melt are laid over the animations, and a bake writes what the lumps do as keys on bones, which any game plays. The tutorial [A soft body for the water elemental](tutorial-soft.md) goes through it. |
 | *Scene Rescaler* | Makes the whole model bigger or smaller: its meshes, nodes and animations, and its particle, ribbon and PopcornFX emitters with them. The viewport can preview it; the model changes only on Rescale. |
 | *Scene Merger* | Brings another model into this one under a group you can select, move, turn and scale. Picking one opens Merge Options, where you choose which of its parts and animations come and how, and what shows when; Shift merges it at once on the defaults. Click a group in the viewport to select it. |
 | *Fracture* | Breaks the picked meshes into pieces, along planes you place or around a centre. Each piece gets a bone of its own, which physics moves or you key, and a blast can be played on the draft before any of it is made part of the model. |

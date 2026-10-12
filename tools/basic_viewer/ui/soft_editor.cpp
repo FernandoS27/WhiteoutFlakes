@@ -687,8 +687,11 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
         ImGui::Checkbox(Id("soft.copy_all").c_str(), &st.form.copyAll);
         Tip("soft.copy_all.tip");
         ImGui::SameLine();
+        // Copy every bone copies a chain's bones too: the box says nothing there.
+        ImGui::BeginDisabled(st.form.copyAll);
         ImGui::Checkbox(Id("soft.chains").c_str(), &st.form.chainsAsTheyAre);
-        Tip("soft.chains.tip");
+        ImGui::EndDisabled();
+        Tip(st.form.copyAll ? "soft.chains.copied.tip" : "soft.chains.tip");
         int detail = static_cast<int>(st.form.detail);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
         if (ImGui::SliderInt(Id("soft.detail").c_str(), &detail, 0, 96)) {
@@ -720,8 +723,11 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
         wem::SoftMakeReport report;
         if (session.Commit(edit::MakeSoft(session.Document(), session.ModelIndex(), session.Profile(), region,
                                           options, &made, &report))) {
+            // The points the Region line counts, not the welded ones the lanes were solved over.
+            const u32 points =
+                edit::ReadSoftBody(session.Document(), session.ModelIndex(), session.Profile(), made).count.points;
             char line[256];
-            std::snprintf(line, sizeof line, T("soft.made"), report.bind.points, report.asTheyAre, report.copies,
+            std::snprintf(line, sizeof line, T("soft.made"), points, report.asTheyAre, report.copies,
                           report.surface.made);
             soft.status = line;
             soft.PickBody(made);
@@ -735,13 +741,18 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
 }
 
 void SoftEditor::Remake(edit::EditSession& session) {
-    WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
+    const WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
     const wem::SoftBody* body = session.Document().models[session.ModelIndex()].physics.softBody(soft.body);
     if (body == nullptr)
         return;
     wem::SoftBody settings = *body;
     settings.blend = blend_;
     settings.detail = static_cast<u32>(std::clamp(detail_, 0, 96));
+    RemakeAs(session, settings);
+}
+
+void SoftEditor::RemakeAs(edit::EditSession& session, const wem::SoftBody& settings) {
+    WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
     session.Settle();
     wem::SoftMakeReport report;
     u32 unbaked = 0;
@@ -838,24 +849,15 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
         const bool copyChanged = ImGui::Checkbox(Id("soft.copy_all").c_str(), &copyAll);
         Tip("soft.copy_all.tip");
         ImGui::SameLine();
+        ImGui::BeginDisabled(body.copyAll);
         const bool chainsChanged = ImGui::Checkbox(Id("soft.chains").c_str(), &chains);
-        Tip("soft.chains.tip");
+        ImGui::EndDisabled();
+        Tip(body.copyAll ? "soft.chains.copied.tip" : "soft.chains.tip");
         if (copyChanged || chainsChanged) {
             wem::SoftBody settings = body;
             settings.copyAll = copyAll;
             settings.chainsAsTheyAre = chains;
-            session.Settle();
-            wem::SoftMakeReport report;
-            u32 unbaked = 0;
-            if (session.Commit(edit::RemakeSoft(session.Document(), modelIndex, session.Profile(), settings, &report,
-                                                &unbaked))) {
-                char line[256];
-                std::snprintf(line, sizeof line, T("soft.remade"), report.asTheyAre, report.copies,
-                              report.surface.made);
-                soft.status = line;
-                SayUnbaked(unbaked);
-                soft.lump = ~0u;
-            }
+            RemakeAs(session, settings);
             return;
         }
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
@@ -1027,8 +1029,8 @@ void SoftEditor::BuildFollows(edit::EditSession& session) {
             Note(T("soft.follows.exact"));
             return;
         }
-        std::snprintf(line, sizeof line, T("soft.follows"),
-                      static_cast<double>(shown->fit.worstMiss / shown->fit.largestMove * 100.0f));
+        std::snprintf(line, sizeof line, T("soft.follows"), static_cast<double>(shown->fit.mean() * 100.0f),
+                      static_cast<double>(shown->fit.follows() * 100.0f));
         Note(line);
         Tip("soft.follows.tip");
         return;
@@ -1041,6 +1043,8 @@ void SoftEditor::BuildFollows(edit::EditSession& session) {
         st.followsNext = 0;
         st.followsWorst = 0.0f;
         st.followsLargest = 0.0f;
+        st.followsMissed = 0.0f;
+        st.followsAsked = 0;
         st.followsMoved = false;
     }
     if (st.follows < 0.0f && !st.hold.held() && st.preview.Current(current)) {
@@ -1057,8 +1061,14 @@ void SoftEditor::BuildFollows(edit::EditSession& session) {
         st.followsMoved = st.followsMoved || moved;
         st.followsWorst = std::max(st.followsWorst, fit.worstMiss);
         st.followsLargest = std::max(st.followsLargest, fit.largestMove);
+        if (fit.largestMove > 0.0f) {
+            st.followsMissed += fit.meanMiss;
+            ++st.followsAsked;
+        }
         if (++st.followsNext >= edit::SoftPreview::FollowsSamples(duration))
-            st.follows = st.followsLargest > 1e-9f ? st.followsWorst / st.followsLargest : 0.0f;
+            st.follows = st.followsLargest > 1e-9f && st.followsAsked != 0
+                             ? st.followsMissed / static_cast<f32>(st.followsAsked) / st.followsLargest
+                             : 0.0f;
     }
     if (st.follows < 0.0f) {
         Note(T("soft.follows.measuring"));
@@ -1068,7 +1078,8 @@ void SoftEditor::BuildFollows(edit::EditSession& session) {
         const bool swings = st.preview.RunOf(soft.body) != nullptr;
         Note(T(st.followsMoved || swings ? "soft.follows.exact" : "soft.follows.none"));
     } else {
-        std::snprintf(line, sizeof line, T("soft.follows"), static_cast<double>(st.follows * 100.0f));
+        std::snprintf(line, sizeof line, T("soft.follows"), static_cast<double>(st.follows * 100.0f),
+                      static_cast<double>(st.followsWorst / st.followsLargest * 100.0f));
         Note(line);
         Tip("soft.follows.tip");
     }
@@ -1862,7 +1873,13 @@ bool SoftEditor::BuildJiggle(edit::EditSession& session, const wem::SoftBody& bo
         jiggle.keepVolume = from.keepVolume;
     }
     jiggle.preset = preset;
-    Tip("soft.jiggle.preset.tip");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        // Its five sliders by name: Amount and Limit are below it too, and are not its.
+        char tip[640];
+        std::snprintf(tip, sizeof tip, T("soft.jiggle.preset.tip"), T("soft.jiggle.looseness"), T("soft.jiggle.bounce"),
+                      T("soft.jiggle.weight"), T("soft.jiggle.hold"), T("soft.keep_volume"));
+        ImGui::SetTooltip("%s", tip);
+    }
     held(Share("soft.effect.amount", value.amount, 0.0f, 2.0f));
     Tip("soft.jiggle.amount.tip");
     bool slid = held(Number("soft.jiggle.looseness", jiggle.looseness, 0.3f, 8.0f, "%.2f /s"));
@@ -2491,6 +2508,20 @@ void SoftEditor::BuildProblems(edit::EditSession& session) {
                                       session.Document().models[session.ModelIndex()].poseStages.size() - before));
                     ctx_.app.Edit().Workshop().soft.status = line;
                 }
+                return;
+            }
+            // A remake from a row says what the panel's own does: what was
+            // made, and how many animations lost their bake to it.
+            const wem::SoftBody* body = session.Document().models[session.ModelIndex()].physics.softBody(taken.soft);
+            const bool remakes = taken.fix == edit::ProblemFix::SoftDetail || taken.fix == edit::ProblemFix::SoftRemake ||
+                                 taken.fix == edit::ProblemFix::SoftCopyAll;
+            if (remakes && body != nullptr) {
+                wem::SoftBody settings = *body;
+                if (taken.fix == edit::ProblemFix::SoftDetail)
+                    settings.detail = taken.detail;
+                if (taken.fix == edit::ProblemFix::SoftCopyAll)
+                    settings.copyAll = true;
+                RemakeAs(session, settings);
                 return;
             }
             session.Commit(edit::FixProblem(session.Document(), session.ModelIndex(), taken));

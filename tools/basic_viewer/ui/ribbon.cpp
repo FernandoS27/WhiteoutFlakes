@@ -2723,7 +2723,12 @@ void Ribbon::BuildPlaybackGroup() {
         auto& settings = ctx_.app.Service().Settings();
         const renderer::model::Actor* focus = playback.FocusActor();
         const bool cloth = settings.ClothDeform();
-        const bool showCloth = !cloth || (focus && !focus->render.deformStaging.empty());
+        // A document's soft body is drawn by the same deform and is no cloth:
+        // while it is on, the button is for a model that has one.
+        const edit::EditSession* edited = ctx_.app.Edit().Session();
+        const bool softOnly = edited != nullptr && edited->ModelIndex() < edited->Document().models.size() &&
+                              edited->Document().models[edited->ModelIndex()].physics.cloths.empty();
+        const bool showCloth = !cloth || (focus && !focus->render.deformStaging.empty() && !softOnly);
         D3Wardrobe* d3 = ctx_.app.Features().D3();
         const bool showRagdoll = d3 && d3->HasRagdoll();
         if (showCloth || showRagdoll) {

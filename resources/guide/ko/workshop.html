@@ -224,6 +224,27 @@
 <a class="sec" href="tutorial-repose.html#save">그런 다음 저장하기</a>
 <a class="sec" href="tutorial-repose.html#next">다음에 할 일</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>물의 정령을 위한 소프트 바디</a>
+<a class="sec" href="tutorial-soft.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-soft.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 편집 모드로, 그리고 도구로</a>
+<a class="sec" href="tutorial-soft.html#points">3. 부드러워질 부분 고르기</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. 덩어리</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. 모든 애니메이션에 물결</a>
+<a class="sec" href="tutorial-soft.html#squash">6. 일곱 애니메이션에 찌그러짐과 늘어남</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. 걷기와 공격에 출렁임</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 공격에는 더 강한 찌그러짐을</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 웅덩이에서 솟아오르는 탄생</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Stand 2에 스웨이</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Stand 3에 흔들림과 둥근 덩이</a>
+<a class="sec" href="tutorial-soft.html#death">12. 흘러내리는 죽음</a>
+<a class="sec" href="tutorial-soft.html#bake">13. 굽기</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 재생하기</a>
+<a class="sec" href="tutorial-soft.html#save">15. 저장하기</a>
+<a class="sec" href="tutorial-soft.html#bones">16. 본 살펴보기</a>
+<a class="sec" href="tutorial-soft.html#next">다음에 할 일</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -234,7 +255,7 @@
 <p class="standfirst">작업장에는 모델 전체에 작용하는 도구와 다른 모델에서 무언가를 가져오는 도구가 있습니다. 도구 하나하나가 작은 작업 공간입니다. 하나를 고르면 리본의 <span class="ui">작업장</span> 그룹, 패널, 그리고 뷰가 보여 주는 것이 바뀝니다.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="작업장: 리본 아래에 도구 메뉴가 열려 있고, 애니메이션 아래에 도구 다섯 개, 장면 아래에 네 개, 카메라 아래에 하나가 나열되어 있으며, 장면 크기 조정에 체크되어 있습니다. 오른쪽 패널에는 그 도구의 양식이 있습니다. 번호 표시 두 개.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="작업장: 리본 아래에 도구 메뉴가 열려 있고, 애니메이션 아래에 도구 여섯 개, 장면 아래에 네 개, 카메라 아래에 하나가 나열되어 있으며, 장면 크기 조정에 체크되어 있습니다. 오른쪽 패널에는 그 도구의 양식이 있습니다. 번호 표시 두 개.">
   <figcaption>도구 메뉴가 열려 있고 <span class="ui">장면 크기 조정</span> 도구가 선택된 <span class="ui">작업장</span>.</figcaption>
 </figure>
 <ol class="legend">
@@ -244,7 +265,7 @@
 
 <h2 id="for">용도</h2>
 <p>다른 작업 공간들은 각각 모델의 한 부분을, 한 번에 하나씩 편집합니다. 작업장의 도구는 하나의 온전한 작업입니다. 모델의 크기를 바꾸고, 다른 모델의 애니메이션을 가져오고, 벽을 잔해로 부숩니다. 몇 가지 선택을 묻고, 어떤 일이 일어날지 보여 준 다음, 한 번 누르면 해냅니다.</p>
-<p>모두 열 개이며, 세 그룹으로 나뉩니다: <span class="ui">애니메이션</span>, <span class="ui">장면</span>, <span class="ui">카메라</span>.</p>
+<p>모두 열한 개이며, 세 그룹으로 나뉩니다: <span class="ui">애니메이션</span>, <span class="ui">장면</span>, <span class="ui">카메라</span>.</p>
 
 <h2 id="tools">도구</h2>
 <div class="tw">
@@ -256,6 +277,7 @@
       <tr><td><span class="ui">포즈 단계</span></td><td>애니메이션 뒤에 포즈에 작용하는 컨스트레인트, IK, 물리입니다. 이 순서로 실행됩니다. 내보내기 시 키로 굽습니다.</td></tr>
       <tr><td><span class="ui">애니메이션 레이어</span></td><td>메인 애니메이션 위에 다른 애니메이션을 겹칩니다. 각각 트랙 일부에, 시간에 따라 키를 준 가중치로 겹친 뒤 뷰포트에 보이는 것을 새 애니메이션으로 굽습니다.</td></tr>
       <tr><td><span class="ui">키 줄이기</span></td><td>어떤 프레임에서도 모델이 그리는 것을 허용 오차보다 멀리 움직이지 않는 키를 제거합니다. 뷰포트에 결과가 표시되며, 모델은 적용할 때만 바뀝니다.</td></tr>
+      <tr><td><span class="ui">소프트 바디</span></td><td>모델의 한 부분을 부드럽게 만듭니다. 그 스킨은 도구가 만드는 덩어리를 따르고, 물결, 출렁임, 부풀기, 녹아내림 같은 효과를 애니메이션 위에 얹으며, 굽기가 덩어리가 하는 일을 본의 키로 기록합니다. 본의 키는 어느 게임이든 재생합니다. 튜토리얼 <a href="tutorial-soft.html">물의 정령을 위한 소프트 바디</a>에서 이 도구를 처음부터 끝까지 다룹니다.</td></tr>
       <tr><td><span class="ui">장면 크기 조정</span></td><td>모델 전체를 키우거나 줄입니다. 메시, 노드, 애니메이션과 함께 파티클·리본·PopcornFX 이미터도 바뀝니다. 뷰포트에서 미리 볼 수 있으며, 모델은 크기 조정을 누를 때만 바뀝니다.</td></tr>
       <tr><td><span class="ui">장면 병합</span></td><td>다른 모델을 선택, 이동, 회전, 스케일할 수 있는 그룹 아래에 두어 이 모델로 가져옵니다. 모델을 고르면 병합 옵션이 열리며, 어떤 부분과 애니메이션을 어떻게 가져올지, 무엇을 언제 표시할지 고를 수 있습니다. Shift를 누르면 기본값으로 바로 병합합니다. 뷰포트에서 그룹을 클릭하면 선택됩니다.</td></tr>
       <tr><td><span class="ui">파쇄</span></td><td>고른 메시를 직접 놓는 평면을 따라, 또는 중심 둘레로 조각냅니다. 조각마다 본이 하나씩 생기며, 이 본은 물리가 움직이거나 직접 키를 줍니다. 그리고 어느 것도 모델의 일부가 되기 전에 초안에서 폭발을 재생해 볼 수 있습니다.</td></tr>

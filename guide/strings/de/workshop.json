@@ -3,18 +3,19 @@
   "title": "Werkstatt",
   "standfirst": "Die Werkstatt enthält die Werkzeuge, die auf das ganze Modell wirken oder etwas aus einem anderen hereinholen. Jedes ist ein kleiner Arbeitsbereich für sich: Die Wahl eines Werkzeugs ändert die Gruppe {{UI:ribbon.group.workshop}} des Menübands, das Panel und was die Ansicht zeigt.",
 
-  "alt.shot": "Die Werkstatt: ihr Werkzeugmenü ist unter dem Menüband geöffnet und listet fünf Werkzeuge unter Animation, vier unter Szene und eines unter Kamera auf, mit einem Häkchen bei Szene skalieren, und rechts im Panel das Formular dieses Werkzeugs. Zwei nummerierte Markierungen.",
+  "alt.shot": "Die Werkstatt: ihr Werkzeugmenü ist unter dem Menüband geöffnet und listet sechs Werkzeuge unter Animation, vier unter Szene und eines unter Kamera auf, mit einem Häkchen bei Szene skalieren, und rechts im Panel das Formular dieses Werkzeugs. Zwei nummerierte Markierungen.",
   "fig.shot": "Die {{UI:ribbon.mode.workshop}}, mit geöffnetem Werkzeugmenü und dem gewählten Werkzeug {{UI:workshop.tool.scene_rescale}}.",
   "leg.tool": "<strong>Die Werkzeugschaltfläche</strong>, die erste in der Gruppe {{UI:ribbon.group.workshop}}, mit geöffnetem Menü. Ihr Tooltip: {{UIT:workshop.tool.tip}}. Alles andere in der Gruppe gehört zu dem Werkzeug, das gewählt ist.",
   "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.workshop}}.</strong> Dieselbe Wahl in einem Auswahlfeld unter {{UI:workshop.tool}}, dann das Formular des Werkzeugs.",
 
   "for.p1": "Die anderen Arbeitsbereiche bearbeiten je einen Teil eines Modells, eine Sache nach der anderen. Ein Werkstatt-Werkzeug ist eine ganze Aufgabe: die Größe des Modells ändern, die Animationen eines anderen Modells herüberholen, eine Wand in Trümmer brechen. Es fragt nach ein paar Entscheidungen, zeigt, was passieren würde, und erledigt es mit einem Druck.",
-  "for.p2": "Es gibt zehn, in drei Gruppen: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} und {{UI:workshop.category.camera}}.",
+  "for.p2": "Es gibt elf, in drei Gruppen: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} und {{UI:workshop.category.camera}}.",
 
   "h.tools": "Die Werkzeuge",
   "th.tool": "Werkzeug",
   "t.anim_transfer": "Spielt die Animationen eines anderen Modells auf dem Skelett dieses Modells ab und holt die herüber, die du auswählst. Die beiden Skelette müssen nicht zusammenpassen: Das Werkzeug paart ihre Knochen, und du korrigierst die Paare, bei denen es falsch lag.",
   "t.track_sets": "Gruppiert Spuren, die eine Animation auf einer eigenen Ebene abspielt, über dem Rest der Animation, wie es die geteilten Körperanimationen von StarCraft II tun. Der StarCraft-II-Export schreibt sie. Andere Formate spielen alle Spuren zusammen ab.",
+  "t.soft_body": "Macht einen Teil des Modells weich. Seine Haut hängt an Klumpen, die das Werkzeug erstellt, Effekte wie eine Welle, ein Wackeln, ein Schwellen oder ein Schmelzen werden über die Animationen gelegt, und ein Backen schreibt das, was die Klumpen tun, als Keys auf Knochen, und die spielt jedes Spiel ab. Das Tutorial <a href=\"tutorial-soft.html\">Ein Weichkörper für den Wasserelementar</a> geht es durch.",
   "t.fracture": "Zerbricht die gewählten Meshes in Stücke, entlang von Ebenen, die du setzt, oder um ein Zentrum herum. Jedes Stück bekommt einen eigenen Knochen, den die Physik bewegt oder den du keyst, und am Entwurf lässt sich eine Druckwelle abspielen, bevor irgendetwas davon Teil des Modells wird.",
   "tools.p1": "Die meisten teilen eine Gewohnheit, die ihre eigenen Beschreibungen wiederholen: Die Ansicht zeigt das Ergebnis als Vorschau, während das Formular ausgefüllt wird, und das Modell ändert sich erst, wenn die Hauptschaltfläche des Werkzeugs gedrückt wird. Dieser Druck ist ein Schritt für {{UI:edit.undo}}.",
 

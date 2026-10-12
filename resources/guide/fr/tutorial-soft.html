@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel : un corps mou pour l&#x27;élémentaire d&#x27;eau - Guide de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapitres">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La fenêtre</a>
+<a class="sec" href="index.html#modes">Deux modes</a>
+<a class="sec" href="index.html#file">La tuile et le menu Fichier</a>
+<a class="sec" href="index.html#menus">Les menus</a>
+<a class="sec" href="index.html#ribbon">Le ruban</a>
+<a class="sec" href="index.html#rail">Le rail et les espaces de travail</a>
+<a class="sec" href="index.html#tabs">Les onglets de document</a>
+<a class="sec" href="index.html#panels">Les panneaux, les fenêtres et le plateau</a>
+<a class="sec" href="index.html#open">Ouvrir un modèle</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Se déplacer dans la vue</a>
+<a class="sec" href="navigation.html#mouse">La souris</a>
+<a class="sec" href="navigation.html#fly">Voler</a>
+<a class="sec" href="navigation.html#frame">Cadrer</a>
+<a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#menu">La barre de vue</a>
+<a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
+<a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
+<a class="sec" href="navigation.html#hand">Pour la main gauche</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Le mode Édition</a>
+<button class="fold" type="button" aria-label="Afficher ou masquer les pages de cette section" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Les onze espaces de travail</a>
+<a class="sec" href="edit-mode.html#enter">Entrer, enregistrer, sortir</a>
+<a class="sec" href="edit-mode.html#apply">Appliquer, Annuler et Rétablir</a>
+<a class="sec" href="edit-mode.html#select">Sélectionner</a>
+<a class="sec" href="edit-mode.html#gizmo">Déplacer, Pivoter et Échelle</a>
+<a class="sec" href="edit-mode.html#wheel">La roue</a>
+<a class="sec" href="edit-mode.html#tools">Les outils qui montrent d&#x27;abord et modifient ensuite</a>
+<a class="sec" href="edit-mode.html#keys">Les touches que partagent les espaces de travail</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nœuds</a>
+<a class="sec" href="nodes.html#for">À quoi il sert</a>
+<a class="sec" href="nodes.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="nodes.html#setup">Le régler</a>
+<a class="sec" href="nodes.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Maillage</a>
+<a class="sec" href="mesh.html#for">À quoi il sert</a>
+<a class="sec" href="mesh.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="mesh.html#setup">Le régler</a>
+<a class="sec" href="mesh.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">À quoi il sert</a>
+<a class="sec" href="uv.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="uv.html#setup">Le régler</a>
+<a class="sec" href="uv.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">À quoi il sert</a>
+<a class="sec" href="normals.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="normals.html#setup">Le régler</a>
+<a class="sec" href="normals.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Peau</a>
+<a class="sec" href="skin.html#for">À quoi il sert</a>
+<a class="sec" href="skin.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="skin.html#setup">Le régler</a>
+<a class="sec" href="skin.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physique</a>
+<a class="sec" href="physics.html#for">À quoi il sert</a>
+<a class="sec" href="physics.html#modes">Deux modes</a>
+<a class="sec" href="physics.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="physics.html#setup">Le régler</a>
+<a class="sec" href="physics.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Matériaux</a>
+<a class="sec" href="materials.html#for">À quoi il sert</a>
+<a class="sec" href="materials.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="materials.html#setup">Le régler</a>
+<a class="sec" href="materials.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effets</a>
+<a class="sec" href="effects.html#for">À quoi il sert</a>
+<a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="effects.html#setup">Le régler</a>
+<a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">À quoi il sert</a>
+<a class="sec" href="animations.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="animations.html#setup">Le régler</a>
+<a class="sec" href="animations.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profils</a>
+<a class="sec" href="profiles.html#for">À quoi il sert</a>
+<a class="sec" href="profiles.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="profiles.html#setup">Le régler</a>
+<a class="sec" href="profiles.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Atelier</a>
+<a class="sec" href="workshop.html#for">À quoi il sert</a>
+<a class="sec" href="workshop.html#tools">Les outils</a>
+<a class="sec" href="workshop.html#controls">Les contrôles du Transfert d&#x27;animations</a>
+<a class="sec" href="workshop.html#work">Comment se déroule le travail</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriels</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Une maison à partir d&#x27;une boîte</a>
+<a class="sec" href="tutorial-house.html#tools">Ce dont la maison se sert</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nouveau modèle</a>
+<a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
+<a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
+<a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
+<a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
+<a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Une carte UV pour la maison</a>
+<a class="sec" href="tutorial-uv.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-uv.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Dans l&#x27;espace de travail UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Voyez où la carte se rompt</a>
+<a class="sec" href="tutorial-uv.html#base">4. La première couture : autour de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Trois boucles de plus</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Retirez une coupe : le pignon</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Le toit, et les arêtes courtes</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplatissez et rangez : Dépliage rapide</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Les anneaux</a>
+<a class="sec" href="tutorial-uv.html#save">10. Vérifiez, et enregistrez</a>
+<a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des matériaux et des normales pour la maison</a>
+<a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#material">4. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">5. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#look">7. Regardez-la de deux autres façons</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normales et tangentes</a>
+<a class="sec" href="tutorial-materials.html#save">10. Voyez-la en entier, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un élémentaire de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-mana.html#open">1. Ouvrez l&#x27;Élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-mana.html#edit">2. En mode Édition, puis dans Matériaux</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Faites entrer les cinquante images</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Donnez au corps la première image</a>
+<a class="sec" href="tutorial-mana.html#normal">5. La même chose pour la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Mettez les images en lecture</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Le jeu de la normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Ouvrez l&#x27;Éditeur TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Une boucle globale où poser les clés</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Deux clés</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Adoucissez le départ et l&#x27;arrivée</a>
+<a class="sec" href="tutorial-mana.html#play">12. Lisez-la</a>
+<a class="sec" href="tutorial-mana.html#next">13. Gardez-le</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Une pose de repos pour le grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-repose.html#open">1. Ouvrez le grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. En mode Édition, puis dans Nœuds</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activez Poser, et résolvez</a>
+<a class="sec" href="tutorial-repose.html#head">4. Relevez la tête</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Tournez la tête vers l&#x27;avant</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Écartez les mains</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faites-en le repos</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Lisez-le</a>
+<a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
+<a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un corps mou pour l&#x27;élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-soft.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-soft.html#open">1. Ouvrez l&#x27;élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-soft.html#edit">2. En mode Édition, puis jusqu&#x27;à l&#x27;outil</a>
+<a class="sec" href="tutorial-soft.html#points">3. Choisissez ce qui devient mou</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Les blocs</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Une ondulation, dans toutes les animations</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Écrasement et étirement, dans sept animations</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un tremblement, pour la marche et l&#x27;attaque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Un écrasement plus fort pour l&#x27;attaque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Une naissance hors d&#x27;une flaque</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un balancement pour Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Une oscillation et une goutte pour Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Une mort qui dégouline</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Cuisez</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Lisez-le</a>
+<a class="sec" href="tutorial-soft.html#save">15. Enregistrez-le</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Regardez les os</a>
+<a class="sec" href="tutorial-soft.html#next">Et ensuite</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-soft">
+<p class="eyebrow">Tutoriel</p>
+<h1>Tutoriel : un corps mou pour l'élémentaire d'eau</h1>
+<p class="standfirst">L'Élémentaire d'eau de Warcraft III est fait d'eau et animé comme n'importe quelle autre créature : ses animations font tourner ses os, et sa peau va là où les os l'emmènent et nulle part ailleurs. Rien en lui n'ondule, ne traîne ni ne gonfle. L'outil <span class="ui">Corps mou</span> pose ce second mouvement par-dessus le premier. Une ondulation court sur la peau, un bras s'étire dans son coup de poing, le corps s'élève hors d'une flaque à sa naissance et coule en filets à sa mort, et tout cela finit en clés sur des os, la seule chose qu'un jeu sache jouer. Seize étapes, toutes sauf une avec un clip que vous pouvez lire, et presque toutes dans un seul outil de l'<span class="ui">Atelier</span>.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/soft-birth-after-play.webp"><img src="../img/soft-birth-after.webp" width="540" height="444" loading="lazy" alt="L'élémentaire d'eau dans Aperçu, vu de son côté droit, à moitié sorti d'une flaque et courbé, sous les éclaboussures de sa naissance."></a>
+    <figcaption><code>Birth</code> une fois les étapes faites : le corps s'élève hors d'une flaque.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/soft-death-after-play.webp"><img src="../img/soft-death-after.webp" width="540" height="444" loading="lazy" alt="L'élémentaire vu de son côté droit à la fin de sa mort : une silhouette amincie, avec des filets d'eau qui pendent de ses bras et de sa poitrine jusqu'au sol."></a>
+    <figcaption><code>Death 1</code> : ballotté, aminci, et coulant en filets.</figcaption>
+  </figure>
+</div>
+<p>Un modèle dans un jeu ne peut pas être mou. Il n'a que des os : chaque point de sa peau suit quelques-uns d'entre eux, et une animation, ce sont des clés sur ces os. L'outil fabrique donc la mollesse avec des os. Il donne à la partie que vous choisissez un jeu de <strong>blocs</strong> que sa peau suivra, vous ajoutez des <strong>effets</strong> qui disent comment le corps doit bouger, et une <strong>cuisson</strong> calcule ce que chaque bloc doit faire dans chaque animation et l'écrit sous forme de clés. Dans un fichier, les blocs sont des os comme les autres, et le jeu les joue sans le savoir.</p>
+<p>Les étapes suivent un enregistrement, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. L'enregistrement sort le modèle des archives du jeu lui-même : cette voie d'entrée demande donc Warcraft III installé avec ses graphismes Definitive Edition. Sans le jeu, partez de <code>WaterElementalDE.wem</code>, dans le dossier <code>samples</code> fourni avec le programme ; l'étape 1 dit comment. <code>WaterElementalSoftBodyFinal.wem</code>, à côté, est le modèle terminé, avec son corps mou entier : ses effets, ses barres et ses cuissons. Il a été travaillé un peu plus après la fin de l'enregistrement : certains de ses réglages ne sont donc pas ceux indiqués ci-dessous, et sa mort dure une seconde de plus et se termine en flaque. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href="index.html">La fenêtre</a>, et <a href="workshop.html">Atelier</a> pour l'espace de travail où cela se passe.</p>
+<div class="note"><p><strong>Une image avec une marque de lecture est un clip.</strong> Elle montre là où l'étape se termine. Cliquez dessus pour regarder l'étape, et cliquez de nouveau pour revenir à l'image fixe. Les clips n'ont pas de son, et les pauses ont été raccourcies.</p></div>
+<div class="note warn"><p><strong>Un encadré bordé d'ambre est un avertissement.</strong> Il y en a deux ci-dessous. L'enregistrement se déroule bien jusqu'au bout, à une chose près : il laisse l'attaque et la mort se terminer alors que le corps oscille encore, et l'étape 13 dit comment y remédier. L'autre, à l'étape 16, concerne un appui qui transforme tous les effets en clés.</p></div>
+
+<h2 id="tools">Ce dont on se sert</h2>
+<p>Huit choses, dans les mots du programme lui-même. Les étapes ci-dessous disent quand chacune est pressée.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Outil</th><th>Où</th><th>Ce que le programme en dit</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Corps mou</span></td><td>La liste d'outils de l'<span class="ui">Atelier</span></td><td>Choisissez les points qui deviennent mous. Un bloc est créé pour chaque os qui les porte. Tant que rien n&#x27;est cuit, le modèle joue comme avant.</td><td></td></tr>
+      <tr><td><span class="ui">Choisir les points</span></td><td>Le groupe <span class="ui">Atelier</span> du ruban, et le panneau</td><td>Choisissez dans la vue ce qui devient mou : des maillages entiers, ou des faces comme dans Maillage. Les points de ce qui est choisi forment la région.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Créer le corps mou</span></td><td>La section <span class="ui">Blocs</span> du panneau</td><td>Fait des points choisis un corps mou, en une seule étape d&#x27;annulation. Tant que rien n&#x27;est cuit, le modèle joue comme avant.</td><td></td></tr>
+      <tr><td><span class="ui">Ajouter un effet</span></td><td>Le groupe <span class="ui">Atelier</span> du ruban, et le panneau</td><td>Ajoute un effet au corps mou : un gonflement, une bosse, un tremblement.</td><td></td></tr>
+      <tr><td><span class="ui">Dans toutes les animations</span></td><td>Le formulaire d'un effet, dans le panneau</td><td>Actif dans toute animation qui n&#x27;en place aucune plage. Une plage placée dans une animation y prend le dessus.</td><td></td></tr>
+      <tr><td><span class="ui">Placer</span></td><td>La ligne d'un effet sur la bande sous la vue</td><td>Place l&#x27;effet sur toute cette animation.</td><td></td></tr>
+      <tr><td><span class="ui">Cuire</span></td><td>Le groupe <span class="ui">Atelier</span> du ruban, et le panneau</td><td>Écrit le mouvement du corps mou dans l&#x27;animation sous forme de clés.</td><td></td></tr>
+      <tr><td><span class="ui">Faire des blocs de vrais os</span></td><td>Le pied du panneau</td><td>Ajoute les copies et les blocs de surface au modèle comme os : les voies deviennent des poids de peau et les pistes cuites des clés. C&#x27;est le moyen de les modifier à la main dans Peau ou Animations. Le corps mou disparaît ensuite.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Quatre mots portent la page. Un <strong>bloc</strong> est une poignée que suit la partie molle de la peau : un pour chaque os sous elle, et d'autres répartis à sa surface. Un <strong>effet</strong> est une façon de bouger pour le corps : une ondulation, un tremblement, un gonflement. Une <strong>plage</strong> est la portion d'une animation dans laquelle un effet agit, dessinée comme une barre sur la bande sous la vue. Une <strong>cuisson</strong> transforme ce que font les effets dans une animation en clés sur les blocs.</p>
+<p>Tant qu'une animation n'est pas cuite, le modèle la joue comme avant. Ce que montre la vue est un aperçu. Chaque effet de cette page peut donc être essayé, modifié et jeté, et rien ne se paie avant l'étape 13.</p>
+
+<h2 id="open">1. Ouvrez l'élémentaire d'eau</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Stockage</span> dans le groupe <span class="ui">Outils</span> du ruban. L'<span class="ui">Explorateur de stockage</span> s'ouvre par-dessus la vue.</li>
+  <li>Avec Warcraft III choisi comme jeu, descendez par <code>_de.w3mod</code>, <code>units</code> et <code>human</code> jusqu'à <code>waterelemental</code>. L'explorateur de l'enregistrement liste les fichiers en arbre et s'y trouve déjà, depuis une visite précédente.</li>
+  <li>Double-cliquez sur <code>waterelemental.mdx</code>. Le modèle s'ouvre dans un onglet à lui et joue <code>Stand 1</code>. Fermez l'explorateur avec la croix dans son coin.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-open-play.webp"><img src="../img/soft-open.webp" width="1280" height="740" loading="lazy" alt="L'élémentaire d'eau dans Aperçu, vu de face : une silhouette d'eau bleue avec une nageoire sur la tête, un bracelet rouge à chaque poignet et une gerbe d'eau à son pied."></a>
+  <figcaption><span class="ui">Stockage</span>, un double-clic sur le fichier, et l'explorateur fermé.</figcaption>
+</figure>
+<ol start="4">
+  <li>Ouvrez la liste <span class="ui">Animation</span> du ruban. L'élémentaire a huit animations : <code>Stand 1</code>, <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code>, <code>Death 1</code>, <code>Birth</code>, <code>Attack 1</code> et <code>Cinematic Stand One</code>.</li>
+  <li>L'enregistrement passe directement à l'étape 2. Avant de le suivre, lisez quelques-unes des huit et tournez la vue. Regardez la peau plus que le mouvement. Un bras se balance, et la poitrine garde la forme qu'elle avait. Un poing s'arrête, et rien ne continue au-delà. Puis revenez à <code>Stand 1</code>.</li>
+</ol>
+<div class="note"><p><strong>Sans le jeu.</strong> Appuyez sur <span class="ui">Ouvrir</span> et choisissez <code>WaterElementalDE.wem</code> dans le dossier <code>samples</code>. Une boîte demande sous quel profil l'ouvrir. Le fichier en porte un, <span class="ui">Warcraft III (Definitive Edition)</span> : appuyez sur <span class="ui">Ouvrir</span>. C'est le même modèle, enregistré comme document : à l'étape 2, allez donc directement au rail. Trois choses diffèrent de l'enregistrement. Son corps porte une texture qui parcourt un jeu d'images d'eau, faite de la façon que montre <a href="tutorial-mana.html">Un élémentaire de mana</a>. Ses textures sont celles du jeu : sans le jeu, il est donc dessiné sans elles. Et il contient trois maillages là où celui de l'enregistrement en contient deux, et 2772 points là où celui de l'enregistrement en contient 3049. Ses os et ses blocs sont ceux de l'enregistrement, et sa cuisson donne, à une centaine de clés près, celle de l'enregistrement.</p></div>
+
+<h2 id="edit">2. En mode Édition, puis jusqu'à l'outil</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-optimize.webp" width="340" height="292" loading="lazy" alt="La liste sous Modifier le modèle, intitulée Ce que la conversion optimise : six choix cochés et un décoché, Y compris les translucides, et les boutons Modifier et Annuler, avec le pointeur sur Modifier.">
+  </figure>
+  <div>
+    <ol>
+      <li>Appuyez sur <span class="ui">Modifier le modèle</span> : « Convertir ce modèle en document modifiable ». Une liste de ce que la conversion peut nettoyer se déroule en dessous.</li>
+      <li>Laissez ses coches comme elles viennent et appuyez sur <span class="ui">Modifier</span>. Les espaces de travail du rail s'ouvrent, et le haut à droite de la fenêtre dit ce qui a été nettoyé : « Optimisé : 0 maillage(s) fusionné(s), 0 abandonné(s), 11 nœud(s) supprimé(s), 0 matériau(x) fusionné(s) ou supprimé(s), 1046 clé(s) supprimée(s). »</li>
+      <li>Sur le rail, choisissez <span class="ui">Atelier</span>, le dernier espace de travail. Il s'ouvre sur son premier outil, <span class="ui">Transfert d&#x27;animations</span>.</li>
+    </ol>
+  </div>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-tools.webp" width="313" height="440" loading="lazy" alt="La liste d'outils du panneau, ouverte : Transfert d'animations, Jeux de pistes, Étapes de pose, Calques d'animation, Réduire les clés et Corps mou sous Animation ; Remise à l'échelle de la scène, Fusion de scène, Fracture et Étendue sous Scène ; Créateur de portrait sous Caméra. Le pointeur est sur Corps mou.">
+    <figcaption>La liste d'outils : onze outils en trois groupes.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>Ouvrez la liste déroulante en haut du panneau, à côté du mot <span class="ui">Outil</span>, et choisissez <span class="ui">Corps mou</span> : le dernier outil sous <span class="ui">Animation</span>. Le premier bouton du groupe <span class="ui">Atelier</span> du ruban ouvre la même liste.</li>
+      <li>Le groupe du ruban contient maintenant les boutons de l'outil lui-même : <span class="ui">Choisir les points</span>, <span class="ui">Peindre la mollesse</span>, <span class="ui">Ajouter un effet</span>, <span class="ui">Lire</span> et <span class="ui">Cuire</span>. Tous sauf le premier sont grisés tant qu'il n'y a pas de corps mou. Le panneau dit quoi faire, « Choisissez les points qui deviennent mous. Un bloc est créé pour chaque os qui les porte. Tant que rien n&#x27;est cuit, le modèle joue comme avant. », liste les deux maillages du modèle sous <span class="ui">Maillages</span>, avec 2379 et 670 points, et se termine par : « Aucun point n&#x27;est encore choisi. »</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/soft-edit-play.webp"><img src="../img/soft-edit.webp" width="1280" height="740" loading="lazy" alt="L'Atelier avec l'outil Corps mou choisi : l'élémentaire dans la vue, le ruban affichant Corps mou, Choisir les points, Peindre la mollesse, Ajouter un effet, Lire et Cuire, et le panneau qui liste deux maillages."></a>
+  <figcaption><span class="ui">Modifier le modèle</span>, <span class="ui">Modifier</span>, <span class="ui">Atelier</span> sur le rail, et <span class="ui">Corps mou</span> dans la liste déroulante du panneau.</figcaption>
+</figure>
+<div class="note"><p><strong>Les nombres de cette page découlent de ces coches.</strong> <span class="ui">Supprimer les os et auxiliaires inutiles</span> est celle qui a retiré les onze nœuds : « Un os ou auxiliaire non animé est remplacé par son parent, et celui qui ne porte rien est supprimé. Modèles Warcraft III uniquement ; les os que le jeu cherche par leur nom (bone_head, bone_chest, ...) sont conservés. » Un modèle converti avec cette case décochée les garde, et l'outil compte alors plus d'os que les étapes ci-dessous.</p></div>
+
+<h2 id="points">3. Choisissez ce qui devient mou</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Choisir les points</span>, dans le ruban ou dans le panneau (<kbd>C</kbd>) : « Choisissez dans la vue ce qui devient mou : des maillages entiers, ou des faces comme dans Maillage. Les points de ce qui est choisi forment la région. » Le modèle est dessiné avec son fil de fer par-dessus.</li>
+  <li><span class="ui">Le clic choisit</span> est réglé sur <span class="ui">Maillages</span>, comme au départ. Un clic dans la vue prend alors un maillage entier, et un glissement prend tous les maillages qu'il traverse, y compris ceux de derrière.</li>
+  <li>Tirez un cadre autour de l'élémentaire entier. Les deux lignes sous <span class="ui">Maillages</span> sont cochées, et le modèle devient rose : il est tout entier la région.</li>
+  <li>Lisez les deux lignes sous la liste. « 3049 points sur 3049, 6 surfaces, sur 26 os », c'est chaque point du modèle, en six morceaux de peau séparés, qui suivent 26 os. « Sur un os 28 %, sur deux 20 %, sur trois ou plus 52 % », c'est la façon dont cette peau est partagée entre les os.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-points-play.webp"><img src="../img/soft-points.webp" width="1280" height="785" loading="lazy" alt="L'élémentaire dessiné en rose dans la vue, et le panneau avec les deux maillages cochés au-dessus de la ligne 3049 points sur 3049, 6 surfaces, sur 26 os."></a>
+  <figcaption><span class="ui">Choisir les points</span>, et un seul glissement.</figcaption>
+</figure>
+<div class="note"><p><strong>Un glissement, pas un clic.</strong> L'élémentaire, ce sont deux maillages : son corps, et un second qui contient les bracelets et la nageoire de sa tête. Un clic prend celui qui est sous le pointeur et laisse l'autre rigide, et un bracelet rigide reste là où l'animation le met pendant que le bras qu'il entoure s'étire et gonfle. <span class="ui">Tout le modèle</span> prend tous les maillages en un seul appui, et une coche sur une ligne sous <span class="ui">Maillages</span> prend ce maillage.</p></div>
+
+<h2 id="lumps">4. Les blocs</h2>
+<p>Une région étant choisie, la section <span class="ui">Blocs</span> dit ce que l'outil construirait pour elle. Un bloc est ce que suivra la peau molle, et dans un fichier exporté chaque bloc est un os. C'est donc ici que vous décidez combien d'os coûte le corps mou.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-lumps.webp" width="313" height="460" loading="lazy" alt="La section Blocs une fois la région choisie : Un par os : 9 tels quels, 17 copiés ; 16 à la surface des 5 plus grands os, 52 % de la région ; 33 os de plus dans un fichier exporté ; Copier tous les os et Utiliser les chaînes telles quelles, toutes deux décochées ; Détail 16 ; le nom Soft ; et le bouton Créer le corps mou.">
+    <figcaption>Ce que l'outil propose.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>Un par os : 9 tels quels, 17 copiés.</strong> « Un os qui est une extrémité du squelette et propre à la région est utilisé tel quel. Tout autre os est copié : la copie y est suspendue, et les clés de l&#x27;animation restent telles quelles. »</li>
+      <li><strong>16 à la surface des 5 plus grands os, 52 % de la région.</strong> Des blocs posés sur la peau elle-même, entre les os. Seize d'entre eux atteignent la moitié du corps.</li>
+      <li><strong>33 os de plus dans un fichier exporté.</strong> « Chaque copie et chaque bloc de surface devient un os à l&#x27;export du modèle. » Dix-sept copies et seize en surface.</li>
+    </ul>
+  </div>
+</div>
+<ol>
+  <li>Ne changez rien dans la section. L'enregistrement crée le corps à partir de ce que l'outil propose.</li>
+  <li>Trois choses auxquelles il ne touche pas, pour le jour où un corps à vous en aura besoin. <span class="ui">Copier tous les os</span> : « Copie aussi les os utilisables tels quels, pour qu&#x27;aucune clé de l&#x27;animation ne change. Cela coûte un os chacun. » <span class="ui">Utiliser les chaînes telles quelles</span> : « Un os avec des os en dessous est utilisé tel quel quand rien hors de la région ne les suit : une queue ou un tentacule qui fouette. Ces os ne font que tourner. » Et <span class="ui">Détail</span>, qui reste à 16 : « Combien de blocs sont répartis à la surface des plus grands os, trois ou plus chacun. Ils ajoutent ce qui manque aux os : une vague, une inclinaison, une bosse. »</li>
+  <li>Laissez <span class="ui">Fondu au bord</span> tel quel : une région faite de maillages entiers n'a pas de bord à fondre. Laissez aussi le nom <code>Soft</code>. On le revoit à l'étape 16 : « Le nom du corps et le préfixe des os qu&#x27;un export crée pour lui. »</li>
+  <li>Appuyez sur <span class="ui">Créer le corps mou</span> : « Fait des points choisis un corps mou, en une seule étape d&#x27;annulation. Tant que rien n&#x27;est cuit, le modèle joue comme avant. »</li>
+  <li>Le modèle retrouve ses propres couleurs, avec des repères par-dessus. <span class="ui">Peindre la mollesse</span> et <span class="ui">Ajouter un effet</span>, dans le ruban, sont allumés. Une bande s'est ouverte sous la vue, qui affiche <span class="ui">Au repos</span>. Et le panneau est maintenant celui du corps : son nom, sa région, ses blocs, une liste d'effets vide, et au pied une ligne qui dit ce qui a été créé : « Créé sur 3049 points : 9 os tels quels, 17 copiés, 16 blocs en surface. »</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-make-play.webp"><img src="../img/soft-make.webp" width="1280" height="785" loading="lazy" alt="L'élémentaire de nouveau dans son bleu, couvert de petits points et carrés turquoise, une bande sous la vue affichant Au repos, et le panneau qui liste un seul corps mou, Soft, avec 2 maillages et 0 effet."></a>
+  <figcaption><span class="ui">Créer le corps mou</span>. La bande sous la vue est l'endroit où les effets seront placés.</figcaption>
+</figure>
+<div class="note"><p><strong>Ce que sont les repères.</strong> La section <span class="ui">Afficher</span> du panneau les affiche et les masque. <span class="ui">Blocs</span> : « Chaque bloc selon son genre : un losange pour un os utilisé tel quel, un carré pour une copie, un point en surface. » <span class="ui">Mollesse</span> : « Chaque point selon sa mollesse : turquoise là où il est mou, jaune à mi-chemin, rouge là où il est rigide. » Ce corps est mou partout : ses points sont donc tous turquoise.</p></div>
+<div class="note"><p><strong>Neuf os sont utilisés tels quels.</strong> Ce sont des extrémités du squelette que rien d'autre ne suit : les huit os de la gerbe d'eau dans laquelle se tient l'élémentaire, et la tête. Une cuisson écrit ses clés sur ces os eux-mêmes, à la place de celles de l'animation, et <span class="ui">Annuler la cuisson</span> rend les anciennes clés. Dès le premier effet, le panneau le dit en gris, dans sa liste de problèmes et sous les boutons de cuisson. C'est une information, et il n'y a rien à corriger. <span class="ui">Copier tous les os</span> laisserait ces clés intactes, pour neuf os de plus.</p></div>
+
+<h2 id="ripple">5. Une ondulation, dans toutes les animations</h2>
+<p>Le premier effet est le plus discret : une ondulation lente qui court sur la peau en permanence, quoi que fasse l'élémentaire.</p>
+<ol>
+  <li>Appuyez sur <span class="ui">Ajouter un effet</span>, dans le panneau ou dans le ruban : « Ajoute un effet au corps mou : un gonflement, une bosse, un tremblement. » Il en liste neuf : <span class="ui">Gonfler</span>, <span class="ui">Renflement</span>, <span class="ui">Tremblement</span>, <span class="ui">Oscillation</span>, <span class="ui">Arrondir en goutte</span>, <span class="ui">Coulure</span>, <span class="ui">Écrasement et étirement</span>, <span class="ui">Fonte</span> et <span class="ui">Ondulation</span>. Choisissez <span class="ui">Ondulation</span>.</li>
+  <li>Trois choses répondent. La bande quitte <span class="ui">Au repos</span> pour <code>Stand 1</code>, montre une ligne nommée Ondulation avec une barre sur toute l'animation, et se met en lecture. Le panneau ouvre le formulaire de l'effet. Et au-dessus de la liste des effets apparaît une ligne grise : « Suit les effets à 21 % près de leur plus grand déplacement en moyenne, à 146 % près au pire point ».</li>
+  <li>Faites glisser <span class="ui">Vitesse</span> pour la descendre de 1.50 /s à 0.48 /s : « La vitesse à laquelle elle se propage, en régions par seconde. »</li>
+  <li>Faites glisser <span class="ui">Longueur d&#x27;onde</span> pour la monter de x0.50 à x0.61 : « La longueur de l&#x27;ondulation, en régions. Les blocs ne peuvent pas en dessiner une plus courte qu&#x27;une demi-région. » Laissez le reste comme il est venu, y compris <span class="ui">Selon</span> sur <span class="ui">La surface</span>.</li>
+  <li>Cochez <span class="ui">Dans toutes les animations</span> dans le formulaire : « Actif dans toute animation qui n&#x27;en place aucune plage. Une plage placée dans une animation y prend le dessus. » Plus bas dans le panneau, le bouton qui affichait « Cuire les 1 animations qui en ont besoin » en compte maintenant 8.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-ripple-play.webp"><img src="../img/soft-ripple.webp" width="1280" height="785" loading="lazy" alt="L'outil Corps mou avec un seul effet : la bande sous la vue sur Stand 1, avec une ligne nommée Ondulation et une barre de la longueur de l'animation, et le formulaire de l'Ondulation dans le panneau, avec Longueur d'onde à x0.61, Vitesse à 0.48 /s et Dans toutes les animations coché."></a>
+  <figcaption><span class="ui">Ajouter un effet</span>, <span class="ui">Ondulation</span>, la vitesse, la longueur d'onde, et la coche.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-ripple-look-play.webp"><img src="../img/soft-ripple-look.webp" width="480" height="455" loading="lazy" alt="L'élémentaire vu de son côté droit dans la vue de l'outil, parsemé de ses repères, une légère ondulation passant sur lui."></a>
+    <figcaption>L'ondulation seule, dans <code>Stand 1</code>.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Tournez la vue et regardez. L'ondulation est petite et lente, et elle se voit mieux sur le contour que sur la surface.</li>
+    </ol>
+    <div class="note"><p><strong>C'est un aperçu.</strong> La bande le dit, <span class="ui">Non cuit</span> en orange à côté de la durée de l'animation, et la section <span class="ui">Clip</span> du panneau aussi : « Non cuite : un fichier joue cette animation sans son corps mou. » Il en va de même de chaque effet ajouté à partir d'ici, jusqu'à l'étape 13.</p></div>
+    <div class="note"><p><strong>Le formulaire ne s'en cache pas.</strong> Une ligne grise sous le nom dit : « Les blocs dessinent une longue ondulation et non des anneaux : c&#x27;est l&#x27;effet le plus faible sur des os. » Un corps mou fait d'os peut gonfler et pencher, et ne peut pas dessiner un fin anneau qui s'étend sur un étang.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>La ligne grise au-dessus de la liste.</strong> Elle dit avec quelle précision les blocs peuvent suivre ce que les effets leur demandent dans l'animation affichée, et elle change avec chaque effet et chaque animation. Son infobulle : « La distance entre les points et l&#x27;endroit où les effets les demandent, en part du plus grand déplacement des effets : en moyenne sur la surface, et pour le point le plus éloigné. Plus de Détail ne la réduit que là où les blocs manquent. La cible, dans Afficher, marque les points qui s&#x27;écartent. » Le premier chiffre est celui qu'il faut lire. Le second est celui d'un seul point, et avec une ondulation il reste près de 150 % quel que soit le <span class="ui">Détail</span> : une ondulation le long de la surface d'une partie mince, c'est plus que des blocs ne peuvent dessiner. Ce que dessine la cuisson est la lente ondulation de cette étape, et elle est propre.</p></div>
+
+<h2 id="squash">6. Écrasement et étirement, dans sept animations</h2>
+<ol>
+  <li>Appuyez de nouveau sur <span class="ui">Ajouter un effet</span> et choisissez <span class="ui">Écrasement et étirement</span>. La bande reçoit une deuxième ligne et une barre orange. Un effet est placé dans l'animation que montre la bande au moment où il est ajouté : celui-ci est donc dans <code>Stand 1</code>.</li>
+  <li>Son <span class="ui">Mode</span> est <span class="ui">Depuis le mouvement</span> : « Depuis le mouvement lit le déplacement propre du corps dans l&#x27;animation. Par clés suit la Quantité sur ses plages. » Il n'y a donc aucune clé à poser. Là où le corps se déplace vite, il s'étire le long de son trajet, et là où il s'arrête, il s'écrase. L'enregistrement laisse chacun de ses réglages comme il est venu.</li>
+  <li>Faites un clic droit sur sa barre, sur la bande. Un menu propose <span class="ui">Pour tout le clip</span>, <span class="ui">Dans toutes les animations</span>, <span class="ui">Choisir des animations</span> et <span class="ui">Effacer</span>. Ouvrez <span class="ui">Choisir des animations</span> : il liste les huit animations, avec <code>Stand 1</code> cochée.</li>
+  <li>Cochez les autres une par une, toutes sauf <code>Attack 1</code>. Le menu reste ouvert d'une coche à l'autre, et la ligne de l'effet dans le panneau compte jusqu'à « 7 animations ».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-squash-play.webp"><img src="../img/soft-squash.webp" width="1280" height="785" loading="lazy" alt="L'outil avec deux effets : la bande sur Stand 1, avec une barre verte pour Ondulation et une orange pour Écrasement et étirement, et le formulaire d'Écrasement et étirement dans le panneau."></a>
+  <figcaption><span class="ui">Écrasement et étirement</span> ajouté, puis un clic droit sur sa barre et six coches.</figcaption>
+</figure>
+<ol start="5">
+  <li>Ouvrez la liste déroulante à gauche de la bande. Elle liste <span class="ui">Au repos</span> et les huit animations, chacune marquée <span class="ui">Non cuit</span>. Presque chaque étape, d'ici à la cuisson, commence dans cette liste. Un effet sans barre dans l'animation affichée y a un bouton <span class="ui">Placer</span> sur sa ligne, et la barre de l'Ondulation affiche « toutes les animations » partout où elle n'agit que par sa coche.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/soft-strip-box.webp" width="520" height="259" loading="lazy" alt="La liste déroulante de la bande ouverte par-dessus la vue : Au repos, puis Stand 1, Stand 2, Stand 3, Walk 1, Death 1, Birth, Attack 1 et Cinematic Stand One, chacune suivie des mots Non cuit ; en dessous, la bande sur Stand 1 avec les deux barres.">
+  <figcaption>La liste déroulante de la bande.</figcaption>
+</figure>
+<div class="note"><p><strong>Pourquoi six coches et pas un seul appui.</strong> <span class="ui">Dans toutes les animations</span> mettrait l'effet dans les huit, et l'attaque doit en recevoir un plus fort, à elle, à l'étape 8. Trois des huit sont marquées <span class="ui">Jouée une fois</span> sur la bande, et non <span class="ui">En boucle</span> : <code>Death 1</code>, <code>Birth</code> et <code>Attack 1</code> s'arrêtent à leur fin, et le bouton de lecture de la bande les relance.</p></div>
+
+<h2 id="jiggle">7. Un tremblement, pour la marche et l'attaque</h2>
+<p>Jusqu'ici, les effets sont des formes posées par-dessus le mouvement. Un <span class="ui">Tremblement</span> est différent : il donne du poids au corps, de sorte qu'il traîne quand l'animation le projette et revient ensuite en oscillant.</p>
+<ol>
+  <li>Choisissez <code>Walk 1</code> dans la liste déroulante de la bande, appuyez sur <span class="ui">Ajouter un effet</span> et choisissez <span class="ui">Tremblement</span>. Il arrive avec <span class="ui">Préréglage</span> sur <span class="ui">Gelée</span> et <span class="ui">Dans toutes les animations</span> déjà coché : sa barre violette affiche donc « toutes les animations ».</li>
+  <li>Lisez les lignes grises sous les curseurs. La première dit comment se comporte le préréglage : « Oscille 1.6 fois par seconde et s'immobilise 4.7 s après une poussée ». La seconde porte sur l'animation affichée : « Dans cette animation, il oscille d'environ 3.2% de la taille du corps. »</li>
+  <li>Décochez <span class="ui">Dans toutes les animations</span>. La ligne de la liste affiche « dans aucune animation », sa barre disparaît de la bande, et le formulaire dit : « Il n&#x27;agit encore dans aucune animation : placez-le sur la bande sous la vue ou cochez Dans toutes les animations. »</li>
+  <li>Appuyez sur <span class="ui">Placer</span> sur la ligne du Tremblement, sur la bande : « Place l&#x27;effet sur toute cette animation. » Une barre violette couvre la marche.</li>
+  <li>Tournez la vue de côté et regardez la marche. Le corps tangue en chemin, un peu en retard sur ses os.</li>
+  <li>Choisissez <code>Attack 1</code> dans la liste déroulante de la bande et appuyez là aussi sur <span class="ui">Placer</span>. La ligne compte « 2 animations ».</li>
+  <li>Dans l'attaque, le formulaire en dit plus. « Dans cette animation, il oscille d'environ 8.0% de la taille du corps. » Puis « Dans cette animation, le corps est projeté plus fort que sa Limite ne le permet : la poussée a été retenue. » Et « Cette animation se termine alors que le corps oscille encore. » Les 8.0% de la première ligne sont la <span class="ui">Limite</span> elle-même, et la deuxième ligne dit qu'elle a été atteinte : « La distance maximale à laquelle une partie peut osciller par rapport à l&#x27;animation, en part de la taille de la région. » Elle arrive à 8 %, et l'enregistrement la laisse là. La troisième ligne se corrige à l'étape 13.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jiggle-play.webp"><img src="../img/soft-jiggle.webp" width="1280" height="785" loading="lazy" alt="L'outil sur Attack 1 avec trois effets : une barre affichant toutes les animations pour Ondulation, un bouton Placer et aucune barre pour Écrasement et étirement, et une barre violette pour Tremblement ; le formulaire du Tremblement dans le panneau, sur le préréglage Gelée."></a>
+  <figcaption><span class="ui">Tremblement</span> ajouté dans <code>Walk 1</code>, sa coche retirée, puis <span class="ui">Placer</span> là et dans <code>Attack 1</code>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-walk-play.webp"><img src="../img/soft-walk.webp" width="480" height="442" loading="lazy" alt="L'élémentaire vu de son côté droit dans la vue de l'outil, dans sa marche, parsemé de ses repères."></a>
+    <figcaption><code>Walk 1</code> avec le tremblement.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Pourquoi pas toutes les animations.</strong> Un tremblement répond à la vitesse à laquelle le mouvement du corps change. La marche berce le corps et l'attaque le projette. Une Stand tranquille le bouge à peine, et là où c'est le cas le formulaire le dit : « C&#x27;est trop peu pour être vu. Un Tremblement répond à la vitesse à laquelle le mouvement du corps change, et cette animation bouge lentement. Une Souplesse plus basse le laisse osciller plus loin, et une impulsion le projette aussitôt. » L'enregistrement le place plus tard dans deux autres animations, aux étapes 11 et 12. Une chose encore distingue cet effet : « Un corps n&#x27;a qu&#x27;un Tremblement. »</p></div>
+  </div>
+</div>
+
+<h2 id="attack">8. Un écrasement plus fort pour l'attaque</h2>
+<ol>
+  <li>Restez dans <code>Attack 1</code>. L'Ondulation y est par sa coche et le Tremblement par sa barre. <span class="ui">Écrasement et étirement</span> n'y est pas : sa ligne montre <span class="ui">Placer</span> et aucune barre.</li>
+  <li>Appuyez sur <span class="ui">Ajouter un effet</span> et choisissez encore une fois <span class="ui">Écrasement et étirement</span>. Le nouvel effet s'appelle Écrasement et étirement 2 et reçoit une barre verte sur toute l'attaque.</li>
+  <li>Dans son formulaire, faites glisser <span class="ui">Étirement</span> de 60 % à 100 %, « L&#x27;ampleur de l&#x27;étirement à pleine vitesse. », et <span class="ui">Écrasement</span> de 60 % à 100 % : « L&#x27;ampleur de l&#x27;écrasement lors d&#x27;un arrêt, d&#x27;un atterrissage ou d&#x27;un demi-tour. »</li>
+  <li>Faites glisser <span class="ui">Quantité</span> pour la monter de 100 % à 126 % : « La part de l&#x27;étirement et de l&#x27;écrasement ci-dessous que reçoit le mouvement. »</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-attack-play.webp"><img src="../img/soft-attack.webp" width="1280" height="785" loading="lazy" alt="L'outil sur Attack 1 avec quatre effets, le quatrième une barre verte nommée Écrasement et étirement 2, et son formulaire dans le panneau, avec Quantité à 126 % et Étirement et Écrasement à 100 %."></a>
+  <figcaption>Un second <span class="ui">Écrasement et étirement</span>, pour une seule animation, et trois curseurs.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-attack-look-play.webp"><img src="../img/soft-attack-look.webp" width="480" height="373" loading="lazy" alt="L'élémentaire vu de son côté droit dans la vue de l'outil, en train de frapper : un bras étiré tout en longueur devant lui, ses repères à la traîne derrière."></a>
+    <figcaption><code>Attack 1</code>, lue depuis la bande.</figcaption>
+  </figure>
+  <div>
+    <ol start="5">
+      <li>Appuyez sur le bouton de lecture de la bande pour revoir l'attaque ; elle est jouée une fois et s'arrête. Le bras part maintenant en retard et arrive tout en longueur.</li>
+    </ol>
+    <div class="note"><p><strong>Un seul corps, autant d'effets que vous voulez.</strong> Chaque effet a un nom, une ligne sur la bande et une coche à côté de son nom dans la liste du panneau : « Désactivé, l&#x27;effet ne fait rien et conserve ses réglages et ses plages. » Un clic sur le nom d'un effet, sur la bande ou dans la liste, ouvre son formulaire. L'enregistrement revient ainsi plusieurs fois sur des effets précédents, et n'y change rien.</p></div>
+  </div>
+</div>
+
+<h2 id="birth">9. Une naissance hors d'une flaque</h2>
+<p><code>Birth</code> est ce que joue le jeu quand l'élémentaire est invoqué, et elle est jouée une fois. Une <span class="ui">Fonte</span> qui se déroule à l'envers y fait s'élever le corps hors d'une flaque.</p>
+<ol>
+  <li>Choisissez <code>Birth</code> dans la liste déroulante de la bande, appuyez sur <span class="ui">Ajouter un effet</span> et choisissez <span class="ui">Fonte</span>. Une barre magenta couvre l'animation.</li>
+  <li>Le formulaire dit comment cet effet lit sa barre : « La fonte lit sa plage comme une progression : au début de la plage le corps est debout, et à la fin c&#x27;est une flaque. » Tel qu'il arrive, il est donc dans le mauvais sens pour une naissance : l'élémentaire est debout au début et c'est une flaque à la fin.</li>
+  <li>Réglez <span class="ui">Ordre</span> sur <span class="ui">Depuis le bas</span> : « Quelle partie part en premier. »</li>
+  <li>Cochez <span class="ui">À l&#x27;envers</span> : « Le corps s&#x27;élève hors de sa flaque : la naissance d&#x27;une créature invoquée. » À la fin de l'animation, l'élémentaire est maintenant debout.</li>
+  <li>Faites glisser <span class="ui">Taille de la flaque</span> pour la monter de x1.50 à x1.82 : « L&#x27;étendue maximale, en empreintes au sol. Sa profondeur se lit d&#x27;après le volume du corps. » La ligne grise en dessous la suit : « Finit à 24 % de sa hauteur en profondeur ». L'enregistrement essaie plusieurs tailles avant de s'arrêter sur celle-ci.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-melt-play.webp"><img src="../img/soft-melt.webp" width="1280" height="785" loading="lazy" alt="L'outil sur Birth avec cinq effets, le cinquième une barre magenta nommée Fonte, et son formulaire dans le panneau : Ordre Depuis le bas, Taille de la flaque x1.82, et À l'envers coché."></a>
+  <figcaption><span class="ui">Fonte</span> ajoutée, réglée pour partir du bas et aller à l'envers, et sa flaque élargie.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-birth-look-play.webp"><img src="../img/soft-birth-look.webp" width="480" height="373" loading="lazy" alt="L'élémentaire dans la vue de l'outil, vu de son côté droit, une masse bleue basse qui s'élève du sol sous les éclaboussures de sa naissance."></a>
+    <figcaption><code>Birth</code>, lue depuis la bande.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Appuyez sur le bouton de lecture de la bande, et tournez la vue de côté. Le corps est étendu à plat sous les éclaboussures de la naissance, et se dresse hors de lui-même.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Le reste du formulaire.</strong> <span class="ui">Solidité</span> : « Combien de temps le milieu tient pendant que l&#x27;extérieur coule. À 0, gelée : le milieu s&#x27;affaisse d&#x27;abord. Au maximum, glace : un cœur tient jusqu&#x27;à la fin. » <span class="ui">Irrégulier</span> : « Les parties fondent à des vitesses légèrement différentes, selon la graine. » Et <span class="ui">Reste fondu dans les animations Decay</span> : « Une animation nommée Decay qui ne place pas sa propre plage garde la flaque. » L'enregistrement laisse les trois comme ils viennent.</p></div>
+
+<h2 id="sway">10. Un balancement pour Stand 2</h2>
+<p><code>Stand 1</code> garde seulement l'ondulation et l'écrasement. Les deux autres Stand reçoivent chacune un mouvement à elle, placé dans cette animation et nulle part ailleurs, et dans une partie de celle-ci seulement.</p>
+<ol>
+  <li>Choisissez <code>Stand 2</code> dans la liste déroulante de la bande, appuyez sur <span class="ui">Ajouter un effet</span> et choisissez <span class="ui">Oscillation</span>. Une barre bleue couvre l'animation.</li>
+  <li>Réglez <span class="ui">Motif</span> sur <span class="ui">Balancement</span> : « Gelée s&#x27;étire le long de l&#x27;axe tout en s&#x27;amincissant en travers, tour à tour. Balancement penche le haut au-dessus de la base. Roulis fait courir une onde le long du corps. »</li>
+  <li>Raccourcissez la barre. Faites glisser son extrémité droite vers la gauche, jusqu'au milieu de l'animation environ : pendant que vous faites glisser, une étiquette à côté de la barre donne sa plage en secondes. Puis faites glisser son extrémité gauche un peu vers la droite. Une extrémité s'accroche à la tête de lecture et aux extrémités des autres barres : l'enregistrement place donc d'abord la tête de lecture là où la barre doit commencer, sur la règle au-dessus des barres. Sa barre finit à « 0.091 - 2.527 s » sur les 4.934 s de l'animation.</li>
+  <li>Faites glisser <span class="ui">Quantité</span> pour la monter de 8 % à 30 % : « L&#x27;ampleur du balancement, en part de la taille de la région. »</li>
+  <li>Faites glisser <span class="ui">Vitesse</span> pour la descendre de 1.00 /s à 0.20 /s : « Oscillations par seconde. Dans une animation en boucle, la valeur est arrondie à un nombre entier d&#x27;oscillations par boucle, pour que la boucle se referme. »</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-sway-play.webp"><img src="../img/soft-sway.webp" width="1280" height="785" loading="lazy" alt="L'outil sur Stand 2 avec six effets, le sixième une barre bleue nommée Oscillation qui couvre la première moitié de l'animation, et son formulaire dans le panneau : Motif Balancement, Quantité 30 %, Vitesse 0.20 /s."></a>
+  <figcaption><code>Stand 2</code> : une <span class="ui">Oscillation</span> réglée sur <span class="ui">Balancement</span>, sa barre raccourcie, puis rendue ample et lente.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand2-play.webp"><img src="../img/soft-stand2.webp" width="480" height="301" loading="lazy" alt="L'élémentaire dans la vue de l'outil, dans Stand 2, le haut du corps penché loin d'un côté."></a>
+    <figcaption><code>Stand 2</code> avec le balancement.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Appuyez sur le bouton de lecture de la bande. La silhouette entière penche loin d'un côté et revient, et se tient comme dans le jeu pendant le reste de l'animation.</li>
+    </ol>
+    <div class="note"><p><strong>Une barre est là où l'effet agit.</strong> Raccourcie, elle laisse le reste de l'animation tel qu'il était : ici, le balancement prend la première moitié de la Stand, et la seconde moitié est celle du jeu. La bande dit comment se travaille une barre : « Faites glisser une barre pour la déplacer, une extrémité pour la redimensionner, un coin supérieur pour régler son amorti. Clic droit pour plus. »</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>Trente pour cent, c'est beaucoup.</strong> Une quantité est une part de la taille de la région, et la région est ici la silhouette entière, bras compris : 8 %, c'est déjà plus large qu'un poignet. À 30 %, l'élémentaire se penche jusqu'à ce que sa tête soit au niveau de ses poings. C'est ce que l'enregistrement a choisi. Pour un balancement où l'on reconnaît encore une Stand, restez près des 8 % avec lesquels il arrive.</p></div>
+
+<h2 id="blob">11. Une oscillation et une goutte pour Stand 3</h2>
+<ol>
+  <li>Choisissez <code>Stand 3</code> dans la liste déroulante de la bande et ajoutez une seconde <span class="ui">Oscillation</span>. Elle s'appelle Oscillation 2, avec une barre turquoise. Laissez son <span class="ui">Motif</span> sur <span class="ui">Gelée</span> et sa <span class="ui">Vitesse</span> à 1.00 /s, et faites glisser sa <span class="ui">Quantité</span> pour la monter de 8 % à 30 %.</li>
+  <li>Raccourcissez sa barre par les deux extrémités, comme à l'étape 10, pour la ramener au milieu de l'animation : « 0.419 - 1.549 s » sur les 2.767 s de l'animation dans l'enregistrement.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jelly-play.webp"><img src="../img/soft-jelly.webp" width="1280" height="785" loading="lazy" alt="L'outil sur Stand 3 avec sept effets, le septième une barre turquoise nommée Oscillation 2 sur le milieu de l'animation, et son formulaire dans le panneau, avec Quantité à 30 %."></a>
+  <figcaption><code>Stand 3</code> : une seconde <span class="ui">Oscillation</span>, ample, au milieu de l'animation.</figcaption>
+</figure>
+<ol start="3">
+  <li>Appuyez sur <span class="ui">Placer</span> sur la ligne du Tremblement. Le tremblement agit maintenant dans une troisième animation, où une oscillation de 30 % lui donne beaucoup à quoi répondre.</li>
+  <li>Cliquez sur la ligne du Tremblement dans la liste du panneau pour ouvrir son formulaire, et cochez <span class="ui">Garder en place</span> : « Retire l&#x27;oscillation dans laquelle le corps entier reste en arrière d&#x27;un seul bloc. » Un réglage appartient à l'effet et non à une barre : celui-ci vaut donc aussi dans la marche et dans l'attaque.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-keep-play.webp"><img src="../img/soft-keep.webp" width="1280" height="785" loading="lazy" alt="L'outil sur Stand 3, avec une barre violette pour le Tremblement sur toute l'animation, et le formulaire du Tremblement dans le panneau, avec Garder en place coché."></a>
+  <figcaption><span class="ui">Placer</span> pour le Tremblement, et <span class="ui">Garder en place</span>.</figcaption>
+</figure>
+<ol start="5">
+  <li>Ajoutez un effet <span class="ui">Arrondir en goutte</span>. Tel qu'il arrive, avec <span class="ui">Quantité</span> à 100 % et <span class="ui">Rondeur</span> à 80 %, il fait de l'élémentaire un seul sac lisse, les bras rentrés. L'infobulle de la quantité compte de 0 à 1 là où le curseur affiche de 0 % à 100 % : « 0 est le modèle et 1 la goutte : une forme arrondie faite d&#x27;une boule à chaque bloc. »</li>
+  <li>Ajustez sa barre à celle de l'oscillation. Faites glisser son extrémité gauche jusqu'à l'endroit où commence celle d'Oscillation 2, et son extrémité droite vers la gauche jusqu'à ce qu'elle s'accroche à la fin de la barre d'Oscillation 2 : une ligne pointillée montre quand c'est fait.</li>
+  <li>Avec la tête de lecture à l'intérieur de la barre, réduisez l'effet jusqu'à ce que la silhouette soit arrondie et qu'on y reconnaisse encore l'élémentaire : <span class="ui">Quantité</span> à 40 %, <span class="ui">Gonflement</span> monté de 5 % à 23 %, « Un peu plus de volume à mesure qu&#x27;il s&#x27;arrondit. », et <span class="ui">Rondeur</span> descendue de 80 % à 13 % : « Jusqu&#x27;où portent les boules. Bas, la goutte épouse le corps et ne comble que ses plis. À mi-chemin, elle arrondit le corps entier. Au maximum, c&#x27;est une boule. »</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-blob-play.webp"><img src="../img/soft-blob.webp" width="1280" height="785" loading="lazy" alt="L'outil sur Stand 3 avec huit effets, les barres d'Oscillation 2 et d'Arrondir en goutte l'une au-dessus de l'autre sur le milieu de l'animation, et le formulaire d'Arrondir en goutte dans le panneau : Quantité 40 %, Rondeur 13 %, Gonflement 23 %."></a>
+  <figcaption><span class="ui">Arrondir en goutte</span> ajouté, sa barre ajustée, et trois curseurs.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand3-play.webp"><img src="../img/soft-stand3.webp" width="480" height="322" loading="lazy" alt="L'élémentaire dans la vue de l'outil, dans Stand 3, dressé, épais et arrondi, ses plis comblés."></a>
+    <figcaption><code>Stand 3</code> avec le tout.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Ce qui fusionne.</strong> Une ligne grise du formulaire, « Ici, les parties à moins de 16 % de sa taille fusionnent. », dit à quel point deux parties du corps doivent être proches pour que la goutte les réunisse : un bras et la poitrine, ou les deux poings. Elle se lit là où se trouve la tête de lecture, et son chiffre baisse avec la <span class="ui">Rondeur</span>.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>La limite du Tremblement se montre ici aussi.</strong> Dans cette animation, son formulaire ajoute : « Dans cette animation, le corps est projeté plus fort que sa Limite ne le permet : la poussée a été retenue. » Une oscillation de 30 % projette le corps plus loin qu'un tremblement limité à 8 % ne peut le suivre. C'est la <span class="ui">Limite</span> qui fait son travail, et l'enregistrement la laisse ainsi.</p></div>
+
+<h2 id="death">12. Une mort qui dégouline</h2>
+<p><code>Death 1</code> est jouée une fois elle aussi, et c'est l'animation que l'enregistrement change le plus. Quatre effets y agissent en plus de l'ondulation.</p>
+<ol>
+  <li>Choisissez <code>Death 1</code> dans la liste déroulante de la bande, et appuyez sur <span class="ui">Placer</span> sur la ligne du Tremblement : sa quatrième animation.</li>
+  <li>Faites un clic droit sur la barre orange d'Écrasement et étirement et choisissez <span class="ui">Effacer</span>. La barre disparaît de cette animation, et l'effet reste dans six.</li>
+  <li>Appuyez sur <span class="ui">Placer</span> sur la ligne d'Écrasement et étirement 2. Le fort écrasement de l'attaque agit maintenant aussi dans la mort.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-death-play.webp"><img src="../img/soft-death.webp" width="1280" height="785" loading="lazy" alt="L'outil sur Death 1 : des barres pour Ondulation, Tremblement et Écrasement et étirement 2 sur toute l'animation, et des boutons Placer sur les autres lignes."></a>
+  <figcaption>Le Tremblement placé, le premier écrasement effacé, le second placé.</figcaption>
+</figure>
+<ol start="4">
+  <li>Ajoutez un effet <span class="ui">Gonfler</span>. Il arrive à 50 %, et le corps gonfle comme un ballon.</li>
+  <li>Faites glisser sa <span class="ui">Quantité</span> pour la descendre, en passant par zéro, jusqu'à -32 % : « De combien le volume du corps augmente. Une valeur négative le dégonfle vers ses os. » La silhouette mourante s'amincit.</li>
+  <li>Ajoutez une <span class="ui">Coulure</span>. Des filets pendent des bras et de la poitrine jusqu'au sol. Faites glisser <span class="ui">Points</span> de 6 jusqu'à 16 : « Le nombre de filets. Ils pendent là où un liquide coulerait : points bas et faces tournées vers le bas au-delà du Surplomb, le plus grand bassin d&#x27;abord, espacés de l&#x27;Espacement. » La ligne sous les curseurs affiche maintenant « 16 filets sur 48 os ».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-drip-play.webp"><img src="../img/soft-drip.webp" width="1280" height="785" loading="lazy" alt="L'outil sur Death 1 avec dix effets, l'élémentaire à la fin de sa mort avec des filets bleus qui pendent de lui jusqu'au sol, et le formulaire de la Coulure dans le panneau, avec Points à 16."></a>
+  <figcaption>Un effet <span class="ui">Gonfler</span> changé en dégonflement, et une <span class="ui">Coulure</span> de seize filets.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-death-look-play.webp"><img src="../img/soft-death-look.webp" width="480" height="309" loading="lazy" alt="L'élémentaire dans la vue de l'outil au milieu de sa mort, projeté en arrière, des filets d'eau étirés hors de ses bras."></a>
+    <figcaption><code>Death 1</code>, lue depuis la bande.</figcaption>
+  </figure>
+  <div>
+    <ol start="7">
+      <li>Lisez la mort quelques fois et tournez la vue autour d'elle. Le formulaire dit comment les filets se comportent dans une animation comme celle-ci : « Jouée une fois, l&#x27;animation fait pousser les filets dès le début de la plage, puis ils tiennent. Dans une animation en boucle, ils pendent à leur longueur tout du long. »</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Un filet, c'est du maillage et des os à lui.</strong> Les seize forment un seul nouveau maillage, nommé Soft Drips, sur trois os par filet, et les deux sont ajoutés au modèle avec l'effet, avant toute cuisson : 48 os de plus. Un filet pend de la tête : la tête est donc maintenant copiée. Le panneau compte 8 os utilisés tels quels là où il en comptait 9, et le coût du corps lui-même passe de 33 os à 34. La liste déroulante <span class="ui">Préréglage</span> du formulaire contient des matières, et l'enregistrement la laisse sur <span class="ui">Gelée visqueuse</span> : « Une matière : comment le col s&#x27;amincit, à quelle vitesse elle coule, son épaisseur et le décalage des filets. »</p></div>
+
+<h2 id="bake">13. Cuisez</h2>
+<p>Dix effets sont placés, et le modèle est toujours celui que livre le jeu : chaque animation de la bande affiche <span class="ui">Non cuit</span>. Une cuisson fait avancer le corps pas à pas dans une animation, calcule ce que fait chaque bloc, et l'écrit sous forme de clés.</p>
+<ol>
+  <li>Faites défiler le panneau jusqu'à sa section <span class="ui">Clip</span>. L'enregistrement est toujours sur <code>Death 1</code>, et n'importe quelle animation convient.</li>
+  <li>Appuyez sur le long bouton, qui affiche « Cuire les 8 animations qui en ont besoin » : « Cuit, dans l&#x27;ordre et en une seule étape d&#x27;annulation, chaque animation où agit un corps mou et qui n&#x27;est pas cuite ou est obsolète. »</li>
+  <li>Une barre de progression compte les animations une à une, un peu plus d'une seconde chacune dans l'enregistrement, avec <span class="ui">Annuler</span> à côté. Quand c'est fini, la bande affiche <span class="ui">Cuit</span>, et la section dit ce qui a été écrit.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bake-play.webp"><img src="../img/soft-bake.webp" width="1280" height="785" loading="lazy" alt="L'outil après la cuisson : la bande sur Death 1 affichant Cuit, et la section Clip du panneau avec une ligne qui commence par Cuit : 90 blocs."></a>
+  <figcaption>Le bouton, le décompte, et le résultat.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-baked.webp" width="313" height="536" loading="lazy" alt="La section Clip après la cuisson : Cuit : 90 blocs, 18417 clés, à 0.066 près, suit à 2 % près ; les boutons Recuire et Annuler la cuisson ; Dernière cuisson, 8 animations : 90 blocs, 93027 clés, à 0.103 près, suit à 19 % près ; Une cuisson pose des clés sur 8 os eux-mêmes. En dessous, Problèmes (3) : deux lignes en gris, la première avec un bouton, Copier tous les os, et une troisième en orange.">
+    <figcaption>La cuisson de l'enregistrement.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>90 blocs, 18417 clés.</strong> La première ligne est l'animation que montre la bande, la mort. Les 90 blocs y ont tous reçu des clés : les 8 os utilisés tels quels, les 18 copies, les 16 en surface et les 48 os des filets.</li>
+      <li><strong>Dernière cuisson, 8 animations : 93027 clés.</strong> La seconde ligne est l'appui entier. C'est ce que le corps mou ajoute au fichier.</li>
+      <li><strong>À 0.066 près.</strong> De combien le corps mis en clés s'écarte de celui qui a été calculé pas à pas, dans les unités du modèle lui-même. L'élémentaire en mesure environ 190 de haut.</li>
+      <li><strong>Suit à … près.</strong> Le premier chiffre de la ligne grise de l'étape 5 : à quelle distance les points finissent de l'endroit où les effets les demandaient, en moyenne, en part du plus grand déplacement des effets.</li>
+      <li><strong><span class="ui">Recuire</span> et <span class="ui">Annuler la cuisson</span>.</strong> Une cuisson n'est pas définitive. Changez un effet et ses animations deviennent obsolètes, puis sont recuites. <span class="ui">Annuler la cuisson</span> : « Rétablit les clés de l&#x27;animation telles qu&#x27;elles étaient avant la cuisson. »</li>
+    </ul>
+    <div class="note"><p><strong>Problèmes (3).</strong> Deux des trois sont en gris, et sont des informations. Le premier, ce sont de nouveau les os de l'étape 4, huit maintenant, avec un bouton, <span class="ui">Copier tous les os</span>, qui referait le corps avec des copies de ces os. Le second dit que trois animations cuites projettent le corps plus fort que la <span class="ui">Limite</span> du Tremblement ne le permet, et que la poussée y a été retenue : l'attaque, la mort et <code>Stand 3</code>. Il n'y a rien d'anormal dans l'un ni dans l'autre.</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>Le troisième est en orange, et l'enregistrement le laisse ainsi.</strong> « Soft, 2 animations jouées une fois se terminent alors que le corps oscille encore. Allongez la sortie du Tremblement ou baissez le Rebond. » Ce sont <code>Attack 1</code> et <code>Death 1</code>. Le jeu passe à une autre animation après une animation jouée une fois : un corps qui n'est pas sur sa pose à la dernière image fait donc un saut. Le remède est sur la bande. Choisissez <code>Attack 1</code> et faites glisser le coin supérieur droit de la barre du Tremblement vers la gauche, d'environ un tiers de seconde : c'est son amorti de sortie, durant lequel l'oscillation s'estompe jusqu'à rien. Faites de même dans <code>Death 1</code>. Les deux animations deviennent obsolètes : appuyez donc de nouveau sur le long bouton, qui en compte maintenant 2. La ligne a disparu de la liste, et le corps est sur son animation à la dernière image des deux.</p></div>
+
+<h2 id="preview">14. Lisez-le</h2>
+<ol>
+  <li>Sur le rail, choisissez <span class="ui">Aperçu</span>. Les repères ont disparu, et le modèle joue avec son corps mou : une animation cuite le joue partout où le modèle est joué.</li>
+  <li>Parcourez les huit dans la liste <span class="ui">Animation</span>, comme le fait l'enregistrement, et tournez la vue. La naissance et la mort sont les deux clips du haut de la page. Celui-ci montre <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code> et <code>Attack 1</code>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-preview-play.webp"><img src="../img/soft-preview.webp" width="640" height="539" loading="lazy" alt="L'élémentaire dans Aperçu, vu de son côté droit, en train de frapper, les deux bras étirés tout en longueur devant lui."></a>
+  <figcaption><span class="ui">Aperçu</span> : quatre des huit, cuites.</figcaption>
+</figure>
+
+<h2 id="save">15. Enregistrez-le</h2>
+<ol>
+  <li>Revenez à l'<span class="ui">Atelier</span> sur le rail, où l'outil est tel que vous l'avez laissé, et appuyez sur <span class="ui">Enregistrer sous</span> dans le groupe <span class="ui">Document</span> du ruban (<kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>S</kbd>). Le modèle est sorti du jeu et n'a pas encore de fichier à lui. Choisissez un dossier et un nom à vous. L'enregistrement va dans le dossier <code>samples</code> du programme, y choisit <code>WaterElementalSoftBodyFinal.wem</code> et accepte de le remplacer.</li>
+  <li>Le haut à droite de la fenêtre dit « Enregistré : WaterElementalSoftBodyFinal.wem », et le point a disparu du nom de l'onglet. Un <code>.wem</code> garde un corps mou entier, avec ses effets, ses barres et ses cuissons : le fichier s'ouvre donc dans l'outil tel qu'il a été laissé.</li>
+  <li>Pour un fichier que le jeu lit, appuyez sur <span class="ui">Exporter</span> et choisissez <span class="ui">Exporter en MDX</span>. L'export écrit chaque bloc comme un os et chaque cuisson comme les clés de cet os, que l'étape 16 soit faite ou non.</li>
+</ol>
+<p>Cuisez avant d'exporter. Une animation qui a des effets et pas de cuisson sort telle que le jeu l'a livrée, à moins de dire à la boîte d'export de la cuire au passage, et la liste des problèmes du panneau le signale tant qu'il en reste une. Dans les deux cas, les fichiers du jeu lui-même restent comme ils étaient : le modèle a été lu dans ses archives, et ce que vous enregistrez est un fichier à vous.</p>
+
+<h2 id="bones">16. Regardez les os</h2>
+<p>Cette étape est un coup d'œil à l'intérieur, et vous pouvez la sauter. Un fichier exporté reçoit ses os sans elle. Ce qu'elle montre, c'est ce que sont ces os. L'enregistrement la fait après avoir enregistré : son fichier garde donc le corps mou.</p>
+<ol>
+  <li>Au pied du panneau, appuyez sur <span class="ui">Faire des blocs de vrais os</span> : « Ajoute les copies et les blocs de surface au modèle comme os : les voies deviennent des poids de peau et les pistes cuites des clés. C&#x27;est le moyen de les modifier à la main dans Peau ou Animations. Le corps mou disparaît ensuite. »</li>
+  <li>Une boîte dit d'abord ce que cela signifie : « Tous les corps mous du modèle deviennent des os, et ce que font leurs effets reste dans leurs clés. Les corps, leurs effets et leurs plages disparaissent ensuite. » Appuyez sur <span class="ui">Créer les os</span>.</li>
+  <li>L'outil est revenu à son premier écran, sans corps, avec la ligne « 34 os créés avec 67006 clés. » La bande a disparu. La liste des maillages a une troisième ligne, Soft Drips, avec 400 points : les filets. Le modèle joue comme il y a un instant.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bones-play.webp"><img src="../img/soft-bones.webp" width="1280" height="785" loading="lazy" alt="L'outil Corps mou revenu à son premier écran après Créer les os : pas de bande, trois maillages dans la liste, le troisième nommé Soft Drips, et la ligne 34 os créés avec 67006 clés."></a>
+  <figcaption><span class="ui">Faire des blocs de vrais os</span>, sa boîte, et <span class="ui">Créer les os</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-nodes-name.webp" width="480" height="540" loading="lazy" alt="L'élémentaire dans l'espace de travail Nœuds, son squelette dessiné par-dessus en lignes pâles, et une étiquette au pointeur indiquant Soft_03 au-dessus de spine_C0_5_jnt.">
+    <figcaption><span class="ui">Nœuds</span>, avec le pointeur sur l'un des os créés.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>Sur le rail, choisissez <span class="ui">Nœuds</span>. Le squelette est dessiné par-dessus le modèle. Laissez le pointeur sur une articulation pour lire son nom et l'os auquel elle est suspendue : l'image montre <code>Soft_03</code>, sous <code>spine_C0_5_jnt</code>.</li>
+      <li>Il y en a trois sortes. Chaque copie porte le nom de son os et y est suspendue : <code>arm_L0_end_jnt_soft</code> sous <code>arm_L0_end_jnt</code>. Les blocs de surface portent le nom du corps, de <code>Soft_01</code> à <code>Soft_16</code>, et chacun est suspendu à l'os sur la peau duquel il est posé. Ces deux sortes sont les 34. Les os des filets sont dans le modèle depuis l'étape 12, trois par filet : <code>Drip 02 base</code>, <code>Drip 02 neck</code> et <code>Drip 02 tip</code> sont suspendus à <code>spine_C0_5_jnt</code>. Tous portent les clés que la cuisson a écrites. Ce sont maintenant des os ordinaires, et <span class="ui">Peau</span> et <span class="ui">Animations</span> les modifient comme n'importe quels autres.</li>
+    </ol>
+  </div>
+</div>
+<div class="note warn"><p><strong>Après cela, les effets ont disparu.</strong> La vitesse de l'ondulation, la flaque de la fonte et chaque barre de la bande sont devenues des clés, et il ne reste que des clés à modifier. Un seul <span class="ui">Annuler</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) ramène le corps avec tout ce qu'il avait, et le fichier de l'étape 15 le contient toujours. Enregistrez sous un autre nom si vous enregistrez de nouveau après cette étape.</p></div>
+
+<h2 id="next">Et ensuite</h2>
+<p>L'outil contient un effet dont l'enregistrement ne se sert pas : <span class="ui">Renflement</span> soulève une bosse à un endroit du corps, et peut l'envoyer le long d'un membre. Une <span class="ui">Fonte</span> qui se déroule à l'endroit convient à une mort, et la mort de l'exemple se termine par une fonte. <span class="ui">Peindre la mollesse</span> rend rigide une partie d'un corps : « Peint la mollesse de chaque point. Un corps commence mou partout, le pinceau commence donc sur Soustraire : un trait rend rigide ce qui est sous lui. Maintenu, Ctrl fait l&#x27;inverse du pinceau et Maj lisse. Refaire conserve ce qui a été peint. »</p>
+<p><span class="ui">Suit rigidement</span> sert pour une partie comme les bracelets : « Cochée, une partie bouge et tourne avec le corps d&#x27;un seul bloc et ne s&#x27;étire jamais : un bracelet, une selle, une armure. Décochée, une partie qui a rejoint le corps pour le suivre le quitte ; une partie qui était au corps redevient molle. » Et <span class="ui">Démarrage rapide</span>, à côté d'<span class="ui">Ajouter un effet</span>, prépare un corps entier en un seul appui : « Un clic règle les effets du corps et où ils agissent. Chacun n&#x27;est qu&#x27;un point de départ. » L'un de ses choix est <span class="ui">Élémentaire d&#x27;eau</span>.</p>
+<p><a href="workshop.html">Atelier</a> liste les autres outils de l'espace de travail. <a href="animations.html">Animations</a> est l'endroit où les clés des os créés peuvent être changées à la main. <a href="tutorial-mana.html">Un élémentaire de mana</a> repeint le modèle Reforged de l'Élémentaire d'eau, et <a href="tutorial-repose.html">Une pose de repos pour le grunt</a> met debout un autre modèle de la Definitive Edition.</p>
+
+</article>
+    <footer>
+      <p>Les images sont prises dans le programme et les noms de ses contrôles sont lus dans ses propres catalogues : une page décrit donc la version avec laquelle elle a été livrée. Les images montrent l'interface en anglais.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm et Diablo III sont des marques de Blizzard Entertainment, Inc. WhiteoutFlakes est un projet indépendant, qui n'est ni affilié à Blizzard ni approuvé par Blizzard, et ne lit que des ressources que l'utilisateur possède déjà.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

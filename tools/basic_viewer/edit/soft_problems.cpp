@@ -10,6 +10,7 @@
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/physics/soft_region.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/physics/soft_run.h>
 #include <whiteout/models/wem/physics/soft_step.h>
 
@@ -26,6 +27,14 @@ namespace whiteout::flakes::edit {
 namespace {
 
 namespace geom = wem::geom;
+
+/// A point this far from where the effects ask it, over their largest move,
+/// is worth a row; a bake whose lumps miss by this much on the whole is worth
+/// the trial that reads it; and a remake at more *Detail* is worth its bakes
+/// where it leaves at most this share of what they miss on the whole.
+constexpr f32 kSoftFollowsAsked = 0.2f;
+constexpr f32 kSoftFollowsRead = 0.01f;
+constexpr f32 kSoftDetailWorth = 0.75f;
 
 bool Targets(const wem::Document& document, wem::ProfileId profile) {
     return document.defaultProfile == profile ||
@@ -136,6 +145,32 @@ bool Rolls(const wem::SoftEffect& effect) {
 /// the lumps' own scale.
 bool Ripples(const wem::SoftEffect& effect) {
     return effect.enabled && effect.ripple && effect.ripple->along == wem::SoftAlong::Surface;
+}
+
+/// `TrySoftDetail`, found once for a bake of a body as it stands: the rows
+/// are found again at every edit, and a trial is a remake and a dozen fits.
+SoftDetailTrial DetailTrialOf(const wem::Document& document, u32 model, wem::ProfileId profile, const wem::SoftBody& body,
+                              u32 clip, u32 detail) {
+    struct Tried {
+        u64 key = 0;
+        SoftDetailTrial trial;
+    };
+    static std::vector<Tried> tried;
+    const wem::PhysicsBake& record = *document.clips[clip].physics->baked;
+    u64 key = 1469598103934665603ull;
+    for (const u8 byte : wem::ReflectBytes(body))
+        key = (key ^ byte) * 1099511628211ull;
+    for (u64 value : {record.inputs, record.written, static_cast<u64>(model), static_cast<u64>(clip),
+                      static_cast<u64>(detail), static_cast<u64>(profile)})
+        for (int i = 0; i < 8; ++i, value >>= 8)
+            key = (key ^ (value & 0xFFu)) * 1099511628211ull;
+    for (const Tried& each : tried)
+        if (each.key == key)
+            return each.trial;
+    if (tried.size() >= 32)
+        tried.erase(tried.begin());
+    tried.push_back({key, TrySoftDetail(document, model, profile, body.id, clip, detail)});
+    return tried.back().trial;
 }
 
 } // namespace
@@ -274,26 +309,36 @@ std::vector<PhysicsProblem> FindSoftProblems(const wem::Document& document, u32 
             if (const usize bones = SoftBonesKeyedInPlace(document, model, body.id).size(); bones > 0)
                 add(wem::Severity::Info, ProblemKind::SoftKeysChanged, "physics.problem.soft_keys_changed",
                     numbered(static_cast<u32>(bones)), ProblemFix::SoftCopyAll);
-            // A baked clip whose lumps missed the effects by over a fifth (§6.6).
+            // A baked clip in which a point of the body is over a fifth of the
+            // effects' largest move from where they ask it (§6.6), where more
+            // *Detail* brings the lumps nearer. It does not always: a point on
+            // four bones has no weight to give a lump of the surface, and the
+            // two faces of a thin part are asked apart. So the remake is tried
+            // on a copy first, and a row it would not answer is not shown: the
+            // panel's line and *Show: The goal* say how the lumps follow.
             f32 worst = 0.0f;
-            std::string where;
-            for (const wem::Clip& clip : document.clips) {
+            u32 where = wem::kInvalidIndex;
+            for (u32 c = 0; c < document.clips.size(); ++c) {
+                const wem::Clip& clip = document.clips[c];
                 if (clip.model != model || !clip.physics || !clip.physics->baked)
                     continue;
                 const wem::PhysicsBake& record = *clip.physics->baked;
                 for (std::size_t i = 0; i < record.softIds.size() && i < record.softFollows.size(); ++i)
                     if (record.softIds[i] == body.id && record.softFollows[i] > worst) {
                         worst = record.softFollows[i];
-                        where = clip.name;
+                        where = c;
                     }
             }
-            if (worst > 0.2f) {
-                char subject[200];
-                std::snprintf(subject, sizeof subject, "%s, %s, %.0f %%", body.name.c_str(), where.c_str(),
-                              static_cast<double>(worst * 100.0f));
-                const u32 detail = body.detail == 0 ? 16u : std::min<u32>(body.detail * 2, 96);
-                add(wem::Severity::Warning, ProblemKind::SoftFollows, "physics.problem.soft_follows", subject,
-                    detail > body.detail ? ProblemFix::SoftDetail : ProblemFix::None, detail > body.detail ? detail : 0);
+            const u32 detail = body.detail == 0 ? 16u : std::min<u32>(body.detail * 2, 96);
+            if (worst > kSoftFollowsRead && detail > body.detail) {
+                const SoftDetailTrial trial = DetailTrialOf(document, model, profile, body, where, detail);
+                if (trial.worst > kSoftFollowsAsked && trial.remade <= kSoftDetailWorth * trial.now) {
+                    char subject[200];
+                    std::snprintf(subject, sizeof subject, "%s, %s, %.0f %%", body.name.c_str(),
+                                  document.clips[where].name.c_str(), static_cast<double>(trial.worst * 100.0f));
+                    add(wem::Severity::Warning, ProblemKind::SoftFollows, "physics.problem.soft_follows", subject,
+                        ProblemFix::SoftDetail, detail);
+                }
             }
             // What its Jiggle did in the clips baked with it (§8.3), from their records.
             u32 limited = 0, moving = 0;

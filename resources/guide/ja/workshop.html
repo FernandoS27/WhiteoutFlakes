@@ -224,6 +224,27 @@
 <a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
 <a class="sec" href="tutorial-repose.html#next">次にすること</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>ウォーターエレメンタルのソフトボディ</a>
+<a class="sec" href="tutorial-soft.html#tools">使うもの</a>
+<a class="sec" href="tutorial-soft.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 編集モードに入り、ツールへ</a>
+<a class="sec" href="tutorial-soft.html#points">3. 柔らかくする部分を選ぶ</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. ランプ</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. リップルを、すべてのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#squash">6. スクワッシュとストレッチを、7 つのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. ジグルを、歩行と攻撃に</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 攻撃には、もっと強いスクワッシュとストレッチを</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 水たまりからの誕生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. スウェイを、Stand 2 に</a>
+<a class="sec" href="tutorial-soft.html#blob">11. ウォブルとブロブを、Stand 3 に</a>
+<a class="sec" href="tutorial-soft.html#death">12. 滴り落ちる死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. ベイクする</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 再生する</a>
+<a class="sec" href="tutorial-soft.html#save">15. 保存する</a>
+<a class="sec" href="tutorial-soft.html#bones">16. ボーンを見る</a>
+<a class="sec" href="tutorial-soft.html#next">次にすること</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -234,7 +255,7 @@
 <p class="standfirst">ワークショップには、モデル全体に働くツールや、別のモデルから何かを取り込むツールがあります。それぞれが、小さな独立したワークスペースです。1 つを選ぶと、リボンの<span class="ui">ワークショップ</span>グループ、パネル、そしてビューに表示されるものが変わります。</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="ワークショップ。リボンの下にツールのメニューが開いていて、「アニメーション」の下に 5 つ、「シーン」の下に 4 つ、「カメラ」の下に 1 つのツールが並び、「シーンのスケール変更」にチェックが付いている。右側のパネルには、そのツールのフォームがある。2 つの番号付きマークがある。">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="ワークショップ。リボンの下にツールのメニューが開いていて、「アニメーション」の下に 6 つ、「シーン」の下に 4 つ、「カメラ」の下に 1 つのツールが並び、「シーンのスケール変更」にチェックが付いている。右側のパネルには、そのツールのフォームがある。2 つの番号付きマークがある。">
   <figcaption><span class="ui">ワークショップ</span>。ツールのメニューを開き、<span class="ui">シーンのスケール変更</span>を選んでいます。</figcaption>
 </figure>
 <ol class="legend">
@@ -244,7 +265,7 @@
 
 <h2 id="for">用途</h2>
 <p>ほかのワークスペースは、それぞれモデルの 1 つの部分を、一度に 1 つずつ編集します。ワークショップのツールは、ひとまとまりの仕事を丸ごと行います。モデルのサイズを変える、別のモデルのアニメーションを取り込む、壁を瓦礫に砕く、といった仕事です。ツールは、いくつかの選択を求め、何が起こるかを見せ、1 回押すだけでそれを実行します。</p>
-<p>ツールは 10 個あり、3 つのグループに分かれています。<span class="ui">アニメーション</span>、<span class="ui">シーン</span>、<span class="ui">カメラ</span>です。</p>
+<p>ツールは 11 個あり、3 つのグループに分かれています。<span class="ui">アニメーション</span>、<span class="ui">シーン</span>、<span class="ui">カメラ</span>です。</p>
 
 <h2 id="tools">ツール</h2>
 <div class="tw">
@@ -256,6 +277,7 @@
       <tr><td><span class="ui">ポーズステージ</span></td><td>アニメーションの後にポーズへ働くコンストレイント、IK、物理です。この順で実行されます。エクスポートでキーにベイクされます。</td></tr>
       <tr><td><span class="ui">アニメーションレイヤー</span></td><td>メインのアニメーションに他のアニメーションを重ねます。それぞれトラックの一部に、時間でキーを打つウェイトで重ね、ビューポートの表示を新しいアニメーションにベイクします。</td></tr>
       <tr><td><span class="ui">キーを削減</span></td><td>どのフレームでも、モデルが描くものを許容値より大きく動かさないキーを削除します。ビューポートに結果が表示され、モデルは「適用」でのみ変わります。</td></tr>
+      <tr><td><span class="ui">ソフトボディ</span></td><td>モデルの一部を柔らかくします。スキンは、ツールが作るランプに乗り、さざ波、揺れ、膨らみ、溶け落ちといったエフェクトがアニメーションの上に重ねられ、ベイクが、ランプの動きをボーンのキーとして書き込みます。ボーンのキーなら、どのゲームでも再生できます。チュートリアル「<a href="tutorial-soft.html">ウォーターエレメンタルのソフトボディ</a>」で、その手順をひととおり説明しています。</td></tr>
       <tr><td><span class="ui">シーンのスケール変更</span></td><td>モデル全体を拡大・縮小します。メッシュ、ノード、アニメーションに加え、パーティクル・リボン・PopcornFX エミッターも一緒に変わります。ビューポートでプレビューでき、モデルは「スケール変更」でのみ変わります。</td></tr>
       <tr><td><span class="ui">シーンの結合</span></td><td>別のモデルを、選択・移動・回転・スケールできるグループの下に置いて、このモデルに取り込みます。モデルを選ぶと結合オプションが開き、どのパーツとアニメーションをどう取り込むか、何をいつ表示するかを選べます。Shift を押すと既定値ですぐに結合します。ビューポートでグループをクリックすると選択できます。</td></tr>
       <tr><td><span class="ui">破砕</span></td><td>選んだメッシュを、配置した平面に沿って、または中心の周りで、破片に砕きます。各破片には専用のボーンが付き、物理で動かすことも、キーを打つこともできます。そのどれもモデルの一部にする前に、下書きの上で爆風を再生してみることができます。</td></tr>

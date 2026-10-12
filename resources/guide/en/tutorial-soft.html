@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: a soft body for the water elemental - WhiteoutFlakes Guide</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view bar</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Edit Mode</a>
+<button class="fold" type="button" aria-label="Show or hide this section&#x27;s pages" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">The eleven workspaces</a>
+<a class="sec" href="edit-mode.html#enter">Getting in, saving, getting out</a>
+<a class="sec" href="edit-mode.html#apply">Apply, Undo and Redo</a>
+<a class="sec" href="edit-mode.html#select">Selecting</a>
+<a class="sec" href="edit-mode.html#gizmo">Move, Rotate and Scale</a>
+<a class="sec" href="edit-mode.html#wheel">The wheel</a>
+<a class="sec" href="edit-mode.html#tools">Tools that show first and change after</a>
+<a class="sec" href="edit-mode.html#keys">Keys the workspaces share</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodes</a>
+<a class="sec" href="nodes.html#for">What it is for</a>
+<a class="sec" href="nodes.html#controls">The controls that matter most</a>
+<a class="sec" href="nodes.html#setup">Setting it up</a>
+<a class="sec" href="nodes.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">What it is for</a>
+<a class="sec" href="mesh.html#controls">The controls that matter most</a>
+<a class="sec" href="mesh.html#setup">Setting it up</a>
+<a class="sec" href="mesh.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">What it is for</a>
+<a class="sec" href="uv.html#controls">The controls that matter most</a>
+<a class="sec" href="uv.html#setup">Setting it up</a>
+<a class="sec" href="uv.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normals</a>
+<a class="sec" href="normals.html#for">What it is for</a>
+<a class="sec" href="normals.html#controls">The controls that matter most</a>
+<a class="sec" href="normals.html#setup">Setting it up</a>
+<a class="sec" href="normals.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">What it is for</a>
+<a class="sec" href="skin.html#controls">The controls that matter most</a>
+<a class="sec" href="skin.html#setup">Setting it up</a>
+<a class="sec" href="skin.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physics</a>
+<a class="sec" href="physics.html#for">What it is for</a>
+<a class="sec" href="physics.html#modes">Two modes</a>
+<a class="sec" href="physics.html#controls">The controls that matter most</a>
+<a class="sec" href="physics.html#setup">Setting it up</a>
+<a class="sec" href="physics.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materials</a>
+<a class="sec" href="materials.html#for">What it is for</a>
+<a class="sec" href="materials.html#controls">The controls that matter most</a>
+<a class="sec" href="materials.html#setup">Setting it up</a>
+<a class="sec" href="materials.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effects</a>
+<a class="sec" href="effects.html#for">What it is for</a>
+<a class="sec" href="effects.html#controls">The controls that matter most</a>
+<a class="sec" href="effects.html#setup">Setting it up</a>
+<a class="sec" href="effects.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">What it is for</a>
+<a class="sec" href="animations.html#controls">The controls that matter most</a>
+<a class="sec" href="animations.html#setup">Setting it up</a>
+<a class="sec" href="animations.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profiles</a>
+<a class="sec" href="profiles.html#for">What it is for</a>
+<a class="sec" href="profiles.html#controls">The controls that matter most</a>
+<a class="sec" href="profiles.html#setup">Setting it up</a>
+<a class="sec" href="profiles.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Workshop</a>
+<a class="sec" href="workshop.html#for">What it is for</a>
+<a class="sec" href="workshop.html#tools">The tools</a>
+<a class="sec" href="workshop.html#controls">The controls of Anim Transfer</a>
+<a class="sec" href="workshop.html#work">How the work goes</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>A house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>A UV map for the house</a>
+<a class="sec" href="tutorial-uv.html#tools">What it uses</a>
+<a class="sec" href="tutorial-uv.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Into the UV workspace</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. See where the map breaks</a>
+<a class="sec" href="tutorial-uv.html#base">4. The first seam: round the base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Three more loops</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Take a cut out: the gable</a>
+<a class="sec" href="tutorial-uv.html#roof">7. The roof, and the short edges</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Flatten and pack: Quick unwrap</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Rings</a>
+<a class="sec" href="tutorial-uv.html#save">10. Check, and save</a>
+<a class="sec" href="tutorial-uv.html#paint">What next: paint it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materials and normals for the house</a>
+<a class="sec" href="tutorial-materials.html#tools">What it uses</a>
+<a class="sec" href="tutorial-materials.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-materials.html#profile">2. A profile for Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Bring in the painting</a>
+<a class="sec" href="tutorial-materials.html#material">4. The material</a>
+<a class="sec" href="tutorial-materials.html#second">5. A second material, for Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Give the mesh its material</a>
+<a class="sec" href="tutorial-materials.html#look">7. Look at it two more ways</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Bend it a little</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normals and tangents</a>
+<a class="sec" href="tutorial-materials.html#save">10. See it whole, and save</a>
+<a class="sec" href="tutorial-materials.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>A mana elemental</a>
+<a class="sec" href="tutorial-mana.html#tools">What it uses</a>
+<a class="sec" href="tutorial-mana.html#open">1. Open the Water Elemental</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Into Edit Mode, and to Materials</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Bring in the fifty frames</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Give the body the first frame</a>
+<a class="sec" href="tutorial-mana.html#normal">5. The same for the normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Set the frames playing</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. The normal map&#x27;s set</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Open the TVAnim Editor</a>
+<a class="sec" href="tutorial-mana.html#global">9. A global loop to key it on</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Two keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Ease it in and out</a>
+<a class="sec" href="tutorial-mana.html#play">12. Play it</a>
+<a class="sec" href="tutorial-mana.html#next">13. Keep it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>A rest pose for the grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">What it uses</a>
+<a class="sec" href="tutorial-repose.html#open">1. Open the grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Into Edit Mode, and to Nodes</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Turn on Reposing, and solve</a>
+<a class="sec" href="tutorial-repose.html#head">4. Lift the head</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Turn the head to the front</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Bring the hands out</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Make it the rest</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Play it</a>
+<a class="sec" href="tutorial-repose.html#save">Then save it</a>
+<a class="sec" href="tutorial-repose.html#next">What next</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>A soft body for the water elemental</a>
+<a class="sec" href="tutorial-soft.html#tools">What it uses</a>
+<a class="sec" href="tutorial-soft.html#open">1. Open the water elemental</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Into Edit Mode, and to the tool</a>
+<a class="sec" href="tutorial-soft.html#points">3. Choose what goes soft</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. The lumps</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. A ripple, in every animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Squash and stretch, in seven animations</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. A jiggle, for the walk and the attack</a>
+<a class="sec" href="tutorial-soft.html#attack">8. A stronger squash for the attack</a>
+<a class="sec" href="tutorial-soft.html#birth">9. A birth out of a puddle</a>
+<a class="sec" href="tutorial-soft.html#sway">10. A sway for Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. A wobble and a blob for Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. A death that drips</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Bake</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Play it</a>
+<a class="sec" href="tutorial-soft.html#save">15. Save it</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Look at the bones</a>
+<a class="sec" href="tutorial-soft.html#next">What next</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-soft">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: a soft body for the water elemental</h1>
+<p class="standfirst">Warcraft III's Water Elemental is made of water and animated like any other creature: its animations turn its bones, and its skin goes where the bones take it and nowhere else. Nothing in it ripples, lags or swells. The <span class="ui">Soft Body</span> tool lays that second motion over the first. A swell runs over the skin, an arm stretches into its punch, the body rises out of a puddle at its birth and runs down in strands at its death, and all of it ends up as keys on bones, which is the one thing a game can play. Sixteen steps, all but one with a clip you can play, and nearly all of them in one tool of the <span class="ui">Workshop</span>.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/soft-birth-after-play.webp"><img src="../img/soft-birth-after.webp" width="540" height="444" loading="lazy" alt="The water elemental in Preview, seen from its right, half risen out of a puddle and bent over, under the spray of its birth."></a>
+    <figcaption><code>Birth</code> when the steps are done: the body rises out of a puddle.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/soft-death-after-play.webp"><img src="../img/soft-death-after.webp" width="540" height="444" loading="lazy" alt="The elemental from its right at the end of its death: a thinned figure with strands of water hanging from its arms and its chest to the ground."></a>
+    <figcaption><code>Death 1</code>: thrown about, thinned, and running down in strands.</figcaption>
+  </figure>
+</div>
+<p>A model in a game cannot be soft. All it has is bones: every point of its skin rides a few of them, and an animation is keys on those bones. So the tool makes softness out of bones. It gives the part you choose a set of <strong>lumps</strong> for its skin to ride, you add <strong>effects</strong> that say how the body should move, and a <strong>bake</strong> works out what each lump has to do in each animation and writes it down as keys. In a file the lumps are bones like any others, and the game plays them without knowing.</p>
+<p>The steps follow a recording, and each names what was pressed and why it works. The recording takes the model out of the game's own archives, so that way in needs Warcraft III installed with its Definitive Edition art. Without the game, start from <code>WaterElementalDE.wem</code> in the <code>samples</code> folder that comes with the program; step 1 says how. <code>WaterElementalSoftBodyFinal.wem</code>, beside it, is the finished model with its soft body whole: its effects, its bars and its bakes. It was worked on a little further after the recording stopped, so some of its settings are not the ones below, and its death is a second longer and ends in a puddle. If the window's parts are new to you, read <a href="index.html">The window</a> first, and <a href="workshop.html">Workshop</a> for the workspace this happens in.</p>
+<div class="note"><p><strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The clips carry no sound, and pauses have been shortened.</p></div>
+<div class="note warn"><p><strong>A box edged in amber is a warning.</strong> There are two below. The recording goes right all the way but for one thing: it leaves the attack and the death ending with the body still swinging, and step 13 says what to do about it. The other, in step 16, is about a press that turns every effect into keys.</p></div>
+
+<h2 id="tools">What it uses</h2>
+<p>Eight things, in the program's own words. The steps below say when each is pressed.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Tool</th><th>Where</th><th>What the program says of it</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Soft Body</span></td><td>The tool box of the <span class="ui">Workshop</span></td><td>Choose the points that go soft. A lump is made for every bone they ride. Until something is baked, the model plays as it did.</td><td></td></tr>
+      <tr><td><span class="ui">Choose points</span></td><td>The ribbon's <span class="ui">Workshop</span> group, and the panel</td><td>Pick in the view what goes soft: whole meshes, or faces as in Mesh. The points of what is picked are the region.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Make soft body</span></td><td>The panel's <span class="ui">Lumps</span> section</td><td>Makes the chosen points a soft body, as one undo step. Until something is baked, the model plays as it did.</td><td></td></tr>
+      <tr><td><span class="ui">Add effect</span></td><td>The ribbon's <span class="ui">Workshop</span> group, and the panel</td><td>Adds an effect to the soft body: a swell, a bulge, a jiggle.</td><td></td></tr>
+      <tr><td><span class="ui">In every animation</span></td><td>An effect's form, in the panel</td><td>On in every animation that places no span of it. A span placed in an animation takes over there.</td><td></td></tr>
+      <tr><td><span class="ui">Place</span></td><td>An effect's row on the strip under the view</td><td>Places the effect over the whole of this animation.</td><td></td></tr>
+      <tr><td><span class="ui">Bake</span></td><td>The ribbon's <span class="ui">Workshop</span> group, and the panel</td><td>Writes the soft body&#x27;s motion into the animation as keys.</td><td></td></tr>
+      <tr><td><span class="ui">Make the lumps real bones</span></td><td>The foot of the panel</td><td>Adds the copies and the surface lumps to the model as bones: the lanes become skin weights and the baked tracks become keys. It is the way to edit them by hand in Skin or Animations. The soft body is gone afterwards.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Four words carry the page. A <strong>lump</strong> is a handle that the soft part of the skin rides: one for each bone under it, and more spread over its surface. An <strong>effect</strong> is one way for the body to move: a ripple, a jiggle, a swell. A <strong>span</strong> is the stretch of an animation an effect acts in, drawn as a bar on the strip under the view. A <strong>bake</strong> turns what the effects do in an animation into keys on the lumps.</p>
+<p>Until an animation is baked, the model plays it as it did. What the view shows is a preview. So every effect on this page can be tried, changed and thrown away, and nothing is paid for until step 13.</p>
+
+<h2 id="open">1. Open the water elemental</h2>
+<ol>
+  <li>Press <span class="ui">Storage</span> in the ribbon's <span class="ui">Tools</span> group. The <span class="ui">Storage Explorer</span> opens over the view.</li>
+  <li>With Warcraft III chosen as the game, go down through <code>_de.w3mod</code>, <code>units</code> and <code>human</code> to <code>waterelemental</code>. The recording's explorer lists the files as a tree and is there already, from an earlier visit.</li>
+  <li>Double-click <code>waterelemental.mdx</code>. The model opens in a tab of its own and plays <code>Stand 1</code>. Close the explorer with the cross in its corner.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-open-play.webp"><img src="../img/soft-open.webp" width="1280" height="740" loading="lazy" alt="The water elemental in Preview, seen from the front: a figure of blue water with a fin on its head, a red bracelet on each wrist and a splash at its foot."></a>
+  <figcaption><span class="ui">Storage</span>, a double-click on the file, and the explorer closed.</figcaption>
+</figure>
+<ol start="4">
+  <li>Open the <span class="ui">Animation</span> list in the ribbon. The elemental has eight animations: <code>Stand 1</code>, <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code>, <code>Death 1</code>, <code>Birth</code>, <code>Attack 1</code> and <code>Cinematic Stand One</code>.</li>
+  <li>The recording goes straight on to step 2. Before you follow it, play some of the eight and turn the view. Watch the skin more than the motion. An arm swings, and the chest keeps the shape it had. A fist stops, and nothing carries on past it. Then go back to <code>Stand 1</code>.</li>
+</ol>
+<div class="note"><p><strong>Without the game.</strong> Press <span class="ui">Open</span> and choose <code>WaterElementalDE.wem</code> in the <code>samples</code> folder. A box asks which profile to open it as. The file carries one, <span class="ui">Warcraft III (Definitive Edition)</span>: press <span class="ui">Open</span>. This is the same model, saved as a document, so in step 2 go straight to the rail. Three things differ from the recording. Its body wears a texture that plays through a set of frames of water, made the way <a href="tutorial-mana.html">A mana elemental</a> shows. Its textures are the game's, so without the game it is drawn without them. And it holds three meshes where the recording's holds two, and 2772 points where the recording's holds 3049. Its bones and its lumps are the recording's, and its bake comes out within a hundred keys of the recording's.</p></div>
+
+<h2 id="edit">2. Into Edit Mode, and to the tool</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-optimize.webp" width="340" height="292" loading="lazy" alt="The list under Edit Model, headed What the conversion optimizes: six ticked choices and one unticked, Including translucent ones, and the buttons Edit and Cancel with the pointer on Edit.">
+  </figure>
+  <div>
+    <ol>
+      <li>Press <span class="ui">Edit Model</span>: "Convert this model to an editable document". A list of what the conversion may tidy drops under it.</li>
+      <li>Leave its ticks as they come and press <span class="ui">Edit</span>. The rail's workspaces open, and the top right of the window says what was tidied: "Optimized: 0 mesh(es) merged, 0 dropped, 11 node(s) removed, 0 material(s) merged or dropped, 1046 key(s) removed."</li>
+      <li>On the rail, choose <span class="ui">Workshop</span>, the last workspace. It opens on its first tool, <span class="ui">Anim Transfer</span>.</li>
+    </ol>
+  </div>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-tools.webp" width="313" height="440" loading="lazy" alt="The panel's tool box open: Anim Transfer, Track Sets, Pose Stages, Anim Layers, Reduce Keys and Soft Body under Animation; Scene Rescaler, Scene Merger, Fracture and Extents under Scene; Portrait Maker under Camera. The pointer is on Soft Body.">
+    <figcaption>The tool box: eleven tools in three groups.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>Open the box at the top of the panel, beside the word <span class="ui">Tool</span>, and choose <span class="ui">Soft Body</span>: the last tool under <span class="ui">Animation</span>. The first button of the ribbon's <span class="ui">Workshop</span> group opens the same list.</li>
+      <li>The ribbon's group now holds the tool's own buttons: <span class="ui">Choose points</span>, <span class="ui">Paint softness</span>, <span class="ui">Add effect</span>, <span class="ui">Play</span> and <span class="ui">Bake</span>. All but the first are dimmed until there is a soft body. The panel says what to do, "Choose the points that go soft. A lump is made for every bone they ride. Until something is baked, the model plays as it did.", lists the model's two meshes under <span class="ui">Meshes</span> with 2379 and 670 points, and ends: "No points are chosen yet."</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/soft-edit-play.webp"><img src="../img/soft-edit.webp" width="1280" height="740" loading="lazy" alt="The Workshop with the Soft Body tool chosen: the elemental in the view, the ribbon reading Soft Body, Choose points, Paint softness, Add effect, Play and Bake, and the panel listing two meshes."></a>
+  <figcaption><span class="ui">Edit Model</span>, <span class="ui">Edit</span>, <span class="ui">Workshop</span> on the rail, and <span class="ui">Soft Body</span> from the panel's box.</figcaption>
+</figure>
+<div class="note"><p><strong>The counts on this page follow from those ticks.</strong> <span class="ui">Remove bones and helpers that do nothing</span> is the one that took the eleven nodes out: "An unanimated bone or helper is replaced by its parent, and one that holds nothing is dropped. Warcraft III models only; bones the game looks up by name (bone_head, bone_chest, ...) are kept." A model converted with it unticked keeps them, and the tool then counts more bones than the steps below do.</p></div>
+
+<h2 id="points">3. Choose what goes soft</h2>
+<ol>
+  <li>Press <span class="ui">Choose points</span>, in the ribbon or in the panel (<kbd>C</kbd>): "Pick in the view what goes soft: whole meshes, or faces as in Mesh. The points of what is picked are the region." The model is drawn with its wires over it.</li>
+  <li><span class="ui">Click picks</span> is set to <span class="ui">Meshes</span>, as it comes. A click in the view then takes a whole mesh, and a drag takes every mesh it crosses, the ones behind too.</li>
+  <li>Drag a box round the whole elemental. Both rows under <span class="ui">Meshes</span> are ticked, and the model turns pink: all of it is the region.</li>
+  <li>Read the two lines under the list. "3049 of 3049 points, 6 surfaces, on 26 bones" is every point of the model, in six separate pieces of skin, riding 26 bones. "On one bone 28 %, on two 20 %, on three or more 52 %" is how that skin is shared out between the bones.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-points-play.webp"><img src="../img/soft-points.webp" width="1280" height="785" loading="lazy" alt="The elemental drawn pink in the view, and the panel with both meshes ticked over the line 3049 of 3049 points, 6 surfaces, on 26 bones."></a>
+  <figcaption><span class="ui">Choose points</span>, and one drag.</figcaption>
+</figure>
+<div class="note"><p><strong>A drag, not a click.</strong> The elemental is two meshes: its body, and a second that holds the bracelets and the fin on its head. A click takes the one under the pointer and leaves the other stiff, and a stiff bracelet stays where the animation puts it while the arm inside it stretches and swells. <span class="ui">Whole model</span> takes every mesh in one press, and a tick on a row under <span class="ui">Meshes</span> takes that mesh.</p></div>
+
+<h2 id="lumps">4. The lumps</h2>
+<p>With a region chosen, the <span class="ui">Lumps</span> section says what the tool would build for it. A lump is what the soft skin will ride, and in an exported file every lump is a bone. So this is where you decide how many bones the soft body costs.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-lumps.webp" width="313" height="460" loading="lazy" alt="The Lumps section once the region is chosen: One for each bone: 9 as they are, 17 copied; 16 on the surface of the 5 largest bones, 52 % of the region; 33 bones more in an exported file; Copy every bone and Use chains as they are, both unticked; Detail 16; the name Soft; and the button Make soft body.">
+    <figcaption>What the tool proposes.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>One for each bone: 9 as they are, 17 copied.</strong> "A bone that is an end of the skeleton and the region&#x27;s alone is used as it is. Every other bone is copied: the copy hangs from it, and the animation&#x27;s keys stay as they are."</li>
+      <li><strong>16 on the surface of the 5 largest bones, 52 % of the region.</strong> Lumps that stand on the skin itself, between the bones. Sixteen of them reach half the body.</li>
+      <li><strong>33 bones more in an exported file.</strong> "Each copy and each surface lump becomes a bone when the model is exported." Seventeen copies and sixteen on the surface.</li>
+    </ul>
+  </div>
+</div>
+<ol>
+  <li>Change nothing in the section. The recording makes the body from what the tool proposes.</li>
+  <li>Three things it leaves alone, for when a body of yours needs them. <span class="ui">Copy every bone</span>: "Copies the bones that could be used as they are too, so no key of the animation ever changes. It costs a bone each." <span class="ui">Use chains as they are</span>: "A bone with bones below it is used as it is where nothing outside the region rides them: a tail or a tentacle that whips. Such bones only turn." And <span class="ui">Detail</span>, which stays at 16: "How many lumps are spread over the surface of the largest bones, three or more each. They add what the bones lack: a wave, a lean, a bump."</li>
+  <li>Leave <span class="ui">Blend at the edge</span> as it is: a region that is whole meshes has no edge to blend. Leave the name as <code>Soft</code> too. It is seen again in step 16: "The body&#x27;s name, and the prefix of the bones an export makes for it."</li>
+  <li>Press <span class="ui">Make soft body</span>: "Makes the chosen points a soft body, as one undo step. Until something is baked, the model plays as it did."</li>
+  <li>The model goes back to its own colours, with marks over it. The ribbon's <span class="ui">Paint softness</span> and <span class="ui">Add effect</span> are lit. A strip has opened under the view, reading <span class="ui">At rest</span>. And the panel is now the body's own: its name, its region, its lumps, an empty list of effects, and at the foot a line that says what was made: "Made over 3049 points: 9 bones as they are, 17 copied, 16 lumps on the surface."</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-make-play.webp"><img src="../img/soft-make.webp" width="1280" height="785" loading="lazy" alt="The elemental in its blue again, covered in small teal dots and squares, a strip under the view reading At rest, and the panel listing one soft body, Soft, with 2 meshes and 0 effects."></a>
+  <figcaption><span class="ui">Make soft body</span>. The strip under the view is where the effects will be placed.</figcaption>
+</figure>
+<div class="note"><p><strong>What the marks are.</strong> The panel's <span class="ui">Show</span> section turns them on and off. <span class="ui">Lumps</span>: "Each lump by its kind: a diamond for a bone used as it is, a square for a copy, a dot on the surface." <span class="ui">Softness</span>: "Each point by how soft it is: teal where it is soft, yellow halfway, red where it is stiff." This body is soft all over, so its points are all teal.</p></div>
+<div class="note"><p><strong>Nine bones are used as they are.</strong> They are ends of the skeleton that nothing else rides: the eight bones of the splash the elemental stands in, and the head. A bake writes its keys on those bones themselves, in place of the animation's own, and <span class="ui">Unbake</span> gives the old keys back. From the first effect on, the panel says so in grey, in its list of problems and under the bake buttons. It is information, and there is nothing to put right. <span class="ui">Copy every bone</span> would leave those keys alone, for nine bones more.</p></div>
+
+<h2 id="ripple">5. A ripple, in every animation</h2>
+<p>The first effect is the quietest: a slow swell that runs over the skin all the time, whatever the elemental is doing.</p>
+<ol>
+  <li>Press <span class="ui">Add effect</span>, in the panel or in the ribbon: "Adds an effect to the soft body: a swell, a bulge, a jiggle." It lists nine: <span class="ui">Inflate</span>, <span class="ui">Bulge</span>, <span class="ui">Jiggle</span>, <span class="ui">Wobble</span>, <span class="ui">Blobify</span>, <span class="ui">Drip</span>, <span class="ui">Squash &amp; stretch</span>, <span class="ui">Melt</span> and <span class="ui">Ripple</span>. Choose <span class="ui">Ripple</span>.</li>
+  <li>Three things answer. The strip leaves <span class="ui">At rest</span> for <code>Stand 1</code>, shows a row named Ripple with a bar across the whole animation, and plays. The panel opens the effect's form. And above the list of effects a grey line appears: "Follows the effects within 21 % of their largest move on average, 146 % at the worst point".</li>
+  <li>Drag <span class="ui">Speed</span> down from 1.50 /s to 0.48 /s: "How fast it travels, in regions a second."</li>
+  <li>Drag <span class="ui">Wavelength</span> up from x0.50 to x0.61: "The swell&#x27;s length, in regions. Lumps cannot draw one shorter than half the region." Leave the rest as it came, <span class="ui">Along</span> on <span class="ui">The surface</span> among it.</li>
+  <li>Tick <span class="ui">In every animation</span> in the form: "On in every animation that places no span of it. A span placed in an animation takes over there." Lower in the panel, the button that read "Bake the 1 animations that need it" now counts 8.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-ripple-play.webp"><img src="../img/soft-ripple.webp" width="1280" height="785" loading="lazy" alt="The Soft Body tool with one effect: the strip under the view on Stand 1 with a row named Ripple and a bar the length of the animation, and the Ripple's form in the panel with Wavelength at x0.61, Speed at 0.48 /s and In every animation ticked."></a>
+  <figcaption><span class="ui">Add effect</span>, <span class="ui">Ripple</span>, the speed, the wavelength, and the tick.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-ripple-look-play.webp"><img src="../img/soft-ripple-look.webp" width="480" height="455" loading="lazy" alt="The elemental from its right in the tool's view, dotted with its marks, a faint swell passing over it."></a>
+    <figcaption>The ripple alone, in <code>Stand 1</code>.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Turn the view and watch. The swell is small and slow, and it is easier to see on the outline than on the surface.</li>
+    </ol>
+    <div class="note"><p><strong>This is a preview.</strong> The strip says so, <span class="ui">Not baked</span> in orange beside the animation's length, and so does the panel's <span class="ui">Clip</span> section: "Not baked: a file plays this animation without its soft body." Each effect added from here on is the same until step 13.</p></div>
+    <div class="note"><p><strong>The form is honest about it.</strong> A grey line under the name says: "Lumps draw a long swell and not rings: this is the weakest of the effects on bones." A soft body made of bones can swell and lean, and cannot draw a fine ring spreading on a pond.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>The grey line above the list.</strong> It says how closely the lumps can follow what the effects ask of them in the animation shown, and it changes with every effect and every animation. Its tooltip: "How far the points are from where the effects ask them to be, as a share of the effects&#x27; largest move: on average over the surface, and for the one point that is farthest. More Detail brings it down only where lumps are too few. The goal, under Show, marks the points that miss." The first figure is the one to read. The second is a single point, and under a ripple it stays near 150 % at any <span class="ui">Detail</span>: a swell along the surface of a thin part is more than lumps can draw. What the bake draws is the slow swell of this step, and it is clean.</p></div>
+
+<h2 id="squash">6. Squash and stretch, in seven animations</h2>
+<ol>
+  <li>Press <span class="ui">Add effect</span> again and choose <span class="ui">Squash &amp; stretch</span>. The strip gets a second row and an orange bar. An effect is placed in the animation the strip shows when it is added, so this one is in <code>Stand 1</code>.</li>
+  <li>Its <span class="ui">Mode</span> is <span class="ui">From the motion</span>: "From the motion reads the body&#x27;s own travel in the animation. Keyed follows the Amount on its spans." So there is nothing to key. Where the body travels fast it stretches along its way, and where it stops it squashes. The recording leaves every setting of it as it came.</li>
+  <li>Right-click its bar on the strip. A menu offers <span class="ui">For the whole clip</span>, <span class="ui">In every animation</span>, <span class="ui">Choose animations</span> and <span class="ui">Clear</span>. Open <span class="ui">Choose animations</span>: it lists the eight animations, with <code>Stand 1</code> ticked.</li>
+  <li>Tick the others one at a time, all but <code>Attack 1</code>. The menu stays open between ticks, and the effect's row in the panel counts up to "7 animations".</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-squash-play.webp"><img src="../img/soft-squash.webp" width="1280" height="785" loading="lazy" alt="The tool with two effects: the strip on Stand 1 with a green bar for Ripple and an orange one for Squash &amp; stretch, and the Squash &amp; stretch form in the panel."></a>
+  <figcaption><span class="ui">Squash &amp; stretch</span> added, then a right-click on its bar and six ticks.</figcaption>
+</figure>
+<ol start="5">
+  <li>Open the box at the left of the strip. It lists <span class="ui">At rest</span> and the eight animations, each marked <span class="ui">Not baked</span>. Nearly every step from here to the bake begins in this box. An effect with no bar in the animation shown has a <span class="ui">Place</span> button on its row there, and the Ripple's bar reads "every animation" wherever it acts by its tick alone.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/soft-strip-box.webp" width="520" height="259" loading="lazy" alt="The strip's box open over the view: At rest, then Stand 1, Stand 2, Stand 3, Walk 1, Death 1, Birth, Attack 1 and Cinematic Stand One, each followed by the words Not baked; under it the strip on Stand 1 with the two bars.">
+  <figcaption>The strip's box.</figcaption>
+</figure>
+<div class="note"><p><strong>Why six ticks and not one press.</strong> <span class="ui">In every animation</span> would put the effect in all eight, and the attack is to have a stronger one of its own, in step 8. Three of the eight are marked <span class="ui">Plays once</span> on the strip, not <span class="ui">Loops</span>: <code>Death 1</code>, <code>Birth</code> and <code>Attack 1</code> stop at their end, and the strip's play button starts them again.</p></div>
+
+<h2 id="jiggle">7. A jiggle, for the walk and the attack</h2>
+<p>The effects so far are shapes laid over the motion. A <span class="ui">Jiggle</span> is different: it gives the body weight, so that it lags when the animation throws it and swings back afterwards.</p>
+<ol>
+  <li>Choose <code>Walk 1</code> in the strip's box, press <span class="ui">Add effect</span> and choose <span class="ui">Jiggle</span>. It comes with <span class="ui">Preset</span> on <span class="ui">Jelly</span> and <span class="ui">In every animation</span> already ticked, so its purple bar reads "every animation".</li>
+  <li>Read the grey lines under the sliders. The first says how the preset behaves: "Swings 1.6 times a second, and is still 4.7 s after a push". The second is about the animation shown: "In this animation it swings about 3.2% of the body's size."</li>
+  <li>Untick <span class="ui">In every animation</span>. The row in the list reads "in no animation", its bar goes from the strip, and the form says: "It acts in no animation yet: place it on the strip under the view, or tick In every animation."</li>
+  <li>Press <span class="ui">Place</span> on the Jiggle's row of the strip: "Places the effect over the whole of this animation." A purple bar covers the walk.</li>
+  <li>Turn the view to the side and watch the walk. The body rocks on its way, a little behind its bones.</li>
+  <li>Choose <code>Attack 1</code> in the strip's box and press <span class="ui">Place</span> there as well. The row counts "2 animations".</li>
+  <li>In the attack the form has more to say. "In this animation it swings about 8.0% of the body's size." Then "In this animation the body is thrown harder than its Limit allows: the push was held back." And "This animation ends with the body still swinging." The 8.0% of the first line is the <span class="ui">Limit</span> itself, and the second line says that it was reached: "The farthest a part may swing from where the animation has it, as a share of the region&#x27;s size." It comes at 8 %, and the recording leaves it there. The third line is put right in step 13.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jiggle-play.webp"><img src="../img/soft-jiggle.webp" width="1280" height="785" loading="lazy" alt="The tool on Attack 1 with three effects: a bar reading every animation for Ripple, a Place button and no bar for Squash &amp; stretch, and a purple bar for Jiggle; the Jiggle's form in the panel, on the Jelly preset."></a>
+  <figcaption><span class="ui">Jiggle</span> added in <code>Walk 1</code>, its tick taken off, then <span class="ui">Place</span> there and in <code>Attack 1</code>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-walk-play.webp"><img src="../img/soft-walk.webp" width="480" height="442" loading="lazy" alt="The elemental from its right in the tool's view, in its walk, dotted with its marks."></a>
+    <figcaption><code>Walk 1</code> with the jiggle.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Why not every animation.</strong> A jiggle answers how fast the body's motion changes. The walk rocks the body and the attack throws it. A quiet stand hardly moves it, and where that is so the form says it: "That is too little to see. A Jiggle answers how fast the body&#x27;s motion changes, and this animation moves slowly. A lower Looseness lets it swing further, and a kick throws it at once." The recording places it in two more animations later, in steps 11 and 12. One more thing sets this effect apart: "A body has one Jiggle."</p></div>
+  </div>
+</div>
+
+<h2 id="attack">8. A stronger squash for the attack</h2>
+<ol>
+  <li>Stay in <code>Attack 1</code>. The Ripple is here by its tick and the Jiggle by its bar. <span class="ui">Squash &amp; stretch</span> is not: its row shows <span class="ui">Place</span> and no bar.</li>
+  <li>Press <span class="ui">Add effect</span> and choose <span class="ui">Squash &amp; stretch</span> once more. The new effect is named Squash &amp; stretch 2 and gets a green bar across the attack.</li>
+  <li>In its form, drag <span class="ui">Stretch</span> from 60 % to 100 %, "How far it stretches at speed.", and <span class="ui">Squash</span> from 60 % to 100 %: "How far it squashes on a stop, a landing or a turn back."</li>
+  <li>Drag <span class="ui">Amount</span> up from 100 % to 126 %: "How much of the stretch and the squash below the motion gets."</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-attack-play.webp"><img src="../img/soft-attack.webp" width="1280" height="785" loading="lazy" alt="The tool on Attack 1 with four effects, the fourth a green bar named Squash &amp; stretch 2, and its form in the panel with Amount at 126 % and Stretch and Squash at 100 %."></a>
+  <figcaption>A second <span class="ui">Squash &amp; stretch</span>, for one animation, and three sliders.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-attack-look-play.webp"><img src="../img/soft-attack-look.webp" width="480" height="373" loading="lazy" alt="The elemental from its right in the tool's view, striking: one arm drawn out long in front of it, its marks trailing behind."></a>
+    <figcaption><code>Attack 1</code>, played from the strip.</figcaption>
+  </figure>
+  <div>
+    <ol start="5">
+      <li>Press the strip's play button to see the attack again; it plays once and stops. The arm now leaves late and arrives long.</li>
+    </ol>
+    <div class="note"><p><strong>One body, as many effects as you like.</strong> Each effect has a name, a row on the strip and a tick beside its name in the panel's list: "Off, the effect does nothing and keeps its settings and its spans." A click on an effect's name, on the strip or in the list, opens its form. The recording looks back at earlier effects that way several times, and changes nothing in them.</p></div>
+  </div>
+</div>
+
+<h2 id="birth">9. A birth out of a puddle</h2>
+<p><code>Birth</code> is what the game plays when the elemental is summoned, and it plays once. A <span class="ui">Melt</span> that runs backward makes the body rise out of a puddle in it.</p>
+<ol>
+  <li>Choose <code>Birth</code> in the strip's box, press <span class="ui">Add effect</span> and choose <span class="ui">Melt</span>. A magenta bar covers the animation.</li>
+  <li>The form says how this effect reads its bar: "Melt reads its span as a progress: where the span starts the body stands, and where it ends it is a puddle." So as it comes it is the wrong way round for a birth: the elemental stands at the start and is a puddle at the end.</li>
+  <li>Set <span class="ui">Order</span> to <span class="ui">From the bottom</span>: "Which part goes first."</li>
+  <li>Tick <span class="ui">Runs backward</span>: "The body rises out of its puddle: a summoned creature&#x27;s birth." At the end of the animation the elemental now stands.</li>
+  <li>Drag <span class="ui">Puddle size</span> from x1.50 up to x1.82: "The widest it spreads, in footprints. Its depth is read from the body&#x27;s volume." The grey line under it follows: "Ends 24 % of its height deep". The recording tries several sizes before it settles on this one.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-melt-play.webp"><img src="../img/soft-melt.webp" width="1280" height="785" loading="lazy" alt="The tool on Birth with five effects, the fifth a magenta bar named Melt, and its form in the panel: Order From the bottom, Puddle size x1.82, and Runs backward ticked."></a>
+  <figcaption><span class="ui">Melt</span> added, set to go from the bottom, run backward, and its puddle widened.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-birth-look-play.webp"><img src="../img/soft-birth-look.webp" width="480" height="373" loading="lazy" alt="The elemental in the tool's view from its right, a low blue mass rising off the ground under the spray of its birth."></a>
+    <figcaption><code>Birth</code>, played from the strip.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Press the strip's play button, and turn the view to the side. The body lies flat under the spray of the birth, and stands up out of itself.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>The rest of the form.</strong> <span class="ui">Solidity</span>: "How long the middle stands while the outside runs. At 0, jelly: the middle droops first. At full, ice: a core stands to the end." <span class="ui">Uneven</span>: "Parts melt at slightly different rates, by the seed." And <span class="ui">Stays melted in Decay animations</span>: "An animation named Decay that places no span of its own holds the puddle." The recording leaves the three as they come.</p></div>
+
+<h2 id="sway">10. A sway for Stand 2</h2>
+<p><code>Stand 1</code> keeps the ripple and the squash alone. The other two stands each get a motion of their own, placed in that animation and nowhere else, and in a part of it only.</p>
+<ol>
+  <li>Choose <code>Stand 2</code> in the strip's box, press <span class="ui">Add effect</span> and choose <span class="ui">Wobble</span>. A blue bar covers the animation.</li>
+  <li>Set <span class="ui">Pattern</span> to <span class="ui">Sway</span>: "Jelly stretches along the axis while it thins across it, in turn. Sway leans the top over the base. Roll runs a wave along the body."</li>
+  <li>Shorten the bar. Drag its right end to the left, to about the middle of the animation: while you drag, a label beside the bar gives its span in seconds. Then drag its left end a little to the right. An end catches on the playhead and on the ends of other bars, so the recording first puts the playhead where the bar is to start, on the ruler above the bars. Its bar ends up at "0.091 - 2.527 s" of the animation's 4.934 s.</li>
+  <li>Drag <span class="ui">Amount</span> from 8 % up to 30 %: "How far it swings, as a share of the region&#x27;s size."</li>
+  <li>Drag <span class="ui">Speed</span> down from 1.00 /s to 0.20 /s: "Swings a second. In a looping animation it is rounded to whole swings a loop, so the loop closes."</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-sway-play.webp"><img src="../img/soft-sway.webp" width="1280" height="785" loading="lazy" alt="The tool on Stand 2 with six effects, the sixth a blue bar named Wobble that covers the first half of the animation, and its form in the panel: Pattern Sway, Amount 30 %, Speed 0.20 /s."></a>
+  <figcaption><code>Stand 2</code>: a <span class="ui">Wobble</span> set to <span class="ui">Sway</span>, its bar cut short, then made large and slow.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand2-play.webp"><img src="../img/soft-stand2.webp" width="480" height="301" loading="lazy" alt="The elemental in the tool's view in Stand 2, its upper body bent far over to one side."></a>
+    <figcaption><code>Stand 2</code> with the sway.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Press the strip's play button. The whole figure leans far over to one side and comes back, and stands as the game has it for the rest of the animation.</li>
+    </ol>
+    <div class="note"><p><strong>A bar is where the effect acts.</strong> Cut short, it leaves the rest of the animation as it was: here the sway takes the first half of the stand, and the second half is the game's own. The strip says how a bar is worked: "Drag a bar to move it, an end to resize it, a top corner to set its ease. Right-click for more."</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>Thirty per cent is a great deal.</strong> An amount is a share of the region's size, and the region here is the whole figure, arms and all: 8 % is already wider than a wrist. At 30 % the elemental bends over until its head is level with its fists. It is what the recording chose. For a sway that still reads as a stand, stay near the 8 % it comes with.</p></div>
+
+<h2 id="blob">11. A wobble and a blob for Stand 3</h2>
+<ol>
+  <li>Choose <code>Stand 3</code> in the strip's box and add a second <span class="ui">Wobble</span>. It is named Wobble 2, with a teal bar. Leave its <span class="ui">Pattern</span> on <span class="ui">Jelly</span> and its <span class="ui">Speed</span> at 1.00 /s, and drag its <span class="ui">Amount</span> from 8 % up to 30 %.</li>
+  <li>Shorten its bar from both ends, as in step 10, to the middle of the animation: "0.419 - 1.549 s" of the animation's 2.767 s in the recording.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jelly-play.webp"><img src="../img/soft-jelly.webp" width="1280" height="785" loading="lazy" alt="The tool on Stand 3 with seven effects, the seventh a teal bar named Wobble 2 over the middle of the animation, and its form in the panel with Amount at 30 %."></a>
+  <figcaption><code>Stand 3</code>: a second <span class="ui">Wobble</span>, large, in the middle of the animation.</figcaption>
+</figure>
+<ol start="3">
+  <li>Press <span class="ui">Place</span> on the Jiggle's row. The jiggle now acts in a third animation, where a wobble of 30 % gives it a great deal to answer.</li>
+  <li>Click the Jiggle's row in the panel's list to open its form, and tick <span class="ui">Keep in place</span>: "Takes out the swing in which the whole body lags behind as one piece." A setting belongs to the effect and not to a bar, so this holds in the walk and in the attack as well.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-keep-play.webp"><img src="../img/soft-keep.webp" width="1280" height="785" loading="lazy" alt="The tool on Stand 3 with a purple bar for the Jiggle across the whole animation, and the Jiggle's form in the panel with Keep in place ticked."></a>
+  <figcaption><span class="ui">Place</span> for the Jiggle, and <span class="ui">Keep in place</span>.</figcaption>
+</figure>
+<ol start="5">
+  <li>Add a <span class="ui">Blobify</span>. As it comes, with <span class="ui">Amount</span> at 100 % and <span class="ui">Roundness</span> at 80 %, it makes the elemental one smooth sack with its arms drawn in. The amount's tooltip counts from 0 to 1 where the slider reads 0 % to 100 %: "0 is the model and 1 is the blob: a rounded shape built from a ball at each lump."</li>
+  <li>Fit its bar to the wobble's. Drag its left end to where Wobble 2's begins, and its right end to the left until it catches on the end of Wobble 2's bar: a dotted line shows when it has.</li>
+  <li>With the playhead inside the bar, turn the effect down until the figure is rounded and still reads as the elemental: <span class="ui">Amount</span> to 40 %, <span class="ui">Swell</span> from 5 % up to 23 %, "A little more volume as it rounds.", and <span class="ui">Roundness</span> from 80 % down to 13 %: "How far the balls reach. Low, the blob hugs the body and only fills its creases. Half way, it rounds the body as a whole. At full, it is a ball."</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-blob-play.webp"><img src="../img/soft-blob.webp" width="1280" height="785" loading="lazy" alt="The tool on Stand 3 with eight effects, the bars of Wobble 2 and Blobify one above the other over the middle of the animation, and the Blobify's form in the panel: Amount 40 %, Roundness 13 %, Swell 23 %."></a>
+  <figcaption><span class="ui">Blobify</span> added, its bar fitted, and three sliders.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand3-play.webp"><img src="../img/soft-stand3.webp" width="480" height="322" loading="lazy" alt="The elemental in the tool's view in Stand 3, drawn up thick and rounded, its creases filled."></a>
+    <figcaption><code>Stand 3</code> with all of it.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>What merges.</strong> A grey line in the form, "Parts closer than 16 % of its size merge here.", says how near two parts of the body have to be for the blob to join them: an arm and the chest, or the two fists. It is read where the playhead stands, and it falls as <span class="ui">Roundness</span> does.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>The Jiggle's limit shows here too.</strong> In this animation its form adds: "In this animation the body is thrown harder than its Limit allows: the push was held back." A wobble of 30 % throws the body further than a swing of 8 % can follow. That is the <span class="ui">Limit</span> doing its work, and the recording leaves it.</p></div>
+
+<h2 id="death">12. A death that drips</h2>
+<p><code>Death 1</code> plays once too, and it is the animation the recording changes most. Four effects act in it besides the ripple.</p>
+<ol>
+  <li>Choose <code>Death 1</code> in the strip's box, and press <span class="ui">Place</span> on the Jiggle's row: its fourth animation.</li>
+  <li>Right-click the orange bar of Squash &amp; stretch and choose <span class="ui">Clear</span>. The bar goes from this animation, and the effect is left in six.</li>
+  <li>Press <span class="ui">Place</span> on the row of Squash &amp; stretch 2. The strong squash of the attack now acts in the death too.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-death-play.webp"><img src="../img/soft-death.webp" width="1280" height="785" loading="lazy" alt="The tool on Death 1: bars for Ripple, Jiggle and Squash &amp; stretch 2 across the whole animation, and Place buttons on the other rows."></a>
+  <figcaption>The Jiggle placed, the first squash cleared, the second placed.</figcaption>
+</figure>
+<ol start="4">
+  <li>Add an <span class="ui">Inflate</span>. It comes at 50 %, and the body swells like a balloon.</li>
+  <li>Drag its <span class="ui">Amount</span> down through zero to -32 %: "How much the body&#x27;s volume grows. Negative deflates it toward its bones." The dying figure thins.</li>
+  <li>Add a <span class="ui">Drip</span>. Strands hang from the arms and the chest to the ground. Drag <span class="ui">Sites</span> from 6 up to 16: "How many strands. They hang where a liquid would run to: low points and faces that turn down past the Overhang, the largest catchment first, kept Spacing apart." The line under the sliders now reads "16 strands on 48 bones".</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-drip-play.webp"><img src="../img/soft-drip.webp" width="1280" height="785" loading="lazy" alt="The tool on Death 1 with ten effects, the elemental at the end of its death with blue strands hanging from it to the ground, and the Drip's form in the panel with Sites at 16."></a>
+  <figcaption>An <span class="ui">Inflate</span> turned into a deflate, and a <span class="ui">Drip</span> of sixteen strands.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-death-look-play.webp"><img src="../img/soft-death-look.webp" width="480" height="309" loading="lazy" alt="The elemental in the tool's view in the middle of its death, thrown back, strands of water drawn out of its arms."></a>
+    <figcaption><code>Death 1</code>, played from the strip.</figcaption>
+  </figure>
+  <div>
+    <ol start="7">
+      <li>Play the death a few times and turn the view round it. The form says how the strands behave in an animation like this one: "Played once, the strands grow from the span&#x27;s start and hold. In a looping animation they hang at their length throughout."</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>A strand is mesh and bones of its own.</strong> The sixteen are one new mesh, named Soft Drips, on three bones a strand, and both are added to the model with the effect, before any bake: 48 bones more. One strand hangs from the head, so the head is copied now. The panel counts 8 bones used as they are where it counted 9, and the body's own cost goes from 33 bones to 34. The form's <span class="ui">Preset</span> box holds materials, and the recording leaves it on <span class="ui">Slime</span>: "A material: how the neck thins, how fast it runs, how thick it is and how much the strands are staggered."</p></div>
+
+<h2 id="bake">13. Bake</h2>
+<p>Ten effects are placed, and the model is still the one the game shipped: every animation on the strip reads <span class="ui">Not baked</span>. A bake steps the body through an animation, works out what each lump does, and writes that as keys.</p>
+<ol>
+  <li>Scroll the panel down to its <span class="ui">Clip</span> section. The recording is still on <code>Death 1</code>, and any animation will do.</li>
+  <li>Press the long button, which reads "Bake the 8 animations that need it": "Bakes every animation a soft body acts in that is not baked or is out of date, in order, as one undo step."</li>
+  <li>A progress bar counts the animations off, a little over a second each in the recording, with <span class="ui">Cancel</span> beside it. When it is done the strip reads <span class="ui">Baked</span>, and the section says what was written.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bake-play.webp"><img src="../img/soft-bake.webp" width="1280" height="785" loading="lazy" alt="The tool after the bake: the strip on Death 1 reading Baked, and the panel's Clip section with a line that begins Baked: 90 lumps."></a>
+  <figcaption>The button, the count, and the result.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-baked.webp" width="313" height="536" loading="lazy" alt="The Clip section after the bake: Baked: 90 lumps, 18417 keys, within 0.066, follows within 2 %; the buttons Bake again and Unbake; Last bake, 8 animations: 90 lumps, 93027 keys, within 0.103, follows within 19 %; A bake keys 8 bones in place. Under it Problems (3): two lines in grey, the first with a button, Copy every bone, and a third in orange.">
+    <figcaption>The recording's bake.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>90 lumps, 18417 keys.</strong> The first line is the animation the strip shows, the death. All 90 lumps got keys in it: the 8 bones used as they are, the 18 copies, the 16 on the surface and the 48 bones of the strands.</li>
+      <li><strong>Last bake, 8 animations: 93027 keys.</strong> The second line is the whole press. This is what the soft body adds to the file.</li>
+      <li><strong>Within 0.066.</strong> How far the keyed body strays from the one that was stepped, in the model's own units. The elemental stands about 190 of them tall.</li>
+      <li><strong>Follows within.</strong> The first figure of the grey line of step 5: how far the points end up from where the effects asked them to be, on average, as a share of the effects' largest move.</li>
+      <li><strong><span class="ui">Bake again</span> and <span class="ui">Unbake</span>.</strong> A bake is not final. Change an effect and its animations go out of date, and are baked again. <span class="ui">Unbake</span>: "Puts the animation&#x27;s keys back as they were before the bake."</li>
+    </ul>
+    <div class="note"><p><strong>Problems (3).</strong> Two of the three are in grey, and are information. The first is the bones of step 4 again, eight of them now, with a button, <span class="ui">Copy every bone</span>, that would remake the body with copies of them. The second says that three baked animations throw the body harder than the Jiggle's <span class="ui">Limit</span> allows, and that the push was held back there: the attack, the death and <code>Stand 3</code>. Nothing is wrong in either.</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>The third is in orange, and the recording leaves it.</strong> "Soft, 2 animations played once end with the body still swinging. Lengthen the Jiggle's ease out, or lower Bounce." They are <code>Attack 1</code> and <code>Death 1</code>. The game goes on to another animation after one that plays once, so a body that is off its pose at the last frame jumps. The cure is on the strip. Choose <code>Attack 1</code> and drag the top right corner of the Jiggle's bar to the left, about a third of a second: that is its ease out, over which the swing fades to nothing. Do the same in <code>Death 1</code>. Both animations go out of date, so press the long button again, which now counts 2. The line is gone from the list, and the body is on its animation at the last frame of both.</p></div>
+
+<h2 id="preview">14. Play it</h2>
+<ol>
+  <li>On the rail, choose <span class="ui">Preview</span>. The marks are gone, and the model plays with its soft body: a baked animation plays it wherever the model plays.</li>
+  <li>Go through the eight in the <span class="ui">Animation</span> list, as the recording does, and turn the view. The birth and the death are the two clips at the top of the page. This one shows <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code> and <code>Attack 1</code>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-preview-play.webp"><img src="../img/soft-preview.webp" width="640" height="539" loading="lazy" alt="The elemental in Preview from its right, striking, both arms drawn out long in front of it."></a>
+  <figcaption><span class="ui">Preview</span>: four of the eight, baked.</figcaption>
+</figure>
+
+<h2 id="save">15. Save it</h2>
+<ol>
+  <li>Go back to <span class="ui">Workshop</span> on the rail, where the tool is as you left it, and press <span class="ui">Save As</span> in the ribbon's <span class="ui">Document</span> group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). The model came out of the game and has no file of its own yet. Choose a folder and a name of your own. The recording goes to the program's <code>samples</code> folder, picks <code>WaterElementalSoftBodyFinal.wem</code> there and agrees to replace it.</li>
+  <li>The top right of the window says "Saved WaterElementalSoftBodyFinal.wem", and the dot is gone from the tab's name. A <code>.wem</code> keeps a soft body whole, with its effects, its bars and its bakes, so the file opens in the tool as it was left.</li>
+  <li>For a file the game reads, press <span class="ui">Export</span> and choose <span class="ui">Export to MDX</span>. The export writes each lump as a bone and each bake as that bone's keys, whether or not step 16 is done.</li>
+</ol>
+<p>Bake before you export. An animation with effects and no bake goes out as the game shipped it, unless the export box is told to bake it on the way, and the panel's problems list says so while one is left. Either way the game's own files stay as they were: the model was read out of its archives, and what you save is a file of yours.</p>
+
+<h2 id="bones">16. Look at the bones</h2>
+<p>This step is a look inside, and you can leave it out. An exported file gets its bones without it. What it shows is what those bones are. The recording does it after the save, so its file keeps the soft body.</p>
+<ol>
+  <li>At the foot of the panel, press <span class="ui">Make the lumps real bones</span>: "Adds the copies and the surface lumps to the model as bones: the lanes become skin weights and the baked tracks become keys. It is the way to edit them by hand in Skin or Animations. The soft body is gone afterwards."</li>
+  <li>A box says first what that means: "Every soft body of the model becomes bones, and what its effects do stays as their keys. The bodies, their effects and their spans are gone afterwards." Press <span class="ui">Make bones</span>.</li>
+  <li>The tool is back at its first screen, with no body, and the line "Made 34 bones with 67006 keys." The strip is gone. The list of meshes has a third row, Soft Drips, with 400 points: the strands. The model plays as it did a moment ago.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bones-play.webp"><img src="../img/soft-bones.webp" width="1280" height="785" loading="lazy" alt="The Soft Body tool back at its first screen after Make bones: no strip, three meshes in the list, the third named Soft Drips, and the line Made 34 bones with 67006 keys."></a>
+  <figcaption><span class="ui">Make the lumps real bones</span>, its box, and <span class="ui">Make bones</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-nodes-name.webp" width="480" height="540" loading="lazy" alt="The elemental in the Nodes workspace, its skeleton drawn over it in pale lines, and a label at the pointer reading Soft_03 over spine_C0_5_jnt.">
+    <figcaption><span class="ui">Nodes</span>, with the pointer on one of the made bones.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>On the rail, choose <span class="ui">Nodes</span>. The skeleton is drawn over the model. Rest the pointer on a joint to read its name and the bone it hangs from: the picture shows <code>Soft_03</code>, under <code>spine_C0_5_jnt</code>.</li>
+      <li>There are three kinds. Each copy is named for its bone and hangs from it: <code>arm_L0_end_jnt_soft</code> under <code>arm_L0_end_jnt</code>. The lumps of the surface are named for the body, <code>Soft_01</code> to <code>Soft_16</code>, and each hangs from the bone whose skin it stands on. Those two kinds are the 34. The strands' bones have been in the model since step 12, three a strand: <code>Drip 02 base</code>, <code>Drip 02 neck</code> and <code>Drip 02 tip</code> hang from <code>spine_C0_5_jnt</code>. All of them carry the keys the bake wrote. They are ordinary bones now, and <span class="ui">Skin</span> and <span class="ui">Animations</span> edit them like any others.</li>
+    </ol>
+  </div>
+</div>
+<div class="note warn"><p><strong>After this the effects are gone.</strong> The ripple's speed, the melt's puddle and every bar on the strip have become keys, and keys are all that is left to edit. One <span class="ui">Undo</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) brings the body back with everything it had, and the file of step 15 still holds it. Save under another name if you save again after this step.</p></div>
+
+<h2 id="next">What next</h2>
+<p>The tool holds one effect the recording does not use: <span class="ui">Bulge</span> raises a bump at a place on the body, and can send it down a limb. A <span class="ui">Melt</span> that runs forward suits a death, and the sample's death ends in one. <span class="ui">Paint softness</span> makes part of a body stiff: "Paints how soft each point is. A body starts soft all over, so the brush starts on Subtract: a stroke makes what is under it stiff. Held, Ctrl does the opposite of the brush and Shift smooths. A remake keeps what was painted."</p>
+<p><span class="ui">Rides rigidly</span> is for a part like the bracelets: "Ticked, a part moves and turns with the body as one piece and never stretches: a bracelet, a saddle, armour. Unticked, a part that joined the body to ride leaves it again; a part that was the body&#x27;s own is soft again." And <span class="ui">Quick start</span>, beside <span class="ui">Add effect</span>, sets a whole body up in one press: "One click sets the body&#x27;s effects and where they act. Each is only a starting point." One of its choices is <span class="ui">Water elemental</span>.</p>
+<p><a href="workshop.html">Workshop</a> lists the other tools of the workspace. <a href="animations.html">Animations</a> is where the keys of the made bones can be changed by hand. <a href="tutorial-mana.html">A mana elemental</a> repaints the Water Elemental's Reforged model, and <a href="tutorial-repose.html">A rest pose for the grunt</a> stands up another model of the Definitive Edition.</p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

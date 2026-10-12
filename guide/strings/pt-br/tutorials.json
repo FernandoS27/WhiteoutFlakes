@@ -28,5 +28,10 @@
   "repose.text": "Um modelo da Definitive Edition repousa em um agachamento torcido. Um único clique o põe de pé na pose em que o modelo Reforged dele repousa, a cabeça e as mãos são ajustadas à mão, e a pose vira o repouso, com todas as animações sendo reproduzidas como antes.",
   "repose.meta": "{{UIT:ribbon.mode.nodes}} · oito passos · precisa do Warcraft III com a arte da Definitive Edition",
 
+  "soft.alt": "O Elemental da Água do Warcraft III visto do lado direito dele, atacando, com os dois braços esticados e compridos à frente dele.",
+  "soft.title": "Um corpo mole para o Elemental da Água",
+  "soft.text": "O Elemental da Água se move como qualquer criatura de ossos. Aqui ele é tornado mole: uma ondulação percorre a pele dele, o braço estica no soco, ele se ergue de uma poça no nascimento e escorre em fios na morte, e um assado grava tudo isso como chaves que um jogo consegue reproduzir.",
+  "soft.meta": "{{UIT:ribbon.mode.workshop}} · dezesseis passos · o elemental está na pasta samples, antes e depois",
+
   "how.p1": "Os passos seguem gravações, e cada um diz o que foi pressionado e por que funciona. Se as partes da janela são novidade para você, leia primeiro <a href=\"index.html\">A janela</a> e <a href=\"navigation.html\">Mover-se pela vista</a>."
 }

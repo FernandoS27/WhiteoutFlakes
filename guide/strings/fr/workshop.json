@@ -3,18 +3,19 @@
   "title": "Atelier",
   "standfirst": "L'Atelier contient les outils qui travaillent sur le modèle entier, ou qui font venir quelque chose d'un autre modèle. Chacun est un petit espace de travail à lui seul : en choisir un change le groupe {{UI:ribbon.group.workshop}} du ruban, le panneau et ce que montre la vue.",
 
-  "alt.shot": "L'Atelier : son menu d'outils ouvert sous le ruban, qui liste cinq outils sous Animation, quatre sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.",
+  "alt.shot": "L'Atelier : son menu d'outils ouvert sous le ruban, qui liste six outils sous Animation, quatre sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.",
   "fig.shot": "L'{{UI:ribbon.mode.workshop}}, avec son menu d'outils ouvert et l'outil {{UI:workshop.tool.scene_rescale}} choisi.",
   "leg.tool": "<strong>Le bouton d'outil</strong>, le premier du groupe {{UI:ribbon.group.workshop}}, avec son menu ouvert. Son infobulle : « {{UIT:workshop.tool.tip}} ». Tout ce qu'il y a d'autre dans le groupe appartient à l'outil choisi.",
   "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.workshop}}.</strong> Le même choix dans une liste déroulante sous {{UI:workshop.tool}}, puis le formulaire de l'outil.",
 
   "for.p1": "Les autres espaces de travail modifient chacun une partie d'un modèle, une chose à la fois. Un outil de l'Atelier est un travail entier : changer la taille du modèle, faire venir les animations d'un autre modèle, briser un mur en gravats. Il demande quelques choix, montre ce qui se passerait, et le fait en un seul appui.",
-  "for.p2": "Il y en a dix, en trois groupes : {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} et {{UI:workshop.category.camera}}.",
+  "for.p2": "Il y en a onze, en trois groupes : {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} et {{UI:workshop.category.camera}}.",
 
   "h.tools": "Les outils",
   "th.tool": "Outil",
   "t.anim_transfer": "Joue les animations d'un autre modèle sur le squelette de ce modèle, et fait venir celles que vous choisissez. Les deux squelettes n'ont pas à correspondre : l'outil apparie leurs os, et vous corrigez les paires qu'il a mal faites.",
   "t.track_sets": "Regroupe des pistes qu'une animation joue sur un calque à part, par-dessus le reste de l'animation, comme le font les animations à corps scindé de StarCraft II. L'export StarCraft II les écrit. Les autres formats jouent toutes les pistes ensemble.",
+  "t.soft_body": "Rend molle une partie du modèle. Sa peau suit des blocs que l'outil crée, des effets comme une ondulation, un tremblement, un gonflement ou une fonte sont posés par-dessus les animations, et une cuisson écrit ce que font les blocs sous forme de clés sur des os, ce que n'importe quel jeu sait jouer. Le tutoriel <a href=\"tutorial-soft.html\">Un corps mou pour l'élémentaire d'eau</a> le parcourt pas à pas.",
   "t.fracture": "Brise les maillages choisis en morceaux, selon des plans que vous placez ou autour d'un centre. Chaque morceau reçoit un os à lui, que la physique déplace ou sur lequel vous posez des clés, et un souffle peut être joué sur le brouillon avant que quoi que ce soit n'entre dans le modèle.",
   "tools.p1": "La plupart partagent une habitude, que leurs propres descriptions répètent : la vue donne un aperçu du résultat pendant que le formulaire se remplit, et le modèle ne change que lorsque le bouton principal de l'outil est pressé. Cet appui est une seule étape pour {{UI:edit.undo}}.",
 

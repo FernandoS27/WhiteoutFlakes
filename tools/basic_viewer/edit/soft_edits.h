@@ -154,6 +154,22 @@ PhysicsEdit MakeSoft(wem::Document& document, u32 model, wem::ProfileId profile,
 PhysicsEdit RemakeSoft(wem::Document& document, u32 model, wem::ProfileId profile, const wem::SoftBody& settings,
                        wem::SoftMakeReport* report = nullptr, u32* unbaked = nullptr);
 
+/// How a body's lumps follow its effects over a clip (§6.6), as the mean miss
+/// over the largest move: with its *Detail* as it is, and as a remake at
+/// another would leave it. And the worst point's miss as it is: one point's,
+/// which says that the lumps fail somewhere and not that more of them would not.
+struct SoftDetailTrial {
+    f32 now = 0.0f;
+    f32 worst = 0.0f;
+    f32 remade = 0.0f;
+};
+
+/// Body @p body in @p clip, measured at a few times across it, and measured
+/// again on a copy remade at @p detail. A remake numbers the lumps again and
+/// costs every bake, so it is tried before it is offered. Nothing is written.
+SoftDetailTrial TrySoftDetail(const wem::Document& document, u32 model, wem::ProfileId profile, u32 body, u32 clip,
+                              u32 detail);
+
 /// A mesh as the tool's *Meshes* list shows it (§5.1).
 struct SoftMeshRow {
     u32 mesh = wem::kInvalidIndex;

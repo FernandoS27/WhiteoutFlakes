@@ -97,6 +97,9 @@ private:
     void BuildAxisBone(edit::EditSession& session, u32& bone, Held& held);
     /// The body made again with what the panel's fields hold.
     void Remake(edit::EditSession& session);
+    /// The body made again as @p settings, and the status line saying what was
+    /// made and what lost its bake to it.
+    void RemakeAs(edit::EditSession& session, const ::whiteout::models::wem::SoftBody& settings);
 
     /// A kick's strength while its slider is held: written when it is let go.
     u32 kickHeld_ = 0;

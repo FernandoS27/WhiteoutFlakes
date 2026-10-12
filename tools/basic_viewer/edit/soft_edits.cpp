@@ -793,6 +793,65 @@ PhysicsEdit RemakeSoft(wem::Document& document, u32 model, wem::ProfileId profil
                         report, unbaked);
 }
 
+SoftDetailTrial TrySoftDetail(const wem::Document& document, u32 model, wem::ProfileId profile, u32 body, u32 clip,
+                              u32 detail) {
+    SoftDetailTrial out;
+    if (model >= document.models.size() || clip >= document.clips.size() || document.clips[clip].model != model ||
+        document.models[model].physics.softBody(body) == nullptr)
+        return out;
+    // The poses the clip plays, as a bake steps the body on them.
+    const wem::Animator animator(document, model);
+    const wem::SoftPoseAt poseAt = [&](f32 seconds, std::vector<Matrix44f>& skin) {
+        wem::Pose pose;
+        wem::SoftSourcePose(document, animator, clip, seconds, pose);
+        skin = std::move(pose.skinning);
+    };
+    const f32 duration = document.clips[clip].duration;
+    constexpr u32 kSamples = 6;
+    const auto follows = [&](const wem::Document& in, u32 inModel, u32 inClip, f32* worst) {
+        const wem::SoftStepper stepper(in, inModel, body);
+        if (stepper.empty())
+            return 0.0f;
+        std::vector<Matrix44f> skin;
+        wem::SoftStepResult step;
+        f32 missed = 0.0f, largest = 0.0f, farthest = 0.0f;
+        u32 asked = 0;
+        for (u32 s = 0; s < kSamples; ++s) {
+            const f32 seconds = duration * (static_cast<f32>(s) + 0.5f) / static_cast<f32>(kSamples);
+            poseAt(seconds, skin);
+            stepper.step(skin, wem::SoftClock{inClip, seconds}, poseAt, step);
+            largest = std::max(largest, step.fit.largestMove);
+            farthest = std::max(farthest, step.fit.worstMiss);
+            if (step.fit.largestMove > 0.0f) {
+                missed += step.fit.meanMiss;
+                ++asked;
+            }
+        }
+        if (asked == 0 || !(largest > 1e-9f))
+            return 0.0f;
+        if (worst)
+            *worst = farthest / largest;
+        return missed / static_cast<f32>(asked) / largest;
+    };
+    out.now = follows(document, model, clip, &out.worst);
+    // The model and the clip alone, apart: the remake is of a copy. Its bones
+    // are the document's, so the document's poses carry it.
+    wem::Document apart;
+    apart.profiles = document.profiles;
+    apart.defaultProfile = document.defaultProfile;
+    apart.space = document.space;
+    apart.unitScale = document.unitScale;
+    apart.models.push_back(document.models[model]);
+    apart.clips.push_back(document.clips[clip]);
+    apart.clips.front().model = 0;
+    wem::SoftBody& remade = *apart.models.front().physics.softBody(body);
+    remade.detail = std::min<u32>(detail, 96);
+    const SoftTarget target = SoftTargetOf(profile);
+    wem::MakeSoftLumps(apart.models.front(), remade, target.cap, target.equalShares);
+    out.remade = follows(apart, 0, 0, nullptr);
+    return out;
+}
+
 namespace {
 
 /// What a change of a body's region comes to, a part a mesh.
@@ -1509,6 +1568,30 @@ SceneImageEdit SoftToBones(wem::Document& document, u32 model, wem::ProfileId pr
         std::erase_if(record.channels, gone);
         std::erase_if(record.appended, gone);
     }
+    // Where the model is left with nothing a bake carries, a record left
+    // holding nothing goes: no key to hand back, nothing it carried. Kept, its
+    // stamp of the model would read every later edit as an animation out of
+    // date, with nothing a bake again could bake. The clip's settings go with
+    // it where they say nothing: a bake made them to hold its record, or a
+    // span placed in the clip did and no one has set them since.
+    const wem::PhysicsSet& left = document.models[model].physics;
+    const std::vector<u8> plain = wem::ReflectBytes(wem::ClipPhysics{});
+    std::erase_if(stamped, [&](const auto& each) {
+        wem::Clip& clip = document.clips[each.first];
+        const wem::PhysicsBake& record = *clip.physics->baked;
+        const auto empty = [](const std::vector<wem::SubTrackContainer>& containers) {
+            return std::all_of(containers.begin(), containers.end(),
+                               [](const wem::SubTrackContainer& container) { return container.subTracks.empty(); });
+        };
+        if (!left.bodies.empty() || !left.cloths.empty() || !empty(record.source) || !empty(record.softSource) ||
+            !record.channels.empty() || !record.appended.empty() || !record.clothIds.empty())
+            return false;
+        const bool made = record.madeSettings;
+        clip.physics->baked.reset();
+        if (made || wem::ReflectBytes(*clip.physics) == plain)
+            clip.physics.reset();
+        return true;
+    });
     // Stamped once every record is as it will stand, and in the bake's own
     // order: a clip played once reads the record of the clip it goes to.
     std::vector<u32> order;

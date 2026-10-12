@@ -28,5 +28,10 @@
   "repose.text": "A model of the Definitive Edition rests in a twisted crouch. One press stands it in the pose its Reforged model rests in, the head and hands are set by hand, and the pose becomes the rest with every animation playing as before.",
   "repose.meta": "{{UIT:ribbon.mode.nodes}} · eight steps · needs Warcraft III with its Definitive Edition art",
 
+  "soft.alt": "Warcraft III's Water Elemental from its right, striking, both arms drawn out long in front of it.",
+  "soft.title": "A soft body for the water elemental",
+  "soft.text": "The Water Elemental moves like any creature of bones. Here it is made soft: a swell runs over its skin, its arm stretches into the punch, it rises out of a puddle at its birth and runs down in strands at its death, and a bake writes all of it down as keys a game can play.",
+  "soft.meta": "{{UIT:ribbon.mode.workshop}} · sixteen steps · the elemental is in the samples folder, before and after",
+
   "how.p1": "The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read <a href=\"index.html\">The window</a> and <a href=\"navigation.html\">Moving around the view</a> first."
 }

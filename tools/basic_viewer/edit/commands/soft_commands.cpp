@@ -1701,7 +1701,7 @@ CommandResult FinishSoftBake(EditSession& session, const SoftBakeJob& prepared, 
         one.set("body", Num(body.id));
         one.set("name", Str(body.name));
         u32 lumps = 0, bodyKeys = 0;
-        f32 within = 0.0f, follows = 0.0f;
+        f32 within = 0.0f, follows = 0.0f, worst = 0.0f;
         for (const wem::BakeReport& report : done.reports)
             for (const wem::BakeReport::SoftLine& line : report.soft)
                 if (line.body == body.id) {
@@ -1709,6 +1709,7 @@ CommandResult FinishSoftBake(EditSession& session, const SoftBakeJob& prepared, 
                     bodyKeys += line.keys;
                     within = std::max(within, line.within);
                     follows = std::max(follows, line.follows);
+                    worst = std::max(worst, line.worst);
                 }
         keys += bodyKeys;
         u32 kinds[3] = {0, 0, 0};
@@ -1717,7 +1718,9 @@ CommandResult FinishSoftBake(EditSession& session, const SoftBakeJob& prepared, 
         one.set("lumps_keyed", Num(lumps));
         one.set("keys", Num(bodyKeys));
         one.set("within", Approx(within));
+        // The mean miss over the largest move, and the one point that misses by the most.
         one.set("follows_within", Approx(follows));
+        one.set("worst_point", Approx(worst));
         one.set("bones_as_they_are", Num(kinds[0]));
         one.set("copies", Num(kinds[1]));
         one.set("surface", Num(kinds[2]));

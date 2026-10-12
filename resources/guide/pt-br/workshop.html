@@ -224,6 +224,27 @@
 <a class="sec" href="tutorial-repose.html#save">Depois, salve</a>
 <a class="sec" href="tutorial-repose.html#next">E depois</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Um corpo mole para o Elemental da Água</a>
+<a class="sec" href="tutorial-soft.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-soft.html#open">1. Abra o Elemental da Água</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Para o modo de edição, e para a ferramenta</a>
+<a class="sec" href="tutorial-soft.html#points">3. Escolha o que fica mole</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Os blocos</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Uma ondulação, em todas as animações</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Achatar e esticar, em sete animações</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Um balanço, para a caminhada e o ataque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Um achatamento mais forte para o ataque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Um nascimento a partir de uma poça</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Um vaivém para Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Uma oscilação e uma bolha para Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Uma morte que goteja</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Asse</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Reproduza</a>
+<a class="sec" href="tutorial-soft.html#save">15. Salve</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Olhe os ossos</a>
+<a class="sec" href="tutorial-soft.html#next">E depois</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -234,7 +255,7 @@
 <p class="standfirst">A Oficina reúne as ferramentas que atuam sobre o modelo inteiro, ou que trazem algo de outro modelo. Cada uma é um pequeno espaço de trabalho próprio: escolher uma muda o grupo <span class="ui">Oficina</span> da faixa de opções, o painel e o que a vista mostra.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="A Oficina: o menu de ferramentas dela aberto abaixo da faixa de opções, listando cinco ferramentas em Animação, quatro em Cena e uma em Câmera, com Redimensionar cena marcada, e o formulário dessa ferramenta no painel à direita. Duas marcas numeradas.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="A Oficina: o menu de ferramentas dela aberto abaixo da faixa de opções, listando seis ferramentas em Animação, quatro em Cena e uma em Câmera, com Redimensionar cena marcada, e o formulário dessa ferramenta no painel à direita. Duas marcas numeradas.">
   <figcaption>A <span class="ui">Oficina</span>, com o menu de ferramentas aberto e <span class="ui">Redimensionar cena</span> escolhida.</figcaption>
 </figure>
 <ol class="legend">
@@ -244,7 +265,7 @@
 
 <h2 id="for">Para que serve</h2>
 <p>Os outros espaços de trabalho editam, cada um, uma parte de um modelo, uma coisa de cada vez. Uma ferramenta da Oficina é um trabalho inteiro: mudar o tamanho do modelo, trazer as animações de outro modelo, quebrar uma parede em escombros. Ela pede algumas escolhas, mostra o que aconteceria e faz tudo com um único clique.</p>
-<p>São dez, em três grupos: <span class="ui">Animação</span>, <span class="ui">Cena</span> e <span class="ui">Câmera</span>.</p>
+<p>São onze, em três grupos: <span class="ui">Animação</span>, <span class="ui">Cena</span> e <span class="ui">Câmera</span>.</p>
 
 <h2 id="tools">As ferramentas</h2>
 <div class="tw">
@@ -256,6 +277,7 @@
       <tr><td><span class="ui">Etapas de pose</span></td><td>Restrições, IK e física que agem sobre a pose depois da animação, nesta ordem. Uma exportação as cozinha em chaves.</td></tr>
       <tr><td><span class="ui">Camadas de animação</span></td><td>Sobreponha outras animações a uma principal, cada uma sobre parte de suas trilhas e com um peso animado por chaves ao longo do tempo, e depois cozinhe o que a vista mostra em uma nova animação.</td></tr>
       <tr><td><span class="ui">Reduzir chaves</span></td><td>Remove as chaves cuja ausência não move nada do que o modelo desenha além da tolerância, em nenhum quadro. A janela mostra o resultado; o modelo só muda ao Aplicar.</td></tr>
+      <tr><td><span class="ui">Corpo mole</span></td><td>Torna mole uma parte do modelo. A pele dela segue blocos que a ferramenta cria, efeitos como uma ondulação, um balanço, um inchaço ou um derretimento são postos por cima das animações, e um assado grava o que os blocos fazem como chaves em ossos, o que qualquer jogo reproduz. O tutorial <a href="tutorial-soft.html">Um corpo mole para o Elemental da Água</a> percorre tudo isso.</td></tr>
       <tr><td><span class="ui">Redimensionar cena</span></td><td>Deixa o modelo inteiro maior ou menor: suas malhas, nós e animações e, com eles, seus emissores de partículas, fitas e PopcornFX. A janela pode mostrar uma prévia; o modelo só muda ao Redimensionar.</td></tr>
       <tr><td><span class="ui">Mesclar cena</span></td><td>Traz outro modelo para este sob um grupo que você pode selecionar, mover, girar e escalar. Escolher um abre as Opções de mesclagem, onde você escolhe quais partes e animações dele vêm e como, e o que aparece e quando; com Shift ele é mesclado na hora com os padrões. Clique em um grupo na vista para selecioná-lo.</td></tr>
       <tr><td><span class="ui">Fratura</span></td><td>Quebra as malhas escolhidas em pedaços, ao longo de planos que você posiciona ou em volta de um centro. Cada pedaço ganha um osso próprio, que a física move ou que você anima com chaves, e uma explosão pode ser reproduzida no rascunho antes que qualquer coisa passe a fazer parte do modelo.</td></tr>

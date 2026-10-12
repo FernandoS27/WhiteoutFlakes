@@ -224,6 +224,27 @@
 <a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
 <a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un corps mou pour l&#x27;élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-soft.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-soft.html#open">1. Ouvrez l&#x27;élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-soft.html#edit">2. En mode Édition, puis jusqu&#x27;à l&#x27;outil</a>
+<a class="sec" href="tutorial-soft.html#points">3. Choisissez ce qui devient mou</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Les blocs</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Une ondulation, dans toutes les animations</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Écrasement et étirement, dans sept animations</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un tremblement, pour la marche et l&#x27;attaque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Un écrasement plus fort pour l&#x27;attaque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Une naissance hors d&#x27;une flaque</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un balancement pour Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Une oscillation et une goutte pour Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Une mort qui dégouline</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Cuisez</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Lisez-le</a>
+<a class="sec" href="tutorial-soft.html#save">15. Enregistrez-le</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Regardez les os</a>
+<a class="sec" href="tutorial-soft.html#next">Et ensuite</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -234,7 +255,7 @@
 <p class="standfirst">L'Atelier contient les outils qui travaillent sur le modèle entier, ou qui font venir quelque chose d'un autre modèle. Chacun est un petit espace de travail à lui seul : en choisir un change le groupe <span class="ui">Atelier</span> du ruban, le panneau et ce que montre la vue.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Atelier : son menu d'outils ouvert sous le ruban, qui liste cinq outils sous Animation, quatre sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Atelier : son menu d'outils ouvert sous le ruban, qui liste six outils sous Animation, quatre sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.">
   <figcaption>L'<span class="ui">Atelier</span>, avec son menu d'outils ouvert et l'outil <span class="ui">Remise à l&#x27;échelle de la scène</span> choisi.</figcaption>
 </figure>
 <ol class="legend">
@@ -244,7 +265,7 @@
 
 <h2 id="for">À quoi il sert</h2>
 <p>Les autres espaces de travail modifient chacun une partie d'un modèle, une chose à la fois. Un outil de l'Atelier est un travail entier : changer la taille du modèle, faire venir les animations d'un autre modèle, briser un mur en gravats. Il demande quelques choix, montre ce qui se passerait, et le fait en un seul appui.</p>
-<p>Il y en a dix, en trois groupes : <span class="ui">Animation</span>, <span class="ui">Scène</span> et <span class="ui">Caméra</span>.</p>
+<p>Il y en a onze, en trois groupes : <span class="ui">Animation</span>, <span class="ui">Scène</span> et <span class="ui">Caméra</span>.</p>
 
 <h2 id="tools">Les outils</h2>
 <div class="tw">
@@ -256,6 +277,7 @@
       <tr><td><span class="ui">Étapes de pose</span></td><td>Contraintes, IK et physique qui agissent sur la pose après l’animation, dans cet ordre. Un export les cuit en clés.</td></tr>
       <tr><td><span class="ui">Calques d&#x27;animation</span></td><td>Superposez d&#x27;autres animations à une animation principale, chacune sur une partie de ses pistes et avec un poids animé par clés dans le temps, puis cuisez ce que montre la vue en une nouvelle animation.</td></tr>
       <tr><td><span class="ui">Réduire les clés</span></td><td>Supprime les clés dont l&#x27;absence ne déplace rien de ce que dessine le modèle au-delà de la tolérance, dans aucune image. La vue montre le résultat ; le modèle ne change qu&#x27;avec Appliquer.</td></tr>
+      <tr><td><span class="ui">Corps mou</span></td><td>Rend molle une partie du modèle. Sa peau suit des blocs que l'outil crée, des effets comme une ondulation, un tremblement, un gonflement ou une fonte sont posés par-dessus les animations, et une cuisson écrit ce que font les blocs sous forme de clés sur des os, ce que n'importe quel jeu sait jouer. Le tutoriel <a href="tutorial-soft.html">Un corps mou pour l'élémentaire d'eau</a> le parcourt pas à pas.</td></tr>
       <tr><td><span class="ui">Remise à l&#x27;échelle de la scène</span></td><td>Agrandit ou réduit tout le modèle : ses maillages, nœuds et animations, et avec eux ses émetteurs de particules, de rubans et PopcornFX. La vue peut en montrer un aperçu ; le modèle ne change qu&#x27;avec Remettre à l&#x27;échelle.</td></tr>
       <tr><td><span class="ui">Fusion de scène</span></td><td>Intègre un autre modèle dans celui-ci sous un groupe que vous pouvez sélectionner, déplacer, faire pivoter et mettre à l&#x27;échelle. En choisir un ouvre les Options de fusion, où vous choisissez lesquels de ses éléments et animations viennent et comment, et ce qui s&#x27;affiche quand ; Maj le fusionne aussitôt avec les valeurs par défaut. Cliquez sur un groupe dans la vue pour le sélectionner.</td></tr>
       <tr><td><span class="ui">Fracture</span></td><td>Brise les maillages choisis en morceaux, selon des plans que vous placez ou autour d'un centre. Chaque morceau reçoit un os à lui, que la physique déplace ou sur lequel vous posez des clés, et un souffle peut être joué sur le brouillon avant que quoi que ce soit n'entre dans le modèle.</td></tr>

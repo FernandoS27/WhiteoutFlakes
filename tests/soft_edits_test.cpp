@@ -3327,6 +3327,166 @@ TEST_CASE("soft made bones leave a clip that goes to a later clip in date", "[so
     CHECK(wem::OutOfDateBakes(session.Document()).empty());
 }
 
+TEST_CASE("soft made bones take with them a bake's record that is left holding nothing", "[soft][edits][bake]") {
+    edit::EditSession session{Figure(), wem::ProfileId::Wc3Reforged};
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    u32 made = 0, effect = 0;
+    // *Copy every bone*: a bake keys the lumps' own tracks, and none of the
+    // model's bones in place.
+    edit::SoftMakeOptions options;
+    options.detail = 6;
+    options.copyAll = true;
+    REQUIRE(session.Commit(edit::MakeSoft(session.Document(), 0, wem::ProfileId::Wc3Reforged,
+                                          Upper(session.Document().models[0]), options, &made)));
+    REQUIRE(session.Commit(edit::AddSoftEffect(session.Document(), 0, made, wem::SoftEffectKind::Inflate, &effect)));
+    const wem::SoftSpan span{0.2f, 0.8f, 0.1f, 0.1f};
+    REQUIRE(session.Commit(edit::SetSoftSpansIn(session.Document(), 0, {stand}, made, effect, {&span, 1})));
+    BakeThrough(session, {stand});
+    REQUIRE(edit::SoftBonesKeyedInPlace(session.Document(), 0, made).empty());
+    REQUIRE(session.Document().clips[stand].physics);
+    REQUIRE(session.Document().clips[stand].physics->baked);
+    // The span set the clip up, and no one has set its settings since.
+    CHECK(!session.Document().clips[stand].physics->baked->madeSettings);
+    REQUIRE(session.Document().models[0].physics.bodies.empty());
+
+    REQUIRE(session.Commit(edit::SoftToBones(session.Document(), 0, wem::ProfileId::Wc3Reforged)));
+    // The record held the lumps' tracks alone, and those are the made bones'
+    // keys now: it went with the bodies, and the settings that said nothing
+    // went with it.
+    CHECK(!session.Document().clips[stand].physics.has_value());
+    // So the hand edit the bones were made for leaves no animation "baked,
+    // but out of date" with a fix that would bake nothing, nor one "set up
+    // for the bake" of a model with nothing to bake.
+    const auto asked = [&] {
+        u32 rows = 0;
+        for (const edit::PhysicsProblem& row : edit::FindProblems(session.Document(), 0))
+            rows += row.fix == edit::ProblemFix::Rebake || row.fix == edit::ProblemFix::Bake ? 1 : 0;
+        return rows;
+    };
+    session.Document().models[0].nodes.nodes[0].name += " renamed";
+    CHECK(wem::OutOfDateBakes(session.Document()).empty());
+    CHECK(asked() == 0u);
+    // One entry still: Undo has the record back.
+    REQUIRE(session.Undo());
+    REQUIRE(session.Document().clips[stand].physics);
+    CHECK(session.Document().clips[stand].physics->baked.has_value());
+    REQUIRE(session.Redo());
+
+    // Settings the user has set stay, and still ask for nothing.
+    {
+        wem::ClipPhysics set;
+        set.preheat = 5;
+        REQUIRE(session.Commit(edit::SetClipPhysics(session.Document(), 0, stand, set)));
+    }
+    CHECK(asked() == 0u);
+}
+
+TEST_CASE("soft made bones whose bake keyed bones in place keep its record, and it asks for no bake again",
+          "[soft][edits][bake]") {
+    edit::EditSession session{Figure(), wem::ProfileId::Wc3Reforged};
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    u32 made = 0, effect = 0;
+    // The tube's tip is used as it is: a bake keys it in place.
+    REQUIRE(session.Commit(edit::MakeSoft(session.Document(), 0, wem::ProfileId::Wc3Reforged,
+                                          Upper(session.Document().models[0]), {}, &made)));
+    REQUIRE(session.Commit(edit::AddSoftEffect(session.Document(), 0, made, wem::SoftEffectKind::Inflate, &effect)));
+    const wem::SoftSpan span{0.2f, 0.8f, 0.1f, 0.1f};
+    REQUIRE(session.Commit(edit::SetSoftSpansIn(session.Document(), 0, {stand}, made, effect, {&span, 1})));
+    BakeThrough(session, {stand});
+    REQUIRE(!edit::SoftBonesKeyedInPlace(session.Document(), 0, made).empty());
+    REQUIRE(session.Commit(edit::SoftToBones(session.Document(), 0, wem::ProfileId::Wc3Reforged)));
+    // Its record holds the keys an Unbake hands back.
+    REQUIRE(session.Document().clips[stand].physics);
+    REQUIRE(session.Document().clips[stand].physics->baked);
+    // An edit puts its stamp out of date, and no row offers the bake again:
+    // with the bodies gone it could only take what they keyed away.
+    session.Document().models[0].nodes.nodes[0].name += " renamed";
+    for (const edit::PhysicsProblem& row : edit::FindProblems(session.Document(), 0))
+        CHECK(row.fix != edit::ProblemFix::Rebake);
+}
+
+TEST_CASE("soft a remake at more Detail is tried before the row that offers it is shown", "[soft][edits][bake]") {
+    edit::EditSession session{Figure(), wem::ProfileId::Wc3Reforged};
+    const wem::ProfileId profile = wem::ProfileId::Wc3Reforged;
+    const u32 stand = ClipNamed(session.Document(), "Stand");
+    u32 made = 0, effect = 0;
+    REQUIRE(session.Commit(edit::MakeSoft(session.Document(), 0, profile, Upper(session.Document().models[0]), {}, &made)));
+    REQUIRE(session.Commit(edit::AddSoftEffect(session.Document(), 0, made, wem::SoftEffectKind::Inflate, &effect)));
+    {
+        // Along the surface, which three bones' lumps follow poorly.
+        wem::SoftEffect value = *session.Document().models[0].physics.softBody(made)->effect(effect);
+        value.inflate->along = wem::SoftAlong::Surface;
+        value.everywhere = true;
+        REQUIRE(session.Commit(edit::SetSoftEffect(session.Document(), 0, made, value)));
+    }
+    const auto follows = [&]() -> std::optional<edit::PhysicsProblem> {
+        for (const edit::PhysicsProblem& found : edit::FindSoftProblems(session.Document(), 0, profile))
+            if (found.kind == edit::ProblemKind::SoftFollows)
+                return found;
+        return std::nullopt;
+    };
+    // Lumps on the surface are what a swell along it wants: the trial says
+    // so, and writes nothing.
+    const std::vector<u8> before = wem::ReflectBytes(session.Document());
+    const edit::SoftDetailTrial helps = edit::TrySoftDetail(session.Document(), 0, profile, made, stand, 16);
+    CHECK(wem::ReflectBytes(session.Document()) == before);
+    INFO("as it is " << helps.now << " (a point " << helps.worst << "), remade at 16 " << helps.remade);
+    CHECK(helps.worst > 0.2f);
+    CHECK(helps.now < helps.worst);
+    CHECK(helps.remade < 0.75f * helps.now);
+    // At the Detail it has, the copy is the body: the two measures agree.
+    const edit::SoftDetailTrial same = edit::TrySoftDetail(session.Document(), 0, profile, made, stand, 0);
+    CHECK(same.remade == Approx(same.now).epsilon(1e-4));
+    BakeThrough(session, {stand});
+    const std::optional<edit::PhysicsProblem> offered = follows();
+    REQUIRE(offered);
+    CHECK(offered->fix == edit::ProblemFix::SoftDetail);
+    CHECK(offered->detail == 16u);
+
+    // The same swell said along the bones is the lumps' own scale: nothing
+    // for a remake to bring down, and no row.
+    {
+        wem::SoftEffect value = *session.Document().models[0].physics.softBody(made)->effect(effect);
+        value.inflate->along = wem::SoftAlong::Bones;
+        REQUIRE(session.Commit(edit::SetSoftEffect(session.Document(), 0, made, value)));
+    }
+    BakeThrough(session, {stand});
+    CHECK(!follows());
+
+    // A wave far shorter than the body is lost to sixteen lumps, and to twice
+    // as many: the row offers 32, the trial finds the miss as it was, and the
+    // row that could only cost the bakes is not shown. (Three times as many
+    // again begin to follow it: 96 lumps bring the miss down by four tenths.)
+    {
+        wem::SoftEffect value = *session.Document().models[0].physics.softBody(made)->effect(effect);
+        value.enabled = false;
+        REQUIRE(session.Commit(edit::SetSoftEffect(session.Document(), 0, made, value)));
+    }
+    wem::SoftBody settings = *session.Document().models[0].physics.softBody(made);
+    settings.detail = 16;
+    REQUIRE(session.Commit(edit::RemakeSoft(session.Document(), 0, profile, settings)));
+    u32 ripple = 0;
+    REQUIRE(session.Commit(edit::AddSoftEffect(session.Document(), 0, made, wem::SoftEffectKind::Ripple, &ripple)));
+    {
+        wem::SoftEffect value = *session.Document().models[0].physics.softBody(made)->effect(ripple);
+        value.everywhere = true;
+        value.ripple->along = wem::SoftAlong::Surface;
+        value.ripple->wavelength = 0.1f;
+        REQUIRE(session.Commit(edit::SetSoftEffect(session.Document(), 0, made, value)));
+    }
+    BakeThrough(session, {stand});
+    const wem::PhysicsBake& record = *session.Document().clips[stand].physics->baked;
+    REQUIRE(record.softFollows.size() == 1u);
+    const edit::SoftDetailTrial lost = edit::TrySoftDetail(session.Document(), 0, profile, made, stand, 32);
+    INFO("a short wave: follows within " << record.softFollows[0] << "; as it is " << lost.now << " (a point "
+                                         << lost.worst << "), remade at 32 " << lost.remade);
+    // What the record holds is the mean, as the trial reads it.
+    CHECK(record.softFollows[0] == Approx(lost.now).epsilon(0.2));
+    CHECK(lost.worst > 0.2f);
+    CHECK(lost.remade > 0.75f * lost.now);
+    CHECK(!follows());
+}
+
 TEST_CASE("soft a lump of the surface left on a bone used as it is has a row, and its Fix remakes the body",
           "[soft][edits]") {
     edit::EditSession session{Figure(), wem::ProfileId::Wc3Reforged};

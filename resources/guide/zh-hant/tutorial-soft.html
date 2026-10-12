@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教學：水元素的軟體 - WhiteoutFlakes 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章節">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>視窗</a>
+<a class="sec" href="index.html#modes">兩種模式</a>
+<a class="sec" href="index.html#file">圖磚與「檔案」選單</a>
+<a class="sec" href="index.html#menus">選單</a>
+<a class="sec" href="index.html#ribbon">功能區</a>
+<a class="sec" href="index.html#rail">側邊欄與工作區</a>
+<a class="sec" href="index.html#tabs">文件分頁</a>
+<a class="sec" href="index.html#panels">面板、視窗與收納匣</a>
+<a class="sec" href="index.html#open">開啟模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在檢視中移動</a>
+<a class="sec" href="navigation.html#mouse">滑鼠</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">框顯</a>
+<a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#menu">檢視列</a>
+<a class="sec" href="navigation.html#cameras">模型攝影機</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編輯模式</a>
+<button class="fold" type="button" aria-label="顯示或隱藏此部分的頁面" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一個工作區</a>
+<a class="sec" href="edit-mode.html#enter">進入、儲存、離開</a>
+<a class="sec" href="edit-mode.html#apply">套用、復原與重做</a>
+<a class="sec" href="edit-mode.html#select">選取</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、旋轉與縮放</a>
+<a class="sec" href="edit-mode.html#wheel">輪盤</a>
+<a class="sec" href="edit-mode.html#tools">先顯示、後變更的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作區共用的按鍵</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>節點</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控制項</a>
+<a class="sec" href="nodes.html#setup">設定方式</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>網格</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控制項</a>
+<a class="sec" href="mesh.html#setup">設定方式</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">最重要的控制項</a>
+<a class="sec" href="uv.html#setup">設定方式</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">最重要的控制項</a>
+<a class="sec" href="normals.html#setup">設定方式</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">最重要的控制項</a>
+<a class="sec" href="skin.html#setup">設定方式</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#controls">最重要的控制項</a>
+<a class="sec" href="physics.html#setup">設定方式</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材質</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">最重要的控制項</a>
+<a class="sec" href="materials.html#setup">設定方式</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">最重要的控制項</a>
+<a class="sec" href="effects.html#setup">設定方式</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>動畫</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">最重要的控制項</a>
+<a class="sec" href="animations.html#setup">設定方式</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>設定檔</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控制項</a>
+<a class="sec" href="profiles.html#setup">設定方式</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#controls">「動畫移轉」的控制項</a>
+<a class="sec" href="workshop.html#work">工作流程</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教學</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>用長方體蓋一棟房子</a>
+<a class="sec" href="tutorial-house.html#tools">這棟房子用到的東西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
+<a class="sec" href="tutorial-house.html#walls">3. 牆</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
+<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>為房子製作 UV 展開圖</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 進入 UV 工作區</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看出展開圖在哪裡斷開</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一條接縫：繞基座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再做三個環</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 拿掉一道切口：山牆</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋頂，以及那些短邊</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 攤平並排布：快速展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 環形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 檢查並儲存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的材質與法線</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#material">4. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">5. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#look">7. 再用另外兩種方式看看它</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線與切線</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看看全貌，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>魔力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 進入編輯模式，再到「材質」</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十個影格帶進來</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一個影格交給身體</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 法線貼圖也照做</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 讓影格播放起來</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法線貼圖的紋理集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 開啟 TVAnim 編輯器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用來設定關鍵影格的全域循環</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 兩個關鍵影格</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 緩入緩出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>獸人步兵的靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 開啟獸人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 進入編輯模式，再到「節點」</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 開啟「擺姿勢」並求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把頭抬起來</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把頭轉向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把雙手往外帶</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它設為靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然後儲存</a>
+<a class="sec" href="tutorial-repose.html#next">接下來</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>水元素的軟體</a>
+<a class="sec" href="tutorial-soft.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-soft.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 進入編輯模式，再到工具</a>
+<a class="sec" href="tutorial-soft.html#points">3. 選擇要變軟的部分</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. 團塊</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. 波紋，用於所有動畫</a>
+<a class="sec" href="tutorial-soft.html#squash">6. 擠壓與拉伸，用於七個動畫</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. 抖動，用於行走和攻擊</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 給攻擊一個更強的擠壓</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 從水灘中誕生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. 給 Stand 2 一個搖擺</a>
+<a class="sec" href="tutorial-soft.html#blob">11. 給 Stand 3 一個搖晃和一個圓團</a>
+<a class="sec" href="tutorial-soft.html#death">12. 會滴落的死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 播放</a>
+<a class="sec" href="tutorial-soft.html#save">15. 儲存</a>
+<a class="sec" href="tutorial-soft.html#bones">16. 看看骨骼</a>
+<a class="sec" href="tutorial-soft.html#next">接下來</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-soft">
+<p class="eyebrow">教學</p>
+<h1>教學：水元素的軟體</h1>
+<p class="standfirst">Warcraft III 的水元素是水做的，動起來卻和其他任何生物沒有兩樣：動畫轉動它的骨骼，表皮跟著骨骼走，骨骼帶到哪裡就到哪裡，別處一概不去。它身上沒有一處會起波紋、會滯後或會鼓脹。<span class="ui">軟體</span>工具做的，就是把這第二層運動疊在第一層之上。一道長波滑過表皮，手臂順著出拳拉長，身體在誕生時從水灘中升起，在死亡時化成一條條液絲流淌下來，而這一切最後都成為骨骼上的關鍵影格，也就是遊戲唯一能播放的東西。共十六個步驟，除了一步以外都有一段可以播放的短片，而且幾乎全部在<span class="ui">工坊</span>的同一個工具裡完成。</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/soft-birth-after-play.webp"><img src="../img/soft-birth-after.webp" width="540" height="444" loading="lazy" alt="處於「預覽」、從它右側看到的水元素，從水灘中升起了一半，彎著身子，籠罩在誕生的水霧之下。"></a>
+    <figcaption>做完這些步驟之後的 <code>Birth</code>：身體從水灘中升起。</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/soft-death-after-play.webp"><img src="../img/soft-death-after.webp" width="540" height="444" loading="lazy" alt="從它右側看到的水元素，處於死亡動畫的結尾：一個消瘦的人形，水拉成的液絲從手臂和胸口垂到地面。"></a>
+    <figcaption><code>Death 1</code>：被甩來甩去，消瘦下去，化成液絲流淌下來。</figcaption>
+  </figure>
+</div>
+<p>遊戲裡的模型沒辦法是軟的。它有的只是骨骼：表皮上的每個點都依附其中幾根，而動畫就是這些骨骼上的關鍵影格。所以這個工具是用骨骼做出柔軟來的。它給你選的那個部分一組<strong>團塊</strong>，讓表皮依附；你再加上<strong>效果</strong>，說明身體該怎麼動；然後一次<strong>烘焙</strong>會算出每個團塊在每個動畫裡該做什麼，並把它寫成關鍵影格。在檔案裡，團塊就是和其他骨骼沒有兩樣的骨骼，遊戲播放它們時並不知情。</p>
+<p>這些步驟是跟著一段錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。錄影是從遊戲自己的封存檔裡取出模型的，所以走這條路需要安裝帶有 Definitive Edition 美術資源的 Warcraft III。沒有遊戲的話，就從程式隨附的 <code>samples</code> 資料夾裡的 <code>WaterElementalDE.wem</code> 開始；步驟 1 會說明怎麼做。它旁邊的 <code>WaterElementalSoftBodyFinal.wem</code> 則是完成的模型，軟體完整保留在裡面：它的效果、它的長條和它的烘焙。錄影停止之後，又在它上面多做了一點工作，所以它有些設定和下面的不一樣，它的死亡動畫也長了一秒，最後化為水灘。如果你還不熟悉視窗的各個部分，請先讀<a href="index.html">視窗</a>，以及說明這一切所在工作區的<a href="workshop.html">工坊</a>。</p>
+<div class="note"><p><strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。短片不帶聲音，停頓也已經剪短。</p></div>
+<div class="note warn"><p><strong>琥珀色邊框的方框是提醒。</strong>下面有兩個。這段錄影從頭到尾都做對了，只有一件事例外：它讓攻擊和死亡動畫在身體仍在擺動時就結束，步驟 13 會說明該怎麼辦。另一個在步驟 16，說的是會把每個效果都變成關鍵影格的那一按。</p></div>
+
+<h2 id="tools">用到的東西</h2>
+<p>共八樣，都用程式自己的話來說明。下面的步驟會說每一樣在什麼時候按。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>工具</th><th>位置</th><th>程式對它的說明</th><th>按鍵</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">軟體</span></td><td><span class="ui">工坊</span>的工具選擇框</td><td>選擇要變軟的點。它們所依附的每根骨骼都會產生一個團塊。在烘焙之前，模型的播放與原來相同。</td><td></td></tr>
+      <tr><td><span class="ui">選擇點</span></td><td>功能區的<span class="ui">工坊</span>群組，以及面板</td><td>在檢視中選取要變軟的部分：整個網格，或像網格工作區那樣選取面。所選部分的點即為區域。</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">建立軟體</span></td><td>面板的<span class="ui">團塊</span>區塊</td><td>把所選的點做成軟體，計為一步復原。在烘焙之前，模型的播放與原來相同。</td><td></td></tr>
+      <tr><td><span class="ui">新增效果</span></td><td>功能區的<span class="ui">工坊</span>群組，以及面板</td><td>為軟體新增效果：膨脹、鼓包、抖動。</td><td></td></tr>
+      <tr><td><span class="ui">用於所有動畫</span></td><td>面板裡效果的表單</td><td>在沒有放置其區段的每個動畫中都生效。在某個動畫中放置的區段在該動畫中優先。</td><td></td></tr>
+      <tr><td><span class="ui">放置</span></td><td>檢視下方的時間條上，效果的那一列</td><td>把效果放置在整個動畫上。</td><td></td></tr>
+      <tr><td><span class="ui">烘焙</span></td><td>功能區的<span class="ui">工坊</span>群組，以及面板</td><td>把軟體的運動以關鍵影格寫入動畫。</td><td></td></tr>
+      <tr><td><span class="ui">將團塊轉為真實骨骼</span></td><td>面板的底部</td><td>把副本和表面團塊作為骨骼加入模型：通道變為蒙皮權重，烘焙軌道變為關鍵影格。這是在蒙皮或動畫中手動編輯它們的途徑。之後軟體不復存在。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>這一頁全靠四個詞。<strong>團塊</strong>是表皮柔軟的部分所依附的把手：它底下的每根骨骼各有一個，另外還有一些分布在它的表面上。<strong>效果</strong>是身體運動的一種方式：波紋、抖動、膨脹。<strong>區段</strong>是效果在動畫中起作用的那一段，在檢視下方的時間條上畫成一道長條。<strong>烘焙</strong>則把效果在某個動畫中所做的事，變成團塊上的關鍵影格。</p>
+<p>在動畫烘焙之前，模型還是照原來的樣子播放它。檢視顯示的是預覽。所以這一頁的每個效果都可以試、可以改、可以丟掉，在步驟 13 之前不必付出任何代價。</p>
+
+<h2 id="open">1. 開啟水元素</h2>
+<ol>
+  <li>按功能區<span class="ui">工具</span>群組裡的<span class="ui">儲存空間</span>。<span class="ui">儲存空間瀏覽器</span>會在檢視上方開啟。</li>
+  <li>遊戲選定為 Warcraft III 之後，依序進入 <code>_de.w3mod</code>、<code>units</code>、<code>human</code>，一路到 <code>waterelemental</code>。錄影中的瀏覽器以樹狀結構列出檔案，而且因為先前來過，已經在那裡了。</li>
+  <li>在 <code>waterelemental.mdx</code> 上按兩下。模型會在它自己的分頁中開啟，並播放 <code>Stand 1</code>。用瀏覽器角落的叉號把它關閉。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-open-play.webp"><img src="../img/soft-open.webp" width="1280" height="740" loading="lazy" alt="處於「預覽」、從正面看到的水元素：一個由藍色的水構成的人形，頭上有一片鰭，兩隻手腕各戴一個紅色手鐲，腳下是一灘濺起的水花。"></a>
+  <figcaption><span class="ui">儲存空間</span>、在檔案上按兩下，然後關閉瀏覽器。</figcaption>
+</figure>
+<ol start="4">
+  <li>開啟功能區裡的<span class="ui">動畫</span>清單。水元素有八個動畫：<code>Stand 1</code>、<code>Stand 2</code>、<code>Stand 3</code>、<code>Walk 1</code>、<code>Death 1</code>、<code>Birth</code>、<code>Attack 1</code> 和 <code>Cinematic Stand One</code>。</li>
+  <li>錄影直接進入步驟 2。在你跟上去之前，先播放這八個動畫中的幾個，並轉動檢視。多看表皮，少看動作。手臂揮動，胸口卻維持原來的形狀。拳頭一停，就沒有任何東西順勢再往前衝。然後回到 <code>Stand 1</code>。</li>
+</ol>
+<div class="note"><p><strong>沒有遊戲的話。</strong>按<span class="ui">開啟</span>，選擇 <code>samples</code> 資料夾中的 <code>WaterElementalDE.wem</code>。一個對話方塊會問要以哪個設定檔開啟它。這個檔案帶有一個設定檔，<span class="ui">Warcraft III (Definitive Edition)</span>：按<span class="ui">開啟</span>。這是同一個模型，只是存成了文件，所以到了步驟 2 就直接前往側邊欄。它和錄影有三點不同。它的身體使用的紋理會輪流播放一組水的影格，做法就是<a href="tutorial-mana.html">魔力元素</a>所示範的那樣。它的紋理是遊戲的，所以沒有遊戲時，繪製出來就不帶這些紋理。另外，它有三個網格，錄影中的是兩個；它有 2772 個點，錄影中的是 3049 個。它的骨骼和團塊與錄影中的相同，烘焙出來的結果和錄影的相差也不到一百個關鍵影格。</p></div>
+
+<h2 id="edit">2. 進入編輯模式，再到工具</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-optimize.webp" width="340" height="292" loading="lazy" alt="「編輯模型」下方的清單，標題為「轉換時最佳化」：六個已勾選的選項、一個未勾選的選項「包括半透明網格」，以及「編輯」和「取消」按鈕，指標停在「編輯」上。">
+  </figure>
+  <div>
+    <ol>
+      <li>按<span class="ui">編輯模型</span>：「將此模型轉換為可編輯文件」。它的下方會落下一份清單，列出轉換時可以整理的項目。</li>
+      <li>讓它的勾選項維持原樣，按<span class="ui">編輯</span>。側邊欄的工作區可以使用了，視窗右上角也寫出整理了什麼：「已最佳化：合併 0 個網格，捨棄 0 個，移除 11 個節點，合併或刪除 0 個材質，移除 1046 個關鍵影格。」</li>
+      <li>在側邊欄上選擇<span class="ui">工坊</span>，也就是最後一個工作區。它一開啟顯示的是它的第一個工具，<span class="ui">動畫移轉</span>。</li>
+    </ol>
+  </div>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-tools.webp" width="313" height="440" loading="lazy" alt="面板的工具選擇框已展開：「動畫」底下是「動畫移轉」、「軌道集」、「姿勢階段」、「動畫圖層」、「精簡關鍵影格」和「軟體」；「場景」底下是「場景縮放」、「場景合併」、「破碎」和「範圍」；「攝影機」底下是「頭像製作」。指標停在「軟體」上。">
+    <figcaption>工具選擇框：十一個工具，分成三組。</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>開啟面板頂端、<span class="ui">工具</span>這個詞旁邊的選擇框，選擇<span class="ui">軟體</span>：它是<span class="ui">動畫</span>底下的最後一個工具。功能區<span class="ui">工坊</span>群組的第一顆按鈕開啟的也是同一份清單。</li>
+      <li>功能區的這個群組現在放的是這個工具自己的按鈕：<span class="ui">選擇點</span>、<span class="ui">繪製柔軟度</span>、<span class="ui">新增效果</span>、<span class="ui">播放</span>和<span class="ui">烘焙</span>。在有軟體之前，除了第一顆以外全都呈灰色。面板先說明該做什麼：「選擇要變軟的點。它們所依附的每根骨骼都會產生一個團塊。在烘焙之前，模型的播放與原來相同。」接著在<span class="ui">網格</span>底下列出模型的兩個網格，分別有 2379 和 670 個點，最後一行是：「尚未選擇任何點。」</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/soft-edit-play.webp"><img src="../img/soft-edit.webp" width="1280" height="740" loading="lazy" alt="選了「軟體」工具的「工坊」：檢視中是水元素，功能區上依序是「軟體」、「選擇點」、「繪製柔軟度」、「新增效果」、「播放」和「烘焙」，面板列出兩個網格。"></a>
+  <figcaption><span class="ui">編輯模型</span>、<span class="ui">編輯</span>、側邊欄上的<span class="ui">工坊</span>，然後從面板的選擇框選<span class="ui">軟體</span>。</figcaption>
+</figure>
+<div class="note"><p><strong>這一頁的數字都是由那些勾選項決定的。</strong>移除那十一個節點的是<span class="ui">移除不起作用的骨骼和輔助體</span>：「沒有動畫的骨骼或輔助體由其父節點取代，不承載任何內容的則會被刪除。僅限 Warcraft III 模型；遊戲依名稱尋找的骨骼（bone_head、bone_chest 等）會保留。」不勾選它就轉換的模型會保留這些節點，這時工具算出來的骨骼會比下面的步驟多。</p></div>
+
+<h2 id="points">3. 選擇要變軟的部分</h2>
+<ol>
+  <li>按功能區或面板裡的<span class="ui">選擇點</span>（<kbd>C</kbd>）：「在檢視中選取要變軟的部分：整個網格，或像網格工作區那樣選取面。所選部分的點即為區域。」模型上會疊畫出它的線框。</li>
+  <li><span class="ui">點按選取</span>一開始就設為<span class="ui">網格</span>。這時在檢視中按一下會選取一整個網格，拖曳則會選取它經過的每個網格，連後面的也算在內。</li>
+  <li>拖曳出一個方框，圈住整個水元素。<span class="ui">網格</span>底下的兩列都勾選了，模型也變成粉紅色：它整個都是區域。</li>
+  <li>讀一讀清單下方的兩行。「3049 / 3049 個點，6 個表面，依附 26 根骨骼」說的是模型的每一個點，分屬六塊各自獨立的表皮，依附 26 根骨骼。「一根骨骼 28 %,兩根 20 %,三根以上 52 %」說的則是這些表皮如何分配給各根骨骼。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-points-play.webp"><img src="../img/soft-points.webp" width="1280" height="785" loading="lazy" alt="檢視中畫成粉紅色的水元素，面板上兩個網格都已勾選，下方是「3049 / 3049 個點，6 個表面，依附 26 根骨骼」那一行。"></a>
+  <figcaption><span class="ui">選擇點</span>，再拖曳一次。</figcaption>
+</figure>
+<div class="note"><p><strong>要拖曳，不要按一下。</strong>水元素是兩個網格：一個是它的身體，另一個放的是手鐲和頭上的鰭。按一下只會選到指標底下的那一個，另一個仍然是硬的；而硬的手鐲會留在動畫擺放它的位置，裡面的手臂卻在拉伸、鼓脹。<span class="ui">整個模型</span>按一下就選取所有網格，在<span class="ui">網格</span>底下的某一列上勾選則選取那個網格。</p></div>
+
+<h2 id="lumps">4. 團塊</h2>
+<p>選好區域之後，<span class="ui">團塊</span>區塊會說明工具將為它建立什麼。團塊是柔軟的表皮將要依附的東西，而在匯出的檔案裡，每個團塊都是一根骨骼。所以，軟體要花掉多少根骨骼，就是在這裡決定的。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-lumps.webp" width="313" height="460" loading="lazy" alt="選好區域之後的「團塊」區塊：「每根骨骼一個：9 個直接使用，17 個複製」；「表面團塊 16 個，分布在最大的 5 根骨骼上，涵蓋區域的 52 %」；「匯出的檔案中會多出 33 根骨骼」；「複製所有骨骼」和「直接使用骨骼鏈」，兩者都未勾選；「細節」16；名稱 Soft；以及「建立軟體」按鈕。">
+    <figcaption>工具提出的方案。</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>每根骨骼一個：9 個直接使用，17 個複製。</strong>「位於骨架末端且只屬於該區域的骨骼會直接使用。其餘骨骼都會被複製：副本掛在原骨骼上，動畫的關鍵影格保持不變。」</li>
+      <li><strong>表面團塊 16 個，分布在最大的 5 根骨骼上，涵蓋區域的 52 %。</strong>這些團塊立在表皮本身上面，位於骨骼之間。十六個就涵蓋了半個身體。</li>
+      <li><strong>匯出的檔案中會多出 33 根骨骼。</strong>「匯出模型時，每個副本和每個表面團塊都會成為一根骨骼。」十七個副本，加上表面的十六個。</li>
+    </ul>
+  </div>
+</div>
+<ol>
+  <li>這個區塊裡什麼都不要改。錄影就照工具提出的方案建立軟體。</li>
+  <li>有三樣東西錄影沒有動，等你自己的軟體需要時再用。<span class="ui">複製所有骨骼</span>：「連可以直接使用的骨骼也一併複製，這樣動畫的關鍵影格永遠不會改變。每根多佔一根骨骼。」<span class="ui">直接使用骨骼鏈</span>：「當區域之外沒有東西依附時，下面還掛著骨骼的骨骼也直接使用：適合甩動的尾巴或觸手。這樣的骨骼只會旋轉。」還有維持在 16 的<span class="ui">細節</span>：「在最大的幾根骨骼表面分布多少個團塊，每根三個以上。它們補足骨骼所缺的：波浪、傾斜、鼓包。」</li>
+  <li><span class="ui">邊緣過渡</span>維持原樣：由整個網格構成的區域沒有邊緣可以過渡。名稱也維持 <code>Soft</code>。到步驟 16 還會再看到它：「軟體的名稱，也是匯出時為它產生的骨骼的前綴。」</li>
+  <li>按<span class="ui">建立軟體</span>：「把所選的點做成軟體，計為一步復原。在烘焙之前，模型的播放與原來相同。」</li>
+  <li>模型回到它自己的顏色，上面多了一些標記。功能區的<span class="ui">繪製柔軟度</span>和<span class="ui">新增效果</span>亮了起來。檢視下方開啟了一道時間條，寫著<span class="ui">靜止</span>。面板現在則是這個軟體自己的：它的名稱、它的區域、它的團塊、一份空的效果清單，底部還有一行說明建立了什麼：「已在 3049 個點上建立：9 根骨骼直接使用，17 根複製，16 個表面團塊。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-make-play.webp"><img src="../img/soft-make.webp" width="1280" height="785" loading="lazy" alt="水元素又是藍色的了，身上佈滿青綠色的小圓點和小方塊，檢視下方有一道寫著「靜止」的時間條，面板列出一個軟體 Soft，2 個網格，0 個效果。"></a>
+  <figcaption><span class="ui">建立軟體</span>。檢視下方的時間條就是之後放置效果的地方。</figcaption>
+</figure>
+<div class="note"><p><strong>那些標記是什麼。</strong>面板的<span class="ui">顯示</span>區塊可以開關它們。<span class="ui">團塊</span>：「依類型顯示每個團塊：菱形為直接使用的骨骼，方形為副本，圓點為表面團塊。」<span class="ui">柔軟度</span>：「依柔軟度顯示每個點：柔軟處為青綠色，一半時為黃色，堅硬處為紅色。」這個軟體處處柔軟，所以它的點全是青綠色。</p></div>
+<div class="note"><p><strong>有九根骨骼直接使用。</strong>它們是骨架的末端，沒有別的東西依附：水元素腳下那灘水花的八根骨骼，還有頭。烘焙會把關鍵影格寫在這些骨骼本身上，取代動畫原有的關鍵影格，而<span class="ui">取消烘焙</span>會把舊的關鍵影格還回來。從第一個效果開始，面板就用灰色的字這麼說，在它的問題清單裡，也在烘焙按鈕的下方。這是資訊，沒有什麼需要修正。<span class="ui">複製所有骨骼</span>則不會動這些關鍵影格，代價是多九根骨骼。</p></div>
+
+<h2 id="ripple">5. 波紋，用於所有動畫</h2>
+<p>第一個效果是最安靜的一個：一道緩慢的長波，不管水元素在做什麼，都一直在表皮上流過。</p>
+<ol>
+  <li>按面板或功能區裡的<span class="ui">新增效果</span>：「為軟體新增效果：膨脹、鼓包、抖動。」它列出九種：<span class="ui">膨脹</span>、<span class="ui">鼓包</span>、<span class="ui">抖動</span>、<span class="ui">搖晃</span>、<span class="ui">團塊化</span>、<span class="ui">滴落</span>、<span class="ui">擠壓與拉伸</span>、<span class="ui">融化</span>和<span class="ui">波紋</span>。選擇<span class="ui">波紋</span>。</li>
+  <li>有三樣東西回應。時間條從<span class="ui">靜止</span>換成 <code>Stand 1</code>，顯示一列名為「波紋」的效果，帶著一道橫跨整個動畫的長條，並開始播放。面板開啟這個效果的表單。效果清單的上方還出現了一行灰色的字：「跟隨效果的誤差平均在其最大位移的 21 % 以內，最差的點為 146 %」。</li>
+  <li>把<span class="ui">速度</span>從 1.50 /s 往下拖到 0.48 /s：「傳播的快慢，單位為每秒區域數。」</li>
+  <li>把<span class="ui">波長</span>從 x0.50 往上拖到 x0.61：「波的長度，以區域為單位。團塊無法表現短於半個區域的波。」其餘的維持原樣，<span class="ui">沿</span>也照舊設為<span class="ui">表面</span>。</li>
+  <li>在表單中勾選<span class="ui">用於所有動畫</span>：「在沒有放置其區段的每個動畫中都生效。在某個動畫中放置的區段在該動畫中優先。」面板更下面的地方，原本寫著「烘焙需要的 1 個動畫」的按鈕，現在數到 8 了。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-ripple-play.webp"><img src="../img/soft-ripple.webp" width="1280" height="785" loading="lazy" alt="有一個效果的「軟體」工具：檢視下方的時間條停在 Stand 1，有一列名為「波紋」，以及一道和動畫一樣長的長條；面板裡是「波紋」的表單，「波長」為 x0.61，「速度」為 0.48 /s，「用於所有動畫」已勾選。"></a>
+  <figcaption><span class="ui">新增效果</span>、<span class="ui">波紋</span>、速度、波長，還有勾選。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-ripple-look-play.webp"><img src="../img/soft-ripple-look.webp" width="480" height="455" loading="lazy" alt="工具的檢視中從它右側看到的水元素，身上點綴著標記，一道淡淡的波正掠過它。"></a>
+    <figcaption><code>Stand 1</code> 中，只有波紋時的樣子。</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>轉動檢視看一看。這道波又小又慢，看輪廓比看表面容易看出來。</li>
+    </ol>
+    <div class="note"><p><strong>這是預覽。</strong>時間條是這麼說的，動畫長度旁邊有橘色的<span class="ui">未烘焙</span>；面板的<span class="ui">片段</span>區塊也這麼說：「未烘焙：匯出的檔案播放此動畫時不帶軟體效果。」從這裡開始新增的每個效果都一樣，直到步驟 13 為止。</p></div>
+    <div class="note"><p><strong>表單對此毫不諱言。</strong>名稱下方有一行灰色的字：「團塊表現的是長波而非環紋：在骨骼上這是最弱的效果。」用骨骼做成的軟體可以鼓起、可以傾斜，卻畫不出池塘上擴散開來的細細環紋。</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>清單上方那一行灰色的字。</strong>它說明在目前顯示的動畫中，團塊能把效果對它們的要求跟得多貼近，而且隨著每個效果、每個動畫而變。它的工具提示是：各點與效果要求位置之間的距離，以效果最大位移的比例表示：整個表面的平均值，以及偏離最遠的那一點。只有在團塊不足的地方，提高細節才能減小它。「顯示」下的「目標」會標出偏離的點。要讀的是第一個數字。第二個數字只是單獨一個點，在波紋之下，不管<span class="ui">細節</span>是多少，它都停在 150 % 附近：沿著細薄部位表面走的長波，超出了團塊畫得出來的程度。烘焙畫出來的，是這一步那道緩慢的長波，而且很乾淨。</p></div>
+
+<h2 id="squash">6. 擠壓與拉伸，用於七個動畫</h2>
+<ol>
+  <li>再按一次<span class="ui">新增效果</span>，選擇<span class="ui">擠壓與拉伸</span>。時間條多了第二列和一道橘色長條。效果新增時，會放置在時間條當時顯示的那個動畫裡，所以這一個在 <code>Stand 1</code> 裡。</li>
+  <li>它的<span class="ui">模式</span>是<span class="ui">來自運動</span>：「來自運動」會讀取軟體在動畫中的自身位移。「關鍵影格」依其區段上的強度變化。所以沒有什麼需要設定關鍵影格。身體移動得快的地方，它會沿著行進方向拉伸；停下來的地方，它會擠壓。錄影讓它的每項設定都維持原樣。</li>
+  <li>對時間條上它的那道長條按右鍵。選單提供<span class="ui">用於整個片段</span>、<span class="ui">用於所有動畫</span>、<span class="ui">選擇動畫</span>和<span class="ui">清除</span>。開啟<span class="ui">選擇動畫</span>：它列出八個動畫，其中 <code>Stand 1</code> 已勾選。</li>
+  <li>把其他的逐一勾選，只留下 <code>Attack 1</code> 不勾。每勾一次，選單都保持開啟，面板中這個效果的那一列也一路數到「7 個動畫」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-squash-play.webp"><img src="../img/soft-squash.webp" width="1280" height="785" loading="lazy" alt="有兩個效果的工具：時間條停在 Stand 1，「波紋」是一道綠色長條，「擠壓與拉伸」是一道橘色長條；面板裡是「擠壓與拉伸」的表單。"></a>
+  <figcaption>新增<span class="ui">擠壓與拉伸</span>，然後在它的長條上按右鍵，再勾選六次。</figcaption>
+</figure>
+<ol start="5">
+  <li>開啟時間條左側的選擇框。它列出<span class="ui">靜止</span>和八個動畫，每個動畫都標著<span class="ui">未烘焙</span>。從這裡到烘焙為止，幾乎每一步都從這個選擇框開始。效果在目前顯示的動畫裡沒有長條時，它在那裡的那一列會有一顆<span class="ui">放置</span>按鈕；而「波紋」只靠勾選項起作用的地方，它的長條上都寫著「所有動畫」。</li>
+</ol>
+<figure class="cut">
+  <img src="../img/soft-strip-box.webp" width="520" height="259" loading="lazy" alt="時間條的選擇框在檢視上展開：先是「靜止」，然後是 Stand 1、Stand 2、Stand 3、Walk 1、Death 1、Birth、Attack 1 和 Cinematic Stand One，每個後面都跟著「未烘焙」字樣；它的下方是停在 Stand 1 的時間條，上面有兩道長條。">
+  <figcaption>時間條的選擇框。</figcaption>
+</figure>
+<div class="note"><p><strong>為什麼要勾選六次，而不是按一下就好。</strong><span class="ui">用於所有動畫</span>會把效果放進全部八個動畫，而攻擊動畫到步驟 8 要有一個屬於它自己、更強的效果。八個動畫中有三個在時間條上標的是<span class="ui">播放一次</span>，而不是<span class="ui">循環</span>：<code>Death 1</code>、<code>Birth</code> 和 <code>Attack 1</code> 播到結尾就停，時間條的播放按鈕可以讓它們重新開始。</p></div>
+
+<h2 id="jiggle">7. 抖動，用於行走和攻擊</h2>
+<p>到目前為止的效果，都是疊在動作之上的形狀。<span class="ui">抖動</span>不一樣：它讓身體有了重量，動畫甩動它時它會滯後，之後再擺回來。</p>
+<ol>
+  <li>在時間條的選擇框中選擇 <code>Walk 1</code>，按<span class="ui">新增效果</span>，選擇<span class="ui">抖動</span>。它一新增，<span class="ui">預設</span>就是<span class="ui">果凍</span>，<span class="ui">用於所有動畫</span>也已經勾選，所以它那道紫色長條上寫著「所有動畫」。</li>
+  <li>讀一讀滑桿下方的幾行灰色文字。第一行說明這個預設的表現：「每秒擺動 1.6 次，受推後 4.7 秒靜止」。第二行說的是目前顯示的動畫：「在此動畫中，其擺動約為軟體大小的 3.2%。」</li>
+  <li>取消勾選<span class="ui">用於所有動畫</span>。清單中的那一列寫著「不在任何動畫中」，它的長條從時間條上消失，表單則說，它尚未在任何動畫中生效：請把它放到檢視下方的時間條上，或勾選「用於所有動畫」。</li>
+  <li>在時間條上「抖動」的那一列按<span class="ui">放置</span>：「把效果放置在整個動畫上。」一道紫色長條蓋滿了行走動畫。</li>
+  <li>把檢視轉到側面，看看行走動畫。身體一路晃動，稍微落在骨骼後面。</li>
+  <li>在時間條的選擇框中選擇 <code>Attack 1</code>，在那裡也按<span class="ui">放置</span>。那一列數到「2 個動畫」。</li>
+  <li>到了攻擊動畫，表單要說的就更多了。「在此動畫中，其擺動約為軟體大小的 8.0%。」然後是「在此動畫中，軟體受到的推力超出其限度所允許的範圍：推力已被削弱。」還有「此動畫結束時軟體仍在擺動。」第一行的 8.0% 就是<span class="ui">限度</span>本身，第二行則說已經到了這個限度：「某部分最多可以偏離動畫所給位置多遠，以區域大小的比例表示。」它一開始就是 8 %，錄影也沒有動它。第三行到步驟 13 再修正。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jiggle-play.webp"><img src="../img/soft-jiggle.webp" width="1280" height="785" loading="lazy" alt="停在 Attack 1、有三個效果的工具：「波紋」是一道寫著「所有動畫」的長條，「擠壓與拉伸」有一顆「放置」按鈕而沒有長條，「抖動」是一道紫色長條；面板裡是「抖動」的表單，「預設」為「果凍」。"></a>
+  <figcaption>在 <code>Walk 1</code> 中新增<span class="ui">抖動</span>，取消它的勾選，然後在那裡和 <code>Attack 1</code> 中各按一次<span class="ui">放置</span>。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-walk-play.webp"><img src="../img/soft-walk.webp" width="480" height="442" loading="lazy" alt="工具的檢視中從它右側看到的水元素，正在行走，身上點綴著標記。"></a>
+    <figcaption>加上抖動的 <code>Walk 1</code>。</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>為什麼不是所有動畫。</strong>抖動回應的是身體運動變化的快慢。行走讓身體前後晃動，攻擊則把它甩出去。安靜的站立動畫幾乎不怎麼動它，遇到這種情形，表單會說出來：「幅度太小，看不出來。抖動回應的是軟體運動變化的快慢，而此動畫動得很慢。降低鬆弛度可讓它擺得更遠，踢擊則立刻把它甩動起來。」錄影後來又把它放置到另外兩個動畫裡，在步驟 11 和 12。這個效果還有一點與眾不同：「一個軟體只有一個抖動。」</p></div>
+  </div>
+</div>
+
+<h2 id="attack">8. 給攻擊一個更強的擠壓</h2>
+<ol>
+  <li>留在 <code>Attack 1</code>。「波紋」靠它的勾選項出現在這裡，「抖動」靠的是它的長條。<span class="ui">擠壓與拉伸</span>則沒有：它那一列顯示的是<span class="ui">放置</span>，沒有長條。</li>
+  <li>按<span class="ui">新增效果</span>，再選一次<span class="ui">擠壓與拉伸</span>。新的效果名為「擠壓與拉伸 2」，並得到一道橫跨整個攻擊動畫的綠色長條。</li>
+  <li>在它的表單中，把<span class="ui">拉伸</span>從 60 % 拖到 100 %：「高速運動時拉伸的幅度。」再把<span class="ui">擠壓</span>從 60 % 拖到 100 %：「停止、落地或折返時擠壓的幅度。」</li>
+  <li>把<span class="ui">強度</span>從 100 % 往上拖到 126 %：「運動獲得下方拉伸與擠壓的比例。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-attack-play.webp"><img src="../img/soft-attack.webp" width="1280" height="785" loading="lazy" alt="停在 Attack 1、有四個效果的工具，第四個是一道名為「擠壓與拉伸 2」的綠色長條，面板裡是它的表單，「強度」為 126 %，「拉伸」和「擠壓」為 100 %。"></a>
+  <figcaption>第二個<span class="ui">擠壓與拉伸</span>，只用於一個動畫，還有三個滑桿。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-attack-look-play.webp"><img src="../img/soft-attack-look.webp" width="480" height="373" loading="lazy" alt="工具的檢視中從它右側看到的水元素，正在出擊：一隻手臂在身前拉得長長的，標記拖在後面。"></a>
+    <figcaption>從時間條播放的 <code>Attack 1</code>。</figcaption>
+  </figure>
+  <div>
+    <ol start="5">
+      <li>按時間條的播放按鈕，再看一次攻擊；它播放一次就停。現在手臂出發得晚，到達時拉得長。</li>
+    </ol>
+    <div class="note"><p><strong>一個軟體，效果要多少有多少。</strong>每個效果都有一個名稱、時間條上的一列，以及面板清單中名稱旁邊的一個勾選項：「關閉時，效果不起作用，但保留其設定和區段。」在時間條上或清單中按一下效果的名稱，就會開啟它的表單。錄影好幾次這樣回頭去看先前的效果，但什麼都沒有改。</p></div>
+  </div>
+</div>
+
+<h2 id="birth">9. 從水灘中誕生</h2>
+<p><code>Birth</code> 是水元素被召喚出來時遊戲播放的動畫，而且只播放一次。一個倒放的<span class="ui">融化</span>，會讓身體在這個動畫裡從水灘中升起。</p>
+<ol>
+  <li>在時間條的選擇框中選擇 <code>Birth</code>，按<span class="ui">新增效果</span>，選擇<span class="ui">融化</span>。一道洋紅色長條蓋滿了這個動畫。</li>
+  <li>表單說明了這個效果怎麼讀它的長條：「融化把區間當作進度：區間開始時軟體立著，結束時化為一灘。」所以它剛新增時，對誕生來說方向是反的：水元素開始時站著，結束時是一個水灘。</li>
+  <li>把<span class="ui">順序</span>設為<span class="ui">從底部</span>：「哪一部分先融化。」</li>
+  <li>勾選<span class="ui">倒放</span>：「軟體從水灘中升起：召喚生物的誕生。」現在水元素在動畫結束時是站著的。</li>
+  <li>把<span class="ui">水灘大小</span>從 x1.50 往上拖到 x1.82：「它最多鋪開多寬，以佔地範圍的倍數計。深度由軟體的體積得出。」它下方那一行灰色的字也跟著變：「結束時深度為其高度的 24 %」。錄影試過好幾個大小，最後才定在這一個。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-melt-play.webp"><img src="../img/soft-melt.webp" width="1280" height="785" loading="lazy" alt="停在 Birth、有五個效果的工具，第五個是一道名為「融化」的洋紅色長條，面板裡是它的表單：「順序」從底部、「水灘大小」x1.82，「倒放」已勾選。"></a>
+  <figcaption>新增<span class="ui">融化</span>，設為從底部開始並倒放，再加寬它的水灘。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-birth-look-play.webp"><img src="../img/soft-birth-look.webp" width="480" height="373" loading="lazy" alt="工具的檢視中從它右側看到的水元素，低低的一團藍色正從地面升起，籠罩在誕生的水霧之下。"></a>
+    <figcaption>從時間條播放的 <code>Birth</code>。</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>按時間條的播放按鈕，並把檢視轉到側面。身體平攤在誕生的水霧底下，然後從自己當中站了起來。</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>表單的其餘部分。</strong><span class="ui">固態程度</span>：「外側流淌時中間能立多久。為 0 時如果凍：中間先塌。最大時如冰：核心立到最後。」<span class="ui">不均勻</span>：「各部分的融化速度略有不同，由種子決定。」還有<span class="ui">在 Decay 動畫中保持融化</span>：「名為 Decay 且未放置自身區間的動畫會保持水灘。」這三項，錄影都維持原樣。</p></div>
+
+<h2 id="sway">10. 給 Stand 2 一個搖擺</h2>
+<p><code>Stand 1</code> 只保留波紋和擠壓。另外兩個站立動畫各自得到一種屬於自己的動作，只放置在那個動畫裡，別處都沒有，而且只佔其中的一段。</p>
+<ol>
+  <li>在時間條的選擇框中選擇 <code>Stand 2</code>，按<span class="ui">新增效果</span>，選擇<span class="ui">搖晃</span>。一道藍色長條蓋滿了這個動畫。</li>
+  <li>把<span class="ui">模式</span>設為<span class="ui">搖擺</span>：「果凍會交替沿軸拉伸並在橫向變細。搖擺使頂部在底部上方傾斜。滾動讓一道波沿軟體傳播。」</li>
+  <li>把長條縮短。把它的右端往左拖，拖到大約動畫的中間：拖曳的時候，長條旁邊的標籤會以秒為單位顯示它的區段。然後把它的左端稍微往右拖。長條的端點會吸附到播放頭和其他長條的端點上，所以錄影先在長條上方的尺規上，把播放頭放到這道長條要開始的位置。它的長條最後落在動畫 4.934 s 當中的「0.091 - 2.527 s」。</li>
+  <li>把<span class="ui">強度</span>從 8 % 往上拖到 30 %：「擺動的幅度，以區域大小的比例表示。」</li>
+  <li>把<span class="ui">速度</span>從 1.00 /s 往下拖到 0.20 /s：「每秒擺動次數。在循環動畫中會取整為每循環整數次擺動，使循環能夠閉合。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-sway-play.webp"><img src="../img/soft-sway.webp" width="1280" height="785" loading="lazy" alt="停在 Stand 2、有六個效果的工具，第六個是一道名為「搖晃」的藍色長條，蓋住動畫的前半段，面板裡是它的表單：「模式」搖擺、「強度」30 %、「速度」0.20 /s。"></a>
+  <figcaption><code>Stand 2</code>：一個設為<span class="ui">搖擺</span>的<span class="ui">搖晃</span>，長條截短，再調得又大又慢。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand2-play.webp"><img src="../img/soft-stand2.webp" width="480" height="301" loading="lazy" alt="工具的檢視中處於 Stand 2 的水元素，上半身朝一側深深彎過去。"></a>
+    <figcaption>加上搖擺的 <code>Stand 2</code>。</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>按時間條的播放按鈕。整個人形朝一側深深傾過去，再回來，動畫剩下的部分則照遊戲原來的樣子站著。</li>
+    </ol>
+    <div class="note"><p><strong>長條就是效果起作用的地方。</strong>截短之後，動畫的其餘部分就維持原樣：這裡搖擺佔了站立動畫的前半段，後半段則是遊戲自己的。時間條會說明長條怎麼操作：「拖曳條可移動，拖曳一端可調整長度，拖曳上角可設定緩入緩出。右鍵查看更多。」</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>百分之三十非常多。</strong>強度是區域大小的一個比例，而這裡的區域是整個人形，連手臂都算在內：8 % 就已經比手腕還寬了。到了 30 %，水元素會彎下去，直到頭和拳頭一樣高。這是錄影選的。想要一個看起來仍然像站立的搖擺，就留在它一開始的 8 % 附近。</p></div>
+
+<h2 id="blob">11. 給 Stand 3 一個搖晃和一個圓團</h2>
+<ol>
+  <li>在時間條的選擇框中選擇 <code>Stand 3</code>，新增第二個<span class="ui">搖晃</span>。它名為「搖晃 2」，有一道青綠色長條。它的<span class="ui">模式</span>維持在<span class="ui">果凍</span>，<span class="ui">速度</span>維持在 1.00 /s，再把它的<span class="ui">強度</span>從 8 % 往上拖到 30 %。</li>
+  <li>像步驟 10 那樣，從兩端把它的長條縮短到動畫的中段：在錄影中是動畫 2.767 s 當中的「0.419 - 1.549 s」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jelly-play.webp"><img src="../img/soft-jelly.webp" width="1280" height="785" loading="lazy" alt="停在 Stand 3、有七個效果的工具，第七個是一道名為「搖晃 2」的青綠色長條，位於動畫的中段，面板裡是它的表單，「強度」為 30 %。"></a>
+  <figcaption><code>Stand 3</code>：第二個<span class="ui">搖晃</span>，幅度很大，位於動畫的中段。</figcaption>
+</figure>
+<ol start="3">
+  <li>在「抖動」的那一列按<span class="ui">放置</span>。抖動現在在第三個動畫裡起作用了，而這裡 30 % 的搖晃讓它有很多東西要回應。</li>
+  <li>在面板的清單中按一下「抖動」的那一列，開啟它的表單，然後勾選<span class="ui">保持原位</span>：「去掉整個軟體作為一個整體滯後的那種擺動。」設定屬於效果，而不屬於某一道長條，所以這在行走和攻擊動畫裡同樣有效。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-keep-play.webp"><img src="../img/soft-keep.webp" width="1280" height="785" loading="lazy" alt="停在 Stand 3 的工具，「抖動」是一道橫跨整個動畫的紫色長條；面板裡是「抖動」的表單，「保持原位」已勾選。"></a>
+  <figcaption>「抖動」的<span class="ui">放置</span>，還有<span class="ui">保持原位</span>。</figcaption>
+</figure>
+<ol start="5">
+  <li>新增一個<span class="ui">團塊化</span>。它剛新增時，<span class="ui">強度</span>為 100 %、<span class="ui">圓度</span>為 80 %，會把水元素變成一個光滑的袋子，手臂都縮了進去。強度的工具提示是從 0 數到 1 的，而滑桿上讀到的是 0 % 到 100 %：「0 是模型本身，1 是團塊：由每個團塊處的一個球構成的圓潤形狀。」</li>
+  <li>讓它的長條對齊搖晃的長條。把它的左端拖到「搖晃 2」開始的地方，再把右端往左拖，直到它吸附到「搖晃 2」長條的末端：吸附上的時候會出現一條虛線。</li>
+  <li>趁播放頭在長條之內，把效果調低，直到人形變得圓潤、卻仍然看得出是水元素：<span class="ui">強度</span>調到 40 %，<span class="ui">膨脹</span>從 5 % 往上調到 23 %，「變圓時略微增加體積。」再把<span class="ui">圓度</span>從 80 % 往下調到 13 %：「球的作用範圍。低時團塊貼合軟體，只填平皺褶；一半時把整個軟體變圓；最大時就是一個球。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-blob-play.webp"><img src="../img/soft-blob.webp" width="1280" height="785" loading="lazy" alt="停在 Stand 3、有八個效果的工具，「搖晃 2」和「團塊化」的長條一上一下疊在動畫的中段，面板裡是「團塊化」的表單：「強度」40 %、「圓度」13 %、「膨脹」23 %。"></a>
+  <figcaption>新增<span class="ui">團塊化</span>，對齊它的長條，還有三個滑桿。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand3-play.webp"><img src="../img/soft-stand3.webp" width="480" height="322" loading="lazy" alt="工具的檢視中處於 Stand 3 的水元素，挺直了身子，又粗又圓，皺褶都填平了。"></a>
+    <figcaption>全部都加上的 <code>Stand 3</code>。</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>哪些部分會融合。</strong>表單裡有一行灰色的字：「此處相距小於其大小 16 % 的部分會融合。」它說明身體的兩個部分要靠得多近，圓團才會把它們連在一起：手臂和胸口，或是兩個拳頭。這個數字是在播放頭所在的位置讀出來的，而且<span class="ui">圓度</span>降低時它也跟著降低。</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>「抖動」的限度在這裡也看得到。</strong>在這個動畫裡，它的表單多了一行：「在此動畫中，軟體受到的推力超出其限度所允許的範圍：推力已被削弱。」30 % 的搖晃把身體甩得太遠，8 % 的擺動跟不上。這是<span class="ui">限度</span>在發揮作用，錄影也就這樣留著。</p></div>
+
+<h2 id="death">12. 會滴落的死亡</h2>
+<p><code>Death 1</code> 也只播放一次，而且是錄影改動最多的動畫。除了波紋之外，還有四個效果在其中起作用。</p>
+<ol>
+  <li>在時間條的選擇框中選擇 <code>Death 1</code>，在「抖動」的那一列按<span class="ui">放置</span>：這是它的第四個動畫。</li>
+  <li>對「擠壓與拉伸」的橘色長條按右鍵，選擇<span class="ui">清除</span>。這道長條從這個動畫裡消失，這個效果還留在六個動畫裡。</li>
+  <li>在「擠壓與拉伸 2」的那一列按<span class="ui">放置</span>。攻擊動畫那個強力的擠壓，現在在死亡動畫裡也起作用了。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-death-play.webp"><img src="../img/soft-death.webp" width="1280" height="785" loading="lazy" alt="停在 Death 1 的工具：「波紋」、「抖動」和「擠壓與拉伸 2」的長條橫跨整個動畫，其他各列上則是「放置」按鈕。"></a>
+  <figcaption>放置「抖動」，清除第一個擠壓，放置第二個。</figcaption>
+</figure>
+<ol start="4">
+  <li>新增一個<span class="ui">膨脹</span>。它一新增就是 50 %，身體像氣球一樣鼓脹起來。</li>
+  <li>把它的<span class="ui">強度</span>往下拖，穿過零，一直拖到 -32 %：「軟體體積增大的幅度。負值會使它向骨骼收縮。」垂死的人形消瘦了下去。</li>
+  <li>新增一個<span class="ui">滴落</span>。液絲從手臂和胸口垂到地面。把<span class="ui">位置數</span>從 6 往上拖到 16：「液絲的數量。它們掛在液體會流到的地方：低點以及朝下超過懸垂角的面，匯流最大的優先，彼此保持間距。」滑桿下方那一行現在寫著「16 條液絲，48 根骨骼」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-drip-play.webp"><img src="../img/soft-drip.webp" width="1280" height="785" loading="lazy" alt="停在 Death 1、有十個效果的工具，水元素處於死亡動畫的結尾，藍色的液絲從它身上垂到地面，面板裡是「滴落」的表單，「位置數」為 16。"></a>
+  <figcaption>一個調成收縮的<span class="ui">膨脹</span>，還有一個十六條液絲的<span class="ui">滴落</span>。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-death-look-play.webp"><img src="../img/soft-death-look.webp" width="480" height="309" loading="lazy" alt="工具的檢視中，死亡動畫播到一半的水元素，身體向後甩去，水拉成的液絲從手臂上拖了出來。"></a>
+    <figcaption>從時間條播放的 <code>Death 1</code>。</figcaption>
+  </figure>
+  <div>
+    <ol start="7">
+      <li>把死亡動畫播放幾次，並繞著它轉動檢視。表單說明了液絲在這樣的動畫裡是怎麼表現的：「只播放一次時，液絲從區間開始處生長並保持。在循環動畫中，它們始終以其長度懸掛。」</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>液絲有它自己的網格和骨骼。</strong>這十六條是一個新的網格，名為 Soft Drips，每條液絲用三根骨骼，而網格和骨骼都是隨著這個效果、在任何烘焙之前就加進模型的：多出 48 根骨骼。有一條液絲掛在頭上，所以頭現在被複製了。面板原本算出 9 根直接使用的骨骼，現在是 8 根，軟體本身的花費也從 33 根骨骼變成 34 根。表單的<span class="ui">預設</span>選擇框裡放的是材質，錄影讓它維持在<span class="ui">史萊姆</span>：「一種材質：決定頸部如何變細、流淌多快、有多粗，以及各液絲錯開多少。」</p></div>
+
+<h2 id="bake">13. 烘焙</h2>
+<p>十個效果都放置好了，而模型仍然是遊戲出廠時的那一個：時間條上的每個動畫都寫著<span class="ui">未烘焙</span>。烘焙會讓軟體一步一步走完一個動畫，算出每個團塊做了什麼，再把它寫成關鍵影格。</p>
+<ol>
+  <li>把面板往下捲到它的<span class="ui">片段</span>區塊。錄影還停在 <code>Death 1</code>，不過哪個動畫都可以。</li>
+  <li>按那顆長長的按鈕，它寫著「烘焙需要的 8 個動畫」：「依序烘焙每個有軟體起作用且尚未烘焙或已過期的動畫，作為一步復原。」</li>
+  <li>一道進度條逐一數過各個動畫，在錄影中每個花一秒多一點，旁邊有<span class="ui">取消</span>。完成之後，時間條寫著<span class="ui">已烘焙</span>，這個區塊也說明寫入了什麼。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bake-play.webp"><img src="../img/soft-bake.webp" width="1280" height="785" loading="lazy" alt="烘焙之後的工具：停在 Death 1 的時間條寫著「已烘焙」，面板的「片段」區塊有一行以「已烘焙：90 個團塊」開頭。"></a>
+  <figcaption>按鈕、計數，還有結果。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-baked.webp" width="313" height="536" loading="lazy" alt="烘焙之後的「片段」區塊：「已烘焙：90 個團塊，18417 個關鍵影格，誤差 0.066 以內，跟隨誤差 2 % 以內」；「重新烘焙」和「取消烘焙」按鈕；「上次烘焙，8 個動畫：90 個團塊，93027 個關鍵影格，誤差 0.103 以內，跟隨誤差 19 % 以內」；「烘焙會直接在 8 根骨骼上寫入關鍵影格。」下方是「問題 (3)」：兩行灰色的字，第一行附一顆按鈕「複製所有骨骼」，第三行則是橘色的。">
+    <figcaption>錄影的烘焙。</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>90 個團塊，18417 個關鍵影格。</strong>第一行說的是時間條顯示的那個動畫，也就是死亡動畫。全部 90 個團塊在其中都得到了關鍵影格：8 根直接使用的骨骼、18 個副本、表面的 16 個，以及液絲的 48 根骨骼。</li>
+      <li><strong>上次烘焙，8 個動畫：93027 個關鍵影格。</strong>第二行說的是按這一下的全部結果。這就是軟體為檔案增加的東西。</li>
+      <li><strong>誤差 0.066 以內。</strong>寫成關鍵影格的軟體，與一步一步算出來的軟體相差多遠，以模型自己的單位計。水元素大約有 190 個單位高。</li>
+      <li><strong>跟隨誤差。</strong>就是步驟 5 那一行灰色字的第一個數字：各點最後的位置，與效果要求它們所在的位置平均相差多遠，以效果最大位移的比例表示。</li>
+      <li><strong><span class="ui">重新烘焙</span>和<span class="ui">取消烘焙</span>。</strong>烘焙不是定案。改動一個效果，它所在的動畫就會過期，要再烘焙一次。<span class="ui">取消烘焙</span>：「將動畫的關鍵影格恢復到烘焙之前的狀態。」</li>
+    </ul>
+    <div class="note"><p><strong>問題 (3)。</strong>三個之中有兩個是灰色的，屬於資訊。第一個又是步驟 4 的那些骨骼，現在是八根，附有一顆按鈕<span class="ui">複製所有骨骼</span>，它會用這些骨骼的副本重新產生軟體。第二個說，有三個已烘焙的動畫對軟體的推力超出了「抖動」的<span class="ui">限度</span>所允許的範圍，那裡的推力已被削弱：攻擊、死亡和 <code>Stand 3</code>。這兩個都沒有任何不對。</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>第三個是橘色的，而錄影就這樣留著。</strong>「Soft, 2 個只播放一次的動畫在結束時軟體仍在擺動。請延長抖動的緩出，或降低彈性。」它們是 <code>Attack 1</code> 和 <code>Death 1</code>。只播放一次的動畫結束之後，遊戲會換到另一個動畫，所以在最後一個影格偏離姿勢的身體會跳一下。解法就在時間條上。選擇 <code>Attack 1</code>，把「抖動」長條的右上角往左拖，大約三分之一秒：那就是它的緩出，擺動會在這段時間裡逐漸消退到零。在 <code>Death 1</code> 裡也照做一次。兩個動畫都會過期，所以再按一次那顆長長的按鈕，它現在數的是 2。那一行從清單裡消失了，而在這兩個動畫的最後一個影格，身體都回到了動畫上。</p></div>
+
+<h2 id="preview">14. 播放</h2>
+<ol>
+  <li>在側邊欄上選擇<span class="ui">預覽</span>。標記不見了，模型帶著它的軟體播放：已烘焙的動畫，不管模型在哪裡播放，都會把軟體一起播出來。</li>
+  <li>像錄影那樣，把<span class="ui">動畫</span>清單裡的八個動畫都看一遍，並轉動檢視。誕生和死亡就是這一頁最上面的那兩段短片。這一段顯示的是 <code>Stand 2</code>、<code>Stand 3</code>、<code>Walk 1</code> 和 <code>Attack 1</code>。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-preview-play.webp"><img src="../img/soft-preview.webp" width="640" height="539" loading="lazy" alt="處於「預覽」、從它右側看到的水元素，正在出擊，兩隻手臂都在身前拉得長長的。"></a>
+  <figcaption><span class="ui">預覽</span>：八個動畫中的四個，已經烘焙。</figcaption>
+</figure>
+
+<h2 id="save">15. 儲存</h2>
+<ol>
+  <li>在側邊欄上回到<span class="ui">工坊</span>，工具還是你離開時的樣子，然後按功能區<span class="ui">文件</span>群組裡的<span class="ui">另存為</span>（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>）。模型來自遊戲，還沒有自己的檔案。選一個你自己的資料夾和名稱。錄影則是到程式的 <code>samples</code> 資料夾，在那裡選了 <code>WaterElementalSoftBodyFinal.wem</code>，並同意取代它。</li>
+  <li>視窗右上角寫著「已儲存至 WaterElementalSoftBodyFinal.wem」，分頁名稱上的圓點也不見了。存成 <code>.wem</code> 的檔案會完整保存軟體，連同它的效果、長條和烘焙，所以這個檔案在工具中開啟時，就是當初離開時的樣子。</li>
+  <li>要得到遊戲能讀的檔案，按<span class="ui">匯出</span>，選擇<span class="ui">匯出為 MDX</span>。不管有沒有做步驟 16，匯出都會把每個團塊寫成一根骨骼，把每次烘焙寫成那根骨骼的關鍵影格。</li>
+</ol>
+<p>匯出之前先烘焙。帶有效果卻沒有烘焙的動畫，匯出時會是遊戲出廠時的樣子，除非在匯出對話方塊裡要它順道烘焙；只要還剩下這樣的動畫，面板的問題清單就會指出來。不管哪一種，遊戲自己的檔案都保持原樣：模型是從它的封存檔裡讀出來的，而你儲存的是屬於你自己的檔案。</p>
+
+<h2 id="bones">16. 看看骨骼</h2>
+<p>這一步是往裡面看一眼，可以略過。匯出的檔案不必做這一步也會得到它的骨骼。這一步要看的是那些骨骼到底是什麼。錄影是在儲存之後才做的，所以它的檔案裡保有軟體。</p>
+<ol>
+  <li>在面板的底部按<span class="ui">將團塊轉為真實骨骼</span>：「把副本和表面團塊作為骨骼加入模型：通道變為蒙皮權重，烘焙軌道變為關鍵影格。這是在蒙皮或動畫中手動編輯它們的途徑。之後軟體不復存在。」</li>
+  <li>一個對話方塊會先說明這代表什麼：「模型的所有軟體都將變為骨骼，其效果的動作保留為這些骨骼的關鍵影格。之後軟體及其效果和區段不復存在。」按<span class="ui">產生骨骼</span>。</li>
+  <li>工具回到它最初的畫面，沒有軟體，並有一行「已產生 34 根骨骼，共 67006 個關鍵影格。」時間條不見了。網格清單多了第三列，Soft Drips，有 400 個點：就是那些液絲。模型的播放和剛才一樣。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bones-play.webp"><img src="../img/soft-bones.webp" width="1280" height="785" loading="lazy" alt="按了「產生骨骼」之後回到最初畫面的「軟體」工具：沒有時間條，清單裡有三個網格，第三個名為 Soft Drips，還有「已產生 34 根骨骼，共 67006 個關鍵影格。」那一行。"></a>
+  <figcaption><span class="ui">將團塊轉為真實骨骼</span>、它的對話方塊，然後<span class="ui">產生骨骼</span>。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-nodes-name.webp" width="480" height="540" loading="lazy" alt="「節點」工作區中的水元素，骨架以淺色線條畫在它身上，指標處的標籤上，Soft_03 寫在 spine_C0_5_jnt 上方。">
+    <figcaption><span class="ui">節點</span>，指標停在其中一根產生出來的骨骼上。</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>在側邊欄上選擇<span class="ui">節點</span>。骨架畫在模型上。把指標停在一個關節上，就能讀到它的名稱和它所掛的骨骼：圖片顯示的是 <code>Soft_03</code>，掛在 <code>spine_C0_5_jnt</code> 底下。</li>
+      <li>一共有三種。每個副本都以它的骨骼命名，並掛在那根骨骼上：<code>arm_L0_end_jnt_soft</code> 掛在 <code>arm_L0_end_jnt</code> 底下。表面團塊以軟體的名稱命名，從 <code>Soft_01</code> 到 <code>Soft_16</code>，各自掛在它所立足的那片表皮所屬的骨骼上。這兩種加起來就是那 34 根。液絲的骨骼從步驟 12 起就在模型裡了，每條液絲三根：<code>Drip 02 base</code>、<code>Drip 02 neck</code> 和 <code>Drip 02 tip</code> 掛在 <code>spine_C0_5_jnt</code> 底下。它們全都帶著烘焙寫下的關鍵影格。現在它們是普通的骨骼了，<span class="ui">蒙皮</span>和<span class="ui">動畫</span>編輯它們，就和編輯其他骨骼一樣。</li>
+    </ol>
+  </div>
+</div>
+<div class="note warn"><p><strong>做完這一步，效果就沒有了。</strong>波紋的速度、融化的水灘，還有時間條上的每一道長條，都已經變成關鍵影格，剩下能編輯的也只有關鍵影格。按一次<span class="ui">復原</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）就能把軟體連同它原有的一切帶回來，步驟 15 存的那個檔案裡也還留著它。這一步之後如果還要儲存，就用另一個名稱存。</p></div>
+
+<h2 id="next">接下來</h2>
+<p>這個工具裡還有一個錄影沒用到的效果：<span class="ui">鼓包</span>會在軟體上的某個位置隆起一個包，還能讓這個包沿著肢體往下移動。正放的<span class="ui">融化</span>很適合死亡動畫，範例的死亡動畫就是以這樣一個融化收尾的。<span class="ui">繪製柔軟度</span>讓軟體的一部分變硬：繪製每個點的柔軟程度。物體一開始處處柔軟，所以筆刷從「減少」開始：一筆會讓其下方變硬。按住 Ctrl 執行與筆刷相反的操作，按住 Shift 平滑。重新產生會保留已繪製的內容。</p>
+<p><span class="ui">剛性跟隨</span>是給手鐲這類部件用的：「勾選後，部件作為一個整體隨主體移動和轉動，從不拉伸：手鐲、鞍具、盔甲。取消勾選後，為跟隨而加入主體的部件會離開；原本屬於主體的部件則恢復柔軟。」而<span class="ui">新增效果</span>旁邊的<span class="ui">快速開始</span>，按一下就把整個軟體設定好：「一次點擊即可設定軟體的效果及其作用位置。每一項都只是起點。」它的選項之一就是<span class="ui">水元素</span>。</p>
+<p><a href="workshop.html">工坊</a>列出了這個工作區的其他工具。在<a href="animations.html">動畫</a>中，可以手動修改那些產生出來的骨骼的關鍵影格。<a href="tutorial-mana.html">魔力元素</a>為水元素的 Reforged 模型重新上色，<a href="tutorial-repose.html">獸人步兵的靜止姿勢</a>則讓 Definitive Edition 的另一個模型站起來。</p>
+
+</article>
+    <footer>
+      <p>圖片擷取自程式本身，控制項的名稱讀自程式自己的語言目錄，所以每一頁描述的都是它隨附的那個版本。圖片中的介面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 是 Blizzard Entertainment, Inc. 的商標。WhiteoutFlakes 是獨立專案，與 Blizzard 沒有關聯，也未獲其認可，並且只讀取使用者已經擁有的資源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

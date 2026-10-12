@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: ein Weichkörper für den Wasserelementar - WhiteoutFlakes-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Für die linke Hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Zwei Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#controls">Die Bedienelemente der Animationsübertragung</a>
+<a class="sec" href="workshop.html#work">So läuft die Arbeit</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materialien und Normalen für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#material">4. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#look">7. Auf zwei weitere Arten ansehen</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normalen und Tangenten</a>
+<a class="sec" href="tutorial-materials.html#save">10. Im Ganzen ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Ein Weichkörper für den Wasserelementar</a>
+<a class="sec" href="tutorial-soft.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-soft.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-soft.html#edit">2. In den Bearbeitungsmodus und zum Werkzeug</a>
+<a class="sec" href="tutorial-soft.html#points">3. Wählen, was weich wird</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Die Klumpen</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Eine Welle, in jeder Animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Stauchen und Strecken, in sieben Animationen</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Ein Wackeln, für die Gehanimation und den Angriff</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Ein stärkeres Stauchen für den Angriff</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Eine Geburt aus einer Pfütze</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Ein Schwanken für Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Ein Schwabbeln und ein Verklumpen für Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Ein Tod, der tropft</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Abspielen</a>
+<a class="sec" href="tutorial-soft.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Die Knochen ansehen</a>
+<a class="sec" href="tutorial-soft.html#next">Wie es weitergeht</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-soft">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: ein Weichkörper für den Wasserelementar</h1>
+<p class="standfirst">Der Wasserelementar aus Warcraft III besteht aus Wasser und ist animiert wie jede andere Kreatur: Seine Animationen drehen seine Knochen, und seine Haut geht dorthin, wohin die Knochen sie mitnehmen, und nirgendwohin sonst. Nichts an ihm schlägt Wellen, bleibt zurück oder schwillt an. Das Werkzeug <span class="ui">Weichkörper</span> legt diese zweite Bewegung über die erste. Eine Welle läuft über die Haut, ein Arm streckt sich in seinen Schlag hinein, der Körper steigt bei seiner Geburt aus einer Pfütze und rinnt bei seinem Tod in Strängen herab, und alles davon endet als Keys auf Knochen, dem Einzigen, was ein Spiel abspielen kann. Sechzehn Schritte, alle bis auf einen mit einem Clip, den du abspielen kannst, und fast alle in einem einzigen Werkzeug der <span class="ui">Werkstatt</span>.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/soft-birth-after-play.webp"><img src="../img/soft-birth-after.webp" width="540" height="444" loading="lazy" alt="Der Wasserelementar in der Vorschau, von seiner rechten Seite gesehen, halb aus einer Pfütze aufgestiegen und vornübergebeugt, unter der Gischt seiner Geburt."></a>
+    <figcaption><code>Birth</code>, wenn die Schritte getan sind: Der Körper steigt aus einer Pfütze.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/soft-death-after-play.webp"><img src="../img/soft-death-after.webp" width="540" height="444" loading="lazy" alt="Der Elementar von seiner rechten Seite am Ende seiner Todesanimation: eine dünn gewordene Gestalt, von deren Armen und Brust Stränge aus Wasser bis zum Boden hängen."></a>
+    <figcaption><code>Death 1</code>: umhergeworfen, dünner geworden und in Strängen herabrinnend.</figcaption>
+  </figure>
+</div>
+<p>Ein Modell in einem Spiel kann nicht weich sein. Alles, was es hat, sind Knochen: Jeder Punkt seiner Haut hängt an einigen von ihnen, und eine Animation besteht aus Keys auf diesen Knochen. Also macht das Werkzeug Weichheit aus Knochen. Es gibt dem Teil, den du wählst, einen Satz <strong>Klumpen</strong>, an denen seine Haut hängt, du fügst <strong>Effekte</strong> hinzu, die sagen, wie sich der Körper bewegen soll, und ein <strong>Backen</strong> rechnet aus, was jeder Klumpen in jeder Animation tun muss, und schreibt es als Keys nieder. In einer Datei sind die Klumpen Knochen wie alle anderen, und das Spiel spielt sie ab, ohne es zu wissen.</p>
+<p>Die Schritte folgen einer Aufnahme, und jeder nennt, was gedrückt wurde und warum es funktioniert. Die Aufnahme holt das Modell aus den eigenen Archiven des Spiels; dieser Weg braucht also ein installiertes Warcraft III mit den Grafiken der Definitive Edition. Ohne das Spiel beginne mit <code>WaterElementalDE.wem</code> im Ordner <code>samples</code>, der mit dem Programm kommt; Schritt 1 sagt, wie. <code>WaterElementalSoftBodyFinal.wem</code>, daneben, ist das fertige Modell mit seinem Weichkörper im Ganzen: mit seinen Effekten, seinen Balken und allem Gebackenen. Nach dem Ende der Aufnahme wurde noch ein wenig daran weitergearbeitet, also sind einige seiner Einstellungen nicht die, die unten stehen, und sein Tod ist eine Sekunde länger und endet in einer Pfütze. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href="index.html">Das Fenster</a>, und <a href="workshop.html">Werkstatt</a> für den Arbeitsbereich, in dem das geschieht.</p>
+<div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen wurden gekürzt.</p></div>
+<div class="note warn"><p><strong>Ein bernsteinfarben umrandeter Kasten ist eine Warnung.</strong> Unten stehen zwei. Die Aufnahme geht durchweg gut, bis auf eines: Sie lässt den Angriff und den Tod enden, während der Körper noch schwingt, und Schritt 13 sagt, was dagegen zu tun ist. Die andere, in Schritt 16, handelt von einem Druck, der jeden Effekt zu Keys macht.</p></div>
+
+<h2 id="tools">Was dabei verwendet wird</h2>
+<p>Acht Dinge, in den eigenen Worten des Programms. Die Schritte unten sagen, wann jedes gedrückt wird.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Werkzeug</th><th>Wo</th><th>Was das Programm dazu sagt</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Weichkörper</span></td><td>Das Werkzeug-Auswahlfeld der <span class="ui">Werkstatt</span></td><td>Wähle die Punkte, die weich werden. Für jeden Knochen, an dem sie hängen, entsteht ein Klumpen. Solange nichts gebacken ist, spielt das Modell wie zuvor.</td><td></td></tr>
+      <tr><td><span class="ui">Punkte wählen</span></td><td>Gruppe <span class="ui">Werkstatt</span> des Menübands, und das Panel</td><td>In der Ansicht wählen, was weich wird: ganze Meshes oder Flächen wie in Mesh. Die Punkte der Auswahl sind der Bereich.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Weichkörper erstellen</span></td><td>Die Rubrik <span class="ui">Klumpen</span> des Panels</td><td>Macht die gewählten Punkte zu einem Weichkörper, als ein Rückgängig-Schritt. Solange nichts gebacken ist, spielt das Modell wie zuvor.</td><td></td></tr>
+      <tr><td><span class="ui">Effekt hinzufügen</span></td><td>Gruppe <span class="ui">Werkstatt</span> des Menübands, und das Panel</td><td>Fügt dem Weichkörper einen Effekt hinzu: ein Schwellen, eine Beule, ein Wackeln.</td><td></td></tr>
+      <tr><td><span class="ui">In jeder Animation</span></td><td>Das Formular eines Effekts, im Panel</td><td>An in jeder Animation, die keinen Abschnitt davon enthält. Ein in einer Animation platzierter Abschnitt hat dort Vorrang.</td><td></td></tr>
+      <tr><td><span class="ui">Platzieren</span></td><td>Die Zeile eines Effekts auf der Leiste unter der Ansicht</td><td>Platziert den Effekt über diese ganze Animation.</td><td></td></tr>
+      <tr><td><span class="ui">Backen</span></td><td>Gruppe <span class="ui">Werkstatt</span> des Menübands, und das Panel</td><td>Schreibt die Bewegung des Weichkörpers als Keys in die Animation.</td><td></td></tr>
+      <tr><td><span class="ui">Klumpen zu echten Knochen machen</span></td><td>Der Fuß des Panels</td><td>Fügt die Kopien und die Oberflächenklumpen dem Modell als Knochen hinzu: Die Bahnen werden Skin-Gewichte und die gebackenen Spuren Keys. So lassen sie sich in Skin oder Animationen von Hand bearbeiten. Der Weichkörper ist danach fort.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Vier Wörter tragen die Seite. Ein <strong>Klumpen</strong> ist ein Griff, an dem der weiche Teil der Haut hängt: einer je Knochen darunter und weitere, die über seine Oberfläche verteilt sind. Ein <strong>Effekt</strong> ist eine Art, auf die sich der Körper bewegt: eine Welle, ein Wackeln, ein Schwellen. Ein <strong>Abschnitt</strong> ist das Stück einer Animation, in dem ein Effekt wirkt, als Balken auf der Leiste unter der Ansicht gezeichnet. Ein <strong>Backen</strong> macht aus dem, was die Effekte in einer Animation tun, Keys auf den Klumpen.</p>
+<p>Solange eine Animation nicht gebacken ist, spielt das Modell sie wie zuvor. Was die Ansicht zeigt, ist eine Vorschau. Jeder Effekt auf dieser Seite lässt sich also ausprobieren, ändern und wegwerfen, und bis Schritt 13 wird für nichts bezahlt.</p>
+
+<h2 id="open">1. Den Wasserelementar öffnen</h2>
+<ol>
+  <li>Drücke <span class="ui">Speicher</span> in der Gruppe <span class="ui">Werkzeuge</span> des Menübands. Der <span class="ui">Speicher-Explorer</span> öffnet sich über der Ansicht.</li>
+  <li>Mit Warcraft III als gewähltem Spiel gehe durch <code>_de.w3mod</code>, <code>units</code> und <code>human</code> hinunter zu <code>waterelemental</code>. Der Explorer der Aufnahme listet die Dateien als Baum auf und ist schon dort, von einem früheren Besuch.</li>
+  <li>Doppelklicke auf <code>waterelemental.mdx</code>. Das Modell öffnet sich in einem eigenen Tab und spielt <code>Stand 1</code>. Schließe den Explorer mit dem Kreuz in seiner Ecke.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-open-play.webp"><img src="../img/soft-open.webp" width="1280" height="740" loading="lazy" alt="Der Wasserelementar in der Vorschau, von vorn gesehen: eine Gestalt aus blauem Wasser mit einer Flosse auf dem Kopf, einem roten Armreif an jedem Handgelenk und einem Spritzer an ihrem Fuß."></a>
+  <figcaption><span class="ui">Speicher</span>, ein Doppelklick auf die Datei, und der Explorer geschlossen.</figcaption>
+</figure>
+<ol start="4">
+  <li>Öffne die Liste <span class="ui">Animation</span> im Menüband. Der Elementar hat acht Animationen: <code>Stand 1</code>, <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code>, <code>Death 1</code>, <code>Birth</code>, <code>Attack 1</code> und <code>Cinematic Stand One</code>.</li>
+  <li>Die Aufnahme geht gleich zu Schritt 2 weiter. Bevor du ihr folgst, spiele einige der acht ab und drehe die Ansicht. Achte mehr auf die Haut als auf die Bewegung. Ein Arm schwingt, und die Brust behält die Form, die sie hatte. Eine Faust hält an, und nichts läuft über sie hinaus weiter. Gehe dann zurück zu <code>Stand 1</code>.</li>
+</ol>
+<div class="note"><p><strong>Ohne das Spiel.</strong> Drücke <span class="ui">Öffnen</span> und wähle <code>WaterElementalDE.wem</code> im Ordner <code>samples</code>. Ein Dialog fragt, als welches Profil die Datei geöffnet werden soll. Sie trägt eines, <span class="ui">Warcraft III (Definitive Edition)</span>: Drücke <span class="ui">Öffnen</span>. Das ist dasselbe Modell, als Dokument gespeichert, also gehe in Schritt 2 direkt zur Seitenleiste. Drei Dinge sind anders als in der Aufnahme. Sein Körper trägt eine Textur, die ein Set von Wasser-Frames durchspielt, so gemacht, wie <a href="tutorial-mana.html">Ein Mana-Elementar</a> es zeigt. Seine Texturen sind die des Spiels, also wird es ohne das Spiel ohne sie gezeichnet. Und es enthält drei Meshes, wo das der Aufnahme zwei enthält, und 2772 Punkte, wo das der Aufnahme 3049 enthält. Seine Knochen und seine Klumpen sind die der Aufnahme, und sein Backen weicht um weniger als hundert Keys von dem der Aufnahme ab.</p></div>
+
+<h2 id="edit">2. In den Bearbeitungsmodus und zum Werkzeug</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-optimize.webp" width="340" height="292" loading="lazy" alt="Die Liste unter Modell bearbeiten, mit der Überschrift Was die Umwandlung optimiert: sechs angehakte Optionen und eine nicht angehakte, Auch durchscheinende, und die Schaltflächen Bearbeiten und Abbrechen, mit dem Zeiger auf Bearbeiten.">
+  </figure>
+  <div>
+    <ol>
+      <li>Drücke <span class="ui">Modell bearbeiten</span>: „Dieses Modell in ein bearbeitbares Dokument umwandeln“. Darunter klappt eine Liste dessen auf, was die Umwandlung aufräumen darf.</li>
+      <li>Lass ihre Häkchen, wie sie kommen, und drücke <span class="ui">Bearbeiten</span>. Die Arbeitsbereiche der Seitenleiste öffnen sich, und oben rechts im Fenster steht, was aufgeräumt wurde: „Optimiert: 0 Mesh(es) zusammengeführt, 0 verworfen, 11 Knoten entfernt, 0 Material(ien) zusammengeführt oder entfernt, 1046 Key(s) entfernt.“</li>
+      <li>Wähle in der Seitenleiste <span class="ui">Werkstatt</span>, den letzten Arbeitsbereich. Er öffnet sich mit seinem ersten Werkzeug, <span class="ui">Animationsübertragung</span>.</li>
+    </ol>
+  </div>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-tools.webp" width="313" height="440" loading="lazy" alt="Das Werkzeug-Auswahlfeld des Panels, geöffnet: Animationsübertragung, Spursets, Posenstufen, Animationsebenen, Keys reduzieren und Weichkörper unter Animation; Szene skalieren, Szene zusammenführen, Zerbrechen und Ausdehnung unter Szene; Porträt gestalten unter Kamera. Der Zeiger steht auf Weichkörper.">
+    <figcaption>Das Werkzeug-Auswahlfeld: elf Werkzeuge in drei Gruppen.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>Öffne das Auswahlfeld oben im Panel, neben dem Wort <span class="ui">Werkzeug</span>, und wähle <span class="ui">Weichkörper</span>: das letzte Werkzeug unter <span class="ui">Animation</span>. Die erste Schaltfläche der Gruppe <span class="ui">Werkstatt</span> des Menübands öffnet dieselbe Liste.</li>
+      <li>Die Gruppe des Menübands enthält nun die eigenen Schaltflächen des Werkzeugs: <span class="ui">Punkte wählen</span>, <span class="ui">Weichheit malen</span>, <span class="ui">Effekt hinzufügen</span>, <span class="ui">Abspielen</span> und <span class="ui">Backen</span>. Alle außer der ersten sind abgeblendet, bis es einen Weichkörper gibt. Das Panel sagt, was zu tun ist („Wähle die Punkte, die weich werden. Für jeden Knochen, an dem sie hängen, entsteht ein Klumpen. Solange nichts gebacken ist, spielt das Modell wie zuvor.“), listet unter <span class="ui">Meshes</span> die zwei Meshes des Modells mit 2379 und 670 Punkten auf und endet: „Noch sind keine Punkte gewählt.“</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/soft-edit-play.webp"><img src="../img/soft-edit.webp" width="1280" height="740" loading="lazy" alt="Die Werkstatt mit dem gewählten Werkzeug Weichkörper: der Elementar in der Ansicht, im Menüband stehen Weichkörper, Punkte wählen, Weichheit malen, Effekt hinzufügen, Abspielen und Backen, und das Panel listet zwei Meshes auf."></a>
+  <figcaption><span class="ui">Modell bearbeiten</span>, <span class="ui">Bearbeiten</span>, <span class="ui">Werkstatt</span> in der Seitenleiste und <span class="ui">Weichkörper</span> aus dem Auswahlfeld des Panels.</figcaption>
+</figure>
+<div class="note"><p><strong>Die Zahlen auf dieser Seite folgen aus diesen Häkchen.</strong> <span class="ui">Wirkungslose Knochen und Hilfsobjekte entfernen</span> ist dasjenige, das die elf Knoten herausgenommen hat: „Ein nicht animierter Knochen oder ein Hilfsobjekt wird durch sein Elternelement ersetzt, und eines, das nichts trägt, entfällt. Nur Warcraft-III-Modelle; Knochen, die das Spiel über den Namen findet (bone_head, bone_chest, ...), bleiben.“ Ein Modell, das ohne dieses Häkchen umgewandelt wird, behält sie, und das Werkzeug zählt dann mehr Knochen als die Schritte unten.</p></div>
+
+<h2 id="points">3. Wählen, was weich wird</h2>
+<ol>
+  <li>Drücke <span class="ui">Punkte wählen</span>, im Menüband oder im Panel (<kbd>C</kbd>): „In der Ansicht wählen, was weich wird: ganze Meshes oder Flächen wie in Mesh. Die Punkte der Auswahl sind der Bereich.“ Das Modell wird mit seinem Drahtgitter darüber gezeichnet.</li>
+  <li><span class="ui">Klick wählt</span> steht auf <span class="ui">Meshes</span>, wie von Anfang an. Ein Klick in der Ansicht nimmt dann ein ganzes Mesh, und ein Ziehen nimmt jedes Mesh, das es kreuzt, auch die dahinter.</li>
+  <li>Ziehe einen Rahmen um den ganzen Elementar. Beide Zeilen unter <span class="ui">Meshes</span> sind angehakt, und das Modell wird rosa: Alles an ihm ist der Bereich.</li>
+  <li>Lies die zwei Zeilen unter der Liste. „3049 von 3049 Punkten, 6 Oberflächen, an 26 Knochen“ ist jeder Punkt des Modells, in sechs getrennten Stücken Haut, die an 26 Knochen hängen. „An einem Knochen 28 %, an zwei 20 %, an drei oder mehr 52 %“ ist, wie diese Haut unter den Knochen aufgeteilt ist.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-points-play.webp"><img src="../img/soft-points.webp" width="1280" height="785" loading="lazy" alt="Der Elementar rosa gezeichnet in der Ansicht, und das Panel mit beiden angehakten Meshes über der Zeile 3049 von 3049 Punkten, 6 Oberflächen, an 26 Knochen."></a>
+  <figcaption><span class="ui">Punkte wählen</span>, und ein Ziehen.</figcaption>
+</figure>
+<div class="note"><p><strong>Ein Ziehen, kein Klick.</strong> Der Elementar besteht aus zwei Meshes: seinem Körper und einem zweiten, das die Armreife und die Flosse auf seinem Kopf enthält. Ein Klick nimmt das unter dem Zeiger und lässt das andere steif, und ein steifer Armreif bleibt, wo die Animation ihn hinsetzt, während sich der Arm darin streckt und anschwillt. <span class="ui">Ganzes Modell</span> nimmt jedes Mesh mit einem Druck, und ein Häkchen an einer Zeile unter <span class="ui">Meshes</span> nimmt dieses Mesh.</p></div>
+
+<h2 id="lumps">4. Die Klumpen</h2>
+<p>Ist ein Bereich gewählt, sagt die Rubrik <span class="ui">Klumpen</span>, was das Werkzeug für ihn bauen würde. Ein Klumpen ist das, woran die weiche Haut hängen wird, und in einer exportierten Datei ist jeder Klumpen ein Knochen. Hier entscheidest du also, wie viele Knochen der Weichkörper kostet.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-lumps.webp" width="313" height="460" loading="lazy" alt="Die Rubrik Klumpen, sobald der Bereich gewählt ist: Einer je Knochen: 9 unverändert, 17 kopiert; 16 auf der Oberfläche der 5 größten Knochen, 52 % des Bereichs; 33 Knochen mehr in einer exportierten Datei; Jeden Knochen kopieren und Ketten unverändert benutzen, beide nicht angehakt; Detail 16; der Name Soft; und die Schaltfläche Weichkörper erstellen.">
+    <figcaption>Was das Werkzeug vorschlägt.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>Einer je Knochen: 9 unverändert, 17 kopiert.</strong> „Ein Knochen, der ein Ende des Skeletts ist und nur dem Bereich gehört, wird unverändert benutzt. Jeder andere wird kopiert: Die Kopie hängt an ihm, und die Keys der Animation bleiben, wie sie sind.“</li>
+      <li><strong>16 auf der Oberfläche der 5 größten Knochen, 52 % des Bereichs.</strong> Klumpen, die auf der Haut selbst stehen, zwischen den Knochen. Sechzehn von ihnen erreichen den halben Körper.</li>
+      <li><strong>33 Knochen mehr in einer exportierten Datei.</strong> „Jede Kopie und jeder Oberflächenklumpen wird beim Export des Modells zu einem Knochen.“ Siebzehn Kopien und sechzehn auf der Oberfläche.</li>
+    </ul>
+  </div>
+</div>
+<ol>
+  <li>Ändere nichts in der Rubrik. Die Aufnahme erstellt den Körper aus dem, was das Werkzeug vorschlägt.</li>
+  <li>Drei Dinge lässt sie unberührt, für den Fall, dass ein Körper von dir sie einmal braucht. <span class="ui">Jeden Knochen kopieren</span>: „Kopiert auch die Knochen, die unverändert benutzt werden könnten, sodass sich kein Key der Animation je ändert. Kostet je einen Knochen.“ <span class="ui">Ketten unverändert benutzen</span>: „Ein Knochen mit Knochen darunter wird unverändert benutzt, wo nichts außerhalb des Bereichs an ihnen hängt: ein Schwanz oder Tentakel, der peitscht. Solche Knochen drehen sich nur.“ Und <span class="ui">Detail</span>, das bei 16 bleibt: „Wie viele Klumpen über die Oberfläche der größten Knochen verteilt werden, je drei oder mehr. Sie ergänzen, was den Knochen fehlt: eine Welle, eine Neigung, eine Beule.“</li>
+  <li>Lass <span class="ui">Übergang am Rand</span>, wie er ist: Ein Bereich aus ganzen Meshes hat keinen Rand für einen Übergang. Lass auch den Namen bei <code>Soft</code>. Er taucht in Schritt 16 wieder auf: „Der Name des Körpers und das Präfix der Knochen, die ein Export für ihn anlegt.“</li>
+  <li>Drücke <span class="ui">Weichkörper erstellen</span>: „Macht die gewählten Punkte zu einem Weichkörper, als ein Rückgängig-Schritt. Solange nichts gebacken ist, spielt das Modell wie zuvor.“</li>
+  <li>Das Modell kehrt zu seinen eigenen Farben zurück, mit Markierungen darüber. <span class="ui">Weichheit malen</span> und <span class="ui">Effekt hinzufügen</span> im Menüband leuchten. Unter der Ansicht hat sich eine Leiste geöffnet, auf der <span class="ui">In Ruhe</span> steht. Und das Panel gehört nun dem Körper: sein Name, sein Bereich, seine Klumpen, eine leere Liste von Effekten und am Fuß eine Zeile, die sagt, was erstellt wurde: „Über 3049 Punkte erstellt: 9 Knochen unverändert, 17 kopiert, 16 Klumpen auf der Oberfläche.“</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-make-play.webp"><img src="../img/soft-make.webp" width="1280" height="785" loading="lazy" alt="Der Elementar wieder in seinem Blau, bedeckt mit kleinen türkisfarbenen Punkten und Quadraten, unter der Ansicht eine Leiste, auf der In Ruhe steht, und das Panel führt einen Weichkörper auf, Soft, mit 2 Meshes und 0 Effekten."></a>
+  <figcaption><span class="ui">Weichkörper erstellen</span>. Auf der Leiste unter der Ansicht werden die Effekte platziert.</figcaption>
+</figure>
+<div class="note"><p><strong>Was die Markierungen sind.</strong> Die Rubrik <span class="ui">Anzeigen</span> des Panels schaltet sie ein und aus. <span class="ui">Klumpen</span>: „Jeder Klumpen nach seiner Art: eine Raute für einen unverändert benutzten Knochen, ein Quadrat für eine Kopie, ein Punkt auf der Oberfläche.“ <span class="ui">Weichheit</span>: „Jeder Punkt nach seiner Weichheit: türkis, wo er weich ist, gelb auf halbem Weg, rot, wo er steif ist.“ Dieser Körper ist überall weich, also sind seine Punkte alle türkis.</p></div>
+<div class="note"><p><strong>Neun Knochen werden unverändert benutzt.</strong> Sie sind Enden des Skeletts, an denen sonst nichts hängt: die acht Knochen des Spritzers, in dem der Elementar steht, und der Kopf. Ein Backen schreibt seine Keys auf diese Knochen selbst, anstelle der eigenen Keys der Animation, und <span class="ui">Backen aufheben</span> gibt die alten Keys zurück. Vom ersten Effekt an sagt das Panel das in Grau, in seiner Problemliste und unter den Schaltflächen zum Backen. Das ist eine Information, und es gibt nichts zu beheben. <span class="ui">Jeden Knochen kopieren</span> würde diese Keys unberührt lassen, für neun Knochen mehr.</p></div>
+
+<h2 id="ripple">5. Eine Welle, in jeder Animation</h2>
+<p>Der erste Effekt ist der stillste: eine langsame Welle, die die ganze Zeit über die Haut läuft, was immer der Elementar gerade tut.</p>
+<ol>
+  <li>Drücke <span class="ui">Effekt hinzufügen</span>, im Panel oder im Menüband: „Fügt dem Weichkörper einen Effekt hinzu: ein Schwellen, eine Beule, ein Wackeln.“ Aufgelistet werden neun: <span class="ui">Aufblasen</span>, <span class="ui">Beule</span>, <span class="ui">Wackeln</span>, <span class="ui">Schwabbeln</span>, <span class="ui">Verklumpen</span>, <span class="ui">Tropfen</span>, <span class="ui">Stauchen &amp; Strecken</span>, <span class="ui">Schmelzen</span> und <span class="ui">Welle</span>. Wähle <span class="ui">Welle</span>.</li>
+  <li>Drei Dinge antworten. Die Leiste wechselt von <span class="ui">In Ruhe</span> zu <code>Stand 1</code>, zeigt eine Zeile namens Welle mit einem Balken über die ganze Animation und spielt ab. Das Panel öffnet das Formular des Effekts. Und über der Liste der Effekte erscheint eine graue Zeile: „Folgt den Effekten im Mittel bis auf 21 % ihrer größten Bewegung, am schlechtesten Punkt bis auf 146 %“.</li>
+  <li>Ziehe <span class="ui">Tempo</span> von 1.50 /s auf 0.48 /s herunter: „Wie schnell sie läuft, in Bereichen pro Sekunde.“</li>
+  <li>Ziehe <span class="ui">Wellenlänge</span> von x0.50 auf x0.61 hinauf: „Die Länge der Welle, in Bereichen. Klumpen können keine zeichnen, die kürzer als der halbe Bereich ist.“ Lass den Rest, wie er kam, darunter <span class="ui">Entlang</span> auf <span class="ui">Der Oberfläche</span>.</li>
+  <li>Hake im Formular <span class="ui">In jeder Animation</span> an: „An in jeder Animation, die keinen Abschnitt davon enthält. Ein in einer Animation platzierter Abschnitt hat dort Vorrang.“ Weiter unten im Panel zählt die Schaltfläche, auf der „Die 1 Animationen backen, die es brauchen“ stand, nun 8.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-ripple-play.webp"><img src="../img/soft-ripple.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug Weichkörper mit einem Effekt: die Leiste unter der Ansicht auf Stand 1 mit einer Zeile namens Welle und einem Balken von der Länge der Animation, und im Panel das Formular der Welle, mit Wellenlänge bei x0.61, Tempo bei 0.48 /s und In jeder Animation angehakt."></a>
+  <figcaption><span class="ui">Effekt hinzufügen</span>, <span class="ui">Welle</span>, das Tempo, die Wellenlänge und das Häkchen.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-ripple-look-play.webp"><img src="../img/soft-ripple-look.webp" width="480" height="455" loading="lazy" alt="Der Elementar von seiner rechten Seite in der Ansicht des Werkzeugs, übersät mit seinen Markierungen; eine schwache Welle zieht über ihn."></a>
+    <figcaption>Die Welle allein, in <code>Stand 1</code>.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Drehe die Ansicht und sieh hin. Die Welle ist klein und langsam, und am Umriss ist sie leichter zu sehen als auf der Oberfläche.</li>
+    </ol>
+    <div class="note"><p><strong>Das ist eine Vorschau.</strong> Die Leiste sagt es, <span class="ui">Nicht gebacken</span> in Orange neben der Länge der Animation, und die Rubrik <span class="ui">Clip</span> des Panels sagt es auch: „Nicht gebacken: Eine Datei spielt diese Animation ohne ihren Weichkörper.“ Für jeden Effekt, der von hier an hinzukommt, gilt bis Schritt 13 dasselbe.</p></div>
+    <div class="note"><p><strong>Das Formular ist da ehrlich.</strong> Eine graue Zeile unter dem Namen sagt: „Klumpen zeichnen eine lange Welle und keine Ringe: Auf Knochen ist dies der schwächste der Effekte.“ Ein Weichkörper aus Knochen kann schwellen und sich neigen, aber keinen feinen Ring zeichnen, der sich auf einem Teich ausbreitet.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>Die graue Zeile über der Liste.</strong> Sie sagt, wie genau die Klumpen in der gezeigten Animation dem folgen können, was die Effekte von ihnen verlangen, und sie ändert sich mit jedem Effekt und jeder Animation. Der Tooltip dazu: „Wie weit die Punkte von der Stelle entfernt sind, an der die Effekte sie haben wollen, als Anteil der größten Bewegung der Effekte: im Mittel über die Oberfläche und für den Punkt, der am weitesten entfernt ist. Mehr Detail verringert das nur, wo Klumpen fehlen. Das Ziel unter Anzeigen markiert die Punkte, die abweichen.“ Zu lesen ist die erste Zahl. Die zweite ist ein einzelner Punkt, und unter einer Welle bleibt sie bei jedem <span class="ui">Detail</span> nahe 150 %: Eine Welle entlang der Oberfläche eines dünnen Teils ist mehr, als Klumpen zeichnen können. Was das Backen zeichnet, ist die langsame Welle dieses Schritts, und sie ist sauber.</p></div>
+
+<h2 id="squash">6. Stauchen und Strecken, in sieben Animationen</h2>
+<ol>
+  <li>Drücke noch einmal <span class="ui">Effekt hinzufügen</span> und wähle <span class="ui">Stauchen &amp; Strecken</span>. Die Leiste bekommt eine zweite Zeile und einen orangefarbenen Balken. Ein Effekt wird in der Animation platziert, die die Leiste zeigt, wenn er hinzugefügt wird, also ist dieser in <code>Stand 1</code>.</li>
+  <li>Sein <span class="ui">Modus</span> ist <span class="ui">Aus der Bewegung</span>: „Aus der Bewegung liest den eigenen Weg des Körpers in der Animation. Mit Keys folgt der Stärke auf seinen Abschnitten.“ Es gibt also nichts zu keyen. Wo sich der Körper schnell bewegt, streckt er sich entlang seines Wegs, und wo er anhält, wird er gestaucht. Die Aufnahme lässt jede seiner Einstellungen, wie sie kam.</li>
+  <li>Rechtsklicke auf seinen Balken auf der Leiste. Ein Menü bietet <span class="ui">Für den ganzen Clip</span>, <span class="ui">In jeder Animation</span>, <span class="ui">Animationen wählen</span> und <span class="ui">Löschen</span> an. Öffne <span class="ui">Animationen wählen</span>: Es listet die acht Animationen auf, und <code>Stand 1</code> ist angehakt.</li>
+  <li>Hake die anderen eine nach der anderen an, alle außer <code>Attack 1</code>. Das Menü bleibt zwischen den Häkchen offen, und die Zeile des Effekts im Panel zählt hinauf bis „7 Animationen“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-squash-play.webp"><img src="../img/soft-squash.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug mit zwei Effekten: die Leiste auf Stand 1 mit einem grünen Balken für Welle und einem orangefarbenen für Stauchen &amp; Strecken, und im Panel das Formular von Stauchen &amp; Strecken."></a>
+  <figcaption><span class="ui">Stauchen &amp; Strecken</span> hinzugefügt, dann ein Rechtsklick auf seinen Balken und sechs Häkchen gesetzt.</figcaption>
+</figure>
+<ol start="5">
+  <li>Öffne das Auswahlfeld links auf der Leiste. Es listet <span class="ui">In Ruhe</span> und die acht Animationen auf, jede mit <span class="ui">Nicht gebacken</span> markiert. Fast jeder Schritt von hier bis zum Backen beginnt in diesem Auswahlfeld. Ein Effekt ohne Balken in der gezeigten Animation hat dort in seiner Zeile eine Schaltfläche <span class="ui">Platzieren</span>, und auf dem Balken der Welle steht „jede Animation“, wo immer sie allein durch ihr Häkchen wirkt.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/soft-strip-box.webp" width="520" height="259" loading="lazy" alt="Das Auswahlfeld der Leiste, über der Ansicht geöffnet: In Ruhe, dann Stand 1, Stand 2, Stand 3, Walk 1, Death 1, Birth, Attack 1 und Cinematic Stand One, jede gefolgt von den Worten Nicht gebacken; darunter die Leiste auf Stand 1 mit den zwei Balken.">
+  <figcaption>Das Auswahlfeld der Leiste.</figcaption>
+</figure>
+<div class="note"><p><strong>Warum sechs Häkchen und nicht ein einziger Druck.</strong> <span class="ui">In jeder Animation</span> würde den Effekt in alle acht setzen, und der Angriff soll in Schritt 8 einen stärkeren eigenen bekommen. Drei der acht sind auf der Leiste mit <span class="ui">Spielt einmal</span> markiert, nicht mit <span class="ui">Schleife</span>: <code>Death 1</code>, <code>Birth</code> und <code>Attack 1</code> halten an ihrem Ende an, und die Abspielschaltfläche der Leiste startet sie neu.</p></div>
+
+<h2 id="jiggle">7. Ein Wackeln, für die Gehanimation und den Angriff</h2>
+<p>Die Effekte bisher sind Formen, die über die Bewegung gelegt werden. Ein <span class="ui">Wackeln</span> ist anders: Es gibt dem Körper Gewicht, sodass er zurückbleibt, wenn die Animation ihn wirft, und danach zurückschwingt.</p>
+<ol>
+  <li>Wähle <code>Walk 1</code> im Auswahlfeld der Leiste, drücke <span class="ui">Effekt hinzufügen</span> und wähle <span class="ui">Wackeln</span>. Es kommt mit <span class="ui">Voreinstellung</span> auf <span class="ui">Gelee</span> und mit <span class="ui">In jeder Animation</span> schon angehakt, also steht auf seinem violetten Balken „jede Animation“.</li>
+  <li>Lies die grauen Zeilen unter den Schiebereglern. Die erste sagt, wie sich die Voreinstellung verhält: „Schwingt 1.6-mal pro Sekunde und ruht 4.7 s nach einem Stoß“. Die zweite handelt von der gezeigten Animation: „In dieser Animation schwingt er etwa 3.2% der Körpergröße.“</li>
+  <li>Entferne das Häkchen bei <span class="ui">In jeder Animation</span>. In der Zeile der Liste steht „in keiner Animation“, sein Balken verschwindet von der Leiste, und das Formular sagt: „Er wirkt noch in keiner Animation: Platziere ihn auf der Leiste unter der Ansicht oder aktiviere In jeder Animation.“</li>
+  <li>Drücke <span class="ui">Platzieren</span> in der Zeile des Wackelns auf der Leiste: „Platziert den Effekt über diese ganze Animation.“ Ein violetter Balken bedeckt die Gehanimation.</li>
+  <li>Drehe die Ansicht zur Seite und sieh der Gehanimation zu. Der Körper wiegt sich auf seinem Weg, ein wenig hinter seinen Knochen.</li>
+  <li>Wähle <code>Attack 1</code> im Auswahlfeld der Leiste und drücke auch dort <span class="ui">Platzieren</span>. Die Zeile zählt „2 Animationen“.</li>
+  <li>Im Angriff hat das Formular mehr zu sagen. „In dieser Animation schwingt er etwa 8.0% der Körpergröße.“ Dann „In dieser Animation wird der Körper stärker geworfen, als seine Grenze erlaubt: Der Stoß wurde zurückgehalten.“ Und „Diese Animation endet, während der Körper noch schwingt.“ Die 8.0% der ersten Zeile sind die <span class="ui">Grenze</span> selbst, und die zweite Zeile sagt, dass sie erreicht wurde: „Wie weit ein Teil höchstens von der Stelle wegschwingen darf, an der die Animation ihn hat, als Anteil der Bereichsgröße.“ Sie kommt mit 8 %, und die Aufnahme lässt sie dort. Die dritte Zeile wird in Schritt 13 behoben.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jiggle-play.webp"><img src="../img/soft-jiggle.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Attack 1 mit drei Effekten: ein Balken mit der Aufschrift jede Animation für Welle, eine Schaltfläche Platzieren und kein Balken für Stauchen &amp; Strecken, und ein violetter Balken für Wackeln; im Panel das Formular des Wackelns, auf der Voreinstellung Gelee."></a>
+  <figcaption><span class="ui">Wackeln</span> in <code>Walk 1</code> hinzugefügt, sein Häkchen entfernt, dann <span class="ui">Platzieren</span> dort und in <code>Attack 1</code>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-walk-play.webp"><img src="../img/soft-walk.webp" width="480" height="442" loading="lazy" alt="Der Elementar von seiner rechten Seite in der Ansicht des Werkzeugs, in seiner Gehanimation, übersät mit seinen Markierungen."></a>
+    <figcaption><code>Walk 1</code> mit dem Wackeln.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Warum nicht jede Animation.</strong> Ein Wackeln antwortet darauf, wie schnell sich die Bewegung des Körpers ändert. Die Gehanimation wiegt den Körper, und der Angriff wirft ihn. Eine ruhige Stand-Animation bewegt ihn kaum, und wo das so ist, sagt es das Formular: „Das ist zu wenig, um es zu sehen. Ein Wackeln antwortet darauf, wie schnell sich die Bewegung des Körpers ändert, und diese Animation bewegt sich langsam. Eine geringere Lockerheit lässt ihn weiter schwingen, und ein Stoß wirft ihn sofort.“ Die Aufnahme platziert das Wackeln später in zwei weiteren Animationen, in den Schritten 11 und 12. Noch etwas unterscheidet diesen Effekt von den anderen: „Ein Körper hat ein Wackeln.“</p></div>
+  </div>
+</div>
+
+<h2 id="attack">8. Ein stärkeres Stauchen für den Angriff</h2>
+<ol>
+  <li>Bleibe in <code>Attack 1</code>. Die Welle ist durch ihr Häkchen hier und das Wackeln durch seinen Balken. <span class="ui">Stauchen &amp; Strecken</span> ist es nicht: Seine Zeile zeigt <span class="ui">Platzieren</span> und keinen Balken.</li>
+  <li>Drücke <span class="ui">Effekt hinzufügen</span> und wähle noch einmal <span class="ui">Stauchen &amp; Strecken</span>. Der neue Effekt heißt Stauchen &amp; Strecken 2 und bekommt einen grünen Balken über den ganzen Angriff.</li>
+  <li>Ziehe in seinem Formular <span class="ui">Strecken</span> von 60 % auf 100 % („Wie weit es sich bei Tempo streckt.“) und <span class="ui">Stauchen</span> von 60 % auf 100 %: „Wie weit es bei einem Halt, einer Landung oder einer Umkehr gestaucht wird.“</li>
+  <li>Ziehe <span class="ui">Stärke</span> von 100 % auf 126 % hinauf: „Wie viel von Streckung und Stauchung unten die Bewegung erhält.“</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-attack-play.webp"><img src="../img/soft-attack.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Attack 1 mit vier Effekten, der vierte ein grüner Balken namens Stauchen &amp; Strecken 2, und im Panel sein Formular mit Stärke bei 126 % und Strecken und Stauchen bei 100 %."></a>
+  <figcaption>Ein zweites <span class="ui">Stauchen &amp; Strecken</span>, für eine Animation, und drei Schieberegler.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-attack-look-play.webp"><img src="../img/soft-attack-look.webp" width="480" height="373" loading="lazy" alt="Der Elementar von seiner rechten Seite in der Ansicht des Werkzeugs, beim Zuschlagen: ein Arm lang vor ihm ausgezogen, seine Markierungen ziehen hinterher."></a>
+    <figcaption><code>Attack 1</code>, von der Leiste aus abgespielt.</figcaption>
+  </figure>
+  <div>
+    <ol start="5">
+      <li>Drücke die Abspielschaltfläche der Leiste, um den Angriff noch einmal zu sehen; er spielt einmal und hält an. Der Arm geht nun spät los und kommt lang an.</li>
+    </ol>
+    <div class="note"><p><strong>Ein Körper, so viele Effekte, wie du willst.</strong> Jeder Effekt hat einen Namen, eine Zeile auf der Leiste und ein Häkchen neben seinem Namen in der Liste des Panels: „Aus: Der Effekt tut nichts und behält seine Einstellungen und Abschnitte.“ Ein Klick auf den Namen eines Effekts, auf der Leiste oder in der Liste, öffnet sein Formular. Die Aufnahme sieht auf diese Weise mehrmals auf frühere Effekte zurück und ändert nichts an ihnen.</p></div>
+  </div>
+</div>
+
+<h2 id="birth">9. Eine Geburt aus einer Pfütze</h2>
+<p><code>Birth</code> ist die Animation, die das Spiel abspielt, wenn der Elementar beschworen wird, und sie spielt einmal. Ein <span class="ui">Schmelzen</span>, das rückwärts läuft, lässt den Körper darin aus einer Pfütze steigen.</p>
+<ol>
+  <li>Wähle <code>Birth</code> im Auswahlfeld der Leiste, drücke <span class="ui">Effekt hinzufügen</span> und wähle <span class="ui">Schmelzen</span>. Ein magentafarbener Balken bedeckt die Animation.</li>
+  <li>Das Formular sagt, wie dieser Effekt seinen Balken liest: „Schmelzen liest seinen Abschnitt als Fortschritt: Wo der Abschnitt beginnt, steht der Körper, und wo er endet, ist er eine Pfütze.“ So, wie er kommt, ist er für eine Geburt also verkehrt herum: Der Elementar steht am Anfang und ist am Ende eine Pfütze.</li>
+  <li>Stelle <span class="ui">Reihenfolge</span> auf <span class="ui">Von unten</span>: „Welcher Teil zuerst geht.“</li>
+  <li>Hake <span class="ui">Läuft rückwärts</span> an: „Der Körper steigt aus seiner Pfütze: die Geburt einer beschworenen Kreatur.“ Am Ende der Animation steht der Elementar nun.</li>
+  <li>Ziehe <span class="ui">Pfützengröße</span> von x1.50 auf x1.82 hinauf: „Wie weit sie sich höchstens ausbreitet, in Standflächen. Ihre Tiefe ergibt sich aus dem Volumen des Körpers.“ Die graue Zeile darunter folgt: „Endet 24 % seiner Höhe tief“. Die Aufnahme probiert mehrere Größen, bevor sie bei dieser bleibt.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-melt-play.webp"><img src="../img/soft-melt.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Birth mit fünf Effekten, der fünfte ein magentafarbener Balken namens Schmelzen, und im Panel sein Formular: Reihenfolge Von unten, Pfützengröße x1.82, und Läuft rückwärts angehakt."></a>
+  <figcaption><span class="ui">Schmelzen</span> hinzugefügt, so gestellt, dass es von unten beginnt und rückwärts läuft, und seine Pfütze verbreitert.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-birth-look-play.webp"><img src="../img/soft-birth-look.webp" width="480" height="373" loading="lazy" alt="Der Elementar in der Ansicht des Werkzeugs von seiner rechten Seite, eine flache blaue Masse, die sich unter der Gischt seiner Geburt vom Boden erhebt."></a>
+    <figcaption><code>Birth</code>, von der Leiste aus abgespielt.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Drücke die Abspielschaltfläche der Leiste und drehe die Ansicht zur Seite. Der Körper liegt flach unter der Gischt der Geburt und erhebt sich aus sich selbst.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Der Rest des Formulars.</strong> <span class="ui">Festigkeit</span>: „Wie lange die Mitte steht, während das Äußere abläuft. Bei 0 Gelee: Die Mitte sackt zuerst ab. Voll Eis: Ein Kern steht bis zum Ende.“ <span class="ui">Ungleichmäßig</span>: „Teile schmelzen leicht unterschiedlich schnell, je nach Seed.“ Und <span class="ui">Bleibt in Decay-Animationen geschmolzen</span>: „Eine Animation namens Decay, die keinen eigenen Abschnitt setzt, hält die Pfütze.“ Die Aufnahme lässt alle drei, wie sie kommen.</p></div>
+
+<h2 id="sway">10. Ein Schwanken für Stand 2</h2>
+<p><code>Stand 1</code> behält nur die Welle und das Stauchen. Die anderen zwei Stand-Animationen bekommen je eine eigene Bewegung, die in dieser Animation platziert wird und nirgendwo sonst, und auch dort nur in einem Teil von ihr.</p>
+<ol>
+  <li>Wähle <code>Stand 2</code> im Auswahlfeld der Leiste, drücke <span class="ui">Effekt hinzufügen</span> und wähle <span class="ui">Schwabbeln</span>. Ein blauer Balken bedeckt die Animation.</li>
+  <li>Stelle <span class="ui">Muster</span> auf <span class="ui">Schwanken</span>: „Gelee streckt sich abwechselnd entlang der Achse und wird quer dazu dünner. Schwanken neigt die Spitze über die Basis. Rollen lässt eine Welle den Körper entlanglaufen.“</li>
+  <li>Kürze den Balken. Ziehe sein rechtes Ende nach links, bis etwa zur Mitte der Animation: Während du ziehst, gibt eine Beschriftung neben dem Balken seinen Abschnitt in Sekunden an. Ziehe dann sein linkes Ende ein wenig nach rechts. Ein Ende rastet am Abspielkopf und an den Enden anderer Balken ein, also setzt die Aufnahme zuerst den Abspielkopf dorthin, wo der Balken beginnen soll, auf dem Lineal über den Balken. Ihr Balken steht am Ende bei „0.091 - 2.527 s“ von den 4.934 s der Animation.</li>
+  <li>Ziehe <span class="ui">Stärke</span> von 8 % auf 30 % hinauf: „Wie weit es schwingt, als Anteil der Bereichsgröße.“</li>
+  <li>Ziehe <span class="ui">Tempo</span> von 1.00 /s auf 0.20 /s herunter: „Schwingungen pro Sekunde. In einer Schleifenanimation wird auf ganze Schwingungen pro Schleife gerundet, damit die Schleife schließt.“</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-sway-play.webp"><img src="../img/soft-sway.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Stand 2 mit sechs Effekten, der sechste ein blauer Balken namens Schwabbeln, der die erste Hälfte der Animation bedeckt, und im Panel sein Formular: Muster Schwanken, Stärke 30 %, Tempo 0.20 /s."></a>
+  <figcaption><code>Stand 2</code>: ein <span class="ui">Schwabbeln</span>, auf <span class="ui">Schwanken</span> gestellt, sein Balken gekürzt, dann groß und langsam gemacht.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand2-play.webp"><img src="../img/soft-stand2.webp" width="480" height="301" loading="lazy" alt="Der Elementar in der Ansicht des Werkzeugs in Stand 2, sein Oberkörper weit zu einer Seite gebeugt."></a>
+    <figcaption><code>Stand 2</code> mit dem Schwanken.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Drücke die Abspielschaltfläche der Leiste. Die ganze Gestalt neigt sich weit zu einer Seite und kommt zurück, und für den Rest der Animation steht sie so, wie das Spiel sie hat.</li>
+    </ol>
+    <div class="note"><p><strong>Ein Balken ist dort, wo der Effekt wirkt.</strong> Gekürzt lässt er den Rest der Animation, wie er war: Hier nimmt das Schwanken die erste Hälfte der Stand-Animation ein, und die zweite Hälfte ist die des Spiels. Die Leiste sagt, wie ein Balken bearbeitet wird: „Ziehe einen Balken zum Verschieben, ein Ende zum Skalieren, eine obere Ecke für das Ein- oder Ausblenden. Rechtsklick für mehr.“</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>Dreißig Prozent sind sehr viel.</strong> Eine Stärke ist ein Anteil der Bereichsgröße, und der Bereich ist hier die ganze Gestalt, mitsamt den Armen: 8 % sind schon breiter als ein Handgelenk. Bei 30 % beugt sich der Elementar hinüber, bis sein Kopf auf Höhe seiner Fäuste ist. Das ist es, was die Aufnahme gewählt hat. Für ein Schwanken, das noch als Stand-Animation zu erkennen ist, bleibe nahe bei den 8 %, mit denen es kommt.</p></div>
+
+<h2 id="blob">11. Ein Schwabbeln und ein Verklumpen für Stand 3</h2>
+<ol>
+  <li>Wähle <code>Stand 3</code> im Auswahlfeld der Leiste und füge ein zweites <span class="ui">Schwabbeln</span> hinzu. Es heißt Schwabbeln 2 und hat einen türkisfarbenen Balken. Lass sein <span class="ui">Muster</span> auf <span class="ui">Gelee</span> und sein <span class="ui">Tempo</span> bei 1.00 /s, und ziehe seine <span class="ui">Stärke</span> von 8 % auf 30 % hinauf.</li>
+  <li>Kürze seinen Balken von beiden Enden her, wie in Schritt 10, auf die Mitte der Animation: „0.419 - 1.549 s“ von den 2.767 s der Animation in der Aufnahme.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jelly-play.webp"><img src="../img/soft-jelly.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Stand 3 mit sieben Effekten, der siebte ein türkisfarbener Balken namens Schwabbeln 2 über der Mitte der Animation, und im Panel sein Formular mit Stärke bei 30 %."></a>
+  <figcaption><code>Stand 3</code>: ein zweites <span class="ui">Schwabbeln</span>, groß, in der Mitte der Animation.</figcaption>
+</figure>
+<ol start="3">
+  <li>Drücke <span class="ui">Platzieren</span> in der Zeile des Wackelns. Das Wackeln wirkt nun in einer dritten Animation, in der es auf ein Schwabbeln von 30 % sehr viel zu antworten hat.</li>
+  <li>Klicke in der Liste des Panels auf die Zeile des Wackelns, um sein Formular zu öffnen, und hake <span class="ui">An Ort halten</span> an: „Nimmt das Schwingen heraus, bei dem der ganze Körper als ein Stück zurückbleibt.“ Eine Einstellung gehört dem Effekt und nicht einem Balken, also gilt das auch in der Gehanimation und im Angriff.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-keep-play.webp"><img src="../img/soft-keep.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Stand 3 mit einem violetten Balken für das Wackeln über die ganze Animation, und im Panel das Formular des Wackelns, mit An Ort halten angehakt."></a>
+  <figcaption><span class="ui">Platzieren</span> für das Wackeln, und <span class="ui">An Ort halten</span>.</figcaption>
+</figure>
+<ol start="5">
+  <li>Füge ein <span class="ui">Verklumpen</span> hinzu. So, wie es kommt, mit <span class="ui">Stärke</span> bei 100 % und <span class="ui">Rundheit</span> bei 80 %, macht es aus dem Elementar einen einzigen glatten Sack mit eingezogenen Armen. Der Tooltip der Stärke zählt von 0 bis 1, wo der Schieberegler 0 % bis 100 % anzeigt: „0 ist das Modell und 1 der Klumpen: eine gerundete Form aus einer Kugel an jedem Klumpen.“</li>
+  <li>Passe seinen Balken dem des Schwabbelns an. Ziehe sein linkes Ende dorthin, wo der von Schwabbeln 2 beginnt, und sein rechtes Ende nach links, bis es am Ende des Balkens von Schwabbeln 2 einrastet: Eine gepunktete Linie zeigt, wann es so weit ist.</li>
+  <li>Mit dem Abspielkopf innerhalb des Balkens nimm den Effekt zurück, bis die Gestalt gerundet und noch als der Elementar zu erkennen ist: <span class="ui">Stärke</span> auf 40 %, <span class="ui">Schwellung</span> von 5 % auf 23 % hinauf („Etwas mehr Volumen beim Runden.“) und <span class="ui">Rundheit</span> von 80 % auf 13 % herunter: „Wie weit die Kugeln reichen. Niedrig schmiegt sich der Klumpen an den Körper und füllt nur seine Falten. In der Mitte rundet er den Körper als Ganzes. Voll ist er eine Kugel.“</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-blob-play.webp"><img src="../img/soft-blob.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Stand 3 mit acht Effekten, die Balken von Schwabbeln 2 und Verklumpen übereinander über der Mitte der Animation, und im Panel das Formular des Verklumpens: Stärke 40 %, Rundheit 13 %, Schwellung 23 %."></a>
+  <figcaption><span class="ui">Verklumpen</span> hinzugefügt, sein Balken angepasst, und drei Schieberegler.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand3-play.webp"><img src="../img/soft-stand3.webp" width="480" height="322" loading="lazy" alt="Der Elementar in der Ansicht des Werkzeugs in Stand 3, dick und gerundet in die Höhe gezogen, seine Falten gefüllt."></a>
+    <figcaption><code>Stand 3</code> mit alledem.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Was verschmilzt.</strong> Eine graue Zeile im Formular, „Teile, die näher als 16 % seiner Größe beieinanderliegen, verschmelzen hier.“, sagt, wie nah zwei Teile des Körpers beieinanderliegen müssen, damit das Verklumpen sie verbindet: ein Arm und die Brust, oder die zwei Fäuste. Sie wird dort gelesen, wo der Abspielkopf steht, und sie fällt mit der <span class="ui">Rundheit</span>.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>Die Grenze des Wackelns zeigt sich auch hier.</strong> In dieser Animation fügt sein Formular hinzu: „In dieser Animation wird der Körper stärker geworfen, als seine Grenze erlaubt: Der Stoß wurde zurückgehalten.“ Ein Schwabbeln von 30 % wirft den Körper weiter, als ein Schwingen von 8 % folgen kann. Das ist die <span class="ui">Grenze</span> bei der Arbeit, und die Aufnahme lässt es so.</p></div>
+
+<h2 id="death">12. Ein Tod, der tropft</h2>
+<p><code>Death 1</code> spielt ebenfalls einmal, und es ist die Animation, die die Aufnahme am meisten verändert. Neben der Welle wirken vier Effekte in ihr.</p>
+<ol>
+  <li>Wähle <code>Death 1</code> im Auswahlfeld der Leiste und drücke <span class="ui">Platzieren</span> in der Zeile des Wackelns: seine vierte Animation.</li>
+  <li>Rechtsklicke auf den orangefarbenen Balken von Stauchen &amp; Strecken und wähle <span class="ui">Löschen</span>. Der Balken verschwindet aus dieser Animation, und der Effekt bleibt in sechs.</li>
+  <li>Drücke <span class="ui">Platzieren</span> in der Zeile von Stauchen &amp; Strecken 2. Das starke Stauchen des Angriffs wirkt nun auch im Tod.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-death-play.webp"><img src="../img/soft-death.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Death 1: Balken für Welle, Wackeln und Stauchen &amp; Strecken 2 über die ganze Animation, und Schaltflächen Platzieren in den anderen Zeilen."></a>
+  <figcaption>Das Wackeln platziert, das erste Stauchen gelöscht, das zweite platziert.</figcaption>
+</figure>
+<ol start="4">
+  <li>Füge ein <span class="ui">Aufblasen</span> hinzu. Es kommt mit 50 %, und der Körper schwillt an wie ein Ballon.</li>
+  <li>Ziehe seine <span class="ui">Stärke</span> hinunter, durch null hindurch bis auf -32 %: „Wie stark das Volumen des Körpers wächst. Negativ lässt ihn zu seinen Knochen hin schrumpfen.“ Die sterbende Gestalt wird dünner.</li>
+  <li>Füge ein <span class="ui">Tropfen</span> hinzu. Von den Armen und der Brust hängen Stränge bis zum Boden. Ziehe <span class="ui">Stellen</span> von 6 auf 16 hinauf: „Wie viele Stränge. Sie hängen dort, wohin eine Flüssigkeit laufen würde: Tiefpunkte und Flächen, die über den Überhang hinaus nach unten zeigen, das größte Einzugsgebiet zuerst, im Abstand voneinander.“ In der Zeile unter den Schiebereglern steht nun „16 Stränge an 48 Knochen“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-drip-play.webp"><img src="../img/soft-drip.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Death 1 mit zehn Effekten, der Elementar am Ende seiner Todesanimation, von dem blaue Stränge bis zum Boden hängen, und im Panel das Formular des Tropfens mit Stellen bei 16."></a>
+  <figcaption>Ein <span class="ui">Aufblasen</span>, in ein Schrumpfen verkehrt, und ein <span class="ui">Tropfen</span> mit sechzehn Strängen.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-death-look-play.webp"><img src="../img/soft-death-look.webp" width="480" height="309" loading="lazy" alt="Der Elementar in der Ansicht des Werkzeugs mitten in seiner Todesanimation, zurückgeworfen, Stränge aus Wasser aus seinen Armen gezogen."></a>
+    <figcaption><code>Death 1</code>, von der Leiste aus abgespielt.</figcaption>
+  </figure>
+  <div>
+    <ol start="7">
+      <li>Spiele den Tod einige Male ab und drehe die Ansicht um ihn herum. Das Formular sagt, wie sich die Stränge in einer Animation wie dieser verhalten: „Einmal abgespielt wachsen die Stränge ab dem Beginn des Abschnitts und halten. In einer Schleifenanimation hängen sie durchgehend in ihrer Länge.“</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Ein Strang besteht aus eigenem Mesh und eigenen Knochen.</strong> Die sechzehn sind ein neues Mesh namens Soft Drips, an drei Knochen je Strang, und beides wird dem Modell mit dem Effekt hinzugefügt, vor jedem Backen: 48 Knochen mehr. Ein Strang hängt am Kopf, also wird der Kopf jetzt kopiert. Das Panel zählt 8 unverändert benutzte Knochen, wo es 9 zählte, und die eigenen Kosten des Körpers steigen von 33 Knochen auf 34. Das Auswahlfeld <span class="ui">Voreinstellung</span> des Formulars enthält Materialien, und die Aufnahme lässt es auf <span class="ui">Schleim</span>: „Ein Material: wie der Hals dünner wird, wie schnell es läuft, wie dick es ist und wie stark die Stränge versetzt sind.“</p></div>
+
+<h2 id="bake">13. Backen</h2>
+<p>Zehn Effekte sind platziert, und das Modell ist immer noch das, das das Spiel ausgeliefert hat: Bei jeder Animation auf der Leiste steht <span class="ui">Nicht gebacken</span>. Ein Backen führt den Körper Schritt für Schritt durch eine Animation, rechnet aus, was jeder Klumpen tut, und schreibt das als Keys.</p>
+<ol>
+  <li>Scrolle das Panel hinunter zu seiner Rubrik <span class="ui">Clip</span>. Die Aufnahme ist noch auf <code>Death 1</code>, und es geht mit jeder Animation.</li>
+  <li>Drücke die lange Schaltfläche, auf der „Die 8 Animationen backen, die es brauchen“ steht: „Backt der Reihe nach jede Animation, in der ein Weichkörper wirkt und die nicht gebacken oder veraltet ist, als einen Rückgängig-Schritt.“</li>
+  <li>Ein Fortschrittsbalken zählt die Animationen ab, in der Aufnahme etwas über eine Sekunde für jede, mit <span class="ui">Abbrechen</span> daneben. Wenn es fertig ist, steht auf der Leiste <span class="ui">Gebacken</span>, und die Rubrik sagt, was geschrieben wurde.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bake-play.webp"><img src="../img/soft-bake.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug nach dem Backen: die Leiste auf Death 1, auf der Gebacken steht, und die Rubrik Clip des Panels mit einer Zeile, die mit Gebacken: 90 Klumpen beginnt."></a>
+  <figcaption>Die Schaltfläche, das Abzählen und das Ergebnis.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-baked.webp" width="313" height="536" loading="lazy" alt="Die Rubrik Clip nach dem Backen: Gebacken: 90 Klumpen, 18417 Keys, innerhalb von 0.066, folgt bis auf 2 %; die Schaltflächen Erneut backen und Backen aufheben; Letztes Backen, 8 Animationen: 90 Klumpen, 93027 Keys, innerhalb von 0.103, folgt bis auf 19 %; Ein Backen setzt Keys direkt auf 8 Knochen. Darunter Probleme (3): zwei Zeilen in Grau, die erste mit einer Schaltfläche, Jeden Knochen kopieren, und eine dritte in Orange.">
+    <figcaption>Das Backen der Aufnahme.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>90 Klumpen, 18417 Keys.</strong> Die erste Zeile ist die Animation, die die Leiste zeigt, der Tod. Alle 90 Klumpen haben darin Keys bekommen: die 8 unverändert benutzten Knochen, die 18 Kopien, die 16 auf der Oberfläche und die 48 Knochen der Stränge.</li>
+      <li><strong>Letztes Backen, 8 Animationen: 93027 Keys.</strong> Die zweite Zeile ist der ganze Druck auf die Schaltfläche. Das ist es, was der Weichkörper der Datei hinzufügt.</li>
+      <li><strong>Innerhalb von 0.066.</strong> Wie weit der gekeyte Körper von dem abweicht, der Schritt für Schritt durchgerechnet wurde, in den eigenen Einheiten des Modells. Der Elementar ist etwa 190 davon hoch.</li>
+      <li><strong>Folgt bis auf.</strong> Die erste Zahl der grauen Zeile aus Schritt 5: wie weit die Punkte am Ende im Mittel von der Stelle entfernt sind, an der die Effekte sie haben wollten, als Anteil der größten Bewegung der Effekte.</li>
+      <li><strong><span class="ui">Erneut backen</span> und <span class="ui">Backen aufheben</span>.</strong> Ein Backen ist nicht endgültig. Ändere einen Effekt, und seine Animationen sind veraltet und werden erneut gebacken. <span class="ui">Backen aufheben</span>: „Stellt die Keys der Animation wieder her, wie sie vor dem Backen waren.“</li>
+    </ul>
+    <div class="note"><p><strong>Probleme (3).</strong> Zwei der drei stehen in Grau und sind Informationen. Das erste sind wieder die Knochen aus Schritt 4, jetzt acht, mit einer Schaltfläche, <span class="ui">Jeden Knochen kopieren</span>, die den Körper mit Kopien von ihnen neu erstellen würde. Das zweite sagt, dass drei gebackene Animationen den Körper stärker werfen, als die <span class="ui">Grenze</span> des Wackelns erlaubt, und dass der Stoß dort zurückgehalten wurde: der Angriff, der Tod und <code>Stand 3</code>. In keinem von beiden ist etwas falsch.</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>Das dritte steht in Orange, und die Aufnahme lässt es so.</strong> „Soft, 2 einmal abgespielte Animationen enden, während der Körper noch schwingt. Verlängere das Ausblenden des Wackelns oder senke das Nachschwingen.“ Es sind <code>Attack 1</code> und <code>Death 1</code>. Nach einer Animation, die einmal spielt, geht das Spiel zu einer anderen über, also springt ein Körper, der beim letzten Frame neben seiner Pose liegt. Die Abhilfe liegt auf der Leiste. Wähle <code>Attack 1</code> und ziehe am Balken des Wackelns die obere rechte Ecke nach links, etwa eine Drittelsekunde: Das ist sein Ausblenden, und über dessen Dauer klingt das Schwingen auf nichts ab. Tue dasselbe in <code>Death 1</code>. Beide Animationen sind dann veraltet, also drücke noch einmal die lange Schaltfläche, die nun 2 zählt. Die Zeile ist aus der Liste verschwunden, und der Körper ist beim letzten Frame von beiden auf seiner Animation.</p></div>
+
+<h2 id="preview">14. Abspielen</h2>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Vorschau</span>. Die Markierungen sind weg, und das Modell spielt mit seinem Weichkörper: Eine gebackene Animation spielt ihn überall ab, wo das Modell spielt.</li>
+  <li>Gehe die acht in der Liste <span class="ui">Animation</span> durch, wie es die Aufnahme tut, und drehe die Ansicht. Die Geburt und der Tod sind die zwei Clips oben auf der Seite. Dieser hier zeigt <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code> und <code>Attack 1</code>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-preview-play.webp"><img src="../img/soft-preview.webp" width="640" height="539" loading="lazy" alt="Der Elementar in der Vorschau von seiner rechten Seite, beim Zuschlagen, beide Arme lang vor ihm ausgezogen."></a>
+  <figcaption><span class="ui">Vorschau</span>: vier der acht, gebacken.</figcaption>
+</figure>
+
+<h2 id="save">15. Speichern</h2>
+<ol>
+  <li>Gehe in der Seitenleiste zurück zur <span class="ui">Werkstatt</span>, wo das Werkzeug ist, wie du es verlassen hast, und drücke <span class="ui">Speichern unter</span> in der Gruppe <span class="ui">Dokument</span> des Menübands (<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>S</kbd>). Das Modell kam aus dem Spiel und hat noch keine eigene Datei. Wähle selbst einen Ordner und einen Namen. Die Aufnahme geht in den Ordner <code>samples</code> des Programms, wählt dort <code>WaterElementalSoftBodyFinal.wem</code> und stimmt dem Ersetzen zu.</li>
+  <li>Oben rechts im Fenster steht „WaterElementalSoftBodyFinal.wem gespeichert“, und der Punkt ist vom Namen des Tabs verschwunden. Eine <code>.wem</code> bewahrt einen Weichkörper im Ganzen, mit seinen Effekten, seinen Balken und allem Gebackenen, also öffnet sich die Datei im Werkzeug so, wie sie verlassen wurde.</li>
+  <li>Für eine Datei, die das Spiel liest, drücke <span class="ui">Exportieren</span> und wähle <span class="ui">Als MDX exportieren</span>. Der Export schreibt jeden Klumpen als Knochen und jedes Backen als die Keys dieses Knochens, ob Schritt 16 gemacht wird oder nicht.</li>
+</ol>
+<p>Backe, bevor du exportierst. Eine Animation mit Effekten und ohne Backen geht so hinaus, wie das Spiel sie ausgeliefert hat, es sei denn, dem Exportdialog wird gesagt, sie unterwegs zu backen, und die Problemliste des Panels sagt es, solange noch eine übrig ist. So oder so bleiben die eigenen Dateien des Spiels, wie sie waren: Das Modell wurde aus seinen Archiven gelesen, und was du speicherst, ist eine Datei von dir.</p>
+
+<h2 id="bones">16. Die Knochen ansehen</h2>
+<p>Dieser Schritt ist ein Blick ins Innere, und du kannst ihn auslassen. Eine exportierte Datei bekommt ihre Knochen auch ohne ihn. Er zeigt, was diese Knochen sind. Die Aufnahme macht ihn nach dem Speichern, also behält ihre Datei den Weichkörper.</p>
+<ol>
+  <li>Drücke am Fuß des Panels <span class="ui">Klumpen zu echten Knochen machen</span>: „Fügt die Kopien und die Oberflächenklumpen dem Modell als Knochen hinzu: Die Bahnen werden Skin-Gewichte und die gebackenen Spuren Keys. So lassen sie sich in Skin oder Animationen von Hand bearbeiten. Der Weichkörper ist danach fort.“</li>
+  <li>Ein Dialog sagt zuerst, was das bedeutet: „Jeder Weichkörper des Modells wird zu Knochen, und was seine Effekte tun, bleibt als deren Keys. Die Körper, ihre Effekte und ihre Abschnitte sind danach fort.“ Drücke <span class="ui">Knochen erstellen</span>.</li>
+  <li>Das Werkzeug ist wieder in seinem Anfangszustand, ohne Körper, und mit der Zeile „34 Knochen mit 67006 Keys erstellt.“ Die Leiste ist weg. Die Liste der Meshes hat eine dritte Zeile, Soft Drips, mit 400 Punkten: die Stränge. Das Modell spielt wie einen Moment zuvor.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bones-play.webp"><img src="../img/soft-bones.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug Weichkörper wieder in seinem Anfangszustand nach Knochen erstellen: keine Leiste, drei Meshes in der Liste, das dritte namens Soft Drips, und die Zeile 34 Knochen mit 67006 Keys erstellt."></a>
+  <figcaption><span class="ui">Klumpen zu echten Knochen machen</span>, der Dialog dazu und <span class="ui">Knochen erstellen</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-nodes-name.webp" width="480" height="540" loading="lazy" alt="Der Elementar im Arbeitsbereich Knoten, sein Skelett in blassen Linien über ihn gezeichnet, und am Zeiger eine Beschriftung, auf der Soft_03 über spine_C0_5_jnt steht.">
+    <figcaption><span class="ui">Knoten</span>, mit dem Zeiger auf einem der erstellten Knochen.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>Wähle in der Seitenleiste <span class="ui">Knoten</span>. Das Skelett wird über das Modell gezeichnet. Lass den Zeiger auf einem Gelenk ruhen, um seinen Namen und den Knochen zu lesen, an dem es hängt: Das Bild zeigt <code>Soft_03</code>, unter <code>spine_C0_5_jnt</code>.</li>
+      <li>Es gibt drei Arten. Jede Kopie ist nach ihrem Knochen benannt und hängt an ihm: <code>arm_L0_end_jnt_soft</code> unter <code>arm_L0_end_jnt</code>. Die Klumpen der Oberfläche sind nach dem Körper benannt, <code>Soft_01</code> bis <code>Soft_16</code>, und jeder hängt an dem Knochen, auf dessen Haut er steht. Diese zwei Arten sind die 34. Die Knochen der Stränge sind seit Schritt 12 im Modell, drei je Strang: <code>Drip 02 base</code>, <code>Drip 02 neck</code> und <code>Drip 02 tip</code> hängen an <code>spine_C0_5_jnt</code>. Sie alle tragen die Keys, die das Backen geschrieben hat. Sie sind jetzt gewöhnliche Knochen, und <span class="ui">Skin</span> und <span class="ui">Animationen</span> bearbeiten sie wie alle anderen.</li>
+    </ol>
+  </div>
+</div>
+<div class="note warn"><p><strong>Danach sind die Effekte fort.</strong> Das Tempo der Welle, die Pfütze des Schmelzens und jeder Balken auf der Leiste sind zu Keys geworden, und Keys sind alles, was sich noch bearbeiten lässt. Ein <span class="ui">Rückgängig</span> (<kbd>Strg</kbd>+<kbd>Z</kbd>) bringt den Körper mit allem zurück, was er hatte, und die Datei aus Schritt 15 enthält ihn noch. Speichere unter einem anderen Namen, wenn du nach diesem Schritt noch einmal speicherst.</p></div>
+
+<h2 id="next">Wie es weitergeht</h2>
+<p>Das Werkzeug enthält einen Effekt, den die Aufnahme nicht verwendet: <span class="ui">Beule</span> wölbt an einer Stelle des Körpers eine Erhebung auf und kann sie eine Gliedmaße entlangschicken. Ein <span class="ui">Schmelzen</span>, das vorwärts läuft, passt zu einem Tod, und der Tod in der Beispieldatei endet in einem. <span class="ui">Weichheit malen</span> macht einen Teil eines Körpers steif: „Malt, wie weich jeder Punkt ist. Ein Körper beginnt überall weich, darum beginnt der Pinsel auf Subtrahieren: Ein Strich macht steif, was unter ihm liegt. Gehalten macht Strg das Gegenteil des Pinsels, Umschalt glättet. Ein Neuerstellen behält das Gemalte.“</p>
+<p><span class="ui">Reitet starr mit</span> ist für ein Teil wie die Armreife gedacht: „Angehakt bewegt und dreht sich ein Teil als ein Stück mit dem Körper und dehnt sich nie: ein Armreif, ein Sattel, eine Rüstung. Ohne Haken verlässt ein Teil, das zum Mitreiten dazukam, den Körper wieder; ein Teil, das dem Körper gehörte, ist wieder weich.“ Und <span class="ui">Schnellstart</span>, neben <span class="ui">Effekt hinzufügen</span>, richtet einen ganzen Körper mit einem Druck ein: „Ein Klick setzt die Effekte des Körpers und wo sie wirken. Jeder ist nur ein Ausgangspunkt.“ Eine seiner Optionen ist <span class="ui">Wasserelementar</span>.</p>
+<p><a href="workshop.html">Werkstatt</a> listet die anderen Werkzeuge des Arbeitsbereichs auf. In <a href="animations.html">Animationen</a> lassen sich die Keys der erstellten Knochen von Hand ändern. <a href="tutorial-mana.html">Ein Mana-Elementar</a> bemalt das Reforged-Modell des Wasserelementars neu, und <a href="tutorial-repose.html">Eine Ruhehaltung für den Grunzer</a> richtet ein anderes Modell der Definitive Edition auf.</p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

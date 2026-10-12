@@ -224,6 +224,27 @@
 <a class="sec" href="tutorial-repose.html#save">Poi salvalo</a>
 <a class="sec" href="tutorial-repose.html#next">E poi</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un corpo morbido per l&#x27;elementale dell&#x27;acqua</a>
+<a class="sec" href="tutorial-soft.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-soft.html#open">1. Apri l&#x27;elementale dell&#x27;acqua</a>
+<a class="sec" href="tutorial-soft.html#edit">2. In modalità Modifica, e allo strumento</a>
+<a class="sec" href="tutorial-soft.html#points">3. Scegli ciò che diventa morbido</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. I blocchi</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Un&#x27;increspatura, in ogni animazione</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Schiaccia e allunga, in sette animazioni</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un tremolio, per la camminata e l&#x27;attacco</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Uno schiacciamento più forte per l&#x27;attacco</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Una nascita da una pozza</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un&#x27;oscillazione per Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Un ondeggiamento e una massa per Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Una morte che gocciola</a>
+<a class="sec" href="tutorial-soft.html#bake">13. La cottura</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Riproducilo</a>
+<a class="sec" href="tutorial-soft.html#save">15. Salvalo</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Guarda le ossa</a>
+<a class="sec" href="tutorial-soft.html#next">E poi</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -234,7 +255,7 @@
 <p class="standfirst">L'Officina contiene gli strumenti che lavorano sull'intero modello, o che vi portano qualcosa da un altro. Ognuno è una piccola area di lavoro a sé: sceglierne uno cambia il gruppo <span class="ui">Officina</span> della barra multifunzione, il pannello e ciò che la vista mostra.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Officina: il suo menu degli strumenti aperto sotto la barra multifunzione, che elenca cinque strumenti sotto Animazione, quattro sotto Scena e uno sotto Telecamera, con Riscala scena spuntato, e il modulo di quello strumento nel pannello a destra. Due segni numerati.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Officina: il suo menu degli strumenti aperto sotto la barra multifunzione, che elenca sei strumenti sotto Animazione, quattro sotto Scena e uno sotto Telecamera, con Riscala scena spuntato, e il modulo di quello strumento nel pannello a destra. Due segni numerati.">
   <figcaption>L'<span class="ui">Officina</span>, con il suo menu degli strumenti aperto e <span class="ui">Riscala scena</span> scelto.</figcaption>
 </figure>
 <ol class="legend">
@@ -244,7 +265,7 @@
 
 <h2 id="for">A cosa serve</h2>
 <p>Le altre aree di lavoro modificano ciascuna una parte di un modello, una cosa alla volta. Uno strumento dell'Officina è un lavoro intero: cambiare le dimensioni del modello, portare qui le animazioni di un altro modello, rompere un muro in macerie. Chiede poche scelte, mostra che cosa accadrebbe e lo fa con una sola pressione.</p>
-<p>Sono dieci, in tre gruppi: <span class="ui">Animazione</span>, <span class="ui">Scena</span> e <span class="ui">Telecamera</span>.</p>
+<p>Sono undici, in tre gruppi: <span class="ui">Animazione</span>, <span class="ui">Scena</span> e <span class="ui">Telecamera</span>.</p>
 
 <h2 id="tools">Gli strumenti</h2>
 <div class="tw">
@@ -256,6 +277,7 @@
       <tr><td><span class="ui">Fasi di posa</span></td><td>Vincoli, IK e fisica che agiscono sulla posa dopo l&#x27;animazione, in quest&#x27;ordine. Un&#x27;esportazione li cuoce in chiavi.</td></tr>
       <tr><td><span class="ui">Livelli di animazione</span></td><td>Sovrapponi altre animazioni a una principale, ciascuna su alcune delle sue tracce e con un peso animato a chiavi nel tempo, poi cuoci ciò che mostra la vista in una nuova animazione.</td></tr>
       <tr><td><span class="ui">Riduci chiavi</span></td><td>Rimuove le chiavi la cui assenza non sposta nulla di ciò che il modello disegna oltre la tolleranza, in nessun fotogramma. La vista mostra il risultato; il modello cambia solo con Applica.</td></tr>
+      <tr><td><span class="ui">Corpo morbido</span></td><td>Rende morbida una parte del modello. La sua pelle segue dei blocchi creati dallo strumento, effetti come un'increspatura, un tremolio, un rigonfiamento o uno scioglimento vengono sovrapposti alle animazioni, e una cottura scrive ciò che fanno i blocchi come chiavi sulle ossa, che qualsiasi gioco riproduce. Il tutorial <a href="tutorial-soft.html">Un corpo morbido per l'elementale dell'acqua</a> lo percorre per intero.</td></tr>
       <tr><td><span class="ui">Riscala scena</span></td><td>Rende l&#x27;intero modello più grande o più piccolo: le sue mesh, i nodi e le animazioni, e con essi gli emettitori di particelle, di nastri e PopcornFX. La vista può mostrarne un&#x27;anteprima; il modello cambia solo con Riscala.</td></tr>
       <tr><td><span class="ui">Unisci scena</span></td><td>Porta un altro modello in questo sotto un gruppo che puoi selezionare, spostare, ruotare e scalare. Sceglierne uno apre le Opzioni di unione, dove scegli quali sue parti e animazioni arrivano e come, e cosa si vede e quando; con Maiusc lo unisce subito con i valori predefiniti. Fai clic su un gruppo nella vista per selezionarlo.</td></tr>
       <tr><td><span class="ui">Frattura</span></td><td>Rompe le mesh scelte in pezzi, lungo piani che posizioni tu o attorno a un centro. Ogni pezzo riceve un osso proprio, che la fisica muove o che animi tu con le chiavi, e un'esplosione può essere riprodotta sulla bozza prima che qualcosa di tutto ciò diventi parte del modello.</td></tr>

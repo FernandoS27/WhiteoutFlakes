@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: un cuerpo blando para el elemental de agua - Guía de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guía</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La ventana</a>
+<a class="sec" href="index.html#modes">Dos modos</a>
+<a class="sec" href="index.html#file">El recuadro y el menú Archivo</a>
+<a class="sec" href="index.html#menus">Los menús</a>
+<a class="sec" href="index.html#ribbon">La cinta de opciones</a>
+<a class="sec" href="index.html#rail">La barra lateral y los espacios de trabajo</a>
+<a class="sec" href="index.html#tabs">Pestañas de documento</a>
+<a class="sec" href="index.html#panels">Paneles, ventanas y la bandeja</a>
+<a class="sec" href="index.html#open">Abrir un modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moverse por la vista</a>
+<a class="sec" href="navigation.html#mouse">El ratón</a>
+<a class="sec" href="navigation.html#fly">Volar</a>
+<a class="sec" href="navigation.html#frame">Encuadrar</a>
+<a class="sec" href="navigation.html#cube">El Cubo de vista</a>
+<a class="sec" href="navigation.html#menu">La barra de la vista</a>
+<a class="sec" href="navigation.html#cameras">Cámaras del modelo</a>
+<a class="sec" href="navigation.html#trackpad">En el trackpad de un Mac</a>
+<a class="sec" href="navigation.html#hand">Para la mano izquierda</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edición</a>
+<button class="fold" type="button" aria-label="Mostrar u ocultar las páginas de esta sección" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Los once espacios de trabajo</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, guardar, salir</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Deshacer y Rehacer</a>
+<a class="sec" href="edit-mode.html#select">Seleccionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Rotar y Escalar</a>
+<a class="sec" href="edit-mode.html#wheel">La rueda</a>
+<a class="sec" href="edit-mode.html#tools">Herramientas que primero muestran y después cambian</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que comparten los espacios de trabajo</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodos</a>
+<a class="sec" href="nodes.html#for">Para qué sirve</a>
+<a class="sec" href="nodes.html#controls">Los controles más importantes</a>
+<a class="sec" href="nodes.html#setup">Cómo se configura</a>
+<a class="sec" href="nodes.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malla</a>
+<a class="sec" href="mesh.html#for">Para qué sirve</a>
+<a class="sec" href="mesh.html#controls">Los controles más importantes</a>
+<a class="sec" href="mesh.html#setup">Cómo se configura</a>
+<a class="sec" href="mesh.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para qué sirve</a>
+<a class="sec" href="uv.html#controls">Los controles más importantes</a>
+<a class="sec" href="uv.html#setup">Cómo se configura</a>
+<a class="sec" href="uv.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">Para qué sirve</a>
+<a class="sec" href="normals.html#controls">Los controles más importantes</a>
+<a class="sec" href="normals.html#setup">Cómo se configura</a>
+<a class="sec" href="normals.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Piel</a>
+<a class="sec" href="skin.html#for">Para qué sirve</a>
+<a class="sec" href="skin.html#controls">Los controles más importantes</a>
+<a class="sec" href="skin.html#setup">Cómo se configura</a>
+<a class="sec" href="skin.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para qué sirve</a>
+<a class="sec" href="physics.html#modes">Dos modos</a>
+<a class="sec" href="physics.html#controls">Los controles más importantes</a>
+<a class="sec" href="physics.html#setup">Cómo se configura</a>
+<a class="sec" href="physics.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiales</a>
+<a class="sec" href="materials.html#for">Para qué sirve</a>
+<a class="sec" href="materials.html#controls">Los controles más importantes</a>
+<a class="sec" href="materials.html#setup">Cómo se configura</a>
+<a class="sec" href="materials.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efectos</a>
+<a class="sec" href="effects.html#for">Para qué sirve</a>
+<a class="sec" href="effects.html#controls">Los controles más importantes</a>
+<a class="sec" href="effects.html#setup">Cómo se configura</a>
+<a class="sec" href="effects.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animaciones</a>
+<a class="sec" href="animations.html#for">Para qué sirve</a>
+<a class="sec" href="animations.html#controls">Los controles más importantes</a>
+<a class="sec" href="animations.html#setup">Cómo se configura</a>
+<a class="sec" href="animations.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfiles</a>
+<a class="sec" href="profiles.html#for">Para qué sirve</a>
+<a class="sec" href="profiles.html#controls">Los controles más importantes</a>
+<a class="sec" href="profiles.html#setup">Cómo se configura</a>
+<a class="sec" href="profiles.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Taller</a>
+<a class="sec" href="workshop.html#for">Para qué sirve</a>
+<a class="sec" href="workshop.html#tools">Las herramientas</a>
+<a class="sec" href="workshop.html#controls">Los controles de Transferir animaciones</a>
+<a class="sec" href="workshop.html#work">Cómo se trabaja</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriales</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa a partir de una caja</a>
+<a class="sec" href="tutorial-house.html#tools">Lo que usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un modelo nuevo</a>
+<a class="sec" href="tutorial-house.html#floor">2. El suelo: una caja</a>
+<a class="sec" href="tutorial-house.html#walls">3. Las paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. El tejado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un hastial rehundido</a>
+<a class="sec" href="tutorial-house.html#corners">6. Esquinas achaflanadas</a>
+<a class="sec" href="tutorial-house.html#mirror">7. El otro extremo, por reflejo</a>
+<a class="sec" href="tutorial-house.html#slice">8. Más puntos para doblar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Dóblala</a>
+<a class="sec" href="tutorial-house.html#next">10. Guárdala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Un mapa UV para la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Al espacio de trabajo UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Mira dónde se rompe el mapa</a>
+<a class="sec" href="tutorial-uv.html#base">4. La primera costura: alrededor de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Tres bucles más</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Quita un corte: el hastial</a>
+<a class="sec" href="tutorial-uv.html#roof">7. El tejado, y las aristas cortas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplanar y empaquetar: Despliegue rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anillos</a>
+<a class="sec" href="tutorial-uv.html#save">10. Comprueba y guarda</a>
+<a class="sec" href="tutorial-uv.html#paint">Y después: píntala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materiales y normales para la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un perfil para Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Trae la pintura</a>
+<a class="sec" href="tutorial-materials.html#material">4. El material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Un segundo material, para Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dale a la malla su material</a>
+<a class="sec" href="tutorial-materials.html#look">7. Mírala de otras dos maneras</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Dóblala un poco</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normales y tangentes</a>
+<a class="sec" href="tutorial-materials.html#save">10. Mírala entera y guarda</a>
+<a class="sec" href="tutorial-materials.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elemental de maná</a>
+<a class="sec" href="tutorial-mana.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abre el Elemental de agua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Al modo de edición, y a Materiales</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Trae los cincuenta fotogramas</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dale al cuerpo el primer fotograma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo mismo para el mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Pon los fotogramas en reproducción</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. El conjunto del mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abre el Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un bucle global en el que poner las claves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Dos claves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suaviza la entrada y la salida</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reprodúcelo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guárdalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una pose de reposo para el bruto</a>
+<a class="sec" href="tutorial-repose.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abre el bruto</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Al modo de edición, y a Nodos</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activa Posar y calcula</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levanta la cabeza</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la cabeza hacia el frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Separa las manos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Conviértela en el reposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reprodúcelo</a>
+<a class="sec" href="tutorial-repose.html#save">Luego, guárdalo</a>
+<a class="sec" href="tutorial-repose.html#next">Y después</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un cuerpo blando para el elemental de agua</a>
+<a class="sec" href="tutorial-soft.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-soft.html#open">1. Abre el elemental de agua</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Al modo de edición, y a la herramienta</a>
+<a class="sec" href="tutorial-soft.html#points">3. Elige lo que se vuelve blando</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Los bultos</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Una onda, en todas las animaciones</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Aplastar y estirar, en siete animaciones</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un temblor, para la marcha y el ataque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Un aplastamiento más fuerte para el ataque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Un nacimiento desde un charco</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un vaivén para Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Un bamboleo y una masa para Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Una muerte que gotea</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Hornea</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Reprodúcelo</a>
+<a class="sec" href="tutorial-soft.html#save">15. Guárdalo</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Mira los huesos</a>
+<a class="sec" href="tutorial-soft.html#next">Y después</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-soft">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: un cuerpo blando para el elemental de agua</h1>
+<p class="standfirst">El Elemental de agua de Warcraft III está hecho de agua y animado como cualquier otra criatura: sus animaciones giran sus huesos, y su piel va adonde la llevan los huesos y a ningún otro sitio. Nada en él ondula, se queda atrás ni se hincha. La herramienta <span class="ui">Cuerpo blando</span> pone ese segundo movimiento sobre el primero. Una onda recorre la piel, un brazo se estira al dar su puñetazo, el cuerpo se alza desde un charco en su nacimiento y se escurre en hebras en su muerte, y todo ello acaba como claves en huesos, que es lo único que un juego puede reproducir. Dieciséis pasos, todos menos uno con un clip que puedes reproducir, y casi todos en una sola herramienta del <span class="ui">Taller</span>.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/soft-birth-after-play.webp"><img src="../img/soft-birth-after.webp" width="540" height="444" loading="lazy" alt="El elemental de agua en Vista previa, visto desde su derecha, a medio alzarse desde un charco y encorvado, bajo la rociada de su nacimiento."></a>
+    <figcaption><code>Birth</code> cuando los pasos están hechos: el cuerpo se alza desde un charco.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/soft-death-after-play.webp"><img src="../img/soft-death-after.webp" width="540" height="444" loading="lazy" alt="El elemental desde su derecha al final de su muerte: una figura adelgazada con hebras de agua que le cuelgan de los brazos y del pecho hasta el suelo."></a>
+    <figcaption><code>Death 1</code>: zarandeado, adelgazado y escurriéndose en hebras.</figcaption>
+  </figure>
+</div>
+<p>Un modelo en un juego no puede ser blando. Todo lo que tiene son huesos: cada punto de su piel sigue unos pocos de ellos, y una animación son claves en esos huesos. Así que la herramienta hace blandura a partir de huesos. Le da a la parte que elijas un conjunto de <strong>bultos</strong> para que su piel los siga, tú añades <strong>efectos</strong> que dicen cómo debe moverse el cuerpo, y un <strong>horneado</strong> calcula lo que tiene que hacer cada bulto en cada animación y lo escribe como claves. En un archivo los bultos son huesos como cualquier otro, y el juego los reproduce sin saberlo.</p>
+<p>Los pasos siguen una grabación, y cada uno nombra lo que se pulsó y por qué funciona. La grabación saca el modelo de los archivos de datos del propio juego, así que ese camino necesita Warcraft III instalado con su arte de Definitive Edition. Sin el juego, empieza con <code>WaterElementalDE.wem</code>, en la carpeta <code>samples</code> que viene con el programa; el paso 1 dice cómo. <code>WaterElementalSoftBodyFinal.wem</code>, a su lado, es el modelo terminado con su cuerpo blando entero: sus efectos, sus barras y sus horneados. Se siguió trabajando un poco en él después de que la grabación se detuviera, así que algunos de sus ajustes no son los de abajo, y su muerte dura un segundo más y termina en un charco. Si las partes de la ventana son nuevas para ti, lee primero <a href="index.html">La ventana</a>, y <a href="workshop.html">Taller</a> para el espacio de trabajo en el que ocurre esto.</p>
+<div class="note"><p><strong>Una imagen con una marca de reproducción es un clip.</strong> Muestra dónde termina el paso. Haz clic en ella para ver el paso, y vuelve a hacer clic para regresar a la imagen fija. Los clips no llevan sonido, y las pausas se han acortado.</p></div>
+<div class="note warn"><p><strong>Un recuadro con el borde ámbar es un aviso.</strong> Abajo hay dos. La grabación sale bien de principio a fin salvo por una cosa: deja que el ataque y la muerte terminen con el cuerpo todavía oscilando, y el paso 13 dice qué hacer al respecto. El otro, en el paso 16, trata de una pulsación que convierte todos los efectos en claves.</p></div>
+
+<h2 id="tools">Lo que usa</h2>
+<p>Ocho cosas, con las palabras del propio programa. Los pasos de abajo dicen cuándo se pulsa cada una.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Herramienta</th><th>Dónde</th><th>Qué dice de ella el programa</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Cuerpo blando</span></td><td>El cuadro de herramientas del <span class="ui">Taller</span></td><td>Elige los puntos que se vuelven blandos. Se crea un bulto por cada hueso que los mueve. Hasta que se hornee algo, el modelo se reproduce como antes.</td><td></td></tr>
+      <tr><td><span class="ui">Elegir puntos</span></td><td>El grupo <span class="ui">Taller</span> de la cinta de opciones, y el panel</td><td>Elige en la vista lo que se vuelve blando: mallas enteras, o caras como en Malla. Los puntos de lo elegido son la región.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Crear cuerpo blando</span></td><td>La sección <span class="ui">Bultos</span> del panel</td><td>Convierte los puntos elegidos en un cuerpo blando, en un solo paso de deshacer. Hasta que se hornee algo, el modelo se reproduce como antes.</td><td></td></tr>
+      <tr><td><span class="ui">Añadir efecto</span></td><td>El grupo <span class="ui">Taller</span> de la cinta de opciones, y el panel</td><td>Añade un efecto al cuerpo blando: una hinchazón, un abultamiento, un temblor.</td><td></td></tr>
+      <tr><td><span class="ui">En todas las animaciones</span></td><td>El formulario de un efecto, en el panel</td><td>Activo en toda animación que no tenga un tramo suyo. Un tramo colocado en una animación manda allí.</td><td></td></tr>
+      <tr><td><span class="ui">Colocar</span></td><td>La fila de un efecto en la tira bajo la vista</td><td>Coloca el efecto sobre toda esta animación.</td><td></td></tr>
+      <tr><td><span class="ui">Hornear</span></td><td>El grupo <span class="ui">Taller</span> de la cinta de opciones, y el panel</td><td>Escribe el movimiento del cuerpo blando en la animación como claves.</td><td></td></tr>
+      <tr><td><span class="ui">Convertir los bultos en huesos reales</span></td><td>El pie del panel</td><td>Añade las copias y los bultos de superficie al modelo como huesos: los carriles pasan a ser pesos de piel y las pistas horneadas, claves. Es la forma de editarlos a mano en Piel o Animaciones. Después, el cuerpo blando ya no existe.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Cuatro palabras sostienen la página. Un <strong>bulto</strong> es un asidero al que sigue la parte blanda de la piel: uno por cada hueso que hay bajo ella, y más repartidos por su superficie. Un <strong>efecto</strong> es una manera de moverse el cuerpo: una onda, un temblor, una hinchazón. Un <strong>tramo</strong> es la parte de una animación en la que actúa un efecto, dibujada como una barra en la tira bajo la vista. Un <strong>horneado</strong> convierte lo que hacen los efectos en una animación en claves en los bultos.</p>
+<p>Hasta que se hornea una animación, el modelo la reproduce como antes. Lo que muestra la vista es una vista previa. Así que cada efecto de esta página se puede probar, cambiar y descartar, y no se paga nada hasta el paso 13.</p>
+
+<h2 id="open">1. Abre el elemental de agua</h2>
+<ol>
+  <li>Pulsa <span class="ui">Almacenamiento</span> en el grupo <span class="ui">Herramientas</span> de la cinta de opciones. El <span class="ui">Explorador de almacenamiento</span> se abre sobre la vista.</li>
+  <li>Con Warcraft III elegido como juego, baja por <code>_de.w3mod</code>, <code>units</code> y <code>human</code> hasta <code>waterelemental</code>. El explorador de la grabación lista los archivos como un árbol y ya está ahí, de una visita anterior.</li>
+  <li>Haz doble clic en <code>waterelemental.mdx</code>. El modelo se abre en una pestaña propia y reproduce <code>Stand 1</code>. Cierra el explorador con el aspa de su esquina.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-open-play.webp"><img src="../img/soft-open.webp" width="1280" height="740" loading="lazy" alt="El elemental de agua en Vista previa, visto de frente: una figura de agua azul con una aleta en la cabeza, una pulsera roja en cada muñeca y una salpicadura en su base."></a>
+  <figcaption><span class="ui">Almacenamiento</span>, un doble clic en el archivo, y el explorador cerrado.</figcaption>
+</figure>
+<ol start="4">
+  <li>Abre la lista <span class="ui">Animación</span> de la cinta de opciones. El elemental tiene ocho animaciones: <code>Stand 1</code>, <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code>, <code>Death 1</code>, <code>Birth</code>, <code>Attack 1</code> y <code>Cinematic Stand One</code>.</li>
+  <li>La grabación pasa directamente al paso 2. Antes de seguirla, reproduce algunas de las ocho y gira la vista. Fíjate en la piel más que en el movimiento. Un brazo se balancea, y el pecho conserva la forma que tenía. Un puño se detiene, y nada sigue más allá de él. Después vuelve a <code>Stand 1</code>.</li>
+</ol>
+<div class="note"><p><strong>Sin el juego.</strong> Pulsa <span class="ui">Abrir</span> y elige <code>WaterElementalDE.wem</code> en la carpeta <code>samples</code>. Un cuadro pregunta con qué perfil abrirlo. El archivo lleva uno, <span class="ui">Warcraft III (Definitive Edition)</span>: pulsa <span class="ui">Abrir</span>. Es el mismo modelo, guardado como documento, así que en el paso 2 ve directamente a la barra lateral. Tres cosas difieren de la grabación. Su cuerpo lleva una textura que recorre un conjunto de fotogramas de agua, hecha como muestra <a href="tutorial-mana.html">Un elemental de maná</a>. Sus texturas son las del juego, así que sin el juego se dibuja sin ellas. Y tiene tres mallas donde el de la grabación tiene dos, y 2772 puntos donde el de la grabación tiene 3049. Sus huesos y sus bultos son los de la grabación, y su horneado sale a menos de cien claves del de la grabación.</p></div>
+
+<h2 id="edit">2. Al modo de edición, y a la herramienta</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-optimize.webp" width="340" height="292" loading="lazy" alt="La lista que hay bajo Editar modelo, encabezada por Qué optimiza la conversión: seis opciones marcadas y una sin marcar, Incluidas las translúcidas, y los botones Editar y Cancelar, con el puntero sobre Editar.">
+  </figure>
+  <div>
+    <ol>
+      <li>Pulsa <span class="ui">Editar modelo</span>: «Convierte este modelo en un documento editable». Debajo se despliega una lista de lo que la conversión puede limpiar.</li>
+      <li>Deja sus casillas como vienen y pulsa <span class="ui">Editar</span>. Los espacios de trabajo de la barra lateral se abren, y la parte superior derecha de la ventana dice lo que se limpió: «Optimizado: 0 malla(s) fusionada(s), 0 descartada(s), 11 nodo(s) quitado(s), 0 material(es) fusionado(s) o eliminado(s), 1046 clave(s) quitada(s).»</li>
+      <li>En la barra lateral, elige <span class="ui">Taller</span>, el último espacio de trabajo. Se abre con su primera herramienta, <span class="ui">Transferir animaciones</span>.</li>
+    </ol>
+  </div>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-tools.webp" width="313" height="440" loading="lazy" alt="El cuadro de herramientas del panel, abierto: Transferir animaciones, Conjuntos de pistas, Etapas de pose, Capas de animación, Reducir claves y Cuerpo blando bajo Animación; Reescalar escena, Fusionar escena, Fractura y Extensión bajo Escena; Creador de retratos bajo Cámara. El puntero está sobre Cuerpo blando.">
+    <figcaption>El cuadro de herramientas: once herramientas en tres grupos.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>Abre el cuadro que hay en lo alto del panel, junto a la palabra <span class="ui">Herramienta</span>, y elige <span class="ui">Cuerpo blando</span>: la última herramienta bajo <span class="ui">Animación</span>. El primer botón del grupo <span class="ui">Taller</span> de la cinta de opciones abre la misma lista.</li>
+      <li>El grupo de la cinta de opciones contiene ahora los botones propios de la herramienta: <span class="ui">Elegir puntos</span>, <span class="ui">Pintar blandura</span>, <span class="ui">Añadir efecto</span>, <span class="ui">Reproducir</span> y <span class="ui">Hornear</span>. Todos menos el primero están atenuados hasta que haya un cuerpo blando. El panel dice qué hacer, «Elige los puntos que se vuelven blandos. Se crea un bulto por cada hueso que los mueve. Hasta que se hornee algo, el modelo se reproduce como antes.», lista las dos mallas del modelo bajo <span class="ui">Mallas</span>, con 2379 y 670 puntos, y termina: «Aún no hay puntos elegidos.»</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/soft-edit-play.webp"><img src="../img/soft-edit.webp" width="1280" height="740" loading="lazy" alt="El Taller con la herramienta Cuerpo blando elegida: el elemental en la vista, la cinta de opciones en la que se lee Cuerpo blando, Elegir puntos, Pintar blandura, Añadir efecto, Reproducir y Hornear, y el panel que lista dos mallas."></a>
+  <figcaption><span class="ui">Editar modelo</span>, <span class="ui">Editar</span>, <span class="ui">Taller</span> en la barra lateral, y <span class="ui">Cuerpo blando</span> en el cuadro del panel.</figcaption>
+</figure>
+<div class="note"><p><strong>Los recuentos de esta página se derivan de esas casillas.</strong> <span class="ui">Quitar huesos y auxiliares que no hacen nada</span> es la que quitó los once nodos: «Un hueso o auxiliar sin animación se sustituye por su padre, y uno que no sostiene nada se elimina. Solo modelos de Warcraft III; se conservan los huesos que el juego busca por nombre (bone_head, bone_chest, ...).» Un modelo convertido con ella sin marcar los conserva, y entonces la herramienta cuenta más huesos que los pasos de abajo.</p></div>
+
+<h2 id="points">3. Elige lo que se vuelve blando</h2>
+<ol>
+  <li>Pulsa <span class="ui">Elegir puntos</span>, en la cinta de opciones o en el panel (<kbd>C</kbd>): «Elige en la vista lo que se vuelve blando: mallas enteras, o caras como en Malla. Los puntos de lo elegido son la región.» El modelo se dibuja con su malla de alambre encima.</li>
+  <li><span class="ui">El clic elige</span> está puesto en <span class="ui">Mallas</span>, como viene. Un clic en la vista toma entonces una malla entera, y un arrastre toma todas las mallas que cruza, también las de detrás.</li>
+  <li>Arrastra una caja alrededor de todo el elemental. Las dos filas que hay bajo <span class="ui">Mallas</span> quedan marcadas, y el modelo se vuelve rosa: todo él es la región.</li>
+  <li>Lee las dos líneas que hay bajo la lista. «3049 de 3049 puntos, 6 superficies, sobre 26 huesos» son todos los puntos del modelo, en seis trozos de piel separados, que siguen 26 huesos. «En un hueso 28 %, en dos 20 %, en tres o más 52 %» es cómo se reparte esa piel entre los huesos.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-points-play.webp"><img src="../img/soft-points.webp" width="1280" height="785" loading="lazy" alt="El elemental dibujado en rosa en la vista, y el panel con las dos mallas marcadas sobre la línea 3049 de 3049 puntos, 6 superficies, sobre 26 huesos."></a>
+  <figcaption><span class="ui">Elegir puntos</span>, y un solo arrastre.</figcaption>
+</figure>
+<div class="note"><p><strong>Un arrastre, no un clic.</strong> El elemental son dos mallas: su cuerpo, y una segunda que contiene las pulseras y la aleta de la cabeza. Un clic toma la que está bajo el puntero y deja rígida la otra, y una pulsera rígida se queda donde la pone la animación mientras el brazo que tiene dentro se estira y se hincha. <span class="ui">Todo el modelo</span> toma todas las mallas de una sola pulsación, y marcar una fila bajo <span class="ui">Mallas</span> toma esa malla.</p></div>
+
+<h2 id="lumps">4. Los bultos</h2>
+<p>Con una región elegida, la sección <span class="ui">Bultos</span> dice lo que la herramienta construiría para ella. Un bulto es lo que seguirá la piel blanda, y en un archivo exportado cada bulto es un hueso. Así que aquí es donde decides cuántos huesos cuesta el cuerpo blando.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-lumps.webp" width="313" height="460" loading="lazy" alt="La sección Bultos una vez elegida la región: Uno por hueso: 9 tal cual, 17 copiados; 16 en la superficie de los 5 huesos mayores, 52 % de la región; 33 huesos más en un archivo exportado; Copiar todos los huesos y Usar las cadenas tal cual, las dos sin marcar; Detalle 16; el nombre Soft; y el botón Crear cuerpo blando.">
+    <figcaption>Lo que propone la herramienta.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>Uno por hueso: 9 tal cual, 17 copiados.</strong> «Un hueso que es un extremo del esqueleto y solo de la región se usa tal cual. Los demás se copian: la copia cuelga de él y las claves de la animación quedan como están.»</li>
+      <li><strong>16 en la superficie de los 5 huesos mayores, 52 % de la región.</strong> Bultos que están sobre la propia piel, entre los huesos. Dieciséis de ellos alcanzan la mitad del cuerpo.</li>
+      <li><strong>33 huesos más en un archivo exportado.</strong> «Cada copia y cada bulto de superficie se convierte en un hueso al exportar el modelo.» Diecisiete copias y dieciséis en la superficie.</li>
+    </ul>
+  </div>
+</div>
+<ol>
+  <li>No cambies nada en la sección. La grabación crea el cuerpo a partir de lo que propone la herramienta.</li>
+  <li>Tres cosas que deja sin tocar, para cuando un cuerpo tuyo las necesite. <span class="ui">Copiar todos los huesos</span>: «Copia también los huesos que podrían usarse tal cual, para que ninguna clave de la animación cambie. Cuesta un hueso cada uno.» <span class="ui">Usar las cadenas tal cual</span>: «Un hueso con huesos debajo se usa tal cual donde nada fuera de la región los sigue: una cola o un tentáculo que azota. Esos huesos solo giran.» Y <span class="ui">Detalle</span>, que se queda en 16: «Cuántos bultos se reparten por la superficie de los huesos mayores, tres o más cada uno. Añaden lo que a los huesos les falta: una onda, una inclinación, un bulto.»</li>
+  <li>Deja <span class="ui">Mezcla en el borde</span> como está: una región que son mallas enteras no tiene borde que mezclar. Deja también el nombre como <code>Soft</code>. Se vuelve a ver en el paso 16: «El nombre del cuerpo y el prefijo de los huesos que crea una exportación.»</li>
+  <li>Pulsa <span class="ui">Crear cuerpo blando</span>: «Convierte los puntos elegidos en un cuerpo blando, en un solo paso de deshacer. Hasta que se hornee algo, el modelo se reproduce como antes.»</li>
+  <li>El modelo vuelve a sus propios colores, con marcas encima. <span class="ui">Pintar blandura</span> y <span class="ui">Añadir efecto</span>, en la cinta de opciones, están iluminados. Bajo la vista se ha abierto una tira, en la que se lee <span class="ui">En reposo</span>. Y el panel es ahora el del propio cuerpo: su nombre, su región, sus bultos, una lista de efectos vacía y, al pie, una línea que dice lo que se creó: «Creado sobre 3049 puntos: 9 huesos tal cual, 17 copiados, 16 bultos en la superficie.»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-make-play.webp"><img src="../img/soft-make.webp" width="1280" height="785" loading="lazy" alt="El elemental otra vez en su azul, cubierto de pequeños puntos y cuadrados turquesa, una tira bajo la vista en la que se lee En reposo, y el panel que lista un cuerpo blando, Soft, con 2 mallas y 0 efectos."></a>
+  <figcaption><span class="ui">Crear cuerpo blando</span>. La tira bajo la vista es donde se colocarán los efectos.</figcaption>
+</figure>
+<div class="note"><p><strong>Qué son las marcas.</strong> La sección <span class="ui">Mostrar</span> del panel las activa y las desactiva. <span class="ui">Bultos</span>: «Cada bulto según su tipo: un rombo para un hueso usado tal cual, un cuadrado para una copia, un punto en la superficie.» <span class="ui">Blandura</span>: «Cada punto según lo blando que es: turquesa donde es blando, amarillo a medias, rojo donde es rígido.» Este cuerpo es blando por completo, así que sus puntos son todos turquesa.</p></div>
+<div class="note"><p><strong>Nueve huesos se usan tal cual.</strong> Son extremos del esqueleto a los que no sigue nada más: los ocho huesos de la salpicadura en la que está el elemental, y la cabeza. Un horneado escribe sus claves en esos mismos huesos, en lugar de las de la propia animación, y <span class="ui">Deshacer horneado</span> devuelve las claves antiguas. Desde el primer efecto, el panel lo dice en gris, en su lista de problemas y bajo los botones de horneado. Es información, y no hay nada que corregir. <span class="ui">Copiar todos los huesos</span> dejaría intactas esas claves, a cambio de nueve huesos más.</p></div>
+
+<h2 id="ripple">5. Una onda, en todas las animaciones</h2>
+<p>El primer efecto es el más discreto: una onda lenta que recorre la piel todo el tiempo, haga lo que haga el elemental.</p>
+<ol>
+  <li>Pulsa <span class="ui">Añadir efecto</span>, en el panel o en la cinta de opciones: «Añade un efecto al cuerpo blando: una hinchazón, un abultamiento, un temblor.» Lista nueve: <span class="ui">Inflar</span>, <span class="ui">Abultamiento</span>, <span class="ui">Temblor</span>, <span class="ui">Bamboleo</span>, <span class="ui">Amasar</span>, <span class="ui">Goteo</span>, <span class="ui">Aplastar y estirar</span>, <span class="ui">Derretir</span> y <span class="ui">Onda</span>. Elige <span class="ui">Onda</span>.</li>
+  <li>Responden tres cosas. La tira deja <span class="ui">En reposo</span> por <code>Stand 1</code>, muestra una fila llamada Onda con una barra a lo largo de toda la animación, y la reproduce. El panel abre el formulario del efecto. Y encima de la lista de efectos aparece una línea gris: «Sigue los efectos dentro del 21 % de su mayor movimiento de media, del 146 % en el peor punto».</li>
+  <li>Arrastra <span class="ui">Velocidad</span> para bajarla de 1.50 /s a 0.48 /s: «Lo rápido que viaja, en regiones por segundo.»</li>
+  <li>Arrastra <span class="ui">Longitud de onda</span> para subirla de x0.50 a x0.61: «La longitud de la onda, en regiones. Los bultos no pueden dibujar una más corta que media región.» Deja lo demás como vino, entre ello <span class="ui">A lo largo de</span> en <span class="ui">La superficie</span>.</li>
+  <li>Marca <span class="ui">En todas las animaciones</span> en el formulario: «Activo en toda animación que no tenga un tramo suyo. Un tramo colocado en una animación manda allí.» Más abajo en el panel, el botón en el que se leía «Hornear las 1 animaciones que lo necesitan» cuenta ahora 8.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-ripple-play.webp"><img src="../img/soft-ripple.webp" width="1280" height="785" loading="lazy" alt="La herramienta Cuerpo blando con un efecto: la tira bajo la vista en Stand 1, con una fila llamada Onda y una barra de la longitud de la animación, y el formulario de la Onda en el panel, con Longitud de onda en x0.61, Velocidad en 0.48 /s y En todas las animaciones marcada."></a>
+  <figcaption><span class="ui">Añadir efecto</span>, <span class="ui">Onda</span>, la velocidad, la longitud de onda, y la casilla.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-ripple-look-play.webp"><img src="../img/soft-ripple-look.webp" width="480" height="455" loading="lazy" alt="El elemental desde su derecha en la vista de la herramienta, salpicado de sus marcas, con una onda tenue que le pasa por encima."></a>
+    <figcaption>La onda sola, en <code>Stand 1</code>.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Gira la vista y mira. La onda es pequeña y lenta, y se ve mejor en el contorno que en la superficie.</li>
+    </ol>
+    <div class="note"><p><strong>Esto es una vista previa.</strong> Lo dice la tira, <span class="ui">Sin hornear</span> en naranja junto a la duración de la animación, y lo dice la sección <span class="ui">Clip</span> del panel: «Sin hornear: un archivo reproduce esta animación sin su cuerpo blando.» Con cada efecto que se añada a partir de aquí pasa lo mismo hasta el paso 13.</p></div>
+    <div class="note"><p><strong>El formulario es franco al respecto.</strong> Una línea gris bajo el nombre dice: «Los bultos dibujan una onda larga y no anillos: es el efecto más débil sobre huesos.» Un cuerpo blando hecho de huesos puede hincharse e inclinarse, y no puede dibujar un anillo fino que se extiende por un estanque.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>La línea gris de encima de la lista.</strong> Dice con qué precisión pueden seguir los bultos lo que los efectos les piden en la animación mostrada, y cambia con cada efecto y con cada animación. Su descripción emergente: «Lo lejos que quedan los puntos de donde los efectos los piden, como fracción del mayor movimiento de los efectos: de media sobre la superficie, y para el punto que queda más lejos. Más Detalle lo reduce solo donde faltan bultos. El objetivo, en Mostrar, marca los puntos que fallan.» La primera cifra es la que hay que leer. La segunda es un solo punto, y con una onda se queda cerca del 150 % sea cual sea el <span class="ui">Detalle</span>: una onda a lo largo de la superficie de una parte fina es más de lo que los bultos pueden dibujar. Lo que dibuja el horneado es la onda lenta de este paso, y sale limpia.</p></div>
+
+<h2 id="squash">6. Aplastar y estirar, en siete animaciones</h2>
+<ol>
+  <li>Pulsa <span class="ui">Añadir efecto</span> otra vez y elige <span class="ui">Aplastar y estirar</span>. La tira recibe una segunda fila y una barra naranja. Un efecto se coloca en la animación que muestra la tira cuando se añade, así que este está en <code>Stand 1</code>.</li>
+  <li>Su <span class="ui">Modo</span> es <span class="ui">Del movimiento</span>: «Del movimiento lee el propio desplazamiento del cuerpo en la animación. Con claves sigue la Cantidad en sus tramos.» Así que no hay que poner ninguna clave. Donde el cuerpo se desplaza deprisa se estira a lo largo de su camino, y donde se detiene se aplasta. La grabación deja todos sus ajustes como vinieron.</li>
+  <li>Haz clic derecho en su barra de la tira. Un menú ofrece <span class="ui">Para todo el clip</span>, <span class="ui">En todas las animaciones</span>, <span class="ui">Elegir animaciones</span> y <span class="ui">Quitar</span>. Abre <span class="ui">Elegir animaciones</span>: lista las ocho animaciones, con <code>Stand 1</code> marcada.</li>
+  <li>Marca las demás una a una, todas menos <code>Attack 1</code>. El menú se queda abierto entre una casilla y otra, y la fila del efecto en el panel va contando hasta «7 animaciones».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-squash-play.webp"><img src="../img/soft-squash.webp" width="1280" height="785" loading="lazy" alt="La herramienta con dos efectos: la tira en Stand 1, con una barra verde para Onda y una naranja para Aplastar y estirar, y el formulario de Aplastar y estirar en el panel."></a>
+  <figcaption><span class="ui">Aplastar y estirar</span> añadido, y luego un clic derecho en su barra y seis casillas marcadas.</figcaption>
+</figure>
+<ol start="5">
+  <li>Abre el cuadro que hay a la izquierda de la tira. Lista <span class="ui">En reposo</span> y las ocho animaciones, cada una marcada como <span class="ui">Sin hornear</span>. Casi todos los pasos de aquí al horneado empiezan en este cuadro. Un efecto sin barra en la animación mostrada tiene allí, en su fila, un botón <span class="ui">Colocar</span>, y en la barra de la Onda se lee «todas las animaciones» allí donde actúa solo por su casilla.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/soft-strip-box.webp" width="520" height="259" loading="lazy" alt="El cuadro de la tira abierto sobre la vista: En reposo, y luego Stand 1, Stand 2, Stand 3, Walk 1, Death 1, Birth, Attack 1 y Cinematic Stand One, cada una seguida de las palabras Sin hornear; debajo, la tira en Stand 1 con las dos barras.">
+  <figcaption>El cuadro de la tira.</figcaption>
+</figure>
+<div class="note"><p><strong>Por qué seis casillas marcadas y no una sola pulsación.</strong> <span class="ui">En todas las animaciones</span> pondría el efecto en las ocho, y el ataque va a tener uno propio, más fuerte, en el paso 8. Tres de las ocho están marcadas en la tira como <span class="ui">Se reproduce una vez</span>, no como <span class="ui">En bucle</span>: <code>Death 1</code>, <code>Birth</code> y <code>Attack 1</code> se detienen al llegar a su final, y el botón de reproducción de la tira las vuelve a empezar.</p></div>
+
+<h2 id="jiggle">7. Un temblor, para la marcha y el ataque</h2>
+<p>Los efectos de hasta ahora son formas puestas sobre el movimiento. Un <span class="ui">Temblor</span> es distinto: le da peso al cuerpo, de modo que se queda atrás cuando la animación lo lanza y después vuelve oscilando.</p>
+<ol>
+  <li>Elige <code>Walk 1</code> en el cuadro de la tira, pulsa <span class="ui">Añadir efecto</span> y elige <span class="ui">Temblor</span>. Viene con <span class="ui">Preajuste</span> en <span class="ui">Gelatina</span> y con <span class="ui">En todas las animaciones</span> ya marcada, así que en su barra morada se lee «todas las animaciones».</li>
+  <li>Lee las líneas grises que hay bajo los deslizadores. La primera dice cómo se comporta el preajuste: «Oscila 1.6 veces por segundo y queda quieto 4.7 s después de un empujón». La segunda trata de la animación mostrada: «En esta animación oscila alrededor del 3.2% del tamaño del cuerpo.»</li>
+  <li>Desmarca <span class="ui">En todas las animaciones</span>. En la fila de la lista se lee «en ninguna animación», su barra desaparece de la tira, y el formulario dice: «Aún no actúa en ninguna animación: colócalo en la tira bajo la vista o marca En todas las animaciones.»</li>
+  <li>Pulsa <span class="ui">Colocar</span> en la fila del Temblor de la tira: «Coloca el efecto sobre toda esta animación.» Una barra morada cubre la marcha.</li>
+  <li>Gira la vista hasta ponerla de lado y mira la marcha. El cuerpo se mece al avanzar, un poco por detrás de sus huesos.</li>
+  <li>Elige <code>Attack 1</code> en el cuadro de la tira y pulsa <span class="ui">Colocar</span> también allí. La fila cuenta «2 animaciones».</li>
+  <li>En el ataque el formulario tiene más que decir. «En esta animación oscila alrededor del 8.0% del tamaño del cuerpo.» Luego «En esta animación el cuerpo recibe un empujón mayor del que permite su Límite: se ha contenido.» Y «Esta animación termina con el cuerpo todavía oscilando.» El 8.0% de la primera línea es el propio <span class="ui">Límite</span>, y la segunda línea dice que se alcanzó: «Lo más lejos que una parte puede oscilar de donde la tiene la animación, como parte del tamaño de la región.» Viene en el 8 %, y la grabación lo deja ahí. La tercera línea se corrige en el paso 13.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jiggle-play.webp"><img src="../img/soft-jiggle.webp" width="1280" height="785" loading="lazy" alt="La herramienta en Attack 1 con tres efectos: una barra en la que se lee todas las animaciones para Onda, un botón Colocar y ninguna barra para Aplastar y estirar, y una barra morada para Temblor; el formulario del Temblor en el panel, con el preajuste Gelatina."></a>
+  <figcaption><span class="ui">Temblor</span> añadido en <code>Walk 1</code>, su casilla desmarcada, y luego <span class="ui">Colocar</span> allí y en <code>Attack 1</code>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-walk-play.webp"><img src="../img/soft-walk.webp" width="480" height="442" loading="lazy" alt="El elemental desde su derecha en la vista de la herramienta, en su marcha, salpicado de sus marcas."></a>
+    <figcaption><code>Walk 1</code> con el temblor.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Por qué no en todas las animaciones.</strong> Un temblor responde a lo rápido que cambia el movimiento del cuerpo. La marcha mece el cuerpo y el ataque lo lanza. Un Stand tranquilo apenas lo mueve, y donde es así el formulario lo dice: «Es demasiado poco para verse. Un Temblor responde a lo rápido que cambia el movimiento del cuerpo, y esta animación se mueve despacio. Una Soltura menor lo deja oscilar más, y un golpe lo lanza al instante.» La grabación lo coloca más adelante en dos animaciones más, en los pasos 11 y 12. Una cosa más distingue a este efecto: «Un cuerpo tiene un solo Temblor.»</p></div>
+  </div>
+</div>
+
+<h2 id="attack">8. Un aplastamiento más fuerte para el ataque</h2>
+<ol>
+  <li>Quédate en <code>Attack 1</code>. La Onda está aquí por su casilla y el Temblor por su barra. <span class="ui">Aplastar y estirar</span> no: su fila muestra <span class="ui">Colocar</span> y ninguna barra.</li>
+  <li>Pulsa <span class="ui">Añadir efecto</span> y elige <span class="ui">Aplastar y estirar</span> una vez más. El nuevo efecto se llama Aplastar y estirar 2 y recibe una barra verde a lo largo del ataque.</li>
+  <li>En su formulario, arrastra <span class="ui">Estirar</span> del 60 % al 100 %, «Cuánto se estira a velocidad.», y <span class="ui">Aplastar</span> del 60 % al 100 %: «Cuánto se aplasta en una parada, un aterrizaje o una vuelta atrás.»</li>
+  <li>Arrastra <span class="ui">Cantidad</span> para subirla del 100 % al 126 %: «Cuánto del estiramiento y del aplastamiento de abajo recibe el movimiento.»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-attack-play.webp"><img src="../img/soft-attack.webp" width="1280" height="785" loading="lazy" alt="La herramienta en Attack 1 con cuatro efectos, el cuarto una barra verde llamada Aplastar y estirar 2, y su formulario en el panel, con Cantidad en el 126 % y Estirar y Aplastar en el 100 %."></a>
+  <figcaption>Un segundo efecto <span class="ui">Aplastar y estirar</span>, para una sola animación, y tres deslizadores.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-attack-look-play.webp"><img src="../img/soft-attack-look.webp" width="480" height="373" loading="lazy" alt="El elemental desde su derecha en la vista de la herramienta, golpeando: un brazo muy alargado delante de él y sus marcas quedándose atrás."></a>
+    <figcaption><code>Attack 1</code>, reproducida desde la tira.</figcaption>
+  </figure>
+  <div>
+    <ol start="5">
+      <li>Pulsa el botón de reproducción de la tira para ver el ataque otra vez; se reproduce una vez y se detiene. Ahora el brazo sale tarde y llega largo.</li>
+    </ol>
+    <div class="note"><p><strong>Un cuerpo, tantos efectos como quieras.</strong> Cada efecto tiene un nombre, una fila en la tira y una casilla junto a su nombre en la lista del panel: «Desactivado, el efecto no hace nada y conserva sus ajustes y sus tramos.» Un clic en el nombre de un efecto, en la tira o en la lista, abre su formulario. La grabación vuelve así varias veces a mirar efectos anteriores, y no cambia nada en ellos.</p></div>
+  </div>
+</div>
+
+<h2 id="birth">9. Un nacimiento desde un charco</h2>
+<p><code>Birth</code> es lo que reproduce el juego cuando se invoca al elemental, y se reproduce una vez. Un efecto <span class="ui">Derretir</span> que va hacia atrás hace que en ella el cuerpo se alce desde un charco.</p>
+<ol>
+  <li>Elige <code>Birth</code> en el cuadro de la tira, pulsa <span class="ui">Añadir efecto</span> y elige <span class="ui">Derretir</span>. Una barra magenta cubre la animación.</li>
+  <li>El formulario dice cómo lee este efecto su barra: «Derretir lee su tramo como un avance: donde empieza el tramo el cuerpo está en pie, y donde termina es un charco.» Así que, tal como viene, está al revés para un nacimiento: el elemental está en pie al principio y es un charco al final.</li>
+  <li>Pon <span class="ui">Orden</span> en <span class="ui">Desde abajo</span>: «Qué parte se va primero.»</li>
+  <li>Marca <span class="ui">Va hacia atrás</span>: «El cuerpo se alza desde su charco: el nacimiento de una criatura invocada.» Ahora, al final de la animación, el elemental está en pie.</li>
+  <li>Arrastra <span class="ui">Tamaño del charco</span> para subirlo de x1.50 a x1.82: «Lo más ancho que se extiende, en huellas. Su profundidad se lee del volumen del cuerpo.» La línea gris que hay debajo lo sigue: «Termina con una profundidad del 24 % de su altura». La grabación prueba varios tamaños antes de quedarse con este.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-melt-play.webp"><img src="../img/soft-melt.webp" width="1280" height="785" loading="lazy" alt="La herramienta en Birth con cinco efectos, el quinto una barra magenta llamada Derretir, y su formulario en el panel: Orden Desde abajo, Tamaño del charco x1.82, y Va hacia atrás marcada."></a>
+  <figcaption><span class="ui">Derretir</span> añadido, puesto para ir desde abajo y hacia atrás, y su charco ensanchado.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-birth-look-play.webp"><img src="../img/soft-birth-look.webp" width="480" height="373" loading="lazy" alt="El elemental en la vista de la herramienta, desde su derecha: una forma azul y baja que se alza del suelo bajo la rociada de su nacimiento."></a>
+    <figcaption><code>Birth</code>, reproducida desde la tira.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Pulsa el botón de reproducción de la tira, y gira la vista hasta ponerla de lado. El cuerpo yace plano bajo la rociada del nacimiento, y se levanta saliendo de sí mismo.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>El resto del formulario.</strong> <span class="ui">Solidez</span>: «Cuánto aguanta el centro mientras el exterior se escurre. En 0, gelatina: el centro cede primero. Al máximo, hielo: un núcleo aguanta hasta el final.» <span class="ui">Irregular</span>: «Las partes se derriten a ritmos algo distintos, según la semilla.» Y <span class="ui">Sigue derretido en las animaciones Decay</span>: «Una animación llamada Decay que no coloca un tramo propio mantiene el charco.» La grabación deja los tres como vienen.</p></div>
+
+<h2 id="sway">10. Un vaivén para Stand 2</h2>
+<p><code>Stand 1</code> se queda solo con la onda y el aplastamiento. Los otros dos Stand reciben cada uno un movimiento propio, colocado en esa animación y en ninguna otra, y solo en una parte de ella.</p>
+<ol>
+  <li>Elige <code>Stand 2</code> en el cuadro de la tira, pulsa <span class="ui">Añadir efecto</span> y elige <span class="ui">Bamboleo</span>. Una barra azul cubre la animación.</li>
+  <li>Pon <span class="ui">Patrón</span> en <span class="ui">Vaivén</span>: «Gelatina se estira a lo largo del eje mientras adelgaza a través de él, por turnos. Vaivén inclina la parte alta sobre la base. Rodar hace correr una onda por el cuerpo.»</li>
+  <li>Acorta la barra. Arrastra su extremo derecho hacia la izquierda, más o menos hasta la mitad de la animación: mientras arrastras, una etiqueta que hay junto a la barra da su tramo en segundos. Después arrastra su extremo izquierdo un poco hacia la derecha. Un extremo se engancha en el cabezal y en los extremos de otras barras, así que la grabación pone primero el cabezal donde debe empezar la barra, en la regla que hay sobre las barras. Su barra acaba en «0.091 - 2.527 s» de los 4.934 s de la animación.</li>
+  <li>Arrastra <span class="ui">Cantidad</span> para subirla del 8 % al 30 %: «Cuánto se balancea, como fracción del tamaño de la región.»</li>
+  <li>Arrastra <span class="ui">Velocidad</span> para bajarla de 1.00 /s a 0.20 /s: «Oscilaciones por segundo. En una animación en bucle se redondea a oscilaciones enteras por bucle, para que el bucle cierre.»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-sway-play.webp"><img src="../img/soft-sway.webp" width="1280" height="785" loading="lazy" alt="La herramienta en Stand 2 con seis efectos, el sexto una barra azul llamada Bamboleo que cubre la primera mitad de la animación, y su formulario en el panel: Patrón Vaivén, Cantidad 30 %, Velocidad 0.20 /s."></a>
+  <figcaption><code>Stand 2</code>: un <span class="ui">Bamboleo</span> puesto en <span class="ui">Vaivén</span>, con su barra acortada, y después hecho grande y lento.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand2-play.webp"><img src="../img/soft-stand2.webp" width="480" height="301" loading="lazy" alt="El elemental en la vista de la herramienta en Stand 2, con la parte superior del cuerpo muy inclinada hacia un lado."></a>
+    <figcaption><code>Stand 2</code> con el vaivén.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Pulsa el botón de reproducción de la tira. La figura entera se inclina mucho hacia un lado y vuelve, y durante el resto de la animación se queda como la tiene el juego.</li>
+    </ol>
+    <div class="note"><p><strong>Una barra es donde actúa el efecto.</strong> Acortada, deja el resto de la animación como estaba: aquí el vaivén ocupa la primera mitad del Stand, y la segunda mitad es la del propio juego. La tira dice cómo se maneja una barra: «Arrastra una barra para moverla, un extremo para cambiar su tamaño, una esquina superior para ajustar su suavizado. Clic derecho para más.»</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>Un treinta por ciento es muchísimo.</strong> Una cantidad es una fracción del tamaño de la región, y aquí la región es la figura entera, brazos incluidos: un 8 % ya es más ancho que una muñeca. Con el 30 % el elemental se dobla hasta que la cabeza le queda a la altura de los puños. Es lo que eligió la grabación. Para un vaivén que siga pareciendo un Stand, quédate cerca del 8 % con el que viene.</p></div>
+
+<h2 id="blob">11. Un bamboleo y una masa para Stand 3</h2>
+<ol>
+  <li>Elige <code>Stand 3</code> en el cuadro de la tira y añade un segundo <span class="ui">Bamboleo</span>. Se llama Bamboleo 2, con una barra turquesa. Deja su <span class="ui">Patrón</span> en <span class="ui">Gelatina</span> y su <span class="ui">Velocidad</span> en 1.00 /s, y arrastra su <span class="ui">Cantidad</span> para subirla del 8 % al 30 %.</li>
+  <li>Acorta su barra por los dos extremos, como en el paso 10, hasta dejarla en el centro de la animación: «0.419 - 1.549 s» de los 2.767 s de la animación en la grabación.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-jelly-play.webp"><img src="../img/soft-jelly.webp" width="1280" height="785" loading="lazy" alt="La herramienta en Stand 3 con siete efectos, el séptimo una barra turquesa llamada Bamboleo 2 sobre el centro de la animación, y su formulario en el panel, con Cantidad en el 30 %."></a>
+  <figcaption><code>Stand 3</code>: un segundo <span class="ui">Bamboleo</span>, grande, en el centro de la animación.</figcaption>
+</figure>
+<ol start="3">
+  <li>Pulsa <span class="ui">Colocar</span> en la fila del Temblor. El temblor actúa ahora en una tercera animación, donde un bamboleo del 30 % le da mucho a lo que responder.</li>
+  <li>Haz clic en la fila del Temblor en la lista del panel para abrir su formulario, y marca <span class="ui">Mantener en su sitio</span>: «Quita el vaivén en el que el cuerpo entero se queda atrás como una sola pieza.» Un ajuste pertenece al efecto y no a una barra, así que esto vale también en la marcha y en el ataque.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-keep-play.webp"><img src="../img/soft-keep.webp" width="1280" height="785" loading="lazy" alt="La herramienta en Stand 3, con una barra morada para el Temblor a lo largo de toda la animación, y el formulario del Temblor en el panel, con Mantener en su sitio marcada."></a>
+  <figcaption><span class="ui">Colocar</span> para el Temblor, y <span class="ui">Mantener en su sitio</span>.</figcaption>
+</figure>
+<ol start="5">
+  <li>Añade un efecto <span class="ui">Amasar</span>. Tal como viene, con <span class="ui">Cantidad</span> en el 100 % y <span class="ui">Redondez</span> en el 80 %, convierte al elemental en un solo saco liso con los brazos recogidos. La descripción emergente de la cantidad cuenta de 0 a 1 donde en el deslizador se lee del 0 % al 100 %: «0 es el modelo y 1 es la masa: una forma redondeada hecha con una bola en cada bulto.»</li>
+  <li>Ajusta su barra a la del bamboleo. Arrastra su extremo izquierdo hasta donde empieza la de Bamboleo 2, y su extremo derecho hacia la izquierda hasta que se enganche en el final de la barra de Bamboleo 2: una línea de puntos muestra cuándo lo ha hecho.</li>
+  <li>Con el cabezal dentro de la barra, rebaja el efecto hasta que la figura quede redondeada y siga pareciendo el elemental: pon <span class="ui">Cantidad</span> en el 40 %, sube <span class="ui">Hinchado</span> del 5 % al 23 %, «Un poco más de volumen al redondearse.», y baja <span class="ui">Redondez</span> del 80 % al 13 %: «Hasta dónde llegan las bolas. Bajo, la masa se ciñe al cuerpo y solo rellena sus pliegues. A la mitad, redondea el cuerpo entero. Al máximo, es una bola.»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-blob-play.webp"><img src="../img/soft-blob.webp" width="1280" height="785" loading="lazy" alt="La herramienta en Stand 3 con ocho efectos, las barras de Bamboleo 2 y Amasar una encima de la otra sobre el centro de la animación, y el formulario de Amasar en el panel: Cantidad 40 %, Redondez 13 %, Hinchado 23 %."></a>
+  <figcaption><span class="ui">Amasar</span> añadido, su barra ajustada, y tres deslizadores.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-stand3-play.webp"><img src="../img/soft-stand3.webp" width="480" height="322" loading="lazy" alt="El elemental en la vista de la herramienta en Stand 3, erguido, grueso y redondeado, con los pliegues rellenos."></a>
+    <figcaption><code>Stand 3</code> con todo ello.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Qué se funde.</strong> Una línea gris del formulario, «Aquí se funden las partes a menos del 16 % de su tamaño.», dice lo cerca que tienen que estar dos partes del cuerpo para que la masa las una: un brazo y el pecho, o los dos puños. Se lee donde está el cabezal, y baja cuando baja <span class="ui">Redondez</span>.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>El límite del Temblor también se nota aquí.</strong> En esta animación su formulario añade: «En esta animación el cuerpo recibe un empujón mayor del que permite su Límite: se ha contenido.» Un bamboleo del 30 % lanza el cuerpo más lejos de lo que puede seguir una oscilación del 8 %. Es el <span class="ui">Límite</span> haciendo su trabajo, y la grabación lo deja así.</p></div>
+
+<h2 id="death">12. Una muerte que gotea</h2>
+<p><code>Death 1</code> también se reproduce una vez, y es la animación que más cambia la grabación. En ella actúan cuatro efectos además de la onda.</p>
+<ol>
+  <li>Elige <code>Death 1</code> en el cuadro de la tira, y pulsa <span class="ui">Colocar</span> en la fila del Temblor: su cuarta animación.</li>
+  <li>Haz clic derecho en la barra naranja de Aplastar y estirar y elige <span class="ui">Quitar</span>. La barra desaparece de esta animación, y el efecto se queda en seis.</li>
+  <li>Pulsa <span class="ui">Colocar</span> en la fila de Aplastar y estirar 2. El aplastamiento fuerte del ataque actúa ahora también en la muerte.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-death-play.webp"><img src="../img/soft-death.webp" width="1280" height="785" loading="lazy" alt="La herramienta en Death 1: barras para Onda, Temblor y Aplastar y estirar 2 a lo largo de toda la animación, y botones Colocar en las demás filas."></a>
+  <figcaption>El Temblor colocado, el primer aplastamiento quitado, el segundo colocado.</figcaption>
+</figure>
+<ol start="4">
+  <li>Añade un efecto <span class="ui">Inflar</span>. Viene en el 50 %, y el cuerpo se hincha como un globo.</li>
+  <li>Arrastra su <span class="ui">Cantidad</span> hacia abajo, pasando por cero, hasta el -32 %: «Cuánto crece el volumen del cuerpo. En negativo lo desinfla hacia sus huesos.» La figura moribunda adelgaza.</li>
+  <li>Añade un <span class="ui">Goteo</span>. De los brazos y del pecho cuelgan hebras hasta el suelo. Arrastra <span class="ui">Puntos</span> para subirlo de 6 a 16: «Cuántas hebras. Cuelgan donde correría un líquido: puntos bajos y caras que miran hacia abajo más allá del Voladizo, la mayor cuenca primero, separadas por el Espaciado.» En la línea que hay bajo los deslizadores se lee ahora «16 hebras en 48 huesos».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-drip-play.webp"><img src="../img/soft-drip.webp" width="1280" height="785" loading="lazy" alt="La herramienta en Death 1 con diez efectos, el elemental al final de su muerte con hebras azules que le cuelgan hasta el suelo, y el formulario del Goteo en el panel, con Puntos en 16."></a>
+  <figcaption>Un efecto <span class="ui">Inflar</span> convertido en un desinflado, y un <span class="ui">Goteo</span> de dieciséis hebras.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/soft-death-look-play.webp"><img src="../img/soft-death-look.webp" width="480" height="309" loading="lazy" alt="El elemental en la vista de la herramienta en mitad de su muerte, lanzado hacia atrás, con hebras de agua que salen estiradas de sus brazos."></a>
+    <figcaption><code>Death 1</code>, reproducida desde la tira.</figcaption>
+  </figure>
+  <div>
+    <ol start="7">
+      <li>Reproduce la muerte unas cuantas veces y gira la vista a su alrededor. El formulario dice cómo se comportan las hebras en una animación como esta: «Reproducidas una vez, las hebras crecen desde el inicio del tramo y se mantienen. En una animación en bucle cuelgan con su longitud todo el tiempo.»</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Una hebra es malla y huesos propios.</strong> Las dieciséis son una sola malla nueva, llamada Soft Drips, sobre tres huesos por hebra, y las dos cosas se añaden al modelo con el efecto, antes de cualquier horneado: 48 huesos más. Una hebra cuelga de la cabeza, así que ahora la cabeza se copia. El panel cuenta 8 huesos usados tal cual donde contaba 9, y el coste del propio cuerpo pasa de 33 huesos a 34. El cuadro <span class="ui">Preajuste</span> del formulario contiene materiales, y la grabación lo deja en <span class="ui">Limo</span>: «Un material: cómo adelgaza el cuello, lo rápido que corre, lo grueso que es y cuánto se escalonan las hebras.»</p></div>
+
+<h2 id="bake">13. Hornea</h2>
+<p>Hay diez efectos colocados, y el modelo sigue siendo el que trae el juego: en todas las animaciones de la tira se lee <span class="ui">Sin hornear</span>. Un horneado lleva el cuerpo paso a paso por una animación, calcula lo que hace cada bulto y lo escribe como claves.</p>
+<ol>
+  <li>Baja por el panel hasta su sección <span class="ui">Clip</span>. La grabación sigue en <code>Death 1</code>, y sirve cualquier animación.</li>
+  <li>Pulsa el botón largo, en el que se lee «Hornear las 8 animaciones que lo necesitan»: «Hornea, en orden y como un solo paso de deshacer, cada animación en la que actúa un cuerpo blando y que no está horneada o está desactualizada.»</li>
+  <li>Una barra de progreso va contando las animaciones, algo más de un segundo cada una en la grabación, con <span class="ui">Cancelar</span> al lado. Cuando termina, en la tira se lee <span class="ui">Horneado</span>, y la sección dice lo que se escribió.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bake-play.webp"><img src="../img/soft-bake.webp" width="1280" height="785" loading="lazy" alt="La herramienta después del horneado: la tira en Death 1, en la que se lee Horneado, y la sección Clip del panel con una línea que empieza por Horneado: 90 bultos."></a>
+  <figcaption>El botón, el recuento, y el resultado.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-baked.webp" width="313" height="536" loading="lazy" alt="La sección Clip después del horneado: Horneado: 90 bultos, 18417 claves, dentro de 0.066, sigue dentro del 2 %; los botones Hornear de nuevo y Deshacer horneado; Último horneado, 8 animaciones: 90 bultos, 93027 claves, dentro de 0.103, sigue dentro del 19 %; Un horneado pone claves en 8 huesos en su sitio. Debajo, Problemas (3): dos líneas en gris, la primera con un botón, Copiar todos los huesos, y una tercera en naranja.">
+    <figcaption>El horneado de la grabación.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>90 bultos, 18417 claves.</strong> La primera línea es la animación que muestra la tira, la muerte. Los 90 bultos recibieron claves en ella: los 8 huesos usados tal cual, las 18 copias, los 16 de la superficie y los 48 huesos de las hebras.</li>
+      <li><strong>Último horneado, 8 animaciones: 93027 claves.</strong> La segunda línea es la pulsación entera. Esto es lo que el cuerpo blando añade al archivo.</li>
+      <li><strong>Dentro de 0.066.</strong> Cuánto se aparta el cuerpo con claves del que se calculó paso a paso, en las unidades del propio modelo. El elemental mide unas 190 de alto.</li>
+      <li><strong>Sigue dentro del…</strong> La primera cifra de la línea gris del paso 5: lo lejos que acaban los puntos de donde los efectos los pedían, de media, como fracción del mayor movimiento de los efectos.</li>
+      <li><strong><span class="ui">Hornear de nuevo</span> y <span class="ui">Deshacer horneado</span>.</strong> Un horneado no es definitivo. Cambia un efecto y sus animaciones quedan desactualizadas, y se hornean de nuevo. <span class="ui">Deshacer horneado</span>: «Devuelve las claves de la animación a como estaban antes del horneado.»</li>
+    </ul>
+    <div class="note"><p><strong>Problemas (3).</strong> Dos de los tres están en gris, y son información. El primero son otra vez los huesos del paso 4, ahora ocho, con un botón, <span class="ui">Copiar todos los huesos</span>, que reharía el cuerpo con copias de ellos. El segundo dice que tres animaciones horneadas empujan el cuerpo más de lo que permite el <span class="ui">Límite</span> del Temblor, y que allí se ha contenido el empujón: el ataque, la muerte y <code>Stand 3</code>. No hay nada mal en ninguno de los dos.</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>El tercero está en naranja, y la grabación lo deja así.</strong> «Soft, 2 animaciones que se reproducen una vez terminan con el cuerpo todavía oscilando. Alarga la salida del Temblor o baja el Rebote.» Son <code>Attack 1</code> y <code>Death 1</code>. El juego pasa a otra animación después de una que se reproduce una vez, así que un cuerpo que está fuera de su pose en el último fotograma da un salto. El remedio está en la tira. Elige <code>Attack 1</code> y arrastra hacia la izquierda la esquina superior derecha de la barra del Temblor, más o menos un tercio de segundo: ese es su suavizado de salida, a lo largo del cual la oscilación se desvanece hasta nada. Haz lo mismo en <code>Death 1</code>. Las dos animaciones quedan desactualizadas, así que pulsa otra vez el botón largo, que ahora cuenta 2. La línea ha desaparecido de la lista, y el cuerpo está en su animación en el último fotograma de las dos.</p></div>
+
+<h2 id="preview">14. Reprodúcelo</h2>
+<ol>
+  <li>En la barra lateral, elige <span class="ui">Vista previa</span>. Las marcas han desaparecido, y el modelo se reproduce con su cuerpo blando: una animación horneada lo reproduce allí donde se reproduzca el modelo.</li>
+  <li>Recorre las ocho en la lista <span class="ui">Animación</span>, como hace la grabación, y gira la vista. El nacimiento y la muerte son los dos clips de lo alto de la página. Este muestra <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code> y <code>Attack 1</code>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-preview-play.webp"><img src="../img/soft-preview.webp" width="640" height="539" loading="lazy" alt="El elemental en Vista previa desde su derecha, golpeando, con los dos brazos muy alargados delante de él."></a>
+  <figcaption><span class="ui">Vista previa</span>: cuatro de las ocho, horneadas.</figcaption>
+</figure>
+
+<h2 id="save">15. Guárdalo</h2>
+<ol>
+  <li>Vuelve a <span class="ui">Taller</span> en la barra lateral, donde la herramienta está como la dejaste, y pulsa <span class="ui">Guardar como</span> en el grupo <span class="ui">Documento</span> de la cinta de opciones (<kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>S</kbd>). El modelo salió del juego y todavía no tiene un archivo propio. Elige una carpeta y un nombre tuyos. La grabación va a la carpeta <code>samples</code> del programa, elige allí <code>WaterElementalSoftBodyFinal.wem</code> y acepta reemplazarlo.</li>
+  <li>La parte superior derecha de la ventana dice «Guardado: WaterElementalSoftBodyFinal.wem», y el punto ha desaparecido del nombre de la pestaña. Un <code>.wem</code> conserva entero un cuerpo blando, con sus efectos, sus barras y sus horneados, así que el archivo se abre en la herramienta tal como se dejó.</li>
+  <li>Para un archivo que lea el juego, pulsa <span class="ui">Exportar</span> y elige <span class="ui">Exportar a MDX</span>. La exportación escribe cada bulto como un hueso y cada horneado como las claves de ese hueso, se haga o no el paso 16.</li>
+</ol>
+<p>Hornea antes de exportar. Una animación con efectos y sin horneado sale como la trae el juego, a menos que se le diga al cuadro de exportación que la hornee de paso, y la lista de problemas del panel lo dice mientras quede alguna. En cualquier caso, los archivos del propio juego se quedan como estaban: el modelo se leyó de sus archivos de datos, y lo que guardas es un archivo tuyo.</p>
+
+<h2 id="bones">16. Mira los huesos</h2>
+<p>Este paso es una mirada al interior, y puedes saltártelo. Un archivo exportado recibe sus huesos sin él. Lo que muestra es qué son esos huesos. La grabación lo hace después de guardar, así que su archivo conserva el cuerpo blando.</p>
+<ol>
+  <li>Al pie del panel, pulsa <span class="ui">Convertir los bultos en huesos reales</span>: «Añade las copias y los bultos de superficie al modelo como huesos: los carriles pasan a ser pesos de piel y las pistas horneadas, claves. Es la forma de editarlos a mano en Piel o Animaciones. Después, el cuerpo blando ya no existe.»</li>
+  <li>Antes, un cuadro dice lo que eso significa: «Todos los cuerpos blandos del modelo pasan a ser huesos, y lo que hacen sus efectos queda como sus claves. Después, los cuerpos, sus efectos y sus tramos ya no existen.» Pulsa <span class="ui">Crear huesos</span>.</li>
+  <li>La herramienta vuelve a su primera pantalla, sin ningún cuerpo, y con la línea «Se crearon 34 huesos con 67006 claves.» La tira ha desaparecido. La lista de mallas tiene una tercera fila, Soft Drips, con 400 puntos: las hebras. El modelo se reproduce como hace un momento.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/soft-bones-play.webp"><img src="../img/soft-bones.webp" width="1280" height="785" loading="lazy" alt="La herramienta Cuerpo blando de vuelta en su primera pantalla después de Crear huesos: sin tira, con tres mallas en la lista, la tercera llamada Soft Drips, y la línea Se crearon 34 huesos con 67006 claves."></a>
+  <figcaption><span class="ui">Convertir los bultos en huesos reales</span>, su cuadro, y <span class="ui">Crear huesos</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/soft-nodes-name.webp" width="480" height="540" loading="lazy" alt="El elemental en el espacio de trabajo Nodos, con su esqueleto dibujado encima en líneas pálidas, y una etiqueta junto al puntero en la que se lee Soft_03 sobre spine_C0_5_jnt.">
+    <figcaption><span class="ui">Nodos</span>, con el puntero sobre uno de los huesos creados.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>En la barra lateral, elige <span class="ui">Nodos</span>. El esqueleto se dibuja sobre el modelo. Deja el puntero sobre una articulación para leer su nombre y el hueso del que cuelga: la imagen muestra <code>Soft_03</code>, bajo <code>spine_C0_5_jnt</code>.</li>
+      <li>Hay tres tipos. Cada copia lleva el nombre de su hueso y cuelga de él: <code>arm_L0_end_jnt_soft</code> bajo <code>arm_L0_end_jnt</code>. Los bultos de la superficie llevan el nombre del cuerpo, de <code>Soft_01</code> a <code>Soft_16</code>, y cada uno cuelga del hueso sobre cuya piel está. Esos dos tipos son los 34. Los huesos de las hebras están en el modelo desde el paso 12, tres por hebra: <code>Drip 02 base</code>, <code>Drip 02 neck</code> y <code>Drip 02 tip</code> cuelgan de <code>spine_C0_5_jnt</code>. Todos llevan las claves que escribió el horneado. Ahora son huesos corrientes, y <span class="ui">Piel</span> y <span class="ui">Animaciones</span> los editan como a cualquier otro.</li>
+    </ol>
+  </div>
+</div>
+<div class="note warn"><p><strong>Después de esto los efectos ya no existen.</strong> La velocidad de la onda, el charco del derretimiento y todas las barras de la tira se han convertido en claves, y las claves son lo único que queda por editar. Un solo <span class="ui">Deshacer</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) devuelve el cuerpo con todo lo que tenía, y el archivo del paso 15 lo sigue conteniendo. Guarda con otro nombre si vuelves a guardar después de este paso.</p></div>
+
+<h2 id="next">Y después</h2>
+<p>La herramienta contiene un efecto que la grabación no usa: <span class="ui">Abultamiento</span> levanta una protuberancia en un lugar del cuerpo, y puede enviarla a lo largo de una extremidad. Un efecto <span class="ui">Derretir</span> que va hacia delante le va bien a una muerte, y la muerte del ejemplo termina en uno. <span class="ui">Pintar blandura</span> vuelve rígida una parte de un cuerpo: «Pinta lo blando que es cada punto. Un cuerpo empieza blando por completo, así que el pincel empieza en Restar: un trazo vuelve rígido lo que tiene debajo. Con Ctrl hace lo contrario del pincel y con Mayús se suaviza. Rehacer conserva lo pintado.»</p>
+<p><span class="ui">Va montado rígido</span> es para una parte como las pulseras: «Marcada, una parte se mueve y gira con el cuerpo como una pieza y nunca se estira: una pulsera, una silla, una armadura. Sin marcar, una parte que se unió al cuerpo para ir montada lo deja; una parte que era del cuerpo vuelve a ser blanda.» E <span class="ui">Inicio rápido</span>, junto a <span class="ui">Añadir efecto</span>, prepara un cuerpo entero de una sola pulsación: «Un clic pone los efectos del cuerpo y dónde actúan. Cada uno es solo un punto de partida.» Una de sus opciones es <span class="ui">Elemental de agua</span>.</p>
+<p><a href="workshop.html">Taller</a> lista las demás herramientas del espacio de trabajo. <a href="animations.html">Animaciones</a> es donde se pueden cambiar a mano las claves de los huesos creados. <a href="tutorial-mana.html">Un elemental de maná</a> repinta el modelo de Reforged del Elemental de agua, y <a href="tutorial-repose.html">Una pose de reposo para el bruto</a> pone de pie otro modelo de la Definitive Edition.</p>
+
+</article>
+    <footer>
+      <p>Las imágenes están tomadas del programa y los nombres de sus controles se leen de sus propios catálogos, así que cada página describe la compilación con la que venía. Las imágenes muestran la interfaz en inglés.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III son marcas comerciales de Blizzard Entertainment, Inc. WhiteoutFlakes es un proyecto independiente, que no está afiliado a Blizzard ni cuenta con su respaldo, y solo lee recursos que el usuario ya posee.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

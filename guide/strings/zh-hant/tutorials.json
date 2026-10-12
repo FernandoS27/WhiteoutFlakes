@@ -28,5 +28,10 @@
   "repose.text": "Definitive Edition 的一個模型，靜止時是扭著身子蹲伏的。按一下就讓它站成它的 Reforged 模型靜止時的姿勢，頭和手再用手動調整，然後這個姿勢成為靜止姿勢，而每個動畫都照舊播放。",
   "repose.meta": "{{UIT:ribbon.mode.nodes}} · 八個步驟 · 需要帶有 Definitive Edition 美術資源的 Warcraft III",
 
+  "soft.alt": "從它右側看到的 Warcraft III 水元素，正在出擊，兩隻手臂都在身前拉得長長的。",
+  "soft.title": "水元素的軟體",
+  "soft.text": "水元素動起來和任何靠骨骼帶動的生物一樣。這裡要把它變軟：一道長波滑過它的表皮，手臂順著出拳拉長，它在誕生時從水灘中升起，在死亡時化成一條條液絲流淌下來，再由一次烘焙把這一切寫成遊戲能播放的關鍵影格。",
+  "soft.meta": "{{UIT:ribbon.mode.workshop}} · 十六個步驟 · 水元素就在範例資料夾裡，做之前和做之後的都有",
+
   "how.p1": "這些步驟是跟著錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。如果你還不熟悉視窗的各個部分，請先讀<a href=\"index.html\">視窗</a>和<a href=\"navigation.html\">在檢視中移動</a>。"
 }

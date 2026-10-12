@@ -495,7 +495,12 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
                     add(wem::Severity::Info, ProblemKind::ConstraintNode, "physics.problem.constraint_node",
                         NameOf(owner, body->id), {{Kind::Body, body->id}}, ProblemFix::None);
     }
-    // Each set-up or baked clip.
+    // Each set-up or baked clip. What a bake carries is the bodies, the
+    // cloths and the soft bodies: with none of them there is nothing to bake,
+    // and no clip is asked to be. A record of a bake that carried none is not
+    // out of date either: it holds what an Unbake hands back, of soft bodies
+    // since made bones, and a bake again could only take their keys away.
+    const bool bakes = !physics.bodies.empty() || !physics.cloths.empty() || !physics.soft.empty();
     const wem::Game game = wem::GameOf(document.defaultProfile);
     for (u32 c = 0; c < document.clips.size(); ++c) {
         const wem::Clip& clip = document.clips[c];
@@ -530,9 +535,11 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         if (cycle || missing)
             clipRow(wem::Severity::Warning, ProblemKind::ChainBroken, "physics.problem.chain_broken", c, ProblemFix::None);
         if (!settings.baked) {
-            clipRow(wem::Severity::Info, ProblemKind::NotBaked, "physics.problem.not_baked", c, ProblemFix::Bake);
+            if (bakes)
+                clipRow(wem::Severity::Info, ProblemKind::NotBaked, "physics.problem.not_baked", c, ProblemFix::Bake);
         } else {
-            if (!wem::BakeInDate(document, c))
+            const bool carried = settings.baked->nodes != 0 || !settings.baked->clothIds.empty();
+            if ((bakes || carried) && !wem::BakeInDate(document, c))
                 clipRow(wem::Severity::Warning, ProblemKind::OutOfDate, "physics.problem.out_of_date", c, ProblemFix::Rebake);
             if (wem::BakedKeysEdited(document, c))
                 clipRow(wem::Severity::Info, ProblemKind::BakedEdited, "physics.problem.baked_edited", c, ProblemFix::None);
@@ -547,7 +554,8 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         // A once-played clip matched into a clip not baked.
         if (!wem::BakeLoops(clip)) {
             const u32 to = wem::BakeGoesTo(document, c);
-            if (to != wem::kInvalidIndex && !(document.clips[to].physics && document.clips[to].physics->baked)) {
+            if (bakes && to != wem::kInvalidIndex &&
+                !(document.clips[to].physics && document.clips[to].physics->baked)) {
                 clipRow(wem::Severity::Info, ProblemKind::GoesToUnbaked, "physics.problem.goes_to_unbaked", to,
                         ProblemFix::Bake, clip.name + " \xE2\x86\x92 " + document.clips[to].name);
             }

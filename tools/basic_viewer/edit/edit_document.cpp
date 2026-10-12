@@ -1786,6 +1786,7 @@ void EditService::PollBake() {
             same->keys += line.keys;
             same->within = std::max(same->within, line.within);
             same->follows = std::max(same->follows, line.follows);
+            same->worst = std::max(same->worst, line.worst);
         }
     }
     if (!outcome.edit.empty())

@@ -28,5 +28,10 @@
   "repose.text": "Ein Modell der Definitive Edition ruht in einer verdrehten Hocke. Ein Druck stellt es in die Haltung, in der sein Reforged-Modell ruht, Kopf und Hände werden von Hand gesetzt, und die Haltung wird zur Ruhehaltung, während jede Animation spielt wie zuvor.",
   "repose.meta": "{{UIT:ribbon.mode.nodes}} · acht Schritte · braucht Warcraft III mit den Grafiken der Definitive Edition",
 
+  "soft.alt": "Der Wasserelementar aus Warcraft III von seiner rechten Seite, beim Zuschlagen, beide Arme lang vor ihm ausgezogen.",
+  "soft.title": "Ein Weichkörper für den Wasserelementar",
+  "soft.text": "Der Wasserelementar bewegt sich wie jede Kreatur aus Knochen. Hier wird er weich gemacht: Eine Welle läuft über seine Haut, sein Arm streckt sich in den Schlag hinein, er steigt bei seiner Geburt aus einer Pfütze und rinnt bei seinem Tod in Strängen herab, und ein Backen schreibt alles davon als Keys nieder, die ein Spiel abspielen kann.",
+  "soft.meta": "{{UIT:ribbon.mode.workshop}} · sechzehn Schritte · der Elementar liegt im Ordner samples, vorher und nachher",
+
   "how.p1": "Die Schritte folgen Aufnahmen, und jeder nennt, was gedrückt wurde und warum es funktioniert. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href=\"index.html\">Das Fenster</a> und <a href=\"navigation.html\">In der Ansicht navigieren</a>."
 }

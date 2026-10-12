@@ -224,6 +224,27 @@
 <a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
 <a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Ein Weichkörper für den Wasserelementar</a>
+<a class="sec" href="tutorial-soft.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-soft.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-soft.html#edit">2. In den Bearbeitungsmodus und zum Werkzeug</a>
+<a class="sec" href="tutorial-soft.html#points">3. Wählen, was weich wird</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Die Klumpen</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Eine Welle, in jeder Animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Stauchen und Strecken, in sieben Animationen</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Ein Wackeln, für die Gehanimation und den Angriff</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Ein stärkeres Stauchen für den Angriff</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Eine Geburt aus einer Pfütze</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Ein Schwanken für Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Ein Schwabbeln und ein Verklumpen für Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Ein Tod, der tropft</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Abspielen</a>
+<a class="sec" href="tutorial-soft.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Die Knochen ansehen</a>
+<a class="sec" href="tutorial-soft.html#next">Wie es weitergeht</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -234,7 +255,7 @@
 <p class="standfirst">Die Werkstatt enthält die Werkzeuge, die auf das ganze Modell wirken oder etwas aus einem anderen hereinholen. Jedes ist ein kleiner Arbeitsbereich für sich: Die Wahl eines Werkzeugs ändert die Gruppe <span class="ui">Werkstatt</span> des Menübands, das Panel und was die Ansicht zeigt.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="Die Werkstatt: ihr Werkzeugmenü ist unter dem Menüband geöffnet und listet fünf Werkzeuge unter Animation, vier unter Szene und eines unter Kamera auf, mit einem Häkchen bei Szene skalieren, und rechts im Panel das Formular dieses Werkzeugs. Zwei nummerierte Markierungen.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="Die Werkstatt: ihr Werkzeugmenü ist unter dem Menüband geöffnet und listet sechs Werkzeuge unter Animation, vier unter Szene und eines unter Kamera auf, mit einem Häkchen bei Szene skalieren, und rechts im Panel das Formular dieses Werkzeugs. Zwei nummerierte Markierungen.">
   <figcaption>Die <span class="ui">Werkstatt</span>, mit geöffnetem Werkzeugmenü und dem gewählten Werkzeug <span class="ui">Szene skalieren</span>.</figcaption>
 </figure>
 <ol class="legend">
@@ -244,7 +265,7 @@
 
 <h2 id="for">Wofür er da ist</h2>
 <p>Die anderen Arbeitsbereiche bearbeiten je einen Teil eines Modells, eine Sache nach der anderen. Ein Werkstatt-Werkzeug ist eine ganze Aufgabe: die Größe des Modells ändern, die Animationen eines anderen Modells herüberholen, eine Wand in Trümmer brechen. Es fragt nach ein paar Entscheidungen, zeigt, was passieren würde, und erledigt es mit einem Druck.</p>
-<p>Es gibt zehn, in drei Gruppen: <span class="ui">Animation</span>, <span class="ui">Szene</span> und <span class="ui">Kamera</span>.</p>
+<p>Es gibt elf, in drei Gruppen: <span class="ui">Animation</span>, <span class="ui">Szene</span> und <span class="ui">Kamera</span>.</p>
 
 <h2 id="tools">Die Werkzeuge</h2>
 <div class="tw">
@@ -256,6 +277,7 @@
       <tr><td><span class="ui">Posenstufen</span></td><td>Constraints, IK und Physik, die nach der Animation auf die Pose wirken, in dieser Reihenfolge. Ein Export backt sie in Schlüssel.</td></tr>
       <tr><td><span class="ui">Animationsebenen</span></td><td>Andere Animationen über eine Hauptanimation legen, jede über einen Teil ihrer Spuren und mit einem Gewicht, das über die Zeit gekeyt wird, und dann das, was das Ansichtsfenster zeigt, in eine neue Animation backen.</td></tr>
       <tr><td><span class="ui">Keys reduzieren</span></td><td>Entfernt die Keys, ohne die sich nichts, was das Modell zeichnet, in irgendeinem Frame weiter als die Toleranz bewegt. Das Ansichtsfenster zeigt das Ergebnis; das Modell ändert sich erst mit Übernehmen.</td></tr>
+      <tr><td><span class="ui">Weichkörper</span></td><td>Macht einen Teil des Modells weich. Seine Haut hängt an Klumpen, die das Werkzeug erstellt, Effekte wie eine Welle, ein Wackeln, ein Schwellen oder ein Schmelzen werden über die Animationen gelegt, und ein Backen schreibt das, was die Klumpen tun, als Keys auf Knochen, und die spielt jedes Spiel ab. Das Tutorial <a href="tutorial-soft.html">Ein Weichkörper für den Wasserelementar</a> geht es durch.</td></tr>
       <tr><td><span class="ui">Szene skalieren</span></td><td>Macht das ganze Modell größer oder kleiner: seine Meshes, Knoten und Animationen und mit ihnen seine Partikel-, Band- und PopcornFX-Emitter. Das Ansichtsfenster kann es vorab zeigen; das Modell ändert sich erst mit Skalieren.</td></tr>
       <tr><td><span class="ui">Szene zusammenführen</span></td><td>Holt ein anderes Modell unter einer Gruppe in dieses, die du auswählen, verschieben, drehen und skalieren kannst. Die Wahl eines Modells öffnet die Zusammenführungsoptionen, in denen du festlegst, welche seiner Teile und Animationen wie übernommen werden und was wann sichtbar ist; mit Umschalt wird es sofort mit den Standardwerten zusammengeführt. Klicke im Ansichtsfenster auf eine Gruppe, um sie auszuwählen.</td></tr>
       <tr><td><span class="ui">Zerbrechen</span></td><td>Zerbricht die gewählten Meshes in Stücke, entlang von Ebenen, die du setzt, oder um ein Zentrum herum. Jedes Stück bekommt einen eigenen Knochen, den die Physik bewegt oder den du keyst, und am Entwurf lässt sich eine Druckwelle abspielen, bevor irgendetwas davon Teil des Modells wird.</td></tr>

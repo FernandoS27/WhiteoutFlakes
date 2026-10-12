@@ -224,6 +224,27 @@
 <a class="sec" href="tutorial-repose.html#save">Luego, guárdalo</a>
 <a class="sec" href="tutorial-repose.html#next">Y después</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un cuerpo blando para el elemental de agua</a>
+<a class="sec" href="tutorial-soft.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-soft.html#open">1. Abre el elemental de agua</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Al modo de edición, y a la herramienta</a>
+<a class="sec" href="tutorial-soft.html#points">3. Elige lo que se vuelve blando</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Los bultos</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Una onda, en todas las animaciones</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Aplastar y estirar, en siete animaciones</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un temblor, para la marcha y el ataque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Un aplastamiento más fuerte para el ataque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Un nacimiento desde un charco</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un vaivén para Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Un bamboleo y una masa para Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Una muerte que gotea</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Hornea</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Reprodúcelo</a>
+<a class="sec" href="tutorial-soft.html#save">15. Guárdalo</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Mira los huesos</a>
+<a class="sec" href="tutorial-soft.html#next">Y después</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -234,7 +255,7 @@
 <p class="standfirst">El Taller contiene las herramientas que trabajan sobre el modelo entero, o que traen algo de otro modelo. Cada una es un pequeño espacio de trabajo propio: elegir una cambia el grupo <span class="ui">Taller</span> de la cinta de opciones, el panel y lo que muestra la vista.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="El Taller: su menú de herramientas abierto bajo la cinta de opciones, con cinco herramientas bajo Animación, cuatro bajo Escena y una bajo Cámara, con Reescalar escena marcada, y el formulario de esa herramienta en el panel de la derecha. Dos marcas numeradas.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="El Taller: su menú de herramientas abierto bajo la cinta de opciones, con seis herramientas bajo Animación, cuatro bajo Escena y una bajo Cámara, con Reescalar escena marcada, y el formulario de esa herramienta en el panel de la derecha. Dos marcas numeradas.">
   <figcaption>El <span class="ui">Taller</span>, con su menú de herramientas abierto y <span class="ui">Reescalar escena</span> elegida.</figcaption>
 </figure>
 <ol class="legend">
@@ -244,7 +265,7 @@
 
 <h2 id="for">Para qué sirve</h2>
 <p>Los demás espacios de trabajo editan cada uno una parte de un modelo, una cosa cada vez. Una herramienta del Taller es un trabajo entero: cambiar el tamaño del modelo, traer las animaciones de otro modelo, romper un muro en escombros. Pide unas pocas decisiones, muestra lo que pasaría y lo hace de una sola pulsación.</p>
-<p>Hay diez, en tres grupos: <span class="ui">Animación</span>, <span class="ui">Escena</span> y <span class="ui">Cámara</span>.</p>
+<p>Hay once, en tres grupos: <span class="ui">Animación</span>, <span class="ui">Escena</span> y <span class="ui">Cámara</span>.</p>
 
 <h2 id="tools">Las herramientas</h2>
 <div class="tw">
@@ -256,6 +277,7 @@
       <tr><td><span class="ui">Etapas de pose</span></td><td>Restricciones, IK y física que se aplican a la pose tras la animación, en este orden. Al exportar se hornean en claves.</td></tr>
       <tr><td><span class="ui">Capas de animación</span></td><td>Superpón otras animaciones sobre una principal, cada una sobre parte de sus pistas y con un peso que se anima con claves en el tiempo, y hornea lo que muestra la vista en una animación nueva.</td></tr>
       <tr><td><span class="ui">Reducir claves</span></td><td>Quita las claves cuya ausencia no mueve nada de lo que dibuja el modelo más allá de la tolerancia, en ningún fotograma. La ventana muestra el resultado; el modelo solo cambia al Aplicar.</td></tr>
+      <tr><td><span class="ui">Cuerpo blando</span></td><td>Vuelve blanda una parte del modelo. Su piel sigue unos bultos que crea la herramienta, sobre las animaciones se ponen efectos como una onda, un temblor, una hinchazón o un derretimiento, y un horneado escribe lo que hacen los bultos como claves en huesos, que cualquier juego reproduce. El tutorial <a href="tutorial-soft.html">Un cuerpo blando para el elemental de agua</a> lo recorre.</td></tr>
       <tr><td><span class="ui">Reescalar escena</span></td><td>Hace todo el modelo más grande o más pequeño: sus mallas, nodos y animaciones, y con ellos sus emisores de partículas, cintas y PopcornFX. La ventana puede mostrar una vista previa; el modelo solo cambia al Reescalar.</td></tr>
       <tr><td><span class="ui">Fusionar escena</span></td><td>Trae otro modelo a este bajo un grupo que puedes seleccionar, mover, girar y escalar. Al elegir uno se abren las Opciones de fusión, donde eliges qué partes y animaciones suyas vienen y cómo, y qué se muestra y cuándo; con Mayús se fusiona al instante con los valores predeterminados. Haz clic en un grupo en la vista para seleccionarlo.</td></tr>
       <tr><td><span class="ui">Fractura</span></td><td>Rompe las mallas elegidas en piezas, a lo largo de planos que colocas o alrededor de un centro. Cada pieza recibe un hueso propio, que mueve la física o al que tú pones claves, y sobre el borrador se puede reproducir una explosión antes de que nada de ello pase a formar parte del modelo.</td></tr>

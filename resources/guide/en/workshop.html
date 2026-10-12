@@ -224,6 +224,27 @@
 <a class="sec" href="tutorial-repose.html#save">Then save it</a>
 <a class="sec" href="tutorial-repose.html#next">What next</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>A soft body for the water elemental</a>
+<a class="sec" href="tutorial-soft.html#tools">What it uses</a>
+<a class="sec" href="tutorial-soft.html#open">1. Open the water elemental</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Into Edit Mode, and to the tool</a>
+<a class="sec" href="tutorial-soft.html#points">3. Choose what goes soft</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. The lumps</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. A ripple, in every animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Squash and stretch, in seven animations</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. A jiggle, for the walk and the attack</a>
+<a class="sec" href="tutorial-soft.html#attack">8. A stronger squash for the attack</a>
+<a class="sec" href="tutorial-soft.html#birth">9. A birth out of a puddle</a>
+<a class="sec" href="tutorial-soft.html#sway">10. A sway for Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. A wobble and a blob for Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. A death that drips</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Bake</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Play it</a>
+<a class="sec" href="tutorial-soft.html#save">15. Save it</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Look at the bones</a>
+<a class="sec" href="tutorial-soft.html#next">What next</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -234,7 +255,7 @@
 <p class="standfirst">The Workshop holds the tools that work on the whole model, or that bring something in from another one. Each is a small workspace of its own: picking one changes the ribbon's <span class="ui">Workshop</span> group, the panel, and what the view shows.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="The Workshop: its tool menu open under the ribbon, listing five tools under Animation, four under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="The Workshop: its tool menu open under the ribbon, listing six tools under Animation, four under Scene and one under Camera, with Scene Rescaler ticked, and that tool's form in the panel on the right. Two numbered marks.">
   <figcaption>The <span class="ui">Workshop</span>, with its tool menu open and the <span class="ui">Scene Rescaler</span> picked.</figcaption>
 </figure>
 <ol class="legend">
@@ -244,7 +265,7 @@
 
 <h2 id="for">What it is for</h2>
 <p>The other workspaces each edit one part of a model, one thing at a time. A Workshop tool is a whole job: change the model's size, bring another model's animations across, break a wall into rubble. It asks for a few choices, shows what would happen, and does it in one press.</p>
-<p>There are ten, in three groups: <span class="ui">Animation</span>, <span class="ui">Scene</span> and <span class="ui">Camera</span>.</p>
+<p>There are eleven, in three groups: <span class="ui">Animation</span>, <span class="ui">Scene</span> and <span class="ui">Camera</span>.</p>
 
 <h2 id="tools">The tools</h2>
 <div class="tw">
@@ -256,6 +277,7 @@
       <tr><td><span class="ui">Pose Stages</span></td><td>Constraints, IK and physics that run on the pose after the animation, in this order. An export bakes them into keys.</td></tr>
       <tr><td><span class="ui">Anim Layers</span></td><td>Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation.</td></tr>
       <tr><td><span class="ui">Reduce Keys</span></td><td>Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply.</td></tr>
+      <tr><td><span class="ui">Soft Body</span></td><td>Makes a part of the model soft. Its skin rides lumps the tool makes, effects such as a ripple, a jiggle, a swell or a melt are laid over the animations, and a bake writes what the lumps do as keys on bones, which any game plays. The tutorial <a href="tutorial-soft.html">A soft body for the water elemental</a> goes through it.</td></tr>
       <tr><td><span class="ui">Scene Rescaler</span></td><td>Makes the whole model bigger or smaller: its meshes, nodes and animations, and its particle, ribbon and PopcornFX emitters with them. The viewport can preview it; the model changes only on Rescale.</td></tr>
       <tr><td><span class="ui">Scene Merger</span></td><td>Brings another model into this one under a group you can select, move, turn and scale. Picking one opens Merge Options, where you choose which of its parts and animations come and how, and what shows when; Shift merges it at once on the defaults. Click a group in the viewport to select it.</td></tr>
       <tr><td><span class="ui">Fracture</span></td><td>Breaks the picked meshes into pieces, along planes you place or around a centre. Each piece gets a bone of its own, which physics moves or you key, and a blast can be played on the draft before any of it is made part of the model.</td></tr>

@@ -3,18 +3,19 @@
   "title": "Oficina",
   "standfirst": "A Oficina reúne as ferramentas que atuam sobre o modelo inteiro, ou que trazem algo de outro modelo. Cada uma é um pequeno espaço de trabalho próprio: escolher uma muda o grupo {{UI:ribbon.group.workshop}} da faixa de opções, o painel e o que a vista mostra.",
 
-  "alt.shot": "A Oficina: o menu de ferramentas dela aberto abaixo da faixa de opções, listando cinco ferramentas em Animação, quatro em Cena e uma em Câmera, com Redimensionar cena marcada, e o formulário dessa ferramenta no painel à direita. Duas marcas numeradas.",
+  "alt.shot": "A Oficina: o menu de ferramentas dela aberto abaixo da faixa de opções, listando seis ferramentas em Animação, quatro em Cena e uma em Câmera, com Redimensionar cena marcada, e o formulário dessa ferramenta no painel à direita. Duas marcas numeradas.",
   "fig.shot": "A {{UI:ribbon.mode.workshop}}, com o menu de ferramentas aberto e {{UI:workshop.tool.scene_rescale}} escolhida.",
   "leg.tool": "<strong>O botão de ferramenta</strong>, o primeiro do grupo {{UI:ribbon.group.workshop}}, com o menu aberto. A dica dele: {{UIT:workshop.tool.tip}}. Tudo o mais que há no grupo pertence à ferramenta escolhida.",
   "leg.panel": "<strong>O painel {{UI:ribbon.mode.workshop}}.</strong> A mesma escolha em uma caixa, em {{UI:workshop.tool}}, e depois o formulário da ferramenta.",
 
   "for.p1": "Os outros espaços de trabalho editam, cada um, uma parte de um modelo, uma coisa de cada vez. Uma ferramenta da Oficina é um trabalho inteiro: mudar o tamanho do modelo, trazer as animações de outro modelo, quebrar uma parede em escombros. Ela pede algumas escolhas, mostra o que aconteceria e faz tudo com um único clique.",
-  "for.p2": "São dez, em três grupos: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} e {{UI:workshop.category.camera}}.",
+  "for.p2": "São onze, em três grupos: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} e {{UI:workshop.category.camera}}.",
 
   "h.tools": "As ferramentas",
   "th.tool": "Ferramenta",
   "t.anim_transfer": "Reproduz as animações de outro modelo no esqueleto deste, e traz as que você escolher. Os dois esqueletos não precisam ser iguais: a ferramenta associa os ossos de um aos do outro, e você corrige as associações que ela errou.",
   "t.track_sets": "Agrupa trilhas que uma animação reproduz em uma camada própria, por cima do resto da animação, como fazem as animações de corpo dividido do StarCraft II. A exportação para StarCraft II as grava. Os outros formatos reproduzem todas as trilhas juntas.",
+  "t.soft_body": "Torna mole uma parte do modelo. A pele dela segue blocos que a ferramenta cria, efeitos como uma ondulação, um balanço, um inchaço ou um derretimento são postos por cima das animações, e um assado grava o que os blocos fazem como chaves em ossos, o que qualquer jogo reproduz. O tutorial <a href=\"tutorial-soft.html\">Um corpo mole para o Elemental da Água</a> percorre tudo isso.",
   "t.fracture": "Quebra as malhas escolhidas em pedaços, ao longo de planos que você posiciona ou em volta de um centro. Cada pedaço ganha um osso próprio, que a física move ou que você anima com chaves, e uma explosão pode ser reproduzida no rascunho antes que qualquer coisa passe a fazer parte do modelo.",
   "tools.p1": "A maioria delas tem um mesmo hábito, que as próprias descrições repetem: a vista mostra uma prévia do resultado enquanto o formulário é preenchido, e o modelo só muda quando o botão principal da ferramenta é pressionado. Esse clique é um único passo para {{UI:edit.undo}}.",
 

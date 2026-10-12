@@ -60,12 +60,15 @@ struct SoftState {
     /// place's handles in the view.
     SoftEffectHold hold;
     /// *Follows within* over the clip shown (§6.6), for `followsFor`: measured
-    /// a sample a frame, and negative until the last one is in.
+    /// a sample a frame, and negative until the last one is in. The mean miss
+    /// over the largest move, and `followsWorst` the worst point's.
     f32 follows = -1.0f;
     u64 followsFor = ~0ull;
     u32 followsNext = 0;
     f32 followsWorst = 0.0f;
     f32 followsLargest = 0.0f;
+    f32 followsMissed = 0.0f; ///< The samples' mean misses, summed.
+    u32 followsAsked = 0;     ///< The samples an effect asked in.
     bool followsMoved = false; ///< Any effect asked for anything in it.
 
     /// *Fold small weights…* as its dialog shows it before it is taken.

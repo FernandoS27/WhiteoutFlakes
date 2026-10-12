@@ -28,5 +28,10 @@
   "repose.text": "Definitive Edition 的一个模型，静止时是一副扭曲的蹲姿。按一下，它就站成它的 Reforged 模型静止时的姿势；头和手再手动摆好；然后这个姿势成为静止姿势，而每个动画都照旧播放。",
   "repose.meta": "{{UIT:ribbon.mode.nodes}} · 八步 · 需要带有 Definitive Edition 美术资源的 Warcraft III",
 
+  "soft.alt": "从它右侧看的 Warcraft III 的水元素，正在出击，两只手臂都在身前拉得很长。",
+  "soft.title": "水元素的软体",
+  "soft.text": "水元素动起来和任何一个靠骨骼驱动的生物一样。在这里它变软了：一道波涌过它的表皮，手臂随着出拳拉长，它在诞生时从一片水滩里升起，在死亡时化成一条条液丝流淌下来，烘焙再把这一切写成游戏能播放的关键帧。",
+  "soft.meta": "{{UIT:ribbon.mode.workshop}} · 十六步 · 水元素在 samples 文件夹里，做之前和做之后的都有",
+
   "how.p1": "这些步骤跟随录像，每一步都写明按了什么，以及它为什么管用。如果你对窗口的各个部分还不熟悉，先读<a href=\"index.html\">窗口</a>和<a href=\"navigation.html\">在视图中移动</a>。"
 }

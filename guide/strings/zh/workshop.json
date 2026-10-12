@@ -3,18 +3,19 @@
   "title": "工坊",
   "standfirst": "工坊里放着作用于整个模型的工具，或从另一个模型引入内容的工具。每个工具都是一个自成一体的小工作区：选中一个，功能区的{{UI:ribbon.group.workshop}}组、面板以及视图显示的内容都会随之改变。",
 
-  "alt.shot": "工坊：它的工具菜单在功能区下方打开，动画下列出五个工具，场景下四个，摄像机下一个，其中场景缩放被勾选，右侧面板里是这个工具的表单。两个带编号的标记。",
+  "alt.shot": "工坊：它的工具菜单在功能区下方打开，动画下列出六个工具，场景下四个，摄像机下一个，其中场景缩放被勾选，右侧面板里是这个工具的表单。两个带编号的标记。",
   "fig.shot": "{{UI:ribbon.mode.workshop}}，它的工具菜单已打开，选中的是{{UI:workshop.tool.scene_rescale}}。",
   "leg.tool": "<strong>工具按钮</strong>，{{UI:ribbon.group.workshop}}组里的第一个，它的菜单已打开。它的工具提示是：{{UIT:workshop.tool.tip}}。组里的其余东西都属于当前选中的工具。",
   "leg.panel": "<strong>{{UI:ribbon.mode.workshop}}面板。</strong>{{UI:workshop.tool}}下面的下拉框里是同样的选择，然后是工具的表单。",
 
   "for.p1": "其他工作区各自编辑模型的一个部分，一次改一样东西。工坊的工具则是一整件活：改变模型的大小，把另一个模型的动画搬过来，把一堵墙打成碎石。它要你做几个选择，显示将会发生什么，然后按一下就全部做完。",
-  "for.p2": "共有十个，分为三组：{{UI:workshop.category.animation}}、{{UI:workshop.category.scene}}和{{UI:workshop.category.camera}}。",
+  "for.p2": "共有十一个，分为三组：{{UI:workshop.category.animation}}、{{UI:workshop.category.scene}}和{{UI:workshop.category.camera}}。",
 
   "h.tools": "工具",
   "th.tool": "工具",
   "t.anim_transfer": "在本模型的骨架上播放另一个模型的动画，并把你选中的那些迁移过来。两副骨架不必一致：工具会给它们的骨骼配对，配错的由你来纠正。",
   "t.track_sets": "把一些轨道归为一组，让动画在单独的一层上播放它们，盖在动画的其余部分之上，就像 StarCraft II 的分体动画那样。StarCraft II 的导出会写入它们。其他格式则把所有轨道一起播放。",
+  "t.soft_body": "让模型的一部分变软。它的表皮依附工具生成的团块，波纹、抖动、膨胀或融化这样的效果叠加在动画之上，烘焙再把团块的动作写成骨骼上的关键帧，这是任何游戏都能播放的。教程<a href=\"tutorial-soft.html\">水元素的软体</a>把它从头到尾走了一遍。",
   "t.fracture": "把选中的网格打成碎块，沿你放置的平面切开，或围绕一个中心破碎。每个碎块得到一根自己的骨骼，由物理驱动，或由你设置关键帧；在把任何东西并入模型之前，还可以先在草稿上播放一次冲击。",
   "tools.p1": "它们大多有一个共同的习惯，各自的说明里也一再提到：填写表单时视图预览结果，只有按下工具的主按钮，模型才会改变。这一按对{{UI:edit.undo}}来说算一步。",
 

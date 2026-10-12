@@ -46,4 +46,12 @@ A model of the Definitive Edition rests in a twisted crouch. One press stands it
 
 Nodes · eight steps · needs Warcraft III with its Definitive Edition art
 
+### [A soft body for the water elemental](tutorial-soft.md)
+
+![Warcraft III's Water Elemental from its right, striking, both arms drawn out long in front of it.](../../resources/guide/img/soft-done.webp)
+
+The Water Elemental moves like any creature of bones. Here it is made soft: a swell runs over its skin, its arm stretches into the punch, it rises out of a puddle at its birth and runs down in strands at its death, and a bake writes all of it down as keys a game can play.
+
+Workshop · sixteen steps · the elemental is in the samples folder, before and after
+
 The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read [The window](../../GUIDE.md) and [Moving around the view](navigation.md) first.

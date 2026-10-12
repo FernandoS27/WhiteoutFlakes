@@ -58,7 +58,10 @@ CI-equivalent viewer build flags (used by the workflows):
   Help ▸ Guide opens), `GUIDE.md` and `guide/markdown/` are generated and
   committed: `python scripts/guide.py build`, never by hand. It names controls
   and keys by catalog key and hotkey command, so the `guide_check` test fails
-  when one it names is renamed or rebound until it is built again.
+  when one it names is renamed or rebound until it is built again. Its prose
+  is `guide/strings/<lang>/` in the same 11 languages with the same keys: a
+  string edited in English is edited in all 11, each in the words its
+  `_shell.json` lists under `_terms`.
 - `prebuilt/` — committed BLS shader pack + PSO trace, so a fresh clone renders
   without the Slang toolchain.
 

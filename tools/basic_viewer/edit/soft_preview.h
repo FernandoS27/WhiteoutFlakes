@@ -126,8 +126,10 @@ public:
     /// the bones moves the lumps and puts nothing through the fit.
     wem::SoftFitReport FitAt(const wem::Document& document, u32 body, u32 clip, f32 seconds,
                              const wem::SoftPoseAt& poseAt, bool* moved = nullptr) const;
-    /// The whole measure: the worst miss as a share of the largest move.
-    f32 FollowsOver(const wem::Document& document, u32 body, u32 clip, const wem::SoftPoseAt& poseAt) const;
+    /// The whole measure: the mean miss as a share of the largest move, and in
+    /// @p worst the same of the point that misses by the most.
+    f32 FollowsOver(const wem::Document& document, u32 body, u32 clip, const wem::SoftPoseAt& poseAt,
+                    f32* worst = nullptr) const;
 
 private:
     u64 key_ = ~0ull;

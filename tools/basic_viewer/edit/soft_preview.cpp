@@ -429,17 +429,29 @@ wem::SoftFitReport SoftPreview::FitAt(const wem::Document& document, u32 body, u
     return out.fit;
 }
 
-f32 SoftPreview::FollowsOver(const wem::Document& document, u32 body, u32 clip, const wem::SoftPoseAt& poseAt) const {
+f32 SoftPreview::FollowsOver(const wem::Document& document, u32 body, u32 clip, const wem::SoftPoseAt& poseAt,
+                             f32* worst) const {
+    if (worst)
+        *worst = 0.0f;
     if (clip >= document.clips.size())
         return 0.0f;
     const f32 duration = document.clips[clip].duration;
-    f32 worst = 0.0f, largest = 0.0f;
+    f32 farthest = 0.0f, largest = 0.0f, missed = 0.0f;
+    u32 asked = 0;
     for (u32 s = 0; s < FollowsSamples(duration); ++s) {
         const wem::SoftFitReport fit = FitAt(document, body, clip, FollowsTime(s, duration), poseAt);
-        worst = std::max(worst, fit.worstMiss);
+        farthest = std::max(farthest, fit.worstMiss);
         largest = std::max(largest, fit.largestMove);
+        if (fit.largestMove > 0.0f) {
+            missed += fit.meanMiss;
+            ++asked;
+        }
     }
-    return largest > 1e-9f ? worst / largest : 0.0f;
+    if (!(largest > 1e-9f) || asked == 0)
+        return 0.0f;
+    if (worst)
+        *worst = farthest / largest;
+    return missed / static_cast<f32>(asked) / largest;
 }
 
 } // namespace whiteout::flakes::edit

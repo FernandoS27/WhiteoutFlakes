@@ -224,6 +224,27 @@
 <a class="sec" href="tutorial-repose.html#save">然后保存</a>
 <a class="sec" href="tutorial-repose.html#next">接下来</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>水元素的软体</a>
+<a class="sec" href="tutorial-soft.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-soft.html#open">1. 打开水元素</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 进入编辑模式，转到这个工具</a>
+<a class="sec" href="tutorial-soft.html#points">3. 选择要变软的部分</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. 团块</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. 波纹，用于所有动画</a>
+<a class="sec" href="tutorial-soft.html#squash">6. 挤压与拉伸，用于七个动画</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. 抖动，用于行走和攻击</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 给攻击一个更强的挤压</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 从水滩里诞生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. 给 Stand 2 一个摇摆</a>
+<a class="sec" href="tutorial-soft.html#blob">11. 给 Stand 3 一个摇晃和一个圆团</a>
+<a class="sec" href="tutorial-soft.html#death">12. 滴落的死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 播放</a>
+<a class="sec" href="tutorial-soft.html#save">15. 保存</a>
+<a class="sec" href="tutorial-soft.html#bones">16. 看看骨骼</a>
+<a class="sec" href="tutorial-soft.html#next">接下来</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -234,7 +255,7 @@
 <p class="standfirst">工坊里放着作用于整个模型的工具，或从另一个模型引入内容的工具。每个工具都是一个自成一体的小工作区：选中一个，功能区的<span class="ui">工坊</span>组、面板以及视图显示的内容都会随之改变。</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="工坊：它的工具菜单在功能区下方打开，动画下列出五个工具，场景下四个，摄像机下一个，其中场景缩放被勾选，右侧面板里是这个工具的表单。两个带编号的标记。">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="工坊：它的工具菜单在功能区下方打开，动画下列出六个工具，场景下四个，摄像机下一个，其中场景缩放被勾选，右侧面板里是这个工具的表单。两个带编号的标记。">
   <figcaption><span class="ui">工坊</span>，它的工具菜单已打开，选中的是<span class="ui">场景缩放</span>。</figcaption>
 </figure>
 <ol class="legend">
@@ -244,7 +265,7 @@
 
 <h2 id="for">它的用途</h2>
 <p>其他工作区各自编辑模型的一个部分，一次改一样东西。工坊的工具则是一整件活：改变模型的大小，把另一个模型的动画搬过来，把一堵墙打成碎石。它要你做几个选择，显示将会发生什么，然后按一下就全部做完。</p>
-<p>共有十个，分为三组：<span class="ui">动画</span>、<span class="ui">场景</span>和<span class="ui">摄像机</span>。</p>
+<p>共有十一个，分为三组：<span class="ui">动画</span>、<span class="ui">场景</span>和<span class="ui">摄像机</span>。</p>
 
 <h2 id="tools">工具</h2>
 <div class="tw">
@@ -256,6 +277,7 @@
       <tr><td><span class="ui">姿势阶段</span></td><td>在动画之后作用于姿势的约束、IK 和物理，按此顺序运行。导出时会烘焙为关键帧。</td></tr>
       <tr><td><span class="ui">动画层</span></td><td>将其他动画叠加到一个主动画上，每个只作用于部分轨道，并以随时间设置关键帧的权重叠加，然后把视口显示的结果烘焙为新动画。</td></tr>
       <tr><td><span class="ui">精简关键帧</span></td><td>删除那些即使去掉，也不会让模型所画的任何东西在任何一帧中移动超过容差的关键帧。视口显示结果；只有点击应用后模型才会改变。</td></tr>
+      <tr><td><span class="ui">软体</span></td><td>让模型的一部分变软。它的表皮依附工具生成的团块，波纹、抖动、膨胀或融化这样的效果叠加在动画之上，烘焙再把团块的动作写成骨骼上的关键帧，这是任何游戏都能播放的。教程<a href="tutorial-soft.html">水元素的软体</a>把它从头到尾走了一遍。</td></tr>
       <tr><td><span class="ui">场景缩放</span></td><td>将整个模型放大或缩小：网格、节点和动画，以及随之一起的粒子、丝带和 PopcornFX 发射器。视口可以预览；只有点击缩放后模型才会改变。</td></tr>
       <tr><td><span class="ui">场景合并</span></td><td>将另一个模型并入此模型，置于一个可选择、移动、旋转和缩放的组下。选择模型后会打开合并选项，可在其中选择它的哪些部件和动画以何种方式并入，以及何时显示什么；按住 Shift 则立即以默认设置合并。在视口中单击一个组即可选中它。</td></tr>
       <tr><td><span class="ui">破碎</span></td><td>把选中的网格打成碎块，沿你放置的平面切开，或围绕一个中心破碎。每个碎块得到一根自己的骨骼，由物理驱动，或由你设置关键帧；在把任何东西并入模型之前，还可以先在草稿上播放一次冲击。</td></tr>
