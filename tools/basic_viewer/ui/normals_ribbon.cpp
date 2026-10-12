@@ -218,12 +218,15 @@ void NormalsRibbon::BuildNormals() {
 void NormalsRibbon::BuildTangents() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(T("ribbon.group.normals_tangents"), ui::Icon::Curve, [&] {
-        if (ui::RibbonButton("##ntan.rebuild", ui::Icon::Restart, T("edit.normals.tangents.rebuild"),
+        // One button: Build while a mesh has none, Rebuild once every one has.
+        const bool build = session && overlay_.Active() && overlay_.Status(*session).tangentsUnbuilt != 0;
+        if (ui::RibbonButton("##ntan.rebuild", ui::Icon::Restart,
+                             T(build ? "edit.normals.tangents.build" : "edit.normals.tangents.rebuild"),
                              session != nullptr) &&
             session)
-            overlay_.RebuildTangents();
+            overlay_.Tangents();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ui::Tooltip(Tip("edit.normals.tangents.rebuild.tip").c_str());
+            ui::Tooltip(Tip(build ? "edit.normals.tangents.build.tip" : "edit.normals.tangents.rebuild.tip").c_str());
         // Whether they are drawn is the viewport bar's (Show ▸ Tangents), as
         // every display option is.
     });

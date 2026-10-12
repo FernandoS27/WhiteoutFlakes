@@ -242,8 +242,7 @@ CommandResult Reset(CommandContext& context, const json::Value& json) {
 CommandResult TangentsRebuild(CommandContext& context, const json::Value& json) {
     return Run(context, json, "tangents_rebuild", MeshLevel::Mesh, kAny,
                [](Args& args, const ElementScope& scope, MeshLevel level) {
-                   return args.Bool("build_missing", false) ? RunBuildTangents(scope)
-                                                            : RunRebuildTangents(scope, level);
+                   return args.Bool("build_missing", false) ? RunBuildTangents(scope) : RunTangents(scope, level);
                });
 }
 
@@ -288,8 +287,8 @@ void RegisterNormalsCommands(CommandRegistry& r) {
           Schema(""), kWrites, Keep);
     r.Add("normals_reset", "The selection's normals back to automatic.", Schema(""), kWrites, Reset);
     r.Add("tangents_rebuild",
-          "Rebuild the selection's tangents (every mesh's with none) from its normals and UVs; build_missing gives "
-          "tangents to meshes that have UVs and none.",
+          "Tangents from the normals and UVs: built for every mesh that has UVs and none, and where no mesh is "
+          "without, the selection's rebuilt (every mesh's with none). build_missing only builds.",
           Schema(R"("build_missing":{"type":"boolean","default":false})"), kWrites, TangentsRebuild);
 }
 

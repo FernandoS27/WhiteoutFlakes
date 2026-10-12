@@ -196,12 +196,8 @@ void NormalsOverlay::Flip() {
     });
 }
 
-void NormalsOverlay::RebuildTangents() {
-    Run([](const edit::ElementScope& s, MeshLevel level) { return edit::RunRebuildTangents(s, level); });
-}
-
-void NormalsOverlay::BuildTangents() {
-    Run([](const edit::ElementScope& s, MeshLevel) { return edit::RunBuildTangents(s); });
+void NormalsOverlay::Tangents() {
+    Run([](const edit::ElementScope& s, MeshLevel level) { return edit::RunTangents(s, level); });
 }
 
 void NormalsOverlay::SetTool(NormalsTool tool) {

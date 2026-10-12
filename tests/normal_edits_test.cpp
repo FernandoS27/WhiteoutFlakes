@@ -392,18 +392,40 @@ TEST_CASE("Tangents are built where a mesh has none, and a rebuild that changes 
     edit::EditSession session = NewSession();
     Ok(session, "mesh_create", R"({"primitive":"sphere","size":10,"sides":16,"segments":8,"name":"Ball"})");
     CHECK_FALSE(MeshNamed(session, "Ball").attributes.has(geom::names::kTangent, geom::Domain::Halfedge));
-    const commands::CommandResult none = Call(session, "tangents_rebuild", R"({"mesh":"Ball"})");
-    CHECK_FALSE(none.ok);
-    const commands::CommandResult built = Ok(session, "tangents_rebuild", R"({"mesh":"Ball","build_missing":true})");
+    // The one command builds what is missing: no mesh has to have tangents first.
+    const commands::CommandResult built = Ok(session, "tangents_rebuild", R"({"mesh":"Ball"})");
     INFO(built.text);
     CHECK(built.text.find("Built tangents for 1 meshes") != std::string::npos);
     CHECK(MeshNamed(session, "Ball").attributes.has(geom::names::kTangent, geom::Domain::Halfedge));
     CHECK(ShadingOf(session).Row("tangents_broken") == 0);
     CHECK(ShadingOf(session).Row("tangents_mirrored") == 0);
-    // They are what a rebuild gives: nothing to journal.
+    // With none missing it rebuilds, and they are what a rebuild gives:
+    // nothing to journal.
     const usize entries = session.JournalSize();
-    CHECK_FALSE(Call(session, "tangents_rebuild", R"({"mesh":"Ball"})").ok);
+    const commands::CommandResult same = Call(session, "tangents_rebuild", R"({"mesh":"Ball"})");
+    CHECK_FALSE(same.ok);
+    CHECK(same.error.find(i18n::tr("edit.normals.refused.tangents_same")) != std::string::npos);
+    CHECK_FALSE(Call(session, "tangents_rebuild", R"({"mesh":"Ball","build_missing":true})").ok);
     CHECK(session.JournalSize() == entries);
+
+    // A model that lacks a few: those are built and the rest left as they are.
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    const auto held =
+        MeshNamed(session, "Ball").attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+    const std::vector<Vector4f> before(held.begin(), held.end());
+    const commands::CommandResult few = Ok(session, "tangents_rebuild", "{}");
+    INFO(few.text);
+    CHECK(few.text.find("Built tangents for 1 meshes") != std::string::npos);
+    CHECK(MeshNamed(session, "Box").attributes.has(geom::names::kTangent, geom::Domain::Halfedge));
+    const auto after =
+        MeshNamed(session, "Ball").attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+    REQUIRE(after.size() == before.size());
+    for (usize i = 0; i < before.size(); ++i)
+        CHECK((before[i].x == after[i].x && before[i].y == after[i].y && before[i].z == after[i].z &&
+               before[i].w == after[i].w));
+    // One undo takes the build back.
+    REQUIRE(session.Undo());
+    CHECK_FALSE(MeshNamed(session, "Box").attributes.has(geom::names::kTangent, geom::Domain::Halfedge));
 }
 
 TEST_CASE("validate_normals reports the rows, and a clean primitive has no problem", "[normals][commands]") {

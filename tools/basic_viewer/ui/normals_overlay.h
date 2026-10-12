@@ -61,8 +61,8 @@ public:
     void Copy();
     void Paste();
     void Flip();
-    void RebuildTangents();
-    void BuildTangents();
+    /// Built where a mesh has none, and rebuilt once every mesh has them.
+    void Tangents();
 
     /// Select, Aim or Rotate. Aim and Rotate need something selected.
     void SetTool(edit::NormalsTool tool);

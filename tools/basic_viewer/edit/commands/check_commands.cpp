@@ -188,7 +188,7 @@ CommandResult ValidateNormals(CommandContext& context, const json::Value& json) 
         "normals have no length or are not unit length: normals_reset them",
         "soft edges whose two sides disagree: normals_reset them",
         "faces of a closed part wound inward: mesh_flip them",
-        "meshes are drawn with a normal map and have no tangents: tangents_rebuild {build_missing: true}",
+        "meshes are drawn with a normal map and have no tangents: tangents_rebuild builds them",
         "tangents have no length or lie along their normal: tangents_rebuild",
         "tangents are on the wrong side for their UVs: tangents_rebuild",
         "", "", "",

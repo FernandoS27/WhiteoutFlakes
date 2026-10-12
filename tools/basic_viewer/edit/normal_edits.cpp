@@ -410,61 +410,75 @@ u32 TangentSet(const EditSession& session) {
     return sets.empty() ? 0u : sets.front();
 }
 
+/// Tangents for every mesh of @p body that has the UVs they are made from and none.
+NormalsSaid BuildMissingTangents(const Body& body, u32 set) {
+    u32 built = 0;
+    for (u32 m = 0; m < body.surface.meshCount(); ++m) {
+        wem::Mesh& mesh = body.surface.mesh(m);
+        if (mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge) ||
+            !mesh.attributes.has(geom::names::uv(set), geom::Domain::Halfedge))
+            continue;
+        geom::RecomputeTangents(mesh, set);
+        ++built;
+    }
+    return built != 0 ? Said("edit.normals.notice.built", built) : Refuse("edit.normals.refused.nothing");
+}
+
+/// The selection's tangents made again, or every mesh's with none, where there are any.
+NormalsSaid RebuildTangents(const Body& body, u32 set) {
+    const bool all = !AnyPicked(body.picked);
+    const std::vector<geom::ElementSet> everything(body.surface.meshCount());
+    const std::vector<shading::Corner> corners =
+        all ? shading::CornersOf(body.surface, everything, shading::Level::Mesh)
+            : shading::CornersOf(body.surface, body.picked, body.level);
+    std::vector<std::vector<geom::HalfedgeId>> perMesh(body.surface.meshCount());
+    for (const shading::Corner& corner : corners)
+        perMesh[corner.mesh].push_back(geom::HalfedgeId(corner.halfedge));
+    u32 rebuilt = 0, moved = 0, turned = 0;
+    for (u32 m = 0; m < body.surface.meshCount(); ++m) {
+        wem::Mesh& mesh = body.surface.mesh(m);
+        if (perMesh[m].empty() || !mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge))
+            continue;
+        const auto held = std::as_const(mesh).attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+        const std::vector<Vector4f> before(held.begin(), held.end());
+        geom::detail::RecomputeTangentsAt(mesh, perMesh[m], set);
+        const auto after = std::as_const(mesh).attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+        for (const geom::HalfedgeId h : perMesh[m]) {
+            if (h.index() >= before.size() || h.index() >= after.size())
+                continue;
+            const Vector4f& a = before[h.index()];
+            const Vector4f& b = after[h.index()];
+            ++rebuilt;
+            // More than a degree apart: cos(1 deg).
+            moved += a.x * b.x + a.y * b.y + a.z * b.z < 0.99984769f ? 1 : 0;
+            turned += (a.w < 0.0f) != (b.w < 0.0f) ? 1 : 0;
+        }
+    }
+    if (rebuilt == 0)
+        return Refuse("edit.normals.refused.no_uvs");
+    if (moved == 0 && turned == 0)
+        return Refuse("edit.normals.refused.tangents_same");
+    return Said("edit.normals.notice.rebuilt", rebuilt, moved, turned);
+}
+
 } // namespace
+
+NormalsSaid RunTangents(const ElementScope& scope, MeshLevel level) {
+    const u32 set = TangentSet(scope.session);
+    return Run(scope, level, [&](const Body& body) {
+        const NormalsSaid built = BuildMissingTangents(body, set);
+        return built.refused ? RebuildTangents(body, set) : built;
+    });
+}
 
 NormalsSaid RunRebuildTangents(const ElementScope& scope, MeshLevel level) {
     const u32 set = TangentSet(scope.session);
-    return Run(scope, level, [&](const Body& body) {
-        const bool all = !AnyPicked(body.picked);
-        const std::vector<geom::ElementSet> everything(body.surface.meshCount());
-        const std::vector<shading::Corner> corners =
-            all ? shading::CornersOf(body.surface, everything, shading::Level::Mesh)
-                : shading::CornersOf(body.surface, body.picked, body.level);
-        std::vector<std::vector<geom::HalfedgeId>> perMesh(body.surface.meshCount());
-        for (const shading::Corner& corner : corners)
-            perMesh[corner.mesh].push_back(geom::HalfedgeId(corner.halfedge));
-        u32 rebuilt = 0, moved = 0, turned = 0;
-        for (u32 m = 0; m < body.surface.meshCount(); ++m) {
-            wem::Mesh& mesh = body.surface.mesh(m);
-            if (perMesh[m].empty() || !mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge))
-                continue;
-            const auto held = std::as_const(mesh).attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
-            const std::vector<Vector4f> before(held.begin(), held.end());
-            geom::detail::RecomputeTangentsAt(mesh, perMesh[m], set);
-            const auto after = std::as_const(mesh).attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
-            for (const geom::HalfedgeId h : perMesh[m]) {
-                if (h.index() >= before.size() || h.index() >= after.size())
-                    continue;
-                const Vector4f& a = before[h.index()];
-                const Vector4f& b = after[h.index()];
-                ++rebuilt;
-                // More than a degree apart: cos(1 deg).
-                moved += a.x * b.x + a.y * b.y + a.z * b.z < 0.99984769f ? 1 : 0;
-                turned += (a.w < 0.0f) != (b.w < 0.0f) ? 1 : 0;
-            }
-        }
-        if (rebuilt == 0)
-            return Refuse("edit.normals.refused.no_tangents");
-        if (moved == 0 && turned == 0)
-            return Refuse("edit.normals.refused.tangents_same");
-        return Said("edit.normals.notice.rebuilt", rebuilt, moved, turned);
-    });
+    return Run(scope, level, [&](const Body& body) { return RebuildTangents(body, set); });
 }
 
 NormalsSaid RunBuildTangents(const ElementScope& scope) {
     const u32 set = TangentSet(scope.session);
-    return Run(scope, MeshLevel::Mesh, [&](const Body& body) {
-        u32 built = 0;
-        for (u32 m = 0; m < body.surface.meshCount(); ++m) {
-            wem::Mesh& mesh = body.surface.mesh(m);
-            if (mesh.attributes.has(geom::names::kTangent, geom::Domain::Halfedge) ||
-                !mesh.attributes.has(geom::names::uv(set), geom::Domain::Halfedge))
-                continue;
-            geom::RecomputeTangents(mesh, set);
-            ++built;
-        }
-        return built != 0 ? Said("edit.normals.notice.built", built) : Refuse("edit.normals.refused.nothing");
-    });
+    return Run(scope, MeshLevel::Mesh, [&](const Body& body) { return BuildMissingTangents(body, set); });
 }
 
 // ---- What the view and the panel read ----------------------------------------------
@@ -518,6 +532,7 @@ NormalsStatus StatusOf(const ElementScope& scope) {
         const bool uvs = mesh.attributes.has(geom::names::uv(set), geom::Domain::Halfedge);
         anyUvs = anyUvs || uvs;
         const auto tangents = mesh.attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+        status.tangentsUnbuilt += uvs && tangents.empty() ? 1 : 0;
         status.tangentsMissing += normalMaps && uvs && tangents.empty() ? 1 : 0;
         std::vector<u32> mirrored(mesh.topology().faceCount(), 0);
         if (!tangents.empty()) {
@@ -534,7 +549,7 @@ NormalsStatus StatusOf(const ElementScope& scope) {
     status.fileVertices = WrittenVertices(session.Document(), session.ModelIndex(), views.ids, session.Profile());
     status.tangents = session.Profile() == wem::ProfileId::Wc3Classic && !normalMaps ? TangentState::Classic
                       : !anyUvs                                                      ? TangentState::NoUvs
-                      : status.tangentsMissing != 0                                  ? TangentState::Missing
+                      : status.tangentsUnbuilt != 0                                  ? TangentState::Missing
                                                                                      : TangentState::UpToDate;
     return status;
 }

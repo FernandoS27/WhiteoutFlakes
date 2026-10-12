@@ -270,14 +270,14 @@ void NormalsPanel::Build() {
                 ? Say("edit.normals.tangents.broken", badTangents)
                 : std::string(T(kTangents[static_cast<u32>(status.tangents)]));
         if (card(2, "edit.normals.card.tangents", tangentsSay)) {
-            if (ImGui::Button(Id("edit.normals.tangents.rebuild").c_str()))
-                overlay_.RebuildTangents();
-            TipOf("edit.normals.tangents.rebuild.tip");
-            if (status.tangentsMissing != 0) {
-                ImGui::SameLine();
-                if (ImGui::Button(Id("edit.normals.tangents.build").c_str()))
-                    overlay_.BuildTangents();
-            }
+            // One button: Build while a mesh has none, Rebuild once every one has.
+            const bool build = status.tangentsUnbuilt != 0;
+            const std::string label =
+                std::string(T(build ? "edit.normals.tangents.build" : "edit.normals.tangents.rebuild")) +
+                "###edit.normals.tangents";
+            if (ImGui::Button(label.c_str()))
+                overlay_.Tangents();
+            TipOf(build ? "edit.normals.tangents.build.tip" : "edit.normals.tangents.rebuild.tip");
         }
 
         u32 problems = 0;

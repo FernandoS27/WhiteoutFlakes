@@ -106,7 +106,11 @@ std::vector<NormalLine> PreviewRotate(const ElementScope& scope, MeshLevel level
 
 // ---- Tangents (§9) ----------------------------------------------------------
 
-/// The selection's tangents rebuilt, or every offered mesh's with none.
+/// The Tangents button: built for every offered mesh that has UVs and none,
+/// and where none is without, the selection's rebuilt (every mesh's with none).
+NormalsSaid RunTangents(const ElementScope& scope, MeshLevel level);
+/// Its two halves, which Check's rows fix with. The selection's tangents
+/// rebuilt, or every offered mesh's with none.
 NormalsSaid RunRebuildTangents(const ElementScope& scope, MeshLevel level);
 /// Tangents for every offered mesh that has UVs and none.
 NormalsSaid RunBuildTangents(const ElementScope& scope);
@@ -127,7 +131,8 @@ struct NormalsStatus {
     u32 custom = 0;
     u32 weightings[wem::geom::shading::kWeightingCount] = {0, 0, 0, 0};
     u32 fileVertices = 0;
-    u32 tangentsMissing = 0; ///< Meshes with UVs and no tangents, where the document draws normal maps.
+    u32 tangentsUnbuilt = 0; ///< Meshes with UVs and no tangents: what @ref RunTangents builds.
+    u32 tangentsMissing = 0; ///< Those of them a normal map is drawn on: Check's row.
     bool normalMaps = false; ///< A material of the model samples a normal map.
     TangentState tangents = TangentState::UpToDate;
     /// Per offered mesh, per face of its view: its smooth group, 0 for a

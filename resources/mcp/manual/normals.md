@@ -30,8 +30,9 @@ How to set up a model's smoothing, edit single normals and rebuild tangents. Eve
 
 ## Tangents
 
-- `tangents_rebuild` rebuilds the selection's tangents from its normals and UVs, or every mesh's with nothing selected.
-- `build_missing: true` gives tangents to meshes that have UVs and none: a Classic model given a normal map needs it.
+- `tangents_rebuild` gives tangents to every mesh that has UVs and none: a Classic model given a normal map needs it. That call rebuilds nothing.
+- Where no mesh is without, it rebuilds the selection's tangents from its normals and UVs, or every mesh's with nothing selected.
+- `build_missing: true` only builds, and is refused where no mesh is without.
 - Commands that change normals rebuild the tangents they move. A UV change does it too.
 
 ## Selecting
