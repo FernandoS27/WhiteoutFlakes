@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动画 - WhiteoutFlakes 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章节">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>窗口</a>
+<a class="sec" href="index.html#modes">两种模式</a>
+<a class="sec" href="index.html#file">方块与文件菜单</a>
+<a class="sec" href="index.html#menus">菜单</a>
+<a class="sec" href="index.html#ribbon">功能区</a>
+<a class="sec" href="index.html#rail">侧栏与工作区</a>
+<a class="sec" href="index.html#tabs">文档选项卡</a>
+<a class="sec" href="index.html#panels">面板、窗口与托盘</a>
+<a class="sec" href="index.html#open">打开模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在视图中移动</a>
+<a class="sec" href="navigation.html#mouse">鼠标</a>
+<a class="sec" href="navigation.html#fly">飞行</a>
+<a class="sec" href="navigation.html#frame">框显</a>
+<a class="sec" href="navigation.html#cube">视图立方</a>
+<a class="sec" href="navigation.html#menu">视图栏</a>
+<a class="sec" href="navigation.html#cameras">模型摄像机</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的触控板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>编辑模式</a>
+<button class="fold" type="button" aria-label="显示或隐藏这一部分的页面" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一个工作区</a>
+<a class="sec" href="edit-mode.html#enter">进入、保存、退出</a>
+<a class="sec" href="edit-mode.html#apply">应用、撤销和重做</a>
+<a class="sec" href="edit-mode.html#select">选择</a>
+<a class="sec" href="edit-mode.html#gizmo">移动、旋转和缩放</a>
+<a class="sec" href="edit-mode.html#wheel">轮盘</a>
+<a class="sec" href="edit-mode.html#tools">先显示、后更改的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作区共用的按键</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>节点</a>
+<a class="sec" href="nodes.html#for">它的用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控件</a>
+<a class="sec" href="nodes.html#setup">相关设置</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>网格</a>
+<a class="sec" href="mesh.html#for">它的用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控件</a>
+<a class="sec" href="mesh.html#setup">相关设置</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">它的用途</a>
+<a class="sec" href="uv.html#controls">最重要的控件</a>
+<a class="sec" href="uv.html#setup">相关设置</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法线</a>
+<a class="sec" href="normals.html#for">它的用途</a>
+<a class="sec" href="normals.html#controls">最重要的控件</a>
+<a class="sec" href="normals.html#setup">相关设置</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">它的用途</a>
+<a class="sec" href="skin.html#controls">最重要的控件</a>
+<a class="sec" href="skin.html#setup">相关设置</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">它的用途</a>
+<a class="sec" href="physics.html#modes">两种模式</a>
+<a class="sec" href="physics.html#controls">最重要的控件</a>
+<a class="sec" href="physics.html#setup">相关设置</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材质</a>
+<a class="sec" href="materials.html#for">它的用途</a>
+<a class="sec" href="materials.html#controls">最重要的控件</a>
+<a class="sec" href="materials.html#setup">相关设置</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">它的用途</a>
+<a class="sec" href="effects.html#controls">最重要的控件</a>
+<a class="sec" href="effects.html#setup">相关设置</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part current" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>动画</a>
+<a class="sec" href="animations.html#for">它的用途</a>
+<a class="sec" href="animations.html#controls">最重要的控件</a>
+<a class="sec" href="animations.html#setup">相关设置</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>配置</a>
+<a class="sec" href="profiles.html#for">它的用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控件</a>
+<a class="sec" href="profiles.html#setup">相关设置</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">它的用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#controls">动画迁移的控件</a>
+<a class="sec" href="workshop.html#work">工作流程</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教程</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>从长方体到房子</a>
+<a class="sec" href="tutorial-house.html#tools">这座房子用到的东西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新建模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一个长方体</a>
+<a class="sec" href="tutorial-house.html#walls">3. 墙</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋顶</a>
+<a class="sec" href="tutorial-house.html#gable">5. 内凹的山墙</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的转角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用镜像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加用来弯曲的点</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它掰弯</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它保存下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>房子的 UV 展开图</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 打开房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 进入 UV 工作区</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看清展开图在哪里断开</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一条接缝：绕底座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再来三个环</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 去掉一道切口：山墙</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋顶，以及那些短边</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 压平并排布：快速展开</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 环形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 检查并保存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下来：给它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的配置与材质</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 打开房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 一个 Reforged 配置</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 看看缺什么</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 把画引入进来</a>
+<a class="sec" href="tutorial-materials.html#more">5. 再加三个，走另外两扇门</a>
+<a class="sec" href="tutorial-materials.html#material">6. 材质</a>
+<a class="sec" href="tutorial-materials.html#second">7. 给 Classic 的第二个材质</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 给网格指定材质</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 把它掰弯一点</a>
+<a class="sec" href="tutorial-materials.html#save">10. 查看并保存</a>
+<a class="sec" href="tutorial-materials.html#next">接下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>法力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 打开水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 进入编辑模式，转到材质</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十帧引入进来</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一帧给身体</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 对法线贴图做同样的事</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 让各帧播放起来</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法线贴图的集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 打开 TVAnim 编辑器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用来设关键帧的全局循环</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 两个关键帧</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 让它缓入缓出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它保存下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>兽人步兵的静止姿势</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 打开兽人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 进入编辑模式，转到节点</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 打开摆姿势，然后求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把头抬起来</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把头转向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把双手往外摆</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它设为静止姿势</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然后保存</a>
+<a class="sec" href="tutorial-repose.html#next">接下来</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="animations">
+<p class="eyebrow">编辑模式 · 工作区</p>
+<h1>动画</h1>
+<p class="standfirst">动画工作区编辑模型怎样运动：它的各个动画，以及每个节点每条轨道上的关键帧。视图下方有一条时间轴，操控器写入的是关键帧，而不是移动静止姿势，曲线编辑器则打开关键帧之间的曲线。</p>
+
+<figure class="shot">
+  <img src="../img/ws-animations.webp" width="1600" height="900" loading="lazy" alt="动画工作区：英雄身上绘制着骨架，选中的根骨骼上有一个旋转操控器；视图下方是一条时间轴，上面有一排关键帧标记和播放控制；右侧的动画面板列出这根骨骼的位置、旋转和缩放轨道；另有五个带编号的标记。">
+  <figcaption><span class="ui">动画</span>，选中了根骨骼，手持<span class="ui">旋转</span>工具。</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">选择</span>。</strong>与节点工作区相同，只是没有<span class="ui">删除</span>：在这里 <kbd>Del</kbd> 擦除的是关键帧。</li>
+  <li><strong><span class="ui">变换</span>。</strong><span class="ui">移动</span>、<span class="ui">旋转</span>、<span class="ui">缩放</span>和<span class="ui">自动 IK</span>，操控器的坐标系和吸附下面还有<span class="ui">混合</span>。</li>
+  <li><strong><span class="ui">动画</span>。</strong>各个窗口：<span class="ui">序列</span>、<span class="ui">曲线编辑器</span>、<span class="ui">TVAnim 编辑器</span>和<span class="ui">精简关键帧</span>。</li>
+  <li><strong><span class="ui">动画</span>面板。</strong>选中节点的各条轨道，每条都有它的关键帧数、插值方式和播放头处的值，它们下面是<span class="ui">混合</span>。</li>
+  <li><strong>时间轴。</strong>一个时间滑块、一把标尺、选中节点的关键帧，以及一行控件：动画的名称、播放控制、<span class="ui">设置关键帧</span>和各个过滤器。</li>
+</ol>
+
+<h2 id="for">它的用途</h2>
+<p>模型的运动是一份有名称的动画列表，每个动画是一段时间，每个节点在其中最多有三条关键帧轨道：<span class="ui">位置</span>、<span class="ui">旋转</span>和<span class="ui">缩放</span>。时间轴一次显示一个动画，以及所选对象的关键帧。</p>
+<p>摆姿势是直接在模型上做的。选中一根骨骼，把播放头放到这个姿势该在的地方，然后拖动操控器：这次拖动就在那里写入一个关键帧。节点工作区编辑的是节点静止时的位置，这个工作区绝不碰它。面板里的字段也是同样的道理：改一个值，轨道就在播放头处被设上关键帧。</p>
+<p>能动的不只是节点：材质的 Alpha、图层的纹理、网格的颜色、发射器的发射率、灯光。这些轨道没有操控器。<span class="ui">曲线编辑器</span>里有它们全部。</p>
+
+<h2 id="controls">最重要的控件</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>控件</th><th>作用</th><th>按键</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">设置关键帧</span></td><td>在所选节点当前的位置为其设置关键帧，作用于过滤器显示的通道</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">自动 IK</span></td><td>自动 IK：移动以手或脚够到目标、摆动膝或肘，并在着地的脚保持不动时移动身体；旋转会转动身体。其他节点以链够到目标：PgUp 和 PgDn 设置链长。</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">混合</span></td><td>混合 ± 毫秒：拖动关键帧会渐变到播放头前后此范围内的关键帧。0 只设置播放头处的关键帧。</td><td></td></tr>
+      <tr><td><span class="ui">播放</span></td><td>播放动画，以及停止播放。</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">后退一步</span><br><span class="ui">前进一步</span></td><td>沿时间轴后退一步和前进一步。</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
+      <tr><td><span class="ui">上一个关键帧</span><br><span class="ui">下一个关键帧</span></td><td>跳到所显示内容的上一个关键帧和下一个关键帧。</td><td class="keys"><kbd>&lt;</kbd> <kbd>&gt;</kbd></td></tr>
+      <tr><td><span class="ui">转到开头</span><br><span class="ui">转到结尾</span></td><td>跳到动画的第一刻和最后一刻。</td><td class="keys"><kbd>Home</kbd><br><kbd>End</kbd></td></tr>
+      <tr><td>在关键帧上右键单击</td><td><span class="ui">删除关键帧</span>、<span class="ui">创建关键帧</span>、<span class="ui">关键帧属性</span>、<span class="ui">控制器</span>和<span class="ui">过滤器</span>。关键帧在轨道上选中，再沿轨道拖动，就能在时间上移动它们。</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td><span class="ui">序列</span></td><td>创建、复制、反转和删除模型的动画与全局循环，并编辑其名称、时长和选项</td><td></td></tr>
+      <tr><td><span class="ui">曲线编辑器</span></td><td>编辑动画的曲线：节点、材质和几何体的每一条轨迹</td><td></td></tr>
+      <tr><td><span class="ui">TVAnim 编辑器</span></td><td>纹理动画编辑器：随时间平移、旋转和缩放图层的 UV</td><td></td></tr>
+      <tr><td><span class="ui">精简关键帧</span></td><td>减少关键帧，同时模型所画的东西移动不超过你设定的容差：工坊中的精简关键帧，应用前可预览。</td><td></td></tr>
+      <tr><td><span class="ui">游戏预览</span></td><td>按游戏播放导出文件的方式显示动画：模型由导出时会写出的副本重建，所有烘焙和转换都已应用。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">相关设置</h2>
+<ul>
+  <li><strong><span class="ui">T</span>、<span class="ui">R</span> 和 <span class="ui">S</span></strong>，时间轴上三个带字母的按钮：它显示位置、旋转和缩放中的哪些。<span class="ui">设置关键帧</span>只写入打开着的那些。</li>
+  <li><strong>时间单位</strong>，在它们旁边。时间单位：毫秒，或按帧率的帧。所有时间和关键帧移动都会吸附到帧。</li>
+  <li><strong><span class="ui">吸附</span>。</strong>将拖动时间和移动关键帧对齐到此步长（拖动时按住 Ctrl 反转）。</li>
+  <li><strong><span class="ui">循环</span>。</strong>循环播放动画，无论它在游戏中是否循环。</li>
+  <li><strong>视图绘制的辅助内容。</strong>轮盘的<span class="ui">动画</span>一圈可以为选中的节点打开<span class="ui">运动轨迹</span>，以及幻影姿势。</li>
+</ul>
+
+<h2 id="work">工作流程</h2>
+<ol>
+  <li>在时间轴左侧的下拉框里选择动画。同一个下拉框里的<span class="ui">新建动画</span>新建一个动画，<span class="ui">序列</span>则管理全部动画。</li>
+  <li>在视图中选中一根骨骼。</li>
+  <li>把时间拖到某一刻，用操控器摆出姿势。轨道上会出现一个关键帧。</li>
+  <li>用 <kbd>&lt;</kbd> 和 <kbd>&gt;</kbd> 在关键帧之间逐个移动，用 <kbd>/</kbd> 播放。</li>
+  <li>打开<span class="ui">曲线编辑器</span>，调整关键帧之间发生的事。</li>
+  <li>打开<span class="ui">游戏预览</span>，看看导出的文件会怎样播放这个动画。</li>
+</ol>
+<div class="note"><p><strong>一次一个动画。</strong>面板的<span class="ui">混合</span>可以把几个动画叠在一起播放。它只是预览，它自己也这么说：Warcraft III 一次只播放一个动画：混合只是动作预览，只有烘焙成一个动画后才会进入游戏。</p></div>
+
+<p class="next"><a href="profiles.html">接下来：配置</a></p>
+
+</article>
+    <footer>
+      <p>图片截取自程序本身，控件的名称读取自程序自己的语言文件，因此每一页描述的都是随它一同发布的那个版本。图片中的界面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 和 Diablo III 是 Blizzard Entertainment, Inc. 的商标。WhiteoutFlakes 是一个独立项目，与 Blizzard 没有关联，也未获其认可，并且只读取用户已经拥有的资源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

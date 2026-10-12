@@ -1,0 +1,34 @@
+{
+  "_lang": "Français",
+  "title": "Normales",
+  "standfirst": "Normales décide de la façon dont la surface accroche la lumière : quelles arêtes s'ombrent en douceur et lesquelles s'ombrent à vif, où une normale est courbée à la main, et les tangentes à travers lesquelles une normal map est lue. Rien de tout cela ne déplace un sommet.",
+
+  "alt.shot": "L'espace de travail Normales : un héros dessiné en aplats pastel, une couleur par groupe de lissage, le panneau Normales à droite qui liste quatre types de problème avec des boutons Sélectionner et Corriger, et huit repères numérotés.",
+  "fig.shot": "{{UI:ribbon.mode.normals}}, dessiné en {{UI:viewport.shading.clay}} avec {{UI:edit.normals.view.groups}} activé : chaque groupe de lissage dans une couleur à lui.",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> Le niveau, les trois outils ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} et {{UI:edit.normals.rotate}}), et la sélection par boucle, par groupe de lissage ou par arête vive.",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} et {{UI:edit.normals.group}}.",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Ce qui se fait aux normales une par une : {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copier et coller, {{UI:edit.mesh.tool.flip}}.",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, qui les refait à partir des normales et des UV.",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> Le nombre de problèmes. Le panneau les liste.",
+  "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.normals}}.</strong> Les problèmes par type, les commandes de lissage avec leur angle, puis une fiche pour chacun des groupes du ruban.",
+  "leg.hint": "<strong>La ligne d'aide.</strong> Ce que fait un clic au niveau qui est actif.",
+  "leg.bar": "<strong>La barre de vue.</strong> La façon dont le modèle est dessiné pendant que l'on travaille ses normales se choisit ici, pas sur le ruban : {{UI:viewport.shading.clay}} sur la deuxième plaque, et les groupes de lissage, les arêtes vives et les lignes de normales sur la troisième.",
+
+  "for.p1": "Qu'une arête se lise comme un pli ou comme une courbe ne tient pas à la forme. Cela tient aux normales de part et d'autre de l'arête. Là où les deux côtés partagent une normale, la lumière roule par-dessus l'arête, et l'arête est <strong>douce</strong>. Là où ce n'est pas le cas, la lumière se brise, et l'arête est <strong>vive</strong>. Cet espace de travail règle cela, arête par arête ou d'un seul coup selon un angle. Les polygones qu'entourent des arêtes vives forment un <strong>groupe de lissage</strong>.",
+  "for.p2": "Au-delà, il modifie directement les normales : les orienter à l'opposé d'un point, les tourner, en copier une sur d'autres. Une normale réglée à la main est <strong>personnalisée</strong>, et reste telle qu'elle a été réglée jusqu'à ce que {{UI:edit.normals.reset}} la rende à l'automatique. Et il reconstruit les <strong>tangentes</strong>, à travers lesquelles une normal map est lue et qui se faussent quand changent les UV ou les normales sur lesquelles elles reposent.",
+
+  "s.view": "<strong>Une vue qui montre l'ombrage et rien d'autre.</strong> Elle se règle sur la <a href=\"navigation.html#menu-modes\">barre de vue</a>, et la roue la reprend. La deuxième plaque a {{UI:viewport.shading.clay}} : « {{UIT:edit.normals.view.clay.tip}} ». La troisième a {{UI:edit.normals.view.groups}} : « {{UIT:edit.normals.view.groups.tip}} ». {{UI:edit.normals.view.hard}} : « {{UIT:edit.normals.view.hard.tip}} ». {{UI:edit.normals.view.lines}} : « {{UIT:edit.normals.view.lines.tip}} ». Les tangentes se dessinent depuis la même plaque.",
+  "s.angle": "<strong>L'angle</strong> à côté de {{UI:edit.normals.auto_smooth}} dans le panneau. Les faces qui se rencontrent plus abruptement que cet angle reçoivent une arête vive. Il commence à 60 degrés.",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong> et <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong>, sous {{UI:edit.normals.card.smooth}} : ce que {{UI:edit.normals.auto_smooth}} laisse tranquille, et là où il rompt toujours.",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}.</strong> Comment les faces autour d'un sommet se partagent sa normale : {{UI:edit.normals.weighting.even}}, {{UI:edit.normals.weighting.angle}}, {{UI:edit.normals.weighting.area}} ou {{UI:edit.normals.weighting.area_angle}}.",
+  "s.level": "<strong>Le niveau.</strong> Le premier après {{UI:edit.mesh.level.mesh}} est automatique ({{KEY:normals_level_auto}}) : « {{UIT:edit.normals.level.auto.tip}} ». Il convient à l'essentiel du travail, puisque {{UI:edit.mesh.tool.hard}} et {{UI:edit.mesh.tool.soft}} prennent des arêtes et que {{UI:edit.normals.group}} prend des polygones.",
+
+  "w.1": "Sur la barre de vue, réglez la deuxième plaque sur {{UI:viewport.shading.clay}}, ou cochez {{UI:edit.normals.view.groups}} sur la troisième, pour que l'ombrage soit tout ce qu'il y a à voir.",
+  "w.2": "Appuyez sur {{UI:edit.normals.auto_smooth}}, et déplacez son angle jusqu'à ce que la plupart des arêtes soient bonnes.",
+  "w.3": "Corrigez le reste à la main : sélectionnez des arêtes et appuyez sur {{UI:edit.mesh.tool.hard}} ou {{UI:edit.mesh.tool.soft}}, ou sélectionnez des polygones et appuyez sur {{UI:edit.normals.group}}.",
+  "w.4": "Là où une face qui devrait être plate s'ombre encore comme si elle était courbe, sélectionnez-la et appuyez sur {{UI:edit.normals.favor}}.",
+  "w.5": "Refaites les tangentes avec {{UI:edit.normals.tangents.rebuild}}, puis traitez un à un les problèmes que {{UI:ribbon.group.normals_check}} liste encore. Chaque type de problème a un bouton qui le sélectionne et un autre qui le corrige.",
+  "note": "<strong>Une normal map a été cuite pour les normales qu'avait le maillage.</strong> Changez les normales d'un maillage qui en porte une et la map ne se lit plus comme elle a été peinte ; le panneau le dit quand c'est le cas. Et un fichier Warcraft III garde les normales personnalisées telles qu'elles sont, mais ne se souvient pas qu'elles étaient personnalisées.",
+
+  "next": "Suite : Peau"
+}

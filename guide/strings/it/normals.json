@@ -1,0 +1,34 @@
+{
+  "_lang": "Italiano",
+  "title": "Normali",
+  "standfirst": "Normali decide come la superficie prende la luce: quali spigoli si ombreggiano lisci e quali netti, dove una normale viene piegata a mano, e le tangenti attraverso cui si legge una normal map. Niente di tutto questo sposta un vertice.",
+
+  "alt.shot": "L'area di lavoro Normali: un eroe disegnato a chiazze piatte color pastello, un colore per ogni gruppo di levigatura, il pannello Normali a destra che elenca quattro tipi di problema con i pulsanti Seleziona e Correggi, e otto segni numerati.",
+  "fig.shot": "{{UI:ribbon.mode.normals}}, in {{UI:viewport.shading.clay}} con {{UI:edit.normals.view.groups}} attivo: ogni gruppo di levigatura in un colore proprio.",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> Il livello, i tre strumenti ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} e {{UI:edit.normals.rotate}}) e la selezione per anello, per gruppo di levigatura o per spigolo netto.",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} e {{UI:edit.normals.group}}.",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Ciò che si fa alle normali una per una: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copia e incolla, {{UI:edit.mesh.tool.flip}}.",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, che le crea di nuovo dalle normali e dalle UV.",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> Il conteggio dei problemi. Il pannello li elenca.",
+  "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.normals}}.</strong> I problemi per tipo, i comandi di levigatura con il loro angolo, poi un riquadro per ognuno dei gruppi della barra multifunzione.",
+  "leg.hint": "<strong>La riga di aiuto.</strong> Che cosa fa un clic al livello attivo.",
+  "leg.bar": "<strong>La barra della vista.</strong> Come viene disegnato il modello mentre si lavora sulle sue normali si sceglie qui, non sulla barra multifunzione: {{UI:viewport.shading.clay}} sulla seconda targhetta, e i gruppi di levigatura, gli spigoli netti e le linee delle normali sulla terza.",
+
+  "for.p1": "Che uno spigolo si legga come una piega o come una curva non sta nella forma. Sta nelle normali ai suoi due lati. Dove i due lati condividono una normale la luce scorre sopra lo spigolo, e lo spigolo è <strong>morbido</strong>. Dove non la condividono la luce si spezza, e lo spigolo è <strong>netto</strong>. Quest'area di lavoro lo imposta, spigolo per spigolo oppure tutto in una volta in base all'angolo. I poligoni racchiusi da spigoli netti sono un <strong>gruppo di levigatura</strong>.",
+  "for.p2": "Oltre a questo modifica le normali direttamente: le orienta via da un punto, le ruota, ne copia una su altre. Una normale impostata a mano è <strong>personalizzata</strong>, e resta com'è stata impostata finché {{UI:edit.normals.reset}} non la restituisce. E ricostruisce le <strong>tangenti</strong>, attraverso cui si legge una normal map e che si guastano quando cambiano le UV o le normali sotto di esse.",
+
+  "s.view": "<strong>Una vista che mostra l'ombreggiatura e nient'altro.</strong> Si imposta sulla <a href=\"navigation.html#menu-modes\">barra della vista</a>, e la ruota la ripete. La seconda targhetta ha {{UI:viewport.shading.clay}}: {{UIT:edit.normals.view.clay.tip}}. La terza ha {{UI:edit.normals.view.groups}}: {{UIT:edit.normals.view.groups.tip}}. {{UI:edit.normals.view.hard}}: {{UIT:edit.normals.view.hard.tip}}. {{UI:edit.normals.view.lines}}: {{UIT:edit.normals.view.lines.tip}}. Le tangenti si disegnano dalla stessa targhetta.",
+  "s.angle": "<strong>L'angolo</strong> accanto a {{UI:edit.normals.auto_smooth}} nel pannello. Le facce che si incontrano con più di quell'angolo ricevono uno spigolo netto. Parte da 60 gradi.",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong> e <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong>, sotto {{UI:edit.normals.card.smooth}}: ciò che {{UI:edit.normals.auto_smooth}} lascia stare, e dove spezza sempre.",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}.</strong> Come le facce attorno a un vertice si dividono la sua normale: {{UI:edit.normals.weighting.even}}, {{UI:edit.normals.weighting.angle}}, {{UI:edit.normals.weighting.area}} o {{UI:edit.normals.weighting.area_angle}}.",
+  "s.level": "<strong>Il livello.</strong> Il primo dopo {{UI:edit.mesh.level.mesh}} è automatico ({{KEY:normals_level_auto}}): {{UIT:edit.normals.level.auto.tip}}. Va bene per la maggior parte del lavoro, dato che {{UI:edit.mesh.tool.hard}} e {{UI:edit.mesh.tool.soft}} prendono spigoli e {{UI:edit.normals.group}} prende poligoni.",
+
+  "w.1": "Sulla barra della vista, imposta la seconda targhetta su {{UI:viewport.shading.clay}}, oppure spunta {{UI:edit.normals.view.groups}} sulla terza, così che l'ombreggiatura sia tutto ciò che c'è da vedere.",
+  "w.2": "Premi {{UI:edit.normals.auto_smooth}} e sposta il suo angolo finché la maggior parte degli spigoli non va bene.",
+  "w.3": "Sistema il resto a mano: seleziona degli spigoli e premi {{UI:edit.mesh.tool.hard}} o {{UI:edit.mesh.tool.soft}}, oppure seleziona dei poligoni e premi {{UI:edit.normals.group}}.",
+  "w.4": "Dove una faccia che dovrebbe essere piatta si ombreggia ancora come se fosse curva, selezionala e premi {{UI:edit.normals.favor}}.",
+  "w.5": "{{UI:edit.normals.tangents.rebuild}} le tangenti, poi passa in rassegna ciò che {{UI:ribbon.group.normals_check}} elenca ancora. Ogni tipo di problema ha un pulsante che lo seleziona e uno che lo corregge.",
+  "note": "<strong>Una normal map è stata precalcolata per le normali che la mesh aveva.</strong> Cambia le normali di una mesh che ne indossa una e la mappa non si legge più com'era stata dipinta; il pannello lo dice quando è il caso. E un file di Warcraft III conserva le normali personalizzate così come sono, ma non ricorda che erano personalizzate.",
+
+  "next": "Avanti: Pelle"
+}

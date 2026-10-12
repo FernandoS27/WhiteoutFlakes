@@ -1,0 +1,32 @@
+{
+  "_lang": "Deutsch",
+  "title": "Werkstatt",
+  "standfirst": "Die Werkstatt enthält die Werkzeuge, die auf das ganze Modell wirken oder etwas aus einem anderen hereinholen. Jedes ist ein kleiner Arbeitsbereich für sich: Die Wahl eines Werkzeugs ändert die Gruppe {{UI:ribbon.group.workshop}} des Menübands, das Panel und was die Ansicht zeigt.",
+
+  "alt.shot": "Die Werkstatt: ihr Werkzeugmenü ist unter dem Menüband geöffnet und listet fünf Werkzeuge unter Animation, vier unter Szene und eines unter Kamera auf, mit einem Häkchen bei Szene skalieren, und rechts im Panel das Formular dieses Werkzeugs. Zwei nummerierte Markierungen.",
+  "fig.shot": "Die {{UI:ribbon.mode.workshop}}, mit geöffnetem Werkzeugmenü und dem gewählten Werkzeug {{UI:workshop.tool.scene_rescale}}.",
+  "leg.tool": "<strong>Die Werkzeugschaltfläche</strong>, die erste in der Gruppe {{UI:ribbon.group.workshop}}, mit geöffnetem Menü. Ihr Tooltip: {{UIT:workshop.tool.tip}}. Alles andere in der Gruppe gehört zu dem Werkzeug, das gewählt ist.",
+  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.workshop}}.</strong> Dieselbe Wahl in einem Auswahlfeld unter {{UI:workshop.tool}}, dann das Formular des Werkzeugs.",
+
+  "for.p1": "Die anderen Arbeitsbereiche bearbeiten je einen Teil eines Modells, eine Sache nach der anderen. Ein Werkstatt-Werkzeug ist eine ganze Aufgabe: die Größe des Modells ändern, die Animationen eines anderen Modells herüberholen, eine Wand in Trümmer brechen. Es fragt nach ein paar Entscheidungen, zeigt, was passieren würde, und erledigt es mit einem Druck.",
+  "for.p2": "Es gibt zehn, in drei Gruppen: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} und {{UI:workshop.category.camera}}.",
+
+  "h.tools": "Die Werkzeuge",
+  "th.tool": "Werkzeug",
+  "t.anim_transfer": "Spielt die Animationen eines anderen Modells auf dem Skelett dieses Modells ab und holt die herüber, die du auswählst. Die beiden Skelette müssen nicht zusammenpassen: Das Werkzeug paart ihre Knochen, und du korrigierst die Paare, bei denen es falsch lag.",
+  "t.track_sets": "Gruppiert Spuren, die eine Animation auf einer eigenen Ebene abspielt, über dem Rest der Animation, wie es die geteilten Körperanimationen von StarCraft II tun. Der StarCraft-II-Export schreibt sie. Andere Formate spielen alle Spuren zusammen ab.",
+  "t.fracture": "Zerbricht die gewählten Meshes in Stücke, entlang von Ebenen, die du setzt, oder um ein Zentrum herum. Jedes Stück bekommt einen eigenen Knochen, den die Physik bewegt oder den du keyst, und am Entwurf lässt sich eine Druckwelle abspielen, bevor irgendetwas davon Teil des Modells wird.",
+  "tools.p1": "Die meisten teilen eine Gewohnheit, die ihre eigenen Beschreibungen wiederholen: Die Ansicht zeigt das Ergebnis als Vorschau, während das Formular ausgefüllt wird, und das Modell ändert sich erst, wenn die Hauptschaltfläche des Werkzeugs gedrückt wird. Dieser Druck ist ein Schritt für {{UI:edit.undo}}.",
+
+  "h.transfer": "Die Bedienelemente der Animationsübertragung",
+  "transfer.p1": "{{UI:workshop.tool.anim_transfer}} ist das Werkzeug, mit dem sich die Werkstatt öffnet, und das mit den meisten Einstellungen. Die Formulare der anderen Werkzeuge sind kurz, und jedes Bedienelement darin hat einen Tooltip.",
+
+  "w.1": "Wähle das Werkzeug, aus dem Menü des Menübands oder aus dem Auswahlfeld des Panels.",
+  "w.2": "Für {{UI:workshop.tool.anim_transfer}}: Wähle das Spendermodell, von der Festplatte oder aus den Archiven eines Spiels.",
+  "w.3": "Hake die Animationen an, die herüberkommen sollen, und wähle, ob sie hinzugefügt werden, nach Namen zusammengeführt werden oder die eigenen des Modells ersetzen.",
+  "w.4": "Sieh die Tabelle {{UI:workshop.equivalence}} durch. Eine Zeile ohne Spender bekommt keine Bewegung. Klicke auf ihre Spenderzelle, um ihr einen zu geben.",
+  "w.5": "Hake {{UI:workshop.preview}} an, spiele eine Animation ab ({{KEY:play_pause}}), und wenn sie richtig aussieht, drücke {{UI:workshop.transfer}}.",
+  "note": "<strong>Eines dieser Werkzeuge ist auch von dort aus erreichbar, wo es gebraucht wird.</strong> {{UI:ribbon.reduce_keys}} im Menüband von <a href=\"animations.html\">Animationen</a> führt direkt in die Werkstatt, mit dem gewählten Werkzeug {{UI:workshop.tool.reduce_keys}}.",
+
+  "next": "Weiter: das Tutorial, ein Haus aus einem Quader"
+}

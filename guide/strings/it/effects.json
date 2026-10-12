@@ -1,0 +1,37 @@
+{
+  "_lang": "Italiano",
+  "title": "Effetti",
+  "standfirst": "Effetti modifica gli emettitori di particelle e i nastri. Il modello lascia la vista e l'effetto selezionato viene riprodotto da solo su un palco, dove la sua area, la sua dispersione e il suo volo sono maniglie da trascinare, e il suo aspetto lungo la vita di una particella è disposto nel pannello.",
+
+  "alt.shot": "L'area di lavoro Effetti: una nuvola di particelle viola su un palco vuoto con contorni bianchi e un asse arancione disegnati sopra, il pannello Effetti a destra con un elenco di effetti, una griglia di celle di texture e una striscia di colori lungo la vita della particella, e sette segni numerati.",
+  "fig.shot": "{{UI:ribbon.mode.effects}}: uno degli emettitori di particelle di un modello sul palco, con {{UI:effects.tool.flight}} in mano.",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}.</strong> {{UI:effects.new}}, {{UI:effects.duplicate}}, {{UI:effects.delete}} e {{UI:effects.rename}}.",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}.</strong> Quale parte dell'effetto modificano le maniglie nella vista. Per questo tipo di emettitore: {{UI:effects.tool.area}}, {{UI:effects.tool.spread}}, {{UI:effects.tool.flight}} e {{UI:effects.tool.aim}}.",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}.</strong> {{UI:effects.motion}}, {{UI:effects.show}} ed {{UI:effects.emit}}: come il palco porta l'effetto e che cosa gli sta accanto.",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}.</strong> Riprodurre, riavviare e avanzare di un passo, la velocità, e quale delle animazioni del modello è in corso.",
+  "leg.view": "<strong>Il palco.</strong> L'effetto, con sopra disegnate le maniglie dello strumento in mano.",
+  "leg.panel": "<strong>Il pannello {{UI:effects.panel.title}}.</strong> Gli effetti del modello, poi il modulo di quello selezionato: {{UI:effects.texture}}, {{UI:effects.life}}, {{UI:effects.numbers}}.",
+  "leg.strip": "<strong>La striscia.</strong> Dove si trova l'animazione, e se lì l'effetto emette.",
+
+  "for.p1": "Un effetto è un nodo, ed è in <a href=\"nodes.html\">Nodi</a> che viene posizionato e collegato. Ma ciò che ne fa un effetto è un lungo modulo di numeri e un aspetto che si vede solo in movimento. Perciò quest'area di lavoro toglie il modello dallo schermo e riproduce l'effetto da solo, ogni volta allo stesso modo, così che una modifica si veda per quello che è.",
+  "for.p2": "I tipi sono quelli di Warcraft III. Li nomina il suggerimento di {{UI:effects.new}}: «{{UIT:effects.new.tip}}» La barra laterale ha {{UI:ribbon.mode.effects}} solo per un modello il cui profilo può contenerne uno.",
+
+  "c.ribbon": "Un nastro ha tre strumenti propri al posto dei primi tre.",
+  "c.next": "L'effetto precedente, e quello successivo, nell'elenco del pannello.",
+
+  "s.animation": "<strong>{{UI:effects.animation}}.</strong> {{UIT:effects.animation.tip}} Un effetto che sembra morto spesso è soltanto in un'animazione in cui non emette.",
+  "s.motion": "<strong>{{UI:effects.motion}}.</strong> {{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}.</strong> {{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}.</strong> {{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}.</strong> {{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}.</strong> {{UIT:effects.tick.tip}}",
+
+  "w.1": "Scegli un effetto nell'elenco del pannello. {{KEY:effects_previous}} e {{KEY:effects_next}} lo scorrono.",
+  "w.2": "Scegli un'animazione in cui l'effetto emette: quelle segnate con * nella casella {{UI:effects.animation}}.",
+  "w.3": "Dagli forma nella vista con gli strumenti del gizmo, da {{KEY:effects_tool_1}} a {{KEY:effects_tool_4}}.",
+  "w.4": "Imposta il suo aspetto nel pannello: la texture e quali delle sue celle vengono riprodotte, poi colore, opacità e dimensione all'inizio, a metà e alla fine della vita di una particella.",
+  "w.5": "Leggi {{UI:effects.numbers}}. Conta le particelle vive sul palco rispetto a ciò che il gioco riserva all'emettitore, e il modulo stampa un avviso in arancione dove un'impostazione rischia di andare storta.",
+  "note": "<strong>Un nastro deve muoversi.</strong> Un nastro è una scia, quindi da fermo non disegna nulla. Dai al palco un {{UI:effects.motion}} diverso da {{UI:effects.motion.still}}.",
+
+  "next": "Avanti: Animazioni"
+}

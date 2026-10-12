@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>튜토리얼: 상자로 만드는 집 - WhiteoutFlakes 가이드</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">가이드</span>
+    </a>
+    <nav aria-label="목차">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>프로그램 창</a>
+<a class="sec" href="index.html#modes">두 가지 모드</a>
+<a class="sec" href="index.html#file">타일과 파일 메뉴</a>
+<a class="sec" href="index.html#menus">메뉴</a>
+<a class="sec" href="index.html#ribbon">리본</a>
+<a class="sec" href="index.html#rail">레일과 작업 공간</a>
+<a class="sec" href="index.html#tabs">문서 탭</a>
+<a class="sec" href="index.html#panels">패널, 창, 트레이</a>
+<a class="sec" href="index.html#open">모델 열기</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>뷰 탐색</a>
+<a class="sec" href="navigation.html#mouse">마우스</a>
+<a class="sec" href="navigation.html#fly">비행</a>
+<a class="sec" href="navigation.html#frame">화면에 맞추기</a>
+<a class="sec" href="navigation.html#cube">뷰 큐브</a>
+<a class="sec" href="navigation.html#menu">뷰 바</a>
+<a class="sec" href="navigation.html#cameras">모델 카메라</a>
+<a class="sec" href="navigation.html#trackpad">Mac의 트랙패드에서</a>
+<a class="sec" href="navigation.html#hand">왼손으로 쓸 때</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>편집 모드</a>
+<button class="fold" type="button" aria-label="이 섹션의 페이지 표시 또는 숨기기" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">열한 개의 작업 공간</a>
+<a class="sec" href="edit-mode.html#enter">들어가기, 저장하기, 나가기</a>
+<a class="sec" href="edit-mode.html#apply">적용, 실행 취소, 다시 실행</a>
+<a class="sec" href="edit-mode.html#select">선택하기</a>
+<a class="sec" href="edit-mode.html#gizmo">이동, 회전, 스케일</a>
+<a class="sec" href="edit-mode.html#wheel">휠</a>
+<a class="sec" href="edit-mode.html#tools">먼저 보여 주고 나중에 바꾸는 도구</a>
+<a class="sec" href="edit-mode.html#keys">작업 공간이 함께 쓰는 키</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>노드</a>
+<a class="sec" href="nodes.html#for">용도</a>
+<a class="sec" href="nodes.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="nodes.html#setup">설정하기</a>
+<a class="sec" href="nodes.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>메시</a>
+<a class="sec" href="mesh.html#for">용도</a>
+<a class="sec" href="mesh.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="mesh.html#setup">설정하기</a>
+<a class="sec" href="mesh.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">용도</a>
+<a class="sec" href="uv.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="uv.html#setup">설정하기</a>
+<a class="sec" href="uv.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>노멀</a>
+<a class="sec" href="normals.html#for">용도</a>
+<a class="sec" href="normals.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="normals.html#setup">설정하기</a>
+<a class="sec" href="normals.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>스킨</a>
+<a class="sec" href="skin.html#for">용도</a>
+<a class="sec" href="skin.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="skin.html#setup">설정하기</a>
+<a class="sec" href="skin.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>물리</a>
+<a class="sec" href="physics.html#for">용도</a>
+<a class="sec" href="physics.html#modes">두 가지 모드</a>
+<a class="sec" href="physics.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="physics.html#setup">설정하기</a>
+<a class="sec" href="physics.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>머티리얼</a>
+<a class="sec" href="materials.html#for">용도</a>
+<a class="sec" href="materials.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="materials.html#setup">설정하기</a>
+<a class="sec" href="materials.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>효과</a>
+<a class="sec" href="effects.html#for">용도</a>
+<a class="sec" href="effects.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="effects.html#setup">설정하기</a>
+<a class="sec" href="effects.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>애니메이션</a>
+<a class="sec" href="animations.html#for">용도</a>
+<a class="sec" href="animations.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="animations.html#setup">설정하기</a>
+<a class="sec" href="animations.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>프로필</a>
+<a class="sec" href="profiles.html#for">용도</a>
+<a class="sec" href="profiles.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="profiles.html#setup">설정하기</a>
+<a class="sec" href="profiles.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>작업장</a>
+<a class="sec" href="workshop.html#for">용도</a>
+<a class="sec" href="workshop.html#tools">도구</a>
+<a class="sec" href="workshop.html#controls">애니메이션 전송의 컨트롤</a>
+<a class="sec" href="workshop.html#work">작업 순서</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>튜토리얼</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>상자로 만드는 집</a>
+<a class="sec" href="tutorial-house.html#tools">집에 쓰는 것</a>
+<a class="sec" href="tutorial-house.html#new">1. 새 모델</a>
+<a class="sec" href="tutorial-house.html#floor">2. 바닥: 상자</a>
+<a class="sec" href="tutorial-house.html#walls">3. 벽</a>
+<a class="sec" href="tutorial-house.html#roof">4. 지붕</a>
+<a class="sec" href="tutorial-house.html#gable">5. 안으로 들어간 박공</a>
+<a class="sec" href="tutorial-house.html#corners">6. 깎은 모퉁이</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 반대쪽 끝은 대칭으로</a>
+<a class="sec" href="tutorial-house.html#slice">8. 구부릴 점 더 만들기</a>
+<a class="sec" href="tutorial-house.html#bend">9. 구부리기</a>
+<a class="sec" href="tutorial-house.html#next">10. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>집의 UV 맵</a>
+<a class="sec" href="tutorial-uv.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-uv.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV 작업 공간으로</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 맵이 끊기는 곳 보기</a>
+<a class="sec" href="tutorial-uv.html#base">4. 첫 번째 심: 기단 둘레</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 루프 세 개 더</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 절단 없애기: 박공</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 지붕, 그리고 짧은 모서리들</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 펼치고 패킹하기: 빠른 펼치기</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 고리</a>
+<a class="sec" href="tutorial-uv.html#save">10. 점검하고 저장하기</a>
+<a class="sec" href="tutorial-uv.html#paint">다음에 할 일: 칠하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>집의 프로필과 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-materials.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged용 프로필</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 무엇이 빠졌는지 보기</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 그림 들여오기</a>
+<a class="sec" href="tutorial-materials.html#more">5. 나머지 두 문으로 세 개 더</a>
+<a class="sec" href="tutorial-materials.html#material">6. 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic용 두 번째 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 메시에 머티리얼 입히기</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 조금 구부리기</a>
+<a class="sec" href="tutorial-materials.html#save">10. 살펴보고 저장하기</a>
+<a class="sec" href="tutorial-materials.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>마나 정령</a>
+<a class="sec" href="tutorial-mana.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-mana.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 편집 모드로, 그리고 머티리얼로</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 프레임 쉰 장 들여오기</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 몸에 첫 프레임 주기</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 노멀 맵에도 똑같이</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 프레임 재생시키기</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 노멀 맵의 세트</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim 편집기 열기</a>
+<a class="sec" href="tutorial-mana.html#global">9. 키를 줄 전역 루프</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 키 두 개</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 부드럽게 떠나고 부드럽게 닿기</a>
+<a class="sec" href="tutorial-mana.html#play">12. 재생하기</a>
+<a class="sec" href="tutorial-mana.html#next">13. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>그런트의 기본 포즈</a>
+<a class="sec" href="tutorial-repose.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-repose.html#open">1. 그런트 열기</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 편집 모드로, 그리고 노드로</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 포즈 잡기를 켜고 풀기</a>
+<a class="sec" href="tutorial-repose.html#head">4. 머리 들기</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 머리를 정면으로 돌리기</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 손을 바깥으로 벌리기</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 기본 포즈로 만들기</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 재생하기</a>
+<a class="sec" href="tutorial-repose.html#save">그런 다음 저장하기</a>
+<a class="sec" href="tutorial-repose.html#next">다음에 할 일</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-house">
+<p class="eyebrow">튜토리얼</p>
+<h1>튜토리얼: 상자로 만드는 집</h1>
+<p class="standfirst">상자 하나가 작은 집이 됩니다. 바닥, 벽, 용마루가 있고 처마가 나온 지붕, 안으로 들어간 박공, 깎은 모퉁이를 만듭니다. 그런 다음 한쪽 끝을 반대쪽 끝에 대칭시키고, 점을 더 얻으려고 벽을 자르고, 전체를 반듯한 모양에서 벗어나게 구부립니다. 열 단계이고, 단계마다 재생할 수 있는 클립이 있으며, 모두 <span class="ui">메시</span> 작업 공간에서 합니다.</p>
+
+<figure class="cut">
+  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="뷰에 있는 완성된 집: 모퉁이를 깎은 바닥 슬래브, 벽 네 개, 용마루 덮개가 있는 박공지붕.">
+  <figcaption>튜토리얼이 끝나는 곳.</figcaption>
+</figure>
+<p>단계는 집을 만드는 과정을 녹화한 것을 따라가며, 단계마다 무엇을 눌렀는지와 그것이 왜 통하는지를 짚습니다. 여기서는 설치된 게임도, 텍스처도, 시작할 파일도 필요 없습니다. 창의 각 부분이 낯설다면 먼저 <a href="index.html">프로그램 창</a>을 읽으세요. 카메라는 <a href="navigation.html">뷰 탐색</a>에서 다룹니다.</p>
+<div class="note"><p><strong>재생 표시가 있는 그림은 클립입니다.</strong> 그림은 단계가 끝나는 곳을 보여 줍니다. 클릭하면 그 단계를 볼 수 있고, 다시 클릭하면 정지 그림으로 돌아갑니다. 클립에는 소리가 없으며, 녹화에서 멈춰 있던 부분은 줄였습니다.</p></div>
+
+<h2 id="tools">집에 쓰는 것</h2>
+<p>열 가지이며, 각각 프로그램 자신의 말로 적었습니다. 각각이 어디에 있는지는 아래 단계에서 알려 줍니다.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>도구</th><th>툴팁의 설명</th><th>키</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">상자</span></td><td>모양을 고른 뒤 뷰에서 클릭해 배치하고, 바닥 크기를 정하고, 높이를 올립니다. 새 메시가 됩니다.</td><td></td></tr>
+      <tr><td><span class="ui">폴리곤</span></td><td>폴리곤: 삼각형, 사각형 및 더 큰 것</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">모서리</span></td><td>모서리. 대각선은 모서리가 아닙니다</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">메시</span></td><td>메시 전체: 머티리얼, 색상, 플래그, 병합</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">인셋</span></td><td>선택 안쪽에 폴리곤 링을 만듭니다. 텍스처는 그대로입니다</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">돌출</span></td><td>선택한 폴리곤을 주위 벽과 함께 들어 올립니다. 벽의 UV는 펼치기 전까지 텍스처의 한 줄입니다</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">모따기</span></td><td>선택한 각 모서리를 띠로 바꿉니다</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">대칭화</span></td><td>메시의 한쪽을 다른 쪽의 대칭으로 바꿉니다</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">슬라이스</span></td><td>선택한 폴리곤을 평면으로 자릅니다</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">컨트롤 기즈모</span></td><td>선택한 메시를 제어점 격자로 둘러쌉니다. 점을 옮기면 안의 메시가 휩니다</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>버튼이 아닌 것이 둘 더 있습니다. <strong>휠</strong>은 뷰에서 오른쪽 클릭으로 여는 메뉴이며, 단계에서는 수준을 바꾸는 데 씁니다. 그리고 <strong>기즈모 드래그를 시작할 때 누르고 있는 Shift</strong>는 그 드래그를 도구로 바꿉니다. 벽과 지붕은 이렇게 올립니다.</p>
+
+<h2 id="new">1. 새 모델</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="리본의 새로 만들기 버튼과 그 툴팁. 툴팁에는 새 모델과 그 단축키가 적혀 있습니다.">
+  </figure>
+  <div>
+    <ol>
+      <li>리본에서 <span class="ui">새로 만들기</span>를 누르거나 <kbd>Ctrl</kbd>+<kbd>N</kbd> 키를 누릅니다.</li>
+      <li>모델에 이름을 붙이고 제작할 프로필을 고릅니다. 녹화에서는 이름을 SimpleHouse로 하고 클래식 Warcraft III 프로필을 골랐습니다.</li>
+      <li><span class="ui">만들기</span>를 누릅니다. 모델이 빈 채로 편집 모드에서 열립니다. 다른 작업 공간이 보이면 레일에서 <span class="ui">메시</span>를 고릅니다.</li>
+    </ol>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="새 모델 대화 상자: 이름 필드, 고를 수 있는 프로필 세 개, 그리고 만들기와 취소.">
+  <figcaption>대화 상자는 한 가지를 묻습니다: 어떤 프로필로 만드나요? 머티리얼, 저장되는 파일, 텍스처를 가져올 게임이 여기서 정해집니다. 이 선택은 최종이 아닙니다: 다른 프로필은 나중에 프로필 작업 공간에서 추가할 수 있습니다.</figcaption>
+</figure>
+<figure class="shot">
+  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="메시 작업 공간이 열린 편집 모드의 창 전체: 뷰에는 빈 격자가, 오른쪽에는 메시 패널이 있습니다.">
+  <figcaption>메시 작업 공간의 빈 모델. 오른쪽 패널에는 탭이 둘 있습니다. 모델의 메시를 나열하는 <span class="ui">개요</span>와 새 메시를 만드는 <span class="ui">생성</span>입니다.</figcaption>
+</figure>
+
+<h2 id="floor">2. 바닥: 상자</h2>
+<p>바닥은 납작한 상자이며, 집을 이루는 유일한 모양입니다. 그 뒤의 모든 것은 이 메시 하나에서 뽑아냅니다.</p>
+<ol>
+  <li>패널의 <span class="ui">생성</span> 탭을 열고 <span class="ui">상자</span>를 누릅니다.</li>
+  <li>뷰에서 바닥의 한 모퉁이가 놓일 자리를 클릭합니다. 패널이 단계를 셉니다. 첫 단계는 “첫 번째 모서리를 클릭”입니다.</li>
+  <li>포인터를 움직입니다. 밑면이 격자 위에서 포인터를 따라옵니다. 클릭해서 정합니다.</li>
+  <li>위로 움직입니다. 상자가 솟아오릅니다. 바닥 슬래브로 알맞은 두께가 되면 클릭합니다. 이 마지막 클릭 전까지는 오른쪽 클릭이 한 단계 뒤로 돌아갑니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="방금 만든 넓고 납작한 상자가 격자 위에 놓여 있고, 그 옆에 생성 탭이 열려 있습니다."></a>
+  <figcaption>클릭 세 번: 모퉁이, 밑면, 높이.</figcaption>
+</figure>
+<p><span class="ui">크기</span> 옆의 숫자는 상자가 커지는 동안 상자를 따라갑니다. 이 숫자는 절반 치수입니다. 너비의 절반, 깊이의 절반, 높이의 절반입니다.</p>
+
+<h2 id="walls">3. 벽</h2>
+<p>벽은 바닥의 윗면에서 나옵니다. 그러려면 그 면만 따로 필요하므로, 작업 공간이 메시 전체가 아니라 폴리곤을 골라야 합니다. 그것이 작업 공간의 수준입니다.</p>
+<ol>
+  <li>뷰에서 오른쪽 클릭합니다. 휠에서 <span class="ui">수준</span>, 그다음 <span class="ui">폴리곤</span>을 고릅니다. 키는 <kbd>4</kbd>입니다.</li>
+  <li>슬래브의 윗면을 클릭합니다. 윗면이 선택 색을 띠고 그 위에 기즈모가 나타납니다.</li>
+  <li>기즈모를 스케일로 바꿉니다(<kbd>R</kbd>). <kbd>Shift</kbd>를 누른 채 기즈모를 안쪽으로 드래그합니다. 면 둘레에 새 폴리곤의 링이 나타나고, 면은 그 안에서 줄어듭니다. 이 여백이 벽이 뒤로 물러서는 턱입니다.</li>
+  <li>다시 이동으로 바꿉니다(<kbd>W</kbd>). <kbd>Shift</kbd>를 누른 채 위를 가리키는 화살표를 드래그합니다. 면이 올라가고 그 아래에 벽이 만들어집니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="슬래브 위에 더 작은 상자가 서 있습니다. 윗면에서 올린 벽입니다."></a>
+  <figcaption>폴리곤 수준, 그다음 Shift 드래그 두 번: 한 번은 스케일로 여백을, 한 번은 이동으로 벽을 만듭니다.</figcaption>
+</figure>
+<div class="note"><p><strong>기즈모 드래그를 시작할 때 Shift를 누르고 있으면 새 지오메트리가 만들어집니다.</strong> 이동은 선택을 돌출하고, 스케일은 인셋하고, 회전은 포인터에서 가장 가까운 모서리를 축으로 힌지합니다. Shift가 없으면 같은 드래그가 선택한 것을 옮기기만 합니다. Shift는 드래그가 시작될 때 한 번만 읽히며, 드래그 전체가 <span class="ui">실행 취소</span>(<kbd>Ctrl</kbd>+<kbd>Z</kbd>)의 한 단계입니다.</p></div>
+<p>드래그하는 동안 기즈모 옆의 라벨이 양을 알려 줍니다. 이동이면 거리, 스케일이면 배율입니다. 메시 패널은 지금 있는 수준의 조작법을 다시 알려 줍니다. 폴리곤 수준에서는 이렇게 적혀 있습니다: “클릭 선택 · Shift 추가 · Ctrl 전환 · Ctrl+Shift 제거 · 더블클릭 루프 · 기즈모 Shift 드래그로 돌출 · 우클릭 메뉴 · Alt 이동”.</p>
+
+<h2 id="roof">4. 지붕</h2>
+<p>지붕은 같은 두 동작을 번갈아 하는 것입니다. Shift 드래그로 올려 새 띠를 만들고, 그다음 Shift 없이 윗면을 스케일해 띠에 경사를 줍니다. 벽의 윗면이 아직 선택되어 있으니 바로 시작합니다.</p>
+<ol>
+  <li>이동 도구로 Shift 드래그해 조금 올립니다. 이 짧은 띠가 처마의 밑면입니다.</li>
+  <li>스케일 도구, Shift 없이: 바깥쪽으로 드래그합니다. 윗면이 커지고 띠가 벽 너머로 벌어집니다. 이것이 처마의 내민 부분입니다.</li>
+  <li>이동 도구로 다시 Shift 드래그해, 이번에는 더 많이 올립니다. 이것이 지붕의 아랫부분입니다.</li>
+  <li>스케일 도구, Shift 없이, 이번에는 집을 가로지르는 방향의 핸들만 드래그합니다. 면이 그 축으로만 좁아지므로, 긴 두 면은 안으로 기울고 양 끝은 곧게 서 있습니다.</li>
+  <li>한 번 더: Shift 드래그로 올린 다음, 윗면이 가느다란 띠가 될 때까지 가로 방향으로 좁힙니다. 그 띠가 용마루입니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="벽 너머로 처마가 나온, 경사가 두 단인 박공지붕을 얹은 집을 모퉁이에서 본 모습."></a>
+  <figcaption>돌출, 벌리기, 돌출, 좁히기, 돌출, 좁히기. 맨 위의 면은 내내 선택된 채로 있습니다.</figcaption>
+</figure>
+<p>기즈모의 축 하나에 있는 핸들은 그 축으로만 스케일하고, 두 축 사이의 사각형은 두 축을 함께 스케일합니다. 지붕의 물매는 여기서는 취향의 문제입니다. 드래그하고, 보고, 다시 드래그합니다. 놓을 때마다 실행 취소 한 단계가 됩니다.</p>
+
+<h3 id="ridge">용마루 덮개</h3>
+<p>맨 위에 남은 띠는 덮개가 됩니다. 이동 도구로 Shift 드래그해 올린 다음, Shift 없이 집의 길이 방향으로 스케일해 양 끝을 조금 지나가게 합니다.</p>
+<figure class="clip">
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="한쪽 끝 위에서 내려다본 지붕. 용마루를 따라 솟은 덮개가 있습니다."></a>
+  <figcaption>돌출을 한 번 더 하고, 용마루를 따라 늘였습니다.</figcaption>
+</figure>
+
+<h2 id="gable">5. 안으로 들어간 박공</h2>
+<p>지붕 아래의 끝 벽이 박공입니다. 여기서는 Shift 드래그가 대신하던 두 도구를 직접 써서 박공을 틀 뒤로 물립니다. 도구로 쓰면 양을 숫자로 보여 주고, <span class="ui">적용</span>을 기다립니다.</p>
+<ol>
+  <li>박공의 위쪽 폴리곤을 클릭한 다음 아래쪽 폴리곤을 Shift 클릭합니다. 패널이 폴리곤 두 개로 셉니다.</li>
+  <li>패널의 <span class="ui">도구</span> 섹션에서 <span class="ui">인셋</span>을 누르거나 <kbd>I</kbd> 키를 누릅니다. 선택 둘레에 링이 그려집니다. 링을 안쪽으로 드래그합니다: “링을 안쪽으로 드래그해 인셋 · 적용 또는 Enter, 숫자 키패드 Enter로 마무리”.</li>
+  <li><span class="ui">돌출</span>을 누르거나 <kbd>Shift</kbd>+<kbd>E</kbd> 키를 누르고, 화살표를 집 안쪽으로 드래그합니다. 높이가 0보다 작으면 폴리곤을 들어 올리는 대신 안으로 밀어 넣습니다.</li>
+  <li>각 도구는 <span class="ui">적용</span>이나 <kbd>Enter</kbd>, <kbd>숫자 키패드 Enter</kbd> 키로 마칩니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="집의 한쪽 끝: 박공이 지붕의 윤곽을 따르는 틀 안쪽으로 물러나 있습니다."></a>
+  <figcaption>틀을 만드는 인셋, 그다음 깊이를 주는 음수 돌출. 둘 다 <span class="ui">그룹</span>에 둔 채여서, 폴리곤 두 개가 한 덩어리로 움직입니다.</figcaption>
+</figure>
+<p>열려 있는 도구는 선택 옆에 필드가 있는 작은 창을 띄우고, 패널에도 같은 필드가 있습니다. 적용하기 전에는 아무것도 확정되지 않습니다. <kbd>Esc</kbd> 키나 오른쪽 클릭으로 도구를 버립니다.</p>
+
+<h2 id="corners">6. 깎은 모퉁이</h2>
+<p>바닥 슬래브에는 날카롭게 선 모퉁이가 네 개 있습니다. 모따기는 그 각각을 평평한 띠로 바꿉니다. 모따기는 모서리에 작용하므로 수준을 다시 바꿉니다.</p>
+<ol>
+  <li>오른쪽 클릭, <span class="ui">수준</span>, <span class="ui">모서리</span>. 또는 <kbd>2</kbd> 키.</li>
+  <li>슬래브의 세로로 선 모퉁이 모서리 하나를 클릭합니다. 궤도 회전하면서 나머지 셋을 Shift 클릭합니다. 패널이 모서리 네 개로 셉니다.</li>
+  <li>패널에서 <span class="ui">모따기</span>를 누르거나 <kbd>Ctrl</kbd>+<kbd>B</kbd> 키를 누릅니다. 화살표를 드래그해 너비를 정합니다: “화살표를 드래그해 너비 결정 · 적용 또는 Enter, 숫자 키패드 Enter로 마무리”.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="낮은 모퉁이에서 본 집: 바닥 슬래브의 모퉁이마다 평평한 띠로 잘려 있습니다."></a>
+  <figcaption>모서리 네 개, 모따기 한 번. <span class="ui">세그먼트</span>가 1이면 모퉁이마다 평평한 면 하나가 됩니다.</figcaption>
+</figure>
+
+<h2 id="mirror">7. 반대쪽 끝은 대칭으로</h2>
+<p>안으로 들어간 박공은 한쪽 끝에만 있습니다. 반대쪽을 손으로 만드는 대신 집의 절반을 나머지 절반 위에 복사합니다. <span class="ui">대칭화</span>가 그 일을 합니다: “메시의 한쪽을 다른 쪽의 대칭으로 바꿉니다”.</p>
+<ol>
+  <li>메시 전체로 돌아갑니다. 오른쪽 클릭, <span class="ui">수준</span>, <span class="ui">메시</span>. 또는 <kbd>5</kbd> 키. 집을 클릭합니다.</li>
+  <li>옆에서 보면서, 모델의 원점, 곧 격자의 두 축선이 만나는 곳이 집의 한가운데 아래에 올 때까지 집을 길이 방향으로 드래그합니다.</li>
+  <li>오른쪽 클릭, <span class="ui">대칭화</span>, <span class="ui">Y축 대칭</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="정면에서 본 집. 메시 전체로 선택되어 있고 양 끝이 똑같습니다."></a>
+  <figcaption>메시를 원점 위로 밀어 옮긴 다음 길이 방향으로 대칭시켰습니다.</figcaption>
+</figure>
+<div class="note"><p><strong>휠에서 실행한 대칭화는 모델의 원점을 지나는 평면을 기준으로 대칭시키며</strong>, 메시의 한가운데를 지나는 평면이 기준이 아닙니다. 집을 먼저 옮기는 것은 그 때문입니다. 휠 아래의 <span class="ui">+ 쪽에서 대칭</span>이 어느 절반을 남길지 정합니다. 켜져 있으면 축의 양(+)의 쪽에 있는 절반이 다른 절반을 대체합니다. 다른 절반에 있던 것은 무엇이든 사라집니다.</p></div>
+
+<h2 id="slice">8. 구부릴 점 더 만들기</h2>
+<p>마지막 단계에서 집을 구부리는데, 표면은 점이 있는 곳에서만 구부러질 수 있습니다. 벽은 아직 끝에서 끝까지 평평한 한 조각이므로, 먼저 두 번 자릅니다.</p>
+<ol>
+  <li><span class="ui">폴리곤</span> 수준으로 가서 절단이 지나가야 할 폴리곤을 선택합니다. 녹화에서는 집을 절반씩 차례로 작업합니다.</li>
+  <li>패널에서 <span class="ui">슬라이스</span>를 누르거나 <kbd>Shift</kbd>+<kbd>K</kbd> 키를 누릅니다. <span class="ui">평면</span>을 <span class="ui">Y 방향</span>으로 설정합니다. 그러면 절단 평면이 집의 길이를 가로질러 섭니다.</li>
+  <li>기즈모로 평면을 놓고 적용합니다: “기즈모로 면을 이동하거나 회전 · 적용 또는 Enter, 숫자 키패드 Enter로 절단”. 그런 다음 나머지 절반에도 똑같이 합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="정면에서 본 집. 새 모서리가 벽을 타고 올라가 지붕을 넘어갑니다."></a>
+  <figcaption>슬라이스 두 번, 절반마다 한 번씩. 절단은 평면이 만나는 선택된 폴리곤을 모두 지나갑니다.</figcaption>
+</figure>
+
+<h2 id="bend">9. 구부리기</h2>
+<p>자를 대고 그린 집은 자를 대고 그린 티가 납니다. <span class="ui">컨트롤 기즈모</span>는 메시 둘레에 케이지를 씌우고, 그 케이지를 이리저리 당길 수 있게 합니다: “선택한 메시를 제어점 격자로 둘러쌉니다. 점을 옮기면 안의 메시가 휩니다”.</p>
+<ol>
+  <li><span class="ui">메시</span> 수준에서 집을 선택한 채 <kbd>Ctrl</kbd>+<kbd>G</kbd> 키를 누릅니다. 버튼은 리본의 <span class="ui">변환</span> 그룹에 있습니다.</li>
+  <li>제어점 하나를 클릭하거나, 여러 개 둘레로 상자를 드래그합니다. 기즈모로 옮깁니다. 안의 메시가 따라옵니다: “제어점을 클릭하거나 드래그로 선택 · 기즈모로 이동 · 적용 또는 Enter, 숫자 키패드 Enter로 완료”.</li>
+  <li>뷰를 돌려 다른 쪽에서 당깁니다. 집이 원하는 대로 기울면 적용합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="제어점 케이지 안의 집. 모퉁이 몇 개가 바깥으로 당겨졌고, 벽이 그쪽으로 기울어 있습니다."></a>
+  <figcaption>점이 4×4×4인 격자. 그 가운데 몇 개가 줄에서 벗어나게 당겨졌습니다.</figcaption>
+</figure>
+<p><span class="ui">분할 수</span>는 케이지가 얼마나 촘촘한지 정합니다: “격자 각 축(X, Y, Z)을 따라 놓인 칸 수. 수를 바꾸면 격자를 새로 맞추고 모든 점이 제자리로 돌아갑니다.” 그리고 <span class="ui">초기화</span>는 처음부터 다시 시작합니다: “모든 제어점을 격자를 맞춘 위치로 되돌립니다”.</p>
+
+<h2 id="next">10. 보관하기</h2>
+<p><span class="ui">저장</span>(<kbd>Ctrl</kbd>+<kbd>S</kbd>)은 모델을 자체 <code>.wem</code> 파일에 쓰며, 처음에는 어디에 둘지 묻습니다. <span class="ui">내보내기</span>는 그 대신 변환합니다. 게임의 포맷으로, 또는 다른 프로그램이 읽는 포맷으로 바꿉니다.</p>
+<p>집에는 형태만 있고 다른 것은 없습니다. 패널에는 머티리얼이 없는 것으로 나옵니다. 무엇으로 칠하는지는 머티리얼 작업 공간의 일이고, 텍스처가 집의 어디에 놓이는지는 UV 작업 공간의 일입니다. <a href="tutorial-uv.html">집의 UV 맵</a>이 여기서부터 이어 갑니다.</p>
+
+</article>
+    <footer>
+      <p>그림은 프로그램에서 직접 찍은 것이고 컨트롤 이름은 프로그램의 카탈로그에서 읽어 온 것이므로, 각 페이지는 함께 제공된 빌드를 설명합니다. 그림 속 인터페이스는 영어로 되어 있습니다.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III는 Blizzard Entertainment, Inc.의 상표입니다. WhiteoutFlakes는 독립 프로젝트로, Blizzard와 제휴하지 않았고 Blizzard의 보증도 받지 않았으며, 사용자가 이미 소유한 애셋만 읽습니다.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

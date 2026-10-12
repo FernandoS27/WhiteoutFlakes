@@ -1,0 +1,37 @@
+{
+  "_lang": "Português (Brasil)",
+  "title": "Efeitos",
+  "standfirst": "Efeitos edita emissores de partículas e fitas. O modelo sai da vista e o efeito selecionado é reproduzido sozinho em um palco, onde a área, a dispersão e o voo dele são alças para arrastar, e a aparência dele ao longo da vida de uma partícula fica disposta no painel.",
+
+  "alt.shot": "O espaço de trabalho Efeitos: uma nuvem de partículas roxas em um palco vazio, com contornos brancos e um eixo laranja desenhados por cima, o painel Efeitos à direita com uma lista de efeitos, uma grade de células de textura e uma faixa de cores ao longo da vida da partícula, e sete marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.effects}}: um dos emissores de partículas de um modelo no palco, com {{UI:effects.tool.flight}} em uso.",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}.</strong> {{UI:effects.new}}, {{UI:effects.duplicate}}, {{UI:effects.delete}} e {{UI:effects.rename}}.",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}.</strong> Qual parte do efeito as alças na vista editam. Para este tipo de emissor: {{UI:effects.tool.area}}, {{UI:effects.tool.spread}}, {{UI:effects.tool.flight}} e {{UI:effects.tool.aim}}.",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}.</strong> {{UI:effects.motion}}, {{UI:effects.show}} e {{UI:effects.emit}}: como o palco carrega o efeito e o que fica ao lado dele.",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}.</strong> Reproduzir, reiniciar e avançar um passo, a velocidade, e qual das animações do modelo está rodando.",
+  "leg.view": "<strong>O palco.</strong> O efeito, com as alças da ferramenta em uso desenhadas por cima.",
+  "leg.panel": "<strong>O painel {{UI:effects.panel.title}}.</strong> Os efeitos do modelo e, depois, o formulário do selecionado: {{UI:effects.texture}}, {{UI:effects.life}}, {{UI:effects.numbers}}.",
+  "leg.strip": "<strong>A faixa abaixo da vista.</strong> Onde a animação está, e se o efeito emite ali.",
+
+  "for.p1": "Um efeito é um nó, e é em <a href=\"nodes.html\">Nós</a> que ele é posicionado e vinculado. Mas o que faz dele um efeito é um longo formulário de números e uma aparência que só se mostra em movimento. Por isso este espaço de trabalho tira o modelo da tela e reproduz o efeito sozinho, do mesmo jeito todas as vezes, para que uma mudança possa ser vista pelo que ela é.",
+  "for.p2": "Os tipos são os do Warcraft III. A dica de {{UI:effects.new}} os nomeia: {{UIT:effects.new.tip}} A barra lateral só tem {{UI:ribbon.mode.effects}} para um modelo cujo perfil pode conter um deles.",
+
+  "c.ribbon": "Uma fita tem três ferramentas próprias no lugar das três primeiras.",
+  "c.next": "O efeito anterior e o seguinte, na lista do painel.",
+
+  "s.animation": "<strong>{{UI:effects.animation}}.</strong> {{UIT:effects.animation.tip}} Um efeito que parece morto muitas vezes só está em uma animação em que ele não emite.",
+  "s.motion": "<strong>{{UI:effects.motion}}.</strong> {{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}.</strong> {{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}.</strong> {{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}.</strong> {{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}.</strong> {{UIT:effects.tick.tip}}",
+
+  "w.1": "Escolha um efeito na lista do painel. {{KEY:effects_previous}} e {{KEY:effects_next}} percorrem a lista.",
+  "w.2": "Escolha uma animação em que o efeito emite: as marcadas com * na caixa {{UI:effects.animation}}.",
+  "w.3": "Dê forma a ele na vista com as ferramentas do gizmo, de {{KEY:effects_tool_1}} a {{KEY:effects_tool_4}}.",
+  "w.4": "Defina a aparência dele no painel: a textura e quais das células dela são reproduzidas, depois a cor, a opacidade e o tamanho no início, no meio e no fim da vida de uma partícula.",
+  "w.5": "Leia {{UI:effects.numbers}}. Essa seção conta as partículas vivas no palco em comparação com o que o jogo reserva para o emissor, e o formulário mostra um aviso em laranja onde um ajuste tende a dar errado.",
+  "note": "<strong>Uma fita precisa se mover.</strong> Uma fita é um rastro, então parada ela não desenha nada. Dê ao palco um {{UI:effects.motion}} que não seja {{UI:effects.motion.still}}.",
+
+  "next": "A seguir: Animações"
+}

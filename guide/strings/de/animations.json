@@ -1,0 +1,40 @@
+{
+  "_lang": "Deutsch",
+  "title": "Animationen",
+  "standfirst": "Der Arbeitsbereich Animationen bearbeitet, wie sich das Modell bewegt: seine Animationen und die Keys auf jeder Spur jedes Knotens. Unter der Ansicht läuft eine Zeitleiste, das Gizmo schreibt Keys, statt die Ruhehaltung zu verschieben, und der Kurveneditor öffnet sich auf den Kurven zwischen ihnen.",
+
+  "alt.shot": "Der Arbeitsbereich Animationen: der Held mit gezeichnetem Skelett und einem Dreh-Gizmo am ausgewählten Wurzelknochen, unter der Ansicht eine Zeitleiste mit einer Reihe von Key-Marken und einer Wiedergabesteuerung, rechts das Panel Animation, das die Spuren für Position, Rotation und Skalierung dieses Knochens auflistet, und fünf nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.animations}}, mit ausgewähltem Wurzelknochen und {{UI:edit.rotate}} in der Hand.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Wie in Knoten, ohne {{UI:edit.delete}}: Hier löscht {{KEY:delete}} Keys.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} und {{UI:edit.auto_ik}}, dazu {{UI:edit.blend}} unter Raum und Raster des Gizmos.",
+  "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> Die Fenster: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}} und {{UI:ribbon.reduce_keys}}.",
+  "leg.panel": "<strong>Das Panel {{UI:animations.panel.title}}.</strong> Die Spuren des ausgewählten Knotens, jede mit der Zahl ihrer Keys, ihrer Interpolation und ihrem Wert am Abspielkopf, und darunter die {{UI:mix.title}}.",
+  "leg.timeline": "<strong>Die Zeitleiste.</strong> Ein Scrubber, ein Lineal, die Keys der ausgewählten Knoten und eine Zeile mit dem Namen der Animation, der Wiedergabesteuerung, {{UI:timeline.set_key}} und den Filtern.",
+
+  "for.p1": "Die Bewegung eines Modells ist eine Liste benannter Animationen, jede ein Abschnitt der Zeit, und darin für jeden Knoten bis zu drei Spuren mit Keys: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}} und {{UI:timeline.channel.scale}}. Die Zeitleiste zeigt jeweils eine Animation und die Keys dessen, was gerade ausgewählt ist.",
+  "for.p2": "Posiert wird am Modell. Wähle einen Knochen aus, setze den Abspielkopf dorthin, wo die Pose hingehört, und ziehe am Gizmo: Das Ziehen schreibt dort einen Key. Knoten bearbeitet, wo ein Knoten ruht, und dieser Arbeitsbereich rührt das nie an. Die Felder des Panels arbeiten genauso: Ändere einen Wert, und die Spur bekommt am Abspielkopf einen Key.",
+  "for.p3": "Nicht nur Knoten können sich bewegen: das Alpha eines Materials, die Textur einer Schicht, die Farbe eines Meshes, die Rate eines Emitters, ein Licht. Diese Spuren haben kein Gizmo. Der {{UI:ribbon.curve_editor}} hat sie alle.",
+
+  "c.play": "Spielt die Animation ab und hält sie an.",
+  "c.step": "Einen Schritt zurück und einen vor auf der Zeitleiste.",
+  "c.keys": "Zum Key davor und zum Key danach, bei dem, was gezeigt wird.",
+  "c.ends": "Zum ersten und zum letzten Moment der Animation.",
+  "c.menu.name": "Ein Rechtsklick auf die Keys",
+  "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}} und {{UI:timeline.filter}}. Keys werden auf der Spur ausgewählt und an ihr entlanggezogen, um sie in der Zeit zu verschieben.",
+
+  "s.filter": "<strong>{{UI:timeline.filter.t}}, {{UI:timeline.filter.r}} und {{UI:timeline.filter.s}}</strong>, die drei Schaltflächen mit Buchstaben auf der Zeitleiste: was sie von Position, Rotation und Skalierung zeigt. {{UI:timeline.set_key}} schreibt nur in die, die an sind.",
+  "s.unit": "<strong>Die Zeiteinheit</strong>, daneben. {{UIT:timeline.scale.tip}}.",
+  "s.snap": "<strong>{{UI:timeline.snap}}.</strong> {{UIT:timeline.snap.tip}}.",
+  "s.loop": "<strong>{{UI:timeline.loop}}.</strong> {{UIT:timeline.loop.tip}}.",
+  "s.aids": "<strong>Was die Ansicht als Hilfe zeichnet.</strong> Der Ring {{UI:edit.wheel.animate}} des Rads schaltet einen {{UI:edit.wheel.animate.trail}} für die ausgewählten Knoten ein, und Geisterposen.",
+
+  "w.1": "Wähle die Animation im Auswahlfeld links auf der Zeitleiste. {{UI:timeline.new_animation}} im selben Feld erstellt eine, und {{UI:ribbon.sequences}} verwaltet sie alle.",
+  "w.2": "Wähle einen Knochen in der Ansicht aus.",
+  "w.3": "Scrubbe zu einem Zeitpunkt und posiere mit dem Gizmo. Auf der Spur erscheint ein Key.",
+  "w.4": "Gehe die Keys mit {{KEY:previous_key}} und {{KEY:next_key}} ab und spiele mit {{KEY:play_pause}} ab.",
+  "w.5": "Öffne den {{UI:ribbon.curve_editor}}, um zu formen, was zwischen den Keys geschieht.",
+  "w.6": "Schalte {{UI:timeline.game_preview}} ein, um die Animation so zu sehen, wie die exportierte Datei sie abspielen würde.",
+  "note": "<strong>Immer nur eine Animation.</strong> Die {{UI:mix.title}} des Panels spielt mehrere Animationen übereinander. Sie ist eine Vorschau und sagt das selbst: {{UIT:mix.note}}",
+
+  "next": "Weiter: Profile"
+}

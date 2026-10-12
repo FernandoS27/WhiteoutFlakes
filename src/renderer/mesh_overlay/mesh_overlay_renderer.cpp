@@ -402,9 +402,9 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     }
     // Marks and ghosts drawn into an HDR scene the tonemap follows take the
     // values it maps back onto their colours' hue; nothing else moves. Edges
-    // laid over the view are drawn into that scene as marks are.
-    const bool linearColours = (marksOnly || draw.ghost || style.edgesOver) && frame_.tonemap &&
-                               draw.target.rtv == RenderPipeline::kHdrSceneFormat;
+    // and dots laid over the view are drawn into that scene as marks are.
+    const bool linearColours = (marksOnly || draw.ghost || style.edgesOver || style.verticesOver) &&
+                               frame_.tonemap && draw.target.rtv == RenderPipeline::kHdrSceneFormat;
     const core::MeshOverlayColors colors = core::MeshOverlayColorsFor(
         colourView, view->teamColor, background_, linearColours ? exposure_ : 0.0f, selected_, hovered_);
 
@@ -498,6 +498,9 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         cmd->Draw(vertexCount);
     };
 
+    // A weight view's faces would cover the frame's dots, so it draws them itself.
+    const bool weightsUp = style.weights && overlay.weightView.On() && !draw.ghost;
+    const bool dots = style.vertices && !weightsUp;
     const bool hoveredFaces = hovered && overlay.hoverKind == core::MeshElementKind::Face;
     // The group tint first, so a selected or hovered face draws over it: the
     // marked faces' blend and depth, one colour a group.
@@ -528,7 +531,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             displayed = true;
             diagonals = 0;
         }
-        if (display->dots || style.vertices)
+        if (display->dots || dots)
             issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
         displayed = false;
     } else {
@@ -536,7 +539,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             issue(core::MeshOverlayPass::Edges, false, g.layout.edgeCount * 6);
         else if (markedEdgesOnly && Marked(*view, draw.geoIdx))
             issue(core::MeshOverlayPass::Edges, true, g.layout.edgeCount * 6);
-        if (style.vertices)
+        if (dots)
             issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
     }
 
@@ -544,16 +547,17 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     // by what skins them, and a dot per vertex for the element states
     // (EDIT_MODE_SKIN_DESIGN.md §4.4). Its own passes, so a see-through frame
     // keeps its shaded faces underneath.
-    if (style.weights && view->model->overlay.weightView.On() && !draw.ghost) {
+    if (weightsUp) {
         weightFaces = true;
         style.occluded = true;
         style.translucent = true;
         issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);
         weightFaces = false;
         // The dots say what each vertex IS (§4.3); which of them get one is
-        // §2.5's Points setting, which the shader reads off the packed view.
-        if (!style.vertices && view->model->overlay.weightView.points != core::WeightPoints::None) {
-            weightDots = true;
+        // §2.5's Points setting, which the shader reads off the packed view,
+        // or every one where the frame draws its vertices.
+        if (style.vertices || overlay.weightView.points != core::WeightPoints::None) {
+            weightDots = !style.vertices;
             issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
             weightDots = false;
         }

@@ -47,6 +47,8 @@ struct Viewport {
     // global setting, so a thumbnail or a preview rendered through the same
     // pipeline never inherits the main view's.
     bool edgedFaces = false;
+    // And every geoset's vertices, as dots (`verticesWanted`).
+    bool vertexDots = false;
 };
 
 } // namespace whiteout::flakes::renderer

@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Урок: дом из коробки - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-house">
+<p class="eyebrow">Урок</p>
+<h1>Урок: дом из коробки</h1>
+<p class="standfirst">Одна коробка становится небольшим домом: пол, стены, нависающая крыша с коньком, утопленный фронтон и скошенные углы. Затем один торец отражается на другой, стены разрезаются, чтобы в них стало больше точек, и весь дом перекашивается. Десять шагов, каждый — ролик, который можно проиграть, и всё это в рабочей области <span class="ui">Меш</span>.</p>
+
+<figure class="cut">
+  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="В виде — готовый дом: плита пола со скошенными углами, четыре стены и двускатная крыша с коньковой накладкой.">
+  <figcaption>Чем заканчивается урок.</figcaption>
+</figure>
+<p>Шаги следуют записи того, как делался дом, и каждый называет, что было нажато и почему это работает. Здесь ничему не нужны ни установленная игра, ни текстура, ни исходный файл. Если части окна вам в новинку, сначала прочитайте главу <a href="index.html">Окно</a>; о камере рассказано в главе <a href="navigation.html">Перемещение по виду</a>.</p>
+<div class="note"><p><strong>Картинка со значком воспроизведения — это ролик.</strong> Она показывает, чем заканчивается шаг. Щёлкните её, чтобы посмотреть шаг, и щёлкните ещё раз, чтобы вернуться к неподвижному кадру. Ролики без звука, а паузы в записи сокращены.</p></div>
+
+<h2 id="tools">Что нужно для дома</h2>
+<p>Десять вещей, каждая — словами самой программы. Шаги ниже говорят, где находится каждая.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Инструмент</th><th>Что говорит его подсказка</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Коробка</span></td><td>Выберите форму и щёлкните в виде, чтобы поставить её, задать основание и поднять. Получится новый меш.</td><td></td></tr>
+      <tr><td><span class="ui">Полигон</span></td><td>Полигоны: треугольники, четырёхугольники и больше</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Ребро</span></td><td>Рёбра; диагонали рёбрами не считаются</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Меш</span></td><td>Меши целиком: материал, цвет, флаги, слияние</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Вставка</span></td><td>Кольцо полигонов внутри выделения; текстура остаётся на месте</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">Выдавить</span></td><td>Поднять выделенные полигоны со стенками вокруг. UV стенок — одна линия текстуры, пока их не развернут</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Фаска</span></td><td>Заменить каждое выделенное ребро полосой</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Симметризовать</span></td><td>Заменить одну сторону меша отражением другой</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Рассечь</span></td><td>Разрезать выделенные полигоны плоскостью</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Контрольный гизмо</span></td><td>Окружить выбранные меши решёткой контрольных точек: сдвиг её точек изгибает меши внутри</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Ещё две — не кнопки. <strong>Кольцо</strong> — это меню, которое открывает правый щелчок в виде; шаги пользуются им, чтобы менять уровень. А <strong>Shift, зажатая в начале перетаскивания гизмо,</strong> превращает это перетаскивание в инструмент: так поднимаются стены и крыша.</p>
+
+<h2 id="new">1. Новая модель</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="Кнопка «Создать» на ленте с подсказкой: «Новая модель» и её клавиша.">
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите <span class="ui">Создать</span> на ленте или <kbd>Ctrl</kbd>+<kbd>N</kbd>.</li>
+      <li>Дайте модели имя и выберите профиль, в котором она создаётся. В записи её назвали SimpleHouse и взяли классический профиль Warcraft III.</li>
+      <li>Нажмите <span class="ui">Создать</span>. Модель открывается в режиме правки, пустая. Выберите <span class="ui">Меш</span> на рейке, если показана другая рабочая область.</li>
+    </ol>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="Диалог «Новая модель»: поле имени, три профиля на выбор и кнопки «Создать» и «Отмена».">
+  <figcaption>Диалог задаёт один вопрос: В каком профиле она создаётся? Это определяет её материалы, файл, в который она пишется, и откуда берутся её текстуры. Выбор не окончательный: Другой можно добавить позже в разделе «Профили».</figcaption>
+</figure>
+<figure class="shot">
+  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="Всё окно в режиме правки с открытой рабочей областью «Меш»: пустая сетка в виде и панель «Меш» справа.">
+  <figcaption>Пустая модель в рабочей области «Меш». У панели справа две вкладки: вкладка <span class="ui">Обзор</span> перечисляет меши модели, а вкладка <span class="ui">Создать</span> создаёт новые.</figcaption>
+</figure>
+
+<h2 id="floor">2. Пол: коробка</h2>
+<p>Пол — это плоская коробка, и это единственная форма, из которой сделан дом. Всё, что будет после, вытягивается из этого одного меша.</p>
+<ol>
+  <li>Откройте на панели вкладку <span class="ui">Создать</span> и нажмите <span class="ui">Коробка</span>.</li>
+  <li>Щёлкните в виде там, где будет один угол пола. Панель считает шаги: первый — «Щёлкните первый угол».</li>
+  <li>Ведите указатель. Основание следует за ним по сетке. Щёлкните, чтобы зафиксировать его.</li>
+  <li>Ведите вверх. Коробка растёт в высоту. Щёлкните, когда она станет такой толщины, какой должна быть плита пола. До этого последнего щелчка правый щелчок возвращает на шаг назад.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="Широкая плоская коробка, только что созданная, лежит на сетке, рядом открыта вкладка «Создать»."></a>
+  <figcaption>Три щелчка: угол, основание, высота.</figcaption>
+</figure>
+<p>Числа рядом с надписью <span class="ui">Размер</span> следуют за коробкой, пока она растёт. Это половинные размеры: половина её ширины, половина глубины и половина высоты.</p>
+
+<h2 id="walls">3. Стены</h2>
+<p>Стены выходят из верхней грани пола. Для этого нужна сама эта грань, отдельно, поэтому рабочая область должна выбирать полигоны, а не целые меши: это и есть её уровень.</p>
+<ol>
+  <li>Щёлкните правой кнопкой в виде. В кольце выберите <span class="ui">Уровень</span>, затем <span class="ui">Полигон</span>. Клавиша — <kbd>4</kbd>.</li>
+  <li>Щёлкните верх плиты. Он окрашивается в цвет выделения, и на нём появляется гизмо.</li>
+  <li>Переключите гизмо на масштаб (<kbd>R</kbd>). Зажмите <kbd>Shift</kbd>, затем тяните гизмо внутрь. Вокруг грани появляется кольцо новых полигонов, а сама грань сжимается внутри него. Это поле — уступ, от которого отступают стены.</li>
+  <li>Переключитесь обратно на перемещение (<kbd>W</kbd>). Зажмите <kbd>Shift</kbd> и тяните стрелку, которая смотрит вверх. Грань поднимается, а под ней строятся стены.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="Плита, на которой стоит коробка поменьше: стены, поднятые из верхней грани."></a>
+  <figcaption>Уровень «Полигон», затем два перетаскивания с Shift: одно масштабом — для поля, другое перемещением — для стен.</figcaption>
+</figure>
+<div class="note"><p><strong>Shift, зажатая в начале перетаскивания гизмо, создаёт новую геометрию.</strong> Перемещение выдавливает выделение, масштаб делает в нём вставку, а поворот поворачивает его на шарнире — на ребре, ближайшем к указателю. Без Shift то же перетаскивание только двигает выделенное. Shift считывается один раз, когда перетаскивание начинается, и всё перетаскивание — один шаг для команды <span class="ui">Отменить</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</p></div>
+<p>Пока вы тянете, надпись рядом с гизмо показывает величину: расстояние для перемещения, множитель для масштаба. Панель «Меш» повторяет жесты для того уровня, на котором вы находитесь. На уровне «Полигон» она гласит: «Щелчок выделяет · Shift добавляет · Ctrl переключает · Ctrl+Shift убирает · Двойной щелчок — петля · Shift + перетаскивание гизмо — выдавливание · Правый щелчок — меню · Alt — сдвиг».</p>
+
+<h2 id="roof">4. Крыша</h2>
+<p>Крыша — это те же два жеста по очереди: перетаскивание вверх с Shift даёт новый пояс, затем масштаб верха без Shift придаёт этому поясу наклон. Верхняя грань стен всё ещё выделена, так что начинайте сразу.</p>
+<ol>
+  <li>Инструмент перемещения: немного потяните вверх с Shift. Этот невысокий пояс — нижняя сторона карниза.</li>
+  <li>Инструмент масштаба, без Shift: тяните наружу. Верхняя грань растёт, и пояс расходится раструбом за пределы стен. Это свес.</li>
+  <li>Инструмент перемещения: снова потяните вверх с Shift, дальше. Это нижняя часть крыши.</li>
+  <li>Инструмент масштаба, без Shift, и на этот раз тяните только ту ручку, которая идёт поперёк дома. Грань сужается только по этой оси, поэтому две длинные стороны наклоняются внутрь, а торцы остаются вертикальными.</li>
+  <li>Ещё раз: потяните вверх с Shift, затем сужайте поперёк, пока верх не станет узкой полоской. Эта полоска — конёк.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="Дом со скатной крышей в два уклона, которая нависает над стенами; вид с угла."></a>
+  <figcaption>Выдавить, расширить, выдавить, сузить, выдавить, сузить. Грань наверху всё это время остаётся выделенной.</figcaption>
+</figure>
+<p>Ручка на одной из осей гизмо масштабирует только вдоль этой оси, а квадрат между двумя осями масштабирует по обеим. Уклон здесь — дело вкуса: потяните, посмотрите, потяните снова. Каждое отпускание кнопки — один шаг для отмены.</p>
+
+<h3 id="ridge">Коньковая накладка</h3>
+<p>Полоска, оставшаяся наверху, становится накладкой. Потяните её вверх с Shift инструментом перемещения, затем масштабируйте её вдоль длины дома, без Shift, чтобы она немного выступала за оба торца.</p>
+<figure class="clip">
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="Крыша, вид сверху с одного торца, с приподнятой накладкой вдоль конька."></a>
+  <figcaption>Ещё одно выдавливание, удлинённое вдоль конька.</figcaption>
+</figure>
+
+<h2 id="gable">5. Утопленный фронтон</h2>
+<p>Торцевая стена под крышей — это фронтон. Здесь он утоплен за рамой — с помощью тех двух инструментов, которые до сих пор заменяли перетаскивания с Shift. Запущенные как инструменты, они показывают свою величину числом и ждут кнопку <span class="ui">Применить</span>.</p>
+<ol>
+  <li>Щёлкните верхний полигон фронтона, затем щёлкните с Shift нижний. Панель насчитывает два полигона.</li>
+  <li>Нажмите <span class="ui">Вставка</span> в разделе <span class="ui">Инструмент</span> панели или <kbd>I</kbd>. Вокруг выделения рисуется кольцо. Тяните его внутрь: «Тяните кольцо внутрь для врезки · Применить или Enter, Enter (цифр. блок) завершает».</li>
+  <li>Нажмите <span class="ui">Выдавить</span> или <kbd>Shift</kbd>+<kbd>E</kbd> и тяните стрелку инструмента внутрь дома. Высота ниже нуля вдавливает полигоны, а не поднимает их.</li>
+  <li>Завершайте каждый инструмент кнопкой <span class="ui">Применить</span> или нажатием <kbd>Enter</kbd>, <kbd>Enter (цифр. блок)</kbd>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="Один торец дома: фронтон утоплен внутри рамы, которая повторяет очертания крыши."></a>
+  <figcaption>Вставка — для рамы, затем отрицательное выдавливание — для глубины. У обоих оставлен вариант <span class="ui">Группа</span>, поэтому два полигона двигаются как один кусок.</figcaption>
+</figure>
+<p>У открытого инструмента есть окошко с его полями рядом с выделением и те же поля на панели. Ничто не окончательно, пока инструмент не применён: <kbd>Esc</kbd> или правый щелчок сбрасывает его.</p>
+
+<h2 id="corners">6. Скошенные углы</h2>
+<p>У плиты пола четыре острых вертикальных угла. «Фаска» заменяет каждый плоской полосой. Она работает с рёбрами, поэтому уровень снова меняется.</p>
+<ol>
+  <li>Правый щелчок, <span class="ui">Уровень</span>, <span class="ui">Ребро</span>; или <kbd>2</kbd>.</li>
+  <li>Щёлкните одно вертикальное угловое ребро плиты. Поворачивайте вид и щёлкните с Shift три остальных. Панель насчитывает четыре ребра.</li>
+  <li>Нажмите <span class="ui">Фаска</span> на панели или <kbd>Ctrl</kbd>+<kbd>B</kbd>. Тяните стрелку, чтобы задать ширину: «Тяните стрелку для ширины · Применить или Enter, Enter (цифр. блок) завершает».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="Дом, вид с угла снизу: каждый угол плиты пола срезан плоской полосой."></a>
+  <figcaption>Четыре ребра, одна фаска. Когда в поле <span class="ui">Сегменты</span> стоит 1, каждый угол становится одной плоской гранью.</figcaption>
+</figure>
+
+<h2 id="mirror">7. Другой торец — отражением</h2>
+<p>Утопленный фронтон есть только на одном торце. Вместо того чтобы строить второй вручную, скопируйте одну половину дома поверх другой. Это делает инструмент <span class="ui">Симметризовать</span>: «Заменить одну сторону меша отражением другой».</p>
+<ol>
+  <li>Вернитесь к целым мешам: правый щелчок, <span class="ui">Уровень</span>, <span class="ui">Меш</span>; или <kbd>5</kbd>. Щёлкните дом.</li>
+  <li>Посмотрите на него сбоку и тяните его вдоль длины, пока начало координат модели — там, где пересекаются две осевые линии сетки, — не окажется под серединой дома.</li>
+  <li>Правый щелчок, <span class="ui">Симметризовать</span>, <span class="ui">Отразить по Y</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="Дом, вид спереди, выделен как целый меш, одинаковый с обоих торцов."></a>
+  <figcaption>Меш сдвинут на начало координат, затем отражён вдоль своей длины.</figcaption>
+</figure>
+<div class="note"><p><strong>Из кольца «Симметризовать» отражает относительно плоскости, проходящей через начало координат модели</strong>, а не через середину меша. Поэтому дом сначала сдвигают. Переключатель <span class="ui">Отражать со стороны +</span> под кольцом говорит, какая половина сохраняется: когда он включён, половина на положительной стороне оси заменяет другую. Всё, что было на другой половине, пропадает.</p></div>
+
+<h2 id="slice">8. Больше точек для изгиба</h2>
+<p>Последний шаг изгибает дом, а поверхность может изгибаться только там, где у неё есть точки. Каждая стена пока что — один плоский кусок от торца до торца, поэтому сначала она получает два разреза.</p>
+<ol>
+  <li>Перейдите на уровень <span class="ui">Полигон</span> и выделите полигоны, через которые должен пройти разрез. В записи берут по одной половине дома за раз.</li>
+  <li>Нажмите <span class="ui">Рассечь</span> на панели или <kbd>Shift</kbd>+<kbd>K</kbd>. В поле <span class="ui">Плоскость</span> выберите <span class="ui">Поперёк Y</span>: это ставит режущую плоскость поперёк длины дома.</li>
+  <li>Поставьте плоскость с помощью её гизмо и примените: «Двигайте или поворачивайте плоскость гизмо · Применить или Enter, Enter (цифр. блок) режет». Затем сделайте то же на другой половине.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="Дом, вид спереди, с новыми рёбрами, которые идут вверх по стене и через крышу."></a>
+  <figcaption>Два рассечения, по одному в каждой половине. Разрез проходит через каждый выделенный полигон, который встречает плоскость.</figcaption>
+</figure>
+
+<h2 id="bend">9. Изгиб</h2>
+<p>Дом, начерченный по линейке, так и выглядит. <span class="ui">Контрольный гизмо</span> окружает меш клеткой и позволяет тянуть эту клетку в разные стороны: «Окружить выбранные меши решёткой контрольных точек: сдвиг её точек изгибает меши внутри».</p>
+<ol>
+  <li>На уровне <span class="ui">Меш</span>, когда дом выделен, нажмите <kbd>Ctrl</kbd>+<kbd>G</kbd>. Кнопка инструмента находится в группе <span class="ui">Преобразование</span> на ленте.</li>
+  <li>Щёлкните контрольную точку или обведите рамкой несколько. Двигайте их с помощью гизмо. Меш внутри следует за ними: «Выберите контрольные точки щелчком или рамкой · двигайте их гизмо · Применить или Enter, Enter (цифр. блок) завершает».</li>
+  <li>Поверните вид и потяните с другой стороны. Когда дом покосится так, как вам нужно, примените.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="Дом внутри клетки из контрольных точек: некоторые углы вытянуты наружу, и стены наклоняются вслед за ними."></a>
+  <figcaption>Решётка четыре на четыре на четыре точки, часть которых вытянута из ряда.</figcaption>
+</figure>
+<p>Параметр <span class="ui">Деления</span> задаёт, насколько мелкая клетка: «Число ячеек вдоль каждой оси решётки: X, Y и Z. Новое число строит новую решётку, все точки на местах.» А кнопка <span class="ui">Сбросить</span> начинает заново: «Вернуть все контрольные точки туда, где решётка была построена».</p>
+
+<h2 id="next">10. Сохраните его</h2>
+<p>Команда <span class="ui">Сохранить</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) записывает модель в её собственный файл <code>.wem</code> и в первый раз спрашивает куда. Команда <span class="ui">Экспорт</span> вместо этого преобразует её: в формат игры или в такой, который читает другая программа.</p>
+<p>У дома есть форма и больше ничего: панель показывает его без материала. Чем он окрашен — дело рабочей области «Материалы», а куда на него ложится текстура — рабочей области «UV»: урок <a href="tutorial-uv.html">UV-развёртка для дома</a> продолжает с этого места.</p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

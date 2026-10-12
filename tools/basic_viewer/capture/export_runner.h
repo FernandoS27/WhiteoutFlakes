@@ -49,9 +49,10 @@ struct ExportHost {
     renderer::SceneId scene = 0;
     renderer::RenderTargetId target = 0;
     renderer::model::Actor* hero = nullptr;
-    /// The viewport bar's Edges, as the view being recorded has them
-    /// (renderer::Viewport::edgedFaces): a recording draws what the view draws.
+    /// The viewport bar's Edges and Vertices, as the view being recorded has
+    /// them (renderer::Viewport): a recording draws what the view draws.
     bool edgedFaces = false;
+    bool vertexDots = false;
     std::vector<std::string> sequenceNames;
     std::filesystem::path modelPath;
 

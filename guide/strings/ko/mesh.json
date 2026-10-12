@@ -1,0 +1,42 @@
+{
+  "_lang": "한국어",
+  "title": "메시",
+  "standfirst": "메시는 모델의 표면을 편집합니다. 맨 위 수준에서는 메시 전체를 다룹니다. 어떤 메시가 있는지, 각각 무엇을 입는지, 어떻게 합치고 나누는지입니다. 그 아래에서는 정점, 모서리, 경계, 폴리곤을 다루는 모델링 도구입니다.",
+
+  "alt.shot": "폴리곤 수준의 메시 작업 공간: 폴리곤 모서리와 함께 그려진 영웅, 선택된 로브의 일부, 작은 아이콘 버튼이 늘어선 리본, 오른쪽에는 메시 목록과 도구 버튼 격자가 있는 메시 패널, 그리고 번호 표시 여섯 개.",
+  "fig.shot": "{{UI:edit.mesh.level.polygon}} 수준의 {{UI:ribbon.mode.mesh}} 작업 공간. 로브의 일부가 선택되어 있습니다.",
+  "leg.level": "<strong>{{UI:ribbon.group.level}}.</strong> 클릭이 무엇을 선택할지 정합니다: {{UI:edit.mesh.level.mesh}}, {{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} 또는 {{UI:edit.mesh.level.polygon}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> 전체, 없음, 반전, 확장과 축소, 연결된 것, 루프와 링, 선택을 다른 수준으로 변환하기, 그리고 드래그가 상자인지 올가미인지.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> 기즈모와 그 좌표계, 스냅, 그리고 이동이 하는 일을 바꾸는 스위치들.",
+  "leg.tools": "<strong>수준 고유의 그룹.</strong> 여기서는 {{UI:ribbon.group.polygon}}, {{UI:ribbon.group.parts}}, {{UI:ribbon.group.topology}} 그룹입니다. 버튼은 모두 아이콘이며, 이름은 툴팁에 있습니다.",
+  "leg.panel": "<strong>{{UI:ribbon.mode.mesh}} 패널.</strong> 메시 목록, 수준의 힌트 줄, 그리고 {{UI:edit.mesh.section.tool}} 아래에 같은 도구들이 이름이 적힌 버튼으로 있습니다.",
+  "leg.strip": "<strong>스트립.</strong> 변환을 수치로 보여 줍니다.",
+
+  "for.p1": "모델의 표면은 하나 이상의 메시이며, 메시마다 머티리얼 하나를 입습니다. Warcraft III 파일은 이것을 지오셋이라고 부릅니다. {{UI:edit.mesh.level.mesh}} 수준에서 패널은 메시를 나열하고, 메시마다 뷰에서 숨기는 눈을 달아 두며, 선택한 메시의 양식을 보여 줍니다. 이름, 머티리얼, 정점 색상과 알파, 플래그, 통계입니다. 리본은 메시를 병합하고, 복제하고, 삭제하고, 새 모양을 만들며, 메시를 통째로 다시 손보는 도구들을 담고 있습니다: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}}, {{UI:edit.mesh.tool.lattice}}.",
+  "for.p2": "네 가지 요소 수준에서는 리본의 오른쪽 절반이 그 수준의 도구가 되고, 패널은 {{UI:edit.mesh.section.tool}} 아래에 이 도구들을 이름과 함께 다시 보여 줍니다. 도구를 익히기에는 그 격자가 더 쉽습니다.",
+  "for.p3": "게임에서 온 모델은 전부 삼각형입니다. {{UI:edit.mesh.tool.to_quads}} 도구와 {{UI:edit.mesh.tool.to_polygons}} 도구는 삼각형을 작업하기 좋은 사각형과 더 큰 폴리곤으로 합치면서, 파일의 삼각형은 그 밑에 그대로 둡니다. 여기서 모서리가 결코 대각선이 아닌 것도, {{UI:ribbon.group.topology}} 그룹에 삼각형을 고르기만 하는 도구가 있는 것도 그 때문입니다.",
+
+  "controls.p1": "이 가운데 대부분은 미리보기를 띄우고 {{KEY1:apply}} 키를 기다립니다. <a href=\"edit-mode.html#tools\">먼저 보여 주는 도구</a>를 보세요. 각 도구는 쓸모가 있는 수준에서 동작하며, 버튼은 그 수준의 그룹에 있습니다.",
+  "c.level": "차례로 {{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}}, {{UI:edit.mesh.level.polygon}}입니다. 지금 있는 수준의 키나 {{KEYT:level_none}} 키를 누르면 {{UI:edit.mesh.level.mesh}} 수준으로 돌아갑니다.",
+  "c.shift.name": "기즈모에서 <kbd>Shift</kbd>",
+  "c.shift": "{{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}}, {{UI:edit.mesh.level.edge}} 수준에서 드래그를 시작할 때 <kbd>Shift</kbd>를 누르고 있으면 선택이 아니라 새 지오메트리에 작용합니다. {{UI:edit.move}}은 돌출하고, {{UI:edit.scale}}은 인셋하고, {{UI:edit.rotate}}은 힌지합니다. 버튼을 놓으면 끝나며, 확인할 상자는 없습니다.",
+  "c.delete": "선택한 폴리곤을 삭제하고 구멍을 남깁니다. 반면 {{UI:edit.mesh.tool.remove}}는 빼낸 자리 위로 표면을 닫습니다.",
+
+  "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. 꺼져 있으면 클릭이나 상자는 이쪽을 향한 것만 선택합니다.",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",
+  "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}.</strong> {{UIT:edit.mesh.tool.preserve_uvs.tip}}.",
+  "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}.</strong> {{UIT:edit.mesh.transform.recompute_normals.tip}}.",
+  "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong>과 <strong>{{UI:edit.mesh.transform.weld_on_snap}}.</strong> {{UIT:edit.mesh.transform.snap_vertex.tip}}. {{UIT:edit.mesh.transform.weld_on_snap.tip}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> 메시에서 네 가지의 뜻은 다음과 같습니다. {{UIT:edit.space.mesh.tip}}.",
+  "s.hidden": "<strong>무엇이 그려지는지.</strong> 패널에 있는 메시의 눈은 뷰에서만 메시를 숨깁니다. <a href=\"navigation.html#menu-modes\">뷰 바</a>의 세 번째 플레이트에 있는 {{UI:viewport.geosets}}에는 같은 체크가 지오셋별로 있고, {{UI:viewport.geosets.show_all}}와 {{UI:viewport.geosets.hide_all}}도 있습니다. 그 아래의 {{UI:viewport.show.hidden_meshes}}는 모델 자신이 정지 상태에서 숨기는 메시마다 고스트를 그립니다.",
+  "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>은 {{UI:edit.mesh.level.mesh}} 수준의 {{UI:ribbon.group.lods}} 그룹에 있습니다. {{UIT:edit.mesh.lods.generate.tip}}. 켜져 있으면 뷰 바 두 번째 플레이트의 {{UI:menu.debug.lod}}에서 그 수준 가운데 하나를 골라 볼 수 있고, 패널의 {{UI:edit.mesh.lods.preview}}도 같은 선택입니다. {{UIT:edit.mesh.lods.preview.tip}}.",
+
+  "w.1": "수준을 고릅니다: {{KEY:level_1}}부터 {{KEY:level_4}}까지.",
+  "w.2": "선택합니다. 클릭, 추가하려면 <kbd>Shift</kbd>, 루프는 더블 클릭입니다. {{KEY:select_linked}} 키는 선택에 이어진 모든 것을 선택하고, {{KEY:select_grow}} 키는 선택을 링 하나만큼 넓힙니다.",
+  "w.3": "기즈모로 옮기거나 도구를 시작합니다. 도구는 리본에서, 패널의 격자에서, 휠에서, 또는 그 키로 시작합니다.",
+  "w.4": "미리보기를 조정한 다음 {{KEY1:apply}} 키를 누릅니다. {{KEY:undo}} 키는 그 도구가 한 일 전체를 되돌립니다.",
+  "work.tutorial": "<a href=\"tutorial-house.html\">튜토리얼</a>에서는 상자 하나에서 시작해 이 방식으로 집을 만듭니다.",
+  "note": "<strong>새 표면에는 텍스처가 필요합니다.</strong> 폴리곤을 만드는 도구는 그 위에 무엇이 칠해질지를 지어낼 수 없습니다. {{UI:edit.mesh.tool.extrude}} 도구의 툴팁도 그렇게 말합니다: “{{UIT:edit.mesh.tool.extrude.tip}}”. 도구가 만든 것은 <a href=\"uv.html\">UV</a>에서 펼치세요.",
+
+  "next": "다음: UV"
+}

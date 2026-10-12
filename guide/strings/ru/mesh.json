@@ -1,0 +1,42 @@
+{
+  "_lang": "Русский",
+  "title": "Меш",
+  "standfirst": "«Меш» правит поверхность модели. На верхнем уровне он работает с мешами целиком: какие они есть, что носит каждый, как они объединяются и разделяются. Ниже это инструмент моделирования для вершин, рёбер, краёв и полигонов.",
+
+  "alt.shot": "Рабочая область «Меш» на уровне «Полигон»: герой нарисован с рёбрами полигонов, часть его мантии выделена, лента из маленьких кнопок-значков, справа панель «Меш» со списком мешей и сеткой кнопок инструментов, и шесть нумерованных меток.",
+  "fig.shot": "Рабочая область {{UI:ribbon.mode.mesh}} на уровне {{UI:edit.mesh.level.polygon}}, выделена часть мантии.",
+  "leg.level": "<strong>{{UI:ribbon.group.level}}.</strong> Что выделяет щелчок: {{UI:edit.mesh.level.mesh}}, {{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} или {{UI:edit.mesh.level.polygon}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Всё, ничего и инверсия, расширение и сужение, связанное, петли и кольца, преобразование выделения в другой уровень и то, чем будет перетаскивание: рамкой или лассо.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> Гизмо, его система и привязка, а также переключатели, которые меняют то, что делает перемещение.",
+  "leg.tools": "<strong>Собственные группы уровня.</strong> Здесь это {{UI:ribbon.group.polygon}}, {{UI:ribbon.group.parts}} и {{UI:ribbon.group.topology}}. Каждая кнопка — значок, а её название находится в подсказке.",
+  "leg.panel": "<strong>Панель {{UI:ribbon.mode.mesh}}.</strong> Список мешей, строка подсказки для уровня, а в разделе {{UI:edit.mesh.section.tool}} — те же инструменты, но кнопками с названиями.",
+  "leg.strip": "<strong>Полоса.</strong> Преобразование в числах.",
+
+  "for.p1": "Поверхность модели — это один или несколько мешей, и каждый носит один материал. Файл Warcraft III называет их геосетами. На уровне {{UI:edit.mesh.level.mesh}} панель перечисляет их, каждый с глазом, который скрывает его из вида, и показывает форму для выделенных: имя, материал, цвет вершин и альфа, флаги и статистика. Лента объединяет, дублирует и удаляет их, создаёт новые формы и содержит инструменты, которые переделывают меш целиком: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} и {{UI:edit.mesh.tool.lattice}}.",
+  "for.p2": "На четырёх уровнях элементов правая половина ленты становится инструментами этого уровня, а панель показывает их ещё раз, по названиям, в разделе {{UI:edit.mesh.section.tool}}. По этой сетке кнопок их проще всего выучить.",
+  "for.p3": "Модель из игры состоит из одних треугольников. Инструменты {{UI:edit.mesh.tool.to_quads}} и {{UI:edit.mesh.tool.to_polygons}} объединяют их в четырёхугольники и более крупные полигоны, с которыми удобно работать, а под ними сохраняют треугольники файла. Вот почему ребро здесь никогда не бывает диагональю и почему в группе {{UI:ribbon.group.topology}} есть инструменты, которые только выбирают треугольники.",
+
+  "controls.p1": "Большинство из них показывают предпросмотр и ждут клавишу {{KEY1:apply}}: см. <a href=\"edit-mode.html#tools\">инструменты, которые сначала показывают</a>. Каждый работает на тех уровнях, где он имеет смысл, и его кнопка находится в группе этого уровня.",
+  "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} и {{UI:edit.mesh.level.polygon}}, в таком порядке. Клавиша того уровня, на котором вы находитесь, или {{KEYT:level_none}} возвращает на уровень {{UI:edit.mesh.level.mesh}}.",
+  "c.shift.name": "<kbd>Shift</kbd> на гизмо",
+  "c.shift": "На уровнях {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} и {{UI:edit.mesh.level.edge}} клавиша <kbd>Shift</kbd>, зажатая в начале перетаскивания, работает с новой геометрией вместо выделения: {{UI:edit.move}} выдавливает, {{UI:edit.scale}} делает вставку, а {{UI:edit.rotate}} поворачивает на шарнире. Всё готово, когда кнопка отпущена, без окошка для подтверждения.",
+  "c.delete": "Удаляет выделенные полигоны и оставляет дыру, тогда как {{UI:edit.mesh.tool.remove}} замыкает поверхность над тем, что убирает.",
+
+  "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Если выключено, щелчок или рамка берёт только то, что обращено к вам.",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",
+  "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}.</strong> {{UIT:edit.mesh.tool.preserve_uvs.tip}}.",
+  "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}.</strong> {{UIT:edit.mesh.transform.recompute_normals.tip}}.",
+  "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong> и <strong>{{UI:edit.mesh.transform.weld_on_snap}}.</strong> {{UIT:edit.mesh.transform.snap_vertex.tip}}. {{UIT:edit.mesh.transform.weld_on_snap.tip}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> Для меша четыре варианта означают: {{UIT:edit.space.mesh.tip}}.",
+  "s.hidden": "<strong>Что рисуется.</strong> Глаз меша на панели скрывает его только из вида. В списке {{UI:viewport.geosets}} на третьей плашке <a href=\"navigation.html#menu-modes\">панели вида</a> стоят те же флажки, геосет за геосетом, и команды {{UI:viewport.geosets.show_all}} и {{UI:viewport.geosets.hide_all}}. Строка {{UI:viewport.show.hidden_meshes}} под ним рисует призрак каждого меша, который сама модель скрывает в покое.",
+  "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong> — в группе {{UI:ribbon.group.lods}} на уровне {{UI:edit.mesh.level.mesh}}. {{UIT:edit.mesh.lods.generate.tip}}. Когда это включено, строка {{UI:menu.debug.lod}} на второй плашке панели вида выбирает один из этих уровней для просмотра, а {{UI:edit.mesh.lods.preview}} на панели — тот же самый выбор: «{{UIT:edit.mesh.lods.preview.tip}}».",
+
+  "w.1": "Выберите уровень: клавиши от {{KEY:level_1}} до {{KEY:level_4}}.",
+  "w.2": "Выделите. Щелчок, <kbd>Shift</kbd> — чтобы добавить, двойной щелчок — петля. Клавиша {{KEY:select_linked}} берёт всё, что соединено с выделением, а {{KEY:select_grow}} расширяет его на одно кольцо.",
+  "w.3": "Сдвиньте выделенное с помощью гизмо или запустите инструмент: с ленты, из сетки кнопок на панели, из кольца или его клавишей.",
+  "w.4": "Настройте предпросмотр, затем нажмите {{KEY1:apply}}. {{KEY:undo}} отменяет весь инструмент целиком.",
+  "work.tutorial": "В <a href=\"tutorial-house.html\">уроке</a> так строится дом, начиная с коробки.",
+  "note": "<strong>Новой поверхности нужна текстура.</strong> Инструмент, который создаёт полигоны, не может придумать, что на них нарисовано. Об этом говорит собственная подсказка инструмента {{UI:edit.mesh.tool.extrude}}: «{{UIT:edit.mesh.tool.extrude.tip}}». Разверните то, что создал инструмент, в рабочей области <a href=\"uv.html\">UV</a>.",
+
+  "next": "Далее: UV"
+}

@@ -1,0 +1,37 @@
+{
+  "_lang": "Deutsch",
+  "title": "Effekte",
+  "standfirst": "Der Arbeitsbereich Effekte bearbeitet Partikelemitter und Bänder. Das Modell verlässt die Ansicht, und der ausgewählte Effekt spielt allein auf einer Bühne, wo seine Fläche, seine Streuung und sein Flug Griffe zum Ziehen sind und sein Aussehen über das Leben eines Partikels im Panel ausgebreitet ist.",
+
+  "alt.shot": "Der Arbeitsbereich Effekte: eine Wolke violetter Partikel auf einer leeren Bühne, darüber weiße Umrisse und eine orange Achse gezeichnet, rechts das Effekte-Panel mit einer Liste der Effekte, einem Raster aus Texturzellen und einem Streifen von Farben über das Leben des Partikels, und sieben nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.effects}}: einer der Partikelemitter eines Modells auf der Bühne, mit {{UI:effects.tool.flight}} in der Hand.",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}.</strong> {{UI:effects.new}}, {{UI:effects.duplicate}}, {{UI:effects.delete}} und {{UI:effects.rename}}.",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}.</strong> Welchen Teil des Effekts die Griffe in der Ansicht bearbeiten. Für diese Art von Emitter: {{UI:effects.tool.area}}, {{UI:effects.tool.spread}}, {{UI:effects.tool.flight}} und {{UI:effects.tool.aim}}.",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}.</strong> {{UI:effects.motion}}, {{UI:effects.show}} und {{UI:effects.emit}}: wie die Bühne den Effekt trägt und was neben ihm steht.",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}.</strong> Abspielen, neu starten und schrittweise weitergehen, das Tempo, und welche der Animationen des Modells läuft.",
+  "leg.view": "<strong>Die Bühne.</strong> Der Effekt, und darüber gezeichnet die Griffe des Werkzeugs, das gerade in der Hand ist.",
+  "leg.panel": "<strong>Das Panel {{UI:effects.panel.title}}.</strong> Die Effekte des Modells, dann das Formular des ausgewählten: {{UI:effects.texture}}, {{UI:effects.life}}, {{UI:effects.numbers}}.",
+  "leg.strip": "<strong>Die Leiste.</strong> Wo die Animation gerade ist, und ob der Effekt dort ausstößt.",
+
+  "for.p1": "Ein Effekt ist ein Knoten, und platziert und verknüpft wird er in <a href=\"nodes.html\">Knoten</a>. Was ihn aber zum Effekt macht, ist ein langes Formular voller Zahlen und ein Aussehen, das sich nur in Bewegung zeigt. Deshalb nimmt dieser Arbeitsbereich das Modell vom Bildschirm und spielt den Effekt für sich allein, jedes Mal auf dieselbe Weise, damit eine Änderung als das zu sehen ist, was sie ist.",
+  "for.p2": "Die Arten sind die von Warcraft III. Der Tooltip von {{UI:effects.new}} nennt sie: {{UIT:effects.new.tip}} Die Seitenleiste hat {{UI:ribbon.mode.effects}} nur bei einem Modell, dessen Profil eine davon enthalten kann.",
+
+  "c.ribbon": "Ein Band hat drei eigene Werkzeuge anstelle der ersten drei.",
+  "c.next": "Der Effekt davor und der danach, in der Liste des Panels.",
+
+  "s.animation": "<strong>{{UI:effects.animation}}.</strong> {{UIT:effects.animation.tip}} Ein Effekt, der tot aussieht, ist oft nur in einer Animation, in der er nicht ausstößt.",
+  "s.motion": "<strong>{{UI:effects.motion}}.</strong> {{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}.</strong> {{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}.</strong> {{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}.</strong> {{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}.</strong> {{UIT:effects.tick.tip}}",
+
+  "w.1": "Wähle einen Effekt in der Liste des Panels. {{KEY:effects_previous}} und {{KEY:effects_next}} gehen sie durch.",
+  "w.2": "Wähle eine Animation, in der der Effekt ausstößt: die mit * markierten im Auswahlfeld {{UI:effects.animation}}.",
+  "w.3": "Forme ihn in der Ansicht mit den Werkzeugen des Gizmos, {{KEY:effects_tool_1}} bis {{KEY:effects_tool_4}}.",
+  "w.4": "Lege sein Aussehen im Panel fest: die Textur und welche ihrer Zellen spielen, dann Farbe, Deckkraft und Größe am Anfang, in der Mitte und am Ende des Lebens eines Partikels.",
+  "w.5": "Lies {{UI:effects.numbers}}. Dort werden die Partikel, die auf der Bühne leben, gegen das gezählt, was das Spiel für den Emitter reserviert, und das Formular druckt eine Warnung in Orange, wo eine Einstellung wahrscheinlich schiefgeht.",
+  "note": "<strong>Ein Band muss sich bewegen.</strong> Ein Band ist eine Spur, im Stillstand zeichnet es also nichts. Gib der Bühne eine andere {{UI:effects.motion}} als {{UI:effects.motion.still}}.",
+
+  "next": "Weiter: Animationen"
+}

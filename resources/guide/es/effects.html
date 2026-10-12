@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Efectos - Guía de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guía</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La ventana</a>
+<a class="sec" href="index.html#modes">Dos modos</a>
+<a class="sec" href="index.html#file">El recuadro y el menú Archivo</a>
+<a class="sec" href="index.html#menus">Los menús</a>
+<a class="sec" href="index.html#ribbon">La cinta de opciones</a>
+<a class="sec" href="index.html#rail">La barra lateral y los espacios de trabajo</a>
+<a class="sec" href="index.html#tabs">Pestañas de documento</a>
+<a class="sec" href="index.html#panels">Paneles, ventanas y la bandeja</a>
+<a class="sec" href="index.html#open">Abrir un modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moverse por la vista</a>
+<a class="sec" href="navigation.html#mouse">El ratón</a>
+<a class="sec" href="navigation.html#fly">Volar</a>
+<a class="sec" href="navigation.html#frame">Encuadrar</a>
+<a class="sec" href="navigation.html#cube">El Cubo de vista</a>
+<a class="sec" href="navigation.html#menu">La barra de la vista</a>
+<a class="sec" href="navigation.html#cameras">Cámaras del modelo</a>
+<a class="sec" href="navigation.html#trackpad">En el trackpad de un Mac</a>
+<a class="sec" href="navigation.html#hand">Para la mano izquierda</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edición</a>
+<button class="fold" type="button" aria-label="Mostrar u ocultar las páginas de esta sección" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Los once espacios de trabajo</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, guardar, salir</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Deshacer y Rehacer</a>
+<a class="sec" href="edit-mode.html#select">Seleccionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Rotar y Escalar</a>
+<a class="sec" href="edit-mode.html#wheel">La rueda</a>
+<a class="sec" href="edit-mode.html#tools">Herramientas que primero muestran y después cambian</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que comparten los espacios de trabajo</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodos</a>
+<a class="sec" href="nodes.html#for">Para qué sirve</a>
+<a class="sec" href="nodes.html#controls">Los controles más importantes</a>
+<a class="sec" href="nodes.html#setup">Cómo se configura</a>
+<a class="sec" href="nodes.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malla</a>
+<a class="sec" href="mesh.html#for">Para qué sirve</a>
+<a class="sec" href="mesh.html#controls">Los controles más importantes</a>
+<a class="sec" href="mesh.html#setup">Cómo se configura</a>
+<a class="sec" href="mesh.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para qué sirve</a>
+<a class="sec" href="uv.html#controls">Los controles más importantes</a>
+<a class="sec" href="uv.html#setup">Cómo se configura</a>
+<a class="sec" href="uv.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">Para qué sirve</a>
+<a class="sec" href="normals.html#controls">Los controles más importantes</a>
+<a class="sec" href="normals.html#setup">Cómo se configura</a>
+<a class="sec" href="normals.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Piel</a>
+<a class="sec" href="skin.html#for">Para qué sirve</a>
+<a class="sec" href="skin.html#controls">Los controles más importantes</a>
+<a class="sec" href="skin.html#setup">Cómo se configura</a>
+<a class="sec" href="skin.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para qué sirve</a>
+<a class="sec" href="physics.html#modes">Dos modos</a>
+<a class="sec" href="physics.html#controls">Los controles más importantes</a>
+<a class="sec" href="physics.html#setup">Cómo se configura</a>
+<a class="sec" href="physics.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiales</a>
+<a class="sec" href="materials.html#for">Para qué sirve</a>
+<a class="sec" href="materials.html#controls">Los controles más importantes</a>
+<a class="sec" href="materials.html#setup">Cómo se configura</a>
+<a class="sec" href="materials.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part current" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efectos</a>
+<a class="sec" href="effects.html#for">Para qué sirve</a>
+<a class="sec" href="effects.html#controls">Los controles más importantes</a>
+<a class="sec" href="effects.html#setup">Cómo se configura</a>
+<a class="sec" href="effects.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animaciones</a>
+<a class="sec" href="animations.html#for">Para qué sirve</a>
+<a class="sec" href="animations.html#controls">Los controles más importantes</a>
+<a class="sec" href="animations.html#setup">Cómo se configura</a>
+<a class="sec" href="animations.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfiles</a>
+<a class="sec" href="profiles.html#for">Para qué sirve</a>
+<a class="sec" href="profiles.html#controls">Los controles más importantes</a>
+<a class="sec" href="profiles.html#setup">Cómo se configura</a>
+<a class="sec" href="profiles.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Taller</a>
+<a class="sec" href="workshop.html#for">Para qué sirve</a>
+<a class="sec" href="workshop.html#tools">Las herramientas</a>
+<a class="sec" href="workshop.html#controls">Los controles de Transferir animaciones</a>
+<a class="sec" href="workshop.html#work">Cómo se trabaja</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriales</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa a partir de una caja</a>
+<a class="sec" href="tutorial-house.html#tools">Lo que usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un modelo nuevo</a>
+<a class="sec" href="tutorial-house.html#floor">2. El suelo: una caja</a>
+<a class="sec" href="tutorial-house.html#walls">3. Las paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. El tejado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un hastial rehundido</a>
+<a class="sec" href="tutorial-house.html#corners">6. Esquinas achaflanadas</a>
+<a class="sec" href="tutorial-house.html#mirror">7. El otro extremo, por reflejo</a>
+<a class="sec" href="tutorial-house.html#slice">8. Más puntos para doblar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Dóblala</a>
+<a class="sec" href="tutorial-house.html#next">10. Guárdala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Un mapa UV para la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Al espacio de trabajo UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Mira dónde se rompe el mapa</a>
+<a class="sec" href="tutorial-uv.html#base">4. La primera costura: alrededor de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Tres bucles más</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Quita un corte: el hastial</a>
+<a class="sec" href="tutorial-uv.html#roof">7. El tejado, y las aristas cortas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplanar y empaquetar: Despliegue rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anillos</a>
+<a class="sec" href="tutorial-uv.html#save">10. Comprueba y guarda</a>
+<a class="sec" href="tutorial-uv.html#paint">Y después: píntala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Perfiles y materiales para la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un perfil para Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Mira lo que falta</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Trae la pintura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Tres más, por las otras dos puertas</a>
+<a class="sec" href="tutorial-materials.html#material">6. El material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un segundo material, para Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dale a la malla su material</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Dóblala un poco</a>
+<a class="sec" href="tutorial-materials.html#save">10. Mira y guarda</a>
+<a class="sec" href="tutorial-materials.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elemental de maná</a>
+<a class="sec" href="tutorial-mana.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abre el Elemental de agua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Al modo de edición, y a Materiales</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Trae los cincuenta fotogramas</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dale al cuerpo el primer fotograma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo mismo para el mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Pon los fotogramas en reproducción</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. El conjunto del mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abre el Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un bucle global en el que poner las claves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Dos claves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suaviza la entrada y la salida</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reprodúcelo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guárdalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una pose de reposo para el bruto</a>
+<a class="sec" href="tutorial-repose.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abre el bruto</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Al modo de edición, y a Nodos</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activa Posar y calcula</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levanta la cabeza</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la cabeza hacia el frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Separa las manos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Conviértela en el reposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reprodúcelo</a>
+<a class="sec" href="tutorial-repose.html#save">Luego, guárdalo</a>
+<a class="sec" href="tutorial-repose.html#next">Y después</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="effects">
+<p class="eyebrow">Modo de edición · Espacio de trabajo</p>
+<h1>Efectos</h1>
+<p class="standfirst">Efectos edita los emisores de partículas y las cintas. El modelo sale de la vista y el efecto seleccionado se reproduce solo en un escenario, donde su área, su dispersión y su vuelo son tiradores que se arrastran, y su aspecto a lo largo de la vida de una partícula queda expuesto en el panel.</p>
+
+<figure class="shot">
+  <img src="../img/ws-effects.webp" width="1600" height="900" loading="lazy" alt="El espacio de trabajo Efectos: una nube de partículas moradas sobre un escenario vacío, con contornos blancos y un eje naranja dibujados encima, el panel Efectos a la derecha con una lista de efectos, una rejilla de celdas de textura y una tira de colores a lo largo de la vida de la partícula, y siete marcas numeradas.">
+  <figcaption><span class="ui">Efectos</span>: uno de los emisores de partículas de un modelo en el escenario, con <span class="ui">Vuelo</span> en la mano.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Efecto</span>.</strong> <span class="ui">Nuevo</span>, <span class="ui">Duplicar</span>, <span class="ui">Eliminar</span> y <span class="ui">Renombrar</span>.</li>
+  <li><strong><span class="ui">Gizmo</span>.</strong> Qué parte del efecto editan los tiradores de la vista. Para este tipo de emisor: <span class="ui">Área</span>, <span class="ui">Dispersión</span>, <span class="ui">Vuelo</span> y <span class="ui">Apuntar</span>.</li>
+  <li><strong><span class="ui">Escenario</span>.</strong> <span class="ui">Movimiento</span>, <span class="ui">Mostrar</span> y <span class="ui">Emitir</span>: cómo lleva el escenario el efecto y qué hay a su lado.</li>
+  <li><strong><span class="ui">Reproducción</span>.</strong> Reproducir, reiniciar y avanzar un paso, la velocidad, y cuál de las animaciones del modelo está en marcha.</li>
+  <li><strong>El escenario.</strong> El efecto, con los tiradores de la herramienta que está en la mano dibujados encima.</li>
+  <li><strong>El panel <span class="ui">Efectos</span>.</strong> Los efectos del modelo y, después, el formulario del seleccionado: <span class="ui">Textura</span>, <span class="ui">Vida</span>, <span class="ui">Cifras</span>.</li>
+  <li><strong>La tira.</strong> Por dónde va la animación, y si el efecto emite ahí.</li>
+</ol>
+
+<h2 id="for">Para qué sirve</h2>
+<p>Un efecto es un nodo, y <a href="nodes.html">Nodos</a> es donde se coloca y se vincula. Pero lo que lo hace un efecto es un largo formulario de números y un aspecto que solo se ve en movimiento. Así que este espacio de trabajo saca el modelo de la pantalla y reproduce el efecto por sí solo, igual todas las veces, para que un cambio se pueda ver como lo que es.</p>
+<p>Los tipos son los de Warcraft III. La descripción emergente de <span class="ui">Nuevo</span> los nombra: Crea un efecto junto al seleccionado, en su padre: un emisor de partículas 2, una cinta, un emisor PopcornFX o un emisor de partículas. La barra lateral solo tiene <span class="ui">Efectos</span> para un modelo cuyo perfil puede contener uno de ellos.</p>
+
+<h2 id="controls">Los controles más importantes</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>Qué hace</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Nuevo</span></td><td>Crea un efecto junto al seleccionado, en su padre: un emisor de partículas 2, una cinta, un emisor PopcornFX o un emisor de partículas.</td><td></td></tr>
+      <tr><td><span class="ui">Área</span></td><td>El área de emisión: arrastra un borde para fijar el ancho o el largo. El área está centrada, así que el borde opuesto también se mueve.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Dispersión</span></td><td>El cono de lanzamiento: arrastra su borde para fijar la latitud, el ángulo más abierto con que sale una partícula.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Vuelo</span></td><td>Cómo van las partículas: la trayectoria de una lanzada recta hacia arriba, con su velocidad, variación y gravedad, y la partícula en sus tres claves.</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">Apuntar</span></td><td>Gira el emisor: arrastra un anillo del gizmo de rotación.</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Ancho</span></td><td>Una cinta tiene tres herramientas propias en lugar de las tres primeras. El borde de cabeza: arrastra su extremo superior o inferior para fijar la altura arriba o abajo. Mayús mantiene la proporción.</td><td></td></tr>
+      <tr><td><span class="ui">Largo</span></td><td>La vida de la estela: arrastra la cola por la ruta. Por debajo de 0,25 s la estela deja de acortarse.</td><td></td></tr>
+      <tr><td><span class="ui">Caída</span></td><td>Gravedad: arrastra la cola caída. Los bordes caen g x t al cuadrado, hacia abajo del mundo.</td><td></td></tr>
+      <tr><td><span class="ui">Reproducir</span></td><td>Reproduce o detiene el escenario.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">Reiniciar</span></td><td>Reinicia el efecto. Se dibujan siempre las mismas partículas.</td><td></td></tr>
+      <tr><td><span class="ui">Paso atrás</span><br><span class="ui">Paso</span></td><td>Un paso atrás, repetido desde el inicio. Un paso adelante en pausa.</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
+      <tr><td><span class="ui">Velocidad</span></td><td>Qué tan rápido se reproduce el escenario.</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
+      <tr><td><span class="ui">Efecto anterior</span><br><span class="ui">Efecto siguiente</span></td><td>El efecto anterior, y el siguiente, en la lista del panel.</td><td class="keys"><kbd>RePág</kbd><br><kbd>AvPág</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Cómo se configura</h2>
+<ul>
+  <li><strong><span class="ui">Animación</span>.</strong> La animación del modelo que reproduce el escenario. Las marcadas con * son aquellas en las que el efecto emite. Un efecto que parece muerto a menudo solo está en una animación en la que no emite.</li>
+  <li><strong><span class="ui">Movimiento</span>.</strong> Dónde está el efecto: quieto en su lugar del modelo, o llevado por sus propios huesos según los mueve la animación. Una cinta solo se dibuja mientras se mueve.</li>
+  <li><strong><span class="ui">Mostrar</span>.</strong> Qué contiene el escenario además del efecto seleccionado: los efectos del mismo padre, o todos los efectos del modelo.</li>
+  <li><strong><span class="ui">Emitir</span>.</strong> Como se anima reproduce la tasa y la visibilidad del efecto; Siempre lo muestra visible en todo momento, con la tasa más alta que alcanza.</li>
+  <li><strong><span class="ui">Inicio en marcha</span>.</strong> Abre en el estado estable del efecto en vez de un fotograma vacío que se llena.</li>
+  <li><strong><span class="ui">Paso</span>.</strong> Pasos por segundo. Una cinta coloca un borde por paso: así ve su estela un jugador a esa tasa de fotogramas.</li>
+</ul>
+
+<h2 id="work">Cómo se trabaja</h2>
+<ol>
+  <li>Elige un efecto en la lista del panel. <kbd>RePág</kbd> y <kbd>AvPág</kbd> la recorren.</li>
+  <li>Elige una animación en la que el efecto emita: las marcadas con * en el cuadro <span class="ui">Animación</span>.</li>
+  <li>Dale forma en la vista con las herramientas del gizmo, de <kbd>1</kbd> a <kbd>4</kbd>.</li>
+  <li>Fija su aspecto en el panel: la textura y cuáles de sus celdas se reproducen, y luego el color, la opacidad y el tamaño al principio, a la mitad y al final de la vida de una partícula.</li>
+  <li>Lee <span class="ui">Cifras</span>. Cuenta las partículas vivas en el escenario frente a las que el juego reserva para el emisor, y el formulario imprime un aviso en naranja donde es probable que un ajuste salga mal.</li>
+</ol>
+<div class="note"><p><strong>Una cinta tiene que moverse.</strong> Una cinta es una estela, así que quieta no dibuja nada. Dale al escenario un <span class="ui">Movimiento</span> que no sea <span class="ui">Quieto</span>.</p></div>
+
+<p class="next"><a href="animations.html">Siguiente: Animaciones</a></p>
+
+</article>
+    <footer>
+      <p>Las imágenes están tomadas del programa y los nombres de sus controles se leen de sus propios catálogos, así que cada página describe la compilación con la que venía. Las imágenes muestran la interfaz en inglés.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III son marcas comerciales de Blizzard Entertainment, Inc. WhiteoutFlakes es un proyecto independiente, que no está afiliado a Blizzard ni cuenta con su respaldo, y solo lee recursos que el usuario ya posee.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

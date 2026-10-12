@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: ein Mana-Elementar - WhiteoutFlakes-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Für die linke Hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Zwei Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#controls">Die Bedienelemente der Animationsübertragung</a>
+<a class="sec" href="workshop.html#work">So läuft die Arbeit</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profile und Materialien für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Sehen, was fehlt</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#more">5. Drei weitere, durch die anderen zwei Türen</a>
+<a class="sec" href="tutorial-materials.html#material">6. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#save">10. Ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-mana">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: ein Mana-Elementar</h1>
+<p class="standfirst">Der Wasserelementar aus Warcraft III wird zu einem Mana-Elementar, ohne dass sich ein einziger Vertex bewegt. Sein Wasser wird mit den fünfzig Frames eines der Brunnen des Spiels neu bemalt, die Frames werden in einer Schleife abgespielt, und das Muster wird über seinen Körper treiben gelassen. Dreizehn Schritte, jeder ein Clip, den du abspielen kannst, in zwei Arbeitsbereichen: <span class="ui">Materialien</span> und <span class="ui">Animationen</span>.</p>
+
+<figure class="cut">
+  <img src="../img/mana-done.webp" width="840" height="800" loading="lazy" alt="Der Wasserelementar von vorn gesehen, sein Körper nun violett mit einer blassen Marmorierung, in einem Spritzer hellblauen Wassers stehend.">
+  <figcaption>Der Körper nach Schritt 7: die Frames des Brunnens, abgespielt.</figcaption>
+</figure>
+<p>Die Schritte folgen einer Aufnahme, in der er entsteht, und jeder nennt, was gedrückt wurde und warum es funktioniert. Das Modell und jede Textur kommen aus den eigenen Archiven des Spiels; dieses Tutorial braucht also Warcraft III: Reforged, dort installiert, wo das Programm es finden kann. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href="index.html">Das Fenster</a>, und <a href="edit-mode.html">Bearbeitungsmodus</a> für das, was die Arbeitsbereiche teilen.</p>
+<div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, Pausen in der Aufnahme wurden gekürzt, und hier und da wurde ein Ausrutscher des Zeigers herausgeschnitten.</p></div>
+
+<h2 id="tools">Was dabei verwendet wird</h2>
+<p>Zehn Dinge, jedes in den eigenen Worten des Programms. Die Schritte unten sagen, wo jedes zu finden ist.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Werkzeug</th><th>Wo</th><th>Was sein Tooltip sagt</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Speicher</span></td><td>Das Menüband</td><td>Speicher-Explorer</td></tr>
+      <tr><td><span class="ui">Modell bearbeiten</span></td><td>Das Menüband</td><td>Dieses Modell in ein bearbeitbares Dokument umwandeln</td></tr>
+      <tr><td><span class="ui">Neu</span></td><td><span class="ui">Materialien</span>, im Tab <span class="ui">Texturen</span></td><td>Texturen hinzufügen: aus dem Speicher oder vom Datenträger, mehrere auf einmal, oder eine ersetzbare.</td></tr>
+      <tr><td><span class="ui">Löschen</span></td><td><span class="ui">Materialien</span>, im Tab <span class="ui">Texturen</span></td><td>Ausgewählte Textur löschen. Was sie verwendet, erhält eine Textur deiner Wahl.</td></tr>
+      <tr><td><span class="ui">Schleifenset</span></td><td><span class="ui">Materialien</span>, unter den Texturen einer Schicht</td><td>Frames, die nacheinander in einer eigenen Schleife gezeigt werden, unter jeder Animation: Wasser, Feuer, ein Bildschirm.</td></tr>
+      <tr><td><span class="ui">Nummerierte Frames hinzufügen</span></td><td>In einem Schleifenset</td><td>Frames über eine nummerierte Dateireihe: Water0001, Water0002 usw.; gezählt wird die letzte Zahl im Namen. Texturen, die dem Dokument fehlen, werden hinzugefügt.</td></tr>
+      <tr><td><span class="ui">TVAnim-Editor</span></td><td><span class="ui">Animationen</span>, im Menüband</td><td>Texturanimations-Editor: die UVs einer Ebene über die Zeit verschieben, drehen und skalieren</td></tr>
+      <tr><td><span class="ui">Hinzufügen</span></td><td>Der <span class="ui">TVAnim-Editor</span></td><td>Gibt dieser Ebene eine Texturanimation. Keine Datei ändert sich, bis ein Key gesetzt ist.</td></tr>
+      <tr><td><span class="ui">Sequenzen</span></td><td><span class="ui">Animationen</span>, im Menüband</td><td>Animationen und globale Schleifen des Modells anlegen, duplizieren, umkehren und löschen und ihre Namen, Längen und Optionen bearbeiten</td></tr>
+      <tr><td>Die Kurven-Schaltfläche</td><td>Am rechten Ende der Zeile einer Spur</td><td>Die Kurven dieser Spur in einem eigenen Fenster öffnen</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Zwei Ideen ziehen sich durch alles. Ein <strong>Texturset</strong> sind mehrere Texturen, die sich in einem Slot einer Schicht abwechseln. Eine <strong>globale Schleife</strong> ist eine eigene Uhr, die unter jeder Animation weiterläuft, die gerade spielt: Was auf einer gekeyt ist, hält nie an und wartet nie darauf, dass eine Animation beginnt.</p>
+
+<h2 id="open">1. Den Wasserelementar öffnen</h2>
+<p>Das Modell ist im Spiel, also wird es aus dem Spiel heraus geöffnet.</p>
+<ol>
+  <li>Drücke <span class="ui">Speicher</span> in der Gruppe <span class="ui">Werkzeuge</span> des Menübands. Der <span class="ui">Speicher-Explorer</span> öffnet sich über der Ansicht.</li>
+  <li>Mit Warcraft III als gewähltem Spiel gehe durch <code>_hd.w3mod</code>, <code>units</code> und <code>human</code> hinunter zu <code>waterelemental</code>. Die Reihe von Ordnernamen über den Kacheln zeigt, wo du bist. In der Aufnahme öffnet sich der Explorer schon dort, von einem früheren Besuch.</li>
+  <li>Doppelklicke auf <code>waterelemental.mdx</code>. Das Modell öffnet sich in einem eigenen Tab und spielt.</li>
+  <li>Schließe den Explorer mit dem Kreuz in seiner Ecke.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-open-play.webp"><img src="../img/mana-open.webp" width="960" height="709" loading="lazy" alt="Der Wasserelementar in der Ansicht, blau, gerade geöffnet, mit dem Menüband darüber."></a>
+  <figcaption>Das Modell, wie das Spiel es ausliefert. In <code>_hd.w3mod</code> bewahrt das Spiel seine Reforged-Grafiken auf.</figcaption>
+</figure>
+
+<h2 id="edit">2. In den Bearbeitungsmodus und zu Materialien</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-optimize.webp" width="335" height="300" loading="lazy" alt="Die Liste unter Modell bearbeiten: fünf angehakte Optionen, eine nicht angehakte, und die Schaltflächen Bearbeiten und Abbrechen.">
+  </figure>
+  <div>
+    <ol>
+      <li>Drücke <span class="ui">Modell bearbeiten</span>: „Dieses Modell in ein bearbeitbares Dokument umwandeln“. Darunter klappt eine Liste dessen auf, was die Umwandlung aufräumen darf. Die Aufnahme lässt sie, wie sie ist, und drückt <span class="ui">Bearbeiten</span>. <a href="edit-mode.html#enter">Bearbeitungsmodus</a> sagt, was jedes Häkchen tut.</li>
+      <li>Das Modell ist nun ein Dokument. Die Statuszeile oben rechts sagt, als welches Spiel es bearbeitet wird und was die Umwandlung aufgeräumt hat.</li>
+      <li>Wähle in der Seitenleiste <span class="ui">Materialien</span>.</li>
+      <li>Öffne im Panel den Tab <span class="ui">Texturen</span>. Er listet jede Textur auf, die das Modell benennt, jede mit einer Nummer und damit, wie viele Schichten sie verwenden. Das Panel der Aufnahme steht schon auf diesem Tab, und ihr Klick darauf ist das Erste im nächsten Clip.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-edit-play.webp"><img src="../img/mana-edit.webp" width="760" height="720" loading="lazy" alt="Die linke Seite des Fensters im Bearbeitungsmodus: die Seitenleiste, in der Materialien leuchtet, und das Menüband von Materialien mit seiner Gruppe Bibliothek."></a>
+  <figcaption><span class="ui">Modell bearbeiten</span>, <span class="ui">Bearbeiten</span>, dann <span class="ui">Materialien</span> in der Seitenleiste. Die Gruppe <span class="ui">Bibliothek</span> des Menübands ist die, die die nächsten Schritte verwenden.</figcaption>
+</figure>
+
+<h2 id="frames">3. Die fünfzig Frames hereinholen</h2>
+<p>Die Frames des Brunnens sind im Spiel und noch nicht im Modell. <span class="ui">Neu</span> holt sie herein: „Texturen hinzufügen: aus dem Speicher oder vom Datenträger, mehrere auf einmal, oder eine ersetzbare.“</p>
+<ol>
+  <li>Drücke <span class="ui">Neu</span> in der Gruppe <span class="ui">Bibliothek</span> des Menübands und wähle <span class="ui">Aus dem Speicher</span>. Ein Auswahlfenster öffnet sich, ein Baum der Dateien des Spiels mit einer Vorschau daneben.</li>
+  <li>Öffne <code>_hd.w3mod</code>, <code>textures</code>, <code>water</code>. Das Auswahlfenster der Aufnahme ist schon dort.</li>
+  <li>Klicke auf <code>war3_fountainpower_diff_0049.dds</code>, den letzten Frame. Scrolle nach oben und klicke mit Umschalt auf <code>war3_fountainpower_diff_0000.dds</code>, den ersten. Alles zwischen den beiden ist ausgewählt, und die Schaltfläche über der Vorschau, auf der <span class="ui">Diese Datei verwenden</span> stand, zählt nun fünfzig Dateien.</li>
+  <li>Drücke diese Schaltfläche. Das Auswahlfenster schließt sich, die Liste wächst um fünfzig Zeilen, die mit <span class="ui">unbenutzt</span> markiert sind, und eine Zeile unter der Liste sagt, wie viele Texturen hinzugefügt wurden.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mana-picker.webp" width="960" height="636" loading="lazy" alt="Das Auswahlfenster: eine Liste von Dateinamen, in der war3_fountainpower_diff_0000 bis 0013 und darüber hinaus hervorgehoben sind, eine violette Vorschau und eine Schaltfläche mit 50 Dateien verwenden.">
+  <figcaption>Fünfzig Dateien, mit zwei Klicks ausgewählt. Ein Klick mit Strg fügt jeweils eine Datei hinzu oder nimmt sie heraus.</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mana-frames-play.webp"><img src="../img/mana-frames.webp" width="1280" height="622" loading="lazy" alt="Das Auswahlfenster ist verschwunden, und die Liste des Tabs Texturen endet mit neuen Zeilen namens war3_fountainpower, jede mit unbenutzt markiert."></a>
+  <figcaption><span class="ui">Neu</span>, <span class="ui">Aus dem Speicher</span>, ein Klick, ein Klick mit Umschalt und die Schaltfläche.</figcaption>
+</figure>
+<div class="note"><p><strong>Der Ordner enthält mehr als einen Brunnen.</strong> Neben <code>war3_fountainpower</code> gibt es <code>war3_fountainmana</code>, <code>war3_fountainblood</code>, <code>war3_fountaindefiled</code>, <code>war3_fountainfel</code> und <code>war3_fountainwater</code>, mit je fünfzig Frames. Die Aufnahme sieht sie in Schritt 5 durch. Jeder von ihnen kommt auf dieselbe Weise herein.</p></div>
+
+<h2 id="swap">4. Dem Körper den ersten Frame geben</h2>
+<p>Das Wasser des Körpers ist eine einzige Textur, <code>War3_WaterIntense_Diff_0000.tif</code>. Die Aufnahme bearbeitet die Schicht nicht, die sie verwendet. Sie löscht die Textur, und das Löschen fragt, was an ihre Stelle treten soll: „Ausgewählte Textur löschen. Was sie verwendet, erhält eine Textur deiner Wahl.“</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-delete.webp" width="380" height="235" loading="lazy" alt="Der Dialog Textur löschen: der Name War3_WaterIntense_Diff_0000.tif, die Zeile Verwendet von 1 Schicht, und unter Stattdessen verwenden sie ein Auswahlfeld, in dem war3_fountainpower_diff_0000.dds steht.">
+  </figure>
+  <div>
+    <ol>
+      <li>Klicke auf eine Zeile, um ihre Textur in der Vorschau oben im Tab zu sehen. Die Aufnahme sieht sich den ersten neuen Frame an und scrollt dann hinauf zu Zeile 9, dem Wasser. Den Zeiger auf einer Zeile ruhen zu lassen zeigt ihren vollen Pfad.</li>
+      <li>Rechtsklicke auf die Zeile und wähle <span class="ui">Löschen</span>. Ist die Zeile ausgewählt, tut <span class="ui">Löschen</span> im Menüband dasselbe.</li>
+      <li>Der Dialog nennt die Textur und zählt, was sie verwendet: eine Schicht. Öffne das Auswahlfeld unter <span class="ui">Stattdessen verwenden sie</span> und wähle <code>war3_fountainpower_diff_0000.dds</code>.</li>
+      <li>Drücke <span class="ui">Löschen</span>. Die Schicht liest nun den ersten Frame des Brunnens, und der Körper wird violett.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-swap-diffuse-play.webp"><img src="../img/mana-swap-diffuse.webp" width="960" height="553" loading="lazy" alt="Der Elementar mit violettem Körper in der Ansicht, daneben der Tab Texturen."></a>
+  <figcaption>Eine Textur hinaus, eine andere an ihre Stelle. Die Liste ist um eine Zeile kürzer, also ist jede Nummer nach Zeile 9 um eins gefallen.</figcaption>
+</figure>
+<p>Derselbe Tausch lässt sich im Tab <span class="ui">Materialien</span> machen, indem man den Frame im Auswahlfeld <span class="ui">Diffus</span> der Schicht wählt. Das Löschen erledigt es in einem Zug und lässt keine unbenutzte Textur zurück.</p>
+
+<h2 id="normal">5. Dasselbe für die Normal-Map</h2>
+<p>Eine Reforged-Schicht liest sechs Texturen. <span class="ui">Diffus</span> ist die Farbe. <span class="ui">Normale</span> ist das feine Relief, an dem sich das Licht fängt, und das des Körpers ist immer noch das des alten Wassers. Der Brunnen hat fünfzig eigene Normal-Maps, also werden die Schritte 3 und 4 noch einmal gemacht.</p>
+<ol>
+  <li><span class="ui">Neu</span>, <span class="ui">Aus dem Speicher</span>. Das Auswahlfenster öffnet sich dort, wo es verlassen wurde.</li>
+  <li>Klicke auf <code>war3_fountainwater_0000_normal.dds</code>, scrolle nach unten, klicke mit Umschalt auf <code>war3_fountainwater_0049_normal.dds</code> und drücke die Schaltfläche.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-normals-play.webp"><img src="../img/mana-normals.webp" width="1280" height="622" loading="lazy" alt="Die Liste des Tabs Texturen endet mit neuen Zeilen namens war3_fountainwater, grünlich gelb in ihren Vorschaubildern und mit unbenutzt markiert."></a>
+  <figcaption>Die fünfzig Normal-Maps, hereingeholt. Unterwegs scrollt die Aufnahme durch den Rest des Ordners.</figcaption>
+</figure>
+<ol start="3">
+  <li>Zurück in der Liste, rechtsklicke auf Zeile 9, die nun <code>War3_WaterIntense_0000_Normal.tif</code> ist, und wähle <span class="ui">Löschen</span>.</li>
+  <li>Wähle unter <span class="ui">Stattdessen verwenden sie</span> <code>war3_fountainwater_0000_normal.dds</code>, weit unten im Auswahlfeld, und drücke <span class="ui">Löschen</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-swap-normal-play.webp"><img src="../img/mana-swap-normal.webp" width="960" height="553" loading="lazy" alt="Der violette Elementar und der Tab Texturen, dessen Zeile 9 nun War3_FountainWater ist."></a>
+  <figcaption>Der zweite Tausch. Der Körper hat nun die Farbe des Brunnens und das Relief des Brunnens, von jedem einen Frame.</figcaption>
+</figure>
+
+<h2 id="loop">6. Die Frames abspielen lassen</h2>
+<p>Ein Frame ist ein Standbild. Ein Schleifenset spielt alle fünfzig: „Frames, die nacheinander in einer eigenen Schleife gezeigt werden, unter jeder Animation: Wasser, Feuer, ein Bildschirm.“</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-diffuse-play.webp"><img src="../img/mana-loop-diffuse.webp" width="640" height="940" loading="lazy" alt="Das Materialien-Panel, verbreitert: die Schicht von material_3 mit sechs Texturzeilen, Schleifenset für Diffus gewählt, und eine Liste der Frames 0040 bis 0049 mit je 33 ms."></a>
+    <figcaption>Fünfzig Frames zu 33 ms: eine Schleife von 1,65 Sekunden. Die Ansicht zeigt sie sofort.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Öffne den Tab <span class="ui">Materialien</span> des Panels und klicke in der Liste auf <code>material_3</code>. Es ist das Material, das der Körper trägt, und sein Vorschauobjekt ist nun violett.</li>
+      <li>Unter <span class="ui">Schichten</span> hat das Material eine Schicht, und die Schicht hat eine Zeile für jede Textur, die sie liest. Die kleine Schaltfläche am linken Ende einer Zeile wählt das Texturset dieses Slots. Drücke die in der Zeile <span class="ui">Diffus</span>.</li>
+      <li>Im Auswahlfeld unter den sechs Zeilen steht <span class="ui">Einzelne Textur</span>. Öffne es und wähle <span class="ui">Schleifenset</span>. Das Set beginnt mit einem Frame, der eigenen Textur des Slots, 100 ms lang gezeigt.</li>
+      <li>Tippe 33 in die Dauer dieses Frames. Mit einem Frame im Set sind das eigene Feld des Frames und <span class="ui">Frame-Dauer (ms)</span> darüber dieselbe Zahl. 33 ms pro Frame sind dreißig Frames pro Sekunde.</li>
+      <li>Öffne <span class="ui">Nummerierte Frames hinzufügen</span>. <span class="ui">Erste Textur</span> enthält bereits die Datei nach der eigenen des Slots, die mit der Nummer 0001. Tippe 49 in <span class="ui">Frames</span>. Die Zeile unter den Feldern schreibt die Reihe aus, von 0001 bis 0049.</li>
+      <li>Drücke <span class="ui">Frames hinzufügen</span>. Das Set zählt nun 50 Frames und 1650 ms je Schleife und listet sie mit je einer Dauer auf.</li>
+    </ol>
+    <div class="note"><p><strong>Das Panel ist schmal für so lange Dateinamen.</strong> Mittendrin zieht die Aufnahme am linken Rand des Panels, um es zu verbreitern, und die Namen lassen sich ganz lesen.</p></div>
+    <div class="note"><p><strong><span class="ui">Nummerierte Frames hinzufügen</span> braucht die Dateien nicht im Modell.</strong> Der Tooltip dazu: „Frames über eine nummerierte Dateireihe: Water0001, Water0002 usw.; gezählt wird die letzte Zahl im Namen. Texturen, die dem Dokument fehlen, werden hinzugefügt.“ Schritt 3 hätte auch nur den ersten Frame hereinholen können. Alle fünfzig hereinzuholen, wie es die Aufnahme tut, stellt sie in die Liste, damit man sie sich vorher ansehen kann.</p></div>
+  </div>
+</div>
+
+<h2 id="loopn">7. Das Set der Normal-Map</h2>
+<p>Das Relief muss sich mit der Farbe ändern, also bekommt der Slot <span class="ui">Normale</span> dasselbe Set.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-normal-play.webp"><img src="../img/mana-loop-normal.webp" width="640" height="940" loading="lazy" alt="Das Materialien-Panel mit Schleifenset für Normale gewählt und einer Liste der Normal-Map-Frames 0040 bis 0049 mit je 33 ms."></a>
+    <figcaption>Zwei Sets gleicher Länge bleiben im Gleichschritt: Ein Farb-Frame wird immer mit der Normal-Map derselben Nummer gezeigt. Die Schaltfläche eines Slots trägt einen Punkt, sobald der Slot ein Set enthält.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Drücke die Set-Schaltfläche in der Zeile <span class="ui">Normale</span>. Das Auswahlfeld unter den Zeilen spricht nun für diesen Slot, und darin steht wieder <span class="ui">Einzelne Textur</span>.</li>
+      <li>Wähle <span class="ui">Schleifenset</span> und tippe 33 in die Dauer des Frames.</li>
+      <li><span class="ui">Nummerierte Frames hinzufügen</span> ist noch von Schritt 6 her geöffnet. <span class="ui">Erste Textur</span> enthält die Normal-Map mit der Nummer 0001, und in <span class="ui">Frames</span> steht immer noch 49. In der zugehörigen <span class="ui">Frame-Dauer (ms)</span> steht allerdings 100: Dieses Feld wird ausgefüllt, wenn der Abschnitt zum ersten Mal ein Set zeigt, und das war hier, bevor die 33 getippt wurde. Tippe 33 hinein.</li>
+      <li>Drücke <span class="ui">Frames hinzufügen</span>: 50 Frames, 1650 ms je Schleife.</li>
+    </ol>
+    <p>Lass die Kamera um das Modell kreisen und sieh hin. Die Oberfläche des Körpers ändert sich nun dreißigmal pro Sekunde, unter jeder Animation, die gerade spielt.</p>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-look-play.webp"><img src="../img/mana-look.webp" width="720" height="527" loading="lazy" alt="Der Elementar von vorn und ein wenig von oben gesehen: ein violetter Körper mit wandernden Glanzlichtern."></a>
+  <figcaption>Die Aufnahme dreht die Ansicht, um das Ergebnis von vorn, von oben und von der Seite zu betrachten.</figcaption>
+</figure>
+
+<h2 id="tvanim">8. Den TVAnim-Editor öffnen</h2>
+<p>Die Frames ändern das Bild. Der Rest des Tutorials bewegt das Bild über den Körper; das ist eine Texturanimation, und sie hat einen eigenen Editor: „Texturanimations-Editor: die UVs einer Ebene über die Zeit verschieben, drehen und skalieren“.</p>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Animationen</span>.</li>
+  <li>Drücke <span class="ui">TVAnim-Editor</span> in der Gruppe <span class="ui">Animation</span> des Menübands. Sein Fenster dockt links an der Ansicht an.</li>
+  <li>Wähle im ersten Auswahlfeld des Fensters <code>material_3</code>. Das zweite Auswahlfeld ist die Schicht, und dieses Material hat nur die eine. Die Zeichenfläche zeigt die Textur der Schicht, in jede Richtung wiederholt, und darüber gezeichnet die UVs der Meshes, die sie tragen.</li>
+  <li>Drücke <span class="ui">Hinzufügen</span> neben den zwei Auswahlfeldern: „Gibt dieser Ebene eine Texturanimation. Keine Datei ändert sich, bis ein Key gesetzt ist.“ Die Zeile am Fuß des Fensters, die sagt, dass die Schicht keine Texturanimation hat, hat dieselbe Schaltfläche. Um die UVs erscheint ein Rahmen mit Griffen, und unter der Zeichenfläche drei Zeilen: <span class="ui">Verschiebung</span>, <span class="ui">Rotation</span> und <span class="ui">Skalierung</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-tvanim-play.webp"><img src="../img/mana-tvanim.webp" width="1280" height="740" loading="lazy" alt="Der Arbeitsbereich Animationen mit dem links angedockten TVAnim-Editor: eine violette Textur, die UVs des Körpers in einem Rahmen mit Griffen, und darunter drei Spurzeilen."></a>
+  <figcaption>Die Schicht hat eine Texturanimation und noch keinen Key. Die Zeitleiste unter der Ansicht trägt nun den Namen der Schicht.</figcaption>
+</figure>
+<p>Die Zeile am Fuß des Fensters sagt, wohin ein Key käme: in die Animation auf der Zeitleiste, hier Stand 1, und nirgendwohin sonst. Sie nennt auch die andere Möglichkeit, eine globale Schleife, und ihre Schaltfläche <span class="ui">Globale Schleifen</span> öffnet das Fenster, das der nächste Schritt verwendet.</p>
+
+<h2 id="global">9. Eine globale Schleife, auf der gekeyt wird</h2>
+<p>In Stand 1 gekeyt, würde die Drift nur spielen, solange der Elementar steht. Auf einer globalen Schleife läuft sie unter jeder Animation. Die zwei Schleifensets aus den Schritten 6 und 7 laufen bereits auf globalen Schleifen, die das Programm für sie angelegt hat.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-newloop.webp" width="562" height="444" loading="lazy" alt="Das Fenster Sequenzen mit ausgefülltem Formular Neu: der Name ManaTVGlobalLopp, Art auf Globale Schleife gestellt, Basierend auf ausgegraut, Dauer 9.000, und Erstellen und Abbrechen.">
+  </figure>
+  <div>
+    <ol>
+      <li>Drücke <span class="ui">Sequenzen</span> neben <span class="ui">TVAnim-Editor</span> im Menüband: „Animationen und globale Schleifen des Modells anlegen, duplizieren, umkehren und löschen und ihre Namen, Längen und Optionen bearbeiten“.</li>
+      <li>Drücke <span class="ui">Neu</span>.</li>
+      <li>Tippe einen Namen. Der der Aufnahme ist <code>ManaTVGlobalLopp</code>.</li>
+      <li>Stelle <span class="ui">Art</span> auf <span class="ui">Globale Schleife</span>. Das Häkchen <span class="ui">Schleife</span> verschwindet, und <span class="ui">Basierend auf</span> wird ausgegraut: Eine globale Schleife beginnt leer.</li>
+      <li>Tippe 9 in <span class="ui">Dauer</span>. Die Länge ist in Sekunden, und neun ist die Zeit, die ein Durchgang der Drift brauchen wird.</li>
+      <li>Drücke <span class="ui">Erstellen</span>. Die Felder unter den Schaltflächen des Fensters zeigen nun die neue Schleife: ihren Namen, ihre Länge und die Zeile, die ihre Art angibt. Die Liste darüber zeigt immer noch die Animationen, weil die globalen Schleifen weiter unten in ihr stehen. Schließe das Fenster.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-globalloop-play.webp"><img src="../img/mana-globalloop.webp" width="1280" height="740" loading="lazy" alt="Der Arbeitsbereich Animationen, nachdem das Fenster Sequenzen geschlossen wurde: Der TVAnim-Editor und die Zeitleiste nennen beide ManaTVGlobalLopp, und das Lineal der Zeitleiste läuft von 0 bis 540."></a>
+  <figcaption><span class="ui">Sequenzen</span>, <span class="ui">Neu</span>, ein Name, die Art, neun Sekunden, <span class="ui">Erstellen</span>. Das Bild neben den Schritten ist das Formular, kurz bevor <span class="ui">Erstellen</span> gedrückt wird.</figcaption>
+</figure>
+<p>Die neue Schleife ist sofort auf der Zeitleiste. Ihr Name steht im Auswahlfeld links auf der Zeitleiste und oben im <span class="ui">TVAnim-Editor</span>, und das Lineal läuft bis 540: neun Sekunden, bei den sechzig Frames pro Sekunde der Zeitleiste. Solange die Schleife auf der Zeitleiste stillsteht, zeichnet die Ansicht das Modell ohne seinen Spritzer und seinen Nebel. Sie sind wieder da, wenn sie spielt.</p>
+
+<h2 id="keys">10. Zwei Keys</h2>
+<p>Zwei Keys genügen: wo die UVs liegen, wenn die Schleife beginnt, und wo sie liegen, wenn sie endet. Die Textur wiederholt sich, also liegen UVs, die um genau eine Kachel verschoben sind, auf demselben Bild. Eine Kachel zur einen Seite zu beginnen und eine Kachel zur anderen zu enden lässt beide Enden der Schleife gleich aussehen.</p>
+<ol>
+  <li>Drehe das Mausrad über der Zeichenfläche, um herauszuzoomen, bis auf jeder Seite der UVs Platz für eine Kachel ist.</li>
+  <li>Der Abspielkopf steht am Anfang der Schleife. Ziehe innerhalb des Rahmens nach unten und nach rechts. Die UVs gleiten über die Textur, eine Beschriftung am Zeiger zählt U und V, und ein Umriss bleibt, wo sie ruhen. Wenn du loslässt, zeigt die Zeile <span class="ui">Verschiebung</span> eine Key-Marke und eine 1: Das Ziehen hat einen Key geschrieben.</li>
+  <li>Ein Ziehen geht nach Augenmaß, und die Felder machen es genau. Doppelklicke auf ein Feld, um hineinzutippen, und gib jedem der zwei Felder der Zeile eine 1: „Eine Änderung dieses Werts setzt an der Abspielposition einen Key“.</li>
+  <li>Ziehe den Scrubber oben auf der Zeitleiste an ihr Ende, 540.</li>
+  <li>Ziehe den Rahmen nach oben und nach links, über die Stelle hinaus, wo er ruht, und tippe -1 in beide Felder. Die Zeile zählt 2 Keys. Die Zeile unter den Spurzeilen erinnert daran, dass zwei Meshes dieses Material tragen und sich beide bewegen.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-keys-play.webp"><img src="../img/mana-keys.webp" width="1280" height="803" loading="lazy" alt="Der TVAnim-Editor mit dem Abspielkopf bei 540: der Rahmen der UVs eine Kachel oberhalb und links ihres ruhenden Umrisses, und die Zeile Verschiebung zeigt 2 Keys, Linear, -1.000 und -1.000."></a>
+  <figcaption>Key 1 am Anfang, eine Kachel nach unten und rechts. Key 2 am Ende, eine Kachel nach oben und links.</figcaption>
+</figure>
+<p>Zwischen den zwei Keys durchqueren die UVs in neun Sekunden zwei ganze Kacheln auf der Diagonale.</p>
+
+<h2 id="ease">11. Weich hinein und hinaus</h2>
+<p>Eine Spur beginnt als <span class="ui">Linear</span>: eine gleichmäßige Geschwindigkeit von Key zu Key. Die Aufnahme gibt der Drift stattdessen einen Puls, langsam vom Anfang weg, am schnellsten in der Mitte, langsam ins Ende hinein. Dafür braucht es Kurven mit Griffen.</p>
+<ol>
+  <li>Öffne in der Zeile <span class="ui">Verschiebung</span> das Auswahlfeld, in dem <span class="ui">Linear</span> steht, und wähle <span class="ui">Bézier</span>. Sein Tooltip erinnert daran, dass die Wahl der Spur gilt, nicht dieser Schleife: „Ändert dieses Attribut in jeder Animation“.</li>
+  <li>Drücke die Schaltfläche am rechten Ende der Zeile: „Die Kurven dieser Spur in einem eigenen Fenster öffnen“. Ziehe an der Ecke des neuen Fensters, um es größer zu machen.</li>
+  <li>Der Graph hat die Zeit oben entlang und den Wert an der Seite hinauf. Die Spur hat drei Kurven, X, Y und Z, und über dem Graphen drei Schaltflächen mit diesen Buchstaben. X und Y halten die zwei Zahlen, die in Schritt 10 getippt wurden; sie sind gleich, also liegt die eine Kurve genau auf der anderen. Z wird nicht verwendet und liegt flach auf 0.</li>
+  <li>Klicke auf den Key am rechten Ende. Seine Zeit und seine Werte erscheinen unter dem Graphen, und neben ihm erscheint auf der Kurve ein Griff. Ziehe den Griff, bis er auf einer Höhe mit dem Key liegt. Die Kurve flacht nun ab, wenn sie ankommt.</li>
+  <li>Klicke auf den Key am linken Ende und stelle seinen Griff auf dieselbe Weise waagerecht.</li>
+  <li>Das hat die Kurve geformt, die obenauf liegt, Y. Drücke die Schaltfläche Y, um sie auszublenden, und X liegt darunter, immer noch eine gerade Linie. Stelle auch ihre zwei Griffe waagerecht und drücke dann wieder Y, um beide zu zeigen.</li>
+  <li>Schließe das Kurvenfenster.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-ease-play.webp"><img src="../img/mana-ease.webp" width="1280" height="803" loading="lazy" alt="Der TVAnim-Editor mit der Zeile Verschiebung auf Bézier gestellt, und die Ansicht dahinter ist wieder frei, nachdem das Kurvenfenster geschlossen wurde."></a>
+  <figcaption>Beide Kurven verlassen den ersten Key waagerecht und erreichen den letzten waagerecht.</figcaption>
+</figure>
+<p><span class="ui">Flach</span> in der Werkzeugleiste des Kurvenfensters (<kbd>Umschalt</kbd>+<kbd>F</kbd>) stellt einen Griff ohne das Ziehen waagerecht: „Jede gewählte Tangente waagerecht stellen: Steigung 0 auf beiden Seiten des Keys“.</p>
+
+<h2 id="play">12. Abspielen</h2>
+<ol>
+  <li>Drücke <span class="ui">Abspielen</span> auf der Zeitleiste, oder <kbd>/</kbd>.</li>
+  <li>Lass die Kamera kreisen, während es spielt.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-play-play.webp"><img src="../img/mana-play.webp" width="1120" height="703" loading="lazy" alt="Die Schleife spielt: der Rahmen der UVs ein Stück weit auf seinem Weg im TVAnim-Editor, und der Elementar in der Ansicht von einer Seite gesehen."></a>
+  <figcaption>Der Rahmen gleitet über die Zeichenfläche, die zwei Zahlen der Zeile laufen von 1 hinunter auf -1, und am Modell treibt die Marmorierung über den Körper, während die Frames durch sie hindurch spielen.</figcaption>
+</figure>
+<p>Bei -1 liegt die Textur genau so wie bei 1, zwei ganze Kacheln entfernt, also schließt sich die Schleife ohne Naht.</p>
+
+<h2 id="next">13. Behalten</h2>
+<p><span class="ui">Speichern</span> (<kbd>Strg</kbd>+<kbd>S</kbd>) schreibt das Modell in seine eigene <code>.wem</code>-Datei und fragt beim ersten Mal, wohin. <span class="ui">Exportieren</span> wandelt es stattdessen um, in eine Datei für das Spiel.</p>
+<p>Nur das Material des Körpers wurde geändert. Der Spritzer an seinem Fuß und der Nebel über seinem Kopf sind Partikeleffekte und haben immer noch die Farbe von Wasser: Sie gehören in den Arbeitsbereich <a href="effects.html">Effekte</a>. Was ein Material und eine Zeitleiste sonst noch können, steht in <a href="materials.html">Materialien</a> und <a href="animations.html">Animationen</a>.</p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

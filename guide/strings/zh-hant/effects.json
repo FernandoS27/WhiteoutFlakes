@@ -1,0 +1,37 @@
+{
+  "_lang": "繁體中文",
+  "title": "特效",
+  "standfirst": "「特效」編輯粒子發射器和飄帶。模型離開檢視，選取的特效在舞台上單獨播放；在舞台上，它的區域、擴散和飛行都是可以拖曳的控點，而它在粒子一生中的外觀則排列在面板裡。",
+
+  "alt.shot": "「特效」工作區：空舞台上的一團紫色粒子，上面畫著白色輪廓線和一條橘色的軸；右側的「特效」面板有一份特效清單、一格格的紋理格子，以及一條表示粒子一生中顏色變化的色帶；另有七個編號標記。",
+  "fig.shot": "{{UI:ribbon.mode.effects}}：模型的一個粒子發射器在舞台上，手上拿著{{UI:effects.tool.flight}}工具。",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}。</strong>{{UI:effects.new}}、{{UI:effects.duplicate}}、{{UI:effects.delete}}與{{UI:effects.rename}}。",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}。</strong>檢視中的控點編輯特效的哪個部分。對這一類發射器來說是：{{UI:effects.tool.area}}、{{UI:effects.tool.spread}}、{{UI:effects.tool.flight}}與{{UI:effects.tool.aim}}。",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}。</strong>{{UI:effects.motion}}、{{UI:effects.show}}與{{UI:effects.emit}}：舞台如何承載特效，以及它旁邊還放著什麼。",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}。</strong>播放、重新開始和逐步前進，速度，以及正在執行模型的哪一個動畫。",
+  "leg.view": "<strong>舞台。</strong>特效，上面畫著手上那個工具的控點。",
+  "leg.panel": "<strong>{{UI:effects.panel.title}}面板。</strong>模型的特效，然後是所選特效的表單：{{UI:effects.texture}}、{{UI:effects.life}}、{{UI:effects.numbers}}。",
+  "leg.strip": "<strong>橫條。</strong>動畫進行到哪裡，以及特效在那裡是否發射。",
+
+  "for.p1": "特效是一個節點，放置和連結它的地方是<a href=\"nodes.html\">節點</a>。但讓它成為特效的，是一長串數值的表單，以及只有動起來才看得出來的外觀。所以這個工作區把模型從畫面上拿掉，單獨播放特效，而且每次播放都一模一樣，這樣就能看清楚一項變更到底改變了什麼。",
+  "for.p2": "種類是 Warcraft III 的那幾種。{{UI:effects.new}}的工具提示列出了它們：{{UIT:effects.new.tip}}只有模型的設定檔能容納其中一種時，側邊欄上才有{{UI:ribbon.mode.effects}}。",
+
+  "c.ribbon": "飄帶有三個自己的工具，取代前三個。",
+  "c.next": "面板清單中的前一個特效，以及後一個特效。",
+
+  "s.animation": "<strong>{{UI:effects.animation}}。</strong>{{UIT:effects.animation.tip}}看起來沒有動靜的特效，往往只是處在一個它不發射的動畫裡。",
+  "s.motion": "<strong>{{UI:effects.motion}}。</strong>{{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}。</strong>{{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}。</strong>{{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}。</strong>{{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}。</strong>{{UIT:effects.tick.tip}}",
+
+  "w.1": "在面板的清單中選取一個特效。{{KEY:effects_previous}} 和 {{KEY:effects_next}} 可在清單中逐一切換。",
+  "w.2": "選一個特效會在其中發射的動畫：也就是{{UI:effects.animation}}選擇框裡標著 * 的那些。",
+  "w.3": "在檢視中用操控器的工具（{{KEY:effects_tool_1}} 到 {{KEY:effects_tool_4}}）塑造它的形狀。",
+  "w.4": "在面板中設定它的外觀：紋理以及播放其中哪些格子，然後是粒子一生的開始、中間和結束時的顏色、不透明度和大小。",
+  "w.5": "看看{{UI:effects.numbers}}。它把舞台上存活的粒子數與遊戲為這個發射器保留的數量相對照；設定有可能出問題的地方，表單會以橘色印出警告。",
+  "note": "<strong>飄帶必須移動。</strong>飄帶是一道拖尾，所以靜止不動時它什麼都不畫。給舞台設定一個{{UI:effects.motion.still}}以外的{{UI:effects.motion}}。",
+
+  "next": "接下來：動畫"
+}

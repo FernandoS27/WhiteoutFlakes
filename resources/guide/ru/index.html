@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Окно - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch current" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="index">
+<p class="eyebrow">Глава 0</p>
+<h1>Окно</h1>
+<p class="standfirst">WhiteoutFlakes рисует модели из Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III так, как их рисуют сами игры, и правит те, которые умеет записать обратно. Эта глава называет части его окна. Этими названиями пользуются все следующие главы.</p>
+
+<figure class="shot">
+  <img src="../img/window-preview.webp" width="1600" height="900" loading="lazy" alt="Окно WhiteoutFlakes: герой Warcraft III стоит на сетке, над ним три вкладки документов, а на частях окна, которые называет список ниже, восемь нумерованных меток.">
+  <figcaption>Только что открытая модель, в режиме просмотра. Открыты три файла, каждый в своей вкладке.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong>Плитка.</strong> Щелчок открывает меню «Файл». Её знак вращается, пока файл загружается.</li>
+  <li><strong>Меню</strong>: <span class="ui">Инструменты</span>, <span class="ui">Предпочтения</span>, <span class="ui">Язык</span> и <span class="ui">Справка</span>.</li>
+  <li><strong>Лента.</strong> Команды, собранные в группы, с подписью под каждой.</li>
+  <li><strong>Вкладки документов.</strong> По одной на каждую открытую модель.</li>
+  <li><strong>Панель вида.</strong> Её плашки говорят, через что смотрит вид и как он рисует модель, и каждая открывает меню.</li>
+  <li><strong>Куб вида.</strong> Он показывает, куда обращён вид, а щелчок по грани поворачивает вид к ней.</li>
+  <li><strong>Вид.</strong> Модель, сетка, на которой она стоит, и всё, что рисует поверх неё текущий режим.</li>
+  <li><strong>Строка состояния.</strong> Путь к файлу в активной вкладке.</li>
+</ol>
+
+<h2 id="modes">Два режима</h2>
+<p>Файл открывается в <strong>режиме просмотра</strong>. Модель проигрывается, камера движется вокруг неё, и ничто в файле измениться не может. На ленте то, что нужно зрителю: анимация, цвет команды, освещение.</p>
+<p>Кнопка <span class="ui">Править модель</span> превращает модель в документ, который можно править, а окно переводит в <strong>режим правки</strong>. Вдоль левого края появляется рейка рабочих областей, а средние группы ленты теперь принадлежат той рабочей области, которая выбрана. Режим у каждой вкладки свой: одну вкладку можно править, пока соседнюю только смотрят.</p>
+<figure class="shot">
+  <img src="../img/window-edit.webp" width="1600" height="900" loading="lazy" alt="То же окно в режиме правки, в рабочей области «Узлы»: слева рейка из двенадцати вкладок рабочих областей, поверх модели нарисован её скелет, справа панель, и шесть нумерованных меток.">
+  <figcaption>Режим правки, рабочая область <span class="ui">Узлы</span>.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong>Рейка.</strong> <span class="ui">Просмотр</span> и рабочие области правки. Подсвеченная вкладка — та, в которой сейчас находится окно.</li>
+  <li><strong>Группа <span class="ui">Правка</span></strong> теперь содержит <span class="ui">Применить</span>, <span class="ui">Отменить</span> и <span class="ui">Вернуть</span>.</li>
+  <li><strong>Собственные группы рабочей области.</strong> Здесь это <span class="ui">Выделение</span>, <span class="ui">Иерархия</span> и <span class="ui">Преобразование</span>.</li>
+  <li><strong>Панель рабочей области.</strong> Что выделено, и формы, которые это правят.</li>
+  <li><strong>Полоса под видом.</strong> Каждая рабочая область кладёт туда своё: здесь это числа преобразования, в «Анимациях» — шкала времени.</li>
+  <li><strong>Строка состояния</strong> теперь говорит, под какую игру правится модель.</li>
+</ol>
+<p>Кнопка <span class="ui">Править модель</span> активна для модели Warcraft III и для документа, который несёт профиль Warcraft III или Общий. Для любой другой модели она серая, и её подсказка объясняет почему. Единственный путь из режима правки обратно — команда <span class="ui">Закрыть редактор</span> в меню «Файл»: она спрашивает, прежде чем выбросить несохранённые правки.</p>
+
+<h2 id="file">Плитка и меню «Файл»</h2>
+<p>Плитка во главе рейки — это меню, а не режим: открывать и сохранять приходится в любом режиме. Группа <span class="ui">Документ</span> на ленте повторяет его самые ходовые строки кнопками.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/file-menu.webp" width="246" height="264" loading="lazy" alt="Меню «Файл», открытое под плиткой в режиме правки: «Новая модель», «Открыть модель», «Сохранить», «Сохранить как», «Экспорт», «Опубликовать», «Экспорт кадров анимации», «Закрыть редактор» и «Выход», с их клавишами.">
+    <figcaption>Меню «Файл» в режиме правки. В режиме просмотра в нём нет строк <span class="ui">Сохранить</span> и <span class="ui">Закрыть редактор</span>.</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Команда</th><th>Что делает</th><th>Клавиша</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">Новая модель</span></td><td>Спрашивает имя и профиль, в котором создаётся модель, затем открывает пустую модель в собственной вкладке, уже в режиме правки.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>N</kbd></td></tr>
+        <tr><td><span class="ui">Открыть модель</span></td><td>Открывает файл в новой вкладке.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>O</kbd></td></tr>
+        <tr><td><span class="ui">Сохранить</span></td><td>Только в режиме правки. Записывает правки в файл <code>.wem</code> документа. Первое сохранение спрашивает, куда положить этот файл, а следующие пишут в него, не спрашивая.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></td></tr>
+        <tr><td><span class="ui">Сохранить как</span></td><td>Записывает модель заново в том формате, который у неё есть: <code>.mdx</code> или <code>.mdl</code>, <code>.m3</code>, а в режиме правки <code>.wem</code>. Серая для формата, который программа записать не может, например <code>.m2</code>.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+        <tr><td><span class="ui">Экспорт</span></td><td>Преобразует модель в другой формат: WEM, MDX, M3, glTF, OBJ или FBX. Строка активна, когда эту модель можно так записать.</td><td></td></tr>
+        <tr><td><span class="ui">Опубликовать</span></td><td>Экспортирует модель прямо в уже существующий архив вместе со всеми текстурами и эффектами, которые она называет: в карту или MPQ Warcraft III либо в карту, мод или MPQ StarCraft II.</td><td></td></tr>
+        <tr><td><span class="ui">Экспорт кадров анимации</span></td><td>Открывает окно, которое рендерит анимацию в кадры-изображения или в видео. Активна, когда у модели есть анимации.</td><td></td></tr>
+        <tr><td><span class="ui">Закрыть редактор</span></td><td>Только в режиме правки. Выходит из режима правки и загружает файл заново таким, какой он на диске.</td><td></td></tr>
+        <tr><td><span class="ui">Выход</span></td><td>Закрывает программу, сначала спрашивая о каждой вкладке с несохранёнными правками.</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="note"><p><strong>«Сохранить», «Сохранить как» и «Экспорт» — три разные вещи.</strong> «Сохранить» хранит вашу работу как редактируемый документ. «Сохранить как» перезаписывает файл в его собственном формате. «Экспорт» преобразует, и то, что он записывает, — копия для игры или другой программы, а не документ, который вы правите.</p></div>
+
+<h2 id="menus">Меню</h2>
+<p>Четыре меню над лентой содержат то, что не относится к открытой модели.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="Открытое меню «Язык»: список из одиннадцати языков, каждый записан своим письмом, отмечен English.">
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Меню</th><th>Содержит</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">Инструменты</span></td><td><span class="ui">Обозреватель хранилища</span>, который просматривает архивы игры и открывает модели прямо из них; <span class="ui">Настройки</span>; и <span class="ui">Консоль журнала</span>, которая показывает, что напечатала программа. В режиме правки также <span class="ui">Последовательности</span>, <span class="ui">Редактор кривых</span> и <span class="ui">Редактор TVAnim</span>, активные в тех рабочих областях, которые ими пользуются. <span class="ui">Журнал MCP</span> перечисляет вызовы ИИ-агента, подключённого к редактору.</td></tr>
+        <tr><td><span class="ui">Предпочтения</span></td><td>Пункт <span class="ui">Горячие клавиши</span> меняет клавиши любой команды. Пункт <span class="ui">Интерфейс</span> возвращает панели и окна туда, где они были изначально, и задаёт, какая рука держит мышь. Пункт <span class="ui">Темы</span> выбирает тёмный или светлый интерфейс и цвета, которыми рисуется всё поверх модели.</td></tr>
+        <tr><td><span class="ui">Язык</span></td><td>Одиннадцать языков. Весь интерфейс меняется в тот же миг, как выбран язык.</td></tr>
+        <tr><td><span class="ui">Справка</span></td><td>Пункт <span class="ui">Руководство</span> или клавиша <kbd>F1</kbd> открывает это руководство в вашем браузере. В режиме правки оно открывается на главе той рабочей области, что на экране, если в руководстве такая есть. Пункт <span class="ui">О программе WhiteoutFlakes</span> показывает версию и время её сборки, лицензию и сторонние компоненты, которые использует программа.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<p>Справа от меню этот ряд служит строкой состояния. Работа, идущая в фоне, сообщает там о своём ходе, там же показан ИИ-агент, подключённый к редактору, а у правого края назван открытый файл или, в режиме правки, игра, под которую правится модель.</p>
+
+<h2 id="ribbon">Лента</h2>
+<p>На ленте находятся команды текущего режима. Группа — это ряд элементов управления на карточке с подписью внизу. Группа <span class="ui">Документ</span> всегда первая, а группа <span class="ui">Инструменты</span> всегда последняя. То, что лежит между ними, принадлежит режиму: в режиме просмотра это группы, перечисленные ниже, в режиме правки — группы той рабочей области, на которой стоит рейка.</p>
+<figure class="cut">
+  <img src="../img/ribbon-preview.webp" width="1226" height="121" loading="lazy" alt="Лента в режиме просмотра: группы «Документ», «Правка», «Воспроизведение», «Сцена», «Вид» и «Инструменты».">
+  <figcaption>Лента в режиме просмотра.</figcaption>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>Группа</th><th>Содержит</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Документ</span></td><td><span class="ui">Создать</span>, <span class="ui">Открыть</span>, <span class="ui">Сохранить как</span>, <span class="ui">Экспорт</span> и <span class="ui">Кадры</span>: строки меню «Файл». Пока модель правится, место кнопки <span class="ui">Создать</span> занимает кнопка <span class="ui">Сохранить</span>.</td></tr>
+      <tr><td><span class="ui">Правка</span></td><td>Кнопка <span class="ui">Править модель</span>, которая включает режим правки. В режиме правки: <span class="ui">Применить</span>, <span class="ui">Отменить</span> и <span class="ui">Вернуть</span>.</td></tr>
+      <tr><td><span class="ui">Воспроизведение</span></td><td><span class="ui">Воспроизвести</span> или <span class="ui">Пауза</span>, а также <span class="ui">Заново</span>.</td></tr>
+      <tr><td><span class="ui">Сцена</span></td><td><span class="ui">Анимация</span>: какая из анимаций модели проигрывается. У модели без анимаций этой группы нет.</td></tr>
+      <tr><td><span class="ui">Вид</span></td><td><span class="ui">Команда</span> — цвет, который носят части модели, окрашенные в цвет команды, — и <span class="ui">Освещение</span>. Модель Warcraft III, World of Warcraft или Diablo III добавляет сюда собственные элементы управления.</td></tr>
+      <tr><td><span class="ui">Инструменты</span></td><td>Кнопка <span class="ui">Хранилище</span> открывает обозреватель хранилища, а кнопка <span class="ui">Настройки</span> — настройки.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3 id="tooltips">Подсказки</h3>
+<p>Задержите указатель на элементе управления, и подсказка скажет, что он делает. Если у команды есть клавиша, последняя строка подсказки называет её — так, как клавиша назначена сейчас. Многие кнопки в рабочих областях правки — это значок без единого слова, и их названия находятся именно в подсказке.</p>
+<figure class="cut">
+  <img src="../img/ribbon-tooltip.webp" width="894" height="122" loading="lazy" alt="Лента рабочей области «Меш» с указателем на кнопке-значке; подсказка под ней гласит «Выдавить», затем предложение о том, что делает команда, и «Клавиша: Shift+E».">
+  <figcaption>Указатель на значке в рабочей области «Меш». Подсказка даёт название команды, что она делает и её клавишу.</figcaption>
+</figure>
+<h3 id="folding">Когда окно узкое</h3>
+<p>Лента, которая шире окна, складывается справа. Каждая группа, которая больше не помещается, становится одной кнопкой со стрелкой, и щелчок по ней открывает элементы управления группы выпадающим списком. Порядок никогда не меняется, так что команда всегда на одном и том же месте, если считать слева.</p>
+<figure class="cut">
+  <img src="../img/ribbon-folded.webp" width="876" height="204" loading="lazy" alt="Узкое окно в рабочей области «Анимации»: две последние группы сложились в одну кнопку «Инструменты», выпадающий список которой показывает рядом группу «Анимация» и группу «Инструменты».">
+  <figcaption>Рабочая область «Анимации» при ширине 1280 пикселей. Её группы <span class="ui">Анимация</span> и <span class="ui">Инструменты</span> делят один выпадающий список.</figcaption>
+</figure>
+
+<h2 id="rail">Рейка и рабочие области</h2>
+<p>В режиме правки на рейке перечислены рабочие области. Каждая правит одну часть модели: под эту часть сделаны её лента, её панель и те инструменты, что работают в виде. Все они — разные взгляды на один и тот же документ: изменение, сделанное в одной, есть и во всех остальных.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Рабочая область</th><th>Для чего она нужна</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Просмотр</span></td><td>Модель проигрывается так, как её рисует игра. Здесь ничего не правится.</td></tr>
+      <tr><td><a href="nodes.html"><span class="ui">Узлы</span></a></td><td>Риг: кости, помощники, точки крепления, источники света, камеры, эмиттеры, объекты событий и формы столкновений, их иерархия и положение в покое.</td></tr>
+      <tr><td><a href="mesh.html"><span class="ui">Меш</span></a></td><td>Геометрия: меши целиком, а под ними вершины, рёбра, края и полигоны.</td></tr>
+      <tr><td><a href="uv.html"><span class="ui">UV</span></a></td><td>Как каждый меш разложен на плоскости поверх своей текстуры.</td></tr>
+      <tr><td><a href="normals.html"><span class="ui">Нормали</span></a></td><td>Как поверхность ловит свет: сглаженные и жёсткие рёбра и касательные, которые читает карта нормалей.</td></tr>
+      <tr><td><a href="skin.html"><span class="ui">Скин</span></a></td><td>Какие кости двигают какие точки и насколько.</td></tr>
+      <tr><td><a href="physics.html"><span class="ui">Физика</span></a></td><td>Тела, шарниры, рэгдоллы, ткань и силовые поля, а также симуляция, записанная в анимацию.</td></tr>
+      <tr><td><a href="materials.html"><span class="ui">Материалы</span></a></td><td>Материалы, их слои и текстуры, которые они рисуют.</td></tr>
+      <tr><td><a href="effects.html"><span class="ui">Эффекты</span></a></td><td>Эмиттеры частиц и лент; каждый проигрывается отдельно, на сцене.</td></tr>
+      <tr><td><a href="animations.html"><span class="ui">Анимации</span></a></td><td>Анимации и их ключи на шкале времени.</td></tr>
+      <tr><td><a href="profiles.html"><span class="ui">Профили</span></a></td><td>Для каких игр пишется документ и что сохраняет каждая из них.</td></tr>
+      <tr><td><a href="workshop.html"><span class="ui">Мастерская</span></a></td><td>Инструменты, которые работают над всей моделью или переносят что-то из другой.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Вкладка <span class="ui">Просмотр</span> всегда стоит во главе рейки. Остальные можно расставить в любом порядке: нажмите на вкладку и перетащите её за соседнюю. Правый щелчок по вкладке предлагает команду <span class="ui">Сбросить порядок вкладок</span>. Вкладка <span class="ui">Эффекты</span> есть на рейке только у модели, профиль которой может содержать эмиттер.</p>
+
+<h2 id="tabs">Вкладки документов</h2>
+<p>У каждой открытой модели есть вкладка, названная по её файлу. Щелчок делает её активной, и тогда всё остальное в окне показывает эту модель. Вкладка хранит собственные режим, рабочую область и вид. Крестик закрывает вкладку, и то же делает щелчок по ней средней кнопкой. Вкладки можно перетаскивать, меняя их порядок. Точка на месте крестика означает, что во вкладке есть несохранённые правки, и при её закрытии программа спросит, сохранить ли их.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tab-menu.webp" width="322" height="179" loading="lazy" alt="Три вкладки документов, у активной открыто меню правого щелчка: «Закрыть», «Закрыть остальные», «Закрыть вкладки справа», «Закрыть сохранённые», «Закрыть все», «Копировать путь» и «Показать в папке».">
+    <figcaption>Правый щелчок по вкладке.</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Команда</th><th>Что делает</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">Закрыть</span></td><td>Закрывает эту вкладку.</td></tr>
+        <tr><td><span class="ui">Закрыть остальные</span></td><td>Закрывает все вкладки, кроме этой.</td></tr>
+        <tr><td><span class="ui">Закрыть вкладки справа</span></td><td>Закрывает вкладки после этой.</td></tr>
+        <tr><td><span class="ui">Закрыть сохранённые</span></td><td>Закрывает все вкладки, в которых нет несохранённых правок.</td></tr>
+        <tr><td><span class="ui">Закрыть все</span></td><td>Закрывает все вкладки. Те, в которых есть несохранённые правки, спрашивают по очереди, и «Отмена» в любом из этих вопросов оставляет остальные открытыми.</td></tr>
+        <tr><td><span class="ui">Копировать путь</span></td><td>Кладёт путь к файлу в буфер обмена.</td></tr>
+        <tr><td><span class="ui">Показать в папке</span></td><td>Открывает папку файла, выделив в ней файл. Серая для модели, прочитанной из архива игры: у неё есть путь, но нет файла.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 id="panels">Панели, окна и трей</h2>
+<p>У каждой рабочей области правки есть панель, пристыкованная к правому краю вида. Перетащите её внутренний край, чтобы сделать её шире или уже. Перетащите её заголовок от края или нажмите в заголовке кнопку «Открепить», и она станет отдельным окном. Перетащите её обратно к краю или нажмите «Пристыковать», и она пристыкуется снова.</p>
+<figure class="cut">
+  <img src="../img/panel-floating.webp" width="720" height="550" loading="lazy" alt="Панель рабочей области «Узлы» плавает над видом как окно; в её заголовке кнопки «Пристыковать», «Свернуть» и «Развернуть».">
+  <figcaption>Панель рабочей области «Узлы», оторванная от своего края. В её заголовке теперь есть «Пристыковать», «Свернуть» и «Развернуть».</figcaption>
+</figure>
+<p>«Свернуть» убирает панель или окно с дороги, не закрывая их. Свёрнутое ждёт кнопкой в <strong>трее</strong> — полосе вдоль нижнего края вида, и щелчок по этой кнопке возвращает его. Свёрнутая панель отдаёт своё место виду.</p>
+<figure class="cut">
+  <img src="../img/panel-tray.webp" width="560" height="100" loading="lazy" alt="Левый нижний угол вида с двумя кнопками в трее, «Узел» и «Выбор из списка», над полосой, которая показывает числа преобразования.">
+  <figcaption>Трей, в котором лежат панель рабочей области «Узлы» и одно окно.</figcaption>
+</figure>
+<p>У окон, которые открывает рабочая область, такой же заголовок: «Свернуть», «Развернуть» — окно заполняет весь вид — и «Закрыть». Двойной щелчок по заголовку разворачивает окно и возвращает его обратно. Два окна не плавают, а пристыковываются к левому краю вида: UV-редактор и редактор TVAnim. Программа помнит, как всё было оставлено. <span class="ui">Предпочтения</span> ▸ <span class="ui">Интерфейс</span> возвращает одну панель, все окна или всю раскладку к исходному состоянию.</p>
+
+<h2 id="open">Открытие модели</h2>
+<p>Команда <span class="ui">Открыть модель</span> в меню «Файл», кнопка <span class="ui">Открыть</span> на ленте и клавиши <kbd>Ctrl</kbd>+<kbd>O</kbd> одинаково спрашивают файл. Обозреватель хранилища открывает модель прямо из архивов игры. Запущенная без файла, программа просит его указать.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Файлы</th><th>Что это</th></tr></thead>
+    <tbody>
+      <tr><td><code>.mdx</code> <code>.mdl</code></td><td>Модели Warcraft III, классические и Reforged.</td></tr>
+      <tr><td><code>.m2</code> <code>.wmo</code></td><td>Модели World of Warcraft и объекты карты мира.</td></tr>
+      <tr><td><code>.m3</code></td><td>Модели StarCraft II и Heroes of the Storm. Их файлы анимаций (<code>.m3a</code>) подключаются с ленты, когда модель уже открыта.</td></tr>
+      <tr><td><code>.acr</code> <code>.app</code></td><td>Актёры и облики Diablo III.</td></tr>
+      <tr><td><code>.pkb</code> <code>.pkfx</code></td><td>Эффекты PopcornFX, какими их использует Warcraft III Reforged. Такой эффект открывается сам по себе и сразу проигрывается.</td></tr>
+      <tr><td><code>.wem</code></td><td>Собственный документ редактора. При открытии программа спрашивает, в каком из профилей, которые он несёт, его показать.</td></tr>
+      <tr><td><code>.glb</code> <code>.gltf</code> <code>.fbx</code> <code>.obj</code></td><td>glTF, FBX и OBJ. При открытии показывается размер, который получит модель, и её числа можно прочитать в другой единице.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Текстуры, которые называет модель игры, берутся из собственных архивов этой игры; программа сама находит их для каждой установленной игры. В окне <span class="ui">Настройки</span> игре можно указать другое место.</p>
+
+<p class="next"><a href="navigation.html">Далее: перемещение по виду</a></p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

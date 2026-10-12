@@ -36,7 +36,7 @@ Profiles, Materials and Mesh · ten steps · the house and its pictures are in t
 
 Warcraft III's Water Elemental is repainted with the fifty frames of a fountain, the frames are set playing on a loop, and the pattern is sent drifting across its body.
 
-Materials and Animations · twelve steps · needs Warcraft III: Reforged
+Materials and Animations · thirteen steps · needs Warcraft III: Reforged
 
 ### [A rest pose for the grunt](tutorial-repose.md)
 

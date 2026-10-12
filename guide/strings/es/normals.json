@@ -1,0 +1,34 @@
+{
+  "_lang": "Español",
+  "title": "Normales",
+  "standfirst": "Normales decide cómo recoge la luz la superficie: qué aristas se sombrean suaves y cuáles duras, dónde se dobla una normal a mano, y las tangentes a través de las cuales se lee un mapa de normales. Nada de esto mueve un vértice.",
+
+  "alt.shot": "El espacio de trabajo Normales: un héroe dibujado en manchas planas de colores pastel, un color por cada grupo de suavizado, el panel Normales a la derecha con una lista de cuatro tipos de problema con botones Seleccionar y Arreglar, y ocho marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.normals}}, dibujado como {{UI:viewport.shading.clay}} con {{UI:edit.normals.view.groups}} activado: cada grupo de suavizado en un color propio.",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> El nivel, las tres herramientas ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} y {{UI:edit.normals.rotate}}) y la selección por bucle, por grupo de suavizado o por arista dura.",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} y {{UI:edit.normals.group}}.",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Lo que se les hace a las normales una a una: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copiar y pegar, {{UI:edit.mesh.tool.flip}}.",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, que las vuelve a crear a partir de las normales y las UV.",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> El recuento de problemas. El panel los lista.",
+  "leg.panel": "<strong>El panel {{UI:ribbon.mode.normals}}.</strong> Los problemas por tipo, los comandos de suavizado con su ángulo y, después, una tarjeta por cada uno de los grupos de la cinta de opciones.",
+  "leg.hint": "<strong>La ayuda.</strong> Qué hace un clic en el nivel que está activo.",
+  "leg.bar": "<strong>La barra de la vista.</strong> Cómo se dibuja el modelo mientras se trabaja en sus normales se elige aquí, no en la cinta de opciones: {{UI:viewport.shading.clay}} en la segunda placa, y los grupos de suavizado, las aristas duras y las líneas de las normales en la tercera.",
+
+  "for.p1": "Que una arista se lea como un pliegue o como una curva no está en la forma. Está en las normales que tiene a cada lado. Donde los dos lados comparten una normal, la luz pasa rodando sobre la arista, y la arista es <strong>suave</strong>. Donde no, la luz se rompe, y la arista es <strong>dura</strong>. Este espacio de trabajo fija eso, arista por arista o todo de una vez por ángulo. Los polígonos que encierran las aristas duras son un <strong>grupo de suavizado</strong>.",
+  "for.p2": "Más allá de eso, edita las normales directamente: las apunta en dirección contraria a un punto, las gira, copia una sobre otras. Una normal fijada a mano es <strong>personalizada</strong>, y se queda como se fijó hasta que {{UI:edit.normals.reset}} la devuelve. Y reconstruye las <strong>tangentes</strong>, a través de las cuales se lee un mapa de normales y que se estropean cuando cambian las UV o las normales que tienen debajo.",
+
+  "s.view": "<strong>Una vista que muestra el sombreado y nada más.</strong> Se configura en la <a href=\"navigation.html#menu-modes\">barra de la vista</a>, y la rueda lo repite. La segunda placa tiene {{UI:viewport.shading.clay}}: {{UIT:edit.normals.view.clay.tip}}. La tercera tiene {{UI:edit.normals.view.groups}}: {{UIT:edit.normals.view.groups.tip}}. {{UI:edit.normals.view.hard}}: {{UIT:edit.normals.view.hard.tip}}. {{UI:edit.normals.view.lines}}: {{UIT:edit.normals.view.lines.tip}}. Las tangentes se dibujan desde la misma placa.",
+  "s.angle": "<strong>El ángulo</strong> que hay junto a {{UI:edit.normals.auto_smooth}} en el panel. Las caras que se unen con más que ese ángulo reciben una arista dura. Empieza en 60 grados.",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong> y <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong>, bajo {{UI:edit.normals.card.smooth}}: lo que {{UI:edit.normals.auto_smooth}} deja como está, y dónde rompe siempre.",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}.</strong> Cómo se reparten la normal de un vértice las caras que lo rodean: {{UI:edit.normals.weighting.even}}, {{UI:edit.normals.weighting.angle}}, {{UI:edit.normals.weighting.area}} o {{UI:edit.normals.weighting.area_angle}}.",
+  "s.level": "<strong>El nivel.</strong> El primero después de {{UI:edit.mesh.level.mesh}} es automático ({{KEY:normals_level_auto}}): {{UIT:edit.normals.level.auto.tip}}. Sirve para la mayor parte del trabajo, ya que {{UI:edit.mesh.tool.hard}} y {{UI:edit.mesh.tool.soft}} toman aristas y {{UI:edit.normals.group}} toma polígonos.",
+
+  "w.1": "En la barra de la vista, pon la segunda placa en {{UI:viewport.shading.clay}}, o marca {{UI:edit.normals.view.groups}} en la tercera, para que el sombreado sea todo lo que hay que ver.",
+  "w.2": "Pulsa {{UI:edit.normals.auto_smooth}} y mueve su ángulo hasta que la mayoría de las aristas estén bien.",
+  "w.3": "Arregla el resto a mano: selecciona aristas y pulsa {{UI:edit.mesh.tool.hard}} o {{UI:edit.mesh.tool.soft}}, o selecciona polígonos y pulsa {{UI:edit.normals.group}}.",
+  "w.4": "Donde una cara que debería ser plana se siga sombreando como si se curvara, selecciónala y pulsa {{UI:edit.normals.favor}}.",
+  "w.5": "Reconstruye las tangentes con {{UI:edit.normals.tangents.rebuild}}, y luego repasa lo que {{UI:ribbon.group.normals_check}} siga listando. Cada tipo de problema tiene un botón que lo selecciona y otro que lo arregla.",
+  "note": "<strong>Un mapa de normales se horneó para las normales que tenía la malla.</strong> Cambia las normales de una malla que lleva uno y el mapa ya no se lee como se pintó; el panel lo dice cuando es el caso. Y un archivo de Warcraft III conserva las normales personalizadas tal como están, pero no recuerda que eran personalizadas.",
+
+  "next": "Siguiente: Piel"
+}

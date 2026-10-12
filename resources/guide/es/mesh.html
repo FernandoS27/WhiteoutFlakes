@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Malla - Guía de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guía</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La ventana</a>
+<a class="sec" href="index.html#modes">Dos modos</a>
+<a class="sec" href="index.html#file">El recuadro y el menú Archivo</a>
+<a class="sec" href="index.html#menus">Los menús</a>
+<a class="sec" href="index.html#ribbon">La cinta de opciones</a>
+<a class="sec" href="index.html#rail">La barra lateral y los espacios de trabajo</a>
+<a class="sec" href="index.html#tabs">Pestañas de documento</a>
+<a class="sec" href="index.html#panels">Paneles, ventanas y la bandeja</a>
+<a class="sec" href="index.html#open">Abrir un modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moverse por la vista</a>
+<a class="sec" href="navigation.html#mouse">El ratón</a>
+<a class="sec" href="navigation.html#fly">Volar</a>
+<a class="sec" href="navigation.html#frame">Encuadrar</a>
+<a class="sec" href="navigation.html#cube">El Cubo de vista</a>
+<a class="sec" href="navigation.html#menu">La barra de la vista</a>
+<a class="sec" href="navigation.html#cameras">Cámaras del modelo</a>
+<a class="sec" href="navigation.html#trackpad">En el trackpad de un Mac</a>
+<a class="sec" href="navigation.html#hand">Para la mano izquierda</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edición</a>
+<button class="fold" type="button" aria-label="Mostrar u ocultar las páginas de esta sección" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Los once espacios de trabajo</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, guardar, salir</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Deshacer y Rehacer</a>
+<a class="sec" href="edit-mode.html#select">Seleccionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Rotar y Escalar</a>
+<a class="sec" href="edit-mode.html#wheel">La rueda</a>
+<a class="sec" href="edit-mode.html#tools">Herramientas que primero muestran y después cambian</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que comparten los espacios de trabajo</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodos</a>
+<a class="sec" href="nodes.html#for">Para qué sirve</a>
+<a class="sec" href="nodes.html#controls">Los controles más importantes</a>
+<a class="sec" href="nodes.html#setup">Cómo se configura</a>
+<a class="sec" href="nodes.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part current" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malla</a>
+<a class="sec" href="mesh.html#for">Para qué sirve</a>
+<a class="sec" href="mesh.html#controls">Los controles más importantes</a>
+<a class="sec" href="mesh.html#setup">Cómo se configura</a>
+<a class="sec" href="mesh.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para qué sirve</a>
+<a class="sec" href="uv.html#controls">Los controles más importantes</a>
+<a class="sec" href="uv.html#setup">Cómo se configura</a>
+<a class="sec" href="uv.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">Para qué sirve</a>
+<a class="sec" href="normals.html#controls">Los controles más importantes</a>
+<a class="sec" href="normals.html#setup">Cómo se configura</a>
+<a class="sec" href="normals.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Piel</a>
+<a class="sec" href="skin.html#for">Para qué sirve</a>
+<a class="sec" href="skin.html#controls">Los controles más importantes</a>
+<a class="sec" href="skin.html#setup">Cómo se configura</a>
+<a class="sec" href="skin.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para qué sirve</a>
+<a class="sec" href="physics.html#modes">Dos modos</a>
+<a class="sec" href="physics.html#controls">Los controles más importantes</a>
+<a class="sec" href="physics.html#setup">Cómo se configura</a>
+<a class="sec" href="physics.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiales</a>
+<a class="sec" href="materials.html#for">Para qué sirve</a>
+<a class="sec" href="materials.html#controls">Los controles más importantes</a>
+<a class="sec" href="materials.html#setup">Cómo se configura</a>
+<a class="sec" href="materials.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efectos</a>
+<a class="sec" href="effects.html#for">Para qué sirve</a>
+<a class="sec" href="effects.html#controls">Los controles más importantes</a>
+<a class="sec" href="effects.html#setup">Cómo se configura</a>
+<a class="sec" href="effects.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animaciones</a>
+<a class="sec" href="animations.html#for">Para qué sirve</a>
+<a class="sec" href="animations.html#controls">Los controles más importantes</a>
+<a class="sec" href="animations.html#setup">Cómo se configura</a>
+<a class="sec" href="animations.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfiles</a>
+<a class="sec" href="profiles.html#for">Para qué sirve</a>
+<a class="sec" href="profiles.html#controls">Los controles más importantes</a>
+<a class="sec" href="profiles.html#setup">Cómo se configura</a>
+<a class="sec" href="profiles.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Taller</a>
+<a class="sec" href="workshop.html#for">Para qué sirve</a>
+<a class="sec" href="workshop.html#tools">Las herramientas</a>
+<a class="sec" href="workshop.html#controls">Los controles de Transferir animaciones</a>
+<a class="sec" href="workshop.html#work">Cómo se trabaja</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriales</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa a partir de una caja</a>
+<a class="sec" href="tutorial-house.html#tools">Lo que usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un modelo nuevo</a>
+<a class="sec" href="tutorial-house.html#floor">2. El suelo: una caja</a>
+<a class="sec" href="tutorial-house.html#walls">3. Las paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. El tejado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un hastial rehundido</a>
+<a class="sec" href="tutorial-house.html#corners">6. Esquinas achaflanadas</a>
+<a class="sec" href="tutorial-house.html#mirror">7. El otro extremo, por reflejo</a>
+<a class="sec" href="tutorial-house.html#slice">8. Más puntos para doblar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Dóblala</a>
+<a class="sec" href="tutorial-house.html#next">10. Guárdala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Un mapa UV para la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Al espacio de trabajo UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Mira dónde se rompe el mapa</a>
+<a class="sec" href="tutorial-uv.html#base">4. La primera costura: alrededor de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Tres bucles más</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Quita un corte: el hastial</a>
+<a class="sec" href="tutorial-uv.html#roof">7. El tejado, y las aristas cortas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplanar y empaquetar: Despliegue rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anillos</a>
+<a class="sec" href="tutorial-uv.html#save">10. Comprueba y guarda</a>
+<a class="sec" href="tutorial-uv.html#paint">Y después: píntala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Perfiles y materiales para la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un perfil para Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Mira lo que falta</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Trae la pintura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Tres más, por las otras dos puertas</a>
+<a class="sec" href="tutorial-materials.html#material">6. El material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un segundo material, para Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dale a la malla su material</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Dóblala un poco</a>
+<a class="sec" href="tutorial-materials.html#save">10. Mira y guarda</a>
+<a class="sec" href="tutorial-materials.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elemental de maná</a>
+<a class="sec" href="tutorial-mana.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abre el Elemental de agua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Al modo de edición, y a Materiales</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Trae los cincuenta fotogramas</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dale al cuerpo el primer fotograma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo mismo para el mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Pon los fotogramas en reproducción</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. El conjunto del mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abre el Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un bucle global en el que poner las claves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Dos claves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suaviza la entrada y la salida</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reprodúcelo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guárdalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una pose de reposo para el bruto</a>
+<a class="sec" href="tutorial-repose.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abre el bruto</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Al modo de edición, y a Nodos</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activa Posar y calcula</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levanta la cabeza</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la cabeza hacia el frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Separa las manos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Conviértela en el reposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reprodúcelo</a>
+<a class="sec" href="tutorial-repose.html#save">Luego, guárdalo</a>
+<a class="sec" href="tutorial-repose.html#next">Y después</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="mesh">
+<p class="eyebrow">Modo de edición · Espacio de trabajo</p>
+<h1>Malla</h1>
+<p class="standfirst">Malla edita la superficie del modelo. En su nivel superior trabaja con mallas enteras: cuáles hay, qué lleva puesto cada una, cómo se fusionan y se dividen. Por debajo de él es una herramienta de modelado para vértices, aristas, bordes y polígonos.</p>
+
+<figure class="shot">
+  <img src="../img/ws-mesh.webp" width="1600" height="900" loading="lazy" alt="El espacio de trabajo Malla en el nivel Polígono: un héroe dibujado con las aristas de sus polígonos, parte de su túnica seleccionada, una cinta de opciones de pequeños botones de icono, el panel Malla a la derecha con una lista de mallas y una rejilla de botones de herramienta, y seis marcas numeradas.">
+  <figcaption><span class="ui">Malla</span> en el nivel <span class="ui">Polígono</span>, con parte de la túnica seleccionada.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Nivel</span>.</strong> Qué selecciona un clic: <span class="ui">Malla</span>, <span class="ui">Vértice</span>, <span class="ui">Arista</span>, <span class="ui">Borde</span> o <span class="ui">Polígono</span>.</li>
+  <li><strong><span class="ui">Selección</span>.</strong> Todo, nada y lo inverso, ampliar y reducir, lo que está conectado, bucles y anillos, convertir una selección a otro nivel, y si un arrastre es una caja o un lazo.</li>
+  <li><strong><span class="ui">Transformar</span>.</strong> El gizmo, su espacio y su ajuste, y los interruptores que cambian lo que hace un movimiento.</li>
+  <li><strong>Los grupos propios del nivel.</strong> Aquí, <span class="ui">Polígono</span>, <span class="ui">Partes</span> y <span class="ui">Topología</span>. Cada botón es un icono, y su descripción emergente tiene su nombre.</li>
+  <li><strong>El panel <span class="ui">Malla</span>.</strong> La lista de mallas, la línea de ayuda del nivel y, bajo <span class="ui">Herramienta</span>, las mismas herramientas como botones con sus nombres.</li>
+  <li><strong>La tira.</strong> La transformación en números.</li>
+</ol>
+
+<h2 id="for">Para qué sirve</h2>
+<p>La superficie de un modelo es una o más mallas, y cada una lleva un material. Un archivo de Warcraft III las llama geosets. En el nivel <span class="ui">Malla</span> el panel las lista, cada una con un ojo que la oculta de la vista, y muestra un formulario para las seleccionadas: nombre, material, color de vértice y alfa, indicadores y estadísticas. La cinta de opciones las fusiona, las duplica y las elimina, crea formas nuevas y contiene las herramientas que rehacen una malla entera: <span class="ui">A cuadriláteros</span>, <span class="ui">Retopologizar</span>, <span class="ui">Simetrizar</span>, <span class="ui">Reflejar</span> y el <span class="ui">Gizmo de control</span>.</p>
+<p>En los cuatro niveles de elementos la mitad derecha de la cinta de opciones pasa a ser las herramientas de ese nivel, y el panel las muestra otra vez, por su nombre, bajo <span class="ui">Herramienta</span>. Esa rejilla es el sitio más fácil para aprenderlas.</p>
+<p>Un modelo de un juego es todo triángulos. <span class="ui">A cuadriláteros</span> y <span class="ui">A polígonos</span> los unen en cuadriláteros y en polígonos mayores con los que trabajar, y conservan por debajo los triángulos del archivo. Por eso aquí una arista nunca es una diagonal, y por eso el grupo <span class="ui">Topología</span> tiene herramientas que solo eligen triángulos.</p>
+
+<h2 id="controls">Los controles más importantes</h2>
+<p>La mayoría de estos muestran una vista previa y esperan a <kbd>Intro</kbd>: véase <a href="edit-mode.html#tools">herramientas que primero muestran</a>. Cada uno funciona en los niveles donde tiene sentido, y su botón está en el grupo de ese nivel.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>Qué hace</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Nivel</span></td><td><span class="ui">Vértice</span>, <span class="ui">Arista</span>, <span class="ui">Borde</span> y <span class="ui">Polígono</span>, en ese orden. La tecla del nivel en el que estás, o 5, vuelve a <span class="ui">Malla</span>.</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+      <tr><td><kbd>Mayús</kbd> en el gizmo</td><td>En los niveles <span class="ui">Polígono</span>, <span class="ui">Borde</span> y <span class="ui">Arista</span>, <kbd>Mayús</kbd> pulsada al empezar un arrastre trabaja sobre geometría nueva en lugar de sobre la selección: <span class="ui">Mover</span> extruye, <span class="ui">Escalar</span> inserta y <span class="ui">Rotar</span> gira en bisagra. Queda hecho al soltar el botón, sin ningún cuadro que confirmar.</td><td></td></tr>
+      <tr><td><span class="ui">Extruir</span></td><td>Levantar los polígonos seleccionados con paredes alrededor. Las UV de las paredes son una línea de la textura hasta que se despliegan</td><td class="keys"><kbd>Mayús</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Insertar</span></td><td>Un anillo de polígonos dentro de la selección; la textura se queda donde estaba</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">Chaflán</span></td><td>Sustituir cada arista seleccionada por una tira</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Corte en bucle</span></td><td>Apunta a una arista para ver su anillo y haz clic para cortar un bucle a través</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">Cortar</span></td><td>Haz clic sobre la superficie para cortar aristas nuevas</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Conectar</span></td><td>Unir los vértices seleccionados a través de sus polígonos, o añadir aristas entre las aristas seleccionadas</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">Soldar</span></td><td>Fusionar a la vez los puntos seleccionados más cercanos que el umbral</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Soldar a destino</span></td><td>Haz clic en un vértice y luego en el vértice sobre el que soldarlo</td><td class="keys"><kbd>Mayús</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Puente</span></td><td>Unir dos bucles de borde con una banda de polígonos</td><td class="keys"><kbd>Mayús</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Quitar</span></td><td>Disolver: la superficie sigue cerrada</td><td class="keys"><kbd>X</kbd>, <kbd>Retroceso</kbd></td></tr>
+      <tr><td><span class="ui">Eliminar</span></td><td>Elimina los polígonos seleccionados y deja un agujero, mientras que <span class="ui">Quitar</span> cierra la superficie sobre lo que quita.</td><td class="keys"><kbd>Supr</kbd></td></tr>
+      <tr><td><span class="ui">Separar</span></td><td>Sacar los polígonos seleccionados de su malla</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Simetrizar</span></td><td>Sustituir un lado de la malla por un reflejo del otro</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Gizmo de control</span></td><td>Rodea las mallas seleccionadas con una red de puntos de control: mover sus puntos dobla las mallas de dentro</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Crear</span></td><td>Elige una forma y haz clic en la vista para colocarla, dimensionar su base y levantarla. Se convierte en una malla nueva.</td><td class="keys"><kbd>Mayús</kbd>+<kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">A cuadriláteros</span></td><td>Unir pares de triángulos en cuadriláteros, conservando los triángulos del archivo</td><td class="keys"><kbd>Q</kbd></td></tr>
+      <tr><td><span class="ui">Retopologizar</span></td><td>Reconstruye las mallas como cuadriláteros limpios que siguen su forma, conservando UV, piel y aristas duras. Se ejecuta en segundo plano.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>Q</kbd></td></tr>
+      <tr><td><span class="ui">Fusionar</span></td><td>Fusiona las mallas seleccionadas en la principal: una malla, con el material, el color y los indicadores de la principal</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Cómo se configura</h2>
+<ul>
+  <li><strong><span class="ui">Seleccionar a través</span>.</strong> Elegir también los elementos detrás de la superficie. Desactivado, un clic o una caja solo toman lo que mira hacia ti.</li>
+  <li><strong><span class="ui">Simetría</span>.</strong> Reflejar cada selección, movimiento y herramienta en el plano del modelo.</li>
+  <li><strong><span class="ui">Conservar UV</span>.</strong> Los vértices movidos se deslizan bajo la textura en lugar de arrastrarla.</li>
+  <li><strong><span class="ui">Recalcular normales</span>.</strong> Volver a sombrear las caras alrededor de lo movido; desactivado conserva las normales del archivo.</li>
+  <li><strong><span class="ui">Ajustar a vértice</span></strong> y <strong><span class="ui">Soldar al ajustar</span>.</strong> Al mover, el punto principal se ajusta al punto bajo el puntero. Al soltar, cada punto movido que quedó sobre otro se suelda a él.</li>
+  <li><strong><span class="ui">Espacio</span>.</strong> Para una malla, los cuatro significan: Mundo: los ejes del modelo · Local: los de la selección, su normal media y su arista más larga · Padre: el hueso al que está ligada la selección · Vista: los de la pantalla.</li>
+  <li><strong>Qué se dibuja.</strong> El ojo de una malla en el panel solo la oculta de la vista. <span class="ui">Geosets</span>, en la tercera placa de la <a href="navigation.html#menu-modes">barra de la vista</a>, tiene las mismas casillas geoset por geoset, con <span class="ui">Mostrar todos</span> y <span class="ui">Ocultar todos</span>. <span class="ui">Mallas ocultas</span>, debajo, dibuja un fantasma de cada malla que el propio modelo oculta en reposo.</li>
+  <li><strong><span class="ui">Generar niveles de detalle</span></strong>, en el grupo <span class="ui">LOD</span> del nivel <span class="ui">Malla</span>. La exportación .mdx escribe LOD 1-3, hechos a partir de LOD 0, tras cada geoset de LOD 0. Desactivado, escribe solo LOD 0, que el juego dibuja con cualquier ajuste. Con esto activado, <span class="ui">LOD</span>, en la segunda placa de la barra de la vista, elige uno de esos niveles para mirarlo, y <span class="ui">Nivel de vista previa</span>, en el panel, es la misma elección: Muestra el nivel elegido tal como lo escribirá la exportación; los niveles de elementos quedan desactivados mientras tanto.</li>
+</ul>
+
+<h2 id="work">Cómo se trabaja</h2>
+<ol>
+  <li>Elige el nivel: de <kbd>1</kbd> a <kbd>4</kbd>.</li>
+  <li>Selecciona. Un clic, <kbd>Mayús</kbd> para añadir, un doble clic para un bucle. <kbd>L</kbd> toma todo lo que está conectado a la selección y <kbd>Ctrl</kbd>+<kbd>RePág</kbd> la amplía en un anillo.</li>
+  <li>Muévelo con el gizmo, o inicia una herramienta: desde la cinta de opciones, desde la rejilla del panel, desde la rueda o con su tecla.</li>
+  <li>Ajusta la vista previa y luego <kbd>Intro</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshace la herramienta entera.</li>
+</ol>
+<p>El <a href="tutorial-house.html">tutorial</a> construye una casa de esta forma, a partir de una caja.</p>
+<div class="note"><p><strong>Una superficie nueva necesita una textura.</strong> Una herramienta que crea polígonos no puede inventar lo que hay pintado en ellos. La propia descripción emergente de <span class="ui">Extruir</span> lo dice: «Levantar los polígonos seleccionados con paredes alrededor. Las UV de las paredes son una línea de la textura hasta que se despliegan». Despliega en <a href="uv.html">UV</a> lo que haya creado una herramienta.</p></div>
+
+<p class="next"><a href="uv.html">Siguiente: UV</a></p>
+
+</article>
+    <footer>
+      <p>Las imágenes están tomadas del programa y los nombres de sus controles se leen de sus propios catálogos, así que cada página describe la compilación con la que venía. Las imágenes muestran la interfaz en inglés.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III son marcas comerciales de Blizzard Entertainment, Inc. WhiteoutFlakes es un proyecto independiente, que no está afiliado a Blizzard ni cuenta con su respaldo, y solo lee recursos que el usuario ya posee.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

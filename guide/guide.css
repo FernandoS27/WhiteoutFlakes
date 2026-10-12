@@ -44,6 +44,13 @@
   color-scheme: light;
 }
 
+/* A Han character is drawn by the first face in the list that has it, so each East Asian
+   language puts its own faces ahead of the other three's. */
+:root:lang(ja)      { --body: "Noto Sans", "Segoe UI", "Noto Sans JP", "Yu Gothic UI", "Hiragino Sans", Meiryo, system-ui, sans-serif; }
+:root:lang(ko)      { --body: "Noto Sans", "Segoe UI", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+:root:lang(zh-Hans) { --body: "Noto Sans", "Segoe UI", "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+:root:lang(zh-Hant) { --body: "Noto Sans", "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif; }
+
 html { -webkit-text-size-adjust: 100%; }
 [hidden] { display: none !important; }
 

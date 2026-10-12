@@ -1,0 +1,41 @@
+{
+  "_lang": "Русский",
+  "title": "Материалы",
+  "standfirst": "«Материалы» правят то, чем рисуется поверхность: материалы модели, слои, из которых построен каждый, и текстуры, которые называют слои. Образец вверху панели показывает выбранный материал отдельно, а модель тем временем продолжает проигрываться в виде.",
+
+  "alt.shot": "Рабочая область «Материалы»: герой проигрывается в виде, а справа панель «Материалы» с освещённой сферой, которая носит выбранный материал, списком, в котором только этот один материал, а ниже — имя материала, его слои и режим смешивания и текстуры первого слоя. Четыре нумерованные метки.",
+  "fig.shot": "Рабочая область {{UI:ribbon.mode.materials}} на модели Reforged с одним материалом.",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}.</strong> {{UI:mat.new}}, {{UI:mat.copy}}, {{UI:mat.delete}}, {{UI:mat.rename}} и {{UI:mat.purge}}. Они действуют на материалы или на текстуры — смотря на какой вкладке стоит панель.",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}.</strong> Как показан образец: его {{UI:preview.shape}}, его {{UI:preview.backdrop}}, его {{UI:preview.tiling}}, какой {{UI:preview.view}} материала и анимируется ли он.",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}.</strong> Модель в виде здесь проигрывается, поэтому её кнопки воспроизведения остаются.",
+  "leg.panel": "<strong>Панель {{UI:ribbon.mode.materials}}</strong> с двумя вкладками. На вкладке {{UI:mat.panel.tab.materials}} — образец, список и форма выбранного материала. Вкладка {{UI:mat.panel.tab.textures}} перечисляет все текстуры, которые называет модель.",
+
+  "for.p1": "Материал — это стопка <strong>слоёв</strong>, нарисованных один поверх другого. У каждого слоя есть {{UI:mat.field.filter_mode}}, который говорит, как слой ложится на то, что под ним, текстуры, которые он читает, {{UI:mat.field.alpha}} и набор переключателей {{UI:mat.field.shading}}. Слой Reforged (HD) читает шесть текстур, по одной на каждую задачу: {{UI:mat.slot.diffuse}}, {{UI:mat.slot.normal}}, {{UI:mat.slot.orm}}, {{UI:mat.slot.emissive}}, {{UI:mat.slot.team}} и {{UI:mat.slot.environment}}.",
+  "for.p2": "Меш носит один материал, а один материал могут носить многие меши. Список говорит, сколько мешей использует каждый материал, раздел {{UI:mat.section.used_by}} называет их, а в разделе {{UI:mat.section.geosets}} мешу дают другой материал.",
+  "for.p3": "Материалы принадлежат профилю. У документа, который несёт и профиль Reforged, и профиль Classic, два набора материалов поверх одной геометрии, и эта рабочая область правит набор активного профиля: см. <a href=\"profiles.html\">Профили</a>.",
+
+  "c.purge": "Удаляет все материалы, которые не использует ни один меш и ни один эмиттер.",
+  "c.layers": "Кнопки {{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} и {{UI:mat.layer.down}} строят стопку. {{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} или {{UI:edit.filter.modulate2x}}.",
+  "c.shading": "По флажку на каждый переключатель, среди них {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} и {{UI:mat.bit.ambient_occlusion}}.",
+  "c.shader": "Какой из шейдеров игры рисует слой: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} или {{UI:mat.shader.sd}}.",
+  "c.tvanim": "Команда {{UI:curves.add_texture_animation}} даёт её слою. После этого {{UI:tvanim.open}} двигает, поворачивает и масштабирует UV слоя во времени.",
+  "c.tex.new": "На вкладке {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
+  "c.tex.relink": "На вкладке {{UI:mat.panel.tab.textures}}, где кнопка {{UI:mat.rename}} становится кнопкой {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.rebake": "На вкладке {{UI:mat.panel.tab.textures}}. Перерисовывает текстуры из одного набора UV модели в другой, чтобы новая раскладка сохранила старый рисунок.",
+
+  "s.shape": "<strong>{{UI:preview.shape}} и {{UI:preview.backdrop}}.</strong> Образец — это {{UI:preview.shape.sphere}}, {{UI:preview.shape.box}}, {{UI:preview.shape.cylinder}} или {{UI:preview.shape.plane}} на одном из фонов: {{UI:preview.backdrop.checker}}, {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} или {{UI:preview.backdrop.white}}. Шахматка видна сквозь всё, что прозрачно.",
+  "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}} или один только канал материала: его цвет, его нормали, его шероховатость и так далее.",
+  "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong> — у каждого слоя: какой из наборов UV меша читает слой.",
+
+  "w.1": "Выберите материал в списке. Образец покажет его.",
+  "w.2": "Измените слой: его текстуры, режим смешивания, альфу, переключатели. И образец, и модель следуют за изменениями.",
+  "w.3": "Чтобы добавить новое изображение, перейдите на вкладку {{UI:mat.panel.tab.textures}} и нажмите {{UI:tex.new}}. Его можно взять из архивов игры или с диска, либо это может быть заменяемая текстура, например цвет команды.",
+  "w.4": "Чтобы дать мешу другой материал, воспользуйтесь разделом {{UI:mat.section.geosets}} здесь или списком материалов на панели рабочей области <a href=\"mesh.html\">Меш</a>.",
+  "w.5": "Командой {{UI:mat.purge}} удалите то, что осталось неиспользованным, на каждой вкладке.",
+  "note": "<strong>Материалы Общего профиля здесь не правятся.</strong> {{UIT:mat.panel.generic}}",
+
+  "next": "Далее: Эффекты"
+}

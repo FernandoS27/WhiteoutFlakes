@@ -1,0 +1,42 @@
+{
+  "_lang": "Français",
+  "title": "Maillage",
+  "standfirst": "Maillage modifie la surface du modèle. À son niveau le plus haut, il travaille sur des maillages entiers : lesquels existent, ce que chacun porte, comment ils fusionnent et se séparent. En dessous, c'est un outil de modélisation pour les sommets, les arêtes, les bordures et les polygones.",
+
+  "alt.shot": "L'espace de travail Maillage au niveau Polygone : un héros dessiné avec les arêtes de ses polygones, une partie de sa robe sélectionnée, un ruban de petits boutons à pictogramme, le panneau Maillage à droite avec une liste de maillages et une grille de boutons d'outils, et six repères numérotés.",
+  "fig.shot": "{{UI:ribbon.mode.mesh}} au niveau {{UI:edit.mesh.level.polygon}}, avec une partie de la robe sélectionnée.",
+  "leg.level": "<strong>{{UI:ribbon.group.level}}.</strong> Ce que sélectionne un clic : {{UI:edit.mesh.level.mesh}}, {{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} ou {{UI:edit.mesh.level.polygon}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Tout, rien et l'inverse, étendre et réduire, ce qui est lié, les boucles et les anneaux, la conversion d'une sélection vers un autre niveau, et le choix entre cadre et lasso pour un glissement.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> Le gizmo, son repère et son aimantation, et les interrupteurs qui changent ce que fait un déplacement.",
+  "leg.tools": "<strong>Les groupes propres au niveau.</strong> Ici {{UI:ribbon.group.polygon}}, {{UI:ribbon.group.parts}} et {{UI:ribbon.group.topology}}. Chaque bouton est un pictogramme, et son infobulle donne son nom.",
+  "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.mesh}}.</strong> La liste des maillages, la ligne d'aide du niveau et, sous {{UI:edit.mesh.section.tool}}, les mêmes outils sous forme de boutons qui portent leur nom.",
+  "leg.strip": "<strong>La bande.</strong> La transformation en nombres.",
+
+  "for.p1": "La surface d'un modèle est faite d'un ou de plusieurs maillages, qui portent chacun un matériau. Un fichier Warcraft III les appelle des geosets. Au niveau {{UI:edit.mesh.level.mesh}}, le panneau les liste, chacun avec un œil qui le masque dans la vue, et montre un formulaire pour ceux qui sont sélectionnés : nom, matériau, couleur et alpha de sommet, indicateurs et statistiques. Le ruban les fusionne, les duplique et les supprime, crée de nouvelles formes, et contient les outils qui retravaillent un maillage en entier : {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} et le {{UI:edit.mesh.tool.lattice}}.",
+  "for.p2": "Aux quatre niveaux d'éléments, la moitié droite du ruban devient les outils de ce niveau, et le panneau les montre de nouveau par leur nom sous {{UI:edit.mesh.section.tool}}. Cette grille est l'endroit le plus commode pour les apprendre.",
+  "for.p3": "Un modèle venu d'un jeu n'est fait que de triangles. {{UI:edit.mesh.tool.to_quads}} et {{UI:edit.mesh.tool.to_polygons}} les réunissent en quadrilatères et en polygones plus grands pour y travailler, et gardent en dessous les triangles du fichier. C'est pourquoi une arête n'est ici jamais une diagonale, et pourquoi le groupe {{UI:ribbon.group.topology}} a des outils qui ne font que choisir les triangles.",
+
+  "controls.p1": "La plupart d'entre eux affichent un aperçu et attendent {{KEY1:apply}} : voir <a href=\"edit-mode.html#tools\">les outils qui montrent d'abord</a>. Chacun fonctionne aux niveaux où il a un sens, et son bouton est dans le groupe de ce niveau.",
+  "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} et {{UI:edit.mesh.level.polygon}}, dans cet ordre. La touche du niveau où vous êtes, ou {{KEYT:level_none}}, revient à {{UI:edit.mesh.level.mesh}}.",
+  "c.shift.name": "<kbd>Maj</kbd> sur le gizmo",
+  "c.shift": "Aux niveaux {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} et {{UI:edit.mesh.level.edge}}, <kbd>Maj</kbd> maintenue au début d'un glissement travaille sur de la géométrie nouvelle au lieu de la sélection : {{UI:edit.move}} extrude, {{UI:edit.scale}} incruste et {{UI:edit.rotate}} fait charnière. C'est fait dès que le bouton est relâché, sans boîte à confirmer.",
+  "c.delete": "Supprime les polygones sélectionnés et laisse un trou, là où {{UI:edit.mesh.tool.remove}} referme la surface sur ce qu'il enlève.",
+
+  "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Quand elle est désactivée, un clic ou un cadre ne prend que ce qui vous fait face.",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",
+  "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}.</strong> {{UIT:edit.mesh.tool.preserve_uvs.tip}}.",
+  "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}.</strong> {{UIT:edit.mesh.transform.recompute_normals.tip}}.",
+  "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong> et <strong>{{UI:edit.mesh.transform.weld_on_snap}}.</strong> {{UIT:edit.mesh.transform.snap_vertex.tip}}. {{UIT:edit.mesh.transform.weld_on_snap.tip}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> Pour un maillage, les quatre signifient ceci. {{UIT:edit.space.mesh.tip}}.",
+  "s.hidden": "<strong>Ce qui est dessiné.</strong> L'œil d'un maillage dans le panneau ne le masque que dans la vue. {{UI:viewport.geosets}}, sur la troisième plaque de la <a href=\"navigation.html#menu-modes\">barre de vue</a>, a les mêmes coches geoset par geoset, avec {{UI:viewport.geosets.show_all}} et {{UI:viewport.geosets.hide_all}}. {{UI:viewport.show.hidden_meshes}}, en dessous, dessine un fantôme de chaque maillage que le modèle lui-même masque au repos.",
+  "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>, dans le groupe {{UI:ribbon.group.lods}} au niveau {{UI:edit.mesh.level.mesh}}. {{UIT:edit.mesh.lods.generate.tip}}. Quand il est activé, {{UI:menu.debug.lod}}, sur la deuxième plaque de la barre de vue, choisit l'un de ces niveaux à regarder, et {{UI:edit.mesh.lods.preview}}, dans le panneau, est le même choix : {{UIT:edit.mesh.lods.preview.tip}}.",
+
+  "w.1": "Choisissez le niveau : {{KEY:level_1}} à {{KEY:level_4}}.",
+  "w.2": "Sélectionnez. Un clic, <kbd>Maj</kbd> pour ajouter, un double-clic pour une boucle. {{KEY:select_linked}} prend tout ce qui est connecté à la sélection et {{KEY:select_grow}} l'étend d'un anneau.",
+  "w.3": "Déplacez la sélection avec le gizmo, ou lancez un outil : depuis le ruban, depuis la grille du panneau, depuis la roue, ou par sa touche.",
+  "w.4": "Ajustez l'aperçu, puis {{KEY1:apply}}. {{KEY:undo}} défait l'outil entier.",
+  "work.tutorial": "Le <a href=\"tutorial-house.html\">tutoriel</a> construit une maison de cette façon, en partant d'une boîte.",
+  "note": "<strong>Une surface nouvelle a besoin d'une texture.</strong> Un outil qui crée des polygones ne peut pas inventer ce qui est peint dessus. L'infobulle de l'outil {{UI:edit.mesh.tool.extrude}} le dit elle-même : « {{UIT:edit.mesh.tool.extrude.tip}} ». Dépliez dans <a href=\"uv.html\">UV</a> ce qu'un outil a créé.",
+
+  "next": "Suite : UV"
+}

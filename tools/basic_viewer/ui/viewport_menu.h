@@ -87,7 +87,7 @@ private:
     void BuildGeosets();
     void BuildWrittenAs(edit::EditSession& session);
     /// What the Shading plate reads: the surface, the workspace's own, or the
-    /// debug view picked in its place, and Edges when they are on.
+    /// debug view picked in its place, and Edges and Vertices when they are on.
     std::string ShadingText(const Frame& frame);
     std::string ViewText();
     /// A surface's or a debug view's name, as its row has it.

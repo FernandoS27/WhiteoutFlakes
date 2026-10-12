@@ -1,0 +1,37 @@
+{
+  "_lang": "한국어",
+  "title": "효과",
+  "standfirst": "효과는 파티클 이미터와 리본을 편집합니다. 모델은 뷰에서 물러나고, 선택한 효과가 무대에서 홀로 재생됩니다. 무대에서는 효과의 영역, 퍼짐, 비행이 드래그하는 핸들이 되고, 파티클의 수명에 걸친 모습은 패널에 펼쳐져 있습니다.",
+
+  "alt.shot": "효과 작업 공간: 빈 무대 위의 보라색 파티클 구름과 그 위에 그려진 흰 윤곽선과 주황색 축, 오른쪽에는 효과 목록, 텍스처 칸 격자, 파티클의 수명에 걸친 색 띠가 있는 효과 패널, 그리고 번호 표시 일곱 개.",
+  "fig.shot": "{{UI:ribbon.mode.effects}}: 모델의 파티클 이미터 하나가 무대에 올라 있고, {{UI:effects.tool.flight}} 도구를 들고 있습니다.",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}.</strong> {{UI:effects.new}}, {{UI:effects.duplicate}}, {{UI:effects.delete}}, {{UI:effects.rename}}.",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}.</strong> 뷰의 핸들이 효과의 어느 부분을 편집할지 정합니다. 이 종류의 이미터에서는 {{UI:effects.tool.area}}, {{UI:effects.tool.spread}}, {{UI:effects.tool.flight}}, {{UI:effects.tool.aim}}입니다.",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}.</strong> {{UI:effects.motion}}, {{UI:effects.show}}, {{UI:effects.emit}}: 무대가 효과를 어떻게 실어 나르는지, 그리고 그 옆에 무엇이 서는지 정합니다.",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}.</strong> 재생, 다시 시작, 한 단계씩 넘기기, 속도, 그리고 모델의 애니메이션 가운데 어느 것이 돌고 있는지.",
+  "leg.view": "<strong>무대.</strong> 효과와, 그 위에 그려진 손에 든 도구의 핸들.",
+  "leg.panel": "<strong>{{UI:effects.panel.title}} 패널.</strong> 모델의 효과들, 그다음 선택한 효과의 양식: {{UI:effects.texture}}, {{UI:effects.life}}, {{UI:effects.numbers}}.",
+  "leg.strip": "<strong>스트립.</strong> 애니메이션이 어디쯤인지, 그리고 효과가 거기서 방출하는지.",
+
+  "for.p1": "효과는 노드이며, 배치하고 연결하는 곳은 <a href=\"nodes.html\">노드</a>입니다. 하지만 그것을 효과로 만드는 것은 수치가 길게 이어지는 양식과, 움직일 때만 드러나는 모습입니다. 그래서 이 작업 공간은 모델을 화면에서 치우고 효과만 따로, 매번 똑같은 방식으로 재생해, 변경을 있는 그대로 볼 수 있게 합니다.",
+  "for.p2": "종류는 Warcraft III의 것입니다. {{UI:effects.new}}의 툴팁에 이름이 나옵니다: {{UIT:effects.new.tip}} 레일에는 프로필이 이 가운데 하나를 담을 수 있는 모델에서만 {{UI:ribbon.mode.effects}}가 있습니다.",
+
+  "c.ribbon": "리본에는 앞의 세 도구 자리에 리본만의 도구 세 개가 있습니다.",
+  "c.next": "패널의 목록에서 앞의 효과와 뒤의 효과.",
+
+  "s.animation": "<strong>{{UI:effects.animation}}.</strong> {{UIT:effects.animation.tip}} 죽은 것처럼 보이는 효과는 그저 자신이 방출하지 않는 애니메이션 안에 있을 뿐인 경우가 많습니다.",
+  "s.motion": "<strong>{{UI:effects.motion}}.</strong> {{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}.</strong> {{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}.</strong> {{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}.</strong> {{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}.</strong> {{UIT:effects.tick.tip}}",
+
+  "w.1": "패널의 목록에서 효과를 고릅니다. {{KEY:effects_previous}} 키와 {{KEY:effects_next}} 키로 목록을 차례로 넘깁니다.",
+  "w.2": "효과가 방출하는 애니메이션을 고릅니다. {{UI:effects.animation}} 상자에서 * 표시가 붙은 것들입니다.",
+  "w.3": "뷰에서 기즈모의 도구로 모양을 잡습니다. {{KEY:effects_tool_1}}부터 {{KEY:effects_tool_4}}까지입니다.",
+  "w.4": "패널에서 모습을 정합니다. 텍스처와 그 칸 가운데 어느 것을 재생할지, 그다음 파티클 수명의 시작, 중간, 끝에서의 색, 불투명도, 크기입니다.",
+  "w.5": "{{UI:effects.numbers}}를 읽습니다. 무대 위에 살아 있는 파티클 수를 게임이 그 이미터에 예약하는 수와 견주어 세며, 양식은 설정이 잘못되기 쉬운 곳에 주황색으로 경고를 적습니다.",
+  "note": "<strong>리본은 움직여야 합니다.</strong> 리본은 궤적이므로, 가만히 서 있으면 아무것도 그리지 않습니다. 무대의 {{UI:effects.motion}}을 {{UI:effects.motion.still}} 말고 다른 것으로 두세요.",
+
+  "next": "다음: 애니메이션"
+}

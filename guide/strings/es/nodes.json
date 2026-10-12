@@ -1,0 +1,37 @@
+{
+  "_lang": "Español",
+  "title": "Nodos",
+  "standfirst": "Nodos es el esqueleto, y todo lo demás que en un modelo es un punto en lugar de una superficie: huesos, auxiliares, puntos de anclaje, luces, cámaras, emisores, objetos de evento y formas de colisión. Aquí se crean, se nombran, se cuelgan unos de otros y se colocan donde reposan.",
+
+  "alt.shot": "El espacio de trabajo Nodos: un héroe con su esqueleto dibujado encima y un gizmo en el hueso raíz seleccionado, el panel Nodo a la derecha mostrando el nombre, el padre, la transformación en reposo y los indicadores de ese hueso, y cinco marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.nodes}}, con el hueso raíz seleccionado y el panel en su pestaña {{UI:edit.panel.tab.edit}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> {{UI:edit.select_all}}, {{UI:edit.select_invert}}, {{UI:edit.select_none}}, {{UI:edit.select_subtree}}, la ventana {{UI:edit.select_list}} y {{UI:edit.delete}}.",
+  "leg.hierarchy": "<strong>{{UI:ribbon.group.hierarchy}}.</strong> {{UI:edit.link}} y {{UI:edit.unlink}}: qué nodo cuelga de cuál.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}} y {{UI:edit.repose}}, con el {{UI:edit.space}} y el {{UI:edit.snap}} del gizmo.",
+  "leg.panel": "<strong>El panel {{UI:edit.panel.title}}</strong>, en tres pestañas: {{UI:edit.panel.tab.create}}, {{UI:edit.panel.tab.repose}} y {{UI:edit.panel.tab.edit}}.",
+  "leg.strip": "<strong>La tira.</strong> Dónde está el nodo seleccionado, en tres números que se pueden escribir.",
+
+  "for.p1": "La vista dibuja todos los nodos sobre el modelo. Un clic elige uno, y la pestaña {{UI:edit.panel.tab.edit}} del panel muestra entonces qué es: su nombre, su tipo y su padre bajo {{UI:edit.panel.section.identity}}, dónde reposa bajo {{UI:edit.panel.section.transform}}, sus {{UI:edit.panel.section.flags}} y, después, el formulario de su tipo. Una luz, una cámara, un emisor, un evento y una forma de colisión tienen ahí, cada uno, campos propios.",
+  "for.p2": "Lo que fija este espacio de trabajo es el <strong>reposo</strong>: dónde está cada nodo cuando ninguna animación lo mueve. {{UI:edit.move}} y {{UI:edit.rotate}} desplazan el esqueleto bajo la piel, y la malla se queda donde está. Para mover una articulación y que la malla la acompañe, activa {{UI:edit.repose}}. Para moverla a lo largo del tiempo, ve a <a href=\"animations.html\">Animaciones</a>, donde el mismo gizmo, en cambio, escribe claves.",
+
+  "c.create": "{{UIT:edit.create.pick}} Los tipos vienen en cinco grupos: {{UI:edit.create.category.skeleton}}, {{UI:edit.create.category.ingame}}, {{UI:edit.create.category.scene}}, {{UI:edit.create.category.collision}} y {{UI:edit.create.category.effects}}. Un hueso sigue pidiendo la siguiente articulación por debajo de él hasta que un clic derecho termina la cadena.",
+  "c.subtree": "Añade todo lo que cuelga de los nodos seleccionados. Un clic con <kbd>Mayús</kbd> en un nodo hace lo mismo para ese nodo.",
+  "c.walk.name": "Las teclas de flecha",
+  "c.walk": "Llevan la selección al padre, al primer hijo, o al hermano anterior o siguiente. Con <kbd>Ctrl</kbd>, en cambio, el nodo al que se llega se añade.",
+  "c.depth": "Cómo se ve el esqueleto a través del modelo: {{UI:edit.show.depth.occlude}}, {{UI:edit.show.depth.ghost}} o {{UI:edit.show.xray}}. La tecla pasa por los tres.",
+  "c.isolate_hold": "Muestra solo los nodos seleccionados mientras la tecla esté pulsada.",
+
+  "s.kinds": "<strong>Qué tipos se dibujan.</strong> Un rig completo es una multitud. La tercera placa de la <a href=\"navigation.html#menu-modes\">barra de la vista</a> activa y desactiva cada tipo de nodo, junto con sus nombres y {{UI:edit.show.depth}}, para que los huesos no queden enterrados bajo los puntos de anclaje. El menú {{UI:edit.wheel.show}} de la rueda tiene esos y unos cuantos más, entre ellos {{UI:edit.show.dim_unrelated}} y {{UI:edit.show.focus}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> {{UI:edit.space.local}} mueve un nodo a lo largo de sus propios ejes, {{UI:edit.space.parent}} a lo largo de los de su padre y {{UI:edit.space.world}} a lo largo de los del modelo.",
+  "s.frozen": "<strong>{{UI:edit.node.hidden}} y {{UI:edit.node.frozen}}</strong>, dos casillas bajo {{UI:edit.panel.section.identity}}. Un nodo oculto no se dibuja. Uno congelado se dibuja en gris y no se puede elegir, lo que lo aparta de un clic destinado a su vecino. Las dos cosas tratan de la vista y no se escriben en el modelo.",
+  "s.masks": "<strong>{{UI:edit.mask.section}}.</strong> En un documento que lleva más de un perfil, esta sección de la pestaña {{UI:edit.panel.tab.edit}} dice para cuáles de ellos se escribe el nodo. Véase <a href=\"profiles.html\">Perfiles</a>.",
+
+  "w.1": "Elige un nodo en la vista. Cuando el que quieres está enterrado, abre {{UI:edit.select_list}} ({{KEY:select_list}}) y elígelo por su nombre.",
+  "w.2": "Léelo, y cámbialo, en la pestaña {{UI:edit.panel.tab.edit}}.",
+  "w.3": "Para añadir un nodo, abre la pestaña {{UI:edit.panel.tab.create}}, dale un nombre y un padre, pulsa su tipo y haz clic en la vista.",
+  "w.4": "Para cambiar de qué cuelga un nodo, selecciónalo, pulsa {{UI:edit.link}} y haz clic en su nuevo padre.",
+  "w.5": "Para cambiar la pose en la que reposa todo el modelo, activa {{UI:edit.repose}}, posa el modelo y pulsa {{UI:edit.repose.make_rest}} en la pestaña {{UI:edit.panel.tab.repose}}. La misma pestaña contiene {{UI:edit.tpose}}, que lleva por ti las extremidades a una pose en T o a una pose en A. <a href=\"tutorial-repose.html\">Una pose de reposo para el bruto</a> hace todo esto con un modelo del juego.",
+  "note": "<strong>Restricciones.</strong> La pestaña {{UI:edit.panel.tab.edit}} termina con {{UI:edit.constraints.section}}, donde otros nodos controlan a este: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} o {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
+
+  "next": "Siguiente: Malla"
+}

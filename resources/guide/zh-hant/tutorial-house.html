@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教學：用長方體蓋一棟房子 - WhiteoutFlakes 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章節">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>視窗</a>
+<a class="sec" href="index.html#modes">兩種模式</a>
+<a class="sec" href="index.html#file">圖磚與「檔案」選單</a>
+<a class="sec" href="index.html#menus">選單</a>
+<a class="sec" href="index.html#ribbon">功能區</a>
+<a class="sec" href="index.html#rail">側邊欄與工作區</a>
+<a class="sec" href="index.html#tabs">文件分頁</a>
+<a class="sec" href="index.html#panels">面板、視窗與收納匣</a>
+<a class="sec" href="index.html#open">開啟模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在檢視中移動</a>
+<a class="sec" href="navigation.html#mouse">滑鼠</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">框顯</a>
+<a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#menu">檢視列</a>
+<a class="sec" href="navigation.html#cameras">模型攝影機</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編輯模式</a>
+<button class="fold" type="button" aria-label="顯示或隱藏此部分的頁面" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一個工作區</a>
+<a class="sec" href="edit-mode.html#enter">進入、儲存、離開</a>
+<a class="sec" href="edit-mode.html#apply">套用、復原與重做</a>
+<a class="sec" href="edit-mode.html#select">選取</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、旋轉與縮放</a>
+<a class="sec" href="edit-mode.html#wheel">輪盤</a>
+<a class="sec" href="edit-mode.html#tools">先顯示、後變更的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作區共用的按鍵</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>節點</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控制項</a>
+<a class="sec" href="nodes.html#setup">設定方式</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>網格</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控制項</a>
+<a class="sec" href="mesh.html#setup">設定方式</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">最重要的控制項</a>
+<a class="sec" href="uv.html#setup">設定方式</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">最重要的控制項</a>
+<a class="sec" href="normals.html#setup">設定方式</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">最重要的控制項</a>
+<a class="sec" href="skin.html#setup">設定方式</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#controls">最重要的控制項</a>
+<a class="sec" href="physics.html#setup">設定方式</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材質</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">最重要的控制項</a>
+<a class="sec" href="materials.html#setup">設定方式</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">最重要的控制項</a>
+<a class="sec" href="effects.html#setup">設定方式</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>動畫</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">最重要的控制項</a>
+<a class="sec" href="animations.html#setup">設定方式</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>設定檔</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控制項</a>
+<a class="sec" href="profiles.html#setup">設定方式</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#controls">「動畫移轉」的控制項</a>
+<a class="sec" href="workshop.html#work">工作流程</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教學</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>用長方體蓋一棟房子</a>
+<a class="sec" href="tutorial-house.html#tools">這棟房子用到的東西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
+<a class="sec" href="tutorial-house.html#walls">3. 牆</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
+<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>為房子製作 UV 展開圖</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 進入 UV 工作區</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看出展開圖在哪裡斷開</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一條接縫：繞基座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再做三個環</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 拿掉一道切口：山牆</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋頂，以及那些短邊</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 攤平並排布：快速展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 環形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 檢查並儲存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的設定檔與材質</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 看看缺了什麼</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#more">5. 再加三個，走另外兩扇門</a>
+<a class="sec" href="tutorial-materials.html#material">6. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">7. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看一看，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>魔力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 進入編輯模式，再到「材質」</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十個影格帶進來</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一個影格交給身體</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 法線貼圖也照做</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 讓影格播放起來</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法線貼圖的紋理集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 開啟 TVAnim 編輯器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用來設定關鍵影格的全域循環</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 兩個關鍵影格</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 緩入緩出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>獸人步兵的靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 開啟獸人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 進入編輯模式，再到「節點」</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 開啟「擺姿勢」並求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把頭抬起來</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把頭轉向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把雙手往外帶</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它設為靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然後儲存</a>
+<a class="sec" href="tutorial-repose.html#next">接下來</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-house">
+<p class="eyebrow">教學</p>
+<h1>教學：用長方體蓋一棟房子</h1>
+<p class="standfirst">一個長方體變成一棟小房子：地板、牆、帶屋脊的出挑屋頂、內凹的山牆和倒角的轉角。然後把一端鏡像到另一端，把牆切開以增加點數，最後把整棟房子彎得不再方正。共十個步驟，每一步都是一段可以播放的短片，全部在<span class="ui">網格</span>工作區中完成。</p>
+
+<figure class="cut">
+  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="檢視中完成的房子：倒角的地板、四面牆，以及帶屋脊蓋的斜屋頂。">
+  <figcaption>教學結束時的樣子。</figcaption>
+</figure>
+<p>這些步驟是跟著一段製作這棟房子的錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。這裡的一切都不需要安裝遊戲，也不需要紋理或任何起始檔案。如果你還不熟悉視窗的各個部分，請先讀<a href="index.html">視窗</a>；攝影機的操作在<a href="navigation.html">在檢視中移動</a>裡。</p>
+<div class="note"><p><strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。短片沒有聲音，錄影中的停頓也已經剪短。</p></div>
+
+<h2 id="tools">這棟房子用到的東西</h2>
+<p>共十樣，每一樣都用程式自己的話來說明。下面的步驟會說每一樣在哪裡。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>工具</th><th>工具提示的說明</th><th>按鍵</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">長方體</span></td><td>選擇一種形狀，然後在檢視中點擊以放置、拉出底面並升起。它會成為一個新網格。</td><td></td></tr>
+      <tr><td><span class="ui">多邊形</span></td><td>多邊形：三角形、四邊形及更大的</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">邊</span></td><td>邊；對角線不是邊</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">網格</span></td><td>整個網格: 材質、顏色、旗標、合併</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">內插</span></td><td>在所選內容內部產生一圈多邊形；紋理保持原位</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">擠出</span></td><td>抬起選取的多邊形並在四周產生側壁。側壁的 UV 在展開前是紋理上的一條線</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">倒角</span></td><td>將每條選取的邊替換為一條帶</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">對稱化</span></td><td>用另一側的鏡像取代網格的一側</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">切片</span></td><td>沿平面切開選取的多邊形</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">控制操控器</span></td><td>用控制點晶格包圍所選網格:移動其控制點即可彎曲其中的網格</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>另外還有兩樣不是按鈕。<strong>輪盤</strong>是在檢視中按右鍵開啟的選單，這些步驟用它來切換層級。而<strong>開始拖曳操控器時按住 Shift</strong>，會把那次拖曳變成一個工具，牆和屋頂就是這樣升起來的。</p>
+
+<h2 id="new">1. 新模型</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="功能區的「新增」按鈕及其工具提示：「新增模型」和它的快速鍵。">
+  </figure>
+  <div>
+    <ol>
+      <li>按功能區上的<span class="ui">新增</span>，或按 <kbd>Ctrl</kbd>+<kbd>N</kbd>。</li>
+      <li>給模型取個名稱，並選擇製作它時所用的設定檔。錄影中把它叫做 SimpleHouse，選的是 Warcraft III 的 Classic 設定檔。</li>
+      <li>按<span class="ui">建立</span>。模型會在編輯模式下開啟，裡面是空的。如果顯示的是別的工作區，就在側邊欄上選擇<span class="ui">網格</span>。</li>
+    </ol>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="「新增模型」對話方塊：一個名稱欄位、三個可供選擇的設定檔，以及「建立」和「取消」。">
+  <figcaption>對話方塊只問一個問題：它在哪個設定檔下建立？這決定它的材質、寫出的檔案格式，以及貼圖來自哪個遊戲。這個選擇不是最終的：之後可在「設定檔」工作區新增其他設定檔。</figcaption>
+</figure>
+<figure class="shot">
+  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="處於編輯模式的整個視窗，開啟的是「網格」工作區：檢視中是空的格線，右側是「網格」面板。">
+  <figcaption>「網格」工作區中的空模型。右側的面板有兩個分頁：<span class="ui">總覽</span>列出模型的網格，<span class="ui">建立</span>用來建立新的網格。</figcaption>
+</figure>
+
+<h2 id="floor">2. 地板：一個長方體</h2>
+<p>地板是一個扁平的長方體，也是這棟房子唯一用到的形狀。之後的一切都是從這一個網格拉出來的。</p>
+<ol>
+  <li>開啟面板的<span class="ui">建立</span>分頁，按<span class="ui">長方體</span>。</li>
+  <li>在檢視中，在地板一個角要放的位置按一下。面板會一步步提示：第一步是「點擊第一個角」。</li>
+  <li>移動指標。底面會跟著它在格線上延展。按一下確定底面。</li>
+  <li>向上移動。長方體會升起。厚度看起來像一塊地板時就按一下。在最後這一下之前，按右鍵可以退回一步。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="剛做好的一個又寬又扁的長方體躺在格線上，旁邊開著「建立」分頁。"></a>
+  <figcaption>按三下：一個角、底面、高度。</figcaption>
+</figure>
+<p><span class="ui">大小</span>旁邊的數字會隨著長方體變大而變化。它們是半長：寬度的一半、深度的一半和高度的一半。</p>
+
+<h2 id="walls">3. 牆</h2>
+<p>牆是從地板的頂面長出來的。這需要單獨選到那個面，所以工作區必須選取多邊形而不是整個網格：這就是它的層級。</p>
+<ol>
+  <li>在檢視中按右鍵。在輪盤上選擇<span class="ui">層級</span>，再選<span class="ui">多邊形</span>。按鍵是 <kbd>4</kbd>。</li>
+  <li>在板子的頂面按一下。它會變成選取的顏色，操控器也出現在它上面。</li>
+  <li>把操控器切換為縮放（<kbd>R</kbd>）。按住 <kbd>Shift</kbd>，然後把操控器向內拖曳。這個面的周圍會出現一圈新的多邊形，面本身則在圈內縮小。這圈留邊就是牆往後退開的那一階。</li>
+  <li>切換回移動（<kbd>W</kbd>）。按住 <kbd>Shift</kbd>，拖曳指向上方的箭頭。這個面升起，牆就在它底下築起來。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="板子上立著一個較小的長方體：從頂面升起的牆。"></a>
+  <figcaption>「多邊形」層級，然後兩次按住 Shift 拖曳：一次用縮放做出留邊，一次用移動做出牆。</figcaption>
+</figure>
+<div class="note"><p><strong>開始拖曳操控器時按住 Shift，會產生新的幾何。</strong>移動會擠出選取範圍，縮放會把它內插，旋轉則讓它以最靠近指標的那條邊為鉸鏈翻轉。不按 Shift 時，同樣的拖曳只會移動選取的東西。Shift 只在拖曳開始的那一刻讀取一次，而整次拖曳對<span class="ui">復原</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）來說算一步。</p></div>
+<p>拖曳時，操控器旁邊的標籤會顯示數量：移動是距離，縮放是倍率。「網格」面板會列出你所在層級可用的手勢。在「多邊形」層級，它寫的是：「按一下選取 · Shift 加入 · Ctrl 切換 · Ctrl+Shift 移除 · 按兩下選取環 · Shift 拖曳操控器即擠出 · 右鍵選單 · Alt 平移」。</p>
+
+<h2 id="roof">4. 屋頂</h2>
+<p>屋頂用的是同樣的兩個手勢，交替進行：按住 Shift 向上拖曳，做出新的一圈面，然後不按 Shift 縮放頂面，讓這一圈有了坡度。牆的頂面仍然是選取的，所以可以馬上開始。</p>
+<ol>
+  <li>移動工具，按住 Shift 向上拖曳一點點。這短短的一圈是屋簷的底面。</li>
+  <li>縮放工具，不按 Shift：向外拖曳。頂面變大，那一圈向外張開，超出了牆面。這就是出挑的部分。</li>
+  <li>移動工具，再次按住 Shift 向上拖曳，這次拖得遠一些。這是屋頂的下半部。</li>
+  <li>縮放工具，不按 Shift，這次只拖曳橫跨房子寬度方向的那個控點。面只在那個軸上變窄，所以兩個長邊向內傾斜，兩端則保持直立。</li>
+  <li>再來一次：按住 Shift 向上拖曳，然後在橫向上收窄，直到頂面成為一條細長的帶子。這條帶子就是屋脊。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="從一個角落看過去的房子，有兩段坡度的斜屋頂，並且出挑到牆外。"></a>
+  <figcaption>擠出、張開、擠出、收窄、擠出、收窄。頂上的面從頭到尾都保持選取。</figcaption>
+</figure>
+<p>操控器某個軸上的控點只沿那個軸縮放，兩個軸之間的方塊則同時縮放兩個軸。這裡的坡度全憑喜好：拖曳、看一看、再拖曳。每放開一次，就是可復原的一步。</p>
+
+<h3 id="ridge">屋脊蓋</h3>
+<p>留在頂上的那條帶子要變成屋脊蓋。用移動工具按住 Shift 把它向上拖曳，然後不按 Shift，沿房子的長度方向縮放它，讓它稍微超出兩端。</p>
+<figure class="clip">
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="從一端上方看到的屋頂，屋脊上有一條凸起的蓋子。"></a>
+  <figcaption>再擠出一次，並沿屋脊方向拉長。</figcaption>
+</figure>
+
+<h2 id="gable">5. 內凹的山牆</h2>
+<p>屋頂下方的端牆就是山牆。這裡要讓它退到一圈邊框後面，用的是按住 Shift 拖曳所代替的那兩個工具。當作工具來用時，它們會以數字顯示數量，並等你按<span class="ui">套用</span>。</p>
+<ol>
+  <li>在山牆上方的多邊形上按一下，然後按住 Shift 在下方的多邊形上按一下。面板顯示有兩個多邊形。</li>
+  <li>按面板<span class="ui">工具</span>區段裡的<span class="ui">內插</span>，或按 <kbd>I</kbd>。選取範圍周圍會畫出一個環。把它向內拖曳：「向內拖曳環決定內插 · 套用或 Enter, 數字鍵台 Enter 完成」。</li>
+  <li>按<span class="ui">擠出</span>，或按 <kbd>Shift</kbd>+<kbd>E</kbd>，把它的箭頭往房子裡面拖曳。高度小於零時，多邊形是被推進去，而不是被抬起來。</li>
+  <li>每個工具都用<span class="ui">套用</span>或 <kbd>Enter</kbd>, <kbd>數字鍵台 Enter</kbd> 完成。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="房子的一端：山牆退在一圈沿著屋頂輪廓的邊框裡面。"></a>
+  <figcaption>用內插做出邊框，再用負值的擠出做出深度。兩者都保持在<span class="ui">整組</span>，所以兩個多邊形會當成一塊一起移動。</figcaption>
+</figure>
+<p>開啟中的工具，在選取範圍旁邊有一個小視窗放著它的欄位，面板裡也有同樣的欄位。套用之前一切都還沒定案：按 <kbd>Esc</kbd> 或按右鍵就放棄它。</p>
+
+<h2 id="corners">6. 倒角的轉角</h2>
+<p>地板有四個銳利的直立轉角。「倒角」會把每個轉角換成一條平的帶子。它作用於邊，所以要再換一次層級。</p>
+<ol>
+  <li>按右鍵，<span class="ui">層級</span>，<span class="ui">邊</span>；或按 <kbd>2</kbd>。</li>
+  <li>在板子的一條直立轉角邊上按一下。環繞檢視，按住 Shift 在另外三條上各按一下。面板顯示有四條邊。</li>
+  <li>按面板裡的<span class="ui">倒角</span>，或按 <kbd>Ctrl</kbd>+<kbd>B</kbd>。拖曳箭頭決定寬度：「拖曳箭頭決定寬度 · 套用或 Enter, 數字鍵台 Enter 完成」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="從低處的一個角落看房子：地板的每個轉角都被一條平的帶子削掉了。"></a>
+  <figcaption>四條邊，一次倒角。<span class="ui">分段</span>設為 1 時，每個轉角會變成單一的平面。</figcaption>
+</figure>
+
+<h2 id="mirror">7. 用鏡像做出另一端</h2>
+<p>只有一端有內凹的山牆。與其手動做另一端，不如把房子的一半複製到另一半上。<span class="ui">對稱化</span>做的就是這件事：「用另一側的鏡像取代網格的一側」。</p>
+<ol>
+  <li>回到整個網格的層級：按右鍵，<span class="ui">層級</span>，<span class="ui">網格</span>；或按 <kbd>5</kbd>。在房子上按一下。</li>
+  <li>從側面看它，沿著它的長度方向拖曳，直到模型的原點（格線上兩條軸線相交的地方）位於房子正中央的下方。</li>
+  <li>按右鍵，<span class="ui">對稱化</span>，<span class="ui">Y 軸鏡射</span>。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="從正面看到的房子，以整個網格選取，兩端一模一樣。"></a>
+  <figcaption>先把網格滑到原點上，再沿它的長度方向鏡像。</figcaption>
+</figure>
+<div class="note"><p><strong>從輪盤使用時，「對稱化」是以通過模型原點的平面來鏡像</strong>，而不是通過網格中央的平面。這就是為什麼要先移動房子。輪盤下方的<span class="ui">從 + 側鏡射</span>決定保留哪一半：開啟時，位於軸正向那一側的一半會取代另一半。另一半上原有的東西就沒了。</p></div>
+
+<h2 id="slice">8. 增加可彎折的點</h2>
+<p>最後一步要把房子彎一彎，而表面只有在有點的地方才彎得動。每面牆從頭到尾仍是一整塊平面，所以先給它切兩刀。</p>
+<ol>
+  <li>切換到<span class="ui">多邊形</span>層級，選取這一刀應該通過的多邊形。錄影中一次處理房子的一半。</li>
+  <li>按面板裡的<span class="ui">切片</span>，或按 <kbd>Shift</kbd>+<kbd>K</kbd>。把<span class="ui">平面</span>設為<span class="ui">沿 Y</span>，這會讓切割平面橫立在房子的長度方向上。</li>
+  <li>用平面的操控器把它放好，然後套用：「用控制器移動或旋轉平面 · 套用或 Enter, 數字鍵台 Enter 切割」。接著在另一半上做同樣的事。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="從正面看到的房子，有新的邊沿著牆往上延伸並越過屋頂。"></a>
+  <figcaption>兩次切片，每一半各一次。平面碰到的每個選取多邊形都會被切過。</figcaption>
+</figure>
+
+<h2 id="bend">9. 把它彎一彎</h2>
+<p>用尺畫出來的房子，看起來就像是用尺畫的。<span class="ui">控制操控器</span>會在網格周圍放一個籠子，讓你把籠子拉來拉去：「用控制點晶格包圍所選網格:移動其控制點即可彎曲其中的網格」。</p>
+<ol>
+  <li>在<span class="ui">網格</span>層級，選取房子，按 <kbd>Ctrl</kbd>+<kbd>G</kbd>。它的按鈕在功能區的<span class="ui">變換</span>群組裡。</li>
+  <li>在一個控制點上按一下，或拖曳出一個方框圈住好幾個。用操控器移動它們。裡面的網格會跟著動：「按一下或框選控制點 · 用操控器移動 · 套用或 Enter, 數字鍵台 Enter 完成」。</li>
+  <li>轉動檢視，從另一側再拉一拉。房子歪成你要的樣子之後，就套用。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="房子在一個由控制點組成的籠子裡，有幾個角被往外拉，牆也跟著傾斜。"></a>
+  <figcaption>一個四乘四乘四個點的晶格，其中有些點被拉離了原位。</figcaption>
+</figure>
+<p><span class="ui">細分</span>決定籠子有多細：「晶格每個軸(X、Y、Z)上的單元數。變更數量會重新擬合晶格,所有控制點回到原位。」而<span class="ui">重設</span>會重新來過：「把所有控制點放回晶格擬合時的位置」。</p>
+
+<h2 id="next">10. 把它留下來</h2>
+<p><span class="ui">儲存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）把模型寫入它自己的 <code>.wem</code> 檔案，第一次會詢問位置。<span class="ui">匯出</span>則是轉換它：轉成某個遊戲的格式，或其他程式讀得懂的格式。</p>
+<p>這棟房子只有形狀，別的什麼都沒有：面板列出它時寫著沒有材質。用什麼來為它上色，屬於「材質」工作區；紋理落在它的什麼位置，屬於「UV」工作區：<a href="tutorial-uv.html">為房子製作 UV 展開圖</a>從這裡接著做下去。</p>
+
+</article>
+    <footer>
+      <p>圖片擷取自程式本身，控制項的名稱讀自程式自己的語言目錄，所以每一頁描述的都是它隨附的那個版本。圖片中的介面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 是 Blizzard Entertainment, Inc. 的商標。WhiteoutFlakes 是獨立專案，與 Blizzard 沒有關聯，也未獲其認可，並且只讀取使用者已經擁有的資源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

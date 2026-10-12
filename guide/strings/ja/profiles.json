@@ -1,0 +1,34 @@
+{
+  "_lang": "日本語",
+  "title": "プロファイル",
+  "standfirst": "「プロファイル」は、ドキュメントをどのゲーム向けに書くかを決めます。1 つのジオメトリ、1 つのスケルトン、1 組のアニメーションが、プロファイルごとに 1 組のマテリアルを持つことができます。アクティブなプロファイルは、ほかのすべてのワークスペースが編集し、ビューが描くプロファイルです。",
+
+  "alt.shot": "「プロファイル」ワークスペース。ビューではヒーローが再生され、右側の「プロファイル」パネルには 4 つのプロファイルの表がある。Warcraft III (Reforged) が「アクティブ」、ほかの 3 つが「なし」になっていて、その下にアクティブなプロファイルの詳細がある。2 つの番号付きマークがある。",
+  "fig.shot": "{{UI:ribbon.mode.profiles}}。まだほかのプロファイルを持たない Reforged モデルを開いています。",
+  "leg.group": "<strong>{{UI:ribbon.group.profiles}}。</strong>{{UI:profiles.add}}、{{UI:profiles.activate}}、{{UI:profiles.delete}}。その次に{{UI:ribbon.group.playback}}が続きます。セットの良し悪しは、どう描かれるかで判断するからです。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.profiles}}パネル。</strong>プロファイルごとの行とその状態、その下に、選択したプロファイルの詳細と、同じ 3 つのコマンド。",
+
+  "for.p1": "プロファイルとは、ドキュメントが対象とするターゲットで、それぞれが表面を描く独自の方法を持ちます。プロファイルは 4 つあります。{{UI:profiles.name.wc3_reforged}}、{{UI:profiles.name.wc3_definitive}}、{{UI:profiles.name.wc3_classic}}、{{UI:profiles.name.generic}}です。パネルは、これを 1 行で説明しています：{{UIT:profiles.panel.intro}}各プロファイルは、3 つの状態のいずれかにあります。",
+  "th.state": "状態",
+  "th.means": "プロファイル",
+  "st.active": "編集され、描かれているプロファイルです。常に、ちょうど 1 つあります。",
+  "st.carried": "ドキュメントの中にマテリアルのセットがあり、保持され、保存されますが、画面に出ているセットではありません。",
+  "st.absent": "セットがありません。{{UI:profiles.add}}で作成します。",
+  "for.p2": "選択したプロファイルについて、パネルは、そのマテリアルの数と、描画するセクションの数を示し、どのファイルとして書かれるかを示します。クラシックと Reforged の Warcraft III ファイルは、同じ形式の別バージョンです。両方のプロファイルを持つドキュメントは、どちらとしても書き出せます。",
+  "for.p3": "{{UIT:profiles.panel.independent}}",
+
+  "c.derive": "パネルの{{UI:profiles.add}}の横にあります。新しいセットを、ドキュメントが持つどのプロファイルから導き出すかを選びます。",
+
+  "s.masks": "<strong>各プロファイルに何を含めるか。</strong>プロファイルは、モデルのすべての部分を保持する必要はありません。<a href=\"nodes.html\">ノード</a>パネルと<a href=\"mesh.html\">メッシュ</a>パネルには、それぞれ{{UI:edit.mask.section}}セクションがあり、そのノードやメッシュを書き込むプロファイルごとにチェックがあります。",
+  "s.materials": "<strong>プロファイルのマテリアル</strong>は、<a href=\"materials.html\">マテリアル</a>で編集します。そこには常に、アクティブなプロファイルのセットが表示されます。",
+  "s.effects": "<strong>何を保持できるか。</strong>アクティブなプロファイルによって、どの種類のノードを作れるかが決まり、したがって、レールに{{UI:ribbon.mode.effects}}があるかどうかも決まります。",
+
+  "w.1": "編集モードに入ります。モデルは、元のファイルのプロファイルを持った状態で入り、そのプロファイルがアクティブになります。",
+  "w.2": "Warcraft III のもう一方の世代もターゲットにするには、{{UI:profiles.add}}を押して、それを選びます。そのマテリアルは、モデルが持っているマテリアルから派生します。",
+  "w.3": "新しいプロファイルで{{UI:profiles.activate}}を押します。これで、ビューはそのプロファイルを描き、「マテリアル」はそのプロファイルを編集します。",
+  "w.4": "派生では知りようのなかったところを「マテリアル」で直し、それから、同じ方法で最初のプロファイルに戻ります。<a href=\"tutorial-materials.html\">家のプロファイルとマテリアル</a>では、マテリアルのない状態から始まるモデルで、このすべてを行います。",
+  "note": "<strong>汎用は、ほかのプログラムのためのものです。</strong>{{UIT:profiles.detail.generic}}",
+  "note.definitive": "<strong>Definitive Edition は、アートの違う Reforged です。</strong>{{UIT:profiles.detail.definitive}}ゲームの Definitive Edition のファイルから開いたモデルは、このプロファイルとして編集モードに入ります。Reforged を持つモデルでは、{{UI:profiles.name.wc3_definitive}} の行を選択し、Reforged から変換するボタンを押します。Reforged の行にある同じボタンで、元に戻せます。",
+
+  "next": "次へ：ワークショップ"
+}

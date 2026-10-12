@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matériaux - Guide de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapitres">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La fenêtre</a>
+<a class="sec" href="index.html#modes">Deux modes</a>
+<a class="sec" href="index.html#file">La tuile et le menu Fichier</a>
+<a class="sec" href="index.html#menus">Les menus</a>
+<a class="sec" href="index.html#ribbon">Le ruban</a>
+<a class="sec" href="index.html#rail">Le rail et les espaces de travail</a>
+<a class="sec" href="index.html#tabs">Les onglets de document</a>
+<a class="sec" href="index.html#panels">Les panneaux, les fenêtres et le plateau</a>
+<a class="sec" href="index.html#open">Ouvrir un modèle</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Se déplacer dans la vue</a>
+<a class="sec" href="navigation.html#mouse">La souris</a>
+<a class="sec" href="navigation.html#fly">Voler</a>
+<a class="sec" href="navigation.html#frame">Cadrer</a>
+<a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#menu">La barre de vue</a>
+<a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
+<a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
+<a class="sec" href="navigation.html#hand">Pour la main gauche</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Le mode Édition</a>
+<button class="fold" type="button" aria-label="Afficher ou masquer les pages de cette section" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Les onze espaces de travail</a>
+<a class="sec" href="edit-mode.html#enter">Entrer, enregistrer, sortir</a>
+<a class="sec" href="edit-mode.html#apply">Appliquer, Annuler et Rétablir</a>
+<a class="sec" href="edit-mode.html#select">Sélectionner</a>
+<a class="sec" href="edit-mode.html#gizmo">Déplacer, Pivoter et Échelle</a>
+<a class="sec" href="edit-mode.html#wheel">La roue</a>
+<a class="sec" href="edit-mode.html#tools">Les outils qui montrent d&#x27;abord et modifient ensuite</a>
+<a class="sec" href="edit-mode.html#keys">Les touches que partagent les espaces de travail</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nœuds</a>
+<a class="sec" href="nodes.html#for">À quoi il sert</a>
+<a class="sec" href="nodes.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="nodes.html#setup">Le régler</a>
+<a class="sec" href="nodes.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Maillage</a>
+<a class="sec" href="mesh.html#for">À quoi il sert</a>
+<a class="sec" href="mesh.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="mesh.html#setup">Le régler</a>
+<a class="sec" href="mesh.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">À quoi il sert</a>
+<a class="sec" href="uv.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="uv.html#setup">Le régler</a>
+<a class="sec" href="uv.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">À quoi il sert</a>
+<a class="sec" href="normals.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="normals.html#setup">Le régler</a>
+<a class="sec" href="normals.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Peau</a>
+<a class="sec" href="skin.html#for">À quoi il sert</a>
+<a class="sec" href="skin.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="skin.html#setup">Le régler</a>
+<a class="sec" href="skin.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physique</a>
+<a class="sec" href="physics.html#for">À quoi il sert</a>
+<a class="sec" href="physics.html#modes">Deux modes</a>
+<a class="sec" href="physics.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="physics.html#setup">Le régler</a>
+<a class="sec" href="physics.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part current" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Matériaux</a>
+<a class="sec" href="materials.html#for">À quoi il sert</a>
+<a class="sec" href="materials.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="materials.html#setup">Le régler</a>
+<a class="sec" href="materials.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effets</a>
+<a class="sec" href="effects.html#for">À quoi il sert</a>
+<a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="effects.html#setup">Le régler</a>
+<a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">À quoi il sert</a>
+<a class="sec" href="animations.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="animations.html#setup">Le régler</a>
+<a class="sec" href="animations.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profils</a>
+<a class="sec" href="profiles.html#for">À quoi il sert</a>
+<a class="sec" href="profiles.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="profiles.html#setup">Le régler</a>
+<a class="sec" href="profiles.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Atelier</a>
+<a class="sec" href="workshop.html#for">À quoi il sert</a>
+<a class="sec" href="workshop.html#tools">Les outils</a>
+<a class="sec" href="workshop.html#controls">Les contrôles du Transfert d&#x27;animations</a>
+<a class="sec" href="workshop.html#work">Comment se déroule le travail</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriels</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Une maison à partir d&#x27;une boîte</a>
+<a class="sec" href="tutorial-house.html#tools">Ce dont la maison se sert</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nouveau modèle</a>
+<a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
+<a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
+<a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
+<a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
+<a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Une carte UV pour la maison</a>
+<a class="sec" href="tutorial-uv.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-uv.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Dans l&#x27;espace de travail UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Voyez où la carte se rompt</a>
+<a class="sec" href="tutorial-uv.html#base">4. La première couture : autour de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Trois boucles de plus</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Retirez une coupe : le pignon</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Le toit, et les arêtes courtes</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplatissez et rangez : Dépliage rapide</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Les anneaux</a>
+<a class="sec" href="tutorial-uv.html#save">10. Vérifiez, et enregistrez</a>
+<a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des profils et des matériaux pour la maison</a>
+<a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Voyez ce qui manque</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#more">5. Trois de plus, par les deux autres portes</a>
+<a class="sec" href="tutorial-materials.html#material">6. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#save">10. Regardez, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un élémentaire de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-mana.html#open">1. Ouvrez l&#x27;Élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-mana.html#edit">2. En mode Édition, puis dans Matériaux</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Faites entrer les cinquante images</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Donnez au corps la première image</a>
+<a class="sec" href="tutorial-mana.html#normal">5. La même chose pour la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Mettez les images en lecture</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Le jeu de la normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Ouvrez l&#x27;Éditeur TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Une boucle globale où poser les clés</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Deux clés</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Adoucissez le départ et l&#x27;arrivée</a>
+<a class="sec" href="tutorial-mana.html#play">12. Lisez-la</a>
+<a class="sec" href="tutorial-mana.html#next">13. Gardez-le</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Une pose de repos pour le grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-repose.html#open">1. Ouvrez le grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. En mode Édition, puis dans Nœuds</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activez Poser, et résolvez</a>
+<a class="sec" href="tutorial-repose.html#head">4. Relevez la tête</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Tournez la tête vers l&#x27;avant</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Écartez les mains</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faites-en le repos</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Lisez-le</a>
+<a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
+<a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="materials">
+<p class="eyebrow">Mode Édition · Espace de travail</p>
+<h1>Matériaux</h1>
+<p class="standfirst">Matériaux modifie ce avec quoi la surface est dessinée : les matériaux du modèle, les couches dont chacun est fait, et les textures que nomment les couches. Un échantillon en haut du panneau montre le matériau sélectionné seul, pendant que le modèle continue d'être joué dans la vue.</p>
+
+<figure class="shot">
+  <img src="../img/ws-materials.webp" width="1600" height="900" loading="lazy" alt="L'espace de travail Matériaux : le héros en lecture dans la vue, et le panneau Matériaux à droite avec une sphère éclairée qui porte le matériau sélectionné, une liste qui contient ce seul matériau et, en dessous, le nom du matériau, ses couches, puis le mode de fusion et les textures de la première couche. Quatre repères numérotés.">
+  <figcaption><span class="ui">Matériaux</span>, sur un modèle Reforged à un seul matériau.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Bibliothèque</span>.</strong> <span class="ui">Nouveau</span>, <span class="ui">Copier</span>, <span class="ui">Supprimer</span>, <span class="ui">Renommer</span> et <span class="ui">Purger</span>. Ils agissent sur les matériaux ou sur les textures, selon l'onglet où se trouve le panneau.</li>
+  <li><strong><span class="ui">Aperçu</span>.</strong> Comment l'échantillon est montré : sa <span class="ui">Forme</span>, son <span class="ui">Arrière-plan</span>, sa <span class="ui">Répétition</span>, quelle <span class="ui">Vue</span> du matériau, et s'il s'anime.</li>
+  <li><strong><span class="ui">Lecture</span>.</strong> Le modèle dans la vue est joué ici, donc ses commandes de lecture restent.</li>
+  <li><strong>Le panneau <span class="ui">Matériaux</span></strong>, en deux onglets. <span class="ui">Matériaux</span> contient l'échantillon, la liste et le formulaire du matériau sélectionné. <span class="ui">Textures</span> liste toutes les textures que nomme le modèle.</li>
+</ol>
+
+<h2 id="for">À quoi il sert</h2>
+<p>Un matériau est une pile de <strong>couches</strong>, dessinées l'une sur l'autre. Chaque couche a un <span class="ui">Mode de fusion</span>, qui dit comment elle se pose sur ce qui est en dessous, les textures qu'elle lit, un <span class="ui">Alpha</span>, et un ensemble d'interrupteurs d'<span class="ui">Ombrage</span>. Une couche Reforged (HD) lit six textures, une pour chaque rôle : <span class="ui">Diffus</span>, <span class="ui">Normale</span>, <span class="ui">ORM</span>, <span class="ui">Émissif</span>, <span class="ui">Couleur d&#x27;équipe</span> et <span class="ui">Environnement</span>.</p>
+<p>Un maillage porte un seul matériau, et un matériau peut être porté par plusieurs maillages. La liste dit combien de maillages utilisent chacun, <span class="ui">Utilisé par</span> les nomme, et c'est dans <span class="ui">Matériaux des geosets</span> qu'un maillage en reçoit un autre.</p>
+<p>Les matériaux appartiennent à un profil. Un document qui porte à la fois le profil Reforged et le profil Classic a deux jeux de matériaux sur une même géométrie, et cet espace de travail modifie le jeu du profil actif : voir <a href="profiles.html">Profils</a>.</p>
+
+<h2 id="controls">Les contrôles qui comptent le plus</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Nouveau</span></td><td>Ajouter un matériau, dans chaque profil que contient ce modèle, avec la texture sélectionnée.</td><td></td></tr>
+      <tr><td><span class="ui">Copier</span></td><td>Ajouter une copie du matériau sélectionné, avec son animation.</td><td></td></tr>
+      <tr><td><span class="ui">Supprimer</span></td><td>Supprimer le matériau sélectionné. Ses geosets et émetteurs prennent le matériau que vous choisissez.</td><td class="keys"><kbd>Suppr</kbd></td></tr>
+      <tr><td><span class="ui">Renommer</span></td><td>Renommer le matériau sélectionné.</td><td class="keys"><kbd>F2</kbd></td></tr>
+      <tr><td><span class="ui">Purger</span></td><td>Supprime tous les matériaux qu'aucun maillage ni aucun émetteur n'utilise.</td><td></td></tr>
+      <tr><td><span class="ui">Couches</span></td><td><span class="ui">Ajouter</span>, <span class="ui">Dupliquer</span>, <span class="ui">Retirer</span>, <span class="ui">Monter</span> et <span class="ui">Descendre</span> construisent la pile. Un matériau garde au moins une couche. Mettez son alpha à 0 pour la masquer.</td><td></td></tr>
+      <tr><td><span class="ui">Mode de fusion</span></td><td><span class="ui">Opaque</span>, <span class="ui">Clé alpha</span>, <span class="ui">Fondu</span>, <span class="ui">Additif</span>, <span class="ui">Additif (alpha)</span>, <span class="ui">Moduler</span> ou <span class="ui">Moduler 2x</span>.</td><td></td></tr>
+      <tr><td><span class="ui">Ombrage</span></td><td>Une coche pour chacun : <span class="ui">Non ombré</span>, <span class="ui">Double face</span>, <span class="ui">Sans brouillard</span>, <span class="ui">Sans test de profondeur</span>, <span class="ui">Sans écriture de profondeur</span>, <span class="ui">Faces arrière pour les ombres</span> et <span class="ui">Occlusion ambiante</span>, entre autres.</td><td></td></tr>
+      <tr><td><span class="ui">Shader</span></td><td>Lequel des shaders du jeu dessine la couche : <span class="ui">HD</span>, <span class="ui">Cristal</span>, <span class="ui">SD on HD</span> ou <span class="ui">SD</span>.</td><td></td></tr>
+      <tr><td><span class="ui">Animation de texture</span></td><td><span class="ui">Ajouter une animation de texture</span> en donne une à la couche. L'<span class="ui">Éditeur TVAnim</span> déplace, tourne et met alors à l'échelle les UV de la couche dans le temps.</td><td></td></tr>
+      <tr><td><span class="ui">Nouvelle</span></td><td>Sur l'onglet <span class="ui">Textures</span>. Ajouter des textures : depuis le stockage ou depuis le disque, plusieurs à la fois, ou une texture remplaçable.</td><td></td></tr>
+      <tr><td><span class="ui">Relier</span></td><td>Sur l'onglet <span class="ui">Textures</span>, où <span class="ui">Renommer</span> devient <span class="ui">Relier</span>. Faire pointer la texture sélectionnée vers un autre fichier. Tout ce qui l&#x27;utilise suit.</td><td></td></tr>
+      <tr><td><span class="ui">Recuire via un jeu UV</span></td><td>Sur l'onglet <span class="ui">Textures</span>. Redessine les textures depuis l'un des jeux UV du modèle vers un autre, pour qu'une nouvelle disposition garde l'ancienne peinture.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Le régler</h2>
+<ul>
+  <li><strong><span class="ui">Forme</span> et <span class="ui">Arrière-plan</span>.</strong> L'échantillon est une <span class="ui">Sphère</span>, une <span class="ui">Boîte</span>, un <span class="ui">Cylindre</span> ou un <span class="ui">Plan</span>, sur un <span class="ui">Damier</span>, la <span class="ui">Scène</span>, du <span class="ui">Noir</span> ou du <span class="ui">Blanc</span>. Un damier se voit à travers tout ce qui est transparent.</li>
+  <li><strong><span class="ui">Vue</span>.</strong> <span class="ui">Ombré</span>, ou un seul canal du matériau : sa couleur, ses normales, sa rugosité et ainsi de suite.</li>
+  <li><strong><span class="ui">Répétition</span>.</strong> Répéter la texture sur l&#x27;échantillon. Une texture limitée au bord montre ici son bord.</li>
+  <li><strong><span class="ui">Animer</span>.</strong> Jouer la séquence en cours du modèle sur l&#x27;échantillon.</li>
+  <li><strong><span class="ui">Jeu d&#x27;UV</span></strong>, sur chaque couche : lequel des jeux UV du maillage la couche lit.</li>
+</ul>
+
+<h2 id="work">Comment se déroule le travail</h2>
+<ol>
+  <li>Choisissez un matériau dans la liste. L'échantillon le montre.</li>
+  <li>Modifiez une couche : ses textures, son mode de fusion, son alpha, ses interrupteurs. L'échantillon et le modèle suivent tous les deux.</li>
+  <li>Pour faire entrer une nouvelle image, allez sur l'onglet <span class="ui">Textures</span> et appuyez sur <span class="ui">Nouvelle</span>. Elle peut venir des archives d'un jeu, du disque, ou être une texture remplaçable comme la couleur d'équipe.</li>
+  <li>Pour donner un autre matériau à un maillage, utilisez <span class="ui">Matériaux des geosets</span> ici, ou la liste déroulante du matériau dans le panneau <a href="mesh.html">Maillage</a>.</li>
+  <li>Avec <span class="ui">Purger</span>, éliminez ce qui reste inutilisé, sur chaque onglet.</li>
+</ol>
+<div class="note"><p><strong>Les matériaux d'un profil Générique ne se modifient pas ici.</strong> Les matériaux de Générique sont conservés tels quels et ne sont pas modifiés ici. Activez un profil Warcraft III dans Profils pour modifier les matériaux.</p></div>
+
+<p class="next"><a href="effects.html">Suite : Effets</a></p>
+
+</article>
+    <footer>
+      <p>Les images sont prises dans le programme et les noms de ses contrôles sont lus dans ses propres catalogues : une page décrit donc la version avec laquelle elle a été livrée. Les images montrent l'interface en anglais.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm et Diablo III sont des marques de Blizzard Entertainment, Inc. WhiteoutFlakes est un projet indépendant, qui n'est ni affilié à Blizzard ni approuvé par Blizzard, et ne lit que des ressources que l'utilisateur possède déjà.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "_lang": "Français",
+  "eyebrow": "Pas à pas",
+  "title": "Tutoriels",
+  "standfirst": "Chaque tutoriel suit un travail de son premier clic à un résultat fini, avec un clip de chaque étape. Choisissez-en un d'après ce qu'il fabrique.",
+
+  "house.alt": "Une petite maison avec une dalle de sol chanfreinée, quatre murs et un toit à deux pentes avec une faîtière.",
+  "house.title": "Une maison à partir d'une boîte",
+  "house.text": "Une boîte devient une petite maison : des murs, un toit en débord, un pignon en retrait et des angles chanfreinés. Puis elle est reflétée, coupée et pliée hors d'équerre.",
+  "house.meta": "{{UIT:ribbon.mode.mesh}} · dix étapes · ne demande ni jeu, ni texture, ni fichier",
+
+  "uv.alt": "L'Éditeur UV avec une tuile pleine de pièces aux bords droits, à côté de la maison avec des coutures rouges le long de ses arêtes.",
+  "uv.title": "Une carte UV pour la maison",
+  "uv.text": "La maison reçoit une carte sur laquelle peindre : des coutures coupées le long de ses bords, une seule commande pour aplatir et ranger les pièces, et deux anneaux remis d'aplomb. Avec un avertissement partout où l'enregistrement se trompe.",
+  "uv.meta": "{{UIT:ribbon.mode.uv}} · dix étapes · ne demande aucun jeu : la maison est dans le dossier samples, avant et après",
+
+  "mats.alt": "La maison peinte : un toit d'ardoise bleue, des colombages sombres sur de l'enduit, des fenêtres éclairées et une base en pierre.",
+  "mats.title": "Des profils et des matériaux pour la maison",
+  "mats.text": "La maison, avec sa carte, reçoit un profil Reforged à côté de son profil Classic, trois images peintes entrent comme textures, un matériau en est fait, et le maillage le reçoit à porter. Puis la maison est un peu pliée et enregistrée.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}} et {{UIT:ribbon.mode.mesh}} · dix étapes · la maison et ses images sont dans le dossier samples ; une étape, que vous pouvez sauter, lit les fichiers de Warcraft III",
+  "mana.alt": "L'Élémentaire d'eau de Warcraft III avec un corps violet et marbré, debout dans une gerbe d'eau bleu clair.",
+  "mana.title": "Un élémentaire de mana",
+  "mana.text": "L'Élémentaire d'eau de Warcraft III est repeint avec les cinquante images d'une fontaine, les images sont mises en lecture en boucle, et le motif est envoyé dériver sur son corps.",
+  "mana.meta": "{{UIT:ribbon.mode.materials}} et {{UIT:ribbon.mode.animations}} · treize étapes · demande Warcraft III: Reforged",
+
+  "repose.alt": "Le grunt de Warcraft III debout bien face à la vue, les bras écartés vers le bas, son squelette dessiné par-dessus lui en blanc.",
+  "repose.title": "Une pose de repos pour le grunt",
+  "repose.text": "Un modèle de la Definitive Edition repose accroupi et tordu. Un seul appui le dresse dans la pose où repose son modèle Reforged, la tête et les mains sont réglées à la main, et la pose devient le repos, toutes les animations étant jouées comme avant.",
+  "repose.meta": "{{UIT:ribbon.mode.nodes}} · huit étapes · demande Warcraft III avec ses graphismes Definitive Edition",
+
+  "how.p1": "Les étapes suivent des enregistrements, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href=\"index.html\">La fenêtre</a> et <a href=\"navigation.html\">Se déplacer dans la vue</a>."
+}

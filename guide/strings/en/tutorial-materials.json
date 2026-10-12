@@ -74,7 +74,7 @@
   "disk.wrap": "<strong>{{UI:tex.field.wrap_u}} and {{UI:tex.field.wrap_v}} come ticked.</strong> {{UIT:tex.field.wrap.tip}} The house's map stays inside the picture, so the recording leaves both as they are.",
 
   "h.more": "5. Three more, through the other two doors",
-  "more.p1": "A Reforged material reads six textures and the painting supplies three. The recording adds three more by hand, one through each of the menu's other entries. This step can be skipped: read the warning at its end first.",
+  "more.p1": "A Reforged material reads six textures and the painting supplies three. The recording adds three more by hand, through the menu's other two entries. This step can be skipped: read the warning at its end first.",
   "more.1": "{{UI:tex.new}}, {{UI:tex.new.replaceable}}, {{UI:tex.replaceable.team_colour}}. Row 3 is {{UI:tex.replaceable.team_colour}}, and it names no file: the game puts the owning player's colour there. Its preview is red, the colour of the team the viewer is set to.",
   "more.2": "{{UI:tex.new}}, {{UI:tex.new.storage}}. A window named {{UI:storage.picker.textures}} opens on the game's own files. Type <code>black32</code> in its filter; five files match. Double-click <code>textures\\black32.dds</code>, or select it and press {{UI:storage.picker.use}}. Row 4 is a small black picture, for a surface that gives off no light of its own.",
   "more.3": "{{UI:tex.new}}, {{UI:tex.new.storage}} again. Type <code>environmentmap</code>; fourteen files match. Pick <code>_de.w3mod\\replaceabletextures\\environmentmap.dds</code>, a sky over a field. Row 5.",

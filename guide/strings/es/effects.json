@@ -1,0 +1,37 @@
+{
+  "_lang": "Español",
+  "title": "Efectos",
+  "standfirst": "Efectos edita los emisores de partículas y las cintas. El modelo sale de la vista y el efecto seleccionado se reproduce solo en un escenario, donde su área, su dispersión y su vuelo son tiradores que se arrastran, y su aspecto a lo largo de la vida de una partícula queda expuesto en el panel.",
+
+  "alt.shot": "El espacio de trabajo Efectos: una nube de partículas moradas sobre un escenario vacío, con contornos blancos y un eje naranja dibujados encima, el panel Efectos a la derecha con una lista de efectos, una rejilla de celdas de textura y una tira de colores a lo largo de la vida de la partícula, y siete marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.effects}}: uno de los emisores de partículas de un modelo en el escenario, con {{UI:effects.tool.flight}} en la mano.",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}.</strong> {{UI:effects.new}}, {{UI:effects.duplicate}}, {{UI:effects.delete}} y {{UI:effects.rename}}.",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}.</strong> Qué parte del efecto editan los tiradores de la vista. Para este tipo de emisor: {{UI:effects.tool.area}}, {{UI:effects.tool.spread}}, {{UI:effects.tool.flight}} y {{UI:effects.tool.aim}}.",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}.</strong> {{UI:effects.motion}}, {{UI:effects.show}} y {{UI:effects.emit}}: cómo lleva el escenario el efecto y qué hay a su lado.",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}.</strong> Reproducir, reiniciar y avanzar un paso, la velocidad, y cuál de las animaciones del modelo está en marcha.",
+  "leg.view": "<strong>El escenario.</strong> El efecto, con los tiradores de la herramienta que está en la mano dibujados encima.",
+  "leg.panel": "<strong>El panel {{UI:effects.panel.title}}.</strong> Los efectos del modelo y, después, el formulario del seleccionado: {{UI:effects.texture}}, {{UI:effects.life}}, {{UI:effects.numbers}}.",
+  "leg.strip": "<strong>La tira.</strong> Por dónde va la animación, y si el efecto emite ahí.",
+
+  "for.p1": "Un efecto es un nodo, y <a href=\"nodes.html\">Nodos</a> es donde se coloca y se vincula. Pero lo que lo hace un efecto es un largo formulario de números y un aspecto que solo se ve en movimiento. Así que este espacio de trabajo saca el modelo de la pantalla y reproduce el efecto por sí solo, igual todas las veces, para que un cambio se pueda ver como lo que es.",
+  "for.p2": "Los tipos son los de Warcraft III. La descripción emergente de {{UI:effects.new}} los nombra: {{UIT:effects.new.tip}} La barra lateral solo tiene {{UI:ribbon.mode.effects}} para un modelo cuyo perfil puede contener uno de ellos.",
+
+  "c.ribbon": "Una cinta tiene tres herramientas propias en lugar de las tres primeras.",
+  "c.next": "El efecto anterior, y el siguiente, en la lista del panel.",
+
+  "s.animation": "<strong>{{UI:effects.animation}}.</strong> {{UIT:effects.animation.tip}} Un efecto que parece muerto a menudo solo está en una animación en la que no emite.",
+  "s.motion": "<strong>{{UI:effects.motion}}.</strong> {{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}.</strong> {{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}.</strong> {{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}.</strong> {{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}.</strong> {{UIT:effects.tick.tip}}",
+
+  "w.1": "Elige un efecto en la lista del panel. {{KEY:effects_previous}} y {{KEY:effects_next}} la recorren.",
+  "w.2": "Elige una animación en la que el efecto emita: las marcadas con * en el cuadro {{UI:effects.animation}}.",
+  "w.3": "Dale forma en la vista con las herramientas del gizmo, de {{KEY:effects_tool_1}} a {{KEY:effects_tool_4}}.",
+  "w.4": "Fija su aspecto en el panel: la textura y cuáles de sus celdas se reproducen, y luego el color, la opacidad y el tamaño al principio, a la mitad y al final de la vida de una partícula.",
+  "w.5": "Lee {{UI:effects.numbers}}. Cuenta las partículas vivas en el escenario frente a las que el juego reserva para el emisor, y el formulario imprime un aviso en naranja donde es probable que un ajuste salga mal.",
+  "note": "<strong>Una cinta tiene que moverse.</strong> Una cinta es una estela, así que quieta no dibuja nada. Dale al escenario un {{UI:effects.motion}} que no sea {{UI:effects.motion.still}}.",
+
+  "next": "Siguiente: Animaciones"
+}

@@ -1,0 +1,32 @@
+{
+  "_lang": "Français",
+  "title": "Atelier",
+  "standfirst": "L'Atelier contient les outils qui travaillent sur le modèle entier, ou qui font venir quelque chose d'un autre modèle. Chacun est un petit espace de travail à lui seul : en choisir un change le groupe {{UI:ribbon.group.workshop}} du ruban, le panneau et ce que montre la vue.",
+
+  "alt.shot": "L'Atelier : son menu d'outils ouvert sous le ruban, qui liste cinq outils sous Animation, quatre sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.",
+  "fig.shot": "L'{{UI:ribbon.mode.workshop}}, avec son menu d'outils ouvert et l'outil {{UI:workshop.tool.scene_rescale}} choisi.",
+  "leg.tool": "<strong>Le bouton d'outil</strong>, le premier du groupe {{UI:ribbon.group.workshop}}, avec son menu ouvert. Son infobulle : « {{UIT:workshop.tool.tip}} ». Tout ce qu'il y a d'autre dans le groupe appartient à l'outil choisi.",
+  "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.workshop}}.</strong> Le même choix dans une liste déroulante sous {{UI:workshop.tool}}, puis le formulaire de l'outil.",
+
+  "for.p1": "Les autres espaces de travail modifient chacun une partie d'un modèle, une chose à la fois. Un outil de l'Atelier est un travail entier : changer la taille du modèle, faire venir les animations d'un autre modèle, briser un mur en gravats. Il demande quelques choix, montre ce qui se passerait, et le fait en un seul appui.",
+  "for.p2": "Il y en a dix, en trois groupes : {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} et {{UI:workshop.category.camera}}.",
+
+  "h.tools": "Les outils",
+  "th.tool": "Outil",
+  "t.anim_transfer": "Joue les animations d'un autre modèle sur le squelette de ce modèle, et fait venir celles que vous choisissez. Les deux squelettes n'ont pas à correspondre : l'outil apparie leurs os, et vous corrigez les paires qu'il a mal faites.",
+  "t.track_sets": "Regroupe des pistes qu'une animation joue sur un calque à part, par-dessus le reste de l'animation, comme le font les animations à corps scindé de StarCraft II. L'export StarCraft II les écrit. Les autres formats jouent toutes les pistes ensemble.",
+  "t.fracture": "Brise les maillages choisis en morceaux, selon des plans que vous placez ou autour d'un centre. Chaque morceau reçoit un os à lui, que la physique déplace ou sur lequel vous posez des clés, et un souffle peut être joué sur le brouillon avant que quoi que ce soit n'entre dans le modèle.",
+  "tools.p1": "La plupart partagent une habitude, que leurs propres descriptions répètent : la vue donne un aperçu du résultat pendant que le formulaire se remplit, et le modèle ne change que lorsque le bouton principal de l'outil est pressé. Cet appui est une seule étape pour {{UI:edit.undo}}.",
+
+  "h.transfer": "Les contrôles du Transfert d'animations",
+  "transfer.p1": "{{UI:workshop.tool.anim_transfer}} est l'outil sur lequel l'Atelier s'ouvre, et celui qui a le plus à régler. Les formulaires des autres outils sont courts, et chaque contrôle y a une infobulle.",
+
+  "w.1": "Choisissez l'outil, dans le menu du ruban ou dans la liste déroulante du panneau.",
+  "w.2": "Pour {{UI:workshop.tool.anim_transfer}} : choisissez le modèle donneur, sur le disque ou dans les archives d'un jeu.",
+  "w.3": "Cochez les animations à faire venir, et choisissez si elles sont ajoutées, fusionnées par nom, ou si elles remplacent celles du modèle.",
+  "w.4": "Parcourez le tableau {{UI:workshop.equivalence}}. Une ligne sans donneur ne reçoit aucun mouvement. Cliquez sur sa cellule de donneur pour lui en donner un.",
+  "w.5": "Cochez {{UI:workshop.preview}}, lisez une animation ({{KEY:play_pause}}), et quand le résultat paraît bon appuyez sur {{UI:workshop.transfer}}.",
+  "note": "<strong>L'un de ces outils est aussi accessible de là où l'on en a besoin.</strong> {{UI:ribbon.reduce_keys}}, dans le ruban d'<a href=\"animations.html\">Animations</a>, mène tout droit à l'Atelier avec {{UI:workshop.tool.reduce_keys}} choisi.",
+
+  "next": "Suite : le tutoriel, une maison à partir d'une boîte"
+}

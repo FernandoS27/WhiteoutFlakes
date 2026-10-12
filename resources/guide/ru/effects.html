@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Эффекты - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part current" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="effects">
+<p class="eyebrow">Режим правки · Рабочая область</p>
+<h1>Эффекты</h1>
+<p class="standfirst">«Эффекты» правят эмиттеры частиц и ленты. Модель уходит из вида, и выбранный эффект проигрывается один на сцене, где его область, разброс и полёт — это ручки, которые можно тянуть, а его облик на протяжении жизни частицы разложен на панели.</p>
+
+<figure class="shot">
+  <img src="../img/ws-effects.webp" width="1600" height="900" loading="lazy" alt="Рабочая область «Эффекты»: облако фиолетовых частиц на пустой сцене, поверх него нарисованы белые контуры и оранжевая ось, справа панель «Эффекты» со списком эффектов, сеткой ячеек текстуры и полосой цветов по времени жизни частицы, и семь нумерованных меток.">
+  <figcaption>Рабочая область <span class="ui">Эффекты</span>: один из эмиттеров частиц модели на сцене, в руке инструмент <span class="ui">Полёт</span>.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Эффект</span>.</strong> <span class="ui">Новый</span>, <span class="ui">Дублировать</span>, <span class="ui">Удалить</span> и <span class="ui">Переименовать</span>.</li>
+  <li><strong><span class="ui">Гизмо</span>.</strong> Какую часть эффекта правят ручки в виде. Для эмиттера этого вида: <span class="ui">Область</span>, <span class="ui">Разброс</span>, <span class="ui">Полёт</span> и <span class="ui">Направление</span>.</li>
+  <li><strong><span class="ui">Сцена</span>.</strong> <span class="ui">Движение</span>, <span class="ui">Показать</span> и <span class="ui">Испускание</span>: как сцена несёт эффект и что стоит рядом с ним.</li>
+  <li><strong><span class="ui">Воспроизведение</span>.</strong> Пуск, перезапуск и шаг, скорость и то, какая из анимаций модели сейчас идёт.</li>
+  <li><strong>Сцена.</strong> Эффект, поверх которого нарисованы ручки того инструмента, что в руке.</li>
+  <li><strong>Панель <span class="ui">Эффекты</span>.</strong> Эффекты модели, затем форма выбранного: <span class="ui">Текстура</span>, <span class="ui">Жизнь</span>, <span class="ui">Числа</span>.</li>
+  <li><strong>Полоса.</strong> Где сейчас находится анимация и испускает ли там эффект.</li>
+</ol>
+
+<h2 id="for">Для чего она нужна</h2>
+<p>Эффект — это узел, и ставят и связывают его в рабочей области <a href="nodes.html">Узлы</a>. Но эффектом его делают длинная форма с числами и облик, который виден только в движении. Поэтому эта рабочая область убирает модель с экрана и проигрывает эффект сам по себе, каждый раз одинаково, чтобы изменение было видно таким, какое оно есть.</p>
+<p>Виды эффектов — те, что есть в Warcraft III. Их называет подсказка кнопки <span class="ui">Новый</span>: Создаёт эффект рядом с выбранным, на его родителе: эмиттер частиц 2, ленту, эмиттер PopcornFX или эмиттер частиц. Вкладка <span class="ui">Эффекты</span> есть на рейке только у модели, профиль которой может содержать один из них.</p>
+
+<h2 id="controls">Самые важные элементы управления</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Элемент управления</th><th>Что делает</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Новый</span></td><td>Создаёт эффект рядом с выбранным, на его родителе: эмиттер частиц 2, ленту, эмиттер PopcornFX или эмиттер частиц.</td><td></td></tr>
+      <tr><td><span class="ui">Область</span></td><td>Область испускания: тяните край, чтобы задать ширину или длину. Область центрирована, противоположный край тоже движется.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Разброс</span></td><td>Конус запуска: тяните его край, чтобы задать широту — наибольший угол вылета частицы.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Полёт</span></td><td>Как летят частицы: путь частицы, запущенной прямо вверх, со скоростью, разбросом и гравитацией, и частица в трёх ключах.</td><td class="keys"><kbd>3</kbd></td></tr>
+      <tr><td><span class="ui">Направление</span></td><td>Повернуть излучатель: перетащите кольцо гизмо вращения.</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Ширина</span></td><td>У ленты вместо первых трёх есть три собственных инструмента. Головное ребро: тяните верх или низ, чтобы задать высоту над или под. Shift сохраняет соотношение.</td><td></td></tr>
+      <tr><td><span class="ui">Длина</span></td><td>Время жизни следа: тяните хвост вдоль маршрута. Ниже 0,25 с след перестаёт укорачиваться.</td><td></td></tr>
+      <tr><td><span class="ui">Падение</span></td><td>Гравитация: тяните упавший хвост. Рёбра падают на g x t в квадрате вниз по миру.</td><td></td></tr>
+      <tr><td><span class="ui">Пуск</span></td><td>Запускает или останавливает сцену.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">Заново</span></td><td>Запускает эффект заново. Каждый раз рисуются те же частицы.</td><td></td></tr>
+      <tr><td><span class="ui">Шаг назад</span><br><span class="ui">Шаг</span></td><td>Шаг назад, воспроизведённый с начала. Шаг вперёд на паузе.</td><td class="keys"><kbd>,</kbd> <kbd>.</kbd></td></tr>
+      <tr><td><span class="ui">Скорость</span></td><td>Скорость воспроизведения сцены.</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
+      <tr><td><span class="ui">Предыдущий эффект</span><br><span class="ui">Следующий эффект</span></td><td>Предыдущий и следующий эффект в списке панели.</td><td class="keys"><kbd>PgUp</kbd><br><kbd>PgDn</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Настройка</h2>
+<ul>
+  <li><strong><span class="ui">Анимация</span>.</strong> Анимация модели, которую играет сцена. Отмеченные * — те, в которых эффект испускает. Эффект, который выглядит мёртвым, часто просто находится в анимации, в которой он не испускает.</li>
+  <li><strong><span class="ui">Движение</span>.</strong> Где стоит эффект: неподвижно на своём месте в модели или на своих костях, как их двигает анимация. Лента рисуется только в движении.</li>
+  <li><strong><span class="ui">Показать</span>.</strong> Что ещё есть на сцене кроме выбранного эффекта: эффекты того же родителя или все эффекты модели.</li>
+  <li><strong><span class="ui">Испускание</span>.</strong> «Как в анимации» воспроизводит частоту и видимость эффекта; «Всегда» показывает его видимым всё время, с наибольшей частотой.</li>
+  <li><strong><span class="ui">Тёплый старт</span>.</strong> Начинает с установившегося состояния эффекта, а не с пустого кадра.</li>
+  <li><strong><span class="ui">Такт</span>.</strong> Шагов в секунду. Лента кладёт одно ребро за шаг, так её след видит игрок при этой частоте кадров.</li>
+</ul>
+
+<h2 id="work">Как идёт работа</h2>
+<ol>
+  <li>Выберите эффект в списке панели. Клавиши <kbd>PgUp</kbd> и <kbd>PgDn</kbd> шагают по этому списку.</li>
+  <li>Выберите анимацию, в которой эффект испускает: такие отмечены * в списке <span class="ui">Анимация</span>.</li>
+  <li>Инструментами гизмо придайте ему форму прямо в виде, клавиши от <kbd>1</kbd> до <kbd>4</kbd>.</li>
+  <li>Задайте его облик на панели: текстуру и то, какие из её ячеек проигрываются, затем цвет, непрозрачность и размер в начале, в середине и в конце жизни частицы.</li>
+  <li>Прочитайте раздел <span class="ui">Числа</span>. Он сравнивает число живых частиц на сцене с тем, сколько игра резервирует под эмиттер, а форма выводит оранжевое предупреждение там, где настройка скорее всего подведёт.</li>
+</ol>
+<div class="note"><p><strong>Лента должна двигаться.</strong> Лента — это след, поэтому, стоя на месте, она ничего не рисует. Задайте сцене в параметре <span class="ui">Движение</span> что-нибудь кроме <span class="ui">На месте</span>.</p></div>
+
+<p class="next"><a href="animations.html">Далее: Анимации</a></p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

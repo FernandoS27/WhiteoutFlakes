@@ -1,0 +1,41 @@
+{
+  "_lang": "繁體中文",
+  "title": "材質",
+  "standfirst": "「材質」編輯的是表面用什麼來繪製：模型的材質、組成每個材質的圖層，以及圖層所指名的紋理。面板頂端的樣本單獨顯示選取的材質，而模型在檢視中繼續播放。",
+
+  "alt.shot": "「材質」工作區：英雄在檢視中播放；右側的「材質」面板有一顆打了光、套著所選材質的球體，一份只有這一個材質的清單，下方是材質的名稱、它的圖層，以及第一個圖層的混合模式和紋理。另有四個編號標記。",
+  "fig.shot": "{{UI:ribbon.mode.materials}}，開啟的是一個只有一個材質的 Reforged 模型。",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}。</strong>{{UI:mat.new}}、{{UI:mat.copy}}、{{UI:mat.delete}}、{{UI:mat.rename}}與{{UI:mat.purge}}。它們作用於材質還是紋理，取決於面板目前在哪個分頁。",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}。</strong>樣本如何顯示：它的{{UI:preview.shape}}、{{UI:preview.backdrop}}、{{UI:preview.tiling}}，顯示材質的哪一種{{UI:preview.view}}，以及是否播放動畫。",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}。</strong>檢視中的模型在這裡是播放著的，所以它的播放控制保留下來。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.materials}}面板</strong>，分成兩個分頁。{{UI:mat.panel.tab.materials}}有樣本、清單，以及選取材質的表單。{{UI:mat.panel.tab.textures}}列出模型所指名的每一個紋理。",
+
+  "for.p1": "材質是一疊<strong>圖層</strong>，一層疊著一層繪製。每個圖層有一個{{UI:mat.field.filter_mode}}，說明它如何疊在底下的東西之上；有它讀取的紋理；有一個 {{UI:mat.field.alpha}}；還有一組{{UI:mat.field.shading}}開關。Reforged (HD) 圖層讀取六個紋理，各司其職：{{UI:mat.slot.diffuse}}、{{UI:mat.slot.normal}}、{{UI:mat.slot.orm}}、{{UI:mat.slot.emissive}}、{{UI:mat.slot.team}}與{{UI:mat.slot.environment}}。",
+  "for.p2": "一個網格使用一個材質，而一個材質可以被許多網格使用。清單會寫出每個材質有多少個網格在用，{{UI:mat.section.used_by}}列出它們的名稱，{{UI:mat.section.geosets}}則是給網格換另一個材質的地方。",
+  "for.p3": "材質屬於設定檔。同時帶有 Reforged 和 Classic 設定檔的文件，在同一份幾何上有兩套材質，而這個工作區編輯的是作用中設定檔的那一套：參見<a href=\"profiles.html\">設定檔</a>。",
+
+  "c.purge": "刪除所有沒有任何網格、也沒有任何發射器使用的材質。",
+  "c.layers": "{{UI:mat.layer.add}}、{{UI:mat.layer.duplicate}}、{{UI:mat.layer.remove}}、{{UI:mat.layer.up}}與{{UI:mat.layer.down}}用來建立這一疊圖層。{{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}、{{UI:edit.filter.alpha_key}}、{{UI:edit.filter.blend}}、{{UI:edit.filter.additive}}、{{UI:edit.filter.add_alpha}}、{{UI:edit.filter.modulate}}或{{UI:edit.filter.modulate2x}}。",
+  "c.shading": "每一項一個勾選項，其中包括{{UI:mat.bit.unshaded}}、{{UI:mat.bit.two_sided}}、{{UI:mat.bit.unfogged}}、{{UI:mat.bit.no_depth_test}}、{{UI:mat.bit.no_depth_set}}、{{UI:mat.bit.back_faces_shadows}}和{{UI:mat.bit.ambient_occlusion}}。",
+  "c.shader": "由遊戲的哪一個著色器繪製這個圖層：{{UI:mat.shader.hd}}、{{UI:mat.shader.crystal}}、{{UI:mat.shader.sd_on_hd}} 或 {{UI:mat.shader.sd}}。",
+  "c.tvanim": "{{UI:curves.add_texture_animation}}為圖層加上一個紋理動畫。之後就可以用 {{UI:tvanim.open}}隨時間移動、轉動和縮放圖層的 UV。",
+  "c.tex.new": "位於{{UI:mat.panel.tab.textures}}分頁。{{UIT:tex.new.tip}}",
+  "c.tex.relink": "位於{{UI:mat.panel.tab.textures}}分頁，在那裡{{UI:mat.rename}}會變成{{UI:tex.rename}}。{{UIT:tex.rename.tip}}",
+  "c.rebake": "位於{{UI:mat.panel.tab.textures}}分頁。把紋理從模型的一個 UV 集重新繪製到另一個 UV 集，讓新的配置保留原來的彩繪。",
+
+  "s.shape": "<strong>{{UI:preview.shape}}與{{UI:preview.backdrop}}。</strong>樣本可以是{{UI:preview.shape.sphere}}、{{UI:preview.shape.box}}、{{UI:preview.shape.cylinder}}或{{UI:preview.shape.plane}}，背後是{{UI:preview.backdrop.checker}}、{{UI:preview.backdrop.scene}}、{{UI:preview.backdrop.black}}或{{UI:preview.backdrop.white}}。透明的地方都會透出棋盤格。",
+  "s.view": "<strong>{{UI:preview.view}}。</strong>{{UI:preview.view.shaded}}，或單獨顯示材質的某一個通道：顏色、法線、粗糙度等等。",
+  "s.tiling": "<strong>{{UI:preview.tiling}}。</strong>{{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}。</strong>{{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>，每個圖層都有：圖層讀取網格的哪一個 UV 集。",
+
+  "w.1": "在清單中選取一個材質。樣本會顯示它。",
+  "w.2": "修改圖層：它的紋理、混合模式、Alpha、各個開關。樣本和模型都會跟著改變。",
+  "w.3": "要帶入新的圖片，到{{UI:mat.panel.tab.textures}}分頁按{{UI:tex.new}}。它可以來自遊戲的封存檔、來自磁碟，也可以是隊伍顏色之類的可替換紋理。",
+  "w.4": "要給網格換另一個材質，用這裡的{{UI:mat.section.geosets}}，或<a href=\"mesh.html\">網格</a>面板裡的材質選擇框。",
+  "w.5": "在每個分頁上，用{{UI:mat.purge}}清掉剩下沒用到的東西。",
+  "note": "<strong>通用設定檔的材質不在這裡編輯。</strong>{{UIT:mat.panel.generic}}",
+
+  "next": "接下來：特效"
+}

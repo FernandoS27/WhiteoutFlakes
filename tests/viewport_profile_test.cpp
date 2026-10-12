@@ -117,24 +117,48 @@ TEST_CASE("every row's words are in the catalog", "[viewport]") {
 }
 
 TEST_CASE("the rows a user can reach are the design's count, per workspace", "[viewport]") {
-    // VIEWPORT_MENU_REDESIGN.md §0's table, for a Reforged model drawn in HD,
-    // and since its first follow-up Geosets wherever a model is drawn and the
-    // level in Mesh.
+    // VIEWPORT_MENU_REDESIGN.md §0's table, for a Reforged model drawn in HD;
+    // since its first follow-up Geosets wherever a model is drawn and the
+    // level in Mesh; since its second Vertices beside Edges, and the four
+    // surfaces wherever a model is drawn.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
-    CHECK(rows(Workspace::Preview) == 35);
-    CHECK(rows(Workspace::Nodes) == 22);
-    CHECK(rows(Workspace::Mesh) == 16);
-    CHECK(rows(Workspace::Uv) == 9);
-    CHECK(rows(Workspace::Normals) == 15);
-    CHECK(rows(Workspace::Skin) == 24);
-    CHECK(rows(Workspace::Physics) == 13);
-    CHECK(rows(Workspace::Materials) == 26);
+    CHECK(rows(Workspace::Preview) == 36);
+    CHECK(rows(Workspace::Nodes) == 23);
+    CHECK(rows(Workspace::Mesh) == 17);
+    CHECK(rows(Workspace::Uv) == 11);
+    CHECK(rows(Workspace::Normals) == 16);
+    CHECK(rows(Workspace::Skin) == 29);
+    CHECK(rows(Workspace::Physics) == 14);
+    CHECK(rows(Workspace::Materials) == 27);
     CHECK(rows(Workspace::Effects) == 18);
-    CHECK(rows(Workspace::Animations) == 25);
-    CHECK(rows(Workspace::Profiles) == 26);
-    CHECK(rows(Workspace::Workshop) == 13);
+    CHECK(rows(Workspace::Animations) == 26);
+    CHECK(rows(Workspace::Profiles) == 27);
+    CHECK(rows(Workspace::Workshop) == 14);
     // A legacy model's Debug View is one row shorter (§5.4).
-    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 34);
+    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 35);
+}
+
+TEST_CASE("the four surfaces are offered wherever the model is drawn, and Vertices wherever Edges are",
+          "[viewport]") {
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        // The stage draws no model, and a surface but Shaded would hide what it does draw.
+        const bool model = workspace != Workspace::Effects;
+        for (const edit::ViewRow row : {edit::ViewRow::Shaded, edit::ViewRow::Unshaded, edit::ViewRow::Clay,
+                                        edit::ViewRow::SeeThrough})
+            CHECK(edit::Offers(workspace, row) == model);
+        CHECK(edit::Offers(workspace, edit::ViewRow::Vertices) == edit::Offers(workspace, edit::ViewRow::Edges));
+    }
+    // The weights lie over the surface Skin has up, and UV's leaves its checker.
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    states.Of(Workspace::Skin).view = DebugView::SeeThrough;
+    states.Of(Workspace::Uv).view = DebugView::LightingGrey;
+    states.Of(Workspace::Normals).view = DebugView::Albedo;
+    CHECK(edit::ResolveViewport(Workspace::Skin, states, &session).view == DebugView::SeeThrough);
+    CHECK(edit::ResolveViewport(Workspace::Uv, states, &session).view == DebugView::LightingGrey);
+    session.State<edit::NormalsViewOptions>().clay = false;
+    CHECK(edit::ResolveViewport(Workspace::Normals, states, &session).view == DebugView::Albedo);
 }
 
 TEST_CASE("particles and ribbons are offered where a model plays and nowhere else", "[viewport]") {
@@ -268,7 +292,7 @@ TEST_CASE("a shared row is one tick for every workspace, and the rest are each w
     CHECK(edit::ResolveViewport(Workspace::Preview, states, nullptr).particles);
 }
 
-TEST_CASE("the LOD pick is a parsed file's, and Edges only where the profile has them", "[viewport]") {
+TEST_CASE("the LOD pick is a parsed file's, and Edges and Vertices only where the profile has them", "[viewport]") {
     edit::EditSession session = Session();
     edit::ViewportStates states;
     states.Of(Workspace::Preview).lod = 2;
@@ -283,6 +307,14 @@ TEST_CASE("the LOD pick is a parsed file's, and Edges only where the profile has
     states.Of(Workspace::Uv).edges = true;
     CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).edges);
     CHECK(!edit::ResolveViewport(Workspace::Uv, states, &session).edges);
+    // Each is its own tick.
+    CHECK(!edit::ResolveViewport(Workspace::Mesh, states, &session).vertices);
+    states.Of(Workspace::Mesh).vertices = true;
+    states.Of(Workspace::Uv).vertices = true;
+    states.Of(Workspace::Mesh).edges = false;
+    CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).vertices);
+    CHECK(!edit::ResolveViewport(Workspace::Mesh, states, &session).edges);
+    CHECK(!edit::ResolveViewport(Workspace::Uv, states, &session).vertices);
 }
 
 TEST_CASE("the state survives the settings file, and it is the state that is saved", "[viewport]") {
@@ -292,6 +324,8 @@ TEST_CASE("the state survives the settings file, and it is the state that is sav
     states.Of(Workspace::Preview).lod = 1;
     states.Of(Workspace::Mesh).view = DebugView::SeeThrough;
     states.Of(Workspace::Mesh).edges = true;
+    states.Of(Workspace::Skin).view = DebugView::LightingGrey;
+    states.Of(Workspace::Skin).vertices = true;
     states.SetShown(Workspace::Preview, edit::kShowCollisions, true);
     states.SetShown(Workspace::Preview, edit::kShowPhysics, true);
     states.SetShown(Workspace::Animations, edit::kShowRibbons, false);
@@ -317,6 +351,7 @@ TEST_CASE("the state survives the settings file, and it is the state that is sav
         INFO(WorkspaceKey(workspace));
         CHECK(loaded.Of(workspace).view == states.Of(workspace).view);
         CHECK(loaded.Of(workspace).edges == states.Of(workspace).edges);
+        CHECK(loaded.Of(workspace).vertices == states.Of(workspace).vertices);
         CHECK(loaded.Of(workspace).lod == states.Of(workspace).lod);
         for (const edit::ShowFlag flag : kEveryFlag)
             if (edit::FlagsOffered(workspace) & flag)
@@ -435,6 +470,8 @@ TEST_CASE("the old wireframe views open as a surface with Edges", "[viewport]") 
         edit::LoadViewport(legacy, states);
         CHECK(states.Of(Workspace::Preview).view == was.view);
         CHECK(states.Of(Workspace::Preview).edges);
+        // One of the four drew the points too.
+        CHECK(states.Of(Workspace::Preview).vertices == (was.view == DebugView::Albedo));
 
         // And from a file the bar's first build saved.
         ini::IniMap saved;
@@ -458,10 +495,11 @@ TEST_CASE("a workspace opens only on a view its Shading can leave again", "[view
     // A material channel: Preview, Materials and Profiles have the submenu.
     for (const char* workspace : {"preview", "materials", "profiles", "mesh", "nodes", "uv", "skin"})
         file.Set(std::string("Viewport.") + workspace + ".View", "10");
-    // Clay in UV, which has no such row, and in Normals, where it is the
-    // session's option; an Edges tick where there is no Edges row.
+    // Clay in Normals, where it is the session's option; an Edges and a
+    // Vertices tick where there is no such row.
     file.Set("Viewport.normals.View", "6");
     file.Set("Viewport.uv.Edges", "1");
+    file.Set("Viewport.uv.Vertices", "1");
     file.Set("Viewport.physics.View", "6");
     edit::ViewportStates states;
     edit::LoadViewport(file, states);
@@ -474,6 +512,7 @@ TEST_CASE("a workspace opens only on a view its Shading can leave again", "[view
     CHECK(states.Of(Workspace::Skin).view == DebugView::Off);
     CHECK(states.Of(Workspace::Normals).view == DebugView::Off);
     CHECK(!states.Of(Workspace::Uv).edges);
+    CHECK(!states.Of(Workspace::Uv).vertices);
     // Clay is one of the four where a workspace has the four.
     CHECK(states.Of(Workspace::Physics).view == DebugView::LightingGrey);
 }

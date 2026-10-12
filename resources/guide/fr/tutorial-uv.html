@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel : une carte UV pour la maison - Guide de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapitres">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La fenêtre</a>
+<a class="sec" href="index.html#modes">Deux modes</a>
+<a class="sec" href="index.html#file">La tuile et le menu Fichier</a>
+<a class="sec" href="index.html#menus">Les menus</a>
+<a class="sec" href="index.html#ribbon">Le ruban</a>
+<a class="sec" href="index.html#rail">Le rail et les espaces de travail</a>
+<a class="sec" href="index.html#tabs">Les onglets de document</a>
+<a class="sec" href="index.html#panels">Les panneaux, les fenêtres et le plateau</a>
+<a class="sec" href="index.html#open">Ouvrir un modèle</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Se déplacer dans la vue</a>
+<a class="sec" href="navigation.html#mouse">La souris</a>
+<a class="sec" href="navigation.html#fly">Voler</a>
+<a class="sec" href="navigation.html#frame">Cadrer</a>
+<a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#menu">La barre de vue</a>
+<a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
+<a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
+<a class="sec" href="navigation.html#hand">Pour la main gauche</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Le mode Édition</a>
+<button class="fold" type="button" aria-label="Afficher ou masquer les pages de cette section" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Les onze espaces de travail</a>
+<a class="sec" href="edit-mode.html#enter">Entrer, enregistrer, sortir</a>
+<a class="sec" href="edit-mode.html#apply">Appliquer, Annuler et Rétablir</a>
+<a class="sec" href="edit-mode.html#select">Sélectionner</a>
+<a class="sec" href="edit-mode.html#gizmo">Déplacer, Pivoter et Échelle</a>
+<a class="sec" href="edit-mode.html#wheel">La roue</a>
+<a class="sec" href="edit-mode.html#tools">Les outils qui montrent d&#x27;abord et modifient ensuite</a>
+<a class="sec" href="edit-mode.html#keys">Les touches que partagent les espaces de travail</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nœuds</a>
+<a class="sec" href="nodes.html#for">À quoi il sert</a>
+<a class="sec" href="nodes.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="nodes.html#setup">Le régler</a>
+<a class="sec" href="nodes.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Maillage</a>
+<a class="sec" href="mesh.html#for">À quoi il sert</a>
+<a class="sec" href="mesh.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="mesh.html#setup">Le régler</a>
+<a class="sec" href="mesh.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">À quoi il sert</a>
+<a class="sec" href="uv.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="uv.html#setup">Le régler</a>
+<a class="sec" href="uv.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">À quoi il sert</a>
+<a class="sec" href="normals.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="normals.html#setup">Le régler</a>
+<a class="sec" href="normals.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Peau</a>
+<a class="sec" href="skin.html#for">À quoi il sert</a>
+<a class="sec" href="skin.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="skin.html#setup">Le régler</a>
+<a class="sec" href="skin.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physique</a>
+<a class="sec" href="physics.html#for">À quoi il sert</a>
+<a class="sec" href="physics.html#modes">Deux modes</a>
+<a class="sec" href="physics.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="physics.html#setup">Le régler</a>
+<a class="sec" href="physics.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Matériaux</a>
+<a class="sec" href="materials.html#for">À quoi il sert</a>
+<a class="sec" href="materials.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="materials.html#setup">Le régler</a>
+<a class="sec" href="materials.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effets</a>
+<a class="sec" href="effects.html#for">À quoi il sert</a>
+<a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="effects.html#setup">Le régler</a>
+<a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">À quoi il sert</a>
+<a class="sec" href="animations.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="animations.html#setup">Le régler</a>
+<a class="sec" href="animations.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profils</a>
+<a class="sec" href="profiles.html#for">À quoi il sert</a>
+<a class="sec" href="profiles.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="profiles.html#setup">Le régler</a>
+<a class="sec" href="profiles.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Atelier</a>
+<a class="sec" href="workshop.html#for">À quoi il sert</a>
+<a class="sec" href="workshop.html#tools">Les outils</a>
+<a class="sec" href="workshop.html#controls">Les contrôles du Transfert d&#x27;animations</a>
+<a class="sec" href="workshop.html#work">Comment se déroule le travail</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriels</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Une maison à partir d&#x27;une boîte</a>
+<a class="sec" href="tutorial-house.html#tools">Ce dont la maison se sert</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nouveau modèle</a>
+<a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
+<a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
+<a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
+<a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
+<a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Une carte UV pour la maison</a>
+<a class="sec" href="tutorial-uv.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-uv.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Dans l&#x27;espace de travail UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Voyez où la carte se rompt</a>
+<a class="sec" href="tutorial-uv.html#base">4. La première couture : autour de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Trois boucles de plus</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Retirez une coupe : le pignon</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Le toit, et les arêtes courtes</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplatissez et rangez : Dépliage rapide</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Les anneaux</a>
+<a class="sec" href="tutorial-uv.html#save">10. Vérifiez, et enregistrez</a>
+<a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des profils et des matériaux pour la maison</a>
+<a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Voyez ce qui manque</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#more">5. Trois de plus, par les deux autres portes</a>
+<a class="sec" href="tutorial-materials.html#material">6. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#save">10. Regardez, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un élémentaire de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-mana.html#open">1. Ouvrez l&#x27;Élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-mana.html#edit">2. En mode Édition, puis dans Matériaux</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Faites entrer les cinquante images</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Donnez au corps la première image</a>
+<a class="sec" href="tutorial-mana.html#normal">5. La même chose pour la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Mettez les images en lecture</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Le jeu de la normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Ouvrez l&#x27;Éditeur TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Une boucle globale où poser les clés</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Deux clés</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Adoucissez le départ et l&#x27;arrivée</a>
+<a class="sec" href="tutorial-mana.html#play">12. Lisez-la</a>
+<a class="sec" href="tutorial-mana.html#next">13. Gardez-le</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Une pose de repos pour le grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-repose.html#open">1. Ouvrez le grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. En mode Édition, puis dans Nœuds</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activez Poser, et résolvez</a>
+<a class="sec" href="tutorial-repose.html#head">4. Relevez la tête</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Tournez la tête vers l&#x27;avant</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Écartez les mains</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faites-en le repos</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Lisez-le</a>
+<a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
+<a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-uv">
+<p class="eyebrow">Tutoriel</p>
+<h1>Tutoriel : une carte UV pour la maison</h1>
+<p class="standfirst">La maison du premier tutoriel a une forme, et une carte que personne n'a disposée : une texture posée dessus baverait le long des murs. Ici, elle est coupée le long de ses arêtes, une seule commande aplatit et range les pièces, et ce que cette commande signale est corrigé. Dix étapes, chacune étant un clip que vous pouvez lire, le tout dans l'espace de travail <span class="ui">UV</span>, puis le chemin de sortie vers un programme de peinture.</p>
+
+<figure class="cut">
+  <img src="../img/uvmap-done.webp" width="960" height="575" loading="lazy" alt="L'Éditeur UV avec la tuile remplie de pièces aux bords droits cernées de rouge, à côté de la maison entière dans la vue avec des lignes rouges le long de ses arêtes.">
+  <figcaption>La carte vers la fin de l'étape 9 : chaque partie de la maison a un morceau de la tuile pour elle seule.</figcaption>
+</figure>
+<p>Les étapes suivent un enregistrement de la fabrication de la carte, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Ses deux bouts sont dans le dossier <code>samples</code> fourni avec le programme : <code>SimpleHouse.wem</code> est la maison de départ, et <code>SimpleHouseUnwrapped.wem</code> est la carte que sauvegarde l'enregistrement, pour la comparer à la vôtre. La maison est celle que construit <a href="tutorial-house.html">Une maison à partir d'une boîte</a> : une maison que vous avez faite vous-même convient donc tout aussi bien ; ses nombres d'îlots et de coutures différeront de ceux qui sont cités ici. Rien ne demande un jeu installé.</p>
+<p>Si l'espace de travail est nouveau pour vous, sa propre page, <a href="uv.html">UV</a>, dit ce qu'est chacune de ses parties. La caméra est dans <a href="navigation.html">Se déplacer dans la vue</a>.</p>
+<div class="note"><p><strong>Une image avec une marque de lecture est un clip.</strong> Elle montre là où l'étape se termine. Cliquez dessus pour regarder l'étape, et cliquez de nouveau pour revenir à l'image fixe. Les clips n'ont pas de son, et les pauses de l'enregistrement ont été raccourcies.</p></div>
+<div class="note warn"><p><strong>Un encadré bordé d'ambre est un avertissement.</strong> L'enregistrement se trompe à quelques endroits, comme cela arrive avec une première carte. Il ouvre le fichier deux fois, tombe sur le mauvais niveau, met un moment à trouver comment une coupe se retire, coupe à la main plus qu'il ne le fallait, et laisse une erreur dans la carte qu'il sauvegarde. Chacune est signalée là où elle se produit, avec ce qu'il faut faire à la place.</p></div>
+
+<h2 id="tools">Ce dont on se sert</h2>
+<p>Neuf choses, dans les mots du programme lui-même quand il en a. Les étapes ci-dessous disent quand chacune est pressée.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Outil</th><th>Où</th><th>Ce qu'il fait</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Arête</span>, <span class="ui">Polygone</span>, <span class="ui">Îlot</span></td><td>Le groupe <span class="ui">Sélection</span> du ruban</td><td>Ce que sélectionne un clic : une arête, un polygone, ou un îlot entier.</td><td class="keys"><kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Boucle</span></td><td>Le groupe <span class="ui">Sélection</span> du ruban</td><td>Prolonge une arête sélectionnée d'arête en arête, aussi loin que le maillage la mène.</td><td class="keys"><kbd>Maj</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Marquer la couture</span></td><td>Le groupe <span class="ui">Couper</span> du ruban</td><td>Coupe les arêtes sélectionnées ; sur des faces, leur bord, pour qu&#x27;elles forment leur propre île</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Miroir</span></td><td>Le groupe <span class="ui">Couper</span> du ruban</td><td>Chaque coupe et chaque effacement se font aussi de l&#x27;autre côté de la figure</td><td></td></tr>
+      <tr><td><span class="ui">Effacer les coutures internes</span></td><td>La roue : un clic droit dans la vue</td><td>Retire toutes les coutures entre deux des polygones sélectionnés, et coud les pièces en une seule.</td><td></td></tr>
+      <tr><td><span class="ui">Dépliage en direct</span></td><td>Le groupe <span class="ui">Deplier</span> du ruban</td><td>Résoudre de nouveau les îlots libres quand les marques et épingles changent</td><td></td></tr>
+      <tr><td><span class="ui">Dépliage rapide</span></td><td>Le groupe <span class="ui">Deplier</span> du ruban</td><td>Une carte entière en une étape : coutures, dépliage, empilement ou orientation, densité et rangement</td><td></td></tr>
+      <tr><td><span class="ui">Surface dure</span></td><td>Sous <span class="ui">Dépliage rapide</span></td><td>Coutures aux angles vifs, déplier, orienter, rectangles, égaliser la densité, ranger. Aussi : mécanique, structure, architecture</td><td></td></tr>
+      <tr><td><span class="ui">Anneaux</span></td><td>Le haut du panneau <span class="ui">UV</span></td><td>Compte les îlots qui sont sortis en anneaux. <span class="ui">Sélectionner</span> les montre et <span class="ui">Corriger</span> les ouvre d'une coupe.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Trois mots portent le reste. Une <strong>couture</strong> est une arête le long de laquelle la carte a le droit de se rompre. Un <strong>îlot</strong> est un morceau de la surface que ne traverse aucune couture, mis à plat d'une seule pièce. La <strong>tuile</strong> est le carré de la texture, que les îlots se partagent. Coupez trop peu et une pièce ne peut pas se mettre à plat sans s'étirer ; coupez trop et la peinture a plus de raccords qu'il ne lui en faut.</p>
+
+<h2 id="open">1. Ouvrez la maison</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-profile.webp" width="752" height="164" loading="lazy" alt="La boîte Ouvrir comme profil : le nom du fichier, une phrase sur les profils, un seul choix, Warcraft III (Classic), et les boutons Ouvrir et Annuler.">
+  </figure>
+  <div>
+    <ol>
+      <li>Appuyez sur <span class="ui">Ouvrir</span> dans le ruban et choisissez <code>SimpleHouse.wem</code> dans le dossier <code>samples</code>. Pas <code>SimpleHouseUnwrapped.wem</code> : celui-là est déjà fait.</li>
+      <li>Une boîte demande sous quel profil l'ouvrir : « Un fichier WEM peut porter un jeu de matériaux par profil sur la même géométrie. Avec lequel ce modèle doit-il être ouvert ? » La maison en porte un, Warcraft III (Classic), marqué « dans le fichier ». Appuyez sur <span class="ui">Ouvrir</span>.</li>
+      <li>La maison s'ouvre dans un onglet à elle et se tient dans <span class="ui">Aperçu</span>.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-open-play.webp"><img src="../img/uvmap-open.webp" width="1280" height="740" loading="lazy" alt="La maison dans Aperçu, toute blanche sur la grille, avec un onglet au-dessus d'elle."></a>
+  <figcaption>La question, puis la maison dans <span class="ui">Aperçu</span>. Elle n'a pas de texture, et elle est dessinée en blanc.</figcaption>
+</figure>
+<div class="note warn"><p><strong>N'ouvrez pas un fichier qui est déjà ouvert.</strong> Dans l'enregistrement, la maison était ouverte avant le début du clip : l'ouvrir a donc créé un second onglet du même nom, et le clip se termine par la fermeture du plus ancien. Chaque onglet contient sa propre copie du modèle : une modification faite dans l'un n'est pas dans l'autre. Si l'onglet est là, cliquez dessus.</p></div>
+
+<h2 id="enter">2. Dans l'espace de travail UV</h2>
+<p>Un fichier <code>.wem</code> est déjà un document : il n'y a donc pas d'étape <span class="ui">Modifier le modèle</span> comme pour un modèle sorti d'un jeu. Les espaces de travail du rail lui sont ouverts tout de suite.</p>
+<ol>
+  <li>Sur le rail, choisissez <span class="ui">UV</span>.</li>
+  <li>Lisez ce qui s'ouvre. À gauche se trouve l'<span class="ui">Éditeur UV</span> : la tuile, avec la carte telle que le fichier l'a. À droite, le panneau compte 5 îlots et liste ce qui ne va pas chez eux : <span class="ui">Chevauchements</span> 4, <span class="ui">Retournées</span> 3, <span class="ui">Étirées</span> 5, <span class="ui">Anneaux</span> 1. Dans la vue, la maison porte un damier.</li>
+  <li>Faites rouler la molette au-dessus de l'<span class="ui">Éditeur UV</span> pour amener toute la tuile en vue, et orbitez autour de la maison. Pointez une face sur le modèle et elle s'allume aussi dans la fenêtre ; cela marche de même dans l'autre sens.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-enter-play.webp"><img src="../img/uvmap-enter.webp" width="1280" height="740" loading="lazy" alt="L'espace de travail UV tout juste ouvert : l'Éditeur UV avec une tuile encombrée, la maison rayée de couleurs vives, et le panneau qui liste quatre types de problème."></a>
+  <figcaption><span class="ui">UV</span> sur le rail, puis un coup d'œil aux deux moitiés de l'espace de travail.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/uvmap-before.webp" width="960" height="575" loading="lazy" alt="La tuile avec tous les îlots entassés dans sa moitié inférieure, et à côté la maison avec des bandes de couleur étirées le long de ses murs et de son toit.">
+  <figcaption>Avant. Le damier devrait être fait de carrés d'une seule taille. Ici, ce sont des rayures : des murs entiers sont comprimés dans un filet de la tuile, les uns sur les autres.</figcaption>
+</figure>
+<p>Personne n'a disposé cette carte. C'est ce que la modélisation a laissé derrière elle, et une texture posée maintenant sur la maison baverait comme le fait le damier. Toutes les lignes de la liste des problèmes ont disparu à la fin de l'étape 9.</p>
+
+<h2 id="shaded">3. Voyez où la carte se rompt</h2>
+<p>Le damier montre l'étirement et cache les coupes. La deuxième plaque de la <a href="navigation.html#menu-modes">barre de vue</a> change cela : son infobulle est « Comment le modèle est dessiné », et dans cet espace de travail elle propose trois lignes.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/uvmap-shaded-play.webp"><img src="../img/uvmap-shaded.webp" width="640" height="760" loading="lazy" alt="La maison éclairée et blanche avec ses arêtes dessinées, une ligne rouge autour de la base et une ligne rouge en travers du pignon."></a>
+    <figcaption><span class="ui">Sans ombrage</span>, puis <span class="ui">Ombré</span>. Le rouge est une coupe ; les autres lignes sont des arêtes ordinaires.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Cliquez sur la plaque, qui affiche <span class="ui">Damier</span>, et choisissez <span class="ui">Sans ombrage</span>. La maison devient d'un blanc uni, avec ses arêtes dessinées.</li>
+      <li>Ouvrez-la de nouveau et choisissez <span class="ui">Ombré</span> : les mêmes lignes sur une surface éclairée, ce qui est plus facile à lire en orbitant. L'enregistrement y reste jusqu'à la fin.</li>
+      <li>Regardez les lignes rouges. Chacune est une coupe : une arête où la carte se rompt déjà. Ce sont celles du fichier lui-même, puisque rien n'a encore été marqué. L'une d'elles traverse le pignon de part en part.</li>
+    </ol>
+    <div class="note"><p><strong>Le panneau dit 0 couture, et la maison a des lignes rouges.</strong> Les deux sont vrais. La fiche <span class="ui">Couper</span> compte les coutures que vous marquez, et les lignes sont des ruptures avec lesquelles le fichier est arrivé. Retenez celle qui traverse le pignon : l'étape 6 l'enlève.</p></div>
+  </div>
+</div>
+
+<h2 id="base">4. La première couture : autour de la base</h2>
+<p>Une couture se marque sur des arêtes : le niveau change donc d'abord. L'espace de travail s'ouvre sur <span class="ui">Auto</span>, où un clic prend une arête s'il y en a une à portée, et la face sinon. L'enregistrement choisit <span class="ui">Arête</span>, pour qu'un clic ne puisse être qu'une arête.</p>
+<ol>
+  <li>Dans le groupe <span class="ui">Sélection</span> du ruban, appuyez sur le bouton de niveau dont l'infobulle dit « Arêtes UV », ou appuyez sur <kbd>2</kbd>. La barre d'état sous la vue commence maintenant par <span class="ui">Arête</span> et liste ce que fait un clic : « Clic : arête · Double-clic : boucle · Glisser : cadre · J : chemin · C : marquer la couture · Maj+C : effacer ».</li>
+  <li>Cliquez sur une arête du bord où le dessus de la base rencontre son côté. Elle prend la couleur de la sélection, et un cadre se dessine autour d'elle dans l'<span class="ui">Éditeur UV</span>.</li>
+  <li>Appuyez sur <span class="ui">Boucle</span> (<kbd>Maj</kbd>+<kbd>L</kbd>). La sélection se prolonge d'arête en arête jusqu'à avoir fait le tour de la base. Un double-clic sur l'arête fait la même chose.</li>
+  <li>Appuyez sur <span class="ui">Marquer la couture</span> (<kbd>C</kbd>) : « Coupe les arêtes sélectionnées ; sur des faces, leur bord, pour qu&#x27;elles forment leur propre île ». La boucle devient rouge.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-base-play.webp"><img src="../img/uvmap-base.webp" width="1280" height="785" loading="lazy" alt="La maison vue depuis un angle avec une ligne autour du bord supérieur de sa base, et la fiche Couper du panneau qui indique 42 coutures."></a>
+  <figcaption>Le niveau Arête, un clic, <span class="ui">Boucle</span>, <span class="ui">Marquer la couture</span>.</figcaption>
+</figure>
+<p>Trois choses changent avec la première marque. La fiche <span class="ui">Couper</span> commence à compter : 42 coutures dans l'enregistrement. La première ligne du panneau passe de 5 îlots à 6, parce que la boucle a détaché une pièce du reste. Et l'onglet reçoit un point : le document a une modification à enregistrer.</p>
+
+<h2 id="loops">5. Trois boucles de plus</h2>
+<p>Chaque bord, ce sont les trois mêmes appuis : un clic sur l'une de ses arêtes, <span class="ui">Boucle</span>, <span class="ui">Marquer la couture</span>. Orbitez jusqu'à ce que l'arête voulue soit bien en vue avant de cliquer. Un clic sur la mauvaise arête se corrige en cliquant sur la bonne.</p>
+<ol>
+  <li>Le haut des murs. Orbitez bas et cliquez sur une arête où un mur rencontre le dessous de l'avant-toit, puis <span class="ui">Boucle</span> et <span class="ui">Marquer la couture</span>. La fiche indique 52.</li>
+  <li>Le bord du toit. Cliquez sur une arête un peu plus haut, là où le dessous de l'avant-toit rencontre le bord du toit, puis <span class="ui">Boucle</span> et <span class="ui">Marquer la couture</span> : 58. Deux lignes rouges font maintenant le tour de la maison l'une au-dessus de l'autre, avec entre elles la bande sous l'avant-toit.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-walls-play.webp"><img src="../img/uvmap-walls.webp" width="1280" height="785" loading="lazy" alt="La maison vue d'en bas avec deux lignes rouges sous son toit et, dans l'Éditeur UV, un îlot tordu qui dépasse de la tuile. Une ligne orange du panneau dit qu'un îlot en chevauche maintenant un autre."></a>
+  <figcaption>Deux boucles, et la carte saute : l'avertissement ci-dessous porte là-dessus.</figcaption>
+</figure>
+<div class="note warn"><p><strong>La carte bouge pendant que vous coupez, et ce n'est pas une erreur.</strong> La seconde de ces coutures fend un îlot, et <span class="ui">Dépliage en direct</span> l'aplatit de nouveau aussitôt : « Résoudre de nouveau les îlots libres quand les marques et épingles changent ». Dans l'<span class="ui">Éditeur UV</span>, une pièce tordue dépasse maintenant de la tuile, et une ligne orange en haut du panneau, répétée au pied de la fenêtre, dit qu'elle chevauche un autre îlot et propose <span class="ui">Ranger (Maj+P)</span>. Ne touchez pas au bouton. Le rangement se fait à la fin, sur tous les îlots à la fois, et c'est l'étape 8 qui s'en charge. L'enregistrement n'appuie pas dessus non plus ; la ligne s'en va au clic suivant.</p></div>
+<ol start="3">
+  <li>L'encadrement du pignon. Le pignon en retrait se trouve à l'intérieur d'un encadrement, et le contour de cet encadrement est fait de trois suites d'arêtes : en montant un pan, en descendant l'autre, et le long du pied. Cliquez sur une arête d'une suite et appuyez sur <span class="ui">Boucle</span> ; maintenez <kbd>Maj</kbd> pour la suite suivante, afin qu'elle s'ajoute à la sélection au lieu de la remplacer. L'enregistrement a un pan sélectionné au début du clip et ajoute les deux autres. <span class="ui">Marquer la couture</span> : 68 coutures, et 11 îlots.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-trim-play.webp"><img src="../img/uvmap-trim.webp" width="1280" height="785" loading="lazy" alt="Une extrémité de la maison avec un contour rouge autour de l'encadrement de son pignon, et le panneau qui indique 11 îlots et 68 coutures."></a>
+  <figcaption>Le contour de l'encadrement, en trois suites. <span class="ui">Miroir</span> marque les cinq mêmes arêtes sur l'autre pignon.</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">Boucle</span> ne va qu'aussi loin que le maillage la mène.</strong> Avant ce clip, l'enregistrement passe quelques secondes à appuyer dessus sur des arêtes qui n'ont nulle part où aller. Une boucle se prolonge là où il y a un seul chemin tout droit, et s'arrête à un coin. Quand elle n'ajoute rien, sélectionnez la suite suivante en maintenant <kbd>Maj</kbd>, ou marquez l'arête seule, comme l'étape 7 le fait cinq fois.</p></div>
+
+<h2 id="gable">6. Retirez une coupe : le pignon</h2>
+<p>Maintenant, la ligne rouge de l'étape 3. C'est une coupe avec laquelle le fichier est arrivé, en travers du milieu du pignon, et elle laisserait le pignon en deux îlots, avec un raccord au milieu du mur qui mérite le plus d'être peint d'une seule pièce. Rien de ce qui ajoute des coutures ne l'enlèvera. Elle s'efface à la main, et sur des faces, pas sur l'arête.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-wheel.webp" width="330" height="600" loading="lazy" alt="La roue ouverte au-dessus de la maison : un anneau de huit commandes avec Encore : Autour de la sélection en son centre, et en dessous une liste dans laquelle Effacer les coutures internes est allumé.">
+  </figure>
+  <div>
+    <ol>
+      <li>Appuyez sur le bouton de niveau dont l'infobulle dit « Polygones », ou sur <kbd>3</kbd>.</li>
+      <li>Cliquez sur la face supérieure du pignon, puis cliquez sur celle du bas avec <kbd>Maj</kbd>. Deux faces et rien d'autre.</li>
+      <li>Faites un clic droit dans la vue. La roue s'ouvre, avec une liste sous son anneau. Choisissez <span class="ui">Effacer les coutures internes</span>. Toutes les coutures entre deux faces sélectionnées s'en vont, et les pièces sont cousues en un seul îlot. La ligne en travers du pignon est maintenant dessinée comme n'importe quelle autre arête.</li>
+      <li>Orbitez jusqu'à l'autre extrémité de la maison et faites de même pour l'autre pignon.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-gable-clear-play.webp"><img src="../img/uvmap-gable-clear.webp" width="1280" height="785" loading="lazy" alt="Une extrémité de la maison : le pignon à l'intérieur de son encadrement, sans ligne rouge en travers."></a>
+  <figcaption>La façon dont l'enregistrement s'y prend : le pignon choisi, puis la roue et <span class="ui">Effacer les coutures internes</span>. Sa sélection est plus large que deux faces, ce dont parle le deuxième avertissement ci-dessous.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-othergable.webp" width="745" height="560" loading="lazy" alt="L'autre extrémité de la maison, vue d'au-dessus de son avant-toit : une ligne rouge traverse encore le pignon.">
+    <figcaption>Le pignon du fond dans la dernière minute de l'enregistrement. Sa coupe est toujours là.</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>L'enregistrement efface un pignon et pas l'autre.</strong> <span class="ui">Miroir</span> était allumé, et il répète bien <span class="ui">Marquer la couture</span> de l'autre côté de la maison. Cette ligne de la roue, elle, agit sur les faces sélectionnées et nulle part ailleurs. Le pignon du fond garde donc sa ligne rouge jusqu'à la dernière image et, dans la carte que sauvegarde l'enregistrement, ce pignon fait deux îlots. Faites les deux extrémités.</p></div>
+    <div class="note warn"><p><strong>Sélectionnez les deux faces, pas l'îlot.</strong> En chemin, l'enregistrement passe au niveau <span class="ui">Îlot</span>, ce qui élargit la sélection du pignon à tout ce qui lui est joint : l'encadrement aussi. L'effacement emporte alors tout ce qui se trouve à l'intérieur : les cinq coutures marquées une minute plus tôt à l'étape 5, si bien que la fiche tombe de 68 à 63, et les ruptures que le fichier avait en travers de l'encadrement lui-même. Comme plus rien ne le traverse, cet encadrement sort en anneau à l'étape 9.</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>Ce qui ne marche pas, d'après les quarante secondes qui précèdent le clip.</strong> Avec seulement l'arête de la coupe sélectionnée, l'enregistrement va à <span class="ui">Effacer la couture</span> dans le ruban, et la ligne reste. Il essaie aussi <span class="ui">Autour de la sélection</span>, qui est le contraire de ce que l'on veut : « Coupe le bord des faces que couvre la sélection, à tout niveau ». Le centre de la roue la nomme encore comme la dernière commande. Avec des faces sélectionnées, la barre d'état précise quelle touche fait quoi : « Clic : face · Double-clic : pièce · Glisser : cadre · C : couper le bord · Maj+C : retirer les coutures intérieures · U : déplier exactement celles-ci ».</p></div>
+
+<h2 id="roof">7. Le toit, et les arêtes courtes</h2>
+<p>De retour au niveau <span class="ui">Arête</span> (<kbd>2</kbd>) : une boucle de plus, puis les arêtes qu'aucune boucle n'atteint.</p>
+<ol>
+  <li>Cliquez sur une arête où un pan du toit rencontre la faîtière.</li>
+  <li><span class="ui">Boucle</span>, puis <span class="ui">Marquer la couture</span>. La fiche passe de 63 à 71, et le haut de l'autre pan est marqué du même coup.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ridge-play.webp"><img src="../img/uvmap-ridge.webp" width="1280" height="785" loading="lazy" alt="Le toit vu de face avec une ligne le long du haut de son pan, sous la faîtière, et la fiche qui indique 71 coutures."></a>
+  <figcaption>Le haut d'un pan. L'autre est marqué du même coup.</figcaption>
+</figure>
+<ol start="3">
+  <li>Ce qui reste, ce sont des arêtes courtes qu'aucune boucle ne traverse. Chacune demande un clic et un appui sur <span class="ui">Marquer la couture</span>, et la fiche monte de deux à chaque fois, parce que <span class="ui">Miroir</span> marque sa jumelle à l'autre extrémité de la maison : 73, 75, 77, 79, 81.</li>
+  <li>Dans l'ordre de l'enregistrement : deux aux extrémités du toit, là où s'arrête la faîtière ; un angle vertical des murs, à l'arrière ; et deux aux angles chanfreinés de la base, là où la boucle de l'étape 4 est passée à côté d'une arête courte.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-leftovers-play.webp"><img src="../img/uvmap-leftovers.webp" width="1280" height="785" loading="lazy" alt="L'arrière de la maison en gros plan, avec des lignes rouges le long d'un angle des murs et à l'angle chanfreiné de la base, et la fiche qui indique 81 coutures."></a>
+  <figcaption>Cinq arêtes courtes, l'une après l'autre. Le clip saute de l'une à l'autre.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Le mauvais niveau.</strong> En cours de route, l'enregistrement vise le niveau <span class="ui">Îlot</span> et tombe sur le bouton d'à côté, <span class="ui">Maillage</span>. Le clic suivant met toute la maison à la couleur de la sélection, la liste en haut de l'<span class="ui">Éditeur UV</span> affiche Maillage 0 là où elle disait <span class="ui">Tous les maillages</span>, et la barre d'état commence par <span class="ui">Maillage</span>. Il n'y a aucun mal : ce niveau choisit sur quels maillages l'espace de travail travaille, et ce modèle n'en a qu'un. Appuyez sur le niveau que vous vouliez, ou sur <kbd>6</kbd> pour revenir aux UV.</p></div>
+<figure class="cut">
+  <img src="../img/uvmap-meshlevel.webp" width="960" height="604" loading="lazy" alt="La maison entière dans la couleur de la sélection, la liste de l'Éditeur UV qui affiche Maillage 0, et une barre d'état qui commence par Maillage.">
+  <figcaption>Le faux pas : la maison entière sélectionnée au niveau <span class="ui">Maillage</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Chercher ce qui est encore joint.</strong> Au niveau <span class="ui">Îlot</span> (<kbd>4</kbd>), pointer le modèle allume un îlot à la fois, dans la vue et dans l'<span class="ui">Éditeur UV</span>. C'est ainsi que l'enregistrement trouve les derniers angles de la base : la bande qu'il pointe continue au-delà d'un angle où elle devrait s'arrêter.</p></div>
+
+<h2 id="quick">8. Aplatissez et rangez : Dépliage rapide</h2>
+<p>Les coutures disent où la surface peut se séparer. Aplatir chaque pièce, la tourner d'équerre, leur donner à toutes une même échelle et les ranger dans la tuile, c'est une seule commande.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-seams.webp" width="745" height="885" loading="lazy" alt="La maison vue de face avec des lignes rouges le long de chaque bord et de chaque angle.">
+    <figcaption>Toutes les coutures que l'enregistrement marque à la main : 81 sur la fiche.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Cliquez sur <span class="ui">Deplier</span> dans le ruban. À cette largeur, le groupe est replié en un seul bouton, et le clic l'ouvre.</li>
+      <li>Pointez <span class="ui">Dépliage rapide</span> (« Une carte entière en une étape : coutures, dépliage, empilement ou orientation, densité et rangement ») et choisissez <span class="ui">Surface dure</span>. C'est celui des « bâtiments, machines, structures », et son infobulle est sa recette : « Coutures aux angles vifs, déplier, orienter, rectangles, égaliser la densité, ranger. Aussi : mécanique, structure, architecture ».</li>
+      <li>Il demande avant de remplacer une carte arrivée avec le fichier. Les 10 îlots qu'il nomme sont ceux sur lesquels rien n'a encore travaillé : la première ligne du panneau indique 16 îlots, 6 touchés. Appuyez sur <span class="ui">Redéplier</span>. <span class="ui">Annuler</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) ramène l'ancienne carte.</li>
+      <li>La tuile se remplit de pièces aux bords droits, et la liste des problèmes du panneau se réduit à une seule ligne.</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/uvmap-ask.webp" width="380" height="122" loading="lazy" alt="Une boîte qui demande : Redéplier les 10 îles de SimpleHouse ? La disposition d'origine sera remplacée. Annuler la restaure. Ses boutons sont Redéplier et Annuler.">
+    </figure>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-quick-play.webp"><img src="../img/uvmap-quick.webp" width="1280" height="785" loading="lazy" alt="La tuile bien remplie de pièces droites, la maison à côté, et le panneau qui indique 34 îlots, 127 coutures et Anneaux 2."></a>
+  <figcaption>Trois clics et une réponse : 34 îlots, et un seul type de problème restant.</figcaption>
+</figure>
+<p>La fiche indique maintenant 127 coutures : le préréglage en a marqué 46 de son côté. Il coupe chaque arête où deux faces se rencontrent à plus que l'angle du curseur à côté de <span class="ui">Par angle</span> dans la fiche <span class="ui">Couper</span>, soit 60 degrés tant que vous ne le changez pas, et il ajoute aux coutures déjà présentes. Il n'en retire jamais, et c'est pourquoi le pignon a dû être effacé à la main.</p>
+<div class="note warn"><p><strong>La plupart des boucles des étapes 4, 5 et 7 n'étaient pas nécessaires.</strong> Elles suivent des angles droits, et c'est justement ce que le préréglage coupe tout seul. Lancé sur la maison telle qu'elle est livrée, sans rien de marqué, <span class="ui">Surface dure</span> donne 27 îlots sans chevauchement ni étirement, dont deux anneaux. Ce qu'il ne sait pas faire, c'est retirer une coupe : chaque pignon reste donc en deux pièces, sauf si l'étape 6 est faite d'abord. Et il ne coupe que là où des faces se rencontrent à plus que son angle : un raccord que vous voulez en travers d'une surface plate ou doucement courbée, c'est à vous de le marquer. Sur un modèle à vous, effacez à la main les coupes dont vous ne voulez pas, marquez à la main les raccords qu'aucun angle ne trahit, et laissez les angles droits au préréglage.</p></div>
+
+<h2 id="rings">9. Les anneaux</h2>
+<p>Il reste une ligne, <span class="ui">Anneaux</span> 2, et une ligne orange en haut du panneau dit qu'un îlot est sorti en anneau et qu'il faudrait le couper pour le disposer droit. Un anneau est une bande de faces qui fait tout le tour de quelque chose et se rejoint elle-même. Elle n'a pas de bout par où se dérouler : elle se met donc à plat comme un cadre au milieu vide. La maison de l'enregistrement en a deux. Le premier est la bande sous l'avant-toit, que les deux boucles de l'étape 5 ont détachée au-dessus et au-dessous sans la couper en travers.</p>
+<ol>
+  <li>Trouvez-le. Appuyez sur le bouton de niveau dont l'infobulle dit « Îlots entiers » (<kbd>4</kbd>) et cliquez sur l'anneau dans l'<span class="ui">Éditeur UV</span>. Ses faces s'allument sur le modèle, tout autour sous le toit. <span class="ui">Sélectionner</span>, sur la ligne <span class="ui">Anneaux</span>, sélectionne tous les anneaux d'un coup.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-result-play.webp"><img src="../img/uvmap-result.webp" width="1280" height="785" loading="lazy" alt="L'Éditeur UV zoomé sur un anneau à six côtés au milieu vide et, sur la maison, la bande sous l'avant-toit dans la couleur de la sélection."></a>
+  <figcaption>L'anneau dans la fenêtre est la bande sous l'avant-toit sur le modèle.</figcaption>
+</figure>
+<ol start="2">
+  <li>Coupez-le en travers. Au niveau <span class="ui">Arête</span> (<kbd>2</kbd>), cliquez sur l'une des arêtes courtes qui traversent la bande, à un angle à l'arrière de la maison, là où un raccord se voit le moins.</li>
+  <li><span class="ui">Marquer la couture</span>. La ligne tombe à <span class="ui">Anneaux</span> 1, et la fiche indique 129 : l'arête et son reflet.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-soffit-play.webp"><img src="../img/uvmap-ring-soffit.webp" width="1280" height="785" loading="lazy" alt="L'arrière de la maison avec une courte arête rouge en travers de la bande sous l'avant-toit, à un angle, et le panneau qui indique Anneaux 1."></a>
+  <figcaption>Une arête en travers de la bande, à l'arrière.</figcaption>
+</figure>
+<ol start="4">
+  <li>Dans l'<span class="ui">Éditeur UV</span>, la bande a toujours l'air d'un anneau. Elle a été fendue, pas redressée. Ouvrez <span class="ui">Deplier</span> et relancez <span class="ui">Dépliage rapide</span> avec <span class="ui">Surface dure</span>. Cette fois il ne demande rien, parce que chaque îlot a été travaillé depuis que le fichier l'a disposé, et la bande sort ouverte.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-again-play.webp"><img src="../img/uvmap-again.webp" width="1280" height="785" loading="lazy" alt="La tuile rangée de nouveau : l'anneau a disparu, et deux pièces en forme de pignon reposent le long du bas."></a>
+  <figcaption>Le préréglage une seconde fois, sans question.</figcaption>
+</figure>
+<ol start="5">
+  <li>Le second anneau est l'encadrement autour du pignon que l'étape 6 a effacé trop largement. Si vous n'y avez sélectionné que les deux faces, vous ne l'avez pas. Cliquez sur l'arête courte qui traverse l'encadrement à l'un de ses coins inférieurs, et appuyez sur <span class="ui">Marquer la couture</span>. Le panneau dit <span class="ui">Aucun problème</span>. Le préréglage, une fois de plus, dispose l'encadrement ouvert ; le clip suivant commence par là.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-trim-play.webp"><img src="../img/uvmap-ring-trim.webp" width="1280" height="785" loading="lazy" alt="Un coin inférieur de l'encadrement du pignon vu de près, et le panneau qui indique 38 îlots, 133 coutures et Aucun problème."></a>
+  <figcaption>L'encadrement coupé à un coin inférieur. L'enregistrement est zoomé de près ici ; l'arête est la courte, là où le pied de l'encadrement rencontre son pan.</figcaption>
+</figure>
+<div class="note"><p><strong>Le programme coupera un anneau pour vous.</strong> Le bouton <span class="ui">La couper</span> de la ligne orange, et <span class="ui">Corriger</span> sur la ligne <span class="ui">Anneaux</span>, choisissent eux-mêmes une couture. L'enregistrement coupe à la main, ce qui lui permet de mettre le raccord à l'arrière. Quelles bandes sortent en anneaux dépend de ce qui a été coupé avant que le préréglage ne tourne : les vôtres peuvent donc ne pas être celles de l'enregistrement. <span class="ui">Sélectionner</span>, sur la ligne, les montre.</p></div>
+<div class="note warn"><p><strong>Deux dépliages suffisent.</strong> L'enregistrement lance le préréglage trois fois : après les coutures à la main, après le premier anneau et après le second. Le premier lancement montre où sont les anneaux. Coupez-les tous, et un lancement de plus les dispose ensemble.</p></div>
+<div class="note warn"><p><strong>Une bande coupée une seule fois s'ouvre en fer à cheval.</strong> La carte que sauvegarde l'enregistrement en a trois, chacun avec de la tuile vide entre ses bras. Le panneau n'y trouve aucun problème, et ce n'est pas l'usage le plus serré de la tuile. Coupez une bande à chaque angle et chaque côté devient un îlot à lui seul.</p></div>
+<div class="note warn"><p><strong>À travers le toit.</strong> Entre les deux anneaux, l'enregistrement fait rouler la molette une fois de trop, et la vue passe à l'intérieur de la maison : rien que des arêtes, et pas de murs. Faites rouler dans l'autre sens pour ressortir. Les clips laissent cela de côté.</p></div>
+
+<h2 id="save">10. Vérifiez, et enregistrez</h2>
+<ol>
+  <li>Faites une fois le tour de la maison en orbitant, par en dessous aussi. Chaque ligne rouge est une couture, et le panneau dit <span class="ui">Aucun problème</span>.</li>
+  <li>Remettez le damier un instant : la deuxième plaque de la barre de vue, <span class="ui">Damier</span>. Des carrés d'une seule taille sur toute la maison, voilà à quoi ressemble une carte régulière. L'enregistrement reste sur <span class="ui">Ombré</span>.</li>
+  <li>Appuyez sur <span class="ui">Enregistrer</span> dans le ruban (<kbd>Ctrl</kbd>+<kbd>S</kbd>). Le haut à droite de la fenêtre dit que le fichier a été enregistré, et le point de l'onglet s'en va.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-save-play.webp"><img src="../img/uvmap-save.webp" width="1280" height="740" loading="lazy" alt="La fenêtre entière : la tuile bien remplie, la maison vue de face, Aucun problème sur le panneau, et Enregistré : SimpleHouse.wem en haut à droite."></a>
+  <figcaption>Le préréglage une dernière fois, un coup d'œil au résultat, et <span class="ui">Enregistrer</span>.</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">Enregistrer</span> écrase le fichier que vous avez ouvert.</strong> Si c'est l'exemple fourni, appuyez d'abord sur <span class="ui">Enregistrer sous</span> et donnez à votre maison un nom à elle. L'exemple reste alors tel qu'il est arrivé, pour un second essai ou pour la personne suivante.</p></div>
+
+<h2 id="paint">Et ensuite : peignez-la</h2>
+<p>La carte décide où la peinture se pose. La peinture elle-même se fait dans un programme de peinture, et FBX est le chemin pour y aller : il transporte le maillage et cette carte, et presque tous ces programmes le lisent.</p>
+<ol>
+  <li>Appuyez sur <span class="ui">Exporter</span> dans le groupe <span class="ui">Document</span> du ruban et choisissez <span class="ui">Exporter en FBX</span>.</li>
+  <li>La boîte qui s'ouvre dit ce qu'elle écrit : « Écrire ce modèle en Autodesk FBX, avec son squelette, son skin et ses animations. » La maison n'a ni squelette ni animation : le maillage et sa carte sont donc tout le fichier.</li>
+  <li>Ouvrez le <code>.fbx</code> dans ce avec quoi vous peignez. Substance 3D Painter, ArmorPaint, 3DCoat et Blender peignent sur le modèle lui-même et écrivent la texture sous forme d'image. Photoshop, GIMP et les autres éditeurs 2D peignent l'image à plat ; pour ceux-là, faites d'abord écrire la disposition par l'un des programmes 3D, comme guide sur lequel peindre.</li>
+</ol>
+<p>L'image terminée revient par <a href="materials.html">Matériaux</a>. Sur son onglet <span class="ui">Textures</span>, <span class="ui">Nouvelle</span> puis <span class="ui">Depuis le disque</span> l'ajoutent au modèle, et un matériau est créé par-dessus : « Ajouter un matériau, dans chaque profil que contient ce modèle, avec la texture sélectionnée. » <a href="tutorial-materials.html">Des profils et des matériaux pour la maison</a> le fait avec cette maison, étape par étape.</p>
+<p>Le dossier <code>samples</code> contient un jeu peint de cette façon, dans son dossier <code>House</code> : <code>House_Albedo.dds</code>, <code>House_Normal.dds</code> et <code>House_ORM.dds</code>. Ils ont été peints sur la carte de l'enregistrement : ils vont donc avec <code>SimpleHouseUnwrapped.wem</code>. Une carte que vous avez faite vous-même place ses îlots ailleurs et a besoin d'une peinture à elle.</p>
+<div class="note"><p><strong>Peignez une fois la carte définitive.</strong> Une texture est peinte pour une seule disposition : déplacez un îlot après coup et la peinture ne tombe plus là où elle a été posée. La page <a href="uv.html">UV</a> dit comment changer une carte tout en gardant une peinture, grâce à un second jeu.</p></div>
+
+</article>
+    <footer>
+      <p>Les images sont prises dans le programme et les noms de ses contrôles sont lus dans ses propres catalogues : une page décrit donc la version avec laquelle elle a été livrée. Les images montrent l'interface en anglais.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm et Diablo III sont des marques de Blizzard Entertainment, Inc. WhiteoutFlakes est un projet indépendant, qui n'est ni affilié à Blizzard ni approuvé par Blizzard, et ne lit que des ressources que l'utilisateur possède déjà.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

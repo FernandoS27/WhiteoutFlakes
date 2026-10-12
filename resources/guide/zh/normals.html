@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>法线 - WhiteoutFlakes 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章节">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>窗口</a>
+<a class="sec" href="index.html#modes">两种模式</a>
+<a class="sec" href="index.html#file">方块与文件菜单</a>
+<a class="sec" href="index.html#menus">菜单</a>
+<a class="sec" href="index.html#ribbon">功能区</a>
+<a class="sec" href="index.html#rail">侧栏与工作区</a>
+<a class="sec" href="index.html#tabs">文档选项卡</a>
+<a class="sec" href="index.html#panels">面板、窗口与托盘</a>
+<a class="sec" href="index.html#open">打开模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在视图中移动</a>
+<a class="sec" href="navigation.html#mouse">鼠标</a>
+<a class="sec" href="navigation.html#fly">飞行</a>
+<a class="sec" href="navigation.html#frame">框显</a>
+<a class="sec" href="navigation.html#cube">视图立方</a>
+<a class="sec" href="navigation.html#menu">视图栏</a>
+<a class="sec" href="navigation.html#cameras">模型摄像机</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的触控板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>编辑模式</a>
+<button class="fold" type="button" aria-label="显示或隐藏这一部分的页面" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一个工作区</a>
+<a class="sec" href="edit-mode.html#enter">进入、保存、退出</a>
+<a class="sec" href="edit-mode.html#apply">应用、撤销和重做</a>
+<a class="sec" href="edit-mode.html#select">选择</a>
+<a class="sec" href="edit-mode.html#gizmo">移动、旋转和缩放</a>
+<a class="sec" href="edit-mode.html#wheel">轮盘</a>
+<a class="sec" href="edit-mode.html#tools">先显示、后更改的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作区共用的按键</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>节点</a>
+<a class="sec" href="nodes.html#for">它的用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控件</a>
+<a class="sec" href="nodes.html#setup">相关设置</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>网格</a>
+<a class="sec" href="mesh.html#for">它的用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控件</a>
+<a class="sec" href="mesh.html#setup">相关设置</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">它的用途</a>
+<a class="sec" href="uv.html#controls">最重要的控件</a>
+<a class="sec" href="uv.html#setup">相关设置</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part current" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法线</a>
+<a class="sec" href="normals.html#for">它的用途</a>
+<a class="sec" href="normals.html#controls">最重要的控件</a>
+<a class="sec" href="normals.html#setup">相关设置</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">它的用途</a>
+<a class="sec" href="skin.html#controls">最重要的控件</a>
+<a class="sec" href="skin.html#setup">相关设置</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">它的用途</a>
+<a class="sec" href="physics.html#modes">两种模式</a>
+<a class="sec" href="physics.html#controls">最重要的控件</a>
+<a class="sec" href="physics.html#setup">相关设置</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材质</a>
+<a class="sec" href="materials.html#for">它的用途</a>
+<a class="sec" href="materials.html#controls">最重要的控件</a>
+<a class="sec" href="materials.html#setup">相关设置</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">它的用途</a>
+<a class="sec" href="effects.html#controls">最重要的控件</a>
+<a class="sec" href="effects.html#setup">相关设置</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>动画</a>
+<a class="sec" href="animations.html#for">它的用途</a>
+<a class="sec" href="animations.html#controls">最重要的控件</a>
+<a class="sec" href="animations.html#setup">相关设置</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>配置</a>
+<a class="sec" href="profiles.html#for">它的用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控件</a>
+<a class="sec" href="profiles.html#setup">相关设置</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">它的用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#controls">动画迁移的控件</a>
+<a class="sec" href="workshop.html#work">工作流程</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教程</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>从长方体到房子</a>
+<a class="sec" href="tutorial-house.html#tools">这座房子用到的东西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新建模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一个长方体</a>
+<a class="sec" href="tutorial-house.html#walls">3. 墙</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋顶</a>
+<a class="sec" href="tutorial-house.html#gable">5. 内凹的山墙</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的转角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用镜像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加用来弯曲的点</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它掰弯</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它保存下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>房子的 UV 展开图</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 打开房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 进入 UV 工作区</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看清展开图在哪里断开</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一条接缝：绕底座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再来三个环</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 去掉一道切口：山墙</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋顶，以及那些短边</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 压平并排布：快速展开</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 环形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 检查并保存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下来：给它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的配置与材质</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 打开房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 一个 Reforged 配置</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 看看缺什么</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 把画引入进来</a>
+<a class="sec" href="tutorial-materials.html#more">5. 再加三个，走另外两扇门</a>
+<a class="sec" href="tutorial-materials.html#material">6. 材质</a>
+<a class="sec" href="tutorial-materials.html#second">7. 给 Classic 的第二个材质</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 给网格指定材质</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 把它掰弯一点</a>
+<a class="sec" href="tutorial-materials.html#save">10. 查看并保存</a>
+<a class="sec" href="tutorial-materials.html#next">接下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>法力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 打开水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 进入编辑模式，转到材质</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十帧引入进来</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一帧给身体</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 对法线贴图做同样的事</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 让各帧播放起来</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法线贴图的集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 打开 TVAnim 编辑器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用来设关键帧的全局循环</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 两个关键帧</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 让它缓入缓出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它保存下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>兽人步兵的静止姿势</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 打开兽人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 进入编辑模式，转到节点</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 打开摆姿势，然后求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把头抬起来</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把头转向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把双手往外摆</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它设为静止姿势</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然后保存</a>
+<a class="sec" href="tutorial-repose.html#next">接下来</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="normals">
+<p class="eyebrow">编辑模式 · 工作区</p>
+<h1>法线</h1>
+<p class="standfirst">法线工作区决定表面怎样受光：哪些边着色平滑，哪些边着色硬朗，哪里的法线由手工掰动，以及读取法线贴图时所依据的切线。这一切都不会移动任何顶点。</p>
+
+<figure class="shot">
+  <img src="../img/ws-normals.webp" width="1600" height="900" loading="lazy" alt="法线工作区：一个英雄，绘制成一块块平涂的浅色色块，每个平滑组一种颜色；右侧的法线面板列出四种问题，各有选择和修复按钮；另有八个带编号的标记。">
+  <figcaption><span class="ui">法线</span>，以<span class="ui">素模</span>绘制，并打开了<span class="ui">组</span>：每个平滑组各用一种颜色。</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">选择</span>。</strong>层级、三个工具（<span class="ui">选择</span>、<span class="ui">朝向</span>和<span class="ui">旋转</span>），以及按环、按平滑组或按硬边进行的选择。</li>
+  <li><strong><span class="ui">平滑</span>。</strong><span class="ui">自动平滑</span>、<span class="ui">硬边</span>、<span class="ui">软边</span>和<span class="ui">编组</span>。</li>
+  <li><strong><span class="ui">法线</span>。</strong>对法线逐条进行的操作：<span class="ui">优先</span>、<span class="ui">保留</span>、<span class="ui">重置</span>、复制和粘贴、<span class="ui">翻转</span>。</li>
+  <li><strong><span class="ui">切线</span>。</strong><span class="ui">重建</span>，根据法线和 UV 重新生成切线。</li>
+  <li><strong><span class="ui">检查</span>。</strong>问题的数量。面板里列出了这些问题。</li>
+  <li><strong><span class="ui">法线</span>面板。</strong>按种类列出的问题、平滑命令及其角度，然后是功能区的每个组各一张卡片。</li>
+  <li><strong>提示行。</strong>在当前层级上，单击会做什么。</li>
+  <li><strong>视图栏。</strong>处理法线时模型怎样绘制，是在这里选的，而不是在功能区上：<span class="ui">素模</span>在第二块标牌上，平滑组、硬边和法线线条在第三块上。</li>
+</ol>
+
+<h2 id="for">它的用途</h2>
+<p>一条边看起来是一道折痕还是一段曲面，并不取决于形状，而取决于它两侧的法线。两侧共用一条法线时，光顺着这条边滚过去，这条边就是<strong>软边</strong>。不共用时，光在这里断开，这条边就是<strong>硬边</strong>。这个工作区设定的就是这个，可以一条边一条边地设，也可以按角度一次全部设好。被硬边围起来的多边形构成一个<strong>平滑组</strong>。</p>
+<p>除此之外，它还直接编辑法线：让它们背向某一点，转动它们，把一条法线复制到其他法线上。手工设定的法线是<strong>自定义</strong>法线，它保持设定时的样子，直到<span class="ui">重置</span>把它交还回去。它还能重建<strong>切线</strong>：法线贴图要通过切线来读取，而切线下面的 UV 或法线一变，切线就会出错。</p>
+
+<h2 id="controls">最重要的控件</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>控件</th><th>作用</th><th>按键</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">自动平滑</span></td><td>面的夹角超过该角度处为硬边，其余为软边。这只是起点：再用硬边、软边和编组完成</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">硬边</span></td><td>硬边着色。边：这些边。多边形：其所有的边，因此呈平直着色。顶点：与之相连的所有边</td><td class="keys"><kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">软边</span></td><td>平滑着色。边：这些边。多边形：其中两个多边形之间的每条边。顶点：与之相连的所有边</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">编组</span></td><td>合为一个平滑组：所选多边形内部为软边，周围为硬边</td><td class="keys"><kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">优先</span></td><td>这些多边形呈平直着色；周围的多边形弯曲过渡与之衔接</td><td class="keys"><kbd>F</kbd></td></tr>
+      <tr><td><span class="ui">朝向</span></td><td>法线背向控制点。拖动控制点；松开时确定</td><td class="keys"><kbd>W</kbd></td></tr>
+      <tr><td><span class="ui">旋转</span></td><td>转动所选法线。松开时确定</td><td class="keys"><kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">复制法线</span></td><td>取指针下的法线</td><td></td></tr>
+      <tr><td><span class="ui">粘贴法线</span></td><td>将复制的法线写入所选内容</td><td></td></tr>
+      <tr><td><span class="ui">保留</span></td><td>将这些法线按现状标记为自定义，这样改变网格形状时它们会随所在的面转动</td><td></td></tr>
+      <tr><td><span class="ui">重置</span></td><td>恢复为自动</td><td class="keys"><kbd>X</kbd></td></tr>
+      <tr><td><span class="ui">翻转</span></td><td>反转选中的多边形。它们沿边界分离；文件中看不出来</td><td class="keys"><kbd>Shift</kbd>+<kbd>N</kbd></td></tr>
+      <tr><td><span class="ui">重建</span></td><td>根据法线和 UV 重建切线：所选内容的切线，未选择时为所有网格的切线</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">相关设置</h2>
+<ul>
+  <li><strong>只显示着色、别的什么都不显示的视图。</strong>它在<a href="navigation.html#menu-modes">视图栏</a>上设置，轮盘上也有同样的选项。第二块标牌上有<span class="ui">素模</span>：带光照的灰色，不含纹理和法线贴图。第三块标牌上有<span class="ui">组</span>：每个平滑组一种颜色。<span class="ui">硬边</span>：加粗绘制硬边。<span class="ui">线条</span>：沿每条法线画一条线：所选内容的法线，未选择时为全部。切线也从同一块标牌上打开绘制。</li>
+  <li><strong>角度</strong>，在面板里<span class="ui">自动平滑</span>的旁边。相交得比这个角度更尖锐的面之间会得到一条硬边。它的初始值是 60 度。</li>
+  <li><strong><span class="ui">保留硬边</span></strong>和 <strong><span class="ui">UV 接缝处设为硬边</span></strong>，在<span class="ui">平滑</span>下面：<span class="ui">自动平滑</span>不去动的东西，以及它一定会断开的地方。</li>
+  <li><strong><span class="ui">加权</span>。</strong>一个顶点周围的面怎样分摊它的法线：<span class="ui">均匀</span>、<span class="ui">按角度</span>、<span class="ui">按面积</span>或<span class="ui">按面积和角度</span>。</li>
+  <li><strong>层级。</strong><span class="ui">网格</span>之后的第一个层级是自动（<kbd>5</kbd>）：单击选取指针下的边，没有则选取多边形。它适合大部分工作，因为<span class="ui">硬边</span>和<span class="ui">软边</span>作用于边，而<span class="ui">编组</span>作用于多边形。</li>
+</ul>
+
+<h2 id="work">工作流程</h2>
+<ol>
+  <li>在视图栏上，把第二块标牌设为<span class="ui">素模</span>，或者在第三块标牌上勾选<span class="ui">组</span>，这样能看到的就只有着色。</li>
+  <li>按<span class="ui">自动平滑</span>，并调整它的角度，直到大多数边都对了。</li>
+  <li>其余的手动修正：选中边，按<span class="ui">硬边</span>或<span class="ui">软边</span>；或者选中多边形，按<span class="ui">编组</span>。</li>
+  <li>如果一个本该平直的面着色起来仍像是弯的，就选中它，按<span class="ui">优先</span>。</li>
+  <li>对切线用<span class="ui">重建</span>，然后把<span class="ui">检查</span>仍然列出的问题逐一处理掉。每种问题都有一个选中它的按钮和一个修复它的按钮。</li>
+</ol>
+<div class="note"><p><strong>法线贴图是按网格原有的法线烘焙的。</strong>网格用着法线贴图时，改动它的法线，贴图读出来的效果就不再是当初绘制的样子；遇到这种情况，面板会指出来。另外，Warcraft III 的文件会原样保存自定义法线，但不记得它们曾是自定义的。</p></div>
+
+<p class="next"><a href="skin.html">接下来：蒙皮</a></p>
+
+</article>
+    <footer>
+      <p>图片截取自程序本身，控件的名称读取自程序自己的语言文件，因此每一页描述的都是随它一同发布的那个版本。图片中的界面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 和 Diablo III 是 Blizzard Entertainment, Inc. 的商标。WhiteoutFlakes 是一个独立项目，与 Blizzard 没有关联，也未获其认可，并且只读取用户已经拥有的资源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

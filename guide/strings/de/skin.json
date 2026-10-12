@@ -1,0 +1,39 @@
+{
+  "_lang": "Deutsch",
+  "title": "Skin",
+  "standfirst": "Skin bindet die Oberfläche an das Skelett: für jeden Punkt jedes Meshes, welche Knochen ihn bewegen und wie stark. Gewichte werden hier erzeugt, ausgewählt und zugewiesen, mit einem Pinsel gemalt, gespiegelt und geprüft, und das Modell lässt sich verbiegen, um das Ergebnis zu sehen.",
+
+  "alt.shot": "Der Arbeitsbereich Skin mit dem Werkzeug Malen in der Hand: ein Held, dessen Gesicht nach den Gewichten des ausgewählten Kopfknochens gefärbt ist, rechts das Skin-Panel mit einem Baum der Knochen und ihrer Punktzahlen und mit den Einstellungen des Pinsels, eine Posenleiste unter der Ansicht, und sechs nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.skin}} mit {{UI:skin.tool.paint}} in der Hand. Die Farbe auf dem Kopf ist das Gewicht des Knochens, der im Panel gewählt ist.",
+  "leg.tool": "<strong>{{UI:ribbon.group.skin.tool}}.</strong> {{UI:skin.tool.select}}, {{UI:skin.tool.paint}}, {{UI:skin.tool.envelopes}} und {{UI:skin.tool.pose}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Was ein Klick wählt, was ein Ziehen ist, die Auswahl nach Knochen und gespeicherte Auswahlen.",
+  "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}.</strong> Befehle, die die Gewichte der ausgewählten Punkte mit einem Druck neu schreiben. Hier sind sie ausgegraut, weil nichts ausgewählt ist.",
+  "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}.</strong> Gewichte mit {{UI:skin.generate.auto}}, ihr Kopieren und Einfügen und ihr Übertragen von einem anderen Mesh.",
+  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.skin}}.</strong> Die Gewichtsansicht und ihre Deckkraft, die Knochen mit je einer Farbe und einer Punktzahl, der Pinsel, die Gewichte der Auswahl als Zahlen und die Probleme.",
+  "leg.strip": "<strong>Die Posenleiste.</strong> {{UI:skin.pose.rest}} oder eine {{UI:skin.pose.animation}} und ein Schieberegler durch sie hindurch, um zu sehen, wie sich die Haut bewegt.",
+
+  "for.p1": "Die Gewichte eines Punkts sagen, welchen Knochen er folgt und zu welchen Anteilen. Die Ansicht färbt das Mesh nach ihnen, und die Liste {{UI:skin.panel.bones}} des Panels gibt jedem Knochen eine Farbe und die Zahl der Punkte, die er hält. Ein Knochen ist der <strong>primäre</strong>: der, für den der Pinsel malt, und der, dem Befehle wie {{UI:skin.assign.rigid}} Punkte geben. Wähle ihn in der Liste.",
+  "for.p2": "Es gibt drei Wege, Gewichte zu setzen, und am besten nutzt man sie in dieser Reihenfolge. Erzeuge sie für das ganze Modell. Korrigiere ganze Bereiche, indem du Punkte auswählst und einen Befehl in der Gruppe {{UI:ribbon.group.skin.assign}} drückst. Vollende die Gelenke mit dem Pinsel. {{UI:skin.tool.pose}} verbiegt dann das Modell, ohne es zu ändern, und das ist der einzige echte Test für alle drei.",
+
+  "c.paint": "{{UIT:skin.tool.paint.tip}}, für den primären Knochen. {{UIT:skin.brush.keys}}",
+  "c.auto": "{{UIT:skin.generate.auto.tip}}. Der Pfeil daran wählt, wie. {{UI:skin.generate.heat}}: {{UIT:skin.generate.heat.tip}} {{UI:skin.generate.geodesic}}: {{UIT:skin.generate.geodesic.tip}} Die anderen beiden sind {{UI:skin.generate.envelopes}} und {{UI:skin.generate.rigidisland}}.",
+  "c.brush.name": "Die Größe des Pinsels",
+  "c.brush": "Kleiner und größer. Mit <kbd>Umschalt</kbd> stellen dieselben zwei Tasten seine Stärke ein.",
+
+  "s.view": "<strong>Die Gewichtsansicht</strong>, in der Zeile oben im Panel: {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} oder {{UI:viewport.weights.off}}, und wie stark sie die eigene Textur des Modells überdeckt. Die zweite Plakette der <a href=\"navigation.html#menu-modes\">Ansichtsleiste</a> hat dieselben sechs.",
+  "s.brush": "<strong>Der Pinsel</strong>, unter {{UI:skin.brush}} im Panel: ob er hinzufügt, abzieht, setzt, glättet oder schärft; sein Radius, seine Stärke und sein Abfall; und {{UI:skin.brush.frontfaces}}, damit ein Strich nicht bis auf die abgewandte Seite des Modells reicht.",
+  "s.pick": "<strong>Was ein Klick und ein Ziehen auswählen</strong>, in der Gruppe {{UI:ribbon.group.selection}}. Die Tooltips benennen es. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
+  "s.visible": "<strong>Nur sichtbare.</strong> {{UIT:skin.tip.visible}}.",
+  "s.lock": "<strong>Sperren.</strong> {{UIT:skin.tip.lockpoints}}. Auch ein Knochen lässt sich sperren, über sein Rechtsklick-Menü in der Liste.",
+  "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>, ein Abschnitt des Panels für ein Modell, das als klassische Warcraft-III-Datei geschrieben wird. Dieses Format speichert die Skin als Gruppen von Knochen, höchstens 256 pro Geoset, und der Abschnitt zeigt, wie das Modell hineinpasst.",
+
+  "w.1": "Drücke {{UI:skin.generate.auto}} für einen ersten Durchgang über das ganze Modell.",
+  "w.2": "Nimm {{UI:skin.tool.pose}} ({{KEY:skin_pose_tool}}), beuge ein Gelenk und achte darauf, was reißt oder einfällt. Der {{UI:skin.panel.stress}} des Panels probiert jeden Knochen der Reihe nach und listet auf, was er gefunden hat.",
+  "w.3": "Zurück in {{UI:skin.tool.select}} ({{KEY:skin_select_tool}}), wähle die Punkte aus, die dem falschen Knochen folgen, wähle den richtigen in der Liste und drücke {{UI:skin.assign.rigid}}. Glätte die Grenze zwischen zwei Knochen mit {{KEY:skin_smooth}}.",
+  "w.4": "Male die Gelenke mit dem Pinsel ({{KEY:skin_paint_tool}}).",
+  "w.5": "Spiegle eine Seite auf die andere ({{KEY:skin_mirror}}). Der Pfeil an der Schaltfläche setzt die Achse.",
+  "w.6": "Räume den Abschnitt {{UI:skin.panel.problems}} leer: Jede Art von Problem, die er zählt, hat ein {{UI:skin.problem.fix}}.",
+  "note": "<strong>Ein Punkt folgt höchstens vier Knochen.</strong> Mehr als das wird unter {{UI:skin.panel.problems}} aufgelistet, und die Gruppe {{UI:ribbon.group.skin.assign}} hat einen Befehl dafür. {{UIT:skin.tip.limit}}.",
+
+  "next": "Weiter: Physik"
+}

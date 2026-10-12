@@ -1,0 +1,37 @@
+{
+  "_lang": "Русский",
+  "title": "Узлы",
+  "standfirst": "«Узлы» — это скелет и всё остальное в модели, что является точкой, а не поверхностью: кости, помощники, точки крепления, источники света, камеры, эмиттеры, объекты событий и формы столкновений. Здесь их создают, называют, подвешивают друг к другу и ставят туда, где они находятся в покое.",
+
+  "alt.shot": "Рабочая область «Узлы»: герой с нарисованным поверх него скелетом и гизмо на выделенной корневой кости, справа панель «Узел», которая показывает имя этой кости, её родителя, покоящееся преобразование и флаги, и пять нумерованных меток.",
+  "fig.shot": "Рабочая область {{UI:ribbon.mode.nodes}}: выделена корневая кость, панель открыта на вкладке {{UI:edit.panel.tab.edit}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> {{UI:edit.select_all}}, {{UI:edit.select_invert}}, {{UI:edit.select_none}}, {{UI:edit.select_subtree}}, окно {{UI:edit.select_list}} и {{UI:edit.delete}}.",
+  "leg.hierarchy": "<strong>{{UI:ribbon.group.hierarchy}}.</strong> {{UI:edit.link}} и {{UI:edit.unlink}}: какой узел на каком висит.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}} и {{UI:edit.repose}}, а также параметры гизмо {{UI:edit.space}} и {{UI:edit.snap}}.",
+  "leg.panel": "<strong>Панель {{UI:edit.panel.title}}</strong> с тремя вкладками: {{UI:edit.panel.tab.create}}, {{UI:edit.panel.tab.repose}} и {{UI:edit.panel.tab.edit}}.",
+  "leg.strip": "<strong>Полоса.</strong> Где находится выделенный узел — тремя числами, которые можно вводить.",
+
+  "for.p1": "Вид рисует каждый узел поверх модели. Щелчок выбирает узел, и тогда вкладка {{UI:edit.panel.tab.edit}} панели показывает, что он собой представляет: его имя, вид и родителя в разделе {{UI:edit.panel.section.identity}}, его положение в покое в разделе {{UI:edit.panel.section.transform}}, его флаги в разделе {{UI:edit.panel.section.flags}}, а после них — форму его вида. У источника света, камеры, эмиттера, события и формы столкновения там есть собственные поля.",
+  "for.p2": "Эта рабочая область задаёт <strong>покой</strong>: где находится каждый узел, когда его не двигает никакая анимация. Инструменты {{UI:edit.move}} и {{UI:edit.rotate}} сдвигают скелет под скином, а меш остаётся на месте. Чтобы сдвинуть сустав так, чтобы меш пошёл за ним, включите {{UI:edit.repose}}. Чтобы двигать его во времени, перейдите в <a href=\"animations.html\">Анимации</a>, где то же гизмо вместо этого записывает ключи.",
+
+  "c.create": "{{UIT:edit.create.pick}} Типы собраны в пять групп: {{UI:edit.create.category.skeleton}}, {{UI:edit.create.category.ingame}}, {{UI:edit.create.category.scene}}, {{UI:edit.create.category.collision}} и {{UI:edit.create.category.effects}}. Кость продолжает просить следующий сустав под собой, пока правый щелчок не завершит цепочку.",
+  "c.subtree": "Добавляет всё, что висит под выделенными узлами. Щелчок по узлу с <kbd>Shift</kbd> делает то же для этого узла.",
+  "c.walk.name": "Клавиши со стрелками",
+  "c.walk": "Переводят выделение на родителя, на первый дочерний узел либо на соседний узел, предыдущий или следующий. С <kbd>Ctrl</kbd> узел, на который сделан шаг, вместо этого добавляется к выделению.",
+  "c.depth": "Как скелет виден сквозь модель: {{UI:edit.show.depth.occlude}}, {{UI:edit.show.depth.ghost}} или {{UI:edit.show.xray}}. Клавиша перебирает эти три варианта по очереди.",
+  "c.isolate_hold": "Показывает одни только выделенные узлы, пока клавиша нажата.",
+
+  "s.kinds": "<strong>Какие виды рисуются.</strong> Полный риг — это толпа. Третья плашка <a href=\"navigation.html#menu-modes\">панели вида</a> включает и выключает каждый вид узлов, а также их имена и параметр {{UI:edit.show.depth}}, чтобы кости не были погребены под точками крепления. В меню {{UI:edit.wheel.show}} кольца есть всё это и ещё кое-что, в том числе {{UI:edit.show.dim_unrelated}} и {{UI:edit.show.focus}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> {{UI:edit.space.local}} двигает узел вдоль его собственных осей, {{UI:edit.space.parent}} — вдоль осей его родителя, {{UI:edit.space.world}} — вдоль осей модели.",
+  "s.frozen": "<strong>{{UI:edit.node.hidden}} и {{UI:edit.node.frozen}}</strong> — два флажка в разделе {{UI:edit.panel.section.identity}}. Скрытый узел не рисуется. Замороженный рисуется серым, и его нельзя выбрать, так что он не мешает щелчку, предназначенному его соседу. Оба флажка касаются вида и в модель не записываются.",
+  "s.masks": "<strong>{{UI:edit.mask.section}}.</strong> В документе, который несёт больше одного профиля, этот раздел вкладки {{UI:edit.panel.tab.edit}} говорит, для каких из них записывается узел. См. <a href=\"profiles.html\">Профили</a>.",
+
+  "w.1": "Выберите узел в виде. Если нужный узел погребён под другими, откройте окно {{UI:edit.select_list}} ({{KEY:select_list}}) и выберите его по имени.",
+  "w.2": "Читайте и меняйте его на вкладке {{UI:edit.panel.tab.edit}}.",
+  "w.3": "Чтобы добавить узел, откройте вкладку {{UI:edit.panel.tab.create}}, дайте ему имя и родителя, нажмите его тип и щёлкните в виде.",
+  "w.4": "Чтобы изменить то, на чём висит узел, выделите его, нажмите {{UI:edit.link}} и щёлкните его нового родителя.",
+  "w.5": "Чтобы изменить позу, в которой покоится вся модель, включите {{UI:edit.repose}}, поставьте модель в позу и нажмите {{UI:edit.repose.make_rest}} на вкладке {{UI:edit.panel.tab.repose}}. На той же вкладке находится инструмент {{UI:edit.tpose}}, который сам приводит конечности в T-позу или A-позу. Урок <a href=\"tutorial-repose.html\">Поза покоя для бугая</a> проделывает всё это на модели из игры.",
+  "note": "<strong>Ограничения.</strong> Вкладка {{UI:edit.panel.tab.edit}} заканчивается разделом {{UI:edit.constraints.section}}, где этим узлом управляют другие узлы: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} или {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
+
+  "next": "Далее: Меш"
+}

@@ -1,0 +1,39 @@
+{
+  "_lang": "한국어",
+  "title": "스킨",
+  "standfirst": "스킨은 표면을 스켈레톤에 묶습니다. 모든 메시의 모든 점마다 어느 본이 그 점을 얼마나 움직이는지입니다. 여기서 가중치를 생성하고, 선택해서 할당하고, 브러시로 칠하고, 미러하고, 점검하며, 모델을 구부려 결과를 볼 수 있습니다.",
+
+  "alt.shot": "페인트 도구를 든 스킨 작업 공간: 선택한 머리 본의 가중치로 얼굴이 색칠된 영웅, 오른쪽에는 본의 트리와 본마다의 점 개수, 브러시 설정이 있는 스킨 패널, 뷰 아래의 포즈 스트립, 그리고 번호 표시 여섯 개.",
+  "fig.shot": "{{UI:skin.tool.paint}} 도구를 든 {{UI:ribbon.mode.skin}} 작업 공간. 머리의 색은 패널에서 고른 본의 가중치입니다.",
+  "leg.tool": "<strong>{{UI:ribbon.group.skin.tool}}.</strong> {{UI:skin.tool.select}}, {{UI:skin.tool.paint}}, {{UI:skin.tool.envelopes}}, {{UI:skin.tool.pose}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> 클릭이 무엇을 고르는지, 드래그가 무엇인지, 본으로 선택하기, 그리고 저장된 선택.",
+  "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}.</strong> 선택한 점의 가중치를 한 번 눌러 다시 쓰는 명령들입니다. 여기서는 아무것도 선택되어 있지 않아 회색으로 비활성화되어 있습니다.",
+  "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}.</strong> {{UI:skin.generate.auto}} 가중치, 가중치 복사와 붙여넣기, 그리고 다른 메시에서 가중치 전송하기.",
+  "leg.panel": "<strong>{{UI:ribbon.mode.skin}} 패널.</strong> 가중치 뷰와 그 불투명도, 각각 색과 점 개수가 붙은 본들, 브러시, 수치로 나타낸 선택의 가중치, 그리고 문제.",
+  "leg.strip": "<strong>포즈 스트립.</strong> {{UI:skin.pose.rest}} 또는 {{UI:skin.pose.animation}}, 그리고 그것을 훑는 슬라이더로 스킨이 움직이는 모습을 지켜봅니다.",
+
+  "for.p1": "점의 가중치는 그 점이 어느 본을 어떤 비율로 따르는지 말해 줍니다. 뷰는 가중치로 메시를 색칠하고, 패널의 {{UI:skin.panel.bones}} 목록은 본마다 색과 그 본이 가진 점의 개수를 보여 줍니다. 본 하나가 <strong>기본</strong> 본입니다. 브러시가 칠하는 대상이자, {{UI:skin.assign.rigid}} 같은 명령이 점을 넘겨주는 본입니다. 목록에서 고릅니다.",
+  "for.p2": "가중치를 정하는 방법은 세 가지이며, 이 순서대로 쓰는 것이 가장 좋습니다. 모델 전체에 가중치를 생성합니다. 점을 선택하고 {{UI:ribbon.group.skin.assign}} 그룹의 명령을 눌러 영역을 통째로 바로잡습니다. 관절은 브러시로 마무리합니다. 그런 다음 {{UI:skin.tool.pose}} 도구로 모델을 바꾸지 않은 채 구부려 봅니다. 이것이 그 어느 방법이든 제대로 시험하는 유일한 길입니다.",
+
+  "c.paint": "기본 본을 대상으로 {{UIT:skin.tool.paint.tip}}. {{UIT:skin.brush.keys}}",
+  "c.auto": "{{UIT:skin.generate.auto.tip}}. 버튼의 화살표로 방식을 고릅니다. {{UI:skin.generate.heat}}: {{UIT:skin.generate.heat.tip}} {{UI:skin.generate.geodesic}}: {{UIT:skin.generate.geodesic.tip}} 나머지 둘은 {{UI:skin.generate.envelopes}}와 {{UI:skin.generate.rigidisland}}입니다.",
+  "c.brush.name": "브러시 크기",
+  "c.brush": "더 작게, 더 크게. <kbd>Shift</kbd>와 함께 누르면 같은 두 키가 브러시의 강도를 정합니다.",
+
+  "s.view": "<strong>가중치 뷰</strong>는 패널 맨 위의 줄에 있습니다. {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} 또는 {{UI:viewport.weights.off}}, 그리고 모델 자체의 텍스처를 얼마나 강하게 덮을지입니다. <a href=\"navigation.html#menu-modes\">뷰 바</a>의 두 번째 플레이트에도 같은 여섯 가지가 있습니다.",
+  "s.brush": "<strong>브러시</strong>는 패널의 {{UI:skin.brush}} 아래에 있습니다. 더하는지, 빼는지, 설정하는지, 부드럽게 하는지, 날카롭게 하는지, 그리고 반지름, 강도, 감쇠가 있으며, {{UI:skin.brush.frontfaces}}은 획이 모델의 반대쪽까지 닿지 않게 합니다.",
+  "s.pick": "<strong>클릭과 드래그가 선택하는 것</strong>은 {{UI:ribbon.group.selection}} 그룹에서 정합니다. 툴팁이 각각의 이름을 알려 줍니다. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
+  "s.visible": "<strong>보이는 것만.</strong> {{UIT:skin.tip.visible}}.",
+  "s.lock": "<strong>잠금.</strong> {{UIT:skin.tip.lockpoints}}. 본도 잠글 수 있으며, 목록에서 그 본의 오른쪽 클릭 메뉴를 씁니다.",
+  "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>은 클래식 Warcraft III 파일로 기록되는 모델을 위한 패널의 섹션입니다. 이 포맷은 스킨을 본의 그룹으로 저장하며, 지오셋 하나에 최대 256개까지입니다. 이 섹션은 모델이 그 안에 어떻게 들어맞는지 보여 줍니다.",
+
+  "w.1": "{{UI:skin.generate.auto}}을 눌러 모델 전체에 첫 가중치를 입힙니다.",
+  "w.2": "{{UI:skin.tool.pose}}({{KEY:skin_pose_tool}}) 도구를 들고 관절을 구부려, 찢어지거나 찌그러지는 곳을 찾습니다. 패널의 {{UI:skin.panel.stress}}는 모든 본을 차례로 시험해 보고 찾은 것을 나열합니다.",
+  "w.3": "{{UI:skin.tool.select}}({{KEY:skin_select_tool}})으로 돌아와 엉뚱한 본을 따르는 점을 선택하고, 목록에서 올바른 본을 고른 다음 {{UI:skin.assign.rigid}}를 누릅니다. 두 본 사이의 경계는 {{KEY:skin_smooth}} 키로 부드럽게 합니다.",
+  "w.4": "관절은 브러시({{KEY:skin_paint_tool}})로 칠합니다.",
+  "w.5": "한쪽을 다른 쪽으로 미러합니다({{KEY:skin_mirror}}). 버튼의 화살표로 축을 정합니다.",
+  "w.6": "{{UI:skin.panel.problems}} 섹션을 비웁니다. 섹션이 세는 문제의 종류마다 {{UI:skin.problem.fix}} 버튼이 있습니다.",
+  "note": "<strong>점 하나는 본을 최대 네 개까지 따릅니다.</strong> 그보다 많으면 {{UI:skin.panel.problems}} 아래에 나열되며, {{UI:ribbon.group.skin.assign}} 그룹에 이를 위한 명령이 있습니다. {{UIT:skin.tip.limit}}.",
+
+  "next": "다음: 물리"
+}

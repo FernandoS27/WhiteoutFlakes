@@ -1,0 +1,44 @@
+{
+  "_lang": "Deutsch",
+  "title": "Physik",
+  "standfirst": "Physik gibt einem Modell Körper, die kollidieren, Gelenke, die sie zusammenhalten, Ragdolls aus beidem, Stoff, der hängt und schwingt, und Kräfte, die auf sie drücken. Der Arbeitsbereich hat zwei Modi: einen, um all das in Ruhe zu bauen und auszuprobieren, und einen, um es über eine Animation laufen zu lassen und das Ergebnis als Keys aufzuzeichnen.",
+
+  "alt.shot": "Der Arbeitsbereich Physik im Modus Einrichten: ein Held mit dem Umriss einer Kapsel um jeden Knochen und einem Gizmo an einer davon, rechts das Physik-Panel mit Zustand, Material und Form dieses Körpers, und sieben nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.physics}} im Modus {{UI:physics.mode.setup}}. Für die ganze Figur wurde ein Ragdoll erstellt: eine Kapsel auf jedem Knochen, an den Gelenken verbunden.",
+  "leg.mode": "<strong>{{UI:physics.mode}}.</strong> {{UI:physics.mode.setup}} oder {{UI:physics.mode.simulate}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Was ein Klick wählt ({{UI:physics.pick.bones}}, {{UI:physics.pick.bodies}}, {{UI:physics.pick.joints}} oder {{UI:physics.pick.everything}}) und die {{UI:physics.ribbon.list}}, die sie alle mit Namen aufführt.",
+  "leg.create": "<strong>{{UI:ribbon.group.physics_create}}.</strong> {{UI:physics.ragdoll}}, {{UI:physics.wheel.body}}, {{UI:physics.wheel.joint}}, {{UI:physics.create.setups}} und {{UI:physics.mirror}}. Darauf folgt die Gruppe des Gizmos.",
+  "leg.tune": "<strong>{{UI:ribbon.group.physics_tune}}.</strong> Form, Zustand und Material dessen, was gewählt ist, der Bereich eines Gelenks und die Massen.",
+  "leg.test": "<strong>{{UI:ribbon.group.physics_test}}.</strong> {{UI:physics.play}} lässt das Rig fallen, hier und jetzt.",
+  "leg.cloth": "<strong>{{UI:ribbon.group.physics_cloth}}</strong>, bei dieser Breite eingeklappt: Flächen wählen, Stoff aus ihnen machen, seine Kollider und seine Anheftungen.",
+  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.physics}}</strong>, in drei Tabs: {{UI:physics.tab.create}}, {{UI:physics.tab.ragdoll}} und {{UI:physics.tab.edit}}. Hier zeigt {{UI:physics.tab.edit}} den gewählten Körper.",
+
+  "for.p1": "Ein <strong>Körper</strong> ist ein Knochen, der eine Form und eine Masse bekommen hat. Ein <strong>Gelenk</strong> bindet zwei Körper aneinander und begrenzt, wie sich der eine gegen den anderen drehen darf. Ein <strong>Ragdoll</strong> ist ein Satz aus beidem, der als Ganzes losgelassen wird. Das meiste, was es bei einem Körper zu entscheiden gibt, ist sein Zustand:",
+  "th.state": "Zustand",
+  "th.means": "Der Körper",
+  "for.p2": "<strong>Stoff</strong> ist etwas anderes. Er besteht gar nicht aus Knochen, sondern aus gewählten Flächen eines Meshes. {{UIT:physics.make_cloth.tip}}",
+
+  "h.modes": "Zwei Modi",
+  "modes.p1": "{{UI:physics.mode.setup}} ist zum Bauen da. Der Tooltip dazu: {{UIT:physics.mode.setup.tip}} Das Modell steht still, und die Gruppe {{UI:ribbon.group.physics_test}} lässt das, was du gebaut hast, auf das Gitter fallen, damit du siehst, wie es sich verhält.",
+  "alt.simulate": "Der Arbeitsbereich Physik im Modus Simulieren: der Ragdoll des Helden auf dem Gitter zusammengesackt, und unter der Ansicht eine Zeitleiste mit einer Spur für jeden Körper, jede Spur mit Dynamisch markiert, und ein roter Abspielkopf.",
+  "fig.simulate": "Der Modus {{UI:physics.mode.simulate}}. Die Gruppen des Menübands sind nun {{UI:physics.sim.group.switch}}, {{UI:physics.sim.world}} und {{UI:physics.bake.group}}, und jeder Körper hat eine Spur unter der Ansicht.",
+  "modes.p2": "{{UI:physics.mode.simulate}} ist für eine Animation da. Der Tooltip dazu: {{UIT:physics.mode.simulate.tip}} Die Spuren zeigen über die Länge der Animation, wann jeder Körper seinen Keys folgt und wann die Physik ihn hat. Ein Spiel spielt Keys ab, der letzte Schritt ist also {{UI:physics.bake.bake}}: {{UIT:physics.bake.bake.tip}}",
+
+  "c.switch": "Im Modus {{UI:physics.mode.simulate}}, am Abspielkopf. {{UIT:physics.sim.switch.dynamic.tip}} {{UIT:physics.sim.switch.follows.tip}} Die Taste schaltet die gewählten Körper vom einen zum anderen um.",
+
+  "s.pick": "<strong>Was ein Klick wählt.</strong> {{KEY:level_1}} bis {{KEY:level_4}}: Knochen, Körper, Gelenke oder alles. Ein neues Rig beginnt bei den Knochen, weil ein Knochen, der noch keinen Körper hat, nichts anderes zum Anklicken bietet.",
+  "s.symmetric": "<strong>{{UI:physics.symmetric}}</strong> ({{KEY:physics_symmetric}}). {{UIT:physics.symmetric.tip}}",
+  "s.material": "<strong>{{UI:physics.inspector.material}}</strong>, im Tab {{UI:physics.tab.edit}} des Panels: woraus der Körper besteht. Das bestimmt seine Dichte, seine Reibung und wie stark er abprallt. Die Masse darunter ergibt sich aus der Dichte und der Form.",
+  "s.test": "<strong>Der Test.</strong> {{UI:physics.test.start}}, {{UI:physics.test.drop}} und {{UI:physics.test.speed}}, in der Gruppe {{UI:ribbon.group.physics_test}}, richten ein, was {{UI:physics.play}} ablaufen lässt.",
+  "s.world": "<strong>{{UI:physics.test.world}}.</strong> {{UIT:physics.test.world.tip}} {{UIT:physics.test.world.note}}",
+  "s.show": "<strong>Was gezeichnet wird</strong>, auf der dritten Plakette der <a href=\"navigation.html#menu-modes\">Ansichtsleiste</a> und auf dem Rad. {{UI:physics.show_joints}}: {{UIT:physics.show_joints.tip}} {{UI:physics.show_cloth}}: {{UIT:physics.show_cloth.tip}}",
+
+  "w.1": "Drücke im Modus {{UI:physics.mode.setup}}, ohne dass etwas gewählt ist, {{UI:physics.ragdoll}}. Ist nichts gewählt, entsteht einer für die ganze Figur.",
+  "w.2": "Drücke {{UI:physics.play}} und sieh zu, wie er fällt. Während es läuft, ziehe an einem Körper, um ihn herumzuzerren. {{UI:physics.reset}} stellt alles zurück.",
+  "w.3": "Bringe in Ordnung, was falsch aussieht: {{UI:physics.fit}} für eine Form, die nicht auf ihrem Knochen sitzt, den {{UI:physics.inspector.range}} eines Gelenks für eine Gliedmaße, die in die falsche Richtung knickt, {{UI:physics.wheel.balance}} für ein Rig, dessen schwere Teile an leichten hängen. Das Panel listet die Probleme auf, die es selbst erkennen kann, und viele haben ein {{UI:physics.problems.fix}}.",
+  "w.4": "Gehe zu {{UI:physics.mode.simulate}}, wähle die Animation und entscheide am Abspielkopf, wo die Körper zu {{UI:physics.sim.switch.dynamic}} wechseln und wo sie zu {{UI:physics.sim.switch.follows}} zurückkehren.",
+  "w.5": "Drücke {{UI:physics.bake.bake}}. {{UI:physics.bake.unbake}} stellt die eigenen Keys der Animation wieder her.",
+  "note": "<strong>Stoff hat einen eigenen Arbeitsablauf</strong>, in der Gruppe {{UI:ribbon.group.physics_cloth}}: {{UI:physics.cloth.choose}}, {{UI:physics.make_cloth}}, ein {{UI:physics.add_collider}} auf jedem Knochen, über den der Stoff fallen soll, und der Pinsel {{UI:physics.pin_brush}} für die Kante, an der er hängt. {{UIT:physics.cloth.choose.note}}",
+
+  "next": "Weiter: Materialien"
+}

@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チュートリアル：マナエレメンタル - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
+<a class="sec" href="workshop.html#work">作業の流れ</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のプロファイルとマテリアル</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 足りないものを確かめる</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#more">5. さらに 3 つを、残りの 2 つの入口から</a>
+<a class="sec" href="tutorial-materials.html#material">6. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">8. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#save">10. 見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-mana">
+<p class="eyebrow">チュートリアル</p>
+<h1>チュートリアル：マナエレメンタル</h1>
+<p class="standfirst">Warcraft III のウォーターエレメンタルが、頂点を 1 つも動かさずに、マナエレメンタルになります。その水を、ゲーム自身の泉の 1 つの 50 フレームで塗り替え、フレームをループで再生させ、模様を体の上でゆっくり流します。13 のステップがあり、それぞれが再生できるクリップになっています。<span class="ui">マテリアル</span>と<span class="ui">アニメーション</span>の 2 つのワークスペースで行います。</p>
+
+<figure class="cut">
+  <img src="../img/mana-done.webp" width="840" height="800" loading="lazy" alt="正面から見たウォーターエレメンタル。体は淡いマーブル模様の入った紫色になり、水色の水しぶきの中に立っている。">
+  <figcaption>ステップ 7 のあとの体：泉のフレームが再生されています。</figcaption>
+</figure>
+<p>各ステップは、これを作ったときの録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。モデルも、すべてのテクスチャも、ゲーム自身のアーカイブから取り出すので、このチュートリアルには、プログラムが見つけられる場所に Warcraft III: Reforged がインストールされている必要があります。ウィンドウの各部になじみがなければ、先に<a href="index.html">ウィンドウ</a>を読んでください。ワークスペースに共通することについては、<a href="edit-mode.html">編集モード</a>を読んでください。</p>
+<div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。クリップに音声はなく、録画の中の間は短くしてあり、ところどころにあったポインターの操作ミスはカットしてあります。</p></div>
+
+<h2 id="tools">使うもの</h2>
+<p>10 個あり、それぞれをプログラム自身の言葉で示します。それぞれがどこにあるかは、下のステップで説明します。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>ツール</th><th>場所</th><th>ツールチップの内容</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">ストレージ</span></td><td>リボン</td><td>ストレージエクスプローラー</td></tr>
+      <tr><td><span class="ui">モデルを編集</span></td><td>リボン</td><td>このモデルを編集可能なドキュメントに変換します</td></tr>
+      <tr><td><span class="ui">新規</span></td><td><span class="ui">マテリアル</span>の<span class="ui">テクスチャ</span>タブ</td><td>テクスチャを追加します。ストレージまたはディスクから (複数同時に追加可)、または置換可能テクスチャとして。</td></tr>
+      <tr><td><span class="ui">削除</span></td><td><span class="ui">マテリアル</span>の<span class="ui">テクスチャ</span>タブ</td><td>選択したテクスチャを削除します。これを使っているものには選んだテクスチャが割り当てられます。</td></tr>
+      <tr><td><span class="ui">ループセット</span></td><td><span class="ui">マテリアル</span>の、レイヤーのテクスチャの下</td><td>フレームを専用のループで順に表示します。どのアニメーションの下でも再生されます（水、炎、画面など）。</td></tr>
+      <tr><td><span class="ui">連番フレームを追加</span></td><td>ループセットの中</td><td>連番のファイルからフレームを追加します（Water0001、Water0002 など）。ファイル名の最後の番号を数え上げます。ドキュメントにないテクスチャは追加されます。</td></tr>
+      <tr><td><span class="ui">TVAnim エディター</span></td><td><span class="ui">アニメーション</span>のリボン</td><td>テクスチャアニメーションエディター: レイヤーの UV を時間に沿って移動・回転・スケール</td></tr>
+      <tr><td><span class="ui">追加</span></td><td><span class="ui">TVAnim エディター</span></td><td>このレイヤーにテクスチャアニメーションを追加します。キーを打つまでファイルは変わりません。</td></tr>
+      <tr><td><span class="ui">シーケンス</span></td><td><span class="ui">アニメーション</span>のリボン</td><td>モデルのアニメーションとグローバルループを作成・複製・反転・削除し、名前・長さ・フラグを編集します</td></tr>
+      <tr><td>カーブのボタン</td><td>トラックの行の右端</td><td>このトラックのカーブを専用のウィンドウで開く</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>全体を通して、2 つの考え方が出てきます。<strong>テクスチャセット</strong>は、レイヤーの 1 つのスロットで、複数のテクスチャが交代で表示されるものです。<strong>グローバルループ</strong>は、どのアニメーションが再生されていても、その下で動き続ける独立した時計です。グローバルループにキーを打ったものは、決して止まらず、アニメーションが始まるのを待つこともありません。</p>
+
+<h2 id="open">1. ウォーターエレメンタルを開く</h2>
+<p>モデルはゲームの中にあるので、ゲームの中から開きます。</p>
+<ol>
+  <li>リボンの<span class="ui">ツール</span>グループの<span class="ui">ストレージ</span>を押します。ビューの上に、<span class="ui">ストレージエクスプローラー</span>が開きます。</li>
+  <li>ゲームとして Warcraft III を選んだ状態で、<code>_hd.w3mod</code>、<code>units</code>、<code>human</code> と下りていき、<code>waterelemental</code> まで進みます。タイルの上に並ぶフォルダー名の行が、今いる場所を示します。録画では、以前に開いたときのまま、エクスプローラーが最初からそこで開きます。</li>
+  <li><code>waterelemental.mdx</code> をダブルクリックします。モデルは専用のタブで開き、再生されます。</li>
+  <li>隅の × 印で、エクスプローラーを閉じます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-open-play.webp"><img src="../img/mana-open.webp" width="960" height="709" loading="lazy" alt="ビューに表示された、開いたばかりの青いウォーターエレメンタル。その上にリボンがある。"></a>
+  <figcaption>ゲームに収録されているままのモデル。<code>_hd.w3mod</code> は、ゲームが Reforged のアートを収めている場所です。</figcaption>
+</figure>
+
+<h2 id="edit">2. 編集モードに入り、「マテリアル」へ</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-optimize.webp" width="335" height="300" loading="lazy" alt="「モデルを編集」の下のリスト。チェックの入った選択肢が 5 つ、入っていない選択肢が 1 つあり、「編集」と「キャンセル」のボタンがある。">
+  </figure>
+  <div>
+    <ol>
+      <li><span class="ui">モデルを編集</span>を押します：「このモデルを編集可能なドキュメントに変換します」。その下に、変換で整理できるもののリストが開きます。録画では、リストをそのままにして、<span class="ui">編集</span>を押しています。それぞれのチェックが何をするかは、<a href="edit-mode.html#enter">編集モード</a>にあります。</li>
+      <li>モデルは、これでドキュメントになりました。右上のステータス行に、どのゲームのものとして編集されているかと、変換が何を整理したかが表示されます。</li>
+      <li>レールで<span class="ui">マテリアル</span>を選びます。</li>
+      <li>パネルで、<span class="ui">テクスチャ</span>タブを開きます。モデルが参照するすべてのテクスチャが並び、それぞれに、番号と、それを使っているレイヤーの数が表示されます。録画のパネルはすでにこのタブになっていて、このタブをクリックする操作は、次のクリップの最初にあります。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-edit-play.webp"><img src="../img/mana-edit.webp" width="760" height="720" loading="lazy" alt="編集モードのウィンドウの左側。「マテリアル」が点灯したレールと、「ライブラリ」グループのある「マテリアル」のリボン。"></a>
+  <figcaption><span class="ui">モデルを編集</span>、<span class="ui">編集</span>、次にレールの<span class="ui">マテリアル</span>。次からのステップで使うのは、リボンの<span class="ui">ライブラリ</span>グループです。</figcaption>
+</figure>
+
+<h2 id="frames">3. 50 フレームを取り込む</h2>
+<p>泉のフレームはゲームの中にあり、まだモデルの中にはありません。<span class="ui">新規</span>で、それを取り込みます：「テクスチャを追加します。ストレージまたはディスクから (複数同時に追加可)、または置換可能テクスチャとして。」</p>
+<ol>
+  <li>リボンの<span class="ui">ライブラリ</span>グループの<span class="ui">新規</span>を押し、<span class="ui">ストレージから</span>を選びます。ピッカーが開きます。ゲームのファイルのツリーで、その横にプレビューがあります。</li>
+  <li><code>_hd.w3mod</code>、<code>textures</code>、<code>water</code> の順に開きます。録画のピッカーは、最初からそこを開いています。</li>
+  <li>最後のフレームである <code>war3_fountainpower_diff_0049.dds</code> をクリックします。上へスクロールし、最初のフレームである <code>war3_fountainpower_diff_0000.dds</code> を Shift クリックします。2 つの間にあるものがすべて選択され、プレビューの上のボタンは、<span class="ui">このファイルを使用</span>だった表示が、50 個のファイルを数える表示になります。</li>
+  <li>そのボタンを押します。ピッカーが閉じ、リストには<span class="ui">未使用</span>と表示された行が 50 行増え、リストの下の行に、追加されたテクスチャの数が表示されます。</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mana-picker.webp" width="960" height="636" loading="lazy" alt="ピッカー。ファイル名のリストで、war3_fountainpower_diff_0000 から 0013、さらにその先までがハイライトされている。紫色のプレビューと、「50 個のファイルを使用」と表示されたボタンがある。">
+  <figcaption>2 回のクリックで選択した 50 個のファイル。Ctrl クリックでは、ファイルを 1 つずつ追加または除外できます。</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mana-frames-play.webp"><img src="../img/mana-frames.webp" width="1280" height="622" loading="lazy" alt="ピッカーは消え、「テクスチャ」タブのリストの最後に、war3_fountainpower という名前の新しい行が並び、それぞれに「未使用」と表示されている。"></a>
+  <figcaption><span class="ui">新規</span>、<span class="ui">ストレージから</span>、クリック、Shift クリック、そしてボタン。</figcaption>
+</figure>
+<div class="note"><p><strong>このフォルダーにある泉は、1 つだけではありません。</strong><code>war3_fountainpower</code> のほかに、<code>war3_fountainmana</code>、<code>war3_fountainblood</code>、<code>war3_fountaindefiled</code>、<code>war3_fountainfel</code>、<code>war3_fountainwater</code> があり、それぞれ 50 フレームです。録画では、ステップ 5 でそれらに目を通しています。どれも、同じ方法で取り込めます。</p></div>
+
+<h2 id="swap">4. 体に最初のフレームを与える</h2>
+<p>体の水は、<code>War3_WaterIntense_Diff_0000.tif</code> という 1 つのテクスチャです。録画では、これを使っているレイヤーを編集するのではなく、このテクスチャを削除しています。削除すると、代わりに何を入れるかを尋ねられます：「選択したテクスチャを削除します。これを使っているものには選んだテクスチャが割り当てられます。」</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-delete.webp" width="380" height="235" loading="lazy" alt="「テクスチャの削除」ダイアログ。War3_WaterIntense_Diff_0000.tif という名前、1 個のレイヤーが使用中であることを示す行、そして「代わりに使うもの」の下に、war3_fountainpower_diff_0000.dds が入ったボックスがある。">
+  </figure>
+  <div>
+    <ol>
+      <li>行をクリックすると、タブの上部のプレビューに、そのテクスチャが表示されます。録画では、最初の新しいフレームを見てから、上へスクロールして、水である行 9 まで戻っています。行の上にポインターを置くと、そのフルパスが表示されます。</li>
+      <li>その行を右クリックし、<span class="ui">削除</span>を選びます。行を選択した状態なら、リボンの<span class="ui">削除</span>でも同じです。</li>
+      <li>ダイアログには、テクスチャの名前と、それを使っているものの数が表示されます。レイヤーが 1 つです。<span class="ui">代わりに使うもの</span>の下のボックスを開き、<code>war3_fountainpower_diff_0000.dds</code> を選びます。</li>
+      <li><span class="ui">削除</span>を押します。レイヤーは泉の最初のフレームを読むようになり、体が紫色に変わります。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-swap-diffuse-play.webp"><img src="../img/mana-swap-diffuse.webp" width="960" height="553" loading="lazy" alt="ビューには体が紫色になったエレメンタルがあり、その横に「テクスチャ」タブがある。"></a>
+  <figcaption>1 つのテクスチャが抜け、別のテクスチャがその場所に入ります。リストは 1 行短くなったので、行 9 より後ろの番号は、すべて 1 つずつ小さくなっています。</figcaption>
+</figure>
+<p>同じ入れ替えは、<span class="ui">マテリアル</span>タブで、レイヤーの<span class="ui">ディフューズ</span>のボックスからフレームを選んでも行えます。削除する方法なら 1 回で済み、未使用のテクスチャも残りません。</p>
+
+<h2 id="normal">5. ノーマルマップにも同じことを</h2>
+<p>Reforged のレイヤーは、6 つのテクスチャを読みます。<span class="ui">ディフューズ</span>は色です。<span class="ui">法線</span>は、光を受ける細かな凹凸で、体のものは、まだ元の水のままです。泉には専用のノーマルマップが 50 枚あるので、ステップ 3 と 4 をもう一度行います。</p>
+<ol>
+  <li><span class="ui">新規</span>、<span class="ui">ストレージから</span>の順に選びます。ピッカーは、前回閉じたときの場所で開きます。</li>
+  <li><code>war3_fountainwater_0000_normal.dds</code> をクリックし、下へスクロールして、<code>war3_fountainwater_0049_normal.dds</code> を Shift クリックし、ボタンを押します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-normals-play.webp"><img src="../img/mana-normals.webp" width="1280" height="622" loading="lazy" alt="「テクスチャ」タブのリスト。最後に war3_fountainwater という名前の新しい行が並び、サムネイルは緑がかった黄色で、「未使用」と表示されている。"></a>
+  <figcaption>取り込まれた 50 枚のノーマルマップ。録画では、その途中で、フォルダーの残りの部分もスクロールして見ています。</figcaption>
+</figure>
+<ol start="3">
+  <li>リストに戻り、行 9 を右クリックして、<span class="ui">削除</span>を選びます。行 9 は、今は <code>War3_WaterIntense_0000_Normal.tif</code> になっています。</li>
+  <li><span class="ui">代わりに使うもの</span>の下で、ボックスのずっと下のほうにある <code>war3_fountainwater_0000_normal.dds</code> を選び、<span class="ui">削除</span>を押します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-swap-normal-play.webp"><img src="../img/mana-swap-normal.webp" width="960" height="553" loading="lazy" alt="紫色のエレメンタルと「テクスチャ」タブ。行 9 は、War3_FountainWater になっている。"></a>
+  <figcaption>2 回目の入れ替え。体は、泉の色と泉の凹凸を、それぞれ 1 フレームずつ持つようになりました。</figcaption>
+</figure>
+
+<h2 id="loop">6. フレームを再生させる</h2>
+<p>1 フレームは、静止画です。ループセットは、50 フレームすべてを再生します：「フレームを専用のループで順に表示します。どのアニメーションの下でも再生されます（水、炎、画面など）。」</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-diffuse-play.webp"><img src="../img/mana-loop-diffuse.webp" width="640" height="940" loading="lazy" alt="幅を広げた「マテリアル」パネル。material_3 のレイヤーに 6 つのテクスチャの行があり、「ディフューズ」には「ループセット」が選ばれ、0040 から 0049 のフレームが、それぞれ 33 ms で並んでいる。"></a>
+    <figcaption>33 ms のフレームが 50 個：1.65 秒のループです。ビューには、すぐに反映されます。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>パネルの<span class="ui">マテリアル</span>タブを開き、リストの <code>material_3</code> をクリックします。これは体がまとっているマテリアルで、そのサンプルは、今は紫色です。</li>
+      <li><span class="ui">レイヤー</span>の下で、このマテリアルにはレイヤーが 1 つあり、レイヤーには、読み込むテクスチャごとに行があります。行の左端にある小さなボタンで、そのスロットのテクスチャセットを選びます。<span class="ui">ディフューズ</span>の行のボタンを押します。</li>
+      <li>6 つの行の下のボックスには、<span class="ui">単一テクスチャ</span>と表示されています。これを開き、<span class="ui">ループセット</span>を選びます。セットは、1 フレームから始まります。スロット自身のテクスチャで、100 ms の間表示されます。</li>
+      <li>そのフレームの時間に、33 と入力します。セットにフレームが 1 つしかないときは、フレーム自身のフィールドと、その上の<span class="ui">フレーム時間 (ms)</span>は、同じ数値です。1 フレーム 33 ms は、毎秒 30 フレームに当たります。</li>
+      <li><span class="ui">連番フレームを追加</span>を開きます。<span class="ui">最初のテクスチャ</span>には、スロット自身のファイルの次のファイル、つまり番号 0001 のファイルが、すでに入っています。<span class="ui">フレーム数</span>に 49 と入力します。フィールドの下の行に、0001 から 0049 までの連番が示されます。</li>
+      <li><span class="ui">フレームを追加</span>を押します。セットは 50 フレーム、1 ループ 1650 ms になり、フレームがそれぞれの時間とともに並びます。</li>
+    </ol>
+    <div class="note"><p><strong>これだけ長いファイル名には、パネルは狭すぎます。</strong>録画では、途中でパネルの左端をドラッグして幅を広げ、名前を全部読めるようにしています。</p></div>
+    <div class="note"><p><strong><span class="ui">連番フレームを追加</span>は、ファイルがモデルの中になくても使えます。</strong>そのツールチップ：「連番のファイルからフレームを追加します（Water0001、Water0002 など）。ファイル名の最後の番号を数え上げます。ドキュメントにないテクスチャは追加されます。」ステップ 3 では、最初のフレームだけを取り込むこともできました。録画のように 50 個すべてを取り込むと、それらがリストに入り、先に目を通せます。</p></div>
+  </div>
+</div>
+
+<h2 id="loopn">7. ノーマルマップのセット</h2>
+<p>凹凸は色と一緒に変わらなければならないので、<span class="ui">法線</span>のスロットにも、同じセットを与えます。</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-normal-play.webp"><img src="../img/mana-loop-normal.webp" width="640" height="940" loading="lazy" alt="「マテリアル」パネル。「法線」には「ループセット」が選ばれ、0040 から 0049 のノーマルマップのフレームが、それぞれ 33 ms で並んでいる。"></a>
+    <figcaption>同じ長さの 2 つのセットは、足並みが揃ったままです。色のフレームは、常に同じ番号のノーマルマップと一緒に表示されます。スロットがセットを持つと、そのスロットのボタンに点が付きます。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li><span class="ui">法線</span>の行の、セットのボタンを押します。行の下のボックスは、今度はそのスロットのものになり、再び<span class="ui">単一テクスチャ</span>と表示されます。</li>
+      <li><span class="ui">ループセット</span>を選び、フレームの時間に 33 と入力します。</li>
+      <li><span class="ui">連番フレームを追加</span>は、ステップ 6 から開いたままです。<span class="ui">最初のテクスチャ</span>には番号 0001 のノーマルマップが入っていて、<span class="ui">フレーム数</span>はまだ 49 のままです。ただし、その<span class="ui">フレーム時間 (ms)</span>は 100 になっています。このフィールドは、セクションが最初にセットを表示したときに埋められるもので、ここでは、それが 33 を入力する前だったからです。ここに 33 と入力します。</li>
+      <li><span class="ui">フレームを追加</span>を押します。50 フレーム、1 ループ 1650 ms になります。</li>
+    </ol>
+    <p>モデルの周りをオービットして、見てみます。体の表面は、どのアニメーションが再生されていても、その下で、毎秒 30 回変わるようになりました。</p>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-look-play.webp"><img src="../img/mana-look.webp" width="720" height="527" loading="lazy" alt="正面の少し上から見たエレメンタル。紫色の体に、動くハイライトがある。"></a>
+  <figcaption>録画では、ビューを回して、結果を正面から、上から、横から見ています。</figcaption>
+</figure>
+
+<h2 id="tvanim">8. TVAnim エディターを開く</h2>
+<p>フレームは、絵を変えます。チュートリアルの残りでは、その絵を体の上で動かします。これがテクスチャアニメーションで、専用のエディターがあります：「テクスチャアニメーションエディター: レイヤーの UV を時間に沿って移動・回転・スケール」</p>
+<ol>
+  <li>レールで<span class="ui">アニメーション</span>を選びます。</li>
+  <li>リボンの<span class="ui">アニメーション</span>グループの <span class="ui">TVAnim エディター</span>を押します。そのウィンドウは、ビューの左側にドッキングします。</li>
+  <li>ウィンドウの最初のボックスで、<code>material_3</code> を選びます。2 つ目のボックスはレイヤーで、このマテリアルには 1 つしかありません。キャンバスには、レイヤーのテクスチャがあらゆる方向に繰り返して表示され、その上に、それをまとうメッシュの UV が描かれます。</li>
+  <li>2 つのボックスの横にある<span class="ui">追加</span>を押します：「このレイヤーにテクスチャアニメーションを追加します。キーを打つまでファイルは変わりません。」ウィンドウの下端の行は、レイヤーにテクスチャアニメーションがないことを知らせていて、そこにも同じボタンがあります。UV の周りにハンドルの付いたボックスが現れ、キャンバスの下に 3 つの行が現れます。<span class="ui">移動</span>、<span class="ui">回転</span>、<span class="ui">スケール</span>です。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-tvanim-play.webp"><img src="../img/mana-tvanim.webp" width="1280" height="740" loading="lazy" alt="左側に TVAnim エディターがドッキングした「アニメーション」ワークスペース。紫色のテクスチャ、ハンドルの付いたボックスの中にある体の UV、その下に 3 つのトラックの行がある。"></a>
+  <figcaption>レイヤーにはテクスチャアニメーションができましたが、キーはまだありません。ビューの下のタイムラインには、レイヤーの名前が表示されるようになります。</figcaption>
+</figure>
+<p>ウィンドウの下端の行は、キーがどこに入るかを知らせています。タイムラインにあるアニメーション、ここでは Stand 1 に入り、ほかのどこにも入りません。この行は、もう 1 つの選択肢であるグローバルループにも触れていて、その<span class="ui">グローバルループ</span>ボタンで、次のステップで使うウィンドウが開きます。</p>
+
+<h2 id="global">9. キーを打つためのグローバルループ</h2>
+<p>Stand 1 にキーを打つと、流れる動きは、エレメンタルが立っている間だけ再生されます。グローバルループの上なら、すべてのアニメーションの下で動きます。ステップ 6 と 7 の 2 つのループセットは、すでにグローバルループの上で動いています。プログラムが、それらのために作ったものです。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-newloop.webp" width="562" height="444" loading="lazy" alt="「新規」のフォームに入力した「シーケンス」ウィンドウ。名前は ManaTVGlobalLopp、「種類」は「グローバルループ」、「ベース」はグレー表示、「長さ」は 9.000 で、「作成」と「キャンセル」がある。">
+  </figure>
+  <div>
+    <ol>
+      <li>リボンの <span class="ui">TVAnim エディター</span>の横にある<span class="ui">シーケンス</span>を押します：「モデルのアニメーションとグローバルループを作成・複製・反転・削除し、名前・長さ・フラグを編集します」</li>
+      <li><span class="ui">新規</span>を押します。</li>
+      <li>名前を入力します。録画での名前は、<code>ManaTVGlobalLopp</code> です。</li>
+      <li><span class="ui">種類</span>を<span class="ui">グローバルループ</span>に設定します。<span class="ui">ループ</span>のチェックが消え、<span class="ui">ベース</span>がグレー表示になります。グローバルループは、空の状態から始まるからです。</li>
+      <li><span class="ui">長さ</span>に 9 と入力します。長さは秒単位で、9 は、流れる動きの 1 回分にかかる時間です。</li>
+      <li><span class="ui">作成</span>を押します。ウィンドウのボタンの下のフィールドに、新しいループが表示されます。その名前、長さ、そして種類を示す行です。その上のリストには、まだアニメーションが表示されています。グローバルループは、リストのもっと下にあるからです。ウィンドウを閉じます。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-globalloop-play.webp"><img src="../img/mana-globalloop.webp" width="1280" height="740" loading="lazy" alt="「シーケンス」ウィンドウを閉じたあとの「アニメーション」ワークスペース。TVAnim エディターとタイムラインの両方に ManaTVGlobalLopp という名前が表示され、タイムラインのルーラーは 0 から 540 まである。"></a>
+  <figcaption><span class="ui">シーケンス</span>、<span class="ui">新規</span>、名前、種類、9 秒、<span class="ui">作成</span>。ステップの横の画像は、<span class="ui">作成</span>を押す直前のフォームです。</figcaption>
+</figure>
+<p>新しいループは、すぐにタイムラインに表示されます。その名前は、タイムラインの左のボックスと、<span class="ui">TVAnim エディター</span>の上部にあり、ルーラーは 540 まであります。タイムラインの毎秒 60 フレームで、9 秒分です。ループがタイムライン上で止まっている間、ビューは、水しぶきと霧のないモデルを描きます。再生すると、それらは戻ります。</p>
+
+<h2 id="keys">10. 2 つのキー</h2>
+<p>キーは、2 つで足ります。ループが始まるときに UV がある位置と、終わるときにある位置です。テクスチャは繰り返すので、ちょうど 1 タイル分動かした UV は、同じ絵の上に乗ります。片側に 1 タイルずれた位置から始め、反対側に 1 タイルずれた位置で終えると、ループの両端が同じ見た目になります。</p>
+<ol>
+  <li>キャンバスの上でホイールを回してズームアウトし、UV の四方に 1 タイル分ずつの余裕ができるようにします。</li>
+  <li>再生ヘッドは、ループの先頭にあります。ボックスの内側を、右下へドラッグします。UV がテクスチャの上を滑り、ポインターのところのラベルが U と V を数え、UV が元あった位置には輪郭が残ります。ボタンを離すと、<span class="ui">移動</span>の行に、キーのマークと 1 が表示されます。このドラッグが、キーを 1 つ書き込んだのです。</li>
+  <li>ドラッグは目分量で、フィールドがそれを正確にします。フィールドをダブルクリックすると入力でき、行の 2 つのフィールドのそれぞれに 1 を入れます：「この値を変更すると再生ヘッドの位置にキーが設定されます」。</li>
+  <li>タイムラインの上部にあるスクラバーを、終わりの 540 までドラッグします。</li>
+  <li>ボックスを、元の位置を通り越すまで左上へドラッグし、両方のフィールドに -1 と入力します。行には、キーが 2 つと表示されます。行の下の 1 行は、2 つのメッシュがこのマテリアルをまとっていて、両方が動くことを知らせています。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-keys-play.webp"><img src="../img/mana-keys.webp" width="1280" height="803" loading="lazy" alt="再生ヘッドが 540 にある TVAnim エディター。UV のボックスは、元の位置の輪郭から 1 タイル分左上にあり、「移動」の行には、キー 2 個、「リニア」、-1.000、-1.000 と表示されている。"></a>
+  <figcaption>キー 1 は先頭で、1 タイル分右下。キー 2 は終わりで、1 タイル分左上。</figcaption>
+</figure>
+<p>2 つのキーの間で、UV は、9 秒かけて、対角線方向にタイル 2 枚分をまるごと横切ります。</p>
+
+<h2 id="ease">11. 動き出しと止まり際をなめらかにする</h2>
+<p>トラックは、最初は<span class="ui">リニア</span>です。キーからキーまで、一定の速度で進みます。録画では、その代わりに、流れる動きに緩急を付けています。始まりはゆっくり離れ、中間が最も速く、終わりに向かってまたゆっくりになります。それには、ハンドルの付いたカーブが必要です。</p>
+<ol>
+  <li><span class="ui">移動</span>の行で、<span class="ui">リニア</span>と表示されているボックスを開き、<span class="ui">ベジェ</span>を選びます。そのツールチップは、この選択がこのループのものではなく、トラックのものであることを知らせています：「すべてのアニメーションでこの属性を変更します」。</li>
+  <li>行の右端にあるボタンを押します：「このトラックのカーブを専用のウィンドウで開く」。新しいウィンドウの角をドラッグして、大きくします。</li>
+  <li>グラフは、上辺に沿って時間、側面に沿って値を取ります。トラックには X、Y、Z の 3 本のカーブがあり、グラフの上に、その文字の付いた 3 つのボタンがあります。X と Y は、ステップ 10 で入力した 2 つの数値を持っていて、その 2 つは等しいので、一方のカーブがもう一方にぴったり重なっています。Z は使われておらず、0 のところで平らになっています。</li>
+  <li>右端のキーをクリックします。グラフの下にその時間と値が表示され、カーブ上のキーの横に、ハンドルが現れます。そのハンドルを、キーと同じ高さになるまでドラッグします。これで、カーブは到達するところで平らになります。</li>
+  <li>左端のキーをクリックし、同じようにして、そのハンドルを水平にします。</li>
+  <li>これで整えたのは、上に重なっているカーブの Y です。Y のボタンを押して Y を隠すと、その下に X があり、まだ直線のままです。X の 2 つのハンドルも水平にし、もう一度 Y を押して、両方を表示します。</li>
+  <li>カーブのウィンドウを閉じます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-ease-play.webp"><img src="../img/mana-ease.webp" width="1280" height="803" loading="lazy" alt="「移動」の行が「ベジェ」に設定された TVAnim エディター。カーブのウィンドウを閉じたあとで、その後ろのビューが再び見えている。"></a>
+  <figcaption>どちらのカーブも、最初のキーを水平に出て、最後のキーに水平に届きます。</figcaption>
+</figure>
+<p>カーブのウィンドウのツールバーにある<span class="ui">フラット</span>（<kbd>Shift</kbd>+<kbd>F</kbd>）を使うと、ドラッグしなくてもハンドルを水平にできます：「選択した各タンジェントを水平にします: キーの両側で傾き 0」。</p>
+
+<h2 id="play">12. 再生する</h2>
+<ol>
+  <li>タイムラインの<span class="ui">再生</span>を押すか、<kbd>/</kbd> を押します。</li>
+  <li>再生中に、ビューをオービットします。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-play-play.webp"><img src="../img/mana-play.webp" width="1120" height="703" loading="lazy" alt="再生中のループ。TVAnim エディターでは、UV のボックスが経路の途中にあり、ビューのエレメンタルは横から見えている。"></a>
+  <figcaption>ボックスがキャンバスの上を滑り、行の 2 つの数値は 1 から -1 まで下がっていきます。モデルの上では、フレームが再生されるなか、マーブル模様が体の上を流れていきます。</figcaption>
+</figure>
+<p>-1 のとき、テクスチャは、タイル 2 枚分まるごと離れた 1 のときと、まったく同じ位置関係になります。そのため、ループは継ぎ目なくつながります。</p>
+
+<h2 id="next">13. 保存する</h2>
+<p><span class="ui">保存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）は、モデルを専用の <code>.wem</code> ファイルに書き込み、最初のときは保存先を尋ねます。これに対して<span class="ui">書き出し</span>は、モデルをゲーム用のファイルに変換します。</p>
+<p>変更したのは、体のマテリアルだけです。足元の水しぶきと頭上の霧はパーティクルエフェクトで、まだ水の色のままです。これらは、<a href="effects.html">エフェクト</a>ワークスペースの担当です。マテリアルとタイムラインでほかに何ができるかは、<a href="materials.html">マテリアル</a>と<a href="animations.html">アニメーション</a>を参照してください。</p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

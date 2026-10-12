@@ -1,0 +1,34 @@
+{
+  "_lang": "日本語",
+  "title": "法線",
+  "standfirst": "「法線」は、表面が光をどう受けるかを決めます。どのエッジをスムーズに、どのエッジをハードにシェーディングするか、どこで法線を手で曲げるか、そしてノーマルマップを読むためのタンジェントです。どれも、頂点を動かすことはありません。",
+
+  "alt.shot": "「法線」ワークスペース。スムージンググループごとに 1 色の、平坦なパステルカラーの区画で描かれたヒーロー。右側の「法線」パネルには、4 種類の問題が「選択」と「修正」のボタン付きで並んでいる。8 つの番号付きマークがある。",
+  "fig.shot": "{{UI:ribbon.mode.normals}}。{{UI:viewport.shading.clay}}で描き、{{UI:edit.normals.view.groups}}をオンにしています。スムージンググループごとに、それぞれの色が付きます。",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}。</strong>レベル、3 つのツール（{{UI:edit.normals.tool.select}}、{{UI:edit.normals.aim}}、{{UI:edit.normals.rotate}}）、そしてループ、スムージンググループ、ハードエッジによる選択。",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}。</strong>{{UI:edit.normals.auto_smooth}}、{{UI:edit.mesh.tool.hard}}、{{UI:edit.mesh.tool.soft}}、{{UI:edit.normals.group}}。",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}。</strong>法線の 1 つ 1 つに対して行う操作：{{UI:edit.normals.favor}}、{{UI:edit.normals.keep}}、{{UI:edit.normals.reset}}、コピーと貼り付け、{{UI:edit.mesh.tool.flip}}。",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}。</strong>{{UI:edit.normals.tangents.rebuild}}。法線と UV から、タンジェントを作り直します。",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}。</strong>問題の数。パネルに、その一覧があります。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.normals}}パネル。</strong>種類別の問題、スムージングのコマンドとその角度、そしてリボンのグループごとのカード。",
+  "leg.hint": "<strong>ヒント。</strong>オンになっているレベルで、クリックが何をするか。",
+  "leg.bar": "<strong>ビューバー。</strong>法線の作業中にモデルをどう描くかは、リボンではなく、ここで選びます。2 つ目のプレートに{{UI:viewport.shading.clay}}があり、3 つ目のプレートにスムージンググループ、ハードエッジ、法線のラインがあります。",
+
+  "for.p1": "エッジが折り目に見えるか、曲面に見えるかは、形で決まるのではありません。エッジの両側の法線で決まります。両側が法線を共有していれば、光はエッジをなめらかに越え、そのエッジは<strong>ソフト</strong>です。共有していなければ、光はそこで途切れ、そのエッジは<strong>ハード</strong>です。このワークスペースでは、それをエッジごとに、または角度で一括して設定します。ハードエッジに囲まれたポリゴンが、1 つの<strong>スムージンググループ</strong>です。",
+  "for.p2": "それに加えて、法線を直接編集することもできます。ある点から遠ざかる向きに向ける、回す、1 つの法線をほかの法線にコピーする、といった操作です。手で設定した法線は<strong>カスタム</strong>になり、{{UI:edit.normals.reset}}で元に返すまで、設定したままになります。また、<strong>タンジェント</strong>を再構築します。ノーマルマップはタンジェントを通して読まれ、その下の UV や法線が変わると、タンジェントはおかしくなります。",
+
+  "s.view": "<strong>シェーディングだけを見せるビュー。</strong><a href=\"navigation.html#menu-modes\">ビューバー</a>で設定し、ホイールにも同じものがあります。2 つ目のプレートには{{UI:viewport.shading.clay}}があります：{{UIT:edit.normals.view.clay.tip}}。3 つ目のプレートには{{UI:edit.normals.view.groups}}があります：{{UIT:edit.normals.view.groups.tip}}。{{UI:edit.normals.view.hard}}：{{UIT:edit.normals.view.hard.tip}}。{{UI:edit.normals.view.lines}}：{{UIT:edit.normals.view.lines.tip}}。タンジェントも、同じプレートから描きます。",
+  "s.angle": "<strong>角度</strong>。パネルの{{UI:edit.normals.auto_smooth}}の横にあります。この角度より鋭く交わる面どうしの間は、ハードエッジになります。最初は 60 度です。",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong>と <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong>。{{UI:edit.normals.card.smooth}}の下にあります。{{UI:edit.normals.auto_smooth}}が何に手を付けないか、そしてどこで必ず分けるかを決めます。",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}。</strong>頂点の周りの面が、その法線をどう分け合うか。{{UI:edit.normals.weighting.even}}、{{UI:edit.normals.weighting.angle}}、{{UI:edit.normals.weighting.area}}、{{UI:edit.normals.weighting.area_angle}}のいずれかです。",
+  "s.level": "<strong>レベル。</strong>{{UI:edit.mesh.level.mesh}}の次にある最初のレベルは、自動です（{{KEY:normals_level_auto}}）：{{UIT:edit.normals.level.auto.tip}}。{{UI:edit.mesh.tool.hard}}と{{UI:edit.mesh.tool.soft}}はエッジを、{{UI:edit.normals.group}}はポリゴンを対象にするので、作業のほとんどにこのレベルが合います。",
+
+  "w.1": "ビューバーで、2 つ目のプレートを{{UI:viewport.shading.clay}}にするか、3 つ目のプレートで{{UI:edit.normals.view.groups}}にチェックを入れて、シェーディングだけが見えるようにします。",
+  "w.2": "{{UI:edit.normals.auto_smooth}}を押し、ほとんどのエッジが正しくなるまで、その角度を動かします。",
+  "w.3": "残りは、手作業で直します。エッジを選択して{{UI:edit.mesh.tool.hard}}または{{UI:edit.mesh.tool.soft}}を押すか、ポリゴンを選択して{{UI:edit.normals.group}}を押します。",
+  "w.4": "平らであるべき面が、まだ曲がっているかのようにシェーディングされる場所では、その面を選択して{{UI:edit.normals.favor}}を押します。",
+  "w.5": "{{UI:edit.normals.tangents.rebuild}}でタンジェントを作り直し、それから、{{UI:ribbon.group.normals_check}}にまだ並んでいるものを順に片付けます。問題の種類ごとに、それを選択するボタンと、修正するボタンがあります。",
+  "note": "<strong>ノーマルマップは、メッシュが持っていた法線に合わせてベイクされています。</strong>ノーマルマップをまとうメッシュの法線を変えると、マップは描かれたとおりには読まれなくなります。これに当てはまるときは、パネルにそう表示されます。また、Warcraft III のファイルは、カスタム法線をそのまま保持しますが、それがカスタムだったことは覚えていません。",
+
+  "next": "次へ：スキン"
+}

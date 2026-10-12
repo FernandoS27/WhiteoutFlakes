@@ -1,0 +1,37 @@
+{
+  "_lang": "繁體中文",
+  "title": "節點",
+  "standfirst": "「節點」處理的是骨架，以及模型中其他一切屬於點而非表面的東西：骨骼、輔助體、掛點、燈光、攝影機、發射器、事件物件與碰撞形狀。它們在這裡建立、命名、彼此掛接，並擺到靜止時的位置。",
+
+  "alt.shot": "「節點」工作區：一個英雄，身上繪有骨架，選取的根骨骼上有操控器，右側的「節點」面板顯示該骨骼的名稱、父級、靜止變換與旗標，另有五個編號標記。",
+  "fig.shot": "{{UI:ribbon.mode.nodes}}，選取了根骨骼，面板位於{{UI:edit.panel.tab.edit}}分頁。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>{{UI:edit.select_all}}、{{UI:edit.select_invert}}、{{UI:edit.select_none}}、{{UI:edit.select_subtree}}、{{UI:edit.select_list}}視窗，以及{{UI:edit.delete}}。",
+  "leg.hierarchy": "<strong>{{UI:ribbon.group.hierarchy}}。</strong>{{UI:edit.link}}與{{UI:edit.unlink}}：哪個節點掛在哪個節點下面。",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}與{{UI:edit.repose}}，以及操控器的{{UI:edit.space}}和{{UI:edit.snap}}。",
+  "leg.panel": "<strong>{{UI:edit.panel.title}}面板</strong>，分成三個分頁：{{UI:edit.panel.tab.create}}、{{UI:edit.panel.tab.repose}}與{{UI:edit.panel.tab.edit}}。",
+  "leg.strip": "<strong>橫條。</strong>選取的節點所在的位置，以三個可以輸入的數字表示。",
+
+  "for.p1": "檢視把每個節點都畫在模型之上。按一下選取其中一個，面板的{{UI:edit.panel.tab.edit}}分頁就會顯示它是什麼：{{UI:edit.panel.section.identity}}底下是它的名稱、種類和父級，{{UI:edit.panel.section.transform}}底下是它靜止時的位置，接著是它的{{UI:edit.panel.section.flags}}，再往下是它那個種類的表單。燈光、攝影機、發射器、事件和碰撞形狀在那裡各有自己的欄位。",
+  "for.p2": "這個工作區設定的是<strong>靜止姿勢</strong>：沒有動畫移動節點時，每個節點所在的位置。{{UI:edit.move}}和{{UI:edit.rotate}}挪動的是蒙皮底下的骨架，網格留在原地。要移動關節並讓網格跟著走，就開啟{{UI:edit.repose}}。要讓它隨時間移動，就到<a href=\"animations.html\">動畫</a>，在那裡同一個操控器寫入的是關鍵影格。",
+
+  "c.create": "{{UIT:edit.create.pick}}類型分成五組：{{UI:edit.create.category.skeleton}}、{{UI:edit.create.category.ingame}}、{{UI:edit.create.category.scene}}、{{UI:edit.create.category.collision}}與{{UI:edit.create.category.effects}}。骨骼會一直要求放置它底下的下一個關節，直到按右鍵結束這條鏈為止。",
+  "c.subtree": "把掛在選取節點底下的一切都加入選取。按住 <kbd>Shift</kbd> 在某個節點上按一下，對那個節點也有同樣的效果。",
+  "c.walk.name": "方向鍵",
+  "c.walk": "把選取移到父級、第一個子級，或前一個、後一個同級節點。按住 <kbd>Ctrl</kbd> 時，則是把移到的那個節點加入選取。",
+  "c.depth": "骨架如何透過模型顯現：{{UI:edit.show.depth.occlude}}、{{UI:edit.show.depth.ghost}}或{{UI:edit.show.xray}}。這個按鍵會在三者之間輪流切換。",
+  "c.isolate_hold": "按鍵按著的期間，只顯示選取的節點。",
+
+  "s.kinds": "<strong>繪製哪些種類。</strong>一副完整的骨架擠滿了東西。<a href=\"navigation.html#menu-modes\">檢視列</a>的第三塊標牌可以開關每一種節點，還有節點的名稱和{{UI:edit.show.depth}}，這樣骨骼就不會被埋在掛點底下。輪盤的{{UI:edit.wheel.show}}選單有這些項目，還多了幾項，其中包括{{UI:edit.show.dim_unrelated}}和{{UI:edit.show.focus}}。",
+  "s.space": "<strong>{{UI:edit.space}}。</strong>{{UI:edit.space.local}}讓節點沿著它自己的軸移動，{{UI:edit.space.parent}}沿著它父級的軸，{{UI:edit.space.world}}沿著模型的軸。",
+  "s.frozen": "<strong>{{UI:edit.node.hidden}}與{{UI:edit.node.frozen}}</strong>，是{{UI:edit.panel.section.identity}}底下的兩個勾選項。隱藏的節點不會繪製。凍結的節點以灰色繪製，而且無法選取，這樣它就不會擋到原本要按在相鄰節點上的那一下。兩者都只關乎檢視，不會寫入模型。",
+  "s.masks": "<strong>{{UI:edit.mask.section}}。</strong>在帶有不只一個設定檔的文件中，{{UI:edit.panel.tab.edit}}分頁的這個區段說明節點是為其中哪些設定檔寫入的。參見<a href=\"profiles.html\">設定檔</a>。",
+
+  "w.1": "在檢視中選取一個節點。你要的那個被埋住時，開啟{{UI:edit.select_list}}（{{KEY:select_list}}），依名稱選取它。",
+  "w.2": "在{{UI:edit.panel.tab.edit}}分頁中查看它，並修改它。",
+  "w.3": "要新增節點，開啟{{UI:edit.panel.tab.create}}分頁，給它一個名稱和一個父級，按下它的類型，然後在檢視中按一下。",
+  "w.4": "要改變節點掛在誰下面，先選取它，按{{UI:edit.link}}，再按一下它的新父級。",
+  "w.5": "要改變整個模型靜止時的姿勢，開啟{{UI:edit.repose}}，為模型擺好姿勢，然後在{{UI:edit.panel.tab.repose}}分頁中按{{UI:edit.repose.make_rest}}。同一個分頁裡還有{{UI:edit.tpose}}，它會替你把四肢擺成 T 姿勢或 A 姿勢。<a href=\"tutorial-repose.html\">獸人步兵的靜止姿勢</a>在一個取自遊戲的模型上把這些全部做了一遍。",
+  "note": "<strong>約束。</strong>{{UI:edit.panel.tab.edit}}分頁的最後是{{UI:edit.constraints.section}}，在那裡由其他節點來驅動這個節點：{{UI:edit.constraints.kind.position}}、{{UI:edit.constraints.kind.orientation}}、{{UI:edit.constraints.kind.look_at}}或{{UI:edit.constraints.kind.link}}。{{UIT:edit.constraints.note}}",
+
+  "next": "接下來：網格"
+}

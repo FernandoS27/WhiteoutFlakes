@@ -1,0 +1,32 @@
+{
+  "_lang": "Italiano",
+  "title": "Officina",
+  "standfirst": "L'Officina contiene gli strumenti che lavorano sull'intero modello, o che vi portano qualcosa da un altro. Ognuno è una piccola area di lavoro a sé: sceglierne uno cambia il gruppo {{UI:ribbon.group.workshop}} della barra multifunzione, il pannello e ciò che la vista mostra.",
+
+  "alt.shot": "L'Officina: il suo menu degli strumenti aperto sotto la barra multifunzione, che elenca cinque strumenti sotto Animazione, quattro sotto Scena e uno sotto Telecamera, con Riscala scena spuntato, e il modulo di quello strumento nel pannello a destra. Due segni numerati.",
+  "fig.shot": "L'{{UI:ribbon.mode.workshop}}, con il suo menu degli strumenti aperto e {{UI:workshop.tool.scene_rescale}} scelto.",
+  "leg.tool": "<strong>Il pulsante dello strumento</strong>, il primo del gruppo {{UI:ribbon.group.workshop}}, con il suo menu aperto. Il suo suggerimento: «{{UIT:workshop.tool.tip}}». Tutto il resto del gruppo appartiene allo strumento scelto.",
+  "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.workshop}}.</strong> La stessa scelta in una casella sotto {{UI:workshop.tool}}, poi il modulo dello strumento.",
+
+  "for.p1": "Le altre aree di lavoro modificano ciascuna una parte di un modello, una cosa alla volta. Uno strumento dell'Officina è un lavoro intero: cambiare le dimensioni del modello, portare qui le animazioni di un altro modello, rompere un muro in macerie. Chiede poche scelte, mostra che cosa accadrebbe e lo fa con una sola pressione.",
+  "for.p2": "Sono dieci, in tre gruppi: {{UI:workshop.category.animation}}, {{UI:workshop.category.scene}} e {{UI:workshop.category.camera}}.",
+
+  "h.tools": "Gli strumenti",
+  "th.tool": "Strumento",
+  "t.anim_transfer": "Riproduce le animazioni di un altro modello sullo scheletro di questo, e porta qui quelle che scegli. I due scheletri non devono per forza corrispondere: lo strumento accoppia le loro ossa, e tu correggi le coppie che ha sbagliato.",
+  "t.track_sets": "Raggruppa le tracce che un'animazione riproduce su un livello proprio, sopra il resto dell'animazione, come fanno le animazioni a corpo diviso di StarCraft II. L'esportazione per StarCraft II scrive questi set. Gli altri formati riproducono tutte le tracce insieme.",
+  "t.fracture": "Rompe le mesh scelte in pezzi, lungo piani che posizioni tu o attorno a un centro. Ogni pezzo riceve un osso proprio, che la fisica muove o che animi tu con le chiavi, e un'esplosione può essere riprodotta sulla bozza prima che qualcosa di tutto ciò diventi parte del modello.",
+  "tools.p1": "La maggior parte condivide un'abitudine, che le loro stesse descrizioni ripetono: la vista mostra un'anteprima del risultato mentre si compila il modulo, e il modello cambia solo quando si preme il pulsante principale dello strumento. Quella pressione è un solo passo per {{UI:edit.undo}}.",
+
+  "h.transfer": "I controlli di Trasferimento animazioni",
+  "transfer.p1": "{{UI:workshop.tool.anim_transfer}} è lo strumento su cui si apre l'Officina, e quello con più cose da impostare. I moduli degli altri strumenti sono brevi, e ogni loro controllo ha un suggerimento.",
+
+  "w.1": "Scegli lo strumento, dal menu della barra multifunzione o dalla casella del pannello.",
+  "w.2": "Per {{UI:workshop.tool.anim_transfer}}: scegli il modello donatore, dal disco o dagli archivi di un gioco.",
+  "w.3": "Spunta le animazioni da portare, e scegli se vengono aggiunte, unite per nome o se sostituiscono quelle proprie del modello.",
+  "w.4": "Scorri la tabella {{UI:workshop.equivalence}}. Una riga senza donatore non riceve alcun movimento. Fai clic sulla sua cella del donatore per dargliene uno.",
+  "w.5": "Spunta {{UI:workshop.preview}}, riproduci un'animazione ({{KEY:play_pause}}) e, quando ha l'aspetto giusto, premi {{UI:workshop.transfer}}.",
+  "note": "<strong>Uno di questi strumenti è raggiungibile anche da dove serve.</strong> {{UI:ribbon.reduce_keys}} nella barra multifunzione di <a href=\"animations.html\">Animazioni</a> va dritto all'Officina con {{UI:workshop.tool.reduce_keys}} scelto.",
+
+  "next": "Avanti: il tutorial, una casa da un cubo"
+}

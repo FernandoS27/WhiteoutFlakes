@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教學：魔力元素 - WhiteoutFlakes 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章節">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>視窗</a>
+<a class="sec" href="index.html#modes">兩種模式</a>
+<a class="sec" href="index.html#file">圖磚與「檔案」選單</a>
+<a class="sec" href="index.html#menus">選單</a>
+<a class="sec" href="index.html#ribbon">功能區</a>
+<a class="sec" href="index.html#rail">側邊欄與工作區</a>
+<a class="sec" href="index.html#tabs">文件分頁</a>
+<a class="sec" href="index.html#panels">面板、視窗與收納匣</a>
+<a class="sec" href="index.html#open">開啟模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在檢視中移動</a>
+<a class="sec" href="navigation.html#mouse">滑鼠</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">框顯</a>
+<a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#menu">檢視列</a>
+<a class="sec" href="navigation.html#cameras">模型攝影機</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編輯模式</a>
+<button class="fold" type="button" aria-label="顯示或隱藏此部分的頁面" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一個工作區</a>
+<a class="sec" href="edit-mode.html#enter">進入、儲存、離開</a>
+<a class="sec" href="edit-mode.html#apply">套用、復原與重做</a>
+<a class="sec" href="edit-mode.html#select">選取</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、旋轉與縮放</a>
+<a class="sec" href="edit-mode.html#wheel">輪盤</a>
+<a class="sec" href="edit-mode.html#tools">先顯示、後變更的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作區共用的按鍵</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>節點</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控制項</a>
+<a class="sec" href="nodes.html#setup">設定方式</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>網格</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控制項</a>
+<a class="sec" href="mesh.html#setup">設定方式</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">最重要的控制項</a>
+<a class="sec" href="uv.html#setup">設定方式</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">最重要的控制項</a>
+<a class="sec" href="normals.html#setup">設定方式</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">最重要的控制項</a>
+<a class="sec" href="skin.html#setup">設定方式</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#controls">最重要的控制項</a>
+<a class="sec" href="physics.html#setup">設定方式</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材質</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">最重要的控制項</a>
+<a class="sec" href="materials.html#setup">設定方式</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">最重要的控制項</a>
+<a class="sec" href="effects.html#setup">設定方式</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>動畫</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">最重要的控制項</a>
+<a class="sec" href="animations.html#setup">設定方式</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>設定檔</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控制項</a>
+<a class="sec" href="profiles.html#setup">設定方式</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#controls">「動畫移轉」的控制項</a>
+<a class="sec" href="workshop.html#work">工作流程</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教學</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>用長方體蓋一棟房子</a>
+<a class="sec" href="tutorial-house.html#tools">這棟房子用到的東西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
+<a class="sec" href="tutorial-house.html#walls">3. 牆</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
+<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>為房子製作 UV 展開圖</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 進入 UV 工作區</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看出展開圖在哪裡斷開</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一條接縫：繞基座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再做三個環</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 拿掉一道切口：山牆</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋頂，以及那些短邊</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 攤平並排布：快速展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 環形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 檢查並儲存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的設定檔與材質</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 看看缺了什麼</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#more">5. 再加三個，走另外兩扇門</a>
+<a class="sec" href="tutorial-materials.html#material">6. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">7. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看一看，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#next">接下來</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>魔力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 進入編輯模式，再到「材質」</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十個影格帶進來</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一個影格交給身體</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 法線貼圖也照做</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 讓影格播放起來</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法線貼圖的紋理集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 開啟 TVAnim 編輯器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用來設定關鍵影格的全域循環</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 兩個關鍵影格</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 緩入緩出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>獸人步兵的靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 開啟獸人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 進入編輯模式，再到「節點」</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 開啟「擺姿勢」並求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把頭抬起來</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把頭轉向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把雙手往外帶</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它設為靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然後儲存</a>
+<a class="sec" href="tutorial-repose.html#next">接下來</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-mana">
+<p class="eyebrow">教學</p>
+<h1>教學：魔力元素</h1>
+<p class="standfirst">Warcraft III 的水元素變成魔力元素，卻沒有移動任何一個頂點。它的水改用遊戲裡某座泉水的五十個影格重新上色，這些影格設定成循環播放，花紋則在它身上緩緩漂移。共十三個步驟，每一步都是一段可以播放的短片，在兩個工作區中進行：<span class="ui">材質</span>與<span class="ui">動畫</span>。</p>
+
+<figure class="cut">
+  <img src="../img/mana-done.webp" width="840" height="800" loading="lazy" alt="從正面看到的水元素，身體現在是紫色，帶著淡淡的大理石紋，站在一灘濺起的淺藍色水花裡。">
+  <figcaption>步驟 7 之後的身體：泉水的影格正在播放。</figcaption>
+</figure>
+<p>這些步驟是跟著一段製作過程的錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。模型和每一個紋理都來自遊戲自己的封存檔，所以這一篇需要在程式找得到的地方安裝 Warcraft III: Reforged。如果你還不熟悉視窗的各個部分，請先讀<a href="index.html">視窗</a>，以及說明各工作區共通之處的<a href="edit-mode.html">編輯模式</a>。</p>
+<div class="note"><p><strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。短片沒有聲音，錄影中的停頓已經剪短，偶爾幾處指標的失誤也剪掉了。</p></div>
+
+<h2 id="tools">用到的東西</h2>
+<p>共十樣，每一樣都用程式自己的話來說明。下面的步驟會說每一樣在哪裡。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>工具</th><th>位置</th><th>工具提示的說明</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">儲存空間</span></td><td>功能區</td><td>儲存空間瀏覽器</td></tr>
+      <tr><td><span class="ui">編輯模型</span></td><td>功能區</td><td>將此模型轉換為可編輯文件</td></tr>
+      <tr><td><span class="ui">新增</span></td><td><span class="ui">材質</span>，位於<span class="ui">貼圖</span>分頁</td><td>新增貼圖：來自儲存空間或磁碟，可一次新增多個，或可替換貼圖。</td></tr>
+      <tr><td><span class="ui">刪除</span></td><td><span class="ui">材質</span>，位於<span class="ui">貼圖</span>分頁</td><td>刪除選取的貼圖。使用它的物件改用你選擇的貼圖。</td></tr>
+      <tr><td><span class="ui">循環集</span></td><td><span class="ui">材質</span>，位於圖層的紋理下方</td><td>各影格在自己的循環中依序顯示，位於所有動畫之下：水、火、螢幕。</td></tr>
+      <tr><td><span class="ui">新增編號影格</span></td><td>在循環集裡</td><td>依編號的檔案序列新增影格：Water0001、Water0002 等，依檔案名稱中最後一個數字遞增。文件中缺少的紋理會被加入。</td></tr>
+      <tr><td><span class="ui">TVAnim 編輯器</span></td><td><span class="ui">動畫</span>，位於功能區</td><td>紋理動畫編輯器：隨時間平移、旋轉和縮放圖層的 UV</td></tr>
+      <tr><td><span class="ui">新增</span></td><td><span class="ui">TVAnim 編輯器</span></td><td>為此圖層新增紋理動畫。設定關鍵影格之前不會變更任何檔案。</td></tr>
+      <tr><td><span class="ui">序列</span></td><td><span class="ui">動畫</span>，位於功能區</td><td>建立、複製、反轉和刪除模型的動畫與全域循環，並編輯其名稱、長度與選項</td></tr>
+      <tr><td>曲線按鈕</td><td>軌道那一列的右端</td><td>在獨立視窗中開啟此軌跡的曲線</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>有兩個概念貫穿全篇。<strong>紋理集</strong>是幾個紋理在圖層的同一個插槽裡輪流上場。<strong>全域循環</strong>是一個獨立的時鐘，不管播放的是哪個動畫，它都在底下持續運轉：在它上面設定關鍵影格的東西永遠不會停下，也不會等某個動畫開始。</p>
+
+<h2 id="open">1. 開啟水元素</h2>
+<p>模型在遊戲裡，所以要從遊戲中開啟它。</p>
+<ol>
+  <li>按功能區<span class="ui">工具</span>群組裡的<span class="ui">儲存空間</span>。<span class="ui">儲存空間瀏覽器</span>會在檢視上方開啟。</li>
+  <li>遊戲選定為 Warcraft III 之後，依序進入 <code>_hd.w3mod</code>、<code>units</code>、<code>human</code>，一路到 <code>waterelemental</code>。縮圖上方那一排資料夾名稱會顯示你目前的位置。錄影中，瀏覽器因為先前來過，一開啟就已經在那裡了。</li>
+  <li>在 <code>waterelemental.mdx</code> 上按兩下。模型會在它自己的分頁中開啟並播放。</li>
+  <li>用瀏覽器角落的叉號把它關閉。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-open-play.webp"><img src="../img/mana-open.webp" width="960" height="709" loading="lazy" alt="檢視中剛開啟的藍色水元素，上方是功能區。"></a>
+  <figcaption>遊戲出廠時的模型。<code>_hd.w3mod</code> 是遊戲存放 Reforged 美術資源的地方。</figcaption>
+</figure>
+
+<h2 id="edit">2. 進入編輯模式，再到「材質」</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-optimize.webp" width="335" height="300" loading="lazy" alt="「編輯模型」下方的清單：五個已勾選的選項、一個未勾選的選項，以及「編輯」和「取消」按鈕。">
+  </figure>
+  <div>
+    <ol>
+      <li>按<span class="ui">編輯模型</span>：「將此模型轉換為可編輯文件」。它的下方會落下一份清單，列出轉換時可以整理的項目。錄影沒有動它，直接按了<span class="ui">編輯</span>。<a href="edit-mode.html#enter">編輯模式</a>說明了每個勾選項的作用。</li>
+      <li>模型現在是一份文件了。右上角的狀態列寫著它是當成哪個遊戲的模型來編輯，以及轉換時整理了什麼。</li>
+      <li>在側邊欄上選擇<span class="ui">材質</span>。</li>
+      <li>在面板上開啟<span class="ui">貼圖</span>分頁。它列出模型所指名的每一個紋理，各有一個編號，並寫著有多少個圖層使用它。錄影中面板已經在那個分頁上，而它在分頁上按的那一下，是下一段短片的第一個動作。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-edit-play.webp"><img src="../img/mana-edit.webp" width="760" height="720" loading="lazy" alt="編輯模式下視窗的左側：側邊欄上「材質」亮著，以及「材質」的功能區和它的「資源庫」群組。"></a>
+  <figcaption><span class="ui">編輯模型</span>、<span class="ui">編輯</span>，然後是側邊欄上的<span class="ui">材質</span>。接下來的步驟用的是功能區的<span class="ui">資源庫</span>群組。</figcaption>
+</figure>
+
+<h2 id="frames">3. 把五十個影格帶進來</h2>
+<p>泉水的影格在遊戲裡，還不在模型裡。<span class="ui">新增</span>可以把它們帶進來：「新增貼圖：來自儲存空間或磁碟，可一次新增多個，或可替換貼圖。」</p>
+<ol>
+  <li>按功能區<span class="ui">資源庫</span>群組裡的<span class="ui">新增</span>，選擇<span class="ui">從儲存空間</span>。一個選擇器會開啟，裡面是遊戲檔案的樹狀結構，旁邊有預覽。</li>
+  <li>依序開啟 <code>_hd.w3mod</code>、<code>textures</code>、<code>water</code>。錄影中的選擇器已經在那裡了。</li>
+  <li>在最後一個影格 <code>war3_fountainpower_diff_0049.dds</code> 上按一下。往上捲，按住 Shift 在第一個影格 <code>war3_fountainpower_diff_0000.dds</code> 上按一下。兩者之間的一切都選取了，預覽上方原本寫著<span class="ui">使用此檔案</span>的按鈕，現在顯示的是五十個檔案。</li>
+  <li>按下那顆按鈕。選擇器關閉，清單多了五十列標著<span class="ui">未使用</span>的項目，清單下方有一行字說明新增了多少個紋理。</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mana-picker.webp" width="960" height="636" loading="lazy" alt="選擇器：一份檔案名稱清單，war3_fountainpower_diff_0000 到 0013 及之後的項目以高亮顯示，一個紫色的預覽，以及一顆寫著「使用 50 個檔案」的按鈕。">
+  <figcaption>只按了兩次就選好五十個檔案。按住 Ctrl 再按一下，可以一次加入或去掉一個檔案。</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mana-frames-play.webp"><img src="../img/mana-frames.webp" width="1280" height="622" loading="lazy" alt="選擇器已關閉，「貼圖」分頁的清單末尾是名為 war3_fountainpower 的新列，每個都標著「未使用」。"></a>
+  <figcaption><span class="ui">新增</span>、<span class="ui">從儲存空間</span>、按一下、按住 Shift 再按一下，然後按那顆按鈕。</figcaption>
+</figure>
+<div class="note"><p><strong>這個資料夾裡不只一座泉水。</strong>除了 <code>war3_fountainpower</code>，還有 <code>war3_fountainmana</code>、<code>war3_fountainblood</code>、<code>war3_fountaindefiled</code>、<code>war3_fountainfel</code> 和 <code>war3_fountainwater</code>，各有五十個影格。錄影在步驟 5 中把它們瀏覽了一遍。其中任何一個都可以用同樣的方式帶進來。</p></div>
+
+<h2 id="swap">4. 把第一個影格交給身體</h2>
+<p>身體的水是一個紋理，<code>War3_WaterIntense_Diff_0000.tif</code>。錄影沒有去編輯使用它的圖層，而是刪除這個紋理，而刪除時會詢問要用什麼來頂替：「刪除選取的貼圖。使用它的物件改用你選擇的貼圖。」</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-delete.webp" width="380" height="235" loading="lazy" alt="「刪除貼圖」對話方塊：名稱 War3_WaterIntense_Diff_0000.tif、一行寫著被 1 個圖層使用的文字，以及「改為使用」底下一個選著 war3_fountainpower_diff_0000.dds 的選擇框。">
+  </figure>
+  <div>
+    <ol>
+      <li>按一下某一列，就能在分頁頂端的預覽中看到它的紋理。錄影先看了第一個新影格，然後往上捲到第 9 列，也就是水。把指標停在某一列上，會顯示它的完整路徑。</li>
+      <li>在那一列上按右鍵，選擇<span class="ui">刪除</span>。選取那一列之後，功能區上的<span class="ui">刪除</span>也有同樣的效果。</li>
+      <li>對話方塊會寫出紋理的名稱，並統計使用它的東西：一個圖層。開啟<span class="ui">改為使用</span>底下的選擇框，選擇 <code>war3_fountainpower_diff_0000.dds</code>。</li>
+      <li>按<span class="ui">刪除</span>。圖層現在讀取的是泉水的第一個影格，身體變成了紫色。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-swap-diffuse-play.webp"><img src="../img/mana-swap-diffuse.webp" width="960" height="553" loading="lazy" alt="檢視中身體變成紫色的元素，旁邊是「貼圖」分頁。"></a>
+  <figcaption>一個紋理出去，另一個頂上它的位置。清單少了一列，所以第 9 列之後的每個編號都減了一。</figcaption>
+</figure>
+<p>同樣的替換也可以在<span class="ui">材質</span>分頁上進行，只要在圖層的<span class="ui">漫反射</span>選擇框裡選那個影格。用刪除的方式則一次到位，而且不會留下沒用到的紋理。</p>
+
+<h2 id="normal">5. 法線貼圖也照做</h2>
+<p>Reforged 圖層讀取六個紋理。<span class="ui">漫反射</span>是顏色。<span class="ui">法線</span>是光線照出來的細微凹凸，而身體的法線仍然是原來那個水的。泉水有自己的五十張法線貼圖，所以步驟 3 和 4 要再做一次。</p>
+<ol>
+  <li><span class="ui">新增</span>、<span class="ui">從儲存空間</span>。選擇器會開在上次離開的位置。</li>
+  <li>在 <code>war3_fountainwater_0000_normal.dds</code> 上按一下，往下捲，按住 Shift 在 <code>war3_fountainwater_0049_normal.dds</code> 上按一下，然後按那顆按鈕。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-normals-play.webp"><img src="../img/mana-normals.webp" width="1280" height="622" loading="lazy" alt="「貼圖」分頁的清單末尾是名為 war3_fountainwater 的新列，縮圖呈黃綠色，並標著「未使用」。"></a>
+  <figcaption>五十張法線貼圖，已經帶進來了。過程中錄影把資料夾的其餘部分捲著看了一遍。</figcaption>
+</figure>
+<ol start="3">
+  <li>回到清單，在第 9 列上按右鍵（它現在是 <code>War3_WaterIntense_0000_Normal.tif</code>），選擇<span class="ui">刪除</span>。</li>
+  <li>在<span class="ui">改為使用</span>底下選擇 <code>war3_fountainwater_0000_normal.dds</code>（在選擇框裡很下面的地方），然後按<span class="ui">刪除</span>。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-swap-normal-play.webp"><img src="../img/mana-swap-normal.webp" width="960" height="553" loading="lazy" alt="紫色的元素和「貼圖」分頁，分頁的第 9 列現在是 War3_FountainWater。"></a>
+  <figcaption>第二次替換。身體現在有了泉水的顏色和泉水的凹凸，各一個影格。</figcaption>
+</figure>
+
+<h2 id="loop">6. 讓影格播放起來</h2>
+<p>一個影格只是一張靜止的圖片。循環集則會播放全部五十個：「各影格在自己的循環中依序顯示，位於所有動畫之下：水、火、螢幕。」</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-diffuse-play.webp"><img src="../img/mana-loop-diffuse.webp" width="640" height="940" loading="lazy" alt="加寬後的「材質」面板：material_3 的圖層有六列紋理，「漫反射」選了「循環集」，以及一份影格 0040 到 0049、每個 33 毫秒的清單。"></a>
+    <figcaption>五十個影格，每個 33 毫秒：一次循環 1.65 秒。檢視立刻就顯示出來。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>開啟面板的<span class="ui">材質</span>分頁，在清單中按一下 <code>material_3</code>。它是身體所用的材質，它的樣本現在是紫色的。</li>
+      <li>在<span class="ui">圖層</span>底下，這個材質有一個圖層，而圖層讀取的每個紋理各有一列。每一列左端的小按鈕用來選擇該插槽的紋理集。按<span class="ui">漫反射</span>那一列上的那顆。</li>
+      <li>六列下方的選擇框寫著<span class="ui">單一紋理</span>。開啟它，選擇<span class="ui">循環集</span>。紋理集一開始只有一個影格，也就是插槽自己的紋理，顯示 100 毫秒。</li>
+      <li>在那個影格的時間裡輸入 33。紋理集裡只有一個影格時，影格自己的欄位和它上方的<span class="ui">影格時間（毫秒）</span>是同一個數字。每個影格 33 毫秒，就是每秒三十個影格。</li>
+      <li>開啟<span class="ui">新增編號影格</span>。<span class="ui">第一個紋理</span>裡已經是插槽自己那個檔案的下一個，也就是編號 0001 的那個。在<span class="ui">影格數</span>中輸入 49。欄位下方的那一行會把這段序列寫明，從 0001 到 0049。</li>
+      <li>按<span class="ui">新增影格</span>。紋理集現在有 50 個影格，每次循環 1650 毫秒，並把它們連同各自的時間列出來。</li>
+    </ol>
+    <div class="note"><p><strong>對這麼長的檔案名稱來說，面板太窄了。</strong>做到一半時，錄影拖曳面板的左邊緣把它加寬，名稱才能完整讀出來。</p></div>
+    <div class="note"><p><strong><span class="ui">新增編號影格</span>不需要檔案已經在模型裡。</strong>它的工具提示是：「依編號的檔案序列新增影格：Water0001、Water0002 等，依檔案名稱中最後一個數字遞增。文件中缺少的紋理會被加入。」步驟 3 其實只帶進第一個影格就夠了。像錄影那樣把五十個全部帶進來，好處是可以先在清單裡看看它們。</p></div>
+  </div>
+</div>
+
+<h2 id="loopn">7. 法線貼圖的紋理集</h2>
+<p>凹凸必須跟著顏色一起變，所以<span class="ui">法線</span>插槽也要有同樣的紋理集。</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-normal-play.webp"><img src="../img/mana-loop-normal.webp" width="640" height="940" loading="lazy" alt="「材質」面板，「法線」選了「循環集」，以及一份法線貼圖影格 0040 到 0049、每個 33 毫秒的清單。"></a>
+    <figcaption>兩個長度相同的紋理集會保持同步：顏色影格總是和同一編號的法線貼圖一起顯示。插槽裡有了紋理集之後，它的按鈕上會帶一個圓點。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>按<span class="ui">法線</span>那一列上的紋理集按鈕。各列下方的選擇框現在代表的是那個插槽，又寫著<span class="ui">單一紋理</span>了。</li>
+      <li>選擇<span class="ui">循環集</span>，並在影格的時間裡輸入 33。</li>
+      <li><span class="ui">新增編號影格</span>從步驟 6 起就一直開著。<span class="ui">第一個紋理</span>裡是編號 0001 的法線貼圖，<span class="ui">影格數</span>仍然寫著 49。不過它的<span class="ui">影格時間（毫秒）</span>寫的是 100：那個欄位是在這個區段第一次顯示某個紋理集時填入的，而在這裡，那是在輸入 33 之前。在裡面輸入 33。</li>
+      <li>按<span class="ui">新增影格</span>：50 個影格，每次循環 1650 毫秒。</li>
+    </ol>
+    <p>繞著模型環繞看看。不管播放的是哪個動畫，身體的表面現在每秒變化三十次。</p>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-look-play.webp"><img src="../img/mana-look.webp" width="720" height="527" loading="lazy" alt="從正面略高處看到的元素：紫色的身體，上面有流動的高光。"></a>
+  <figcaption>錄影轉動檢視，從正面、上方和側面觀看成果。</figcaption>
+</figure>
+
+<h2 id="tvanim">8. 開啟 TVAnim 編輯器</h2>
+<p>影格改變的是畫面。教學剩下的部分則是讓畫面在身體上移動，這就是紋理動畫，它有自己的編輯器：「紋理動畫編輯器：隨時間平移、旋轉和縮放圖層的 UV」。</p>
+<ol>
+  <li>在側邊欄上選擇<span class="ui">動畫</span>。</li>
+  <li>按功能區<span class="ui">動畫</span>群組裡的 <span class="ui">TVAnim 編輯器</span>。它的視窗會停靠在檢視的左側。</li>
+  <li>在視窗的第一個選擇框中選擇 <code>material_3</code>。第二個選擇框是圖層，而這個材質只有一個圖層。畫布顯示圖層的紋理，朝每個方向重複鋪開，上面畫著使用它的網格的 UV。</li>
+  <li>按兩個選擇框旁邊的<span class="ui">新增</span>：「為此圖層新增紋理動畫。設定關鍵影格之前不會變更任何檔案。」視窗底部那一行寫著圖層沒有紋理動畫，那裡也有同一顆按鈕。UV 周圍會出現一個帶控點的方框，畫布下方則出現三列：<span class="ui">平移</span>、<span class="ui">旋轉</span>和<span class="ui">縮放</span>。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-tvanim-play.webp"><img src="../img/mana-tvanim.webp" width="1280" height="740" loading="lazy" alt="「動畫」工作區，TVAnim 編輯器停靠在左側：紫色的紋理、位於帶控點方框裡的身體 UV，以及下方的三列軌道。"></a>
+  <figcaption>圖層有了紋理動畫，但還沒有關鍵影格。檢視下方的時間軸現在帶著圖層的名稱。</figcaption>
+</figure>
+<p>視窗底部的那一行說明關鍵影格會落在哪裡：落在時間軸上的動畫裡，這裡是 Stand 1，別無他處。它也提到了另一種選擇，也就是全域循環，而它的<span class="ui">全域循環</span>按鈕會開啟下一步要用的視窗。</p>
+
+<h2 id="global">9. 用來設定關鍵影格的全域循環</h2>
+<p>如果關鍵影格設在 Stand 1 裡，漂移就只會在元素站立時播放。設在全域循環上，它就會在每個動畫底下運行。步驟 6 和 7 的兩個循環集已經在全域循環上運行了，那是程式替它們建立的。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-newloop.webp" width="562" height="444" loading="lazy" alt="「序列」視窗，「新增」表單已填好：名稱 ManaTVGlobalLopp、「類型」設為「全域循環」、「基於」呈灰色、「長度」9.000，以及「建立」和「取消」。">
+  </figure>
+  <div>
+    <ol>
+      <li>按功能區上 <span class="ui">TVAnim 編輯器</span>旁邊的<span class="ui">序列</span>：「建立、複製、反轉和刪除模型的動畫與全域循環，並編輯其名稱、長度與選項」。</li>
+      <li>按<span class="ui">新增</span>。</li>
+      <li>輸入名稱。錄影用的是 <code>ManaTVGlobalLopp</code>。</li>
+      <li>把<span class="ui">類型</span>設為<span class="ui">全域循環</span>。<span class="ui">循環</span>勾選項消失，<span class="ui">基於</span>變灰：全域循環一開始是空的。</li>
+      <li>在<span class="ui">長度</span>中輸入 9。長度以秒為單位，九秒就是漂移走完一趟所需的時間。</li>
+      <li>按<span class="ui">建立</span>。視窗按鈕下方的欄位現在顯示新的循環：它的名稱、長度，以及說明其類型的那一行。它們上方的清單仍然顯示動畫，因為全域循環在清單更下面的地方。關閉視窗。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-globalloop-play.webp"><img src="../img/mana-globalloop.webp" width="1280" height="740" loading="lazy" alt="關閉「序列」視窗之後的「動畫」工作區：TVAnim 編輯器和時間軸上都寫著 ManaTVGlobalLopp，時間軸的尺規從 0 到 540。"></a>
+  <figcaption><span class="ui">序列</span>、<span class="ui">新增</span>、名稱、類型、九秒、<span class="ui">建立</span>。步驟旁邊的圖片是按下<span class="ui">建立</span>之前那一刻的表單。</figcaption>
+</figure>
+<p>新的循環立刻就出現在時間軸上。它的名稱在時間軸左側的選擇框裡，也在 <span class="ui">TVAnim 編輯器</span>的頂端，尺規則延伸到 540：九秒，以時間軸每秒六十個影格計。循環在時間軸上靜止不動時，檢視繪製的模型沒有水花和霧氣。一播放它們就回來了。</p>
+
+<h2 id="keys">10. 兩個關鍵影格</h2>
+<p>兩個關鍵影格就夠了：循環開始時 UV 在哪裡，以及結束時在哪裡。紋理是重複的，所以 UV 剛好移動一個貼圖塊時，落在的畫面是一樣的。開始時往一邊偏一個貼圖塊，結束時往另一邊偏一個貼圖塊，循環的兩端看起來就會一樣。</p>
+<ol>
+  <li>在畫布上滾動滾輪以縮小，直到 UV 的每一邊都有一個貼圖塊的空間。</li>
+  <li>播放頭在循環的開頭。在方框內拖曳，往右下方拖。UV 在紋理上滑動，指標處的標籤顯示 U 和 V 的數值，原本靜止的位置則留下一個輪廓。放開之後，<span class="ui">平移</span>那一列會顯示一個關鍵影格標記和一個 1：這次拖曳寫入了一個關鍵影格。</li>
+  <li>拖曳只能憑目測，欄位則能讓它精確。在欄位上按兩下就能輸入，把這一列的兩個欄位各設為 1：「變更此值會在播放頭處為軌跡設定關鍵影格」。</li>
+  <li>把時間軸頂端的時間滑桿拖到它的末端，540。</li>
+  <li>把方框往左上方拖，越過它靜止的位置，然後在兩個欄位中都輸入 -1。這一列顯示有 2 個關鍵影格。各列下方的那一行提醒你，有兩個網格使用這個材質，兩者都會跟著動。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-keys-play.webp"><img src="../img/mana-keys.webp" width="1280" height="803" loading="lazy" alt="TVAnim 編輯器，播放頭在 540：UV 的方框位於其靜止輪廓左上方一個貼圖塊處，「平移」那一列寫著 2 個關鍵影格、線性、-1.000 和 -1.000。"></a>
+  <figcaption>關鍵影格 1 在開頭，往右下偏一個貼圖塊。關鍵影格 2 在結尾，往左上偏一個貼圖塊。</figcaption>
+</figure>
+<p>在這兩個關鍵影格之間，UV 在九秒內沿對角線越過整整兩個貼圖塊。</p>
+
+<h2 id="ease">11. 緩入緩出</h2>
+<p>軌道一開始是<span class="ui">線性</span>：從一個關鍵影格到下一個關鍵影格都是同一個穩定的速度。錄影則讓漂移有了脈動：離開起點時慢、中間最快、進入終點時慢。這需要帶控點的曲線。</p>
+<ol>
+  <li>在<span class="ui">平移</span>那一列，開啟寫著<span class="ui">線性</span>的選擇框，選擇<span class="ui">貝茲</span>。它的工具提示提醒你，這個選擇屬於軌道，而不是屬於這個循環：「在所有動畫中變更此屬性」。</li>
+  <li>按這一列右端的按鈕：「在獨立視窗中開啟此軌跡的曲線」。拖曳新視窗的角落把它放大。</li>
+  <li>圖表的頂端是時間，側邊是數值。這條軌道有三條曲線：X、Y 和 Z，圖表上方有三顆標著這些字母的按鈕。X 和 Y 存的是步驟 10 輸入的兩個數字，它們相等，所以一條曲線正好疊在另一條上。Z 沒有使用，平躺在 0 的位置。</li>
+  <li>在右端的關鍵影格上按一下。它的時間和數值會顯示在圖表下方，曲線上它的旁邊會出現一個控點。拖曳控點，直到它與關鍵影格齊平。現在曲線在到達時會變平緩。</li>
+  <li>在左端的關鍵影格上按一下，用同樣的方式把它的控點放平。</li>
+  <li>這樣調整的是在上面的那條曲線 Y。按 Y 按鈕把它隱藏，底下的 X 仍然是一條直線。把它的兩個控點也放平，然後再按一次 Y，讓兩條都顯示。</li>
+  <li>關閉曲線視窗。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-ease-play.webp"><img src="../img/mana-ease.webp" width="1280" height="803" loading="lazy" alt="TVAnim 編輯器，「平移」那一列設為「貝茲」；曲線視窗關閉後，它後面的檢視又露了出來。"></a>
+  <figcaption>兩條曲線都是水平地離開第一個關鍵影格，水平地到達最後一個。</figcaption>
+</figure>
+<p>曲線視窗工具列上的<span class="ui">平坦</span>（<kbd>Shift</kbd>+<kbd>F</kbd>）不必拖曳就能把控點放平：「將每條選取的切線放平：關鍵影格兩側斜率為 0」。</p>
+
+<h2 id="play">12. 播放</h2>
+<ol>
+  <li>按時間軸上的<span class="ui">播放</span>，或按 <kbd>/</kbd>。</li>
+  <li>播放時環繞檢視看看。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-play-play.webp"><img src="../img/mana-play.webp" width="1120" height="703" loading="lazy" alt="循環播放中：TVAnim 編輯器裡 UV 的方框正走在路徑的半途，檢視中是從一側看到的元素。"></a>
+  <figcaption>方框滑過畫布，那一列的兩個數字從 1 一路降到 -1，而在模型上，大理石紋在身體上漂移，影格同時在其中播放。</figcaption>
+</figure>
+<p>在 -1 時，紋理的位置與在 1 時完全一樣，只是相隔整整兩個貼圖塊，所以循環首尾相接，沒有接縫。</p>
+
+<h2 id="next">13. 把它留下來</h2>
+<p><span class="ui">儲存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）把模型寫入它自己的 <code>.wem</code> 檔案，第一次會詢問位置。<span class="ui">匯出</span>則是轉換它，轉成給遊戲用的檔案。</p>
+<p>改動的只有身體的材質。它腳下的水花和頭上的霧氣是粒子特效，仍然是水的顏色：它們屬於<a href="effects.html">特效</a>工作區。材質和時間軸還能做些什麼，請參見<a href="materials.html">材質</a>和<a href="animations.html">動畫</a>。</p>
+
+</article>
+    <footer>
+      <p>圖片擷取自程式本身，控制項的名稱讀自程式自己的語言目錄，所以每一頁描述的都是它隨附的那個版本。圖片中的介面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 是 Blizzard Entertainment, Inc. 的商標。WhiteoutFlakes 是獨立專案，與 Blizzard 沒有關聯，也未獲其認可，並且只讀取使用者已經擁有的資源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

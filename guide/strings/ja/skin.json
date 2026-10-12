@@ -1,0 +1,39 @@
+{
+  "_lang": "日本語",
+  "title": "スキン",
+  "standfirst": "「スキン」は、表面をスケルトンにバインドします。すべてのメッシュのすべての点について、どのボーンがその点を動かすか、どれだけ動かすかを決めます。ここでは、ウェイトを生成し、選択して割り当て、ブラシで塗り、ミラーし、チェックします。モデルを曲げて、結果を確かめることもできます。",
+
+  "alt.shot": "「ペイント」ツールを手にした「スキン」ワークスペース。選択した頭のボーンのウェイトで顔に色が付いたヒーロー。右側の「スキン」パネルには、ボーンのツリーとそれぞれの点の数、ブラシの設定がある。ビューの下にはポーズのストリップがあり、6 つの番号付きマークがある。",
+  "fig.shot": "{{UI:skin.tool.paint}}を手にした{{UI:ribbon.mode.skin}}。頭の色は、パネルで選んだボーンのウェイトです。",
+  "leg.tool": "<strong>{{UI:ribbon.group.skin.tool}}。</strong>{{UI:skin.tool.select}}、{{UI:skin.tool.paint}}、{{UI:skin.tool.envelopes}}、{{UI:skin.tool.pose}}。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>クリックで何を選ぶか、ドラッグが何になるか、ボーンによる選択、そして保存した選択。",
+  "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}。</strong>選択した点のウェイトを、1 回押すだけで書き換えるコマンド。ここでは何も選択されていないので、グレー表示になっています。",
+  "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}。</strong>{{UI:skin.generate.auto}}でのウェイト生成、ウェイトのコピーと貼り付け、別のメッシュからの転送。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.skin}}パネル。</strong>ウェイト表示とその不透明度、それぞれに色と点の数が付いたボーン、ブラシ、数値で表した選択のウェイト、そして問題。",
+  "leg.strip": "<strong>ポーズのストリップ。</strong>{{UI:skin.pose.rest}}または{{UI:skin.pose.animation}}と、その中を動かすスライダー。スキンの動きを見るためのものです。",
+
+  "for.p1": "点のウェイトは、その点がどのボーンに、どんな割合で従うかを示します。ビューはウェイトに応じてメッシュに色を付け、パネルの{{UI:skin.panel.bones}}リストには、各ボーンの色と、そのボーンが持つ点の数が表示されます。ボーンの 1 つが<strong>プライマリ</strong>です。ブラシが塗る対象のボーンであり、{{UI:skin.assign.rigid}}などのコマンドが点を与える先のボーンです。プライマリは、リストで選びます。",
+  "for.p2": "ウェイトを設定する方法は 3 つあり、この順に使うのが最善です。まず、モデル全体のウェイトを生成します。次に、点を選択して{{UI:ribbon.group.skin.assign}}グループのコマンドを押し、領域ごとまとめて修正します。最後に、ブラシで関節を仕上げます。そのあと{{UI:skin.tool.pose}}で、モデルを変更せずに曲げてみます。どの方法についても、これが唯一の本当のテストです。",
+
+  "c.paint": "{{UIT:skin.tool.paint.tip}}（プライマリのボーンが対象）。{{UIT:skin.brush.keys}}",
+  "c.auto": "{{UIT:skin.generate.auto.tip}}。その矢印で、方法を選びます。{{UI:skin.generate.heat}}：{{UIT:skin.generate.heat.tip}}{{UI:skin.generate.geodesic}}：{{UIT:skin.generate.geodesic.tip}}残りの 2 つは、{{UI:skin.generate.envelopes}}と{{UI:skin.generate.rigidisland}}です。",
+  "c.brush.name": "ブラシのサイズ",
+  "c.brush": "小さく、大きく。<kbd>Shift</kbd> を押していると、同じ 2 つのキーでブラシの強さを設定します。",
+
+  "s.view": "<strong>ウェイト表示</strong>。パネルの最上部の行で選びます。{{UI:viewport.weights.bone}}、{{UI:viewport.weights.influences}}、{{UI:viewport.weights.count}}、{{UI:viewport.weights.problems}}、{{UI:viewport.weights.stretch}}、{{UI:viewport.weights.off}}のいずれかと、それがモデル自身のテクスチャをどれだけ強く覆うかです。<a href=\"navigation.html#menu-modes\">ビューバー</a>の 2 つ目のプレートにも、同じ 6 つがあります。",
+  "s.brush": "<strong>ブラシ</strong>。パネルの{{UI:skin.brush}}の下で設定します。加算、減算、設定、スムーズ、シャープのどれを行うか、その半径、強さ、減衰、そして、ストロークがモデルの裏側に届かないようにする{{UI:skin.brush.frontfaces}}です。",
+  "s.pick": "<strong>クリックとドラッグで何を選択するか</strong>。{{UI:ribbon.group.selection}}グループで選びます。それぞれの名前は、ツールチップにあります。{{UIT:skin.tip.pick.point}}。{{UIT:skin.tip.pick.face}}。{{UIT:skin.tip.pick.island}}。{{UIT:skin.tip.pick.mesh}}。{{UIT:skin.tip.region.box}}。{{UIT:skin.tip.region.lasso}}。",
+  "s.visible": "<strong>表示中のみ。</strong>{{UIT:skin.tip.visible}}。",
+  "s.lock": "<strong>ロック。</strong>{{UIT:skin.tip.lockpoints}}。ボーンも、リストの右クリックメニューからロックできます。",
+  "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>。クラシックの Warcraft III ファイルとして書き込まれるモデルのための、パネルのセクションです。この形式は、スキンをボーンのグループとして保存し、グループは 1 つのジオセットにつき最大 256 個です。このセクションには、モデルがそこにどう収まるかが表示されます。",
+
+  "w.1": "{{UI:skin.generate.auto}}を押して、モデル全体に 1 回目の処理をかけます。",
+  "w.2": "{{UI:skin.tool.pose}}（{{KEY:skin_pose_tool}}）を手に取り、関節を曲げて、裂けたり潰れたりする場所を探します。パネルの{{UI:skin.panel.stress}}は、すべてのボーンを順に試し、見つけたものを一覧表示します。",
+  "w.3": "{{UI:skin.tool.select}}（{{KEY:skin_select_tool}}）に戻り、間違ったボーンに従っている点を選択し、リストで正しいボーンを選んで、{{UI:skin.assign.rigid}}を押します。2 つのボーンの境目は、{{KEY:skin_smooth}} でスムーズにします。",
+  "w.4": "ブラシ（{{KEY:skin_paint_tool}}）で関節を塗ります。",
+  "w.5": "片側をもう片側にミラーします（{{KEY:skin_mirror}}）。ボタンの矢印で、軸を設定します。",
+  "w.6": "{{UI:skin.panel.problems}}セクションを空にします。そこに数えられている問題の種類ごとに、{{UI:skin.problem.fix}}があります。",
+  "note": "<strong>1 つの点が従うボーンは、最大 4 本です。</strong>それより多い場合は{{UI:skin.panel.problems}}の下に表示され、{{UI:ribbon.group.skin.assign}}グループに、そのためのコマンドがあります。{{UIT:skin.tip.limit}}。",
+
+  "next": "次へ：物理"
+}

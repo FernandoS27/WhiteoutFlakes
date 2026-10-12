@@ -1,0 +1,40 @@
+{
+  "_lang": "简体中文",
+  "title": "动画",
+  "standfirst": "动画工作区编辑模型怎样运动：它的各个动画，以及每个节点每条轨道上的关键帧。视图下方有一条时间轴，操控器写入的是关键帧，而不是移动静止姿势，曲线编辑器则打开关键帧之间的曲线。",
+
+  "alt.shot": "动画工作区：英雄身上绘制着骨架，选中的根骨骼上有一个旋转操控器；视图下方是一条时间轴，上面有一排关键帧标记和播放控制；右侧的动画面板列出这根骨骼的位置、旋转和缩放轨道；另有五个带编号的标记。",
+  "fig.shot": "{{UI:ribbon.mode.animations}}，选中了根骨骼，手持{{UI:edit.rotate}}工具。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>与节点工作区相同，只是没有{{UI:edit.delete}}：在这里 {{KEY:delete}} 擦除的是关键帧。",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}、{{UI:edit.scale}}和{{UI:edit.auto_ik}}，操控器的坐标系和吸附下面还有{{UI:edit.blend}}。",
+  "leg.animation": "<strong>{{UI:ribbon.group.animation}}。</strong>各个窗口：{{UI:ribbon.sequences}}、{{UI:ribbon.curve_editor}}、{{UI:ribbon.tvanim}}和{{UI:ribbon.reduce_keys}}。",
+  "leg.panel": "<strong>{{UI:animations.panel.title}}面板。</strong>选中节点的各条轨道，每条都有它的关键帧数、插值方式和播放头处的值，它们下面是{{UI:mix.title}}。",
+  "leg.timeline": "<strong>时间轴。</strong>一个时间滑块、一把标尺、选中节点的关键帧，以及一行控件：动画的名称、播放控制、{{UI:timeline.set_key}}和各个过滤器。",
+
+  "for.p1": "模型的运动是一份有名称的动画列表，每个动画是一段时间，每个节点在其中最多有三条关键帧轨道：{{UI:timeline.channel.translation}}、{{UI:timeline.channel.rotation}}和{{UI:timeline.channel.scale}}。时间轴一次显示一个动画，以及所选对象的关键帧。",
+  "for.p2": "摆姿势是直接在模型上做的。选中一根骨骼，把播放头放到这个姿势该在的地方，然后拖动操控器：这次拖动就在那里写入一个关键帧。节点工作区编辑的是节点静止时的位置，这个工作区绝不碰它。面板里的字段也是同样的道理：改一个值，轨道就在播放头处被设上关键帧。",
+  "for.p3": "能动的不只是节点：材质的 Alpha、图层的纹理、网格的颜色、发射器的发射率、灯光。这些轨道没有操控器。{{UI:ribbon.curve_editor}}里有它们全部。",
+
+  "c.play": "播放动画，以及停止播放。",
+  "c.step": "沿时间轴后退一步和前进一步。",
+  "c.keys": "跳到所显示内容的上一个关键帧和下一个关键帧。",
+  "c.ends": "跳到动画的第一刻和最后一刻。",
+  "c.menu.name": "在关键帧上右键单击",
+  "c.menu": "{{UI:timeline.delete_keys}}、{{UI:timeline.create_key}}、{{UI:timeline.key_properties}}、{{UI:timeline.controller}}和{{UI:timeline.filter}}。关键帧在轨道上选中，再沿轨道拖动，就能在时间上移动它们。",
+
+  "s.filter": "<strong>{{UI:timeline.filter.t}}、{{UI:timeline.filter.r}} 和 {{UI:timeline.filter.s}}</strong>，时间轴上三个带字母的按钮：它显示位置、旋转和缩放中的哪些。{{UI:timeline.set_key}}只写入打开着的那些。",
+  "s.unit": "<strong>时间单位</strong>，在它们旁边。{{UIT:timeline.scale.tip}}。",
+  "s.snap": "<strong>{{UI:timeline.snap}}。</strong>{{UIT:timeline.snap.tip}}。",
+  "s.loop": "<strong>{{UI:timeline.loop}}。</strong>{{UIT:timeline.loop.tip}}。",
+  "s.aids": "<strong>视图绘制的辅助内容。</strong>轮盘的{{UI:edit.wheel.animate}}一圈可以为选中的节点打开{{UI:edit.wheel.animate.trail}}，以及幻影姿势。",
+
+  "w.1": "在时间轴左侧的下拉框里选择动画。同一个下拉框里的{{UI:timeline.new_animation}}新建一个动画，{{UI:ribbon.sequences}}则管理全部动画。",
+  "w.2": "在视图中选中一根骨骼。",
+  "w.3": "把时间拖到某一刻，用操控器摆出姿势。轨道上会出现一个关键帧。",
+  "w.4": "用 {{KEY:previous_key}} 和 {{KEY:next_key}} 在关键帧之间逐个移动，用 {{KEY:play_pause}} 播放。",
+  "w.5": "打开{{UI:ribbon.curve_editor}}，调整关键帧之间发生的事。",
+  "w.6": "打开{{UI:timeline.game_preview}}，看看导出的文件会怎样播放这个动画。",
+  "note": "<strong>一次一个动画。</strong>面板的{{UI:mix.title}}可以把几个动画叠在一起播放。它只是预览，它自己也这么说：{{UIT:mix.note}}",
+
+  "next": "接下来：配置"
+}

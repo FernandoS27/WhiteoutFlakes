@@ -1,0 +1,44 @@
+{
+  "_lang": "Português (Brasil)",
+  "title": "Física",
+  "standfirst": "Física dá a um modelo corpos que colidem, juntas que os mantêm unidos, ragdolls feitos de ambos, tecido que pende e balança, e forças que os empurram. Tem dois modos: um para construir tudo isso em repouso e experimentar, e outro para rodar tudo ao longo de uma animação e gravar o resultado em chaves.",
+
+  "alt.shot": "O espaço de trabalho Física no modo Preparar: um herói com uma cápsula contornada em volta de cada osso e um gizmo em uma delas, o painel Física à direita mostrando o estado, o material e a forma desse corpo, e sete marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.physics}} no modo {{UI:physics.mode.setup}}. Um ragdoll foi criado para a figura inteira: uma cápsula em cada osso, ligadas nas juntas.",
+  "leg.mode": "<strong>{{UI:physics.mode}}.</strong> {{UI:physics.mode.setup}} ou {{UI:physics.mode.simulate}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> O que um clique escolhe ({{UI:physics.pick.bones}}, {{UI:physics.pick.bodies}}, {{UI:physics.pick.joints}} ou {{UI:physics.pick.everything}}) e a {{UI:physics.ribbon.list}} de todos eles pelo nome.",
+  "leg.create": "<strong>{{UI:ribbon.group.physics_create}}.</strong> {{UI:physics.ragdoll}}, {{UI:physics.wheel.body}}, {{UI:physics.wheel.joint}}, {{UI:physics.create.setups}} e {{UI:physics.mirror}}. O grupo do gizmo vem logo depois.",
+  "leg.tune": "<strong>{{UI:ribbon.group.physics_tune}}.</strong> A forma, o estado e o material do que está escolhido, a amplitude de uma junta e as massas.",
+  "leg.test": "<strong>{{UI:ribbon.group.physics_test}}.</strong> {{UI:physics.play}} deixa o rig cair, aqui e agora.",
+  "leg.cloth": "<strong>{{UI:ribbon.group.physics_cloth}}</strong>, dobrado nesta largura: escolher faces, fazer tecido delas, os colisores e as fixações dele.",
+  "leg.panel": "<strong>O painel {{UI:ribbon.mode.physics}}</strong>, em três abas: {{UI:physics.tab.create}}, {{UI:physics.tab.ragdoll}} e {{UI:physics.tab.edit}}. Aqui, {{UI:physics.tab.edit}} mostra o corpo escolhido.",
+
+  "for.p1": "Um <strong>corpo</strong> é um osso que recebeu uma forma e uma massa. Uma <strong>junta</strong> prende dois corpos um ao outro e limita o quanto um pode girar em relação ao outro. Um <strong>ragdoll</strong> é um conjunto de ambos que é solto de uma só vez. A maior parte do que há para decidir sobre um corpo é o estado dele:",
+  "th.state": "Estado",
+  "th.means": "O corpo",
+  "for.p2": "<strong>Tecido</strong> é outra coisa. Não são ossos, e sim faces escolhidas de uma malha: {{UIT:physics.make_cloth.tip}}",
+
+  "h.modes": "Dois modos",
+  "modes.p1": "{{UI:physics.mode.setup}} serve para construir. A dica dele: {{UIT:physics.mode.setup.tip}} O modelo fica parado, e o grupo {{UI:ribbon.group.physics_test}} solta sobre a grade o que você construiu, para ver como se comporta.",
+  "alt.simulate": "O espaço de trabalho Física no modo Simular: o ragdoll do herói caído sobre a grade e, abaixo da vista, uma linha do tempo com uma raia para cada corpo, todas as raias marcadas como Dinâmico, e um cursor de reprodução vermelho.",
+  "fig.simulate": "O modo {{UI:physics.mode.simulate}}. Os grupos da faixa de opções agora são {{UI:physics.sim.group.switch}}, {{UI:physics.sim.world}} e {{UI:physics.bake.group}}, e cada corpo tem uma raia abaixo da vista.",
+  "modes.p2": "{{UI:physics.mode.simulate}} serve para uma animação. A dica dele: {{UIT:physics.mode.simulate.tip}} As raias mostram, ao longo da duração da animação, quando cada corpo segue as chaves dele e quando a física o controla. Um jogo reproduz chaves, então o último passo é {{UI:physics.bake.bake}}: {{UIT:physics.bake.bake.tip}}",
+
+  "c.switch": "No modo {{UI:physics.mode.simulate}}, no cursor de reprodução. {{UIT:physics.sim.switch.dynamic.tip}} {{UIT:physics.sim.switch.follows.tip}} A tecla troca os corpos escolhidos de um para o outro.",
+
+  "s.pick": "<strong>O que um clique escolhe.</strong> De {{KEY:level_1}} a {{KEY:level_4}}: ossos, corpos, juntas ou tudo. Um rig novo começa pelos ossos, porque um osso que ainda não tem corpo não tem mais nada em que clicar.",
+  "s.symmetric": "<strong>{{UI:physics.symmetric}}</strong> ({{KEY:physics_symmetric}}). {{UIT:physics.symmetric.tip}}",
+  "s.material": "<strong>{{UI:physics.inspector.material}}</strong>, na aba {{UI:physics.tab.edit}} do painel: de que o corpo é feito, o que define a densidade, o atrito e o quanto ele quica. A massa, logo abaixo, decorre da densidade e da forma.",
+  "s.test": "<strong>O teste.</strong> {{UI:physics.test.start}}, {{UI:physics.test.drop}} e {{UI:physics.test.speed}}, no grupo {{UI:ribbon.group.physics_test}}, preparam o que {{UI:physics.play}} executa.",
+  "s.world": "<strong>{{UI:physics.test.world}}.</strong> {{UIT:physics.test.world.tip}} {{UIT:physics.test.world.note}}",
+  "s.show": "<strong>O que é desenhado</strong>, na terceira placa da <a href=\"navigation.html#menu-modes\">barra da vista</a> e na roda. {{UI:physics.show_joints}}: {{UIT:physics.show_joints.tip}} {{UI:physics.show_cloth}}: {{UIT:physics.show_cloth.tip}}",
+
+  "w.1": "No modo {{UI:physics.mode.setup}}, sem nada escolhido, pressione {{UI:physics.ragdoll}}. Sem nada escolhido, ele cria um para a figura inteira.",
+  "w.2": "Pressione {{UI:physics.play}} e veja-o cair. Durante a reprodução, arraste um corpo para puxá-lo de um lado para o outro. {{UI:physics.reset}} o põe de volta.",
+  "w.3": "Acerte o que parecer errado: {{UI:physics.fit}} para uma forma que não assenta no osso, a {{UI:physics.inspector.range}} de uma junta para um membro que dobra para o lado errado, {{UI:physics.wheel.balance}} para um rig cujas partes pesadas pendem de partes leves. O painel lista os problemas que consegue ver sozinho, e muitos têm um {{UI:physics.problems.fix}}.",
+  "w.4": "Vá para {{UI:physics.mode.simulate}}, escolha a animação e decida, no cursor de reprodução, onde os corpos passam a {{UI:physics.sim.switch.dynamic}} e onde voltam a {{UI:physics.sim.switch.follows}}.",
+  "w.5": "Pressione {{UI:physics.bake.bake}}. {{UI:physics.bake.unbake}} traz de volta as chaves da própria animação.",
+  "note": "<strong>O tecido tem um fluxo de trabalho próprio</strong>, no grupo {{UI:ribbon.group.physics_cloth}}: {{UI:physics.cloth.choose}}, {{UI:physics.make_cloth}}, um {{UI:physics.add_collider}} em cada osso sobre o qual ele deve cair, e o pincel {{UI:physics.pin_brush}} para a borda de onde ele pende. {{UIT:physics.cloth.choose.note}}",
+
+  "next": "A seguir: Materiais"
+}

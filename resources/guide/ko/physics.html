@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>물리 - WhiteoutFlakes 가이드</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">가이드</span>
+    </a>
+    <nav aria-label="목차">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>프로그램 창</a>
+<a class="sec" href="index.html#modes">두 가지 모드</a>
+<a class="sec" href="index.html#file">타일과 파일 메뉴</a>
+<a class="sec" href="index.html#menus">메뉴</a>
+<a class="sec" href="index.html#ribbon">리본</a>
+<a class="sec" href="index.html#rail">레일과 작업 공간</a>
+<a class="sec" href="index.html#tabs">문서 탭</a>
+<a class="sec" href="index.html#panels">패널, 창, 트레이</a>
+<a class="sec" href="index.html#open">모델 열기</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>뷰 탐색</a>
+<a class="sec" href="navigation.html#mouse">마우스</a>
+<a class="sec" href="navigation.html#fly">비행</a>
+<a class="sec" href="navigation.html#frame">화면에 맞추기</a>
+<a class="sec" href="navigation.html#cube">뷰 큐브</a>
+<a class="sec" href="navigation.html#menu">뷰 바</a>
+<a class="sec" href="navigation.html#cameras">모델 카메라</a>
+<a class="sec" href="navigation.html#trackpad">Mac의 트랙패드에서</a>
+<a class="sec" href="navigation.html#hand">왼손으로 쓸 때</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>편집 모드</a>
+<button class="fold" type="button" aria-label="이 섹션의 페이지 표시 또는 숨기기" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">열한 개의 작업 공간</a>
+<a class="sec" href="edit-mode.html#enter">들어가기, 저장하기, 나가기</a>
+<a class="sec" href="edit-mode.html#apply">적용, 실행 취소, 다시 실행</a>
+<a class="sec" href="edit-mode.html#select">선택하기</a>
+<a class="sec" href="edit-mode.html#gizmo">이동, 회전, 스케일</a>
+<a class="sec" href="edit-mode.html#wheel">휠</a>
+<a class="sec" href="edit-mode.html#tools">먼저 보여 주고 나중에 바꾸는 도구</a>
+<a class="sec" href="edit-mode.html#keys">작업 공간이 함께 쓰는 키</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>노드</a>
+<a class="sec" href="nodes.html#for">용도</a>
+<a class="sec" href="nodes.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="nodes.html#setup">설정하기</a>
+<a class="sec" href="nodes.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>메시</a>
+<a class="sec" href="mesh.html#for">용도</a>
+<a class="sec" href="mesh.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="mesh.html#setup">설정하기</a>
+<a class="sec" href="mesh.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">용도</a>
+<a class="sec" href="uv.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="uv.html#setup">설정하기</a>
+<a class="sec" href="uv.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>노멀</a>
+<a class="sec" href="normals.html#for">용도</a>
+<a class="sec" href="normals.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="normals.html#setup">설정하기</a>
+<a class="sec" href="normals.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>스킨</a>
+<a class="sec" href="skin.html#for">용도</a>
+<a class="sec" href="skin.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="skin.html#setup">설정하기</a>
+<a class="sec" href="skin.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part current" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>물리</a>
+<a class="sec" href="physics.html#for">용도</a>
+<a class="sec" href="physics.html#modes">두 가지 모드</a>
+<a class="sec" href="physics.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="physics.html#setup">설정하기</a>
+<a class="sec" href="physics.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>머티리얼</a>
+<a class="sec" href="materials.html#for">용도</a>
+<a class="sec" href="materials.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="materials.html#setup">설정하기</a>
+<a class="sec" href="materials.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>효과</a>
+<a class="sec" href="effects.html#for">용도</a>
+<a class="sec" href="effects.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="effects.html#setup">설정하기</a>
+<a class="sec" href="effects.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>애니메이션</a>
+<a class="sec" href="animations.html#for">용도</a>
+<a class="sec" href="animations.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="animations.html#setup">설정하기</a>
+<a class="sec" href="animations.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>프로필</a>
+<a class="sec" href="profiles.html#for">용도</a>
+<a class="sec" href="profiles.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="profiles.html#setup">설정하기</a>
+<a class="sec" href="profiles.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>작업장</a>
+<a class="sec" href="workshop.html#for">용도</a>
+<a class="sec" href="workshop.html#tools">도구</a>
+<a class="sec" href="workshop.html#controls">애니메이션 전송의 컨트롤</a>
+<a class="sec" href="workshop.html#work">작업 순서</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>튜토리얼</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>상자로 만드는 집</a>
+<a class="sec" href="tutorial-house.html#tools">집에 쓰는 것</a>
+<a class="sec" href="tutorial-house.html#new">1. 새 모델</a>
+<a class="sec" href="tutorial-house.html#floor">2. 바닥: 상자</a>
+<a class="sec" href="tutorial-house.html#walls">3. 벽</a>
+<a class="sec" href="tutorial-house.html#roof">4. 지붕</a>
+<a class="sec" href="tutorial-house.html#gable">5. 안으로 들어간 박공</a>
+<a class="sec" href="tutorial-house.html#corners">6. 깎은 모퉁이</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 반대쪽 끝은 대칭으로</a>
+<a class="sec" href="tutorial-house.html#slice">8. 구부릴 점 더 만들기</a>
+<a class="sec" href="tutorial-house.html#bend">9. 구부리기</a>
+<a class="sec" href="tutorial-house.html#next">10. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>집의 UV 맵</a>
+<a class="sec" href="tutorial-uv.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-uv.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV 작업 공간으로</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 맵이 끊기는 곳 보기</a>
+<a class="sec" href="tutorial-uv.html#base">4. 첫 번째 심: 기단 둘레</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 루프 세 개 더</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 절단 없애기: 박공</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 지붕, 그리고 짧은 모서리들</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 펼치고 패킹하기: 빠른 펼치기</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 고리</a>
+<a class="sec" href="tutorial-uv.html#save">10. 점검하고 저장하기</a>
+<a class="sec" href="tutorial-uv.html#paint">다음에 할 일: 칠하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>집의 프로필과 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-materials.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged용 프로필</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 무엇이 빠졌는지 보기</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 그림 들여오기</a>
+<a class="sec" href="tutorial-materials.html#more">5. 나머지 두 문으로 세 개 더</a>
+<a class="sec" href="tutorial-materials.html#material">6. 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic용 두 번째 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 메시에 머티리얼 입히기</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 조금 구부리기</a>
+<a class="sec" href="tutorial-materials.html#save">10. 살펴보고 저장하기</a>
+<a class="sec" href="tutorial-materials.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>마나 정령</a>
+<a class="sec" href="tutorial-mana.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-mana.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 편집 모드로, 그리고 머티리얼로</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 프레임 쉰 장 들여오기</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 몸에 첫 프레임 주기</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 노멀 맵에도 똑같이</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 프레임 재생시키기</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 노멀 맵의 세트</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim 편집기 열기</a>
+<a class="sec" href="tutorial-mana.html#global">9. 키를 줄 전역 루프</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 키 두 개</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 부드럽게 떠나고 부드럽게 닿기</a>
+<a class="sec" href="tutorial-mana.html#play">12. 재생하기</a>
+<a class="sec" href="tutorial-mana.html#next">13. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>그런트의 기본 포즈</a>
+<a class="sec" href="tutorial-repose.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-repose.html#open">1. 그런트 열기</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 편집 모드로, 그리고 노드로</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 포즈 잡기를 켜고 풀기</a>
+<a class="sec" href="tutorial-repose.html#head">4. 머리 들기</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 머리를 정면으로 돌리기</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 손을 바깥으로 벌리기</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 기본 포즈로 만들기</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 재생하기</a>
+<a class="sec" href="tutorial-repose.html#save">그런 다음 저장하기</a>
+<a class="sec" href="tutorial-repose.html#next">다음에 할 일</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="physics">
+<p class="eyebrow">편집 모드 · 작업 공간</p>
+<h1>물리</h1>
+<p class="standfirst">물리는 모델에 서로 충돌하는 바디, 바디를 붙들어 주는 조인트, 이 둘로 이루어진 래그돌, 늘어져 흔들리는 천, 그리고 이들을 미는 힘을 줍니다. 모드는 둘입니다. 하나는 정지 상태에서 이것들을 만들고 시험해 보는 모드이고, 다른 하나는 애니메이션 위에서 실행해 그 결과를 키로 기록하는 모드입니다.</p>
+
+<figure class="shot">
+  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="설정 모드의 물리 작업 공간: 본마다 캡슐 윤곽선이 둘러져 있고 그중 하나에 기즈모가 있는 영웅, 오른쪽에는 그 바디의 상태, 재질, 모양을 보여 주는 물리 패널, 그리고 번호 표시 일곱 개.">
+  <figcaption><span class="ui">설정</span> 모드의 <span class="ui">물리</span> 작업 공간. 형체 전체에 래그돌을 만들었습니다. 본마다 캡슐이 하나씩 있고, 관절에서 이어져 있습니다.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">모드</span>.</strong> <span class="ui">설정</span> 또는 <span class="ui">시뮬레이션</span>.</li>
+  <li><strong><span class="ui">선택</span>.</strong> 클릭이 무엇을 고르는지(<span class="ui">뼈</span>, <span class="ui">바디</span>, <span class="ui">조인트</span> 또는 <span class="ui">모두</span>), 그리고 이 모두를 이름으로 보여 주는 <span class="ui">목록</span>.</li>
+  <li><strong><span class="ui">만들기</span>.</strong> <span class="ui">래그돌</span>, <span class="ui">바디</span>, <span class="ui">조인트</span>, <span class="ui">셋업</span>, <span class="ui">미러</span>. 그 뒤에 기즈모의 그룹이 이어집니다.</li>
+  <li><strong><span class="ui">조정</span>.</strong> 고른 것의 모양, 상태, 재질, 조인트의 가동 범위, 그리고 질량.</li>
+  <li><strong><span class="ui">테스트</span>.</strong> <span class="ui">재생</span>을 누르면 리그가 지금 이 자리에서 떨어집니다.</li>
+  <li><strong><span class="ui">천</span></strong> 그룹. 이 너비에서는 접혀 있습니다. 면을 고르고, 그 면으로 천을 만들고, 천의 콜라이더와 고정을 다룹니다.</li>
+  <li><strong><span class="ui">물리</span> 패널</strong>에는 탭이 셋 있습니다: <span class="ui">생성</span>, <span class="ui">래그돌</span>, <span class="ui">편집</span>. 여기서는 <span class="ui">편집</span> 탭이 고른 바디를 보여 줍니다.</li>
+</ol>
+
+<h2 id="for">용도</h2>
+<p><strong>바디</strong>는 모양과 질량을 받은 본입니다. <strong>조인트</strong>는 두 바디를 묶고, 한쪽이 다른 쪽에 대해 얼마나 돌 수 있는지 제한합니다. <strong>래그돌</strong>은 이 둘의 묶음으로, 하나로 함께 풀려납니다. 바디에 대해 정할 것은 대부분 그 상태입니다:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>상태</th><th>바디는</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">동적</span></td><td>래그돌이 도는 동안 물리로 움직입니다.</td></tr>
+      <tr><td><span class="ui">애니메이션을 따름</span></td><td>애니메이션을 계속하며 주변 바디를 밉니다.</td></tr>
+      <tr><td><span class="ui">정적</span></td><td>움직이지 않습니다. 다른 것이 부딪힙니다.</td></tr>
+      <tr><td><span class="ui">상속</span></td><td>위쪽 가장 가까운 바디를 따르고, 없으면 애니메이션을 따릅니다.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><strong>천</strong>은 다릅니다. 본이 전혀 아니고, 메시에서 고른 면입니다: 선택한 면이 천이 됩니다. 면은 별도 섹션으로 옮겨지고, 그 면을 위해 만든 케이지가 움직입니다.</p>
+
+<h2 id="modes">두 가지 모드</h2>
+<p><span class="ui">설정</span> 모드는 만드는 곳입니다. 툴팁은 이렇습니다: 정지 상태에서 바디, 조인트, 힘을 편집합니다. 모델은 가만히 서 있고, <span class="ui">테스트</span> 그룹이 지금까지 만든 것을 격자 위로 떨어뜨려 어떻게 움직이는지 보여 줍니다.</p>
+<figure class="shot">
+  <img src="../img/ws-physics-simulate.webp" width="1600" height="900" loading="lazy" alt="시뮬레이션 모드의 물리 작업 공간: 격자 위에 쓰러진 영웅의 래그돌, 그리고 뷰 아래에 바디마다 레인이 하나씩 있는 타임라인. 모든 레인에 동적이라고 표시되어 있고, 빨간 재생 헤드가 있습니다.">
+  <figcaption><span class="ui">시뮬레이션</span> 모드. 리본에는 이제 <span class="ui">전환</span>, <span class="ui">월드</span>, <span class="ui">베이크</span> 그룹이 있고, 바디마다 뷰 아래에 레인이 하나씩 있습니다.</figcaption>
+</figure>
+<p><span class="ui">시뮬레이션</span> 모드는 애니메이션을 위한 곳입니다. 툴팁은 이렇습니다: 물리와 함께 클립을 재생하고, 시뮬레이션이 언제 어떤 바디를 움직이는지 봅니다. 레인은 애니메이션의 길이를 따라, 각 바디가 언제 자기 키를 따르고 언제 물리의 손에 있는지 보여 줍니다. 게임은 키를 재생하므로 마지막 단계는 <span class="ui">베이크</span>입니다: 이 클립을 물리와 함께 실행하고 바디의 움직임을 키에 씁니다. 바뀐 키는 보관되므로 베이크를 해제할 수 있습니다.</p>
+
+<h2 id="controls">가장 중요한 컨트롤</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>컨트롤</th><th>하는 일</th><th>키</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">래그돌</span></td><td>래그돌이 없으면 고른 뼈로, 고른 것이 없으면 형체로 만듭니다. 있으면 고른 뼈를 더합니다. 멤버를 빼는 일은 없습니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">바디</span></td><td>바디가 없는 선택된 뼈마다 ‘생성’ 탭에서 마지막으로 고른 종류의 바디를, 그 뼈가 움직이는 스킨(자기 것과, 자기 바디가 없는 아래 뼈들의 것)에 맞춰 만들고, ‘생성’ 양식대로 위쪽의 가장 가까운 바디에 잇습니다. 뷰의 점이나 ‘목록에서 선택’으로 뼈를 고르세요.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">조인트</span></td><td>고른 뼈와 바디를 트리 순서대로 잇습니다. 각각 위쪽에서 가장 가까운 고른 것에, 없으면 위쪽의 가장 가까운 바디에, ‘생성’ 탭에서 마지막으로 고른 종류로 잇습니다. 이미 이어진 쌍은 그 종류로 바뀝니다.</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">셋업</span></td><td>고른 본에 흔한 리그를 한 번에: 경첩 부품, 늘어진 체인, 흔들리거나 고정된 소품, 파편, 정적 콜라이더.</td><td></td></tr>
+      <tr><td><span class="ui">모양 맞추기</span></td><td>고른 바디의 모양을 뼈의 스킨에 맞춘 캡슐 하나로 바꿉니다. 고른 조인트는 아래쪽 뼈가 시작하는 곳으로 되돌려 리그가 주는 모양으로 만듭니다.</td><td class="keys"><kbd>F</kbd></td></tr>
+      <tr><td><span class="ui">질량 균형</span></td><td>뿌리부터 차례로 밀도만 바꿔, 붙잡힌 바디의 질량을 붙잡는 쪽의 1/10에서 같은 값 사이로 맞춥니다. 솔버는 무거운 것에서 가벼운 것으로 이어질 때 안정합니다.</td><td></td></tr>
+      <tr><td><span class="ui">미러</span></td><td>선택된 바디, 조인트, 콜라이더를 반대쪽의 짝이 되는 뼈에 다시 만듭니다.</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">재생</span></td><td>리그가 정지 상태에서 게임의 중력으로 그리드 위로 떨어집니다. 재생 중에는 바디를 드래그해 당길 수 있습니다.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">초기화</span></td><td>정지 상태로 돌아갑니다.</td><td class="keys"><kbd>Home</kbd></td></tr>
+      <tr><td><span class="ui">면 선택</span></td><td>메시 작업 공간에서 폴리곤을 고르듯 모델에서 천이 될 면을 고릅니다. 클릭, 상자나 올가미 드래그, 부분 더블 클릭. Shift는 추가, Ctrl은 제외. Enter로 천을 만들고, 빠른 오른쪽 클릭으로 도구를 내려놓습니다.</td><td></td></tr>
+      <tr><td><span class="ui">천 만들기</span></td><td>선택한 면이 천이 됩니다. 면은 별도 섹션으로 옮겨지고, 그 면을 위해 만든 케이지가 움직입니다.</td><td></td></tr>
+      <tr><td><span class="ui">고정</span><br><span class="ui">해제</span></td><td>천 입자 위를 칠해 고정합니다. 고정된 입자는 스킨을 따라갑니다. 천 입자 위를 칠해 시뮬레이션에 맡깁니다.</td><td class="keys"><kbd>P</kbd><br><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">콜라이더</span></td><td>선택된 뼈마다 천이 걸치는 캡슐을 만들어 스킨에 맞추고 모든 천에 제공합니다.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">동적</span><br><span class="ui">따름</span></td><td><span class="ui">시뮬레이션</span> 모드에서, 재생 헤드 위치에 작용합니다. 선택한 바디가 재생 위치부터 물리로 움직입니다. 선택한 바디가 재생 위치부터 애니메이션을 따릅니다. 0.25초에 걸쳐 되돌립니다. 키는 고른 바디를 한쪽에서 다른 쪽으로 전환합니다.</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">베이크</span></td><td>이 클립을 물리와 함께 실행하고 바디의 움직임을 키에 씁니다. 바뀐 키는 보관되므로 베이크를 해제할 수 있습니다.</td><td></td></tr>
+      <tr><td><span class="ui">베이크 해제</span></td><td>베이크가 바꾼 키를 되돌립니다.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">설정하기</h2>
+<ul>
+  <li><strong>클릭이 무엇을 고르는지.</strong> <kbd>1</kbd>부터 <kbd>4</kbd>까지: 본, 바디, 조인트, 또는 모두. 새 리그는 본에서 시작합니다. 아직 바디가 없는 본에는 달리 클릭할 것이 없기 때문입니다.</li>
+  <li><strong><span class="ui">대칭</span></strong>(<kbd>Shift</kbd>+<kbd>M</kbd>). 인물 한쪽의 모든 편집이 다른 쪽에도 적용됩니다.</li>
+  <li><strong><span class="ui">재질</span></strong>은 패널의 <span class="ui">편집</span> 탭에 있습니다. 바디가 무엇으로 만들어졌는지이며, 이것이 밀도와 마찰, 그리고 얼마나 튀는지를 정합니다. 그 아래의 질량은 밀도와 모양에서 나옵니다.</li>
+  <li><strong>테스트.</strong> <span class="ui">테스트</span> 그룹의 <span class="ui">시작 지점</span>, <span class="ui">떨어뜨리기</span>, <span class="ui">속도</span>가 <span class="ui">재생</span>이 실행할 내용을 준비합니다.</li>
+  <li><strong><span class="ui">월드</span>.</strong> 바람을 켜고 끕니다. 메뉴에서 바람과 폭풍을 설정합니다. 월드 힘은 테스트 안에서만, 월드 채널이 받아들이는 바디에 작용합니다. 내보내기에는 하나도 구워지지 않습니다. StarCraft II에서는 다른 모델의 역장에서 옵니다.</li>
+  <li><strong>무엇이 그려지는지</strong>는 <a href="navigation.html#menu-modes">뷰 바</a>의 세 번째 플레이트와 휠에서 정합니다. <span class="ui">조인트</span>: 각 조인트의 좌표계와 제한을 표시합니다. <span class="ui">천</span>: 각 천의 케이지와 고정을 표시합니다.</li>
+</ul>
+
+<h2 id="work">작업 순서</h2>
+<ol>
+  <li><span class="ui">설정</span> 모드에서 아무것도 고르지 않은 채 <span class="ui">래그돌</span>을 누릅니다. 고른 것이 없으면 형체 전체에 래그돌을 만듭니다.</li>
+  <li><span class="ui">재생</span>을 누르고 떨어지는 모습을 지켜봅니다. 재생되는 동안 바디를 드래그하면 이리저리 당길 수 있습니다. <span class="ui">초기화</span>가 원래대로 돌려놓습니다.</li>
+  <li>잘못돼 보이는 것을 바로잡습니다. 본에 제대로 얹히지 않은 모양에는 <span class="ui">모양 맞추기</span>, 엉뚱한 쪽으로 접히는 팔다리에는 조인트의 <span class="ui">가동 범위</span>, 무거운 부분이 가벼운 부분에 매달린 리그에는 <span class="ui">질량 균형</span>을 씁니다. 패널은 스스로 알아볼 수 있는 문제를 나열하며, 그 가운데 많은 것에 <span class="ui">고치기</span> 버튼이 있습니다.</li>
+  <li><span class="ui">시뮬레이션</span> 모드로 가서 애니메이션을 고르고, 재생 헤드 위치에서 바디가 어디서 <span class="ui">동적</span>이 되고 어디서 다시 <span class="ui">따름</span>으로 돌아갈지 정합니다.</li>
+  <li><span class="ui">베이크</span>를 누릅니다. <span class="ui">베이크 해제</span>는 애니메이션의 원래 키를 되돌립니다.</li>
+</ol>
+<div class="note"><p><strong>천에는 자체 작업 순서가 있으며</strong>, <span class="ui">천</span> 그룹에 있습니다: <span class="ui">면 선택</span>, <span class="ui">천 만들기</span>, 천이 걸쳐져야 할 본마다 <span class="ui">콜라이더</span> 하나, 그리고 천이 매달리는 가장자리를 위한 <span class="ui">고정</span> 브러시. 고정점은 빨간 점으로, 천이 매달리는 선은 굵은 선으로 표시됩니다. 여기서 고른 면은 메시 작업 공간의 선택과 같습니다.</p></div>
+
+<p class="next"><a href="materials.html">다음: 머티리얼</a></p>
+
+</article>
+    <footer>
+      <p>그림은 프로그램에서 직접 찍은 것이고 컨트롤 이름은 프로그램의 카탈로그에서 읽어 온 것이므로, 각 페이지는 함께 제공된 빌드를 설명합니다. 그림 속 인터페이스는 영어로 되어 있습니다.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III는 Blizzard Entertainment, Inc.의 상표입니다. WhiteoutFlakes는 독립 프로젝트로, Blizzard와 제휴하지 않았고 Blizzard의 보증도 받지 않았으며, 사용자가 이미 소유한 애셋만 읽습니다.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

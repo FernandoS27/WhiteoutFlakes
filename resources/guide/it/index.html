@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La finestra - Guida di WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guida</span>
+    </a>
+    <nav aria-label="Capitoli">
+<div class="nav-ch current" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La finestra</a>
+<a class="sec" href="index.html#modes">Due modalità</a>
+<a class="sec" href="index.html#file">La tessera e il menu File</a>
+<a class="sec" href="index.html#menus">I menu</a>
+<a class="sec" href="index.html#ribbon">La barra multifunzione</a>
+<a class="sec" href="index.html#rail">La barra laterale e le aree di lavoro</a>
+<a class="sec" href="index.html#tabs">Schede dei documenti</a>
+<a class="sec" href="index.html#panels">Pannelli, finestre e vassoio</a>
+<a class="sec" href="index.html#open">Aprire un modello</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Muoversi nella vista</a>
+<a class="sec" href="navigation.html#mouse">Il mouse</a>
+<a class="sec" href="navigation.html#fly">Volare</a>
+<a class="sec" href="navigation.html#frame">Inquadrare</a>
+<a class="sec" href="navigation.html#cube">Il Cubo di vista</a>
+<a class="sec" href="navigation.html#menu">La barra della vista</a>
+<a class="sec" href="navigation.html#cameras">Camere del modello</a>
+<a class="sec" href="navigation.html#trackpad">Sul trackpad di un Mac</a>
+<a class="sec" href="navigation.html#hand">Per la mano sinistra</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modalità Modifica</a>
+<button class="fold" type="button" aria-label="Mostra o nascondi le pagine di questa sezione" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Le undici aree di lavoro</a>
+<a class="sec" href="edit-mode.html#enter">Entrare, salvare, uscire</a>
+<a class="sec" href="edit-mode.html#apply">Applica, Annulla e Ripeti</a>
+<a class="sec" href="edit-mode.html#select">Selezionare</a>
+<a class="sec" href="edit-mode.html#gizmo">Sposta, Ruota e Scala</a>
+<a class="sec" href="edit-mode.html#wheel">La ruota</a>
+<a class="sec" href="edit-mode.html#tools">Strumenti che prima mostrano e poi cambiano</a>
+<a class="sec" href="edit-mode.html#keys">Tasti che le aree di lavoro condividono</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodi</a>
+<a class="sec" href="nodes.html#for">A cosa serve</a>
+<a class="sec" href="nodes.html#controls">I controlli che contano di più</a>
+<a class="sec" href="nodes.html#setup">Come impostarla</a>
+<a class="sec" href="nodes.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">A cosa serve</a>
+<a class="sec" href="mesh.html#controls">I controlli che contano di più</a>
+<a class="sec" href="mesh.html#setup">Come impostarla</a>
+<a class="sec" href="mesh.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">A cosa serve</a>
+<a class="sec" href="uv.html#controls">I controlli che contano di più</a>
+<a class="sec" href="uv.html#setup">Come impostarla</a>
+<a class="sec" href="uv.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normali</a>
+<a class="sec" href="normals.html#for">A cosa serve</a>
+<a class="sec" href="normals.html#controls">I controlli che contano di più</a>
+<a class="sec" href="normals.html#setup">Come impostarla</a>
+<a class="sec" href="normals.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pelle</a>
+<a class="sec" href="skin.html#for">A cosa serve</a>
+<a class="sec" href="skin.html#controls">I controlli che contano di più</a>
+<a class="sec" href="skin.html#setup">Come impostarla</a>
+<a class="sec" href="skin.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Fisica</a>
+<a class="sec" href="physics.html#for">A cosa serve</a>
+<a class="sec" href="physics.html#modes">Due modalità</a>
+<a class="sec" href="physics.html#controls">I controlli che contano di più</a>
+<a class="sec" href="physics.html#setup">Come impostarla</a>
+<a class="sec" href="physics.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiali</a>
+<a class="sec" href="materials.html#for">A cosa serve</a>
+<a class="sec" href="materials.html#controls">I controlli che contano di più</a>
+<a class="sec" href="materials.html#setup">Come impostarla</a>
+<a class="sec" href="materials.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effetti</a>
+<a class="sec" href="effects.html#for">A cosa serve</a>
+<a class="sec" href="effects.html#controls">I controlli che contano di più</a>
+<a class="sec" href="effects.html#setup">Come impostarla</a>
+<a class="sec" href="effects.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animazioni</a>
+<a class="sec" href="animations.html#for">A cosa serve</a>
+<a class="sec" href="animations.html#controls">I controlli che contano di più</a>
+<a class="sec" href="animations.html#setup">Come impostarla</a>
+<a class="sec" href="animations.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profili</a>
+<a class="sec" href="profiles.html#for">A cosa serve</a>
+<a class="sec" href="profiles.html#controls">I controlli che contano di più</a>
+<a class="sec" href="profiles.html#setup">Come impostarla</a>
+<a class="sec" href="profiles.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Officina</a>
+<a class="sec" href="workshop.html#for">A cosa serve</a>
+<a class="sec" href="workshop.html#tools">Gli strumenti</a>
+<a class="sec" href="workshop.html#controls">I controlli di Trasferimento animazioni</a>
+<a class="sec" href="workshop.html#work">Come procede il lavoro</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorial</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa da un cubo</a>
+<a class="sec" href="tutorial-house.html#tools">Che cosa usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nuovo modello</a>
+<a class="sec" href="tutorial-house.html#floor">2. Il pavimento: un cubo</a>
+<a class="sec" href="tutorial-house.html#walls">3. Le pareti</a>
+<a class="sec" href="tutorial-house.html#roof">4. Il tetto</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un timpano rientrato</a>
+<a class="sec" href="tutorial-house.html#corners">6. Angoli smussati</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;altra estremità, per specchiatura</a>
+<a class="sec" href="tutorial-house.html#slice">8. Più punti da piegare</a>
+<a class="sec" href="tutorial-house.html#bend">9. Piegala</a>
+<a class="sec" href="tutorial-house.html#next">10. Conservala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Una mappa UV per la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Nell&#x27;area di lavoro UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Guarda dove la mappa si interrompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. La prima cucitura: attorno alla base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Altri tre anelli di spigoli</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Togli un taglio: il timpano</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Il tetto, e gli spigoli corti</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Appiattisci e impacchetta: Scarto rapido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anelli</a>
+<a class="sec" href="tutorial-uv.html#save">10. Controlla, e salva</a>
+<a class="sec" href="tutorial-uv.html#paint">E poi: dipingila</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profili e materiali per la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profilo per Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Guarda che cosa manca</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Porta dentro la pittura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Altre tre, dalle altre due porte</a>
+<a class="sec" href="tutorial-materials.html#material">6. Il materiale</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un secondo materiale, per Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dai alla mesh il suo materiale</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Piegala un po&#x27;</a>
+<a class="sec" href="tutorial-materials.html#save">10. Guarda, e salva</a>
+<a class="sec" href="tutorial-materials.html#next">E poi</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elementale del mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Apri l&#x27;Elementale dell&#x27;Acqua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In modalità Modifica, e a Materiali</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Porta dentro i cinquanta fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dai al corpo il primo fotogramma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo stesso per la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Metti in riproduzione i fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Il set della normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Apri l&#x27;Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un ciclo globale su cui mettere le chiavi</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Due chiavi</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Addolcisci partenza e arrivo</a>
+<a class="sec" href="tutorial-mana.html#play">12. Riproducilo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Conservalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una posa di riposo per il grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Apri il grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In modalità Modifica, e a Nodi</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Attiva Posare, e risolvi</a>
+<a class="sec" href="tutorial-repose.html#head">4. Solleva la testa</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la testa in avanti</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Porta in fuori le mani</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Rendila il riposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Riproducilo</a>
+<a class="sec" href="tutorial-repose.html#save">Poi salvalo</a>
+<a class="sec" href="tutorial-repose.html#next">E poi</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="index">
+<p class="eyebrow">Capitolo 0</p>
+<h1>La finestra</h1>
+<p class="standfirst">WhiteoutFlakes disegna i modelli di Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III come li disegnano i loro giochi, e modifica quelli che sa riscrivere. Questo capitolo dà un nome alle parti della sua finestra. Tutti i capitoli successivi usano questi nomi.</p>
+
+<figure class="shot">
+  <img src="../img/window-preview.webp" width="1600" height="900" loading="lazy" alt="La finestra di WhiteoutFlakes con un eroe di Warcraft III in piedi su una griglia, tre schede di documento sopra di esso e otto segni numerati sulle parti che l'elenco qui sotto nomina.">
+  <figcaption>Un modello appena aperto, in modalità Anteprima. Sono aperti tre file, ognuno in una scheda.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong>La tessera.</strong> Un clic apre il menu File. Il suo simbolo ruota mentre un file viene caricato.</li>
+  <li><strong>I menu</strong>: <span class="ui">Strumenti</span>, <span class="ui">Preferenze</span>, <span class="ui">Lingua</span> e <span class="ui">Aiuto</span>.</li>
+  <li><strong>La barra multifunzione.</strong> I comandi, in gruppi con una didascalia sotto ciascuno.</li>
+  <li><strong>Le schede dei documenti.</strong> Una per ogni modello aperto.</li>
+  <li><strong>La barra della vista.</strong> Le sue targhette dicono da dove guarda la vista e come disegna il modello, e ognuna apre un menu.</li>
+  <li><strong>Il Cubo di vista.</strong> Mostra da che parte è rivolta la vista, e un clic su una faccia gira la vista verso di essa.</li>
+  <li><strong>La vista.</strong> Il modello, la griglia su cui poggia e tutto ciò che la modalità corrente vi disegna sopra.</li>
+  <li><strong>La riga di stato.</strong> Il percorso del file nella scheda attiva.</li>
+</ol>
+
+<h2 id="modes">Due modalità</h2>
+<p>Un file si apre in <strong>modalità Anteprima</strong>. Il modello viene riprodotto, la camera gli gira intorno e nulla nel file può cambiare. La barra multifunzione contiene ciò che serve a chi guarda: l'animazione, il colore squadra, l'illuminazione.</p>
+<p><span class="ui">Modifica modello</span> trasforma il modello in un documento modificabile, e la finestra passa in <strong>modalità Modifica</strong>. Lungo il bordo sinistro compare una barra laterale di aree di lavoro, e i gruppi centrali della barra multifunzione appartengono ora all'area di lavoro scelta, qualunque sia. La modalità è propria della scheda: una scheda può essere in modifica mentre quella accanto viene solo guardata.</p>
+<figure class="shot">
+  <img src="../img/window-edit.webp" width="1600" height="900" loading="lazy" alt="La stessa finestra in modalità Modifica, nell'area di lavoro Nodi: una barra laterale di dodici schede di aree di lavoro a sinistra, lo scheletro del modello disegnato sopra di esso, un pannello a destra e sei segni numerati.">
+  <figcaption>La modalità Modifica, nell'area di lavoro <span class="ui">Nodi</span>.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong>La barra laterale.</strong> <span class="ui">Anteprima</span> e le aree di lavoro di modifica. La scheda accesa è quella in cui si trova la finestra.</li>
+  <li><strong>Il gruppo <span class="ui">Modifica</span></strong> ora contiene <span class="ui">Applica</span>, <span class="ui">Annulla</span> e <span class="ui">Ripeti</span>.</li>
+  <li><strong>I gruppi propri dell'area di lavoro.</strong> Qui <span class="ui">Selezione</span>, <span class="ui">Gerarchia</span> e <span class="ui">Trasforma</span>.</li>
+  <li><strong>Il pannello dell'area di lavoro.</strong> Ciò che è selezionato, e i moduli che lo modificano.</li>
+  <li><strong>La striscia sotto la vista.</strong> Ogni area di lavoro vi mette la propria: qui i numeri della trasformazione, in Animazioni la timeline.</li>
+  <li><strong>La riga di stato</strong> ora dice per quale gioco viene modificato il modello.</li>
+</ol>
+<p><span class="ui">Modifica modello</span> è attivo per un modello di Warcraft III e per un documento che contiene un profilo Warcraft III o Generico. Per qualsiasi altro modello è in grigio, e il suo suggerimento dice perché. L'unico modo per uscire dalla modalità Modifica è <span class="ui">Chiudi editor</span> nel menu File, che chiede conferma prima di buttare via le modifiche non salvate.</p>
+
+<h2 id="file">La tessera e il menu File</h2>
+<p>La tessera in cima alla barra laterale è un menu, non una modalità: aprire e salvare sono cose che ogni modalità fa. Il gruppo <span class="ui">Documento</span> della barra multifunzione ne ripete le voci più usate come pulsanti.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/file-menu.webp" width="246" height="264" loading="lazy" alt="Il menu File aperto sotto la tessera in modalità Modifica: Nuovo modello, Apri modello, Salva, Salva come, Esporta, Pubblica, Esporta fotogrammi animazione, Chiudi editor ed Esci, con i loro tasti.">
+    <figcaption>Il menu File, in modalità Modifica. In modalità Anteprima non ha né <span class="ui">Salva</span> né <span class="ui">Chiudi editor</span>.</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Comando</th><th>Cosa fa</th><th>Tasto</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">Nuovo modello</span></td><td>Chiede un nome e il profilo in cui il modello viene creato, poi apre un modello vuoto in una scheda propria, già in modalità Modifica.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>N</kbd></td></tr>
+        <tr><td><span class="ui">Apri modello</span></td><td>Apre un file in una nuova scheda.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>O</kbd></td></tr>
+        <tr><td><span class="ui">Salva</span></td><td>Solo in modalità Modifica. Scrive le modifiche nel file <code>.wem</code> del documento. Il primo salvataggio chiede dove va quel file, e i successivi vi scrivono senza chiedere.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></td></tr>
+        <tr><td><span class="ui">Salva come</span></td><td>Scrive di nuovo il modello nel formato che ha: un <code>.mdx</code> o un <code>.mdl</code>, un <code>.m3</code> o, in modalità Modifica, un <code>.wem</code>. In grigio per un formato che il programma non sa scrivere, come <code>.m2</code>.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Maiusc</kbd>+<kbd>S</kbd></td></tr>
+        <tr><td><span class="ui">Esporta</span></td><td>Converte il modello in un altro formato: WEM, MDX, M3, glTF, OBJ o FBX. Una voce è attiva quando questo modello può essere scritto in quel modo.</td><td></td></tr>
+        <tr><td><span class="ui">Pubblica</span></td><td>Esporta il modello direttamente dentro un archivio che esiste già, con ogni texture ed effetto che nomina: una mappa o un MPQ di Warcraft III, oppure una mappa, una mod o un MPQ di StarCraft II.</td><td></td></tr>
+        <tr><td><span class="ui">Esporta fotogrammi animazione</span></td><td>Apre la finestra che renderizza un'animazione in fotogrammi immagine o in un video. Attivo quando il modello ha animazioni.</td><td></td></tr>
+        <tr><td><span class="ui">Chiudi editor</span></td><td>Solo in modalità Modifica. Esce dalla modalità Modifica e carica di nuovo il file com'è su disco.</td><td></td></tr>
+        <tr><td><span class="ui">Esci</span></td><td>Chiude il programma, chiedendo prima per ogni scheda con modifiche non salvate.</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="note"><p><strong>Salva, Salva come ed Esporta sono tre cose diverse.</strong> Salva conserva il tuo lavoro come documento modificabile. Salva come riscrive un file nel suo formato. Esporta converte, e ciò che scrive è una copia per un gioco o per un altro programma, non il documento che stai modificando.</p></div>
+
+<h2 id="menus">I menu</h2>
+<p>I quattro menu sopra la barra multifunzione contengono ciò che non riguarda il modello aperto.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="Il menu Lingua aperto, che elenca undici lingue ciascuna nella propria scrittura, con English spuntato.">
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Menu</th><th>Contiene</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">Strumenti</span></td><td><span class="ui">Esplora archivio</span>, che sfoglia gli archivi di un gioco e ne apre i modelli; <span class="ui">Impostazioni</span>; e la <span class="ui">Console di log</span>, che mostra ciò che il programma ha stampato. In modalità Modifica anche <span class="ui">Sequenze</span>, <span class="ui">Editor delle curve</span> ed <span class="ui">Editor TVAnim</span>, attivi nelle aree di lavoro che li usano. <span class="ui">Registro MCP</span> elenca le chiamate di un agente IA collegato all'editor.</td></tr>
+        <tr><td><span class="ui">Preferenze</span></td><td><span class="ui">Scorciatoie da tastiera</span> cambia i tasti di qualsiasi comando. <span class="ui">Interfaccia</span> rimette pannelli e finestre dov'erano all'inizio, e imposta quale mano tiene il mouse. <span class="ui">Temi</span> sceglie un'interfaccia scura o chiara e i colori disegnati sopra un modello.</td></tr>
+        <tr><td><span class="ui">Lingua</span></td><td>Undici lingue. L'intera interfaccia cambia nel momento in cui se ne sceglie una.</td></tr>
+        <tr><td><span class="ui">Aiuto</span></td><td><span class="ui">Guida</span>, o <kbd>F1</kbd>, apre questa guida nel tuo browser. In modalità Modifica la apre al capitolo dell'area di lavoro sullo schermo, se la guida ne ha uno. <span class="ui">Informazioni su WhiteoutFlakes</span> mostra la versione e quando è stata compilata, la licenza e i componenti di terze parti che il programma usa.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<p>A destra dei menu la riga è una riga di stato. Il lavoro in corso in background vi riporta il suo avanzamento, vi compare un agente IA collegato all'editor, e l'estrema destra nomina il file aperto o, in modalità Modifica, il gioco per cui il modello viene modificato.</p>
+
+<h2 id="ribbon">La barra multifunzione</h2>
+<p>La barra multifunzione contiene i comandi della modalità corrente. Un gruppo è una serie di controlli su un riquadro, con la sua didascalia sotto. <span class="ui">Documento</span> è sempre il primo e <span class="ui">Strumenti</span> sempre l'ultimo. Ciò che sta in mezzo appartiene alla modalità: in modalità Anteprima i gruppi qui sotto, in modalità Modifica i gruppi dell'area di lavoro su cui si trova la barra laterale.</p>
+<figure class="cut">
+  <img src="../img/ribbon-preview.webp" width="1226" height="121" loading="lazy" alt="La barra multifunzione in modalità Anteprima: i gruppi Documento, Modifica, Riproduzione, Scena, Aspetto e Strumenti.">
+  <figcaption>La barra multifunzione in modalità Anteprima.</figcaption>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>Gruppo</th><th>Contiene</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Documento</span></td><td><span class="ui">Nuovo</span>, <span class="ui">Apri</span>, <span class="ui">Salva come</span>, <span class="ui">Esporta</span> e <span class="ui">Fotogrammi</span>: le voci del menu File. Mentre un modello è in modifica, <span class="ui">Salva</span> prende il posto di <span class="ui">Nuovo</span>.</td></tr>
+      <tr><td><span class="ui">Modifica</span></td><td><span class="ui">Modifica modello</span>, che entra in modalità Modifica. In modalità Modifica: <span class="ui">Applica</span>, <span class="ui">Annulla</span> e <span class="ui">Ripeti</span>.</td></tr>
+      <tr><td><span class="ui">Riproduzione</span></td><td><span class="ui">Riproduci</span> o <span class="ui">Pausa</span>, e <span class="ui">Riavvia</span>.</td></tr>
+      <tr><td><span class="ui">Scena</span></td><td><span class="ui">Animazione</span>: quale delle animazioni del modello viene riprodotta. Il gruppo è assente per un modello che non ne ha.</td></tr>
+      <tr><td><span class="ui">Aspetto</span></td><td><span class="ui">Squadra</span>, il colore che indossano le parti del modello con il colore squadra, e <span class="ui">Illuminazione</span>. Un modello di Warcraft III, World of Warcraft o Diablo III aggiunge qui i propri controlli.</td></tr>
+      <tr><td><span class="ui">Strumenti</span></td><td><span class="ui">Archivio</span> apre la finestra Esplora archivio e <span class="ui">Impostazioni</span> le impostazioni.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3 id="tooltips">Suggerimenti</h3>
+<p>Ferma il puntatore su un controllo e un suggerimento dice che cosa fa. Dove il comando ha un tasto, l'ultima riga del suggerimento lo nomina, com'è assegnato in questo momento. Molti pulsanti delle aree di lavoro di modifica sono un glifo senza alcuna parola, ed è nel suggerimento che si trova il loro nome.</p>
+<figure class="cut">
+  <img src="../img/ribbon-tooltip.webp" width="894" height="122" loading="lazy" alt="La barra multifunzione dell'area di lavoro Mesh con il puntatore su un pulsante a glifo; sotto, un suggerimento riporta Estrudi, una frase su ciò che fa e Scorciatoia: Maiusc+E.">
+  <figcaption>Il puntatore su un glifo nell'area di lavoro Mesh. Il suggerimento dà il nome del comando, ciò che fa e il suo tasto.</figcaption>
+</figure>
+<h3 id="folding">Quando la finestra è stretta</h3>
+<p>Una barra multifunzione più larga della finestra si ripiega da destra. Ogni gruppo che non ci sta più diventa un solo pulsante con una freccetta, e un clic su di esso apre i controlli del gruppo come menu a discesa. L'ordine non cambia mai, quindi un comando è sempre allo stesso posto contando da sinistra.</p>
+<figure class="cut">
+  <img src="../img/ribbon-folded.webp" width="876" height="204" loading="lazy" alt="Una finestra stretta nell'area di lavoro Animazioni: gli ultimi due gruppi si sono ripiegati in un solo pulsante Strumenti, il cui menu a discesa mostra il gruppo Animazione e il gruppo Strumenti fianco a fianco.">
+  <figcaption>L'area di lavoro Animazioni a 1280 pixel. I suoi gruppi <span class="ui">Animazione</span> e <span class="ui">Strumenti</span> condividono un solo menu a discesa.</figcaption>
+</figure>
+
+<h2 id="rail">La barra laterale e le aree di lavoro</h2>
+<p>In modalità Modifica la barra laterale elenca le aree di lavoro. Ognuna modifica una parte del modello, con una barra multifunzione, un pannello e strumenti nella vista fatti per quella parte. Sono tutte viste dello stesso documento: una modifica fatta in una c'è in tutte le altre.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Area di lavoro</th><th>A cosa serve</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Anteprima</span></td><td>Il modello in riproduzione, come lo disegna il gioco. Qui non si modifica nulla.</td></tr>
+      <tr><td><a href="nodes.html"><span class="ui">Nodi</span></a></td><td>Il rig: ossa, ausiliari, punti di aggancio, luci, camere, emettitori, oggetti evento e forme di collisione, la loro gerarchia e dove stanno a riposo.</td></tr>
+      <tr><td><a href="mesh.html"><span class="ui">Mesh</span></a></td><td>La geometria: le mesh intere e, sotto di esse, vertici, spigoli, bordi e poligoni.</td></tr>
+      <tr><td><a href="uv.html"><span class="ui">UV</span></a></td><td>Come ogni mesh è distesa in piano sulla sua texture.</td></tr>
+      <tr><td><a href="normals.html"><span class="ui">Normali</span></a></td><td>Come la superficie prende la luce: spigoli morbidi e netti, e le tangenti che una normal map legge.</td></tr>
+      <tr><td><a href="skin.html"><span class="ui">Pelle</span></a></td><td>Quali ossa muovono quali punti, e di quanto.</td></tr>
+      <tr><td><a href="physics.html"><span class="ui">Fisica</span></a></td><td>Corpi, giunti, ragdoll, stoffa e campi di forza, e una simulazione registrata in un'animazione.</td></tr>
+      <tr><td><a href="materials.html"><span class="ui">Materiali</span></a></td><td>I materiali, i loro livelli e le texture che disegnano.</td></tr>
+      <tr><td><a href="effects.html"><span class="ui">Effetti</span></a></td><td>Emettitori di particelle e nastri, ognuno riprodotto da solo su un palco.</td></tr>
+      <tr><td><a href="animations.html"><span class="ui">Animazioni</span></a></td><td>Le animazioni e le loro chiavi, su una timeline.</td></tr>
+      <tr><td><a href="profiles.html"><span class="ui">Profili</span></a></td><td>Per quali giochi è scritto il documento, e che cosa conserva ciascuno.</td></tr>
+      <tr><td><a href="workshop.html"><span class="ui">Officina</span></a></td><td>Strumenti che lavorano sull'intero modello, o che vi portano qualcosa da un altro.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><span class="ui">Anteprima</span> è sempre in cima alla barra laterale. Le altre si possono mettere in qualsiasi ordine: premi su una scheda e trascinala oltre la sua vicina. Un clic destro su una scheda offre <span class="ui">Ripristina l&#x27;ordine delle schede</span>. <span class="ui">Effetti</span> è sulla barra laterale solo per un modello il cui profilo può contenere un emettitore.</p>
+
+<h2 id="tabs">Schede dei documenti</h2>
+<p>Ogni modello aperto ha una scheda, che porta il nome del suo file. Un clic la rende quella attiva, e tutto il resto della finestra mostra allora quel modello. Una scheda conserva la propria modalità, la propria area di lavoro e la propria vista. La crocetta chiude una scheda, e lo stesso fa un clic centrale su di essa. Le schede si possono trascinare in un altro ordine. Un punto al posto della crocetta significa che la scheda ha modifiche non salvate, e chiuderla chiede se salvarle.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tab-menu.webp" width="322" height="179" loading="lazy" alt="Tre schede di documento, con il menu del clic destro di quella attiva aperto: Chiudi, Chiudi le altre, Chiudi le schede a destra, Chiudi quelle salvate, Chiudi tutte, Copia percorso e Mostra nella cartella.">
+    <figcaption>Un clic destro su una scheda.</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Comando</th><th>Cosa fa</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">Chiudi</span></td><td>Chiude questa scheda.</td></tr>
+        <tr><td><span class="ui">Chiudi le altre</span></td><td>Chiude tutte le schede tranne questa.</td></tr>
+        <tr><td><span class="ui">Chiudi le schede a destra</span></td><td>Chiude le schede dopo questa.</td></tr>
+        <tr><td><span class="ui">Chiudi quelle salvate</span></td><td>Chiude ogni scheda che non ha modifiche non salvate.</td></tr>
+        <tr><td><span class="ui">Chiudi tutte</span></td><td>Chiude tutte le schede. Quelle con modifiche non salvate chiedono a turno, e Annulla su una qualsiasi lascia aperte le altre.</td></tr>
+        <tr><td><span class="ui">Copia percorso</span></td><td>Mette il percorso del file negli appunti.</td></tr>
+        <tr><td><span class="ui">Mostra nella cartella</span></td><td>Apre la cartella del file con il file selezionato. In grigio per un modello letto da un archivio di gioco, che ha un percorso ma non un file.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 id="panels">Pannelli, finestre e vassoio</h2>
+<p>Ogni area di lavoro di modifica ha un pannello, agganciato al bordo destro della vista. Trascina il suo bordo interno per allargarlo o restringerlo. Trascina la sua barra del titolo via dal bordo, o premi il pulsante Stacca nella barra del titolo, e diventa una finestra a sé. Trascinalo di nuovo fino al bordo, o premi Aggancia, e torna agganciato.</p>
+<figure class="cut">
+  <img src="../img/panel-floating.webp" width="720" height="550" loading="lazy" alt="Il pannello dell'area di lavoro Nodi staccato sopra la vista come finestra, con i pulsanti Aggancia, Riduci a icona e Ingrandisci nella barra del titolo.">
+  <figcaption>Il pannello Nodi staccato dal suo bordo. La sua barra del titolo ora ha Aggancia, Riduci a icona e Ingrandisci.</figcaption>
+</figure>
+<p>Riduci a icona toglie di mezzo un pannello o una finestra senza chiuderli. Aspetta come pulsante nel <strong>vassoio</strong>, una striscia lungo il fondo della vista, e un clic sul pulsante lo riporta indietro. Un pannello ridotto a icona restituisce il suo spazio alla vista.</p>
+<figure class="cut">
+  <img src="../img/panel-tray.webp" width="560" height="100" loading="lazy" alt="L'angolo in basso a sinistra della vista con due pulsanti nel vassoio, Nodo e Seleziona dall'elenco, sopra la striscia che mostra i numeri della trasformazione.">
+  <figcaption>Il vassoio, con il pannello Nodi e una finestra.</figcaption>
+</figure>
+<p>Le finestre che un'area di lavoro apre hanno la stessa barra del titolo: Riduci a icona, Ingrandisci, che riempie la vista, e Chiudi. Un doppio clic sul titolo ingrandisce una finestra e la riporta com'era. Due finestre si agganciano al bordo sinistro della vista invece di restare staccate: l'Editor UV e l'Editor TVAnim. Il programma ricorda come è stato lasciato tutto. <span class="ui">Preferenze</span> ▸ <span class="ui">Interfaccia</span> rimette un pannello, tutte le finestre o l'intera disposizione com'erano all'inizio.</p>
+
+<h2 id="open">Aprire un modello</h2>
+<p><span class="ui">Apri modello</span> nel menu File, <span class="ui">Apri</span> sulla barra multifunzione e <kbd>Ctrl</kbd>+<kbd>O</kbd> chiedono tutti un file. La finestra Esplora archivio apre un modello direttamente dagli archivi di un gioco. Avviato senza file, il programma ne chiede uno.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>File</th><th>Cosa sono</th></tr></thead>
+    <tbody>
+      <tr><td><code>.mdx</code> <code>.mdl</code></td><td>Modelli di Warcraft III, classici e Reforged.</td></tr>
+      <tr><td><code>.m2</code> <code>.wmo</code></td><td>Modelli e oggetti della mappa del mondo di World of Warcraft.</td></tr>
+      <tr><td><code>.m3</code></td><td>Modelli di StarCraft II e Heroes of the Storm. I loro file di animazione (<code>.m3a</code>) si allegano dalla barra multifunzione una volta aperto il modello.</td></tr>
+      <tr><td><code>.acr</code> <code>.app</code></td><td>Attori e aspetti di Diablo III.</td></tr>
+      <tr><td><code>.pkb</code> <code>.pkfx</code></td><td>Effetti PopcornFX, come li usa Warcraft III Reforged. Uno si apre da solo, in riproduzione.</td></tr>
+      <tr><td><code>.wem</code></td><td>Il documento proprio dell'editor. Aprirne uno chiede con quale dei profili che contiene mostrarlo.</td></tr>
+      <tr><td><code>.glb</code> <code>.gltf</code> <code>.fbx</code> <code>.obj</code></td><td>glTF, FBX e OBJ. Aprirne uno mostra le dimensioni che avrà e permette di leggere i suoi numeri in un'altra unità.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Le texture che il modello di un gioco nomina escono dagli archivi di quello stesso gioco, che il programma trova da solo per ogni gioco installato. <span class="ui">Impostazioni</span> può indirizzare un gioco altrove.</p>
+
+<p class="next"><a href="navigation.html">Avanti: muoversi nella vista</a></p>
+
+</article>
+    <footer>
+      <p>Le immagini sono prese dal programma e i nomi dei suoi controlli sono letti dai suoi stessi cataloghi, quindi una pagina descrive la build con cui è arrivata. Le immagini mostrano l'interfaccia in inglese.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III sono marchi di Blizzard Entertainment, Inc. WhiteoutFlakes è un progetto indipendente, non affiliato a Blizzard né da essa approvato, e legge solo risorse che l'utente possiede già.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

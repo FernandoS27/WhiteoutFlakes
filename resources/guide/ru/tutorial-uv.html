@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Урок: UV-развёртка для дома - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-uv">
+<p class="eyebrow">Урок</p>
+<h1>Урок: UV-развёртка для дома</h1>
+<p class="standfirst">У дома из первого урока есть форма и развёртка, которую никто не раскладывал: текстура, положенная на него, размазалась бы по стенам. Здесь его разрезают вдоль рёбер, одна команда разворачивает и упаковывает куски, а то, о чём эта команда сообщает, исправляется. Десять шагов, каждый — ролик, который можно проиграть, всё это в рабочей области <span class="ui">UV</span>, а затем выход в программу для рисования.</p>
+
+<figure class="cut">
+  <img src="../img/uvmap-done.webp" width="960" height="575" loading="lazy" alt="UV-редактор с плиткой, заполненной кусками с прямыми краями, обведёнными красным, а рядом в виде весь дом с красными линиями вдоль рёбер.">
+  <figcaption>Развёртка под конец шага 9: у каждой части дома свой кусок плитки.</figcaption>
+</figure>
+<p>Шаги следуют записи того, как делалась развёртка, и каждый называет, что было нажато и почему это работает. Оба её конца лежат в папке <code>samples</code>, которая поставляется с программой: <code>SimpleHouse.wem</code> — дом, с которого надо начинать, а <code>SimpleHouseUnwrapped.wem</code> — развёртка, которую сохраняет запись, чтобы сравнить с ней вашу. Это тот самый дом, который строится в уроке <a href="tutorial-house.html">Дом из коробки</a>, так что годится и дом, который вы сделали сами; число островов и швов у него будет отличаться от приведённых здесь. Установленная игра ни для чего не нужна.</p>
+<p>Если рабочая область вам в новинку, её собственная страница, <a href="uv.html">UV</a>, рассказывает, что такое каждая её часть. О камере рассказано в главе <a href="navigation.html">Перемещение по виду</a>.</p>
+<div class="note"><p><strong>Картинка со значком воспроизведения — это ролик.</strong> Она показывает, чем заканчивается шаг. Щёлкните её, чтобы посмотреть шаг, и щёлкните ещё раз, чтобы вернуться к неподвижному кадру. Ролики без звука, а паузы в записи сокращены.</p></div>
+<div class="note warn"><p><strong>Рамка с янтарной каймой — это предупреждение.</strong> Запись в нескольких местах идёт не так, как это и бывает с первой развёрткой. В ней файл открывают дважды, попадают не на тот уровень, не сразу находят, как убирается разрез, режут вручную больше, чем было нужно, и оставляют одну ошибку в сохранённой развёртке. Каждое такое место отмечено там, где оно случается, с указанием, что делать вместо этого.</p></div>
+
+<h2 id="tools">Что для этого нужно</h2>
+<p>Девять вещей — словами самой программы там, где они у неё есть. Шаги ниже говорят, когда нажимается каждая.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Инструмент</th><th>Где</th><th>Что делает</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Ребро</span>, <span class="ui">Полигон</span>, <span class="ui">Остров</span></td><td>Группа <span class="ui">Выделение</span> на ленте</td><td>Что выделяет щелчок: ребро, полигон или целый остров.</td><td class="keys"><kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Петля</span></td><td>Группа <span class="ui">Выделение</span> на ленте</td><td>Продолжает выделенное ребро от ребра к ребру, настолько далеко, насколько его ведёт меш.</td><td class="keys"><kbd>Shift</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Отметить шов</span></td><td>Группа <span class="ui">Разрез</span> на ленте</td><td>Разрезать выбранные рёбра; у граней — их край, чтобы они стали отдельным островом</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Зеркально</span></td><td>Группа <span class="ui">Разрез</span> на ленте</td><td>Каждый разрез и снятие делается и на другой стороне фигуры</td><td></td></tr>
+      <tr><td><span class="ui">Снять внутренние швы</span></td><td>Кольцо: правый щелчок в виде</td><td>Убирает каждый шов между двумя выделенными полигонами и сшивает куски в один.</td><td></td></tr>
+      <tr><td><span class="ui">Живая развёртка</span></td><td>Группа <span class="ui">Развёртка</span> на ленте</td><td>Заново решать свободные острова при изменении меток и закреплений</td><td></td></tr>
+      <tr><td><span class="ui">Быстрая развёртка</span></td><td>Группа <span class="ui">Развёртка</span> на ленте</td><td>Целая развёртка за один шаг: швы, развёртка, совмещение или выравнивание, плотность и упаковка</td><td></td></tr>
+      <tr><td><span class="ui">Твёрдая поверхность</span></td><td>Под пунктом <span class="ui">Быстрая развёртка</span></td><td>Швы на острых углах, развёртка, выравнивание, прямоугольники, плотность, упаковка. Также: механика, конструкция, архитектура</td><td></td></tr>
+      <tr><td><span class="ui">Кольца</span></td><td>Верх панели <span class="ui">UV</span></td><td>Считает острова, которые вышли кольцами. Кнопка <span class="ui">Выбрать</span> показывает их, а кнопка <span class="ui">Исправить</span> разрезает их.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Остальное держится на трёх словах. <strong>Шов</strong> — это ребро, вдоль которого развёртке позволено разрываться. <strong>Остров</strong> — это кусок поверхности, через который не проходит ни один шов, разложенный на плоскости одним куском. <strong>Плитка</strong> — это квадрат текстуры, который острова делят между собой. Разрежете слишком мало — и кусок не сможет лечь на плоскость без растяжения; разрежете слишком много — и в рисунке будет больше стыков, чем нужно.</p>
+
+<h2 id="open">1. Откройте дом</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-profile.webp" width="752" height="164" loading="lazy" alt="Окно «Открыть как профиль»: имя файла, предложение о профилях, один вариант, Warcraft III (Classic), и кнопки «Открыть» и «Отмена».">
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите <span class="ui">Открыть</span> на ленте и выберите <code>SimpleHouse.wem</code> в папке <code>samples</code>. Не <code>SimpleHouseUnwrapped.wem</code>: тот уже готов.</li>
+      <li>Окно спрашивает, в каком профиле его открыть: «Файл WEM может содержать по набору материалов на профиль поверх одной геометрии. С каким открыть эту модель?» Дом несёт один профиль, Warcraft III (Classic), с пометкой «есть в файле». Нажмите <span class="ui">Открыть</span>.</li>
+      <li>Дом открывается в собственной вкладке и стоит в режиме <span class="ui">Просмотр</span>.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-open-play.webp"><img src="../img/uvmap-open.webp" width="1280" height="740" loading="lazy" alt="Дом в режиме просмотра, просто белый, на сетке, над ним одна вкладка."></a>
+  <figcaption>Вопрос, затем дом в режиме <span class="ui">Просмотр</span>. У него нет текстуры, и он нарисован белым.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Не открывайте файл, который уже открыт.</strong> В записи дом был открыт ещё до начала ролика, поэтому его открытие создало вторую вкладку с тем же именем, и ролик заканчивается закрытием более старой. Каждая вкладка держит собственную копию модели: правки, сделанной в одной, нет в другой. Если вкладка уже есть, щёлкните её.</p></div>
+
+<h2 id="enter">2. В рабочую область UV</h2>
+<p>Файл <code>.wem</code> — уже документ, поэтому шага <span class="ui">Править модель</span>, как для модели, взятой из игры, здесь нет. Рабочие области рейки открыты ему сразу.</p>
+<ol>
+  <li>На рейке выберите <span class="ui">UV</span>.</li>
+  <li>Прочитайте то, что открылось. Слева — <span class="ui">UV-редактор</span>: плитка с развёрткой в том виде, в каком она есть в файле. Справа панель насчитывает 5 островов и перечисляет, что с ними не так: <span class="ui">Перекрытия</span> 4, <span class="ui">Вывернуты</span> 3, <span class="ui">Растянуты</span> 5, <span class="ui">Кольца</span> 1. В виде дом покрыт шахматкой.</li>
+  <li>Покрутите колесо над окном <span class="ui">UV-редактор</span>, чтобы вся плитка попала в поле зрения, и повращайте вид вокруг дома. Наведите указатель на грань модели, и она подсветится и в окне; то же работает и в обратную сторону.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-enter-play.webp"><img src="../img/uvmap-enter.webp" width="1280" height="740" loading="lazy" alt="Только что открытая рабочая область «UV»: UV-редактор с тесно забитой плиткой, дом в ярких цветных полосах и панель, перечисляющая четыре вида проблем."></a>
+  <figcaption><span class="ui">UV</span> на рейке, затем взгляд на обе половины рабочей области.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/uvmap-before.webp" width="960" height="575" loading="lazy" alt="Плитка, все острова которой сбились в её нижнюю половину, а рядом дом с цветными полосами, вытянутыми вдоль стен и крыши.">
+  <figcaption>До. Шахматка должна состоять из квадратов одного размера. Здесь это полосы: целые стены втиснуты в узкую полоску плитки, одна поверх другой.</figcaption>
+</figure>
+<p>Эту развёртку никто не раскладывал. Это то, что осталось после моделирования, и текстура, положенная на дом сейчас, размазалась бы так же, как шахматка. К концу шага 9 из списка проблем исчезает каждая строка.</p>
+
+<h2 id="shaded">3. Посмотрите, где развёртка разрывается</h2>
+<p>Шахматка показывает растяжение и скрывает разрезы. Это меняет вторая плашка <a href="navigation.html#menu-modes">панели вида</a>: её подсказка — «Как рисуется модель», и в этой рабочей области она предлагает три строки.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/uvmap-shaded-play.webp"><img src="../img/uvmap-shaded.webp" width="640" height="760" loading="lazy" alt="Дом освещённый и белый, с нарисованными рёбрами, красная линия вокруг основания и красная линия поперёк фронтона."></a>
+    <figcaption><span class="ui">Без затенения</span>, затем <span class="ui">С затенением</span>. Красное — разрез; остальные линии — обычные рёбра.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Щёлкните плашку, на которой написано <span class="ui">Шахматка</span>, и выберите <span class="ui">Без затенения</span>. Дом становится ровно-белым, с нарисованными рёбрами.</li>
+      <li>Откройте её снова и выберите <span class="ui">С затенением</span>: те же линии поверх освещённой поверхности, которую легче читать при вращении. Запись остаётся на этом варианте до конца.</li>
+      <li>Посмотрите на красные линии. Каждая — разрез: ребро, на котором развёртка уже разрывается. Они принадлежат самому файлу, ведь пока ничего не отмечено. Одна идёт прямо поперёк фронтона.</li>
+    </ol>
+    <div class="note"><p><strong>Панель показывает 0 швов, а на доме красные линии.</strong> И то и другое верно. Карточка <span class="ui">Разрез</span> считает швы, которые отмечаете вы, а линии — это разрывы, с которыми пришёл файл. Запомните тот, что идёт поперёк фронтона: шаг 6 его убирает.</p></div>
+  </div>
+</div>
+
+<h2 id="base">4. Первый шов: вокруг основания</h2>
+<p>Шов отмечается на рёбрах, поэтому сначала меняется уровень. Рабочая область открывается на уровне <span class="ui">Авто</span>, где щелчок берёт ребро, если оно в пределах досягаемости, а если нет — грань. В записи выбирают уровень <span class="ui">Ребро</span>, чтобы щелчок мог попасть только в ребро.</p>
+<ol>
+  <li>В группе <span class="ui">Выделение</span> на ленте нажмите кнопку уровня, подсказка которой гласит «Рёбра UV», или нажмите <kbd>2</kbd>. Строка состояния под видом теперь начинается со слова <span class="ui">Ребро</span> и перечисляет, что делает щелчок: «Щелчок: ребро · Двойной: петля · Протяжка: рамка · J: путь · C: отметить шов · Shift+C: снять».</li>
+  <li>Щёлкните одно ребро кромки, где верх основания встречается с его боком. Оно окрашивается в цвет выделения, а в окне <span class="ui">UV-редактор</span> вокруг него рисуется рамка.</li>
+  <li>Нажмите <span class="ui">Петля</span> (<kbd>Shift</kbd>+<kbd>L</kbd>). Выделение бежит от ребра к ребру, пока не обойдёт основание. Двойной щелчок по ребру делает то же самое.</li>
+  <li>Нажмите <span class="ui">Отметить шов</span> (<kbd>C</kbd>): «Разрезать выбранные рёбра; у граней — их край, чтобы они стали отдельным островом». Петля становится красной.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-base-play.webp"><img src="../img/uvmap-base.webp" width="1280" height="785" loading="lazy" alt="Дом, вид с угла, с линией вокруг верхней кромки основания; карточка «Разрез» на панели показывает 42 шва."></a>
+  <figcaption>Уровень рёбер, один щелчок, <span class="ui">Петля</span>, <span class="ui">Отметить шов</span>.</figcaption>
+</figure>
+<p>С первой меткой меняются три вещи. Карточка <span class="ui">Разрез</span> начинает считать: в записи это 42 шва. Первая строка панели переходит от 5 островов к 6, потому что петля отрезала один кусок от остального. А на вкладке появляется точка: в документе есть правка, которую нужно сохранить.</p>
+
+<h2 id="loops">5. Ещё три петли</h2>
+<p>Каждая кромка — это те же три нажатия: щелчок по одному её ребру, <span class="ui">Петля</span>, <span class="ui">Отметить шов</span>. Прежде чем щёлкать, вращайте вид, пока нужное ребро не окажется на виду. Щелчок не по тому ребру исправляется щелчком по нужному.</p>
+<ol>
+  <li>Верх стен. Опустите вид пониже и щёлкните ребро там, где стена встречается с нижней стороной карниза, затем <span class="ui">Петля</span> и <span class="ui">Отметить шов</span>. Карточка показывает 52.</li>
+  <li>Край крыши. Щёлкните ребро чуть выше, там, где нижняя сторона карниза встречается с кромкой крыши, затем <span class="ui">Петля</span> и <span class="ui">Отметить шов</span>: 58. Теперь вокруг дома одна над другой идут две красные линии, а между ними — пояс под карнизом.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-walls-play.webp"><img src="../img/uvmap-walls.webp" width="1280" height="785" loading="lazy" alt="Дом, вид снизу, с двумя красными линиями под крышей, а в UV-редакторе кривой остров, свисающий за пределы плитки. Оранжевая строка на панели говорит, что остров теперь перекрывает другой."></a>
+  <figcaption>Две петли, и развёртка скачет: об этом предупреждение ниже.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Развёртка движется, пока вы режете, и это не ошибка.</strong> Второй из этих швов вспарывает остров, а <span class="ui">Живая развёртка</span> тут же разворачивает его заново: «Заново решать свободные острова при изменении меток и закреплений». В окне <span class="ui">UV-редактор</span> теперь за пределы плитки свисает кривой кусок, а оранжевая строка вверху панели, повторённая внизу окна, говорит, что он перекрывает другой остров, и предлагает кнопку <span class="ui">Упаковать (Shift+P)</span>. Не трогайте эту кнопку. Упаковке место в конце, над всеми островами сразу, и её делает шаг 8. В записи её тоже не нажимают; строка уходит со следующим щелчком.</p></div>
+<ol start="3">
+  <li>Рама фронтона. Утопленный фронтон сидит внутри рамы, а контур рамы — это три цепочки рёбер: вверх по одному скату, вниз по другому и вдоль подножия. Щёлкните ребро одной цепочки и нажмите <span class="ui">Петля</span>; для следующей цепочки зажмите <kbd>Shift</kbd>, чтобы она добавилась к выделению, а не заменила его. В записи к началу ролика один скат уже выделен, и к нему добавляют два других. <span class="ui">Отметить шов</span>: 68 швов и 11 островов.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-trim-play.webp"><img src="../img/uvmap-trim.webp" width="1280" height="785" loading="lazy" alt="Один торец дома с красным контуром вокруг рамы фронтона; панель показывает 11 островов и 68 швов."></a>
+  <figcaption>Контур рамы, в три цепочки. Переключатель <span class="ui">Зеркально</span> отмечает те же пять рёбер на другом фронтоне.</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">Петля</span> идёт только до тех пор, пока её ведёт меш.</strong> Перед этим роликом в записи несколько секунд её нажимают на рёбрах, которым некуда идти. Петля бежит дальше там, где прямо впереди есть один путь, и останавливается на углу. Когда она ничего не добавляет, выделите следующую цепочку с зажатой <kbd>Shift</kbd> или отметьте ребро само по себе, как пять раз делает шаг 7.</p></div>
+
+<h2 id="gable">6. Уберите разрез: фронтон</h2>
+<p>Теперь красная линия из шага 3. Это разрез, с которым пришёл файл, поперёк середины фронтона, и он оставил бы фронтон в двух островах, со стыком через ту самую стену, которую больше всего стоит рисовать одним куском. Ничто из того, что добавляет швы, его не уберёт. Он снимается вручную, причём на гранях, а не на ребре.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-wheel.webp" width="330" height="600" loading="lazy" alt="Кольцо, открытое над домом: круг из восьми команд с надписью «Ещё раз: Вокруг выбора» в центре, а под ним список, в котором подсвечена строка «Снять внутренние швы».">
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите кнопку уровня, подсказка которой гласит «Полигоны», или <kbd>3</kbd>.</li>
+      <li>Щёлкните верхнюю грань фронтона, затем с зажатой <kbd>Shift</kbd> щёлкните нижнюю. Две грани и больше ничего.</li>
+      <li>Щёлкните правой кнопкой в виде. Открывается кольцо, со списком под его кругом. Выберите <span class="ui">Снять внутренние швы</span>. Каждый шов между двумя выделенными гранями исчезает, и куски сшиваются в один остров. Линия поперёк фронтона теперь нарисована как любое другое ребро.</li>
+      <li>Поверните вид к другому торцу дома и сделайте то же со вторым фронтоном.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-gable-clear-play.webp"><img src="../img/uvmap-gable-clear.webp" width="1280" height="785" loading="lazy" alt="Один торец дома: фронтон внутри рамы, без красной линии поперёк."></a>
+  <figcaption>Как это проходит запись: выбран фронтон, затем кольцо и <span class="ui">Снять внутренние швы</span>. Выделение в ней шире двух граней, и об этом — второе предупреждение ниже.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-othergable.webp" width="745" height="560" loading="lazy" alt="Другой торец дома, вид сверху от карниза: поперёк фронтона всё ещё идёт красная линия.">
+    <figcaption>Дальний фронтон в последнюю минуту записи. Его разрез всё ещё на месте.</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>В записи разрез снят с одного фронтона, а с другого нет.</strong> Переключатель <span class="ui">Зеркально</span> был включён, и он действительно повторяет команду <span class="ui">Отметить шов</span> на дальней стороне дома. А эта строка кольца работает с теми гранями, которые выделены, и больше нигде. Поэтому дальний фронтон сохраняет свою красную линию до последнего кадра, и в развёртке, которую сохраняет запись, этот фронтон — два острова. Сделайте оба торца.</p></div>
+    <div class="note warn"><p><strong>Выделяйте две грани, а не остров.</strong> По пути запись переходит на уровень <span class="ui">Остров</span>, а это расширяет выделение от фронтона до всего, что с ним соединено: значит, и до рамы. Снятие тогда забирает всё, что лежит внутри: пять швов, отмеченных минутой раньше в шаге 5, так что карточка падает с 68 до 63, и разрывы, которые были в файле поперёк самой рамы. Раз её больше ничто не пересекает, эта рама в шаге 9 выходит кольцом.</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>Что не работает — из сорока секунд перед роликом.</strong> Выделив только само ребро разреза, запись идёт к кнопке <span class="ui">Снять шов</span> на ленте, и линия остаётся. Она пробует и команду <span class="ui">Вокруг выбора</span>, а это противоположность тому, что нужно: «Разрезать край граней, которые охватывает выбор, на любом уровне». Центр кольца до сих пор называет её последней командой. Когда выделены грани, строка состояния расписывает, какая клавиша что делает: «Щелчок: грань · Двойной: часть · Протяжка: рамка · C: разрезать край · Shift+C: снять швы внутри · U: развернуть ровно эти».</p></div>
+
+<h2 id="roof">7. Крыша и короткие рёбра</h2>
+<p>Снова на уровне <span class="ui">Ребро</span> (<kbd>2</kbd>): ещё одна петля, а затем рёбра, до которых не дотягивается ни одна петля.</p>
+<ol>
+  <li>Щёлкните ребро там, где скат крыши встречается с коньковой накладкой.</li>
+  <li><span class="ui">Петля</span>, затем <span class="ui">Отметить шов</span>. Карточка переходит с 63 на 71, и вместе с этим отмечается верх другого ската.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ridge-play.webp"><img src="../img/uvmap-ridge.webp" width="1280" height="785" loading="lazy" alt="Крыша, вид спереди, с линией вдоль верха ската, под коньковой накладкой; карточка показывает 71 шов."></a>
+  <figcaption>Верх одного ската. Другой отмечается вместе с ним.</figcaption>
+</figure>
+<ol start="3">
+  <li>Остались короткие рёбра, через которые не проходит ни одна петля. Каждое — это один щелчок и одно нажатие <span class="ui">Отметить шов</span>, и карточка каждый раз прибавляет два, потому что переключатель <span class="ui">Зеркально</span> отмечает его двойника на другом торце дома: 73, 75, 77, 79, 81.</li>
+  <li>В порядке записи: два на концах крыши, где кончается коньковая накладка; вертикальный угол стен, сзади; и два на скошенных углах основания, где петля шага 4 прошла мимо короткого ребра.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-leftovers-play.webp"><img src="../img/uvmap-leftovers.webp" width="1280" height="785" loading="lazy" alt="Задняя сторона дома крупным планом, с красными линиями вниз по углу стен и на скошенном углу основания; карточка показывает 81 шов."></a>
+  <figcaption>Пять коротких рёбер, одно за другим. Ролик перескакивает между ними.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Не тот уровень.</strong> По ходу дела запись тянется к уровню <span class="ui">Остров</span> и попадает на кнопку рядом с ним, <span class="ui">Меш</span>. Следующий щелчок окрашивает весь дом в цвет выделения, в списке вверху окна <span class="ui">UV-редактор</span> написано «Меш 0» там, где было <span class="ui">Все меши</span>, а строка состояния начинается со слова <span class="ui">Меш</span>. Ничего не испорчено: этот уровень выбирает, с какими мешами работает рабочая область, а у этой модели меш один. Нажмите тот уровень, который имели в виду, или <kbd>6</kbd>, чтобы вернуться к UV.</p></div>
+<figure class="cut">
+  <img src="../img/uvmap-meshlevel.webp" width="960" height="604" loading="lazy" alt="Весь дом в цвете выделения, в списке UV-редактора написано «Меш 0», а строка состояния начинается со слова «Меш».">
+  <figcaption>Промах: весь дом выделен на уровне <span class="ui">Меш</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Как найти то, что всё ещё соединено.</strong> На уровне <span class="ui">Остров</span> (<kbd>4</kbd>) наведение указателя на модель подсвечивает по одному острову за раз, в виде и в окне <span class="ui">UV-редактор</span>. Так запись находит последние углы основания: пояс, на который она наводит указатель, продолжается за угол, на котором должен был остановиться.</p></div>
+
+<h2 id="quick">8. Развернуть и упаковать: «Быстрая развёртка»</h2>
+<p>Швы говорят, где поверхности можно разойтись. Развернуть каждый кусок на плоскость, повернуть его ровно, дать всем один масштаб и упаковать их в плитку — это одна команда.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-seams.webp" width="745" height="885" loading="lazy" alt="Дом, вид спереди, с красными линиями вдоль каждой кромки и каждого угла.">
+    <figcaption>Все швы, которые запись отмечает вручную: 81 на карточке.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Щёлкните группу <span class="ui">Развёртка</span> на ленте. При такой ширине группа сложена в одну кнопку, и щелчок её открывает.</li>
+      <li>Наведите указатель на <span class="ui">Быстрая развёртка</span> («Целая развёртка за один шаг: швы, развёртка, совмещение или выравнивание, плотность и упаковка») и выберите <span class="ui">Твёрдая поверхность</span>. Назначение этого пресета — здания, машины, сооружения, а его подсказка — это его рецепт: «Швы на острых углах, развёртка, выравнивание, прямоугольники, плотность, упаковка. Также: механика, конструкция, архитектура».</li>
+      <li>Он спрашивает, прежде чем заменить развёртку, которая пришла с файлом. 10 островов, которые он называет, — это те, над которыми ещё ничто не работало: первая строка панели гласит «островов: 16, изменено: 6». Нажмите <span class="ui">Развернуть заново</span>. Команда <span class="ui">Отменить</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) возвращает старую развёртку.</li>
+      <li>Плитка заполняется кусками с прямыми краями, а список проблем на панели сжимается до одной строки.</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/uvmap-ask.webp" width="380" height="122" loading="lazy" alt="Окно с вопросом: «Заново развернуть все острова (10) модели „SimpleHouse“? Исходная раскладка будет заменена. Отмена её вернёт.» Его кнопки — «Развернуть заново» и «Отмена».">
+    </figure>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-quick-play.webp"><img src="../img/uvmap-quick.webp" width="1280" height="785" loading="lazy" alt="Плитка, плотно уложенная прямыми кусками, рядом дом; панель показывает 34 острова, 127 швов и «Кольца 2»."></a>
+  <figcaption>Три щелчка и один ответ: 34 острова, и остался один вид проблем.</figcaption>
+</figure>
+<p>Карточка теперь показывает 127 швов: пресет отметил 46 собственных. Он разрезает каждое ребро, на котором две грани сходятся под углом больше того, что стоит на ползунке рядом с кнопкой <span class="ui">По углу</span> в карточке <span class="ui">Разрез</span>, — это 60 градусов, пока вы его не измените, — и добавляет свои швы к уже имеющимся. Он никогда не убирает ни одного, поэтому фронтон и пришлось очищать вручную.</p>
+<div class="note warn"><p><strong>Большинство петель в шагах 4, 5 и 7 были не нужны.</strong> Они идут вдоль прямых углов, а именно их пресет режет сам. Нажатый на доме в том виде, в каком он поставляется, без единой метки, пресет <span class="ui">Твёрдая поверхность</span> даёт 27 островов без перекрытий и без растяжения, два из них — кольца. Чего он не может — так это убрать разрез, поэтому каждый фронтон остаётся в двух кусках, если сначала не сделан шаг 6. И режет он только там, где грани сходятся под углом больше заданного: стык, который нужен вам поперёк плоской или слегка изогнутой поверхности, отмечать вам. На собственной модели снимайте вручную разрезы, которые вам не нужны, отмечайте вручную стыки, которые не выдаёт никакой угол, а прямые углы оставьте пресету.</p></div>
+
+<h2 id="rings">9. Кольца</h2>
+<p>Осталась одна строка, <span class="ui">Кольца</span> 2, и оранжевая строка вверху панели говорит, что остров вышел кольцом и его нужно разрезать, чтобы разложить прямо. Кольцо — это пояс граней, который обходит что-то кругом и смыкается сам с собой. У него нет конца, с которого его можно было бы раскатать, поэтому на плоскости оно лежит рамкой с пустой серединой. У дома из записи их два. Первое — пояс под карнизом, который две петли шага 5 отрезали сверху и снизу, не разрезав его поперёк.</p>
+<ol>
+  <li>Найдите его. Нажмите кнопку уровня, подсказка которой гласит «Острова целиком» (<kbd>4</kbd>), и щёлкните кольцо в окне <span class="ui">UV-редактор</span>. Его грани подсвечиваются на модели — кругом, под всей крышей. Кнопка <span class="ui">Выбрать</span> в строке <span class="ui">Кольца</span> выделяет все кольца сразу.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-result-play.webp"><img src="../img/uvmap-result.webp" width="1280" height="785" loading="lazy" alt="UV-редактор, приближенный к шестиугольному кольцу с пустой серединой, а на доме пояс под карнизом в цвете выделения."></a>
+  <figcaption>Кольцо в окне — это пояс под карнизом на модели.</figcaption>
+</figure>
+<ol start="2">
+  <li>Разрежьте его поперёк. На уровне <span class="ui">Ребро</span> (<kbd>2</kbd>) щёлкните одно из коротких рёбер, которые пересекают пояс, на углу с задней стороны дома, где стык заметен меньше всего.</li>
+  <li><span class="ui">Отметить шов</span>. Строка опускается до <span class="ui">Кольца</span> 1, а карточка показывает 129: ребро и его отражение.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-soffit-play.webp"><img src="../img/uvmap-ring-soffit.webp" width="1280" height="785" loading="lazy" alt="Задняя сторона дома с коротким красным ребром поперёк пояса под карнизом на углу; панель показывает «Кольца 1»."></a>
+  <figcaption>Одно ребро поперёк пояса, сзади.</figcaption>
+</figure>
+<ol start="4">
+  <li>В окне <span class="ui">UV-редактор</span> пояс всё ещё выглядит кольцом. Он вспорот, но не выпрямлен. Откройте группу <span class="ui">Развёртка</span> и снова запустите команду <span class="ui">Быстрая развёртка</span> с пресетом <span class="ui">Твёрдая поверхность</span>. На этот раз он ничего не спрашивает, потому что над каждым островом уже поработали с тех пор, как его разложил файл, и пояс выходит раскрытым.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-again-play.webp"><img src="../img/uvmap-again.webp" width="1280" height="785" loading="lazy" alt="Плитка упакована заново: кольца больше нет, а вдоль низа лежат два куска в форме фронтонов."></a>
+  <figcaption>Пресет во второй раз, без вопроса.</figcaption>
+</figure>
+<ol start="5">
+  <li>Второе кольцо — рама вокруг фронтона, который шаг 6 очистил слишком широко. Если вы выделили там только две грани, у вас его нет. Щёлкните короткое ребро, которое пересекает раму в одном из её нижних углов, и нажмите <span class="ui">Отметить шов</span>. Панель говорит <span class="ui">Проблем нет</span>. Пресет ещё раз раскладывает раму раскрытой; с этого начинается следующий ролик.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-trim-play.webp"><img src="../img/uvmap-ring-trim.webp" width="1280" height="785" loading="lazy" alt="Нижний угол рамы фронтона крупным планом; панель показывает 38 островов, 133 шва и «Проблем нет»."></a>
+  <figcaption>Рама, разрезанная в нижнем углу. Запись здесь сильно приближена; нужное ребро — короткое, там, где подножие рамы встречается с её скатом.</figcaption>
+</figure>
+<div class="note"><p><strong>Программа разрежет кольцо за вас.</strong> Кнопка <span class="ui">Разрезать</span> в оранжевой строке и кнопка <span class="ui">Исправить</span> в строке <span class="ui">Кольца</span> сами выбирают шов. Запись режет вручную, и это позволяет ей поставить стык сзади. Какие пояса выйдут кольцами, зависит от того, что было разрезано до запуска пресета, так что ваши могут не совпасть с теми, что в записи: их показывает кнопка <span class="ui">Выбрать</span> в этой строке.</p></div>
+<div class="note warn"><p><strong>Двух развёрток достаточно.</strong> Запись запускает пресет три раза: после ручных швов, после первого кольца и после второго. Первый запуск показывает, где кольца. Разрежьте их все, и ещё один запуск разложит их вместе.</p></div>
+<div class="note warn"><p><strong>Пояс, разрезанный один раз, раскрывается подковой.</strong> В развёртке, которую сохраняет запись, их три, и у каждой между ветвями пустая плитка. Панель не находит в этом проблемы, и всё же это не самое плотное использование плитки. Разрежьте пояс на каждом углу, и каждая сторона станет отдельным островом.</p></div>
+<div class="note warn"><p><strong>Сквозь крышу.</strong> Между двумя кольцами запись прокручивает колесо на один раз больше, чем нужно, и вид проходит внутрь дома: одни рёбра и никаких стен. Выкрутите колесо обратно. В роликах этого нет.</p></div>
+
+<h2 id="save">10. Проверьте и сохраните</h2>
+<ol>
+  <li>Обойдите видом дом один раз кругом, и снизу тоже. Каждая красная линия — шов, а панель говорит <span class="ui">Проблем нет</span>.</li>
+  <li>Верните на минуту шахматку: вторая плашка панели вида, <span class="ui">Шахматка</span>. Квадраты одного размера по всему дому — так выглядит ровная развёртка. Запись остаётся на варианте <span class="ui">С затенением</span>.</li>
+  <li>Нажмите <span class="ui">Сохранить</span> на ленте (<kbd>Ctrl</kbd>+<kbd>S</kbd>). Правый верхний угол окна сообщает, что файл сохранён, и точка на вкладке исчезает.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-save-play.webp"><img src="../img/uvmap-save.webp" width="1280" height="740" loading="lazy" alt="Всё окно: упакованная плитка, дом спереди, «Проблем нет» на панели и «Сохранено: SimpleHouse.wem» справа вверху."></a>
+  <figcaption>Пресет в последний раз, взгляд на результат и <span class="ui">Сохранить</span>.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Команда <span class="ui">Сохранить</span> пишет поверх файла, который вы открыли.</strong> Если это файл-образец, сначала нажмите <span class="ui">Сохранить как</span> и дайте своему дому собственное имя. Тогда образец останется таким, каким пришёл, — для второй попытки или для следующего человека.</p></div>
+
+<h2 id="paint">Что дальше: раскрасьте его</h2>
+<p>Развёртка решает, куда ляжет краска. Сам рисунок делается в программе для рисования, и путь туда — FBX: он несёт меш и эту развёртку, и его читает почти каждая такая программа.</p>
+<ol>
+  <li>Нажмите <span class="ui">Экспорт</span> в группе <span class="ui">Документ</span> на ленте и выберите <span class="ui">Экспорт в FBX</span>.</li>
+  <li>Открывшееся окно говорит, что оно записывает: «Записать эту модель в формате Autodesk FBX вместе со скелетом, скином и анимациями.» У дома нет ни скелета, ни анимации, так что меш и его развёртка — это и есть весь файл.</li>
+  <li>Откройте <code>.fbx</code> в том, чем вы рисуете. Substance 3D Painter, ArmorPaint, 3DCoat и Blender рисуют прямо на модели и записывают текстуру как картинку. Photoshop, GIMP и другие 2D-редакторы рисуют плоскую картинку; для них сначала дайте одной из 3D-программ записать раскладку — как направляющую, поверх которой рисовать.</li>
+</ol>
+<p>Готовая картинка возвращается через <a href="materials.html">Материалы</a>. На вкладке <span class="ui">Текстуры</span> кнопка <span class="ui">Новая</span>, а затем <span class="ui">С диска</span> добавляют её в модель, и поверх неё создаётся материал: «Добавить материал с выбранной текстурой во все профили, которые содержит эта модель.» Урок <a href="tutorial-materials.html">Профили и материалы для дома</a> делает это с этим самым домом, шаг за шагом.</p>
+<p>В папке <code>samples</code> есть набор, нарисованный таким способом, в её папке <code>House</code>: <code>House_Albedo.dds</code>, <code>House_Normal.dds</code> и <code>House_ORM.dds</code>. Они нарисованы поверх развёртки из записи, поэтому подходят к <code>SimpleHouseUnwrapped.wem</code>. Развёртка, которую вы сделали сами, кладёт свои острова в другие места, и ей нужен собственный рисунок.</p>
+<div class="note"><p><strong>Рисуйте, когда развёртка окончательна.</strong> Текстура рисуется под одну раскладку: сдвиньте после этого остров, и краска уже не ляжет туда, куда её положили. Страница <a href="uv.html">UV</a> рассказывает, как изменить развёртку и сохранить рисунок — через второй набор.</p></div>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

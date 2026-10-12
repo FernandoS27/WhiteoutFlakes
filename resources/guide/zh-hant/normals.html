@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>法線 - WhiteoutFlakes 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章節">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>視窗</a>
+<a class="sec" href="index.html#modes">兩種模式</a>
+<a class="sec" href="index.html#file">圖磚與「檔案」選單</a>
+<a class="sec" href="index.html#menus">選單</a>
+<a class="sec" href="index.html#ribbon">功能區</a>
+<a class="sec" href="index.html#rail">側邊欄與工作區</a>
+<a class="sec" href="index.html#tabs">文件分頁</a>
+<a class="sec" href="index.html#panels">面板、視窗與收納匣</a>
+<a class="sec" href="index.html#open">開啟模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在檢視中移動</a>
+<a class="sec" href="navigation.html#mouse">滑鼠</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">框顯</a>
+<a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#menu">檢視列</a>
+<a class="sec" href="navigation.html#cameras">模型攝影機</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編輯模式</a>
+<button class="fold" type="button" aria-label="顯示或隱藏此部分的頁面" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一個工作區</a>
+<a class="sec" href="edit-mode.html#enter">進入、儲存、離開</a>
+<a class="sec" href="edit-mode.html#apply">套用、復原與重做</a>
+<a class="sec" href="edit-mode.html#select">選取</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、旋轉與縮放</a>
+<a class="sec" href="edit-mode.html#wheel">輪盤</a>
+<a class="sec" href="edit-mode.html#tools">先顯示、後變更的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作區共用的按鍵</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>節點</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控制項</a>
+<a class="sec" href="nodes.html#setup">設定方式</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>網格</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控制項</a>
+<a class="sec" href="mesh.html#setup">設定方式</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">最重要的控制項</a>
+<a class="sec" href="uv.html#setup">設定方式</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part current" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">最重要的控制項</a>
+<a class="sec" href="normals.html#setup">設定方式</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">最重要的控制項</a>
+<a class="sec" href="skin.html#setup">設定方式</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#controls">最重要的控制項</a>
+<a class="sec" href="physics.html#setup">設定方式</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材質</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">最重要的控制項</a>
+<a class="sec" href="materials.html#setup">設定方式</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">最重要的控制項</a>
+<a class="sec" href="effects.html#setup">設定方式</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>動畫</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">最重要的控制項</a>
+<a class="sec" href="animations.html#setup">設定方式</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>設定檔</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控制項</a>
+<a class="sec" href="profiles.html#setup">設定方式</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#controls">「動畫移轉」的控制項</a>
+<a class="sec" href="workshop.html#work">工作流程</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教學</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>用長方體蓋一棟房子</a>
+<a class="sec" href="tutorial-house.html#tools">這棟房子用到的東西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
+<a class="sec" href="tutorial-house.html#walls">3. 牆</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
+<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>為房子製作 UV 展開圖</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 進入 UV 工作區</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看出展開圖在哪裡斷開</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一條接縫：繞基座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再做三個環</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 拿掉一道切口：山牆</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋頂，以及那些短邊</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 攤平並排布：快速展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 環形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 檢查並儲存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的設定檔與材質</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 看看缺了什麼</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#more">5. 再加三個，走另外兩扇門</a>
+<a class="sec" href="tutorial-materials.html#material">6. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">7. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看一看，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>魔力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 進入編輯模式，再到「材質」</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十個影格帶進來</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一個影格交給身體</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 法線貼圖也照做</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 讓影格播放起來</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法線貼圖的紋理集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 開啟 TVAnim 編輯器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用來設定關鍵影格的全域循環</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 兩個關鍵影格</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 緩入緩出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>獸人步兵的靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 開啟獸人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 進入編輯模式，再到「節點」</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 開啟「擺姿勢」並求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把頭抬起來</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把頭轉向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把雙手往外帶</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它設為靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然後儲存</a>
+<a class="sec" href="tutorial-repose.html#next">接下來</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="normals">
+<p class="eyebrow">編輯模式 · 工作區</p>
+<h1>法線</h1>
+<p class="standfirst">「法線」決定表面如何受光：哪些邊以平滑著色、哪些邊以硬邊著色，哪些地方的法線經過手動扳動，以及讀取法線貼圖時所依據的切線。這一切都不會移動任何頂點。</p>
+
+<figure class="shot">
+  <img src="../img/ws-normals.webp" width="1600" height="900" loading="lazy" alt="「法線」工作區：一個以平塗的粉彩色塊繪製的英雄，每個平滑群組一種顏色；右側的「法線」面板列出四類問題，各有「選取」和「修復」按鈕；另有八個編號標記。">
+  <figcaption><span class="ui">法線</span>，以<span class="ui">素模</span>繪製並開啟<span class="ui">群組</span>：每個平滑群組各有自己的顏色。</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">選取</span>。</strong>層級、三個工具（<span class="ui">選取</span>、<span class="ui">朝向</span>與<span class="ui">旋轉</span>），以及依環、依平滑群組或依硬邊的選取。</li>
+  <li><strong><span class="ui">平滑</span>。</strong><span class="ui">自動平滑</span>、<span class="ui">硬邊</span>、<span class="ui">軟邊</span>與<span class="ui">群組</span>。</li>
+  <li><strong><span class="ui">法線</span>。</strong>對法線逐一進行的操作：<span class="ui">優先</span>、<span class="ui">保留</span>、<span class="ui">重設</span>、複製與貼上、<span class="ui">翻轉</span>。</li>
+  <li><strong><span class="ui">切線</span>。</strong><span class="ui">重建</span>，依據法線和 UV 重新產生切線。</li>
+  <li><strong><span class="ui">檢查</span>。</strong>問題的數量。面板會把它們列出來。</li>
+  <li><strong><span class="ui">法線</span>面板。</strong>依種類列出的問題、平滑命令及其角度，然後是功能區每個群組各一張的卡片。</li>
+  <li><strong>提示。</strong>在目前的層級下，按一下會做什麼。</li>
+  <li><strong>檢視列。</strong>處理法線時模型如何繪製，是在這裡選擇，而不是在功能區上：第二塊標牌上有<span class="ui">素模</span>，第三塊標牌上有平滑群組、硬邊和法線線條。</li>
+</ol>
+
+<h2 id="for">用途</h2>
+<p>一條邊看起來是摺痕還是曲面，並不取決於形狀，而是取決於它兩側的法線。兩側共用一條法線時，光線平順地滑過這條邊，這條邊就是<strong>軟邊</strong>。兩側不共用時，光線在此斷開，這條邊就是<strong>硬邊</strong>。這個工作區設定的就是這件事，可以一條邊一條邊來，也可以依角度一次全部設定。被硬邊圍起來的多邊形就是一個<strong>平滑群組</strong>。</p>
+<p>除此之外，它還直接編輯法線：讓它們背向某個點、轉動它們、把一條法線複製到其他法線上。手動設定的法線是<strong>自訂</strong>法線，會一直維持設定時的樣子，直到<span class="ui">重設</span>把它交還給自動計算為止。它也重建<strong>切線</strong>：法線貼圖要透過切線來讀取，而切線底下的 UV 或法線一變，切線就會出錯。</p>
+
+<h2 id="controls">最重要的控制項</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th><th>按鍵</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">自動平滑</span></td><td>面的夾角超過該角度處為硬邊，其餘為軟邊。這只是起點：再用硬邊、軟邊和群組完成</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">硬邊</span></td><td>硬邊著色。邊：這些邊。多邊形：其所有的邊，因此呈平直著色。頂點：與之相連的所有邊</td><td class="keys"><kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">軟邊</span></td><td>平滑著色。邊：這些邊。多邊形：其中兩個多邊形之間的每條邊。頂點：與之相連的所有邊</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">群組</span></td><td>合為一個平滑群組：所選多邊形內部為軟邊，周圍為硬邊</td><td class="keys"><kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">優先</span></td><td>這些多邊形呈平直著色；周圍的多邊形彎曲過渡與之銜接</td><td class="keys"><kbd>F</kbd></td></tr>
+      <tr><td><span class="ui">朝向</span></td><td>法線背向控制點。拖曳控制點；放開時確定</td><td class="keys"><kbd>W</kbd></td></tr>
+      <tr><td><span class="ui">旋轉</span></td><td>轉動所選法線。放開時確定</td><td class="keys"><kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">複製法線</span></td><td>取指標下的法線</td><td></td></tr>
+      <tr><td><span class="ui">貼上法線</span></td><td>將複製的法線寫入所選內容</td><td></td></tr>
+      <tr><td><span class="ui">保留</span></td><td>將這些法線依現狀標記為自訂，這樣改變網格形狀時它們會隨所在的面轉動</td><td></td></tr>
+      <tr><td><span class="ui">重設</span></td><td>恢復為自動</td><td class="keys"><kbd>X</kbd></td></tr>
+      <tr><td><span class="ui">翻轉</span></td><td>反轉選取的多邊形。它們沿邊界分離；檔案中看不出來</td><td class="keys"><kbd>Shift</kbd>+<kbd>N</kbd></td></tr>
+      <tr><td><span class="ui">重建</span></td><td>依據法線和 UV 重建切線：所選內容的切線，未選取時為所有網格的切線</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">設定方式</h2>
+<ul>
+  <li><strong>只顯示著色、不顯示其他東西的檢視。</strong>它在<a href="navigation.html#menu-modes">檢視列</a>上設定，輪盤也有同樣的項目。第二塊標牌有<span class="ui">素模</span>：帶光照的灰色，不含紋理和法線貼圖。第三塊標牌有<span class="ui">群組</span>：每個平滑群組一種顏色。<span class="ui">硬邊</span>：加粗繪製硬邊。<span class="ui">線條</span>：沿每條法線畫一條線：所選內容的法線，未選取時為全部。切線也是從同一塊標牌開啟繪製。</li>
+  <li>面板裡<span class="ui">自動平滑</span>旁邊的<strong>角度</strong>。相交得比這個角度更銳利的面之間會得到硬邊。它一開始是 60 度。</li>
+  <li><strong><span class="ui">保留硬邊</span></strong>與 <strong><span class="ui">UV 接縫處設為硬邊</span></strong>，位於<span class="ui">平滑</span>底下：<span class="ui">自動平滑</span>不去動什麼，以及它一律在哪裡斷開。</li>
+  <li><strong><span class="ui">加權</span>。</strong>頂點周圍的面如何分攤它的法線：<span class="ui">均勻</span>、<span class="ui">依角度</span>、<span class="ui">依面積</span>或<span class="ui">依面積和角度</span>。</li>
+  <li><strong>層級。</strong><span class="ui">網格</span>之後的第一個層級是自動的（<kbd>5</kbd>）：按一下選取指標下的邊，沒有則選取多邊形。它適合大部分的工作，因為<span class="ui">硬邊</span>和<span class="ui">軟邊</span>作用於邊，而<span class="ui">群組</span>作用於多邊形。</li>
+</ul>
+
+<h2 id="work">工作流程</h2>
+<ol>
+  <li>在檢視列上，把第二塊標牌設為<span class="ui">素模</span>，或在第三塊標牌上勾選<span class="ui">群組</span>，讓畫面上只看得到著色。</li>
+  <li>按<span class="ui">自動平滑</span>，並調整它的角度，直到大多數的邊都對了。</li>
+  <li>其餘的用手動修正：選取邊再按<span class="ui">硬邊</span>或<span class="ui">軟邊</span>，或選取多邊形再按<span class="ui">群組</span>。</li>
+  <li>應該平坦的面如果著色看起來仍像是彎的，就選取它並按<span class="ui">優先</span>。</li>
+  <li>用<span class="ui">重建</span>重建切線，然後逐一處理<span class="ui">檢查</span>仍然列出的問題。每一類問題都有一顆選取它的按鈕和一顆修復它的按鈕。</li>
+</ol>
+<div class="note"><p><strong>法線貼圖是針對網格原有的法線烘焙的。</strong>改變了使用法線貼圖的網格的法線，貼圖讀出來就不再是當初繪製的樣子；遇到這種情況時面板會提醒。另外，Warcraft III 檔案會原樣保留自訂法線，但不會記得它們曾是自訂的。</p></div>
+
+<p class="next"><a href="skin.html">接下來：蒙皮</a></p>
+
+</article>
+    <footer>
+      <p>圖片擷取自程式本身，控制項的名稱讀自程式自己的語言目錄，所以每一頁描述的都是它隨附的那個版本。圖片中的介面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 是 Blizzard Entertainment, Inc. 的商標。WhiteoutFlakes 是獨立專案，與 Blizzard 沒有關聯，也未獲其認可，並且只讀取使用者已經擁有的資源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

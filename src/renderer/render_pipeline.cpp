@@ -2309,6 +2309,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     impl_->activeCamera_ = vp.camera ? vp.camera : &rs_.Scene().Camera();
     impl_->frameDrawImGui_ = vp.drawImGui;
     impl_->frameEdgedFaces_ = vp.edgedFaces;
+    impl_->frameVertexDots_ = vp.vertexDots;
     struct ActiveFrameGuard {
         RenderService* rs;
         const RenderTarget** target;
@@ -2409,7 +2410,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             break;
     }
     impl_->frameDebug_ = core::ResolveDebugFrame(rs_.Settings().GetDebugView(), marksWanted, weightsWanted,
-                                                 impl_->frameEdgedFaces_);
+                                                 impl_->frameEdgedFaces_, impl_->frameVertexDots_);
     const core::DebugFrame& dbg = impl_->frameDebug_;
     {
         const gfx::Format outFmt = (target.swap != gfx::SwapChainHandle::Invalid)

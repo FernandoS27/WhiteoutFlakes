@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Урок: поза покоя для бугая - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-repose">
+<p class="eyebrow">Урок</p>
+<h1>Урок: поза покоя для бугая</h1>
+<p class="standfirst">Модель из Definitive Edition игры Warcraft III проигрывается как надо, а покоится не как надо: когда её не двигает никакая анимация, бугай — это скрюченная фигура на корточках с топором над головой. Режим <span class="ui">Позирование</span> даёт ему покой, с которым стоит работать. Одно нажатие ставит его в ту позу, в которой покоится его модель Reforged, голову и кисти ставят вручную, и поза становится покоем, а все анимации проигрываются как раньше. Восемь шагов, каждый — ролик, который можно проиграть, все в рабочей области <span class="ui">Узлы</span>.</p>
+
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/repose-before.webp" width="800" height="760" loading="lazy" alt="Бугай в рабочей области «Узлы» в том покое, какой задаёт его файл: на корточках, скрюченный, рука с топором над головой, поверх него белым нарисован скелет.">
+    <figcaption>Покой, который поставляет игра.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/repose-done.webp" width="800" height="760" loading="lazy" alt="Тот же бугай стоит прямо перед видом, руки разведены в стороны и опущены, скелет нарисован белым.">
+    <figcaption>Покой после шага 7.</figcaption>
+  </figure>
+</div>
+<p><strong>Покой</strong> — это то, как модель стоит, когда её ничто не анимирует. Игра его никогда не показывает, потому что какая-нибудь анимация проигрывается всегда, а каждая анимация говорит, куда идёт каждая кость, каким бы ни был покой. Редактор показывает его постоянно: с него открывается рабочая область <span class="ui">Узлы</span>, и с него начинаются и моделирование, и скиннинг, и постановка поз. Модели Reforged покоятся стоя, руки в стороны и вниз. Модели Definitive Edition — нет, и прежде чем с такой моделью можно будет сделать что-то ещё, её нужно поставить на ноги. Этим и занимается эта страница.</p>
+<p>Шаги следуют записи того, как это делалось, и каждый называет, что было нажато и почему это работает. Модель берётся из собственных архивов игры, поэтому здесь нужен Warcraft III, установленный вместе с графикой Definitive Edition там, где программа может его найти. В игру ничего не записывается обратно. Если части окна вам в новинку, сначала прочитайте главу <a href="index.html">Окно</a>, а о рабочей области, в которой всё это происходит, — страницу <a href="nodes.html">Узлы</a>.</p>
+<div class="note"><p><strong>Картинка со значком воспроизведения — это ролик.</strong> Она показывает, чем заканчивается шаг. Щёлкните её, чтобы посмотреть шаг, и щёлкните ещё раз, чтобы вернуться к неподвижному кадру. Ролики без звука, а паузы в записи сокращены.</p></div>
+<div class="note warn"><p><strong>Рамка с янтарной каймой — это предупреждение.</strong> Запись — первая попытка, и это заметно: в ней поворачивают не тот сустав, отменяют два перетаскивания, двигают каждую кисть на глаз, отмечают один флажок, в котором не было нужды, и останавливаются, не сохранив. Каждое такое место отмечено там, где оно случается, с указанием, что делать вместо этого.</p></div>
+
+<h2 id="tools">Что для этого нужно</h2>
+<p>Восемь вещей — словами самой программы. Шаги ниже говорят, когда нажимается каждая.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Инструмент</th><th>Где</th><th>Что говорит его подсказка</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Править модель</span></td><td>Лента, в режиме <span class="ui">Просмотр</span></td><td>Преобразовать модель в редактируемый документ</td><td></td></tr>
+      <tr><td><span class="ui">Позирование</span></td><td>Группа <span class="ui">Преобразование</span> на ленте</td><td>Позирование: двигайте или поворачивайте любой узел, и меш следует за ним; когда поза верна, сделайте её позой покоя. Инструмент «T-поза» внутри.</td><td></td></tr>
+      <tr><td><span class="ui">Вычислить</span></td><td>Вкладка <span class="ui">Позирование</span></td><td>Выпрямить каждую конечность, названную записью рига, в её каноническом направлении. Передвинутое вручную остаётся как есть.</td><td></td></tr>
+      <tr><td><span class="ui">Список</span></td><td>Группа <span class="ui">Выделение</span> на ленте</td><td>Выбрать из списка всех узлов модели: отметьте строки в дереве (Ctrl и Shift добавляют), затем нажмите «Выбрать».</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Переместить</span>, <span class="ui">Поворот</span></td><td>Группа <span class="ui">Преобразование</span> на ленте</td><td>Два гизмо. Пока включён режим <span class="ui">Позирование</span>, то, что они двигают, идёт в позу, а меш следует за ними.</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Авто-IK</span></td><td>Под параметрами <span class="ui">Система</span> и <span class="ui">Привязка</span>, пока включён режим <span class="ui">Позирование</span></td><td>Авто-IK при позировании: включено — «Переместить» тянется кистью или стопой, поворачивает локоть или колено и двигает тело, удерживая стоящие ступни; выключено — перемещает сам узел. В обоих случаях изменение идёт в позу, а не в ключ.</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Зеркально</span></td><td>Верх вкладки <span class="ui">Позирование</span></td><td>Конечность или узел, сдвинутый или повёрнутый сам по себе, ведёт за собой пару с другой стороны, зеркально относительно фигуры.</td><td></td></tr>
+      <tr><td><span class="ui">Сделать позой покоя</span></td><td>Конец вкладки <span class="ui">Позирование</span></td><td>Перенести меш, опорные точки, кадры привязки и каждый ключ в эту позу и очистить позу. Анимации проигрываются так же.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Через всё это проходят два слова. <strong>Поза</strong> — это то, что строит режим <span class="ui">Позирование</span>: поворот или сдвиг для каждого сустава, наложенный поверх покоя и отбрасываемый так же легко, как он был сделан. <strong>Покой</strong> — это сама модель. Ничто в шагах с 3 по 6 модель не трогает; шаг 7 трогает, один раз.</p>
+
+<h2 id="open">1. Откройте бугая</h2>
+<p>Графика Definitive Edition лежит в папке <code>_de.w3mod</code> игры. Графика Reforged — рядом, в <code>_hd.w3mod</code>.</p>
+<ol>
+  <li>Нажмите <span class="ui">Хранилище</span> в группе <span class="ui">Инструменты</span> на ленте. Поверх вида открывается <span class="ui">Обозреватель хранилища</span>.</li>
+  <li>Выбрав игрой Warcraft III, спуститесь через <code>_de.w3mod</code>, <code>units</code> и <code>orc</code> к <code>grunt</code>. В записи обозреватель показывает файлы деревом и уже находится там, с прошлого посещения.</li>
+  <li>Дважды щёлкните <code>grunt.mdx</code>. Модель открывается в собственной вкладке и проигрывается, а строка справа вверху в окне показывает её полный путь.</li>
+  <li>Закройте обозреватель крестиком в его углу.</li>
+  <li>Затем запись выбирает <code>Stand 1</code> в списке <span class="ui">Анимация</span> на ленте и поворачивает вид к модели спереди. Бугай стоит и дышит, как в игре. Ничто здесь не выглядит неправильным.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-open-play.webp"><img src="../img/repose-open.webp" width="1280" height="740" loading="lazy" alt="Бугай спереди в режиме просмотра, стоит с опущенным топором, лента над ним показывает анимацию Stand 1."></a>
+  <figcaption>Модель такой, какой её проигрывает игра. Изъян — в позе, которую не показывает ни одна анимация.</figcaption>
+</figure>
+
+<h2 id="edit">2. В режим правки и в «Узлы»</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-optimize.webp" width="340" height="292" loading="lazy" alt="Список под кнопкой «Править модель»: шесть отмеченных вариантов, один неотмеченный и кнопки «Править» и «Отмена»; указатель на кнопке «Править».">
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите <span class="ui">Править модель</span>: «Преобразовать модель в редактируемый документ». Под кнопкой раскрывается список того, что преобразование может привести в порядок.</li>
+      <li>Оставьте флажок <span class="ui">Сохранять кости, которые читает Т-поза</span> отмеченным, как есть. Его подсказка: «Только при переходе в режим правки. Суставы каждой конечности и каждая кость её кисти или стопы остаются, чтобы инструмент Т-поза в Позировании нацеливал и поворачивал кисти и стопы так же, как на исходной модели.» Затем нажмите <span class="ui">Править</span>.</li>
+      <li>На рейке выберите <span class="ui">Узлы</span>.</li>
+      <li>Анимация останавливается, и модель переходит в свой покой. Именно к нему файл привязывает меш: фигура на корточках, вполоборота отвёрнутая от переда, одна рука над головой. Красные и белые куски у бедра — это кровавые ошмётки из анимации разложения, которые остальные анимации держат вне поля зрения.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-edit-play.webp"><img src="../img/repose-edit.webp" width="1280" height="740" loading="lazy" alt="Окно в режиме правки с подсвеченной на рейке вкладкой «Узлы»; бугай на корточках в правой части вида, поверх него нарисован скелет."></a>
+  <figcaption><span class="ui">Править модель</span>, <span class="ui">Править</span>, затем <span class="ui">Узлы</span> на рейке. По пути указатель на мгновение задерживается на вкладке <span class="ui">UV</span>; её не нажимают.</figcaption>
+</figure>
+<div class="note"><p><strong>Почему такой покой проигрывается правильно.</strong> Ключ говорит, куда идёт кость, считая от того места, где она покоится. Задайте кости плохой покой и дайте каждому ключу поворот, который его отменяет, и анимация будет выглядеть так же, как на хорошем покое. Таковы многие файлы Definitive Edition, и поэтому никто из играющих в игру этого не видит.</p></div>
+
+<h2 id="solve">3. Включите «Позирование» и вычислите позу</h2>
+<p>В рабочей области <span class="ui">Узлы</span> инструменты <span class="ui">Переместить</span> и <span class="ui">Поворот</span> сдвигают скелет под скином и оставляют меш на месте. Режим <span class="ui">Позирование</span> это меняет. Позирование: двигайте или поворачивайте любой узел, и меш следует за ним; когда поза верна, сделайте её позой покоя. Инструмент «T-поза» внутри.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-report.webp" width="315" height="545" loading="lazy" alt="Раздел «Т-поза» после вычисления: пять флажков, кнопки «A-поза HD» и «Строгая T», ползунок на 45 градусах, строка «HD-близнец: grunt», кнопка «Вычислить», а под ней четыре строки для рук и ног и строка «Ничто не отклоняется больше чем на 5°.»">
+    <figcaption>Отчёт под кнопкой <span class="ui">Вычислить</span>. По строке на конечность: насколько она повёрнута, откуда взята её цель и попала ли она в неё.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите <span class="ui">Позирование</span> в группе <span class="ui">Преобразование</span> на ленте. Панель переходит на вкладку <span class="ui">Позирование</span>, а под параметрами <span class="ui">Система</span> и <span class="ui">Привязка</span> появляется подсвеченная кнопка <span class="ui">Авто-IK</span>.</li>
+      <li>В разделе <span class="ui">Т-поза</span> вкладки пять флажков. <span class="ui">Руки</span>, <span class="ui">Ноги</span>, <span class="ui">Кисти и стопы</span> и <span class="ui">Симметрия</span> изначально отмечены. Запись отмечает ещё и <span class="ui">Позвоночник и голова</span>, чтобы вычисление могло повернуть также позвоночник, шею и голову.</li>
+      <li>Под флажками есть строка «HD-близнец: grunt». Программа нашла в игре модель Reforged того же юнита, и каждая кость будет нацелена туда, куда смотрит кость той модели. Когда близнеца нет, целями служит поза, измеренная по моделям Reforged в целом.</li>
+      <li>Нажмите <span class="ui">Вычислить</span>: «Выпрямить каждую конечность, названную записью рига, в её каноническом направлении. Передвинутое вручную остаётся как есть.» По пути туда запись задерживает указатель на кнопке <span class="ui">A-поза HD</span>, подсказка которой говорит, что это за поза: «Руки на 45 градусов вниз и 11 назад, локти 21, колени согнуты, стопы на 11 градусов наружу: поза, в которой поставляется каждый HD-риг Reforged.»</li>
+      <li>Бугай стоит. Верхняя строка вкладки гласит «в позе: 18, ваших: 0»: повёрнуто восемнадцать суставов, и ни один из них вручную. У имени вкладки появляется точка, потому что поза — такая же правка, как любая другая, и команда <span class="ui">Отменить</span> её отменяет.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-solve-play.webp"><img src="../img/repose-solve.webp" width="1280" height="785" loading="lazy" alt="В виде бугай после вычисления стоит, руки в стороны и вниз, а вкладка «Позирование» рядом перечисляет четыре конечности как попавшие в цель."></a>
+  <figcaption><span class="ui">Позирование</span>, один флажок и <span class="ui">Вычислить</span>. Чтобы прийти сюда, руки были повёрнуты на 89 и 67 градусов, а ноги — на 67 и 99.</figcaption>
+</figure>
+<div class="note"><p><strong>Модель пока не изменилась.</strong> Поза лежит поверх покоя, а меш, опорные точки и ключи остались прежними. Удерживайте <kbd>Пробел</kbd>, чтобы увидеть покой вместо позы. Кнопка <span class="ui">Сбросить позу</span> в конце вкладки очищает позу: «Вернуть каждый узел в покой одним шагом.»</p></div>
+
+<h2 id="head">4. Поднимите голову</h2>
+<p>Вычисление оставляет голову бугая опущенной и повёрнутой в сторону, лицом под рога. Отчёт не возражает: его строка <span class="ui">голова</span> сравнивает кость, которая идёт вверх к голове от последнего сустава шеи, с такой же костью близнеца. Он не смотрит, куда обращено лицо, и по его мерке эта голова правильная. Глаз говорит другое, и следующие два шага делаются на глаз.</p>
+<ol>
+  <li>Нажмите <span class="ui">Список</span> в группе <span class="ui">Выделение</span> на ленте (<kbd>L</kbd>). Введите <code>head</code> в поле вверху окна: дерево оставляет подходящие строки и строки над ними. Щёлкните <code>bone_head</code> и нажмите <span class="ui">Выбрать</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-list-play.webp"><img src="../img/repose-list.webp" width="1280" height="871" loading="lazy" alt="Бугай спереди после вычисления, голова опущена, гизмо теперь на его голове."></a>
+  <figcaption><span class="ui">Список</span>, <code>head</code>, <code>bone_head</code>, <span class="ui">Выбрать</span>. Суставы шеи сидят один в другом, и щелчок в виде берёт тот, что ближе. По имени надёжнее.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Первая попытка записи — не на том суставе.</strong> Перед этим роликом она открывает окно <span class="ui">Список</span>, вводит <code>head</code> и выбирает <code>neck_C0_1_jnt</code>, двумя строками выше <code>bone_head</code>. Она дважды поворачивает этот сустав инструментом <span class="ui">Поворот</span> и отменяет второй поворот командой <span class="ui">Отменить</span>. Первый, на десять градусов, остаётся в позе до конца как один из «ваших». Если вы повернули сустав, который не собирались, нажимайте <span class="ui">Отменить</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), пока счёт вверху вкладки не станет таким, каким был.</p></div>
+<ol start="2">
+  <li>Выберите <span class="ui">Переместить</span> (<kbd>W</kbd>). Плашка рядом с гизмо говорит, что сделает перетаскивание, и на голове на ней написано <span class="ui">Цепочка</span>: голова идёт туда, куда её тянут, а суставы шеи сгибаются, чтобы это позволить.</li>
+  <li>Вращайте вид, пока не увидите голову сбоку. Тяните один из квадратов гизмо, которые двигают в плоскости, вверх и назад, пока голова не сядет над плечами. Запись тянет квадрат, глядя в три четверти спереди, а затем стрелку, глядя спереди, чтобы поставить голову по центру.</li>
+  <li>Верхняя строка вкладки теперь считает то, что задано вручную, а на кнопке написано «Решить — сохранит ваши 2»: второе вычисление не тронуло бы эти суставы.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-move-play.webp"><img src="../img/repose-head-move.webp" width="1280" height="785" loading="lazy" alt="Бугай спереди с поднятой головой, на голове гизмо перемещения, а под ним плашка с надписью «Цепочка»."></a>
+  <figcaption><span class="ui">Переместить</span> на голове при включённом <span class="ui">Авто-IK</span>. Шея сгибается, и голова поднимается вместе с ней.</figcaption>
+</figure>
+<div class="note"><p><strong>Теперь отчёт перечисляет голову — с отклонением в 45 градусов, когда этот шаг сделан.</strong> Подъём головы увёл кость, которую измеряет эта строка, от кости близнеца. На этой модели строка и глаз расходятся, и когда поза становится покоем, эту строку ничто не читает. Доверяйте глазу.</p></div>
+<div class="note warn"><p><strong>Перетаскивание, которое зашло слишком далеко, отменяют, а не тянут обратно.</strong> После этого ролика запись ещё раз тянет голову сбоку, отчёт подскакивает, и она нажимает <span class="ui">Отменить</span>. Это правильный ответ: команда <span class="ui">Отменить</span> возвращает каждый сустав шеи точно на место, а второе перетаскивание на глаз — нет.</p></div>
+
+<h2 id="turn">5. Поверните голову вперёд</h2>
+<ol>
+  <li>Не снимая выделения с головы, выберите <span class="ui">Поворот</span> (<kbd>E</kbd>). На плашке написано <span class="ui">Повернуть</span>, а гизмо — это набор колец, по одному на каждую ось.</li>
+  <li>Тяните кольцо, которое лежит плашмя вокруг головы, чтобы повернуть её лицом вперёд. Показание у гизмо следует за перетаскиванием; запись останавливается на 37 градусах.</li>
+  <li>Обойдите видом сверху и сзади, чтобы увидеть, что осталось, затем тяните вертикальное кольцо, чтобы приподнять лицо: в записи это 17 градусов.</li>
+  <li>Посмотрите спереди. Лицо смотрит прямо вперёд, а верхняя строка гласит «в позе: 19, ваших: 3».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-turn-play.webp"><img src="../img/repose-head-turn.webp" width="1280" height="785" loading="lazy" alt="Бугай в три четверти спереди, голова поднята и смотрит вперёд, поверх него нарисован скелет, ничего не выделено."></a>
+  <figcaption>Два кольца: одно — чтобы повернуть голову лицом вперёд, другое — чтобы приподнять её.</figcaption>
+</figure>
+<div class="note"><p><strong>Строка головы в отчёте не меняется, пока вы поворачиваете.</strong> Она измеряет кость, которая идёт вверх к голове, а поворот вокруг собственного сустава головы оставляет эту кость на месте. В строке стоит 45.1 и до этих двух поворотов, и после них.</p></div>
+
+<h2 id="hands">6. Отведите кисти в стороны</h2>
+<p>Этот шаг — дело вкуса. Вычисление поставило руки туда, где они у бугая Reforged. Запись хочет, чтобы кисти были дальше от тела.</p>
+<ol>
+  <li>Щёлкните сустав на запястье. Если задержать указатель на суставе, он будет назван ещё до щелчка: этот — <code>arm_L0_end_jnt</code>.</li>
+  <li>Выберите <span class="ui">Переместить</span>. На кисти плашка говорит <span class="ui">Тянуться</span>: кисть идёт туда, куда её тянут, а локоть и плечо поворачиваются, чтобы она могла дотянуться.</li>
+  <li>Поверните вид к модели спереди и тяните квадрат гизмо наружу. Затем щёлкните другое запястье, <code>arm_R0_end_jnt</code>, и сделайте то же.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-hands-play.webp"><img src="../img/repose-hands.webp" width="1280" height="785" loading="lazy" alt="Бугай спереди, обе руки разведены чуть шире, чем раньше, гизмо перемещения на его правом запястье."></a>
+  <figcaption>Запястье, <span class="ui">Переместить</span>, перетаскивание; затем другое запястье.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Каждую кисть тянут на глаз, и две руки в итоге получаются разными.</strong> По отчёту левая рука отклоняется от цели на 11.2 и 12.5 градуса, а правая — на 9.4 и 11.0. Перед первым перетаскиванием отметьте флажок <span class="ui">Зеркально</span> вверху вкладки: «Конечность или узел, сдвинутый или повёрнутый сам по себе, ведёт за собой пару с другой стороны, зеркально относительно фигуры.» Тогда одно перетаскивание двигает обе руки одинаково, и второе не нужно.</p></div>
+<figure class="cut">
+  <img src="../img/repose-off.webp" width="315" height="168" loading="lazy" alt="Список «Ещё не на месте» в отчёте: четыре строки для двух рук, с отклонением от 9.4 до 12.5 градуса, и одна для головы — 45.1.">
+  <figcaption>Что говорит отчёт после обоих перетаскиваний.</figcaption>
+</figure>
+
+<h2 id="rest">7. Сделайте позу покоем</h2>
+<ol>
+  <li>Щёлкните пустое место вида, чтобы ничего не было выделено, и обойдите видом фигуру. Это последний взгляд перед тем, как модель изменится.</li>
+  <li>Прокрутите вкладку до конца. В поле <span class="ui">Анимации</span> выбрано <span class="ui">играют как раньше</span>: «Каждый клип выглядит точно как раньше: меняется только поза покоя. То, что нужно восстановленной T-позе.» Оставьте так.</li>
+  <li>Раздел <span class="ui">Что это сделает</span> перечисляет, чего будет стоить изменение, до того как вы за него заплатите. Прочитайте его; список рядом с картинкой объясняет, что значат его строки.</li>
+  <li>Нажмите <span class="ui">Сделать позой покоя</span>: «Перенести меш, опорные точки, кадры привязки и каждый ключ в эту позу и очистить позу. Анимации проигрываются так же.» Верхняя строка возвращается к «в позе: 0, ваших: 0». Фигура не двигается: поза теперь и есть покой, и поверх него ничего не лежит.</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-would.webp" width="315" height="605" loading="lazy" alt="Конец вкладки «Позирование»: в поле «Анимации» выбрано «играют как раньше», отмечен флажок «В пользу анимаций», пять строк под заголовком «Что это сделает», четырнадцать строк, которые начинаются словами «неравномерный масштаб», и кнопки «Сделать позой покоя» и «Сбросить позу».">
+  </figure>
+  <div>
+    <ul>
+      <li><strong>В позе: 19; вместе с ними движутся узлов: 121.</strong> Суставы позы и всё, что на них висит.</li>
+      <li><strong>Вершин смещено.</strong> Меш перестраивается стоя: каждая вершина идёт туда, куда её теперь ставят её кости.</li>
+      <li><strong>Ключей переписано: 63188, добавлено: 37.</strong> Каждый ключ каждой анимации заново отсчитывается от нового покоя. Благодаря этому анимации выходят прежними.</li>
+      <li><strong>Худшая вершина — 15.74% модели.</strong> Вершина, которая следует за одной костью, встаёт точно. Вершину, поделённую между костями, каждая тянет в свою сторону, и это самое большое расхождение среди всех вершин, в долях размера модели.</li>
+      <li><strong>Неравномерный масштаб</strong> — по строке на узел. Эти суставы несут масштаб, не одинаковый по всем осям, а его смена покоя не может перенести чисто. Они перечислены и оставлены как есть.</li>
+    </ul>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-rest-play.webp"><img src="../img/repose-rest.webp" width="1280" height="785" loading="lazy" alt="Бугай стоит, вид спереди, скелет нарисован белым, а верхняя строка вкладки «Позирование» гласит «в позе: 0, ваших: 0»."></a>
+  <figcaption>Взгляд со всех сторон, конец вкладки и <span class="ui">Сделать позой покоя</span>.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Запись сначала отмечает флажок <span class="ui">В пользу анимаций</span>, хотя нужды в этом не было.</strong> Его подсказка: «Решить каждую вершину на тот покой, который меньше всего смещается по клипам, вместо одного скиннинга. Плохо обслуженных вершин становится примерно на треть меньше, но сама сетка покоя уезжает на несколько процентов модели — поэтому по умолчанию чистая поза.» В отчёте записи этот флажок увеличивает число смещённых вершин с 8070 до 8662, добавляет строку «сетка покоя смещается на 4.76% модели» и оставляет худшую вершину там же, где она была, потому что эта строка измеряет то, чего флажок не меняет. Для покоя, с которым вы собираетесь работать, оставьте его неотмеченным: тогда покой, который вы получите, — в точности та поза, которую вы сделали.</p></div>
+
+<h2 id="preview">8. Проиграйте</h2>
+<ol>
+  <li>На рейке выберите <span class="ui">Просмотр</span>. <code>Stand 1</code> проигрывается так же, как в шаге 1.</li>
+  <li>Выберите <code>Walk 1</code> в списке <span class="ui">Анимация</span>, повращайте вид и вернитесь к <code>Stand 1</code>. Анимации — те, что поставляет игра, а покой под ними — не тот, что поставляет она.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-preview-play.webp"><img src="../img/repose-preview.webp" width="1280" height="600" loading="lazy" alt="Бугай в режиме просмотра, вид спереди, стоит с опущенным топором, как в шаге 1."></a>
+  <figcaption>Те же две анимации, что и до изменения.</figcaption>
+</figure>
+
+<h2 id="save">Затем сохраните</h2>
+<div class="note warn"><p><strong>Запись останавливается здесь, не сохранив.</strong> Точка у имени вкладки всё ещё на месте, и закрытие вкладки потеряло бы новый покой.</p></div>
+<ol>
+  <li>Нажмите <span class="ui">Сохранить</span> на ленте (<kbd>Ctrl</kbd>+<kbd>S</kbd>). Модель взята из игры, и собственного файла у неё пока нет, поэтому первое сохранение спрашивает имя. Подсказка кнопки: «Сохранить модель как файл WEM (.wem); последующие сохранения записываются в него без вопроса».</li>
+  <li>Чтобы получить файл, который читает игра, нажмите <span class="ui">Экспорт</span> и выберите <span class="ui">Экспорт в MDX</span>.</li>
+</ol>
+<p>В любом случае собственные файлы игры остаются прежними. Модель была прочитана из её архивов, а то, что вы сохраняете, — ваш файл.</p>
+
+<h2 id="next">Что дальше</h2>
+<p>На вкладке есть больше, чем использует запись. Кнопка <span class="ui">Строгая T</span> вычисляет T как в учебнике вместо позы Reforged: «Руки горизонтально, каждый сустав прямой, стопы вперёд: для ретаргета на риг, которому нужна T как в учебнике.» Раздел <span class="ui">Из клипа</span> начинает с момента анимации: «Заменить всю позу клипом в этот момент. Дальше это обычная поза: поправьте её вручную и сделайте позой покоя.» А четыре кнопки под заголовком <span class="ui">Выделение</span> действуют на выделенные вами суставы: <span class="ui">Обнулить</span>, <span class="ui">Отразить с другой стороны</span>, <span class="ui">Выпрямить эту конечность</span> и <span class="ui">Как у близнеца</span>.</p>
+<p>Теперь бугай стоит, когда его ничто не двигает, и рабочим областям, которые начинают с покоя, есть с чего начать: <a href="mesh.html">Меш</a> — чтобы менять его форму, <a href="skin.html">Скин</a> — для его весов, <a href="animations.html">Анимации</a> — чтобы ставить его в позы и ставить ключи. Любую другую модель Definitive Edition ставят на ноги тем же способом, а когда вычисление не оставляет ничего, что вам хочется изменить, вся работа — это шаги с 1 по 3 и шаг 7.</p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

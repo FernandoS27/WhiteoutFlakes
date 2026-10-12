@@ -1,0 +1,32 @@
+{
+  "_lang": "Italiano",
+  "eyebrow": "Passo per passo",
+  "title": "Tutorial",
+  "standfirst": "Ogni tutorial segue un lavoro dal primo clic al risultato finito, con una clip per ogni passo. Scegline uno in base a ciò che realizza.",
+
+  "house.alt": "Una piccola casa con una lastra del pavimento smussata, quattro pareti e un tetto a falde con un copricolmo.",
+  "house.title": "Una casa da un cubo",
+  "house.text": "Un cubo diventa una piccola casa: pareti, un tetto sporgente, un timpano rientrato e angoli smussati. Poi viene specchiata, tagliata e piegata fuori squadra.",
+  "house.meta": "{{UIT:ribbon.mode.mesh}} · dieci passi · non richiede né un gioco, né una texture, né un file",
+
+  "uv.alt": "L'Editor UV con una tessera piena di pezzi dai bordi dritti, accanto alla casa con cuciture rosse lungo i suoi spigoli.",
+  "uv.title": "Una mappa UV per la casa",
+  "uv.text": "La casa riceve una mappa su cui dipingere: cuciture tagliate lungo i suoi orli, un solo comando per appiattire e impacchettare i pezzi, e due anelli da sistemare. Con un avvertimento ovunque la registrazione sbagli.",
+  "uv.meta": "{{UIT:ribbon.mode.uv}} · dieci passi · non richiede un gioco: la casa è nella cartella samples, prima e dopo",
+
+  "mats.alt": "La casa dipinta: un tetto di ardesia blu, telai di legno scuro sull'intonaco, finestre illuminate e una base di pietra.",
+  "mats.title": "Profili e materiali per la casa",
+  "mats.text": "La casa mappata riceve un profilo Reforged accanto a quello Classic, tre immagini dipinte entrano come texture, con esse si crea un materiale, e la mesh lo riceve da indossare. Poi la casa viene piegata un po' e salvata.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}} e {{UIT:ribbon.mode.mesh}} · dieci passi · la casa e le sue immagini sono nella cartella samples; un passo che puoi saltare legge i file di Warcraft III",
+  "mana.alt": "L'Elementale dell'Acqua di Warcraft III con un corpo viola e marmorizzato, in piedi in uno spruzzo d'acqua azzurra.",
+  "mana.title": "Un elementale del mana",
+  "mana.text": "L'Elementale dell'Acqua di Warcraft III viene ridipinto con i cinquanta fotogrammi di una fontana, i fotogrammi vengono messi in riproduzione in ciclo, e il motivo viene fatto scorrere sul suo corpo.",
+  "mana.meta": "{{UIT:ribbon.mode.materials}} e {{UIT:ribbon.mode.animations}} · tredici passi · richiede Warcraft III: Reforged",
+
+  "repose.alt": "Il grunt di Warcraft III in piedi di fronte alla vista con le braccia tese in fuori e verso il basso, lo scheletro disegnato sopra in bianco.",
+  "repose.title": "Una posa di riposo per il grunt",
+  "repose.text": "Un modello della Definitive Edition sta a riposo accovacciato e contorto. Una sola pressione lo mette nella posa in cui sta a riposo il suo modello Reforged, la testa e le mani si sistemano a mano, e la posa diventa il riposo con ogni animazione riprodotta come prima.",
+  "repose.meta": "{{UIT:ribbon.mode.nodes}} · otto passi · richiede Warcraft III con la grafica Definitive Edition",
+
+  "how.p1": "I passi seguono delle registrazioni, e ognuno nomina che cosa è stato premuto e perché funziona. Se le parti della finestra ti sono nuove, leggi prima <a href=\"index.html\">La finestra</a> e <a href=\"navigation.html\">Muoversi nella vista</a>."
+}

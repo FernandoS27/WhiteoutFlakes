@@ -1,0 +1,37 @@
+{
+  "_lang": "Français",
+  "title": "Effets",
+  "standfirst": "Effets modifie les émetteurs de particules et les rubans. Le modèle quitte la vue et l'effet sélectionné est joué seul sur une scène, où sa zone, sa dispersion et son vol sont des poignées à faire glisser, et où son apparence au cours de la vie d'une particule est exposée dans le panneau.",
+
+  "alt.shot": "L'espace de travail Effets : un nuage de particules violettes sur une scène vide, avec des contours blancs et un axe orange dessinés par-dessus, le panneau Effets à droite avec une liste d'effets, une grille de cellules de texture et une bande de couleurs sur la vie de la particule, et sept repères numérotés.",
+  "fig.shot": "{{UI:ribbon.mode.effects}} : l'un des émetteurs de particules d'un modèle sur la scène, avec {{UI:effects.tool.flight}} en main.",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}.</strong> {{UI:effects.new}}, {{UI:effects.duplicate}}, {{UI:effects.delete}} et {{UI:effects.rename}}.",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}.</strong> Quelle partie de l'effet modifient les poignées dans la vue. Pour ce type d'émetteur : {{UI:effects.tool.area}}, {{UI:effects.tool.spread}}, {{UI:effects.tool.flight}} et {{UI:effects.tool.aim}}.",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}.</strong> {{UI:effects.motion}}, {{UI:effects.show}} et {{UI:effects.emit}} : comment la scène porte l'effet et ce qui se tient à côté de lui.",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}.</strong> Lire, redémarrer et avancer pas à pas, la vitesse, et laquelle des animations du modèle est en cours.",
+  "leg.view": "<strong>La scène.</strong> L'effet, avec par-dessus les poignées de l'outil en main.",
+  "leg.panel": "<strong>Le panneau {{UI:effects.panel.title}}.</strong> Les effets du modèle, puis le formulaire de celui qui est sélectionné : {{UI:effects.texture}}, {{UI:effects.life}}, {{UI:effects.numbers}}.",
+  "leg.strip": "<strong>La bande.</strong> Où en est l'animation, et si l'effet y émet.",
+
+  "for.p1": "Un effet est un nœud, et c'est dans <a href=\"nodes.html\">Nœuds</a> qu'il est placé et lié. Mais ce qui en fait un effet, c'est un long formulaire de nombres et une apparence qui ne se voit qu'en mouvement. Cet espace de travail retire donc le modèle de l'écran et joue l'effet seul, de la même façon à chaque fois, pour qu'un changement se voie pour ce qu'il est.",
+  "for.p2": "Les types sont ceux de Warcraft III. L'infobulle de {{UI:effects.new}} les nomme : « {{UIT:effects.new.tip}} » Le rail n'a {{UI:ribbon.mode.effects}} que pour un modèle dont le profil peut contenir l'un d'eux.",
+
+  "c.ribbon": "Un ruban a trois outils à lui à la place des trois premiers.",
+  "c.next": "L'effet d'avant, et celui d'après, dans la liste du panneau.",
+
+  "s.animation": "<strong>{{UI:effects.animation}}.</strong> {{UIT:effects.animation.tip}} Un effet qui a l'air mort est souvent simplement dans une animation où il n'émet pas.",
+  "s.motion": "<strong>{{UI:effects.motion}}.</strong> {{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}.</strong> {{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}.</strong> {{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}.</strong> {{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}.</strong> {{UIT:effects.tick.tip}}",
+
+  "w.1": "Choisissez un effet dans la liste du panneau. {{KEY:effects_previous}} et {{KEY:effects_next}} la parcourent.",
+  "w.2": "Choisissez une animation dans laquelle l'effet émet : celles qui sont marquées * dans la liste déroulante {{UI:effects.animation}}.",
+  "w.3": "Façonnez-le dans la vue avec les outils du gizmo, {{KEY:effects_tool_1}} à {{KEY:effects_tool_4}}.",
+  "w.4": "Réglez son apparence dans le panneau : la texture et lesquelles de ses cellules sont jouées, puis la couleur, l'opacité et la taille au début, au milieu et à la fin de la vie d'une particule.",
+  "w.5": "Lisez {{UI:effects.numbers}}. Cette section compare le nombre de particules vivantes sur la scène à ce que le jeu réserve pour l'émetteur, et le formulaire affiche un avertissement en orange là où un réglage risque de mal tourner.",
+  "note": "<strong>Un ruban doit bouger.</strong> Un ruban est une traînée : immobile, il ne dessine rien. Donnez à la scène un {{UI:effects.motion}} autre qu'{{UI:effects.motion.still}}.",
+
+  "next": "Suite : Animations"
+}

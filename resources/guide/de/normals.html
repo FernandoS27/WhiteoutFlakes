@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Normalen - WhiteoutFlakes-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Für die linke Hand</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part current" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Zwei Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#controls">Die Bedienelemente der Animationsübertragung</a>
+<a class="sec" href="workshop.html#work">So läuft die Arbeit</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profile und Materialien für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Sehen, was fehlt</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#more">5. Drei weitere, durch die anderen zwei Türen</a>
+<a class="sec" href="tutorial-materials.html#material">6. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#save">10. Ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="normals">
+<p class="eyebrow">Bearbeitungsmodus · Arbeitsbereich</p>
+<h1>Normalen</h1>
+<p class="standfirst">Der Arbeitsbereich Normalen entscheidet, wie die Oberfläche das Licht fängt: welche Kanten weich schattieren und welche hart, wo eine Normale von Hand gebogen wird, und die Tangenten, durch die eine Normal-Map gelesen wird. Nichts davon bewegt einen Vertex.</p>
+
+<figure class="shot">
+  <img src="../img/ws-normals.webp" width="1600" height="900" loading="lazy" alt="Der Arbeitsbereich Normalen: ein Held, in flachen Pastellflecken gezeichnet, eine Farbe für jede Glättungsgruppe, rechts das Normalen-Panel, das vier Arten von Problemen mit den Schaltflächen Auswählen und Beheben auflistet, und acht nummerierte Markierungen.">
+  <figcaption><span class="ui">Normalen</span>, als <span class="ui">Clay</span> gezeichnet, mit <span class="ui">Gruppen</span> an: jede Glättungsgruppe in einer eigenen Farbe.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Auswählen</span>.</strong> Die Ebene, die drei Werkzeuge (<span class="ui">Auswählen</span>, <span class="ui">Ausrichten</span> und <span class="ui">Drehen</span>) und die Auswahl nach Schleife, nach Glättungsgruppe oder nach harter Kante.</li>
+  <li><strong><span class="ui">Glätten</span>.</strong> <span class="ui">Auto-Glätten</span>, <span class="ui">Hart</span>, <span class="ui">Weich</span> und <span class="ui">Gruppe</span>.</li>
+  <li><strong><span class="ui">Normalen</span>.</strong> Was mit Normalen einzeln gemacht wird: <span class="ui">Bevorzugen</span>, <span class="ui">Behalten</span>, <span class="ui">Zurücksetzen</span>, Kopieren und Einfügen, <span class="ui">Umkehren</span>.</li>
+  <li><strong><span class="ui">Tangenten</span>.</strong> <span class="ui">Neu aufbauen</span> erzeugt sie neu aus den Normalen und den UVs.</li>
+  <li><strong><span class="ui">Prüfen</span>.</strong> Die Zahl der Probleme. Das Panel listet sie auf.</li>
+  <li><strong>Das Panel <span class="ui">Normalen</span>.</strong> Die Probleme nach Art, die Glättungsbefehle mit ihrem Winkel, dann eine Karte für jede Gruppe des Menübands.</li>
+  <li><strong>Der Hinweis.</strong> Was ein Klick auf der Ebene tut, die gerade gilt.</li>
+  <li><strong>Die Ansichtsleiste.</strong> Wie das Modell gezeichnet wird, während an seinen Normalen gearbeitet wird, wird hier gewählt, nicht im Menüband: <span class="ui">Clay</span> auf der zweiten Plakette, und die Glättungsgruppen, die harten Kanten und die Normalenlinien auf der dritten.</li>
+</ol>
+
+<h2 id="for">Wofür er da ist</h2>
+<p>Ob eine Kante als Knick oder als Rundung erscheint, steckt nicht in der Form. Es steckt in den Normalen auf beiden Seiten der Kante. Wo beide Seiten eine Normale teilen, rollt das Licht über die Kante, und die Kante ist <strong>weich</strong>. Wo sie es nicht tun, bricht das Licht, und die Kante ist <strong>hart</strong>. Dieser Arbeitsbereich legt das fest, Kante für Kante oder für alles auf einmal nach Winkel. Die Polygone, die von harten Kanten umschlossen werden, sind eine <strong>Glättungsgruppe</strong>.</p>
+<p>Darüber hinaus bearbeitet er Normalen direkt: sie von einem Punkt weg ausrichten, sie drehen, eine auf andere kopieren. Eine von Hand gesetzte Normale ist <strong>benutzerdefiniert</strong> und bleibt, wie sie gesetzt wurde, bis <span class="ui">Zurücksetzen</span> sie zurückgibt. Und er baut <strong>Tangenten</strong> neu auf, durch die eine Normal-Map gelesen wird und die falsch werden, wenn sich die UVs oder die Normalen unter ihnen ändern.</p>
+
+<h2 id="controls">Die wichtigsten Bedienelemente</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Auto-Glätten</span></td><td>Hart, wo sich Flächen in mehr als dem Winkel treffen, sonst weich. Das ist ein Anfang: mit Hart, Weich und Gruppe fertigstellen</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">Hart</span></td><td>Harte Schattierung. Kanten: diese Kanten. Polygone: alle ihre Kanten, sodass sie flach schattiert werden. Vertices: alle Kanten an ihnen</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Weich</span></td><td>Weiche Schattierung. Kanten: diese Kanten. Polygone: jede Kante zwischen zweien von ihnen. Vertices: alle Kanten an ihnen</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Gruppe</span></td><td>Eine Glättungsgruppe: weich innerhalb der gewählten Polygone, hart um sie herum</td><td class="keys"><kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Bevorzugen</span></td><td>Diese Polygone werden flach schattiert; die umliegenden biegen sich ihnen entgegen</td><td class="keys"><kbd>F</kbd></td></tr>
+      <tr><td><span class="ui">Ausrichten</span></td><td>Normalen zeigen vom Griff weg. Griff ziehen; beim Loslassen werden sie gesetzt</td><td class="keys"><kbd>W</kbd></td></tr>
+      <tr><td><span class="ui">Drehen</span></td><td>Die gewählten Normalen drehen. Beim Loslassen werden sie gesetzt</td><td class="keys"><kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Normale kopieren</span></td><td>Die Normale unter dem Zeiger übernehmen</td><td></td></tr>
+      <tr><td><span class="ui">Normale einfügen</span></td><td>Die kopierte Normale auf die Auswahl schreiben</td><td></td></tr>
+      <tr><td><span class="ui">Behalten</span></td><td>Diese Normalen so, wie sie sind, als benutzerdefiniert markieren, damit sie sich beim Umformen des Meshes mit ihren Flächen drehen</td><td></td></tr>
+      <tr><td><span class="ui">Zurücksetzen</span></td><td>Zurück zu automatisch</td><td class="keys"><kbd>X</kbd></td></tr>
+      <tr><td><span class="ui">Umkehren</span></td><td>Die ausgewählten Polygone umkehren. Sie lösen sich an ihrem Rand; die Datei merkt es nicht</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>N</kbd></td></tr>
+      <tr><td><span class="ui">Neu aufbauen</span></td><td>Die Tangenten aus den Normalen und den UVs neu aufbauen: die der Auswahl oder, ohne Auswahl, die aller Meshes</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Einrichten</h2>
+<ul>
+  <li><strong>Eine Ansicht, die Schattierung zeigt und sonst nichts.</strong> Sie wird auf der <a href="navigation.html#menu-modes">Ansichtsleiste</a> eingestellt, und das Rad wiederholt sie. Die zweite Plakette hat <span class="ui">Clay</span>: Grau beleuchtet, ohne Texturen und Normal-Maps. Die dritte hat <span class="ui">Gruppen</span>: Eine Farbe für jede Glättungsgruppe. <span class="ui">Harte Kanten</span>: Harte Kanten fett gezeichnet. <span class="ui">Linien</span>: Eine Linie entlang jeder Normale: die der Auswahl oder, ohne Auswahl, alle. Die Tangenten werden von derselben Plakette aus gezeichnet.</li>
+  <li><strong>Der Winkel</strong> neben <span class="ui">Auto-Glätten</span> im Panel. Flächen, die sich schärfer als in diesem Winkel treffen, bekommen eine harte Kante. Er beginnt bei 60 Grad.</li>
+  <li><strong><span class="ui">Harte Kanten behalten</span></strong> und <strong><span class="ui">Hart an UV-Nähten</span></strong>, unter <span class="ui">Glätten</span>: was <span class="ui">Auto-Glätten</span> in Ruhe lässt und wo es immer bricht.</li>
+  <li><strong><span class="ui">Gewichtung</span>.</strong> Wie sich die Flächen um einen Vertex seine Normale teilen: <span class="ui">Gleichmäßig</span>, <span class="ui">Nach Winkel</span>, <span class="ui">Nach Flächeninhalt</span> oder <span class="ui">Nach Flächeninhalt und Winkel</span>.</li>
+  <li><strong>Die Ebene.</strong> Die erste nach <span class="ui">Mesh</span> ist automatisch (<kbd>5</kbd>): Ein Klick nimmt die Kante unter dem Zeiger, sonst das Polygon. Sie passt für den größten Teil der Arbeit, denn <span class="ui">Hart</span> und <span class="ui">Weich</span> nehmen Kanten, und <span class="ui">Gruppe</span> nimmt Polygone.</li>
+</ul>
+
+<h2 id="work">So läuft die Arbeit</h2>
+<ol>
+  <li>Stelle auf der Ansichtsleiste die zweite Plakette auf <span class="ui">Clay</span>, oder hake auf der dritten <span class="ui">Gruppen</span> an, sodass nichts als Schattierung zu sehen ist.</li>
+  <li>Drücke <span class="ui">Auto-Glätten</span> und verschiebe den Winkel, bis die meisten Kanten stimmen.</li>
+  <li>Bringe den Rest von Hand in Ordnung: Wähle Kanten aus und drücke <span class="ui">Hart</span> oder <span class="ui">Weich</span>, oder wähle Polygone aus und drücke <span class="ui">Gruppe</span>.</li>
+  <li>Wo eine Fläche, die flach sein sollte, immer noch schattiert, als wäre sie gebogen, wähle sie aus und drücke <span class="ui">Bevorzugen</span>.</li>
+  <li>Baue die Tangenten mit <span class="ui">Neu aufbauen</span> neu auf und arbeite dann ab, was <span class="ui">Prüfen</span> noch auflistet. Jede Art von Problem hat eine Schaltfläche, die es auswählt, und eine, die es behebt.</li>
+</ol>
+<div class="note"><p><strong>Eine Normal-Map wurde für die Normalen gebacken, die das Mesh hatte.</strong> Ändere die Normalen eines Meshes, das eine trägt, und die Map liest sich nicht mehr so, wie sie gemalt wurde; das Panel sagt es, wenn das zutrifft. Und eine Warcraft-III-Datei behält benutzerdefinierte Normalen, wie sie sind, merkt sich aber nicht, dass sie benutzerdefiniert waren.</p></div>
+
+<p class="next"><a href="skin.html">Weiter: Skin</a></p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

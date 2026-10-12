@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: ein Haus aus einem Quader - WhiteoutFlakes-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Für die linke Hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Zwei Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#controls">Die Bedienelemente der Animationsübertragung</a>
+<a class="sec" href="workshop.html#work">So läuft die Arbeit</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profile und Materialien für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Sehen, was fehlt</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#more">5. Drei weitere, durch die anderen zwei Türen</a>
+<a class="sec" href="tutorial-materials.html#material">6. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#save">10. Ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-house">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: ein Haus aus einem Quader</h1>
+<p class="standfirst">Aus einem Quader wird ein kleines Haus: ein Boden, Wände, ein überstehendes Dach mit First, ein zurückgesetzter Giebel und abgefaste Ecken. Dann wird ein Ende auf das andere gespiegelt, die Wände werden für mehr Punkte geschnitten, und das Ganze wird aus dem rechten Winkel gebogen. Zehn Schritte, jeder ein Clip, den du abspielen kannst, und alles im Arbeitsbereich <span class="ui">Mesh</span>.</p>
+
+<figure class="cut">
+  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="Das fertige Haus in der Ansicht: eine abgefaste Bodenplatte, vier Wände und ein Satteldach mit Firstkappe.">
+  <figcaption>Wo das Tutorial endet.</figcaption>
+</figure>
+<p>Die Schritte folgen einer Aufnahme vom Bau des Hauses, und jeder nennt, was gedrückt wurde und warum es funktioniert. Nichts hier braucht ein installiertes Spiel, eine Textur oder eine Datei als Ausgangspunkt. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href="index.html">Das Fenster</a>; die Kamera steht in <a href="navigation.html">In der Ansicht navigieren</a>.</p>
+<div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen in der Aufnahme wurden gekürzt.</p></div>
+
+<h2 id="tools">Was das Haus verwendet</h2>
+<p>Zehn Dinge, jedes in den eigenen Worten des Programms. Die Schritte unten sagen, wo jedes zu finden ist.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Werkzeug</th><th>Was sein Tooltip sagt</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Quader</span></td><td>Form wählen, dann in der Ansicht klicken, um sie zu platzieren, die Grundfläche aufzuziehen und sie aufzurichten. Daraus wird ein neues Mesh.</td><td></td></tr>
+      <tr><td><span class="ui">Polygon</span></td><td>Polygone: Dreiecke, Vierecke und größere</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Kante</span></td><td>Kanten; Diagonalen sind keine Kanten</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Mesh</span></td><td>Ganze Meshes: Material, Farbe, Flags, Zusammenführen</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Einfügen</span></td><td>Ein Ring aus Polygonen innerhalb der Auswahl; die Textur bleibt, wo sie war</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">Extrudieren</span></td><td>Die ausgewählten Polygone mit Wänden ringsum anheben. Die UVs der Wände sind eine Linie der Textur, bis sie abgewickelt werden</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Fase</span></td><td>Jede ausgewählte Kante durch einen Streifen ersetzen</td><td class="keys"><kbd>Strg</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Symmetrisieren</span></td><td>Eine Seite des Meshs durch ein Spiegelbild der anderen ersetzen</td><td class="keys"><kbd>Strg</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Schnitt</span></td><td>Die ausgewählten Polygone entlang einer Ebene schneiden</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Kontroll-Gizmo</span></td><td>Ein Gitter aus Kontrollpunkten um die gewählten Meshes legen: seine Punkte zu bewegen verbiegt die Meshes darin</td><td class="keys"><kbd>Strg</kbd>+<kbd>G</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Zwei weitere sind keine Schaltflächen. Das <strong>Rad</strong> ist das Menü, das ein Rechtsklick in der Ansicht öffnet; die Schritte nutzen es, um die Ebene zu wechseln. Und <strong>Umschalt, zu Beginn eines Ziehens am Gizmo gehalten</strong>, macht aus diesem Ziehen ein Werkzeug; so werden die Wände und das Dach hochgezogen.</p>
+
+<h2 id="new">1. Ein neues Modell</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="Die Schaltfläche Neu des Menübands mit ihrem Tooltip, Neues Modell und dem Tastenkürzel dazu.">
+  </figure>
+  <div>
+    <ol>
+      <li>Drücke <span class="ui">Neu</span> im Menüband oder <kbd>Strg</kbd>+<kbd>N</kbd>.</li>
+      <li>Gib dem Modell einen Namen und wähle das Profil, in dem es erstellt wird. Die Aufnahme nennt es SimpleHouse und nimmt das klassische Warcraft-III-Profil.</li>
+      <li>Drücke <span class="ui">Erstellen</span>. Das Modell öffnet sich im Bearbeitungsmodus, leer. Wähle <span class="ui">Mesh</span> in der Seitenleiste, falls ein anderer Arbeitsbereich zu sehen ist.</li>
+    </ol>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="Der Dialog Neues Modell: ein Namensfeld, drei Profile zur Auswahl sowie Erstellen und Abbrechen.">
+  <figcaption>Der Dialog stellt eine Frage: In welchem Profil wird es erstellt? Das bestimmt seine Materialien, die Datei, als die es geschrieben wird, und woher seine Texturen kommen. Die Wahl ist nicht endgültig: Ein weiteres lässt sich später im Bereich Profile hinzufügen.</figcaption>
+</figure>
+<figure class="shot">
+  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="Das ganze Fenster im Bearbeitungsmodus mit geöffnetem Arbeitsbereich Mesh: ein leeres Gitter in der Ansicht und rechts das Mesh-Panel.">
+  <figcaption>Ein leeres Modell im Arbeitsbereich Mesh. Das Panel rechts hat zwei Tabs: <span class="ui">Übersicht</span> listet die Meshes des Modells auf, und <span class="ui">Erstellen</span> erstellt neue.</figcaption>
+</figure>
+
+<h2 id="floor">2. Der Boden: ein Quader</h2>
+<p>Der Boden ist ein flacher Quader, und er ist die einzige Form, aus der das Haus gemacht wird. Alles danach wird aus diesem einen Mesh herausgezogen.</p>
+<ol>
+  <li>Öffne den Tab <span class="ui">Erstellen</span> des Panels und drücke <span class="ui">Quader</span>.</li>
+  <li>Klicke in der Ansicht dorthin, wo eine Ecke des Bodens hinkommt. Das Panel zählt die Schritte mit: Der erste ist „Klicke auf die erste Ecke“.</li>
+  <li>Bewege den Zeiger. Die Grundfläche folgt ihm über das Gitter. Klicke, um sie festzulegen.</li>
+  <li>Bewege den Zeiger nach oben. Der Quader wächst in die Höhe. Klicke, wenn er so dick ist, wie eine Bodenplatte sein soll. Bis zu diesem letzten Klick geht ein Rechtsklick einen Schritt zurück.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="Ein breiter, flacher Quader, gerade erstellt, liegt auf dem Gitter, daneben der geöffnete Tab Erstellen."></a>
+  <figcaption>Drei Klicks: eine Ecke, die Grundfläche, die Höhe.</figcaption>
+</figure>
+<p>Die Zahlen neben <span class="ui">Größe</span> folgen dem Quader, während er wächst. Es sind halbe Ausdehnungen: seine halbe Breite, seine halbe Tiefe und seine halbe Höhe.</p>
+
+<h2 id="walls">3. Die Wände</h2>
+<p>Die Wände kommen aus der Oberseite des Bodens. Dafür wird diese Fläche für sich allein gebraucht, der Arbeitsbereich muss also Polygone statt ganzer Meshes auswählen: Das ist seine Ebene.</p>
+<ol>
+  <li>Rechtsklicke in die Ansicht. Wähle auf dem Rad <span class="ui">Ebene</span>, dann <span class="ui">Polygon</span>. Die Taste ist <kbd>4</kbd>.</li>
+  <li>Klicke auf die Oberseite der Platte. Sie nimmt die Farbe der Auswahl an, und das Gizmo erscheint auf ihr.</li>
+  <li>Schalte das Gizmo auf Skalieren (<kbd>R</kbd>). Halte <kbd>Umschalt</kbd> und ziehe das Gizmo dann nach innen. Um die Fläche erscheint ein Ring neuer Polygone, und die Fläche schrumpft darin. Dieser Rand ist der Absatz, hinter dem die Wände zurückstehen.</li>
+  <li>Schalte zurück auf Verschieben (<kbd>W</kbd>). Halte <kbd>Umschalt</kbd> und ziehe den Pfeil, der nach oben zeigt. Die Fläche steigt, und unter ihr werden Wände gebaut.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="Die Platte, auf der ein kleinerer Quader steht: die Wände, aus der Oberseite hochgezogen."></a>
+  <figcaption>Die Ebene Polygon, dann zweimal mit Umschalt ziehen: einmal mit Skalieren für den Rand, einmal mit Verschieben für die Wände.</figcaption>
+</figure>
+<div class="note"><p><strong>Umschalt, zu Beginn eines Ziehens am Gizmo gehalten, erzeugt neue Geometrie.</strong> Ein Verschieben extrudiert die Auswahl, ein Skalieren fügt einen Ring in sie ein, und ein Drehen klappt sie um die Kante, die dem Zeiger am nächsten liegt. Ohne Umschalt bewegt dasselbe Ziehen nur, was ausgewählt ist. Umschalt wird einmal gelesen, wenn das Ziehen beginnt, und das ganze Ziehen ist ein Schritt für <span class="ui">Rückgängig</span> (<kbd>Strg</kbd>+<kbd>Z</kbd>).</p></div>
+<p>Während du ziehst, nennt die Beschriftung neben dem Gizmo den Betrag: einen Abstand beim Verschieben, einen Faktor beim Skalieren. Das Mesh-Panel wiederholt die Gesten für die Ebene, auf der du bist. Auf der Ebene Polygon steht dort: „Klicken wählt · Umschalt fügt hinzu · Strg schaltet um · Strg+Umschalt entfernt · Doppelklick Schleife · Gizmo mit Umschalt ziehen extrudiert · Rechtsklick Menü · Alt schwenkt“.</p>
+
+<h2 id="roof">4. Das Dach</h2>
+<p>Das Dach besteht aus denselben zwei Gesten, im Wechsel: mit Umschalt nach oben ziehen für ein neues Band, dann die Oberseite ohne Umschalt skalieren, um dem Band seine Neigung zu geben. Die Oberseite der Wände ist noch ausgewählt, fang also gleich an.</p>
+<ol>
+  <li>Werkzeug Verschieben, mit Umschalt ein wenig nach oben ziehen. Dieses kurze Band ist die Unterseite der Traufe.</li>
+  <li>Werkzeug Skalieren, ohne Umschalt: nach außen ziehen. Die Oberseite wächst, und das Band weitet sich über die Wände hinaus. Das ist der Dachüberstand.</li>
+  <li>Werkzeug Verschieben, wieder mit Umschalt nach oben ziehen, diesmal weiter. Das ist der untere Teil des Dachs.</li>
+  <li>Werkzeug Skalieren, ohne Umschalt, und diesmal nur den Griff ziehen, der quer zum Haus verläuft. Die Fläche wird allein auf dieser Achse schmaler, sodass sich die zwei langen Seiten nach innen neigen und die Enden aufrecht bleiben.</li>
+  <li>Noch einmal: mit Umschalt nach oben ziehen, dann quer verschmälern, bis die Oberseite ein dünner Streifen ist. Dieser Streifen ist der First.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="Das Haus mit einem Satteldach in zwei Neigungen, das über die Wände hinausragt, von einer Ecke aus gesehen."></a>
+  <figcaption>Extrudieren, weiten, extrudieren, verschmälern, extrudieren, verschmälern. Die Fläche obenauf bleibt die ganze Zeit ausgewählt.</figcaption>
+</figure>
+<p>Ein Griff auf einer der Achsen des Gizmos skaliert nur entlang dieser Achse, und das Quadrat zwischen zwei Achsen skaliert beide. Die Dachneigung ist hier Geschmackssache: ziehen, ansehen, wieder ziehen. Jedes Loslassen ist ein Schritt, der sich rückgängig machen lässt.</p>
+
+<h3 id="ridge">Die Firstkappe</h3>
+<p>Der Streifen, der oben übrig ist, wird zur Kappe. Ziehe ihn mit dem Werkzeug Verschieben und Umschalt nach oben, und skaliere ihn dann ohne Umschalt entlang der Länge des Hauses, sodass er an beiden Enden ein wenig übersteht.</p>
+<figure class="clip">
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="Das Dach von oberhalb eines Endes gesehen, mit einer erhöhten Kappe entlang seines Firsts."></a>
+  <figcaption>Noch eine Extrusion, entlang des Firsts verlängert.</figcaption>
+</figure>
+
+<h2 id="gable">5. Ein zurückgesetzter Giebel</h2>
+<p>Die Stirnwand unter dem Dach ist ein Giebel. Hier wird er hinter einen Rahmen zurückgesetzt, mit den zwei Werkzeugen, für die das Ziehen mit Umschalt steht. Als Werkzeuge verwendet, zeigen sie ihren Betrag als Zahl und warten auf <span class="ui">Anwenden</span>.</p>
+<ol>
+  <li>Klicke auf das obere Polygon des Giebels, dann mit Umschalt auf das untere. Das Panel zählt zwei Polygone.</li>
+  <li>Drücke <span class="ui">Einfügen</span> im Abschnitt <span class="ui">Werkzeug</span> des Panels, oder <kbd>I</kbd>. Um die Auswahl wird ein Ring gezeichnet. Ziehe ihn nach innen: „Ring nach innen ziehen für die Einfassung · Anwenden oder Eingabe, Eingabe (Ziffernblock) schließt ab“.</li>
+  <li>Drücke <span class="ui">Extrudieren</span> oder <kbd>Umschalt</kbd>+<kbd>E</kbd> und ziehe den Pfeil des Werkzeugs ins Haus hinein. Eine Höhe unter null drückt die Polygone hinein, statt sie anzuheben.</li>
+  <li>Schließe jedes Werkzeug mit <span class="ui">Anwenden</span> oder <kbd>Eingabe</kbd>, <kbd>Eingabe (Ziffernblock)</kbd> ab.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="Ein Ende des Hauses: Der Giebel sitzt zurückgesetzt in einem Rahmen, der dem Umriss des Dachs folgt."></a>
+  <figcaption>Einfügen für den Rahmen, dann eine negative Extrusion für die Tiefe. Beide bleiben auf <span class="ui">Gruppe</span>, sodass sich die zwei Polygone als ein Stück bewegen.</figcaption>
+</figure>
+<p>Ein geöffnetes Werkzeug hat ein kleines Fenster neben der Auswahl mit seinen Feldern, und dieselben Felder im Panel. Nichts ist endgültig, bis es angewendet wird: <kbd>Esc</kbd> oder ein Rechtsklick verwirft es.</p>
+
+<h2 id="corners">6. Abgefaste Ecken</h2>
+<p>Die Bodenplatte hat vier scharfe senkrechte Ecken. Fase ersetzt jede durch einen flachen Streifen. Das Werkzeug arbeitet an Kanten, also wechselt die Ebene noch einmal.</p>
+<ol>
+  <li>Rechtsklick, <span class="ui">Ebene</span>, <span class="ui">Kante</span>; oder <kbd>2</kbd>.</li>
+  <li>Klicke auf eine senkrechte Eckkante der Platte. Lass die Kamera kreisen und klicke mit Umschalt auf die anderen drei. Das Panel zählt vier Kanten.</li>
+  <li>Drücke <span class="ui">Fase</span> im Panel, oder <kbd>Strg</kbd>+<kbd>B</kbd>. Ziehe den Pfeil für die Breite: „Pfeil für die Breite ziehen · Anwenden oder Eingabe, Eingabe (Ziffernblock) schließt ab“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="Das Haus von einer niedrigen Ecke aus: Jede Ecke der Bodenplatte ist durch einen flachen Streifen abgeschnitten."></a>
+  <figcaption>Vier Kanten, eine Fase. Mit <span class="ui">Segmente</span> auf 1 wird jede Ecke zu einer einzigen flachen Fläche.</figcaption>
+</figure>
+
+<h2 id="mirror">7. Das andere Ende, per Spiegelung</h2>
+<p>Nur ein Ende hat den zurückgesetzten Giebel. Statt das andere von Hand zu bauen, kopiere eine Hälfte des Hauses über die andere. <span class="ui">Symmetrisieren</span> tut das: „Eine Seite des Meshs durch ein Spiegelbild der anderen ersetzen“.</p>
+<ol>
+  <li>Gehe zurück zu ganzen Meshes: Rechtsklick, <span class="ui">Ebene</span>, <span class="ui">Mesh</span>; oder <kbd>5</kbd>. Klicke auf das Haus.</li>
+  <li>Sieh es von der Seite an und ziehe es entlang seiner Länge, bis der Ursprung des Modells, wo sich die zwei Achsenlinien des Gitters kreuzen, unter der Mitte des Hauses liegt.</li>
+  <li>Rechtsklick, <span class="ui">Symmetrisieren</span>, <span class="ui">An Y spiegeln</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="Das Haus von vorn gesehen, als ganzes Mesh ausgewählt, an beiden Enden gleich."></a>
+  <figcaption>Das Mesh wird auf den Ursprung geschoben und dann entlang seiner Länge gespiegelt.</figcaption>
+</figure>
+<div class="note"><p><strong>Vom Rad aus spiegelt Symmetrisieren an der Ebene durch den Ursprung des Modells</strong>, nicht durch die Mitte des Meshes. Deshalb wird das Haus zuerst verschoben. <span class="ui">Von der +-Seite spiegeln</span>, unter dem Rad, sagt, welche Hälfte behalten wird: Ist es eingeschaltet, ersetzt die Hälfte auf der positiven Seite der Achse die andere. Was auf der anderen Hälfte war, ist weg.</p></div>
+
+<h2 id="slice">8. Mehr Punkte zum Biegen</h2>
+<p>Der letzte Schritt biegt das Haus, und eine Oberfläche kann sich nur dort biegen, wo sie Punkte hat. Jede Wand ist noch von einem Ende zum anderen ein einziges flaches Stück, also bekommt sie zuerst zwei Schnitte.</p>
+<ol>
+  <li>Gehe auf die Ebene <span class="ui">Polygon</span> und wähle die Polygone aus, durch die der Schnitt laufen soll. Die Aufnahme nimmt jeweils eine Hälfte des Hauses.</li>
+  <li>Drücke <span class="ui">Schnitt</span> im Panel, oder <kbd>Umschalt</kbd>+<kbd>K</kbd>. Stelle <span class="ui">Ebene</span> auf <span class="ui">Quer zu Y</span>; das stellt die Schnittebene quer zur Länge des Hauses.</li>
+  <li>Platziere die Ebene mit ihrem Gizmo und wende an: „Ebene mit dem Gizmo verschieben oder drehen · Anwenden oder Eingabe, Eingabe (Ziffernblock) schneidet“. Dann mache dasselbe an der anderen Hälfte.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="Das Haus von vorn, mit neuen Kanten, die seine Wand hinauf und über sein Dach laufen."></a>
+  <figcaption>Zwei Schnitte, einer in jeder Hälfte. Der Schnitt läuft durch jedes ausgewählte Polygon, das die Ebene trifft.</figcaption>
+</figure>
+
+<h2 id="bend">9. Verbiegen</h2>
+<p>Ein Haus, das mit dem Lineal gezeichnet ist, sieht auch so aus. Das <span class="ui">Kontroll-Gizmo</span> legt einen Käfig um das Mesh und lässt an dem Käfig ziehen: „Ein Gitter aus Kontrollpunkten um die gewählten Meshes legen: seine Punkte zu bewegen verbiegt die Meshes darin“.</p>
+<ol>
+  <li>Drücke auf der Ebene <span class="ui">Mesh</span>, mit ausgewähltem Haus, <kbd>Strg</kbd>+<kbd>G</kbd>. Die Schaltfläche dazu liegt in der Gruppe <span class="ui">Transformieren</span> des Menübands.</li>
+  <li>Klicke auf einen Kontrollpunkt oder ziehe einen Rahmen um mehrere. Bewege sie mit dem Gizmo. Das Mesh darin folgt: „Kontrollpunkte anklicken oder umrahmen · mit dem Gizmo bewegen · Anwenden oder Eingabe, Eingabe (Ziffernblock) schließt ab“.</li>
+  <li>Drehe die Ansicht und ziehe von einer anderen Seite. Wenn sich das Haus so neigt, wie du es willst, wende an.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="Das Haus in einem Käfig aus Kontrollpunkten; einige Ecken sind nach außen gezogen, und die Wände neigen sich ihnen nach."></a>
+  <figcaption>Ein Gitter aus vier mal vier mal vier Punkten, von denen einige aus der Reihe gezogen sind.</figcaption>
+</figure>
+<p><span class="ui">Unterteilungen</span> legt fest, wie fein der Käfig ist: „Zellen entlang jeder Achse des Gitters: X, Y und Z. Eine neue Anzahl legt ein neues Gitter an, jeder Punkt in Ruhe.“ Und <span class="ui">Zurücksetzen</span> beginnt von vorn: „Jeden Kontrollpunkt dorthin zurücksetzen, wo das Gitter angelegt wurde“.</p>
+
+<h2 id="next">10. Behalten</h2>
+<p><span class="ui">Speichern</span> (<kbd>Strg</kbd>+<kbd>S</kbd>) schreibt das Modell in seine eigene <code>.wem</code>-Datei und fragt beim ersten Mal, wohin. <span class="ui">Exportieren</span> wandelt es stattdessen um: in das Format eines Spiels oder in eines, das ein anderes Programm liest.</p>
+<p>Das Haus hat eine Form und sonst nichts: Das Panel listet es ohne Material auf. Womit es bemalt ist, gehört in den Arbeitsbereich Materialien, und wo eine Textur auf ihm landet, in den Arbeitsbereich UV: <a href="tutorial-uv.html">Eine UV-Karte für das Haus</a> macht von hier aus weiter.</p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

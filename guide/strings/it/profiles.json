@@ -1,0 +1,34 @@
+{
+  "_lang": "Italiano",
+  "title": "Profili",
+  "standfirst": "Profili decide per quali giochi viene scritto il documento. Una geometria, uno scheletro e un set di animazioni possono portare un set di materiali per ogni profilo, e il profilo attivo è quello che ogni altra area di lavoro modifica e che la vista disegna.",
+
+  "alt.shot": "L'area di lavoro Profili: l'eroe in riproduzione nella vista e, a destra, il pannello Profili con una tabella di quattro profili, Warcraft III (Reforged) segnato Attivo e gli altri tre Assente, sotto di essa i dettagli di quello attivo, e due segni numerati.",
+  "fig.shot": "{{UI:ribbon.mode.profiles}}, su un modello Reforged che non contiene ancora nessun altro profilo.",
+  "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} ed {{UI:profiles.delete}}. Segue {{UI:ribbon.group.playback}}, perché un set si giudica da come viene disegnato.",
+  "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.profiles}}.</strong> Una riga per ogni profilo con il suo stato, poi i dettagli di quello selezionato e gli stessi tre comandi.",
+
+  "for.p1": "Un profilo è una destinazione per cui il documento viene scritto, con il proprio modo di disegnare una superficie. Ce ne sono quattro: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}} e {{UI:profiles.name.generic}}. Il pannello lo dice in una riga: «{{UIT:profiles.panel.intro}}» Ogni profilo è in uno di tre stati.",
+  "th.state": "Stato",
+  "th.means": "Il profilo",
+  "st.active": "È quello che viene modificato e disegnato. Ce n'è sempre esattamente uno.",
+  "st.carried": "Ha un set di materiali nel documento, conservato e salvato, ma non è quello sullo schermo.",
+  "st.absent": "Non ha alcun set. {{UI:profiles.add}} ne crea uno.",
+  "for.p2": "Per il profilo selezionato il pannello conta i suoi materiali e le sezioni che disegna, e dice come quale file viene scritto. Un file classico e un file Reforged di Warcraft III sono versioni diverse dello stesso formato, e un documento che contiene entrambi i profili può essere esportato come l'uno o come l'altro.",
+  "for.p3": "{{UIT:profiles.panel.independent}}",
+
+  "c.derive": "Nel pannello, accanto ad {{UI:profiles.add}}: da quale profilo presente viene ricavato il nuovo set.",
+
+  "s.masks": "<strong>Che cosa include ogni profilo.</strong> Un profilo non deve per forza contenere ogni parte del modello. I pannelli <a href=\"nodes.html\">Nodi</a> e <a href=\"mesh.html\">Mesh</a> hanno ciascuno una sezione {{UI:edit.mask.section}}, con una spunta per ogni profilo per cui il nodo o la mesh viene scritto.",
+  "s.materials": "<strong>I suoi materiali</strong> si modificano in <a href=\"materials.html\">Materiali</a>, che mostra sempre il set del profilo attivo.",
+  "s.effects": "<strong>Che cosa può contenere.</strong> Il profilo attivo decide quali tipi di nodo si possono creare, e quindi se la barra laterale ha {{UI:ribbon.mode.effects}}.",
+
+  "w.1": "Entra in modalità Modifica. Un modello entra portando il profilo del file che era, e quello è attivo.",
+  "w.2": "Per puntare anche all'altra generazione di Warcraft III, premi {{UI:profiles.add}} e sceglila. I suoi materiali vengono derivati da quelli che il modello ha.",
+  "w.3": "Premi {{UI:profiles.activate}} su quello nuovo. La vista ora lo disegna, e Materiali lo modifica.",
+  "w.4": "Sistema in Materiali ciò che la derivazione non poteva sapere, poi torna al primo profilo allo stesso modo. <a href=\"tutorial-materials.html\">Profili e materiali per la casa</a> fa tutto questo su un modello che parte senza materiali.",
+  "note": "<strong>Generico è per gli altri programmi.</strong> {{UIT:profiles.detail.generic}}",
+  "note.definitive": "<strong>Definitive Edition è Reforged con un'altra grafica.</strong> {{UIT:profiles.detail.definitive}} Un modello aperto dai file Definitive Edition del gioco entra in modalità Modifica come questo profilo. Per uno che contiene Reforged, seleziona la riga {{UI:profiles.name.wc3_definitive}} e premi il pulsante che converte da Reforged; lo stesso pulsante sulla riga Reforged lo riconverte.",
+
+  "next": "Avanti: Officina"
+}

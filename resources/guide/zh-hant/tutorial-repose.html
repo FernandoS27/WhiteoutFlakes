@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教學：獸人步兵的靜止姿勢 - WhiteoutFlakes 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章節">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>視窗</a>
+<a class="sec" href="index.html#modes">兩種模式</a>
+<a class="sec" href="index.html#file">圖磚與「檔案」選單</a>
+<a class="sec" href="index.html#menus">選單</a>
+<a class="sec" href="index.html#ribbon">功能區</a>
+<a class="sec" href="index.html#rail">側邊欄與工作區</a>
+<a class="sec" href="index.html#tabs">文件分頁</a>
+<a class="sec" href="index.html#panels">面板、視窗與收納匣</a>
+<a class="sec" href="index.html#open">開啟模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在檢視中移動</a>
+<a class="sec" href="navigation.html#mouse">滑鼠</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">框顯</a>
+<a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#menu">檢視列</a>
+<a class="sec" href="navigation.html#cameras">模型攝影機</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編輯模式</a>
+<button class="fold" type="button" aria-label="顯示或隱藏此部分的頁面" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一個工作區</a>
+<a class="sec" href="edit-mode.html#enter">進入、儲存、離開</a>
+<a class="sec" href="edit-mode.html#apply">套用、復原與重做</a>
+<a class="sec" href="edit-mode.html#select">選取</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、旋轉與縮放</a>
+<a class="sec" href="edit-mode.html#wheel">輪盤</a>
+<a class="sec" href="edit-mode.html#tools">先顯示、後變更的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作區共用的按鍵</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>節點</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控制項</a>
+<a class="sec" href="nodes.html#setup">設定方式</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>網格</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控制項</a>
+<a class="sec" href="mesh.html#setup">設定方式</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">最重要的控制項</a>
+<a class="sec" href="uv.html#setup">設定方式</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">最重要的控制項</a>
+<a class="sec" href="normals.html#setup">設定方式</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">最重要的控制項</a>
+<a class="sec" href="skin.html#setup">設定方式</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#controls">最重要的控制項</a>
+<a class="sec" href="physics.html#setup">設定方式</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材質</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">最重要的控制項</a>
+<a class="sec" href="materials.html#setup">設定方式</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">最重要的控制項</a>
+<a class="sec" href="effects.html#setup">設定方式</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>動畫</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">最重要的控制項</a>
+<a class="sec" href="animations.html#setup">設定方式</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>設定檔</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控制項</a>
+<a class="sec" href="profiles.html#setup">設定方式</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#controls">「動畫移轉」的控制項</a>
+<a class="sec" href="workshop.html#work">工作流程</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教學</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>用長方體蓋一棟房子</a>
+<a class="sec" href="tutorial-house.html#tools">這棟房子用到的東西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
+<a class="sec" href="tutorial-house.html#walls">3. 牆</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
+<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>為房子製作 UV 展開圖</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 進入 UV 工作區</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看出展開圖在哪裡斷開</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一條接縫：繞基座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再做三個環</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 拿掉一道切口：山牆</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋頂，以及那些短邊</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 攤平並排布：快速展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 環形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 檢查並儲存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的設定檔與材質</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 看看缺了什麼</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#more">5. 再加三個，走另外兩扇門</a>
+<a class="sec" href="tutorial-materials.html#material">6. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">7. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看一看，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>魔力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 進入編輯模式，再到「材質」</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十個影格帶進來</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一個影格交給身體</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 法線貼圖也照做</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 讓影格播放起來</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法線貼圖的紋理集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 開啟 TVAnim 編輯器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用來設定關鍵影格的全域循環</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 兩個關鍵影格</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 緩入緩出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它留下來</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>獸人步兵的靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 開啟獸人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 進入編輯模式，再到「節點」</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 開啟「擺姿勢」並求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把頭抬起來</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把頭轉向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把雙手往外帶</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它設為靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然後儲存</a>
+<a class="sec" href="tutorial-repose.html#next">接下來</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-repose">
+<p class="eyebrow">教學</p>
+<h1>教學：獸人步兵的靜止姿勢</h1>
+<p class="standfirst">Warcraft III Definitive Edition 的模型播放起來一切正常，靜止時卻不對勁：沒有動畫帶動它時，獸人步兵是扭著身子蹲伏的，斧頭舉在頭頂上。<span class="ui">擺姿勢</span>能給它一個值得在上面工作的靜止姿勢。按一下就讓它站成它的 Reforged 模型靜止時的姿勢，頭和手用手動調整，然後這個姿勢成為靜止姿勢，而每個動畫都照原樣播放。共八個步驟，每一步都是一段可以播放的短片，全部在<span class="ui">節點</span>中完成。</p>
+
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/repose-before.webp" width="800" height="760" loading="lazy" alt="「節點」工作區中的獸人步兵，處於檔案給它的靜止姿勢：蹲伏並扭著身子，持斧的手臂舉過頭頂，身上以白色繪出骨架。">
+    <figcaption>遊戲出廠時的靜止姿勢。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/repose-done.webp" width="800" height="760" loading="lazy" alt="同一個獸人步兵正對著檢視站立，雙臂向外向下張開，骨架以白色繪出。">
+    <figcaption>步驟 7 之後的靜止姿勢。</figcaption>
+  </figure>
+</div>
+<p><strong>靜止姿勢</strong>是沒有任何東西帶動模型時，模型所處的樣子。遊戲從來不會顯示它，因為總有一個動畫在播放，而每個動畫都指明每根骨骼的去處，不管靜止姿勢原本是什麼。編輯器卻隨時都在顯示它：<span class="ui">節點</span>一開啟就是它，建模、蒙皮和擺姿勢也都從它出發。Reforged 的模型靜止時是站著的，雙臂向外向下張開。Definitive Edition 的模型則不是，要對它做任何別的事情之前，幾乎都得先讓它站起來。這一頁做的就是這件事。</p>
+<p>這些步驟是跟著一段實際操作的錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。模型來自遊戲自己的封存檔，所以需要在程式找得到的地方安裝帶有 Definitive Edition 美術資源的 Warcraft III。不會有任何東西寫回遊戲。如果你還不熟悉視窗的各個部分，請先讀<a href="index.html">視窗</a>，以及說明這一切所在工作區的<a href="nodes.html">節點</a>。</p>
+<div class="note"><p><strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。短片沒有聲音，錄影中的停頓也已經剪短。</p></div>
+<div class="note warn"><p><strong>琥珀色邊框的方框是提醒。</strong>這段錄影是第一次嘗試，看得出來：它轉錯了關節、復原了兩次拖曳、每隻手都憑目測移動、勾選了一個沒必要勾的核取方塊，最後沒有儲存就停了。每一處都在發生的地方標了出來，並說明該怎麼做才對。</p></div>
+
+<h2 id="tools">用到的東西</h2>
+<p>共八樣，都用程式自己的話來說明。下面的步驟會說每一樣在什麼時候按。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>工具</th><th>位置</th><th>工具提示的說明</th><th>按鍵</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">編輯模型</span></td><td>功能區，處於<span class="ui">預覽</span>時</td><td>將此模型轉換為可編輯文件</td><td></td></tr>
+      <tr><td><span class="ui">擺姿勢</span></td><td>功能區的<span class="ui">變換</span>群組</td><td>擺姿勢：移動或轉動任意節點，網格隨之而動；姿勢合適後，將其設為靜止姿勢。T 姿勢工具在其中。</td><td></td></tr>
+      <tr><td><span class="ui">求解</span></td><td><span class="ui">擺姿勢</span>分頁</td><td>把骨架記錄命名的每條肢體伸直到它的標準方向。手動移動過的不再求解。</td><td></td></tr>
+      <tr><td><span class="ui">清單</span></td><td>功能區的<span class="ui">選取</span>群組</td><td>從模型所有節點的清單中選取：在樹狀結構中挑選列（Ctrl 與 Shift 可加選），再按「選取」。</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">移動</span>、<span class="ui">旋轉</span></td><td>功能區的<span class="ui">變換</span>群組</td><td>兩種操控器。<span class="ui">擺姿勢</span>開啟時，它們移動的東西會進入姿勢，網格也會跟著動。</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">自動 IK</span></td><td><span class="ui">座標系</span>和<span class="ui">吸附</span>的下方，<span class="ui">擺姿勢</span>開啟時</td><td>擺姿勢時的自動 IK：開啟時，移動會用手或腳伸及目標、擺動肘或膝，並在著地的腳保持不動的同時移動身體；關閉時，移動只移動該節點本身。無論哪種，變更都進入姿勢，而不是關鍵影格。</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">鏡像</span></td><td><span class="ui">擺姿勢</span>分頁的頂端</td><td>肢體，或單獨移動或旋轉的節點，會帶動另一側的對應部位，以人物為軸鏡像。</td><td></td></tr>
+      <tr><td><span class="ui">設為靜止姿勢</span></td><td><span class="ui">擺姿勢</span>分頁的末尾</td><td>把網格、樞軸、綁定影格和每個關鍵影格都移到這個姿勢上，並清空姿勢。動畫播放不變。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>有兩個詞貫穿全篇。<strong>姿勢</strong>是<span class="ui">擺姿勢</span>建立的東西：每個關節的一次轉動或移動，疊在靜止姿勢之上，要丟掉就和建立時一樣容易。<strong>靜止姿勢</strong>則是模型本身。步驟 3 到 6 完全不會碰到模型；步驟 7 會，而且只碰一次。</p>
+
+<h2 id="open">1. 開啟獸人步兵</h2>
+<p>Definitive Edition 的美術資源在遊戲的 <code>_de.w3mod</code> 資料夾裡。Reforged 的就在它旁邊，在 <code>_hd.w3mod</code> 裡。</p>
+<ol>
+  <li>按功能區<span class="ui">工具</span>群組裡的<span class="ui">儲存空間</span>。<span class="ui">儲存空間瀏覽器</span>會在檢視上方開啟。</li>
+  <li>遊戲選定為 Warcraft III 之後，依序進入 <code>_de.w3mod</code>、<code>units</code>、<code>orc</code>，一路到 <code>grunt</code>。錄影中的瀏覽器以樹狀結構列出檔案，而且因為先前來過，已經在那裡了。</li>
+  <li>在 <code>grunt.mdx</code> 上按兩下。模型會在它自己的分頁中開啟並播放，視窗右上角的那一行會寫出它的完整路徑。</li>
+  <li>用瀏覽器角落的叉號把它關閉。</li>
+  <li>接著錄影在功能區的<span class="ui">動畫</span>清單中選了 <code>Stand 1</code>，並把檢視轉到正面。獸人步兵像在遊戲裡那樣站著、呼吸著。這裡看不出有什麼不對。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-open-play.webp"><img src="../img/repose-open.webp" width="1280" height="740" loading="lazy" alt="處於「預覽」、從正面看到的獸人步兵，站著，斧頭垂握在低處，上方的功能區顯示動畫為 Stand 1。"></a>
+  <figcaption>遊戲播放時的模型。毛病出在一個任何動畫都不會顯示的姿勢上。</figcaption>
+</figure>
+
+<h2 id="edit">2. 進入編輯模式，再到「節點」</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-optimize.webp" width="340" height="292" loading="lazy" alt="「編輯模型」下方的清單：六個已勾選的選項、一個未勾選的選項，以及「編輯」和「取消」按鈕，指標停在「編輯」上。">
+  </figure>
+  <div>
+    <ol>
+      <li>按<span class="ui">編輯模型</span>：「將此模型轉換為可編輯文件」。它的下方會落下一份清單，列出轉換時可以整理的項目。</li>
+      <li>讓<span class="ui">保留 T 姿勢讀取的骨骼</span>維持勾選，不要動它。它的工具提示是：「僅在進入編輯模式時。保留每條肢體的關節及其手或腳的每根骨骼，使擺姿勢中的 T 姿勢工具對手腳的朝向和翻轉與原始模型相同。」然後按<span class="ui">編輯</span>。</li>
+      <li>在側邊欄上選擇<span class="ui">節點</span>。</li>
+      <li>動畫停止，模型回到它的靜止姿勢。檔案就是把網格綁定在這個姿勢上的：一個蹲伏的姿態，身體半轉離正面，一隻手臂舉過頭頂。它髖部那些紅白相間的碎塊是腐爛動畫用的血肉，其他動畫都把它們藏了起來。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-edit-play.webp"><img src="../img/repose-edit.webp" width="1280" height="740" loading="lazy" alt="處於編輯模式的視窗，側邊欄上「節點」亮著，獸人步兵蹲伏在檢視的右側，身上繪出骨架。"></a>
+  <figcaption><span class="ui">編輯模型</span>、<span class="ui">編輯</span>，然後是側邊欄上的<span class="ui">節點</span>。途中指標在 <span class="ui">UV</span> 上停了一下；並沒有按下去。</figcaption>
+</figure>
+<div class="note"><p><strong>為什麼這樣的靜止姿勢播放起來是正確的。</strong>關鍵影格說明骨骼的去處，是從它靜止的位置量起的。把一根骨骼的靜止位置擺得很糟，再給每個關鍵影格加上抵銷它的轉動，動畫看起來就和建立在好的靜止姿勢上的一模一樣。Definitive Edition 有許多檔案都是這樣，所以玩遊戲的人誰也看不到這件事。</p></div>
+
+<h2 id="solve">3. 開啟「擺姿勢」並求解</h2>
+<p>在<span class="ui">節點</span>中，<span class="ui">移動</span>和<span class="ui">旋轉</span>挪動的是蒙皮底下的骨架，網格留在原地。<span class="ui">擺姿勢</span>改變了這一點：「擺姿勢：移動或轉動任意節點，網格隨之而動；姿勢合適後，將其設為靜止姿勢。T 姿勢工具在其中。」</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-report.webp" width="315" height="545" loading="lazy" alt="求解之後的「T 姿勢」區段：五個勾選項、「HD 的 A 姿勢」和「嚴格 T」按鈕、一個位於 45 度的滑桿、「HD 孿生：grunt」那一行、「求解」按鈕，下方是手臂和腿的四列，以及「沒有偏差超過 5 度的地方。」那一行。">
+    <figcaption><span class="ui">求解</span>下方的報告。一條肢體一列：轉了多少、目標從哪裡來，以及有沒有到達。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>按功能區<span class="ui">變換</span>群組裡的<span class="ui">擺姿勢</span>。面板切換到它的<span class="ui">擺姿勢</span>分頁，<span class="ui">座標系</span>和<span class="ui">吸附</span>的下方也出現了亮著的<span class="ui">自動 IK</span>。</li>
+      <li>分頁的 <span class="ui">T 姿勢</span>區段有五個勾選項。<span class="ui">手臂</span>、<span class="ui">腿</span>、<span class="ui">手與腳</span>和<span class="ui">對稱</span>一開始就是勾選的。錄影把<span class="ui">脊柱與頭</span>也勾了，這樣求解時也可以轉動脊柱、脖子和頭。</li>
+      <li>勾選項下方有一行寫著「HD 孿生：grunt」。程式已經在遊戲中找到同一個單位的 Reforged 模型，每根骨骼都會對準那個模型的骨骼所指的方向。沒有孿生時，目標是對 Reforged 全體模型量測出來的一個姿勢。</li>
+      <li>按<span class="ui">求解</span>：「把骨架記錄命名的每條肢體伸直到它的標準方向。手動移動過的不再求解。」移過去的途中，錄影把指標停在 <span class="ui">HD 的 A 姿勢</span>上，它的工具提示說明了那是什麼姿勢：「手臂下垂 45 度並後移 11 度、手肘 21 度、膝蓋彎曲、腳向外 11 度：每個 Reforged HD 骨架出廠時的姿勢。」</li>
+      <li>獸人步兵站起來了。分頁最上面的一行寫著「已擺姿 18 個，你的 0 個」：轉動了十八個關節，沒有一個是手動的。分頁的名稱上多了一個圓點，因為姿勢和其他編輯一樣是一項編輯，<span class="ui">復原</span>可以把它收回。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-solve-play.webp"><img src="../img/repose-solve.webp" width="1280" height="785" loading="lazy" alt="求解之後站在檢視中的獸人步兵，雙臂向外向下張開，旁邊的「擺姿勢」分頁列出四條肢體都已到達目標。"></a>
+  <figcaption><span class="ui">擺姿勢</span>、勾選一項，然後<span class="ui">求解</span>。為了到達這裡，手臂轉了 89 度和 67 度，腿轉了 67 度和 99 度。</figcaption>
+</figure>
+<div class="note"><p><strong>模型還沒有改變。</strong>姿勢疊在靜止姿勢之上，網格、樞軸和關鍵影格都和原來一樣。按住 <kbd>空白鍵</kbd> 可以看到靜止姿勢，而不是姿勢。分頁末尾的<span class="ui">放棄姿勢</span>會清空姿勢：「一步把每個節點放回靜止位置。」</p></div>
+
+<h2 id="head">4. 把頭抬起來</h2>
+<p>求解之後，獸人步兵的頭仍然低著並偏向一邊，臉藏在角的下方。報告對此沒有異議：它的<span class="ui">頭</span>那一列，比較的是從脖子最後一個關節往上通到頭部的那根骨骼，與孿生的同一根骨骼。它不看臉朝向哪裡，而依它的量法，這顆頭是對的。眼睛看到的卻不是這樣，所以接下來的兩個步驟要憑目測來做。</p>
+<ol>
+  <li>按功能區<span class="ui">選取</span>群組裡的<span class="ui">清單</span>（<kbd>L</kbd>）。在它頂端的輸入框中輸入 <code>head</code>：樹狀結構只留下符合的列，以及它們上層的列。按一下 <code>bone_head</code>，再按<span class="ui">選取</span>。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-list-play.webp"><img src="../img/repose-list.webp" width="1280" height="871" loading="lazy" alt="求解之後從正面看到的獸人步兵，頭低著，操控器現在在它的頭上。"></a>
+  <figcaption><span class="ui">清單</span>、<code>head</code>、<code>bone_head</code>、<span class="ui">選取</span>。脖子的關節一個套在另一個裡面，在檢視中按一下只會選到最近的那個。用名稱比較可靠。</figcaption>
+</figure>
+<div class="note warn"><p><strong>錄影第一次嘗試時弄錯了關節。</strong>在這段短片之前，它開啟<span class="ui">清單</span>，輸入 <code>head</code>，選了 <code>neck_C0_1_jnt</code>，位置在 <code>bone_head</code> 上面兩列。它用<span class="ui">旋轉</span>把那個關節轉了兩次，又用<span class="ui">復原</span>收回了第二次。第一次的十度則一直留在姿勢裡直到最後，算作「你的」之一。如果你轉到了不想轉的關節，就按<span class="ui">復原</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>），直到分頁頂端的計數回到原來的數字。</p></div>
+<ol start="2">
+  <li>選擇<span class="ui">移動</span>（<kbd>W</kbd>）。操控器旁邊有一塊標牌，說明拖曳會做什麼；在頭上，它寫的是<span class="ui">鏈</span>：頭會跟著拖曳走，脖子的關節則彎曲以配合它。</li>
+  <li>環繞檢視，直到從側面看到頭。操控器上的方塊是在一個平面內移動的，拖曳其中一個，往上往後拖，直到頭位於肩膀的正上方。錄影先從斜前方拖了一個方塊，然後從正面拖了一個箭頭，把頭置中。</li>
+  <li>分頁最上面的一行現在會計入手動設定的部分，按鈕則寫著「求解 — 保留你的 2 個」：再求解一次也不會動那些關節。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-move-play.webp"><img src="../img/repose-head-move.webp" width="1280" height="785" loading="lazy" alt="從正面看到的獸人步兵，頭已經豎直，頭上是「移動」操控器，下方有一塊寫著「鏈」的標牌。"></a>
+  <figcaption>在頭上使用<span class="ui">移動</span>，<span class="ui">自動 IK</span>開啟。脖子彎曲，頭也跟著抬了起來。</figcaption>
+</figure>
+<div class="note"><p><strong>報告現在列出了頭，這一步完成時偏差 45 度。</strong>把頭抬起來，讓那一列所量測的骨骼偏離了孿生的骨骼。在這個模型上，那一列和眼睛的判斷並不一致，而姿勢成為靜止姿勢時，沒有任何東西會讀取那一列。相信眼睛就好。</p></div>
+<div class="note warn"><p><strong>拖過頭了要用復原，不要拖回來。</strong>在這段短片之後，錄影又從側面拖了一次頭，報告的數字跳了一下，於是它按了<span class="ui">復原</span>。這是正確的做法：<span class="ui">復原</span>會把脖子的每個關節精確地放回去，憑目測再拖一次則做不到。</p></div>
+
+<h2 id="turn">5. 把頭轉向正面</h2>
+<ol>
+  <li>頭仍然選取著，選擇<span class="ui">旋轉</span>（<kbd>E</kbd>）。標牌寫著<span class="ui">轉動</span>，操控器是一組圓環，每個軸一個。</li>
+  <li>拖曳平躺著環繞頭部的那個圓環，讓頭朝向前方。操控器旁的讀數會跟著拖曳變化；錄影停在 37 度。</li>
+  <li>環繞到上方再繞到背後，看看還差什麼，然後拖曳一個直立的圓環，讓臉往上仰：錄影中是 17 度。</li>
+  <li>從正面看。臉直直朝外，最上面的一行寫著「已擺姿 19 個，你的 3 個」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-turn-play.webp"><img src="../img/repose-head-turn.webp" width="1280" height="785" loading="lazy" alt="從斜前方看到的獸人步兵，頭豎直並朝向前方，身上繪出骨架，沒有選取任何東西。"></a>
+  <figcaption>兩個圓環：一個讓頭朝向前方，一個讓它往上仰。</figcaption>
+</figure>
+<div class="note"><p><strong>你轉動時，報告裡頭的那一列不會變。</strong>它量測的是往上通到頭部的那根骨骼，而繞著頭自己的關節轉動，並不會讓那根骨骼離開原位。在這兩次轉動之前和之後，那一列都是 45.1。</p></div>
+
+<h2 id="hands">6. 把雙手往外帶</h2>
+<p>這一步純屬個人喜好。求解把手臂放在了 Reforged 獸人步兵的手臂所在的位置。錄影想讓雙手離身體更遠一些。</p>
+<ol>
+  <li>在手腕處的關節上按一下。把指標停在關節上，按下之前就會顯示它的名稱：這一個是 <code>arm_L0_end_jnt</code>。</li>
+  <li>選擇<span class="ui">移動</span>。在手上，標牌寫的是<span class="ui">伸及</span>：手會跟著拖曳走，手肘和肩膀則轉動以讓它搆得到。</li>
+  <li>把檢視轉到正面，把操控器的方塊往外拖。然後按一下另一隻手腕 <code>arm_R0_end_jnt</code>，做同樣的事。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-hands-play.webp"><img src="../img/repose-hands.webp" width="1280" height="785" loading="lazy" alt="從正面看到的獸人步兵，雙臂比先前張得開一些，「移動」操控器在它的右手腕上。"></a>
+  <figcaption>一隻手腕、<span class="ui">移動</span>、拖曳一次；然後是另一隻手腕。</figcaption>
+</figure>
+<div class="note warn"><p><strong>每隻手都是憑目測拖的，結果兩隻手臂不一樣。</strong>報告顯示左臂偏離目標 11.2 度和 12.5 度，右臂則是 9.4 度和 11.0 度。在第一次拖曳之前，先勾選分頁頂端的<span class="ui">鏡像</span>：「肢體，或單獨移動或旋轉的節點，會帶動另一側的對應部位，以人物為軸鏡像。」這樣拖一次就能讓兩隻手臂同樣移動，不需要拖第二次。</p></div>
+<figure class="cut">
+  <img src="../img/repose-off.webp" width="315" height="168" loading="lazy" alt="報告的「仍有偏差」清單：兩隻手臂共四列，偏差在 9.4 到 12.5 度之間，另有一列是頭，45.1 度。">
+  <figcaption>兩次拖曳之後報告的內容。</figcaption>
+</figure>
+
+<h2 id="rest">7. 把它設為靜止姿勢</h2>
+<ol>
+  <li>在檢視的空白處按一下，讓什麼都不選取，然後繞著人物環繞一圈。這是模型改變之前的最後一眼。</li>
+  <li>把分頁捲到末尾。<span class="ui">動畫</span>設定為<span class="ui">照舊播放</span>：「每個片段看起來與之前完全一樣：只改變靜止姿勢。恢復的 T 姿勢需要的正是這個。」不要動它。</li>
+  <li><span class="ui">這會做什麼</span>會在你付出代價之前，先列出這次變更的代價。讀一讀；圖片旁邊的清單說明了各列的意思。</li>
+  <li>按<span class="ui">設為靜止姿勢</span>：「把網格、樞軸、綁定影格和每個關鍵影格都移到這個姿勢上，並清空姿勢。動畫播放不變。」最上面的一行回到「已擺姿 0 個，你的 0 個」。人物沒有動：姿勢現在就是靜止姿勢，上面不再疊著任何東西。</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-would.webp" width="315" height="605" loading="lazy" alt="「擺姿勢」分頁的末尾：「動畫」設為「照舊播放」、「偏向動畫」已勾選、「這會做什麼」底下有五行、十四列以「非等比縮放」開頭的項目，以及「設為靜止姿勢」和「放棄姿勢」按鈕。">
+  </figure>
+  <div>
+    <ul>
+      <li><strong>19 個已擺姿；121 個節點隨之移動。</strong>姿勢中的關節，以及掛在它們底下的一切。</li>
+      <li><strong>已移動的頂點。</strong>網格以站立的樣子重建：每個頂點都移到它的骨骼現在把它放到的位置。</li>
+      <li><strong>已重寫 63188 個關鍵影格，新增 37 個。</strong>每個動畫的每個關鍵影格都從新的靜止姿勢重新量起。動畫就是這樣才能保持原樣。</li>
+      <li><strong>最差頂點為模型的 15.74%。</strong>只跟隨一根骨骼的頂點會精確落位。由幾根骨骼共用的頂點，則被每根骨骼往不同的方向拉，而這個數字就是其中被拉開得最遠的距離，以佔模型大小的比例表示。</li>
+      <li><strong>非等比縮放</strong>，一個節點一列。這些關節帶有各軸不相同的縮放，改變靜止姿勢時無法乾淨地移動它們。它們會被列出來，並保持原樣。</li>
+    </ul>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-rest-play.webp"><img src="../img/repose-rest.webp" width="1280" height="785" loading="lazy" alt="從正面看到站立的獸人步兵，骨架以白色繪出，「擺姿勢」分頁最上面的一行寫著「已擺姿 0 個，你的 0 個」。"></a>
+  <figcaption>環顧一圈、分頁的末尾，然後<span class="ui">設為靜止姿勢</span>。</figcaption>
+</figure>
+<div class="note warn"><p><strong>錄影先勾選了<span class="ui">偏向動畫</span>，其實沒有必要。</strong>它的工具提示是：「為每個頂點求解在各動畫片段中位移最小的靜止位置，而不是只蒙皮一次。嚴重偏離的頂點減少約三分之一，但靜止網格本身會移動模型的百分之幾，所以預設仍是乾淨的姿勢。」在錄影的報告裡，勾選之後移動的頂點從 8070 個變成 8662 個，多了一列「靜止網格移動模型的 4.76%」，而最差頂點則沒有變，因為那一列量測的是勾選不會改變的東西。如果這是你打算在上面工作的靜止姿勢，就不要勾選它：這樣得到的靜止姿勢，正好就是你擺出來的那個姿勢。</p></div>
+
+<h2 id="preview">8. 播放</h2>
+<ol>
+  <li>在側邊欄上選擇<span class="ui">預覽</span>。<code>Stand 1</code> 的播放和步驟 1 時一樣。</li>
+  <li>在<span class="ui">動畫</span>清單中選擇 <code>Walk 1</code>，環繞看看，再回到 <code>Stand 1</code>。動畫是遊戲出廠時的那些，靜止姿勢卻不是遊戲出廠時的那個。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-preview-play.webp"><img src="../img/repose-preview.webp" width="1280" height="600" loading="lazy" alt="處於「預覽」、從正面看到的獸人步兵，站著，斧頭垂握在低處，和步驟 1 一樣。"></a>
+  <figcaption>與變更之前相同的兩個動畫。</figcaption>
+</figure>
+
+<h2 id="save">然後儲存</h2>
+<div class="note warn"><p><strong>錄影到這裡就停了，沒有儲存。</strong>分頁名稱上的圓點還在，這時關閉分頁，新的靜止姿勢就沒了。</p></div>
+<ol>
+  <li>按功能區裡的<span class="ui">儲存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。模型來自遊戲，還沒有自己的檔案，所以第一次儲存會詢問名稱。它的工具提示是：「將模型儲存為 WEM 檔案（.wem）；之後的儲存會直接寫入該檔案」。</li>
+  <li>要得到遊戲能讀的檔案，按<span class="ui">匯出</span>，選擇<span class="ui">匯出為 MDX</span>。</li>
+</ol>
+<p>不管哪一種，遊戲自己的檔案都保持原樣。模型是從它的封存檔裡讀出來的，而你儲存的是屬於你自己的檔案。</p>
+
+<h2 id="next">接下來</h2>
+<p>這個分頁裡的東西比錄影用到的還多。<span class="ui">嚴格 T</span> 求解的是教科書式的 T 姿勢，而不是 Reforged 的姿勢：「手臂水平、每個關節伸直、腳朝前：用於重新對應到需要教科書式 T 姿勢的骨架。」<span class="ui">來自片段</span>從動畫的某一刻出發：「用此刻的片段替換整個姿勢。之後它就是普通姿勢：可手動修正，再設為靜止姿勢。」而<span class="ui">所選</span>底下的四顆按鈕作用於你選取的關節：<span class="ui">歸零</span>、<span class="ui">從另一側鏡像</span>、<span class="ui">伸直這個肢體</span>和<span class="ui">對齊孿生</span>。</p>
+<p>現在沒有東西帶動它時，獸人步兵是站著的，那些從靜止姿勢出發的工作區也就有了出發點：用<a href="mesh.html">網格</a>改變它的形狀，用<a href="skin.html">蒙皮</a>處理它的權重，用<a href="animations.html">動畫</a>為它擺姿勢並設定關鍵影格。Definitive Edition 的其他任何模型，都可以用同樣的方式讓它站起來；如果求解之後沒有你想再改的地方，那麼步驟 1 到 3 加上步驟 7 就是全部了。</p>
+
+</article>
+    <footer>
+      <p>圖片擷取自程式本身，控制項的名稱讀自程式自己的語言目錄，所以每一頁描述的都是它隨附的那個版本。圖片中的介面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 是 Blizzard Entertainment, Inc. 的商標。WhiteoutFlakes 是獨立專案，與 Blizzard 沒有關聯，也未獲其認可，並且只讀取使用者已經擁有的資源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moverse por la vista - Guía de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guía</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La ventana</a>
+<a class="sec" href="index.html#modes">Dos modos</a>
+<a class="sec" href="index.html#file">El recuadro y el menú Archivo</a>
+<a class="sec" href="index.html#menus">Los menús</a>
+<a class="sec" href="index.html#ribbon">La cinta de opciones</a>
+<a class="sec" href="index.html#rail">La barra lateral y los espacios de trabajo</a>
+<a class="sec" href="index.html#tabs">Pestañas de documento</a>
+<a class="sec" href="index.html#panels">Paneles, ventanas y la bandeja</a>
+<a class="sec" href="index.html#open">Abrir un modelo</a>
+</div>
+<div class="nav-ch current" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moverse por la vista</a>
+<a class="sec" href="navigation.html#mouse">El ratón</a>
+<a class="sec" href="navigation.html#fly">Volar</a>
+<a class="sec" href="navigation.html#frame">Encuadrar</a>
+<a class="sec" href="navigation.html#cube">El Cubo de vista</a>
+<a class="sec" href="navigation.html#menu">La barra de la vista</a>
+<a class="sec" href="navigation.html#cameras">Cámaras del modelo</a>
+<a class="sec" href="navigation.html#trackpad">En el trackpad de un Mac</a>
+<a class="sec" href="navigation.html#hand">Para la mano izquierda</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edición</a>
+<button class="fold" type="button" aria-label="Mostrar u ocultar las páginas de esta sección" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Los once espacios de trabajo</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, guardar, salir</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Deshacer y Rehacer</a>
+<a class="sec" href="edit-mode.html#select">Seleccionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Rotar y Escalar</a>
+<a class="sec" href="edit-mode.html#wheel">La rueda</a>
+<a class="sec" href="edit-mode.html#tools">Herramientas que primero muestran y después cambian</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que comparten los espacios de trabajo</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodos</a>
+<a class="sec" href="nodes.html#for">Para qué sirve</a>
+<a class="sec" href="nodes.html#controls">Los controles más importantes</a>
+<a class="sec" href="nodes.html#setup">Cómo se configura</a>
+<a class="sec" href="nodes.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malla</a>
+<a class="sec" href="mesh.html#for">Para qué sirve</a>
+<a class="sec" href="mesh.html#controls">Los controles más importantes</a>
+<a class="sec" href="mesh.html#setup">Cómo se configura</a>
+<a class="sec" href="mesh.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para qué sirve</a>
+<a class="sec" href="uv.html#controls">Los controles más importantes</a>
+<a class="sec" href="uv.html#setup">Cómo se configura</a>
+<a class="sec" href="uv.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">Para qué sirve</a>
+<a class="sec" href="normals.html#controls">Los controles más importantes</a>
+<a class="sec" href="normals.html#setup">Cómo se configura</a>
+<a class="sec" href="normals.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Piel</a>
+<a class="sec" href="skin.html#for">Para qué sirve</a>
+<a class="sec" href="skin.html#controls">Los controles más importantes</a>
+<a class="sec" href="skin.html#setup">Cómo se configura</a>
+<a class="sec" href="skin.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para qué sirve</a>
+<a class="sec" href="physics.html#modes">Dos modos</a>
+<a class="sec" href="physics.html#controls">Los controles más importantes</a>
+<a class="sec" href="physics.html#setup">Cómo se configura</a>
+<a class="sec" href="physics.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiales</a>
+<a class="sec" href="materials.html#for">Para qué sirve</a>
+<a class="sec" href="materials.html#controls">Los controles más importantes</a>
+<a class="sec" href="materials.html#setup">Cómo se configura</a>
+<a class="sec" href="materials.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efectos</a>
+<a class="sec" href="effects.html#for">Para qué sirve</a>
+<a class="sec" href="effects.html#controls">Los controles más importantes</a>
+<a class="sec" href="effects.html#setup">Cómo se configura</a>
+<a class="sec" href="effects.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animaciones</a>
+<a class="sec" href="animations.html#for">Para qué sirve</a>
+<a class="sec" href="animations.html#controls">Los controles más importantes</a>
+<a class="sec" href="animations.html#setup">Cómo se configura</a>
+<a class="sec" href="animations.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfiles</a>
+<a class="sec" href="profiles.html#for">Para qué sirve</a>
+<a class="sec" href="profiles.html#controls">Los controles más importantes</a>
+<a class="sec" href="profiles.html#setup">Cómo se configura</a>
+<a class="sec" href="profiles.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Taller</a>
+<a class="sec" href="workshop.html#for">Para qué sirve</a>
+<a class="sec" href="workshop.html#tools">Las herramientas</a>
+<a class="sec" href="workshop.html#controls">Los controles de Transferir animaciones</a>
+<a class="sec" href="workshop.html#work">Cómo se trabaja</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriales</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa a partir de una caja</a>
+<a class="sec" href="tutorial-house.html#tools">Lo que usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un modelo nuevo</a>
+<a class="sec" href="tutorial-house.html#floor">2. El suelo: una caja</a>
+<a class="sec" href="tutorial-house.html#walls">3. Las paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. El tejado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un hastial rehundido</a>
+<a class="sec" href="tutorial-house.html#corners">6. Esquinas achaflanadas</a>
+<a class="sec" href="tutorial-house.html#mirror">7. El otro extremo, por reflejo</a>
+<a class="sec" href="tutorial-house.html#slice">8. Más puntos para doblar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Dóblala</a>
+<a class="sec" href="tutorial-house.html#next">10. Guárdala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Un mapa UV para la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Al espacio de trabajo UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Mira dónde se rompe el mapa</a>
+<a class="sec" href="tutorial-uv.html#base">4. La primera costura: alrededor de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Tres bucles más</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Quita un corte: el hastial</a>
+<a class="sec" href="tutorial-uv.html#roof">7. El tejado, y las aristas cortas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplanar y empaquetar: Despliegue rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anillos</a>
+<a class="sec" href="tutorial-uv.html#save">10. Comprueba y guarda</a>
+<a class="sec" href="tutorial-uv.html#paint">Y después: píntala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Perfiles y materiales para la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un perfil para Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Mira lo que falta</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Trae la pintura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Tres más, por las otras dos puertas</a>
+<a class="sec" href="tutorial-materials.html#material">6. El material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un segundo material, para Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dale a la malla su material</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Dóblala un poco</a>
+<a class="sec" href="tutorial-materials.html#save">10. Mira y guarda</a>
+<a class="sec" href="tutorial-materials.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elemental de maná</a>
+<a class="sec" href="tutorial-mana.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abre el Elemental de agua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Al modo de edición, y a Materiales</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Trae los cincuenta fotogramas</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dale al cuerpo el primer fotograma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo mismo para el mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Pon los fotogramas en reproducción</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. El conjunto del mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abre el Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un bucle global en el que poner las claves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Dos claves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suaviza la entrada y la salida</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reprodúcelo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guárdalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una pose de reposo para el bruto</a>
+<a class="sec" href="tutorial-repose.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abre el bruto</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Al modo de edición, y a Nodos</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activa Posar y calcula</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levanta la cabeza</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la cabeza hacia el frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Separa las manos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Conviértela en el reposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reprodúcelo</a>
+<a class="sec" href="tutorial-repose.html#save">Luego, guárdalo</a>
+<a class="sec" href="tutorial-repose.html#next">Y después</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="navigation">
+<p class="eyebrow">Capítulo 1</p>
+<h1>Moverse por la vista</h1>
+<p class="standfirst">La vista es una sola cámara que gira alrededor de un punto. El ratón la gira, la desliza y la acerca, un cubo en la esquina dice hacia dónde mira, y una barra de tres pequeños menús decide lo que dibuja. El ratón y el cubo son los mismos en el modo de vista previa y en todos los espacios de trabajo de edición; la barra contiene lo que necesita cada uno.</p>
+
+<h2 id="mouse">El ratón</h2>
+<p>La cámara mira a un objetivo y gira a su alrededor. Cuando se abre un modelo, el objetivo es el centro del modelo.</p>
+<figure class="diagram">
+  <svg viewBox="0 0 150 230" role="img" aria-label="Un ratón con el botón derecho, la rueda y el botón izquierdo en tres colores.">
+    <path class="left" d="M12 96V62A60 54 0 0 1 72 8V96Z"/>
+    <path class="right" d="M78 8A60 54 0 0 1 138 62V96H78Z"/>
+    <path class="body" d="M12 102H138V162A63 60 0 0 1 12 162Z"/>
+    <rect class="wheel" x="62" y="28" width="26" height="50" rx="13"/>
+  </svg>
+  <ul>
+    <li class="right"><strong>Botón derecho.</strong> Arrastra para orbitar. Mantenlo pulsado y pulsa las teclas de vuelo para moverte por la escena. En el modo de edición, un clic sin arrastre abre el menú de rueda del espacio de trabajo.</li>
+    <li class="wheel"><strong>Rueda.</strong> Gírala para hacer zoom hacia el puntero. Púlsala y arrastra para desplazar la vista.</li>
+    <li class="left"><strong>Botón izquierdo.</strong> Arrastra para desplazar la vista, allí donde ninguna otra cosa ocupe el botón. En el modo de edición selecciona y arrastra, y <kbd>Alt</kbd> se lo devuelve a la cámara.</li>
+  </ul>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>Para</th><th>Haz esto</th><th>Notas</th></tr></thead>
+    <tbody>
+      <tr><td>Orbitar</td><td>Arrastra con el botón derecho.</td><td>La vista gira alrededor de su objetivo. Una pulsación que apenas se mueve cuenta como un clic, así que abrir el menú de rueda nunca mueve la vista.</td></tr>
+      <tr><td>Desplazar</td><td>Arrastra con el botón central. En el modo de vista previa, el botón izquierdo hace lo mismo.</td><td>Lo que estaba bajo el puntero sigue bajo él. En el modo de edición el botón izquierdo pertenece al espacio de trabajo, y mantener pulsada <kbd>Alt</kbd> hace que un arrastre con el botón izquierdo vuelva a desplazar la vista.</td></tr>
+      <tr><td>Zoom</td><td>Gira la rueda.</td><td>Hacia lo que haya bajo el puntero, no hacia el centro de la vista. En su punto más cercano la cámara no se detiene: sigue adelante y atraviesa el objetivo.</td></tr>
+      <tr><td>Volar</td><td>Mantén pulsado el botón derecho y pulsa las teclas de vuelo.</td><td>Véase más abajo.</td></tr>
+      <tr><td>Encuadrar</td><td class="keys"><kbd>Z</kbd></td><td>Devuelve el modelo, o lo que esté seleccionado, al centro de la vista.</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="note"><p><strong>Orbitar está en el botón derecho para que el izquierdo quede libre para seleccionar.</strong> Un editor en el que la selección y la cámara comparten un botón es un editor en el que cada clic fallido gira la vista. Aquí las dos nunca se encuentran: los botones derecho y central son siempre de la cámara.</p></div>
+
+<h2 id="fly">Volar</h2>
+<p>Mientras el botón derecho está pulsado, seis teclas mueven la propia cámara en lugar de hacerla girar alrededor del objetivo. Así se entra en un modelo grande, como un edificio, donde orbitar solo da vueltas por fuera.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Teclas</th><th>Mueve la cámara</th></tr></thead>
+    <tbody>
+      <tr><td class="keys"><kbd>W</kbd> <kbd>S</kbd></td><td>Hacia delante y hacia atrás, a lo largo de la línea de visión.</td></tr>
+      <tr><td class="keys"><kbd>A</kbd> <kbd>D</kbd></td><td>A la izquierda y a la derecha.</td></tr>
+      <tr><td class="keys"><kbd>E</kbd> <kbd>Q</kbd></td><td>Hacia arriba y hacia abajo.</td></tr>
+      <tr><td class="keys"><kbd>Mayús</kbd></td><td>Mantenida junto con cualquiera de ellas: más rápido.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>La velocidad depende de la distancia al objetivo, de modo que un modelo pequeño no se pasa de largo y uno grande no se recorre a paso de tortuga. Una vez que una tecla ha movido la cámara, arrastrar mira alrededor desde donde está la cámara en lugar de orbitar, hasta que se suelta el botón. Mientras el botón está pulsado estas teclas son solo de la cámara, hagan lo que hagan en otros sitios: <kbd>W</kbd> es Mover en los espacios de trabajo de edición, y no cambia de herramienta mientras vuelas.</p>
+
+<h2 id="frame">Encuadrar</h2>
+<p><kbd>Z</kbd> apunta la cámara al modelo y la aleja hasta que se ve entero. Conserva la dirección en la que miraba la vista. En un espacio de trabajo de edición encuadra lo que está seleccionado y, si no hay nada seleccionado, todo lo que edita el espacio de trabajo. Es la forma de volver desde cualquier vista que haya perdido el modelo.</p>
+<p>El Editor UV y las ventanas de curvas son vistas propias, y <kbd>F</kbd> encuadra lo que hay en ellas.</p>
+
+<h2 id="cube">El Cubo de vista</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/view-cube.webp" width="114" height="136" loading="lazy" alt="El Cubo de vista: un pequeño cubo con Top, Left y Front escritos en sus caras, bajo un botón Home.">
+  </figure>
+  <div>
+    <p>El cubo de la esquina superior derecha de la vista gira con la cámara, así que las caras que se ven son los lados del modelo a los que mira la vista. En el tema de color predeterminado cada cara lleva el color del eje a lo largo del cual mira. Un clic en una cara gira la vista para mirar de frente ese lado del modelo: Front, Back, Left, Right, Top o Bottom.</p>
+    <p>Home devuelve la cámara a una vista de tres cuartos del centro de la cuadrícula, desde una distancia fija. Eso le va bien a un modelo del tamaño de una unidad de Warcraft III; para uno mucho mayor o mucho menor, <kbd>Z</kbd> es la mejor forma de volver. El cubo se oculta mientras la vista mira a través de una de las cámaras del propio modelo, y <span class="ui">Cubo de vista</span>, en el primer menú de la barra de la vista, lo desactiva del todo.</p>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/view-front.webp" width="940" height="600" loading="lazy" alt="La vista mirando de frente la parte delantera del modelo, con el cubo de la esquina mostrando su cara Front.">
+  <figcaption>Tras un clic en la cara Front del cubo.</figcaption>
+</figure>
+
+<h2 id="menu">La barra de la vista</h2>
+<p>En la esquina superior izquierda de la vista hay tres placas, una por cada cosa que se le pregunta a una vista: desde dónde mira, cómo dibuja el modelo y qué más muestra. Las dos primeras dicen su respuesta, Perspectiva y Sombreado cuando se abre un modelo, de modo que la vista se puede leer sin abrir nada. Un clic en una placa abre su menú. Todo lo que hay en las tres trata de la imagen, y nada de ello cambia el modelo.</p>
+<figure class="cut">
+  <img src="../img/view-bar.webp" width="366" height="55" loading="lazy" alt="La barra de la vista: tres placas oscuras en las que se lee Perspectiva, Sombreado y un ojo, sobre la esquina superior izquierda de la vista.">
+  <figcaption>La barra de la vista en el modo de vista previa.</figcaption>
+</figure>
+
+<h3 id="menu-view">La primera placa: desde dónde mira la vista</h3>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/view-bar-view.webp" width="224" height="92" loading="lazy" alt="El menú de la primera placa: Perspectiva y Cubo de vista.">
+    <figcaption>Un modelo sin cámaras propias.</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <tbody>
+        <tr><td><span class="ui">Perspectiva</span></td><td>La cámara libre, que mueve el ratón.</td></tr>
+        <tr><td>Las cámaras del modelo</td><td>Cada una de las cámaras propias del modelo, por su nombre, debajo de Perspectiva. No aparecen cuando no tiene ninguna. Véase <a href="#cameras">Cámaras del modelo</a>.</td></tr>
+        <tr><td><span class="ui">Cubo de vista</span></td><td>Si se dibuja el Cubo de vista.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h3 id="menu-shading">La segunda placa: cómo se dibuja el modelo</h3>
+<p>Una superficie, y aristas sobre ella. La superficie es una de cuatro, y <span class="ui">Aristas</span> es un interruptor que se superpone a la que esté puesta, así que cuatro superficies y un interruptor dibujan ocho imágenes.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/view-bar-shading.webp" width="278" height="192" loading="lazy" alt="El menú de la segunda placa: Sombreado, Sin sombreado, Arcilla y Semitransparente, luego Aristas, luego Vista de depuración y una fila de botones de LOD.">
+    <figcaption>La segunda placa en el modo de vista previa.</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <tbody>
+        <tr><td><span class="ui">Sombreado</span></td><td>El modelo tal como lo dibuja su juego.</td></tr>
+        <tr><td><span class="ui">Sin sombreado</span></td><td>Sus texturas de color, sin iluminación.</td></tr>
+        <tr><td><span class="ui">Arcilla</span></td><td>Gris iluminado: la forma, sin las texturas.</td></tr>
+        <tr><td><span class="ui">Semitransparente</span></td><td>Caras grises translúcidas, para que se vea lo que hay dentro o detrás.</td></tr>
+        <tr><td><span class="ui">Aristas</span><br><kbd>F4</kbd></td><td>Las aristas de la malla, dibujadas sobre la superficie. Sobre una superficie, el lado de atrás queda oculto; sobre <span class="ui">Semitransparente</span> no se oculta nada, y esa pareja es la malla de alambre, a la que <kbd>F3</kbd> va y de la que vuelve.</td></tr>
+        <tr><td><span class="ui">Vista de depuración</span></td><td>Un canal de los materiales del modelo cada vez: normales, rugosidad, metalicidad, la máscara de color de equipo y más, y un ajedrez por cada conjunto de coordenadas de textura. La lista es la que corresponde a los materiales del modelo, y su primera línea dice cuál. Un canal ocupa el lugar de la superficie hasta que se vuelve a elegir una superficie.</td></tr>
+        <tr><td><span class="ui">LOD</span></td><td>Qué nivel de detalle se dibuja: según el tamaño del modelo en pantalla, o un nivel forzado, que la placa nombra entonces después de la superficie. En el modo de edición un documento solo contiene el nivel de máximo detalle, así que la fila solo está en <span class="ui">Vista previa</span> y en <span class="ui">Malla</span>, y un nivel que dibuja es ese nivel tal como lo escribirá la exportación. Aparece en gris, con el motivo en su descripción emergente, cuando la exportación no escribe más nivel que el primero.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<p>Una superficie que no sea <span class="ui">Sombreado</span> dibuja el modelo solo, así que <span class="ui">Partículas</span> y <span class="ui">Cintas</span>, en el tercer menú, se ponen en gris mientras haya una puesta, y dicen por qué. <span class="ui">Aristas</span>, por sí solas, no ocultan nada.</p>
+
+<h3 id="menu-show">La tercera placa: qué más se dibuja</h3>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/view-bar-show.webp" width="317" height="216" loading="lazy" alt="El menú de la tercera placa: Cuadrícula, luego Partículas, Cintas y Objetos de evento, luego Marcadores de colisión, Marcadores de luz y Física, luego Geosets.">
+    <figcaption>La tercera placa en el modo de vista previa.</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <tbody>
+        <tr><td><span class="ui">Cuadrícula</span></td><td>La cuadrícula del suelo. Un solo interruptor para todos los espacios de trabajo.</td></tr>
+        <tr><td><span class="ui">Partículas</span></td><td>Lo que emiten los emisores de partículas del modelo.</td></tr>
+        <tr><td><span class="ui">Cintas</span></td><td>Las estelas de sus emisores de cintas.</td></tr>
+        <tr><td><span class="ui">Objetos de evento</span></td><td>Lo que disparan sus objetos de evento mientras se reproduce una animación.</td></tr>
+        <tr><td><span class="ui">Marcadores de colisión</span></td><td>Las formas de colisión del modelo, como contornos.</td></tr>
+        <tr><td><span class="ui">Marcadores de luz</span></td><td>Un marcador en cada una de sus luces.</td></tr>
+        <tr><td><span class="ui">Física</span></td><td>Contornos de los cuerpos físicos y de la tela del modelo.</td></tr>
+        <tr><td><span class="ui">Geosets</span></td><td>Una casilla por cada geoset, con <span class="ui">Mostrar todos</span> y <span class="ui">Ocultar todos</span>. Uno en gris está oculto por el propio modelo en este momento, así que marcarlo no muestra nada. En el modo de edición todos los espacios de trabajo que dibujan el modelo tienen la lista, y lo que se oculta en uno queda oculto en todos. Los ojos del panel Malla son las mismas casillas, una por cada malla.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<p>La tercera placa tiene dos mitades. La flecha abre la lista. El ojo desactiva todo lo que la vista dibuja sobre el modelo, y un segundo clic lo devuelve con cada casilla como estaba: una mirada limpia al modelo, o una imagen de él. Las partículas, las cintas y los geosets del propio modelo no son superposiciones y se quedan, igual que lo que esté editando un espacio de trabajo.</p>
+<p>Cuando parte del modelo está oculta, una nota junto a las placas dice cuánto, y su × vuelve a mostrarlo todo.</p>
+
+<h3 id="menu-modes">Qué tiene cada espacio de trabajo</h3>
+<p>En el modo de edición cada espacio de trabajo tiene sus propias filas en el segundo y el tercer menú, y una fila que no le sirve no aparece, en lugar de quedar en gris: un modelo en reposo no emite partículas, así que Malla y Piel no las ofrecen. Cada espacio de trabajo recuerda su propia vista, de modo que el ajedrez con el que se abre UV sigue siendo Sombreado en Malla. El menú de rueda del espacio de trabajo repite los mismos interruptores junto al puntero. <span class="ui">Cuadrícula</span> y <span class="ui">Geosets</span> están en el tercer menú de todos los espacios de trabajo que dibujan el modelo, y la tabla los omite.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>En</th><th>La segunda placa</th><th>La tercera placa</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Nodos</span>, <span class="ui">Animaciones</span></td><td>Las cuatro superficies y <span class="ui">Aristas</span>.</td><td>Qué tipos de nodo se dibujan, sus nombres y <span class="ui">Profundidad</span>: con qué intensidad se ve el esqueleto a través del modelo. Animaciones conserva las partículas, las cintas y los objetos de evento.</td></tr>
+      <tr><td><span class="ui">Malla</span></td><td>Las cuatro superficies, <span class="ui">Aristas</span> y <span class="ui">LOD</span>: un nivel de detalle, tal como lo escribirá la exportación.</td><td><span class="ui">Mallas ocultas</span>: fantasmas de las mallas que el modelo oculta en reposo.</td></tr>
+      <tr><td><span class="ui">UV</span></td><td><span class="ui">Ajedrez</span>, sobre el conjunto que se está editando, <span class="ui">Sombreado</span> o <span class="ui">Sin sombreado</span>.</td><td><span class="ui">Estiramiento</span>: calor en las caras más estiradas.</td></tr>
+      <tr><td><span class="ui">Normales</span></td><td><span class="ui">Arcilla</span>, que deja fuera los mapas de normales hasta que <span class="ui">Mapas de normales</span> los vuelve a poner, <span class="ui">Sombreado</span> o <span class="ui">Semitransparente</span>.</td><td><span class="ui">Aristas duras</span>, <span class="ui">Grupos</span>, <span class="ui">Líneas</span> y las tangentes.</td></tr>
+      <tr><td><span class="ui">Piel</span></td><td>Qué vista de pesos colorea la malla, su opacidad y sus contornos, y <span class="ui">Aristas</span>.</td><td>Los huesos y su profundidad, a qué puntos se les dibuja una marca, y <span class="ui">Mallas ocultas</span>.</td></tr>
+      <tr><td><span class="ui">Física</span></td><td>Las cuatro superficies y <span class="ui">Aristas</span>.</td><td><span class="ui">Articulaciones</span>, <span class="ui">Tela</span> y <span class="ui">Conductores</span>.</td></tr>
+      <tr><td><span class="ui">Efectos</span></td><td>Sobre qué se dibuja el escenario: su fondo.</td><td>La cuadrícula del suelo del escenario, sus lentes y las formas del gizmo de las demás herramientas.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Lo que no trata de la imagen está en la cinta de opciones. Un modelo de Warcraft III tiene <span class="ui">Warcraft III</span> en el grupo Aspecto: <span class="ui">Gráficos Reforged</span>, que dibuja todos los modelos con el pipeline de Reforged (HD); <span class="ui">Arte de Warcraft III</span>, de cuál de los conjuntos de arte del juego se lee un archivo; y <span class="ui">Tileset</span>. <span class="ui">Deformación de tela</span> y, para un actor de Diablo III que lo tenga, <span class="ui">Ragdoll</span> están junto a Reproducir. <span class="ui">Crear cámara desde la vista</span> cambia el modelo, así que está en el espacio de trabajo Nodos, bajo el tipo Cámara de su pestaña Crear.</p>
+
+<h2 id="cameras">Cámaras del modelo</h2>
+<p>Un modelo puede llevar cámaras propias: la cámara de retrato de una unidad de Warcraft III es una de ellas. El primer menú de la barra de la vista las lista por su nombre, y elegir una hace que la vista mire a través de ella. La placa muestra entonces el nombre de la cámara en lugar de Perspectiva.</p>
+<p>Mientras la vista mira a través de una cámara del modelo, el ratón no la mueve y el Cubo de vista desaparece: orbitar movería una cámara que pertenece al modelo. <span class="ui">Perspectiva</span> devuelve la vista a la cámara libre, y también lo hace <kbd>Z</kbd> en el modo de vista previa.</p>
+
+<h2 id="trackpad">En el trackpad de un Mac</h2>
+<p>Un trackpad no tiene botones que mantener pulsados, así que en un Mac dos dedos orbitan, dos dedos con <kbd>Mayús</kbd> desplazan la vista y dos dedos con <kbd>Cmd</kbd> hacen zoom hacia el puntero. Un pellizco también hace zoom. <span class="ui">Navegación con trackpad</span>, en los ajustes, lo desactiva, y entonces dos dedos hacen zoom como la rueda de un ratón.</p>
+
+<h2 id="hand">Para la mano izquierda</h2>
+<p><span class="ui">Preferencias</span> ▸ <span class="ui">Interfaz</span> permite elegir entre <span class="ui">Mano derecha</span> y <span class="ui">Mano izquierda</span>. Con la mano izquierda, los dos botones del ratón intercambian su lugar en todo el programa: el derecho hace clic y arrastra, y el izquierdo orbita. El resto de esta guía nombra los botones como los sostiene una mano derecha.</p>
+
+<p class="next"><a href="edit-mode.html">Siguiente: Modo de edición</a></p>
+
+</article>
+    <footer>
+      <p>Las imágenes están tomadas del programa y los nombres de sus controles se leen de sus propios catálogos, así que cada página describe la compilación con la que venía. Las imágenes muestran la interfaz en inglés.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III son marcas comerciales de Blizzard Entertainment, Inc. WhiteoutFlakes es un proyecto independiente, que no está afiliado a Blizzard ni cuenta con su respaldo, y solo lee recursos que el usuario ya posee.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

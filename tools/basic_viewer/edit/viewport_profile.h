@@ -41,6 +41,7 @@ enum class ViewRow : u8 {
     WeightViews, ///< Skin's: the five weight pictures and Off.
     Backdrop,    ///< Effects': what the stage is drawn on.
     Edges,
+    Vertices, ///< The mesh's points as dots, as Edges are its lines.
     NormalMaps, ///< Normals: clay with the normal maps back in.
     WeightOpacity,
     WeightContours,
@@ -153,6 +154,7 @@ struct ViewportState {
     /// The surface, or the debug view picked in its place.
     DebugView view = DebugView::Off;
     bool edges = false;
+    bool vertices = false;
     /// @ref ShowFlag bits, the shared ones aside (@ref ViewportStates::shared).
     u32 shown = 0;
     /// -1 is Auto.
@@ -184,6 +186,7 @@ struct ViewportStates {
 struct ViewportFrame {
     DebugView view = DebugView::Off;
     bool edges = false;
+    bool vertices = false;
     bool grid = false;
     bool particles = false;
     bool ribbons = false;

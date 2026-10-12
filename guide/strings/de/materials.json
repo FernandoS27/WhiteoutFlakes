@@ -1,0 +1,41 @@
+{
+  "_lang": "Deutsch",
+  "title": "Materialien",
+  "standfirst": "Der Arbeitsbereich Materialien bearbeitet, womit die Oberfläche gezeichnet wird: die Materialien des Modells, die Schichten, aus denen jedes aufgebaut ist, und die Texturen, die die Schichten benennen. Ein Vorschauobjekt oben im Panel zeigt das ausgewählte Material für sich allein, während das Modell in der Ansicht weiterspielt.",
+
+  "alt.shot": "Der Arbeitsbereich Materialien: in der Ansicht spielt der Held, und rechts das Materialien-Panel mit einer beleuchteten Kugel, die das ausgewählte Material trägt, einer Liste, die dieses eine Material enthält, und darunter dem Namen des Materials, seinen Schichten und dem Mischmodus und den Texturen der ersten Schicht. Vier nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.materials}}, bei einem Reforged-Modell mit einem einzigen Material.",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}.</strong> {{UI:mat.new}}, {{UI:mat.copy}}, {{UI:mat.delete}}, {{UI:mat.rename}} und {{UI:mat.purge}}. Sie wirken auf Materialien oder auf Texturen, je nachdem, auf welchem Tab das Panel steht.",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}.</strong> Wie das Vorschauobjekt gezeigt wird: seine {{UI:preview.shape}}, sein {{UI:preview.backdrop}}, seine {{UI:preview.tiling}}, welche {{UI:preview.view}} des Materials, und ob es animiert.",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}.</strong> Das Modell in der Ansicht spielt hier, also bleibt seine Wiedergabesteuerung.",
+  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.materials}}</strong>, in zwei Tabs. {{UI:mat.panel.tab.materials}} hat das Vorschauobjekt, die Liste und das Formular des ausgewählten Materials. {{UI:mat.panel.tab.textures}} listet jede Textur auf, die das Modell benennt.",
+
+  "for.p1": "Ein Material ist ein Stapel von <strong>Schichten</strong>, eine über die andere gezeichnet. Jede Schicht hat einen {{UI:mat.field.filter_mode}}, der sagt, wie sie über dem liegt, was unter ihr ist, die Texturen, die sie liest, ein {{UI:mat.field.alpha}} und einen Satz Schalter zur {{UI:mat.field.shading}}. Eine Reforged-Schicht (HD) liest sechs Texturen, eine für jede Aufgabe: {{UI:mat.slot.diffuse}}, {{UI:mat.slot.normal}}, {{UI:mat.slot.orm}}, {{UI:mat.slot.emissive}}, {{UI:mat.slot.team}} und {{UI:mat.slot.environment}}.",
+  "for.p2": "Ein Mesh trägt ein Material, und ein Material kann von vielen Meshes getragen werden. Die Liste sagt, wie viele jedes verwenden, {{UI:mat.section.used_by}} nennt sie, und unter {{UI:mat.section.geosets}} bekommt ein Mesh ein anderes.",
+  "for.p3": "Materialien gehören zu einem Profil. Ein Dokument, das sowohl das Reforged- als auch das Classic-Profil trägt, hat zwei Sätze von Materialien über einer Geometrie, und dieser Arbeitsbereich bearbeitet den Satz des aktiven Profils: siehe <a href=\"profiles.html\">Profile</a>.",
+
+  "c.purge": "Löscht jedes Material, das kein Mesh und kein Emitter verwendet.",
+  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} und {{UI:mat.layer.down}} bauen den Stapel. {{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} oder {{UI:edit.filter.modulate2x}}.",
+  "c.shading": "Je ein Häkchen, darunter {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} und {{UI:mat.bit.ambient_occlusion}}.",
+  "c.shader": "Welcher der Shader des Spiels die Schicht zeichnet: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} oder {{UI:mat.shader.sd}}.",
+  "c.tvanim": "{{UI:curves.add_texture_animation}} gibt der Schicht eine. Der {{UI:tvanim.open}} verschiebt, dreht und skaliert dann die UVs der Schicht über die Zeit.",
+  "c.tex.new": "Im Tab {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
+  "c.tex.relink": "Im Tab {{UI:mat.panel.tab.textures}}, wo {{UI:mat.rename}} zu {{UI:tex.rename}} wird. {{UIT:tex.rename.tip}}",
+  "c.rebake": "Im Tab {{UI:mat.panel.tab.textures}}. Zeichnet die Texturen aus einem der UV-Sätze des Modells neu in einen anderen, damit ein neues Layout die alte Bemalung behält.",
+
+  "s.shape": "<strong>{{UI:preview.shape}} und {{UI:preview.backdrop}}.</strong> Das Vorschauobjekt ist eine {{UI:preview.shape.sphere}}, ein {{UI:preview.shape.box}}, ein {{UI:preview.shape.cylinder}} oder eine {{UI:preview.shape.plane}}, vor einem {{UI:preview.backdrop.checker}}, der {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} oder {{UI:preview.backdrop.white}}. Ein Schachbrett scheint durch alles hindurch, was transparent ist.",
+  "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, oder ein einzelner Kanal des Materials: seine Farbe, seine Normalen, seine Rauheit und so weiter.",
+  "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, an jeder Schicht: welchen der UV-Sätze des Meshes die Schicht liest.",
+
+  "w.1": "Wähle ein Material in der Liste. Das Vorschauobjekt zeigt es.",
+  "w.2": "Ändere eine Schicht: ihre Texturen, ihren Mischmodus, ihr Alpha, ihre Schalter. Das Vorschauobjekt und das Modell folgen beide.",
+  "w.3": "Um ein neues Bild hereinzuholen, gehe zum Tab {{UI:mat.panel.tab.textures}} und drücke {{UI:tex.new}}. Es kann aus den Archiven eines Spiels kommen, von der Festplatte, oder eine ersetzbare Textur sein, etwa die Teamfarbe.",
+  "w.4": "Um einem Mesh ein anderes Material zu geben, nimm hier {{UI:mat.section.geosets}} oder das Material-Auswahlfeld im Panel von <a href=\"mesh.html\">Mesh</a>.",
+  "w.5": "Entferne mit {{UI:mat.purge}}, was ungenutzt übrig ist, in jedem Tab.",
+  "note": "<strong>Die Materialien des Profils Generisch werden hier nicht bearbeitet.</strong> {{UIT:mat.panel.generic}}",
+
+  "next": "Weiter: Effekte"
+}

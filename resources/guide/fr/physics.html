@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physique - Guide de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapitres">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La fenêtre</a>
+<a class="sec" href="index.html#modes">Deux modes</a>
+<a class="sec" href="index.html#file">La tuile et le menu Fichier</a>
+<a class="sec" href="index.html#menus">Les menus</a>
+<a class="sec" href="index.html#ribbon">Le ruban</a>
+<a class="sec" href="index.html#rail">Le rail et les espaces de travail</a>
+<a class="sec" href="index.html#tabs">Les onglets de document</a>
+<a class="sec" href="index.html#panels">Les panneaux, les fenêtres et le plateau</a>
+<a class="sec" href="index.html#open">Ouvrir un modèle</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Se déplacer dans la vue</a>
+<a class="sec" href="navigation.html#mouse">La souris</a>
+<a class="sec" href="navigation.html#fly">Voler</a>
+<a class="sec" href="navigation.html#frame">Cadrer</a>
+<a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#menu">La barre de vue</a>
+<a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
+<a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
+<a class="sec" href="navigation.html#hand">Pour la main gauche</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Le mode Édition</a>
+<button class="fold" type="button" aria-label="Afficher ou masquer les pages de cette section" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Les onze espaces de travail</a>
+<a class="sec" href="edit-mode.html#enter">Entrer, enregistrer, sortir</a>
+<a class="sec" href="edit-mode.html#apply">Appliquer, Annuler et Rétablir</a>
+<a class="sec" href="edit-mode.html#select">Sélectionner</a>
+<a class="sec" href="edit-mode.html#gizmo">Déplacer, Pivoter et Échelle</a>
+<a class="sec" href="edit-mode.html#wheel">La roue</a>
+<a class="sec" href="edit-mode.html#tools">Les outils qui montrent d&#x27;abord et modifient ensuite</a>
+<a class="sec" href="edit-mode.html#keys">Les touches que partagent les espaces de travail</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nœuds</a>
+<a class="sec" href="nodes.html#for">À quoi il sert</a>
+<a class="sec" href="nodes.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="nodes.html#setup">Le régler</a>
+<a class="sec" href="nodes.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Maillage</a>
+<a class="sec" href="mesh.html#for">À quoi il sert</a>
+<a class="sec" href="mesh.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="mesh.html#setup">Le régler</a>
+<a class="sec" href="mesh.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">À quoi il sert</a>
+<a class="sec" href="uv.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="uv.html#setup">Le régler</a>
+<a class="sec" href="uv.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">À quoi il sert</a>
+<a class="sec" href="normals.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="normals.html#setup">Le régler</a>
+<a class="sec" href="normals.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Peau</a>
+<a class="sec" href="skin.html#for">À quoi il sert</a>
+<a class="sec" href="skin.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="skin.html#setup">Le régler</a>
+<a class="sec" href="skin.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part current" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physique</a>
+<a class="sec" href="physics.html#for">À quoi il sert</a>
+<a class="sec" href="physics.html#modes">Deux modes</a>
+<a class="sec" href="physics.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="physics.html#setup">Le régler</a>
+<a class="sec" href="physics.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Matériaux</a>
+<a class="sec" href="materials.html#for">À quoi il sert</a>
+<a class="sec" href="materials.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="materials.html#setup">Le régler</a>
+<a class="sec" href="materials.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effets</a>
+<a class="sec" href="effects.html#for">À quoi il sert</a>
+<a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="effects.html#setup">Le régler</a>
+<a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">À quoi il sert</a>
+<a class="sec" href="animations.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="animations.html#setup">Le régler</a>
+<a class="sec" href="animations.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profils</a>
+<a class="sec" href="profiles.html#for">À quoi il sert</a>
+<a class="sec" href="profiles.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="profiles.html#setup">Le régler</a>
+<a class="sec" href="profiles.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Atelier</a>
+<a class="sec" href="workshop.html#for">À quoi il sert</a>
+<a class="sec" href="workshop.html#tools">Les outils</a>
+<a class="sec" href="workshop.html#controls">Les contrôles du Transfert d&#x27;animations</a>
+<a class="sec" href="workshop.html#work">Comment se déroule le travail</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriels</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Une maison à partir d&#x27;une boîte</a>
+<a class="sec" href="tutorial-house.html#tools">Ce dont la maison se sert</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nouveau modèle</a>
+<a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
+<a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
+<a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
+<a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
+<a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Une carte UV pour la maison</a>
+<a class="sec" href="tutorial-uv.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-uv.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Dans l&#x27;espace de travail UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Voyez où la carte se rompt</a>
+<a class="sec" href="tutorial-uv.html#base">4. La première couture : autour de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Trois boucles de plus</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Retirez une coupe : le pignon</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Le toit, et les arêtes courtes</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplatissez et rangez : Dépliage rapide</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Les anneaux</a>
+<a class="sec" href="tutorial-uv.html#save">10. Vérifiez, et enregistrez</a>
+<a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des profils et des matériaux pour la maison</a>
+<a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Voyez ce qui manque</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#more">5. Trois de plus, par les deux autres portes</a>
+<a class="sec" href="tutorial-materials.html#material">6. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#save">10. Regardez, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un élémentaire de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-mana.html#open">1. Ouvrez l&#x27;Élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-mana.html#edit">2. En mode Édition, puis dans Matériaux</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Faites entrer les cinquante images</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Donnez au corps la première image</a>
+<a class="sec" href="tutorial-mana.html#normal">5. La même chose pour la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Mettez les images en lecture</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Le jeu de la normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Ouvrez l&#x27;Éditeur TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Une boucle globale où poser les clés</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Deux clés</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Adoucissez le départ et l&#x27;arrivée</a>
+<a class="sec" href="tutorial-mana.html#play">12. Lisez-la</a>
+<a class="sec" href="tutorial-mana.html#next">13. Gardez-le</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Une pose de repos pour le grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-repose.html#open">1. Ouvrez le grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. En mode Édition, puis dans Nœuds</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activez Poser, et résolvez</a>
+<a class="sec" href="tutorial-repose.html#head">4. Relevez la tête</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Tournez la tête vers l&#x27;avant</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Écartez les mains</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faites-en le repos</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Lisez-le</a>
+<a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
+<a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="physics">
+<p class="eyebrow">Mode Édition · Espace de travail</p>
+<h1>Physique</h1>
+<p class="standfirst">Physique donne à un modèle des corps qui se heurtent, des articulations qui les tiennent ensemble, des ragdolls faits des deux, du tissu qui pend et se balance, et des forces qui les poussent. Il a deux modes : l'un pour les construire au repos et les essayer, l'autre pour les faire tourner sur une animation et enregistrer le résultat sous forme de clés.</p>
+
+<figure class="shot">
+  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="L'espace de travail Physique en mode Préparer : un héros avec une capsule tracée en contour autour de chaque os et un gizmo sur l'une d'elles, le panneau Physique à droite qui montre l'état, le matériau et la forme de ce corps, et sept repères numérotés.">
+  <figcaption><span class="ui">Physique</span> en mode <span class="ui">Préparer</span>. Un ragdoll a été créé pour toute la silhouette : une capsule sur chaque os, reliées aux articulations.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Mode</span>.</strong> <span class="ui">Préparer</span> ou <span class="ui">Simuler</span>.</li>
+  <li><strong><span class="ui">Sélection</span>.</strong> Ce que choisit un clic (<span class="ui">Os</span>, <span class="ui">Corps</span>, <span class="ui">Articulations</span> ou <span class="ui">Tout</span>) et la <span class="ui">Liste</span> de tous, par leur nom.</li>
+  <li><strong><span class="ui">Créer</span>.</strong> <span class="ui">Ragdoll</span>, <span class="ui">Corps</span>, <span class="ui">Articulation</span>, <span class="ui">Montages</span> et <span class="ui">Symétrie</span>. Le groupe du gizmo vient à sa suite.</li>
+  <li><strong><span class="ui">Réglages</span>.</strong> La forme, l'état et le matériau de ce qui est choisi, l'amplitude d'une articulation, et les masses.</li>
+  <li><strong><span class="ui">Test</span>.</strong> <span class="ui">Lecture</span> laisse tomber le rig, ici et maintenant.</li>
+  <li><strong><span class="ui">Tissu</span></strong>, replié à cette largeur : choisir des faces, en faire du tissu, ses collisionneurs et ses épingles.</li>
+  <li><strong>Le panneau <span class="ui">Physique</span></strong>, en trois onglets : <span class="ui">Créer</span>, <span class="ui">Ragdoll</span> et <span class="ui">Éditer</span>. Ici, <span class="ui">Éditer</span> montre le corps choisi.</li>
+</ol>
+
+<h2 id="for">À quoi il sert</h2>
+<p>Un <strong>corps</strong> est un os auquel on a donné une forme et une masse. Une <strong>articulation</strong> attache deux corps ensemble et limite la façon dont l'un peut tourner par rapport à l'autre. Un <strong>ragdoll</strong> est un ensemble des deux, lâché d'un seul bloc. L'essentiel de ce qu'il y a à décider pour un corps est son état :</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>État</th><th>Le corps</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Dynamique</span></td><td>Bouge par la physique tant que son ragdoll tourne.</td></tr>
+      <tr><td><span class="ui">Suit l&#x27;animation</span></td><td>Continue son animation et pousse les corps autour.</td></tr>
+      <tr><td><span class="ui">Statique</span></td><td>Ne bouge jamais. Les autres le heurtent.</td></tr>
+      <tr><td><span class="ui">Hérite</span></td><td>Fait comme le corps le plus proche au-dessus ; sans lui, suit l&#x27;animation.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Le <strong>tissu</strong> est autre chose. Ce ne sont pas du tout des os, mais des faces choisies d'un maillage. Les faces choisies deviennent du tissu : elles passent dans une section à part, et une cage construite pour elles les anime.</p>
+
+<h2 id="modes">Deux modes</h2>
+<p><span class="ui">Préparer</span> sert à construire. Son infobulle : « Éditer les corps, les articulations et les forces au repos. » Le modèle reste immobile, et le groupe <span class="ui">Test</span> lâche sur la grille ce que vous avez construit, pour voir comment cela se comporte.</p>
+<figure class="shot">
+  <img src="../img/ws-physics-simulate.webp" width="1600" height="900" loading="lazy" alt="L'espace de travail Physique en mode Simuler : le ragdoll du héros effondré sur la grille et, sous la vue, une timeline avec un couloir pour chaque corps, chaque couloir marqué Dynamique, et une tête de lecture rouge.">
+  <figcaption>Le mode <span class="ui">Simuler</span>. Les groupes du ruban sont maintenant <span class="ui">Bascule</span>, <span class="ui">Monde</span> et <span class="ui">Pré-calcul</span>, et chaque corps a un couloir sous la vue.</figcaption>
+</figure>
+<p><span class="ui">Simuler</span> sert pour une animation. Son infobulle : « Lire un clip avec sa physique, et voir quels corps la simulation mène, et quand. » Les couloirs montrent, sur toute la longueur de l'animation, quand chaque corps suit ses clés et quand la physique le tient. Un jeu joue des clés : la dernière étape est donc <span class="ui">Pré-calculer</span>. Lit ce clip avec sa physique et écrit ce que font les corps dans ses clés. Les clés remplacées sont gardées, on peut donc annuler le pré-calcul.</p>
+
+<h2 id="controls">Les contrôles qui comptent le plus</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Ragdoll</span></td><td>Sans ragdoll : un ragdoll des os choisis, ou de la silhouette si aucun ne l&#x27;est. Avec un : les os choisis lui sont ajoutés. Il ne retire jamais un membre.</td><td class="keys"><kbd>Maj</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Corps</span></td><td>Un corps du dernier type armé dans l&#x27;onglet Créer sur chaque os choisi qui n&#x27;en a pas, ajusté à la peau qu&#x27;il anime (la sienne et celle des os en dessous sans corps propre) et relié au corps le plus proche au-dessus comme le dit le formulaire de Créer. Choisissez les os par leurs points dans la vue ou dans Sélectionner dans la liste.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Articulation</span></td><td>Relie les os et corps choisis dans l&#x27;ordre de l&#x27;arbre : chacun au choisi le plus proche au-dessus, sinon au corps le plus proche au-dessus, avec le dernier type armé dans l&#x27;onglet Créer. Une paire déjà reliée prend ce type.</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">Montages</span></td><td>Un montage courant en un clic, sur les os choisis : une pièce à charnière, une chaîne pendante, un accessoire qui se balance ou soudé, des débris, un collisionneur statique.</td><td></td></tr>
+      <tr><td><span class="ui">Ajuster la forme</span></td><td>Les formes de chaque corps choisi sont remplacées par une capsule ajustée à la peau de son os ; chaque articulation choisie revient là où commence son os inférieur, avec la forme que lui donne le rig.</td><td class="keys"><kbd>F</kbd></td></tr>
+      <tr><td><span class="ui">Équilibrer les masses</span></td><td>De la racine vers le bas, chaque corps tenu reste entre un dixième de la masse de son porteur et celle-ci, par la densité seule : un solveur tient du lourd au léger.</td><td></td></tr>
+      <tr><td><span class="ui">Symétrie</span></td><td>Les corps, articulations et collisionneurs choisis reproduits de l&#x27;autre côté, sur le symétrique de chaque os.</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Lecture</span></td><td>Les rigs tombent du repos sous la gravité du jeu jusqu&#x27;à la grille. Pendant la lecture, faites glisser un corps pour le tirer.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">Réinitialiser</span></td><td>Retour au repos.</td><td class="keys"><kbd>Début</kbd></td></tr>
+      <tr><td><span class="ui">Choisir les faces</span></td><td>Les faces qui deviennent du tissu, choisies sur le modèle comme l&#x27;espace Maillage choisit les polygones : clic, glisser un cadre ou un lasso, double-clic sur une partie. Maj ajoute, Ctrl retire. Entrée crée le tissu ; un clic droit bref pose l&#x27;outil.</td><td></td></tr>
+      <tr><td><span class="ui">Créer un tissu</span></td><td>Les faces choisies deviennent du tissu : elles passent dans une section à part, et une cage construite pour elles les anime.</td><td></td></tr>
+      <tr><td><span class="ui">Épingler</span><br><span class="ui">Libérer</span></td><td>Peignez sur les particules du tissu pour les épingler : une particule épinglée suit sa peau. Peignez sur les particules du tissu pour les rendre à la simulation.</td><td class="keys"><kbd>P</kbd><br><kbd>Maj</kbd>+<kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Collisionneur</span></td><td>Une capsule sur laquelle le tissu retombe, sur chaque os choisi, ajustée à sa peau et offerte à chaque tissu.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Dynamique</span><br><span class="ui">Suit</span></td><td>En mode <span class="ui">Simuler</span>, à la tête de lecture. Les corps choisis bougent par la physique à partir de la tête de lecture. Les corps choisis suivent l&#x27;animation à partir de la tête de lecture, rendus en un quart de seconde. La touche fait passer les corps choisis de l'un à l'autre.</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Pré-calculer</span></td><td>Lit ce clip avec sa physique et écrit ce que font les corps dans ses clés. Les clés remplacées sont gardées, on peut donc annuler le pré-calcul.</td><td></td></tr>
+      <tr><td><span class="ui">Annuler le pré-calcul</span></td><td>Remet les clés que le pré-calcul a remplacées.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Le régler</h2>
+<ul>
+  <li><strong>Ce que choisit un clic.</strong> <kbd>1</kbd> à <kbd>4</kbd> : les os, les corps, les articulations, ou tout. Un nouveau rig part des os, parce que sur un os qui n'a pas encore de corps il n'y a rien d'autre où cliquer.</li>
+  <li><strong><span class="ui">Symétrique</span></strong> (<kbd>Maj</kbd>+<kbd>M</kbd>). Chaque modification d&#x27;un côté de la silhouette est aussi faite de l&#x27;autre.</li>
+  <li><strong><span class="ui">Matériau</span></strong>, dans l'onglet <span class="ui">Éditer</span> du panneau : ce dont le corps est fait, ce qui fixe sa densité, son frottement et à quel point il rebondit. La masse, en dessous, découle de la densité et de la forme.</li>
+  <li><strong>Le test.</strong> <span class="ui">Partir de</span>, <span class="ui">Lâcher</span> et <span class="ui">Vitesse</span>, dans le groupe <span class="ui">Test</span>, préparent ce que lance <span class="ui">Lecture</span>.</li>
+  <li><strong><span class="ui">Monde</span>.</strong> Active ou coupe le vent. Son menu règle le vent et le souffle. Les forces du monde n&#x27;agissent que dans le test, sur les corps dont les canaux du monde les prennent ; un export n&#x27;en cuit aucune. Dans StarCraft II, elles viennent des champs d&#x27;autres modèles.</li>
+  <li><strong>Ce qui est dessiné</strong>, sur la troisième plaque de la <a href="navigation.html#menu-modes">barre de vue</a> et sur la roue. <span class="ui">Articulations</span> : Afficher le repère et les limites de chaque articulation. <span class="ui">Tissu</span> : Afficher la cage de chaque tissu et ses épingles.</li>
+</ul>
+
+<h2 id="work">Comment se déroule le travail</h2>
+<ol>
+  <li>En mode <span class="ui">Préparer</span>, sans rien de choisi, appuyez sur <span class="ui">Ragdoll</span>. Quand rien n'est choisi, il en crée un pour toute la silhouette.</li>
+  <li>Appuyez sur <span class="ui">Lecture</span> et regardez-le tomber. Pendant la lecture, faites glisser un corps pour le tirer de-ci de-là. <span class="ui">Réinitialiser</span> le remet en place.</li>
+  <li>Corrigez ce qui paraît faux : <span class="ui">Ajuster la forme</span> pour une forme qui n'est pas posée sur son os, l'<span class="ui">Amplitude</span> d'une articulation pour un membre qui se plie dans le mauvais sens, <span class="ui">Équilibrer les masses</span> pour un rig dont les parties lourdes pendent à des parties légères. Le panneau liste les problèmes qu'il sait voir par lui-même, et beaucoup ont un bouton <span class="ui">Corriger</span>.</li>
+  <li>Passez à <span class="ui">Simuler</span>, choisissez l'animation, et décidez à la tête de lecture où les corps passent en <span class="ui">Dynamique</span> et où ils reviennent à <span class="ui">Suit</span>.</li>
+  <li>Appuyez sur <span class="ui">Pré-calculer</span>. <span class="ui">Annuler le pré-calcul</span> remet les clés propres à l'animation.</li>
+</ol>
+<div class="note"><p><strong>Le tissu a sa propre façon de travailler</strong>, dans le groupe <span class="ui">Tissu</span> : <span class="ui">Choisir les faces</span>, <span class="ui">Créer un tissu</span>, un <span class="ui">Collisionneur</span> sur chaque os sur lequel il doit retomber, et le pinceau <span class="ui">Épingler</span> pour le bord auquel il est suspendu. Les épingles apparaissent en points rouges, et la ligne d&#x27;où pend le tissu en trait épais. Les faces choisies ici sont celles de l&#x27;espace Maillage, et inversement.</p></div>
+
+<p class="next"><a href="materials.html">Suite : Matériaux</a></p>
+
+</article>
+    <footer>
+      <p>Les images sont prises dans le programme et les noms de ses contrôles sont lus dans ses propres catalogues : une page décrit donc la version avec laquelle elle a été livrée. Les images montrent l'interface en anglais.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm et Diablo III sont des marques de Blizzard Entertainment, Inc. WhiteoutFlakes est un projet indépendant, qui n'est ni affilié à Blizzard ni approuvé par Blizzard, et ne lit que des ressources que l'utilisateur possède déjà.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

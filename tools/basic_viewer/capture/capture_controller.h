@@ -38,10 +38,12 @@ public:
     void Request(ExportRecipe recipe);
     /// Run the queued capture, if any. True when one ran: it owned the frame.
     bool RunPending();
-    /// Whether the main view draws its edges (the viewport bar's Shading),
-    /// which a capture's own frames then draw too. Set by the app each tick.
-    void SetEdgedFaces(bool on) {
-        edgedFaces_ = on;
+    /// Whether the main view draws its edges and its vertices (the viewport
+    /// bar's Shading), which a capture's own frames then draw too. Set by the
+    /// app each tick.
+    void SetWire(bool edges, bool vertices) {
+        edgedFaces_ = edges;
+        vertexDots_ = vertices;
     }
 
     /// True while a run owns the frame loop. The run builds the viewer's UI frame
@@ -71,6 +73,7 @@ private:
     PlaybackController& playback_;
     std::function<void()> buildUiFrame_;
     bool edgedFaces_ = false;
+    bool vertexDots_ = false;
 
     bool pending_ = false;
     ExportRecipe pendingRecipe_;

@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>編集モード - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds current" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
+<a class="sec" href="workshop.html#work">作業の流れ</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のプロファイルとマテリアル</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 足りないものを確かめる</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#more">5. さらに 3 つを、残りの 2 つの入口から</a>
+<a class="sec" href="tutorial-materials.html#material">6. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">8. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#save">10. 見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="edit-mode">
+<p class="eyebrow">第 2 章</p>
+<h1>編集モード</h1>
+<p class="standfirst">編集モードは、モデルを変更できるドキュメントに変え、作業を 11 のワークスペースに分けます。モデルの各部分に 1 つずつです。この章はその入口で、各ワークスペースの用途、入り方と出方、そしてすべてに共通することを説明します。そのあとに、ワークスペースごとのページが続きます。</p>
+
+<h2 id="workspaces">11 のワークスペース</h2>
+<p>左端のレールに、これらが並んでいます。1 つをクリックすると、リボン、パネル、ビュー内のツールが切り替わり、それ以外は何も変わりません。どれも同じドキュメントを編集するので、1 つのワークスペースで加えた変更は、ほかのすべてのワークスペースにも現れます。下の表の順序はレールの順序で、おおよそモデルを作っていく順序でもあります。スケルトン、表面、表面のテクスチャとシェーディング、表面がスケルトンにどう従うか、そして見た目と動きです。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>ワークスペース</th><th>編集するもの</th></tr></thead>
+    <tbody>
+      <tr><td><a href="nodes.html"><span class="ui">ノード</span></a></td><td>リグ：ボーン、ヘルパー、アタッチメントポイント、ライト、カメラ、エミッター、イベントオブジェクト、コリジョン形状と、その階層、静止時の位置。</td></tr>
+      <tr><td><a href="mesh.html"><span class="ui">メッシュ</span></a></td><td>ジオメトリ：メッシュ全体と、その下の頂点、エッジ、境界、ポリゴン。</td></tr>
+      <tr><td><a href="uv.html"><span class="ui">UV</span></a></td><td>各メッシュをテクスチャの上にどう平らに広げるか。</td></tr>
+      <tr><td><a href="normals.html"><span class="ui">法線</span></a></td><td>表面が光をどう受けるか：スムーズなエッジとハードエッジ、そしてノーマルマップが読むタンジェント。</td></tr>
+      <tr><td><a href="skin.html"><span class="ui">スキン</span></a></td><td>どのボーンがどの点を、どれだけ動かすか。</td></tr>
+      <tr><td><a href="physics.html"><span class="ui">物理</span></a></td><td>ボディ、ジョイント、ラグドール、クロス、フォースフィールドと、アニメーションに記録するシミュレーション。</td></tr>
+      <tr><td><a href="materials.html"><span class="ui">マテリアル</span></a></td><td>マテリアル、そのレイヤー、そしてそれらが描くテクスチャ。</td></tr>
+      <tr><td><a href="effects.html"><span class="ui">エフェクト</span></a></td><td>パーティクルエミッターとリボン。それぞれをステージ上で単独で再生します。</td></tr>
+      <tr><td><a href="animations.html"><span class="ui">アニメーション</span></a></td><td>タイムライン上のアニメーションとそのキー。</td></tr>
+      <tr><td><a href="profiles.html"><span class="ui">プロファイル</span></a></td><td>ドキュメントがどのゲーム向けに書かれるか、そしてそれぞれのゲームが何を保持するか。</td></tr>
+      <tr><td><a href="workshop.html"><span class="ui">ワークショップ</span></a></td><td>モデル全体に働くツールと、別のモデルから何かを取り込むツール。</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><span class="ui">エフェクト</span>がレールに現れるのは、プロファイルがエミッターを保持できるモデルの場合だけです。それらすべての上にあるタブ、<span class="ui">プレビュー</span>は、何も編集しません。編集中のモデルを、ゲームが描くとおりに再生して見せます。</p>
+<p>ビューの隅にある<a href="navigation.html#menu">ビューバー</a>は、どのワークスペースにもあります。ワークスペースごとに固有の行があり、それぞれが自分のビューを記憶します。<span class="ui">グリッド</span>と、邪魔になるモデルの一部を隠す<span class="ui">ジオセット</span>は、モデルを描くすべてのワークスペースの 3 つ目のプレートにあります。</p>
+
+<h2 id="enter">入る、保存する、出る</h2>
+<p>入口は、リボンの<span class="ui">編集</span>グループにある<span class="ui">モデルを編集</span>です。そのツールチップに、動作が書かれています：このモデルを編集可能なドキュメントに変換します。Warcraft III のモデルと、Warcraft III または汎用のプロファイルを持つドキュメントで有効です。それ以外のモデルではグレー表示になり、ツールチップに理由が示されます。</p>
+<p>ゲームのファイルは変換する必要があり、変換は、取り込む途中でモデルを整理することができます。確認しないように設定されていない限り、<span class="ui">モデルを編集</span>はまず整理できるものを一覧表示し、<span class="ui">編集</span>が押されるのを待ちます。これらの選択肢はどれも、モデルが描くものも、アニメーションのしかたも変えません。選択は記憶され、<span class="ui">設定</span>の<span class="ui">変換時に最適化</span>の下にも同じリストがあります。<code>.wem</code> ファイルはすでにドキュメントなので、何も尋ねられずに入ります。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>選択肢</th><th>動作</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">同じように描画されるメッシュを結合</span></td><td>マテリアル、フラグ、頂点レイアウト、ジオセットアニメーションが同じメッシュを 1 つにします。</td></tr>
+      <tr><td><span class="ui">半透明のものも含める</span></td><td>半透明のメッシュはそれぞれの中心で並べ替えられます。結合すると 1 つとして並べ替えられるため、重なり合う発光の重なり順が変わることがあります。</td></tr>
+      <tr><td><span class="ui">何もしないボーンとヘルパーを削除</span></td><td>アニメーションのないボーンやヘルパーは親に置き換えられ、何も保持しないものは削除されます。Warcraft III のモデルのみ。ゲームが名前で参照するボーン（bone_head、bone_chest など）は残ります。</td></tr>
+      <tr><td><span class="ui">Tポーズが読むボーンを残す</span></td><td>編集モードに入るときだけ。各四肢の関節と、その手や足のすべてのボーンを残し、ポーズ付けのTポーズツールが元のモデルと同じように手足を向けて回せるようにします。</td></tr>
+      <tr><td><span class="ui">重複したマテリアルとテクスチャを結合</span></td><td>同一のマテリアルとテクスチャを 1 つにし、使われていないものは削除します。</td></tr>
+      <tr><td><span class="ui">どのフレームでも区別できないキーを削除</span></td><td>シーケンス外のキー、レストを保つだけのトラック、繰り返しの値、ゲーム自身のカーブがすでに通るキー。どのフレームも同じに読まれます。</td></tr>
+      <tr><td><span class="ui">編集モードに入るときに確認する</span></td><td>モデルを編集は、モデルを変換する前にこれらの選択肢を表示します。オフにすると、ここでの設定のまま変換します。</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>中に入ると、右上のステータス行に、モデルがどのゲームのものとして編集されているかが示されます。<span class="ui">保存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）は、ドキュメントを <code>.wem</code> ファイルに書き込みます。このファイルは、ワークスペースで編集できるものをすべて保持します。ゲーム用のファイルは、書き出しで作ります。<a href="index.html#file">「ファイル」メニュー</a>を参照してください。出口は、同じメニューにある<span class="ui">エディターを閉じる</span>です。保存していない編集を破棄する前に確認します。</p>
+
+<h2 id="apply">適用、元に戻す、やり直し</h2>
+<p>編集モードでは、<span class="ui">編集</span>グループに、ドキュメントそのものに関する 3 つのコマンドがあります。<span class="ui">元に戻す</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）と<span class="ui">やり直し</span>（<kbd>Ctrl</kbd>+<kbd>Y</kbd>）は、どのワークスペースで行った編集であっても、編集を 1 つずつ戻し、また進めます。</p>
+<p><span class="ui">適用</span>は、画面の表示に関するコマンドです。ビューが描くのは、プログラムがドキュメントから組み立てたモデルのコピーで、編集のたびに、少しあとで新しいコピーが組み立てられます。重いモデルでは、1 回の再構築に、ポインターが止まってしまうほど時間がかかることがあります。その場合、プログラムは自動での再構築をやめます。それ以降は、ビューが遅れているときには<span class="ui">適用</span>が点灯し、押すと、待機中の編集が表示されます。待っている間に失われるものはありません。編集は、すでにドキュメントに入っています。</p>
+
+<h2 id="select">選択</h2>
+<p>ビューでクリックすると、ポインターの下にあるものが選択され、それ以外はすべて選択から外れます。ドラッグすると矩形が描かれ、その中に入ったものが選択されます。<kbd>Shift</kbd> は、選択に追加します。<kbd>Ctrl</kbd> は切り替えまたは除外で、正確な動作はワークスペースによって少しずつ違います。各ワークスペースは、パネルの上部かビューの下端にあるヒント行に、自分のルールを明記しています。</p>
+<p>複数のものが選択されているとき、そのうちの 1 つが<strong>プライマリ</strong>です。原則として、最後に選んだものです。対象が 1 つだけ必要なコマンドは、プライマリを使います。ほかのメッシュの結合先になるメッシュや、ウェイトを与えるボーンがそうです。</p>
+<p><span class="ui">メッシュ</span>、<span class="ui">UV</span>、<span class="ui">法線</span>、<span class="ui">スキン</span>、<span class="ui">物理</span>では、複数のレベルで選択します。メッシュ全体か、その頂点、エッジ、ポリゴンか。ボーンか、その上のボディか。数字キーの <kbd>1</kbd> から <kbd>4</kbd> でレベルが切り替わり、リボンの最初のグループに、どのレベルがオンかが示されます。</p>
+
+<h2 id="gizmo">移動、回転、スケール</h2>
+<p>動かせる選択にはギズモが付き、そのハンドルの 1 つをドラッグすると、選択が移動、回転、または拡大縮小します。どれにするかは、リボンの<span class="ui">変換</span>グループにある<span class="ui">移動</span>（<kbd>W</kbd>）、<span class="ui">回転</span>（<kbd>E</kbd>）、<span class="ui">スケール</span>（<kbd>R</kbd>）で選びます。すべてのワークスペースに 3 つとも揃っているわけではありません。</p>
+<p><span class="ui">座標系</span>では、ギズモをどの軸に揃えるかを選びます。モデルの軸（<span class="ui">ワールド</span>）、選択自身の軸（<span class="ui">ローカル</span>）、選択がぶら下がっている先の軸（<span class="ui">親</span>）、または画面の軸（<span class="ui">ビュー</span>）です。<span class="ui">スナップ</span>をオンにすると、ドラッグは横にある数値の刻みで進みます。ドラッグ中に <kbd>Ctrl</kbd> を押していると、チェックの逆になります。スナップがオフならスナップし、オンなら自由に動きます。</p>
+<p><span class="ui">ノード</span>と<span class="ui">メッシュ</span>では、ビューの下のストリップに変換が数値で表示され、数値は入力することもできます。<span class="ui">移動</span>の 3 つのフィールドのツールチップには、こう書かれています：ワールド位置。複数選択時は平均値。値を入力して Enter でそこへ移動します。</p>
+
+<h2 id="wheel">ホイール</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/wheel.webp" width="324" height="525" loading="lazy" alt="ポインターを囲む 8 つのコマンドのリング。「選択をフレーム」「選択を分離」「選択を非表示」「サブツリーを選択」などがあり、その下にさらに 9 つのコマンドのリストがある。">
+    <figcaption><span class="ui">ノード</span>のホイール。選択したボーンの上で開いたところ。</figcaption>
+  </figure>
+  <div>
+    <p>右ボタンをドラッグせずにクリックすると、ポインターの位置に、そのワークスペースのホイールが開きます。選択されているものに対して最も使いそうなコマンドがリング状に並び、その下のリストにさらにコマンドがあります。セクターをクリックすると、そのコマンドが実行されます。セクターによっては、最初のリングの外側に 2 つ目のリングが開きます。</p>
+    <p><kbd>Esc</kbd> でリングを 1 つ戻り、最初のリングではホイールが閉じます。もう一度右クリックするか、ホイールの外をクリックしても閉じます。どの操作も、モデルには何もしません。</p>
+    <p><span class="ui">ノード</span>、<span class="ui">アニメーション</span>、<span class="ui">メッシュ</span>、<span class="ui">UV</span>、<span class="ui">法線</span>、<span class="ui">スキン</span>、<span class="ui">物理</span>に、それぞれホイールがあります。右ボタンはビューのオービットにも使いますが、この 2 つがぶつかることはありません。押して動かせばカメラ、動かさなければホイールです。</p>
+  </div>
+</div>
+
+<h2 id="tools">先に見せて、あとで変更するツール</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tool-caddy.webp" width="420" height="420" loading="lazy" alt="ローブの一部が白いワイヤーのプレビューで描かれたヒーロー。その横に「面取り」というタイトルの小さなボックスがあり、「量」と「セグメント」のフィールド、「開く」のチェック、「適用」、プラス、「キャンセル」のボタンがある。">
+    <figcaption>待機中の<span class="ui">面取り</span>。プレビューはビューの中にあり、そのボックスには<span class="ui">適用</span>、<strong>+</strong>、<span class="ui">キャンセル</span>があります。</figcaption>
+  </figure>
+  <div>
+    <p>多くのコマンドは、すぐには実行されません。ビューにプレビューを出し、その横に、ツールの名前が付いた小さな数値のボックスを出して、待機します。プレビューが思いどおりになるまで、ビューのハンドルをドラッグするか、ボックスに入力します。</p>
+    <p>そのあと<span class="ui">適用</span>（<kbd>Enter</kbd>）で変更が行われ、<span class="ui">元に戻す</span>の 1 ステップになります。<span class="ui">キャンセル</span>（<kbd>Esc</kbd>、または右クリック）では、モデルは元のままです。その間にある <strong>+</strong> は、ツールチップに書かれているとおりに動作します：適用して、できたものに同じツールをもう一度使います（<kbd>Ctrl</kbd>+<kbd>Enter</kbd>）。</p>
+    <p><span class="ui">メッシュ</span>のツールのほとんどは、このように動作します。<span class="ui">UV</span>、<span class="ui">スキン</span>、<span class="ui">物理</span>、<span class="ui">ワークショップ</span>でも、同じ 2 つのキーで、待機中のツールを確定または中止します。</p>
+  </div>
+</div>
+
+<h2 id="keys">ワークスペースに共通のキー</h2>
+<p>各ワークスペースには固有のキーがあり、そのワークスペースのページに載っています。下の表のキーは、使える場所ではどこでも同じ意味です。どのキーも<span class="ui">環境設定</span> ▸ <span class="ui">ショートカットキー</span>で変更でき、ツールチップには常に、コマンドのキーが現在の割り当てのとおりに表示されます。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>目的</th><th>キー</th><th>使える場所</th></tr></thead>
+    <tbody>
+      <tr><td>元に戻す、やり直す</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd><br><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>どこでも。</td></tr>
+      <tr><td>移動、回転、スケール</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd></td><td><span class="ui">ノード</span>、<span class="ui">メッシュ</span>、<span class="ui">UV</span>、<span class="ui">スキン</span>、<span class="ui">物理</span>、<span class="ui">アニメーション</span>、<span class="ui">ワークショップ</span>。スケールは、それがあるワークスペースで使えます。<span class="ui">法線</span>では、最初の 2 つのキーは代わりに、法線の向きを定め、法線を回します。</td></tr>
+      <tr><td>すべて選択、選択解除、選択を反転</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>A</kbd><br><kbd>Ctrl</kbd>+<kbd>D</kbd><br><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><span class="ui">メッシュ</span>、<span class="ui">UV</span>、<span class="ui">法線</span>、<span class="ui">スキン</span>、<span class="ui">物理</span>。それ以外では、<span class="ui">選択</span>グループのボタンになっています。</td></tr>
+      <tr><td>選択を拡大または縮小</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>PgUp</kbd><br><kbd>Ctrl</kbd>+<kbd>PgDn</kbd></td><td><span class="ui">メッシュ</span>、<span class="ui">UV</span>、<span class="ui">法線</span>、<span class="ui">スキン</span>。</td></tr>
+      <tr><td>レベルを切り替え</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td><span class="ui">メッシュ</span>、<span class="ui">UV</span>、<span class="ui">法線</span>、<span class="ui">スキン</span>、<span class="ui">物理</span>。</td></tr>
+      <tr><td>選択を非表示、選択だけを表示、すべてを表示</td><td class="keys"><kbd>H</kbd><br><kbd>Shift</kbd>+<kbd>H</kbd><br><kbd>Ctrl</kbd>+<kbd>H</kbd></td><td><span class="ui">ノード</span>、<span class="ui">アニメーション</span>、<span class="ui">メッシュ</span>、<span class="ui">スキン</span>、<span class="ui">物理</span>。非表示にして変わるのはビューで、モデルは決して変わりません。</td></tr>
+      <tr><td>選択をフレームに収める</td><td class="keys"><kbd>Z</kbd></td><td><span class="ui">マテリアル</span>と<span class="ui">プロファイル</span>以外のすべて。何も選択されていなければ、ワークスペースが編集するものすべてをフレームに収めます。</td></tr>
+      <tr><td>待機中のツールを確定、または中止</td><td class="keys"><kbd>Enter</kbd>, <kbd>テンキー Enter</kbd><br><kbd>Esc</kbd></td><td><span class="ui">メッシュ</span>、<span class="ui">UV</span>、<span class="ui">スキン</span>、<span class="ui">物理</span>、<span class="ui">ワークショップ</span>。Esc は、どこでも、メニューやホイールを閉じるのにも使えます。</td></tr>
+      <tr><td>選択されているものを削除</td><td class="keys"><kbd>Del</kbd></td><td>ノード、メッシュ、キー、マテリアル、エフェクト、ボディなど、そのワークスペースが選択するもの。</td></tr>
+      <tr><td>このガイドを、ワークスペースのページで開く</td><td class="keys"><kbd>F1</kbd></td><td>どこでも。</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p class="next"><a href="nodes.html">次へ：ノード</a></p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

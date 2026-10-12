@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Física - Guia do WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guia</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>A janela</a>
+<a class="sec" href="index.html#modes">Dois modos</a>
+<a class="sec" href="index.html#file">O bloco e o menu Arquivo</a>
+<a class="sec" href="index.html#menus">Os menus</a>
+<a class="sec" href="index.html#ribbon">A faixa de opções</a>
+<a class="sec" href="index.html#rail">A barra lateral e os espaços de trabalho</a>
+<a class="sec" href="index.html#tabs">Abas de documento</a>
+<a class="sec" href="index.html#panels">Painéis, janelas e a bandeja</a>
+<a class="sec" href="index.html#open">Abrir um modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Mover-se pela vista</a>
+<a class="sec" href="navigation.html#mouse">O mouse</a>
+<a class="sec" href="navigation.html#fly">Voar</a>
+<a class="sec" href="navigation.html#frame">Enquadrar</a>
+<a class="sec" href="navigation.html#cube">O Cubo de Visão</a>
+<a class="sec" href="navigation.html#menu">A barra da vista</a>
+<a class="sec" href="navigation.html#cameras">Câmeras do modelo</a>
+<a class="sec" href="navigation.html#trackpad">No trackpad de um Mac</a>
+<a class="sec" href="navigation.html#hand">Para a mão esquerda</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edição</a>
+<button class="fold" type="button" aria-label="Mostrar ou ocultar as páginas desta seção" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Os onze espaços de trabalho</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, salvar, sair</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Desfazer e Refazer</a>
+<a class="sec" href="edit-mode.html#select">Selecionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Girar e Escala</a>
+<a class="sec" href="edit-mode.html#wheel">A roda</a>
+<a class="sec" href="edit-mode.html#tools">Ferramentas que mostram primeiro e mudam depois</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que os espaços de trabalho compartilham</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nós</a>
+<a class="sec" href="nodes.html#for">Para que serve</a>
+<a class="sec" href="nodes.html#controls">Os controles mais importantes</a>
+<a class="sec" href="nodes.html#setup">Configuração</a>
+<a class="sec" href="nodes.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malha</a>
+<a class="sec" href="mesh.html#for">Para que serve</a>
+<a class="sec" href="mesh.html#controls">Os controles mais importantes</a>
+<a class="sec" href="mesh.html#setup">Configuração</a>
+<a class="sec" href="mesh.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para que serve</a>
+<a class="sec" href="uv.html#controls">Os controles mais importantes</a>
+<a class="sec" href="uv.html#setup">Configuração</a>
+<a class="sec" href="uv.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normais</a>
+<a class="sec" href="normals.html#for">Para que serve</a>
+<a class="sec" href="normals.html#controls">Os controles mais importantes</a>
+<a class="sec" href="normals.html#setup">Configuração</a>
+<a class="sec" href="normals.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pele</a>
+<a class="sec" href="skin.html#for">Para que serve</a>
+<a class="sec" href="skin.html#controls">Os controles mais importantes</a>
+<a class="sec" href="skin.html#setup">Configuração</a>
+<a class="sec" href="skin.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part current" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para que serve</a>
+<a class="sec" href="physics.html#modes">Dois modos</a>
+<a class="sec" href="physics.html#controls">Os controles mais importantes</a>
+<a class="sec" href="physics.html#setup">Configuração</a>
+<a class="sec" href="physics.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiais</a>
+<a class="sec" href="materials.html#for">Para que serve</a>
+<a class="sec" href="materials.html#controls">Os controles mais importantes</a>
+<a class="sec" href="materials.html#setup">Configuração</a>
+<a class="sec" href="materials.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efeitos</a>
+<a class="sec" href="effects.html#for">Para que serve</a>
+<a class="sec" href="effects.html#controls">Os controles mais importantes</a>
+<a class="sec" href="effects.html#setup">Configuração</a>
+<a class="sec" href="effects.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animações</a>
+<a class="sec" href="animations.html#for">Para que serve</a>
+<a class="sec" href="animations.html#controls">Os controles mais importantes</a>
+<a class="sec" href="animations.html#setup">Configuração</a>
+<a class="sec" href="animations.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfis</a>
+<a class="sec" href="profiles.html#for">Para que serve</a>
+<a class="sec" href="profiles.html#controls">Os controles mais importantes</a>
+<a class="sec" href="profiles.html#setup">Configuração</a>
+<a class="sec" href="profiles.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Oficina</a>
+<a class="sec" href="workshop.html#for">Para que serve</a>
+<a class="sec" href="workshop.html#tools">As ferramentas</a>
+<a class="sec" href="workshop.html#controls">Os controles de Transferir animações</a>
+<a class="sec" href="workshop.html#work">Como se trabalha</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriais</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Uma casa a partir de uma caixa</a>
+<a class="sec" href="tutorial-house.html#tools">O que a casa usa</a>
+<a class="sec" href="tutorial-house.html#new">1. Um modelo novo</a>
+<a class="sec" href="tutorial-house.html#floor">2. O piso: uma caixa</a>
+<a class="sec" href="tutorial-house.html#walls">3. As paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. O telhado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Uma empena recuada</a>
+<a class="sec" href="tutorial-house.html#corners">6. Cantos chanfrados</a>
+<a class="sec" href="tutorial-house.html#mirror">7. A outra ponta, por espelho</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mais pontos para entortar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Entorte a casa</a>
+<a class="sec" href="tutorial-house.html#next">10. Guarde a casa</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Um mapa UV para a casa</a>
+<a class="sec" href="tutorial-uv.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abra a casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Para o espaço de trabalho UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Veja onde o mapa se rompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. A primeira costura: em volta da base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Mais três laços</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Tire um corte: a empena</a>
+<a class="sec" href="tutorial-uv.html#roof">7. O telhado, e as arestas curtas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Planificar e empacotar: Desdobramento rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anéis</a>
+<a class="sec" href="tutorial-uv.html#save">10. Confira e salve</a>
+<a class="sec" href="tutorial-uv.html#paint">E depois: pinte a casa</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Perfis e materiais para a casa</a>
+<a class="sec" href="tutorial-materials.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abra a casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Um perfil para o Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Veja o que falta</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Traga a pintura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Mais três, pelas outras duas portas</a>
+<a class="sec" href="tutorial-materials.html#material">6. O material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Um segundo material, para o Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dê à malha o material dela</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Entorte um pouco</a>
+<a class="sec" href="tutorial-materials.html#save">10. Olhe e salve</a>
+<a class="sec" href="tutorial-materials.html#next">E depois</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Um elemental de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abra o Elemental da Água</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Para o modo de edição, e para Materiais</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Traga os cinquenta quadros</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dê ao corpo o primeiro quadro</a>
+<a class="sec" href="tutorial-mana.html#normal">5. O mesmo para o mapa de normais</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Ponha os quadros para rodar</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. O conjunto do mapa de normais</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abra o Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Um loop global para receber as chaves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Duas chaves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suavize a saída e a chegada</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reproduza</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guarde o resultado</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Uma pose de repouso para o Grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abra o Grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Para o modo de edição, e para Nós</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Ligue Posar e resolva</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levante a cabeça</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Vire a cabeça para a frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Afaste as mãos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faça dela o repouso</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reproduza</a>
+<a class="sec" href="tutorial-repose.html#save">Depois, salve</a>
+<a class="sec" href="tutorial-repose.html#next">E depois</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="physics">
+<p class="eyebrow">Modo de edição · Espaço de trabalho</p>
+<h1>Física</h1>
+<p class="standfirst">Física dá a um modelo corpos que colidem, juntas que os mantêm unidos, ragdolls feitos de ambos, tecido que pende e balança, e forças que os empurram. Tem dois modos: um para construir tudo isso em repouso e experimentar, e outro para rodar tudo ao longo de uma animação e gravar o resultado em chaves.</p>
+
+<figure class="shot">
+  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="O espaço de trabalho Física no modo Preparar: um herói com uma cápsula contornada em volta de cada osso e um gizmo em uma delas, o painel Física à direita mostrando o estado, o material e a forma desse corpo, e sete marcas numeradas.">
+  <figcaption><span class="ui">Física</span> no modo <span class="ui">Preparar</span>. Um ragdoll foi criado para a figura inteira: uma cápsula em cada osso, ligadas nas juntas.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Modo</span>.</strong> <span class="ui">Preparar</span> ou <span class="ui">Simular</span>.</li>
+  <li><strong><span class="ui">Seleção</span>.</strong> O que um clique escolhe (<span class="ui">Ossos</span>, <span class="ui">Corpos</span>, <span class="ui">Juntas</span> ou <span class="ui">Tudo</span>) e a <span class="ui">Lista</span> de todos eles pelo nome.</li>
+  <li><strong><span class="ui">Criar</span>.</strong> <span class="ui">Ragdoll</span>, <span class="ui">Corpo</span>, <span class="ui">Junta</span>, <span class="ui">Montagens</span> e <span class="ui">Espelhar</span>. O grupo do gizmo vem logo depois.</li>
+  <li><strong><span class="ui">Ajustar</span>.</strong> A forma, o estado e o material do que está escolhido, a amplitude de uma junta e as massas.</li>
+  <li><strong><span class="ui">Teste</span>.</strong> <span class="ui">Reproduzir</span> deixa o rig cair, aqui e agora.</li>
+  <li><strong><span class="ui">Tecido</span></strong>, dobrado nesta largura: escolher faces, fazer tecido delas, os colisores e as fixações dele.</li>
+  <li><strong>O painel <span class="ui">Física</span></strong>, em três abas: <span class="ui">Criar</span>, <span class="ui">Ragdoll</span> e <span class="ui">Editar</span>. Aqui, <span class="ui">Editar</span> mostra o corpo escolhido.</li>
+</ol>
+
+<h2 id="for">Para que serve</h2>
+<p>Um <strong>corpo</strong> é um osso que recebeu uma forma e uma massa. Uma <strong>junta</strong> prende dois corpos um ao outro e limita o quanto um pode girar em relação ao outro. Um <strong>ragdoll</strong> é um conjunto de ambos que é solto de uma só vez. A maior parte do que há para decidir sobre um corpo é o estado dele:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Estado</th><th>O corpo</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Dinâmico</span></td><td>Move-se pela física enquanto seu ragdoll roda.</td></tr>
+      <tr><td><span class="ui">Segue a animação</span></td><td>Continua sua animação e empurra os corpos ao redor.</td></tr>
+      <tr><td><span class="ui">Estático</span></td><td>Nunca se move. Os outros colidem com ele.</td></tr>
+      <tr><td><span class="ui">Herda</span></td><td>Faz o que o corpo mais próximo acima faz; sem ele, segue a animação.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><strong>Tecido</strong> é outra coisa. Não são ossos, e sim faces escolhidas de uma malha: As faces escolhidas viram tecido: vão para uma seção própria, e uma gaiola feita para elas as move.</p>
+
+<h2 id="modes">Dois modos</h2>
+<p><span class="ui">Preparar</span> serve para construir. A dica dele: Edita os corpos, as juntas e as forças em repouso. O modelo fica parado, e o grupo <span class="ui">Teste</span> solta sobre a grade o que você construiu, para ver como se comporta.</p>
+<figure class="shot">
+  <img src="../img/ws-physics-simulate.webp" width="1600" height="900" loading="lazy" alt="O espaço de trabalho Física no modo Simular: o ragdoll do herói caído sobre a grade e, abaixo da vista, uma linha do tempo com uma raia para cada corpo, todas as raias marcadas como Dinâmico, e um cursor de reprodução vermelho.">
+  <figcaption>O modo <span class="ui">Simular</span>. Os grupos da faixa de opções agora são <span class="ui">Troca</span>, <span class="ui">Mundo</span> e <span class="ui">Assar</span>, e cada corpo tem uma raia abaixo da vista.</figcaption>
+</figure>
+<p><span class="ui">Simular</span> serve para uma animação. A dica dele: Reproduz um clipe com sua física e mostra quais corpos a simulação controla, e quando. As raias mostram, ao longo da duração da animação, quando cada corpo segue as chaves dele e quando a física o controla. Um jogo reproduz chaves, então o último passo é <span class="ui">Assar</span>: Roda este clipe com sua física e escreve o que os corpos fazem em suas chaves. As chaves substituídas ficam guardadas, então dá para desfazer.</p>
+
+<h2 id="controls">Os controles mais importantes</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Ragdoll</span></td><td>Sem ragdoll: um ragdoll dos ossos escolhidos, ou da figura se nenhum estiver escolhido. Com um: os ossos escolhidos são adicionados. Nunca tira um membro.</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Corpo</span></td><td>Um corpo do último tipo armado na aba Criar em cada osso escolhido que não tenha um, ajustado à pele que ele move (a dele e a dos ossos abaixo sem corpo próprio) e ligado ao corpo mais próximo acima como diz o formulário de Criar. Escolha ossos pelos pontos na vista ou em Selecionar da lista.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Junta</span></td><td>Liga os ossos e corpos escolhidos na ordem da árvore: cada um ao escolhido mais próximo acima, senão ao corpo mais próximo acima, no último tipo armado na aba Criar. Um par já ligado passa a esse tipo.</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">Montagens</span></td><td>Um rig comum num clique, sobre os ossos escolhidos: uma peça com dobradiça, uma corrente pendente, um adereço que balança ou soldado, destroços, um colisor estático.</td><td></td></tr>
+      <tr><td><span class="ui">Ajustar forma</span></td><td>As formas de cada corpo escolhido são trocadas por uma cápsula ajustada à pele do seu osso; cada junta escolhida volta para onde começa o osso inferior, com a forma que o rig lhe dá.</td><td class="keys"><kbd>F</kbd></td></tr>
+      <tr><td><span class="ui">Equilibrar massas</span></td><td>Da raiz para baixo, cada corpo seguro fica entre um décimo da massa de seu suporte e a do suporte, só pela densidade: um solver segura do pesado ao leve.</td><td></td></tr>
+      <tr><td><span class="ui">Espelhar</span></td><td>Os corpos, juntas e colisores escolhidos repetidos do outro lado, no espelho de cada osso.</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Reproduzir</span></td><td>Os rigs caem do repouso com a gravidade do jogo até a grade. Durante a reprodução, arraste um corpo para puxá-lo.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">Redefinir</span></td><td>Voltar ao repouso.</td><td class="keys"><kbd>Home</kbd></td></tr>
+      <tr><td><span class="ui">Escolher faces</span></td><td>As faces que viram tecido, escolhidas no modelo como o espaço Malha escolhe polígonos: clique, arraste uma caixa ou um laço, clique duplo numa parte. Shift adiciona, Ctrl tira. Enter cria o tecido; um clique direito rápido solta a ferramenta.</td><td></td></tr>
+      <tr><td><span class="ui">Criar tecido</span></td><td>As faces escolhidas viram tecido: vão para uma seção própria, e uma gaiola feita para elas as move.</td><td></td></tr>
+      <tr><td><span class="ui">Fixar</span><br><span class="ui">Liberar</span></td><td>Pinte sobre as partículas do tecido para fixá-las: uma partícula fixada segue sua pele. Pinte sobre as partículas do tecido para liberá-las para a simulação.</td><td class="keys"><kbd>P</kbd><br><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Colisor</span></td><td>Uma cápsula sobre a qual o tecido cai em cada osso escolhido, ajustada à pele e oferecida a todo tecido.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Dinâmico</span><br><span class="ui">Segue</span></td><td>No modo <span class="ui">Simular</span>, no cursor de reprodução. Os corpos escolhidos se movem por física a partir do cursor. Os corpos escolhidos seguem a animação a partir do cursor, devolvidos em um quarto de segundo. A tecla troca os corpos escolhidos de um para o outro.</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Assar</span></td><td>Roda este clipe com sua física e escreve o que os corpos fazem em suas chaves. As chaves substituídas ficam guardadas, então dá para desfazer.</td><td></td></tr>
+      <tr><td><span class="ui">Desfazer assado</span></td><td>Devolve as chaves que o assado substituiu.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Configuração</h2>
+<ul>
+  <li><strong>O que um clique escolhe.</strong> De <kbd>1</kbd> a <kbd>4</kbd>: ossos, corpos, juntas ou tudo. Um rig novo começa pelos ossos, porque um osso que ainda não tem corpo não tem mais nada em que clicar.</li>
+  <li><strong><span class="ui">Simétrico</span></strong> (<kbd>Shift</kbd>+<kbd>M</kbd>). Cada edição de um lado da figura é feita também do outro.</li>
+  <li><strong><span class="ui">Material</span></strong>, na aba <span class="ui">Editar</span> do painel: de que o corpo é feito, o que define a densidade, o atrito e o quanto ele quica. A massa, logo abaixo, decorre da densidade e da forma.</li>
+  <li><strong>O teste.</strong> <span class="ui">Começar de</span>, <span class="ui">Soltar</span> e <span class="ui">Velocidade</span>, no grupo <span class="ui">Teste</span>, preparam o que <span class="ui">Reproduzir</span> executa.</li>
+  <li><strong><span class="ui">Mundo</span>.</strong> Liga ou desliga o vento. Seu menu ajusta o vento e a explosão. As forças do mundo agem só no teste, nos corpos cujos canais do mundo as aceitam; uma exportação não assa nenhuma. No StarCraft II elas vêm dos campos de outros modelos.</li>
+  <li><strong>O que é desenhado</strong>, na terceira placa da <a href="navigation.html#menu-modes">barra da vista</a> e na roda. <span class="ui">Juntas</span>: Mostrar o referencial e os limites de cada junta. <span class="ui">Tecido</span>: Mostrar a gaiola de cada tecido e suas fixações.</li>
+</ul>
+
+<h2 id="work">Como se trabalha</h2>
+<ol>
+  <li>No modo <span class="ui">Preparar</span>, sem nada escolhido, pressione <span class="ui">Ragdoll</span>. Sem nada escolhido, ele cria um para a figura inteira.</li>
+  <li>Pressione <span class="ui">Reproduzir</span> e veja-o cair. Durante a reprodução, arraste um corpo para puxá-lo de um lado para o outro. <span class="ui">Redefinir</span> o põe de volta.</li>
+  <li>Acerte o que parecer errado: <span class="ui">Ajustar forma</span> para uma forma que não assenta no osso, a <span class="ui">Amplitude</span> de uma junta para um membro que dobra para o lado errado, <span class="ui">Equilibrar massas</span> para um rig cujas partes pesadas pendem de partes leves. O painel lista os problemas que consegue ver sozinho, e muitos têm um <span class="ui">Corrigir</span>.</li>
+  <li>Vá para <span class="ui">Simular</span>, escolha a animação e decida, no cursor de reprodução, onde os corpos passam a <span class="ui">Dinâmico</span> e onde voltam a <span class="ui">Segue</span>.</li>
+  <li>Pressione <span class="ui">Assar</span>. <span class="ui">Desfazer assado</span> traz de volta as chaves da própria animação.</li>
+</ol>
+<div class="note"><p><strong>O tecido tem um fluxo de trabalho próprio</strong>, no grupo <span class="ui">Tecido</span>: <span class="ui">Escolher faces</span>, <span class="ui">Criar tecido</span>, um <span class="ui">Colisor</span> em cada osso sobre o qual ele deve cair, e o pincel <span class="ui">Fixar</span> para a borda de onde ele pende. Os pontos fixados aparecem em vermelho, e a linha de onde o tecido pende, em traço grosso. As faces escolhidas aqui são as do espaço Malha, e vice-versa.</p></div>
+
+<p class="next"><a href="materials.html">A seguir: Materiais</a></p>
+
+</article>
+    <footer>
+      <p>As imagens são tiradas do programa e os nomes dos controles são lidos dos catálogos dele, então cada página descreve a versão do programa com que veio. As imagens mostram a interface em inglês.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III são marcas comerciais da Blizzard Entertainment, Inc. O WhiteoutFlakes é um projeto independente, sem vínculo com a Blizzard nem endosso dela, e lê apenas os arquivos que o usuário já possui.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

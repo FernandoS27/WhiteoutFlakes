@@ -1,0 +1,39 @@
+{
+  "_lang": "Русский",
+  "title": "Скин",
+  "standfirst": "«Скин» привязывает поверхность к скелету: для каждой точки каждого меша — какие кости её двигают и насколько. Здесь веса создают, выделяют и назначают, рисуют кистью, отражают и проверяют, а модель можно согнуть, чтобы увидеть результат.",
+
+  "alt.shot": "Рабочая область «Скин» с инструментом «Кисть» в руке: герой, лицо которого окрашено весами выбранной кости головы, справа панель «Скин» с деревом костей, числом точек у каждой и настройками кисти, под видом полоса позы, и шесть нумерованных меток.",
+  "fig.shot": "Рабочая область {{UI:ribbon.mode.skin}} с инструментом {{UI:skin.tool.paint}} в руке. Цвет на голове — это вес кости, выбранной на панели.",
+  "leg.tool": "<strong>{{UI:ribbon.group.skin.tool}}.</strong> {{UI:skin.tool.select}}, {{UI:skin.tool.paint}}, {{UI:skin.tool.envelopes}} и {{UI:skin.tool.pose}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Что выбирает щелчок, чем служит перетаскивание, выделение по кости и сохранённые выделения.",
+  "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}.</strong> Команды, которые переписывают веса выделенных точек одним нажатием. Здесь они серые, потому что ничего не выделено.",
+  "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}.</strong> Веса командой {{UI:skin.generate.auto}}, их копирование и вставка, а также перенос с другого меша.",
+  "leg.panel": "<strong>Панель {{UI:ribbon.mode.skin}}.</strong> Вид весов и его непрозрачность, кости — у каждой свой цвет и число точек, кисть, веса выделения в числах и проблемы.",
+  "leg.strip": "<strong>Полоса позы.</strong> {{UI:skin.pose.rest}} или {{UI:skin.pose.animation}} и ползунок по ней, чтобы смотреть, как движется скин.",
+
+  "for.p1": "Веса точки говорят, за какими костями она следует и в каких долях. Вид окрашивает меш по ним, а список {{UI:skin.panel.bones}} на панели даёт каждой кости цвет и число точек, которые она держит. Одна кость — <strong>основная</strong>: для неё рисует кисть, и ей отдают точки такие команды, как {{UI:skin.assign.rigid}}. Выберите её в списке.",
+  "for.p2": "Задать веса можно тремя способами, и лучше всего применять их в таком порядке. Создайте их для всей модели. Исправьте целые области: выделите точки и нажмите команду в группе {{UI:ribbon.group.skin.assign}}. Доведите суставы кистью. После этого инструмент {{UI:skin.tool.pose}} сгибает модель, не меняя её, и это единственная настоящая проверка любого из способов.",
+
+  "c.paint": "{{UIT:skin.tool.paint.tip}}, для основной кости. {{UIT:skin.brush.keys}}",
+  "c.auto": "{{UIT:skin.generate.auto.tip}}. Стрелка на кнопке выбирает способ. {{UI:skin.generate.heat}}: {{UIT:skin.generate.heat.tip}} {{UI:skin.generate.geodesic}}: {{UIT:skin.generate.geodesic.tip}} Два других — {{UI:skin.generate.envelopes}} и {{UI:skin.generate.rigidisland}}.",
+  "c.brush.name": "Размер кисти",
+  "c.brush": "Меньше и больше. С <kbd>Shift</kbd> те же две клавиши задают её силу.",
+
+  "s.view": "<strong>Вид весов</strong> — в ряду вверху панели: {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} или {{UI:viewport.weights.off}}, а также то, насколько плотно он закрывает собственную текстуру модели. На второй плашке <a href=\"navigation.html#menu-modes\">панели вида</a> те же шесть вариантов.",
+  "s.brush": "<strong>Кисть</strong> — в разделе {{UI:skin.brush}} панели: добавляет ли она, вычитает, задаёт, сглаживает или заостряет; её радиус, сила и спад; и флажок {{UI:skin.brush.frontfaces}}, который не даёт мазку достать до дальней стороны модели.",
+  "s.pick": "<strong>Что выделяют щелчок и перетаскивание</strong> — в группе {{UI:ribbon.group.selection}}. Их называют подсказки. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
+  "s.visible": "<strong>Только видимые.</strong> {{UIT:skin.tip.visible}}.",
+  "s.lock": "<strong>Блокировки.</strong> {{UIT:skin.tip.lockpoints}}. Кость тоже можно заблокировать — из её меню правого щелчка в списке.",
+  "s.classic": "<strong>{{UI:skin.panel.classic}}</strong> — раздел панели для модели, которая записывается как классический файл Warcraft III. Этот формат хранит скин как группы костей, не больше 256 на геосет, и раздел показывает, как модель в это укладывается.",
+
+  "w.1": "Нажмите {{UI:skin.generate.auto}} для первого прохода по всей модели.",
+  "w.2": "Возьмите инструмент {{UI:skin.tool.pose}} ({{KEY:skin_pose_tool}}), согните сустав и поищите, что рвётся или сминается. {{UI:skin.panel.stress}} на панели пробует каждую кость по очереди и перечисляет, что нашёл.",
+  "w.3": "Вернувшись к инструменту {{UI:skin.tool.select}} ({{KEY:skin_select_tool}}), выделите точки, которые следуют не за той костью, выберите в списке правильную и нажмите {{UI:skin.assign.rigid}}. Границу между двумя костями сгладьте клавишей {{KEY:skin_smooth}}.",
+  "w.4": "Прорисуйте суставы кистью ({{KEY:skin_paint_tool}}).",
+  "w.5": "Отразите одну сторону на другую ({{KEY:skin_mirror}}). Стрелка на кнопке задаёт ось.",
+  "w.6": "Опустошите раздел {{UI:skin.panel.problems}}: у каждого вида проблем, которые он считает, есть кнопка {{UI:skin.problem.fix}}.",
+  "note": "<strong>Точка следует самое большее за четырьмя костями.</strong> Всё сверх этого перечислено в разделе {{UI:skin.panel.problems}}, и в группе {{UI:ribbon.group.skin.assign}} есть команда на этот случай. {{UIT:skin.tip.limit}}.",
+
+  "next": "Далее: Физика"
+}

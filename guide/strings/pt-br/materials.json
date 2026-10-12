@@ -1,0 +1,41 @@
+{
+  "_lang": "Português (Brasil)",
+  "title": "Materiais",
+  "standfirst": "Materiais edita aquilo com que a superfície é desenhada: os materiais do modelo, as camadas de que cada um é feito e as texturas que as camadas nomeiam. Uma amostra no topo do painel mostra o material selecionado sozinho, enquanto o modelo continua em reprodução na vista.",
+
+  "alt.shot": "O espaço de trabalho Materiais: o herói em reprodução na vista, e o painel Materiais à direita com uma esfera iluminada vestindo o material selecionado, uma lista com esse único material e, abaixo dela, o nome do material, as camadas dele e o modo de mesclagem e as texturas da primeira camada. Quatro marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.materials}}, em um modelo Reforged com um único material.",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}.</strong> {{UI:mat.new}}, {{UI:mat.copy}}, {{UI:mat.delete}}, {{UI:mat.rename}} e {{UI:mat.purge}}. Eles agem sobre materiais ou sobre texturas, conforme a aba em que o painel está.",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}.</strong> Como a amostra é mostrada: a {{UI:preview.shape}}, o {{UI:preview.backdrop}}, a {{UI:preview.tiling}}, qual {{UI:preview.view}} do material, e se ela é animada.",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}.</strong> O modelo na vista é reproduzido aqui, então os controles de reprodução dele continuam.",
+  "leg.panel": "<strong>O painel {{UI:ribbon.mode.materials}}</strong>, em duas abas. {{UI:mat.panel.tab.materials}} tem a amostra, a lista e o formulário do material selecionado. {{UI:mat.panel.tab.textures}} lista todas as texturas que o modelo nomeia.",
+
+  "for.p1": "Um material é uma pilha de <strong>camadas</strong>, desenhadas uma sobre a outra. Cada camada tem um {{UI:mat.field.filter_mode}}, que diz como ela fica sobre o que está embaixo, as texturas que ela lê, um {{UI:mat.field.alpha}} e um conjunto de interruptores de {{UI:mat.field.shading}}. Uma camada Reforged (HD) lê seis texturas, uma para cada função: {{UI:mat.slot.diffuse}}, {{UI:mat.slot.normal}}, {{UI:mat.slot.orm}}, {{UI:mat.slot.emissive}}, {{UI:mat.slot.team}} e {{UI:mat.slot.environment}}.",
+  "for.p2": "Uma malha veste um material, e um material pode ser vestido por muitas malhas. A lista diz quantas usam cada um, {{UI:mat.section.used_by}} as nomeia, e {{UI:mat.section.geosets}} é onde uma malha recebe outro material.",
+  "for.p3": "Os materiais pertencem a um perfil. Um documento que carrega tanto o perfil Reforged quanto o Classic tem dois conjuntos de materiais sobre uma só geometria, e este espaço de trabalho edita o conjunto do perfil ativo: veja <a href=\"profiles.html\">Perfis</a>.",
+
+  "c.purge": "Exclui todos os materiais que nenhuma malha e nenhum emissor usa.",
+  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} e {{UI:mat.layer.down}} montam a pilha. {{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} ou {{UI:edit.filter.modulate2x}}.",
+  "c.shading": "Uma marca para cada um, entre eles {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} e {{UI:mat.bit.ambient_occlusion}}.",
+  "c.shader": "Qual dos sombreadores do jogo desenha a camada: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} ou {{UI:mat.shader.sd}}.",
+  "c.tvanim": "{{UI:curves.add_texture_animation}} dá uma à camada. O {{UI:tvanim.open}} então move, gira e escala as UVs da camada ao longo do tempo.",
+  "c.tex.new": "Na aba {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
+  "c.tex.relink": "Na aba {{UI:mat.panel.tab.textures}}, onde {{UI:mat.rename}} vira {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.rebake": "Na aba {{UI:mat.panel.tab.textures}}. Redesenha as texturas de um dos conjuntos UV do modelo em outro, para que um layout novo mantenha a pintura antiga.",
+
+  "s.shape": "<strong>{{UI:preview.shape}} e {{UI:preview.backdrop}}.</strong> A amostra é uma {{UI:preview.shape.sphere}}, uma {{UI:preview.shape.box}}, um {{UI:preview.shape.cylinder}} ou um {{UI:preview.shape.plane}}, sobre um {{UI:preview.backdrop.checker}}, a {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} ou {{UI:preview.backdrop.white}}. Um xadrez aparece através de tudo o que é transparente.",
+  "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, ou um único canal do material: a cor, as normais, a rugosidade dele e assim por diante.",
+  "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, em cada camada: qual dos conjuntos de UVs da malha a camada lê.",
+
+  "w.1": "Escolha um material na lista. A amostra o mostra.",
+  "w.2": "Mude uma camada: as texturas, o modo de mesclagem, o alfa, os interruptores dela. A amostra e o modelo acompanham.",
+  "w.3": "Para trazer uma imagem nova, vá para a aba {{UI:mat.panel.tab.textures}} e pressione {{UI:tex.new}}. Ela pode vir dos arquivos de pacote de um jogo, do disco, ou ser uma substituível, como a cor do time.",
+  "w.4": "Para dar outro material a uma malha, use {{UI:mat.section.geosets}} aqui, ou a caixa de material do painel <a href=\"mesh.html\">Malha</a>.",
+  "w.5": "Use {{UI:mat.purge}} para eliminar o que ficou sem uso, em cada aba.",
+  "note": "<strong>Os materiais de um perfil Genérico não são editados aqui.</strong> {{UIT:mat.panel.generic}}",
+
+  "next": "A seguir: Efeitos"
+}

@@ -1,0 +1,39 @@
+{
+  "_lang": "繁體中文",
+  "title": "蒙皮",
+  "standfirst": "「蒙皮」把表面綁定到骨架上：對每個網格的每個點來說，哪些骨骼帶動它，又帶動多少。權重在這裡產生、選取並指定、用筆刷繪製、鏡像和檢查，還可以彎折模型來看結果。",
+
+  "alt.shot": "「蒙皮」工作區，手上拿著「繪製」工具：一個英雄，臉部依所選頭部骨骼的權重上色；右側的「蒙皮」面板有一棵骨骼樹及各骨骼的點數，還有筆刷的設定；檢視下方有一條姿勢橫條；另有六個編號標記。",
+  "fig.shot": "手上拿著{{UI:skin.tool.paint}}的{{UI:ribbon.mode.skin}}。頭上的顏色就是面板中所選骨骼的權重。",
+  "leg.tool": "<strong>{{UI:ribbon.group.skin.tool}}。</strong>{{UI:skin.tool.select}}、{{UI:skin.tool.paint}}、{{UI:skin.tool.envelopes}}與{{UI:skin.tool.pose}}。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>按一下選取什麼、拖曳是什麼、依骨骼選取，以及已儲存的選取。",
+  "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}。</strong>按一下就改寫選取點權重的命令。圖中它們呈灰色，因為沒有選取任何東西。",
+  "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}。</strong>{{UI:skin.generate.auto}}產生權重、複製與貼上權重，以及從另一個網格移轉權重。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.skin}}面板。</strong>權重檢視及其不透明度、各有一種顏色和點數的骨骼、筆刷、以數字表示的選取範圍權重，以及問題。",
+  "leg.strip": "<strong>姿勢橫條。</strong>{{UI:skin.pose.rest}}或某個{{UI:skin.pose.animation}}，以及一個可在其中拖動的滑桿，用來觀察蒙皮的運動。",
+
+  "for.p1": "一個點的權重說明它跟隨哪些骨骼，以及各佔多少比例。檢視依權重為網格上色，面板的{{UI:skin.panel.bones}}清單則給每根骨骼一種顏色，並列出它所掌握的點數。其中一根骨骼是<strong>主要</strong>骨骼：筆刷是為它繪製的，{{UI:skin.assign.rigid}}之類的命令也是把點交給它。在清單中選取它。",
+  "for.p2": "設定權重有三種方法，最好依這個順序使用。先為整個模型產生權重。再選取點並按{{UI:ribbon.group.skin.assign}}群組裡的命令，修正整片區域。最後用筆刷把關節收尾。之後{{UI:skin.tool.pose}}可以彎折模型而不改變它，這是檢驗這三者唯一真正可靠的方法。",
+
+  "c.paint": "{{UIT:skin.tool.paint.tip}}，對象是主要骨骼。{{UIT:skin.brush.keys}}",
+  "c.auto": "{{UIT:skin.generate.auto.tip}}。它的箭頭用來選擇方法。{{UI:skin.generate.heat}}：{{UIT:skin.generate.heat.tip}}{{UI:skin.generate.geodesic}}：{{UIT:skin.generate.geodesic.tip}}另外兩種是{{UI:skin.generate.envelopes}}和{{UI:skin.generate.rigidisland}}。",
+  "c.brush.name": "筆刷大小",
+  "c.brush": "縮小與放大。按住 <kbd>Shift</kbd> 時，同樣的兩個按鍵改為設定筆刷強度。",
+
+  "s.view": "<strong>權重檢視</strong>，在面板頂端的那一列：{{UI:viewport.weights.bone}}、{{UI:viewport.weights.influences}}、{{UI:viewport.weights.count}}、{{UI:viewport.weights.problems}}、{{UI:viewport.weights.stretch}}或{{UI:viewport.weights.off}}，以及它蓋住模型自身紋理的強度。<a href=\"navigation.html#menu-modes\">檢視列</a>的第二塊標牌上也有同樣的六項。",
+  "s.brush": "<strong>筆刷</strong>，在面板的{{UI:skin.brush}}底下：它是增加、減少、設定、平滑還是銳化；它的半徑、強度和衰減；以及{{UI:skin.brush.frontfaces}}，讓筆觸不會畫到模型的背面。",
+  "s.pick": "<strong>按一下和拖曳各選取什麼</strong>，在{{UI:ribbon.group.selection}}群組中設定。工具提示寫著它們的名稱。{{UIT:skin.tip.pick.point}}。{{UIT:skin.tip.pick.face}}。{{UIT:skin.tip.pick.island}}。{{UIT:skin.tip.pick.mesh}}。{{UIT:skin.tip.region.box}}。{{UIT:skin.tip.region.lasso}}。",
+  "s.visible": "<strong>僅限可見。</strong>{{UIT:skin.tip.visible}}。",
+  "s.lock": "<strong>鎖定。</strong>{{UIT:skin.tip.lockpoints}}。骨骼也可以鎖定，從它在清單中的右鍵選單操作。",
+  "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>，是面板中的一個區段，用於寫成 Classic 版 Warcraft III 檔案的模型。那種格式把蒙皮儲存為骨骼群組，每個幾何體最多 256 個，這個區段會顯示模型符合的情形。",
+
+  "w.1": "按{{UI:skin.generate.auto}}，為整個模型先做第一輪。",
+  "w.2": "拿起{{UI:skin.tool.pose}}（{{KEY:skin_pose_tool}}），彎折一個關節，看看有沒有哪裡撕裂或塌陷。面板的{{UI:skin.panel.stress}}會依序測試每根骨骼，並列出它找到的問題。",
+  "w.3": "回到{{UI:skin.tool.select}}（{{KEY:skin_select_tool}}），選取跟錯骨骼的點，在清單中選出正確的骨骼，然後按{{UI:skin.assign.rigid}}。用 {{KEY:skin_smooth}} 平滑兩根骨骼之間的交界。",
+  "w.4": "用筆刷（{{KEY:skin_paint_tool}}）繪製關節。",
+  "w.5": "把一側鏡像到另一側（{{KEY:skin_mirror}}）。按鈕上的箭頭用來設定軸。",
+  "w.6": "把{{UI:skin.panel.problems}}區段清空：它統計的每一類問題都有一顆{{UI:skin.problem.fix}}按鈕。",
+  "note": "<strong>一個點最多跟隨四根骨骼。</strong>超過的會列在{{UI:skin.panel.problems}}底下，{{UI:ribbon.group.skin.assign}}群組裡有一個處理它的命令。{{UIT:skin.tip.limit}}。",
+
+  "next": "接下來：物理"
+}

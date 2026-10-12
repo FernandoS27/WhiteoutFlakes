@@ -1,0 +1,32 @@
+{
+  "_lang": "简体中文",
+  "eyebrow": "一步一步",
+  "title": "教程",
+  "standfirst": "每个教程跟随一件作品，从第一次单击一直到完成的结果，每一步都有一段片段。按它做出的东西来选一个。",
+
+  "house.alt": "一座小房子：一块倒了角的地板、四面墙，以及一个带脊盖的坡屋顶。",
+  "house.title": "从长方体到房子",
+  "house.text": "一个长方体变成一座小房子：墙、挑檐屋顶、内凹的山墙和倒角的转角。然后把它镜像、切开，再掰得不那么方正。",
+  "house.meta": "{{UIT:ribbon.mode.mesh}} · 十步 · 不需要游戏、纹理或文件",
+
+  "uv.alt": "UV 编辑器，贴图块里满是边缘平直的块，旁边是沿着边有红色接缝的房子。",
+  "uv.title": "房子的 UV 展开图",
+  "uv.text": "房子得到一张可以在上面作画的展开图：沿着它的棱切出接缝，用一个命令把各块压平并排布好，再把两个环形改对。录像里凡是出错的地方，都附有警告。",
+  "uv.meta": "{{UIT:ribbon.mode.uv}} · 十步 · 不需要游戏：房子在 samples 文件夹里，做之前和做之后的都有",
+
+  "mats.alt": "上了色的房子：蓝色石板瓦屋顶、灰泥墙上的深色木构架、亮着灯的窗户和石头底座。",
+  "mats.title": "房子的配置与材质",
+  "mats.text": "做好展开图的房子在 Classic 配置之外又得到一个 Reforged 配置，三张画好的图片作为纹理引入，用它们建一个材质，再让网格用上它。然后把房子掰弯一点，保存。",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}、{{UIT:ribbon.mode.materials}}和{{UIT:ribbon.mode.mesh}} · 十步 · 房子和它的图片都在 samples 文件夹里；有一步要读取 Warcraft III 的文件，可以跳过",
+  "mana.alt": "Warcraft III 的水元素，身体是紫色的，带大理石纹，站在一片溅起的浅蓝色水花里。",
+  "mana.title": "法力元素",
+  "mana.text": "用一座喷泉的五十帧给 Warcraft III 的水元素重新上色，把这些帧设成循环播放，再让图案在它的身体上漂移。",
+  "mana.meta": "{{UIT:ribbon.mode.materials}}和{{UIT:ribbon.mode.animations}} · 十三步 · 需要 Warcraft III: Reforged",
+
+  "repose.alt": "Warcraft III 的兽人步兵，正对着视图站立，双臂向外下方伸开，身上用白色绘制着骨架。",
+  "repose.title": "兽人步兵的静止姿势",
+  "repose.text": "Definitive Edition 的一个模型，静止时是一副扭曲的蹲姿。按一下，它就站成它的 Reforged 模型静止时的姿势；头和手再手动摆好；然后这个姿势成为静止姿势，而每个动画都照旧播放。",
+  "repose.meta": "{{UIT:ribbon.mode.nodes}} · 八步 · 需要带有 Definitive Edition 美术资源的 Warcraft III",
+
+  "how.p1": "这些步骤跟随录像，每一步都写明按了什么，以及它为什么管用。如果你对窗口的各个部分还不熟悉，先读<a href=\"index.html\">窗口</a>和<a href=\"navigation.html\">在视图中移动</a>。"
+}

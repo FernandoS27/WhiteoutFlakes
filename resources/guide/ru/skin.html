@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Скин - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part current" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="skin">
+<p class="eyebrow">Режим правки · Рабочая область</p>
+<h1>Скин</h1>
+<p class="standfirst">«Скин» привязывает поверхность к скелету: для каждой точки каждого меша — какие кости её двигают и насколько. Здесь веса создают, выделяют и назначают, рисуют кистью, отражают и проверяют, а модель можно согнуть, чтобы увидеть результат.</p>
+
+<figure class="shot">
+  <img src="../img/ws-skin.webp" width="1600" height="900" loading="lazy" alt="Рабочая область «Скин» с инструментом «Кисть» в руке: герой, лицо которого окрашено весами выбранной кости головы, справа панель «Скин» с деревом костей, числом точек у каждой и настройками кисти, под видом полоса позы, и шесть нумерованных меток.">
+  <figcaption>Рабочая область <span class="ui">Скин</span> с инструментом <span class="ui">Кисть</span> в руке. Цвет на голове — это вес кости, выбранной на панели.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Инструмент</span>.</strong> <span class="ui">Выделение</span>, <span class="ui">Кисть</span>, <span class="ui">Оболочки</span> и <span class="ui">Поза</span>.</li>
+  <li><strong><span class="ui">Выделение</span>.</strong> Что выбирает щелчок, чем служит перетаскивание, выделение по кости и сохранённые выделения.</li>
+  <li><strong><span class="ui">Веса</span>.</strong> Команды, которые переписывают веса выделенных точек одним нажатием. Здесь они серые, потому что ничего не выделено.</li>
+  <li><strong><span class="ui">Создать</span>.</strong> Веса командой <span class="ui">Авто</span>, их копирование и вставка, а также перенос с другого меша.</li>
+  <li><strong>Панель <span class="ui">Скин</span>.</strong> Вид весов и его непрозрачность, кости — у каждой свой цвет и число точек, кисть, веса выделения в числах и проблемы.</li>
+  <li><strong>Полоса позы.</strong> <span class="ui">Покой</span> или <span class="ui">Анимация</span> и ползунок по ней, чтобы смотреть, как движется скин.</li>
+</ol>
+
+<h2 id="for">Для чего она нужна</h2>
+<p>Веса точки говорят, за какими костями она следует и в каких долях. Вид окрашивает меш по ним, а список <span class="ui">Кости</span> на панели даёт каждой кости цвет и число точек, которые она держит. Одна кость — <strong>основная</strong>: для неё рисует кисть, и ей отдают точки такие команды, как <span class="ui">Жёстко</span>. Выберите её в списке.</p>
+<p>Задать веса можно тремя способами, и лучше всего применять их в таком порядке. Создайте их для всей модели. Исправьте целые области: выделите точки и нажмите команду в группе <span class="ui">Веса</span>. Доведите суставы кистью. После этого инструмент <span class="ui">Поза</span> сгибает модель, не меняя её, и это единственная настоящая проверка любого из способов.</p>
+
+<h2 id="controls">Самые важные элементы управления</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Элемент управления</th><th>Что делает</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Выделение</span></td><td>Выбор точек, граней, островов или мешей в виде</td><td class="keys"><kbd>Q</kbd></td></tr>
+      <tr><td><span class="ui">Кисть</span></td><td>Рисование весов кистью, для основной кости. Ctrl вычитает, Shift сглаживает, пока удерживаются. Esc отменяет мазок.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Оболочки</span></td><td>Форма капсулы влияния каждой кости</td><td class="keys"><kbd>V</kbd></td></tr>
+      <tr><td><span class="ui">Поза</span></td><td>Двигайте кости вручную и смотрите, как следует скин</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Авто</span></td><td>Создать веса для выделения или для всей модели. Стрелка на кнопке выбирает способ. <span class="ui">Тепло</span>: Веса, растекающиеся по поверхности от кости, которую видит каждая точка. Выполняется как задача, которую можно отменить. <span class="ui">Геодезический</span>: Веса по расстоянию сквозь объём модели: достают до брони, ремней и перекрывающихся частей. Выполняется как задача, которую можно отменить. Два других — <span class="ui">Оболочки</span> и <span class="ui">Жёстко по островам</span>.</td><td></td></tr>
+      <tr><td><span class="ui">Жёстко</span></td><td>Присвоить каждую выбранную точку целиком основной кости</td><td class="keys"><kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">Сгладить веса</span></td><td>Сгладить: смешать каждую выделенную точку с соседями, один проход за щелчок</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Отразить веса</span></td><td>Отразить: выделение на его зеркальное отражение; без выделения — вся модель (стрелка задаёт ось)</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Нормализовать</span></td><td>Нормализовать: сумма весов каждой выделенной точки равна 1</td><td class="keys"><kbd>N</kbd></td></tr>
+      <tr><td><span class="ui">Очистить</span></td><td>Очистить: убрать веса меньше 0,01, затем нормализовать</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Копировать веса</span><br><span class="ui">Вставить веса</span></td><td>Копировать веса выделенных точек. Вставить скопированные веса в выделение.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
+      <tr><td>Размер кисти</td><td>Меньше и больше. С <kbd>Shift</kbd> те же две клавиши задают её силу.</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Настройка</h2>
+<ul>
+  <li><strong>Вид весов</strong> — в ряду вверху панели: <span class="ui">Кость</span>, <span class="ui">Влияния</span>, <span class="ui">Количество</span>, <span class="ui">Проблемы</span>, <span class="ui">Растяжение</span> или <span class="ui">Выкл.</span>, а также то, насколько плотно он закрывает собственную текстуру модели. На второй плашке <a href="navigation.html#menu-modes">панели вида</a> те же шесть вариантов.</li>
+  <li><strong>Кисть</strong> — в разделе <span class="ui">Кисть</span> панели: добавляет ли она, вычитает, задаёт, сглаживает или заостряет; её радиус, сила и спад; и флажок <span class="ui">Только лицевые грани</span>, который не даёт мазку достать до дальней стороны модели.</li>
+  <li><strong>Что выделяют щелчок и перетаскивание</strong> — в группе <span class="ui">Выделение</span>. Их называют подсказки. Точка: щелчок выбирает одну точку. Грань: щелчок выбирает точки грани. Остров: щелчок выбирает всю связную часть. Меш: щелчок выбирает весь меш. Прямоугольник: перетаскивание выделяет внутри рамки. Лассо: перетаскивание выделяет внутри свободной петли (или удерживайте L).</li>
+  <li><strong>Только видимые.</strong> Только видимые: пропускать скрытые поверхностью точки; выкл. — выделять насквозь.</li>
+  <li><strong>Блокировки.</strong> Заблокировать выделенные точки: никакая команда не изменит их веса. Кость тоже можно заблокировать — из её меню правого щелчка в списке.</li>
+  <li><strong><span class="ui">Классика</span></strong> — раздел панели для модели, которая записывается как классический файл Warcraft III. Этот формат хранит скин как группы костей, не больше 256 на геосет, и раздел показывает, как модель в это укладывается.</li>
+</ul>
+
+<h2 id="work">Как идёт работа</h2>
+<ol>
+  <li>Нажмите <span class="ui">Авто</span> для первого прохода по всей модели.</li>
+  <li>Возьмите инструмент <span class="ui">Поза</span> (<kbd>T</kbd>), согните сустав и поищите, что рвётся или сминается. <span class="ui">Нагрузочный тест</span> на панели пробует каждую кость по очереди и перечисляет, что нашёл.</li>
+  <li>Вернувшись к инструменту <span class="ui">Выделение</span> (<kbd>Q</kbd>), выделите точки, которые следуют не за той костью, выберите в списке правильную и нажмите <span class="ui">Жёстко</span>. Границу между двумя костями сгладьте клавишей <kbd>S</kbd>.</li>
+  <li>Прорисуйте суставы кистью (<kbd>B</kbd>).</li>
+  <li>Отразите одну сторону на другую (<kbd>M</kbd>). Стрелка на кнопке задаёт ось.</li>
+  <li>Опустошите раздел <span class="ui">Проблемы</span>: у каждого вида проблем, которые он считает, есть кнопка <span class="ui">Исправить</span>.</li>
+</ol>
+<div class="note"><p><strong>Точка следует самое большее за четырьмя костями.</strong> Всё сверх этого перечислено в разделе <span class="ui">Проблемы</span>, и в группе <span class="ui">Веса</span> есть команда на этот случай. Ограничить: оставить у каждой точки четыре самые тяжёлые кости.</p></div>
+
+<p class="next"><a href="physics.html">Далее: Физика</a></p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

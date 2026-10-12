@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チュートリアル：ボックスから作る家 - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
+<a class="sec" href="workshop.html#work">作業の流れ</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のプロファイルとマテリアル</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 足りないものを確かめる</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#more">5. さらに 3 つを、残りの 2 つの入口から</a>
+<a class="sec" href="tutorial-materials.html#material">6. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">8. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#save">10. 見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-house">
+<p class="eyebrow">チュートリアル</p>
+<h1>チュートリアル：ボックスから作る家</h1>
+<p class="standfirst">1 つのボックスが、小さな家になります。床、壁、棟のある張り出した屋根、奥まった妻壁、面取りした角を作ります。そのあと、片方の端をもう片方にミラーし、点を増やすために壁を切り、全体を曲げて直角を崩します。10 のステップがあり、それぞれが再生できるクリップになっています。すべて、<span class="ui">メッシュ</span>ワークスペースで行います。</p>
+
+<figure class="cut">
+  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="ビューに表示された完成した家。面取りした床スラブ、4 つの壁、棟のキャップが付いた勾配屋根がある。">
+  <figcaption>チュートリアルの終着点。</figcaption>
+</figure>
+<p>各ステップは、この家を作ったときの録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。ここでは、ゲームのインストールも、テクスチャも、出発点となるファイルも必要ありません。ウィンドウの各部になじみがなければ、先に<a href="index.html">ウィンドウ</a>を読んでください。カメラについては、<a href="navigation.html">ビューを動かす</a>にあります。</p>
+<div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。クリップに音声はなく、録画の中の間は短くしてあります。</p></div>
+
+<h2 id="tools">この家で使うもの</h2>
+<p>10 個あり、それぞれをプログラム自身の言葉で示します。それぞれがどこにあるかは、下のステップで説明します。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>ツール</th><th>ツールチップの内容</th><th>キー</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">ボックス</span></td><td>形状を選び、ビューでクリックして配置し、底面の大きさを決めて立ち上げます。新しいメッシュになります。</td><td></td></tr>
+      <tr><td><span class="ui">ポリゴン</span></td><td>ポリゴン: 三角形、四角形、それ以上</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">エッジ</span></td><td>エッジ。対角線はエッジではありません</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">メッシュ</span></td><td>メッシュ全体: マテリアル、カラー、フラグ、結合</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">インセット</span></td><td>選択の内側にポリゴンのリングを作ります。テクスチャはそのままです</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">押し出し</span></td><td>選択したポリゴンを周りの壁ごと持ち上げます。壁の UV は展開するまでテクスチャの 1 本の線です</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">面取り</span></td><td>選択した各エッジを帯に置き換えます</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">対称化</span></td><td>メッシュの片側をもう片側の鏡像に置き換えます</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">スライス</span></td><td>選択したポリゴンを平面で切ります</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">コントロールギズモ</span></td><td>選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>ボタンではないものが、あと 2 つあります。<strong>ホイール</strong>は、ビューで右クリックすると開くメニューで、ステップではレベルの切り替えに使います。そして、<strong>ギズモのドラッグを始めるときに Shift を押していると</strong>、そのドラッグがツールに変わります。壁と屋根は、この方法で立ち上げます。</p>
+
+<h2 id="new">1. 新しいモデル</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="リボンの「新規」ボタンとそのツールチップ。「新規モデル」とそのショートカットが表示されている。">
+  </figure>
+  <div>
+    <ol>
+      <li>リボンの<span class="ui">新規</span>を押すか、<kbd>Ctrl</kbd>+<kbd>N</kbd> を押します。</li>
+      <li>モデルに名前を付け、作成するプロファイルを選びます。録画では、名前を SimpleHouse とし、クラシックの Warcraft III プロファイルを選んでいます。</li>
+      <li><span class="ui">作成</span>を押します。モデルは、空の状態で、編集モードで開きます。別のワークスペースが表示されている場合は、レールで<span class="ui">メッシュ</span>を選びます。</li>
+    </ol>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="「新規モデル」ダイアログ。名前のフィールド、選択できる 3 つのプロファイル、「作成」と「キャンセル」がある。">
+  <figcaption>ダイアログが尋ねるのは、1 つの質問です：どのプロファイルで作成しますか。マテリアル、書き出されるファイル、テクスチャの取得元が決まります。この選択は、最終的なものではありません：他のプロファイルは後からプロファイル ワークスペースで追加できます。</figcaption>
+</figure>
+<figure class="shot">
+  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="「メッシュ」ワークスペースを開いた、編集モードのウィンドウ全体。ビューには何もないグリッドがあり、右側に「メッシュ」パネルがある。">
+  <figcaption>「メッシュ」ワークスペースの空のモデル。右側のパネルには、2 つのタブがあります。モデルのメッシュを一覧表示する<span class="ui">概要</span>と、新しいメッシュを作る<span class="ui">作成</span>です。</figcaption>
+</figure>
+
+<h2 id="floor">2. 床：ボックス</h2>
+<p>床は平たいボックスで、この家を作る元になる形状は、これ 1 つだけです。このあとのものはすべて、この 1 つのメッシュから引き出します。</p>
+<ol>
+  <li>パネルの<span class="ui">作成</span>タブを開き、<span class="ui">ボックス</span>を押します。</li>
+  <li>ビューで、床の角の 1 つを置く場所をクリックします。パネルが手順を数えます。最初は「最初の角をクリック」です。</li>
+  <li>ポインターを動かします。底面が、グリッドの上でポインターについてきます。クリックして、底面を決めます。</li>
+  <li>上へ動かします。ボックスが立ち上がります。床スラブにふさわしい厚さになったら、クリックします。この最後のクリックまでは、右クリックで 1 手順戻れます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="グリッドの上に置かれた、作ったばかりの幅広で平たいボックス。その横に「作成」タブが開いている。"></a>
+  <figcaption>3 回のクリック：角、底面、高さ。</figcaption>
+</figure>
+<p><span class="ui">サイズ</span>の横の数値は、ボックスが大きくなるのに合わせて変わります。これは半分の寸法で、幅の半分、奥行きの半分、高さの半分です。</p>
+
+<h2 id="walls">3. 壁</h2>
+<p>壁は、床の上面から引き出します。それには上面だけが必要なので、ワークスペースが、メッシュ全体ではなくポリゴンを選ぶようにしなければなりません。それが、ワークスペースのレベルです。</p>
+<ol>
+  <li>ビューで右クリックします。ホイールで<span class="ui">レベル</span>を選び、次に<span class="ui">ポリゴン</span>を選びます。キーは <kbd>4</kbd> です。</li>
+  <li>スラブの上面をクリックします。上面が選択の色になり、その上にギズモが現れます。</li>
+  <li>ギズモをスケールに切り替えます（<kbd>R</kbd>）。<kbd>Shift</kbd> を押したまま、ギズモを内側へドラッグします。面の周りに新しいポリゴンのリングが現れ、面はその内側で縮みます。この余白が、壁が一歩下がって立つための段になります。</li>
+  <li>移動に戻します（<kbd>W</kbd>）。<kbd>Shift</kbd> を押したまま、上を向いた矢印をドラッグします。面が持ち上がり、その下に壁ができます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="スラブの上に、ひと回り小さなボックスが立っている。上面から立ち上げた壁である。"></a>
+  <figcaption>「ポリゴン」レベルにしてから、Shift ドラッグを 2 回。1 回はスケールで余白を、もう 1 回は移動で壁を作ります。</figcaption>
+</figure>
+<div class="note"><p><strong>ギズモのドラッグを始めるときに Shift を押していると、新しいジオメトリができます。</strong>移動は選択を押し出し、スケールは選択をインセットし、回転は、ポインターに最も近いエッジを軸にして、選択をヒンジのように起こします。Shift なしでは、同じドラッグは、選択されているものを動かすだけです。Shift は、ドラッグの開始時に一度だけ読み取られます。ドラッグ全体が、<span class="ui">元に戻す</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）の 1 ステップになります。</p></div>
+<p>ドラッグ中は、ギズモの横のラベルに量が表示されます。移動では距離、スケールでは倍率です。「メッシュ」パネルには、今いるレベルでの操作が繰り返し書かれています。「ポリゴン」レベルでは、こう書かれています：「クリックで選択 · Shift で追加 · Ctrl で切り替え · Ctrl+Shift で除外 · ダブルクリックでループ · ギズモを Shift ドラッグで押し出し · 右クリックでメニュー · Alt でパン」。</p>
+
+<h2 id="roof">4. 屋根</h2>
+<p>屋根は、同じ 2 つの操作を交互に繰り返して作ります。Shift ドラッグで上へ動かして新しい帯を作り、次に Shift なしで上面をスケールして、帯に傾斜を付けます。壁の上面はまだ選択されているので、すぐに始めます。</p>
+<ol>
+  <li>移動ツールで、Shift ドラッグで少しだけ上へ。この短い帯が、軒の裏側になります。</li>
+  <li>スケールツールで、Shift なしで外側へドラッグします。上面が大きくなり、帯が壁の外まで広がります。これが、張り出しです。</li>
+  <li>移動ツールで、もう一度 Shift ドラッグで、今度はもっと上へ。これが、屋根の下の部分です。</li>
+  <li>スケールツールで、Shift なしで、今度は家を横切る方向のハンドルだけをドラッグします。面がその軸だけで狭くなるので、2 つの長い側面が内側に傾き、両端はまっすぐ立ったままになります。</li>
+  <li>もう一度、Shift ドラッグで上へ動かし、上面が細い帯になるまで、横方向に狭めます。この帯が、棟です。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="壁から張り出した、2 段の勾配を持つ屋根の家を、角から見たところ。"></a>
+  <figcaption>押し出す、広げる、押し出す、狭める、押し出す、狭める。上の面は、ずっと選択されたままです。</figcaption>
+</figure>
+<p>ギズモの軸の上にあるハンドルは、その軸に沿ってだけスケールし、2 つの軸の間にある四角は、両方の軸でスケールします。ここでは、屋根の勾配は好みの問題です。ドラッグして、見て、またドラッグします。ボタンを離すたびに、元に戻せる 1 ステップになります。</p>
+
+<h3 id="ridge">棟のキャップ</h3>
+<p>上に残った帯は、キャップになります。移動ツールで Shift ドラッグして上へ動かし、次に Shift なしで、家の長さの方向にスケールして、両端から少しはみ出すようにします。</p>
+<figure class="clip">
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="片方の端の上から見た屋根。棟に沿って、一段高いキャップがある。"></a>
+  <figcaption>もう 1 回の押し出しを、棟に沿って伸ばしたもの。</figcaption>
+</figure>
+
+<h2 id="gable">5. 奥まった妻壁</h2>
+<p>屋根の下の端の壁が、妻壁です。ここでは、Shift ドラッグが代わりを務めていた 2 つのツールを使って、妻壁を枠の奥へ下げます。ツールとして使うと、量が数値で表示され、<span class="ui">適用</span>を待ちます。</p>
+<ol>
+  <li>妻壁の上のポリゴンをクリックし、次に下のポリゴンを Shift クリックします。パネルには、ポリゴンが 2 つと表示されます。</li>
+  <li>パネルの<span class="ui">ツール</span>セクションで<span class="ui">インセット</span>を押すか、<kbd>I</kbd> を押します。選択の周りにリングが描かれます。それを内側へドラッグします：「リングを内側へドラッグしてインセット · 適用 か Enter, テンキー Enter で確定」。</li>
+  <li><span class="ui">押し出し</span>を押すか、<kbd>Shift</kbd>+<kbd>E</kbd> を押し、その矢印を家の内側へドラッグします。高さが 0 より小さいと、ポリゴンは持ち上がる代わりに、押し込まれます。</li>
+  <li>各ツールは、<span class="ui">適用</span>または <kbd>Enter</kbd>, <kbd>テンキー Enter</kbd> で確定します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="家の片方の端。妻壁が、屋根の輪郭に沿った枠の内側に下がっている。"></a>
+  <figcaption>インセットで枠を作り、次に負の押し出しで奥行きを付けます。どちらも<span class="ui">グループ</span>のままにしてあるので、2 つのポリゴンはひとかたまりで動きます。</figcaption>
+</figure>
+<p>開いているツールには、選択の横に、そのフィールドが入った小さなウィンドウがあり、パネルにも同じフィールドがあります。適用するまでは、何も確定しません。<kbd>Esc</kbd> または右クリックで、ツールは破棄されます。</p>
+
+<h2 id="corners">6. 面取りした角</h2>
+<p>床スラブには、鋭く立った角が 4 つあります。「面取り」は、そのそれぞれを平らな帯に置き換えます。面取りはエッジに対して働くので、もう一度レベルを変えます。</p>
+<ol>
+  <li>右クリック、<span class="ui">レベル</span>、<span class="ui">エッジ</span>の順に選ぶか、<kbd>2</kbd> を押します。</li>
+  <li>スラブの、立っている角のエッジを 1 つクリックします。オービットして、残りの 3 つを Shift クリックします。パネルには、エッジが 4 つと表示されます。</li>
+  <li>パネルの<span class="ui">面取り</span>を押すか、<kbd>Ctrl</kbd>+<kbd>B</kbd> を押します。矢印をドラッグして、幅を決めます：「矢印をドラッグして幅を決定 · 適用 か Enter, テンキー Enter で確定」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="低い位置の角から見た家。床スラブのそれぞれの角が、平らな帯で切り落とされている。"></a>
+  <figcaption>4 つのエッジに、面取りを 1 回。<span class="ui">セグメント</span>が 1 のとき、それぞれの角は 1 枚の平らな面になります。</figcaption>
+</figure>
+
+<h2 id="mirror">7. もう一方の端を、ミラーで</h2>
+<p>奥まった妻壁があるのは、片方の端だけです。もう一方を手作業で作る代わりに、家の半分を、もう半分の上にコピーします。それを行うのが<span class="ui">対称化</span>です：「メッシュの片側をもう片側の鏡像に置き換えます」。</p>
+<ol>
+  <li>メッシュ全体のレベルに戻ります。右クリック、<span class="ui">レベル</span>、<span class="ui">メッシュ</span>の順に選ぶか、<kbd>5</kbd> を押します。家をクリックします。</li>
+  <li>家を横から見て、モデルの原点、つまりグリッドの 2 本の軸の線が交わる点が家の中央の下に来るまで、家を長さの方向にドラッグします。</li>
+  <li>右クリック、<span class="ui">対称化</span>、<span class="ui">Y 軸でミラー</span>の順に選びます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="正面から見た家。メッシュ全体として選択されていて、両端が同じ形になっている。"></a>
+  <figcaption>メッシュを原点の上までずらし、それから長さの方向にミラーします。</figcaption>
+</figure>
+<div class="note"><p><strong>ホイールから実行した「対称化」は、モデルの原点を通る平面でミラーします</strong>。メッシュの中央を通る平面ではありません。先に家を動かしたのは、そのためです。ホイールの下にある <span class="ui">+ 側からミラー</span>が、どちらの半分を残すかを決めます。オンのときは、軸の正の側にある半分が、もう一方を置き換えます。もう一方の半分にあったものは、すべてなくなります。</p></div>
+
+<h2 id="slice">8. 曲げるための点を増やす</h2>
+<p>最後のステップでは家を曲げますが、表面は、点のある場所でしか曲がりません。それぞれの壁は、まだ端から端まで 1 枚の平らな面なので、先に 2 本の切れ目を入れます。</p>
+<ol>
+  <li><span class="ui">ポリゴン</span>レベルに移り、切れ目を通したいポリゴンを選択します。録画では、家を半分ずつ処理しています。</li>
+  <li>パネルの<span class="ui">スライス</span>を押すか、<kbd>Shift</kbd>+<kbd>K</kbd> を押します。<span class="ui">平面</span>を <span class="ui">Y 方向</span>に設定します。これで、切断面が、家の長さの方向を横切るように立ちます。</li>
+  <li>ギズモで平面を配置し、適用します：「ギズモで面を移動・回転 · 適用 か Enter, テンキー Enter で切断」。次に、もう半分でも同じことをします。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="正面から見た家。壁を上り、屋根を越えて走る新しいエッジがある。"></a>
+  <figcaption>スライスを 2 回、半分ごとに 1 回ずつ。切れ目は、平面が交わる選択中のポリゴンすべてを通ります。</figcaption>
+</figure>
+
+<h2 id="bend">9. 曲げる</h2>
+<p>定規で引いた家は、いかにも定規で引いたように見えます。<span class="ui">コントロールギズモ</span>は、メッシュの周りにケージを置き、そのケージを引っ張り回せるようにします：「選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります」。</p>
+<ol>
+  <li><span class="ui">メッシュ</span>レベルで、家を選択した状態で、<kbd>Ctrl</kbd>+<kbd>G</kbd> を押します。そのボタンは、リボンの<span class="ui">変換</span>グループにあります。</li>
+  <li>コントロールポイントをクリックするか、いくつかを矩形のドラッグで囲みます。ギズモで動かします。中のメッシュがついてきます：「コントロールポイントをクリックか矩形で選択 · ギズモで移動 · 適用 か Enter, テンキー Enter で確定」。</li>
+  <li>ビューを回して、別の側からも引っ張ります。家が思いどおりに傾いたら、適用します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="コントロールポイントのケージの中にある家。いくつかの角が外側へ引っ張られ、壁がそれについて傾いている。"></a>
+  <figcaption>4 × 4 × 4 個の点からなる格子。その一部を、列から引き出してあります。</figcaption>
+</figure>
+<p><span class="ui">分割数</span>で、ケージの細かさを設定します：「格子の各軸(X・Y・Z)に沿ったセル数。数を変えると格子を新たにフィットし、すべての点が初期位置に戻ります。」<span class="ui">リセット</span>で、最初からやり直せます：「すべてのコントロールポイントを格子をフィットした位置に戻します」。</p>
+
+<h2 id="next">10. 保存する</h2>
+<p><span class="ui">保存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）は、モデルを専用の <code>.wem</code> ファイルに書き込み、最初のときは保存先を尋ねます。これに対して<span class="ui">書き出し</span>は、モデルを変換します。ゲームの形式か、別のプログラムが読める形式への変換です。</p>
+<p>この家にあるのは形だけで、ほかには何もありません。パネルには、マテリアルなしで表示されています。何で塗るかは「マテリアル」ワークスペースの、テクスチャが家のどこに乗るかは「UV」ワークスペースの担当です。<a href="tutorial-uv.html">家の UV マップ</a>が、ここからの続きです。</p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

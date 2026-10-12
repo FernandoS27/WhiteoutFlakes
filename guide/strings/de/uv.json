@@ -1,0 +1,37 @@
+{
+  "_lang": "Deutsch",
+  "title": "UV",
+  "standfirst": "UV entscheidet, wie jedes Mesh flach über seine Textur gelegt wird. Nähte schneiden die Oberfläche in Inseln, eine Abwicklung flacht jede Insel ab, und das Packen ordnet die Inseln auf der Textur an. Der Arbeitsbereich macht jeden dieser Schritte von Hand oder alle in einem.",
+
+  "alt.shot": "Der Arbeitsbereich UV: links der UV-Editor, der die Insel einer Robe über ihrer Textur zeigt, mit einem Gizmo darum, in der Ansicht das Modell mit denselben Polygonen hervorgehoben, rechts das UV-Panel mit Problemen, Vorgaben und sechs nummerierten Karten, und sechs nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.uv}} auf der Ebene {{UI:uv.level.island}}. Die Insel der Robe ist im {{UI:uv.window.title}} ausgewählt und leuchtet am Modell.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Die Ebene ({{UI:uv.level.mesh}}, {{UI:uv.level.auto}}, {{UI:uv.level.vertex}}, {{UI:uv.level.edge}}, {{UI:uv.level.face}} oder {{UI:uv.level.island}}), die zwei Werkzeuge und das übliche Verbinden und Erweitern.",
+  "leg.cut": "<strong>{{UI:ribbon.group.uv_cut}}.</strong> Nähte: sie markieren, sie löschen, sie finden lassen.",
+  "leg.folded": "<strong>{{UI:ribbon.group.uv_unwrap}}, {{UI:ribbon.group.uv_pack}}, {{UI:ribbon.group.uv_check}}, {{UI:ribbon.group.uv_straighten}} und {{UI:ribbon.group.uv_arrange}}</strong>, bei dieser Breite jeweils zu einer Schaltfläche eingeklappt. Ein Klick öffnet die Gruppe.",
+  "leg.window": "<strong>Der {{UI:uv.window.title}}.</strong> Die Inseln über der Textur, mit einer eigenen Werkzeugleiste, eigenen Werkzeugen und einem eigenen Gizmo. Er dockt links an der Ansicht an.",
+  "leg.view": "<strong>Die Ansicht.</strong> Dieselbe Auswahl, am Modell. Auswählen geht in beiden.",
+  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.uv}}.</strong> Die gefundenen Probleme, die drei Hauptbefehle, {{UI:uv.tool.quick_unwrap}}, dann die Schritte der Arbeit als nummerierte Karten.",
+
+  "for.p1": "Alles hier geschieht an zwei Orten zugleich: am Modell in der Ansicht und am flachen Layout im {{UI:uv.window.title}}. Eine Auswahl, die an einem Ort gemacht wird, zeigt sich am anderen. So lässt sich eine Naht am Modell wählen, wo leicht zu sehen ist, wo sie verläuft, und die Insel, die sie ergibt, im Fenster bewegen, wo leicht zu sehen ist, was sie bedeckt.",
+  "for.p2": "Das Panel ist in der Reihenfolge der Arbeit aufgebaut: {{UI:uv.card.cut}}, {{UI:uv.card.unwrap}}, {{UI:uv.card.straighten}}, {{UI:uv.card.arrange}}, {{UI:uv.card.pack}}, {{UI:uv.card.check}}. Über den Karten führt {{UI:uv.tool.quick_unwrap}} die ganze Abfolge für eine Art von Modell aus: {{UI:uv.preset.character}} ({{UIT:uv.preset.character.for}}), {{UI:uv.preset.prop}} ({{UIT:uv.preset.prop.for}}) oder {{UI:uv.preset.hard_surface}} ({{UIT:uv.preset.hard_surface.for}}).",
+
+  "c.gizmo.name": "Verschieben, drehen, skalieren",
+  "c.gizmo": "Im {{UI:uv.window.title}}, an den ausgewählten Vertices, Kanten, Polygonen oder Inseln. Das Feld des Fensters nimmt sie auch getippt an: {{UIT:edit.uv.typed.unreadable}}",
+
+  "s.meshes": "<strong>Welche Meshes.</strong> Auf der Ebene {{UI:uv.level.mesh}} wählt ein Klick in die Ansicht die Meshes, an denen gearbeitet wird, und das Auswahlfeld oben im {{UI:uv.window.title}} tut dasselbe über den Namen. Die anderen Ebenen arbeiten dann innerhalb dieser Meshes.",
+  "s.set": "<strong>Welcher Satz.</strong> Ein Mesh kann mehr als einen Satz von Koordinaten tragen. Die Zahl neben dem Auswahlfeld der Meshes bedeutet: {{UIT:uv.window.set}}. Der Abschnitt {{UI:uv.panel.sets}} des Panels fügt Sätze hinzu und löscht sie.",
+  "s.backdrop": "<strong>Worüber das Layout liegt</strong>, aus der Werkzeugleiste des Fensters: die {{UI:uv.window.backdrop.texture}} des Meshes, ein {{UI:uv.window.backdrop.checker}} oder {{UI:uv.window.backdrop.none}}. {{UI:uv.window.stretch}} fügt {{UIT:uv.window.stretch.tip}} hinzu, und {{UI:uv.window.overlaps}} färbt Texel, die zwei Inseln bedecken. Das Modell in der Ansicht hat seine eigenen Schalter: Die zweite Plakette der <a href=\"navigation.html#menu-modes\">Ansichtsleiste</a> legt das Schachbrett darauf, und ihre dritte die Dehnung.",
+  "s.live": "<strong>{{UI:uv.window.live}}.</strong> {{UIT:uv.window.live.tip}}.",
+  "s.mirror": "<strong>{{UI:uv.tool.mirror}}.</strong> {{UIT:uv.tool.mirror.tip}}.",
+  "s.pack": "<strong>Wie Inseln gepackt werden</strong>, in der Karte {{UI:uv.card.pack}}: der Abstand zwischen den Inseln, ob sie zum Einpassen gedreht werden dürfen, welche von ihnen sich bewegen, und die Texel pro Einheit, auf die {{UI:uv.tool.set_density}} skaliert.",
+
+  "w.1": "Wähle die Meshes und sieh dir an, was der {{UI:uv.window.title}} zeigt: Ein Modell aus einem Spiel hat bereits ein Layout.",
+  "w.2": "Für ein neues Layout in einem Schritt drücke unter {{UI:uv.tool.quick_unwrap}} die Vorgabe, die zum Modell passt, und sieh dir das Ergebnis an.",
+  "w.3": "Um eines von Hand zu bauen, markiere Nähte dort, wo die Textur brechen darf ({{KEY:uv_mark_seam}}), dann {{UI:uv.tool.unwrap}} ({{KEY:uv_unwrap}}).",
+  "w.4": "Wende {{UI:uv.tool.relax}} auf das an, was gedehnt ist, begradige, was gerade sein soll, und staple gespiegelte Hälften, die sich ein Stück Textur teilen sollen.",
+  "w.5": "Wende {{UI:uv.tool.lock}} auf die Inseln an, die bleiben müssen, wo sie sind, dann {{UI:uv.tool.pack}} ({{KEY:uv_pack}}).",
+  "w.6": "Lies die Karte {{UI:uv.card.check}}. Jede Art von Problem hat {{UI:uv.panel.select}}, das zeigt, wo es liegt, und {{UI:uv.panel.fix}}.",
+  "note": "<strong>Die Textur wurde für das Layout gemalt, mit dem das Modell kam.</strong> Verschiebe eine Insel, und das Bild fällt nicht mehr dorthin, wo es hingehört. Das Programm fragt nach, bevor eine Vorgabe ein mitgeliefertes Layout ersetzt, und {{UI:edit.undo}} stellt es wieder her. Um die Bemalung zu behalten und das Layout zu ändern, füge hier einen zweiten Satz hinzu, wickle diesen ab und nimm {{UI:mat.rebake}} in <a href=\"materials.html\">Materialien</a>, dort im Tab {{UI:mat.panel.tab.textures}}, um die Texturen durch den neuen Satz neu zu zeichnen.",
+
+  "next": "Weiter: Normalen"
+}

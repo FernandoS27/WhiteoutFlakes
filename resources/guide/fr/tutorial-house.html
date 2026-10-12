@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel : une maison à partir d&#x27;une boîte - Guide de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapitres">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La fenêtre</a>
+<a class="sec" href="index.html#modes">Deux modes</a>
+<a class="sec" href="index.html#file">La tuile et le menu Fichier</a>
+<a class="sec" href="index.html#menus">Les menus</a>
+<a class="sec" href="index.html#ribbon">Le ruban</a>
+<a class="sec" href="index.html#rail">Le rail et les espaces de travail</a>
+<a class="sec" href="index.html#tabs">Les onglets de document</a>
+<a class="sec" href="index.html#panels">Les panneaux, les fenêtres et le plateau</a>
+<a class="sec" href="index.html#open">Ouvrir un modèle</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Se déplacer dans la vue</a>
+<a class="sec" href="navigation.html#mouse">La souris</a>
+<a class="sec" href="navigation.html#fly">Voler</a>
+<a class="sec" href="navigation.html#frame">Cadrer</a>
+<a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#menu">La barre de vue</a>
+<a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
+<a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
+<a class="sec" href="navigation.html#hand">Pour la main gauche</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Le mode Édition</a>
+<button class="fold" type="button" aria-label="Afficher ou masquer les pages de cette section" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Les onze espaces de travail</a>
+<a class="sec" href="edit-mode.html#enter">Entrer, enregistrer, sortir</a>
+<a class="sec" href="edit-mode.html#apply">Appliquer, Annuler et Rétablir</a>
+<a class="sec" href="edit-mode.html#select">Sélectionner</a>
+<a class="sec" href="edit-mode.html#gizmo">Déplacer, Pivoter et Échelle</a>
+<a class="sec" href="edit-mode.html#wheel">La roue</a>
+<a class="sec" href="edit-mode.html#tools">Les outils qui montrent d&#x27;abord et modifient ensuite</a>
+<a class="sec" href="edit-mode.html#keys">Les touches que partagent les espaces de travail</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nœuds</a>
+<a class="sec" href="nodes.html#for">À quoi il sert</a>
+<a class="sec" href="nodes.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="nodes.html#setup">Le régler</a>
+<a class="sec" href="nodes.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Maillage</a>
+<a class="sec" href="mesh.html#for">À quoi il sert</a>
+<a class="sec" href="mesh.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="mesh.html#setup">Le régler</a>
+<a class="sec" href="mesh.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">À quoi il sert</a>
+<a class="sec" href="uv.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="uv.html#setup">Le régler</a>
+<a class="sec" href="uv.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">À quoi il sert</a>
+<a class="sec" href="normals.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="normals.html#setup">Le régler</a>
+<a class="sec" href="normals.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Peau</a>
+<a class="sec" href="skin.html#for">À quoi il sert</a>
+<a class="sec" href="skin.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="skin.html#setup">Le régler</a>
+<a class="sec" href="skin.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physique</a>
+<a class="sec" href="physics.html#for">À quoi il sert</a>
+<a class="sec" href="physics.html#modes">Deux modes</a>
+<a class="sec" href="physics.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="physics.html#setup">Le régler</a>
+<a class="sec" href="physics.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Matériaux</a>
+<a class="sec" href="materials.html#for">À quoi il sert</a>
+<a class="sec" href="materials.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="materials.html#setup">Le régler</a>
+<a class="sec" href="materials.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effets</a>
+<a class="sec" href="effects.html#for">À quoi il sert</a>
+<a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="effects.html#setup">Le régler</a>
+<a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">À quoi il sert</a>
+<a class="sec" href="animations.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="animations.html#setup">Le régler</a>
+<a class="sec" href="animations.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profils</a>
+<a class="sec" href="profiles.html#for">À quoi il sert</a>
+<a class="sec" href="profiles.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="profiles.html#setup">Le régler</a>
+<a class="sec" href="profiles.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Atelier</a>
+<a class="sec" href="workshop.html#for">À quoi il sert</a>
+<a class="sec" href="workshop.html#tools">Les outils</a>
+<a class="sec" href="workshop.html#controls">Les contrôles du Transfert d&#x27;animations</a>
+<a class="sec" href="workshop.html#work">Comment se déroule le travail</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriels</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Une maison à partir d&#x27;une boîte</a>
+<a class="sec" href="tutorial-house.html#tools">Ce dont la maison se sert</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nouveau modèle</a>
+<a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
+<a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
+<a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
+<a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
+<a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Une carte UV pour la maison</a>
+<a class="sec" href="tutorial-uv.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-uv.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Dans l&#x27;espace de travail UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Voyez où la carte se rompt</a>
+<a class="sec" href="tutorial-uv.html#base">4. La première couture : autour de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Trois boucles de plus</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Retirez une coupe : le pignon</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Le toit, et les arêtes courtes</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplatissez et rangez : Dépliage rapide</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Les anneaux</a>
+<a class="sec" href="tutorial-uv.html#save">10. Vérifiez, et enregistrez</a>
+<a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des profils et des matériaux pour la maison</a>
+<a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Voyez ce qui manque</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#more">5. Trois de plus, par les deux autres portes</a>
+<a class="sec" href="tutorial-materials.html#material">6. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#save">10. Regardez, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un élémentaire de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-mana.html#open">1. Ouvrez l&#x27;Élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-mana.html#edit">2. En mode Édition, puis dans Matériaux</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Faites entrer les cinquante images</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Donnez au corps la première image</a>
+<a class="sec" href="tutorial-mana.html#normal">5. La même chose pour la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Mettez les images en lecture</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Le jeu de la normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Ouvrez l&#x27;Éditeur TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Une boucle globale où poser les clés</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Deux clés</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Adoucissez le départ et l&#x27;arrivée</a>
+<a class="sec" href="tutorial-mana.html#play">12. Lisez-la</a>
+<a class="sec" href="tutorial-mana.html#next">13. Gardez-le</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Une pose de repos pour le grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-repose.html#open">1. Ouvrez le grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. En mode Édition, puis dans Nœuds</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activez Poser, et résolvez</a>
+<a class="sec" href="tutorial-repose.html#head">4. Relevez la tête</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Tournez la tête vers l&#x27;avant</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Écartez les mains</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faites-en le repos</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Lisez-le</a>
+<a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
+<a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-house">
+<p class="eyebrow">Tutoriel</p>
+<h1>Tutoriel : une maison à partir d'une boîte</h1>
+<p class="standfirst">Une boîte devient une petite maison : un sol, des murs, un toit en débord avec un faîtage, un pignon en retrait et des angles chanfreinés. Puis une extrémité est reflétée sur l'autre, les murs sont coupés pour avoir plus de points, et le tout est plié hors d'équerre. Dix étapes, chacune étant un clip que vous pouvez lire, et tout cela dans l'espace de travail <span class="ui">Maillage</span>.</p>
+
+<figure class="cut">
+  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="La maison terminée dans la vue : une dalle de sol chanfreinée, quatre murs et un toit à deux pentes avec une faîtière.">
+  <figcaption>Là où le tutoriel se termine.</figcaption>
+</figure>
+<p>Les étapes suivent un enregistrement de la fabrication de la maison, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Rien ici ne demande un jeu installé, une texture ou un fichier de départ. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href="index.html">La fenêtre</a> ; la caméra est dans <a href="navigation.html">Se déplacer dans la vue</a>.</p>
+<div class="note"><p><strong>Une image avec une marque de lecture est un clip.</strong> Elle montre là où l'étape se termine. Cliquez dessus pour regarder l'étape, et cliquez de nouveau pour revenir à l'image fixe. Les clips n'ont pas de son, et les pauses de l'enregistrement ont été raccourcies.</p></div>
+
+<h2 id="tools">Ce dont la maison se sert</h2>
+<p>Dix choses, chacune dans les mots du programme lui-même. Les étapes ci-dessous disent où se trouve chacune.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Outil</th><th>Ce que dit son infobulle</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Boîte</span></td><td>Choisissez une forme, puis cliquez dans la vue pour la placer, dimensionner sa base et la dresser. Elle devient un nouveau maillage.</td><td></td></tr>
+      <tr><td><span class="ui">Polygone</span></td><td>Polygones : triangles, quadrilatères et plus</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Arête</span></td><td>Les arêtes ; les diagonales n&#x27;en sont pas</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Maillage</span></td><td>Maillages entiers : matériau, couleur, drapeaux, fusion</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Incrustation</span></td><td>Un anneau de polygones à l&#x27;intérieur de la sélection ; la texture reste où elle était</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">Extruder</span></td><td>Soulever les polygones sélectionnés avec des parois autour. Les UV des parois sont une ligne de la texture tant qu&#x27;elles ne sont pas dépliées</td><td class="keys"><kbd>Maj</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Chanfrein</span></td><td>Remplacer chaque arête sélectionnée par une bande</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Symétriser</span></td><td>Remplacer un côté du maillage par le reflet de l&#x27;autre</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Trancher</span></td><td>Couper les polygones sélectionnés selon un plan</td><td class="keys"><kbd>Maj</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Gizmo de contrôle</span></td><td>Entoure les maillages sélectionnés d’un treillis de points de contrôle : déplacer ses points plie les maillages à l’intérieur</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Deux autres ne sont pas des boutons. La <strong>roue</strong> est le menu qu'un clic droit ouvre dans la vue ; les étapes s'en servent pour changer de niveau. Et <strong>Maj maintenue au début d'un glissement du gizmo</strong> fait de ce glissement un outil : c'est ainsi que les murs et le toit sont élevés.</p>
+
+<h2 id="new">1. Un nouveau modèle</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="Le bouton Nouveau du ruban avec son infobulle, Nouveau modèle et son raccourci.">
+  </figure>
+  <div>
+    <ol>
+      <li>Appuyez sur <span class="ui">Nouveau</span> dans le ruban, ou sur <kbd>Ctrl</kbd>+<kbd>N</kbd>.</li>
+      <li>Donnez un nom au modèle et choisissez le profil dans lequel il est créé. L'enregistrement l'appelle SimpleHouse et prend le profil Warcraft III (Classic).</li>
+      <li>Appuyez sur <span class="ui">Créer</span>. Le modèle s'ouvre en mode Édition, vide. Choisissez <span class="ui">Maillage</span> sur le rail si un autre espace de travail est affiché.</li>
+    </ol>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="La boîte de dialogue Nouveau modèle : un champ de nom, trois profils au choix, et Créer et Annuler.">
+  <figcaption>La boîte de dialogue pose une seule question : « Dans quel profil est-il créé ? Cela décide de ses matériaux, du fichier dans lequel il est écrit et d&#x27;où viennent ses textures. » Le choix n'est pas définitif : « Un autre peut être ajouté plus tard dans l&#x27;espace Profils. »</figcaption>
+</figure>
+<figure class="shot">
+  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="La fenêtre entière en mode Édition avec l'espace de travail Maillage ouvert : une grille vide dans la vue et le panneau Maillage à droite.">
+  <figcaption>Un modèle vide dans l'espace de travail Maillage. Le panneau de droite a deux onglets : <span class="ui">Vue d&#x27;ensemble</span>, qui liste les maillages du modèle, et <span class="ui">Créer</span>, qui en crée de nouveaux.</figcaption>
+</figure>
+
+<h2 id="floor">2. Le sol : une boîte</h2>
+<p>Le sol est une boîte plate, et c'est la seule forme dont la maison est faite. Tout ce qui vient après est tiré de ce seul maillage.</p>
+<ol>
+  <li>Ouvrez l'onglet <span class="ui">Créer</span> du panneau et appuyez sur <span class="ui">Boîte</span>.</li>
+  <li>Cliquez dans la vue là où va un coin du sol. Le panneau compte les étapes : la première est « Cliquez sur le premier coin ».</li>
+  <li>Déplacez le pointeur. La base le suit sur la grille. Cliquez pour la fixer.</li>
+  <li>Montez. La boîte s'élève. Cliquez quand elle a l'épaisseur que doit avoir une dalle de sol. Jusqu'à ce dernier clic, un clic droit revient d'une étape en arrière.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="Une boîte large et plate posée sur la grille, tout juste créée, avec l'onglet Créer ouvert à côté."></a>
+  <figcaption>Trois clics : un coin, la base, la hauteur.</figcaption>
+</figure>
+<p>Les nombres à côté de <span class="ui">Taille</span> suivent la boîte pendant qu'elle grandit. Ce sont des demi-étendues : la moitié de sa largeur, la moitié de sa profondeur et la moitié de sa hauteur.</p>
+
+<h2 id="walls">3. Les murs</h2>
+<p>Les murs sortent de la face supérieure du sol. Il faut pour cela cette face seule : l'espace de travail doit donc choisir des polygones plutôt que des maillages entiers. C'est son niveau.</p>
+<ol>
+  <li>Faites un clic droit dans la vue. Sur la roue, choisissez <span class="ui">Niveau</span>, puis <span class="ui">Polygone</span>. La touche est <kbd>4</kbd>.</li>
+  <li>Cliquez sur le dessus de la dalle. Il prend la couleur de la sélection et le gizmo apparaît dessus.</li>
+  <li>Passez le gizmo en échelle (<kbd>R</kbd>). Maintenez <kbd>Maj</kbd>, puis faites glisser le gizmo vers l'intérieur. Un anneau de nouveaux polygones apparaît autour de la face, et la face rétrécit à l'intérieur. Cette marge est le rebord en retrait duquel se dressent les murs.</li>
+  <li>Revenez au déplacement (<kbd>W</kbd>). Maintenez <kbd>Maj</kbd> et faites glisser la flèche qui pointe vers le haut. La face s'élève et des murs se construisent en dessous.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="La dalle avec une boîte plus petite dressée dessus : les murs, élevés à partir de la face supérieure."></a>
+  <figcaption>Le niveau Polygone, puis deux glissements avec Maj : l'un en échelle pour la marge, l'autre en déplacement pour les murs.</figcaption>
+</figure>
+<div class="note"><p><strong>Maj maintenue au début d'un glissement du gizmo crée de la géométrie nouvelle.</strong> Un déplacement extrude la sélection, une mise à l'échelle l'incruste, et une rotation la fait pivoter en charnière sur l'arête la plus proche du pointeur. Sans Maj, le même glissement ne fait que déplacer ce qui est sélectionné. Maj est lue une seule fois, au départ du glissement, et le glissement entier est une seule étape pour <span class="ui">Annuler</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</p></div>
+<p>Pendant que vous faites glisser, l'étiquette à côté du gizmo donne la valeur : une distance pour un déplacement, un facteur pour une mise à l'échelle. Le panneau Maillage rappelle les gestes du niveau où vous êtes. Au niveau Polygone, il indique : « Clic sélectionne · Maj ajoute · Ctrl bascule · Ctrl+Maj retire · Double-clic boucle · Glisser le gizmo avec Maj extrude · Clic droit menu · Alt panoramique ».</p>
+
+<h2 id="roof">4. Le toit</h2>
+<p>Le toit, ce sont les deux mêmes gestes, en alternance : un glissement avec Maj vers le haut pour une nouvelle bande, puis une mise à l'échelle du dessus, sans Maj, pour donner sa pente à la bande. La face supérieure des murs est toujours sélectionnée : commencez donc tout de suite.</p>
+<ol>
+  <li>Outil de déplacement, glissement avec Maj un peu vers le haut. Cette courte bande est le dessous de l'avant-toit.</li>
+  <li>Outil d'échelle, sans Maj : faites glisser vers l'extérieur. La face supérieure grandit et la bande s'évase au-delà des murs. C'est le débord.</li>
+  <li>Outil de déplacement, glissement avec Maj vers le haut de nouveau, plus loin. C'est la partie basse du toit.</li>
+  <li>Outil d'échelle, sans Maj, et cette fois ne faites glisser que la poignée qui va en travers de la maison. La face ne se resserre que sur cet axe : les deux longs côtés penchent donc vers l'intérieur et les extrémités restent droites.</li>
+  <li>Encore une fois : glissement avec Maj vers le haut, puis resserrez en travers jusqu'à ce que le dessus soit une fine bande. Cette bande est le faîtage.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="La maison avec un toit à deux pentes qui déborde des murs, vue depuis un angle."></a>
+  <figcaption>Extruder, évaser, extruder, resserrer, extruder, resserrer. La face du dessus reste sélectionnée du début à la fin.</figcaption>
+</figure>
+<p>Une poignée sur l'un des axes du gizmo met à l'échelle le long de cet axe seulement, et le carré entre deux axes met à l'échelle les deux. La pente est ici affaire de goût : faites glisser, regardez, faites glisser de nouveau. Chaque relâchement est une étape à annuler.</p>
+
+<h3 id="ridge">La faîtière</h3>
+<p>La bande restée en haut devient une faîtière. Faites-la glisser vers le haut avec Maj et l'outil de déplacement, puis mettez-la à l'échelle dans le sens de la longueur de la maison, sans Maj, pour qu'elle dépasse un peu des deux extrémités.</p>
+<figure class="clip">
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="Le toit vu d'au-dessus d'une extrémité, avec une faîtière en relief le long de son faîtage."></a>
+  <figcaption>Une extrusion de plus, allongée le long du faîtage.</figcaption>
+</figure>
+
+<h2 id="gable">5. Un pignon en retrait</h2>
+<p>Le mur d'extrémité sous le toit est un pignon. Ici, il est mis en retrait derrière un encadrement, avec les deux outils que remplacent les glissements avec Maj. Employés comme outils, ils montrent leur valeur sous forme de nombre, et ils attendent <span class="ui">Appliquer</span>.</p>
+<ol>
+  <li>Cliquez sur le polygone supérieur du pignon, puis cliquez avec Maj sur celui du bas. Le panneau compte deux polygones.</li>
+  <li>Appuyez sur <span class="ui">Incrustation</span> dans la section <span class="ui">Outil</span> du panneau, ou sur <kbd>I</kbd>. Un anneau se dessine autour de la sélection. Faites-le glisser vers l'intérieur : « Faites glisser l’anneau vers l’intérieur pour l’insertion · Appliquer ou Entrée, Entrée (pavé num.) termine ».</li>
+  <li>Appuyez sur <span class="ui">Extruder</span>, ou sur <kbd>Maj</kbd>+<kbd>E</kbd>, et faites glisser sa flèche vers l'intérieur de la maison. Une hauteur inférieure à zéro enfonce les polygones au lieu de les soulever.</li>
+  <li>Terminez chaque outil avec <span class="ui">Appliquer</span> ou <kbd>Entrée</kbd>, <kbd>Entrée (pavé num.)</kbd>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="Une extrémité de la maison : le pignon est en retrait à l'intérieur d'un encadrement qui suit le contour du toit."></a>
+  <figcaption>Une incrustation pour l'encadrement, puis une extrusion négative pour la profondeur. Les deux sont laissées sur <span class="ui">Groupe</span>, de sorte que les deux polygones bougent d'une seule pièce.</figcaption>
+</figure>
+<p>Un outil ouvert a une petite fenêtre à côté de la sélection avec ses champs, et les mêmes champs dans le panneau. Rien n'est définitif tant qu'il n'est pas appliqué : <kbd>Échap</kbd> ou un clic droit l'abandonne.</p>
+
+<h2 id="corners">6. Des angles chanfreinés</h2>
+<p>La dalle de sol a quatre angles verticaux vifs. Chanfrein remplace chacun par une bande plate. Il travaille sur des arêtes : le niveau change donc de nouveau.</p>
+<ol>
+  <li>Clic droit, <span class="ui">Niveau</span>, <span class="ui">Arête</span> ; ou <kbd>2</kbd>.</li>
+  <li>Cliquez sur une arête d'angle verticale de la dalle. Orbitez, et cliquez avec Maj sur les trois autres. Le panneau compte quatre arêtes.</li>
+  <li>Appuyez sur <span class="ui">Chanfrein</span> dans le panneau, ou sur <kbd>Ctrl</kbd>+<kbd>B</kbd>. Faites glisser la flèche pour la largeur : « Faites glisser la flèche pour la largeur · Appliquer ou Entrée, Entrée (pavé num.) termine ».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="La maison vue depuis un angle bas : chaque angle de la dalle de sol est coupé par une bande plate."></a>
+  <figcaption>Quatre arêtes, un chanfrein. Avec <span class="ui">Segments</span> à 1, chaque angle devient une seule face plate.</figcaption>
+</figure>
+
+<h2 id="mirror">7. L'autre extrémité, par miroir</h2>
+<p>Une seule extrémité a le pignon en retrait. Plutôt que de construire l'autre à la main, copiez une moitié de la maison sur l'autre moitié. <span class="ui">Symétriser</span> fait cela : « Remplacer un côté du maillage par le reflet de l&#x27;autre ».</p>
+<ol>
+  <li>Revenez aux maillages entiers : clic droit, <span class="ui">Niveau</span>, <span class="ui">Maillage</span> ; ou <kbd>5</kbd>. Cliquez sur la maison.</li>
+  <li>Regardez-la de côté et faites-la glisser dans le sens de sa longueur jusqu'à ce que l'origine du modèle, là où se croisent les deux lignes d'axe de la grille, soit sous le milieu de la maison.</li>
+  <li>Clic droit, <span class="ui">Symétriser</span>, <span class="ui">Miroir Y</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="La maison vue de face, sélectionnée comme un maillage entier, identique aux deux extrémités."></a>
+  <figcaption>Le maillage est glissé sur l'origine, puis reflété dans le sens de sa longueur.</figcaption>
+</figure>
+<div class="note"><p><strong>Depuis la roue, Symétriser reflète par le plan qui passe par l'origine du modèle</strong>, et non par le milieu du maillage. C'est pourquoi la maison est d'abord déplacée. <span class="ui">Miroir depuis le côté +</span>, sous la roue, dit quelle moitié est gardée : quand il est activé, la moitié du côté positif de l'axe remplace l'autre. Tout ce qui se trouvait sur l'autre moitié disparaît.</p></div>
+
+<h2 id="slice">8. Plus de points à plier</h2>
+<p>La dernière étape plie la maison, et une surface ne peut plier que là où elle a des points. Chaque mur est encore une seule pièce plate d'un bout à l'autre : il reçoit donc d'abord deux coupes.</p>
+<ol>
+  <li>Passez au niveau <span class="ui">Polygone</span> et sélectionnez les polygones par lesquels la coupe doit passer. L'enregistrement prend une moitié de la maison à la fois.</li>
+  <li>Appuyez sur <span class="ui">Trancher</span> dans le panneau, ou sur <kbd>Maj</kbd>+<kbd>K</kbd>. Réglez <span class="ui">Plan</span> sur <span class="ui">En travers de Y</span>, ce qui dresse le plan de coupe en travers de la longueur de la maison.</li>
+  <li>Placez le plan avec son gizmo et appliquez : « Déplacez ou pivotez le plan avec le gizmo · Appliquer ou Entrée, Entrée (pavé num.) coupe ». Puis faites de même sur l'autre moitié.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="La maison vue de face avec de nouvelles arêtes qui montent le long de son mur et passent par-dessus son toit."></a>
+  <figcaption>Deux tranches, une dans chaque moitié. La coupe traverse chaque polygone sélectionné que le plan rencontre.</figcaption>
+</figure>
+
+<h2 id="bend">9. Pliez-la</h2>
+<p>Une maison tracée à la règle en a l'air. Le <span class="ui">Gizmo de contrôle</span> met une cage autour du maillage et laisse tirer cette cage en tous sens : « Entoure les maillages sélectionnés d’un treillis de points de contrôle : déplacer ses points plie les maillages à l’intérieur ».</p>
+<ol>
+  <li>Au niveau <span class="ui">Maillage</span>, la maison étant sélectionnée, appuyez sur <kbd>Ctrl</kbd>+<kbd>G</kbd>. Son bouton est dans le groupe <span class="ui">Transformer</span> du ruban.</li>
+  <li>Cliquez sur un point de contrôle, ou tirez un cadre autour de plusieurs. Déplacez-les avec le gizmo. Le maillage à l'intérieur suit : « Cliquez ou encadrez des points de contrôle · déplacez-les avec le gizmo · Appliquer ou Entrée, Entrée (pavé num.) termine ».</li>
+  <li>Tournez la vue et tirez depuis un autre côté. Quand la maison penche comme vous le voulez, appliquez.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="La maison à l'intérieur d'une cage de points de contrôle, avec quelques coins tirés vers l'extérieur et les murs qui penchent à leur suite."></a>
+  <figcaption>Un treillis de quatre points sur quatre sur quatre, dont certains sont tirés hors de l'alignement.</figcaption>
+</figure>
+<p><span class="ui">Subdivisions</span> règle la finesse de la cage : « Cellules le long de chaque axe du treillis : X, Y et Z. Un nouveau nombre ajuste un nouveau treillis, chaque point au repos. » Et <span class="ui">Réinitialiser</span> repart de zéro : « Remet chaque point de contrôle là où le treillis a été ajusté ».</p>
+
+<h2 id="next">10. Gardez-la</h2>
+<p><span class="ui">Enregistrer</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) écrit le modèle dans son propre fichier <code>.wem</code>, et demande où la première fois. <span class="ui">Exporter</span> le convertit à la place : vers le format d'un jeu, ou vers un format que lit un autre programme.</p>
+<p>La maison a une forme et rien d'autre : le panneau la liste sans matériau. Ce avec quoi elle est peinte relève de l'espace de travail Matériaux, et l'endroit où une texture se pose sur elle, de l'espace de travail UV : <a href="tutorial-uv.html">Une carte UV pour la maison</a> reprend à partir d'ici.</p>
+
+</article>
+    <footer>
+      <p>Les images sont prises dans le programme et les noms de ses contrôles sont lus dans ses propres catalogues : une page décrit donc la version avec laquelle elle a été livrée. Les images montrent l'interface en anglais.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm et Diablo III sont des marques de Blizzard Entertainment, Inc. WhiteoutFlakes est un projet indépendant, qui n'est ni affilié à Blizzard ni approuvé par Blizzard, et ne lit que des ressources que l'utilisateur possède déjà.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

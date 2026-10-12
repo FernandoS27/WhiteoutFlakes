@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Физика - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part current" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="physics">
+<p class="eyebrow">Режим правки · Рабочая область</p>
+<h1>Физика</h1>
+<p class="standfirst">«Физика» даёт модели тела, которые сталкиваются, шарниры, которые держат их вместе, рэгдоллы, составленные из тех и других, ткань, которая висит и качается, и силы, которые на них давят. У неё два режима: один — чтобы построить всё это в покое и опробовать, другой — чтобы прогнать это по анимации и записать результат ключами.</p>
+
+<figure class="shot">
+  <img src="../img/ws-physics.webp" width="1600" height="900" loading="lazy" alt="Рабочая область «Физика» в режиме «Настройка»: герой с капсулой, обведённой вокруг каждой кости, и гизмо на одной из них, справа панель «Физика» показывает состояние, материал и форму этого тела, и семь нумерованных меток.">
+  <figcaption>Рабочая область <span class="ui">Физика</span> в режиме <span class="ui">Настройка</span>. Для всей фигуры создан рэгдолл: по капсуле на каждой кости, соединённые в суставах.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Режим</span>.</strong> <span class="ui">Настройка</span> или <span class="ui">Симуляция</span>.</li>
+  <li><strong><span class="ui">Выделение</span>.</strong> Что выбирает щелчок (<span class="ui">Кости</span>, <span class="ui">Тела</span>, <span class="ui">Шарниры</span> или <span class="ui">Всё</span>), и <span class="ui">Список</span> их всех по именам.</li>
+  <li><strong><span class="ui">Создать</span>.</strong> <span class="ui">Рэгдолл</span>, <span class="ui">Тело</span>, <span class="ui">Шарнир</span>, <span class="ui">Заготовки</span> и <span class="ui">Отразить</span>. За ней идёт группа гизмо.</li>
+  <li><strong><span class="ui">Настройка</span>.</strong> Форма, состояние и материал того, что выбрано, диапазон шарнира и массы.</li>
+  <li><strong><span class="ui">Тест</span>.</strong> Кнопка <span class="ui">Воспроизвести</span> даёт ригу упасть — здесь и сейчас.</li>
+  <li><strong><span class="ui">Ткань</span></strong> — при такой ширине сложена: выбор граней, превращение их в ткань, её коллайдеры и её закрепления.</li>
+  <li><strong>Панель <span class="ui">Физика</span></strong> с тремя вкладками: <span class="ui">Создать</span>, <span class="ui">Рэгдолл</span> и <span class="ui">Изменить</span>. Здесь вкладка <span class="ui">Изменить</span> показывает выбранное тело.</li>
+</ol>
+
+<h2 id="for">Для чего она нужна</h2>
+<p><strong>Тело</strong> — это кость, которой даны форма и масса. <strong>Шарнир</strong> связывает два тела и ограничивает то, как одно может поворачиваться относительно другого. <strong>Рэгдолл</strong> — это набор тех и других, который отпускается как одно целое. Главное, что приходится решать о теле, — его состояние:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Состояние</th><th>Тело</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Динамическое</span></td><td>Движется по физике, пока работает его рэгдолл.</td></tr>
+      <tr><td><span class="ui">Следует анимации</span></td><td>Продолжает анимацию и толкает тела вокруг.</td></tr>
+      <tr><td><span class="ui">Статическое</span></td><td>Никогда не движется. Остальные сталкиваются с ним.</td></tr>
+      <tr><td><span class="ui">Наследует</span></td><td>Делает то же, что ближайшее тело выше; без него следует анимации.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><strong>Ткань</strong> — другое дело. Это вообще не кости, а выбранные грани меша: Выбранные грани становятся тканью: они переходят в отдельную секцию, и их двигает построенный для них каркас.</p>
+
+<h2 id="modes">Два режима</h2>
+<p>Режим <span class="ui">Настройка</span> — для постройки. Его подсказка: Правка тел, суставов и сил в покое. Модель стоит неподвижно, а группа <span class="ui">Тест</span> роняет то, что вы построили, на сетку, чтобы было видно, как оно себя ведёт.</p>
+<figure class="shot">
+  <img src="../img/ws-physics-simulate.webp" width="1600" height="900" loading="lazy" alt="Рабочая область «Физика» в режиме «Симуляция»: рэгдолл героя рухнул на сетку, а под видом шкала времени с одной дорожкой на каждое тело, каждая дорожка помечена «Динамическое», и красный указатель времени.">
+  <figcaption>Режим <span class="ui">Симуляция</span>. Группы ленты теперь — <span class="ui">Переключение</span>, <span class="ui">Мир</span> и <span class="ui">Запекание</span>, и у каждого тела есть дорожка под видом.</figcaption>
+</figure>
+<p>Режим <span class="ui">Симуляция</span> — для анимации. Его подсказка: Воспроизвести клип с физикой и увидеть, какими телами и когда управляет симуляция. Дорожки показывают по всей длине анимации, когда каждое тело следует своим ключам, а когда им владеет физика. Игра проигрывает ключи, поэтому последний шаг — <span class="ui">Запечь</span>: Проигрывает клип с физикой и записывает движение тел в его ключи. Заменённые ключи сохраняются, так что запекание можно снять.</p>
+
+<h2 id="controls">Самые важные элементы управления</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Элемент управления</th><th>Что делает</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Рэгдолл</span></td><td>Без рэгдолла: рэгдолл из выбранных костей или из фигуры, если ничего не выбрано. С ним: выбранные кости добавляются. Участников он никогда не убирает.</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Тело</span></td><td>Тело того вида, что последним взят на вкладке «Создать», на каждой выбранной кости без тела, подогнанное под кожу, которую она двигает (свою и костей ниже без собственного тела), и соединённое с ближайшим телом выше, как велит форма «Создать». Выбирайте кости по точкам в виде или в «Выборе из списка».</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Шарнир</span></td><td>Соединяет выбранные кости и тела по порядку дерева: каждое с ближайшим выбранным выше, иначе с ближайшим телом выше, в виде, последним взятом на вкладке «Создать». Уже соединённая пара получает этот вид.</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">Заготовки</span></td><td>Типовая сборка в один щелчок на выбранных костях: деталь на шарнире, свисающая цепь, качающийся или приваренный предмет, обломки, статический коллайдер.</td><td></td></tr>
+      <tr><td><span class="ui">Подогнать форму</span></td><td>Формы каждого выбранного тела заменяются одной капсулой, подогнанной под кожу его кости; каждый выбранный шарнир возвращается туда, где начинается его нижняя кость, в форме, которую задаёт риг.</td><td class="keys"><kbd>F</kbd></td></tr>
+      <tr><td><span class="ui">Уравновесить массы</span></td><td>От корня вниз каждое удерживаемое тело держится между десятой массы держателя и его массой, только плотностью: солвер держит от тяжёлого к лёгкому.</td><td></td></tr>
+      <tr><td><span class="ui">Отразить</span></td><td>Выбранные тела, шарниры и коллайдеры повторяются на другой стороне, на зеркальной кости.</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Воспроизвести</span></td><td>Риги падают из покоя под гравитацией игры на сетку. Во время воспроизведения перетащите тело, чтобы потянуть его.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">Сбросить</span></td><td>Вернуть в покой.</td><td class="keys"><kbd>Home</kbd></td></tr>
+      <tr><td><span class="ui">Выбрать грани</span></td><td>Грани, которые станут тканью, выбираются на модели так же, как полигоны в пространстве «Сетка»: щелчок, рамка или лассо, двойной щелчок по части. Shift добавляет, Ctrl убирает. Enter создаёт ткань; быстрый правый щелчок откладывает инструмент.</td><td></td></tr>
+      <tr><td><span class="ui">Сделать тканью</span></td><td>Выбранные грани становятся тканью: они переходят в отдельную секцию, и их двигает построенный для них каркас.</td><td></td></tr>
+      <tr><td><span class="ui">Закрепить</span><br><span class="ui">Освободить</span></td><td>Проведите кистью по частицам ткани, чтобы закрепить их: закреплённая частица следует за кожей. Проведите кистью по частицам ткани, чтобы отдать их симуляции.</td><td class="keys"><kbd>P</kbd><br><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Коллайдер</span></td><td>Капсула, на которую ложится ткань, на каждой выбранной кости, подогнанная под её кожу и доступная всем тканям.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Динамическое</span><br><span class="ui">Следует</span></td><td>В режиме <span class="ui">Симуляция</span>, на указателе времени. Выбранные тела движутся физикой начиная с указателя. Выбранные тела следуют анимации начиная с указателя, возврат за четверть секунды. Клавиша переключает выбранные тела с одного на другое.</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Запечь</span></td><td>Проигрывает клип с физикой и записывает движение тел в его ключи. Заменённые ключи сохраняются, так что запекание можно снять.</td><td></td></tr>
+      <tr><td><span class="ui">Снять запекание</span></td><td>Возвращает ключи, заменённые запеканием.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Настройка</h2>
+<ul>
+  <li><strong>Что выбирает щелчок.</strong> Клавиши от <kbd>1</kbd> до <kbd>4</kbd>: кости, тела, шарниры или всё. Новый риг начинается с костей, потому что у кости, на которой ещё нет тела, больше не по чему щёлкнуть.</li>
+  <li><strong><span class="ui">Симметрично</span></strong> (<kbd>Shift</kbd>+<kbd>M</kbd>). Каждая правка с одной стороны фигуры повторяется с другой.</li>
+  <li><strong><span class="ui">Материал</span></strong> — на вкладке <span class="ui">Изменить</span> панели: из чего сделано тело, а это задаёт его плотность, трение и то, насколько оно отскакивает. Масса под ним получается из плотности и формы.</li>
+  <li><strong>Тест.</strong> Параметры <span class="ui">Начать с</span>, <span class="ui">Уронить</span> и <span class="ui">Скорость</span> в группе <span class="ui">Тест</span> настраивают то, что запускает кнопка <span class="ui">Воспроизвести</span>.</li>
+  <li><strong><span class="ui">Мир</span>.</strong> Включает и выключает ветер. Его меню настраивает ветер и взрыв. Силы мира действуют только в тесте, на тела, чьи каналы мира их принимают; экспорт не запекает ни одну. В StarCraft II они приходят из полей других моделей.</li>
+  <li><strong>Что рисуется</strong> — на третьей плашке <a href="navigation.html#menu-modes">панели вида</a> и в кольце. <span class="ui">Шарниры</span>: Показать систему координат и пределы каждого шарнира. <span class="ui">Ткань</span>: Показать каркас каждой ткани и её закрепления.</li>
+</ul>
+
+<h2 id="work">Как идёт работа</h2>
+<ol>
+  <li>В режиме <span class="ui">Настройка</span>, ничего не выбирая, нажмите <span class="ui">Рэгдолл</span>. Когда ничего не выбрано, рэгдолл создаётся для всей фигуры.</li>
+  <li>Нажмите <span class="ui">Воспроизвести</span> и смотрите, как он падает. Пока идёт воспроизведение, тяните тело, чтобы потаскать его. Кнопка <span class="ui">Сбросить</span> возвращает всё на место.</li>
+  <li>Исправьте то, что выглядит неправильно: <span class="ui">Подогнать форму</span> — для формы, которая не сидит на своей кости, <span class="ui">Диапазон</span> шарнира — для конечности, которая складывается не в ту сторону, <span class="ui">Уравновесить массы</span> — для рига, тяжёлые части которого висят на лёгких. Панель перечисляет проблемы, которые видит сама, и у многих есть кнопка <span class="ui">Исправить</span>.</li>
+  <li>Перейдите в режим <span class="ui">Симуляция</span>, выберите анимацию и решите на указателе времени, где тела переходят в состояние <span class="ui">Динамическое</span>, а где возвращаются в состояние <span class="ui">Следует</span>.</li>
+  <li>Нажмите <span class="ui">Запечь</span>. Команда <span class="ui">Снять запекание</span> возвращает собственные ключи анимации.</li>
+</ol>
+<div class="note"><p><strong>У ткани собственный порядок работы</strong> — в группе <span class="ui">Ткань</span>: <span class="ui">Выбрать грани</span>, <span class="ui">Сделать тканью</span>, <span class="ui">Коллайдер</span> на каждой кости, на которую она должна ложиться, и кисть <span class="ui">Закрепить</span> для края, на котором она висит. Закреплённые точки показаны красным, а линия, на которой висит ткань, — жирной. Грани, выбранные здесь, — это грани пространства «Сетка», и наоборот.</p></div>
+
+<p class="next"><a href="materials.html">Далее: Материалы</a></p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

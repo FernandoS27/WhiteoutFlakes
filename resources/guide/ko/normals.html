@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>노멀 - WhiteoutFlakes 가이드</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">가이드</span>
+    </a>
+    <nav aria-label="목차">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>프로그램 창</a>
+<a class="sec" href="index.html#modes">두 가지 모드</a>
+<a class="sec" href="index.html#file">타일과 파일 메뉴</a>
+<a class="sec" href="index.html#menus">메뉴</a>
+<a class="sec" href="index.html#ribbon">리본</a>
+<a class="sec" href="index.html#rail">레일과 작업 공간</a>
+<a class="sec" href="index.html#tabs">문서 탭</a>
+<a class="sec" href="index.html#panels">패널, 창, 트레이</a>
+<a class="sec" href="index.html#open">모델 열기</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>뷰 탐색</a>
+<a class="sec" href="navigation.html#mouse">마우스</a>
+<a class="sec" href="navigation.html#fly">비행</a>
+<a class="sec" href="navigation.html#frame">화면에 맞추기</a>
+<a class="sec" href="navigation.html#cube">뷰 큐브</a>
+<a class="sec" href="navigation.html#menu">뷰 바</a>
+<a class="sec" href="navigation.html#cameras">모델 카메라</a>
+<a class="sec" href="navigation.html#trackpad">Mac의 트랙패드에서</a>
+<a class="sec" href="navigation.html#hand">왼손으로 쓸 때</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>편집 모드</a>
+<button class="fold" type="button" aria-label="이 섹션의 페이지 표시 또는 숨기기" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">열한 개의 작업 공간</a>
+<a class="sec" href="edit-mode.html#enter">들어가기, 저장하기, 나가기</a>
+<a class="sec" href="edit-mode.html#apply">적용, 실행 취소, 다시 실행</a>
+<a class="sec" href="edit-mode.html#select">선택하기</a>
+<a class="sec" href="edit-mode.html#gizmo">이동, 회전, 스케일</a>
+<a class="sec" href="edit-mode.html#wheel">휠</a>
+<a class="sec" href="edit-mode.html#tools">먼저 보여 주고 나중에 바꾸는 도구</a>
+<a class="sec" href="edit-mode.html#keys">작업 공간이 함께 쓰는 키</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>노드</a>
+<a class="sec" href="nodes.html#for">용도</a>
+<a class="sec" href="nodes.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="nodes.html#setup">설정하기</a>
+<a class="sec" href="nodes.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>메시</a>
+<a class="sec" href="mesh.html#for">용도</a>
+<a class="sec" href="mesh.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="mesh.html#setup">설정하기</a>
+<a class="sec" href="mesh.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">용도</a>
+<a class="sec" href="uv.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="uv.html#setup">설정하기</a>
+<a class="sec" href="uv.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part current" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>노멀</a>
+<a class="sec" href="normals.html#for">용도</a>
+<a class="sec" href="normals.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="normals.html#setup">설정하기</a>
+<a class="sec" href="normals.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>스킨</a>
+<a class="sec" href="skin.html#for">용도</a>
+<a class="sec" href="skin.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="skin.html#setup">설정하기</a>
+<a class="sec" href="skin.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>물리</a>
+<a class="sec" href="physics.html#for">용도</a>
+<a class="sec" href="physics.html#modes">두 가지 모드</a>
+<a class="sec" href="physics.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="physics.html#setup">설정하기</a>
+<a class="sec" href="physics.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>머티리얼</a>
+<a class="sec" href="materials.html#for">용도</a>
+<a class="sec" href="materials.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="materials.html#setup">설정하기</a>
+<a class="sec" href="materials.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>효과</a>
+<a class="sec" href="effects.html#for">용도</a>
+<a class="sec" href="effects.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="effects.html#setup">설정하기</a>
+<a class="sec" href="effects.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>애니메이션</a>
+<a class="sec" href="animations.html#for">용도</a>
+<a class="sec" href="animations.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="animations.html#setup">설정하기</a>
+<a class="sec" href="animations.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>프로필</a>
+<a class="sec" href="profiles.html#for">용도</a>
+<a class="sec" href="profiles.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="profiles.html#setup">설정하기</a>
+<a class="sec" href="profiles.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>작업장</a>
+<a class="sec" href="workshop.html#for">용도</a>
+<a class="sec" href="workshop.html#tools">도구</a>
+<a class="sec" href="workshop.html#controls">애니메이션 전송의 컨트롤</a>
+<a class="sec" href="workshop.html#work">작업 순서</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>튜토리얼</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>상자로 만드는 집</a>
+<a class="sec" href="tutorial-house.html#tools">집에 쓰는 것</a>
+<a class="sec" href="tutorial-house.html#new">1. 새 모델</a>
+<a class="sec" href="tutorial-house.html#floor">2. 바닥: 상자</a>
+<a class="sec" href="tutorial-house.html#walls">3. 벽</a>
+<a class="sec" href="tutorial-house.html#roof">4. 지붕</a>
+<a class="sec" href="tutorial-house.html#gable">5. 안으로 들어간 박공</a>
+<a class="sec" href="tutorial-house.html#corners">6. 깎은 모퉁이</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 반대쪽 끝은 대칭으로</a>
+<a class="sec" href="tutorial-house.html#slice">8. 구부릴 점 더 만들기</a>
+<a class="sec" href="tutorial-house.html#bend">9. 구부리기</a>
+<a class="sec" href="tutorial-house.html#next">10. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>집의 UV 맵</a>
+<a class="sec" href="tutorial-uv.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-uv.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV 작업 공간으로</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 맵이 끊기는 곳 보기</a>
+<a class="sec" href="tutorial-uv.html#base">4. 첫 번째 심: 기단 둘레</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 루프 세 개 더</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 절단 없애기: 박공</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 지붕, 그리고 짧은 모서리들</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 펼치고 패킹하기: 빠른 펼치기</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 고리</a>
+<a class="sec" href="tutorial-uv.html#save">10. 점검하고 저장하기</a>
+<a class="sec" href="tutorial-uv.html#paint">다음에 할 일: 칠하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>집의 프로필과 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-materials.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged용 프로필</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 무엇이 빠졌는지 보기</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 그림 들여오기</a>
+<a class="sec" href="tutorial-materials.html#more">5. 나머지 두 문으로 세 개 더</a>
+<a class="sec" href="tutorial-materials.html#material">6. 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic용 두 번째 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 메시에 머티리얼 입히기</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 조금 구부리기</a>
+<a class="sec" href="tutorial-materials.html#save">10. 살펴보고 저장하기</a>
+<a class="sec" href="tutorial-materials.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>마나 정령</a>
+<a class="sec" href="tutorial-mana.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-mana.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 편집 모드로, 그리고 머티리얼로</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 프레임 쉰 장 들여오기</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 몸에 첫 프레임 주기</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 노멀 맵에도 똑같이</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 프레임 재생시키기</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 노멀 맵의 세트</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim 편집기 열기</a>
+<a class="sec" href="tutorial-mana.html#global">9. 키를 줄 전역 루프</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 키 두 개</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 부드럽게 떠나고 부드럽게 닿기</a>
+<a class="sec" href="tutorial-mana.html#play">12. 재생하기</a>
+<a class="sec" href="tutorial-mana.html#next">13. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>그런트의 기본 포즈</a>
+<a class="sec" href="tutorial-repose.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-repose.html#open">1. 그런트 열기</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 편집 모드로, 그리고 노드로</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 포즈 잡기를 켜고 풀기</a>
+<a class="sec" href="tutorial-repose.html#head">4. 머리 들기</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 머리를 정면으로 돌리기</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 손을 바깥으로 벌리기</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 기본 포즈로 만들기</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 재생하기</a>
+<a class="sec" href="tutorial-repose.html#save">그런 다음 저장하기</a>
+<a class="sec" href="tutorial-repose.html#next">다음에 할 일</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="normals">
+<p class="eyebrow">편집 모드 · 작업 공간</p>
+<h1>노멀</h1>
+<p class="standfirst">노멀은 표면이 빛을 받는 방식을 정합니다. 어느 모서리가 부드럽게 셰이딩되고 어느 모서리가 하드하게 셰이딩되는지, 어디서 노멀을 손으로 꺾는지, 그리고 노멀 맵을 읽는 데 쓰이는 탄젠트입니다. 이 가운데 어느 것도 정점을 움직이지 않습니다.</p>
+
+<figure class="shot">
+  <img src="../img/ws-normals.webp" width="1600" height="900" loading="lazy" alt="노멀 작업 공간: 스무딩 그룹마다 한 가지 색으로, 평평한 파스텔 조각들로 그려진 영웅, 오른쪽에는 네 종류의 문제를 선택 버튼과 고치기 버튼과 함께 나열한 노멀 패널, 그리고 번호 표시 여덟 개.">
+  <figcaption><span class="ui">그룹</span>을 켜고 <span class="ui">클레이</span>로 그린 <span class="ui">노멀</span> 작업 공간. 스무딩 그룹마다 자기 색으로 보입니다.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">선택</span>.</strong> 수준, 세 가지 도구(<span class="ui">선택</span>, <span class="ui">방향</span>, <span class="ui">회전</span>), 그리고 루프, 스무딩 그룹, 하드 모서리를 기준으로 하는 선택.</li>
+  <li><strong><span class="ui">스무딩</span>.</strong> <span class="ui">자동 스무딩</span>, <span class="ui">하드</span>, <span class="ui">소프트</span>, <span class="ui">그룹</span>.</li>
+  <li><strong><span class="ui">노멀</span>.</strong> 노멀 하나하나에 하는 일: <span class="ui">우선</span>, <span class="ui">유지</span>, <span class="ui">초기화</span>, 복사와 붙여넣기, <span class="ui">뒤집기</span>.</li>
+  <li><strong><span class="ui">탄젠트</span>.</strong> <span class="ui">다시 만들기</span>: 노멀과 UV로부터 탄젠트를 다시 만듭니다.</li>
+  <li><strong><span class="ui">점검</span>.</strong> 문제의 개수. 패널이 문제를 나열합니다.</li>
+  <li><strong><span class="ui">노멀</span> 패널.</strong> 종류별 문제, 각도가 딸린 스무딩 명령, 그다음 리본의 그룹마다 카드 하나.</li>
+  <li><strong>힌트.</strong> 켜져 있는 수준에서 클릭이 하는 일.</li>
+  <li><strong>뷰 바.</strong> 노멀을 작업하는 동안 모델을 어떻게 그릴지는 리본이 아니라 여기서 고릅니다. 두 번째 플레이트에 <span class="ui">클레이</span>가, 세 번째 플레이트에 스무딩 그룹, 하드 모서리, 노멀 선이 있습니다.</li>
+</ol>
+
+<h2 id="for">용도</h2>
+<p>모서리가 꺾인 자리로 보이느냐 곡면으로 보이느냐는 형태에 들어 있지 않습니다. 모서리 양쪽의 노멀에 들어 있습니다. 양쪽이 노멀을 공유하는 곳에서는 빛이 모서리를 타고 넘어가며, 그 모서리는 <strong>소프트</strong>입니다. 공유하지 않는 곳에서는 빛이 끊기며, 그 모서리는 <strong>하드</strong>입니다. 이 작업 공간은 이것을 모서리 하나씩, 또는 각도를 기준으로 한꺼번에 정합니다. 하드 모서리로 둘러싸인 폴리곤들이 <strong>스무딩 그룹</strong> 하나입니다.</p>
+<p>그 밖에 노멀을 직접 편집하기도 합니다. 한 점에서 멀어지도록 겨누고, 돌리고, 하나를 다른 것들에 복사합니다. 손으로 정한 노멀은 <strong>사용자 지정</strong> 노멀이며, <span class="ui">초기화</span>로 돌려보낼 때까지 정한 그대로 있습니다. 또 <strong>탄젠트</strong>를 다시 만듭니다. 탄젠트는 노멀 맵을 읽는 데 쓰이며, 그 밑의 UV나 노멀이 바뀌면 틀어집니다.</p>
+
+<h2 id="controls">가장 중요한 컨트롤</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>컨트롤</th><th>하는 일</th><th>키</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">자동 스무딩</span></td><td>면이 이 각도보다 크게 만나는 곳은 하드, 나머지는 소프트로 만듭니다. 출발점일 뿐이니 하드, 소프트, 그룹으로 마무리하세요</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">하드</span></td><td>하드 셰이딩. 모서리: 그 모서리. 폴리곤: 그 모든 모서리 (평평하게 셰이딩됨). 정점: 정점에 닿는 모든 모서리</td><td class="keys"><kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">소프트</span></td><td>부드러운 셰이딩. 모서리: 그 모서리. 폴리곤: 선택한 폴리곤 둘 사이의 모든 모서리. 정점: 정점에 닿는 모든 모서리</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">그룹</span></td><td>스무딩 그룹 하나로 만듭니다. 선택한 폴리곤 안쪽은 소프트, 둘레는 하드</td><td class="keys"><kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">우선</span></td><td>이 폴리곤은 평평하게 셰이딩되고, 주변 폴리곤이 그에 맞춰 휩니다</td><td class="keys"><kbd>F</kbd></td></tr>
+      <tr><td><span class="ui">방향</span></td><td>노멀이 핸들 반대쪽을 향합니다. 핸들을 드래그하고 놓으면 적용됩니다</td><td class="keys"><kbd>W</kbd></td></tr>
+      <tr><td><span class="ui">회전</span></td><td>선택한 노멀을 돌립니다. 놓으면 적용됩니다</td><td class="keys"><kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">노멀 복사</span></td><td>포인터 아래의 노멀을 가져옵니다</td><td></td></tr>
+      <tr><td><span class="ui">노멀 붙여넣기</span></td><td>복사한 노멀을 선택에 씁니다</td><td></td></tr>
+      <tr><td><span class="ui">유지</span></td><td>이 노멀을 지금 상태 그대로 사용자 지정으로 표시합니다. 메시 모양을 바꾸면 면과 함께 회전합니다</td><td></td></tr>
+      <tr><td><span class="ui">초기화</span></td><td>자동으로 되돌립니다</td><td class="keys"><kbd>X</kbd></td></tr>
+      <tr><td><span class="ui">뒤집기</span></td><td>선택한 폴리곤을 뒤집습니다. 경계를 따라 떨어지지만 파일에는 보이지 않습니다</td><td class="keys"><kbd>Shift</kbd>+<kbd>N</kbd></td></tr>
+      <tr><td><span class="ui">다시 만들기</span></td><td>노멀과 UV에서 탄젠트를 다시 만듭니다. 선택한 부분, 선택이 없으면 모든 메시가 대상입니다</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">설정하기</h2>
+<ul>
+  <li><strong>셰이딩만 보여 주고 다른 것은 보여 주지 않는 뷰.</strong> <a href="navigation.html#menu-modes">뷰 바</a>에서 설정하며, 휠에도 같은 것이 있습니다. 두 번째 플레이트에는 <span class="ui">클레이</span>가 있습니다: 회색 조명 뷰. 텍스처와 노멀 맵은 제외합니다. 세 번째 플레이트에는 <span class="ui">그룹</span>이 있습니다: 스무딩 그룹마다 다른 색. <span class="ui">하드 모서리</span>: 하드 모서리를 굵게 그립니다. <span class="ui">선</span>: 각 노멀을 따라 그린 선. 선택한 부분, 선택이 없으면 전부. 탄젠트도 같은 플레이트에서 그립니다.</li>
+  <li><strong>각도</strong>는 패널에서 <span class="ui">자동 스무딩</span> 옆에 있습니다. 이 각도보다 날카롭게 만나는 면들 사이에는 하드 모서리가 생깁니다. 처음 값은 60도입니다.</li>
+  <li><strong><span class="ui">하드 모서리 유지</span></strong>와 <strong><span class="ui">UV 심을 하드로</span></strong>는 <span class="ui">스무딩</span> 아래에 있습니다. <span class="ui">자동 스무딩</span>이 건드리지 않고 두는 것과, 항상 끊는 곳을 정합니다.</li>
+  <li><strong><span class="ui">가중 방식</span>.</strong> 정점을 둘러싼 면들이 그 정점의 노멀을 어떻게 나눠 갖는지 정합니다: <span class="ui">균등</span>, <span class="ui">각도 기준</span>, <span class="ui">면적 기준</span> 또는 <span class="ui">면적과 각도 기준</span>.</li>
+  <li><strong>수준.</strong> <span class="ui">메시</span> 다음의 첫 수준은 자동(<kbd>5</kbd>)입니다: 클릭하면 포인터 아래의 모서리를, 없으면 폴리곤을 선택합니다. <span class="ui">하드</span>와 <span class="ui">소프트</span>는 모서리를 받고 <span class="ui">그룹</span>은 폴리곤을 받으므로, 대부분의 작업에는 이 수준이 알맞습니다.</li>
+</ul>
+
+<h2 id="work">작업 순서</h2>
+<ol>
+  <li>뷰 바에서 두 번째 플레이트를 <span class="ui">클레이</span>로 두거나 세 번째 플레이트에서 <span class="ui">그룹</span>에 체크해, 셰이딩 말고는 볼 것이 없게 합니다.</li>
+  <li><span class="ui">자동 스무딩</span>을 누르고, 대부분의 모서리가 맞을 때까지 각도를 옮깁니다.</li>
+  <li>나머지는 손으로 바로잡습니다. 모서리를 선택하고 <span class="ui">하드</span>나 <span class="ui">소프트</span>를 누르거나, 폴리곤을 선택하고 <span class="ui">그룹</span>을 누릅니다.</li>
+  <li>평평해야 할 면이 여전히 휜 것처럼 셰이딩되는 곳에서는 그 면을 선택하고 <span class="ui">우선</span>을 누릅니다.</li>
+  <li><span class="ui">다시 만들기</span>로 탄젠트를 다시 만든 다음, <span class="ui">점검</span>에 아직 남아 있는 것을 하나씩 처리합니다. 문제의 종류마다 그것을 선택하는 버튼과 고치는 버튼이 있습니다.</li>
+</ol>
+<div class="note"><p><strong>노멀 맵은 메시가 원래 가지고 있던 노멀에 맞춰 구워졌습니다.</strong> 노멀 맵을 입은 메시의 노멀을 바꾸면 맵이 더는 그려진 대로 읽히지 않습니다. 그런 경우에는 패널이 그렇게 알려 줍니다. 그리고 Warcraft III 파일은 사용자 지정 노멀을 그대로 보관하지만, 그것이 사용자 지정이었다는 사실은 기억하지 못합니다.</p></div>
+
+<p class="next"><a href="skin.html">다음: 스킨</a></p>
+
+</article>
+    <footer>
+      <p>그림은 프로그램에서 직접 찍은 것이고 컨트롤 이름은 프로그램의 카탈로그에서 읽어 온 것이므로, 각 페이지는 함께 제공된 빌드를 설명합니다. 그림 속 인터페이스는 영어로 되어 있습니다.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III는 Blizzard Entertainment, Inc.의 상표입니다. WhiteoutFlakes는 독립 프로젝트로, Blizzard와 제휴하지 않았고 Blizzard의 보증도 받지 않았으며, 사용자가 이미 소유한 애셋만 읽습니다.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

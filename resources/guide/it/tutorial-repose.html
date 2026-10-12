@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: una posa di riposo per il grunt - Guida di WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guida</span>
+    </a>
+    <nav aria-label="Capitoli">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La finestra</a>
+<a class="sec" href="index.html#modes">Due modalità</a>
+<a class="sec" href="index.html#file">La tessera e il menu File</a>
+<a class="sec" href="index.html#menus">I menu</a>
+<a class="sec" href="index.html#ribbon">La barra multifunzione</a>
+<a class="sec" href="index.html#rail">La barra laterale e le aree di lavoro</a>
+<a class="sec" href="index.html#tabs">Schede dei documenti</a>
+<a class="sec" href="index.html#panels">Pannelli, finestre e vassoio</a>
+<a class="sec" href="index.html#open">Aprire un modello</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Muoversi nella vista</a>
+<a class="sec" href="navigation.html#mouse">Il mouse</a>
+<a class="sec" href="navigation.html#fly">Volare</a>
+<a class="sec" href="navigation.html#frame">Inquadrare</a>
+<a class="sec" href="navigation.html#cube">Il Cubo di vista</a>
+<a class="sec" href="navigation.html#menu">La barra della vista</a>
+<a class="sec" href="navigation.html#cameras">Camere del modello</a>
+<a class="sec" href="navigation.html#trackpad">Sul trackpad di un Mac</a>
+<a class="sec" href="navigation.html#hand">Per la mano sinistra</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modalità Modifica</a>
+<button class="fold" type="button" aria-label="Mostra o nascondi le pagine di questa sezione" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Le undici aree di lavoro</a>
+<a class="sec" href="edit-mode.html#enter">Entrare, salvare, uscire</a>
+<a class="sec" href="edit-mode.html#apply">Applica, Annulla e Ripeti</a>
+<a class="sec" href="edit-mode.html#select">Selezionare</a>
+<a class="sec" href="edit-mode.html#gizmo">Sposta, Ruota e Scala</a>
+<a class="sec" href="edit-mode.html#wheel">La ruota</a>
+<a class="sec" href="edit-mode.html#tools">Strumenti che prima mostrano e poi cambiano</a>
+<a class="sec" href="edit-mode.html#keys">Tasti che le aree di lavoro condividono</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodi</a>
+<a class="sec" href="nodes.html#for">A cosa serve</a>
+<a class="sec" href="nodes.html#controls">I controlli che contano di più</a>
+<a class="sec" href="nodes.html#setup">Come impostarla</a>
+<a class="sec" href="nodes.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">A cosa serve</a>
+<a class="sec" href="mesh.html#controls">I controlli che contano di più</a>
+<a class="sec" href="mesh.html#setup">Come impostarla</a>
+<a class="sec" href="mesh.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">A cosa serve</a>
+<a class="sec" href="uv.html#controls">I controlli che contano di più</a>
+<a class="sec" href="uv.html#setup">Come impostarla</a>
+<a class="sec" href="uv.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normali</a>
+<a class="sec" href="normals.html#for">A cosa serve</a>
+<a class="sec" href="normals.html#controls">I controlli che contano di più</a>
+<a class="sec" href="normals.html#setup">Come impostarla</a>
+<a class="sec" href="normals.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pelle</a>
+<a class="sec" href="skin.html#for">A cosa serve</a>
+<a class="sec" href="skin.html#controls">I controlli che contano di più</a>
+<a class="sec" href="skin.html#setup">Come impostarla</a>
+<a class="sec" href="skin.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Fisica</a>
+<a class="sec" href="physics.html#for">A cosa serve</a>
+<a class="sec" href="physics.html#modes">Due modalità</a>
+<a class="sec" href="physics.html#controls">I controlli che contano di più</a>
+<a class="sec" href="physics.html#setup">Come impostarla</a>
+<a class="sec" href="physics.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiali</a>
+<a class="sec" href="materials.html#for">A cosa serve</a>
+<a class="sec" href="materials.html#controls">I controlli che contano di più</a>
+<a class="sec" href="materials.html#setup">Come impostarla</a>
+<a class="sec" href="materials.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effetti</a>
+<a class="sec" href="effects.html#for">A cosa serve</a>
+<a class="sec" href="effects.html#controls">I controlli che contano di più</a>
+<a class="sec" href="effects.html#setup">Come impostarla</a>
+<a class="sec" href="effects.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animazioni</a>
+<a class="sec" href="animations.html#for">A cosa serve</a>
+<a class="sec" href="animations.html#controls">I controlli che contano di più</a>
+<a class="sec" href="animations.html#setup">Come impostarla</a>
+<a class="sec" href="animations.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profili</a>
+<a class="sec" href="profiles.html#for">A cosa serve</a>
+<a class="sec" href="profiles.html#controls">I controlli che contano di più</a>
+<a class="sec" href="profiles.html#setup">Come impostarla</a>
+<a class="sec" href="profiles.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Officina</a>
+<a class="sec" href="workshop.html#for">A cosa serve</a>
+<a class="sec" href="workshop.html#tools">Gli strumenti</a>
+<a class="sec" href="workshop.html#controls">I controlli di Trasferimento animazioni</a>
+<a class="sec" href="workshop.html#work">Come procede il lavoro</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorial</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa da un cubo</a>
+<a class="sec" href="tutorial-house.html#tools">Che cosa usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nuovo modello</a>
+<a class="sec" href="tutorial-house.html#floor">2. Il pavimento: un cubo</a>
+<a class="sec" href="tutorial-house.html#walls">3. Le pareti</a>
+<a class="sec" href="tutorial-house.html#roof">4. Il tetto</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un timpano rientrato</a>
+<a class="sec" href="tutorial-house.html#corners">6. Angoli smussati</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;altra estremità, per specchiatura</a>
+<a class="sec" href="tutorial-house.html#slice">8. Più punti da piegare</a>
+<a class="sec" href="tutorial-house.html#bend">9. Piegala</a>
+<a class="sec" href="tutorial-house.html#next">10. Conservala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Una mappa UV per la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Nell&#x27;area di lavoro UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Guarda dove la mappa si interrompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. La prima cucitura: attorno alla base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Altri tre anelli di spigoli</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Togli un taglio: il timpano</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Il tetto, e gli spigoli corti</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Appiattisci e impacchetta: Scarto rapido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anelli</a>
+<a class="sec" href="tutorial-uv.html#save">10. Controlla, e salva</a>
+<a class="sec" href="tutorial-uv.html#paint">E poi: dipingila</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profili e materiali per la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profilo per Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Guarda che cosa manca</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Porta dentro la pittura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Altre tre, dalle altre due porte</a>
+<a class="sec" href="tutorial-materials.html#material">6. Il materiale</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un secondo materiale, per Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dai alla mesh il suo materiale</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Piegala un po&#x27;</a>
+<a class="sec" href="tutorial-materials.html#save">10. Guarda, e salva</a>
+<a class="sec" href="tutorial-materials.html#next">E poi</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elementale del mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Apri l&#x27;Elementale dell&#x27;Acqua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In modalità Modifica, e a Materiali</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Porta dentro i cinquanta fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dai al corpo il primo fotogramma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo stesso per la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Metti in riproduzione i fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Il set della normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Apri l&#x27;Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un ciclo globale su cui mettere le chiavi</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Due chiavi</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Addolcisci partenza e arrivo</a>
+<a class="sec" href="tutorial-mana.html#play">12. Riproducilo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Conservalo</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una posa di riposo per il grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Apri il grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In modalità Modifica, e a Nodi</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Attiva Posare, e risolvi</a>
+<a class="sec" href="tutorial-repose.html#head">4. Solleva la testa</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la testa in avanti</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Porta in fuori le mani</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Rendila il riposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Riproducilo</a>
+<a class="sec" href="tutorial-repose.html#save">Poi salvalo</a>
+<a class="sec" href="tutorial-repose.html#next">E poi</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-repose">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: una posa di riposo per il grunt</h1>
+<p class="standfirst">Un modello della Definitive Edition di Warcraft III viene riprodotto come deve e sta a riposo come non deve: senza alcuna animazione che lo muova, il grunt è accovacciato e contorto, con l'ascia sopra la testa. <span class="ui">Posare</span> gli dà un riposo su cui valga la pena lavorare. Una sola pressione lo mette nella posa in cui sta a riposo il suo modello Reforged, la testa e le mani si sistemano a mano, e la posa diventa il riposo con ogni animazione riprodotta come prima. Otto passi, ognuno una clip che puoi riprodurre, tutti in <span class="ui">Nodi</span>.</p>
+
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/repose-before.webp" width="800" height="760" loading="lazy" alt="Il grunt nell'area di lavoro Nodi come lo tiene a riposo il suo file: accovacciato e contorto, con il braccio dell'ascia sopra la testa e lo scheletro disegnato sopra in bianco.">
+    <figcaption>Il riposo che il gioco fornisce.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/repose-done.webp" width="800" height="760" loading="lazy" alt="Lo stesso grunt in piedi di fronte alla vista con le braccia tese in fuori e verso il basso, lo scheletro in bianco.">
+    <figcaption>Il riposo dopo il passo 7.</figcaption>
+  </figure>
+</div>
+<p>Il <strong>riposo</strong> è dove sta un modello quando niente lo anima. Il gioco non lo mostra mai, perché c'è sempre un'animazione in riproduzione, e ogni animazione dice dove va ogni osso qualunque fosse il riposo. L'editor lo mostra in continuazione: <span class="ui">Nodi</span> si apre su di esso, e modellazione, skinning e posa partono tutti da lì. I modelli di Reforged stanno a riposo in piedi, con le braccia in fuori e verso il basso. Quelli della Definitive Edition no, e prima di poter fare granché su uno di essi bisogna metterlo in piedi. È ciò che fa questa pagina.</p>
+<p>I passi seguono una registrazione di come lo si fa, e ognuno nomina che cosa è stato premuto e perché funziona. Il modello esce dagli archivi del gioco stesso, quindi serve Warcraft III installato con la sua grafica Definitive Edition, dove il programma può trovarlo. Nulla viene riscritto nel gioco. Se le parti della finestra ti sono nuove, leggi prima <a href="index.html">La finestra</a>, e <a href="nodes.html">Nodi</a> per l'area di lavoro in cui tutto questo avviene.</p>
+<div class="note"><p><strong>Un'immagine con un segno di riproduzione è una clip.</strong> Mostra dove finisce il passo. Fai clic su di essa per guardare il passo, e fai di nuovo clic per tornare all'immagine fissa. Le clip non hanno audio, e le pause della registrazione sono state accorciate.</p></div>
+<div class="note warn"><p><strong>Un riquadro bordato d'ambra è un avvertimento.</strong> La registrazione è un primo tentativo e si vede: ruota l'articolazione sbagliata, annulla due trascinamenti, sposta ogni mano a occhio, spunta una casella di cui non aveva bisogno, e si ferma senza salvare. Ognuno è segnalato dove accade, con che cosa fare invece.</p></div>
+
+<h2 id="tools">Che cosa usa</h2>
+<p>Otto cose, con le parole del programma stesso. I passi qui sotto dicono quando si preme ciascuna.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Strumento</th><th>Dove</th><th>Che cosa dice il suo suggerimento</th><th>Tasto</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Modifica modello</span></td><td>La barra multifunzione, in <span class="ui">Anteprima</span></td><td>Converte questo modello in un documento modificabile</td><td></td></tr>
+      <tr><td><span class="ui">Posare</span></td><td>Il gruppo <span class="ui">Trasforma</span> della barra multifunzione</td><td>Posare: sposta o ruota qualsiasi nodo e la mesh lo segue; quando la posa è giusta, rendila quella di riposo. Lo strumento Posa a T è all&#x27;interno.</td><td></td></tr>
+      <tr><td><span class="ui">Calcola</span></td><td>La scheda <span class="ui">Posare</span></td><td>Raddrizza ogni arto che il registro del rig nomina sulla sua direzione canonica. Ciò che è stato mosso a mano resta.</td><td></td></tr>
+      <tr><td><span class="ui">Elenco</span></td><td>Il gruppo <span class="ui">Selezione</span> della barra multifunzione</td><td>Seleziona da un elenco di tutti i nodi del modello: scegli le righe nell&#x27;albero (Ctrl e Maiusc aggiungono), poi Seleziona.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Sposta</span>, <span class="ui">Ruota</span></td><td>Il gruppo <span class="ui">Trasforma</span> della barra multifunzione</td><td>I due gizmo. Mentre <span class="ui">Posare</span> è attivo, ciò che muovono va nella posa, e la mesh segue.</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">IK automatica</span></td><td>Sotto <span class="ui">Spazio</span> e <span class="ui">Scatto</span>, mentre <span class="ui">Posare</span> è attivo</td><td>IK automatica durante la posa: attiva, Sposta raggiunge con una mano o un piede, ruota un gomito o un ginocchio e muove il corpo tenendo fermi i piedi appoggiati; disattivata, Sposta muove il nodo stesso. In entrambi i casi la modifica va nella posa, non in un fotogramma chiave.</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Specchio</span></td><td>La parte alta della scheda <span class="ui">Posare</span></td><td>Un arto, o un nodo spostato o ruotato da solo, porta con sé il compagno dall&#x27;altro lato, specchiato attraverso la figura.</td><td></td></tr>
+      <tr><td><span class="ui">Rendila la posa di riposo</span></td><td>La fine della scheda <span class="ui">Posare</span></td><td>Sposta la mesh, i pivot, i frame di bind e ogni chiave su questa posa, e svuota la posa. Le animazioni si riproducono uguali.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Due parole attraversano tutto il lavoro. La <strong>posa</strong> è ciò che <span class="ui">Posare</span> costruisce: una rotazione o uno spostamento per ogni articolazione, sovrapposti al riposo e buttati via con la stessa facilità con cui sono stati fatti. Il <strong>riposo</strong> è il modello stesso. Niente nei passi da 3 a 6 tocca il modello; il passo 7 lo fa, una volta sola.</p>
+
+<h2 id="open">1. Apri il grunt</h2>
+<p>La grafica della Definitive Edition è nella cartella <code>_de.w3mod</code> del gioco. Quella di Reforged è lì accanto, in <code>_hd.w3mod</code>.</p>
+<ol>
+  <li>Premi <span class="ui">Archivio</span> nel gruppo <span class="ui">Strumenti</span> della barra multifunzione. Sopra la vista si apre <span class="ui">Esplora archivio</span>.</li>
+  <li>Con Warcraft III scelto come gioco, scendi attraverso <code>_de.w3mod</code>, <code>units</code> e <code>orc</code> fino a <code>grunt</code>. L'esploratore della registrazione elenca i file come un albero ed è già lì, da una visita precedente.</li>
+  <li>Fai doppio clic su <code>grunt.mdx</code>. Il modello si apre in una scheda propria e viene riprodotto, e la riga in alto a destra nella finestra ne dà il percorso completo.</li>
+  <li>Chiudi l'esploratore con la crocetta nel suo angolo.</li>
+  <li>La registrazione sceglie poi <code>Stand 1</code> nell'elenco <span class="ui">Animazione</span> della barra multifunzione e gira la vista sul davanti. Il grunt sta in piedi e respira come fa nel gioco. Qui niente sembra sbagliato.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-open-play.webp"><img src="../img/repose-open.webp" width="1280" height="740" loading="lazy" alt="Il grunt visto di fronte in Anteprima, in piedi con l'ascia tenuta bassa, con la barra multifunzione sopra che mostra l'animazione Stand 1."></a>
+  <figcaption>Il modello come lo riproduce il gioco. Il difetto è in una posa che nessuna animazione mostra.</figcaption>
+</figure>
+
+<h2 id="edit">2. In modalità Modifica, e a Nodi</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-optimize.webp" width="340" height="292" loading="lazy" alt="L'elenco sotto Modifica modello: sei scelte spuntate, una non spuntata, e i pulsanti Modifica e Annulla, con il puntatore su Modifica.">
+  </figure>
+  <div>
+    <ol>
+      <li>Premi <span class="ui">Modifica modello</span>: «Converte questo modello in un documento modificabile». Sotto di esso scende un elenco di ciò che la conversione può ripulire.</li>
+      <li>Lascia spuntato <span class="ui">Mantieni le ossa che legge la posa a T</span>, com'è. Il suo suggerimento: «Solo entrando in modalità Modifica. Restano le articolazioni di ogni arto e ogni osso della sua mano o del suo piede, così lo strumento Posa a T di Posare orienta e ruota mani e piedi come farebbe sul modello originale.» Poi premi <span class="ui">Modifica</span>.</li>
+      <li>Sulla barra laterale, scegli <span class="ui">Nodi</span>.</li>
+      <li>L'animazione si ferma e il modello va al suo riposo. È a questo che il file lega la sua mesh: una figura accovacciata, girata per metà rispetto al davanti, con un braccio sopra la testa. I pezzi rossi e bianchi al suo fianco sono i resti sanguinolenti della sua animazione di decomposizione, che le altre animazioni tengono fuori dalla vista.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-edit-play.webp"><img src="../img/repose-edit.webp" width="1280" height="740" loading="lazy" alt="La finestra in modalità Modifica con Nodi acceso sulla barra laterale, e il grunt accovacciato a destra nella vista con lo scheletro disegnato sopra."></a>
+  <figcaption><span class="ui">Modifica modello</span>, <span class="ui">Modifica</span>, poi <span class="ui">Nodi</span> sulla barra laterale. Strada facendo il puntatore si ferma per un momento su <span class="ui">UV</span>; non viene premuto.</figcaption>
+</figure>
+<div class="note"><p><strong>Perché un riposo così viene riprodotto correttamente.</strong> Una chiave dice dove va un osso, misurato da dove sta a riposo. Metti male a riposo un osso e dai a ogni chiave la rotazione che lo corregge, e l'animazione appare uguale a una su un buon riposo. Molti file della Definitive Edition sono così, ed è per questo che nessuno che gioca se ne accorge.</p></div>
+
+<h2 id="solve">3. Attiva Posare, e risolvi</h2>
+<p>In <span class="ui">Nodi</span>, <span class="ui">Sposta</span> e <span class="ui">Ruota</span> spostano lo scheletro sotto la pelle e lasciano la mesh dov'è. <span class="ui">Posare</span> cambia le cose: «Posare: sposta o ruota qualsiasi nodo e la mesh lo segue; quando la posa è giusta, rendila quella di riposo. Lo strumento Posa a T è all&#x27;interno.»</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-report.webp" width="315" height="545" loading="lazy" alt="La sezione Posa a T dopo la risoluzione: le cinque spunte, i pulsanti Posa ad A HD e T rigida, un cursore a 45 gradi, la riga Gemello HD: grunt, il pulsante Calcola e, sotto, quattro righe per le braccia e le gambe e la riga Niente è fuori di più di 5 gradi.">
+    <figcaption>Il resoconto sotto <span class="ui">Calcola</span>. Una riga per arto: di quanto è stato ruotato, da dove veniva il suo obiettivo e se ci è arrivato.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Premi <span class="ui">Posare</span> nel gruppo <span class="ui">Trasforma</span> della barra multifunzione. Il pannello passa alla sua scheda <span class="ui">Posare</span>, e sotto <span class="ui">Spazio</span> e <span class="ui">Scatto</span> compare, accesa, <span class="ui">IK automatica</span>.</li>
+      <li>La sezione <span class="ui">Posa a T</span> della scheda ha cinque spunte. <span class="ui">Braccia</span>, <span class="ui">Gambe</span>, <span class="ui">Mani e piedi</span> e <span class="ui">Simmetria</span> partono spuntate. La registrazione spunta anche <span class="ui">Colonna e testa</span>, così la risoluzione può ruotare anche la colonna, il collo e la testa.</li>
+      <li>Sotto le spunte una riga dice «Gemello HD: grunt». Il programma ha trovato nel gioco il modello Reforged della stessa unità, e ogni osso verrà puntato dove punta l'osso di quel modello. Senza gemello, gli obiettivi sono una posa misurata sull'insieme dei modelli di Reforged.</li>
+      <li>Premi <span class="ui">Calcola</span>: «Raddrizza ogni arto che il registro del rig nomina sulla sua direzione canonica. Ciò che è stato mosso a mano resta.» Mentre ci va, la registrazione ferma il puntatore su <span class="ui">Posa ad A HD</span>, il cui suggerimento dice qual è la posa: «Braccia 45 gradi in basso e 11 indietro, gomiti a 21, ginocchia piegate, piedi 11 gradi in fuori: la posa di ogni rig HD di Reforged.»</li>
+      <li>Il grunt si alza in piedi. La prima riga della scheda dice «18 in posa, 0 tue»: diciotto articolazioni sono state ruotate, nessuna a mano. Il nome della scheda riceve un punto, perché la posa è una modifica come un'altra e <span class="ui">Annulla</span> la annulla.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-solve-play.webp"><img src="../img/repose-solve.webp" width="1280" height="785" loading="lazy" alt="Il grunt in piedi nella vista dopo la risoluzione, con le braccia in fuori e verso il basso, e accanto la scheda Posare che elenca quattro arti come arrivati all'obiettivo."></a>
+  <figcaption><span class="ui">Posare</span>, una spunta e <span class="ui">Calcola</span>. Per arrivare qui le braccia sono state ruotate di 89 e 67 gradi e le gambe di 67 e 99.</figcaption>
+</figure>
+<div class="note"><p><strong>Il modello non è ancora cambiato.</strong> La posa sta sopra il riposo, e la mesh, i pivot e le chiavi sono com'erano. Tieni premuto <kbd>Spazio</kbd> per vedere il riposo al posto della posa. <span class="ui">Scarta la posa</span>, alla fine della scheda, svuota la posa: «Riporta ogni nodo a riposo, in un solo passo.»</p></div>
+
+<h2 id="head">4. Solleva la testa</h2>
+<p>La risoluzione lascia la testa del grunt china e girata da un lato, con la faccia sotto le corna. Il resoconto non obietta: la sua riga <span class="ui">testa</span> confronta con quello del gemello l'osso che sale fino alla testa dall'ultima articolazione del collo. Non guarda dove punta la faccia, e secondo la sua misura questa testa è a posto. L'occhio dice altrimenti, e i prossimi due passi si fanno a occhio.</p>
+<ol>
+  <li>Premi <span class="ui">Elenco</span> nel gruppo <span class="ui">Selezione</span> della barra multifunzione (<kbd>L</kbd>). Digita <code>head</code> nella casella in cima: l'albero tiene le righe che corrispondono e quelle sopra di esse. Fai clic su <code>bone_head</code> e premi <span class="ui">Seleziona</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-list-play.webp"><img src="../img/repose-list.webp" width="1280" height="871" loading="lazy" alt="Il grunt visto di fronte dopo la risoluzione, con la testa china e il gizmo ora sulla testa."></a>
+  <figcaption><span class="ui">Elenco</span>, <code>head</code>, <code>bone_head</code>, <span class="ui">Seleziona</span>. Le articolazioni di un collo stanno una dentro l'altra, e un clic nella vista prende quella più vicina, qualunque sia. Un nome è più sicuro.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Il primo tentativo della registrazione è sull'articolazione sbagliata.</strong> Prima di questa clip apre <span class="ui">Elenco</span>, digita <code>head</code> e sceglie <code>neck_C0_1_jnt</code>, due righe sopra <code>bone_head</code>. Ruota quell'articolazione due volte con <span class="ui">Ruota</span> e annulla la seconda rotazione con <span class="ui">Annulla</span>. La prima, dieci gradi, resta nella posa fino alla fine come una delle «tue». Quando hai ruotato un'articolazione che non volevi, premi <span class="ui">Annulla</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) finché il conteggio in cima alla scheda non torna quello che era.</p></div>
+<ol start="2">
+  <li>Scegli <span class="ui">Sposta</span> (<kbd>W</kbd>). Una targhetta accanto al gizmo dice che cosa farà un trascinamento, e sulla testa dice <span class="ui">Catena</span>: la testa va dove viene trascinata e le articolazioni del collo si piegano per lasciarla andare.</li>
+  <li>Orbita finché non vedi la testa di lato. Trascina uno dei quadrati del gizmo, che muovono su un piano, in alto e all'indietro finché la testa non sta sopra le spalle. La registrazione trascina un quadrato guardando di tre quarti dal davanti, poi una freccia, guardando di fronte, per centrare la testa.</li>
+  <li>La prima riga della scheda ora conta ciò che è stato impostato a mano, e il pulsante dice «Risolvi — mantiene i tuoi 2»: una seconda risoluzione lascerebbe stare quelle articolazioni.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-move-play.webp"><img src="../img/repose-head-move.webp" width="1280" height="785" loading="lazy" alt="Il grunt visto di fronte con la testa dritta, il gizmo di Sposta sulla testa e sotto una targhetta con scritto Catena."></a>
+  <figcaption><span class="ui">Sposta</span> sulla testa, con <span class="ui">IK automatica</span> attiva. Il collo si piega, e la testa sale con esso.</figcaption>
+</figure>
+<div class="note"><p><strong>Il resoconto ora elenca la testa, fuori di 45 gradi quando questo passo è fatto.</strong> Sollevare la testa ha allontanato da quello del gemello l'osso che quella riga misura. Su questo modello la riga e l'occhio non sono d'accordo, e nulla legge la riga quando la posa diventa il riposo. Fidati dell'occhio.</p></div>
+<div class="note warn"><p><strong>Un trascinamento che va troppo in là si annulla, non si trascina indietro.</strong> Dopo questa clip la registrazione trascina la testa ancora una volta di lato, il resoconto fa un salto, e preme <span class="ui">Annulla</span>. È la risposta giusta: <span class="ui">Annulla</span> rimette esattamente a posto ogni articolazione del collo, e un secondo trascinamento a occhio no.</p></div>
+
+<h2 id="turn">5. Gira la testa in avanti</h2>
+<ol>
+  <li>Con la testa ancora selezionata, scegli <span class="ui">Ruota</span> (<kbd>E</kbd>). La targhetta dice <span class="ui">Gira</span>, e il gizmo è una serie di anelli, uno per ogni asse.</li>
+  <li>Trascina l'anello che sta in piano attorno alla testa per rivolgerla in avanti. Il valore accanto al gizmo segue il trascinamento; la registrazione si ferma a 37 gradi.</li>
+  <li>Orbita sopra la cima e attorno al retro per vedere che cosa resta, poi trascina un anello verticale per alzare la faccia: 17 gradi nella registrazione.</li>
+  <li>Guarda di fronte. La faccia guarda dritto in avanti, e la prima riga dice «19 in posa, 3 tue».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-turn-play.webp"><img src="../img/repose-head-turn.webp" width="1280" height="785" loading="lazy" alt="Il grunt visto di tre quarti dal davanti, con la testa dritta e rivolta in avanti, lo scheletro disegnato sopra e nulla di selezionato."></a>
+  <figcaption>Due anelli: uno per rivolgere la testa in avanti, uno per alzarla.</figcaption>
+</figure>
+<div class="note"><p><strong>La riga della testa nel resoconto non si muove mentre ruoti.</strong> Misura l'osso che sale fino alla testa, e una rotazione attorno all'articolazione propria della testa lascia quell'osso dov'è. La riga dice 45.1 prima di queste due rotazioni e dopo.</p></div>
+
+<h2 id="hands">6. Porta in fuori le mani</h2>
+<p>Questo passo è questione di gusto. La risoluzione ha messo le braccia dove le ha il grunt di Reforged. La registrazione vuole le mani più lontane dal corpo.</p>
+<ol>
+  <li>Fai clic sull'articolazione di un polso. Fermare il puntatore su un'articolazione ne dà il nome prima che tu faccia clic: questa è <code>arm_L0_end_jnt</code>.</li>
+  <li>Scegli <span class="ui">Sposta</span>. Su una mano la targhetta dice <span class="ui">Raggiungi</span>: la mano va dove viene trascinata, e il gomito e la spalla ruotano per lasciarla arrivare.</li>
+  <li>Gira la vista sul davanti e trascina il quadrato del gizmo verso l'esterno. Poi fai clic sull'altro polso, <code>arm_R0_end_jnt</code>, e fai lo stesso.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-hands-play.webp"><img src="../img/repose-hands.webp" width="1280" height="785" loading="lazy" alt="Il grunt visto di fronte con entrambe le braccia un po' più larghe di prima e il gizmo di Sposta sul polso destro."></a>
+  <figcaption>Un polso, <span class="ui">Sposta</span>, un trascinamento; poi l'altro polso.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Ogni mano viene trascinata a occhio, e le due braccia finiscono diverse.</strong> Il resoconto dà il braccio sinistro fuori dal suo obiettivo di 11.2 e 12.5 gradi e il destro di 9.4 e 11.0. Spunta <span class="ui">Specchio</span>, in cima alla scheda, prima del primo trascinamento: «Un arto, o un nodo spostato o ruotato da solo, porta con sé il compagno dall&#x27;altro lato, specchiato attraverso la figura.» Un solo trascinamento muove allora entrambe le braccia allo stesso modo, e il secondo non serve.</p></div>
+<figure class="cut">
+  <img src="../img/repose-off.webp" width="315" height="168" loading="lazy" alt="L'elenco Ancora fuori del resoconto: quattro righe per le due braccia, fuori tra 9.4 e 12.5 gradi, e una per la testa a 45.1.">
+  <figcaption>Che cosa dice il resoconto dopo entrambi i trascinamenti.</figcaption>
+</figure>
+
+<h2 id="rest">7. Rendila il riposo</h2>
+<ol>
+  <li>Fai clic su una parte vuota della vista in modo che non sia selezionato nulla, e orbita attorno alla figura. È l'ultimo sguardo prima che il modello cambi.</li>
+  <li>Scorri la scheda fino alla fine. <span class="ui">Animazioni</span> è impostato su <span class="ui">si riproducono come prima</span>: «Ogni clip appare esattamente come prima: cambia solo il riposo. Ciò che serve a una posa a T recuperata.» Lascialo così.</li>
+  <li><span class="ui">Che cosa farebbe</span> elenca quanto costerà la modifica, prima che tu la paghi. Leggilo; l'elenco accanto all'immagine dice che cosa significano le sue righe.</li>
+  <li>Premi <span class="ui">Rendila la posa di riposo</span>: «Sposta la mesh, i pivot, i frame di bind e ogni chiave su questa posa, e svuota la posa. Le animazioni si riproducono uguali.» La prima riga torna a «0 in posa, 0 tue». La figura non si muove: ora la posa è il riposo, e non c'è nulla sopra di esso.</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-would.webp" width="315" height="605" loading="lazy" alt="La fine della scheda Posare: Animazioni impostato su si riproducono come prima, Favorire le animazioni spuntato, cinque righe sotto Che cosa farebbe, quattordici righe che cominciano con scala non uniforme, e i pulsanti Rendila la posa di riposo e Scarta la posa.">
+  </figure>
+  <div>
+    <ul>
+      <li><strong>19 in posa; 121 nodi si muovono con loro.</strong> Le articolazioni della posa, e tutto ciò che è appeso a esse.</li>
+      <li><strong>Vertici spostati.</strong> La mesh viene ricostruita in piedi: ogni vertice va dove ora lo mettono le sue ossa.</li>
+      <li><strong>63188 chiavi riscritte, 37 aggiunte.</strong> Ogni chiave di ogni animazione viene misurata di nuovo dal nuovo riposo. È così che le animazioni risultano uguali.</li>
+      <li><strong>Vertice peggiore 15.74% del modello.</strong> Un vertice che segue un solo osso arriva esattamente a destinazione. Uno condiviso tra più ossa viene tirato in una direzione diversa da ciascuno, e questo è il massimo di cui uno è stato tirato, come quota delle dimensioni del modello.</li>
+      <li><strong>Scala non uniforme</strong>, una riga per nodo. Queste articolazioni portano una scala che non è uguale su ogni asse, che un cambio di riposo non può spostare in modo pulito. Vengono elencate e lasciate come sono.</li>
+    </ul>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-rest-play.webp"><img src="../img/repose-rest.webp" width="1280" height="785" loading="lazy" alt="Il grunt in piedi visto di fronte con lo scheletro in bianco, e la prima riga della scheda Posare che indica 0 in posa, 0 tue."></a>
+  <figcaption>Uno sguardo tutt'attorno, la fine della scheda, e <span class="ui">Rendila la posa di riposo</span>.</figcaption>
+</figure>
+<div class="note warn"><p><strong>La registrazione spunta prima <span class="ui">Favorire le animazioni</span>, e non ne aveva bisogno.</strong> Il suo suggerimento: «Risolvi ogni vertice per il riposo che si muove meno lungo le clip, invece di applicargli lo skin una volta. Riduce di circa un terzo i vertici serviti male e sposta la mesh a riposo di qualche punto percentuale del modello: per questo la posa pulita è l&#x27;impostazione predefinita.» Nel resoconto della registrazione la spunta porta i vertici spostati da 8070 a 8662, aggiunge la riga «la mesh a riposo si sposta del 4.76% del modello», e lascia il vertice peggiore dov'era, perché quella riga misura qualcosa che la spunta non cambia. Per un riposo su cui intendi lavorare, lasciala non spuntata: il riposo che ottieni è allora esattamente la posa che hai fatto.</p></div>
+
+<h2 id="preview">8. Riproducilo</h2>
+<ol>
+  <li>Sulla barra laterale, scegli <span class="ui">Anteprima</span>. <code>Stand 1</code> viene riprodotta come nel passo 1.</li>
+  <li>Scegli <code>Walk 1</code> nell'elenco <span class="ui">Animazione</span>, orbita, e torna a <code>Stand 1</code>. Le animazioni sono quelle che il gioco fornisce, su un riposo che il gioco non fornisce.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-preview-play.webp"><img src="../img/repose-preview.webp" width="1280" height="600" loading="lazy" alt="Il grunt in Anteprima visto di fronte, in piedi con l'ascia tenuta bassa, come nel passo 1."></a>
+  <figcaption>Le stesse due animazioni di prima della modifica.</figcaption>
+</figure>
+
+<h2 id="save">Poi salvalo</h2>
+<div class="note warn"><p><strong>La registrazione si ferma qui senza salvare.</strong> Il punto è ancora sul nome della scheda, e chiudere la scheda farebbe perdere il nuovo riposo.</p></div>
+<ol>
+  <li>Premi <span class="ui">Salva</span> sulla barra multifunzione (<kbd>Ctrl</kbd>+<kbd>S</kbd>). Il modello è uscito dal gioco e non ha ancora un file proprio, quindi il primo salvataggio chiede un nome. Il suo suggerimento: «Salva il modello come file WEM (.wem); i salvataggi successivi vi scrivono senza chiedere».</li>
+  <li>Per un file che il gioco legge, premi <span class="ui">Esporta</span> e scegli <span class="ui">Esporta in MDX</span>.</li>
+</ol>
+<p>In entrambi i casi i file propri del gioco restano com'erano. Il modello è stato letto dai suoi archivi, e ciò che salvi è un file tuo.</p>
+
+<h2 id="next">E poi</h2>
+<p>La scheda contiene più di quanto usa la registrazione. <span class="ui">T rigida</span> risolve una T da manuale al posto della posa di Reforged: «Braccia orizzontali, ogni giunto dritto, piedi in avanti: per un retarget verso un rig che vuole una T da manuale.» <span class="ui">Da una clip</span> parte da un istante di un'animazione: «Sostituisce l&#x27;intera posa con la clip in questo istante. Poi è una posa come le altre: correggila a mano e rendila quella di riposo.» E i quattro pulsanti sotto <span class="ui">Selezione</span> agiscono sulle articolazioni che hai selezionato: <span class="ui">Azzera</span>, <span class="ui">Specchia dall&#x27;altro lato</span>, <span class="ui">Raddrizza questo arto</span> e <span class="ui">Come il gemello</span>.</p>
+<p>Il grunt ora sta in piedi quando niente lo muove, e le aree di lavoro che partono dal riposo hanno qualcosa da cui partire: <a href="mesh.html">Mesh</a> per cambiarne la forma, <a href="skin.html">Pelle</a> per i suoi pesi, <a href="animations.html">Animazioni</a> per metterlo in posa e dargli chiavi. Qualsiasi altro modello della Definitive Edition si mette in piedi allo stesso modo, e quando la risoluzione non lascia nulla che tu voglia cambiare, i passi da 1 a 3 e il passo 7 sono tutto.</p>
+
+</article>
+    <footer>
+      <p>Le immagini sono prese dal programma e i nomi dei suoi controlli sono letti dai suoi stessi cataloghi, quindi una pagina descrive la build con cui è arrivata. Le immagini mostrano l'interfaccia in inglese.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III sono marchi di Blizzard Entertainment, Inc. WhiteoutFlakes è un progetto indipendente, non affiliato a Blizzard né da essa approvato, e legge solo risorse che l'utente possiede già.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

@@ -111,7 +111,7 @@ All three at once.
 <a id="more"></a>
 ## 5. Three more, through the other two doors
 
-A Reforged material reads six textures and the painting supplies three. The recording adds three more by hand, one through each of the menu's other entries. This step can be skipped: read the warning at its end first.
+A Reforged material reads six textures and the painting supplies three. The recording adds three more by hand, through the menu's other two entries. This step can be skipped: read the warning at its end first.
 
 1. *New*, *Replaceable*, *Team Colour*. Row 3 is *Team Colour*, and it names no file: the game puts the owning player's colour there. Its preview is red, the colour of the team the viewer is set to.
 

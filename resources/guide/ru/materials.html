@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Материалы - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part current" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="materials">
+<p class="eyebrow">Режим правки · Рабочая область</p>
+<h1>Материалы</h1>
+<p class="standfirst">«Материалы» правят то, чем рисуется поверхность: материалы модели, слои, из которых построен каждый, и текстуры, которые называют слои. Образец вверху панели показывает выбранный материал отдельно, а модель тем временем продолжает проигрываться в виде.</p>
+
+<figure class="shot">
+  <img src="../img/ws-materials.webp" width="1600" height="900" loading="lazy" alt="Рабочая область «Материалы»: герой проигрывается в виде, а справа панель «Материалы» с освещённой сферой, которая носит выбранный материал, списком, в котором только этот один материал, а ниже — имя материала, его слои и режим смешивания и текстуры первого слоя. Четыре нумерованные метки.">
+  <figcaption>Рабочая область <span class="ui">Материалы</span> на модели Reforged с одним материалом.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Библиотека</span>.</strong> <span class="ui">Новый</span>, <span class="ui">Копировать</span>, <span class="ui">Удалить</span>, <span class="ui">Переименовать</span> и <span class="ui">Очистить</span>. Они действуют на материалы или на текстуры — смотря на какой вкладке стоит панель.</li>
+  <li><strong><span class="ui">Просмотр</span>.</strong> Как показан образец: его <span class="ui">Форма</span>, его <span class="ui">Фон</span>, его <span class="ui">Тайлинг</span>, какой <span class="ui">Вид</span> материала и анимируется ли он.</li>
+  <li><strong><span class="ui">Воспроизведение</span>.</strong> Модель в виде здесь проигрывается, поэтому её кнопки воспроизведения остаются.</li>
+  <li><strong>Панель <span class="ui">Материалы</span></strong> с двумя вкладками. На вкладке <span class="ui">Материалы</span> — образец, список и форма выбранного материала. Вкладка <span class="ui">Текстуры</span> перечисляет все текстуры, которые называет модель.</li>
+</ol>
+
+<h2 id="for">Для чего она нужна</h2>
+<p>Материал — это стопка <strong>слоёв</strong>, нарисованных один поверх другого. У каждого слоя есть <span class="ui">Режим смешивания</span>, который говорит, как слой ложится на то, что под ним, текстуры, которые он читает, <span class="ui">Альфа</span> и набор переключателей <span class="ui">Затенение</span>. Слой Reforged (HD) читает шесть текстур, по одной на каждую задачу: <span class="ui">Диффузный</span>, <span class="ui">Нормаль</span>, <span class="ui">ORM</span>, <span class="ui">Излучение</span>, <span class="ui">Цвет команды</span> и <span class="ui">Окружение</span>.</p>
+<p>Меш носит один материал, а один материал могут носить многие меши. Список говорит, сколько мешей использует каждый материал, раздел <span class="ui">Где используется</span> называет их, а в разделе <span class="ui">Материалы геосетов</span> мешу дают другой материал.</p>
+<p>Материалы принадлежат профилю. У документа, который несёт и профиль Reforged, и профиль Classic, два набора материалов поверх одной геометрии, и эта рабочая область правит набор активного профиля: см. <a href="profiles.html">Профили</a>.</p>
+
+<h2 id="controls">Самые важные элементы управления</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Элемент управления</th><th>Что делает</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Новый</span></td><td>Добавить материал с выбранной текстурой во все профили, которые содержит эта модель.</td><td></td></tr>
+      <tr><td><span class="ui">Копировать</span></td><td>Добавить копию выбранного материала вместе с его анимацией.</td><td></td></tr>
+      <tr><td><span class="ui">Удалить</span></td><td>Удалить выбранный материал. Его геосеты и эмиттеры получат материал, который вы выберете.</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td><span class="ui">Переименовать</span></td><td>Переименовать выбранный материал.</td><td class="keys"><kbd>F2</kbd></td></tr>
+      <tr><td><span class="ui">Очистить</span></td><td>Удаляет все материалы, которые не использует ни один меш и ни один эмиттер.</td><td></td></tr>
+      <tr><td><span class="ui">Слои</span></td><td>Кнопки <span class="ui">Добавить</span>, <span class="ui">Дублировать</span>, <span class="ui">Удалить</span>, <span class="ui">Вверх</span> и <span class="ui">Вниз</span> строят стопку. У материала остаётся хотя бы один слой. Чтобы скрыть слой, задайте ему альфу 0.</td><td></td></tr>
+      <tr><td><span class="ui">Режим смешивания</span></td><td><span class="ui">Непрозрачный</span>, <span class="ui">Альфа-ключ</span>, <span class="ui">Смешивание</span>, <span class="ui">Аддитивный</span>, <span class="ui">Аддитивный (альфа)</span>, <span class="ui">Модуляция</span> или <span class="ui">Модуляция 2x</span>.</td><td></td></tr>
+      <tr><td><span class="ui">Затенение</span></td><td>По флажку на каждый переключатель, среди них <span class="ui">Без затенения</span>, <span class="ui">Двусторонний</span>, <span class="ui">Без тумана</span>, <span class="ui">Без теста глубины</span>, <span class="ui">Без записи глубины</span>, <span class="ui">Задние грани для теней</span> и <span class="ui">Ambient occlusion</span>.</td><td></td></tr>
+      <tr><td><span class="ui">Шейдер</span></td><td>Какой из шейдеров игры рисует слой: <span class="ui">HD</span>, <span class="ui">Кристалл</span>, <span class="ui">SD on HD</span> или <span class="ui">SD</span>.</td><td></td></tr>
+      <tr><td><span class="ui">Анимация текстуры</span></td><td>Команда <span class="ui">Добавить анимацию текстуры</span> даёт её слою. После этого <span class="ui">Редактор TVAnim</span> двигает, поворачивает и масштабирует UV слоя во времени.</td><td></td></tr>
+      <tr><td><span class="ui">Новая</span></td><td>На вкладке <span class="ui">Текстуры</span>. Добавить текстуры: из хранилища или с диска, сразу несколько, или заменяемую.</td><td></td></tr>
+      <tr><td><span class="ui">Перепривязать</span></td><td>На вкладке <span class="ui">Текстуры</span>, где кнопка <span class="ui">Переименовать</span> становится кнопкой <span class="ui">Перепривязать</span>. Направить выбранную текстуру на другой файл. Всё, что её использует, последует за ней.</td><td></td></tr>
+      <tr><td><span class="ui">Перезапечь через UV-набор</span></td><td>На вкладке <span class="ui">Текстуры</span>. Перерисовывает текстуры из одного набора UV модели в другой, чтобы новая раскладка сохранила старый рисунок.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Настройка</h2>
+<ul>
+  <li><strong><span class="ui">Форма</span> и <span class="ui">Фон</span>.</strong> Образец — это <span class="ui">Сфера</span>, <span class="ui">Параллелепипед</span>, <span class="ui">Цилиндр</span> или <span class="ui">Плоскость</span> на одном из фонов: <span class="ui">Шахматка</span>, <span class="ui">Сцена</span>, <span class="ui">Чёрный</span> или <span class="ui">Белый</span>. Шахматка видна сквозь всё, что прозрачно.</li>
+  <li><strong><span class="ui">Вид</span>.</strong> <span class="ui">С затенением</span> или один только канал материала: его цвет, его нормали, его шероховатость и так далее.</li>
+  <li><strong><span class="ui">Тайлинг</span>.</strong> Повторять текстуру по образцу. Прижатая к краю текстура показывает здесь свой край.</li>
+  <li><strong><span class="ui">Анимировать</span>.</strong> Проигрывать текущую последовательность модели на образце.</li>
+  <li><strong><span class="ui">Набор UV</span></strong> — у каждого слоя: какой из наборов UV меша читает слой.</li>
+</ul>
+
+<h2 id="work">Как идёт работа</h2>
+<ol>
+  <li>Выберите материал в списке. Образец покажет его.</li>
+  <li>Измените слой: его текстуры, режим смешивания, альфу, переключатели. И образец, и модель следуют за изменениями.</li>
+  <li>Чтобы добавить новое изображение, перейдите на вкладку <span class="ui">Текстуры</span> и нажмите <span class="ui">Новая</span>. Его можно взять из архивов игры или с диска, либо это может быть заменяемая текстура, например цвет команды.</li>
+  <li>Чтобы дать мешу другой материал, воспользуйтесь разделом <span class="ui">Материалы геосетов</span> здесь или списком материалов на панели рабочей области <a href="mesh.html">Меш</a>.</li>
+  <li>Командой <span class="ui">Очистить</span> удалите то, что осталось неиспользованным, на каждой вкладке.</li>
+</ol>
+<div class="note"><p><strong>Материалы Общего профиля здесь не правятся.</strong> Материалы Общего профиля хранятся как есть и здесь не правятся. Чтобы править материалы, сделайте активным профиль Warcraft III в «Профилях».</p></div>
+
+<p class="next"><a href="effects.html">Далее: Эффекты</a></p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

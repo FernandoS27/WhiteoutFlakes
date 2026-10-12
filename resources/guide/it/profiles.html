@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profili - Guida di WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guida</span>
+    </a>
+    <nav aria-label="Capitoli">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La finestra</a>
+<a class="sec" href="index.html#modes">Due modalità</a>
+<a class="sec" href="index.html#file">La tessera e il menu File</a>
+<a class="sec" href="index.html#menus">I menu</a>
+<a class="sec" href="index.html#ribbon">La barra multifunzione</a>
+<a class="sec" href="index.html#rail">La barra laterale e le aree di lavoro</a>
+<a class="sec" href="index.html#tabs">Schede dei documenti</a>
+<a class="sec" href="index.html#panels">Pannelli, finestre e vassoio</a>
+<a class="sec" href="index.html#open">Aprire un modello</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Muoversi nella vista</a>
+<a class="sec" href="navigation.html#mouse">Il mouse</a>
+<a class="sec" href="navigation.html#fly">Volare</a>
+<a class="sec" href="navigation.html#frame">Inquadrare</a>
+<a class="sec" href="navigation.html#cube">Il Cubo di vista</a>
+<a class="sec" href="navigation.html#menu">La barra della vista</a>
+<a class="sec" href="navigation.html#cameras">Camere del modello</a>
+<a class="sec" href="navigation.html#trackpad">Sul trackpad di un Mac</a>
+<a class="sec" href="navigation.html#hand">Per la mano sinistra</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modalità Modifica</a>
+<button class="fold" type="button" aria-label="Mostra o nascondi le pagine di questa sezione" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Le undici aree di lavoro</a>
+<a class="sec" href="edit-mode.html#enter">Entrare, salvare, uscire</a>
+<a class="sec" href="edit-mode.html#apply">Applica, Annulla e Ripeti</a>
+<a class="sec" href="edit-mode.html#select">Selezionare</a>
+<a class="sec" href="edit-mode.html#gizmo">Sposta, Ruota e Scala</a>
+<a class="sec" href="edit-mode.html#wheel">La ruota</a>
+<a class="sec" href="edit-mode.html#tools">Strumenti che prima mostrano e poi cambiano</a>
+<a class="sec" href="edit-mode.html#keys">Tasti che le aree di lavoro condividono</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodi</a>
+<a class="sec" href="nodes.html#for">A cosa serve</a>
+<a class="sec" href="nodes.html#controls">I controlli che contano di più</a>
+<a class="sec" href="nodes.html#setup">Come impostarla</a>
+<a class="sec" href="nodes.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">A cosa serve</a>
+<a class="sec" href="mesh.html#controls">I controlli che contano di più</a>
+<a class="sec" href="mesh.html#setup">Come impostarla</a>
+<a class="sec" href="mesh.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">A cosa serve</a>
+<a class="sec" href="uv.html#controls">I controlli che contano di più</a>
+<a class="sec" href="uv.html#setup">Come impostarla</a>
+<a class="sec" href="uv.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normali</a>
+<a class="sec" href="normals.html#for">A cosa serve</a>
+<a class="sec" href="normals.html#controls">I controlli che contano di più</a>
+<a class="sec" href="normals.html#setup">Come impostarla</a>
+<a class="sec" href="normals.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pelle</a>
+<a class="sec" href="skin.html#for">A cosa serve</a>
+<a class="sec" href="skin.html#controls">I controlli che contano di più</a>
+<a class="sec" href="skin.html#setup">Come impostarla</a>
+<a class="sec" href="skin.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Fisica</a>
+<a class="sec" href="physics.html#for">A cosa serve</a>
+<a class="sec" href="physics.html#modes">Due modalità</a>
+<a class="sec" href="physics.html#controls">I controlli che contano di più</a>
+<a class="sec" href="physics.html#setup">Come impostarla</a>
+<a class="sec" href="physics.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiali</a>
+<a class="sec" href="materials.html#for">A cosa serve</a>
+<a class="sec" href="materials.html#controls">I controlli che contano di più</a>
+<a class="sec" href="materials.html#setup">Come impostarla</a>
+<a class="sec" href="materials.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effetti</a>
+<a class="sec" href="effects.html#for">A cosa serve</a>
+<a class="sec" href="effects.html#controls">I controlli che contano di più</a>
+<a class="sec" href="effects.html#setup">Come impostarla</a>
+<a class="sec" href="effects.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animazioni</a>
+<a class="sec" href="animations.html#for">A cosa serve</a>
+<a class="sec" href="animations.html#controls">I controlli che contano di più</a>
+<a class="sec" href="animations.html#setup">Come impostarla</a>
+<a class="sec" href="animations.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part current" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profili</a>
+<a class="sec" href="profiles.html#for">A cosa serve</a>
+<a class="sec" href="profiles.html#controls">I controlli che contano di più</a>
+<a class="sec" href="profiles.html#setup">Come impostarla</a>
+<a class="sec" href="profiles.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Officina</a>
+<a class="sec" href="workshop.html#for">A cosa serve</a>
+<a class="sec" href="workshop.html#tools">Gli strumenti</a>
+<a class="sec" href="workshop.html#controls">I controlli di Trasferimento animazioni</a>
+<a class="sec" href="workshop.html#work">Come procede il lavoro</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorial</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa da un cubo</a>
+<a class="sec" href="tutorial-house.html#tools">Che cosa usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nuovo modello</a>
+<a class="sec" href="tutorial-house.html#floor">2. Il pavimento: un cubo</a>
+<a class="sec" href="tutorial-house.html#walls">3. Le pareti</a>
+<a class="sec" href="tutorial-house.html#roof">4. Il tetto</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un timpano rientrato</a>
+<a class="sec" href="tutorial-house.html#corners">6. Angoli smussati</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;altra estremità, per specchiatura</a>
+<a class="sec" href="tutorial-house.html#slice">8. Più punti da piegare</a>
+<a class="sec" href="tutorial-house.html#bend">9. Piegala</a>
+<a class="sec" href="tutorial-house.html#next">10. Conservala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Una mappa UV per la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Nell&#x27;area di lavoro UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Guarda dove la mappa si interrompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. La prima cucitura: attorno alla base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Altri tre anelli di spigoli</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Togli un taglio: il timpano</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Il tetto, e gli spigoli corti</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Appiattisci e impacchetta: Scarto rapido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anelli</a>
+<a class="sec" href="tutorial-uv.html#save">10. Controlla, e salva</a>
+<a class="sec" href="tutorial-uv.html#paint">E poi: dipingila</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profili e materiali per la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profilo per Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Guarda che cosa manca</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Porta dentro la pittura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Altre tre, dalle altre due porte</a>
+<a class="sec" href="tutorial-materials.html#material">6. Il materiale</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un secondo materiale, per Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dai alla mesh il suo materiale</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Piegala un po&#x27;</a>
+<a class="sec" href="tutorial-materials.html#save">10. Guarda, e salva</a>
+<a class="sec" href="tutorial-materials.html#next">E poi</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elementale del mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Apri l&#x27;Elementale dell&#x27;Acqua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In modalità Modifica, e a Materiali</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Porta dentro i cinquanta fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dai al corpo il primo fotogramma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo stesso per la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Metti in riproduzione i fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Il set della normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Apri l&#x27;Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un ciclo globale su cui mettere le chiavi</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Due chiavi</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Addolcisci partenza e arrivo</a>
+<a class="sec" href="tutorial-mana.html#play">12. Riproducilo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Conservalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una posa di riposo per il grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Apri il grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In modalità Modifica, e a Nodi</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Attiva Posare, e risolvi</a>
+<a class="sec" href="tutorial-repose.html#head">4. Solleva la testa</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la testa in avanti</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Porta in fuori le mani</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Rendila il riposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Riproducilo</a>
+<a class="sec" href="tutorial-repose.html#save">Poi salvalo</a>
+<a class="sec" href="tutorial-repose.html#next">E poi</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="profiles">
+<p class="eyebrow">Modalità Modifica · Area di lavoro</p>
+<h1>Profili</h1>
+<p class="standfirst">Profili decide per quali giochi viene scritto il documento. Una geometria, uno scheletro e un set di animazioni possono portare un set di materiali per ogni profilo, e il profilo attivo è quello che ogni altra area di lavoro modifica e che la vista disegna.</p>
+
+<figure class="shot">
+  <img src="../img/ws-profiles.webp" width="1600" height="900" loading="lazy" alt="L'area di lavoro Profili: l'eroe in riproduzione nella vista e, a destra, il pannello Profili con una tabella di quattro profili, Warcraft III (Reforged) segnato Attivo e gli altri tre Assente, sotto di essa i dettagli di quello attivo, e due segni numerati.">
+  <figcaption><span class="ui">Profili</span>, su un modello Reforged che non contiene ancora nessun altro profilo.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Profili</span>.</strong> <span class="ui">Aggiungi</span>, <span class="ui">Attiva</span> ed <span class="ui">Elimina</span>. Segue <span class="ui">Riproduzione</span>, perché un set si giudica da come viene disegnato.</li>
+  <li><strong>Il pannello <span class="ui">Profili</span>.</strong> Una riga per ogni profilo con il suo stato, poi i dettagli di quello selezionato e gli stessi tre comandi.</li>
+</ol>
+
+<h2 id="for">A cosa serve</h2>
+<p>Un profilo è una destinazione per cui il documento viene scritto, con il proprio modo di disegnare una superficie. Ce ne sono quattro: <span class="ui">Warcraft III (Reforged)</span>, <span class="ui">Warcraft III (Definitive Edition)</span>, <span class="ui">Warcraft III (Classic)</span> e <span class="ui">Generico</span>. Il pannello lo dice in una riga: «Una geometria porta un set di materiali per profilo. Il profilo attivo è quello che ogni area di lavoro modifica e che la vista disegna.» Ogni profilo è in uno di tre stati.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Stato</th><th>Il profilo</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Attivo</span></td><td>È quello che viene modificato e disegnato. Ce n'è sempre esattamente uno.</td></tr>
+      <tr><td><span class="ui">Presente</span></td><td>Ha un set di materiali nel documento, conservato e salvato, ma non è quello sullo schermo.</td></tr>
+      <tr><td><span class="ui">Assente</span></td><td>Non ha alcun set. <span class="ui">Aggiungi</span> ne crea uno.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Per il profilo selezionato il pannello conta i suoi materiali e le sezioni che disegna, e dice come quale file viene scritto. Un file classico e un file Reforged di Warcraft III sono versioni diverse dello stesso formato, e un documento che contiene entrambi i profili può essere esportato come l'uno o come l'altro.</p>
+<p>I set sono indipendenti: modificare i materiali di un profilo lascia gli altri come sono. Per riportare le modifiche, elimina un set e aggiungilo di nuovo, derivato da quello modificato.</p>
+
+<h2 id="controls">I controlli che contano di più</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controllo</th><th>Cosa fa</th><th>Tasto</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Aggiungi</span></td><td>Aggiungi al modello il set di materiali di un profilo, derivato da quello di un altro profilo.</td><td></td></tr>
+      <tr><td><span class="ui">Deriva da</span></td><td>Nel pannello, accanto ad <span class="ui">Aggiungi</span>: da quale profilo presente viene ricavato il nuovo set.</td><td></td></tr>
+      <tr><td><span class="ui">Attiva</span></td><td>Modifica e disegna il modello come questo profilo. Un .wem salvato si apre come questo profilo.</td><td></td></tr>
+      <tr><td><span class="ui">Elimina</span></td><td>Elimina dal modello il set di materiali di questo profilo.</td><td class="keys"><kbd>Canc</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Come impostarla</h2>
+<ul>
+  <li><strong>Che cosa include ogni profilo.</strong> Un profilo non deve per forza contenere ogni parte del modello. I pannelli <a href="nodes.html">Nodi</a> e <a href="mesh.html">Mesh</a> hanno ciascuno una sezione <span class="ui">Profili</span>, con una spunta per ogni profilo per cui il nodo o la mesh viene scritto.</li>
+  <li><strong>I suoi materiali</strong> si modificano in <a href="materials.html">Materiali</a>, che mostra sempre il set del profilo attivo.</li>
+  <li><strong>Che cosa può contenere.</strong> Il profilo attivo decide quali tipi di nodo si possono creare, e quindi se la barra laterale ha <span class="ui">Effetti</span>.</li>
+</ul>
+
+<h2 id="work">Come procede il lavoro</h2>
+<ol>
+  <li>Entra in modalità Modifica. Un modello entra portando il profilo del file che era, e quello è attivo.</li>
+  <li>Per puntare anche all'altra generazione di Warcraft III, premi <span class="ui">Aggiungi</span> e sceglila. I suoi materiali vengono derivati da quelli che il modello ha.</li>
+  <li>Premi <span class="ui">Attiva</span> su quello nuovo. La vista ora lo disegna, e Materiali lo modifica.</li>
+  <li>Sistema in Materiali ciò che la derivazione non poteva sapere, poi torna al primo profilo allo stesso modo. <a href="tutorial-materials.html">Profili e materiali per la casa</a> fa tutto questo su un modello che parte senza materiali.</li>
+</ol>
+<div class="note"><p><strong>Generico è per gli altri programmi.</strong> Generico non indica alcun gioco. È conservato per glTF e altri strumenti; se attivo, è disegnato come la sua derivazione Reforged, e Materiali ne elenca gli slot senza modificarli.</p></div>
+<div class="note"><p><strong>Definitive Edition è Reforged con un'altra grafica.</strong> Definitive Edition è Reforged con le texture lette dalla grafica di Definitive Edition. Nient&#x27;altro cambia, quindi Converti rinomina l&#x27;uno nell&#x27;altro senza perdere nulla. Un modello aperto dai file Definitive Edition del gioco entra in modalità Modifica come questo profilo. Per uno che contiene Reforged, seleziona la riga <span class="ui">Warcraft III (Definitive Edition)</span> e premi il pulsante che converte da Reforged; lo stesso pulsante sulla riga Reforged lo riconverte.</p></div>
+
+<p class="next"><a href="workshop.html">Avanti: Officina</a></p>
+
+</article>
+    <footer>
+      <p>Le immagini sono prese dal programma e i nomi dei suoi controlli sono letti dai suoi stessi cataloghi, quindi una pagina descrive la build con cui è arrivata. Le immagini mostrano l'interfaccia in inglese.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III sono marchi di Blizzard Entertainment, Inc. WhiteoutFlakes è un progetto indipendente, non affiliato a Blizzard né da essa approvato, e legge solo risorse che l'utente possiede già.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

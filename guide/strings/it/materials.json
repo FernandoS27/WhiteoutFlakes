@@ -1,0 +1,41 @@
+{
+  "_lang": "Italiano",
+  "title": "Materiali",
+  "standfirst": "Materiali modifica ciò con cui la superficie viene disegnata: i materiali del modello, i livelli di cui è fatto ciascuno e le texture che i livelli nominano. Un campione in cima al pannello mostra il materiale selezionato da solo, mentre il modello continua a essere riprodotto nella vista.",
+
+  "alt.shot": "L'area di lavoro Materiali: l'eroe in riproduzione nella vista e, a destra, il pannello Materiali con una sfera illuminata che indossa il materiale selezionato, un elenco che contiene quel solo materiale e, sotto, il nome del materiale, i suoi livelli e la modalità di fusione e le texture del primo livello. Quattro segni numerati.",
+  "fig.shot": "{{UI:ribbon.mode.materials}}, su un modello Reforged con un solo materiale.",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}.</strong> {{UI:mat.new}}, {{UI:mat.copy}}, {{UI:mat.delete}}, {{UI:mat.rename}} e {{UI:mat.purge}}. Agiscono sui materiali o sulle texture, a seconda della scheda su cui si trova il pannello.",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}.</strong> Come viene mostrato il campione: la sua {{UI:preview.shape}}, il suo {{UI:preview.backdrop}}, la sua {{UI:preview.tiling}}, quale {{UI:preview.view}} del materiale, e se è animato.",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}.</strong> Il modello nella vista qui viene riprodotto, quindi i suoi controlli di riproduzione restano.",
+  "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.materials}}</strong>, in due schede. {{UI:mat.panel.tab.materials}} ha il campione, l'elenco e il modulo del materiale selezionato. {{UI:mat.panel.tab.textures}} elenca ogni texture che il modello nomina.",
+
+  "for.p1": "Un materiale è una pila di <strong>livelli</strong>, disegnati uno sopra l'altro. Ogni livello ha una {{UI:mat.field.filter_mode}}, che dice come si posa su ciò che ha sotto, le texture che legge, un'{{UI:mat.field.alpha}} e una serie di interruttori di {{UI:mat.field.shading}}. Un livello Reforged (HD) legge sei texture, una per ogni compito: {{UI:mat.slot.diffuse}}, {{UI:mat.slot.normal}}, {{UI:mat.slot.orm}}, {{UI:mat.slot.emissive}}, {{UI:mat.slot.team}} e {{UI:mat.slot.environment}}.",
+  "for.p2": "Una mesh indossa un solo materiale, e un materiale può essere indossato da molte mesh. L'elenco dice quante usano ciascuno, {{UI:mat.section.used_by}} le nomina, e {{UI:mat.section.geosets}} è dove a una mesh se ne dà uno diverso.",
+  "for.p3": "I materiali appartengono a un profilo. Un documento che contiene sia il profilo Reforged sia il profilo Classic ha due set di materiali su una sola geometria, e quest'area di lavoro modifica il set del profilo attivo: vedi <a href=\"profiles.html\">Profili</a>.",
+
+  "c.purge": "Elimina ogni materiale che nessuna mesh e nessun emettitore usa.",
+  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} e {{UI:mat.layer.down}} costruiscono la pila. {{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} o {{UI:edit.filter.modulate2x}}.",
+  "c.shading": "Una spunta per ciascuno: tra gli altri {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} e {{UI:mat.bit.ambient_occlusion}}.",
+  "c.shader": "Quale degli shader del gioco disegna il livello: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} o {{UI:mat.shader.sd}}.",
+  "c.tvanim": "{{UI:curves.add_texture_animation}} ne dà una al livello. L'{{UI:tvanim.open}} poi sposta, ruota e scala le UV del livello nel tempo.",
+  "c.tex.new": "Nella scheda {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
+  "c.tex.relink": "Nella scheda {{UI:mat.panel.tab.textures}}, dove {{UI:mat.rename}} diventa {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.rebake": "Nella scheda {{UI:mat.panel.tab.textures}}. Ridisegna le texture da uno dei set UV del modello a un altro, così che un nuovo layout conservi la vecchia pittura.",
+
+  "s.shape": "<strong>{{UI:preview.shape}} e {{UI:preview.backdrop}}.</strong> Il campione è una {{UI:preview.shape.sphere}}, una {{UI:preview.shape.box}}, un {{UI:preview.shape.cylinder}} o un {{UI:preview.shape.plane}}, sopra una {{UI:preview.backdrop.checker}}, la {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} o {{UI:preview.backdrop.white}}. Una scacchiera si vede attraverso tutto ciò che è trasparente.",
+  "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, oppure un solo canale del materiale: il suo colore, le sue normali, la sua rugosità e così via.",
+  "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, su ogni livello: quale dei set di UV della mesh legge il livello.",
+
+  "w.1": "Scegli un materiale nell'elenco. Il campione lo mostra.",
+  "w.2": "Cambia un livello: le sue texture, la sua modalità di fusione, la sua alfa, i suoi interruttori. Il campione e il modello seguono entrambi.",
+  "w.3": "Per portare dentro una nuova immagine, vai alla scheda {{UI:mat.panel.tab.textures}} e premi {{UI:tex.new}}. Può venire dagli archivi di un gioco, dal disco, oppure essere una sostituibile come il colore squadra.",
+  "w.4": "Per dare a una mesh un altro materiale, usa {{UI:mat.section.geosets}} qui, oppure la casella del materiale nel pannello <a href=\"mesh.html\">Mesh</a>.",
+  "w.5": "{{UI:mat.purge}} ciò che resta inutilizzato, in ogni scheda.",
+  "note": "<strong>I materiali di un profilo Generico non si modificano qui.</strong> {{UIT:mat.panel.generic}}",
+
+  "next": "Avanti: Effetti"
+}

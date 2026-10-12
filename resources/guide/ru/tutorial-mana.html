@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Урок: элементаль маны - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-mana">
+<p class="eyebrow">Урок</p>
+<h1>Урок: элементаль маны</h1>
+<p class="standfirst">Водный элементаль из Warcraft III становится элементалем маны, и при этом не сдвигается ни одна вершина. Его воду перекрашивают пятьюдесятью кадрами одного из собственных фонтанов игры, кадры запускают по кругу, а узор отправляют плыть по его телу. Тринадцать шагов, каждый — ролик, который можно проиграть, в двух рабочих областях: <span class="ui">Материалы</span> и <span class="ui">Анимации</span>.</p>
+
+<figure class="cut">
+  <img src="../img/mana-done.webp" width="840" height="800" loading="lazy" alt="Водный элементаль, вид спереди: его тело теперь фиолетовое с бледными мраморными разводами, он стоит во всплеске светло-голубой воды.">
+  <figcaption>Тело после шага 7: кадры фонтана проигрываются.</figcaption>
+</figure>
+<p>Шаги следуют записи того, как это делалось, и каждый называет, что было нажато и почему это работает. Модель и все текстуры берутся из собственных архивов игры, поэтому этому уроку нужен Warcraft III: Reforged, установленный там, где программа может его найти. Если части окна вам в новинку, сначала прочитайте главу <a href="index.html">Окно</a>, а о том, что общего у рабочих областей, — главу <a href="edit-mode.html">Режим правки</a>.</p>
+<div class="note"><p><strong>Картинка со значком воспроизведения — это ролик.</strong> Она показывает, чем заканчивается шаг. Щёлкните её, чтобы посмотреть шаг, и щёлкните ещё раз, чтобы вернуться к неподвижному кадру. Ролики без звука, паузы в записи сокращены, а промахи указателя кое-где вырезаны.</p></div>
+
+<h2 id="tools">Что для этого нужно</h2>
+<p>Десять вещей, каждая — словами самой программы. Шаги ниже говорят, где находится каждая.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Инструмент</th><th>Где</th><th>Что говорит его подсказка</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Хранилище</span></td><td>Лента</td><td>Обозреватель хранилища</td></tr>
+      <tr><td><span class="ui">Править модель</span></td><td>Лента</td><td>Преобразовать модель в редактируемый документ</td></tr>
+      <tr><td><span class="ui">Новая</span></td><td><span class="ui">Материалы</span>, на вкладке <span class="ui">Текстуры</span></td><td>Добавить текстуры: из хранилища или с диска, сразу несколько, или заменяемую.</td></tr>
+      <tr><td><span class="ui">Удалить</span></td><td><span class="ui">Материалы</span>, на вкладке <span class="ui">Текстуры</span></td><td>Удалить выбранную текстуру. Всё, что её использует, получит текстуру, которую вы выберете.</td></tr>
+      <tr><td><span class="ui">Циклический набор</span></td><td><span class="ui">Материалы</span>, под текстурами слоя</td><td>Кадры, показываемые один за другим в собственном цикле, под любой анимацией: вода, огонь, экран.</td></tr>
+      <tr><td><span class="ui">Добавить нумерованные кадры</span></td><td>В циклическом наборе</td><td>Кадры по нумерованной серии файлов: Water0001, Water0002 и так далее; считается последнее число в имени. Текстуры, которых нет в документе, добавляются.</td></tr>
+      <tr><td><span class="ui">Редактор TVAnim</span></td><td><span class="ui">Анимации</span>, на ленте</td><td>Редактор анимации текстуры: смещайте, поворачивайте и масштабируйте UV слоя во времени</td></tr>
+      <tr><td><span class="ui">Добавить</span></td><td><span class="ui">Редактор TVAnim</span></td><td>Добавляет слою анимацию текстуры. Файл не меняется, пока не поставлен ключ.</td></tr>
+      <tr><td><span class="ui">Последовательности</span></td><td><span class="ui">Анимации</span>, на ленте</td><td>Создавать, дублировать, обращать и удалять анимации и глобальные циклы модели, а также менять их имена, длительность и флаги</td></tr>
+      <tr><td>Кнопка кривых</td><td>У правого конца строки дорожки</td><td>Открыть кривые этой дорожки в отдельном окне</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Через всё это проходят две идеи. <strong>Набор текстур</strong> — это несколько текстур, которые сменяют друг друга в одном слоте слоя. <strong>Глобальный цикл</strong> — это собственные часы, которые продолжают идти под любой анимацией, какая бы ни проигрывалась: то, чьи ключи стоят в таком цикле, никогда не останавливается и никогда не ждёт начала анимации.</p>
+
+<h2 id="open">1. Откройте водного элементаля</h2>
+<p>Модель находится в игре, поэтому и открывается она из игры.</p>
+<ol>
+  <li>Нажмите <span class="ui">Хранилище</span> в группе <span class="ui">Инструменты</span> на ленте. Поверх вида открывается <span class="ui">Обозреватель хранилища</span>.</li>
+  <li>Выбрав игрой Warcraft III, спуститесь через <code>_hd.w3mod</code>, <code>units</code> и <code>human</code> к <code>waterelemental</code>. Ряд имён папок над плитками показывает, где вы находитесь. В записи обозреватель открывается уже там, с прошлого посещения.</li>
+  <li>Дважды щёлкните <code>waterelemental.mdx</code>. Модель открывается в собственной вкладке и проигрывается.</li>
+  <li>Закройте обозреватель крестиком в его углу.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-open-play.webp"><img src="../img/mana-open.webp" width="960" height="709" loading="lazy" alt="Водный элементаль в виде, синий, только что открытый, над ним лента."></a>
+  <figcaption>Модель в том виде, в каком её поставляет игра. В <code>_hd.w3mod</code> игра хранит свою графику Reforged.</figcaption>
+</figure>
+
+<h2 id="edit">2. В режим правки и в «Материалы»</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-optimize.webp" width="335" height="300" loading="lazy" alt="Список под кнопкой «Править модель»: пять отмеченных вариантов, один неотмеченный и кнопки «Править» и «Отмена».">
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите <span class="ui">Править модель</span>: «Преобразовать модель в редактируемый документ». Под кнопкой раскрывается список того, что преобразование может привести в порядок. Запись оставляет его как есть и нажимает <span class="ui">Править</span>. Глава <a href="edit-mode.html#enter">Режим правки</a> рассказывает, что делает каждый флажок.</li>
+      <li>Теперь модель — документ. Строка состояния справа вверху говорит, под какую игру он правится и что привело в порядок преобразование.</li>
+      <li>На рейке выберите <span class="ui">Материалы</span>.</li>
+      <li>На панели откройте вкладку <span class="ui">Текстуры</span>. Она перечисляет все текстуры, которые называет модель, каждую с номером и с числом слоёв, которые её используют. В записи панель уже стоит на этой вкладке, а щелчок по ней — первое, что есть в следующем ролике.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-edit-play.webp"><img src="../img/mana-edit.webp" width="760" height="720" loading="lazy" alt="Левая часть окна в режиме правки: рейка с подсвеченной вкладкой «Материалы» и лента «Материалов» с группой «Библиотека»."></a>
+  <figcaption><span class="ui">Править модель</span>, <span class="ui">Править</span>, затем <span class="ui">Материалы</span> на рейке. Группой <span class="ui">Библиотека</span> на ленте пользуются следующие шаги.</figcaption>
+</figure>
+
+<h2 id="frames">3. Внесите пятьдесят кадров</h2>
+<p>Кадры фонтана есть в игре, но пока не в модели. Их вносит кнопка <span class="ui">Новая</span>: «Добавить текстуры: из хранилища или с диска, сразу несколько, или заменяемую.»</p>
+<ol>
+  <li>Нажмите <span class="ui">Новая</span> в группе <span class="ui">Библиотека</span> на ленте и выберите <span class="ui">Из хранилища</span>. Открывается окно выбора — дерево файлов игры с предпросмотром рядом.</li>
+  <li>Откройте <code>_hd.w3mod</code>, <code>textures</code>, <code>water</code>. В записи окно выбора уже там.</li>
+  <li>Щёлкните <code>war3_fountainpower_diff_0049.dds</code>, последний кадр. Прокрутите вверх и щёлкните с Shift <code>war3_fountainpower_diff_0000.dds</code>, первый. Выделяется всё, что между ними, а кнопка над предпросмотром, на которой было написано <span class="ui">Использовать этот файл</span>, теперь насчитывает пятьдесят файлов.</li>
+  <li>Нажмите эту кнопку. Окно выбора закрывается, список вырастает на пятьдесят строк с пометкой <span class="ui">не используется</span>, а строка под списком говорит, сколько текстур добавлено.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mana-picker.webp" width="960" height="636" loading="lazy" alt="Окно выбора: список имён файлов, в котором подсвечены war3_fountainpower_diff с 0000 по 0013 и дальше, фиолетовый предпросмотр и кнопка с надписью «Использовать файлов: 50».">
+  <figcaption>Пятьдесят файлов, выделенных двумя щелчками. Щелчок с Ctrl добавляет или убирает по одному файлу.</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mana-frames-play.webp"><img src="../img/mana-frames.webp" width="1280" height="622" loading="lazy" alt="Окна выбора больше нет, а список вкладки «Текстуры» заканчивается новыми строками с именем war3_fountainpower, каждая с пометкой «не используется»."></a>
+  <figcaption><span class="ui">Новая</span>, <span class="ui">Из хранилища</span>, щелчок, щелчок с Shift и кнопка.</figcaption>
+</figure>
+<div class="note"><p><strong>В папке лежит не один фонтан.</strong> Кроме <code>war3_fountainpower</code> там есть <code>war3_fountainmana</code>, <code>war3_fountainblood</code>, <code>war3_fountaindefiled</code>, <code>war3_fountainfel</code> и <code>war3_fountainwater</code>, по пятьдесят кадров в каждом. Запись просматривает их в шаге 5. Любой из них вносится тем же способом.</p></div>
+
+<h2 id="swap">4. Дайте телу первый кадр</h2>
+<p>Вода тела — это одна текстура, <code>War3_WaterIntense_Diff_0000.tif</code>. Запись не правит слой, который её использует. Она удаляет текстуру, а удаление спрашивает, что должно встать на её место: «Удалить выбранную текстуру. Всё, что её использует, получит текстуру, которую вы выберете.»</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-delete.webp" width="380" height="235" loading="lazy" alt="Диалог «Удалить текстуру»: имя War3_WaterIntense_Diff_0000.tif, строка о том, что текстура используется в 1 слое, и под надписью «Они будут использовать» список, в котором стоит war3_fountainpower_diff_0000.dds.">
+  </figure>
+  <div>
+    <ol>
+      <li>Щёлкните строку, чтобы увидеть её текстуру в предпросмотре вверху вкладки. Запись смотрит на первый новый кадр, затем прокручивает вверх к строке 9, к воде. Если задержать указатель на строке, появится её полный путь.</li>
+      <li>Щёлкните строку правой кнопкой и выберите <span class="ui">Удалить</span>. Когда строка выделена, то же делает кнопка <span class="ui">Удалить</span> на ленте.</li>
+      <li>Диалог называет текстуру и считает, что её использует: один слой. Откройте список под надписью <span class="ui">Они будут использовать</span> и выберите <code>war3_fountainpower_diff_0000.dds</code>.</li>
+      <li>Нажмите <span class="ui">Удалить</span>. Слой теперь читает первый кадр фонтана, и тело становится фиолетовым.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-swap-diffuse-play.webp"><img src="../img/mana-swap-diffuse.webp" width="960" height="553" loading="lazy" alt="Элементаль с фиолетовым телом в виде, рядом вкладка «Текстуры»."></a>
+  <figcaption>Одна текстура убрана, другая на её месте. Список стал на строку короче, поэтому каждый номер после строки 9 уменьшился на единицу.</figcaption>
+</figure>
+<p>Ту же замену можно сделать на вкладке <span class="ui">Материалы</span>, выбрав кадр в списке <span class="ui">Диффузный</span> слоя. Удаление делает это за один приём и не оставляет после себя неиспользуемой текстуры.</p>
+
+<h2 id="normal">5. То же для карты нормалей</h2>
+<p>Слой Reforged читает шесть текстур. <span class="ui">Диффузный</span> — это цвет. <span class="ui">Нормаль</span> — мелкий рельеф, за который цепляется свет, и у тела он всё ещё от старой воды. У фонтана есть пятьдесят собственных карт нормалей, поэтому шаги 3 и 4 проделываются ещё раз.</p>
+<ol>
+  <li><span class="ui">Новая</span>, <span class="ui">Из хранилища</span>. Окно выбора открывается там, где его оставили.</li>
+  <li>Щёлкните <code>war3_fountainwater_0000_normal.dds</code>, прокрутите вниз, щёлкните с Shift <code>war3_fountainwater_0049_normal.dds</code> и нажмите кнопку.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-normals-play.webp"><img src="../img/mana-normals.webp" width="1280" height="622" loading="lazy" alt="Список вкладки «Текстуры» заканчивается новыми строками с именем war3_fountainwater, зеленовато-жёлтыми на миниатюрах и с пометкой «не используется»."></a>
+  <figcaption>Пятьдесят карт нормалей внесены. По пути запись прокручивает остальную часть папки.</figcaption>
+</figure>
+<ol start="3">
+  <li>Вернувшись в список, щёлкните правой кнопкой строку 9, которая теперь — <code>War3_WaterIntense_0000_Normal.tif</code>, и выберите <span class="ui">Удалить</span>.</li>
+  <li>Под надписью <span class="ui">Они будут использовать</span> выберите <code>war3_fountainwater_0000_normal.dds</code>, далеко внизу списка, и нажмите <span class="ui">Удалить</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-swap-normal-play.webp"><img src="../img/mana-swap-normal.webp" width="960" height="553" loading="lazy" alt="Фиолетовый элементаль и вкладка «Текстуры», строка 9 которой теперь — War3_FountainWater."></a>
+  <figcaption>Вторая замена. У тела теперь цвет фонтана и рельеф фонтана, по одному кадру каждого.</figcaption>
+</figure>
+
+<h2 id="loop">6. Запустите кадры</h2>
+<p>Один кадр — неподвижная картинка. Циклический набор проигрывает все пятьдесят: «Кадры, показываемые один за другим в собственном цикле, под любой анимацией: вода, огонь, экран.»</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-diffuse-play.webp"><img src="../img/mana-loop-diffuse.webp" width="640" height="940" loading="lazy" alt="Расширенная панель «Материалы»: слой материала material_3 с шестью строками текстур, для слота «Диффузный» выбран «Циклический набор», и список кадров с 0040 по 0049, по 33 мс каждый."></a>
+    <figcaption>Пятьдесят кадров по 33 мс: цикл в 1,65 секунды. Вид показывает его сразу.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Откройте на панели вкладку <span class="ui">Материалы</span> и щёлкните в списке <code>material_3</code>. Это материал, который носит тело, и его образец теперь фиолетовый.</li>
+      <li>В разделе <span class="ui">Слои</span> у материала один слой, а у слоя по строке на каждую текстуру, которую он читает. Маленькая кнопка у левого конца строки выбирает набор текстур этого слота. Нажмите ту, что в строке <span class="ui">Диффузный</span>.</li>
+      <li>В списке под шестью строками написано <span class="ui">Одна текстура</span>. Откройте его и выберите <span class="ui">Циклический набор</span>. Набор начинается с одного кадра — собственной текстуры слота, которая показывается 100 мс.</li>
+      <li>Введите 33 во время этого кадра. Когда в наборе один кадр, собственное поле кадра и поле <span class="ui">Время кадра (мс)</span> над ним — одно и то же число. 33 мс на кадр — это тридцать кадров в секунду.</li>
+      <li>Откройте раздел <span class="ui">Добавить нумерованные кадры</span>. В поле <span class="ui">Первая текстура</span> уже стоит файл, следующий за собственным файлом слота, — тот, что с номером 0001. Введите 49 в поле <span class="ui">Кадры</span>. Строка под полями выписывает серию: от 0001 до 0049.</li>
+      <li>Нажмите <span class="ui">Добавить кадры</span>. Набор теперь насчитывает 50 кадров и 1650 мс на цикл и перечисляет их, каждый со своим временем.</li>
+    </ol>
+    <div class="note"><p><strong>Для таких длинных имён файлов панель узка.</strong> На полпути запись тянет левый край панели, чтобы расширить её, и имена можно прочитать целиком.</p></div>
+    <div class="note"><p><strong>Разделу <span class="ui">Добавить нумерованные кадры</span> не нужно, чтобы файлы были в модели.</strong> Его подсказка: «Кадры по нумерованной серии файлов: Water0001, Water0002 и так далее; считается последнее число в имени. Текстуры, которых нет в документе, добавляются.» Шаг 3 мог бы внести один только первый кадр. Если внести все пятьдесят, как делает запись, они попадают в список, где их можно сначала рассмотреть.</p></div>
+  </div>
+</div>
+
+<h2 id="loopn">7. Набор карты нормалей</h2>
+<p>Рельеф должен меняться вместе с цветом, поэтому слот <span class="ui">Нормаль</span> получает такой же набор.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-normal-play.webp"><img src="../img/mana-loop-normal.webp" width="640" height="940" loading="lazy" alt="Панель «Материалы», где для слота «Нормаль» выбран «Циклический набор», и список кадров карты нормалей с 0040 по 0049, по 33 мс каждый."></a>
+    <figcaption>Два набора одинаковой длины идут в ногу: кадр цвета всегда показывается с картой нормалей того же номера. На кнопке слота появляется точка, как только в слоте есть набор.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите кнопку набора в строке <span class="ui">Нормаль</span>. Список под строками теперь относится к этому слоту, и в нём снова написано <span class="ui">Одна текстура</span>.</li>
+      <li>Выберите <span class="ui">Циклический набор</span> и введите 33 во время кадра.</li>
+      <li>Раздел <span class="ui">Добавить нумерованные кадры</span> всё ещё открыт с шага 6. В поле <span class="ui">Первая текстура</span> стоит карта нормалей с номером 0001, а в поле <span class="ui">Кадры</span> по-прежнему 49. А вот в его поле <span class="ui">Время кадра (мс)</span> стоит 100: это поле заполняется, когда раздел впервые показывает набор, а здесь это было до того, как было введено 33. Введите в него 33.</li>
+      <li>Нажмите <span class="ui">Добавить кадры</span>: 50 кадров, 1650 мс на цикл.</li>
+    </ol>
+    <p>Обойдите видом модель и посмотрите. Поверхность тела теперь меняется тридцать раз в секунду под любой анимацией, какая бы ни проигрывалась.</p>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-look-play.webp"><img src="../img/mana-look.webp" width="720" height="527" loading="lazy" alt="Элементаль, вид спереди и немного сверху: фиолетовое тело с движущимися бликами."></a>
+  <figcaption>Запись поворачивает вид, чтобы посмотреть на результат спереди, сверху и сбоку.</figcaption>
+</figure>
+
+<h2 id="tvanim">8. Откройте редактор TVAnim</h2>
+<p>Кадры меняют картинку. Оставшаяся часть урока двигает картинку по телу, а это анимация текстуры, и у неё есть собственный редактор: «Редактор анимации текстуры: смещайте, поворачивайте и масштабируйте UV слоя во времени».</p>
+<ol>
+  <li>На рейке выберите <span class="ui">Анимации</span>.</li>
+  <li>Нажмите <span class="ui">Редактор TVAnim</span> в группе <span class="ui">Анимация</span> на ленте. Его окно пристыковывается слева от вида.</li>
+  <li>В первом списке окна выберите <code>material_3</code>. Второй список — слой, а у этого материала он всего один. Холст показывает текстуру слоя, повторённую во все стороны, и поверх неё нарисованы UV мешей, которые её носят.</li>
+  <li>Нажмите <span class="ui">Добавить</span> рядом с двумя списками: «Добавляет слою анимацию текстуры. Файл не меняется, пока не поставлен ключ.» У строки внизу окна, которая говорит, что у слоя нет анимации текстуры, есть такая же кнопка. Вокруг UV появляется рамка с ручками, а под холстом три строки: <span class="ui">Смещение</span>, <span class="ui">Поворот</span> и <span class="ui">Масштаб</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-tvanim-play.webp"><img src="../img/mana-tvanim.webp" width="1280" height="740" loading="lazy" alt="Рабочая область «Анимации» с редактором TVAnim, пристыкованным слева: фиолетовая текстура, UV тела внутри рамки с ручками и три строки дорожек ниже."></a>
+  <figcaption>У слоя есть анимация текстуры, но пока нет ни одного ключа. Шкала времени под видом теперь носит имя слоя.</figcaption>
+</figure>
+<p>Строка внизу окна говорит, куда попал бы ключ: в анимацию на шкале времени, здесь это Stand 1, и больше никуда. Она называет и другой вариант, глобальный цикл, а её кнопка <span class="ui">Глобальные циклы</span> открывает окно, которым пользуется следующий шаг.</p>
+
+<h2 id="global">9. Глобальный цикл для ключей</h2>
+<p>С ключами в Stand 1 дрейф проигрывался бы, только пока элементаль стоит. В глобальном цикле он идёт под каждой анимацией. Два циклических набора из шагов 6 и 7 уже идут в глобальных циклах, которые программа создала для них.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-newloop.webp" width="562" height="444" loading="lazy" alt="Окно «Последовательности» с заполненной формой «Новая»: имя ManaTVGlobalLopp, в поле «Вид» выбрано «Глобальный цикл», поле «На основе» серое, «Длительность» 9.000 и кнопки «Создать» и «Отмена».">
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите <span class="ui">Последовательности</span> рядом с кнопкой <span class="ui">Редактор TVAnim</span> на ленте: «Создавать, дублировать, обращать и удалять анимации и глобальные циклы модели, а также менять их имена, длительность и флаги».</li>
+      <li>Нажмите <span class="ui">Новая</span>.</li>
+      <li>Введите имя. В записи это <code>ManaTVGlobalLopp</code>.</li>
+      <li>В поле <span class="ui">Вид</span> выберите <span class="ui">Глобальный цикл</span>. Флажок <span class="ui">Цикл</span> исчезает, а поле <span class="ui">На основе</span> становится серым: глобальный цикл начинается пустым.</li>
+      <li>Введите 9 в поле <span class="ui">Длительность</span>. Длина задаётся в секундах, и девять — это столько, сколько займёт один проход дрейфа.</li>
+      <li>Нажмите <span class="ui">Создать</span>. Поля под кнопками окна теперь показывают новый цикл: его имя, его длину и строку, которая указывает его вид. Список над ними по-прежнему показывает анимации, потому что глобальные циклы находятся в нём ниже. Закройте окно.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-globalloop-play.webp"><img src="../img/mana-globalloop.webp" width="1280" height="740" loading="lazy" alt="Рабочая область «Анимации» после закрытия окна «Последовательности»: и редактор TVAnim, и шкала времени называют ManaTVGlobalLopp, а линейка шкалы времени идёт от 0 до 540."></a>
+  <figcaption><span class="ui">Последовательности</span>, <span class="ui">Новая</span>, имя, вид, девять секунд, <span class="ui">Создать</span>. Картинка рядом с шагами — это форма прямо перед нажатием кнопки <span class="ui">Создать</span>.</figcaption>
+</figure>
+<p>Новый цикл сразу оказывается на шкале времени. Его имя стоит в списке слева на шкале времени и вверху окна <span class="ui">Редактор TVAnim</span>, а линейка идёт до 540: девять секунд при шестидесяти кадрах в секунду, которыми считает шкала времени. Пока цикл стоит на шкале времени неподвижно, вид рисует модель без её всплеска и без её тумана. Они возвращаются, когда он проигрывается.</p>
+
+<h2 id="keys">10. Два ключа</h2>
+<p>Двух ключей достаточно: где лежат UV, когда цикл начинается, и где они лежат, когда он заканчивается. Текстура повторяется, поэтому UV, сдвинутые ровно на одну плитку, лежат на той же картинке. Если начать на одну плитку в одну сторону, а закончить на одну плитку в другую, оба конца цикла выглядят одинаково.</p>
+<ol>
+  <li>Покрутите колесо над холстом, чтобы отдалиться, пока с каждой стороны от UV не останется места на одну плитку.</li>
+  <li>Указатель времени стоит в начале цикла. Тяните внутри рамки вниз и вправо. UV скользят по текстуре, надпись у указателя мыши отсчитывает U и V, а там, где они лежат в покое, остаётся контур. Когда вы отпустите кнопку, строка <span class="ui">Смещение</span> покажет метку ключа и цифру 1: перетаскивание записало ключ.</li>
+  <li>Перетаскивание делается на глаз, а точным его делают поля. Дважды щёлкните поле, чтобы ввести в него число, и задайте каждому из двух полей строки значение 1: «Изменение этого значения ставит ключ на дорожке в позиции воспроизведения».</li>
+  <li>Перетащите ползунок прокрутки вверху шкалы времени в её конец, на 540.</li>
+  <li>Перетащите рамку вверх и влево, за то место, где она лежит в покое, и введите -1 в оба поля. Строка насчитывает 2 ключа. Строка под дорожками напоминает, что этот материал носят два меша и двигаются оба.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-keys-play.webp"><img src="../img/mana-keys.webp" width="1280" height="803" loading="lazy" alt="Редактор TVAnim с указателем времени на 540: рамка UV на одну плитку выше и левее контура их покоя, а в строке «Смещение» написано: 2 ключа, «Линейный», -1.000 и -1.000."></a>
+  <figcaption>Ключ 1 в начале, на одну плитку вниз и вправо. Ключ 2 в конце, на одну плитку вверх и влево.</figcaption>
+</figure>
+<p>Между двумя ключами UV за девять секунд пересекают две целые плитки по диагонали.</p>
+
+<h2 id="ease">11. Плавный разгон и торможение</h2>
+<p>Изначально у дорожки тип <span class="ui">Линейный</span>: одна ровная скорость от ключа до ключа. Запись вместо этого придаёт дрейфу пульс: медленно от начала, быстрее всего в середине, медленно к концу. Для этого нужны кривые с ручками.</p>
+<ol>
+  <li>В строке <span class="ui">Смещение</span> откройте список, в котором написано <span class="ui">Линейный</span>, и выберите <span class="ui">Безье</span>. Его подсказка напоминает, что этот выбор принадлежит дорожке, а не этому циклу: «Меняет этот атрибут во всех анимациях».</li>
+  <li>Нажмите кнопку у правого конца строки: «Открыть кривые этой дорожки в отдельном окне». Потяните за угол нового окна, чтобы сделать его больше.</li>
+  <li>У графика время идёт вдоль верха, а значение — вверх по боку. У дорожки три кривые, X, Y и Z, и над графиком три кнопки с этими буквами. X и Y хранят два числа, введённые в шаге 10, и они равны, поэтому одна кривая лежит точно на другой. Z не используется и лежит ровно на 0.</li>
+  <li>Щёлкните ключ у правого конца. Под графиком показываются его время и значения, а рядом с ним на кривой появляется ручка. Тяните ручку, пока она не окажется на одном уровне с ключом. Теперь кривая выравнивается на подходе.</li>
+  <li>Щёлкните ключ у левого конца и так же выровняйте его ручку.</li>
+  <li>Это задало форму верхней кривой, Y. Нажмите кнопку Y, чтобы скрыть её, и под ней окажется X, по-прежнему прямая линия. Выровняйте и её две ручки, затем снова нажмите Y, чтобы показать обе.</li>
+  <li>Закройте окно кривых.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-ease-play.webp"><img src="../img/mana-ease.webp" width="1280" height="803" loading="lazy" alt="Редактор TVAnim, в котором строка «Смещение» переключена на «Безье», а вид за ним снова свободен после закрытия окна кривых."></a>
+  <figcaption>Обе кривые выходят из первого ключа горизонтально и приходят в последний горизонтально.</figcaption>
+</figure>
+<p>Кнопка <span class="ui">Плоско</span> на панели инструментов окна кривых (<kbd>Shift</kbd>+<kbd>F</kbd>) выравнивает ручку без перетаскивания: «Выровнять каждую выбранную касательную: наклон 0 с обеих сторон ключа».</p>
+
+<h2 id="play">12. Проиграйте</h2>
+<ol>
+  <li>Нажмите <span class="ui">Воспроизвести</span> на шкале времени или <kbd>/</kbd>.</li>
+  <li>Вращайте вид, пока идёт воспроизведение.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-play-play.webp"><img src="../img/mana-play.webp" width="1120" height="703" loading="lazy" alt="Цикл проигрывается: рамка UV на части своего пути в редакторе TVAnim, а элементаль в виде показан сбоку."></a>
+  <figcaption>Рамка скользит по холсту, два числа строки бегут от 1 вниз до -1, а на модели мраморные разводы плывут по телу, пока сквозь них проигрываются кадры.</figcaption>
+</figure>
+<p>На -1 текстура лежит точно так же, как на 1, на расстоянии двух целых плиток, поэтому цикл замыкается без шва.</p>
+
+<h2 id="next">13. Сохраните его</h2>
+<p>Команда <span class="ui">Сохранить</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) записывает модель в её собственный файл <code>.wem</code> и в первый раз спрашивает куда. Команда <span class="ui">Экспорт</span> вместо этого преобразует её — в файл для игры.</p>
+<p>Изменён только материал тела. Всплеск у его основания и туман над головой — это эффекты частиц, и они по-прежнему цвета воды: ими занимается рабочая область <a href="effects.html">Эффекты</a>. О том, что ещё умеют материал и шкала времени, см. <a href="materials.html">Материалы</a> и <a href="animations.html">Анимации</a>.</p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

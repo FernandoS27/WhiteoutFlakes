@@ -1,0 +1,39 @@
+{
+  "_lang": "Français",
+  "title": "Peau",
+  "standfirst": "Peau lie la surface au squelette : pour chaque point de chaque maillage, quels os le déplacent et de combien. Les poids sont ici générés, sélectionnés et attribués, peints au pinceau, reflétés et vérifiés, et le modèle peut être plié pour voir le résultat.",
+
+  "alt.shot": "L'espace de travail Peau avec l'outil Peindre en main : un héros dont le visage est coloré par les poids de l'os de la tête, sélectionné, le panneau Peau à droite avec un arbre d'os, leurs nombres de points et les réglages du pinceau, une bande de pose sous la vue, et six repères numérotés.",
+  "fig.shot": "{{UI:ribbon.mode.skin}} avec {{UI:skin.tool.paint}} en main. La couleur sur la tête est le poids de l'os choisi dans le panneau.",
+  "leg.tool": "<strong>{{UI:ribbon.group.skin.tool}}.</strong> {{UI:skin.tool.select}}, {{UI:skin.tool.paint}}, {{UI:skin.tool.envelopes}} et {{UI:skin.tool.pose}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Ce que choisit un clic, ce qu'est un glissement, la sélection par os, et les sélections enregistrées.",
+  "leg.weights": "<strong>{{UI:ribbon.group.skin.assign}}.</strong> Des commandes qui réécrivent les poids des points sélectionnés en un seul appui. Elles sont grisées ici parce que rien n'est sélectionné.",
+  "leg.generate": "<strong>{{UI:ribbon.group.skin.generate}}.</strong> Les poids {{UI:skin.generate.auto}}, leur copier-coller, et leur transfert depuis un autre maillage.",
+  "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.skin}}.</strong> La vue des poids et son opacité, les os avec chacun une couleur et un nombre de points, le pinceau, les poids de la sélection en nombres, et les problèmes.",
+  "leg.strip": "<strong>La bande de pose.</strong> {{UI:skin.pose.rest}} ou une {{UI:skin.pose.animation}}, et un curseur pour la parcourir, afin de regarder la peau bouger.",
+
+  "for.p1": "Les poids d'un point disent quels os il suit et dans quelles proportions. La vue colore le maillage d'après eux, et la liste {{UI:skin.panel.bones}} du panneau donne à chaque os une couleur et le nombre de points qu'il tient. Un os est le <strong>principal</strong> : celui pour lequel le pinceau peint, et celui auquel des commandes comme {{UI:skin.assign.rigid}} donnent des points. Choisissez-le dans la liste.",
+  "for.p2": "Il y a trois façons de régler les poids, et mieux vaut les employer dans cet ordre. Générez-les pour tout le modèle. Corrigez des régions entières en sélectionnant des points et en appuyant sur une commande du groupe {{UI:ribbon.group.skin.assign}}. Finissez les articulations au pinceau. {{UI:skin.tool.pose}} plie ensuite le modèle sans le modifier, ce qui est le seul vrai test de chacune d'elles.",
+
+  "c.paint": "{{UIT:skin.tool.paint.tip}}, pour l'os principal. {{UIT:skin.brush.keys}}",
+  "c.auto": "{{UIT:skin.generate.auto.tip}}. Sa flèche choisit comment. {{UI:skin.generate.heat}} : {{UIT:skin.generate.heat.tip}} {{UI:skin.generate.geodesic}} : {{UIT:skin.generate.geodesic.tip}} Les deux autres sont {{UI:skin.generate.envelopes}} et {{UI:skin.generate.rigidisland}}.",
+  "c.brush.name": "La taille du pinceau",
+  "c.brush": "Plus petit et plus grand. Avec <kbd>Maj</kbd>, les deux mêmes touches règlent sa force.",
+
+  "s.view": "<strong>La vue des poids</strong>, dans la rangée en haut du panneau : {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} ou {{UI:viewport.weights.off}}, et la force avec laquelle elle couvre la texture du modèle. La deuxième plaque de la <a href=\"navigation.html#menu-modes\">barre de vue</a> a les six mêmes.",
+  "s.brush": "<strong>Le pinceau</strong>, sous {{UI:skin.brush}} dans le panneau : s'il ajoute, soustrait, définit, lisse ou accentue ; son rayon, sa force et son atténuation ; et {{UI:skin.brush.frontfaces}}, qui empêche un trait d'atteindre le côté opposé du modèle.",
+  "s.pick": "<strong>Ce que sélectionnent un clic et un glissement</strong>, dans le groupe {{UI:ribbon.group.selection}}. Les infobulles les nomment. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
+  "s.visible": "<strong>Visibles seulement.</strong> {{UIT:skin.tip.visible}}.",
+  "s.lock": "<strong>Les verrous.</strong> {{UIT:skin.tip.lockpoints}}. Un os peut être verrouillé aussi, depuis son menu du clic droit dans la liste.",
+  "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>, une section du panneau pour un modèle qui est écrit comme un fichier Warcraft III classique. Ce format stocke la peau sous forme de groupes d'os, 256 au plus par geoset, et la section montre comment le modèle y tient.",
+
+  "w.1": "Appuyez sur {{UI:skin.generate.auto}} pour une première passe sur tout le modèle.",
+  "w.2": "Prenez {{UI:skin.tool.pose}} ({{KEY:skin_pose_tool}}), pliez une articulation, et cherchez ce qui se déchire ou s'effondre. Le {{UI:skin.panel.stress}} du panneau essaie chaque os tour à tour et liste ce qu'il a trouvé.",
+  "w.3": "De retour dans {{UI:skin.tool.select}} ({{KEY:skin_select_tool}}), sélectionnez les points qui suivent le mauvais os, choisissez le bon dans la liste, et appuyez sur {{UI:skin.assign.rigid}}. Lissez la frontière entre deux os avec {{KEY:skin_smooth}}.",
+  "w.4": "Peignez les articulations au pinceau ({{KEY:skin_paint_tool}}).",
+  "w.5": "Reflétez un côté sur l'autre ({{KEY:skin_mirror}}). La flèche du bouton règle l'axe.",
+  "w.6": "Videz la section {{UI:skin.panel.problems}} : chaque type de problème qu'elle compte a son bouton {{UI:skin.problem.fix}}.",
+  "note": "<strong>Un point suit quatre os au plus.</strong> Au-delà, il est listé sous {{UI:skin.panel.problems}}, et le groupe {{UI:ribbon.group.skin.assign}} a une commande pour cela. {{UIT:skin.tip.limit}}.",
+
+  "next": "Suite : Physique"
+}

@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>視窗 - WhiteoutFlakes 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章節">
+<div class="nav-ch current" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>視窗</a>
+<a class="sec" href="index.html#modes">兩種模式</a>
+<a class="sec" href="index.html#file">圖磚與「檔案」選單</a>
+<a class="sec" href="index.html#menus">選單</a>
+<a class="sec" href="index.html#ribbon">功能區</a>
+<a class="sec" href="index.html#rail">側邊欄與工作區</a>
+<a class="sec" href="index.html#tabs">文件分頁</a>
+<a class="sec" href="index.html#panels">面板、視窗與收納匣</a>
+<a class="sec" href="index.html#open">開啟模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在檢視中移動</a>
+<a class="sec" href="navigation.html#mouse">滑鼠</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">框顯</a>
+<a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#menu">檢視列</a>
+<a class="sec" href="navigation.html#cameras">模型攝影機</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編輯模式</a>
+<button class="fold" type="button" aria-label="顯示或隱藏此部分的頁面" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一個工作區</a>
+<a class="sec" href="edit-mode.html#enter">進入、儲存、離開</a>
+<a class="sec" href="edit-mode.html#apply">套用、復原與重做</a>
+<a class="sec" href="edit-mode.html#select">選取</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、旋轉與縮放</a>
+<a class="sec" href="edit-mode.html#wheel">輪盤</a>
+<a class="sec" href="edit-mode.html#tools">先顯示、後變更的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作區共用的按鍵</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>節點</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控制項</a>
+<a class="sec" href="nodes.html#setup">設定方式</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>網格</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控制項</a>
+<a class="sec" href="mesh.html#setup">設定方式</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">最重要的控制項</a>
+<a class="sec" href="uv.html#setup">設定方式</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">最重要的控制項</a>
+<a class="sec" href="normals.html#setup">設定方式</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">最重要的控制項</a>
+<a class="sec" href="skin.html#setup">設定方式</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#controls">最重要的控制項</a>
+<a class="sec" href="physics.html#setup">設定方式</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材質</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">最重要的控制項</a>
+<a class="sec" href="materials.html#setup">設定方式</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">最重要的控制項</a>
+<a class="sec" href="effects.html#setup">設定方式</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>動畫</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">最重要的控制項</a>
+<a class="sec" href="animations.html#setup">設定方式</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>設定檔</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控制項</a>
+<a class="sec" href="profiles.html#setup">設定方式</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#controls">「動畫移轉」的控制項</a>
+<a class="sec" href="workshop.html#work">工作流程</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教學</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>用長方體蓋一棟房子</a>
+<a class="sec" href="tutorial-house.html#tools">這棟房子用到的東西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
+<a class="sec" href="tutorial-house.html#walls">3. 牆</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
+<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>為房子製作 UV 展開圖</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 進入 UV 工作區</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看出展開圖在哪裡斷開</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一條接縫：繞基座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再做三個環</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 拿掉一道切口：山牆</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋頂，以及那些短邊</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 攤平並排布：快速展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 環形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 檢查並儲存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的設定檔與材質</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 看看缺了什麼</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#more">5. 再加三個，走另外兩扇門</a>
+<a class="sec" href="tutorial-materials.html#material">6. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">7. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看一看，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>魔力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 進入編輯模式，再到「材質」</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十個影格帶進來</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一個影格交給身體</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 法線貼圖也照做</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 讓影格播放起來</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法線貼圖的紋理集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 開啟 TVAnim 編輯器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用來設定關鍵影格的全域循環</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 兩個關鍵影格</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 緩入緩出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>獸人步兵的靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 開啟獸人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 進入編輯模式，再到「節點」</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 開啟「擺姿勢」並求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把頭抬起來</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把頭轉向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把雙手往外帶</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它設為靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然後儲存</a>
+<a class="sec" href="tutorial-repose.html#next">接下來</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="index">
+<p class="eyebrow">第 0 章</p>
+<h1>視窗</h1>
+<p class="standfirst">WhiteoutFlakes 依照各遊戲繪製的樣子，繪製 Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 的模型，並能編輯其中它寫得回去的那些。本章為視窗的各個部分定下名稱，之後的每一章都使用這些名稱。</p>
+
+<figure class="shot">
+  <img src="../img/window-preview.webp" width="1600" height="900" loading="lazy" alt="WhiteoutFlakes 視窗：一個 Warcraft III 英雄站在格線上，上方有三個文件分頁，下方清單所列的各個部分上有八個編號標記。">
+  <figcaption>模型剛開啟時的樣子，處於預覽模式。開啟了三個檔案，各佔一個分頁。</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong>圖磚。</strong>按一下會開啟「檔案」選單。載入檔案時，它的標誌會轉動。</li>
+  <li><strong>選單</strong>：<span class="ui">工具</span>、<span class="ui">偏好設定</span>、<span class="ui">語言</span>與<span class="ui">說明</span>。</li>
+  <li><strong>功能區。</strong>各項命令，分成群組，每個群組下方有標題。</li>
+  <li><strong>文件分頁。</strong>每個開啟的模型各有一個。</li>
+  <li><strong>檢視列。</strong>上面的標牌寫著檢視透過什麼觀看、如何繪製模型，每塊標牌都會開啟一個選單。</li>
+  <li><strong>視角方塊。</strong>它顯示檢視朝向哪一邊；在某一面上按一下，檢視就轉向那一面。</li>
+  <li><strong>檢視。</strong>模型、它所站的格線，以及目前模式繪製在它上面的一切。</li>
+  <li><strong>狀態列。</strong>作用中分頁裡檔案的路徑。</li>
+</ol>
+
+<h2 id="modes">兩種模式</h2>
+<p>檔案會在<strong>預覽模式</strong>下開啟。模型在播放，攝影機繞著它移動，檔案裡的任何東西都不會改變。功能區放的是觀看者需要的東西：動畫、隊伍顏色、光照。</p>
+<p><span class="ui">編輯模型</span>把模型變成可以編輯的文件，並讓視窗進入<strong>編輯模式</strong>。左側邊緣會出現一條列出工作區的側邊欄，功能區中間的群組此時屬於所選的那個工作區。模式是分頁各自的：一個分頁可以在編輯，而下一個分頁只是拿來看。</p>
+<figure class="shot">
+  <img src="../img/window-edit.webp" width="1600" height="900" loading="lazy" alt="同一個視窗處於編輯模式，位於「節點」工作區：左側是有十二個工作區分頁的側邊欄，模型上繪有它的骨架，右側有一個面板，另有六個編號標記。">
+  <figcaption>編輯模式，位於<span class="ui">節點</span>工作區。</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong>側邊欄。</strong><span class="ui">預覽</span>與各個編輯工作區。亮起的分頁就是視窗目前所在的那一個。</li>
+  <li><strong><span class="ui">編輯</span>群組</strong>現在放的是<span class="ui">套用</span>、<span class="ui">復原</span>與<span class="ui">重做</span>。</li>
+  <li><strong>工作區自己的群組。</strong>這裡是<span class="ui">選取</span>、<span class="ui">階層</span>與<span class="ui">變換</span>。</li>
+  <li><strong>工作區的面板。</strong>目前選取了什麼，以及用來編輯它的表單。</li>
+  <li><strong>檢視下方的橫條。</strong>每個工作區都在那裡放自己的東西：這裡是變換的數值，在「動畫」工作區則是時間軸。</li>
+  <li><strong>狀態列</strong>現在寫著模型是當成哪個遊戲的模型來編輯。</li>
+</ol>
+<p>對 Warcraft III 模型，以及帶有 Warcraft III 或通用設定檔的文件，<span class="ui">編輯模型</span>是可用的。對其他任何模型它都呈灰色，工具提示會說明原因。離開編輯模式的唯一途徑是「檔案」選單裡的<span class="ui">關閉編輯器</span>，它在丟棄未儲存的編輯之前會先詢問。</p>
+
+<h2 id="file">圖磚與「檔案」選單</h2>
+<p>側邊欄頂端的圖磚是選單，不是模式：開啟和儲存是每種模式都會做的事。功能區的<span class="ui">文件</span>群組把其中最常用的幾個項目又做成了按鈕。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/file-menu.webp" width="246" height="264" loading="lazy" alt="編輯模式下，圖磚下方展開的「檔案」選單：新增模型、開啟模型、儲存、另存為、匯出、提交、匯出動畫影格、關閉編輯器與結束，以及各自的按鍵。">
+    <figcaption>編輯模式下的「檔案」選單。在預覽模式下，它沒有<span class="ui">儲存</span>，也沒有<span class="ui">關閉編輯器</span>。</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>命令</th><th>作用</th><th>按鍵</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">新增模型</span></td><td>詢問名稱，以及模型製作時所用的設定檔，然後在它自己的分頁中開啟一個空模型，並且已經處於編輯模式。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>N</kbd></td></tr>
+        <tr><td><span class="ui">開啟模型</span></td><td>在新分頁中開啟檔案。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>O</kbd></td></tr>
+        <tr><td><span class="ui">儲存</span></td><td>僅限編輯模式。把編輯內容寫入文件的 <code>.wem</code> 檔案。第一次儲存時會詢問這個檔案要放在哪裡，之後的儲存直接寫入，不再詢問。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></td></tr>
+        <tr><td><span class="ui">另存為</span></td><td>以模型原有的格式重新寫出：<code>.mdx</code> 或 <code>.mdl</code>、<code>.m3</code>，在編輯模式下則是 <code>.wem</code>。遇到程式無法寫出的格式（例如 <code>.m2</code>）時呈灰色。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+        <tr><td><span class="ui">匯出</span></td><td>把模型轉換成另一種格式：WEM、MDX、M3、glTF、OBJ 或 FBX。這個模型能以某種格式寫出時，對應的項目才可用。</td><td></td></tr>
+        <tr><td><span class="ui">提交</span></td><td>把模型連同它所指名的每個紋理和特效，直接匯出到已經存在的封存檔裡：Warcraft III 的地圖或 MPQ，或是 StarCraft II 的地圖、模組或 MPQ。</td><td></td></tr>
+        <tr><td><span class="ui">匯出動畫影格</span></td><td>開啟把動畫算繪成圖片影格或影片的視窗。模型有動畫時才可用。</td><td></td></tr>
+        <tr><td><span class="ui">關閉編輯器</span></td><td>僅限編輯模式。離開編輯模式，並依磁碟上的內容重新載入檔案。</td><td></td></tr>
+        <tr><td><span class="ui">結束</span></td><td>關閉程式，關閉前會先逐一詢問每個有未儲存編輯的分頁。</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="note"><p><strong>「儲存」、「另存為」和「匯出」是三件不同的事。</strong>「儲存」把你的工作保存成可編輯的文件。「另存為」以檔案自己的格式把它重新寫出。「匯出」則是轉換，它寫出的是給遊戲或其他程式用的副本，而不是你正在編輯的文件。</p></div>
+
+<h2 id="menus">選單</h2>
+<p>功能區上方的四個選單，放的是與開啟中的模型無關的東西。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="展開的「語言」選單，列出十一種語言，各以自己的文字書寫，其中 English 已勾選。">
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>選單</th><th>內容</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">工具</span></td><td><span class="ui">儲存空間瀏覽器</span>，用來瀏覽遊戲的封存檔並從中開啟模型；<span class="ui">設定</span>；以及<span class="ui">日誌主控台</span>，顯示程式輸出過的訊息。在編輯模式下還有<span class="ui">序列</span>、<span class="ui">曲線編輯器</span>與 <span class="ui">TVAnim 編輯器</span>，在用得到它們的工作區中才可用。<span class="ui">MCP 記錄</span>列出連線到編輯器的 AI 代理所發出的呼叫。</td></tr>
+        <tr><td><span class="ui">偏好設定</span></td><td><span class="ui">快速鍵</span>可變更任何命令的按鍵。<span class="ui">介面</span>把面板和視窗放回最初的位置，並設定用哪隻手握滑鼠。<span class="ui">主題</span>選擇深色或淺色介面，以及繪製在模型之上的顏色。</td></tr>
+        <tr><td><span class="ui">語言</span></td><td>十一種語言。選定其中一種，整個介面立刻跟著改變。</td></tr>
+        <tr><td><span class="ui">說明</span></td><td><span class="ui">指南</span>或 <kbd>F1</kbd> 會在你的瀏覽器中開啟這份指南。在編輯模式下，如果指南裡有畫面上那個工作區的章節，就會直接開在那一章。<span class="ui">關於 WhiteoutFlakes</span> 顯示版本和建置時間、授權條款，以及程式使用的第三方元件。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<p>選單右邊的這一列是狀態列。在背景執行的工作會在那裡回報進度，連線到編輯器的 AI 代理也顯示在那裡，最右端則寫著開啟的檔案，在編輯模式下則寫著模型是當成哪個遊戲的模型來編輯。</p>
+
+<h2 id="ribbon">功能區</h2>
+<p>功能區放的是目前模式的命令。一個群組就是一張卡片上的一排控制項，標題在卡片下方。<span class="ui">文件</span>永遠在最前面，<span class="ui">工具</span>永遠在最後面。兩者之間的部分屬於模式：在預覽模式下是下表的群組，在編輯模式下則是側邊欄所在工作區的群組。</p>
+<figure class="cut">
+  <img src="../img/ribbon-preview.webp" width="1226" height="121" loading="lazy" alt="預覽模式下的功能區：文件、編輯、播放、場景、外觀與工具等群組。">
+  <figcaption>預覽模式下的功能區。</figcaption>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>群組</th><th>內容</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">文件</span></td><td><span class="ui">新增</span>、<span class="ui">開啟</span>、<span class="ui">另存為</span>、<span class="ui">匯出</span>與<span class="ui">動畫影格</span>：也就是「檔案」選單的項目。編輯模型期間，<span class="ui">儲存</span>會取代<span class="ui">新增</span>。</td></tr>
+      <tr><td><span class="ui">編輯</span></td><td><span class="ui">編輯模型</span>，用來進入編輯模式。在編輯模式下則是：<span class="ui">套用</span>、<span class="ui">復原</span>與<span class="ui">重做</span>。</td></tr>
+      <tr><td><span class="ui">播放</span></td><td><span class="ui">播放</span>或<span class="ui">暫停</span>，以及<span class="ui">重播</span>。</td></tr>
+      <tr><td><span class="ui">場景</span></td><td><span class="ui">動畫</span>：播放模型的哪一個動畫。模型沒有動畫時，這個群組不會出現。</td></tr>
+      <tr><td><span class="ui">外觀</span></td><td><span class="ui">隊伍顏色</span>（模型上帶隊伍顏色的部位所用的顏色）與<span class="ui">光照</span>。Warcraft III、World of Warcraft 或 Diablo III 的模型會在這裡加上自己的控制項。</td></tr>
+      <tr><td><span class="ui">工具</span></td><td><span class="ui">儲存空間</span>開啟儲存空間瀏覽器，<span class="ui">設定</span>開啟設定。</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3 id="tooltips">工具提示</h3>
+<p>把指標停在控制項上，工具提示就會說明它的作用。命令有按鍵時，工具提示的最後一行會寫出它目前綁定的按鍵。編輯工作區裡有許多按鈕只是一個圖示，上面沒有字，它們的名稱就在工具提示裡。</p>
+<figure class="cut">
+  <img src="../img/ribbon-tooltip.webp" width="894" height="122" loading="lazy" alt="「網格」工作區的功能區，指標停在一個圖示按鈕上；下方的工具提示寫著「擠出」、一句說明其作用的話，以及「快速鍵：Shift+E」。">
+  <figcaption>指標停在「網格」工作區的一個圖示上。工具提示給出命令的名稱、作用和按鍵。</figcaption>
+</figure>
+<h3 id="folding">視窗較窄時</h3>
+<p>功能區比視窗寬時，會從右邊開始摺疊。每個放不下的群組會變成一顆帶箭頭的按鈕，按一下就以下拉選單的形式展開該群組的控制項。順序永遠不變，所以從左邊數過來，一個命令總是在同一個位置。</p>
+<figure class="cut">
+  <img src="../img/ribbon-folded.webp" width="876" height="204" loading="lazy" alt="「動畫」工作區中的一個窄視窗：最後兩個群組已摺疊成一顆「工具」按鈕，它的下拉選單並排顯示「動畫」群組和「工具」群組。">
+  <figcaption>1280 像素寬的「動畫」工作區。它的<span class="ui">動畫</span>和<span class="ui">工具</span>群組共用一個下拉選單。</figcaption>
+</figure>
+
+<h2 id="rail">側邊欄與工作區</h2>
+<p>在編輯模式下，側邊欄列出各個工作區。每個工作區編輯模型的一個部分，並有為那個部分而設的功能區、面板和檢視中的工具。它們都是同一份文件的不同面貌：在其中一個所做的變更，在其他每一個裡都看得到。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>工作區</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">預覽</span></td><td>模型依遊戲繪製的樣子播放。這裡不編輯任何東西。</td></tr>
+      <tr><td><a href="nodes.html"><span class="ui">節點</span></a></td><td>骨架：骨骼、輔助體、掛點、燈光、攝影機、發射器、事件物件與碰撞形狀，以及它們的階層和靜止時的位置。</td></tr>
+      <tr><td><a href="mesh.html"><span class="ui">網格</span></a></td><td>幾何：整個網格，以及其下的頂點、邊、邊界與多邊形。</td></tr>
+      <tr><td><a href="uv.html"><span class="ui">UV</span></a></td><td>每個網格如何攤平在自己的紋理上。</td></tr>
+      <tr><td><a href="normals.html"><span class="ui">法線</span></a></td><td>表面如何受光：平滑邊與硬邊，以及法線貼圖所讀取的切線。</td></tr>
+      <tr><td><a href="skin.html"><span class="ui">蒙皮</span></a></td><td>哪些骨骼帶動哪些點，又帶動多少。</td></tr>
+      <tr><td><a href="physics.html"><span class="ui">物理</span></a></td><td>剛體、關節、布娃娃、布料與力場，以及錄製成動畫的模擬。</td></tr>
+      <tr><td><a href="materials.html"><span class="ui">材質</span></a></td><td>材質、材質的圖層，以及它們繪製的紋理。</td></tr>
+      <tr><td><a href="effects.html"><span class="ui">特效</span></a></td><td>粒子發射器與飄帶，各自在舞台上單獨播放。</td></tr>
+      <tr><td><a href="animations.html"><span class="ui">動畫</span></a></td><td>動畫及其關鍵影格，排在時間軸上。</td></tr>
+      <tr><td><a href="profiles.html"><span class="ui">設定檔</span></a></td><td>文件是為哪些遊戲寫的，以及每個遊戲保留什麼。</td></tr>
+      <tr><td><a href="workshop.html"><span class="ui">工坊</span></a></td><td>作用於整個模型的工具，或是從另一個模型帶東西過來的工具。</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><span class="ui">預覽</span>永遠在側邊欄的最上面。其餘的可以任意排序：按住一個分頁，把它拖過相鄰的分頁。在分頁上按右鍵會出現<span class="ui">重設分頁順序</span>。只有模型的設定檔能容納發射器時，<span class="ui">特效</span>才會出現在側邊欄上。</p>
+
+<h2 id="tabs">文件分頁</h2>
+<p>每個開啟的模型都有一個分頁，以它的檔案命名。按一下就讓它成為作用中的分頁，視窗裡的其他一切隨即顯示那個模型。每個分頁保有自己的模式、工作區和檢視。叉號會關閉分頁，在分頁上按中鍵也一樣。分頁可以拖曳成別的順序。叉號的位置如果換成一個圓點，表示這個分頁有尚未儲存的編輯，關閉時會詢問是否儲存。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tab-menu.webp" width="322" height="179" loading="lazy" alt="三個文件分頁，作用中分頁的右鍵選單已展開：關閉、關閉其他、關閉右側分頁、關閉已儲存、全部關閉、複製路徑與在資料夾中顯示。">
+    <figcaption>在分頁上按右鍵。</figcaption>
+  </figure>
+  <div class="tw">
+    <table>
+      <thead><tr><th>命令</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ui">關閉</span></td><td>關閉這個分頁。</td></tr>
+        <tr><td><span class="ui">關閉其他</span></td><td>關閉這個分頁以外的所有分頁。</td></tr>
+        <tr><td><span class="ui">關閉右側分頁</span></td><td>關閉排在這個分頁之後的分頁。</td></tr>
+        <tr><td><span class="ui">關閉已儲存</span></td><td>關閉所有沒有未儲存編輯的分頁。</td></tr>
+        <tr><td><span class="ui">全部關閉</span></td><td>關閉所有分頁。有未儲存編輯的分頁會依序詢問，在其中任何一個按「取消」，其餘的就保持開啟。</td></tr>
+        <tr><td><span class="ui">複製路徑</span></td><td>把檔案的路徑放到剪貼簿。</td></tr>
+        <tr><td><span class="ui">在資料夾中顯示</span></td><td>開啟檔案所在的資料夾，並選取該檔案。從遊戲封存檔讀出的模型有路徑卻沒有檔案，這時呈灰色。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 id="panels">面板、視窗與收納匣</h2>
+<p>每個編輯工作區都有一個面板，停靠在檢視的右邊緣。拖曳它的內側邊緣可以調寬或調窄。把它的標題列從邊緣拖開，或按標題列上的「浮動」按鈕，它就成為獨立的視窗。把它拖回邊緣，或按「停靠」，它就重新停靠。</p>
+<figure class="cut">
+  <img src="../img/panel-floating.webp" width="720" height="550" loading="lazy" alt="「節點」工作區的面板成為視窗，浮動在檢視上方，標題列上有「停靠」、「最小化」和「最大化」按鈕。">
+  <figcaption>從邊緣拉開的「節點」面板。它的標題列現在有「停靠」、「最小化」和「最大化」。</figcaption>
+</figure>
+<p>「最小化」把面板或視窗移開，但不關閉它。它會變成一顆按鈕，在<strong>收納匣</strong>裡等著，也就是沿著檢視底部的一道橫條；在按鈕上按一下就把它叫回來。最小化的面板會把它佔的空間還給檢視。</p>
+<figure class="cut">
+  <img src="../img/panel-tray.webp" width="560" height="100" loading="lazy" alt="檢視的左下角，收納匣裡有「節點」和「從清單選取」兩顆按鈕，位於顯示變換數值的橫條上方。">
+  <figcaption>收納匣，裡面放著「節點」面板和一個視窗。</figcaption>
+</figure>
+<p>工作區開啟的視窗有同樣的標題列：「最小化」、填滿檢視的「最大化」，以及「關閉」。在標題上按兩下會把視窗最大化，再按兩下則還原。有兩個視窗不浮動，而是停靠在檢視的左邊緣：UV 編輯器和 TVAnim 編輯器。程式會記住一切離開時的樣子。<span class="ui">偏好設定</span> ▸ <span class="ui">介面</span>可以把單一面板、所有視窗或整個版面配置恢復成最初的樣子。</p>
+
+<h2 id="open">開啟模型</h2>
+<p>「檔案」選單裡的<span class="ui">開啟模型</span>、功能區上的<span class="ui">開啟</span>以及 <kbd>Ctrl</kbd>+<kbd>O</kbd> 都會詢問要開哪個檔案。儲存空間瀏覽器則直接從遊戲的封存檔中開啟模型。啟動時沒有指定檔案的話，程式會詢問要開哪一個。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>檔案</th><th>是什麼</th></tr></thead>
+    <tbody>
+      <tr><td><code>.mdx</code> <code>.mdl</code></td><td>Warcraft III 模型，Classic 與 Reforged。</td></tr>
+      <tr><td><code>.m2</code> <code>.wmo</code></td><td>World of Warcraft 模型與世界地圖物件。</td></tr>
+      <tr><td><code>.m3</code></td><td>StarCraft II 與 Heroes of the Storm 模型。它們的動畫檔案（<code>.m3a</code>）要等模型開啟後，從功能區附加。</td></tr>
+      <tr><td><code>.acr</code> <code>.app</code></td><td>Diablo III 的角色與外觀。</td></tr>
+      <tr><td><code>.pkb</code> <code>.pkfx</code></td><td>PopcornFX 特效，也就是 Warcraft III Reforged 所用的那種。這種檔案會單獨開啟並播放。</td></tr>
+      <tr><td><code>.wem</code></td><td>編輯器自己的文件。開啟時會詢問要以它所帶的哪一個設定檔來顯示。</td></tr>
+      <tr><td><code>.glb</code> <code>.gltf</code> <code>.fbx</code> <code>.obj</code></td><td>glTF、FBX 與 OBJ。開啟時會顯示它將有的大小，並可讓它的數值改以另一種單位解讀。</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>遊戲模型所指名的紋理來自該遊戲自己的封存檔，程式會自行找出每個已安裝遊戲的封存檔。<span class="ui">設定</span>可以把某個遊戲指到別的位置。</p>
+
+<p class="next"><a href="navigation.html">接下來：在檢視中移動</a></p>
+
+</article>
+    <footer>
+      <p>圖片擷取自程式本身，控制項的名稱讀自程式自己的語言目錄，所以每一頁描述的都是它隨附的那個版本。圖片中的介面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 是 Blizzard Entertainment, Inc. 的商標。WhiteoutFlakes 是獨立專案，與 Blizzard 沒有關聯，也未獲其認可，並且只讀取使用者已經擁有的資源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

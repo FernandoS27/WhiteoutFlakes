@@ -1,0 +1,40 @@
+{
+  "_lang": "한국어",
+  "title": "애니메이션",
+  "standfirst": "애니메이션은 모델이 어떻게 움직이는지 편집합니다. 모델의 애니메이션들과, 모든 노드의 모든 트랙에 있는 키입니다. 뷰 아래로 타임라인이 지나가고, 기즈모는 기본 포즈를 옮기는 대신 키를 쓰며, 커브 편집기는 키 사이의 커브를 열어 보여 줍니다.",
+
+  "alt.shot": "애니메이션 작업 공간: 스켈레톤이 그려진 영웅과 선택된 루트 본의 회전 기즈모, 뷰 아래에는 키 표시 한 줄과 재생 컨트롤이 있는 타임라인, 오른쪽에는 그 본의 위치, 회전, 스케일 트랙을 나열한 애니메이션 패널, 그리고 번호 표시 다섯 개.",
+  "fig.shot": "루트 본을 선택하고 {{UI:edit.rotate}} 도구를 든 {{UI:ribbon.mode.animations}} 작업 공간.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> 노드에서와 같지만 {{UI:edit.delete}}가 없습니다. 여기서 {{KEY:delete}} 키는 키를 지웁니다.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}}, {{UI:edit.auto_ik}}, 그리고 기즈모의 좌표계와 스냅 아래에 {{UI:edit.blend}}.",
+  "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> 창들: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}}, {{UI:ribbon.reduce_keys}}.",
+  "leg.panel": "<strong>{{UI:animations.panel.title}} 패널.</strong> 선택한 노드의 트랙들이 각각 키 개수, 보간 방식, 재생 헤드 위치의 값과 함께 나오고, 그 아래에 {{UI:mix.title}}가 있습니다.",
+  "leg.timeline": "<strong>타임라인.</strong> 스크러버, 눈금자, 선택한 노드의 키, 그리고 애니메이션 이름, 재생 컨트롤, {{UI:timeline.set_key}}, 필터가 있는 줄.",
+
+  "for.p1": "모델의 움직임은 이름이 붙은 애니메이션의 목록입니다. 애니메이션은 저마다 한 구간의 시간이며, 그 안에 노드마다 키 트랙이 최대 세 개 있습니다: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}}, {{UI:timeline.channel.scale}}. 타임라인은 한 번에 애니메이션 하나와, 선택한 것의 키를 보여 줍니다.",
+  "for.p2": "포즈는 모델 위에서 잡습니다. 본을 선택하고, 포즈가 들어갈 자리에 재생 헤드를 두고, 기즈모를 드래그합니다. 그 드래그가 거기에 키를 씁니다. 노드가 편집하는 것은 노드가 기본 포즈에서 있는 자리이며, 이 작업 공간은 그것을 절대 건드리지 않습니다. 패널의 필드도 똑같이 동작합니다. 값을 바꾸면 재생 헤드 위치에서 트랙에 키가 들어갑니다.",
+  "for.p3": "노드만 움직일 수 있는 것은 아닙니다. 머티리얼의 알파, 레이어의 텍스처, 메시의 색, 이미터의 방출률, 조명도 움직입니다. 이런 트랙에는 기즈모가 없습니다. {{UI:ribbon.curve_editor}}에 그 모두가 있습니다.",
+
+  "c.play": "애니메이션을 재생하고, 멈춥니다.",
+  "c.step": "타임라인을 따라 한 단계 뒤로, 앞으로.",
+  "c.keys": "표시된 것에서 앞의 키로, 뒤의 키로.",
+  "c.ends": "애니메이션의 첫 순간과 마지막 순간으로.",
+  "c.menu.name": "키를 오른쪽 클릭",
+  "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}}, {{UI:timeline.filter}}. 키는 트랙에서 선택하고, 트랙을 따라 드래그해 시간을 옮깁니다.",
+
+  "s.filter": "<strong>{{UI:timeline.filter.t}}, {{UI:timeline.filter.r}}, {{UI:timeline.filter.s}}</strong>는 타임라인에 있는 글자 버튼 세 개입니다. 위치, 회전, 스케일 가운데 어느 것을 보여 줄지 정합니다. {{UI:timeline.set_key}}은 켜져 있는 것에만 씁니다.",
+  "s.unit": "<strong>시간 단위</strong>는 그 옆에 있습니다. {{UIT:timeline.scale.tip}}.",
+  "s.snap": "<strong>{{UI:timeline.snap}}.</strong> {{UIT:timeline.snap.tip}}.",
+  "s.loop": "<strong>{{UI:timeline.loop}}.</strong> {{UIT:timeline.loop.tip}}.",
+  "s.aids": "<strong>뷰가 돕기 위해 그리는 것.</strong> 휠의 {{UI:edit.wheel.animate}} 고리에서 선택한 노드의 {{UI:edit.wheel.animate.trail}}과 고스트 포즈를 켭니다.",
+
+  "w.1": "타임라인 왼쪽의 상자에서 애니메이션을 고릅니다. 같은 상자의 {{UI:timeline.new_animation}}으로 하나를 새로 만들고, {{UI:ribbon.sequences}}에서 전체를 관리합니다.",
+  "w.2": "뷰에서 본을 선택합니다.",
+  "w.3": "원하는 시간으로 스크럽하고 기즈모로 포즈를 잡습니다. 트랙에 키가 나타납니다.",
+  "w.4": "{{KEY:previous_key}} 키와 {{KEY:next_key}} 키로 키 사이를 오가고, {{KEY:play_pause}} 키로 재생합니다.",
+  "w.5": "{{UI:ribbon.curve_editor}}를 열어 키 사이에서 일어나는 일을 다듬습니다.",
+  "w.6": "{{UI:timeline.game_preview}}를 켜면 내보낸 파일이 재생할 그대로의 애니메이션을 볼 수 있습니다.",
+  "note": "<strong>한 번에 애니메이션 하나.</strong> 패널의 {{UI:mix.title}}는 여러 애니메이션을 서로 겹쳐 재생합니다. 이것은 미리보기이며, 스스로도 그렇게 말합니다: {{UIT:mix.note}}",
+
+  "next": "다음: 프로필"
+}

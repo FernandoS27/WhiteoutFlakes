@@ -1,0 +1,37 @@
+{
+  "_lang": "Português (Brasil)",
+  "title": "UV",
+  "standfirst": "UV decide como cada malha é planificada sobre a sua textura. Costuras cortam a superfície em ilhas, um desdobramento planifica cada ilha, e o empacotamento arruma as ilhas na textura. O espaço de trabalho faz cada uma dessas coisas à mão, ou todas elas em um único passo.",
+
+  "alt.shot": "O espaço de trabalho UV: o Editor UV à esquerda mostrando a ilha de um manto estendida sobre a textura com um gizmo em volta, o modelo na vista com os mesmos polígonos destacados, o painel UV à direita com problemas, predefinições e seis cartões numerados, e seis marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.uv}} no nível {{UI:uv.level.island}}. A ilha do manto está selecionada no {{UI:uv.window.title}} e acesa no modelo.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> O nível ({{UI:uv.level.mesh}}, {{UI:uv.level.auto}}, {{UI:uv.level.vertex}}, {{UI:uv.level.edge}}, {{UI:uv.level.face}} ou {{UI:uv.level.island}}), as duas ferramentas e os habituais conectar e expandir.",
+  "leg.cut": "<strong>{{UI:ribbon.group.uv_cut}}.</strong> Costuras: marcá-las, limpá-las, mandar encontrá-las.",
+  "leg.folded": "<strong>{{UI:ribbon.group.uv_unwrap}}, {{UI:ribbon.group.uv_pack}}, {{UI:ribbon.group.uv_check}}, {{UI:ribbon.group.uv_straighten}} e {{UI:ribbon.group.uv_arrange}}</strong>, cada um dobrado em um único botão nesta largura. Um clique abre o grupo.",
+  "leg.window": "<strong>O {{UI:uv.window.title}}.</strong> As ilhas sobre a textura, com barra de ferramentas, ferramentas e gizmo próprios. Ele se encaixa no lado esquerdo da vista.",
+  "leg.view": "<strong>A vista.</strong> A mesma seleção, no modelo. Dá para escolher nas duas.",
+  "leg.panel": "<strong>O painel {{UI:ribbon.mode.uv}}.</strong> Os problemas encontrados, os três comandos principais, {{UI:uv.tool.quick_unwrap}} e, depois, as etapas do trabalho como cartões numerados.",
+
+  "for.p1": "Tudo aqui acontece em dois lugares ao mesmo tempo: no modelo, na vista, e no layout plano, no {{UI:uv.window.title}}. Uma seleção feita em um aparece no outro. Assim, uma costura pode ser escolhida no modelo, onde é fácil ver por onde ela passa, e a ilha que ela cria pode ser movida na janela, onde é fácil ver o que ela cobre.",
+  "for.p2": "O painel é organizado na ordem do trabalho: {{UI:uv.card.cut}}, {{UI:uv.card.unwrap}}, {{UI:uv.card.straighten}}, {{UI:uv.card.arrange}}, {{UI:uv.card.pack}}, {{UI:uv.card.check}}. Acima dos cartões, {{UI:uv.tool.quick_unwrap}} executa a sequência inteira para um tipo de modelo: {{UI:uv.preset.character}} ({{UIT:uv.preset.character.for}}), {{UI:uv.preset.prop}} ({{UIT:uv.preset.prop.for}}) ou {{UI:uv.preset.hard_surface}} ({{UIT:uv.preset.hard_surface.for}}).",
+
+  "c.gizmo.name": "Mover, girar, redimensionar",
+  "c.gizmo": "No {{UI:uv.window.title}}, sobre os vértices, arestas, polígonos ou ilhas selecionados. O campo da janela também aceita essas operações digitadas: {{UIT:edit.uv.typed.unreadable}}",
+
+  "s.meshes": "<strong>Quais malhas.</strong> No nível {{UI:uv.level.mesh}}, um clique na vista escolhe as malhas em que trabalhar, e a caixa no topo do {{UI:uv.window.title}} faz o mesmo pelo nome. Os outros níveis trabalham então dentro delas.",
+  "s.set": "<strong>Qual conjunto.</strong> Uma malha pode carregar mais de um conjunto de coordenadas. O número ao lado da caixa de malhas é “{{UIT:uv.window.set}}”, e a seção {{UI:uv.panel.sets}} do painel adiciona e exclui conjuntos.",
+  "s.backdrop": "<strong>Sobre o que o layout fica</strong>, pela barra de ferramentas da janela: a {{UI:uv.window.backdrop.texture}} da malha, um {{UI:uv.window.backdrop.checker}} ou {{UI:uv.window.backdrop.none}}. {{UI:uv.window.stretch}} acrescenta “{{UIT:uv.window.stretch.tip}}”, e {{UI:uv.window.overlaps}} tinge os texels que duas ilhas cobrem. O modelo na vista tem os seus próprios: a segunda placa da <a href=\"navigation.html#menu-modes\">barra da vista</a> põe o xadrez nele, e a terceira, o estiramento.",
+  "s.live": "<strong>{{UI:uv.window.live}}.</strong> {{UIT:uv.window.live.tip}}.",
+  "s.mirror": "<strong>{{UI:uv.tool.mirror}}.</strong> {{UIT:uv.tool.mirror.tip}}.",
+  "s.pack": "<strong>Como as ilhas são empacotadas</strong>, no cartão {{UI:uv.card.pack}}: a margem entre as ilhas, se elas podem ser giradas para caber, quais delas se movem e os texels por unidade para os quais {{UI:uv.tool.set_density}} escala.",
+
+  "w.1": "Escolha as malhas e veja o que o {{UI:uv.window.title}} mostra: um modelo de um jogo já tem um layout.",
+  "w.2": "Para um layout novo em um único passo, pressione a predefinição de {{UI:uv.tool.quick_unwrap}} que serve para o modelo e veja o resultado.",
+  "w.3": "Para construir um à mão, marque costuras onde a textura pode se romper ({{KEY:uv_mark_seam}}) e depois use {{UI:uv.tool.unwrap}} ({{KEY:uv_unwrap}}).",
+  "w.4": "Use {{UI:uv.tool.relax}} no que está esticado, endireite o que deveria ser reto e empilhe as metades espelhadas que devem dividir um mesmo trecho da textura.",
+  "w.5": "Use {{UI:uv.tool.lock}} nas ilhas que precisam ficar onde estão e depois {{UI:uv.tool.pack}} ({{KEY:uv_pack}}).",
+  "w.6": "Leia o cartão {{UI:uv.card.check}}. Cada tipo de problema tem {{UI:uv.panel.select}}, que mostra onde ele está, e {{UI:uv.panel.fix}}.",
+  "note": "<strong>A textura foi pintada para o layout com que o modelo veio.</strong> Mova uma ilha e a imagem deixa de cair onde deveria. O programa pergunta antes que uma predefinição substitua um layout original, e {{UI:edit.undo}} o traz de volta. Para manter a pintura e mudar o layout, adicione aqui um segundo conjunto, desdobre-o e use {{UI:mat.rebake}} em <a href=\"materials.html\">Materiais</a>, na aba {{UI:mat.panel.tab.textures}}, para redesenhar as texturas através do novo conjunto.",
+
+  "next": "A seguir: Normais"
+}

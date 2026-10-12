@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: un mapa UV para la casa - Guía de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guía</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La ventana</a>
+<a class="sec" href="index.html#modes">Dos modos</a>
+<a class="sec" href="index.html#file">El recuadro y el menú Archivo</a>
+<a class="sec" href="index.html#menus">Los menús</a>
+<a class="sec" href="index.html#ribbon">La cinta de opciones</a>
+<a class="sec" href="index.html#rail">La barra lateral y los espacios de trabajo</a>
+<a class="sec" href="index.html#tabs">Pestañas de documento</a>
+<a class="sec" href="index.html#panels">Paneles, ventanas y la bandeja</a>
+<a class="sec" href="index.html#open">Abrir un modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moverse por la vista</a>
+<a class="sec" href="navigation.html#mouse">El ratón</a>
+<a class="sec" href="navigation.html#fly">Volar</a>
+<a class="sec" href="navigation.html#frame">Encuadrar</a>
+<a class="sec" href="navigation.html#cube">El Cubo de vista</a>
+<a class="sec" href="navigation.html#menu">La barra de la vista</a>
+<a class="sec" href="navigation.html#cameras">Cámaras del modelo</a>
+<a class="sec" href="navigation.html#trackpad">En el trackpad de un Mac</a>
+<a class="sec" href="navigation.html#hand">Para la mano izquierda</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edición</a>
+<button class="fold" type="button" aria-label="Mostrar u ocultar las páginas de esta sección" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Los once espacios de trabajo</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, guardar, salir</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Deshacer y Rehacer</a>
+<a class="sec" href="edit-mode.html#select">Seleccionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Rotar y Escalar</a>
+<a class="sec" href="edit-mode.html#wheel">La rueda</a>
+<a class="sec" href="edit-mode.html#tools">Herramientas que primero muestran y después cambian</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que comparten los espacios de trabajo</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodos</a>
+<a class="sec" href="nodes.html#for">Para qué sirve</a>
+<a class="sec" href="nodes.html#controls">Los controles más importantes</a>
+<a class="sec" href="nodes.html#setup">Cómo se configura</a>
+<a class="sec" href="nodes.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malla</a>
+<a class="sec" href="mesh.html#for">Para qué sirve</a>
+<a class="sec" href="mesh.html#controls">Los controles más importantes</a>
+<a class="sec" href="mesh.html#setup">Cómo se configura</a>
+<a class="sec" href="mesh.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para qué sirve</a>
+<a class="sec" href="uv.html#controls">Los controles más importantes</a>
+<a class="sec" href="uv.html#setup">Cómo se configura</a>
+<a class="sec" href="uv.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">Para qué sirve</a>
+<a class="sec" href="normals.html#controls">Los controles más importantes</a>
+<a class="sec" href="normals.html#setup">Cómo se configura</a>
+<a class="sec" href="normals.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Piel</a>
+<a class="sec" href="skin.html#for">Para qué sirve</a>
+<a class="sec" href="skin.html#controls">Los controles más importantes</a>
+<a class="sec" href="skin.html#setup">Cómo se configura</a>
+<a class="sec" href="skin.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para qué sirve</a>
+<a class="sec" href="physics.html#modes">Dos modos</a>
+<a class="sec" href="physics.html#controls">Los controles más importantes</a>
+<a class="sec" href="physics.html#setup">Cómo se configura</a>
+<a class="sec" href="physics.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiales</a>
+<a class="sec" href="materials.html#for">Para qué sirve</a>
+<a class="sec" href="materials.html#controls">Los controles más importantes</a>
+<a class="sec" href="materials.html#setup">Cómo se configura</a>
+<a class="sec" href="materials.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efectos</a>
+<a class="sec" href="effects.html#for">Para qué sirve</a>
+<a class="sec" href="effects.html#controls">Los controles más importantes</a>
+<a class="sec" href="effects.html#setup">Cómo se configura</a>
+<a class="sec" href="effects.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animaciones</a>
+<a class="sec" href="animations.html#for">Para qué sirve</a>
+<a class="sec" href="animations.html#controls">Los controles más importantes</a>
+<a class="sec" href="animations.html#setup">Cómo se configura</a>
+<a class="sec" href="animations.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfiles</a>
+<a class="sec" href="profiles.html#for">Para qué sirve</a>
+<a class="sec" href="profiles.html#controls">Los controles más importantes</a>
+<a class="sec" href="profiles.html#setup">Cómo se configura</a>
+<a class="sec" href="profiles.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Taller</a>
+<a class="sec" href="workshop.html#for">Para qué sirve</a>
+<a class="sec" href="workshop.html#tools">Las herramientas</a>
+<a class="sec" href="workshop.html#controls">Los controles de Transferir animaciones</a>
+<a class="sec" href="workshop.html#work">Cómo se trabaja</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriales</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa a partir de una caja</a>
+<a class="sec" href="tutorial-house.html#tools">Lo que usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un modelo nuevo</a>
+<a class="sec" href="tutorial-house.html#floor">2. El suelo: una caja</a>
+<a class="sec" href="tutorial-house.html#walls">3. Las paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. El tejado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un hastial rehundido</a>
+<a class="sec" href="tutorial-house.html#corners">6. Esquinas achaflanadas</a>
+<a class="sec" href="tutorial-house.html#mirror">7. El otro extremo, por reflejo</a>
+<a class="sec" href="tutorial-house.html#slice">8. Más puntos para doblar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Dóblala</a>
+<a class="sec" href="tutorial-house.html#next">10. Guárdala</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Un mapa UV para la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Al espacio de trabajo UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Mira dónde se rompe el mapa</a>
+<a class="sec" href="tutorial-uv.html#base">4. La primera costura: alrededor de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Tres bucles más</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Quita un corte: el hastial</a>
+<a class="sec" href="tutorial-uv.html#roof">7. El tejado, y las aristas cortas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplanar y empaquetar: Despliegue rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anillos</a>
+<a class="sec" href="tutorial-uv.html#save">10. Comprueba y guarda</a>
+<a class="sec" href="tutorial-uv.html#paint">Y después: píntala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Perfiles y materiales para la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un perfil para Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Mira lo que falta</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Trae la pintura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Tres más, por las otras dos puertas</a>
+<a class="sec" href="tutorial-materials.html#material">6. El material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un segundo material, para Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dale a la malla su material</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Dóblala un poco</a>
+<a class="sec" href="tutorial-materials.html#save">10. Mira y guarda</a>
+<a class="sec" href="tutorial-materials.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elemental de maná</a>
+<a class="sec" href="tutorial-mana.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abre el Elemental de agua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Al modo de edición, y a Materiales</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Trae los cincuenta fotogramas</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dale al cuerpo el primer fotograma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo mismo para el mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Pon los fotogramas en reproducción</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. El conjunto del mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abre el Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un bucle global en el que poner las claves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Dos claves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suaviza la entrada y la salida</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reprodúcelo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guárdalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una pose de reposo para el bruto</a>
+<a class="sec" href="tutorial-repose.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abre el bruto</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Al modo de edición, y a Nodos</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activa Posar y calcula</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levanta la cabeza</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la cabeza hacia el frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Separa las manos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Conviértela en el reposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reprodúcelo</a>
+<a class="sec" href="tutorial-repose.html#save">Luego, guárdalo</a>
+<a class="sec" href="tutorial-repose.html#next">Y después</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-uv">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: un mapa UV para la casa</h1>
+<p class="standfirst">La casa del primer tutorial tiene una forma, y un mapa que nadie ha dispuesto: una textura puesta sobre ella se emborronaría paredes abajo. Aquí se corta a lo largo de sus aristas, un solo comando aplana y empaqueta las piezas, y se corrige lo que ese comando señala. Diez pasos, cada uno un clip que puedes reproducir, todo en el espacio de trabajo <span class="ui">UV</span>, y después la salida hacia un programa de pintura.</p>
+
+<figure class="cut">
+  <img src="../img/uvmap-done.webp" width="960" height="575" loading="lazy" alt="El Editor UV con el mosaico lleno de piezas de bordes rectos perfiladas en rojo, junto a la casa entera en la vista con líneas rojas a lo largo de sus aristas.">
+  <figcaption>El mapa al final del paso 9: cada parte de la casa tiene un trozo del mosaico para ella sola.</figcaption>
+</figure>
+<p>Los pasos siguen una grabación de la creación del mapa, y cada uno nombra lo que se pulsó y por qué funciona. Sus dos extremos están en la carpeta <code>samples</code> que viene con el programa: <code>SimpleHouse.wem</code> es la casa de la que partir, y <code>SimpleHouseUnwrapped.wem</code> es el mapa que guarda la grabación, para compararlo con el tuyo. La casa es la que construye <a href="tutorial-house.html">Una casa a partir de una caja</a>, así que una que hayas hecho tú también sirve; sus recuentos de islas y de costuras diferirán de los que se citan aquí. Nada necesita un juego instalado.</p>
+<p>Si el espacio de trabajo es nuevo para ti, su propia página, <a href="uv.html">UV</a>, dice qué es cada una de sus partes. La cámara está en <a href="navigation.html">Moverse por la vista</a>.</p>
+<div class="note"><p><strong>Una imagen con una marca de reproducción es un clip.</strong> Muestra dónde termina el paso. Haz clic en ella para ver el paso, y vuelve a hacer clic para regresar a la imagen fija. Los clips no tienen sonido, y las pausas de la grabación se han acortado.</p></div>
+<div class="note warn"><p><strong>Un recuadro con el borde ámbar es un aviso.</strong> La grabación se equivoca en unos cuantos sitios, como pasa con un primer mapa. Abre el archivo dos veces, cae en el nivel equivocado, tarda un rato en averiguar cómo se quita un corte, corta a mano más de lo que hacía falta y deja un error en el mapa que guarda. Cada uno está marcado donde ocurre, con lo que hay que hacer en su lugar.</p></div>
+
+<h2 id="tools">Lo que usa</h2>
+<p>Nueve cosas, con las palabras del propio programa allí donde las tiene. Los pasos de abajo dicen cuándo se pulsa cada una.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Herramienta</th><th>Dónde</th><th>Qué hace</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Arista</span>, <span class="ui">Polígono</span>, <span class="ui">Isla</span></td><td>El grupo <span class="ui">Selección</span> de la cinta de opciones</td><td>Qué selecciona un clic: una arista, un polígono o una isla entera.</td><td class="keys"><kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Bucle</span></td><td>El grupo <span class="ui">Selección</span> de la cinta de opciones</td><td>Lleva una arista seleccionada de arista en arista, hasta donde la malla la conduce.</td><td class="keys"><kbd>Mayús</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Marcar costura</span></td><td>El grupo <span class="ui">Cortar</span> de la cinta de opciones</td><td>Corta las aristas seleccionadas; en caras, su borde, para que salgan como su propia isla</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Espejo</span></td><td>El grupo <span class="ui">Cortar</span> de la cinta de opciones</td><td>Cada corte y cada borrado se hace también del otro lado de la figura</td><td></td></tr>
+      <tr><td><span class="ui">Quitar costuras internas</span></td><td>La rueda: un clic derecho en la vista</td><td>Quita todas las costuras que haya entre dos de los polígonos seleccionados, y cose las piezas en una sola.</td><td></td></tr>
+      <tr><td><span class="ui">Despliegue en vivo</span></td><td>El grupo <span class="ui">Desplegar</span> de la cinta de opciones</td><td>Volver a resolver las islas libres al cambiar marcas y fijaciones</td><td></td></tr>
+      <tr><td><span class="ui">Despliegue rápido</span></td><td>El grupo <span class="ui">Desplegar</span> de la cinta de opciones</td><td>Un mapa completo en un paso: costuras, despliegue, apilado u orientación, densidad y empaquetado</td><td></td></tr>
+      <tr><td><span class="ui">Superficie dura</span></td><td>Bajo <span class="ui">Despliegue rápido</span></td><td>Costuras en ángulos agudos, desplegar, orientar, rectángulos, igualar densidad, empaquetar. También: mecánico, estructura, arquitectura</td><td></td></tr>
+      <tr><td><span class="ui">Anillos</span></td><td>Lo alto del panel <span class="ui">UV</span></td><td>Cuenta las islas que han salido como anillos. <span class="ui">Seleccionar</span> las muestra y <span class="ui">Arreglar</span> las abre con un corte.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Tres palabras sostienen el resto. Una <strong>costura</strong> es una arista por la que se permite que el mapa se rompa. Una <strong>isla</strong> es un trozo de la superficie sin ninguna costura que lo atraviese, extendido en plano de una sola pieza. El <strong>mosaico</strong> es el cuadrado de la textura, que las islas comparten. Corta demasiado poco y una pieza no puede quedar plana sin estirarse; corta demasiado y la pintura tiene más juntas de las que necesita.</p>
+
+<h2 id="open">1. Abre la casa</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-profile.webp" width="752" height="164" loading="lazy" alt="El cuadro Abrir como perfil: el nombre del archivo, una frase sobre los perfiles, una sola opción, Warcraft III (Classic), y los botones Abrir y Cancelar.">
+  </figure>
+  <div>
+    <ol>
+      <li>Pulsa <span class="ui">Abrir</span> en la cinta de opciones y elige <code>SimpleHouse.wem</code> en la carpeta <code>samples</code>. No <code>SimpleHouseUnwrapped.wem</code>: ese ya está hecho.</li>
+      <li>Un cuadro pregunta con qué perfil abrirlo: «Un archivo WEM puede llevar un conjunto de materiales por perfil sobre la misma geometría. ¿Con cuál se debe abrir este modelo?» La casa lleva uno, Warcraft III (Classic), marcado como «en el archivo». Pulsa <span class="ui">Abrir</span>.</li>
+      <li>La casa se abre en una pestaña propia y queda en <span class="ui">Vista previa</span>.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-open-play.webp"><img src="../img/uvmap-open.webp" width="1280" height="740" loading="lazy" alt="La casa en Vista previa, de un blanco liso sobre la cuadrícula, con una pestaña encima."></a>
+  <figcaption>La pregunta, y luego la casa en <span class="ui">Vista previa</span>. No tiene textura, y se dibuja en blanco.</figcaption>
+</figure>
+<div class="note warn"><p><strong>No abras un archivo que ya está abierto.</strong> En la grabación la casa estaba abierta antes de que empiece el clip, así que abrirla creó una segunda pestaña con el mismo nombre, y el clip termina cerrando la más antigua. Cada pestaña tiene su propia copia del modelo: una edición hecha en una no está en la otra. Si la pestaña está ahí, haz clic en ella.</p></div>
+
+<h2 id="enter">2. Al espacio de trabajo UV</h2>
+<p>Un archivo <code>.wem</code> ya es un documento, así que no hay un paso de <span class="ui">Editar modelo</span> como lo hay para un modelo sacado de un juego. Los espacios de trabajo de la barra lateral están abiertos para él de inmediato.</p>
+<ol>
+  <li>En la barra lateral, elige <span class="ui">UV</span>.</li>
+  <li>Lee lo que se abre. A la izquierda está el <span class="ui">Editor UV</span>: el mosaico, con el mapa tal como lo tiene el archivo. A la derecha, el panel cuenta 5 islas y lista lo que les pasa: <span class="ui">Superpuestas</span> 4, <span class="ui">Volteadas</span> 3, <span class="ui">Estiradas</span> 5, <span class="ui">Anillos</span> 1. En la vista, la casa lleva un ajedrez.</li>
+  <li>Gira la rueda sobre el <span class="ui">Editor UV</span> para que se vea todo el mosaico, y orbita la casa. Apunta a una cara en el modelo y se ilumina también en la ventana; lo mismo funciona al revés.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-enter-play.webp"><img src="../img/uvmap-enter.webp" width="1280" height="740" loading="lazy" alt="El espacio de trabajo UV recién abierto: el Editor UV con un mosaico abarrotado, la casa a rayas de colores vivos y el panel con la lista de cuatro tipos de problema."></a>
+  <figcaption><span class="ui">UV</span> en la barra lateral, y luego un vistazo a las dos mitades del espacio de trabajo.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/uvmap-before.webp" width="960" height="575" loading="lazy" alt="El mosaico con todas las islas apiñadas en su mitad inferior, y la casa al lado con bandas de color estiradas por sus paredes y su tejado.">
+  <figcaption>Antes. El ajedrez debería ser cuadrados de un solo tamaño. Aquí son rayas: paredes enteras están comprimidas en una astilla del mosaico, unas encima de otras.</figcaption>
+</figure>
+<p>Nadie dispuso este mapa. Es lo que dejó el modelado, y una textura puesta ahora sobre la casa se emborronaría como lo hace el ajedrez. Todas las filas de la lista de problemas han desaparecido al final del paso 9.</p>
+
+<h2 id="shaded">3. Mira dónde se rompe el mapa</h2>
+<p>El ajedrez muestra el estiramiento y oculta los cortes. La segunda placa de la <a href="navigation.html#menu-modes">barra de la vista</a> cambia eso: su descripción emergente es «Cómo se dibuja el modelo», y en este espacio de trabajo ofrece tres filas.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/uvmap-shaded-play.webp"><img src="../img/uvmap-shaded.webp" width="640" height="760" loading="lazy" alt="La casa iluminada y blanca con sus aristas dibujadas, una línea roja alrededor de la base y una línea roja atravesando el hastial."></a>
+    <figcaption><span class="ui">Sin sombreado</span>, y luego <span class="ui">Sombreado</span>. El rojo es un corte; las demás líneas son aristas corrientes.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Haz clic en la placa, en la que se lee <span class="ui">Ajedrez</span>, y elige <span class="ui">Sin sombreado</span>. La casa queda de un blanco plano con sus aristas dibujadas.</li>
+      <li>Ábrela otra vez y elige <span class="ui">Sombreado</span>: las mismas líneas sobre una superficie iluminada, que es más fácil de leer mientras se orbita. La grabación se queda ahí hasta el final.</li>
+      <li>Mira las líneas rojas. Cada una es un corte: una arista donde el mapa ya se rompe. Son las del propio archivo, ya que todavía no se ha marcado nada. Una cruza el hastial en línea recta.</li>
+    </ol>
+    <div class="note"><p><strong>El panel dice 0 costuras, y la casa tiene líneas rojas.</strong> Las dos cosas son ciertas. La tarjeta <span class="ui">Cortar</span> cuenta las costuras que marcas tú, y las líneas son roturas con las que venía el archivo. Recuerda la que atraviesa el hastial: el paso 6 la quita.</p></div>
+  </div>
+</div>
+
+<h2 id="base">4. La primera costura: alrededor de la base</h2>
+<p>Una costura se marca sobre aristas, así que primero cambia el nivel. El espacio de trabajo se abre en <span class="ui">Auto</span>, donde un clic toma una arista si hay una al alcance y, si no, la cara. La grabación elige <span class="ui">Arista</span>, para que un clic solo pueda ser una arista.</p>
+<ol>
+  <li>En el grupo <span class="ui">Selección</span> de la cinta de opciones, pulsa el botón de nivel cuya descripción emergente dice «Aristas UV», o pulsa <kbd>2</kbd>. La barra de estado que hay bajo la vista empieza ahora por <span class="ui">Arista</span> y lista lo que hace un clic: «Clic: arista · Doble clic: bucle · Arrastrar: marco · J: camino · C: marcar costura · Mayús+C: quitar».</li>
+  <li>Haz clic en una arista del canto donde la parte superior de la base se une a su lateral. Toma el color de la selección, y en el <span class="ui">Editor UV</span> se dibuja una caja a su alrededor.</li>
+  <li>Pulsa <span class="ui">Bucle</span> (<kbd>Mayús</kbd>+<kbd>L</kbd>). La selección sigue de arista en arista hasta haber dado la vuelta a la base. Un doble clic en la arista hace lo mismo.</li>
+  <li>Pulsa <span class="ui">Marcar costura</span> (<kbd>C</kbd>): «Corta las aristas seleccionadas; en caras, su borde, para que salgan como su propia isla». El bucle se vuelve rojo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-base-play.webp"><img src="../img/uvmap-base.webp" width="1280" height="785" loading="lazy" alt="La casa desde una esquina con una línea alrededor del canto superior de su base, y la tarjeta Cortar del panel indicando 42 costuras."></a>
+  <figcaption>Nivel de arista, un clic, <span class="ui">Bucle</span>, <span class="ui">Marcar costura</span>.</figcaption>
+</figure>
+<p>Con la primera marca cambian tres cosas. La tarjeta <span class="ui">Cortar</span> empieza a contar: 42 costuras en la grabación. La primera línea del panel pasa de 5 islas a 6, porque el bucle ha separado una pieza del resto. Y la pestaña recibe un punto: el documento tiene una edición que guardar.</p>
+
+<h2 id="loops">5. Tres bucles más</h2>
+<p>Cada canto son las mismas tres pulsaciones: clic en una de sus aristas, <span class="ui">Bucle</span>, <span class="ui">Marcar costura</span>. Orbita hasta que la arista que quieres esté bien a la vista antes de hacer clic. Un clic en la arista equivocada se corrige haciendo clic en la correcta.</p>
+<ol>
+  <li>Lo alto de las paredes. Orbita desde abajo y haz clic en una arista donde una pared se une a la parte inferior del alero, y luego <span class="ui">Bucle</span> y <span class="ui">Marcar costura</span>. La tarjeta indica 52.</li>
+  <li>El borde del tejado. Haz clic en una arista un poco más arriba, donde la parte inferior del alero se une al canto del tejado, y luego <span class="ui">Bucle</span> y <span class="ui">Marcar costura</span>: 58. Ahora dos líneas rojas dan la vuelta a la casa, una encima de la otra, con la banda de debajo del alero entre ellas.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-walls-play.webp"><img src="../img/uvmap-walls.webp" width="1280" height="785" loading="lazy" alt="La casa desde abajo con dos líneas rojas bajo su tejado y, en el Editor UV, una isla torcida que se sale del mosaico. Una línea naranja en el panel dice que una isla se superpone ahora a otra."></a>
+  <figcaption>Dos bucles, y el mapa da un salto: de eso trata el aviso de abajo.</figcaption>
+</figure>
+<div class="note warn"><p><strong>El mapa se mueve mientras cortas, y eso no es un error.</strong> La segunda de estas costuras raja una isla y la abre, y <span class="ui">Despliegue en vivo</span> la vuelve a aplanar al instante: «Volver a resolver las islas libres al cambiar marcas y fijaciones». En el <span class="ui">Editor UV</span> una pieza torcida se sale ahora del mosaico, y una línea naranja en lo alto del panel, repetida al pie de la ventana, dice que se superpone a otra isla y ofrece <span class="ui">Empaquetar (Mayús+P)</span>. Deja el botón en paz. Empaquetar va al final, sobre todas las islas a la vez, y lo hace el paso 8. La grabación tampoco lo pulsa; la línea se va con el siguiente clic.</p></div>
+<ol start="3">
+  <li>El marco del hastial. El hastial rehundido queda dentro de un marco, y el contorno del marco son tres tramos de aristas: subiendo por una pendiente, bajando por la otra y a lo largo del pie. Haz clic en una arista de un tramo y pulsa <span class="ui">Bucle</span>; mantén pulsada <kbd>Mayús</kbd> para el tramo siguiente, de modo que se añada a la selección y no la sustituya. La grabación tiene una pendiente seleccionada cuando empieza el clip y añade las otras dos. <span class="ui">Marcar costura</span>: 68 costuras y 11 islas.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-trim-play.webp"><img src="../img/uvmap-trim.webp" width="1280" height="785" loading="lazy" alt="Un extremo de la casa con un contorno rojo alrededor del marco de su hastial, y el panel indicando 11 islas y 68 costuras."></a>
+  <figcaption>El contorno del marco, en tres tramos. <span class="ui">Espejo</span> marca las mismas cinco aristas en el otro hastial.</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">Bucle</span> solo llega hasta donde lo conduce la malla.</strong> Antes de este clip la grabación pasa unos segundos pulsándolo sobre aristas que no tienen adónde ir. Un bucle sigue adelante donde hay un único camino recto, y se detiene en una esquina. Cuando no añada nada, selecciona el tramo siguiente con <kbd>Mayús</kbd> pulsada, o marca la arista por sí sola, como hace cinco veces el paso 7.</p></div>
+
+<h2 id="gable">6. Quita un corte: el hastial</h2>
+<p>Ahora, la línea roja del paso 3. Es un corte con el que venía el archivo, por la mitad del hastial, y dejaría el hastial en dos islas, con una junta atravesando la pared que más merece pintarse de una sola pieza. Nada de lo que añade costuras lo quitará. Se quita a mano, y sobre caras, no sobre la arista.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-wheel.webp" width="330" height="600" loading="lazy" alt="La rueda abierta sobre la casa: un anillo de ocho comandos con Otra vez: Alrededor de la selección en su centro y, debajo, una lista en la que Quitar costuras internas está iluminado.">
+  </figure>
+  <div>
+    <ol>
+      <li>Pulsa el botón de nivel cuya descripción emergente dice «Polígonos», o <kbd>3</kbd>.</li>
+      <li>Haz clic en la cara superior del hastial, y luego clic con <kbd>Mayús</kbd> en la inferior. Dos caras y nada más.</li>
+      <li>Haz clic derecho en la vista. Se abre la rueda, con una lista bajo su anillo. Elige <span class="ui">Quitar costuras internas</span>. Todas las costuras entre dos caras seleccionadas desaparecen, y las piezas se cosen en una sola isla. La línea que atraviesa el hastial se dibuja ahora como cualquier otra arista.</li>
+      <li>Orbita hasta el otro extremo de la casa y haz lo mismo con el otro hastial.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-gable-clear-play.webp"><img src="../img/uvmap-gable-clear.webp" width="1280" height="785" loading="lazy" alt="Un extremo de la casa: el hastial dentro de su marco, sin ninguna línea roja que lo atraviese."></a>
+  <figcaption>El camino que sigue la grabación: el hastial elegido, y luego la rueda y <span class="ui">Quitar costuras internas</span>. Su selección es más amplia que dos caras, y de eso trata el segundo aviso de abajo.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-othergable.webp" width="745" height="560" loading="lazy" alt="El otro extremo de la casa, visto desde encima de su alero: una línea roja sigue atravesando el hastial.">
+    <figcaption>El hastial del fondo en el último minuto de la grabación. Su corte sigue ahí.</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>La grabación limpia un hastial y no el otro.</strong> <span class="ui">Espejo</span> estaba encendido, y sí repite <span class="ui">Marcar costura</span> en el lado opuesto de la casa. Esta fila de la rueda actúa sobre las caras que están seleccionadas y en ningún otro sitio. Así que el hastial del fondo conserva su línea roja hasta el último fotograma, y en el mapa que guarda la grabación ese hastial son dos islas. Haz los dos extremos.</p></div>
+    <div class="note warn"><p><strong>Selecciona las dos caras, no la isla.</strong> Por el camino la grabación cambia al nivel <span class="ui">Isla</span>, lo que amplía la selección del hastial a todo lo que está unido a él: también el marco. La limpieza se lleva entonces todo lo que queda dentro: las cinco costuras marcadas un minuto antes en el paso 5, con lo que la tarjeta baja de 68 a 63, y las roturas que el archivo tenía a través del propio marco. Sin nada que lo cruce, ese marco sale como un anillo en el paso 9.</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>Lo que no funciona, de los cuarenta segundos anteriores al clip.</strong> Con solo la propia arista del corte seleccionada, la grabación va a <span class="ui">Quitar costura</span> en la cinta de opciones, y la línea se queda. También prueba <span class="ui">Alrededor de la selección</span>, que es lo contrario de lo que se quiere: «Corta el borde de las caras que cubre la selección, desde cualquier nivel». El centro de la rueda lo sigue nombrando como el último comando. Con caras seleccionadas, la barra de estado detalla qué tecla hace qué: «Clic: cara · Doble clic: pieza · Arrastrar: marco · C: cortar el borde · Mayús+C: quitar las costuras de dentro · U: desplegar solo estas».</p></div>
+
+<h2 id="roof">7. El tejado, y las aristas cortas</h2>
+<p>De vuelta en el nivel <span class="ui">Arista</span> (<kbd>2</kbd>): un bucle más, y luego las aristas a las que no llega ningún bucle.</p>
+<ol>
+  <li>Haz clic en una arista donde una pendiente del tejado se une al caballete.</li>
+  <li><span class="ui">Bucle</span>, y luego <span class="ui">Marcar costura</span>. La tarjeta pasa de 63 a 71, y lo alto de la otra pendiente se marca con ella.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ridge-play.webp"><img src="../img/uvmap-ridge.webp" width="1280" height="785" loading="lazy" alt="El tejado de frente con una línea a lo largo de lo alto de su pendiente, bajo el caballete, y la tarjeta indicando 71 costuras."></a>
+  <figcaption>Lo alto de una pendiente. La otra se marca con ella.</figcaption>
+</figure>
+<ol start="3">
+  <li>Lo que queda son aristas cortas por las que no pasa ningún bucle. Cada una es un clic y un <span class="ui">Marcar costura</span>, y la tarjeta sube de dos en dos, porque <span class="ui">Espejo</span> marca su gemela en el otro extremo de la casa: 73, 75, 77, 79, 81.</li>
+  <li>En el orden de la grabación: dos en los extremos del tejado, donde termina el caballete; una esquina vertical de las paredes, en la parte de atrás; y dos en las esquinas achaflanadas de la base, donde el bucle del paso 4 pasó de largo junto a una arista corta.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-leftovers-play.webp"><img src="../img/uvmap-leftovers.webp" width="1280" height="785" loading="lazy" alt="La parte de atrás de la casa de cerca, con líneas rojas bajando por una esquina de las paredes y en la esquina achaflanada de la base, y la tarjeta indicando 81 costuras."></a>
+  <figcaption>Cinco aristas cortas, una tras otra. El clip salta de una a otra.</figcaption>
+</figure>
+<div class="note warn"><p><strong>El nivel equivocado.</strong> A mitad de camino la grabación va a por el nivel <span class="ui">Isla</span> y cae en el botón de al lado, <span class="ui">Malla</span>. El siguiente clic pone toda la casa del color de la selección, el cuadro de lo alto del <span class="ui">Editor UV</span> indica Malla 0 donde decía <span class="ui">Todas las mallas</span>, y la barra de estado empieza por <span class="ui">Malla</span>. No se estropea nada: ese nivel elige con qué mallas trabaja el espacio de trabajo, y este modelo tiene una. Pulsa el nivel que querías, o <kbd>6</kbd> para volver a las UV.</p></div>
+<figure class="cut">
+  <img src="../img/uvmap-meshlevel.webp" width="960" height="604" loading="lazy" alt="Toda la casa en el color de la selección, el cuadro del Editor UV indicando Malla 0 y una barra de estado que empieza por Malla.">
+  <figcaption>El desliz: toda la casa seleccionada en el nivel <span class="ui">Malla</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Buscar lo que sigue unido.</strong> En el nivel <span class="ui">Isla</span> (<kbd>4</kbd>), apuntar al modelo ilumina una isla cada vez, en la vista y en el <span class="ui">Editor UV</span>. Así es como la grabación encuentra las últimas esquinas de la base: la banda a la que apunta sigue más allá de una esquina en la que debería detenerse.</p></div>
+
+<h2 id="quick">8. Aplanar y empaquetar: Despliegue rápido</h2>
+<p>Las costuras dicen por dónde puede separarse la superficie. Aplanar cada pieza, ponerla a escuadra, darles a todas una misma escala y empaquetarlas en el mosaico es un solo comando.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-seams.webp" width="745" height="885" loading="lazy" alt="La casa de frente con líneas rojas a lo largo de cada canto y cada esquina.">
+    <figcaption>Todas las costuras que la grabación marca a mano: 81 en la tarjeta.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Haz clic en <span class="ui">Desplegar</span> en la cinta de opciones. Con este ancho el grupo está plegado en un solo botón, y el clic lo abre.</li>
+      <li>Apunta a <span class="ui">Despliegue rápido</span> («Un mapa completo en un paso: costuras, despliegue, apilado u orientación, densidad y empaquetado») y elige <span class="ui">Superficie dura</span>. Es el de edificios, máquinas, estructuras, y su descripción emergente es su receta: «Costuras en ángulos agudos, desplegar, orientar, rectángulos, igualar densidad, empaquetar. También: mecánico, estructura, arquitectura».</li>
+      <li>Pregunta antes de reemplazar un mapa que venía con el archivo. Las 10 islas que nombra son aquellas sobre las que todavía no se ha trabajado: la primera línea del panel indica 16 islas, 6 tocadas. Pulsa <span class="ui">Volver a desplegar</span>. <span class="ui">Deshacer</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) recupera el mapa antiguo.</li>
+      <li>El mosaico se llena de piezas de bordes rectos, y la lista de problemas del panel se reduce a una fila.</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/uvmap-ask.webp" width="380" height="122" loading="lazy" alt="Un cuadro que pregunta: ¿Volver a desplegar las 10 islas de SimpleHouse? Se reemplazará el diseño original. Deshacer lo restaura. Sus botones son Volver a desplegar y Cancelar.">
+    </figure>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-quick-play.webp"><img src="../img/uvmap-quick.webp" width="1280" height="785" loading="lazy" alt="El mosaico empaquetado con piezas rectas, la casa al lado, y el panel indicando 34 islas, 127 costuras y Anillos 2."></a>
+  <figcaption>Tres clics y una respuesta: 34 islas, y un solo tipo de problema pendiente.</figcaption>
+</figure>
+<p>La tarjeta indica ahora 127 costuras: el preajuste ha marcado 46 por su cuenta. Corta cada arista donde dos caras se unen con más que el ángulo del deslizador que hay junto a <span class="ui">Por ángulo</span> en la tarjeta <span class="ui">Cortar</span>, que es de 60 grados hasta que lo cambias, y las añade a las costuras que ya había. Nunca quita ninguna, y por eso el hastial hubo que limpiarlo a mano.</p>
+<div class="note warn"><p><strong>La mayoría de los bucles de los pasos 4, 5 y 7 no hacían falta.</strong> Van por esquinas a escuadra, y esas son las que el preajuste corta por sí solo. Pulsado sobre la casa tal como viene, sin nada marcado, <span class="ui">Superficie dura</span> da 27 islas sin superposición ni estiramiento, dos de ellas anillos. Lo que no puede hacer es quitar un corte, así que cada hastial se queda en dos piezas a menos que antes se haga el paso 6. Y solo corta donde las caras se unen con más que su ángulo: una junta que quieras a través de una superficie plana o suavemente curvada te toca marcarla a ti. En un modelo tuyo, quita a mano los cortes que no quieras, marca a mano las juntas que ningún ángulo delata, y deja las esquinas a escuadra para el preajuste.</p></div>
+
+<h2 id="rings">9. Anillos</h2>
+<p>Queda una fila, <span class="ui">Anillos</span> 2, y una línea naranja en lo alto del panel dice que una isla salió como un anillo y que hay que cortarlo para extenderlo recto. Un anillo es una banda de caras que da la vuelta completa a algo y se une consigo misma. No tiene un extremo desde el que desenrollarse, así que queda plana como un marco con el centro vacío. La casa de la grabación tiene dos. El primero es la banda de debajo del alero, que los dos bucles del paso 5 soltaron por arriba y por abajo sin cortarla de través.</p>
+<ol>
+  <li>Encuéntralo. Pulsa el botón de nivel cuya descripción emergente dice «Islas enteras» (<kbd>4</kbd>) y haz clic en el anillo en el <span class="ui">Editor UV</span>. Sus caras se iluminan en el modelo, dando toda la vuelta bajo el tejado. <span class="ui">Seleccionar</span>, en la fila <span class="ui">Anillos</span>, selecciona todos los anillos a la vez.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-result-play.webp"><img src="../img/uvmap-result.webp" width="1280" height="785" loading="lazy" alt="El Editor UV ampliado sobre un anillo de seis lados con el centro vacío y, en la casa, la banda de debajo del alero en el color de la selección."></a>
+  <figcaption>El anillo de la ventana es la banda de debajo del alero en el modelo.</figcaption>
+</figure>
+<ol start="2">
+  <li>Córtalo de través. En el nivel <span class="ui">Arista</span> (<kbd>2</kbd>), haz clic en una de las aristas cortas que cruzan la banda, en una esquina de la parte de atrás de la casa, donde una junta se ve menos.</li>
+  <li><span class="ui">Marcar costura</span>. La fila baja a <span class="ui">Anillos</span> 1, y la tarjeta indica 129: la arista y su reflejo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-soffit-play.webp"><img src="../img/uvmap-ring-soffit.webp" width="1280" height="785" loading="lazy" alt="La parte de atrás de la casa con una arista roja corta atravesando la banda de debajo del alero en una esquina, y el panel indicando Anillos 1."></a>
+  <figcaption>Una arista a través de la banda, en la parte de atrás.</figcaption>
+</figure>
+<ol start="4">
+  <li>En el <span class="ui">Editor UV</span> la banda sigue pareciendo un anillo. Se ha rajado, no se ha enderezado. Abre <span class="ui">Desplegar</span> y ejecuta otra vez <span class="ui">Despliegue rápido</span> con <span class="ui">Superficie dura</span>. Esta vez no pregunta nada, porque sobre todas las islas se ha trabajado desde que el archivo las dispuso, y la banda sale abierta.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-again-play.webp"><img src="../img/uvmap-again.webp" width="1280" height="785" loading="lazy" alt="El mosaico reempaquetado: el anillo ha desaparecido, y dos piezas con forma de hastial descansan a lo largo de la parte inferior."></a>
+  <figcaption>El preajuste por segunda vez, sin pregunta.</figcaption>
+</figure>
+<ol start="5">
+  <li>El segundo anillo es el marco que rodea el hastial que el paso 6 limpió con demasiada amplitud. Si allí seleccionaste solo las dos caras, no lo tienes. Haz clic en la arista corta que cruza el marco en una de sus esquinas inferiores, y pulsa <span class="ui">Marcar costura</span>. El panel dice <span class="ui">Sin problemas</span>. El preajuste, una vez más, extiende el marco abierto; el siguiente clip empieza con ello.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-trim-play.webp"><img src="../img/uvmap-ring-trim.webp" width="1280" height="785" loading="lazy" alt="Una esquina inferior del marco del hastial vista de cerca, y el panel indicando 38 islas, 133 costuras y Sin problemas."></a>
+  <figcaption>El marco cortado en una esquina inferior. Aquí la grabación está muy ampliada; la arista es la corta donde el pie del marco se une a su pendiente.</figcaption>
+</figure>
+<div class="note"><p><strong>El programa cortará un anillo por ti.</strong> El botón <span class="ui">Cortarlo</span> de la línea naranja, y <span class="ui">Arreglar</span> en la fila <span class="ui">Anillos</span>, eligen ellos mismos una costura. La grabación corta a mano, lo que le permite poner la junta en la parte de atrás. Qué bandas salen como anillos depende de lo que se cortó antes de ejecutar el preajuste, así que las tuyas pueden no ser las de la grabación: <span class="ui">Seleccionar</span>, en la fila, las muestra.</p></div>
+<div class="note warn"><p><strong>Bastan dos despliegues.</strong> La grabación ejecuta el preajuste tres veces: después de las costuras a mano, después del primer anillo y después del segundo. La primera muestra dónde están los anillos. Córtalos todos, y una ejecución más los extiende juntos.</p></div>
+<div class="note warn"><p><strong>Una banda cortada una sola vez se abre en una herradura.</strong> El mapa que guarda la grabación tiene tres, cada una con mosaico vacío entre sus brazos. El panel no encuentra ningún problema en eso, y no es el uso más ajustado del mosaico. Corta una banda en cada esquina y cada lado se convierte en una isla propia.</p></div>
+<div class="note warn"><p><strong>A través del tejado.</strong> Entre los dos anillos la grabación gira la rueda una vez de más, y la vista pasa al interior de la casa: todo aristas y ninguna pared. Gira la rueda hacia atrás para salir. Los clips lo omiten.</p></div>
+
+<h2 id="save">10. Comprueba y guarda</h2>
+<ol>
+  <li>Orbita una vez alrededor de la casa, también por debajo. Cada línea roja es una costura, y el panel dice <span class="ui">Sin problemas</span>.</li>
+  <li>Vuelve a poner el ajedrez un momento: la segunda placa de la barra de la vista, <span class="ui">Ajedrez</span>. Cuadrados de un solo tamaño por toda la casa es el aspecto que tiene un mapa uniforme. La grabación se queda en <span class="ui">Sombreado</span>.</li>
+  <li>Pulsa <span class="ui">Guardar</span> en la cinta de opciones (<kbd>Ctrl</kbd>+<kbd>S</kbd>). La parte superior derecha de la ventana dice que el archivo se ha guardado, y el punto de la pestaña desaparece.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-save-play.webp"><img src="../img/uvmap-save.webp" width="1280" height="740" loading="lazy" alt="Toda la ventana: el mosaico empaquetado, la casa de frente, Sin problemas en el panel y Guardado: SimpleHouse.wem arriba a la derecha."></a>
+  <figcaption>El preajuste una última vez, un vistazo al resultado y <span class="ui">Guardar</span>.</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">Guardar</span> escribe encima del archivo que abriste.</strong> Si ese es el de ejemplo, pulsa antes <span class="ui">Guardar como</span> y dale a tu casa un nombre propio. El ejemplo se queda entonces como vino, para un segundo intento o para la siguiente persona.</p></div>
+
+<h2 id="paint">Y después: píntala</h2>
+<p>El mapa decide dónde cae la pintura. La pintura en sí se hace en un programa de pintura, y FBX es el camino hasta él: lleva la malla y este mapa, y casi todos esos programas lo leen.</p>
+<ol>
+  <li>Pulsa <span class="ui">Exportar</span> en el grupo <span class="ui">Documento</span> de la cinta de opciones y elige <span class="ui">Exportar a FBX</span>.</li>
+  <li>El cuadro que se abre dice lo que escribe: «Escribe este modelo como Autodesk FBX, con su esqueleto, su piel y sus animaciones.» La casa no tiene esqueleto ni animación, así que la malla y su mapa son todo el archivo.</li>
+  <li>Abre el <code>.fbx</code> en lo que uses para pintar. Substance 3D Painter, ArmorPaint, 3DCoat y Blender pintan sobre el propio modelo y escriben la textura como una imagen. Photoshop, GIMP y otros editores 2D pintan la imagen plana; para esos, haz que uno de los programas 3D escriba primero el diseño, como guía sobre la que pintar.</li>
+</ol>
+<p>La imagen terminada vuelve a través de <a href="materials.html">Materiales</a>. En su pestaña <span class="ui">Texturas</span>, <span class="ui">Nueva</span> y luego <span class="ui">Desde disco</span> la añaden al modelo, y sobre ella se crea un material: «Añadir un material, en cada perfil que contiene este modelo, con la textura seleccionada.» <a href="tutorial-materials.html">Perfiles y materiales para la casa</a> lo hace con esta casa, paso a paso.</p>
+<p>La carpeta <code>samples</code> tiene un conjunto pintado de esta manera, en su carpeta <code>House</code>: <code>House_Albedo.dds</code>, <code>House_Normal.dds</code> y <code>House_ORM.dds</code>. Se pintaron sobre el mapa de la grabación, así que encajan con <code>SimpleHouseUnwrapped.wem</code>. Un mapa que hayas hecho tú coloca sus islas en otros sitios y necesita una pintura propia.</p>
+<div class="note"><p><strong>Pinta cuando el mapa sea definitivo.</strong> Una textura se pinta para un solo diseño: mueve una isla después y la pintura ya no cae donde se puso. La página <a href="uv.html">UV</a> dice cómo cambiar un mapa y conservar una pintura, mediante un segundo conjunto.</p></div>
+
+</article>
+    <footer>
+      <p>Las imágenes están tomadas del programa y los nombres de sus controles se leen de sus propios catálogos, así que cada página describe la compilación con la que venía. Las imágenes muestran la interfaz en inglés.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III son marcas comerciales de Blizzard Entertainment, Inc. WhiteoutFlakes es un proyecto independiente, que no está afiliado a Blizzard ni cuenta con su respaldo, y solo lee recursos que el usuario ya posee.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チュートリアル：グラントの静止ポーズ - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
+<a class="sec" href="workshop.html#work">作業の流れ</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のプロファイルとマテリアル</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 足りないものを確かめる</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#more">5. さらに 3 つを、残りの 2 つの入口から</a>
+<a class="sec" href="tutorial-materials.html#material">6. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">8. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#save">10. 見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-repose">
+<p class="eyebrow">チュートリアル</p>
+<h1>チュートリアル：グラントの静止ポーズ</h1>
+<p class="standfirst">Warcraft III の Definitive Edition のモデルは、再生は正しく、静止は正しくありません。アニメーションが動かしていないとき、グラントは、斧を頭の上に掲げ、ねじれてしゃがんだ姿になっています。<span class="ui">ポーズ付け</span>で、作業に使える静止ポーズを与えます。1 回押すだけで、その Reforged のモデルが静止しているポーズで立たせ、頭と手は手作業で整えます。そして、すべてのアニメーションが元どおりに再生されるまま、そのポーズを静止ポーズにします。8 つのステップがあり、それぞれが再生できるクリップになっています。すべて、<span class="ui">ノード</span>で行います。</p>
+
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/repose-before.webp" width="800" height="760" loading="lazy" alt="「ノード」ワークスペースのグラント。ファイルの静止ポーズのままで、しゃがんでねじれ、斧を持った腕を頭の上に上げている。その上に、スケルトンが白で描かれている。">
+    <figcaption>ゲームに収録されている静止ポーズ。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/repose-done.webp" width="800" height="760" loading="lazy" alt="同じグラントが、ビューに正対して立ち、両腕を外側へ下向きに伸ばしている。スケルトンは白で描かれている。">
+    <figcaption>ステップ 7 のあとの静止ポーズ。</figcaption>
+  </figure>
+</div>
+<p><strong>静止ポーズ</strong>とは、何もアニメーションしていないときの、モデルの姿勢です。ゲームがこれを見せることは、決してありません。常に何かのアニメーションが再生されていて、各アニメーションは、静止ポーズがどうであっても、すべてのボーンの行き先を指定するからです。エディターでは、これが常に見えています。<span class="ui">ノード</span>は静止ポーズで開き、モデリングも、スキニングも、ポーズ付けも、すべてそこから始まります。Reforged のモデルは、腕を外側へ下げて、立った姿で静止しています。Definitive Edition のモデルはそうではなく、ほかの作業の多くに取りかかる前に、まず立たせなければなりません。このページで行うのは、その作業です。</p>
+<p>各ステップは、この作業の録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。モデルはゲーム自身のアーカイブから取り出すので、Definitive Edition のアートを含む Warcraft III が、プログラムが見つけられる場所にインストールされている必要があります。ゲームに書き戻すものは、何もありません。ウィンドウの各部になじみがなければ、先に<a href="index.html">ウィンドウ</a>を読んでください。この作業を行うワークスペースについては、<a href="nodes.html">ノード</a>を読んでください。</p>
+<div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。クリップに音声はなく、録画の中の間は短くしてあります。</p></div>
+<div class="note warn"><p><strong>琥珀色の縁取りのボックスは、注意書きです。</strong>録画は初めての試みで、それが表れています。間違った関節を回し、2 回のドラッグを元に戻し、両手をそれぞれ目分量で動かし、必要のなかったチェックを 1 つ入れ、保存せずに終わっています。それぞれ、起こった箇所に印を付け、代わりにどうすればよいかを示してあります。</p></div>
+
+<h2 id="tools">使うもの</h2>
+<p>8 個あり、プログラム自身の言葉で示します。それぞれをいつ押すかは、下のステップで説明します。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>ツール</th><th>場所</th><th>ツールチップの内容</th><th>キー</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">モデルを編集</span></td><td><span class="ui">プレビュー</span>でのリボン</td><td>このモデルを編集可能なドキュメントに変換します</td><td></td></tr>
+      <tr><td><span class="ui">ポーズ付け</span></td><td>リボンの<span class="ui">変換</span>グループ</td><td>ポーズ付け：任意のノードを移動・回転するとメッシュが追従します。ポーズが整ったら静止ポーズにします。Tポーズツールはこの中にあります。</td><td></td></tr>
+      <tr><td><span class="ui">解く</span></td><td><span class="ui">ポーズ付け</span>タブ</td><td>リグ記録が名前を付けたすべての肢を正準方向へ伸ばします。手で動かしたものはそのままです。</td><td></td></tr>
+      <tr><td><span class="ui">リスト</span></td><td>リボンの<span class="ui">選択</span>グループ</td><td>モデルの全ノードの一覧から選択します。ツリーで行を選び (Ctrl と Shift で追加)、「選択」を押します。</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">移動</span>、<span class="ui">回転</span></td><td>リボンの<span class="ui">変換</span>グループ</td><td>2 つのギズモ。<span class="ui">ポーズ付け</span>がオンの間は、ギズモで動かしたものがポーズに入り、メッシュがそれに従います。</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">オートIK</span></td><td><span class="ui">ポーズ付け</span>がオンの間、<span class="ui">座標系</span>と<span class="ui">スナップ</span>の下</td><td>ポーズ付け中の自動IK: オンのとき、移動は手や足で届かせ、肘や膝を振り、接地した足を残したまま体を動かします。オフのとき、移動はそのノード自体を動かします。どちらでも変更はポーズに入り、キーには入りません。</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">ミラー</span></td><td><span class="ui">ポーズ付け</span>タブの上部</td><td>手足、または単独で移動・回転したノードは、反対側の相方も人物を軸に鏡映しで一緒に動かします。</td><td></td></tr>
+      <tr><td><span class="ui">これを静止ポーズにする</span></td><td><span class="ui">ポーズ付け</span>タブの最後</td><td>メッシュ、ピボット、バインドフレーム、すべてのキーをこのポーズへ移し、ポーズを空にします。アニメーションの見た目は変わりません。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>全体を通して、2 つの言葉が出てきます。<strong>ポーズ</strong>は、<span class="ui">ポーズ付け</span>が組み立てるものです。関節ごとの回転や移動で、静止ポーズの上に重ねられ、作ったときと同じくらい簡単に捨てられます。<strong>静止ポーズ</strong>は、モデルそのものです。ステップ 3 から 6 では、モデルには何も触れません。ステップ 7 で、一度だけ触れます。</p>
+
+<h2 id="open">1. グラントを開く</h2>
+<p>Definitive Edition のアートは、ゲームの <code>_de.w3mod</code> フォルダーにあります。Reforged のアートは、その隣の <code>_hd.w3mod</code> にあります。</p>
+<ol>
+  <li>リボンの<span class="ui">ツール</span>グループの<span class="ui">ストレージ</span>を押します。ビューの上に、<span class="ui">ストレージエクスプローラー</span>が開きます。</li>
+  <li>ゲームとして Warcraft III を選んだ状態で、<code>_de.w3mod</code>、<code>units</code>、<code>orc</code> と下りていき、<code>grunt</code> まで進みます。録画のエクスプローラーは、ファイルをツリーで表示していて、以前に開いたときのまま、最初からそこにいます。</li>
+  <li><code>grunt.mdx</code> をダブルクリックします。モデルは専用のタブで開いて再生され、ウィンドウの右上の行に、そのフルパスが表示されます。</li>
+  <li>隅の × 印で、エクスプローラーを閉じます。</li>
+  <li>録画では、このあと、リボンの<span class="ui">アニメーション</span>リストで <code>Stand 1</code> を選び、ビューを正面に向けています。グラントは、ゲームの中と同じように立ち、呼吸しています。ここでは、おかしなところは何も見えません。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-open-play.webp"><img src="../img/repose-open.webp" width="1280" height="740" loading="lazy" alt="プレビューで正面から見たグラント。斧を低く構えて立っていて、その上のリボンにはアニメーション Stand 1 が表示されている。"></a>
+  <figcaption>ゲームが再生するとおりのモデル。問題は、どのアニメーションにも現れないポーズにあります。</figcaption>
+</figure>
+
+<h2 id="edit">2. 編集モードに入り、「ノード」へ</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-optimize.webp" width="340" height="292" loading="lazy" alt="「モデルを編集」の下のリスト。チェックの入った選択肢が 6 つ、入っていない選択肢が 1 つあり、「編集」と「キャンセル」のボタンがある。ポインターは「編集」の上にある。">
+  </figure>
+  <div>
+    <ol>
+      <li><span class="ui">モデルを編集</span>を押します：「このモデルを編集可能なドキュメントに変換します」。その下に、変換で整理できるもののリストが開きます。</li>
+      <li><span class="ui">Tポーズが読むボーンを残す</span>は、チェックが入ったままにしておきます。そのツールチップ：「編集モードに入るときだけ。各四肢の関節と、その手や足のすべてのボーンを残し、ポーズ付けのTポーズツールが元のモデルと同じように手足を向けて回せるようにします。」そのあと、<span class="ui">編集</span>を押します。</li>
+      <li>レールで<span class="ui">ノード</span>を選びます。</li>
+      <li>アニメーションが止まり、モデルは静止ポーズになります。ファイルがメッシュをバインドしているのは、この姿です。正面から半分そっぽを向いてしゃがみ、片腕を頭の上に上げています。腰のあたりにある赤と白の破片は、腐敗アニメーション用の肉片で、ほかのアニメーションでは見えないようにしてあるものです。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-edit-play.webp"><img src="../img/repose-edit.webp" width="1280" height="740" loading="lazy" alt="編集モードのウィンドウ。レールでは「ノード」が点灯し、ビューの右側に、スケルトンが重ねて描かれたグラントがしゃがんでいる。"></a>
+  <figcaption><span class="ui">モデルを編集</span>、<span class="ui">編集</span>、次にレールの<span class="ui">ノード</span>。途中で、ポインターが一瞬 <span class="ui">UV</span> の上で止まりますが、押してはいません。</figcaption>
+</figure>
+<div class="note"><p><strong>このような静止ポーズでも、なぜ正しく再生されるのか。</strong>キーは、ボーンの行き先を、その静止位置から測って指定します。ボーンをおかしな位置で静止させ、すべてのキーにそれを打ち消す回転を与えると、アニメーションは、よい静止ポーズの上のものと同じに見えます。Definitive Edition のファイルの多くはそうなっていて、ゲームをプレイしている人が誰も気づかないのは、そのためです。</p></div>
+
+<h2 id="solve">3. ポーズ付けをオンにして、解く</h2>
+<p><span class="ui">ノード</span>では、<span class="ui">移動</span>と<span class="ui">回転</span>は、スキンの下でスケルトンをずらし、メッシュは元の位置に残します。<span class="ui">ポーズ付け</span>は、それを変えます：「ポーズ付け：任意のノードを移動・回転するとメッシュが追従します。ポーズが整ったら静止ポーズにします。Tポーズツールはこの中にあります。」</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-report.webp" width="315" height="545" loading="lazy" alt="ソルブのあとの「Tポーズ」セクション。5 つのチェック、「HDのAポーズ」と「厳密なT」のボタン、45 度のスライダー、「HD ツイン: grunt」の行、「解く」ボタンがあり、その下に腕と脚の 4 つの行と、「5度以上ずれている箇所はありません。」という行がある。">
+    <figcaption><span class="ui">解く</span>の下のレポート。手足 1 本につき 1 行で、どれだけ回したか、目標がどこから来たか、そこに届いたかどうかを示します。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>リボンの<span class="ui">変換</span>グループの<span class="ui">ポーズ付け</span>を押します。パネルは<span class="ui">ポーズ付け</span>タブに切り替わり、<span class="ui">座標系</span>と<span class="ui">スナップ</span>の下に、<span class="ui">オートIK</span> が点灯した状態で現れます。</li>
+      <li>タブの <span class="ui">Tポーズ</span>セクションには、5 つのチェックがあります。<span class="ui">腕</span>、<span class="ui">脚</span>、<span class="ui">手と足</span>、<span class="ui">左右対称</span>には、最初からチェックが入っています。録画では、<span class="ui">背骨と頭</span>にもチェックを入れ、ソルブが背骨、首、頭も回せるようにしています。</li>
+      <li>チェックの下の行には、「HD ツイン: grunt」と表示されています。プログラムが、ゲームの中から同じユニットの Reforged のモデルを見つけたということで、各ボーンは、そのモデルのボーンが向いている方向に向けられます。ツインがない場合は、Reforged のモデル全体にわたって測定したポーズが目標になります。</li>
+      <li><span class="ui">解く</span>を押します：「リグ記録が名前を付けたすべての肢を正準方向へ伸ばします。手で動かしたものはそのままです。」録画では、そこへ向かう途中で、ポインターが <span class="ui">HDのAポーズ</span>の上で止まります。そのツールチップに、このポーズがどういうものかが書かれています：「腕を45度下げて11度後ろへ、肘21度、膝を曲げ、足を11度外へ: Reforged HDリグの出荷時のポーズです。」</li>
+      <li>グラントが立ちます。タブの最初の行には、「ポーズ中 18 個、あなたの 0 個」と表示されています。18 個の関節が回され、手で回したものは 1 つもない、という意味です。タブの名前に点が付きます。ポーズもほかと同じ編集の 1 つで、<span class="ui">元に戻す</span>で取り消せるからです。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-solve-play.webp"><img src="../img/repose-solve.webp" width="1280" height="785" loading="lazy" alt="ソルブのあと、ビューに立っているグラント。両腕を外側へ下向きに伸ばしている。その横の「ポーズ付け」タブには、4 本の手足が目標どおりとして並んでいる。"></a>
+  <figcaption><span class="ui">ポーズ付け</span>、チェック 1 つ、そして<span class="ui">解く</span>。ここに至るまでに、腕は 89 度と 67 度、脚は 67 度と 99 度回されました。</figcaption>
+</figure>
+<div class="note"><p><strong>モデルは、まだ変わっていません。</strong>ポーズは静止ポーズの上に重なっていて、メッシュ、ピボット、キーは元のままです。<kbd>スペース</kbd> を押している間は、ポーズの代わりに静止ポーズが表示されます。タブの最後にある<span class="ui">ポーズを破棄</span>で、ポーズを空にできます：「すべてのノードを一度に静止位置へ戻します。」</p></div>
+
+<h2 id="head">4. 頭を持ち上げる</h2>
+<p>ソルブのあとも、グラントの頭はうつむいて片側を向いたままで、顔はツノの下に隠れています。レポートは、これを問題にしません。レポートの<span class="ui">頭</span>の行は、首の最後の関節から頭へ伸びるボーンを、ツインのものと比べます。顔がどちらを向いているかは見ておらず、その基準では、この頭は正しいのです。しかし、目で見ると違います。そこで、次の 2 つのステップは、目で見て行います。</p>
+<ol>
+  <li>リボンの<span class="ui">選択</span>グループの<span class="ui">リスト</span>を押します（<kbd>L</kbd>）。その上部のボックスに、<code>head</code> と入力します。ツリーには、一致する行と、その上位の行が残ります。<code>bone_head</code> をクリックし、<span class="ui">選択</span>を押します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-list-play.webp"><img src="../img/repose-list.webp" width="1280" height="871" loading="lazy" alt="ソルブのあと、正面から見たグラント。頭はうつむいていて、ギズモが頭に付いている。"></a>
+  <figcaption><span class="ui">リスト</span>、<code>head</code>、<code>bone_head</code>、<span class="ui">選択</span>。首の関節は互いに重なり合っていて、ビューでクリックすると、いちばん近いものが選ばれます。名前で選ぶほうが確実です。</figcaption>
+</figure>
+<div class="note warn"><p><strong>録画の最初の試みは、間違った関節に対するものです。</strong>このクリップの前に、録画では<span class="ui">リスト</span>を開き、<code>head</code> と入力して、<code>bone_head</code> の 2 行上にある <code>neck_C0_1_jnt</code> を選んでいます。その関節を<span class="ui">回転</span>で 2 回回し、2 回目の回転を<span class="ui">元に戻す</span>で取り消しています。1 回目の 10 度の回転は、「あなたの」ものの 1 つとして、最後までポーズに残ります。意図していない関節を回してしまったときは、タブの上部の数が元に戻るまで、<span class="ui">元に戻す</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）を押します。</p></div>
+<ol start="2">
+  <li><span class="ui">移動</span>（<kbd>W</kbd>）を選びます。ギズモの横のプレートに、ドラッグで何が起こるかが表示されます。頭では、<span class="ui">チェーン</span>と表示されます。頭はドラッグした先へ動き、それに合わせて首の関節が曲がります。</li>
+  <li>頭が真横から見えるところまで、オービットします。ギズモの四角は、平面内で動かすためのものです。その 1 つを上と後ろへドラッグして、頭が肩の上に来るようにします。録画では、斜め前から四角をドラッグし、次に正面から見て矢印をドラッグして、頭を中央に寄せています。</li>
+  <li>タブの最初の行は、手で設定したものも数えるようになり、ボタンの表示は「ソルブ — 自分の 2 個は維持」になります。もう一度ソルブしても、それらの関節には手を付けない、という意味です。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-move-play.webp"><img src="../img/repose-head-move.webp" width="1280" height="785" loading="lazy" alt="正面から見たグラント。頭はまっすぐ起き、頭には「移動」ギズモがあり、その下のプレートには「チェーン」と表示されている。"></a>
+  <figcaption><span class="ui">オートIK</span> をオンにして、頭に<span class="ui">移動</span>を使ったところ。首が曲がり、それと一緒に頭が起き上がります。</figcaption>
+</figure>
+<div class="note"><p><strong>レポートには頭が載るようになり、このステップを終えた時点で 45 度ずれていると表示されます。</strong>頭を持ち上げたことで、その行が測るボーンが、ツインのボーンから離れたからです。このモデルでは、この行と目で見た結果が一致しません。そして、ポーズが静止ポーズになるとき、この行を読むものは何もありません。目で見た結果に従ってください。</p></div>
+<div class="note warn"><p><strong>行きすぎたドラッグは、ドラッグで戻すのではなく、元に戻します。</strong>このクリップのあと、録画では、横からもう一度頭をドラッグし、レポートの値が跳ね上がったので、<span class="ui">元に戻す</span>を押しています。これが正しい対応です。<span class="ui">元に戻す</span>は首のすべての関節を正確に戻しますが、目分量での 2 回目のドラッグでは、そうはいきません。</p></div>
+
+<h2 id="turn">5. 頭を正面に向ける</h2>
+<ol>
+  <li>頭を選択したまま、<span class="ui">回転</span>（<kbd>E</kbd>）を選びます。プレートには<span class="ui">回す</span>と表示され、ギズモは、軸ごとに 1 つずつの、リングの組になります。</li>
+  <li>頭の周りに水平に寝ているリングをドラッグして、頭を正面に向けます。ギズモのところの数値表示が、ドラッグに合わせて変わります。録画では、37 度で止めています。</li>
+  <li>上を越え、後ろへ回り込むようにオービットして、残っているずれを確かめます。次に、立っているリングをドラッグして、顔を上に傾けます。録画では、17 度です。</li>
+  <li>正面から見ます。顔はまっすぐ前を向き、最初の行には「ポーズ中 19 個、あなたの 3 個」と表示されています。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-turn-play.webp"><img src="../img/repose-head-turn.webp" width="1280" height="785" loading="lazy" alt="斜め前から見たグラント。頭はまっすぐ起きて正面を向き、スケルトンが重ねて描かれていて、何も選択されていない。"></a>
+  <figcaption>2 つのリング。1 つは頭を正面に向け、もう 1 つは頭を上に傾けます。</figcaption>
+</figure>
+<div class="note"><p><strong>回している間、レポートの頭の行は変わりません。</strong>この行が測るのは頭へ伸びるボーンで、頭自身の関節を中心にした回転では、そのボーンは動かないからです。この行の値は、この 2 回の回転の前も後も、45.1 です。</p></div>
+
+<h2 id="hands">6. 手を外へ出す</h2>
+<p>このステップは、好みの問題です。ソルブは、腕を、Reforged のグラントと同じ位置に置きました。録画では、手を体からもっと離そうとしています。</p>
+<ol>
+  <li>手首の関節をクリックします。関節の上にポインターを置くと、クリックする前に、その名前が表示されます。これは <code>arm_L0_end_jnt</code> です。</li>
+  <li><span class="ui">移動</span>を選びます。手では、プレートに<span class="ui">届かせる</span>と表示されます。手はドラッグした先へ動き、そこに届くように、肘と肩が回ります。</li>
+  <li>ビューを正面に向け、ギズモの四角を外側へドラッグします。次に、もう一方の手首の <code>arm_R0_end_jnt</code> をクリックして、同じことをします。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-hands-play.webp"><img src="../img/repose-hands.webp" width="1280" height="785" loading="lazy" alt="正面から見たグラント。両腕が前より少し広がり、右の手首に「移動」ギズモがある。"></a>
+  <figcaption>手首、<span class="ui">移動</span>、ドラッグ。次に、もう一方の手首。</figcaption>
+</figure>
+<div class="note warn"><p><strong>それぞれの手を目分量でドラッグしたため、両腕は違う結果になっています。</strong>レポートでは、左腕は目標から 11.2 度と 12.5 度、右腕は 9.4 度と 11.0 度ずれています。最初のドラッグの前に、タブの上部にある<span class="ui">ミラー</span>にチェックを入れてください：「手足、または単独で移動・回転したノードは、反対側の相方も人物を軸に鏡映しで一緒に動かします。」そうすれば、1 回のドラッグで両腕が同じように動き、2 回目は必要ありません。</p></div>
+<figure class="cut">
+  <img src="../img/repose-off.webp" width="315" height="168" loading="lazy" alt="レポートの「まだずれている箇所」のリスト。両腕の 4 つの行が 9.4 度から 12.5 度のずれ、頭の 1 つの行が 45.1 度のずれになっている。">
+  <figcaption>両方のドラッグのあとの、レポートの内容。</figcaption>
+</figure>
+
+<h2 id="rest">7. 静止ポーズにする</h2>
+<ol>
+  <li>ビューの何もない部分をクリックして、何も選択されていない状態にし、フィギュアの周りをオービットします。モデルが変わる前の、最後の確認です。</li>
+  <li>タブを最後までスクロールします。<span class="ui">アニメーション</span>は<span class="ui">以前と同じに再生</span>に設定されています：「各クリップは以前とまったく同じに見えます。変わるのは静止ポーズだけです。復元したTポーズに必要なのはこれです。」そのままにします。</li>
+  <li><span class="ui">その結果</span>には、この変更の代償が、それを払う前に一覧表示されます。これを読んでください。各行の意味は、画像の横のリストにあります。</li>
+  <li><span class="ui">これを静止ポーズにする</span>を押します：「メッシュ、ピボット、バインドフレーム、すべてのキーをこのポーズへ移し、ポーズを空にします。アニメーションの見た目は変わりません。」最初の行は「ポーズ中 0 個、あなたの 0 個」に戻ります。フィギュアは動きません。ポーズが静止ポーズになり、その上に重なるものが何もなくなったからです。</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-would.webp" width="315" height="605" loading="lazy" alt="「ポーズ付け」タブの最後。「アニメーション」は「以前と同じに再生」に設定され、「アニメーションを優先」にチェックが入っている。「その結果」の下に 5 つの行、「不均一なスケール」で始まる 14 の行があり、「これを静止ポーズにする」と「ポーズを破棄」のボタンがある。">
+  </figure>
+  <div>
+    <ul>
+      <li><strong>ポーズ中 19 個、一緒に動くノード 121 個。</strong>ポーズの関節と、そこからぶら下がっているものすべてです。</li>
+      <li><strong>頂点を移動。</strong>メッシュは、立った姿で作り直されます。すべての頂点が、そのボーンが今置く位置へ移ります。</li>
+      <li><strong>キー 63188 個を書き換え、37 個を追加。</strong>すべてのアニメーションのすべてのキーが、新しい静止ポーズから測り直されます。アニメーションが同じ結果になるのは、このためです。</li>
+      <li><strong>最悪の頂点はモデルの 15.74%。</strong>1 つのボーンに従う頂点は、正確な位置に来ます。複数のボーンで共有されている頂点は、それぞれのボーンに違う向きへ引っ張られます。この値は、最も大きく引っ張られた頂点のずれを、モデルの大きさに対する割合で示したものです。</li>
+      <li><strong>不均一なスケール</strong>。ノード 1 つにつき 1 行です。これらの関節は、軸によって異なるスケールを持っていて、静止ポーズの変更では、それをきれいに移せません。一覧に表示され、そのまま残されます。</li>
+    </ul>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-rest-play.webp"><img src="../img/repose-rest.webp" width="1280" height="785" loading="lazy" alt="正面から見た、立っているグラント。スケルトンは白で描かれ、「ポーズ付け」タブの最初の行には「ポーズ中 0 個、あなたの 0 個」と表示されている。"></a>
+  <figcaption>ひと回り見て、タブの最後へ進み、<span class="ui">これを静止ポーズにする</span>。</figcaption>
+</figure>
+<div class="note warn"><p><strong>録画では、先に<span class="ui">アニメーションを優先</span>にチェックを入れていますが、その必要はありませんでした。</strong>そのツールチップ：「一度スキニングする代わりに、各頂点をクリップ全体で最も動かない静止位置に解きます。ひどく外れる頂点がおよそ三分の一減りますが、静止メッシュ自体がモデルの数パーセント動くため、きれいなポーズが既定です。」録画のレポートでは、このチェックによって、移動する頂点が 8070 個から 8662 個に増え、「静止メッシュがモデルの 4.76% 動く」という行が加わっています。最悪の頂点は、変わっていません。その行が測っているのは、このチェックでは変わらないものだからです。作業に使うつもりの静止ポーズなら、チェックは外したままにしてください。そうすれば、得られる静止ポーズは、作ったポーズとまったく同じになります。</p></div>
+
+<h2 id="preview">8. 再生する</h2>
+<ol>
+  <li>レールで<span class="ui">プレビュー</span>を選びます。<code>Stand 1</code> が、ステップ 1 のときと同じように再生されます。</li>
+  <li><span class="ui">アニメーション</span>リストで <code>Walk 1</code> を選び、オービットして、<code>Stand 1</code> に戻します。アニメーションはゲームに収録されているものですが、静止ポーズは、ゲームに収録されているものではありません。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-preview-play.webp"><img src="../img/repose-preview.webp" width="1280" height="600" loading="lazy" alt="プレビューで正面から見たグラント。ステップ 1 と同じように、斧を低く構えて立っている。"></a>
+  <figcaption>変更前と同じ、2 つのアニメーション。</figcaption>
+</figure>
+
+<h2 id="save">そのあと、保存する</h2>
+<div class="note warn"><p><strong>録画は、保存せずにここで終わっています。</strong>タブの名前には、まだ点が付いたままで、このタブを閉じると、新しい静止ポーズは失われます。</p></div>
+<ol>
+  <li>リボンの<span class="ui">保存</span>を押します（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。モデルはゲームから取り出したもので、まだ専用のファイルがないので、最初の保存では名前を尋ねられます。そのツールチップ：「モデルを WEM ファイル (.wem) として保存します。以降の保存は確認なしでそのファイルに書き込みます」。</li>
+  <li>ゲームが読めるファイルにするには、<span class="ui">書き出し</span>を押し、<span class="ui">MDX に書き出し</span>を選びます。</li>
+</ol>
+<p>どちらの場合も、ゲーム自身のファイルは元のままです。モデルはゲームのアーカイブから読み出したもので、保存するのは自分のファイルです。</p>
+
+<h2 id="next">次にすること</h2>
+<p>このタブには、録画で使ったもの以外の機能もあります。<span class="ui">厳密なT</span> は、Reforged のポーズの代わりに、教科書どおりの T を解きます：「腕を水平に、すべての関節を伸ばし、足を前へ: 教科書どおりのTを求めるリグへのリターゲット用です。」<span class="ui">クリップから</span>は、アニメーションのある瞬間から始めます：「ポーズ全体をこの瞬間のクリップで置き換えます。その後は普通のポーズです。手で直して静止ポーズにできます。」そして、<span class="ui">選択</span>の下の 4 つのボタンは、選択した関節に対して働きます。<span class="ui">ゼロに戻す</span>、<span class="ui">反対側からミラー</span>、<span class="ui">この四肢を伸ばす</span>、<span class="ui">ツインに合わせる</span>です。</p>
+<p>グラントは、何も動かしていないときにも立つようになり、静止ポーズから始まるワークスペースに、出発点ができました。形を変えるなら<a href="mesh.html">メッシュ</a>、ウェイトなら<a href="skin.html">スキン</a>、ポーズを付けてキーを打つなら<a href="animations.html">アニメーション</a>です。Definitive Edition のほかのモデルも、同じ方法で立たせられます。ソルブの結果に変えたいところがなければ、ステップ 1 から 3 と、ステップ 7 だけで済みます。</p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

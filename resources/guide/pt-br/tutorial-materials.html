@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: perfis e materiais para a casa - Guia do WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guia</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>A janela</a>
+<a class="sec" href="index.html#modes">Dois modos</a>
+<a class="sec" href="index.html#file">O bloco e o menu Arquivo</a>
+<a class="sec" href="index.html#menus">Os menus</a>
+<a class="sec" href="index.html#ribbon">A faixa de opções</a>
+<a class="sec" href="index.html#rail">A barra lateral e os espaços de trabalho</a>
+<a class="sec" href="index.html#tabs">Abas de documento</a>
+<a class="sec" href="index.html#panels">Painéis, janelas e a bandeja</a>
+<a class="sec" href="index.html#open">Abrir um modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Mover-se pela vista</a>
+<a class="sec" href="navigation.html#mouse">O mouse</a>
+<a class="sec" href="navigation.html#fly">Voar</a>
+<a class="sec" href="navigation.html#frame">Enquadrar</a>
+<a class="sec" href="navigation.html#cube">O Cubo de Visão</a>
+<a class="sec" href="navigation.html#menu">A barra da vista</a>
+<a class="sec" href="navigation.html#cameras">Câmeras do modelo</a>
+<a class="sec" href="navigation.html#trackpad">No trackpad de um Mac</a>
+<a class="sec" href="navigation.html#hand">Para a mão esquerda</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edição</a>
+<button class="fold" type="button" aria-label="Mostrar ou ocultar as páginas desta seção" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Os onze espaços de trabalho</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, salvar, sair</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Desfazer e Refazer</a>
+<a class="sec" href="edit-mode.html#select">Selecionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Girar e Escala</a>
+<a class="sec" href="edit-mode.html#wheel">A roda</a>
+<a class="sec" href="edit-mode.html#tools">Ferramentas que mostram primeiro e mudam depois</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que os espaços de trabalho compartilham</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nós</a>
+<a class="sec" href="nodes.html#for">Para que serve</a>
+<a class="sec" href="nodes.html#controls">Os controles mais importantes</a>
+<a class="sec" href="nodes.html#setup">Configuração</a>
+<a class="sec" href="nodes.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malha</a>
+<a class="sec" href="mesh.html#for">Para que serve</a>
+<a class="sec" href="mesh.html#controls">Os controles mais importantes</a>
+<a class="sec" href="mesh.html#setup">Configuração</a>
+<a class="sec" href="mesh.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para que serve</a>
+<a class="sec" href="uv.html#controls">Os controles mais importantes</a>
+<a class="sec" href="uv.html#setup">Configuração</a>
+<a class="sec" href="uv.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normais</a>
+<a class="sec" href="normals.html#for">Para que serve</a>
+<a class="sec" href="normals.html#controls">Os controles mais importantes</a>
+<a class="sec" href="normals.html#setup">Configuração</a>
+<a class="sec" href="normals.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pele</a>
+<a class="sec" href="skin.html#for">Para que serve</a>
+<a class="sec" href="skin.html#controls">Os controles mais importantes</a>
+<a class="sec" href="skin.html#setup">Configuração</a>
+<a class="sec" href="skin.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para que serve</a>
+<a class="sec" href="physics.html#modes">Dois modos</a>
+<a class="sec" href="physics.html#controls">Os controles mais importantes</a>
+<a class="sec" href="physics.html#setup">Configuração</a>
+<a class="sec" href="physics.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiais</a>
+<a class="sec" href="materials.html#for">Para que serve</a>
+<a class="sec" href="materials.html#controls">Os controles mais importantes</a>
+<a class="sec" href="materials.html#setup">Configuração</a>
+<a class="sec" href="materials.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efeitos</a>
+<a class="sec" href="effects.html#for">Para que serve</a>
+<a class="sec" href="effects.html#controls">Os controles mais importantes</a>
+<a class="sec" href="effects.html#setup">Configuração</a>
+<a class="sec" href="effects.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animações</a>
+<a class="sec" href="animations.html#for">Para que serve</a>
+<a class="sec" href="animations.html#controls">Os controles mais importantes</a>
+<a class="sec" href="animations.html#setup">Configuração</a>
+<a class="sec" href="animations.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfis</a>
+<a class="sec" href="profiles.html#for">Para que serve</a>
+<a class="sec" href="profiles.html#controls">Os controles mais importantes</a>
+<a class="sec" href="profiles.html#setup">Configuração</a>
+<a class="sec" href="profiles.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Oficina</a>
+<a class="sec" href="workshop.html#for">Para que serve</a>
+<a class="sec" href="workshop.html#tools">As ferramentas</a>
+<a class="sec" href="workshop.html#controls">Os controles de Transferir animações</a>
+<a class="sec" href="workshop.html#work">Como se trabalha</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriais</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Uma casa a partir de uma caixa</a>
+<a class="sec" href="tutorial-house.html#tools">O que a casa usa</a>
+<a class="sec" href="tutorial-house.html#new">1. Um modelo novo</a>
+<a class="sec" href="tutorial-house.html#floor">2. O piso: uma caixa</a>
+<a class="sec" href="tutorial-house.html#walls">3. As paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. O telhado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Uma empena recuada</a>
+<a class="sec" href="tutorial-house.html#corners">6. Cantos chanfrados</a>
+<a class="sec" href="tutorial-house.html#mirror">7. A outra ponta, por espelho</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mais pontos para entortar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Entorte a casa</a>
+<a class="sec" href="tutorial-house.html#next">10. Guarde a casa</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Um mapa UV para a casa</a>
+<a class="sec" href="tutorial-uv.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abra a casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Para o espaço de trabalho UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Veja onde o mapa se rompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. A primeira costura: em volta da base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Mais três laços</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Tire um corte: a empena</a>
+<a class="sec" href="tutorial-uv.html#roof">7. O telhado, e as arestas curtas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Planificar e empacotar: Desdobramento rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anéis</a>
+<a class="sec" href="tutorial-uv.html#save">10. Confira e salve</a>
+<a class="sec" href="tutorial-uv.html#paint">E depois: pinte a casa</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Perfis e materiais para a casa</a>
+<a class="sec" href="tutorial-materials.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abra a casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Um perfil para o Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Veja o que falta</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Traga a pintura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Mais três, pelas outras duas portas</a>
+<a class="sec" href="tutorial-materials.html#material">6. O material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Um segundo material, para o Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dê à malha o material dela</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Entorte um pouco</a>
+<a class="sec" href="tutorial-materials.html#save">10. Olhe e salve</a>
+<a class="sec" href="tutorial-materials.html#next">E depois</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Um elemental de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abra o Elemental da Água</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Para o modo de edição, e para Materiais</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Traga os cinquenta quadros</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dê ao corpo o primeiro quadro</a>
+<a class="sec" href="tutorial-mana.html#normal">5. O mesmo para o mapa de normais</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Ponha os quadros para rodar</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. O conjunto do mapa de normais</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abra o Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Um loop global para receber as chaves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Duas chaves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suavize a saída e a chegada</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reproduza</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guarde o resultado</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Uma pose de repouso para o Grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abra o Grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Para o modo de edição, e para Nós</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Ligue Posar e resolva</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levante a cabeça</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Vire a cabeça para a frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Afaste as mãos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faça dela o repouso</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reproduza</a>
+<a class="sec" href="tutorial-repose.html#save">Depois, salve</a>
+<a class="sec" href="tutorial-repose.html#next">E depois</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-materials">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: perfis e materiais para a casa</h1>
+<p class="standfirst">A casa tem uma forma, um mapa UV e uma pintura feita sobre esse mapa. Aqui se diz para quais jogos ela é, a pintura entra como texturas, um material é feito com elas, e a malha recebe esse material para vestir. Dez passos, cada um com um clipe que você pode reproduzir, passando por três espaços de trabalho: <span class="ui">Perfis</span>, <span class="ui">Materiais</span> e <span class="ui">Malha</span>.</p>
+
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/mats-before.webp" width="740" height="790" loading="lazy" alt="A casa no espaço de trabalho Malha, toda cinza, sem nenhuma textura.">
+    <figcaption>Antes: uma malha que não veste nenhum material.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/mats-done.webp" width="740" height="790" loading="lazy" alt="A mesma casa vista do mesmo lado, pintada: um telhado de ardósia azul, estrutura de madeira escura sobre reboco, janelas iluminadas e uma base de pedra.">
+    <figcaption>Depois do passo 8: a mesma malha, vestindo o material.</figcaption>
+  </figure>
+</div>
+<p>Os passos seguem uma gravação, e cada um diz o que foi pressionado e por que funciona. Tudo está na pasta <code>samples</code> que vem com o programa: <code>SimpleHouseUnwrapped.wem</code> é a casa de onde partir, a pasta <code>House</code>, ao lado dela, tem as três imagens pintadas, e <code>SimpleHousePainted.wem</code> é a casa que a gravação salva, para comparar com a sua. A casa foi construída em <a href="tutorial-house.html">Uma casa a partir de uma caixa</a> e mapeada em <a href="tutorial-uv.html">Um mapa UV para a casa</a>.</p>
+<p>Cada espaço de trabalho tem uma página própria que diz quais são as partes dele: <a href="profiles.html">Perfis</a>, <a href="materials.html">Materiais</a> e <a href="mesh.html">Malha</a>. A câmera está em <a href="navigation.html">Mover-se pela vista</a>.</p>
+<div class="note"><p><strong>Uma imagem com uma marca de reprodução é um clipe.</strong> Ela mostra onde o passo termina. Clique nela para assistir ao passo, e clique de novo para voltar à imagem parada. A gravação é narrada; os clipes não têm som, então o que foi dito está escrito nos passos. As pausas foram encurtadas.</p></div>
+<div class="note warn"><p><strong>Uma caixa com borda âmbar é um aviso.</strong> Esta gravação dá certo em quase todo o percurso, e os avisos são três. Ela busca duas texturas que o programa teria fornecido sozinho. Ela cria um segundo material de que esta casa acaba não precisando. E um painel aparece, no programa que você tem, de um jeito diferente do que aparece no clipe. Cada um está marcado onde acontece.</p></div>
+
+<h2 id="tools">O que o tutorial usa</h2>
+<p>Dez coisas. Onde o programa tem uma dica para uma delas, a tabela a dá nas palavras do programa. Os passos abaixo dizem quando cada uma é pressionada.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Ferramenta</th><th>Onde</th><th>O que faz</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Adicionar</span></td><td><span class="ui">Perfis</span>: o painel, e o grupo <span class="ui">Perfis</span> da faixa de opções</td><td>Adicionar ao modelo o conjunto de materiais de um perfil, derivado do de outro perfil</td><td></td></tr>
+      <tr><td><span class="ui">Ativar</span></td><td><span class="ui">Perfis</span>: o painel, e o grupo <span class="ui">Perfis</span> da faixa de opções</td><td>Editar e desenhar o modelo como este perfil. Um .wem salvo abre como ele.</td><td></td></tr>
+      <tr><td><span class="ui">Nova</span></td><td><span class="ui">Materiais</span>, na aba <span class="ui">Texturas</span>: o grupo <span class="ui">Biblioteca</span> da faixa de opções</td><td>Adicionar texturas: do armazenamento ou do disco, várias de uma vez, ou uma substituível.</td><td></td></tr>
+      <tr><td><span class="ui">Novo</span></td><td>O mesmo botão, na aba <span class="ui">Materiais</span></td><td>Adicionar um material, em cada perfil que este modelo contém, com a textura selecionada.</td><td></td></tr>
+      <tr><td><span class="ui">Padrão</span></td><td>Ao lado de cada slot de uma camada HD</td><td>Usar a textura neutra do Warcraft III neste slot.</td><td></td></tr>
+      <tr><td><span class="ui">Sombreador</span></td><td>O pé do formulário de uma camada</td><td>Qual dos sombreadores do Warcraft III desenha a camada: <span class="ui">HD</span>, <span class="ui">Cristal</span>, <span class="ui">SD on HD</span> ou <span class="ui">SD</span>.</td><td></td></tr>
+      <tr><td><span class="ui">Material</span></td><td>O painel <span class="ui">Malha</span>, com uma malha selecionada</td><td>O que estas malhas vestem neste perfil. Uma escolha aqui deixa os outros perfis como estão: onde passarem a diferir, as malhas recebem um material próprio, com uma cópia do escolhido neste perfil.</td><td></td></tr>
+      <tr><td><span class="ui">Gizmo de controle</span></td><td><span class="ui">Malha</span>: o grupo <span class="ui">Transformar</span> da faixa de opções</td><td>Envolve as malhas selecionadas numa treliça de pontos de controle: mover seus pontos dobra as malhas dentro dela</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Argila</span>, <span class="ui">Semitransparente</span></td><td>A segunda placa da barra da vista</td><td>Como o modelo é desenhado. <span class="ui">Argila</span> é cinza iluminado, sem a cor; <span class="ui">Semitransparente</span>, uma casca de vidro.</td><td></td></tr>
+      <tr><td><span class="ui">Salvar Como</span></td><td>O grupo <span class="ui">Documento</span> da faixa de opções</td><td>Salva o modelo como um arquivo <code>.wem</code> com um nome que você dá.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Três palavras carregam o resto. Um <strong>perfil</strong> é um jogo para o qual o modelo é escrito: o Warcraft III como era, ou o Warcraft III: Reforged. Uma <strong>textura</strong> é uma imagem que o modelo lista uma única vez, pelo caminho dela, para qualquer material ler. Um <strong>material</strong> é o que uma malha veste. É uma única entrada com uma descrição para cada perfil que o modelo carrega, e é assim que uma mesma malha pode ser desenhada de um jeito por um jogo e de outro jeito pelo outro.</p>
+
+<h2 id="open">1. Abra a casa</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-box.webp" width="560" height="129" loading="lazy" alt="A caixa Abrir como perfil: o nome do arquivo, uma frase sobre perfis, uma única opção, Warcraft III (Classic), marcada como no arquivo, e os botões Abrir e Cancelar.">
+  </figure>
+  <div>
+    <ol>
+      <li>Pressione <span class="ui">Abrir</span> na faixa de opções (<kbd>Ctrl</kbd>+<kbd>O</kbd>) e escolha <code>SimpleHouseUnwrapped.wem</code> na pasta <code>samples</code>: a casa como o tutorial de UV a deixou.</li>
+      <li>Uma caixa pergunta com qual perfil abri-lo: “Um arquivo WEM pode carregar um conjunto de materiais por perfil sobre a mesma geometria. Com qual este modelo deve ser aberto?” A casa carrega um, <span class="ui">Warcraft III (Classic)</span>, marcado como “no arquivo”. Pressione <span class="ui">Abrir</span>.</li>
+      <li>A casa fica em <span class="ui">Visualização</span>, toda branca: ela tem um mapa e nenhuma imagem para pôr nele. O canto superior direito da janela mostra “Editando como Warcraft III (Classic)”.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mats-open-play.webp"><img src="../img/mats-open.webp" width="1280" height="740" loading="lazy" alt="A casa em Visualização, toda branca sobre a grade, com uma aba acima dela."></a>
+  <figcaption>A pergunta, depois a casa em <span class="ui">Visualização</span>. Um arquivo <code>.wem</code> já é um documento, então os espaços de trabalho da barra lateral ficam abertos para ele de imediato.</figcaption>
+</figure>
+
+<h2 id="profile">2. Um perfil para o Reforged</h2>
+<p>Os perfis vêm antes dos materiais. Um perfil é a aparência do modelo em um jogo: o mesmo modelo pode ter materiais diferentes, efeitos diferentes e partes diferentes em cada um. A casa foi feita como um modelo Classic. Este passo dá a ela também um perfil Reforged, e faz dele o perfil em que se trabalha.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-profiles.webp" width="330" height="500" loading="lazy" alt="O painel Perfis: uma tabela com Warcraft III (Reforged) Ativo, Warcraft III (Classic) Presente e Genérico Ausente, cada um com 0 materiais; abaixo dela, os detalhes do perfil Reforged, Gravado como .mdx versão 1800, e os botões Ativar e Excluir.">
+    <figcaption>Depois do passo 4. Os dois perfis contam 0 materiais.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Na barra lateral, escolha <span class="ui">Perfis</span>. O painel lista quatro perfis: <span class="ui">Warcraft III (Classic)</span> aparece como <span class="ui">Ativo</span>, e <span class="ui">Warcraft III (Reforged)</span>, <span class="ui">Warcraft III (Definitive Edition)</span> e <span class="ui">Genérico</span>, como <span class="ui">Ausente</span>.</li>
+      <li>Clique na linha <span class="ui">Warcraft III (Reforged)</span>. Abaixo da tabela, <span class="ui">Derivar de</span> nomeia o perfil do qual o novo parte. A casa carrega um, então há um para escolher: <span class="ui">Warcraft III (Classic)</span>.</li>
+      <li>Pressione <span class="ui">Adicionar</span>. A linha passa a <span class="ui">Presente</span>, e o canto superior direito da janela diz “Warcraft III (Reforged) adicionado, derivado de Warcraft III (Classic) (0 aviso(s); veja o log)”.</li>
+      <li>Pressione <span class="ui">Ativar</span>. O Reforged agora aparece como <span class="ui">Ativo</span> e o Classic como <span class="ui">Presente</span>, o canto superior direito mostra “Editando como Warcraft III (Reforged)”, e a casa passa de branca a cinza: a vista agora a ilumina como o Reforged faz.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="O espaço de trabalho Perfis com a casa cinza na vista e o painel à direita listando o Reforged como Ativo e o Classic como Presente."></a>
+  <figcaption><span class="ui">Adicionar</span>, depois <span class="ui">Ativar</span>. A luz sobre a casa muda com o segundo clique.</figcaption>
+</figure>
+<div class="note"><p><strong>Por que o Reforged é ativado primeiro.</strong> Uma geometria carrega um conjunto de materiais por perfil. O perfil ativo é o que todo espaço de trabalho edita e a vista desenha. Um material criado enquanto o Reforged está ativo mostra no formulário o lado Reforged dele, o que tem seis texturas, e é para esse lado que as imagens pintadas foram feitas. O perfil ativo é também aquele com que o arquivo volta: “Um .wem salvo abre como este perfil.”</p></div>
+
+<h2 id="empty">3. Veja o que falta</h2>
+<ol>
+  <li>Na barra lateral, escolha <span class="ui">Malha</span>. O painel lista a casa como uma única malha de 216 triângulos, e a coluna <span class="ui">Material</span> dela mostra <span class="ui">(sem material)</span>.</li>
+  <li>Na barra lateral, escolha <span class="ui">Materiais</span>. O painel tem duas abas. <span class="ui">Texturas</span> diz “Este modelo não tem texturas.” e <span class="ui">Materiais</span> diz “Este modelo não tem materiais.”</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-empty-play.webp"><img src="../img/mats-empty.webp" width="1280" height="740" loading="lazy" alt="O espaço de trabalho Materiais com a casa cinza na vista e um painel vazio à direita, com a aba Texturas aberta."></a>
+  <figcaption><span class="ui">Malha</span> mostra uma malha sem material, e <span class="ui">Materiais</span>, um modelo sem texturas.</figcaption>
+</figure>
+<p>Então a ordem está dada: primeiro as texturas, depois um material sobre elas, depois a malha. O programa se atém a ela. Até que o modelo tenha uma textura, o botão que cria um material diz “Adicione uma textura primeiro: um material novo precisa de um mapa de cor.”</p>
+
+<h2 id="disk">4. Traga a pintura</h2>
+<p>A pintura são três imagens, cada uma com uma função. <code>House_Albedo.dds</code> é a cor. <code>House_Normal.dds</code> é o relevo fino, as bordas das ardósias e das vigas, guardado como a direção para a qual cada ponto está voltado. <code>House_ORM.dds</code> junta três medidas em uma única imagem: quanto cada parte é sombreada pelo que está em volta dela, quão áspera ela é e quanto ela é metal.</p>
+<ol>
+  <li>Na aba <span class="ui">Texturas</span>, pressione <span class="ui">Nova</span> na faixa de opções. A dica dela: “Adicionar texturas: do armazenamento ou do disco, várias de uma vez, ou uma substituível.” Abre-se um menu de três itens: <span class="ui">Do armazenamento</span>, <span class="ui">Do disco</span> e <span class="ui">Substituível</span>.</li>
+  <li>Escolha <span class="ui">Do disco</span>. Na caixa de arquivos, abra a pasta <code>House</code> e selecione as três imagens: clique na primeira, depois clique nas outras com Ctrl pressionado. Pressione Abrir.</li>
+  <li>A aba as lista, numeradas de 0 a 2, cada uma marcada como <span class="ui">não usado</span>, e o painel diz “3 textura(s) adicionada(s); 0 já estavam no modelo.” Clique em uma linha para ver a imagem, com o tamanho e o formato dela, acima da lista. A imagem ORM aparece só como xadrez: o alfa dela está vazio, e o passo 6 volta a isso.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mats-maps.webp" width="424" height="182" loading="lazy" alt="Três arquivos selecionados na caixa de arquivos: House_Albedo.dds com uma miniatura das peças pintadas, House_Normal.dds e House_ORM.dds.">
+  <figcaption>Os três de uma vez.</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mats-disk-play.webp"><img src="../img/mats-disk.webp" width="1280" height="740" loading="lazy" alt="O espaço de trabalho Materiais: a aba Texturas lista House_Albedo.dds, House_Normal.dds e House_ORM.dds, cada uma marcada como não usado, com o formulário Textura abaixo da lista."></a>
+  <figcaption><span class="ui">Nova</span>, <span class="ui">Do disco</span>, e três linhas. A caixa de arquivos em si fica fora do clipe.</figcaption>
+</figure>
+<div class="note"><p><strong>Uma textura é guardada como um caminho a partir da pasta do modelo.</strong> O formulário abaixo da lista o mostra: <code>House/House_Albedo.dds</code>. Uma imagem precisa estar na pasta do modelo, ou dentro dela, para ser escolhida desse jeito, e o programa avisa quando não está: “Escolha um arquivo dentro da pasta do modelo. Um modelo guarda um caminho que o jogo consegue encontrar, nunca um caminho de unidade.”</p></div>
+<div class="note"><p><strong><span class="ui">Repetir U</span> e <span class="ui">Repetir V</span> vêm marcados.</strong> Desmarcado é presa na borda: além da borda, a última linha ou coluna da imagem é repetida. O mapa da casa fica dentro da imagem, então a gravação deixa os dois como estão.</p></div>
+
+<h2 id="more">5. Mais três, pelas outras duas portas</h2>
+<p>Um material Reforged lê seis texturas e a pintura fornece três. A gravação adiciona mais três à mão, pelas outras duas entradas do menu. Este passo pode ser pulado: leia antes o aviso que está no fim dele.</p>
+<ol>
+  <li><span class="ui">Nova</span>, <span class="ui">Substituível</span>, <span class="ui">Cor do time</span>. A linha 3 é <span class="ui">Cor do time</span>, e não nomeia arquivo nenhum: o jogo põe ali a cor do jogador dono. A prévia dela é vermelha, a cor do time em que o visualizador está configurado.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-team-play.webp"><img src="../img/mats-team.webp" width="1280" height="740" loading="lazy" alt="A aba Texturas com uma quarta linha, Cor do time, selecionada, e um bloco vermelho na prévia acima da lista."></a>
+  <figcaption><span class="ui">Substituível</span>, <span class="ui">Cor do time</span>.</figcaption>
+</figure>
+<ol start="2">
+  <li><span class="ui">Nova</span>, <span class="ui">Do armazenamento</span>. Uma janela chamada <span class="ui">Escolher texturas</span> abre nos arquivos do próprio jogo. Digite <code>black32</code> no filtro dela; cinco arquivos correspondem. Clique duas vezes em <code>textures\black32.dds</code>, ou selecione-o e pressione <span class="ui">Usar este arquivo</span>. A linha 4 é uma pequena imagem preta, para uma superfície que não emite luz própria.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-storage-play.webp"><img src="../img/mats-storage.webp" width="1280" height="740" loading="lazy" alt="A aba Texturas com cinco linhas, a última delas black32.dds, e um quadrado preto na prévia."></a>
+  <figcaption><span class="ui">Do armazenamento</span>, o filtro e a imagem preta. Parte da busca foi cortada do clipe.</figcaption>
+</figure>
+<ol start="3">
+  <li><span class="ui">Nova</span>, <span class="ui">Do armazenamento</span> de novo. Digite <code>environmentmap</code>; catorze arquivos correspondem. Escolha <code>_de.w3mod\replaceabletextures\environmentmap.dds</code>, um céu sobre um campo. Linha 5.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mats-picker.webp" width="960" height="634" loading="lazy" alt="A janela Escolher texturas: Jogo: Warcraft III, o filtro mostrando environmentmap com 14 correspondências, uma árvore de pastas com environmentmap.dds selecionado em _de.w3mod, replaceabletextures, e uma prévia de um céu sobre um campo ao lado do botão Usar este arquivo.">
+  <figcaption><span class="ui">Escolher texturas</span>: o filtro, os arquivos que correspondem a ele e o que está selecionado.</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mats-envmap-play.webp"><img src="../img/mats-envmap.webp" width="1280" height="740" loading="lazy" alt="A aba Texturas com seis linhas, a última delas environmentmap.dds, e o céu sobre um campo na prévia."></a>
+  <figcaption>A segunda busca. O clipe mantém a primeira tentativa do filtro, que não encontra nada.</figcaption>
+</figure>
+<div class="note"><p><strong>O filtro corresponde às letras que você digita, em qualquer ponto do caminho inteiro de um arquivo.</strong> A gravação primeiro digita <code>environmap</code>, que não corresponde a nada, e depois corrige.</p></div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-library.webp" width="524" height="680" loading="lazy" alt="A aba Texturas: uma prévia do céu sobre um campo, depois seis linhas, House_Albedo.dds, House_Normal.dds, House_ORM.dds, Cor do time, black32.dds e environmentmap.dds, cada uma marcada como não usado, e o formulário Textura com o caminho replaceabletextures/environmentmap.dds.">
+    <figcaption>Seis texturas, nenhuma delas usada ainda.</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>O programa teria fornecido as três.</strong> O <span class="ui">Novo</span> do passo seguinte preenche cada slot para o qual não tem imagem com a neutra do Warcraft III: uma normal plana, um ORM neutro, preto para <span class="ui">Emissivo</span>, a cor do time e o mapa de ambiente. A gravação põe em uso a imagem preta dela, onde a preta neutra fazia o mesmo serviço, e nunca usa o mapa de ambiente que foi buscar. <span class="ui">Do armazenamento</span>, além disso, lê os arquivos do próprio jogo, então precisa do Warcraft III instalado. Sem o jogo, pule este passo.</p></div>
+  </div>
+</div>
+
+<h2 id="material">6. O material</h2>
+<ol>
+  <li>Na aba <span class="ui">Texturas</span>, clique em <code>House_Albedo.dds</code>, para que ela seja a textura selecionada. Um material novo é criado sobre a textura selecionada.</li>
+  <li>Vá para a aba <span class="ui">Materiais</span> e pressione <span class="ui">Novo</span>: o mesmo botão, que agora cria o que esta aba lista. A dica dele: “Adicionar um material, em cada perfil que este modelo contém, com a textura selecionada.”</li>
+  <li>Aparece uma linha: <code>0 Material 1</code>, com as etiquetas SD e HD e marcada como <span class="ui">não usado</span>. Acima da lista, uma esfera o veste, com a legenda “HD - Reforged”. Nas palavras da gravação, ele já vem configurado com o básico, e é um material HD porque o Reforged é o perfil ativo.</li>
+  <li>Leia Camadas e a camada logo abaixo. Ela tem seis slots. <span class="ui">Difuso</span> é <code>[0] House_Albedo.dds</code>, a imagem que você selecionou. Os outros cinco foram preenchidos para você: <span class="ui">Normal</span> <code>[6] normal.blp</code>, <span class="ui">ORM</span> <code>[7] ORM.blp</code>, <span class="ui">Emissivo</span> <code>[8] Black32.blp</code>, <span class="ui">Cor do time</span> <code>[3] Team Colour</code> e <span class="ui">Ambiente</span> <code>[9] EnvironmentMap.blp</code>. Os números de 6 a 9 são entradas novas na aba <span class="ui">Texturas</span>; a cor do time já estava lá desde o passo 5 e foi usada de novo. Se você pulou o passo 5, os números são menores e a cor do time também é uma entrada nova.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="785" loading="lazy" alt="A aba Materiais com uma linha, Material 1, e o formulário dela: um nome, uma lista de camadas com uma única camada Opaco, e a Camada 0 com seis slots, o primeiro House_Albedo.dds e os outros normal.blp, ORM.blp, Black32.blp, Cor do time e EnvironmentMap.blp."></a>
+  <figcaption><span class="ui">Novo</span> na aba <span class="ui">Materiais</span>, e a camada que ele cria.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="O painel Materiais rolado até a Camada 0, com os slots Normal, ORM e Emissivo agora mostrando House_Normal.dds, House_ORM.dds e black32.dds."></a>
+    <figcaption>Três slots com as suas imagens. Só o painel, no tamanho da própria gravação.</figcaption>
+  </figure>
+  <div>
+    <ol start="5">
+      <li>Abra a lista do slot <span class="ui">Normal</span> e escolha <code>[1] House_Normal.dds</code>. Faça o mesmo em <span class="ui">ORM</span>, com <code>[2] House_ORM.dds</code>. A gravação também põe <span class="ui">Emissivo</span> em <code>[4] black32.dds</code>; se você pulou o passo 5, deixe como está.</li>
+      <li>Deixe <span class="ui">Cor do time</span> e <span class="ui">Ambiente</span> como estão. A linha de ambiente fica em cinza e não pode ser alterada: “O jogo substitui isto pelo reflexo do próprio mapa.”</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/mats-six.webp" width="524" height="352" loading="lazy" alt="A Camada 0 do material: Modo de mesclagem Opaco, depois seis slots, cada um com um botão Padrão: Difuso House_Albedo.dds, Normal House_Normal.dds, ORM House_ORM.dds, Emissivo black32.dds, Cor do time Cor do time, e Ambiente EnvironmentMap.blp, em cinza.">
+      <figcaption>Os seis slots quando o passo 5 desta lista está feito. <span class="ui">Padrão</span>, ao lado de um slot, põe de volta a imagem neutra: “Usar a textura neutra do Warcraft III neste slot.”</figcaption>
+    </figure>
+  </div>
+</div>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="O painel Materiais com a única linha da lista renomeada para Material House HD."></a>
+    <figcaption>O nome. “Guardado nesta sessão e em um arquivo .wem. Um arquivo .mdx ou .mdl não tem campo para o nome de um material.”</figcaption>
+  </figure>
+  <div>
+    <ol start="7">
+      <li>Role de volta até o topo do formulário e digite um nome em <span class="ui">Nome</span>. A gravação o chama de <code>Material House HD</code>, para deixar claro qual é.</li>
+    </ol>
+    <div class="note"><p><strong>A cor do time está sempre no slot dela, e mesmo assim a casa não mostra nenhuma.</strong> Quanto da cor do jogador aparece é lido do alfa da imagem ORM, e o da casa está vazio: é por isso que a prévia dela, no passo 4, é toda xadrez. A gravação diz isso mesmo, ao adicionar a cor do time “embora a gente não a use de verdade”.</p></div>
+    <p>A casa na vista não mudou. O material existe e nada o veste: a linha dele ainda diz <span class="ui">não usado</span>. Isso é o passo 8.</p>
+  </div>
+</div>
+
+<h2 id="second">7. Um segundo material, para o Classic</h2>
+<p>A gravação agora cria um material para o outro perfil: “um material SD para o perfil SD”.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="O painel Materiais listando Material House HD e Material House SD, os dois com as etiquetas SD e HD e marcados como não usado, com o formulário do segundo embaixo."></a>
+    <figcaption><span class="ui">Novo</span>, o nome, e <span class="ui">Sombreador</span> em <span class="ui">SD</span>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Pressione <span class="ui">Novo</span> de novo. A linha 1 é outro <code>Material 1</code>, sobre a mesma imagem de cor.</li>
+      <li>Dê a ele o nome <code>Material House SD</code>.</li>
+      <li>Role até o pé da camada dele e abra <span class="ui">Sombreador</span>. Ele oferece <span class="ui">HD</span>, <span class="ui">Cristal</span>, <span class="ui">SD on HD</span> e <span class="ui">SD</span>. Escolha <span class="ui">SD</span>. Os seis slots se recolhem em um só, <span class="ui">Mapa de cor</span>, que mostra <code>[0] House_Albedo.dds</code>.</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/mats-sdlayer.webp" width="524" height="440" loading="lazy" alt="A Camada 0 do segundo material depois da troca: Modo de mesclagem Opaco, um único slot, Mapa de cor House_Albedo.dds, um conjunto de texturas, Alfa 1.000, seis caixas de Sombreamento e Sombreador SD.">
+      <figcaption>Uma camada SD: uma única imagem.</figcaption>
+    </figure>
+  </div>
+</div>
+<div class="note warn"><p><strong>Esta casa não precisa do segundo material.</strong> Um material é uma única entrada com um lado para cada perfil, e as etiquetas SD e HD na linha dele dizem que ele tem os dois. Quando o passo 6 criou <code>Material House HD</code>, criou também o lado Classic dele: uma camada SD sobre a mesma imagem de cor. Esse lado é o que o Classic desenha, e ele já está certo. Um segundo material se justifica quando o Classic deve ter outra aparência. A gravação cita um caso assim e o deixa para outro dia: um mapa de cavidades feito a partir do mapa de normais e gravado por cima da cor, para o material do Classic ler no lugar da cor simples.</p></div>
+<div class="note warn"><p><strong>A caixa <span class="ui">Sombreador</span> mudou o lado Reforged, não o Classic.</strong> O formulário edita o perfil ativo, e esse é o Reforged. Assim, <code>Material House SD</code> agora é uma camada SD tanto no Reforged quanto no Classic, e uma malha que o vestisse no Reforged seria desenhada sem o mapa de normais dela. Nada o veste lá, então isso não causa mal nenhum. Para editar o lado Classic de um material, ative antes o Classic em <span class="ui">Perfis</span>. Para ver o outro lado sem sair, clique na legenda no canto da amostra: “Mostrar este material como o outro perfil o contém. O formulário continua editando este.”</p></div>
+
+<h2 id="assign">8. Dê à malha o material dela</h2>
+<ol>
+  <li>Na barra lateral, escolha <span class="ui">Malha</span>. Clique na linha da casa na lista, ou na casa na vista. Ela toma o tom da seleção e o painel abre o formulário dela.</li>
+  <li>Encontre <span class="ui">Material</span> no formulário. Há uma caixa para cada perfil que desenha a malha, <span class="ui">Warcraft III (Reforged)</span> e <span class="ui">Warcraft III (Classic)</span>, e as duas mostram <span class="ui">(sem material)</span>.</li>
+  <li>Abra a caixa do Reforged e escolha <code>[0] Material House HD</code>. A casa está pintada, por baixo do tom da seleção.</li>
+  <li>A gravação então abre a caixa do Classic e escolhe <code>[1] Material House SD</code>. Leia o aviso abaixo antes de fazer o mesmo.</li>
+  <li>Clique em uma parte vazia da vista para soltar a seleção, e olhe: ardósias, vigas, reboco, janelas iluminadas, pedra.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="O espaço de trabalho Malha com a casa pintada vista de frente e a única linha da lista mostrando Material House HD."></a>
+  <figcaption>De <span class="ui">Materiais</span> para <span class="ui">Malha</span>, a malha selecionada, um material escolhido para cada perfil, e a seleção solta.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-rows-now.webp" width="302" height="184" loading="lazy" alt="O formulário de Malha no programa atual: as caixas de Perfis do Reforged e do Classic, as duas marcadas, e, em Material, duas caixas, Warcraft III (Reforged) e Warcraft III (Classic), as duas mostrando Material House HD.">
+    <figcaption>O programa como está agora, na casa salva pela gravação: as duas caixas nomeiam o único material que a malha veste.</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>No programa que você tem, a caixa do Classic não aparece como no clipe.</strong> O clipe foi gravado em uma versão em que a caixa do Classic passava sozinha para <code>Material House SD</code>. O programa mudou desde então. Agora as duas caixas mostram <code>Material House HD</code> depois do passo 3, e escolher <code>Material House SD</code> na caixa do Classic não muda nada: no Classic os dois materiais são iguais (passo 7), então a malha fica com o que já veste. De qualquer forma, a casa está certa nos dois perfis. O Reforged desenha a camada com seis imagens, e o Classic desenha só a imagem de cor.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>O que uma escolha em um perfil faz quando os materiais são de fato diferentes.</strong> “O que estas malhas vestem neste perfil. Uma escolha aqui deixa os outros perfis como estão: onde passarem a diferir, as malhas recebem um material próprio, com uma cópia do escolhido neste perfil.” A primeira escolha em uma malha que não veste nada é a exceção: ela dá à malha aquele material em todos os perfis.</p></div>
+<p>Para ver a casa como o Classic a desenha, vá para <span class="ui">Perfis</span>, selecione <span class="ui">Warcraft III (Classic)</span> e pressione <span class="ui">Ativar</span>. Ative o Reforged de novo antes de salvar, se for esse o perfil com que o arquivo deve abrir.</p>
+
+<h2 id="bend">9. Entorte um pouco</h2>
+<p>A gravação termina com o que ela chama de pequenos ajustes: mudanças bem pequenas, para que a construção não fique perfeitamente uniforme e tenha alguma irregularidade aqui e ali.</p>
+<ol>
+  <li>Selecione a casa de novo e pressione <span class="ui">Gizmo de controle</span> no grupo <span class="ui">Transformar</span> da faixa de opções (<kbd>Ctrl</kbd>+<kbd>G</kbd>). “Envolve as malhas selecionadas numa treliça de pontos de controle: mover seus pontos dobra as malhas dentro dela”. Uma gaiola de quatro por quatro por quatro pontos envolve a casa, e uma pequena janela os conta.</li>
+  <li>Clique em um ponto de controle, clique com Shift para adicionar outro, e arraste uma seta do gizmo que aparece neles. A gravação puxa para fora pontos dos cantos e das arestas da gaiola, de cinco a vinte unidades por vez, girando a vista entre um puxão e outro, até as paredes se inclinarem para fora em direção ao telhado.</li>
+  <li>Pressione <span class="ui">Aplicar</span> na pequena janela, ou <kbd>Enter</kbd>. A gaiola some e a casa fica com a curvatura. <span class="ui">Redefinir</span>, na mesma janela, recomeça do zero: “Devolve cada ponto de controle para onde a treliça foi ajustada”.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="A casa pintada vista do canto depois de entortada, com as paredes um pouco inclinadas para fora em direção ao beiral, sem nada selecionado."></a>
+  <figcaption>A gaiola, os primeiros puxões e o último, depois <span class="ui">Aplicar</span>. Os puxões do meio foram cortados do clipe.</figcaption>
+</figure>
+<div class="note"><p><strong>A pintura entorta junto com a casa.</strong> Mover os pontos de uma malha deixa o mapa dela como está, então cada parte da imagem continua na face para a qual foi pintada. É por isso que isto pode vir depois da pintura. O que não pode é qualquer coisa que disponha o mapa de novo.</p></div>
+
+<h2 id="save">10. Olhe e salve</h2>
+<ol>
+  <li>Abra a segunda placa da barra da vista, que mostra <span class="ui">Sombreado</span>, e escolha <span class="ui">Argila</span>. A cor some e a casa fica em cinza iluminado, e ainda assim as ardósias, as vigas e as tábuas da porta se destacam. Nada disso está na malha, cujas paredes são planas. É o mapa de normais trabalhando.</li>
+  <li>Escolha <span class="ui">Semitransparente</span> na mesma placa: a casa como uma casca de vidro, sem imagem nenhuma. Depois volte para <span class="ui">Sombreado</span>.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/mats-clay.webp" width="820" height="700" loading="lazy" alt="A casa desenhada em cinza iluminado liso, com as fileiras de ardósias, a estrutura de madeira, as grades das janelas e as tábuas da porta em relevo.">
+    <figcaption><span class="ui">Argila</span>: sem cor, e o relevo do mapa de normais.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/mats-through.webp" width="820" height="700" loading="lazy" alt="A casa desenhada como uma casca pálida e vítrea, com a grade aparecendo através dela.">
+    <figcaption><span class="ui">Semitransparente</span>: só a forma.</figcaption>
+  </figure>
+</div>
+<figure class="clip">
+  <a href="../img/mats-views-play.webp"><img src="../img/mats-views.webp" width="1280" height="785" loading="lazy" alt="A casa pintada no espaço de trabalho Malha, vista de um canto da frente e um pouco de cima."></a>
+  <figcaption><span class="ui">Argila</span>, <span class="ui">Semitransparente</span>, e de volta a <span class="ui">Sombreado</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>Pressione <span class="ui">Salvar Como</span> no grupo <span class="ui">Documento</span> da faixa de opções (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). A gravação vai até a pasta <code>samples</code>, escolhe ali <code>SimpleHousePainted.wem</code> e concorda em substituí-lo.</li>
+  <li>O canto superior direito da janela diz “Salvo: SimpleHousePainted.wem” e o ponto da aba some.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="A casa pintada vista de frente, com as palavras Salvo: SimpleHousePainted.wem no canto superior direito da janela."></a>
+  <figcaption><span class="ui">Salvar Como</span>, e a casa salva. A caixa de arquivos fica fora do clipe.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Salve ao lado das texturas, com um nome seu.</strong> Um <code>.wem</code> é salvo sozinho: as texturas dele não são copiadas junto, e os caminhos delas começam na pasta do modelo (<code>House/House_Albedo.dds</code>). Salva em outra pasta, a casa procuraria as imagens lá e não as encontraria. Então salve na pasta <code>samples</code>, ou copie a pasta <code>House</code> junto. E escolha um nome novo: a gravação grava por cima de <code>SimpleHousePainted.wem</code>, que é o exemplo com que você compararia o seu.</p></div>
+
+<h2 id="next">E depois</h2>
+<p>A casa agora carrega dois perfis, e pode ser gravada como um arquivo para qualquer um dos dois jogos. Pressione <span class="ui">Exportar</span> na faixa de opções e escolha <span class="ui">Exportar para MDX</span>. A caixa pergunta “Para qual Warcraft III este modelo deve ser escrito?” e oferece <span class="ui">Warcraft III: Classic (v800)</span> e <span class="ui">Warcraft III: Reforged (v1800)</span>. Para um perfil que a casa carrega, ela diz “Este modelo mantém esse conjunto: ele é gravado como está.”</p>
+<p>Antes disso, <span class="ui">Limpar</span>, na aba <span class="ui">Texturas</span>, remove as texturas que nada usa, entre elas o mapa de ambiente do passo 5, e <span class="ui">Limpar</span>, na aba <span class="ui">Materiais</span>, remove <code>Material House SD</code> se nada o vestir.</p>
+<p><a href="materials.html">Materiais</a> diz o que faz o resto do formulário de uma camada: modos de mesclagem, alfa, as caixas de sombreamento. <a href="tutorial-mana.html">Um elemental de mana</a> segue daqui para uma textura que muda com o tempo e um padrão que desliza por uma superfície.</p>
+
+</article>
+    <footer>
+      <p>As imagens são tiradas do programa e os nomes dos controles são lidos dos catálogos dele, então cada página descreve a versão do programa com que veio. As imagens mostram a interface em inglês.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III são marcas comerciais da Blizzard Entertainment, Inc. O WhiteoutFlakes é um projeto independente, sem vínculo com a Blizzard nem endosso dela, e lê apenas os arquivos que o usuário já possui.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

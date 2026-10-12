@@ -1,0 +1,37 @@
+{
+  "_lang": "日本語",
+  "title": "UV",
+  "standfirst": "「UV」は、各メッシュをテクスチャの上にどう平らに広げるかを決めます。シームが表面をアイランドに切り分け、展開が各アイランドを平らにし、パックがアイランドをテクスチャの上に並べます。このワークスペースでは、そのそれぞれを手作業で行うことも、すべてを 1 ステップで行うこともできます。",
+
+  "alt.shot": "「UV」ワークスペース。左側の UV エディターには、テクスチャの上に広げたローブのアイランドと、それを囲むギズモが表示されている。ビューのモデルでは、同じポリゴンがハイライトされている。右側の「UV」パネルには、問題、プリセット、6 枚の番号付きカードがある。6 つの番号付きマークがある。",
+  "fig.shot": "{{UI:uv.level.island}}レベルの {{UI:ribbon.mode.uv}}。ローブのアイランドが {{UI:uv.window.title}}で選択され、モデル上でも光っています。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>レベル（{{UI:uv.level.mesh}}、{{UI:uv.level.auto}}、{{UI:uv.level.vertex}}、{{UI:uv.level.edge}}、{{UI:uv.level.face}}、{{UI:uv.level.island}}のいずれか）、2 つのツール、そしておなじみのリンク選択と拡大。",
+  "leg.cut": "<strong>{{UI:ribbon.group.uv_cut}}。</strong>シーム：マークする、解除する、見つけさせる。",
+  "leg.folded": "<strong>{{UI:ribbon.group.uv_unwrap}}、{{UI:ribbon.group.uv_pack}}、{{UI:ribbon.group.uv_check}}、{{UI:ribbon.group.uv_straighten}}、{{UI:ribbon.group.uv_arrange}}</strong>。この幅では、それぞれが 1 つのボタンに折りたたまれています。クリックすると、グループが開きます。",
+  "leg.window": "<strong>{{UI:uv.window.title}}。</strong>テクスチャの上のアイランドを表示し、独自のツールバー、ツール、ギズモを持ちます。ビューの左側にドッキングします。",
+  "leg.view": "<strong>ビュー。</strong>同じ選択を、モデル上に表示します。選択は、どちらでも行えます。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.uv}} パネル。</strong>見つかった問題、3 つの主要なコマンド、{{UI:uv.tool.quick_unwrap}}、そして番号付きのカードになった作業の手順。",
+
+  "for.p1": "ここでは、すべてが 2 つの場所で同時に起こります。ビューのモデル上と、{{UI:uv.window.title}}の平らなレイアウト上です。一方で行った選択は、もう一方にも表示されます。そのため、シームは、どこを通るかが見やすいモデル上で選び、それによってできるアイランドは、何を覆うかが見やすいウィンドウの中で動かせます。",
+  "for.p2": "パネルは、作業の順に並んでいます。{{UI:uv.card.cut}}、{{UI:uv.card.unwrap}}、{{UI:uv.card.straighten}}、{{UI:uv.card.arrange}}、{{UI:uv.card.pack}}、{{UI:uv.card.check}}です。カードの上にある{{UI:uv.tool.quick_unwrap}}は、モデルの種類に合わせて、この一連の手順をすべて実行します。{{UI:uv.preset.character}}（{{UIT:uv.preset.character.for}}）、{{UI:uv.preset.prop}}（{{UIT:uv.preset.prop.for}}）、{{UI:uv.preset.hard_surface}}（{{UIT:uv.preset.hard_surface.for}}）のいずれかです。",
+
+  "c.gizmo.name": "移動、回転、拡大縮小",
+  "c.gizmo": "{{UI:uv.window.title}}の中で、選択した頂点、エッジ、ポリゴン、またはアイランドに対して行います。ウィンドウのフィールドに入力して行うこともできます：{{UIT:edit.uv.typed.unreadable}}",
+
+  "s.meshes": "<strong>どのメッシュか。</strong>{{UI:uv.level.mesh}}レベルでは、ビューでのクリックで、作業するメッシュを選びます。{{UI:uv.window.title}}の上部にあるボックスでも、名前で同じことができます。ほかのレベルは、そのメッシュの中で動作します。",
+  "s.set": "<strong>どのセットか。</strong>メッシュは、複数の座標セットを持つことができます。メッシュのボックスの横にある数値は、{{UIT:uv.window.set}}です。パネルの{{UI:uv.panel.sets}}セクションで、セットの追加と削除ができます。",
+  "s.backdrop": "<strong>レイアウトを何の上に置くか。</strong>ウィンドウのツールバーで選びます。メッシュの{{UI:uv.window.backdrop.texture}}、{{UI:uv.window.backdrop.checker}}、または{{UI:uv.window.backdrop.none}}です。{{UI:uv.window.stretch}}は「{{UIT:uv.window.stretch.tip}}」を加え、{{UI:uv.window.overlaps}}は、2 つのアイランドが覆っているテクセルに色を付けます。ビューのモデルにも、それ用の表示があります。<a href=\"navigation.html#menu-modes\">ビューバー</a>の 2 つ目のプレートでモデルにチェッカーを、3 つ目のプレートで伸びを表示します。",
+  "s.live": "<strong>{{UI:uv.window.live}}。</strong>{{UIT:uv.window.live.tip}}。",
+  "s.mirror": "<strong>{{UI:uv.tool.mirror}}。</strong>{{UIT:uv.tool.mirror.tip}}。",
+  "s.pack": "<strong>アイランドをどうパックするか。</strong>{{UI:uv.card.pack}}カードで設定します。アイランド間のパディング、収めるために回転してよいかどうか、どのアイランドを動かすか、そして{{UI:uv.tool.set_density}}がスケールを合わせる、単位あたりのテクセル数です。",
+
+  "w.1": "メッシュを選び、{{UI:uv.window.title}}に表示されるものを見ます。ゲームのモデルには、すでにレイアウトがあります。",
+  "w.2": "1 ステップで新しいレイアウトを作るには、モデルに合った{{UI:uv.tool.quick_unwrap}}のプリセットを押し、結果を確認します。",
+  "w.3": "手作業で作るには、テクスチャが途切れてもよい場所にシームをマークし（{{KEY:uv_mark_seam}}）、それから{{UI:uv.tool.unwrap}}（{{KEY:uv_unwrap}}）を実行します。",
+  "w.4": "伸びている部分には{{UI:uv.tool.relax}}を使い、まっすぐであるべき部分はまっすぐにし、テクスチャの同じ領域を共有させる鏡像の半分どうしを重ねます。",
+  "w.5": "動かしてはいけないアイランドに{{UI:uv.tool.lock}}を使い、それから{{UI:uv.tool.pack}}（{{KEY:uv_pack}}）を実行します。",
+  "w.6": "{{UI:uv.card.check}}カードを読みます。問題の種類ごとに、その場所を示す{{UI:uv.panel.select}}と、{{UI:uv.panel.fix}}があります。",
+  "note": "<strong>テクスチャは、モデルに元からあったレイアウトに合わせて描かれています。</strong>アイランドを動かすと、絵はあるべき場所に来なくなります。プリセットが出荷時のレイアウトを置き換える前に、プログラムは確認を求めます。{{UI:edit.undo}}で元に戻せます。絵を保ったままレイアウトを変えるには、ここで 2 つ目のセットを追加してそれを展開し、<a href=\"materials.html\">マテリアル</a>の{{UI:mat.panel.tab.textures}}タブにある {{UI:mat.rebake}}を使って、新しいセットを通してテクスチャを描き直します。",
+
+  "next": "次へ：法線"
+}

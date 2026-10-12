@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UV - Guide de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapitres">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La fenêtre</a>
+<a class="sec" href="index.html#modes">Deux modes</a>
+<a class="sec" href="index.html#file">La tuile et le menu Fichier</a>
+<a class="sec" href="index.html#menus">Les menus</a>
+<a class="sec" href="index.html#ribbon">Le ruban</a>
+<a class="sec" href="index.html#rail">Le rail et les espaces de travail</a>
+<a class="sec" href="index.html#tabs">Les onglets de document</a>
+<a class="sec" href="index.html#panels">Les panneaux, les fenêtres et le plateau</a>
+<a class="sec" href="index.html#open">Ouvrir un modèle</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Se déplacer dans la vue</a>
+<a class="sec" href="navigation.html#mouse">La souris</a>
+<a class="sec" href="navigation.html#fly">Voler</a>
+<a class="sec" href="navigation.html#frame">Cadrer</a>
+<a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#menu">La barre de vue</a>
+<a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
+<a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
+<a class="sec" href="navigation.html#hand">Pour la main gauche</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Le mode Édition</a>
+<button class="fold" type="button" aria-label="Afficher ou masquer les pages de cette section" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Les onze espaces de travail</a>
+<a class="sec" href="edit-mode.html#enter">Entrer, enregistrer, sortir</a>
+<a class="sec" href="edit-mode.html#apply">Appliquer, Annuler et Rétablir</a>
+<a class="sec" href="edit-mode.html#select">Sélectionner</a>
+<a class="sec" href="edit-mode.html#gizmo">Déplacer, Pivoter et Échelle</a>
+<a class="sec" href="edit-mode.html#wheel">La roue</a>
+<a class="sec" href="edit-mode.html#tools">Les outils qui montrent d&#x27;abord et modifient ensuite</a>
+<a class="sec" href="edit-mode.html#keys">Les touches que partagent les espaces de travail</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nœuds</a>
+<a class="sec" href="nodes.html#for">À quoi il sert</a>
+<a class="sec" href="nodes.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="nodes.html#setup">Le régler</a>
+<a class="sec" href="nodes.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Maillage</a>
+<a class="sec" href="mesh.html#for">À quoi il sert</a>
+<a class="sec" href="mesh.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="mesh.html#setup">Le régler</a>
+<a class="sec" href="mesh.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part current" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">À quoi il sert</a>
+<a class="sec" href="uv.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="uv.html#setup">Le régler</a>
+<a class="sec" href="uv.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">À quoi il sert</a>
+<a class="sec" href="normals.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="normals.html#setup">Le régler</a>
+<a class="sec" href="normals.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Peau</a>
+<a class="sec" href="skin.html#for">À quoi il sert</a>
+<a class="sec" href="skin.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="skin.html#setup">Le régler</a>
+<a class="sec" href="skin.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physique</a>
+<a class="sec" href="physics.html#for">À quoi il sert</a>
+<a class="sec" href="physics.html#modes">Deux modes</a>
+<a class="sec" href="physics.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="physics.html#setup">Le régler</a>
+<a class="sec" href="physics.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Matériaux</a>
+<a class="sec" href="materials.html#for">À quoi il sert</a>
+<a class="sec" href="materials.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="materials.html#setup">Le régler</a>
+<a class="sec" href="materials.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effets</a>
+<a class="sec" href="effects.html#for">À quoi il sert</a>
+<a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="effects.html#setup">Le régler</a>
+<a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">À quoi il sert</a>
+<a class="sec" href="animations.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="animations.html#setup">Le régler</a>
+<a class="sec" href="animations.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profils</a>
+<a class="sec" href="profiles.html#for">À quoi il sert</a>
+<a class="sec" href="profiles.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="profiles.html#setup">Le régler</a>
+<a class="sec" href="profiles.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Atelier</a>
+<a class="sec" href="workshop.html#for">À quoi il sert</a>
+<a class="sec" href="workshop.html#tools">Les outils</a>
+<a class="sec" href="workshop.html#controls">Les contrôles du Transfert d&#x27;animations</a>
+<a class="sec" href="workshop.html#work">Comment se déroule le travail</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriels</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Une maison à partir d&#x27;une boîte</a>
+<a class="sec" href="tutorial-house.html#tools">Ce dont la maison se sert</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nouveau modèle</a>
+<a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
+<a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
+<a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
+<a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
+<a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Une carte UV pour la maison</a>
+<a class="sec" href="tutorial-uv.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-uv.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Dans l&#x27;espace de travail UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Voyez où la carte se rompt</a>
+<a class="sec" href="tutorial-uv.html#base">4. La première couture : autour de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Trois boucles de plus</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Retirez une coupe : le pignon</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Le toit, et les arêtes courtes</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplatissez et rangez : Dépliage rapide</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Les anneaux</a>
+<a class="sec" href="tutorial-uv.html#save">10. Vérifiez, et enregistrez</a>
+<a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des profils et des matériaux pour la maison</a>
+<a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Voyez ce qui manque</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#more">5. Trois de plus, par les deux autres portes</a>
+<a class="sec" href="tutorial-materials.html#material">6. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#save">10. Regardez, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un élémentaire de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-mana.html#open">1. Ouvrez l&#x27;Élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-mana.html#edit">2. En mode Édition, puis dans Matériaux</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Faites entrer les cinquante images</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Donnez au corps la première image</a>
+<a class="sec" href="tutorial-mana.html#normal">5. La même chose pour la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Mettez les images en lecture</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Le jeu de la normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Ouvrez l&#x27;Éditeur TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Une boucle globale où poser les clés</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Deux clés</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Adoucissez le départ et l&#x27;arrivée</a>
+<a class="sec" href="tutorial-mana.html#play">12. Lisez-la</a>
+<a class="sec" href="tutorial-mana.html#next">13. Gardez-le</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Une pose de repos pour le grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-repose.html#open">1. Ouvrez le grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. En mode Édition, puis dans Nœuds</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activez Poser, et résolvez</a>
+<a class="sec" href="tutorial-repose.html#head">4. Relevez la tête</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Tournez la tête vers l&#x27;avant</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Écartez les mains</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faites-en le repos</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Lisez-le</a>
+<a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
+<a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="uv">
+<p class="eyebrow">Mode Édition · Espace de travail</p>
+<h1>UV</h1>
+<p class="standfirst">UV décide de la façon dont chaque maillage est mis à plat sur sa texture. Les coutures découpent la surface en îlots, un dépliage aplatit chaque îlot, et le rangement dispose les îlots sur la texture. L'espace de travail fait chacune de ces choses à la main, ou toutes en une seule étape.</p>
+
+<figure class="shot">
+  <img src="../img/ws-uv.webp" width="1600" height="900" loading="lazy" alt="L'espace de travail UV : l'Éditeur UV à gauche, qui montre l'îlot d'une robe posé sur sa texture avec un gizmo autour, le modèle dans la vue avec les mêmes polygones en surbrillance, le panneau UV à droite avec des problèmes, des préréglages et six fiches numérotées, et six repères numérotés.">
+  <figcaption><span class="ui">UV</span> au niveau <span class="ui">Îlot</span>. L'îlot de la robe est sélectionné dans l'<span class="ui">Éditeur UV</span> et allumé sur le modèle.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Sélection</span>.</strong> Le niveau (<span class="ui">Maillage</span>, <span class="ui">Auto</span>, <span class="ui">Sommet</span>, <span class="ui">Arête</span>, <span class="ui">Polygone</span> ou <span class="ui">Îlot</span>), les deux outils, et les commandes habituelles pour prendre ce qui est lié et étendre la sélection.</li>
+  <li><strong><span class="ui">Couper</span>.</strong> Les coutures : les marquer, les effacer, les faire trouver.</li>
+  <li><strong><span class="ui">Deplier</span>, <span class="ui">Ranger</span>, <span class="ui">Verifier</span>, <span class="ui">Redresser</span> et <span class="ui">Disposer</span></strong>, chacun replié en un seul bouton à cette largeur. Un clic ouvre le groupe.</li>
+  <li><strong>L'<span class="ui">Éditeur UV</span>.</strong> Les îlots sur la texture, avec une barre d'outils, des outils et un gizmo à lui. Il s'ancre contre la gauche de la vue.</li>
+  <li><strong>La vue.</strong> La même sélection, sur le modèle. On peut choisir dans l'une comme dans l'autre.</li>
+  <li><strong>Le panneau <span class="ui">UV</span>.</strong> Les problèmes trouvés, les trois commandes principales, <span class="ui">Dépliage rapide</span>, puis les étapes du travail sous forme de fiches numérotées.</li>
+</ol>
+
+<h2 id="for">À quoi il sert</h2>
+<p>Tout ici se passe à deux endroits à la fois : sur le modèle dans la vue, et sur la disposition à plat dans l'<span class="ui">Éditeur UV</span>. Une sélection faite dans l'un se voit dans l'autre. Une couture peut donc être choisie sur le modèle, où il est facile de voir par où elle passe, et l'îlot qu'elle forme peut être déplacé dans la fenêtre, où il est facile de voir ce qu'il couvre.</p>
+<p>Le panneau est organisé dans l'ordre du travail : <span class="ui">Couper</span>, <span class="ui">Déplier</span>, <span class="ui">Redresser</span>, <span class="ui">Disposer</span>, <span class="ui">Ranger</span>, <span class="ui">Vérifier</span>. Au-dessus des fiches, <span class="ui">Dépliage rapide</span> lance toute la séquence pour un type de modèle : <span class="ui">Personnage</span> (personnages, créatures, tout ce qui a des membres), <span class="ui">Accessoire</span> (armes, décors, formes organiques) ou <span class="ui">Surface dure</span> (bâtiments, machines, structures).</p>
+
+<h2 id="controls">Les contrôles qui comptent le plus</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Dépliage rapide</span></td><td>Une carte entière en une étape : coutures, dépliage, empilement ou orientation, densité et rangement</td><td></td></tr>
+      <tr><td><span class="ui">Marquer la couture</span></td><td>Coupe les arêtes sélectionnées ; sur des faces, leur bord, pour qu&#x27;elles forment leur propre île</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Effacer la couture</span></td><td>Retire les coutures sélectionnées ; sur des faces, les coutures à l&#x27;intérieur (leur bord s&#x27;il n&#x27;y en a aucune). Là où cela joint deux îles, la plus petite est cousue à la plus grande</td><td class="keys"><kbd>Maj</kbd>+<kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Pinceau de coupe</span></td><td>Couper les coutures à la main : cliquer ou glisser le long des arêtes, double-clic pour une boucle, Maj+clic pour un chemin depuis la dernière coupe ; Ctrl coud</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Coutures auto</span></td><td>Ajoute des coutures d&#x27;après le squelette, la forme, ou là où les faces forment un angle vif</td><td></td></tr>
+      <tr><td><span class="ui">Déplier</span></td><td>Faire des faces sélectionnées de nouvelles pièces, posées dans l&#x27;espace libre ; sans sélection, ouvrir chaque île qu&#x27;une marque n&#x27;a pas encore coupée</td><td class="keys"><kbd>U</kbd></td></tr>
+      <tr><td><span class="ui">Projeter</span></td><td>Aplatir la sélection par un plan, un cylindre ou une sphère</td><td></td></tr>
+      <tr><td><span class="ui">Détendre</span></td><td>Égaliser l&#x27;étirement de la sélection</td><td class="keys"><kbd>Maj</kbd>+<kbd>U</kbd></td></tr>
+      <tr><td><span class="ui">Épingler</span></td><td>Garder les sommets UV sélectionnés où ils sont</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Redresser</span></td><td>Aligner les arêtes UV sélectionnées sur une droite</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Empiler les symétriques</span></td><td>Pose la jumelle symétrique de chaque île sélectionnée sur elle, pour partager la texture</td><td class="keys"><kbd>Maj</kbd>+<kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Empaqueter</span></td><td>Disposer les îlots libres autour des verrouillés</td><td class="keys"><kbd>Maj</kbd>+<kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Égaliser la densité</span></td><td>Mettre les îlots sélectionnés à la densité de texels du modèle</td><td class="keys"><kbd>D</kbd></td></tr>
+      <tr><td><span class="ui">Verrouiller</span></td><td>Épingle chaque coin des îles sélectionnées pour que rien ne les déplace ; sur des îles verrouillées, les libère</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td>Déplacer, tourner, redimensionner</td><td>Dans l'<span class="ui">Éditeur UV</span>, sur les sommets, les arêtes, les polygones ou les îlots sélectionnés. Le champ de la fenêtre les accepte aussi au clavier : Tapez r 90 pour tourner, s 0.5 ou s 2 1 pour mettre à l&#x27;échelle, m 0.1 0 pour déplacer.</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Le régler</h2>
+<ul>
+  <li><strong>Quels maillages.</strong> Au niveau <span class="ui">Maillage</span>, un clic dans la vue choisit les maillages sur lesquels travailler, et la liste déroulante en haut de l'<span class="ui">Éditeur UV</span> fait la même chose par leur nom. Les autres niveaux travaillent ensuite à l'intérieur de ces maillages.</li>
+  <li><strong>Quel jeu.</strong> Un maillage peut porter plus d'un jeu de coordonnées. Le nombre à côté de la liste des maillages est « Le jeu UV en cours », et la section <span class="ui">Jeux</span> du panneau ajoute et supprime des jeux.</li>
+  <li><strong>Ce sur quoi repose la disposition</strong>, depuis la barre d'outils de la fenêtre : la <span class="ui">Texture</span> du maillage, un <span class="ui">Damier</span>, ou <span class="ui">Sans fond</span>. <span class="ui">Étirement</span> ajoute « Chaleur sur les faces les plus étirées », et <span class="ui">Montrer les chevauchements</span> teinte les texels que deux îlots couvrent. Le modèle dans la vue a les siens : la deuxième plaque de la <a href="navigation.html#menu-modes">barre de vue</a> y met le damier, et la troisième l'étirement.</li>
+  <li><strong><span class="ui">Dépliage en direct</span>.</strong> Résoudre de nouveau les îlots libres quand les marques et épingles changent.</li>
+  <li><strong><span class="ui">Miroir</span>.</strong> Chaque coupe et chaque effacement se font aussi de l&#x27;autre côté de la figure.</li>
+  <li><strong>Comment les îlots sont rangés</strong>, dans la fiche <span class="ui">Ranger</span> : la marge entre les îlots, s'ils peuvent être tournés pour tenir, lesquels d'entre eux bougent, et les texels par unité sur lesquels <span class="ui">Fixer la densité</span> règle l'échelle.</li>
+</ul>
+
+<h2 id="work">Comment se déroule le travail</h2>
+<ol>
+  <li>Choisissez les maillages, et regardez ce que montre l'<span class="ui">Éditeur UV</span> : un modèle venu d'un jeu a déjà une disposition.</li>
+  <li>Pour une nouvelle disposition en une seule étape, appuyez sur le préréglage de <span class="ui">Dépliage rapide</span> qui correspond au modèle et regardez le résultat.</li>
+  <li>Pour en construire une à la main, marquez des coutures là où la texture a le droit de se rompre (<kbd>C</kbd>), puis lancez <span class="ui">Déplier</span> (<kbd>U</kbd>).</li>
+  <li>Avec <span class="ui">Détendre</span>, détendez ce qui est étiré, redressez ce qui doit être droit, et empilez les moitiés symétriques qui doivent partager un même morceau de texture.</li>
+  <li>Appliquez <span class="ui">Verrouiller</span> aux îlots qui doivent rester où ils sont, puis lancez <span class="ui">Empaqueter</span> (<kbd>Maj</kbd>+<kbd>P</kbd>).</li>
+  <li>Lisez la fiche <span class="ui">Vérifier</span>. Chaque type de problème a <span class="ui">Sélectionner</span>, qui montre où il se trouve, et <span class="ui">Corriger</span>.</li>
+</ol>
+<div class="note"><p><strong>La texture a été peinte pour la disposition avec laquelle le modèle est arrivé.</strong> Déplacez un îlot et l'image ne tombe plus là où elle devrait. Le programme demande avant qu'un préréglage ne remplace une disposition d'origine, et <span class="ui">Annuler</span> la rétablit. Pour garder la peinture et changer la disposition, ajoutez ici un second jeu, dépliez-le, et utilisez <span class="ui">Recuire via un jeu UV</span> dans <a href="materials.html">Matériaux</a>, sur son onglet <span class="ui">Textures</span>, pour redessiner les textures à travers le nouveau jeu.</p></div>
+
+<p class="next"><a href="normals.html">Suite : Normales</a></p>
+
+</article>
+    <footer>
+      <p>Les images sont prises dans le programme et les noms de ses contrôles sont lus dans ses propres catalogues : une page décrit donc la version avec laquelle elle a été livrée. Les images montrent l'interface en anglais.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm et Diablo III sont des marques de Blizzard Entertainment, Inc. WhiteoutFlakes est un projet indépendant, qui n'est ni affilié à Blizzard ni approuvé par Blizzard, et ne lit que des ressources que l'utilisateur possède déjà.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

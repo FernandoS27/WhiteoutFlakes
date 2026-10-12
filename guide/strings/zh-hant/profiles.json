@@ -1,0 +1,34 @@
+{
+  "_lang": "繁體中文",
+  "title": "設定檔",
+  "standfirst": "「設定檔」決定文件是為哪些遊戲寫的。一份幾何、一副骨架和一組動畫，可以為每個設定檔各帶一個材質集，而作用中的設定檔就是其他每個工作區所編輯、檢視所繪製的那一個。",
+
+  "alt.shot": "「設定檔」工作區：英雄在檢視中播放；右側的「設定檔」面板有一張列出四個設定檔的表格，Warcraft III (Reforged) 標為「作用中」，另外三個標為「沒有」，下方是作用中設定檔的詳細資料；另有兩個編號標記。",
+  "fig.shot": "{{UI:ribbon.mode.profiles}}，開啟的是一個還沒有帶其他設定檔的 Reforged 模型。",
+  "leg.group": "<strong>{{UI:ribbon.group.profiles}}。</strong>{{UI:profiles.add}}、{{UI:profiles.activate}}與{{UI:profiles.delete}}。後面接著{{UI:ribbon.group.playback}}，因為一個材質集好不好，要看它畫出來的樣子。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.profiles}}面板。</strong>每個設定檔一列，寫著它的狀態，然後是所選設定檔的詳細資料和同樣的三個命令。",
+
+  "for.p1": "設定檔是文件寫出時所針對的目標，各有自己繪製表面的方式。共有四個：{{UI:profiles.name.wc3_reforged}}、{{UI:profiles.name.wc3_definitive}}、{{UI:profiles.name.wc3_classic}} 與{{UI:profiles.name.generic}}。面板用一行話說明：{{UIT:profiles.panel.intro}}每個設定檔處於三種狀態之一。",
+  "th.state": "狀態",
+  "th.means": "設定檔",
+  "st.active": "是正在編輯和繪製的那一個。永遠恰好有一個。",
+  "st.carried": "在文件中有一個材質集，會保留並儲存，但不是畫面上的那一個。",
+  "st.absent": "沒有材質集。{{UI:profiles.add}}可以建立一個。",
+  "for.p2": "對於所選的設定檔，面板會統計它的材質和它繪製的區段，並說明它會寫成哪一種檔案。Classic 和 Reforged 的 Warcraft III 檔案是同一種格式的不同版本，同時帶有這兩個設定檔的文件可以匯出成其中任何一種。",
+  "for.p3": "{{UIT:profiles.panel.independent}}",
+
+  "c.derive": "在面板中，位於{{UI:profiles.add}}旁邊：新的材質集要從哪一個已有的設定檔推算出來。",
+
+  "s.masks": "<strong>每個設定檔包含什麼。</strong>設定檔不必容納模型的每個部分。<a href=\"nodes.html\">節點</a>和<a href=\"mesh.html\">網格</a>面板各有一個{{UI:edit.mask.section}}區段，節點或網格可以為哪些設定檔寫入，就各有一個勾選項。",
+  "s.materials": "<strong>它的材質</strong>在<a href=\"materials.html\">材質</a>中編輯，那裡顯示的永遠是作用中設定檔的材質集。",
+  "s.effects": "<strong>它能容納什麼。</strong>作用中的設定檔決定可以建立哪些種類的節點，也就決定了側邊欄上有沒有{{UI:ribbon.mode.effects}}。",
+
+  "w.1": "進入編輯模式。模型進來時帶著它原本那個檔案的設定檔，而且那個設定檔就是作用中的。",
+  "w.2": "如果也要以另一代的 Warcraft III 為目標，按{{UI:profiles.add}}並選擇它。它的材質會由模型現有的材質衍生出來。",
+  "w.3": "在新的設定檔上按{{UI:profiles.activate}}。現在檢視繪製的是它，「材質」編輯的也是它。",
+  "w.4": "在「材質」中修正衍生時無從得知的部分，然後用同樣的方法回到第一個設定檔。<a href=\"tutorial-materials.html\">房子的設定檔與材質</a>在一個一開始沒有任何材質的模型上，把這些全部做了一遍。",
+  "note": "<strong>「通用」是給其他程式用的。</strong>{{UIT:profiles.detail.generic}}",
+  "note.definitive": "<strong>Definitive Edition 就是換了美術資源的 Reforged。</strong>{{UIT:profiles.detail.definitive}}從遊戲的 Definitive Edition 檔案開啟的模型，會以這個設定檔進入編輯模式。對於帶有 Reforged 的模型，選取 {{UI:profiles.name.wc3_definitive}} 那一列，然後按下從 Reforged 轉換的按鈕；Reforged 那一列上的同一顆按鈕則把它轉換回來。",
+
+  "next": "接下來：工坊"
+}

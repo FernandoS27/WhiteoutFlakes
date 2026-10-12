@@ -343,7 +343,7 @@ class Renderer:
         # A hint names its keys as {command} tokens (hotkeys::Expand).
         value = re.sub(r"\{(\w+)\}", lambda m: self.key_text(m.group(1)) if m.group(1) in self.s.hotkeys else m.group(0),
                        value)
-        value = re.sub(r"(\.\.\.|…)$", "", value).rstrip(":").strip()
+        value = re.sub(r"(\.\.\.|…)$", "", value).rstrip(":：").strip()
         return " ".join(value.split())
 
     def keys(self, name: str) -> list[list[str]]:

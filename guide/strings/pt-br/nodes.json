@@ -1,0 +1,37 @@
+{
+  "_lang": "Português (Brasil)",
+  "title": "Nós",
+  "standfirst": "Nós é o esqueleto, e tudo o mais em um modelo que é um ponto e não uma superfície: ossos, auxiliares, pontos de encaixe, luzes, câmeras, emissores, objetos de evento e formas de colisão. Aqui eles são criados, nomeados, pendurados uns nos outros e postos onde ficam em repouso.",
+
+  "alt.shot": "O espaço de trabalho Nós: um herói com o esqueleto desenhado por cima e um gizmo no osso raiz selecionado, o painel Nó à direita mostrando o nome, o pai, a transformação de repouso e os sinalizadores desse osso, e cinco marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.nodes}}, com o osso raiz selecionado e o painel na aba {{UI:edit.panel.tab.edit}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> {{UI:edit.select_all}}, {{UI:edit.select_invert}}, {{UI:edit.select_none}}, {{UI:edit.select_subtree}}, a janela {{UI:edit.select_list}} e {{UI:edit.delete}}.",
+  "leg.hierarchy": "<strong>{{UI:ribbon.group.hierarchy}}.</strong> {{UI:edit.link}} e {{UI:edit.unlink}}: qual nó pende de qual.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}} e {{UI:edit.repose}}, com o {{UI:edit.space}} e o {{UI:edit.snap}} do gizmo.",
+  "leg.panel": "<strong>O painel {{UI:edit.panel.title}}</strong>, em três abas: {{UI:edit.panel.tab.create}}, {{UI:edit.panel.tab.repose}} e {{UI:edit.panel.tab.edit}}.",
+  "leg.strip": "<strong>A faixa abaixo da vista.</strong> Onde está o nó selecionado, em três números que podem ser digitados.",
+
+  "for.p1": "A vista desenha todos os nós sobre o modelo. Um clique escolhe um, e a aba {{UI:edit.panel.tab.edit}} do painel mostra então o que ele é: o nome, o tipo e o pai em {{UI:edit.panel.section.identity}}, onde ele fica em repouso em {{UI:edit.panel.section.transform}}, os {{UI:edit.panel.section.flags}} dele e, depois disso, o formulário do tipo dele. Uma luz, uma câmera, um emissor, um evento e uma forma de colisão têm ali, cada um, campos próprios.",
+  "for.p2": "O que este espaço de trabalho define é o <strong>repouso</strong>: onde cada nó fica quando nenhuma animação o move. {{UI:edit.move}} e {{UI:edit.rotate}} deslocam o esqueleto por baixo da pele, e a malha fica onde está. Para mover uma articulação e fazer a malha vir junto, ligue {{UI:edit.repose}}. Para movê-la ao longo do tempo, vá para <a href=\"animations.html\">Animações</a>, onde o mesmo gizmo, em vez disso, grava chaves.",
+
+  "c.create": "{{UIT:edit.create.pick}} Os tipos vêm em cinco grupos: {{UI:edit.create.category.skeleton}}, {{UI:edit.create.category.ingame}}, {{UI:edit.create.category.scene}}, {{UI:edit.create.category.collision}} e {{UI:edit.create.category.effects}}. Um osso continua pedindo a próxima articulação abaixo dele até que um clique com o botão direito encerre a cadeia.",
+  "c.subtree": "Adiciona tudo o que pende dos nós selecionados. Um clique com <kbd>Shift</kbd> em um nó faz o mesmo para esse nó.",
+  "c.walk.name": "As teclas de seta",
+  "c.walk": "Levam a seleção para o pai, para o primeiro filho ou para o irmão anterior ou seguinte. Com <kbd>Ctrl</kbd>, o nó a que se chega é adicionado, em vez de substituir a seleção.",
+  "c.depth": "Como o esqueleto aparece através do modelo: {{UI:edit.show.depth.occlude}}, {{UI:edit.show.depth.ghost}} ou {{UI:edit.show.xray}}. A tecla passa pelos três.",
+  "c.isolate_hold": "Mostra só os nós selecionados enquanto a tecla estiver pressionada.",
+
+  "s.kinds": "<strong>Quais tipos são desenhados.</strong> Um rig completo é uma multidão. A terceira placa da <a href=\"navigation.html#menu-modes\">barra da vista</a> liga e desliga cada tipo de nó, com os nomes deles e {{UI:edit.show.depth}}, para que os ossos não fiquem soterrados sob pontos de encaixe. O menu {{UI:edit.wheel.show}} da roda tem esses e mais alguns, entre eles {{UI:edit.show.dim_unrelated}} e {{UI:edit.show.focus}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> {{UI:edit.space.local}} move um nó ao longo dos próprios eixos, {{UI:edit.space.parent}} ao longo dos eixos do pai, {{UI:edit.space.world}} ao longo dos eixos do modelo.",
+  "s.frozen": "<strong>{{UI:edit.node.hidden}} e {{UI:edit.node.frozen}}</strong>, duas marcas em {{UI:edit.panel.section.identity}}. Um nó oculto não é desenhado. Um nó congelado é desenhado em cinza e não pode ser escolhido, o que o tira do caminho de um clique destinado ao vizinho. As duas dizem respeito à vista e não são gravadas no modelo.",
+  "s.masks": "<strong>{{UI:edit.mask.section}}.</strong> Em um documento que carrega mais de um perfil, esta seção da aba {{UI:edit.panel.tab.edit}} diz para quais deles o nó é gravado. Veja <a href=\"profiles.html\">Perfis</a>.",
+
+  "w.1": "Escolha um nó na vista. Quando o que você quer está soterrado, abra {{UI:edit.select_list}} ({{KEY:select_list}}) e escolha-o pelo nome.",
+  "w.2": "Leia-o, e altere-o, na aba {{UI:edit.panel.tab.edit}}.",
+  "w.3": "Para adicionar um nó, abra a aba {{UI:edit.panel.tab.create}}, dê a ele um nome e um pai, pressione o tipo dele e clique na vista.",
+  "w.4": "Para mudar aquilo de que um nó pende, selecione-o, pressione {{UI:edit.link}} e clique no novo pai.",
+  "w.5": "Para mudar a pose em que o modelo inteiro repousa, ligue {{UI:edit.repose}}, pose o modelo e pressione {{UI:edit.repose.make_rest}} na aba {{UI:edit.panel.tab.repose}}. A mesma aba traz {{UI:edit.tpose}}, que leva os membros a uma pose em T ou em A para você. <a href=\"tutorial-repose.html\">Uma pose de repouso para o Grunt</a> faz tudo isso em um modelo do jogo.",
+  "note": "<strong>Restrições.</strong> A aba {{UI:edit.panel.tab.edit}} termina com {{UI:edit.constraints.section}}, onde outros nós controlam este: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} ou {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
+
+  "next": "A seguir: Malha"
+}

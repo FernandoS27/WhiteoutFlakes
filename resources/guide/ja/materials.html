@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マテリアル - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part current" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
+<a class="sec" href="workshop.html#work">作業の流れ</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のプロファイルとマテリアル</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 足りないものを確かめる</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#more">5. さらに 3 つを、残りの 2 つの入口から</a>
+<a class="sec" href="tutorial-materials.html#material">6. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">8. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#save">10. 見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="materials">
+<p class="eyebrow">編集モード · ワークスペース</p>
+<h1>マテリアル</h1>
+<p class="standfirst">「マテリアル」は、表面を何で描くかを編集します。モデルのマテリアル、それぞれを構成するレイヤー、そしてレイヤーが参照するテクスチャです。パネルの上部にあるサンプルが、選択したマテリアルを単独で表示し、その間もモデルはビューで再生され続けます。</p>
+
+<figure class="shot">
+  <img src="../img/ws-materials.webp" width="1600" height="900" loading="lazy" alt="「マテリアル」ワークスペース。ビューではヒーローが再生され、右側の「マテリアル」パネルには、選択したマテリアルをまとってライティングされた球、そのマテリアル 1 つだけが入ったリスト、その下にマテリアルの名前、レイヤー、最初のレイヤーのブレンドモードとテクスチャがある。4 つの番号付きマークがある。">
+  <figcaption><span class="ui">マテリアル</span>。マテリアルが 1 つの Reforged モデルを開いています。</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">ライブラリ</span>。</strong><span class="ui">新規</span>、<span class="ui">コピー</span>、<span class="ui">削除</span>、<span class="ui">名前の変更</span>、<span class="ui">未使用を削除</span>。パネルがどちらのタブになっているかに応じて、マテリアルまたはテクスチャに対して動作します。</li>
+  <li><strong><span class="ui">プレビュー</span>。</strong>サンプルをどう表示するか：その<span class="ui">形状</span>、<span class="ui">背景</span>、<span class="ui">タイリング</span>、マテリアルのどの<span class="ui">ビュー</span>を見せるか、そしてアニメーションさせるかどうか。</li>
+  <li><strong><span class="ui">再生</span>。</strong>ここではビューのモデルが再生されるので、その再生コントロールは残ります。</li>
+  <li><strong><span class="ui">マテリアル</span>パネル</strong>。2 つのタブがあります。<span class="ui">マテリアル</span>には、サンプル、リスト、選択したマテリアルのフォームがあります。<span class="ui">テクスチャ</span>には、モデルが参照するすべてのテクスチャが並びます。</li>
+</ol>
+
+<h2 id="for">用途</h2>
+<p>マテリアルは、<strong>レイヤー</strong>を積み重ねたもので、レイヤーは 1 つずつ上に重ねて描かれます。各レイヤーには、下にあるものの上にどう重なるかを決める<span class="ui">ブレンドモード</span>、読み込むテクスチャ、<span class="ui">アルファ</span>、そして一連の<span class="ui">シェーディング</span>スイッチがあります。Reforged (HD) のレイヤーは、役割ごとに 1 つずつ、6 つのテクスチャを読みます。<span class="ui">ディフューズ</span>、<span class="ui">法線</span>、<span class="ui">ORM</span>、<span class="ui">エミッシブ</span>、<span class="ui">チームカラー</span>、<span class="ui">環境</span>です。</p>
+<p>1 つのメッシュは 1 つのマテリアルをまとい、1 つのマテリアルは多くのメッシュにまとわれることがあります。リストには、それぞれを使っているメッシュの数が表示されます。<span class="ui">使用箇所</span>にはそのメッシュの名前が並び、<span class="ui">ジオセットのマテリアル</span>では、メッシュに別のマテリアルを与えます。</p>
+<p>マテリアルは、プロファイルに属します。Reforged と Classic の両方のプロファイルを持つドキュメントには、1 つのジオメトリに対して 2 組のマテリアルがあり、このワークスペースは、アクティブなプロファイルの組を編集します。<a href="profiles.html">プロファイル</a>を参照してください。</p>
+
+<h2 id="controls">特に重要なコントロール</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>コントロール</th><th>動作</th><th>キー</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">新規</span></td><td>選択したテクスチャでマテリアルを追加します。このモデルが持つすべてのプロファイルに追加されます。</td><td></td></tr>
+      <tr><td><span class="ui">コピー</span></td><td>選択したマテリアルのコピーをアニメーションごと追加します。</td><td></td></tr>
+      <tr><td><span class="ui">削除</span></td><td>選択したマテリアルを削除します。そのジオセットとエミッターには選んだマテリアルが割り当てられます。</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td><span class="ui">名前の変更</span></td><td>選択したマテリアルの名前を変更します。</td><td class="keys"><kbd>F2</kbd></td></tr>
+      <tr><td><span class="ui">未使用を削除</span></td><td>どのメッシュにも、どのエミッターにも使われていないマテリアルを、すべて削除します。</td><td></td></tr>
+      <tr><td><span class="ui">レイヤー</span></td><td><span class="ui">追加</span>、<span class="ui">複製</span>、<span class="ui">削除</span>、<span class="ui">上へ</span>、<span class="ui">下へ</span>で、レイヤーの重なりを組み立てます。マテリアルには少なくとも 1 つのレイヤーが残ります。隠すにはアルファを 0 にしてください。</td><td></td></tr>
+      <tr><td><span class="ui">ブレンドモード</span></td><td><span class="ui">不透明</span>、<span class="ui">アルファキー</span>、<span class="ui">ブレンド</span>、<span class="ui">加算</span>、<span class="ui">加算（アルファ）</span>、<span class="ui">乗算</span>、<span class="ui">乗算 2x</span> のいずれか。</td><td></td></tr>
+      <tr><td><span class="ui">シェーディング</span></td><td>それぞれにチェックがあります。<span class="ui">シェーディングなし</span>、<span class="ui">両面</span>、<span class="ui">フォグなし</span>、<span class="ui">深度テストなし</span>、<span class="ui">深度書き込みなし</span>、<span class="ui">影に背面を使用</span>、<span class="ui">アンビエントオクルージョン</span>などです。</td><td></td></tr>
+      <tr><td><span class="ui">シェーダー</span></td><td>ゲームのどのシェーダーでレイヤーを描くか。<span class="ui">HD</span>、<span class="ui">クリスタル</span>、<span class="ui">SD on HD</span>、<span class="ui">SD</span> のいずれかです。</td><td></td></tr>
+      <tr><td><span class="ui">テクスチャアニメーション</span></td><td><span class="ui">テクスチャアニメーションを追加</span>で、レイヤーにテクスチャアニメーションを与えます。そのあと <span class="ui">TVAnim エディター</span>で、レイヤーの UV を時間に沿って移動、回転、スケールします。</td><td></td></tr>
+      <tr><td><span class="ui">新規</span></td><td><span class="ui">テクスチャ</span>タブにあります。テクスチャを追加します。ストレージまたはディスクから (複数同時に追加可)、または置換可能テクスチャとして。</td><td></td></tr>
+      <tr><td><span class="ui">再リンク</span></td><td><span class="ui">テクスチャ</span>タブにあります。このタブでは、<span class="ui">名前の変更</span>が<span class="ui">再リンク</span>に変わります。選択したテクスチャが別のファイルを指すようにします。使っているものはすべて追従します。</td><td></td></tr>
+      <tr><td><span class="ui">UV セット経由で焼き直す</span></td><td><span class="ui">テクスチャ</span>タブにあります。モデルの UV セットの 1 つから別のセットへ、テクスチャを描き直します。これで、新しいレイアウトでも元の絵が保たれます。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">設定</h2>
+<ul>
+  <li><strong><span class="ui">形状</span>と<span class="ui">背景</span>。</strong>サンプルは<span class="ui">球</span>、<span class="ui">ボックス</span>、<span class="ui">円柱</span>、<span class="ui">平面</span>のいずれかで、その背景は<span class="ui">チェッカー</span>、<span class="ui">シーン</span>、<span class="ui">黒</span>、<span class="ui">白</span>のいずれかです。チェッカーは、透明な部分を通して見えます。</li>
+  <li><strong><span class="ui">ビュー</span>。</strong><span class="ui">シェーディング</span>、またはマテリアルのチャンネル 1 つだけ。カラー、法線、ラフネスなどです。</li>
+  <li><strong><span class="ui">タイリング</span>。</strong>サンプル上でテクスチャを繰り返します。クランプされたテクスチャはここで端が見えます。</li>
+  <li><strong><span class="ui">アニメーション</span>。</strong>モデルの現在のシーケンスをサンプル上で再生します。</li>
+  <li><strong><span class="ui">UV セット</span></strong>。各レイヤーにあります。メッシュの UV セットのうち、レイヤーがどれを読むかです。</li>
+</ul>
+
+<h2 id="work">作業の流れ</h2>
+<ol>
+  <li>リストでマテリアルを選びます。サンプルに、そのマテリアルが表示されます。</li>
+  <li>レイヤーを変更します。テクスチャ、ブレンドモード、アルファ、スイッチです。サンプルもモデルも、それに従います。</li>
+  <li>新しい画像を取り込むには、<span class="ui">テクスチャ</span>タブに移り、<span class="ui">新規</span>を押します。画像は、ゲームのアーカイブからでも、ディスクからでも取り込め、チームカラーのような置換可能テクスチャにすることもできます。</li>
+  <li>メッシュに別のマテリアルを与えるには、ここの<span class="ui">ジオセットのマテリアル</span>か、<a href="mesh.html">メッシュ</a>パネルのマテリアルのボックスを使います。</li>
+  <li>使われずに残ったものは、それぞれのタブで、<span class="ui">未使用を削除</span>を使って片付けます。</li>
+</ol>
+<div class="note"><p><strong>汎用プロファイルのマテリアルは、ここでは編集しません。</strong>汎用のマテリアルはそのまま保持され、ここでは編集しません。マテリアルを編集するには、プロファイルで Warcraft III のプロファイルをアクティブにしてください。</p></div>
+
+<p class="next"><a href="effects.html">次へ：エフェクト</a></p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

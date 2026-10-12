@@ -1,0 +1,40 @@
+{
+  "_lang": "Español",
+  "title": "Animaciones",
+  "standfirst": "Animaciones edita cómo se mueve el modelo: sus animaciones, y las claves de cada pista de cada nodo. Bajo la vista corre una línea de tiempo, el gizmo escribe claves en lugar de mover el reposo, y el Editor de curvas se abre sobre las curvas que hay entre ellas.",
+
+  "alt.shot": "El espacio de trabajo Animaciones: el héroe con su esqueleto dibujado y un gizmo de rotación en el hueso raíz seleccionado, una línea de tiempo bajo la vista con una fila de marcas de clave y unos controles de reproducción, el panel Animación a la derecha con la lista de las pistas de posición, rotación y escala de ese hueso, y cinco marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.animations}}, con el hueso raíz seleccionado y {{UI:edit.rotate}} en la mano.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Como en Nodos, sin {{UI:edit.delete}}: aquí {{KEY:delete}} borra claves.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} e {{UI:edit.auto_ik}}, y {{UI:edit.blend}} bajo el espacio y el ajuste del gizmo.",
+  "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> Las ventanas: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}} y {{UI:ribbon.reduce_keys}}.",
+  "leg.panel": "<strong>El panel {{UI:animations.panel.title}}.</strong> Las pistas del nodo seleccionado, cada una con su recuento de claves, cómo interpola y su valor en el cabezal, y debajo de ellas la {{UI:mix.title}}.",
+  "leg.timeline": "<strong>La línea de tiempo.</strong> Una barra de tiempo que se arrastra, una regla, las claves de los nodos seleccionados, y una fila con el nombre de la animación, los controles de reproducción, {{UI:timeline.set_key}} y los filtros.",
+
+  "for.p1": "El movimiento de un modelo es una lista de animaciones con nombre, cada una un tramo de tiempo, y en ella, para cada nodo, hasta tres pistas de claves: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}} y {{UI:timeline.channel.scale}}. La línea de tiempo muestra una animación a la vez, y las claves de lo que esté seleccionado.",
+  "for.p2": "Se posa sobre el modelo. Selecciona un hueso, pon el cabezal donde va la pose y arrastra el gizmo: el arrastre escribe ahí una clave. Nodos edita dónde reposa un nodo, y este espacio de trabajo nunca toca eso. Los campos del panel funcionan igual: cambia un valor y la pista recibe una clave en el cabezal.",
+  "for.p3": "No solo los nodos pueden moverse: también el alfa de un material, la textura de una capa, el color de una malla, la tasa de un emisor, una luz. Esas pistas no tienen gizmo. El {{UI:ribbon.curve_editor}} las tiene todas.",
+
+  "c.play": "Reproduce la animación, y la detiene.",
+  "c.step": "Un paso atrás y un paso adelante por la línea de tiempo.",
+  "c.keys": "A la clave anterior, y a la siguiente, de lo que se muestra.",
+  "c.ends": "Al primer instante y al último de la animación.",
+  "c.menu.name": "Un clic derecho en las claves",
+  "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}} y {{UI:timeline.filter}}. Las claves se seleccionan en la pista y se arrastran a lo largo de ella para moverlas en el tiempo.",
+
+  "s.filter": "<strong>{{UI:timeline.filter.t}}, {{UI:timeline.filter.r}} y {{UI:timeline.filter.s}}</strong>, los tres botones con letra de la línea de tiempo: cuáles de posición, rotación y escala muestra. {{UI:timeline.set_key}} solo escribe en los que están activados.",
+  "s.unit": "<strong>La unidad de tiempo</strong>, junto a ellos. {{UIT:timeline.scale.tip}}.",
+  "s.snap": "<strong>{{UI:timeline.snap}}.</strong> {{UIT:timeline.snap.tip}}.",
+  "s.loop": "<strong>{{UI:timeline.loop}}.</strong> {{UIT:timeline.loop.tip}}.",
+  "s.aids": "<strong>Lo que dibuja la vista para ayudar.</strong> El anillo {{UI:edit.wheel.animate}} de la rueda activa una {{UI:edit.wheel.animate.trail}} para los nodos seleccionados, y las poses fantasma.",
+
+  "w.1": "Elige la animación en el cuadro que hay a la izquierda de la línea de tiempo. {{UI:timeline.new_animation}}, en el mismo cuadro, crea una, y {{UI:ribbon.sequences}} las gestiona todas.",
+  "w.2": "Selecciona un hueso en la vista.",
+  "w.3": "Arrastra el tiempo hasta un instante y posa con el gizmo. Aparece una clave en la pista.",
+  "w.4": "Con {{KEY:previous_key}} y {{KEY:next_key}} recorres las claves, y con {{KEY:play_pause}} reproduces.",
+  "w.5": "Abre el {{UI:ribbon.curve_editor}} para dar forma a lo que ocurre entre las claves.",
+  "w.6": "Activa {{UI:timeline.game_preview}} para ver la animación como la reproduciría el archivo exportado.",
+  "note": "<strong>Una animación a la vez.</strong> La {{UI:mix.title}} del panel reproduce varias animaciones unas sobre otras. Es una vista previa, y ella misma lo dice: {{UIT:mix.note}}",
+
+  "next": "Siguiente: Perfiles"
+}

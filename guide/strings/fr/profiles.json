@@ -1,0 +1,34 @@
+{
+  "_lang": "Français",
+  "title": "Profils",
+  "standfirst": "Profils décide pour quels jeux le document est écrit. Une géométrie, un squelette et un jeu d'animations peuvent porter un jeu de matériaux pour chaque profil, et le profil actif est celui que modifient tous les autres espaces de travail et que la vue dessine.",
+
+  "alt.shot": "L'espace de travail Profils : le héros en lecture dans la vue, et le panneau Profils à droite avec un tableau de quatre profils, Warcraft III (Reforged) marqué Actif et les trois autres Absent, les détails du profil actif en dessous, et deux repères numérotés.",
+  "fig.shot": "{{UI:ribbon.mode.profiles}}, sur un modèle Reforged qui ne porte encore aucun autre profil.",
+  "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} et {{UI:profiles.delete}}. {{UI:ribbon.group.playback}} vient ensuite, parce qu'un jeu de matériaux se juge à la façon dont il se dessine.",
+  "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.profiles}}.</strong> Une ligne pour chaque profil avec son état, puis les détails de celui qui est sélectionné et les trois mêmes commandes.",
+
+  "for.p1": "Un profil est une cible pour laquelle le document est écrit, avec sa propre façon de dessiner une surface. Il y en a quatre : {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}} et {{UI:profiles.name.generic}}. Le panneau le dit en une ligne : « {{UIT:profiles.panel.intro}} » Chaque profil est dans l'un de trois états.",
+  "th.state": "État",
+  "th.means": "Le profil",
+  "st.active": "Est celui qui est modifié et dessiné. Il y en a toujours exactement un.",
+  "st.carried": "A un jeu de matériaux dans le document, conservé et enregistré, mais ce n'est pas celui qui est à l'écran.",
+  "st.absent": "N'a pas de jeu. {{UI:profiles.add}} en crée un.",
+  "for.p2": "Pour le profil sélectionné, le panneau compte ses matériaux et les sections qu'il dessine, et dit sous la forme de quel fichier il est écrit. Un fichier Warcraft III classique et un fichier Reforged sont des versions différentes du même format, et un document qui porte les deux profils peut être exporté sous l'une comme sous l'autre.",
+  "for.p3": "{{UIT:profiles.panel.independent}}",
+
+  "c.derive": "Dans le panneau, à côté d'{{UI:profiles.add}} : de quel profil présent le nouveau jeu est dérivé.",
+
+  "s.masks": "<strong>Ce que chaque profil inclut.</strong> Un profil n'a pas à contenir toutes les parties du modèle. Les panneaux <a href=\"nodes.html\">Nœuds</a> et <a href=\"mesh.html\">Maillage</a> ont chacun une section {{UI:edit.mask.section}}, avec une coche pour chaque profil pour lequel le nœud ou le maillage est écrit.",
+  "s.materials": "<strong>Ses matériaux</strong> se modifient dans <a href=\"materials.html\">Matériaux</a>, qui montre toujours le jeu du profil actif.",
+  "s.effects": "<strong>Ce qu'il peut contenir.</strong> Le profil actif décide quels types de nœud peuvent être créés, et donc si le rail a {{UI:ribbon.mode.effects}}.",
+
+  "w.1": "Entrez en mode Édition. Un modèle arrive en portant le profil du fichier qu'il était, et c'est ce profil qui est actif.",
+  "w.2": "Pour viser aussi l'autre génération de Warcraft III, appuyez sur {{UI:profiles.add}} et choisissez-la. Ses matériaux sont dérivés de ceux qu'a le modèle.",
+  "w.3": "Appuyez sur {{UI:profiles.activate}} sur le nouveau profil. La vue le dessine maintenant, et Matériaux le modifie.",
+  "w.4": "Corrigez dans Matériaux ce que la dérivation ne pouvait pas savoir, puis revenez au premier profil de la même façon. <a href=\"tutorial-materials.html\">Des profils et des matériaux pour la maison</a> fait tout cela sur un modèle qui part sans aucun matériau.",
+  "note": "<strong>Générique est fait pour les autres programmes.</strong> {{UIT:profiles.detail.generic}}",
+  "note.definitive": "<strong>Definitive Edition, c'est Reforged avec d'autres graphismes.</strong> {{UIT:profiles.detail.definitive}} Un modèle ouvert depuis les fichiers Definitive Edition du jeu entre en mode Édition sous ce profil. Pour un modèle qui porte Reforged, sélectionnez la ligne {{UI:profiles.name.wc3_definitive}} et appuyez sur le bouton qui convertit depuis Reforged ; le même bouton, sur la ligne Reforged, le reconvertit.",
+
+  "next": "Suite : Atelier"
+}

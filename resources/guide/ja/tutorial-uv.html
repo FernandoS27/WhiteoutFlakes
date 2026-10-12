@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チュートリアル：家の UV マップ - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
+<a class="sec" href="workshop.html#work">作業の流れ</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のプロファイルとマテリアル</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 足りないものを確かめる</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#more">5. さらに 3 つを、残りの 2 つの入口から</a>
+<a class="sec" href="tutorial-materials.html#material">6. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">8. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#save">10. 見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-uv">
+<p class="eyebrow">チュートリアル</p>
+<h1>チュートリアル：家の UV マップ</h1>
+<p class="standfirst">最初のチュートリアルの家には、形と、誰もレイアウトしていないマップがあります。このままテクスチャを貼ると、壁に沿って流れたように伸びてしまいます。ここでは、家をエッジに沿って切り、1 つのコマンドでピースを平らにしてパックし、そのコマンドが報告したものを直します。10 のステップがあり、それぞれが再生できるクリップになっています。すべて <span class="ui">UV</span> ワークスペースで行い、そのあと、ペイントプログラムへ持ち出す方法に進みます。</p>
+
+<figure class="cut">
+  <img src="../img/uvmap-done.webp" width="960" height="575" loading="lazy" alt="UV エディターでは、赤い輪郭の、まっすぐな縁のピースでタイルが埋まっている。その横のビューには家全体があり、エッジに沿って赤い線が入っている。">
+  <figcaption>ステップ 9 の終わりごろのマップ。家のどの部分も、タイルの一部を自分だけで使っています。</figcaption>
+</figure>
+<p>各ステップは、このマップを作ったときの録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。その始まりと終わりは、どちらも、プログラムに付属する <code>samples</code> フォルダーにあります。<code>SimpleHouse.wem</code> は出発点の家で、<code>SimpleHouseUnwrapped.wem</code> は録画が保存したマップです。自分のマップと比べるのに使えます。この家は<a href="tutorial-house.html">ボックスから作る家</a>で作るものなので、自分で作った家でも構いません。その場合、アイランドとシームの数は、ここに挙げる数とは違ってきます。ゲームのインストールは、一切必要ありません。</p>
+<p>このワークスペースになじみがなければ、そのページである <a href="uv.html">UV</a> に、各部の説明があります。カメラについては、<a href="navigation.html">ビューを動かす</a>にあります。</p>
+<div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。クリップに音声はなく、録画の中の間は短くしてあります。</p></div>
+<div class="note warn"><p><strong>琥珀色の縁取りのボックスは、注意書きです。</strong>初めて作るマップにはよくあることですが、録画には、うまくいっていない箇所がいくつかあります。ファイルを 2 回開き、間違ったレベルに入り、切れ目を取り除く方法を見つけるのに手間取り、必要以上に手作業で切り、保存したマップに間違いを 1 つ残しています。それぞれ、起こった箇所に印を付け、代わりにどうすればよいかを示してあります。</p></div>
+
+<h2 id="tools">使うもの</h2>
+<p>9 個あり、プログラム自身の言葉があるものは、その言葉で示します。それぞれをいつ押すかは、下のステップで説明します。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>ツール</th><th>場所</th><th>動作</th><th>キー</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">エッジ</span>、<span class="ui">ポリゴン</span>、<span class="ui">アイランド</span></td><td>リボンの<span class="ui">選択</span>グループ</td><td>クリックで何を選択するか：エッジ、ポリゴン、またはアイランド全体。</td><td class="keys"><kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">ループ</span></td><td>リボンの<span class="ui">選択</span>グループ</td><td>選択したエッジを、メッシュが導くかぎり、エッジからエッジへと延ばします。</td><td class="keys"><kbd>Shift</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">シームをマーク</span></td><td>リボンの<span class="ui">カット</span>グループ</td><td>選択したエッジを切る。面なら境界を切り、独立したアイランドにする</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">ミラー</span></td><td>リボンの<span class="ui">カット</span>グループ</td><td>切断と解除を体の反対側にも行います</td><td></td></tr>
+      <tr><td><span class="ui">内側のシームを解除</span></td><td>ホイール：ビューで右クリック</td><td>選択したポリゴンどうしの間にあるシームをすべて取り除き、ピースを 1 つに縫い合わせます。</td><td></td></tr>
+      <tr><td><span class="ui">ライブ展開</span></td><td>リボンの<span class="ui">展開</span>グループ</td><td>マークや固定が変わると解放されたアイランドを解き直す</td><td></td></tr>
+      <tr><td><span class="ui">クイック展開</span></td><td>リボンの<span class="ui">展開</span>グループ</td><td>1 手順で全体を作成: シーム、展開、重ねるか向きを揃え、密度、パック</td><td></td></tr>
+      <tr><td><span class="ui">ハードサーフェス</span></td><td><span class="ui">クイック展開</span>の下</td><td>鋭角にシーム、展開、向きを揃え、矩形化、密度を揃え、パック。別名: メカ、構造物、建築</td><td></td></tr>
+      <tr><td><span class="ui">リング</span></td><td><span class="ui">UV</span> パネルの上部</td><td>リングになって出てきたアイランドを数えます。<span class="ui">選択</span>でそれらを表示し、<span class="ui">修正</span>で切り開きます。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>あとは、3 つの言葉で足ります。<strong>シーム</strong>は、マップがそこで途切れてもよいエッジです。<strong>アイランド</strong>は、シームが通っていない表面のひとかたまりで、1 枚のまま平らに広げられます。<strong>タイル</strong>は、テクスチャの正方形で、アイランドはこれを分け合います。切り方が少なすぎると、ピースは伸びなければ平らになれません。切りすぎると、絵に必要以上の継ぎ目ができます。</p>
+
+<h2 id="open">1. 家を開く</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-profile.webp" width="752" height="164" loading="lazy" alt="「プロファイルを選んで開く」のボックス。ファイルの名前、プロファイルについての 1 文、Warcraft III (Classic) という 1 つの選択肢、「開く」と「キャンセル」のボタンがある。">
+  </figure>
+  <div>
+    <ol>
+      <li>リボンの<span class="ui">開く</span>を押し、<code>samples</code> フォルダーの <code>SimpleHouse.wem</code> を選びます。<code>SimpleHouseUnwrapped.wem</code> ではありません。そちらは、すでに完成したものです。</li>
+      <li>どのプロファイルとして開くかを尋ねるボックスが出ます：「WEM ファイルは同じジオメトリの上にプロファイルごとのマテリアルセットを持てます。どれとして開きますか?」この家が持つプロファイルは Warcraft III (Classic) の 1 つで、「ファイルにあり」と表示されています。<span class="ui">開く</span>を押します。</li>
+      <li>家は専用のタブで開き、<span class="ui">プレビュー</span>で表示されます。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-open-play.webp"><img src="../img/uvmap-open.webp" width="1280" height="740" loading="lazy" alt="プレビューの家。グリッドの上で真っ白に描かれ、その上にタブが 1 つある。"></a>
+  <figcaption>質問のボックスと、そのあとの<span class="ui">プレビュー</span>の家。テクスチャがないので、白く描かれています。</figcaption>
+</figure>
+<div class="note warn"><p><strong>すでに開いているファイルを、もう一度開かないでください。</strong>録画では、クリップが始まる前から家が開いていたため、開く操作で同じ名前の 2 つ目のタブができ、クリップは古いほうのタブを閉じて終わります。各タブは、モデルのコピーをそれぞれ別に持ちます。一方で行った編集は、もう一方にはありません。タブがすでにあるなら、そのタブをクリックします。</p></div>
+
+<h2 id="enter">2. UV ワークスペースへ</h2>
+<p><code>.wem</code> ファイルはすでにドキュメントなので、ゲームから取り出したモデルのような、<span class="ui">モデルを編集</span>のステップはありません。レールのワークスペースを、すぐに使えます。</p>
+<ol>
+  <li>レールで <span class="ui">UV</span> を選びます。</li>
+  <li>開いたものを読みます。左側は <span class="ui">UV エディター</span>で、タイルと、ファイルにあるとおりのマップが表示されています。右側のパネルは、アイランドを 5 つと数え、その問題点を一覧表示しています。<span class="ui">重なり</span> 4、<span class="ui">裏返り</span> 3、<span class="ui">伸び</span> 5、<span class="ui">リング</span> 1 です。ビューでは、家がチェッカーをまとっています。</li>
+  <li><span class="ui">UV エディター</span>の上でホイールを回して、タイル全体が見えるようにし、家をオービットします。モデルの面をポインターで指すと、その面がウィンドウの中でも光ります。逆向きでも同じです。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-enter-play.webp"><img src="../img/uvmap-enter.webp" width="1280" height="740" loading="lazy" alt="開いたばかりの「UV」ワークスペース。タイルが混み合った UV エディター、鮮やかな色の縞模様になった家、4 種類の問題を並べたパネルがある。"></a>
+  <figcaption>レールの <span class="ui">UV</span> を選び、ワークスペースの両半分を見たところ。</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/uvmap-before.webp" width="960" height="575" loading="lazy" alt="すべてのアイランドが下半分に押し込まれたタイル。その横の家には、壁と屋根に沿って引き伸ばされた色の帯がある。">
+  <figcaption>作業前。チェッカーは、同じ大きさの正方形になるはずです。ここでは縞になっています。壁がまるごと、タイルの細い切れ端の中に、互いに重なって押し込まれているからです。</figcaption>
+</figure>
+<p>このマップは、誰かがレイアウトしたものではありません。モデリングが残していったもので、今この家にテクスチャを貼ると、チェッカーと同じように流れて伸びてしまいます。問題のリストの行は、ステップ 9 の終わりまでに、すべてなくなります。</p>
+
+<h2 id="shaded">3. マップがどこで途切れているかを見る</h2>
+<p>チェッカーは、伸びを見せてくれますが、切れ目は隠してしまいます。<a href="navigation.html#menu-modes">ビューバー</a>の 2 つ目のプレートで、これを変えられます。そのツールチップは「モデルをどう描くか」で、このワークスペースでは 3 つの行があります。</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/uvmap-shaded-play.webp"><img src="../img/uvmap-shaded.webp" width="640" height="760" loading="lazy" alt="ライティングされた白い家に、エッジが描かれている。土台の周りに赤い線が 1 本、妻壁を横切る赤い線が 1 本ある。"></a>
+    <figcaption><span class="ui">シェーディングなし</span>、次に<span class="ui">シェーディング</span>。赤は切れ目で、ほかの線は普通のエッジです。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li><span class="ui">チェッカー</span>と表示されているプレートをクリックし、<span class="ui">シェーディングなし</span>を選びます。家は平坦な白になり、エッジが描かれます。</li>
+      <li>もう一度開き、<span class="ui">シェーディング</span>を選びます。同じ線が、ライティングされた表面の上に描かれるので、オービット中に見やすくなります。録画は、最後までこの表示のままです。</li>
+      <li>赤い線を見ます。それぞれが切れ目、つまりマップがすでに途切れているエッジです。まだ何もマークしていないので、これらはファイルに元からあるものです。1 本は、妻壁をまっすぐ横切っています。</li>
+    </ol>
+    <div class="note"><p><strong>パネルにはシームが 0 と表示されているのに、家には赤い線があります。</strong>どちらも正しいのです。<span class="ui">カット</span>カードが数えるのは自分でマークしたシームで、赤い線は、ファイルに元からあった途切れです。妻壁を横切る 1 本を覚えておいてください。ステップ 6 で取り除きます。</p></div>
+  </div>
+</div>
+
+<h2 id="base">4. 最初のシーム：土台の周り</h2>
+<p>シームはエッジにマークするので、まずレベルを変えます。ワークスペースは<span class="ui">自動</span>で開きます。このレベルでは、クリックは、届く範囲にエッジがあればエッジを、なければ面を選びます。録画では、クリックがエッジにしかならないように、<span class="ui">エッジ</span>を選んでいます。</p>
+<ol>
+  <li>リボンの<span class="ui">選択</span>グループで、ツールチップに「UV エッジ」と表示されるレベルのボタンを押すか、<kbd>2</kbd> を押します。ビューの下のステータスバーは<span class="ui">エッジ</span>で始まるようになり、クリックで何が起こるかが並びます：「クリック: エッジ · ダブルクリック: ループ · ドラッグ: 矩形 · J: 経路 · C: シームをマーク · Shift+C: 解除」。</li>
+  <li>土台の上面と側面が出会う縁のエッジを、1 つクリックします。エッジは選択の色になり、<span class="ui">UV エディター</span>では、その周りにボックスが描かれます。</li>
+  <li><span class="ui">ループ</span>（<kbd>Shift</kbd>+<kbd>L</kbd>）を押します。選択は、土台を 1 周するまで、エッジからエッジへと延びていきます。エッジをダブルクリックしても、同じです。</li>
+  <li><span class="ui">シームをマーク</span>（<kbd>C</kbd>）を押します：「選択したエッジを切る。面なら境界を切り、独立したアイランドにする」。ループが赤くなります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-base-play.webp"><img src="../img/uvmap-base.webp" width="1280" height="785" loading="lazy" alt="角から見た家。土台の上の縁に沿って線が 1 周し、パネルの「カット」カードには「シーム 42」と表示されている。"></a>
+  <figcaption>「エッジ」レベル、1 回のクリック、<span class="ui">ループ</span>、<span class="ui">シームをマーク</span>。</figcaption>
+</figure>
+<p>最初のマークで、3 つのことが変わります。<span class="ui">カット</span>カードが数え始めます。録画では、シームが 42 です。パネルの最初の行は、アイランドが 5 つから 6 つになります。ループが、1 つのピースを残りから切り離したからです。そして、タブに点が付きます。ドキュメントに、保存すべき編集があるという意味です。</p>
+
+<h2 id="loops">5. さらに 3 つのループ</h2>
+<p>どの縁も、同じ 3 つの操作です。縁のエッジを 1 つクリックし、<span class="ui">ループ</span>、<span class="ui">シームをマーク</span>の順に押します。クリックする前に、目的のエッジがはっきり見えるところまでオービットします。間違ったエッジをクリックしたら、正しいエッジをクリックすれば直ります。</p>
+<ol>
+  <li>壁の上端。低い位置までオービットし、壁と軒裏が出会うエッジをクリックして、<span class="ui">ループ</span>、<span class="ui">シームをマーク</span>の順に押します。カードの表示は 52 になります。</li>
+  <li>屋根の縁。少し上の、軒裏と屋根の縁が出会うエッジをクリックして、<span class="ui">ループ</span>、<span class="ui">シームをマーク</span>の順に押します。58 になります。これで、2 本の赤い線が上下に並んで家を 1 周し、その間に軒下の帯があります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-walls-play.webp"><img src="../img/uvmap-walls.webp" width="1280" height="785" loading="lazy" alt="低い位置から見た家。屋根の下に赤い線が 2 本あり、UV エディターでは、歪んだアイランドがタイルからはみ出している。パネルのオレンジ色の行は、あるアイランドが別のアイランドに重なったことを知らせている。"></a>
+  <figcaption>ループを 2 つ入れると、マップが急に動きます。下の注意書きは、そのことについてです。</figcaption>
+</figure>
+<div class="note warn"><p><strong>切っている間にマップが動きますが、それはエラーではありません。</strong>この 2 つ目のシームは、あるアイランドを切り開きます。すると<span class="ui">ライブ展開</span>が、それをすぐに平らにし直します：「マークや固定が変わると解放されたアイランドを解き直す」。<span class="ui">UV エディター</span>では、歪んだピースがタイルからはみ出すようになり、パネルの上部のオレンジ色の行が、それが別のアイランドに重なっていることを知らせて、<span class="ui">パック (Shift+P)</span>を勧めます。同じ行が、ウィンドウの下端にも出ます。このボタンには、触れないでください。パックは最後に、すべてのアイランドに対して一度に行うもので、ステップ 8 で行います。録画でも、このボタンは押していません。この行は、次のクリックで消えます。</p></div>
+<ol start="3">
+  <li>妻壁の枠。奥まった妻壁は枠の内側にあり、枠の輪郭は、3 つのエッジの連なりでできています。一方の斜辺を上る連なり、もう一方の斜辺を下る連なり、下辺に沿う連なりです。1 つの連なりのエッジをクリックし、<span class="ui">ループ</span>を押します。次の連なりでは <kbd>Shift</kbd> を押したままにして、選択を置き換えるのではなく、選択に追加されるようにします。録画では、クリップが始まった時点で一方の斜辺が選択されていて、残りの 2 つを追加しています。<span class="ui">シームをマーク</span>を押すと、シームは 68、アイランドは 11 になります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-trim-play.webp"><img src="../img/uvmap-trim.webp" width="1280" height="785" loading="lazy" alt="家の片方の端。妻壁の枠の周りに赤い輪郭があり、パネルにはアイランド 11、シーム 68 と表示されている。"></a>
+  <figcaption>3 つの連なりでできた、枠の輪郭。<span class="ui">ミラー</span>が、もう一方の妻壁の同じ 5 つのエッジをマークします。</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">ループ</span>は、メッシュが導くところまでしか進みません。</strong>このクリップの前に、録画では、行き先のないエッジでこれを押して、数秒を費やしています。ループは、まっすぐ先へ進む道が 1 つあるところでは延び、角で止まります。何も追加されないときは、<kbd>Shift</kbd> を押したまま次の連なりを選択するか、ステップ 7 で 5 回行うように、そのエッジだけをマークします。</p></div>
+
+<h2 id="gable">6. 切れ目を取り除く：妻壁</h2>
+<p>次は、ステップ 3 の赤い線です。これはファイルに元からあった切れ目で、妻壁の中央を横切っています。このままでは妻壁が 2 つのアイランドになり、1 枚で描く価値がいちばんある壁に、継ぎ目が通ってしまいます。シームを追加する操作では、これは取り除けません。手作業で解除します。それも、エッジではなく、面に対して行います。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-wheel.webp" width="330" height="600" loading="lazy" alt="家の上に開いたホイール。8 つのコマンドのリングがあり、その中央に「もう一度: 選択の周囲」と表示されている。その下のリストでは、「内側のシームを解除」が点灯している。">
+  </figure>
+  <div>
+    <ol>
+      <li>ツールチップに「ポリゴン」と表示されるレベルのボタンを押すか、<kbd>3</kbd> を押します。</li>
+      <li>妻壁の上の面をクリックし、次に下の面を <kbd>Shift</kbd> クリックします。2 つの面だけで、ほかには何も選びません。</li>
+      <li>ビューで右クリックします。ホイールが開き、リングの下にリストがあります。<span class="ui">内側のシームを解除</span>を選びます。選択した面どうしの間のシームがすべてなくなり、ピースは 1 つのアイランドに縫い合わされます。妻壁を横切っていた線は、ほかのエッジと同じように描かれるようになります。</li>
+      <li>家の反対側の端までオービットし、もう一方の妻壁にも同じことをします。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-gable-clear-play.webp"><img src="../img/uvmap-gable-clear.webp" width="1280" height="785" loading="lazy" alt="家の片方の端。枠の内側の妻壁で、それを横切る赤い線はない。"></a>
+  <figcaption>録画でのやり方。妻壁を選び、次にホイールから<span class="ui">内側のシームを解除</span>を選んでいます。その選択は 2 つの面より広くなっていて、下の 2 つ目の注意書きは、そのことについてです。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-othergable.webp" width="745" height="560" loading="lazy" alt="軒の上から見た、家のもう一方の端。妻壁を横切る赤い線が、まだ残っている。">
+    <figcaption>録画の最後の 1 分での、向こう側の妻壁。切れ目は、まだそこにあります。</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>録画では、一方の妻壁を解除し、もう一方は解除していません。</strong><span class="ui">ミラー</span>は点灯していて、<span class="ui">シームをマーク</span>は、確かに家の向こう側でも繰り返されます。しかし、ホイールのこの行は、選択されている面にだけ働き、それ以外の場所には働きません。そのため、向こう側の妻壁には最後のフレームまで赤い線が残り、録画が保存したマップでは、その妻壁は 2 つのアイランドになっています。両方の端で行ってください。</p></div>
+    <div class="note warn"><p><strong>選択するのは 2 つの面で、アイランドではありません。</strong>録画では、途中で<span class="ui">アイランド</span>レベルに切り替えていて、そのせいで選択が、妻壁から、それにつながっているものすべてに広がっています。枠も含まれます。すると解除は、その内側にあるものをすべて取り除きます。1 分前にステップ 5 でマークした 5 つのシームがなくなるので、カードは 68 から 63 に減ります。ファイルにあった、枠そのものを横切る途切れもなくなります。枠を横切るものが何も残らないので、その枠は、ステップ 9 でリングになって出てきます。</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>うまくいかない方法。クリップの前の 40 秒間から。</strong>録画では、切れ目のエッジだけを選択した状態で、リボンの<span class="ui">シームを解除</span>を使っていますが、線は残ります。<span class="ui">選択の周囲</span>も試していますが、これは目的とは正反対のものです：「どのレベルでも、選択が覆う面の境界を切ります」。ホイールの中央には、最後に使ったコマンドとして、まだこの名前が出ています。面を選択しているときは、どのキーが何をするかが、ステータスバーに書かれています：「クリック: 面 · ダブルクリック: 部分 · ドラッグ: 矩形 · C: 境界を切る · Shift+C: 内側のシームを外す · U: これだけ展開」。</p></div>
+
+<h2 id="roof">7. 屋根と、短いエッジ</h2>
+<p><span class="ui">エッジ</span>レベルに戻ります（<kbd>2</kbd>）。ループをもう 1 つ入れ、そのあと、どのループも届かないエッジに進みます。</p>
+<ol>
+  <li>屋根の斜面と棟のキャップが出会うエッジを、クリックします。</li>
+  <li><span class="ui">ループ</span>、次に<span class="ui">シームをマーク</span>を押します。カードは 63 から 71 になり、もう一方の斜面の上端も、一緒にマークされます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ridge-play.webp"><img src="../img/uvmap-ridge.webp" width="1280" height="785" loading="lazy" alt="正面から見た屋根。棟のキャップの下、斜面の上端に沿って線があり、カードには「シーム 71」と表示されている。"></a>
+  <figcaption>片方の斜面の上端。もう一方も、一緒にマークされます。</figcaption>
+</figure>
+<ol start="3">
+  <li>残っているのは、どのループも通らない短いエッジです。それぞれ、1 回のクリックと 1 回の<span class="ui">シームをマーク</span>で済みます。<span class="ui">ミラー</span>が、家の反対側の端にある対のエッジもマークするので、カードは毎回 2 ずつ増えます。73、75、77、79、81 です。</li>
+  <li>録画での順番は、次のとおりです。屋根の端の、棟のキャップが終わるところに 2 つ。裏側の、壁の立っている角に 1 つ。そして、土台の面取りした角の、ステップ 4 のループが短いエッジを通り過ぎたところに 2 つです。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-leftovers-play.webp"><img src="../img/uvmap-leftovers.webp" width="1280" height="785" loading="lazy" alt="家の裏側のクローズアップ。壁の角を下る赤い線と、土台の面取りした角の赤い線があり、カードには「シーム 81」と表示されている。"></a>
+  <figcaption>5 つの短いエッジを、1 つずつ順に。クリップは、その間を飛び飛びに移ります。</figcaption>
+</figure>
+<div class="note warn"><p><strong>間違ったレベル。</strong>録画では、途中で<span class="ui">アイランド</span>レベルを押そうとして、その隣のボタンの<span class="ui">メッシュ</span>を押してしまいます。次のクリックで家全体が選択の色になり、<span class="ui">UV エディター</span>の上部のボックスは、<span class="ui">すべてのメッシュ</span>だった表示が「メッシュ 0」になり、ステータスバーは<span class="ui">メッシュ</span>で始まります。害は何もありません。このレベルは、ワークスペースがどのメッシュに対して働くかを選ぶもので、このモデルにはメッシュが 1 つしかありません。意図していたレベルを押すか、<kbd>6</kbd> を押して UV に戻ります。</p></div>
+<figure class="cut">
+  <img src="../img/uvmap-meshlevel.webp" width="960" height="604" loading="lazy" alt="家全体が選択の色になり、UV エディターのボックスには「メッシュ 0」と表示され、ステータスバーは「メッシュ」で始まっている。">
+  <figcaption>操作ミス：<span class="ui">メッシュ</span>レベルで、家全体が選択されています。</figcaption>
+</figure>
+<div class="note"><p><strong>まだつながっているものを探す。</strong><span class="ui">アイランド</span>レベル（<kbd>4</kbd>）では、モデルをポインターで指すと、ビューと <span class="ui">UV エディター</span>の両方で、アイランドが 1 つずつ光ります。録画では、この方法で、土台の最後の角を見つけています。指した帯が、止まるべき角を回り込んで続いているのです。</p></div>
+
+<h2 id="quick">8. 平らにしてパックする：クイック展開</h2>
+<p>シームは、表面がどこで分かれてよいかを示します。各ピースを平らにし、向きをまっすぐに揃え、すべてを同じスケールにし、タイルの中にパックする。これが、1 つのコマンドで済みます。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-seams.webp" width="745" height="885" loading="lazy" alt="正面から見た家。すべての縁と角に沿って、赤い線がある。">
+    <figcaption>録画が手作業でマークしたシームのすべて。カードでは 81 です。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>リボンの<span class="ui">展開</span>をクリックします。この幅では、グループは 1 つのボタンに折りたたまれていて、クリックすると開きます。</li>
+      <li><span class="ui">クイック展開</span>（「1 手順で全体を作成: シーム、展開、重ねるか向きを揃え、密度、パック」）をポインターで指し、<span class="ui">ハードサーフェス</span>を選びます。これは、建物、機械、構造物のためのプリセットで、そのツールチップが、そのまま手順になっています：「鋭角にシーム、展開、向きを揃え、矩形化、密度を揃え、パック。別名: メカ、構造物、建築」。</li>
+      <li>ファイルに元からあったマップを置き換える前に、確認があります。そこに挙げられる 10 個のアイランドは、まだ何も手を加えていないものです。パネルの最初の行には、アイランド 16、そのうち変更 6 と表示されています。<span class="ui">展開し直す</span>を押します。<span class="ui">元に戻す</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）で、元のマップに戻せます。</li>
+      <li>タイルが、まっすぐな縁のピースで埋まり、パネルの問題のリストは 1 行に減ります。</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/uvmap-ask.webp" width="380" height="122" loading="lazy" alt="次のように尋ねるボックス：「アイランド 10 個（「SimpleHouse」）をすべて展開し直しますか? 元のレイアウトは置き換わります。元に戻すで復元できます。」ボタンは「展開し直す」と「キャンセル」。">
+    </figure>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-quick-play.webp"><img src="../img/uvmap-quick.webp" width="1280" height="785" loading="lazy" alt="まっすぐなピースがパックされたタイル。その横に家があり、パネルにはアイランド 34、シーム 127、「リング 2」と表示されている。"></a>
+  <figcaption>3 回のクリックと、1 つの返事。アイランドは 34 になり、残る問題は 1 種類です。</figcaption>
+</figure>
+<p>カードの表示は、シーム 127 になりました。プリセットが、自分で 46 個をマークしたからです。プリセットは、2 つの面が、<span class="ui">カット</span>カードの<span class="ui">角度で</span>の横にあるスライダーの角度より大きな角度で出会うエッジを、すべて切ります。この角度は、変更するまでは 60 度です。プリセットは、すでにあるシームに追加していきます。シームを取り除くことは決してありません。妻壁を手作業で解除しなければならなかったのは、そのためです。</p>
+<div class="note warn"><p><strong>ステップ 4、5、7 のループのほとんどは、必要ありませんでした。</strong>それらは直角の角に沿っていて、そうした角は、プリセットが自分で切るものです。何もマークしていない、出荷時のままの家で<span class="ui">ハードサーフェス</span>を押すと、重なりも伸びもない 27 個のアイランドができ、そのうち 2 つがリングになります。プリセットにできないのは、切れ目を取り除くことです。そのため、先にステップ 6 を行わないかぎり、それぞれの妻壁は 2 つのピースのままです。また、プリセットが切るのは、面がその角度より大きな角度で出会うところだけです。平らな面や、ゆるやかに曲がった面を横切る継ぎ目がほしいなら、自分でマークします。自分のモデルでは、いらない切れ目を手作業で解除し、角度からはわからない継ぎ目を手作業でマークし、直角の角はプリセットに任せます。</p></div>
+
+<h2 id="rings">9. リング</h2>
+<p>残っている行は 1 つ、<span class="ui">リング</span> 2 です。パネルの上部のオレンジ色の行は、アイランドがリングになって出てきたこと、まっすぐに広げるには切る必要があることを知らせています。リングとは、何かの周りをぐるりと 1 周して、自分自身につながっている面の帯です。巻きをほどき始める端がないので、中央が空いた枠の形で平らになります。録画の家には、2 つあります。1 つ目は、軒下の帯です。ステップ 5 の 2 つのループが、この帯を上と下で切り離しましたが、横には切っていません。</p>
+<ol>
+  <li>リングを見つけます。ツールチップに「アイランド全体」と表示されるレベルのボタン（<kbd>4</kbd>）を押し、<span class="ui">UV エディター</span>でリングをクリックします。その面が、モデルの上で、屋根の下をぐるりと 1 周して光ります。<span class="ui">リング</span>の行の<span class="ui">選択</span>を押すと、すべてのリングが一度に選択されます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-result-play.webp"><img src="../img/uvmap-result.webp" width="1280" height="785" loading="lazy" alt="6 辺のリングにズームインした UV エディター。リングの中央は空いている。家では、軒下の帯が選択の色になっている。"></a>
+  <figcaption>ウィンドウのリングは、モデルでは軒下の帯です。</figcaption>
+</figure>
+<ol start="2">
+  <li>横に切ります。<span class="ui">エッジ</span>レベル（<kbd>2</kbd>）で、帯を横切る短いエッジの 1 つをクリックします。継ぎ目がいちばん目立たない、家の裏側の角のエッジです。</li>
+  <li><span class="ui">シームをマーク</span>を押します。行は<span class="ui">リング</span> 1 に減り、カードの表示は 129 になります。そのエッジと、そのミラーの分です。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-soffit-play.webp"><img src="../img/uvmap-ring-soffit.webp" width="1280" height="785" loading="lazy" alt="家の裏側。角で軒下の帯を横切る短い赤いエッジがあり、パネルには「リング 1」と表示されている。"></a>
+  <figcaption>裏側で、帯を横切る 1 つのエッジ。</figcaption>
+</figure>
+<ol start="4">
+  <li><span class="ui">UV エディター</span>では、帯はまだリングのように見えます。切り込みが入っただけで、まっすぐに伸ばされてはいないからです。<span class="ui">展開</span>を開き、もう一度、<span class="ui">ハードサーフェス</span>で<span class="ui">クイック展開</span>を実行します。今度は、何も尋ねられません。ファイルがレイアウトしたあと、すべてのアイランドに手が加えられているからです。帯は、開いた形で出てきます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-again-play.webp"><img src="../img/uvmap-again.webp" width="1280" height="785" loading="lazy" alt="パックし直されたタイル。リングはなくなり、妻壁の形をした 2 つのピースが下端に沿って並んでいる。"></a>
+  <figcaption>2 回目のプリセット。質問はありません。</figcaption>
+</figure>
+<ol start="5">
+  <li>2 つ目のリングは、ステップ 6 で広く解除しすぎた、妻壁の周りの枠です。そこで 2 つの面だけを選択していれば、このリングはありません。枠の下の角の 1 つで、枠を横切る短いエッジをクリックし、<span class="ui">シームをマーク</span>を押します。パネルには<span class="ui">問題なし</span>と表示されます。プリセットをもう一度実行すると、枠は開いた形で広げられます。次のクリップは、そこから始まります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-trim-play.webp"><img src="../img/uvmap-ring-trim.webp" width="1280" height="785" loading="lazy" alt="妻壁の枠の下の角のクローズアップ。パネルにはアイランド 38、シーム 133、「問題なし」と表示されている。"></a>
+  <figcaption>下の角で切った枠。ここでは、録画は大きくズームインしています。エッジは、枠の下辺と斜辺が出会うところの短いエッジです。</figcaption>
+</figure>
+<div class="note"><p><strong>リングは、プログラムに切らせることもできます。</strong>オレンジ色の行の<span class="ui">切り開く</span>ボタンと、<span class="ui">リング</span>の行の<span class="ui">修正</span>は、シームを自分で選びます。録画では手作業で切っていて、そのおかげで継ぎ目を裏側に置けています。どの帯がリングになるかは、プリセットを実行する前に何を切ったかで決まるので、録画と同じにはならないかもしれません。行の<span class="ui">選択</span>で、リングを表示できます。</p></div>
+<div class="note warn"><p><strong>展開は、2 回で足ります。</strong>録画では、プリセットを 3 回実行しています。手作業のシームのあと、1 つ目のリングのあと、2 つ目のリングのあとです。1 回目で、リングがどこにあるかがわかります。そのすべてを切れば、もう 1 回の実行で、まとめて広げられます。</p></div>
+<div class="note warn"><p><strong>1 か所だけ切った帯は、馬蹄形に開きます。</strong>録画が保存したマップには、これが 3 つあり、どれも、両腕の間のタイルが空いています。パネルはこれを問題とは見なしませんが、タイルを最も無駄なく使った形ではありません。帯をすべての角で切ると、それぞれの辺が独立したアイランドになります。</p></div>
+<div class="note warn"><p><strong>屋根を突き抜ける。</strong>2 つのリングの間で、録画ではホイールを 1 回余計に回してしまい、ビューが家の中に入ります。エッジばかりで、壁がありません。ホイールを逆に回して、外に出ます。クリップでは、この部分を省いてあります。</p></div>
+
+<h2 id="save">10. 確認して、保存する</h2>
+<ol>
+  <li>家の周りを 1 周、下側も含めてオービットします。赤い線はすべてシームで、パネルには<span class="ui">問題なし</span>と表示されています。</li>
+  <li>少しの間、チェッカーに戻します。ビューバーの 2 つ目のプレートの、<span class="ui">チェッカー</span>です。家全体で同じ大きさの正方形になっていれば、それが均一なマップの見え方です。録画は、<span class="ui">シェーディング</span>のままです。</li>
+  <li>リボンの<span class="ui">保存</span>を押します（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。ウィンドウの右上に、ファイルが保存されたことが表示され、タブの点が消えます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-save-play.webp"><img src="../img/uvmap-save.webp" width="1280" height="740" loading="lazy" alt="ウィンドウ全体。パックされたタイル、正面から見た家、パネルの「問題なし」、右上の「SimpleHouse.wem に保存しました」がある。"></a>
+  <figcaption>最後にもう一度プリセットを実行し、結果を確認して、<span class="ui">保存</span>。</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">保存</span>は、開いたファイルを上書きします。</strong>それがサンプルなら、先に<span class="ui">名前を付けて保存</span>を押して、自分の家に別の名前を付けてください。そうすれば、サンプルは元のまま残り、やり直すときにも、次の人にも使えます。</p></div>
+
+<h2 id="paint">次にすること：ペイントする</h2>
+<p>マップは、塗った絵がどこに乗るかを決めます。絵を描くこと自体はペイントプログラムで行い、そこへ持っていく手段が FBX です。FBX は、メッシュとこのマップを運び、そうしたプログラムのほとんどが読み込めます。</p>
+<ol>
+  <li>リボンの<span class="ui">ドキュメント</span>グループで<span class="ui">書き出し</span>を押し、<span class="ui">FBX にエクスポート</span>を選びます。</li>
+  <li>開いたボックスに、何を書き出すかが書かれています：「このモデルを、スケルトン、スキン、アニメーションごと Autodesk FBX として書き出します。」この家にはスケルトンもアニメーションもないので、メッシュとそのマップが、ファイルのすべてです。</li>
+  <li>ペイントに使うプログラムで、<code>.fbx</code> を開きます。Substance 3D Painter、ArmorPaint、3DCoat、Blender は、モデルそのものの上に描き、テクスチャを画像として書き出します。Photoshop、GIMP、そのほかの 2D エディターは、平らな画像に描きます。その場合は、先に 3D プログラムのどれかでレイアウトを書き出しておき、それを下絵にして、その上に描きます。</li>
+</ol>
+<p>完成した画像は、<a href="materials.html">マテリアル</a>を通して戻します。その<span class="ui">テクスチャ</span>タブで、<span class="ui">新規</span>、次に<span class="ui">ディスクから</span>を選ぶと、画像がモデルに追加されます。そして、その画像を使ってマテリアルを作ります：「選択したテクスチャでマテリアルを追加します。このモデルが持つすべてのプロファイルに追加されます。」<a href="tutorial-materials.html">家のプロファイルとマテリアル</a>では、この家を使って、それを 1 ステップずつ行います。</p>
+<p><code>samples</code> フォルダーの <code>House</code> フォルダーに、この方法で描いた 1 組があります。<code>House_Albedo.dds</code>、<code>House_Normal.dds</code>、<code>House_ORM.dds</code> です。これらは録画のマップの上に描いたものなので、<code>SimpleHouseUnwrapped.wem</code> に合います。自分で作ったマップは、アイランドの位置が違うので、それ用の絵が必要です。</p>
+<div class="note"><p><strong>描くのは、マップが確定してからにします。</strong>テクスチャは、1 つのレイアウトに合わせて描かれます。あとでアイランドを動かすと、絵は、描いた場所に乗らなくなります。マップを変えても絵を保つ方法は、2 つ目のセットを使うもので、<a href="uv.html">UV</a> のページにあります。</p></div>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

@@ -208,9 +208,14 @@ std::string ViewportMenu::ViewText() {
 std::string ViewportMenu::ShadingText(const Frame& frame) {
     std::string text;
     if (frame.workspace == Workspace::Skin && frame.session) {
-        // The weight view is this workspace's surface.
+        // The weight view lies over the surface: Off, the plate names the
+        // surface, and a surface other than Shaded is said before the view.
         const u32 view = std::min<u32>(frame.session->SkinView().view, static_cast<u32>(std::size(kWeightViews)) - 1);
-        text = std::string(T("viewport.weights")) + " \xC2\xB7 " + T(kWeightViews[view]);
+        if (view == 0 || frame.resolved.view != DebugView::Off)
+            text = ViewName(frame.resolved.view);
+        if (view != 0)
+            text += std::string(text.empty() ? "" : " \xC2\xB7 ") + T("viewport.weights") + " \xC2\xB7 " +
+                    T(kWeightViews[view]);
     } else if (frame.workspace == Workspace::Effects && frame.session) {
         // The stage draws no model: the plate says what it is drawn on.
         const usize backdrop = std::min<usize>(static_cast<usize>(frame.session->EffectView().backdrop),
@@ -223,6 +228,8 @@ std::string ViewportMenu::ShadingText(const Frame& frame) {
     }
     if (frame.resolved.edges)
         text += std::string(" + ") + T("viewport.shading.edges");
+    if (frame.resolved.vertices)
+        text += std::string(" + ") + T("viewport.shading.vertices");
     // A level pinned is part of what is drawn; the renderer's own pick, and an
     // edited document as it is, are not said.
     const i32 preview = static_cast<i32>(ctx_.app.Edit().LodPreview());
@@ -496,6 +503,11 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         if (ImGui::MenuItem(label, hotkeys::Label(hotkeys::Hotkey::ViewEdges).c_str(), state.edges))
             ToggleEdges();
         ItemTip("viewport.shading.edges.tip");
+        break;
+    case ViewRow::Vertices:
+        if (ImGui::MenuItem(label, nullptr, &state.vertices))
+            ctx_.MarkSettingsDirty();
+        ItemTip("viewport.shading.vertices.tip");
         break;
     case ViewRow::NormalMaps: {
         if (!session)

@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Урок: профили и материалы для дома - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-materials">
+<p class="eyebrow">Урок</p>
+<h1>Урок: профили и материалы для дома</h1>
+<p class="standfirst">У дома есть форма, UV-развёртка и рисунок, сделанный поверх этой развёртки. Здесь ему сообщают, для каких игр он предназначен, рисунок входит как текстуры, из них делается материал, и меш получает этот материал, чтобы его носить. Десять шагов, каждый — ролик, который можно проиграть, через три рабочие области: <span class="ui">Профили</span>, <span class="ui">Материалы</span> и <span class="ui">Меш</span>.</p>
+
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/mats-before.webp" width="740" height="790" loading="lazy" alt="Дом в рабочей области «Меш», просто серый, без текстуры.">
+    <figcaption>До: меш, который не носит материала.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/mats-done.webp" width="740" height="790" loading="lazy" alt="Тот же дом с той же стороны, раскрашенный: синяя сланцевая крыша, тёмный деревянный каркас поверх штукатурки, освещённые окна и каменное основание.">
+    <figcaption>После шага 8: тот же меш, уже с материалом.</figcaption>
+  </figure>
+</div>
+<p>Шаги следуют записи, и каждый называет, что было нажато и почему это работает. Всё нужное лежит в папке <code>samples</code>, которая поставляется с программой: <code>SimpleHouseUnwrapped.wem</code> — дом, с которого надо начинать, папка <code>House</code> рядом с ним содержит три нарисованные картинки, а <code>SimpleHousePainted.wem</code> — дом, который сохраняет запись, чтобы сравнить с ним ваш. Дом построен в уроке <a href="tutorial-house.html">Дом из коробки</a>, а развёртка для него сделана в уроке <a href="tutorial-uv.html">UV-развёртка для дома</a>.</p>
+<p>У каждой рабочей области есть собственная страница, которая рассказывает, из каких частей она состоит: <a href="profiles.html">Профили</a>, <a href="materials.html">Материалы</a> и <a href="mesh.html">Меш</a>. О камере рассказано в главе <a href="navigation.html">Перемещение по виду</a>.</p>
+<div class="note"><p><strong>Картинка со значком воспроизведения — это ролик.</strong> Она показывает, чем заканчивается шаг. Щёлкните её, чтобы посмотреть шаг, и щёлкните ещё раз, чтобы вернуться к неподвижному кадру. Запись сопровождается голосом; в роликах звука нет, поэтому сказанное вписано в шаги. Паузы сокращены.</p></div>
+<div class="note warn"><p><strong>Рамка с янтарной каймой — это предупреждение.</strong> В этой записи почти всё идёт как надо, и предупреждений три. В ней приносят две текстуры, которые программа подставила бы сама. В ней делают второй материал, который, как выясняется, этому дому не нужен. А одна панель в той программе, что у вас, читается иначе, чем в ролике. Каждое отмечено там, где оно случается.</p></div>
+
+<h2 id="tools">Что для этого нужно</h2>
+<p>Десять вещей. Там, где у программы есть для вещи подсказка, таблица приводит её словами программы. Шаги ниже говорят, когда нажимается каждая.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Инструмент</th><th>Где</th><th>Что делает</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Добавить</span></td><td><span class="ui">Профили</span>: панель и группа <span class="ui">Профили</span> на ленте</td><td>Добавить в модель набор материалов профиля, производный от набора другого профиля</td><td></td></tr>
+      <tr><td><span class="ui">Сделать активным</span></td><td><span class="ui">Профили</span>: панель и группа <span class="ui">Профили</span> на ленте</td><td>Редактировать и отображать модель в этом профиле. Сохранённый .wem открывается в нём.</td><td></td></tr>
+      <tr><td><span class="ui">Новая</span></td><td><span class="ui">Материалы</span>, на вкладке <span class="ui">Текстуры</span>: группа <span class="ui">Библиотека</span> на ленте</td><td>Добавить текстуры: из хранилища или с диска, сразу несколько, или заменяемую.</td><td></td></tr>
+      <tr><td><span class="ui">Новый</span></td><td>Та же кнопка, на вкладке <span class="ui">Материалы</span></td><td>Добавить материал с выбранной текстурой во все профили, которые содержит эта модель.</td><td></td></tr>
+      <tr><td><span class="ui">Стандартная</span></td><td>Рядом с каждым слотом HD-слоя</td><td>Использовать нейтральную текстуру Warcraft III для этого слота.</td><td></td></tr>
+      <tr><td><span class="ui">Шейдер</span></td><td>Низ формы слоя</td><td>Какой из шейдеров Warcraft III рисует слой: <span class="ui">HD</span>, <span class="ui">Кристалл</span>, <span class="ui">SD on HD</span> или <span class="ui">SD</span>.</td><td></td></tr>
+      <tr><td><span class="ui">Материал</span></td><td>Панель <span class="ui">Меш</span>, когда выделен меш</td><td>Что эти меши носят в этом профиле. Выбор здесь не трогает другие профили: там, где они начинают различаться, меши получают собственный материал с копией выбранного в этом профиле.</td><td></td></tr>
+      <tr><td><span class="ui">Контрольный гизмо</span></td><td><span class="ui">Меш</span>: группа <span class="ui">Преобразование</span> на ленте</td><td>Окружить выбранные меши решёткой контрольных точек: сдвиг её точек изгибает меши внутри</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Глина</span>, <span class="ui">Полупрозрачный</span></td><td>Вторая плашка панели вида</td><td>Как рисуется модель. <span class="ui">Глина</span> — освещённый серый без цвета, <span class="ui">Полупрозрачный</span> — стеклянная оболочка.</td><td></td></tr>
+      <tr><td><span class="ui">Сохранить как</span></td><td>Группа <span class="ui">Документ</span> на ленте</td><td>Сохраняет модель как файл <code>.wem</code> под именем, которое вы зададите.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Остальное держится на трёх словах. <strong>Профиль</strong> — это игра, для которой записывается модель: Warcraft III, каким он был, или Warcraft III: Reforged. <strong>Текстура</strong> — это картинка, которую модель перечисляет один раз, по её пути, чтобы её мог читать любой материал. <strong>Материал</strong> — это то, что носит меш. Это одна запись с описанием для каждого профиля, который несёт модель, и именно поэтому один меш может рисоваться одной игрой так, а другой — иначе.</p>
+
+<h2 id="open">1. Откройте дом</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-box.webp" width="560" height="129" loading="lazy" alt="Окно «Открыть как профиль»: имя файла, предложение о профилях, один вариант, Warcraft III (Classic), с пометкой «есть в файле», и кнопки «Открыть» и «Отмена».">
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите <span class="ui">Открыть</span> на ленте (<kbd>Ctrl</kbd>+<kbd>O</kbd>) и выберите <code>SimpleHouseUnwrapped.wem</code> в папке <code>samples</code>: это дом таким, каким его оставил урок по UV.</li>
+      <li>Окно спрашивает, в каком профиле его открыть: «Файл WEM может содержать по набору материалов на профиль поверх одной геометрии. С каким открыть эту модель?» Дом несёт один профиль, <span class="ui">Warcraft III (Classic)</span>, с пометкой «есть в файле». Нажмите <span class="ui">Открыть</span>.</li>
+      <li>Дом стоит в режиме <span class="ui">Просмотр</span>, просто белый: у него есть развёртка, но нет картинки, которую на неё положить. Справа вверху в окне написано «Правка как Warcraft III (Classic)».</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mats-open-play.webp"><img src="../img/mats-open.webp" width="1280" height="740" loading="lazy" alt="Дом в режиме просмотра, просто белый, на сетке, над ним одна вкладка."></a>
+  <figcaption>Вопрос, затем дом в режиме <span class="ui">Просмотр</span>. Файл <code>.wem</code> — уже документ, поэтому рабочие области рейки открыты ему сразу.</figcaption>
+</figure>
+
+<h2 id="profile">2. Профиль для Reforged</h2>
+<p>Профили идут раньше материалов. Профиль — это то, как модель выглядит в одной игре: у одной и той же модели в каждой игре могут быть разные материалы, разные эффекты и разные части. Дом был сделан как модель Classic. Этот шаг даёт ему ещё и профиль Reforged и делает его тем профилем, над которым идёт работа.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-profiles.webp" width="330" height="500" loading="lazy" alt="Панель «Профили»: таблица, в которой Warcraft III (Reforged) — «Активен», Warcraft III (Classic) — «Есть», а Общий — «Нет», у каждого 0 материалов; под ней сведения о профиле Reforged, «Записывается как .mdx версии 1800», и кнопки «Сделать активным» и «Удалить».">
+    <figcaption>После шага 4. У обоих профилей 0 материалов.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>На рейке выберите <span class="ui">Профили</span>. Панель перечисляет четыре профиля: у профиля <span class="ui">Warcraft III (Classic)</span> состояние <span class="ui">Активен</span>, а у профилей <span class="ui">Warcraft III (Reforged)</span>, <span class="ui">Warcraft III (Definitive Edition)</span> и <span class="ui">Общий</span> — <span class="ui">Нет</span>.</li>
+      <li>Щёлкните строку <span class="ui">Warcraft III (Reforged)</span>. Под таблицей поле <span class="ui">Производить от</span> называет профиль, с которого начинается новый. Дом несёт один профиль, так что и выбирать можно из одного: <span class="ui">Warcraft III (Classic)</span>.</li>
+      <li>Нажмите <span class="ui">Добавить</span>. Строка переходит в состояние <span class="ui">Есть</span>, а справа вверху в окне появляется «Добавлен Warcraft III (Reforged), производный от Warcraft III (Classic) (предупреждений: 0; см. журнал)».</li>
+      <li>Нажмите <span class="ui">Сделать активным</span>. Теперь у Reforged состояние <span class="ui">Активен</span>, а у Classic — <span class="ui">Есть</span>, справа вверху написано «Правка как Warcraft III (Reforged)», а дом из белого становится серым: вид теперь освещает его так, как это делает Reforged.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="Рабочая область «Профили» с серым домом в виде и панелью справа, в которой Reforged — «Активен», а Classic — «Есть»."></a>
+  <figcaption><span class="ui">Добавить</span>, затем <span class="ui">Сделать активным</span>. Свет на доме меняется со вторым нажатием.</figcaption>
+</figure>
+<div class="note"><p><strong>Почему Reforged сначала делают активным.</strong> Одна геометрия несёт по набору материалов на каждый профиль. Активный профиль правят все рабочие области, и его же отображает вид. Материал, созданный, пока активен Reforged, показывает в форме свою сторону Reforged, ту, что с шестью текстурами, а нарисованные картинки сделаны именно под неё. Кроме того, активный профиль — это тот, в котором файл вернётся: «Сохранённый .wem открывается в этом профиле.»</p></div>
+
+<h2 id="empty">3. Посмотрите, чего не хватает</h2>
+<ol>
+  <li>На рейке выберите <span class="ui">Меш</span>. Панель показывает дом как один меш из 216 треугольников, а в его столбце <span class="ui">Материал</span> написано <span class="ui">(без материала)</span>.</li>
+  <li>На рейке выберите <span class="ui">Материалы</span>. У панели две вкладки. Вкладка <span class="ui">Текстуры</span> говорит: «У этой модели нет текстур.» Вкладка <span class="ui">Материалы</span> говорит: «У этой модели нет материалов.»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-empty-play.webp"><img src="../img/mats-empty.webp" width="1280" height="740" loading="lazy" alt="Рабочая область «Материалы» с серым домом в виде и пустой панелью справа, открытой на вкладке «Текстуры»."></a>
+  <figcaption><span class="ui">Меш</span> показывает меш без материала, <span class="ui">Материалы</span> — модель без текстур.</figcaption>
+</figure>
+<p>Значит, порядок задан: сначала текстуры, затем материал поверх них, затем меш. Программа его придерживается. Пока у модели нет текстуры, кнопка, которая создаёт материал, говорит: «Сначала добавьте текстуру: новому материалу нужна карта цвета.»</p>
+
+<h2 id="disk">4. Внесите рисунок</h2>
+<p>Рисунок — это три картинки, и у каждой своя задача. <code>House_Albedo.dds</code> — это цвет. <code>House_Normal.dds</code> — мелкий рельеф, края сланцевых плиток и балок, сохранённый как направление, в которое обращена каждая точка. <code>House_ORM.dds</code> упаковывает в одну картинку три величины: насколько каждая часть затенена тем, что вокруг неё, насколько она шероховата и насколько она металл.</p>
+<ol>
+  <li>На вкладке <span class="ui">Текстуры</span> нажмите <span class="ui">Новая</span> на ленте. Подсказка кнопки: «Добавить текстуры: из хранилища или с диска, сразу несколько, или заменяемую.» Открывается меню из трёх пунктов: <span class="ui">Из хранилища</span>, <span class="ui">С диска</span> и <span class="ui">Заменяемая</span>.</li>
+  <li>Выберите <span class="ui">С диска</span>. В окне выбора файла откройте папку <code>House</code> и выделите все три картинки: щёлкните первую, затем щёлкните остальные с зажатой Ctrl. Нажмите «Открыть».</li>
+  <li>Вкладка перечисляет их под номерами от 0 до 2, каждая с пометкой <span class="ui">не используется</span>, а панель говорит: «Добавлено текстур: 3; уже было в модели: 0.» Щёлкните строку, чтобы увидеть над списком картинку с её размером и форматом. Картинка ORM показана голой шахматкой: её альфа пуста, и к этому вернётся шаг 6.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mats-maps.webp" width="424" height="182" loading="lazy" alt="Три файла, выделенные в окне выбора файла: House_Albedo.dds с миниатюрой раскрашенных кусков, House_Normal.dds и House_ORM.dds.">
+  <figcaption>Все три сразу.</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mats-disk-play.webp"><img src="../img/mats-disk.webp" width="1280" height="740" loading="lazy" alt="Рабочая область «Материалы»: вкладка «Текстуры» перечисляет House_Albedo.dds, House_Normal.dds и House_ORM.dds, каждая с пометкой «не используется», под списком форма «Текстура»."></a>
+  <figcaption><span class="ui">Новая</span>, <span class="ui">С диска</span> и три строки. Само окно выбора файла в ролик не вошло.</figcaption>
+</figure>
+<div class="note"><p><strong>Текстура хранится как путь от папки модели.</strong> Его показывает форма под списком: <code>House/House_Albedo.dds</code>. Чтобы картинку можно было выбрать этим способом, она должна лежать в папке модели или глубже, и программа так и говорит, когда это не так: «Выберите файл в папке модели. Модель хранит путь, который может найти игра, а не путь на диске.»</p></div>
+<div class="note"><p><strong><span class="ui">Повтор U</span> и <span class="ui">Повтор V</span> изначально отмечены.</strong> Если не отмечено, текстура прижимается к краю: за краем повторяется последняя строка или столбец изображения. Развёртка дома не выходит за пределы картинки, поэтому запись оставляет оба флажка как есть.</p></div>
+
+<h2 id="more">5. Ещё три, через две другие двери</h2>
+<p>Материал Reforged читает шесть текстур, а рисунок даёт три. Запись добавляет ещё три вручную, через два остальных пункта меню. Этот шаг можно пропустить: сначала прочитайте предупреждение в его конце.</p>
+<ol>
+  <li><span class="ui">Новая</span>, <span class="ui">Заменяемая</span>, <span class="ui">Цвет команды</span>. Строка 3 — <span class="ui">Цвет команды</span>, и она не называет никакого файла: игра ставит туда цвет игрока-владельца. Её предпросмотр красный — это цвет команды, на которую настроен просмотрщик.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-team-play.webp"><img src="../img/mats-team.webp" width="1280" height="740" loading="lazy" alt="Вкладка «Текстуры» с выделенной четвёртой строкой, «Цвет команды», и красная плита в предпросмотре над списком."></a>
+  <figcaption><span class="ui">Заменяемая</span>, <span class="ui">Цвет команды</span>.</figcaption>
+</figure>
+<ol start="2">
+  <li><span class="ui">Новая</span>, <span class="ui">Из хранилища</span>. Открывается окно с названием <span class="ui">Выбор текстур</span>, показывающее собственные файлы игры. Введите в его фильтр <code>black32</code>; подходят пять файлов. Дважды щёлкните <code>textures\black32.dds</code> или выделите его и нажмите <span class="ui">Использовать этот файл</span>. Строка 4 — маленькая чёрная картинка для поверхности, которая сама не излучает света.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-storage-play.webp"><img src="../img/mats-storage.webp" width="1280" height="740" loading="lazy" alt="Вкладка «Текстуры» с пятью строками, последняя из них black32.dds, и чёрный квадрат в предпросмотре."></a>
+  <figcaption><span class="ui">Из хранилища</span>, фильтр и чёрная картинка. Часть поиска из ролика вырезана.</figcaption>
+</figure>
+<ol start="3">
+  <li>Снова <span class="ui">Новая</span>, <span class="ui">Из хранилища</span>. Введите <code>environmentmap</code>; подходят четырнадцать файлов. Выберите <code>_de.w3mod\replaceabletextures\environmentmap.dds</code> — небо над полем. Строка 5.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mats-picker.webp" width="960" height="634" loading="lazy" alt="Окно «Выбор текстур»: игра — Warcraft III, в фильтре написано environmentmap и найдено 14 совпадений, дерево папок, в котором выделен environmentmap.dds в _de.w3mod, replaceabletextures, и предпросмотр неба над полем рядом с кнопкой «Использовать этот файл».">
+  <figcaption><span class="ui">Выбор текстур</span>: фильтр, файлы, которые под него подходят, и выделенный файл.</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mats-envmap-play.webp"><img src="../img/mats-envmap.webp" width="1280" height="740" loading="lazy" alt="Вкладка «Текстуры» с шестью строками, последняя из них environmentmap.dds, и небо над полем в предпросмотре."></a>
+  <figcaption>Второй поиск. В ролике оставлена первая попытка в фильтре, которая ничего не находит.</figcaption>
+</figure>
+<div class="note"><p><strong>Фильтр ищет введённые вами буквы в любом месте полного пути файла.</strong> Запись сначала вводит <code>environmap</code>, под что ничего не подходит, и исправляет это.</p></div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-library.webp" width="524" height="680" loading="lazy" alt="Вкладка «Текстуры»: предпросмотр неба над полем, затем шесть строк — House_Albedo.dds, House_Normal.dds, House_ORM.dds, «Цвет команды», black32.dds и environmentmap.dds, каждая с пометкой «не используется», — и форма «Текстура» с путём replaceabletextures/environmentmap.dds.">
+    <figcaption>Шесть текстур, и ни одна пока не используется.</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>Программа подставила бы все три сама.</strong> Кнопка <span class="ui">Новый</span> из следующего шага заполняет каждый слот, для которого у неё нет картинки, нейтральной текстурой Warcraft III: плоская нормаль, нейтральная ORM, чёрная для слота <span class="ui">Излучение</span>, цвет команды и карта окружения. Запись пускает в дело свою чёрную картинку там, где ту же работу делала нейтральная чёрная, и ни разу не использует карту окружения, которую принесла. К тому же <span class="ui">Из хранилища</span> читает собственные файлы игры, поэтому этому пункту нужен установленный Warcraft III. Без игры пропустите этот шаг.</p></div>
+  </div>
+</div>
+
+<h2 id="material">6. Материал</h2>
+<ol>
+  <li>На вкладке <span class="ui">Текстуры</span> щёлкните <code>House_Albedo.dds</code>, чтобы эта текстура стала выбранной. Новый материал создаётся поверх выбранной.</li>
+  <li>Перейдите на вкладку <span class="ui">Материалы</span> и нажмите <span class="ui">Новый</span>: это та же кнопка, которая теперь создаёт то, что перечисляет эта вкладка. Её подсказка: «Добавить материал с выбранной текстурой во все профили, которые содержит эта модель.»</li>
+  <li>Появляется строка: <code>0 Material 1</code>, с метками SD и HD и пометкой <span class="ui">не используется</span>. Над списком его носит сфера с подписью «HD - Reforged». Словами записи, в нём уже настроено основное, и это HD-материал, потому что активный профиль — Reforged.</li>
+  <li>Прочитайте раздел «Слои» и слой под ним. В нём шесть слотов. <span class="ui">Диффузный</span> — это <code>[0] House_Albedo.dds</code>, картинка, которую вы выбрали. Остальные пять заполнены за вас: <span class="ui">Нормаль</span> <code>[6] normal.blp</code>, <span class="ui">ORM</span> <code>[7] ORM.blp</code>, <span class="ui">Излучение</span> <code>[8] Black32.blp</code>, <span class="ui">Цвет команды</span> <code>[3] Team Colour</code> и <span class="ui">Окружение</span> <code>[9] EnvironmentMap.blp</code>. Номера с 6 по 9 — новые записи на вкладке <span class="ui">Текстуры</span>; цвет команды был там с шага 5 и использован повторно. Если вы пропустили шаг 5, номера будут меньше, а цвет команды тоже будет новой записью.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="785" loading="lazy" alt="Вкладка «Материалы» с одной строкой, Material 1, и её формой: имя, список слоёв с одним слоем «Непрозрачный» и «Слой 0» с шестью слотами, первый — House_Albedo.dds, остальные — normal.blp, ORM.blp, Black32.blp, «Цвет команды» и EnvironmentMap.blp."></a>
+  <figcaption><span class="ui">Новый</span> на вкладке <span class="ui">Материалы</span> и слой, который создаёт эта кнопка.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="Панель «Материалы», прокрученная до «Слоя 0»: в его слотах «Нормаль», «ORM» и «Излучение» теперь стоят House_Normal.dds, House_ORM.dds и black32.dds."></a>
+    <figcaption>Три слота получили свои картинки. Одна только панель, в собственном размере записи.</figcaption>
+  </figure>
+  <div>
+    <ol start="5">
+      <li>Откройте список слота <span class="ui">Нормаль</span> и выберите <code>[1] House_Normal.dds</code>. Сделайте то же для слота <span class="ui">ORM</span> с <code>[2] House_ORM.dds</code>. Запись ещё ставит в слот <span class="ui">Излучение</span> текстуру <code>[4] black32.dds</code>; если вы пропустили шаг 5, оставьте его как есть.</li>
+      <li>Слоты <span class="ui">Цвет команды</span> и <span class="ui">Окружение</span> оставьте как есть. Строка окружения приглушена, и изменить её нельзя: «Игра заменяет это собственным отражением карты.»</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/mats-six.webp" width="524" height="352" loading="lazy" alt="«Слой 0» материала: «Режим смешивания» — «Непрозрачный», затем шесть слотов, у каждого кнопка «Стандартная»: «Диффузный» — House_Albedo.dds, «Нормаль» — House_Normal.dds, «ORM» — House_ORM.dds, «Излучение» — black32.dds, «Цвет команды» — «Цвет команды» и «Окружение» — EnvironmentMap.blp, приглушённый.">
+      <figcaption>Шесть слотов, когда шаг 5 этого списка выполнен. Кнопка <span class="ui">Стандартная</span> рядом со слотом возвращает нейтральную картинку: «Использовать нейтральную текстуру Warcraft III для этого слота.»</figcaption>
+    </figure>
+  </div>
+</div>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="Панель «Материалы», в которой единственная строка списка переименована в Material House HD."></a>
+    <figcaption>Имя. «Хранится в этом сеансе и в файле .wem. В файле .mdx или .mdl нет поля для имени материала.»</figcaption>
+  </figure>
+  <div>
+    <ol start="7">
+      <li>Прокрутите обратно к верху формы и введите имя в поле <span class="ui">Имя</span>. Запись называет его <code>Material House HD</code>, чтобы было ясно, который это материал.</li>
+    </ol>
+    <div class="note"><p><strong>Цвет команды всегда стоит в своём слоте, и всё же на доме его не видно.</strong> То, сколько цвета игрока проступает, читается из альфы картинки ORM, а у дома она пуста: вот почему её предпросмотр в шаге 4 — сплошная шахматка. Запись так и говорит, добавляя цвет команды, «хотя на самом деле мы его не используем».</p></div>
+    <p>Дом в виде не изменился. Материал существует, но его ничто не носит: в его строке по-прежнему написано <span class="ui">не используется</span>. Это шаг 8.</p>
+  </div>
+</div>
+
+<h2 id="second">7. Второй материал, для Classic</h2>
+<p>Теперь запись делает материал для другого профиля: «SD-материал для SD-профиля».</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="Панель «Материалы» со списком из Material House HD и Material House SD, оба с метками SD и HD и пометкой «не используется», ниже форма второго."></a>
+    <figcaption><span class="ui">Новый</span>, имя и <span class="ui">Шейдер</span>, переключённый на <span class="ui">SD</span>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Снова нажмите <span class="ui">Новый</span>. Строка 1 — ещё один <code>Material 1</code>, поверх той же цветовой картинки.</li>
+      <li>Назовите его <code>Material House SD</code>.</li>
+      <li>Прокрутите к низу его слоя и откройте список <span class="ui">Шейдер</span>. Он предлагает <span class="ui">HD</span>, <span class="ui">Кристалл</span>, <span class="ui">SD on HD</span> и <span class="ui">SD</span>. Выберите <span class="ui">SD</span>. Шесть слотов складываются в один, <span class="ui">Карта цвета</span>, в котором стоит <code>[0] House_Albedo.dds</code>.</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/mats-sdlayer.webp" width="524" height="440" loading="lazy" alt="«Слой 0» второго материала после переключения: «Режим смешивания» — «Непрозрачный», один слот, «Карта цвета» — House_Albedo.dds, набор текстур, «Альфа» 1.000, шесть флажков «Затенение» и «Шейдер» — SD.">
+      <figcaption>SD-слой: одна картинка.</figcaption>
+    </figure>
+  </div>
+</div>
+<div class="note warn"><p><strong>Этому дому второй материал не нужен.</strong> Материал — это одна запись со стороной для каждого профиля, и метки SD и HD в его строке говорят, что у него есть обе. Когда шаг 6 создал <code>Material House HD</code>, он создал и его сторону Classic: SD-слой поверх той же цветовой картинки. Именно эту сторону рисует Classic, и она уже правильная. Второй материал оправдывает своё место, когда Classic должен выглядеть иначе. Запись называет один такой случай и оставляет его на другой раз: карта полостей, сделанная из карты нормалей и запечённая поверх цвета, чтобы материал Classic читал её вместо простой картинки.</p></div>
+<div class="note warn"><p><strong>Список <span class="ui">Шейдер</span> изменил сторону Reforged, а не сторону Classic.</strong> Форма правит активный профиль, а это Reforged. Поэтому <code>Material House SD</code> теперь SD-слой и в Reforged, и в Classic, и меш, который носил бы его в Reforged, рисовался бы без своей карты нормалей. Там его ничто не носит, так что вреда от этого нет. Чтобы править сторону Classic материала, сначала сделайте Classic активным в рабочей области <span class="ui">Профили</span>. Чтобы посмотреть на другую сторону, никуда не уходя, щёлкните подпись в углу образца: «Показать этот материал таким, каким его содержит другой профиль. Форма продолжает править этот.»</p></div>
+
+<h2 id="assign">8. Дайте мешу его материал</h2>
+<ol>
+  <li>На рейке выберите <span class="ui">Меш</span>. Щёлкните строку дома в списке или сам дом в виде. Он принимает оттенок выделения, а панель открывает его форму.</li>
+  <li>Найдите в форме раздел <span class="ui">Материал</span>. В нём по списку на каждый профиль, который рисует меш, <span class="ui">Warcraft III (Reforged)</span> и <span class="ui">Warcraft III (Classic)</span>, и в обоих написано <span class="ui">(без материала)</span>.</li>
+  <li>Откройте список Reforged и выберите <code>[0] Material House HD</code>. Дом раскрашен — под оттенком выделения.</li>
+  <li>Затем запись открывает список Classic и выбирает <code>[1] Material House SD</code>. Прежде чем сделать то же, прочитайте предупреждение ниже.</li>
+  <li>Щёлкните пустое место вида, чтобы снять выделение, и посмотрите: сланцевые плитки, балки, штукатурка, освещённые окна, камень.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="Рабочая область «Меш» с раскрашенным домом, вид спереди; в единственной строке списка написано Material House HD."></a>
+  <figcaption>Из рабочей области <span class="ui">Материалы</span> в рабочую область <span class="ui">Меш</span>, меш выделен, для каждого профиля выбран материал, и выделение снято.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-rows-now.webp" width="302" height="184" loading="lazy" alt="Форма меша в нынешней программе: в разделе «Профили» отмечены оба флажка, Reforged и Classic, а в разделе «Материал» два списка, Warcraft III (Reforged) и Warcraft III (Classic), и в обоих написано Material House HD.">
+    <figcaption>Программа в её нынешнем виде, на доме, сохранённом записью: оба списка называют один материал, который носит меш.</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>В той программе, что у вас, список Classic читается не так, как в ролике.</strong> Ролик записан на сборке, в которой список Classic сам переключался на <code>Material House SD</code>. С тех пор программа изменилась. Теперь после шага 3 в обоих списках написано <code>Material House HD</code>, а выбор <code>Material House SD</code> в списке Classic ничего не меняет: в Classic два материала одинаковы (шаг 7), поэтому меш сохраняет тот, который носит. Дом всё равно правилен в обоих профилях. Reforged рисует слой с шестью картинками, а Classic — одну только цветовую картинку.</p></div>
+  </div>
+</div>
+<div class="note"><p><strong>Что делает выбор в одном профиле, когда материалы действительно различаются.</strong> «Что эти меши носят в этом профиле. Выбор здесь не трогает другие профили: там, где они начинают различаться, меши получают собственный материал с копией выбранного в этом профиле.» Исключение — первый выбор на меше, который ничего не носит: он даёт мешу этот материал во всех профилях.</p></div>
+<p>Чтобы увидеть дом таким, каким его рисует Classic, перейдите в рабочую область <span class="ui">Профили</span>, выберите <span class="ui">Warcraft III (Classic)</span> и нажмите <span class="ui">Сделать активным</span>. Перед сохранением снова сделайте активным Reforged, если файл должен открываться именно в этом профиле.</p>
+
+<h2 id="bend">9. Немного изогните его</h2>
+<p>Запись заканчивается тем, что в ней названо небольшими правками: совсем мелкие изменения, чтобы здание не было идеально ровным и кое-где имело угловатость.</p>
+<ol>
+  <li>Снова выделите дом и нажмите <span class="ui">Контрольный гизмо</span> в группе <span class="ui">Преобразование</span> на ленте (<kbd>Ctrl</kbd>+<kbd>G</kbd>). «Окружить выбранные меши решёткой контрольных точек: сдвиг её точек изгибает меши внутри». Дом заключается в клетку из четырёх на четыре на четыре точки, а небольшое окошко их считает.</li>
+  <li>Щёлкните контрольную точку, щелчком с Shift добавьте ещё одну и тяните стрелку гизмо, которое на них появляется. Запись вытягивает наружу точки на углах и рёбрах клетки, от пяти до двадцати единиц за раз, поворачивая вид между вытягиваниями, пока стены не наклонятся наружу в сторону крыши.</li>
+  <li>Нажмите <span class="ui">Применить</span> в окошке или <kbd>Enter</kbd>. Клетка исчезает, а дом сохраняет изгиб. Кнопка <span class="ui">Сбросить</span> в том же окошке начинает заново: «Вернуть все контрольные точки туда, где решётка была построена».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="Раскрашенный дом, вид с угла, после изгиба: его стены немного наклонены наружу в сторону карниза, ничего не выделено."></a>
+  <figcaption>Клетка, первые вытягивания и последнее, затем <span class="ui">Применить</span>. Вытягивания между ними из ролика вырезаны.</figcaption>
+</figure>
+<div class="note"><p><strong>Рисунок изгибается вместе с домом.</strong> Перемещение точек меша оставляет его развёртку как есть, поэтому каждая часть картинки остаётся на той грани, для которой нарисована. Вот почему это можно делать после рисования. А нельзя — всё, что раскладывает развёртку заново.</p></div>
+
+<h2 id="save">10. Посмотрите и сохраните</h2>
+<ol>
+  <li>Откройте вторую плашку панели вида, на которой написано <span class="ui">С затенением</span>, и выберите <span class="ui">Глина</span>. Цвет уходит, и дом становится освещённым серым, но сланцевые плитки, балки и доски двери по-прежнему выступают. Ничего этого нет в меше, стены которого плоские. Это работает карта нормалей.</li>
+  <li>На той же плашке выберите <span class="ui">Полупрозрачный</span>: дом как стеклянная оболочка, без картинки на ней. Затем вернитесь к варианту <span class="ui">С затенением</span>.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/mats-clay.webp" width="820" height="700" loading="lazy" alt="Дом, нарисованный простым освещённым серым; ряды сланцевых плиток, деревянный каркас, переплёты окон и доски двери выступают рельефом.">
+    <figcaption><span class="ui">Глина</span>: без цвета, с рельефом карты нормалей.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/mats-through.webp" width="820" height="700" loading="lazy" alt="Дом, нарисованный бледной стеклянной оболочкой, сквозь которую видна сетка.">
+    <figcaption><span class="ui">Полупрозрачный</span>: одна только форма.</figcaption>
+  </figure>
+</div>
+<figure class="clip">
+  <a href="../img/mats-views-play.webp"><img src="../img/mats-views.webp" width="1280" height="785" loading="lazy" alt="Раскрашенный дом в рабочей области «Меш», вид с переднего угла и немного сверху."></a>
+  <figcaption><span class="ui">Глина</span>, <span class="ui">Полупрозрачный</span> и обратно к варианту <span class="ui">С затенением</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>Нажмите <span class="ui">Сохранить как</span> в группе <span class="ui">Документ</span> на ленте (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). Запись переходит в папку <code>samples</code>, выбирает там <code>SimpleHousePainted.wem</code> и соглашается его заменить.</li>
+  <li>Справа вверху в окне появляется «Сохранено: SimpleHousePainted.wem», и точка на вкладке исчезает.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="Раскрашенный дом спереди, со словами «Сохранено: SimpleHousePainted.wem» справа вверху в окне."></a>
+  <figcaption><span class="ui">Сохранить как</span> и сохранённый дом. Окно выбора файла в ролик не вошло.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Сохраняйте рядом с текстурами, под собственным именем.</strong> Файл <code>.wem</code> сохраняется один: его текстуры с ним не копируются, а их пути начинаются от папки модели (<code>House/House_Albedo.dds</code>). Сохранённый в другую папку, дом искал бы свои картинки там и не нашёл бы их. Поэтому сохраняйте в папку <code>samples</code> или скопируйте вместе с ним папку <code>House</code>. И выберите новое имя: запись пишет поверх <code>SimpleHousePainted.wem</code>, а это образец, с которым вы сравнивали бы свой дом.</p></div>
+
+<h2 id="next">Что дальше</h2>
+<p>Теперь дом несёт два профиля и может быть записан как файл для любой из двух игр. Нажмите <span class="ui">Экспорт</span> на ленте и выберите <span class="ui">Экспорт в MDX</span>. Окно спрашивает «Для какого Warcraft III записать эту модель?» и предлагает <span class="ui">Warcraft III: Classic (v800)</span> и <span class="ui">Warcraft III: Reforged (v1800)</span>. Для профиля, который дом несёт, оно говорит: «Эта модель хранит этот набор: он записывается как есть.»</p>
+<p>Перед этим кнопка <span class="ui">Очистить</span> на вкладке <span class="ui">Текстуры</span> удаляет текстуры, которые ничто не использует, в том числе карту окружения из шага 5, а кнопка <span class="ui">Очистить</span> на вкладке <span class="ui">Материалы</span> удаляет <code>Material House SD</code>, если его ничто не носит.</p>
+<p>Страница <a href="materials.html">Материалы</a> рассказывает, что делает остальная часть формы слоя: режимы смешивания, альфа, флажки затенения. Урок <a href="tutorial-mana.html">Элементаль маны</a> идёт отсюда дальше — к текстуре, которая меняется во времени, и узору, который плывёт по поверхности.</p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

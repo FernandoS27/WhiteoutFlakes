@@ -403,3 +403,45 @@ TEST_CASE("Shaded with edges is the real frame, and See-Through with edges is th
     CHECK(both.effects);
     CHECK(both.tonemap);
 }
+
+TEST_CASE("vertices over a view add the dots and drop no pass", "[debug_view][edges]") {
+    // The viewport's Vertices toggle: the dots, as Edges are the lines.
+    for (i32 v = 0; v <= kLastView; ++v) {
+        const DebugView view = static_cast<DebugView>(v);
+        CAPTURE(v);
+        const DebugFrame plain = ResolveDebugFrame(view);
+        const DebugFrame dotted = ResolveDebugFrame(view, false, false, false, true);
+        CHECK(dotted.overlay.vertices);
+        CHECK_FALSE(dotted.overlay.MarksOnly());
+        CHECK(dotted.overlay.verticesOver == !plain.overlay.vertices);
+        CHECK(dotted.overlay.edges == plain.overlay.edges);
+        CHECK_FALSE(dotted.overlay.edgesOver);
+        CHECK(dotted.overlay.faces == plain.overlay.faces);
+        CHECK(dotted.overlay.translucent == plain.overlay.translucent);
+        CHECK(dotted.drawSurfaces == plain.drawSurfaces);
+        CHECK(dotted.debugSurfaces == plain.debugSurfaces);
+        CHECK(dotted.gtao == plain.gtao);
+        CHECK(dotted.deferredLights == plain.deferredLights);
+        CHECK(dotted.bloom == plain.bloom);
+        CHECK(dotted.tonemap == plain.tonemap);
+        CHECK(dotted.effects == plain.effects);
+        CHECK(dotted.Active() == plain.Active());
+        // A view whose overlay draws faces or edges keeps its own depth; over
+        // any other, the far side hides where there are surfaces to hide it.
+        if (plain.overlay.faces || plain.overlay.edges)
+            CHECK(dotted.overlay.occluded == plain.overlay.occluded);
+        else
+            CHECK(dotted.overlay.occluded == plain.drawSurfaces);
+        CHECK_FALSE(plain.overlay.verticesOver);
+    }
+    // Both toggles over See-Through: the wireframe with its points, all of them.
+    const DebugFrame wire = ResolveDebugFrame(DebugView::SeeThrough, false, false, true, true);
+    CHECK(wire.overlay.edges);
+    CHECK(wire.overlay.vertices);
+    CHECK_FALSE(wire.overlay.occluded);
+    // And over Shaded, the real frame with both on its near side.
+    const DebugFrame shaded = ResolveDebugFrame(DebugView::Off, false, false, true, true);
+    CHECK_FALSE(shaded.Active());
+    CHECK(shaded.overlay.occluded);
+    CHECK(shaded.effects);
+}

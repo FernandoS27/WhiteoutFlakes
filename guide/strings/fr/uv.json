@@ -1,0 +1,37 @@
+{
+  "_lang": "Français",
+  "title": "UV",
+  "standfirst": "UV décide de la façon dont chaque maillage est mis à plat sur sa texture. Les coutures découpent la surface en îlots, un dépliage aplatit chaque îlot, et le rangement dispose les îlots sur la texture. L'espace de travail fait chacune de ces choses à la main, ou toutes en une seule étape.",
+
+  "alt.shot": "L'espace de travail UV : l'Éditeur UV à gauche, qui montre l'îlot d'une robe posé sur sa texture avec un gizmo autour, le modèle dans la vue avec les mêmes polygones en surbrillance, le panneau UV à droite avec des problèmes, des préréglages et six fiches numérotées, et six repères numérotés.",
+  "fig.shot": "{{UI:ribbon.mode.uv}} au niveau {{UI:uv.level.island}}. L'îlot de la robe est sélectionné dans l'{{UI:uv.window.title}} et allumé sur le modèle.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Le niveau ({{UI:uv.level.mesh}}, {{UI:uv.level.auto}}, {{UI:uv.level.vertex}}, {{UI:uv.level.edge}}, {{UI:uv.level.face}} ou {{UI:uv.level.island}}), les deux outils, et les commandes habituelles pour prendre ce qui est lié et étendre la sélection.",
+  "leg.cut": "<strong>{{UI:ribbon.group.uv_cut}}.</strong> Les coutures : les marquer, les effacer, les faire trouver.",
+  "leg.folded": "<strong>{{UI:ribbon.group.uv_unwrap}}, {{UI:ribbon.group.uv_pack}}, {{UI:ribbon.group.uv_check}}, {{UI:ribbon.group.uv_straighten}} et {{UI:ribbon.group.uv_arrange}}</strong>, chacun replié en un seul bouton à cette largeur. Un clic ouvre le groupe.",
+  "leg.window": "<strong>L'{{UI:uv.window.title}}.</strong> Les îlots sur la texture, avec une barre d'outils, des outils et un gizmo à lui. Il s'ancre contre la gauche de la vue.",
+  "leg.view": "<strong>La vue.</strong> La même sélection, sur le modèle. On peut choisir dans l'une comme dans l'autre.",
+  "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.uv}}.</strong> Les problèmes trouvés, les trois commandes principales, {{UI:uv.tool.quick_unwrap}}, puis les étapes du travail sous forme de fiches numérotées.",
+
+  "for.p1": "Tout ici se passe à deux endroits à la fois : sur le modèle dans la vue, et sur la disposition à plat dans l'{{UI:uv.window.title}}. Une sélection faite dans l'un se voit dans l'autre. Une couture peut donc être choisie sur le modèle, où il est facile de voir par où elle passe, et l'îlot qu'elle forme peut être déplacé dans la fenêtre, où il est facile de voir ce qu'il couvre.",
+  "for.p2": "Le panneau est organisé dans l'ordre du travail : {{UI:uv.card.cut}}, {{UI:uv.card.unwrap}}, {{UI:uv.card.straighten}}, {{UI:uv.card.arrange}}, {{UI:uv.card.pack}}, {{UI:uv.card.check}}. Au-dessus des fiches, {{UI:uv.tool.quick_unwrap}} lance toute la séquence pour un type de modèle : {{UI:uv.preset.character}} ({{UIT:uv.preset.character.for}}), {{UI:uv.preset.prop}} ({{UIT:uv.preset.prop.for}}) ou {{UI:uv.preset.hard_surface}} ({{UIT:uv.preset.hard_surface.for}}).",
+
+  "c.gizmo.name": "Déplacer, tourner, redimensionner",
+  "c.gizmo": "Dans l'{{UI:uv.window.title}}, sur les sommets, les arêtes, les polygones ou les îlots sélectionnés. Le champ de la fenêtre les accepte aussi au clavier : {{UIT:edit.uv.typed.unreadable}}",
+
+  "s.meshes": "<strong>Quels maillages.</strong> Au niveau {{UI:uv.level.mesh}}, un clic dans la vue choisit les maillages sur lesquels travailler, et la liste déroulante en haut de l'{{UI:uv.window.title}} fait la même chose par leur nom. Les autres niveaux travaillent ensuite à l'intérieur de ces maillages.",
+  "s.set": "<strong>Quel jeu.</strong> Un maillage peut porter plus d'un jeu de coordonnées. Le nombre à côté de la liste des maillages est « {{UIT:uv.window.set}} », et la section {{UI:uv.panel.sets}} du panneau ajoute et supprime des jeux.",
+  "s.backdrop": "<strong>Ce sur quoi repose la disposition</strong>, depuis la barre d'outils de la fenêtre : la {{UI:uv.window.backdrop.texture}} du maillage, un {{UI:uv.window.backdrop.checker}}, ou {{UI:uv.window.backdrop.none}}. {{UI:uv.window.stretch}} ajoute « {{UIT:uv.window.stretch.tip}} », et {{UI:uv.window.overlaps}} teinte les texels que deux îlots couvrent. Le modèle dans la vue a les siens : la deuxième plaque de la <a href=\"navigation.html#menu-modes\">barre de vue</a> y met le damier, et la troisième l'étirement.",
+  "s.live": "<strong>{{UI:uv.window.live}}.</strong> {{UIT:uv.window.live.tip}}.",
+  "s.mirror": "<strong>{{UI:uv.tool.mirror}}.</strong> {{UIT:uv.tool.mirror.tip}}.",
+  "s.pack": "<strong>Comment les îlots sont rangés</strong>, dans la fiche {{UI:uv.card.pack}} : la marge entre les îlots, s'ils peuvent être tournés pour tenir, lesquels d'entre eux bougent, et les texels par unité sur lesquels {{UI:uv.tool.set_density}} règle l'échelle.",
+
+  "w.1": "Choisissez les maillages, et regardez ce que montre l'{{UI:uv.window.title}} : un modèle venu d'un jeu a déjà une disposition.",
+  "w.2": "Pour une nouvelle disposition en une seule étape, appuyez sur le préréglage de {{UI:uv.tool.quick_unwrap}} qui correspond au modèle et regardez le résultat.",
+  "w.3": "Pour en construire une à la main, marquez des coutures là où la texture a le droit de se rompre ({{KEY:uv_mark_seam}}), puis lancez {{UI:uv.tool.unwrap}} ({{KEY:uv_unwrap}}).",
+  "w.4": "Avec {{UI:uv.tool.relax}}, détendez ce qui est étiré, redressez ce qui doit être droit, et empilez les moitiés symétriques qui doivent partager un même morceau de texture.",
+  "w.5": "Appliquez {{UI:uv.tool.lock}} aux îlots qui doivent rester où ils sont, puis lancez {{UI:uv.tool.pack}} ({{KEY:uv_pack}}).",
+  "w.6": "Lisez la fiche {{UI:uv.card.check}}. Chaque type de problème a {{UI:uv.panel.select}}, qui montre où il se trouve, et {{UI:uv.panel.fix}}.",
+  "note": "<strong>La texture a été peinte pour la disposition avec laquelle le modèle est arrivé.</strong> Déplacez un îlot et l'image ne tombe plus là où elle devrait. Le programme demande avant qu'un préréglage ne remplace une disposition d'origine, et {{UI:edit.undo}} la rétablit. Pour garder la peinture et changer la disposition, ajoutez ici un second jeu, dépliez-le, et utilisez {{UI:mat.rebake}} dans <a href=\"materials.html\">Matériaux</a>, sur son onglet {{UI:mat.panel.tab.textures}}, pour redessiner les textures à travers le nouveau jeu.",
+
+  "next": "Suite : Normales"
+}

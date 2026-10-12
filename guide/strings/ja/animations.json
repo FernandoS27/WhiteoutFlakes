@@ -1,0 +1,40 @@
+{
+  "_lang": "日本語",
+  "title": "アニメーション",
+  "standfirst": "「アニメーション」は、モデルの動きを編集します。モデルのアニメーションと、すべてのノードのすべてのトラックにあるキーです。ビューの下にはタイムラインがあり、ギズモは、静止ポーズを動かす代わりにキーを書き込みます。カーブエディターは、キーの間のカーブを開きます。",
+
+  "alt.shot": "「アニメーション」ワークスペース。スケルトンが描かれたヒーローと、選択したルートボーンに付いた回転ギズモ。ビューの下には、キーのマークの列と再生コントロールがあるタイムライン。右側の「アニメーション」パネルには、そのボーンの位置、回転、スケールのトラックが並んでいる。5 つの番号付きマークがある。",
+  "fig.shot": "{{UI:ribbon.mode.animations}}。ルートボーンを選択し、{{UI:edit.rotate}}を手にしています。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>「ノード」と同じですが、{{UI:edit.delete}}はありません。ここでは、{{KEY:delete}} はキーを消します。",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}、{{UI:edit.scale}}、{{UI:edit.auto_ik}} と、ギズモの座標系とスナップの下にある{{UI:edit.blend}}。",
+  "leg.animation": "<strong>{{UI:ribbon.group.animation}}。</strong>ウィンドウ：{{UI:ribbon.sequences}}、{{UI:ribbon.curve_editor}}、{{UI:ribbon.tvanim}}、{{UI:ribbon.reduce_keys}}。",
+  "leg.panel": "<strong>{{UI:animations.panel.title}}パネル。</strong>選択したノードのトラックが並び、それぞれに、キーの数、補間の方法、再生ヘッドの位置での値が表示されます。その下に{{UI:mix.title}}があります。",
+  "leg.timeline": "<strong>タイムライン。</strong>スクラバー、ルーラー、選択したノードのキー、そしてアニメーションの名前、再生コントロール、{{UI:timeline.set_key}}、フィルターが並ぶ行。",
+
+  "for.p1": "モデルの動きは、名前の付いたアニメーションのリストです。それぞれが一続きの時間であり、その中に、ノードごとに最大 3 本のキーのトラックがあります。{{UI:timeline.channel.translation}}、{{UI:timeline.channel.rotation}}、{{UI:timeline.channel.scale}}です。タイムラインには、一度に 1 つのアニメーションと、選択されているもののキーが表示されます。",
+  "for.p2": "ポーズは、モデルの上で付けます。ボーンを選択し、ポーズを置きたい位置に再生ヘッドを移して、ギズモをドラッグします。このドラッグが、そこにキーを書き込みます。ノードが静止時にどこにあるかは「ノード」で編集するもので、このワークスペースがそれに触れることは決してありません。パネルのフィールドも、同じように動作します。値を変えると、そのトラックの再生ヘッドの位置にキーが打たれます。",
+  "for.p3": "動かせるのは、ノードだけではありません。マテリアルのアルファ、レイヤーのテクスチャ、メッシュのカラー、エミッターのレート、ライトも動かせます。これらのトラックには、ギズモがありません。{{UI:ribbon.curve_editor}}に、そのすべてがあります。",
+
+  "c.play": "アニメーションを再生し、停止します。",
+  "c.step": "タイムラインに沿って、1 ステップ戻り、1 ステップ進みます。",
+  "c.keys": "表示されているものの、前のキーへ、次のキーへ移動します。",
+  "c.ends": "アニメーションの最初の瞬間と、最後の瞬間へ移動します。",
+  "c.menu.name": "キーの上で右クリック",
+  "c.menu": "{{UI:timeline.delete_keys}}、{{UI:timeline.create_key}}、{{UI:timeline.key_properties}}、{{UI:timeline.controller}}、{{UI:timeline.filter}}。キーは、トラックの上で選択し、トラックに沿ってドラッグすると、時間方向に移動できます。",
+
+  "s.filter": "<strong>{{UI:timeline.filter.t}}、{{UI:timeline.filter.r}}、{{UI:timeline.filter.s}}</strong>。タイムラインにある、文字の書かれた 3 つのボタンです。位置、回転、スケールのうち、どれをタイムラインに表示するかを決めます。{{UI:timeline.set_key}}は、オンになっているものにだけ書き込みます。",
+  "s.unit": "<strong>時間単位</strong>。その横にあります。{{UIT:timeline.scale.tip}}。",
+  "s.snap": "<strong>{{UI:timeline.snap}}。</strong>{{UIT:timeline.snap.tip}}。",
+  "s.loop": "<strong>{{UI:timeline.loop}}。</strong>{{UIT:timeline.loop.tip}}。",
+  "s.aids": "<strong>ビューが補助として描くもの。</strong>ホイールの{{UI:edit.wheel.animate}}リングで、選択したノードの{{UI:edit.wheel.animate.trail}}と、ゴーストポーズをオンにできます。",
+
+  "w.1": "タイムラインの左にあるボックスで、アニメーションを選びます。同じボックスの{{UI:timeline.new_animation}}で新しいアニメーションを作り、{{UI:ribbon.sequences}}で、すべてのアニメーションを管理します。",
+  "w.2": "ビューでボーンを選択します。",
+  "w.3": "目的の時間までスクラブし、ギズモでポーズを付けます。トラックにキーが現れます。",
+  "w.4": "{{KEY:previous_key}} と {{KEY:next_key}} でキーをたどり、{{KEY:play_pause}} で再生します。",
+  "w.5": "{{UI:ribbon.curve_editor}}を開いて、キーの間で起こることを整えます。",
+  "w.6": "{{UI:timeline.game_preview}}をオンにすると、書き出したファイルが再生するとおりのアニメーションが見られます。",
+  "note": "<strong>アニメーションは、一度に 1 つです。</strong>パネルの{{UI:mix.title}}は、複数のアニメーションを重ねて再生します。これはプレビューであり、それ自身もそう述べています：{{UIT:mix.note}}",
+
+  "next": "次へ：プロファイル"
+}

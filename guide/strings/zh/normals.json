@@ -1,0 +1,34 @@
+{
+  "_lang": "简体中文",
+  "title": "法线",
+  "standfirst": "法线工作区决定表面怎样受光：哪些边着色平滑，哪些边着色硬朗，哪里的法线由手工掰动，以及读取法线贴图时所依据的切线。这一切都不会移动任何顶点。",
+
+  "alt.shot": "法线工作区：一个英雄，绘制成一块块平涂的浅色色块，每个平滑组一种颜色；右侧的法线面板列出四种问题，各有选择和修复按钮；另有八个带编号的标记。",
+  "fig.shot": "{{UI:ribbon.mode.normals}}，以{{UI:viewport.shading.clay}}绘制，并打开了{{UI:edit.normals.view.groups}}：每个平滑组各用一种颜色。",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}。</strong>层级、三个工具（{{UI:edit.normals.tool.select}}、{{UI:edit.normals.aim}}和{{UI:edit.normals.rotate}}），以及按环、按平滑组或按硬边进行的选择。",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}。</strong>{{UI:edit.normals.auto_smooth}}、{{UI:edit.mesh.tool.hard}}、{{UI:edit.mesh.tool.soft}}和{{UI:edit.normals.group}}。",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}。</strong>对法线逐条进行的操作：{{UI:edit.normals.favor}}、{{UI:edit.normals.keep}}、{{UI:edit.normals.reset}}、复制和粘贴、{{UI:edit.mesh.tool.flip}}。",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}。</strong>{{UI:edit.normals.tangents.rebuild}}，根据法线和 UV 重新生成切线。",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}。</strong>问题的数量。面板里列出了这些问题。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.normals}}面板。</strong>按种类列出的问题、平滑命令及其角度，然后是功能区的每个组各一张卡片。",
+  "leg.hint": "<strong>提示行。</strong>在当前层级上，单击会做什么。",
+  "leg.bar": "<strong>视图栏。</strong>处理法线时模型怎样绘制，是在这里选的，而不是在功能区上：{{UI:viewport.shading.clay}}在第二块标牌上，平滑组、硬边和法线线条在第三块上。",
+
+  "for.p1": "一条边看起来是一道折痕还是一段曲面，并不取决于形状，而取决于它两侧的法线。两侧共用一条法线时，光顺着这条边滚过去，这条边就是<strong>软边</strong>。不共用时，光在这里断开，这条边就是<strong>硬边</strong>。这个工作区设定的就是这个，可以一条边一条边地设，也可以按角度一次全部设好。被硬边围起来的多边形构成一个<strong>平滑组</strong>。",
+  "for.p2": "除此之外，它还直接编辑法线：让它们背向某一点，转动它们，把一条法线复制到其他法线上。手工设定的法线是<strong>自定义</strong>法线，它保持设定时的样子，直到{{UI:edit.normals.reset}}把它交还回去。它还能重建<strong>切线</strong>：法线贴图要通过切线来读取，而切线下面的 UV 或法线一变，切线就会出错。",
+
+  "s.view": "<strong>只显示着色、别的什么都不显示的视图。</strong>它在<a href=\"navigation.html#menu-modes\">视图栏</a>上设置，轮盘上也有同样的选项。第二块标牌上有{{UI:viewport.shading.clay}}：{{UIT:edit.normals.view.clay.tip}}。第三块标牌上有{{UI:edit.normals.view.groups}}：{{UIT:edit.normals.view.groups.tip}}。{{UI:edit.normals.view.hard}}：{{UIT:edit.normals.view.hard.tip}}。{{UI:edit.normals.view.lines}}：{{UIT:edit.normals.view.lines.tip}}。切线也从同一块标牌上打开绘制。",
+  "s.angle": "<strong>角度</strong>，在面板里{{UI:edit.normals.auto_smooth}}的旁边。相交得比这个角度更尖锐的面之间会得到一条硬边。它的初始值是 60 度。",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong>和 <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong>，在{{UI:edit.normals.card.smooth}}下面：{{UI:edit.normals.auto_smooth}}不去动的东西，以及它一定会断开的地方。",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}。</strong>一个顶点周围的面怎样分摊它的法线：{{UI:edit.normals.weighting.even}}、{{UI:edit.normals.weighting.angle}}、{{UI:edit.normals.weighting.area}}或{{UI:edit.normals.weighting.area_angle}}。",
+  "s.level": "<strong>层级。</strong>{{UI:edit.mesh.level.mesh}}之后的第一个层级是自动（{{KEY:normals_level_auto}}）：{{UIT:edit.normals.level.auto.tip}}。它适合大部分工作，因为{{UI:edit.mesh.tool.hard}}和{{UI:edit.mesh.tool.soft}}作用于边，而{{UI:edit.normals.group}}作用于多边形。",
+
+  "w.1": "在视图栏上，把第二块标牌设为{{UI:viewport.shading.clay}}，或者在第三块标牌上勾选{{UI:edit.normals.view.groups}}，这样能看到的就只有着色。",
+  "w.2": "按{{UI:edit.normals.auto_smooth}}，并调整它的角度，直到大多数边都对了。",
+  "w.3": "其余的手动修正：选中边，按{{UI:edit.mesh.tool.hard}}或{{UI:edit.mesh.tool.soft}}；或者选中多边形，按{{UI:edit.normals.group}}。",
+  "w.4": "如果一个本该平直的面着色起来仍像是弯的，就选中它，按{{UI:edit.normals.favor}}。",
+  "w.5": "对切线用{{UI:edit.normals.tangents.rebuild}}，然后把{{UI:ribbon.group.normals_check}}仍然列出的问题逐一处理掉。每种问题都有一个选中它的按钮和一个修复它的按钮。",
+  "note": "<strong>法线贴图是按网格原有的法线烘焙的。</strong>网格用着法线贴图时，改动它的法线，贴图读出来的效果就不再是当初绘制的样子；遇到这种情况，面板会指出来。另外，Warcraft III 的文件会原样保存自定义法线，但不记得它们曾是自定义的。",
+
+  "next": "接下来：蒙皮"
+}

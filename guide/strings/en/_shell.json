@@ -30,5 +30,9 @@
   "part.th.control": "Control",
   "part.th.does": "What it does",
   "part.th.key": "Key",
-  "part.up": "Edit Mode: what every workspace shares"
+  "part.up": "Edit Mode: what every workspace shares",
+
+  "_sep": "What a page puts between two names in a table cell, and after a tooltip it quotes whole: a language's own marks.",
+  "sep.list": ", ",
+  "sep.stop": "."
 }

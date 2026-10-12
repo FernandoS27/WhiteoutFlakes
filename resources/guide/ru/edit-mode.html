@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Режим правки - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds current" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#controls">Элементы управления инструмента «Перенос анимаций»</a>
+<a class="sec" href="workshop.html#work">Как идёт работа</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
+<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="edit-mode">
+<p class="eyebrow">Глава 2</p>
+<h1>Режим правки</h1>
+<p class="standfirst">Режим правки превращает модель в документ, который можно менять, и делит работу на одиннадцать рабочих областей, по одной на каждую часть модели. Эта глава — вход в него: для чего нужна каждая рабочая область, как войти и выйти и что у них всех общего. Дальше у каждой рабочей области есть собственная страница.</p>
+
+<h2 id="workspaces">Одиннадцать рабочих областей</h2>
+<p>Их перечисляет рейка вдоль левого края. Щелчок по одной из них меняет ленту, панель и инструменты, работающие в виде, и больше ничего: все они правят один и тот же документ, так что изменение, сделанное в одной, есть и во всех остальных. Порядок ниже — порядок рейки, и это примерно тот порядок, в котором строится модель: скелет, поверхность, то, как поверхность текстурирована и затенена, как она следует за скелетом, а затем как она выглядит и как движется.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Рабочая область</th><th>Что она правит</th></tr></thead>
+    <tbody>
+      <tr><td><a href="nodes.html"><span class="ui">Узлы</span></a></td><td>Риг: кости, помощники, точки крепления, источники света, камеры, эмиттеры, объекты событий и формы столкновений, их иерархия и положение в покое.</td></tr>
+      <tr><td><a href="mesh.html"><span class="ui">Меш</span></a></td><td>Геометрия: меши целиком, а под ними вершины, рёбра, края и полигоны.</td></tr>
+      <tr><td><a href="uv.html"><span class="ui">UV</span></a></td><td>Как каждый меш разложен на плоскости поверх своей текстуры.</td></tr>
+      <tr><td><a href="normals.html"><span class="ui">Нормали</span></a></td><td>Как поверхность ловит свет: сглаженные и жёсткие рёбра и касательные, которые читает карта нормалей.</td></tr>
+      <tr><td><a href="skin.html"><span class="ui">Скин</span></a></td><td>Какие кости двигают какие точки и насколько.</td></tr>
+      <tr><td><a href="physics.html"><span class="ui">Физика</span></a></td><td>Тела, шарниры, рэгдоллы, ткань и силовые поля, а также симуляция, записанная в анимацию.</td></tr>
+      <tr><td><a href="materials.html"><span class="ui">Материалы</span></a></td><td>Материалы, их слои и текстуры, которые они рисуют.</td></tr>
+      <tr><td><a href="effects.html"><span class="ui">Эффекты</span></a></td><td>Эмиттеры частиц и лент; каждый проигрывается отдельно, на сцене.</td></tr>
+      <tr><td><a href="animations.html"><span class="ui">Анимации</span></a></td><td>Анимации и их ключи на шкале времени.</td></tr>
+      <tr><td><a href="profiles.html"><span class="ui">Профили</span></a></td><td>Для каких игр пишется документ и что сохраняет каждая из них.</td></tr>
+      <tr><td><a href="workshop.html"><span class="ui">Мастерская</span></a></td><td>Инструменты, которые работают над всей моделью или переносят что-то из другой.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Вкладка <span class="ui">Эффекты</span> есть на рейке только у модели, профиль которой может содержать эмиттер. Вкладка <span class="ui">Просмотр</span>, стоящая над всеми ними, ничего не правит: она показывает модель, которую вы правите, в движении — такой, какой её нарисовала бы игра.</p>
+<p><a href="navigation.html#menu">Панель вида</a> в углу вида есть в каждой рабочей области. У каждой на ней свои строки, и каждая помнит собственный вид. Строки <span class="ui">Сетка</span> и <span class="ui">Геосеты</span> — вторая скрывает часть модели, которая мешает, — есть на третьей плашке каждой рабочей области, которая рисует модель.</p>
+
+<h2 id="enter">Вход, сохранение, выход</h2>
+<p>Вход — кнопка <span class="ui">Править модель</span> в группе <span class="ui">Правка</span> на ленте. Её подсказка говорит, что она делает: «Преобразовать модель в редактируемый документ». Она активна для модели Warcraft III и для документа, который несёт профиль Warcraft III или Общий. Для любой другой модели она серая, и её подсказка называет причину.</p>
+<p>Файл игры нужно преобразовать, и преобразование может по пути привести модель в порядок. Если ей не велено не спрашивать, кнопка <span class="ui">Править модель</span> сначала перечисляет, что она может привести в порядок, и ждёт нажатия <span class="ui">Править</span>. Ни один из этих вариантов не меняет ни того, что рисует модель, ни того, как она анимируется. Они запоминаются, и тот же список есть в окне <span class="ui">Настройки</span>, в разделе <span class="ui">Оптимизировать при преобразовании</span>. Файл <code>.wem</code> — уже документ и входит без единого вопроса.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Вариант</th><th>Что делает</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Объединять одинаково рисуемые меши</span></td><td>Меши с одинаковыми материалом, флагами, форматом вершин и анимацией геосета становятся одним.</td></tr>
+      <tr><td><span class="ui">Включая полупрозрачные</span></td><td>Полупрозрачный меш сортируется по собственному центру. Объединённые сортируются как один, что может изменить порядок наложения свечений.</td></tr>
+      <tr><td><span class="ui">Удалять кости и помощники, которые ничего не делают</span></td><td>Неанимированная кость или помощник заменяется родителем, а тот, что ничего не держит, удаляется. Только модели Warcraft III; кости, которые игра ищет по имени (bone_head, bone_chest, ...), сохраняются.</td></tr>
+      <tr><td><span class="ui">Сохранять кости, которые читает Т-поза</span></td><td>Только при переходе в режим правки. Суставы каждой конечности и каждая кость её кисти или стопы остаются, чтобы инструмент Т-поза в Позировании нацеливал и поворачивал кисти и стопы так же, как на исходной модели.</td></tr>
+      <tr><td><span class="ui">Объединять повторяющиеся материалы и текстуры</span></td><td>Одинаковые материалы и текстуры становятся одним, а неиспользуемые удаляются.</td></tr>
+      <tr><td><span class="ui">Удалять ключи, которые не различит ни один кадр</span></td><td>Ключи вне последовательности, дорожки, которые только держат покой, повторяющиеся значения и ключи, через которые и так проходит кривая самой игры. Каждый кадр читается так же.</td></tr>
+      <tr><td><span class="ui">Спрашивать при переходе в режим правки</span></td><td>«Править модель» показывает эти варианты перед преобразованием модели. Если выключено, преобразует с заданными здесь.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>После входа строка состояния справа вверху говорит, под какую игру правится модель. Команда <span class="ui">Сохранить</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) записывает документ в файл <code>.wem</code>, который хранит всё, что могут править рабочие области. Файл для игры — это экспорт: см. <a href="index.html#file">меню «Файл»</a>. Выход — команда <span class="ui">Закрыть редактор</span> в том же меню. Она спрашивает, прежде чем выбросить несохранённые правки.</p>
+
+<h2 id="apply">«Применить», «Отменить» и «Вернуть»</h2>
+<p>В режиме правки группа <span class="ui">Правка</span> содержит три команды, которые касаются самого документа. Команды <span class="ui">Отменить</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) и <span class="ui">Вернуть</span> (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) шагают назад и вперёд по правкам, в какой бы рабочей области те ни были сделаны.</p>
+<p>Команда <span class="ui">Применить</span> касается картинки. Вид рисует копию модели, которую программа строит по документу, и через мгновение после каждой правки она строит новую. На тяжёлой модели одна пересборка может длиться так долго, что указатель замирает, поэтому программа перестаёт пересобирать сама. С этого момента кнопка <span class="ui">Применить</span> подсвечена всякий раз, когда вид отстаёт, и её нажатие показывает правки, которые ждут. Пока они ждут, ничего не теряется: они уже в документе.</p>
+
+<h2 id="select">Выделение</h2>
+<p>Щелчок в виде выделяет то, что под указателем, и отпускает всё остальное. Перетаскивание рисует рамку и выделяет то, что в неё попало. <kbd>Shift</kbd> добавляет к выделенному. <kbd>Ctrl</kbd> переключает или убирает, а как именно — немного различается от одной рабочей области к другой. Каждая рабочая область излагает собственное правило в строке подсказки, вверху своей панели или вдоль нижнего края вида.</p>
+<p>Когда выделено несколько вещей, одна из них — <strong>основная</strong>, как правило та, что выбрана последней. Ею пользуется команда, которой нужна одна цель: меш, в который объединяются остальные, кость, которой отдаётся вес.</p>
+<p>Рабочие области <span class="ui">Меш</span>, <span class="ui">UV</span>, <span class="ui">Нормали</span>, <span class="ui">Скин</span> и <span class="ui">Физика</span> выделяют на нескольких уровнях: меши целиком или их вершины, рёбра и полигоны, кость или тело на ней. Цифровые клавиши от <kbd>1</kbd> до <kbd>4</kbd> переключают уровень, а первая группа ленты показывает, какой включён.</p>
+
+<h2 id="gizmo">«Переместить», «Поворот» и «Масштаб»</h2>
+<p>У выделения, которое можно двигать, есть гизмо, и перетаскивание одной из его ручек перемещает, поворачивает или масштабирует выделение. Что именно — выбирают кнопки <span class="ui">Переместить</span> (<kbd>W</kbd>), <span class="ui">Поворот</span> (<kbd>E</kbd>) и <span class="ui">Масштаб</span> (<kbd>R</kbd>) в группе <span class="ui">Преобразование</span> на ленте. Не в каждой рабочей области есть все три.</p>
+<p>Параметр <span class="ui">Система</span> выбирает, по чьим осям выравнивается гизмо: по осям модели (<span class="ui">Мировая</span>), по собственным осям выделения (<span class="ui">Локальная</span>), по осям того, на чём оно висит (<span class="ui">Родитель</span>), или по осям экрана (<span class="ui">Вид</span>). Флажок <span class="ui">Привязка</span> заставляет перетаскивание идти шагами в то число, что стоит рядом с ним. <kbd>Ctrl</kbd>, зажатая во время перетаскивания, делает противоположное флажку: привязывает, когда привязка выключена, и двигает свободно, когда она включена.</p>
+<p>В рабочих областях <span class="ui">Узлы</span> и <span class="ui">Меш</span> полоса под видом показывает преобразование числами, и их можно вводить. Подсказка на трёх полях строки <span class="ui">Переместить</span> гласит: Положение в мире; среднее, если выбрано несколько. Введите значение и нажмите Enter, чтобы переместить туда.</p>
+
+<h2 id="wheel">Кольцо</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/wheel.webp" width="324" height="525" loading="lazy" alt="Круг из восьми команд вокруг указателя, среди них «Вписать выделенное», «Изолировать выделенное», «Скрыть выделенное» и «Выделить поддерево», а под ним список ещё из девяти.">
+    <figcaption>Кольцо в рабочей области <span class="ui">Узлы</span>, открытое на выделенной кости.</figcaption>
+  </figure>
+  <div>
+    <p>Щелчок правой кнопкой без перетаскивания открывает у указателя кольцо рабочей области: круг из команд, которые вероятнее всего понадобятся для того, что выделено, и ещё команды списком под ним. Щелчок по сектору выполняет его команду. Некоторые секторы открывают второй круг вокруг первого.</p>
+    <p>Клавиша <kbd>Esc</kbd> возвращает на один круг назад, а на первом круге закрывает кольцо. Второй правый щелчок или щелчок в стороне от кольца тоже его закрывает. Ничто из этого никак не действует на модель.</p>
+    <p>Своё кольцо есть у рабочих областей <span class="ui">Узлы</span>, <span class="ui">Анимации</span>, <span class="ui">Меш</span>, <span class="ui">UV</span>, <span class="ui">Нормали</span>, <span class="ui">Скин</span> и <span class="ui">Физика</span>. Правая кнопка ещё и вращает вид, но одно с другим никогда не сталкивается: нажатие с движением — это камера, а нажатие без движения — кольцо.</p>
+  </div>
+</div>
+
+<h2 id="tools">Инструменты, которые сначала показывают, а потом меняют</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tool-caddy.webp" width="420" height="420" loading="lazy" alt="Герой, часть мантии которого нарисована белым каркасным предпросмотром, а рядом небольшое окошко с заголовком «Фаска», полями «Величина» и «Сегменты», флажком «Открытый» и кнопками «Применить», «плюс» и «Отмена».">
+    <figcaption>Инструмент <span class="ui">Фаска</span> ждёт. Предпросмотр — в виде, а в окошке инструмента есть кнопки <span class="ui">Применить</span>, <strong>+</strong> и <span class="ui">Отмена</span>.</figcaption>
+  </figure>
+  <div>
+    <p>Многие команды действуют не сразу. Они выводят в вид предпросмотр, а рядом с ним — небольшое окошко с числами, названное по инструменту, и ждут. Тяните ручку в виде или вводите числа в окошке, пока предпросмотр не станет таким, как нужно.</p>
+    <p>Тогда кнопка <span class="ui">Применить</span> (<kbd>Enter</kbd>) вносит изменение — одним шагом для команды <span class="ui">Отменить</span>. Кнопка <span class="ui">Отмена</span> (<kbd>Esc</kbd> или правый щелчок) оставляет модель такой, какой она была. Кнопка <strong>+</strong> между ними делает то, что говорит её подсказка: «Применить и снова запустить тот же инструмент на результате» (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>).</p>
+    <p>Так работает большинство инструментов рабочей области <span class="ui">Меш</span>, и те же две клавиши завершают или бросают ждущий инструмент в рабочих областях <span class="ui">UV</span>, <span class="ui">Скин</span>, <span class="ui">Физика</span> и <span class="ui">Мастерская</span>.</p>
+  </div>
+</div>
+
+<h2 id="keys">Клавиши, общие для рабочих областей</h2>
+<p>У каждой рабочей области есть собственные клавиши, они приведены на её странице. Те, что ниже, значат одно и то же везде, где работают. Любую клавишу можно изменить в меню <span class="ui">Предпочтения</span> ▸ <span class="ui">Горячие клавиши</span>, а подсказка всегда показывает клавишу команды так, как она назначена сейчас.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Действие</th><th>Клавиша</th><th>Где работает</th></tr></thead>
+    <tbody>
+      <tr><td>Отменить и вернуть</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd><br><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Везде.</td></tr>
+      <tr><td>«Переместить», «Поворот», «Масштаб»</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd></td><td><span class="ui">Узлы</span>, <span class="ui">Меш</span>, <span class="ui">UV</span>, <span class="ui">Скин</span>, <span class="ui">Физика</span>, <span class="ui">Анимации</span> и <span class="ui">Мастерская</span>; «Масштаб» — там, где он есть у рабочей области. В рабочей области <span class="ui">Нормали</span> первые две клавиши вместо этого нацеливают и поворачивают нормали.</td></tr>
+      <tr><td>Выделить всё, снять выделение, инвертировать</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>A</kbd><br><kbd>Ctrl</kbd>+<kbd>D</kbd><br><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><span class="ui">Меш</span>, <span class="ui">UV</span>, <span class="ui">Нормали</span>, <span class="ui">Скин</span> и <span class="ui">Физика</span>. В остальных это кнопки в группе <span class="ui">Выделение</span>.</td></tr>
+      <tr><td>Расширить или сузить выделение</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>PgUp</kbd><br><kbd>Ctrl</kbd>+<kbd>PgDn</kbd></td><td><span class="ui">Меш</span>, <span class="ui">UV</span>, <span class="ui">Нормали</span> и <span class="ui">Скин</span>.</td></tr>
+      <tr><td>Переключить уровень</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td><span class="ui">Меш</span>, <span class="ui">UV</span>, <span class="ui">Нормали</span>, <span class="ui">Скин</span> и <span class="ui">Физика</span>.</td></tr>
+      <tr><td>Скрыть выделенное, показать только его, показать всё</td><td class="keys"><kbd>H</kbd><br><kbd>Shift</kbd>+<kbd>H</kbd><br><kbd>Ctrl</kbd>+<kbd>H</kbd></td><td><span class="ui">Узлы</span>, <span class="ui">Анимации</span>, <span class="ui">Меш</span>, <span class="ui">Скин</span> и <span class="ui">Физика</span>. Скрытие меняет вид и никогда не меняет модель.</td></tr>
+      <tr><td>Вписать выделенное в кадр</td><td class="keys"><kbd>Z</kbd></td><td>Везде, кроме рабочих областей <span class="ui">Материалы</span> и <span class="ui">Профили</span>. Когда ничего не выделено, вписывает в кадр всё, что правит рабочая область.</td></tr>
+      <tr><td>Завершить ждущий инструмент или бросить его</td><td class="keys"><kbd>Enter</kbd>, <kbd>Enter (цифр. блок)</kbd><br><kbd>Esc</kbd></td><td><span class="ui">Меш</span>, <span class="ui">UV</span>, <span class="ui">Скин</span>, <span class="ui">Физика</span> и <span class="ui">Мастерская</span>. Клавиша Esc к тому же закрывает меню или кольцо где угодно.</td></tr>
+      <tr><td>Удалить выделенное</td><td class="keys"><kbd>Del</kbd></td><td>Узлы, меши, ключи, материалы, эффекты, тела: всё, что выделяет рабочая область.</td></tr>
+      <tr><td>Открыть это руководство на странице рабочей области</td><td class="keys"><kbd>F1</kbd></td><td>Везде.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p class="next"><a href="nodes.html">Далее: Узлы</a></p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

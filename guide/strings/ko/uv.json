@@ -1,0 +1,37 @@
+{
+  "_lang": "한국어",
+  "title": "UV",
+  "standfirst": "UV는 각 메시가 텍스처 위에 어떻게 평평하게 펼쳐지는지 정합니다. 심이 표면을 아일랜드로 자르고, 펼치기가 각 아일랜드를 평평하게 만들고, 패킹이 아일랜드를 텍스처 위에 배치합니다. 이 작업 공간에서는 이 일을 하나씩 손으로 하거나, 한 번에 모두 할 수 있습니다.",
+
+  "alt.shot": "UV 작업 공간: 왼쪽에는 로브의 아일랜드가 텍스처 위에 놓이고 그 둘레에 기즈모가 있는 UV 편집기, 뷰에는 같은 폴리곤이 강조된 모델, 오른쪽에는 문제, 프리셋, 번호가 붙은 카드 여섯 장이 있는 UV 패널, 그리고 번호 표시 여섯 개.",
+  "fig.shot": "{{UI:uv.level.island}} 수준의 {{UI:ribbon.mode.uv}} 작업 공간. 로브의 아일랜드가 {{UI:uv.window.title}}에서 선택되어 있고, 모델에서도 밝게 표시됩니다.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> 수준({{UI:uv.level.mesh}}, {{UI:uv.level.auto}}, {{UI:uv.level.vertex}}, {{UI:uv.level.edge}}, {{UI:uv.level.face}} 또는 {{UI:uv.level.island}}), 두 가지 도구, 그리고 늘 있는 연결 선택과 확장.",
+  "leg.cut": "<strong>{{UI:ribbon.group.uv_cut}}.</strong> 심: 표시하고, 지우고, 찾게 합니다.",
+  "leg.folded": "<strong>{{UI:ribbon.group.uv_unwrap}}, {{UI:ribbon.group.uv_pack}}, {{UI:ribbon.group.uv_check}}, {{UI:ribbon.group.uv_straighten}}, {{UI:ribbon.group.uv_arrange}}</strong> 그룹. 이 너비에서는 각각 버튼 하나로 접혀 있습니다. 클릭하면 그룹이 열립니다.",
+  "leg.window": "<strong>{{UI:uv.window.title}}.</strong> 텍스처 위에 놓인 아일랜드들이 보이며, 자체 툴바와 도구, 기즈모가 있습니다. 뷰의 왼쪽에 도킹됩니다.",
+  "leg.view": "<strong>뷰.</strong> 같은 선택을 모델 위에 보여 줍니다. 선택은 양쪽 어디서나 할 수 있습니다.",
+  "leg.panel": "<strong>{{UI:ribbon.mode.uv}} 패널.</strong> 발견된 문제, 주요 명령 세 개, {{UI:uv.tool.quick_unwrap}}, 그다음 작업의 단계들이 번호가 붙은 카드로 있습니다.",
+
+  "for.p1": "여기서는 모든 일이 두 곳에서 동시에 일어납니다. 뷰의 모델 위, 그리고 {{UI:uv.window.title}}의 평평한 레이아웃 위입니다. 한쪽에서 한 선택은 다른 쪽에도 나타납니다. 그래서 심은 어디로 지나가는지 보기 쉬운 모델 위에서 고르고, 그 심이 만드는 아일랜드는 무엇을 덮는지 보기 쉬운 창에서 옮길 수 있습니다.",
+  "for.p2": "패널은 작업 순서대로 놓여 있습니다: {{UI:uv.card.cut}}, {{UI:uv.card.unwrap}}, {{UI:uv.card.straighten}}, {{UI:uv.card.arrange}}, {{UI:uv.card.pack}}, {{UI:uv.card.check}}. 카드 위의 {{UI:uv.tool.quick_unwrap}}는 한 종류의 모델에 맞춰 이 순서 전체를 실행합니다: {{UI:uv.preset.character}}({{UIT:uv.preset.character.for}}), {{UI:uv.preset.prop}}({{UIT:uv.preset.prop.for}}) 또는 {{UI:uv.preset.hard_surface}}({{UIT:uv.preset.hard_surface.for}}).",
+
+  "c.gizmo.name": "이동, 회전, 크기 조절",
+  "c.gizmo": "{{UI:uv.window.title}}에서, 선택한 정점, 모서리, 폴리곤, 아일랜드에 작용합니다. 창의 필드에 입력해도 됩니다: {{UIT:edit.uv.typed.unreadable}}",
+
+  "s.meshes": "<strong>어느 메시인지.</strong> {{UI:uv.level.mesh}} 수준에서는 뷰에서 클릭해 작업할 메시를 고르며, {{UI:uv.window.title}} 맨 위의 상자에서 이름으로도 고를 수 있습니다. 그러면 다른 수준들은 그 메시들 안에서 동작합니다.",
+  "s.set": "<strong>어느 세트인지.</strong> 메시는 좌표 세트를 둘 이상 가질 수 있습니다. 메시 상자 옆의 숫자가 {{UIT:uv.window.set}}입니다. 패널의 {{UI:uv.panel.sets}} 섹션에서 세트를 추가하고 삭제합니다.",
+  "s.backdrop": "<strong>레이아웃 밑에 깔리는 것</strong>은 창의 툴바에서 고릅니다. 메시의 {{UI:uv.window.backdrop.texture}}, {{UI:uv.window.backdrop.checker}}, 또는 {{UI:uv.window.backdrop.none}}입니다. {{UI:uv.window.stretch}}은 {{UIT:uv.window.stretch.tip}}를 더하고, {{UI:uv.window.overlaps}}는 두 아일랜드가 함께 덮는 텍셀에 색을 입힙니다. 뷰의 모델에는 따로 있습니다. <a href=\"navigation.html#menu-modes\">뷰 바</a>의 두 번째 플레이트가 모델에 체커를 입히고, 세 번째 플레이트가 늘어남을 표시합니다.",
+  "s.live": "<strong>{{UI:uv.window.live}}.</strong> {{UIT:uv.window.live.tip}}.",
+  "s.mirror": "<strong>{{UI:uv.tool.mirror}}.</strong> {{UIT:uv.tool.mirror.tip}}.",
+  "s.pack": "<strong>아일랜드를 패킹하는 방식</strong>은 {{UI:uv.card.pack}} 카드에 있습니다. 아일랜드 사이의 여백, 자리에 맞추려고 돌려도 되는지, 어느 아일랜드가 움직이는지, 그리고 {{UI:uv.tool.set_density}}이 크기를 맞추는 단위당 텍셀 수입니다.",
+
+  "w.1": "메시를 고르고 {{UI:uv.window.title}}가 무엇을 보여 주는지 봅니다. 게임에서 온 모델에는 이미 레이아웃이 있습니다.",
+  "w.2": "한 번에 새 레이아웃을 만들려면 모델에 맞는 {{UI:uv.tool.quick_unwrap}} 프리셋을 누르고 결과를 봅니다.",
+  "w.3": "손으로 만들려면 텍스처가 끊겨도 되는 곳에 심을 표시하고({{KEY:uv_mark_seam}}), 그다음 {{UI:uv.tool.unwrap}}({{KEY:uv_unwrap}})를 실행합니다.",
+  "w.4": "늘어난 곳은 {{UI:uv.tool.relax}}로 풀고, 곧아야 할 것은 곧게 펴고, 텍스처 한 조각을 함께 쓸 대칭 절반들은 겹칩니다.",
+  "w.5": "제자리에 있어야 하는 아일랜드는 {{UI:uv.tool.lock}}으로 잠근 다음 {{UI:uv.tool.pack}}({{KEY:uv_pack}})을 실행합니다.",
+  "w.6": "{{UI:uv.card.check}} 카드를 읽습니다. 문제의 종류마다 어디에 있는지 보여 주는 {{UI:uv.panel.select}}과, {{UI:uv.panel.fix}}가 있습니다.",
+  "note": "<strong>텍스처는 모델이 처음 가지고 온 레이아웃에 맞춰 그려졌습니다.</strong> 아일랜드를 옮기면 그림이 더는 제자리에 놓이지 않습니다. 프리셋이 원래 들어 있던 레이아웃을 바꾸기 전에는 프로그램이 먼저 묻고, {{UI:edit.undo}}로 되돌릴 수 있습니다. 그림은 지키고 레이아웃만 바꾸려면 여기서 두 번째 세트를 추가해 그것을 펼친 다음, <a href=\"materials.html\">머티리얼</a>의 {{UI:mat.panel.tab.textures}} 탭에 있는 {{UI:mat.rebake}}로 새 세트를 통해 텍스처를 다시 그립니다.",
+
+  "next": "다음: 노멀"
+}

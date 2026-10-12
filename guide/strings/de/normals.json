@@ -1,0 +1,34 @@
+{
+  "_lang": "Deutsch",
+  "title": "Normalen",
+  "standfirst": "Der Arbeitsbereich Normalen entscheidet, wie die Oberfläche das Licht fängt: welche Kanten weich schattieren und welche hart, wo eine Normale von Hand gebogen wird, und die Tangenten, durch die eine Normal-Map gelesen wird. Nichts davon bewegt einen Vertex.",
+
+  "alt.shot": "Der Arbeitsbereich Normalen: ein Held, in flachen Pastellflecken gezeichnet, eine Farbe für jede Glättungsgruppe, rechts das Normalen-Panel, das vier Arten von Problemen mit den Schaltflächen Auswählen und Beheben auflistet, und acht nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.normals}}, als {{UI:viewport.shading.clay}} gezeichnet, mit {{UI:edit.normals.view.groups}} an: jede Glättungsgruppe in einer eigenen Farbe.",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> Die Ebene, die drei Werkzeuge ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} und {{UI:edit.normals.rotate}}) und die Auswahl nach Schleife, nach Glättungsgruppe oder nach harter Kante.",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} und {{UI:edit.normals.group}}.",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Was mit Normalen einzeln gemacht wird: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, Kopieren und Einfügen, {{UI:edit.mesh.tool.flip}}.",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}} erzeugt sie neu aus den Normalen und den UVs.",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> Die Zahl der Probleme. Das Panel listet sie auf.",
+  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.normals}}.</strong> Die Probleme nach Art, die Glättungsbefehle mit ihrem Winkel, dann eine Karte für jede Gruppe des Menübands.",
+  "leg.hint": "<strong>Der Hinweis.</strong> Was ein Klick auf der Ebene tut, die gerade gilt.",
+  "leg.bar": "<strong>Die Ansichtsleiste.</strong> Wie das Modell gezeichnet wird, während an seinen Normalen gearbeitet wird, wird hier gewählt, nicht im Menüband: {{UI:viewport.shading.clay}} auf der zweiten Plakette, und die Glättungsgruppen, die harten Kanten und die Normalenlinien auf der dritten.",
+
+  "for.p1": "Ob eine Kante als Knick oder als Rundung erscheint, steckt nicht in der Form. Es steckt in den Normalen auf beiden Seiten der Kante. Wo beide Seiten eine Normale teilen, rollt das Licht über die Kante, und die Kante ist <strong>weich</strong>. Wo sie es nicht tun, bricht das Licht, und die Kante ist <strong>hart</strong>. Dieser Arbeitsbereich legt das fest, Kante für Kante oder für alles auf einmal nach Winkel. Die Polygone, die von harten Kanten umschlossen werden, sind eine <strong>Glättungsgruppe</strong>.",
+  "for.p2": "Darüber hinaus bearbeitet er Normalen direkt: sie von einem Punkt weg ausrichten, sie drehen, eine auf andere kopieren. Eine von Hand gesetzte Normale ist <strong>benutzerdefiniert</strong> und bleibt, wie sie gesetzt wurde, bis {{UI:edit.normals.reset}} sie zurückgibt. Und er baut <strong>Tangenten</strong> neu auf, durch die eine Normal-Map gelesen wird und die falsch werden, wenn sich die UVs oder die Normalen unter ihnen ändern.",
+
+  "s.view": "<strong>Eine Ansicht, die Schattierung zeigt und sonst nichts.</strong> Sie wird auf der <a href=\"navigation.html#menu-modes\">Ansichtsleiste</a> eingestellt, und das Rad wiederholt sie. Die zweite Plakette hat {{UI:viewport.shading.clay}}: {{UIT:edit.normals.view.clay.tip}}. Die dritte hat {{UI:edit.normals.view.groups}}: {{UIT:edit.normals.view.groups.tip}}. {{UI:edit.normals.view.hard}}: {{UIT:edit.normals.view.hard.tip}}. {{UI:edit.normals.view.lines}}: {{UIT:edit.normals.view.lines.tip}}. Die Tangenten werden von derselben Plakette aus gezeichnet.",
+  "s.angle": "<strong>Der Winkel</strong> neben {{UI:edit.normals.auto_smooth}} im Panel. Flächen, die sich schärfer als in diesem Winkel treffen, bekommen eine harte Kante. Er beginnt bei 60 Grad.",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong> und <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong>, unter {{UI:edit.normals.card.smooth}}: was {{UI:edit.normals.auto_smooth}} in Ruhe lässt und wo es immer bricht.",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}.</strong> Wie sich die Flächen um einen Vertex seine Normale teilen: {{UI:edit.normals.weighting.even}}, {{UI:edit.normals.weighting.angle}}, {{UI:edit.normals.weighting.area}} oder {{UI:edit.normals.weighting.area_angle}}.",
+  "s.level": "<strong>Die Ebene.</strong> Die erste nach {{UI:edit.mesh.level.mesh}} ist automatisch ({{KEY:normals_level_auto}}): {{UIT:edit.normals.level.auto.tip}}. Sie passt für den größten Teil der Arbeit, denn {{UI:edit.mesh.tool.hard}} und {{UI:edit.mesh.tool.soft}} nehmen Kanten, und {{UI:edit.normals.group}} nimmt Polygone.",
+
+  "w.1": "Stelle auf der Ansichtsleiste die zweite Plakette auf {{UI:viewport.shading.clay}}, oder hake auf der dritten {{UI:edit.normals.view.groups}} an, sodass nichts als Schattierung zu sehen ist.",
+  "w.2": "Drücke {{UI:edit.normals.auto_smooth}} und verschiebe den Winkel, bis die meisten Kanten stimmen.",
+  "w.3": "Bringe den Rest von Hand in Ordnung: Wähle Kanten aus und drücke {{UI:edit.mesh.tool.hard}} oder {{UI:edit.mesh.tool.soft}}, oder wähle Polygone aus und drücke {{UI:edit.normals.group}}.",
+  "w.4": "Wo eine Fläche, die flach sein sollte, immer noch schattiert, als wäre sie gebogen, wähle sie aus und drücke {{UI:edit.normals.favor}}.",
+  "w.5": "Baue die Tangenten mit {{UI:edit.normals.tangents.rebuild}} neu auf und arbeite dann ab, was {{UI:ribbon.group.normals_check}} noch auflistet. Jede Art von Problem hat eine Schaltfläche, die es auswählt, und eine, die es behebt.",
+  "note": "<strong>Eine Normal-Map wurde für die Normalen gebacken, die das Mesh hatte.</strong> Ändere die Normalen eines Meshes, das eine trägt, und die Map liest sich nicht mehr so, wie sie gemalt wurde; das Panel sagt es, wenn das zutrifft. Und eine Warcraft-III-Datei behält benutzerdefinierte Normalen, wie sie sind, merkt sich aber nicht, dass sie benutzerdefiniert waren.",
+
+  "next": "Weiter: Skin"
+}

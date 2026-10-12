@@ -1,0 +1,41 @@
+{
+  "_lang": "Español",
+  "title": "Materiales",
+  "standfirst": "Materiales edita aquello con lo que se dibuja la superficie: los materiales del modelo, las capas con las que se construye cada uno y las texturas que nombran las capas. Una muestra en lo alto del panel enseña el material seleccionado por sí solo, mientras el modelo sigue reproduciéndose en la vista.",
+
+  "alt.shot": "El espacio de trabajo Materiales: el héroe reproduciéndose en la vista, y el panel Materiales a la derecha con una esfera iluminada que lleva el material seleccionado, una lista que contiene ese único material y, debajo, el nombre del material, sus capas y el modo de fusión y las texturas de la primera capa. Cuatro marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.materials}}, en un modelo de Reforged con un solo material.",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}.</strong> {{UI:mat.new}}, {{UI:mat.copy}}, {{UI:mat.delete}}, {{UI:mat.rename}} y {{UI:mat.purge}}. Actúan sobre materiales o sobre texturas, según la pestaña en la que esté el panel.",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}.</strong> Cómo se presenta la muestra: su {{UI:preview.shape}}, su {{UI:preview.backdrop}}, su {{UI:preview.tiling}}, qué {{UI:preview.view}} del material, y si se anima.",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}.</strong> Aquí el modelo de la vista se reproduce, así que sus controles de reproducción se quedan.",
+  "leg.panel": "<strong>El panel {{UI:ribbon.mode.materials}}</strong>, en dos pestañas. {{UI:mat.panel.tab.materials}} tiene la muestra, la lista y el formulario del material seleccionado. {{UI:mat.panel.tab.textures}} lista todas las texturas que nombra el modelo.",
+
+  "for.p1": "Un material es una pila de <strong>capas</strong>, dibujadas una sobre otra. Cada capa tiene un {{UI:mat.field.filter_mode}}, que dice cómo se superpone a lo que tiene debajo, las texturas que lee, un {{UI:mat.field.alpha}} y un conjunto de interruptores de {{UI:mat.field.shading}}. Una capa de Reforged (HD) lee seis texturas, una para cada función: {{UI:mat.slot.diffuse}}, {{UI:mat.slot.normal}}, {{UI:mat.slot.orm}}, {{UI:mat.slot.emissive}}, {{UI:mat.slot.team}} y {{UI:mat.slot.environment}}.",
+  "for.p2": "Una malla lleva un material, y un material lo pueden llevar muchas mallas. La lista dice cuántas usan cada uno, {{UI:mat.section.used_by}} las nombra, y {{UI:mat.section.geosets}} es donde se le da a una malla otro distinto.",
+  "for.p3": "Los materiales pertenecen a un perfil. Un documento que lleva tanto el perfil Reforged como el perfil Classic tiene dos conjuntos de materiales sobre una sola geometría, y este espacio de trabajo edita el conjunto del perfil activo: véase <a href=\"profiles.html\">Perfiles</a>.",
+
+  "c.purge": "Elimina todos los materiales que no usa ninguna malla ni ningún emisor.",
+  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} y {{UI:mat.layer.down}} construyen la pila. {{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} o {{UI:edit.filter.modulate2x}}.",
+  "c.shading": "Una casilla para cada uno; entre ellos, {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} y {{UI:mat.bit.ambient_occlusion}}.",
+  "c.shader": "Cuál de los sombreadores del juego dibuja la capa: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} o {{UI:mat.shader.sd}}.",
+  "c.tvanim": "{{UI:curves.add_texture_animation}} le da una a la capa. El {{UI:tvanim.open}} mueve, gira y escala entonces las UV de la capa a lo largo del tiempo.",
+  "c.tex.new": "En la pestaña {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
+  "c.tex.relink": "En la pestaña {{UI:mat.panel.tab.textures}}, donde {{UI:mat.rename}} pasa a ser {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.rebake": "En la pestaña {{UI:mat.panel.tab.textures}}. Redibuja las texturas de uno de los conjuntos UV del modelo en otro, para que un diseño nuevo conserve la pintura antigua.",
+
+  "s.shape": "<strong>{{UI:preview.shape}} y {{UI:preview.backdrop}}.</strong> La muestra es una {{UI:preview.shape.sphere}}, una {{UI:preview.shape.box}}, un {{UI:preview.shape.cylinder}} o un {{UI:preview.shape.plane}}, sobre un fondo de {{UI:preview.backdrop.checker}}, la {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} o {{UI:preview.backdrop.white}}. Un fondo de cuadros se ve a través de todo lo que es transparente.",
+  "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, o un solo canal del material: su color, sus normales, su rugosidad y demás.",
+  "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, en cada capa: cuál de los conjuntos UV de la malla lee la capa.",
+
+  "w.1": "Elige un material en la lista. La muestra lo enseña.",
+  "w.2": "Cambia una capa: sus texturas, su modo de fusión, su alfa, sus interruptores. Tanto la muestra como el modelo lo siguen.",
+  "w.3": "Para traer una imagen nueva, ve a la pestaña {{UI:mat.panel.tab.textures}} y pulsa {{UI:tex.new}}. Puede venir de los archivos de datos de un juego, del disco, o ser una reemplazable, como el color de equipo.",
+  "w.4": "Para darle a una malla otro material, usa {{UI:mat.section.geosets}} aquí, o el cuadro de material del panel <a href=\"mesh.html\">Malla</a>.",
+  "w.5": "Usa {{UI:mat.purge}} con lo que quede sin usar, en cada pestaña.",
+  "note": "<strong>Los materiales de un perfil Genérico no se editan aquí.</strong> {{UIT:mat.panel.generic}}",
+
+  "next": "Siguiente: Efectos"
+}

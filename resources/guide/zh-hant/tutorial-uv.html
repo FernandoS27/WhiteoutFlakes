@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教學：為房子製作 UV 展開圖 - WhiteoutFlakes 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章節">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>視窗</a>
+<a class="sec" href="index.html#modes">兩種模式</a>
+<a class="sec" href="index.html#file">圖磚與「檔案」選單</a>
+<a class="sec" href="index.html#menus">選單</a>
+<a class="sec" href="index.html#ribbon">功能區</a>
+<a class="sec" href="index.html#rail">側邊欄與工作區</a>
+<a class="sec" href="index.html#tabs">文件分頁</a>
+<a class="sec" href="index.html#panels">面板、視窗與收納匣</a>
+<a class="sec" href="index.html#open">開啟模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在檢視中移動</a>
+<a class="sec" href="navigation.html#mouse">滑鼠</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">框顯</a>
+<a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#menu">檢視列</a>
+<a class="sec" href="navigation.html#cameras">模型攝影機</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編輯模式</a>
+<button class="fold" type="button" aria-label="顯示或隱藏此部分的頁面" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一個工作區</a>
+<a class="sec" href="edit-mode.html#enter">進入、儲存、離開</a>
+<a class="sec" href="edit-mode.html#apply">套用、復原與重做</a>
+<a class="sec" href="edit-mode.html#select">選取</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、旋轉與縮放</a>
+<a class="sec" href="edit-mode.html#wheel">輪盤</a>
+<a class="sec" href="edit-mode.html#tools">先顯示、後變更的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作區共用的按鍵</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>節點</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控制項</a>
+<a class="sec" href="nodes.html#setup">設定方式</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>網格</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控制項</a>
+<a class="sec" href="mesh.html#setup">設定方式</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">最重要的控制項</a>
+<a class="sec" href="uv.html#setup">設定方式</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">最重要的控制項</a>
+<a class="sec" href="normals.html#setup">設定方式</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">最重要的控制項</a>
+<a class="sec" href="skin.html#setup">設定方式</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#controls">最重要的控制項</a>
+<a class="sec" href="physics.html#setup">設定方式</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材質</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">最重要的控制項</a>
+<a class="sec" href="materials.html#setup">設定方式</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">最重要的控制項</a>
+<a class="sec" href="effects.html#setup">設定方式</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>動畫</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">最重要的控制項</a>
+<a class="sec" href="animations.html#setup">設定方式</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>設定檔</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控制項</a>
+<a class="sec" href="profiles.html#setup">設定方式</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#controls">「動畫移轉」的控制項</a>
+<a class="sec" href="workshop.html#work">工作流程</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教學</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>用長方體蓋一棟房子</a>
+<a class="sec" href="tutorial-house.html#tools">這棟房子用到的東西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
+<a class="sec" href="tutorial-house.html#walls">3. 牆</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
+<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>為房子製作 UV 展開圖</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 進入 UV 工作區</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看出展開圖在哪裡斷開</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一條接縫：繞基座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再做三個環</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 拿掉一道切口：山牆</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋頂，以及那些短邊</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 攤平並排布：快速展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 環形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 檢查並儲存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的設定檔與材質</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 看看缺了什麼</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#more">5. 再加三個，走另外兩扇門</a>
+<a class="sec" href="tutorial-materials.html#material">6. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">7. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看一看，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>魔力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 進入編輯模式，再到「材質」</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十個影格帶進來</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一個影格交給身體</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 法線貼圖也照做</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 讓影格播放起來</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法線貼圖的紋理集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 開啟 TVAnim 編輯器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用來設定關鍵影格的全域循環</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 兩個關鍵影格</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 緩入緩出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>獸人步兵的靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 開啟獸人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 進入編輯模式，再到「節點」</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 開啟「擺姿勢」並求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把頭抬起來</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把頭轉向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把雙手往外帶</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它設為靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然後儲存</a>
+<a class="sec" href="tutorial-repose.html#next">接下來</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-uv">
+<p class="eyebrow">教學</p>
+<h1>教學：為房子製作 UV 展開圖</h1>
+<p class="standfirst">第一篇教學的房子有了形狀，卻只有一張沒人整理過的展開圖：這時貼上紋理，會沿著牆面糊成一片。這裡要沿著它的邊把它切開，用一個命令把各塊攤平並排布，再把那個命令回報的問題修正過來。共十個步驟，每一步都是一段可以播放的短片，全部在 <span class="ui">UV</span> 工作區中完成，最後是通往繪圖程式的出路。</p>
+
+<figure class="cut">
+  <img src="../img/uvmap-done.webp" width="960" height="575" loading="lazy" alt="UV 編輯器，貼圖塊裡排滿了以紅線勾邊、邊緣筆直的塊；旁邊檢視中是整棟房子，邊上有紅線。">
+  <figcaption>步驟 9 後段的展開圖：房子的每個部分在貼圖塊上都有自己專屬的一塊。</figcaption>
+</figure>
+<p>這些步驟是跟著一段製作這張展開圖的錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。它的起點和終點都在程式隨附的 <code>samples</code> 資料夾裡：<code>SimpleHouse.wem</code> 是起步用的房子，<code>SimpleHouseUnwrapped.wem</code> 是錄影最後儲存的展開圖，可以拿來和你的比較。這棟房子就是<a href="tutorial-house.html">用長方體蓋一棟房子</a>蓋出來的那一棟，所以用你自己做的那棟也行；只是它的島數和接縫數會和這裡引用的不同。這一切都不需要安裝遊戲。</p>
+<p>如果你還不熟悉這個工作區，它自己的頁面 <a href="uv.html">UV</a> 說明了它的每個部分。攝影機的操作在<a href="navigation.html">在檢視中移動</a>裡。</p>
+<div class="note"><p><strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。短片沒有聲音，錄影中的停頓也已經剪短。</p></div>
+<div class="note warn"><p><strong>琥珀色邊框的方框是提醒。</strong>錄影有幾個地方出了錯，第一次做展開圖總是這樣。它把檔案開了兩次、切到了錯的層級、花了一陣子才找到怎麼移除一道切口、手動切的比必要的多，還在它儲存的展開圖裡留下了一個錯誤。每一處都在發生的地方標了出來，並說明該怎麼做才對。</p></div>
+
+<h2 id="tools">用到的東西</h2>
+<p>共九樣，程式有自己的說法時就用它的話。下面的步驟會說每一樣在什麼時候按。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>工具</th><th>位置</th><th>作用</th><th>按鍵</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">邊</span>、<span class="ui">多邊形</span>、<span class="ui">島</span></td><td>功能區的<span class="ui">選取</span>群組</td><td>按一下選取什麼：一條邊、一個多邊形，或整個島。</td><td class="keys"><kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">環</span></td><td>功能區的<span class="ui">選取</span>群組</td><td>讓選取的邊一條接一條延續下去，網格能帶它走多遠就走多遠。</td><td class="keys"><kbd>Shift</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">標記接縫</span></td><td>功能區的<span class="ui">切開</span>群組</td><td>切開所選的邊；對面則切開其邊界，使其成為獨立的島</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">鏡像</span></td><td>功能區的<span class="ui">切開</span>群組</td><td>每次切開與清除也會在模型另一側進行</td><td></td></tr>
+      <tr><td><span class="ui">清除內部接縫</span></td><td>輪盤：在檢視中按右鍵</td><td>移除所選多邊形兩兩之間的每一條接縫，並把這些塊縫合成一塊。</td><td></td></tr>
+      <tr><td><span class="ui">即時展開</span></td><td>功能區的<span class="ui">展開</span>群組</td><td>標記和固定變化時重新求解釋放的島</td><td></td></tr>
+      <tr><td><span class="ui">快速展開</span></td><td>功能區的<span class="ui">展開</span>群組</td><td>一步完成整張展開：接縫、展開、疊放或擺正、密度與排布</td><td></td></tr>
+      <tr><td><span class="ui">硬表面</span></td><td><span class="ui">快速展開</span>底下</td><td>在銳角處加接縫、展開、擺正、矩形化、統一密度、排布。又稱：機械、結構、建築</td><td></td></tr>
+      <tr><td><span class="ui">環形</span></td><td><span class="ui">UV</span> 面板的頂端</td><td>統計展開成環形的島。<span class="ui">選取</span>把它們顯示出來，<span class="ui">修復</span>把它們切開。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>其餘的全靠三個詞。<strong>接縫</strong>是允許展開圖沿著它斷開的邊。<strong>島</strong>是表面上沒有接縫穿過的一塊，整塊攤平。<strong>貼圖塊</strong>是紋理的那個正方形，由所有的島共用。切得太少，一塊就無法在不拉伸的情況下攤平；切得太多，彩繪上的接合處就比需要的多。</p>
+
+<h2 id="open">1. 開啟房子</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-profile.webp" width="752" height="164" loading="lazy" alt="「選擇設定檔開啟」對話方塊：檔案的名稱、一句關於設定檔的話、一個選項 Warcraft III (Classic)，以及「開啟」和「取消」按鈕。">
+  </figure>
+  <div>
+    <ol>
+      <li>按功能區裡的<span class="ui">開啟</span>，選擇 <code>samples</code> 資料夾中的 <code>SimpleHouse.wem</code>。不是 <code>SimpleHouseUnwrapped.wem</code>：那個是已經做完的。</li>
+      <li>一個對話方塊會問要以哪個設定檔開啟它：「WEM 檔案可在同一份幾何上帶有每個設定檔的材質集。要以哪一個開啟這個模型?」這棟房子帶有一個設定檔，Warcraft III (Classic)，標著「檔案內含」。按<span class="ui">開啟</span>。</li>
+      <li>房子會在它自己的分頁中開啟，並處於<span class="ui">預覽</span>。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-open-play.webp"><img src="../img/uvmap-open.webp" width="1280" height="740" loading="lazy" alt="處於「預覽」的房子，純白色，立在格線上，上方有一個分頁。"></a>
+  <figcaption>先是那個問題，然後是處於<span class="ui">預覽</span>的房子。它沒有紋理，所以畫成白色。</figcaption>
+</figure>
+<div class="note warn"><p><strong>不要開啟已經開著的檔案。</strong>錄影中，房子在短片開始之前就已經開著，所以再開一次就多出了第二個同名的分頁，短片最後關掉了較早的那個。每個分頁各自持有一份模型的副本：在其中一個做的編輯，不會出現在另一個裡。如果分頁已經在那裡，按一下它就好。</p></div>
+
+<h2 id="enter">2. 進入 UV 工作區</h2>
+<p><code>.wem</code> 檔案本來就是文件，所以不像取自遊戲的模型那樣需要<span class="ui">編輯模型</span>這一步。側邊欄的工作區立刻就能使用。</p>
+<ol>
+  <li>在側邊欄上選擇 <span class="ui">UV</span>。</li>
+  <li>看看開啟了什麼。左邊是 <span class="ui">UV 編輯器</span>：貼圖塊，以及檔案原有的展開圖。右邊的面板數出 5 個島，並列出它們的問題：<span class="ui">重疊</span> 4、<span class="ui">翻轉</span> 3、<span class="ui">拉伸</span> 5、<span class="ui">環形</span> 1。檢視中的房子套著棋盤格。</li>
+  <li>在 <span class="ui">UV 編輯器</span>上滾動滾輪，讓整個貼圖塊進入視野，並環繞房子看看。把指標指向模型上的一個面，它在視窗裡也會亮起來；反過來也一樣。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-enter-play.webp"><img src="../img/uvmap-enter.webp" width="1280" height="740" loading="lazy" alt="剛開啟的「UV」工作區：UV 編輯器裡是擠成一團的貼圖塊，房子上是鮮豔的條紋，面板列出四類問題。"></a>
+  <figcaption>在側邊欄上選 <span class="ui">UV</span>，然後把工作區的兩半都看一看。</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/uvmap-before.webp" width="960" height="575" loading="lazy" alt="貼圖塊裡每個島都擠在下半部，旁邊的房子上，一道道色帶沿著牆和屋頂被拉長。">
+  <figcaption>做之前。棋盤格應該是大小一致的方格。這裡卻成了條紋：整面整面的牆被擠進貼圖塊的一條細縫裡，還互相疊在一起。</figcaption>
+</figure>
+<p>這張展開圖沒人整理過。它是建模留下來的東西，現在給房子貼上紋理，就會像棋盤格那樣糊開。到步驟 9 結束時，問題清單上的每一列都會消失。</p>
+
+<h2 id="shaded">3. 看出展開圖在哪裡斷開</h2>
+<p>棋盤格顯示得出拉伸，卻把切口藏了起來。<a href="navigation.html#menu-modes">檢視列</a>的第二塊標牌可以改變這一點：它的工具提示是「模型如何繪製」，在這個工作區中它提供三個項目。</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/uvmap-shaded-play.webp"><img src="../img/uvmap-shaded.webp" width="640" height="760" loading="lazy" alt="有光照的白色房子，畫出了邊，基座周圍有一條紅線，山牆上橫著一條紅線。"></a>
+    <figcaption>先是<span class="ui">無著色</span>，再是<span class="ui">著色</span>。紅色的是切口；其他的線是普通的邊。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>在寫著<span class="ui">棋盤格</span>的標牌上按一下，選擇<span class="ui">無著色</span>。房子變成一片平白，並畫出它的邊。</li>
+      <li>再開啟它，選擇<span class="ui">著色</span>：同樣的線條畫在有光照的表面上，環繞時比較容易看清楚。錄影一直用它到最後。</li>
+      <li>看那些紅線。每一條都是一道切口：展開圖已經在那條邊上斷開。它們是檔案自帶的，因為現在還沒有標記任何東西。其中一條橫穿山牆。</li>
+    </ol>
+    <div class="note"><p><strong>面板說有 0 條接縫，房子上卻有紅線。</strong>兩者都沒錯。<span class="ui">切開</span>卡片統計的是你標記的接縫，而這些線是檔案自帶的斷開處。記住橫穿山牆的那一條：步驟 6 會把它拿掉。</p></div>
+  </div>
+</div>
+
+<h2 id="base">4. 第一條接縫：繞基座一圈</h2>
+<p>接縫是標記在邊上的，所以要先換層級。工作區開啟時是<span class="ui">自動</span>，在這個層級下，按一下時如果搆得到邊就取邊，搆不到就取面。錄影選的是<span class="ui">邊</span>，這樣按一下只可能選到邊。</p>
+<ol>
+  <li>在功能區的<span class="ui">選取</span>群組裡，按下工具提示寫著「UV 邊」的那顆層級按鈕，或按 <kbd>2</kbd>。檢視下方的狀態列現在以<span class="ui">邊</span>開頭，並列出按一下會做什麼：「按一下：邊 · 按兩下：循環 · 拖曳：框選 · J：路徑 · C：標記接縫 · Shift+C：清除」。</li>
+  <li>在基座頂面與側面相接的那圈邊緣上，按一下其中一條邊。它會變成選取的顏色，在 <span class="ui">UV 編輯器</span>中它的周圍也會畫出一個方框。</li>
+  <li>按<span class="ui">環</span>（<kbd>Shift</kbd>+<kbd>L</kbd>）。選取會一條邊接一條邊延續下去，直到繞完基座一圈。在那條邊上按兩下也有同樣的效果。</li>
+  <li>按<span class="ui">標記接縫</span>（<kbd>C</kbd>）：「切開所選的邊；對面則切開其邊界，使其成為獨立的島」。這個環變成紅色。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-base-play.webp"><img src="../img/uvmap-base.webp" width="1280" height="785" loading="lazy" alt="從一個角落看過去的房子，基座頂部邊緣繞著一條線，面板的「切開」卡片寫著 42 條接縫。"></a>
+  <figcaption>「邊」層級，按一下，<span class="ui">環</span>，<span class="ui">標記接縫</span>。</figcaption>
+</figure>
+<p>第一次標記之後，有三樣東西變了。<span class="ui">切開</span>卡片開始計數：錄影中是 42 條接縫。面板的第一行從 5 個島變成 6 個，因為這個環把一塊從其餘部分切了下來。分頁上還多了一個圓點：文件有了一項待儲存的編輯。</p>
+
+<h2 id="loops">5. 再做三個環</h2>
+<p>每一圈邊緣都是同樣的三下：按一下其中一條邊、<span class="ui">環</span>、<span class="ui">標記接縫</span>。先環繞到你要的那條邊看得清清楚楚，再按下去。按錯了邊，只要再按一下對的那條就修正過來了。</p>
+<ol>
+  <li>牆的頂端。環繞到低處，在牆與屋簷底面相接處的一條邊上按一下，然後<span class="ui">環</span>、<span class="ui">標記接縫</span>。卡片寫著 52。</li>
+  <li>屋頂的邊緣。在高一點的地方、屋簷底面與屋頂邊緣相接處的一條邊上按一下，然後<span class="ui">環</span>、<span class="ui">標記接縫</span>：58。現在有兩條紅線一上一下繞著房子，兩條線之間就是屋簷下的那一圈面。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-walls-play.webp"><img src="../img/uvmap-walls.webp" width="1280" height="785" loading="lazy" alt="從低處看到的房子，屋頂下有兩條紅線；UV 編輯器裡有一個歪斜的島伸出了貼圖塊。面板上的一行橘色文字說有一個島現在與另一個島重疊。"></a>
+  <figcaption>兩個環，然後展開圖跳了一下：下面的提醒說的就是這件事。</figcaption>
+</figure>
+<div class="note warn"><p><strong>你在切的時候展開圖會動，這不是錯誤。</strong>這兩條接縫中的第二條把一個島劃開了，而<span class="ui">即時展開</span>立刻把它重新攤平：「標記和固定變化時重新求解釋放的島」。在 <span class="ui">UV 編輯器</span>中，現在有一塊歪斜的東西伸出了貼圖塊；面板頂端有一行橘色文字（視窗底部也重複了一次）說它與另一個島重疊，並提供<span class="ui">排布（Shift+P）</span>。別去按那顆按鈕。排布應該留到最後，一次對所有的島進行，步驟 8 會做這件事。錄影也沒有按它；下一次按一下之後，那行字就消失了。</p></div>
+<ol start="3">
+  <li>山牆的邊框。內凹的山牆位於一圈邊框裡面，邊框的輪廓是三段邊：沿一側斜坡向上、沿另一側向下，以及沿著底部。在其中一段的一條邊上按一下，再按<span class="ui">環</span>；選下一段時按住 <kbd>Shift</kbd>，這樣它會加入選取，而不是取代原來的選取。錄影在短片開始時已經選好一側斜坡，再加上另外兩段。<span class="ui">標記接縫</span>：68 條接縫，11 個島。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-trim-play.webp"><img src="../img/uvmap-trim.webp" width="1280" height="785" loading="lazy" alt="房子的一端，山牆邊框周圍有一圈紅色輪廓線，面板寫著 11 個島和 68 條接縫。"></a>
+  <figcaption>邊框的輪廓，分成三段。<span class="ui">鏡像</span>會在另一面山牆上標記同樣的五條邊。</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">環</span>只會走到網格能帶它去的地方。</strong>在這段短片之前，錄影花了幾秒鐘在一些無處可走的邊上按它。前方只有一條直路時，環會繼續延伸；遇到轉角就停下。它什麼都沒加上時，就按住 <kbd>Shift</kbd> 選下一段，或是單獨標記那條邊，就像步驟 7 做了五次的那樣。</p></div>
+
+<h2 id="gable">6. 拿掉一道切口：山牆</h2>
+<p>現在來處理步驟 3 的那條紅線。它是檔案自帶的切口，橫穿山牆的中間，會讓山牆分成兩個島，使得最值得整塊繪製的那面牆上有一道接合處。任何增加接縫的操作都拿不掉它。它要手動清除，而且是在面上清除，不是在邊上。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-wheel.webp" width="330" height="600" loading="lazy" alt="在房子上方開啟的輪盤：一圈八個命令，中央是「再次：沿選取外圍」，下方的清單中「清除內部接縫」亮著。">
+  </figure>
+  <div>
+    <ol>
+      <li>按下工具提示寫著「多邊形」的那顆層級按鈕，或按 <kbd>3</kbd>。</li>
+      <li>在山牆上方的面上按一下，然後按住 <kbd>Shift</kbd> 在下方的面上按一下。就這兩個面，別的都不要。</li>
+      <li>在檢視中按右鍵。輪盤開啟，它的圓環下方有一份清單。選擇<span class="ui">清除內部接縫</span>。兩個選取面之間的每一條接縫都消失了，這些塊被縫合成一個島。橫穿山牆的那條線現在畫得和其他的邊一樣。</li>
+      <li>環繞到房子的另一端，對另一面山牆做同樣的事。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-gable-clear-play.webp"><img src="../img/uvmap-gable-clear.webp" width="1280" height="785" loading="lazy" alt="房子的一端：邊框裡的山牆，上面沒有橫穿的紅線了。"></a>
+  <figcaption>錄影的做法：選取山牆，然後開輪盤選<span class="ui">清除內部接縫</span>。它選取的範圍比兩個面大，下面的第二則提醒說的就是這件事。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-othergable.webp" width="745" height="560" loading="lazy" alt="從屋簷上方看到的房子另一端：山牆上仍然橫著一條紅線。">
+    <figcaption>錄影最後一分鐘裡的遠端山牆。它的切口還在。</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>錄影清除了一面山牆，卻沒清另一面。</strong>當時<span class="ui">鏡像</span>是亮著的，它確實會在房子的另一側重複<span class="ui">標記接縫</span>。但輪盤的這個項目只作用於選取的面，不及於其他地方。所以遠端的山牆直到最後一格都留著它的紅線，在錄影儲存的展開圖裡，那面山牆是兩個島。兩端都要做。</p></div>
+    <div class="note warn"><p><strong>選取那兩個面，不要選島。</strong>錄影在過程中切換到了<span class="ui">島</span>層級，這讓選取範圍從山牆擴大到與它相連的一切：連邊框也包括在內。於是清除動作把這個範圍內的東西全都拿掉了：一分鐘前在步驟 5 標記的五條接縫（所以卡片從 68 掉到 63），以及檔案原本橫穿邊框本身的那些斷開處。既然再也沒有東西橫切它，那圈邊框在步驟 9 就展開成了一個環形。</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>短片之前那四十秒裡行不通的做法。</strong>只選取切口本身那條邊時，錄影去按了功能區裡的<span class="ui">清除接縫</span>，結果那條線還在。它也試了<span class="ui">沿選取外圍</span>，那和想要的效果正好相反：「切開選取所涵蓋的面的邊界，任何層級皆可」。輪盤的中央仍然把它列為上一個命令。選取面的時候，狀態列會寫明哪個按鍵做什麼：「按一下：面 · 按兩下：部件 · 拖曳：框選 · C：切開邊界 · Shift+C：去除內部接縫 · U：只展開這些」。</p></div>
+
+<h2 id="roof">7. 屋頂，以及那些短邊</h2>
+<p>回到<span class="ui">邊</span>層級（<kbd>2</kbd>）：再做一個環，然後處理任何環都到不了的邊。</p>
+<ol>
+  <li>在屋頂斜坡與屋脊蓋相接處的一條邊上按一下。</li>
+  <li><span class="ui">環</span>，然後<span class="ui">標記接縫</span>。卡片從 63 變成 71，另一側斜坡的頂端也跟著一起標記了。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ridge-play.webp"><img src="../img/uvmap-ridge.webp" width="1280" height="785" loading="lazy" alt="從正面看到的屋頂，斜坡頂端、屋脊蓋下方有一條線，卡片寫著 71 條接縫。"></a>
+  <figcaption>一側斜坡的頂端。另一側也跟著一起標記了。</figcaption>
+</figure>
+<ol start="3">
+  <li>剩下的是沒有任何環會經過的短邊。每一條都是按一下、再一次<span class="ui">標記接縫</span>，卡片每次增加二，因為<span class="ui">鏡像</span>會在房子的另一端標記與它成對的那條邊：73、75、77、79、81。</li>
+  <li>依錄影的順序：屋頂兩端、屋脊蓋結束處的兩條；房子背面牆的一條直立轉角邊；以及基座倒角轉角處的兩條，步驟 4 的環在那裡略過了一條短邊。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-leftovers-play.webp"><img src="../img/uvmap-leftovers.webp" width="1280" height="785" loading="lazy" alt="房子背面的特寫，牆的一個轉角上和基座的倒角轉角處有紅線，卡片寫著 81 條接縫。"></a>
+  <figcaption>五條短邊，一條接一條。短片在它們之間跳著剪接。</figcaption>
+</figure>
+<div class="note warn"><p><strong>錯的層級。</strong>做到一半時，錄影想按<span class="ui">島</span>層級，卻按到了旁邊的按鈕<span class="ui">網格</span>。接下來按的那一下讓整棟房子變成選取的顏色，<span class="ui">UV 編輯器</span>頂端的選擇框原本寫著<span class="ui">所有網格</span>，現在寫著「網格 0」，狀態列則以<span class="ui">網格</span>開頭。什麼都沒有損壞：那個層級是用來選擇工作區要處理哪些網格的，而這個模型只有一個網格。按下你原本要的層級，或按 <kbd>6</kbd> 回到 UV。</p></div>
+<figure class="cut">
+  <img src="../img/uvmap-meshlevel.webp" width="960" height="604" loading="lazy" alt="整棟房子都是選取的顏色，UV 編輯器的選擇框寫著「網格 0」，狀態列以「網格」開頭。">
+  <figcaption>失誤：在<span class="ui">網格</span>層級選取了整棟房子。</figcaption>
+</figure>
+<div class="note"><p><strong>找出哪裡還連在一起。</strong>在<span class="ui">島</span>層級（<kbd>4</kbd>），把指標指向模型，會一次亮起一個島，檢視中和 <span class="ui">UV 編輯器</span>中都會。錄影就是這樣找到基座最後那幾個轉角的：它所指的那一圈面本該在轉角處停下，卻繞過轉角繼續延伸。</p></div>
+
+<h2 id="quick">8. 攤平並排布：快速展開</h2>
+<p>接縫說明了表面可以在哪裡分開。把每一塊攤平、擺正、讓它們全都採用同一個比例，並排布進貼圖塊，只要一個命令。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-seams.webp" width="745" height="885" loading="lazy" alt="從正面看到的房子，每一圈邊緣和每個轉角上都有紅線。">
+    <figcaption>錄影手動標記的所有接縫：卡片上是 81。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>按一下功能區裡的<span class="ui">展開</span>。在這個寬度下，這個群組摺疊成了一顆按鈕，按一下就把它展開。</li>
+      <li>把指標指向<span class="ui">快速展開</span>（「一步完成整張展開：接縫、展開、疊放或擺正、密度與排布」），選擇<span class="ui">硬表面</span>。它是給建築、機械、結構用的，它的工具提示就是它的配方：「在銳角處加接縫、展開、擺正、矩形化、統一密度、排布。又稱：機械、結構、建築」。</li>
+      <li>在取代檔案自帶的展開圖之前，它會先詢問。它提到的 10 個島，是還沒有任何操作處理過的那些：面板的第一行寫著 16 個島，6 個已改動。按<span class="ui">重新展開</span>。<span class="ui">復原</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）可以把舊的展開圖找回來。</li>
+      <li>貼圖塊裡排滿了邊緣筆直的塊，面板的問題清單縮到只剩一列。</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/uvmap-ask.webp" width="380" height="122" loading="lazy" alt="一個對話方塊問道：要重新展開全部 10 個島（「SimpleHouse」）嗎？原始配置將被取代，復原可還原。它的按鈕是「重新展開」和「取消」。">
+    </figure>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-quick-play.webp"><img src="../img/uvmap-quick.webp" width="1280" height="785" loading="lazy" alt="貼圖塊裡排布著筆直的塊，旁邊是房子，面板寫著 34 個島、127 條接縫和「環形 2」。"></a>
+  <figcaption>按三下，再回答一個問題：34 個島，只剩一類問題。</figcaption>
+</figure>
+<p>卡片現在寫著 127 條接縫：預設集自己標記了 46 條。只要兩個面相交的角度超過<span class="ui">切開</span>卡片裡<span class="ui">依角度</span>旁邊滑桿上的角度（在你改動之前是 60 度），它就把那條邊切開，而且是在既有的接縫之外再添加。它從不移除接縫，所以山牆才必須手動清除。</p>
+<div class="note warn"><p><strong>步驟 4、5、7 的環大多是不必要的。</strong>它們沿著直角轉角延伸，而那些正是預設集自己就會切開的地方。在原封不動、什麼都沒標記的房子上按下<span class="ui">硬表面</span>，會得到 27 個島，沒有重疊也沒有拉伸，其中兩個是環形。它做不到的是拿掉切口，所以除非先做步驟 6，否則每面山牆都還是兩塊。而且它只在面的夾角超過它的角度時才切：如果你想在平坦或微彎的表面上有一道接合處，就得自己標記。在你自己的模型上，手動清除你不要的切口，手動標記任何角度都透露不出來的接合處，直角轉角則留給預設集。</p></div>
+
+<h2 id="rings">9. 環形</h2>
+<p>還剩一列，<span class="ui">環形</span> 2，面板頂端的一行橘色文字說有一個島展開成了環形，應該切開它才能把它攤直。環形是一圈面，繞了某個東西整整一圈，又和自己接了起來。它沒有可以從那裡攤開的端點，所以攤平之後是一個中間空著的框。錄影中的房子有兩個。第一個是屋簷下的那一圈面，步驟 5 的兩個環把它的上下都切開了，卻沒有把它橫向切斷。</p>
+<ol>
+  <li>把它找出來。按下工具提示寫著「整個島」的那顆層級按鈕（<kbd>4</kbd>），在 <span class="ui">UV 編輯器</span>中的那個環形上按一下。它的面會在模型上亮起來，在屋頂下方繞了整整一圈。<span class="ui">環形</span>那一列上的<span class="ui">選取</span>會一次選取所有的環形。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-result-play.webp"><img src="../img/uvmap-result.webp" width="1280" height="785" loading="lazy" alt="UV 編輯器放大顯示一個中間空著的六邊環形，房子上屋簷下的那一圈面則是選取的顏色。"></a>
+  <figcaption>視窗裡的環形，就是模型上屋簷下的那一圈面。</figcaption>
+</figure>
+<ol start="2">
+  <li>把它橫向切斷。在<span class="ui">邊</span>層級（<kbd>2</kbd>），在橫跨那一圈面的短邊中選一條按一下，選房子背面的一個轉角處，那裡的接合處最不顯眼。</li>
+  <li><span class="ui">標記接縫</span>。那一列降為<span class="ui">環形</span> 1，卡片寫著 129：這條邊和它的鏡像。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-soffit-play.webp"><img src="../img/uvmap-ring-soffit.webp" width="1280" height="785" loading="lazy" alt="房子的背面，一個轉角處有一條短短的紅邊橫跨屋簷下的那一圈面，面板寫著「環形 1」。"></a>
+  <figcaption>背面橫跨那一圈面的一條邊。</figcaption>
+</figure>
+<ol start="4">
+  <li>在 <span class="ui">UV 編輯器</span>中，那一圈面看起來仍然像個環形。它只是被劃開了，還沒有攤直。開啟<span class="ui">展開</span>，再用<span class="ui">硬表面</span>執行一次<span class="ui">快速展開</span>。這次它什麼都不問，因為每個島在檔案原有的配置之後都已經處理過了，而那一圈面展開成了不閉合的形狀。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-again-play.webp"><img src="../img/uvmap-again.webp" width="1280" height="785" loading="lazy" alt="重新排布後的貼圖塊：環形不見了，底部並排著兩塊山牆形狀的塊。"></a>
+  <figcaption>第二次執行預設集，沒有詢問。</figcaption>
+</figure>
+<ol start="5">
+  <li>第二個環形是山牆周圍的邊框，步驟 6 清除時範圍太大才造成的。如果你當時只選了那兩個面，就不會有這個環形。在邊框下方某個轉角處橫跨邊框的那條短邊上按一下，然後按<span class="ui">標記接縫</span>。面板顯示<span class="ui">沒有問題</span>。再執行一次預設集，邊框就會展開成不閉合的形狀；下一段短片就從這裡開始。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-trim-play.webp"><img src="../img/uvmap-ring-trim.webp" width="1280" height="785" loading="lazy" alt="山牆邊框下方一個轉角的特寫，面板寫著 38 個島、133 條接縫和「沒有問題」。"></a>
+  <figcaption>在下方一個轉角處切開的邊框。錄影在這裡放得很大；那條邊就是邊框底部與斜坡相接處的那條短邊。</figcaption>
+</figure>
+<div class="note"><p><strong>程式可以替你切開環形。</strong>橘色那一行裡的<span class="ui">切開它</span>按鈕，以及<span class="ui">環形</span>那一列上的<span class="ui">修復</span>，都會自己選一條接縫。錄影是手動切的，這樣可以把接合處放在背面。哪幾圈面會展開成環形，取決於執行預設集之前切了什麼，所以你的未必和錄影的一樣：那一列上的<span class="ui">選取</span>會把它們顯示出來。</p></div>
+<div class="note warn"><p><strong>展開兩次就夠了。</strong>錄影把預設集執行了三次：手動接縫之後、第一個環形之後、第二個環形之後。第一次會顯示環形在哪裡。把它們全部切開，再執行一次就能一起攤開。</p></div>
+<div class="note warn"><p><strong>只切一刀的一圈面會展開成馬蹄形。</strong>錄影儲存的展開圖裡有三個，每個的兩臂之間都空著一片貼圖塊。面板不認為這有問題，但這不是對貼圖塊最緊湊的利用。在每個轉角處都把那一圈面切開，每一邊就各自成為一個島。</p></div>
+<div class="note warn"><p><strong>穿過屋頂。</strong>在兩個環形之間，錄影多滾了一下滾輪，檢視就穿進了房子裡面：滿眼都是邊，看不到牆。往回滾出來就好。短片把這一段剪掉了。</p></div>
+
+<h2 id="save">10. 檢查並儲存</h2>
+<ol>
+  <li>繞著房子環繞一圈，底下也看一看。每條紅線都是接縫，面板顯示<span class="ui">沒有問題</span>。</li>
+  <li>把棋盤格暫時放回來：檢視列的第二塊標牌，<span class="ui">棋盤格</span>。整棟房子上都是大小一致的方格，均勻的展開圖看起來就是這樣。錄影則一直停在<span class="ui">著色</span>。</li>
+  <li>按功能區裡的<span class="ui">儲存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。視窗右上角會顯示檔案已儲存，分頁上的圓點也消失了。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-save-play.webp"><img src="../img/uvmap-save.webp" width="1280" height="740" loading="lazy" alt="整個視窗：排布好的貼圖塊、從正面看到的房子、面板上的「沒有問題」，以及右上角的「已儲存至 SimpleHouse.wem」。"></a>
+  <figcaption>最後一次執行預設集，看一眼結果，然後<span class="ui">儲存</span>。</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">儲存</span>會覆寫你開啟的那個檔案。</strong>如果那是範例，就先按<span class="ui">另存為</span>，給你的房子取一個自己的名稱。這樣範例會保持原樣，留給第二次嘗試或下一個人用。</p></div>
+
+<h2 id="paint">接下來：為它上色</h2>
+<p>展開圖決定顏料落在哪裡。繪製本身是在繪圖程式裡進行的，而通往那裡的路是 FBX：它帶著網格和這張展開圖，而且這類程式幾乎都讀得懂它。</p>
+<ol>
+  <li>按功能區<span class="ui">文件</span>群組裡的<span class="ui">匯出</span>，選擇<span class="ui">匯出為 FBX</span>。</li>
+  <li>開啟的對話方塊會說明它寫出什麼：「將此模型寫為 Autodesk FBX，包含骨骼、蒙皮與動畫。」這棟房子沒有骨架也沒有動畫，所以檔案的全部內容就是網格和它的展開圖。</li>
+  <li>用你平常繪圖的程式開啟這個 <code>.fbx</code>。Substance 3D Painter、ArmorPaint、3DCoat 和 Blender 是直接在模型上繪製，再把紋理寫出成圖片。Photoshop、GIMP 和其他 2D 編輯器則是畫在平面圖片上；用這類程式時，先讓某個 3D 程式把配置寫出來，當作繪製時的底稿。</li>
+</ol>
+<p>畫好的圖片透過<a href="materials.html">材質</a>帶回來。在它的<span class="ui">貼圖</span>分頁上，<span class="ui">新增</span>再<span class="ui">從磁碟</span>就把圖片加入模型，然後以它建立一個材質：「以選取的貼圖新增材質，寫入此模型包含的每個設定檔。」<a href="tutorial-materials.html">房子的設定檔與材質</a>用這棟房子一步一步示範了做法。</p>
+<p><code>samples</code> 資料夾的 <code>House</code> 資料夾裡，有一組用這種方式畫好的圖：<code>House_Albedo.dds</code>、<code>House_Normal.dds</code> 和 <code>House_ORM.dds</code>。它們是照著錄影的展開圖畫的，所以適用於 <code>SimpleHouseUnwrapped.wem</code>。你自己做的展開圖會把島放在別的位置，需要另外為它繪製。</p>
+<div class="note"><p><strong>等展開圖定案了再繪製。</strong>紋理是針對某一份配置繪製的：事後移動一個島，顏料就不再落在原本的位置。<a href="uv.html">UV</a> 頁面說明了如何透過第二個 UV 集，在改變展開圖的同時保留彩繪。</p></div>
+
+</article>
+    <footer>
+      <p>圖片擷取自程式本身，控制項的名稱讀自程式自己的語言目錄，所以每一頁描述的都是它隨附的那個版本。圖片中的介面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 是 Blizzard Entertainment, Inc. 的商標。WhiteoutFlakes 是獨立專案，與 Blizzard 沒有關聯，也未獲其認可，並且只讀取使用者已經擁有的資源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

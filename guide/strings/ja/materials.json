@@ -1,0 +1,41 @@
+{
+  "_lang": "日本語",
+  "title": "マテリアル",
+  "standfirst": "「マテリアル」は、表面を何で描くかを編集します。モデルのマテリアル、それぞれを構成するレイヤー、そしてレイヤーが参照するテクスチャです。パネルの上部にあるサンプルが、選択したマテリアルを単独で表示し、その間もモデルはビューで再生され続けます。",
+
+  "alt.shot": "「マテリアル」ワークスペース。ビューではヒーローが再生され、右側の「マテリアル」パネルには、選択したマテリアルをまとってライティングされた球、そのマテリアル 1 つだけが入ったリスト、その下にマテリアルの名前、レイヤー、最初のレイヤーのブレンドモードとテクスチャがある。4 つの番号付きマークがある。",
+  "fig.shot": "{{UI:ribbon.mode.materials}}。マテリアルが 1 つの Reforged モデルを開いています。",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}。</strong>{{UI:mat.new}}、{{UI:mat.copy}}、{{UI:mat.delete}}、{{UI:mat.rename}}、{{UI:mat.purge}}。パネルがどちらのタブになっているかに応じて、マテリアルまたはテクスチャに対して動作します。",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}。</strong>サンプルをどう表示するか：その{{UI:preview.shape}}、{{UI:preview.backdrop}}、{{UI:preview.tiling}}、マテリアルのどの{{UI:preview.view}}を見せるか、そしてアニメーションさせるかどうか。",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}。</strong>ここではビューのモデルが再生されるので、その再生コントロールは残ります。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.materials}}パネル</strong>。2 つのタブがあります。{{UI:mat.panel.tab.materials}}には、サンプル、リスト、選択したマテリアルのフォームがあります。{{UI:mat.panel.tab.textures}}には、モデルが参照するすべてのテクスチャが並びます。",
+
+  "for.p1": "マテリアルは、<strong>レイヤー</strong>を積み重ねたもので、レイヤーは 1 つずつ上に重ねて描かれます。各レイヤーには、下にあるものの上にどう重なるかを決める{{UI:mat.field.filter_mode}}、読み込むテクスチャ、{{UI:mat.field.alpha}}、そして一連の{{UI:mat.field.shading}}スイッチがあります。Reforged (HD) のレイヤーは、役割ごとに 1 つずつ、6 つのテクスチャを読みます。{{UI:mat.slot.diffuse}}、{{UI:mat.slot.normal}}、{{UI:mat.slot.orm}}、{{UI:mat.slot.emissive}}、{{UI:mat.slot.team}}、{{UI:mat.slot.environment}}です。",
+  "for.p2": "1 つのメッシュは 1 つのマテリアルをまとい、1 つのマテリアルは多くのメッシュにまとわれることがあります。リストには、それぞれを使っているメッシュの数が表示されます。{{UI:mat.section.used_by}}にはそのメッシュの名前が並び、{{UI:mat.section.geosets}}では、メッシュに別のマテリアルを与えます。",
+  "for.p3": "マテリアルは、プロファイルに属します。Reforged と Classic の両方のプロファイルを持つドキュメントには、1 つのジオメトリに対して 2 組のマテリアルがあり、このワークスペースは、アクティブなプロファイルの組を編集します。<a href=\"profiles.html\">プロファイル</a>を参照してください。",
+
+  "c.purge": "どのメッシュにも、どのエミッターにも使われていないマテリアルを、すべて削除します。",
+  "c.layers": "{{UI:mat.layer.add}}、{{UI:mat.layer.duplicate}}、{{UI:mat.layer.remove}}、{{UI:mat.layer.up}}、{{UI:mat.layer.down}}で、レイヤーの重なりを組み立てます。{{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}、{{UI:edit.filter.alpha_key}}、{{UI:edit.filter.blend}}、{{UI:edit.filter.additive}}、{{UI:edit.filter.add_alpha}}、{{UI:edit.filter.modulate}}、{{UI:edit.filter.modulate2x}} のいずれか。",
+  "c.shading": "それぞれにチェックがあります。{{UI:mat.bit.unshaded}}、{{UI:mat.bit.two_sided}}、{{UI:mat.bit.unfogged}}、{{UI:mat.bit.no_depth_test}}、{{UI:mat.bit.no_depth_set}}、{{UI:mat.bit.back_faces_shadows}}、{{UI:mat.bit.ambient_occlusion}}などです。",
+  "c.shader": "ゲームのどのシェーダーでレイヤーを描くか。{{UI:mat.shader.hd}}、{{UI:mat.shader.crystal}}、{{UI:mat.shader.sd_on_hd}}、{{UI:mat.shader.sd}} のいずれかです。",
+  "c.tvanim": "{{UI:curves.add_texture_animation}}で、レイヤーにテクスチャアニメーションを与えます。そのあと {{UI:tvanim.open}}で、レイヤーの UV を時間に沿って移動、回転、スケールします。",
+  "c.tex.new": "{{UI:mat.panel.tab.textures}}タブにあります。{{UIT:tex.new.tip}}",
+  "c.tex.relink": "{{UI:mat.panel.tab.textures}}タブにあります。このタブでは、{{UI:mat.rename}}が{{UI:tex.rename}}に変わります。{{UIT:tex.rename.tip}}",
+  "c.rebake": "{{UI:mat.panel.tab.textures}}タブにあります。モデルの UV セットの 1 つから別のセットへ、テクスチャを描き直します。これで、新しいレイアウトでも元の絵が保たれます。",
+
+  "s.shape": "<strong>{{UI:preview.shape}}と{{UI:preview.backdrop}}。</strong>サンプルは{{UI:preview.shape.sphere}}、{{UI:preview.shape.box}}、{{UI:preview.shape.cylinder}}、{{UI:preview.shape.plane}}のいずれかで、その背景は{{UI:preview.backdrop.checker}}、{{UI:preview.backdrop.scene}}、{{UI:preview.backdrop.black}}、{{UI:preview.backdrop.white}}のいずれかです。チェッカーは、透明な部分を通して見えます。",
+  "s.view": "<strong>{{UI:preview.view}}。</strong>{{UI:preview.view.shaded}}、またはマテリアルのチャンネル 1 つだけ。カラー、法線、ラフネスなどです。",
+  "s.tiling": "<strong>{{UI:preview.tiling}}。</strong>{{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}。</strong>{{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>。各レイヤーにあります。メッシュの UV セットのうち、レイヤーがどれを読むかです。",
+
+  "w.1": "リストでマテリアルを選びます。サンプルに、そのマテリアルが表示されます。",
+  "w.2": "レイヤーを変更します。テクスチャ、ブレンドモード、アルファ、スイッチです。サンプルもモデルも、それに従います。",
+  "w.3": "新しい画像を取り込むには、{{UI:mat.panel.tab.textures}}タブに移り、{{UI:tex.new}}を押します。画像は、ゲームのアーカイブからでも、ディスクからでも取り込め、チームカラーのような置換可能テクスチャにすることもできます。",
+  "w.4": "メッシュに別のマテリアルを与えるには、ここの{{UI:mat.section.geosets}}か、<a href=\"mesh.html\">メッシュ</a>パネルのマテリアルのボックスを使います。",
+  "w.5": "使われずに残ったものは、それぞれのタブで、{{UI:mat.purge}}を使って片付けます。",
+  "note": "<strong>汎用プロファイルのマテリアルは、ここでは編集しません。</strong>{{UIT:mat.panel.generic}}",
+
+  "next": "次へ：エフェクト"
+}

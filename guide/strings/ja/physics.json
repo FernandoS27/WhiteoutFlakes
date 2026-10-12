@@ -1,0 +1,44 @@
+{
+  "_lang": "日本語",
+  "title": "物理",
+  "standfirst": "「物理」は、モデルに、衝突するボディ、ボディどうしをつなぎ留めるジョイント、その両方でできたラグドール、垂れ下がって揺れるクロス、そしてそれらを押す力を与えます。モードは 2 つあります。静止状態でこれらを組み立てて試すモードと、アニメーションの上でこれらを動かし、結果をキーとして記録するモードです。",
+
+  "alt.shot": "「セットアップ」モードの「物理」ワークスペース。各ボーンの周りにカプセルの輪郭が描かれ、その 1 つにギズモが付いたヒーロー。右側の「物理」パネルには、そのボディの状態、マテリアル、形状が表示されている。7 つの番号付きマークがある。",
+  "fig.shot": "{{UI:physics.mode.setup}}モードの{{UI:ribbon.mode.physics}}。フィギュア全体のラグドールが作られています。各ボーンにカプセルがあり、関節でつながっています。",
+  "leg.mode": "<strong>{{UI:physics.mode}}。</strong>{{UI:physics.mode.setup}}または{{UI:physics.mode.simulate}}。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>クリックで何を選ぶか（{{UI:physics.pick.bones}}、{{UI:physics.pick.bodies}}、{{UI:physics.pick.joints}}、{{UI:physics.pick.everything}}のいずれか）と、それらすべてを名前で並べた{{UI:physics.ribbon.list}}。",
+  "leg.create": "<strong>{{UI:ribbon.group.physics_create}}。</strong>{{UI:physics.ragdoll}}、{{UI:physics.wheel.body}}、{{UI:physics.wheel.joint}}、{{UI:physics.create.setups}}、{{UI:physics.mirror}}。その次に、ギズモのグループが続きます。",
+  "leg.tune": "<strong>{{UI:ribbon.group.physics_tune}}。</strong>選んだものの形状、状態、マテリアル、ジョイントの可動域、そして質量。",
+  "leg.test": "<strong>{{UI:ribbon.group.physics_test}}。</strong>{{UI:physics.play}}で、リグをその場ですぐに落下させます。",
+  "leg.cloth": "<strong>{{UI:ribbon.group.physics_cloth}}</strong>。この幅では折りたたまれています。面を選ぶ、それをクロスにする、そのコライダーと固定。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.physics}}パネル</strong>。{{UI:physics.tab.create}}、{{UI:physics.tab.ragdoll}}、{{UI:physics.tab.edit}}の 3 つのタブがあります。ここでは、{{UI:physics.tab.edit}}に、選んだボディが表示されています。",
+
+  "for.p1": "<strong>ボディ</strong>とは、形状と質量を与えられたボーンです。<strong>ジョイント</strong>は、2 つのボディを結び、一方がもう一方に対してどう回れるかを制限します。<strong>ラグドール</strong>は、その両方をまとめた 1 組で、ひとまとまりで解放されます。ボディについて決めることのほとんどは、その状態です：",
+  "th.state": "状態",
+  "th.means": "ボディ",
+  "for.p2": "<strong>クロス</strong>は、別のものです。ボーンではまったくなく、メッシュの中から選んだ面です：{{UIT:physics.make_cloth.tip}}",
+
+  "h.modes": "2 つのモード",
+  "modes.p1": "{{UI:physics.mode.setup}}は、組み立てるためのモードです。そのツールチップ：{{UIT:physics.mode.setup.tip}}モデルは静止したままで、{{UI:ribbon.group.physics_test}}グループが、組み立てたものをグリッドの上に落とし、どう振る舞うかを見せます。",
+  "alt.simulate": "「シミュレート」モードの「物理」ワークスペース。ヒーローのラグドールが、グリッドの上に崩れ落ちている。ビューの下にはタイムラインがあり、ボディごとに 1 本のレーンが並び、すべてのレーンに「ダイナミック」と表示され、赤い再生ヘッドがある。",
+  "fig.simulate": "{{UI:physics.mode.simulate}}モード。リボンのグループは{{UI:physics.sim.group.switch}}、{{UI:physics.sim.world}}、{{UI:physics.bake.group}}に変わり、ビューの下には、ボディごとのレーンがあります。",
+  "modes.p2": "{{UI:physics.mode.simulate}}は、アニメーションのためのモードです。そのツールチップ：{{UIT:physics.mode.simulate.tip}}レーンは、アニメーションの長さに沿って、各ボディがいつ自分のキーに従い、いつ物理に委ねられるかを示します。ゲームが再生するのはキーなので、最後のステップは{{UI:physics.bake.bake}}です：{{UIT:physics.bake.bake.tip}}",
+
+  "c.switch": "{{UI:physics.mode.simulate}}モードで、再生ヘッドの位置に対して行います。{{UIT:physics.sim.switch.dynamic.tip}}{{UIT:physics.sim.switch.follows.tip}}キーを押すと、選んだボディが一方からもう一方へ切り替わります。",
+
+  "s.pick": "<strong>クリックで何を選ぶか。</strong>{{KEY:level_1}} から {{KEY:level_4}}：ボーン、ボディ、ジョイント、またはすべて。新しいリグは、ボーンから始めます。まだボディのないボーンには、ほかにクリックできるものがないからです。",
+  "s.symmetric": "<strong>{{UI:physics.symmetric}}</strong>（{{KEY:physics_symmetric}}）。{{UIT:physics.symmetric.tip}}",
+  "s.material": "<strong>{{UI:physics.inspector.material}}</strong>。パネルの{{UI:physics.tab.edit}}タブにあります。ボディが何でできているかを選び、それによって密度、摩擦、弾み方が決まります。その下の質量は、密度と形状から求まります。",
+  "s.test": "<strong>テスト。</strong>{{UI:ribbon.group.physics_test}}グループの{{UI:physics.test.start}}、{{UI:physics.test.drop}}、{{UI:physics.test.speed}}で、{{UI:physics.play}}が実行する内容を設定します。",
+  "s.world": "<strong>{{UI:physics.test.world}}。</strong>{{UIT:physics.test.world.tip}}{{UIT:physics.test.world.note}}",
+  "s.show": "<strong>何を描くか</strong>。<a href=\"navigation.html#menu-modes\">ビューバー</a>の 3 つ目のプレートと、ホイールで選びます。{{UI:physics.show_joints}}：{{UIT:physics.show_joints.tip}}{{UI:physics.show_cloth}}：{{UIT:physics.show_cloth.tip}}",
+
+  "w.1": "{{UI:physics.mode.setup}}モードで、何も選ばずに{{UI:physics.ragdoll}}を押します。何も選んでいなければ、フィギュア全体のラグドールが作られます。",
+  "w.2": "{{UI:physics.play}}を押して、落ちるところを見ます。再生中は、ボディをドラッグして引っ張り回せます。{{UI:physics.reset}}で元に戻ります。",
+  "w.3": "おかしく見えるところを直します。ボーンに合っていない形状には{{UI:physics.fit}}、間違った向きに折れる手足にはジョイントの{{UI:physics.inspector.range}}、重い部分が軽い部分にぶら下がっているリグには{{UI:physics.wheel.balance}}を使います。パネルには、プログラムが自分で見つけられる問題が一覧表示され、その多くに{{UI:physics.problems.fix}}があります。",
+  "w.4": "{{UI:physics.mode.simulate}}に移り、アニメーションを選んで、ボディがどこで{{UI:physics.sim.switch.dynamic}}になり、どこで{{UI:physics.sim.switch.follows}}に戻るかを、再生ヘッドの位置で決めます。",
+  "w.5": "{{UI:physics.bake.bake}}を押します。{{UI:physics.bake.unbake}}で、アニメーション自身のキーが元に戻ります。",
+  "note": "<strong>クロスには、独自の作業の流れがあります</strong>。{{UI:ribbon.group.physics_cloth}}グループで行います。{{UI:physics.cloth.choose}}、{{UI:physics.make_cloth}}、クロスがかかるべき各ボーンへの{{UI:physics.add_collider}}、そしてクロスがぶら下がる縁のための{{UI:physics.pin_brush}}ブラシです。{{UIT:physics.cloth.choose.note}}",
+
+  "next": "次へ：マテリアル"
+}

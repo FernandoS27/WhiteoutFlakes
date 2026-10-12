@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maillage - Guide de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapitres">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La fenêtre</a>
+<a class="sec" href="index.html#modes">Deux modes</a>
+<a class="sec" href="index.html#file">La tuile et le menu Fichier</a>
+<a class="sec" href="index.html#menus">Les menus</a>
+<a class="sec" href="index.html#ribbon">Le ruban</a>
+<a class="sec" href="index.html#rail">Le rail et les espaces de travail</a>
+<a class="sec" href="index.html#tabs">Les onglets de document</a>
+<a class="sec" href="index.html#panels">Les panneaux, les fenêtres et le plateau</a>
+<a class="sec" href="index.html#open">Ouvrir un modèle</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Se déplacer dans la vue</a>
+<a class="sec" href="navigation.html#mouse">La souris</a>
+<a class="sec" href="navigation.html#fly">Voler</a>
+<a class="sec" href="navigation.html#frame">Cadrer</a>
+<a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#menu">La barre de vue</a>
+<a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
+<a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
+<a class="sec" href="navigation.html#hand">Pour la main gauche</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Le mode Édition</a>
+<button class="fold" type="button" aria-label="Afficher ou masquer les pages de cette section" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Les onze espaces de travail</a>
+<a class="sec" href="edit-mode.html#enter">Entrer, enregistrer, sortir</a>
+<a class="sec" href="edit-mode.html#apply">Appliquer, Annuler et Rétablir</a>
+<a class="sec" href="edit-mode.html#select">Sélectionner</a>
+<a class="sec" href="edit-mode.html#gizmo">Déplacer, Pivoter et Échelle</a>
+<a class="sec" href="edit-mode.html#wheel">La roue</a>
+<a class="sec" href="edit-mode.html#tools">Les outils qui montrent d&#x27;abord et modifient ensuite</a>
+<a class="sec" href="edit-mode.html#keys">Les touches que partagent les espaces de travail</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nœuds</a>
+<a class="sec" href="nodes.html#for">À quoi il sert</a>
+<a class="sec" href="nodes.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="nodes.html#setup">Le régler</a>
+<a class="sec" href="nodes.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part current" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Maillage</a>
+<a class="sec" href="mesh.html#for">À quoi il sert</a>
+<a class="sec" href="mesh.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="mesh.html#setup">Le régler</a>
+<a class="sec" href="mesh.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">À quoi il sert</a>
+<a class="sec" href="uv.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="uv.html#setup">Le régler</a>
+<a class="sec" href="uv.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">À quoi il sert</a>
+<a class="sec" href="normals.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="normals.html#setup">Le régler</a>
+<a class="sec" href="normals.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Peau</a>
+<a class="sec" href="skin.html#for">À quoi il sert</a>
+<a class="sec" href="skin.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="skin.html#setup">Le régler</a>
+<a class="sec" href="skin.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physique</a>
+<a class="sec" href="physics.html#for">À quoi il sert</a>
+<a class="sec" href="physics.html#modes">Deux modes</a>
+<a class="sec" href="physics.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="physics.html#setup">Le régler</a>
+<a class="sec" href="physics.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Matériaux</a>
+<a class="sec" href="materials.html#for">À quoi il sert</a>
+<a class="sec" href="materials.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="materials.html#setup">Le régler</a>
+<a class="sec" href="materials.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effets</a>
+<a class="sec" href="effects.html#for">À quoi il sert</a>
+<a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="effects.html#setup">Le régler</a>
+<a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">À quoi il sert</a>
+<a class="sec" href="animations.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="animations.html#setup">Le régler</a>
+<a class="sec" href="animations.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profils</a>
+<a class="sec" href="profiles.html#for">À quoi il sert</a>
+<a class="sec" href="profiles.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="profiles.html#setup">Le régler</a>
+<a class="sec" href="profiles.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Atelier</a>
+<a class="sec" href="workshop.html#for">À quoi il sert</a>
+<a class="sec" href="workshop.html#tools">Les outils</a>
+<a class="sec" href="workshop.html#controls">Les contrôles du Transfert d&#x27;animations</a>
+<a class="sec" href="workshop.html#work">Comment se déroule le travail</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriels</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Une maison à partir d&#x27;une boîte</a>
+<a class="sec" href="tutorial-house.html#tools">Ce dont la maison se sert</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nouveau modèle</a>
+<a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
+<a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
+<a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
+<a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
+<a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Une carte UV pour la maison</a>
+<a class="sec" href="tutorial-uv.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-uv.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Dans l&#x27;espace de travail UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Voyez où la carte se rompt</a>
+<a class="sec" href="tutorial-uv.html#base">4. La première couture : autour de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Trois boucles de plus</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Retirez une coupe : le pignon</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Le toit, et les arêtes courtes</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplatissez et rangez : Dépliage rapide</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Les anneaux</a>
+<a class="sec" href="tutorial-uv.html#save">10. Vérifiez, et enregistrez</a>
+<a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des profils et des matériaux pour la maison</a>
+<a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Voyez ce qui manque</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#more">5. Trois de plus, par les deux autres portes</a>
+<a class="sec" href="tutorial-materials.html#material">6. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#save">10. Regardez, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un élémentaire de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-mana.html#open">1. Ouvrez l&#x27;Élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-mana.html#edit">2. En mode Édition, puis dans Matériaux</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Faites entrer les cinquante images</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Donnez au corps la première image</a>
+<a class="sec" href="tutorial-mana.html#normal">5. La même chose pour la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Mettez les images en lecture</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Le jeu de la normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Ouvrez l&#x27;Éditeur TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Une boucle globale où poser les clés</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Deux clés</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Adoucissez le départ et l&#x27;arrivée</a>
+<a class="sec" href="tutorial-mana.html#play">12. Lisez-la</a>
+<a class="sec" href="tutorial-mana.html#next">13. Gardez-le</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Une pose de repos pour le grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-repose.html#open">1. Ouvrez le grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. En mode Édition, puis dans Nœuds</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activez Poser, et résolvez</a>
+<a class="sec" href="tutorial-repose.html#head">4. Relevez la tête</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Tournez la tête vers l&#x27;avant</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Écartez les mains</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faites-en le repos</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Lisez-le</a>
+<a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
+<a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="mesh">
+<p class="eyebrow">Mode Édition · Espace de travail</p>
+<h1>Maillage</h1>
+<p class="standfirst">Maillage modifie la surface du modèle. À son niveau le plus haut, il travaille sur des maillages entiers : lesquels existent, ce que chacun porte, comment ils fusionnent et se séparent. En dessous, c'est un outil de modélisation pour les sommets, les arêtes, les bordures et les polygones.</p>
+
+<figure class="shot">
+  <img src="../img/ws-mesh.webp" width="1600" height="900" loading="lazy" alt="L'espace de travail Maillage au niveau Polygone : un héros dessiné avec les arêtes de ses polygones, une partie de sa robe sélectionnée, un ruban de petits boutons à pictogramme, le panneau Maillage à droite avec une liste de maillages et une grille de boutons d'outils, et six repères numérotés.">
+  <figcaption><span class="ui">Maillage</span> au niveau <span class="ui">Polygone</span>, avec une partie de la robe sélectionnée.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Niveau</span>.</strong> Ce que sélectionne un clic : <span class="ui">Maillage</span>, <span class="ui">Sommet</span>, <span class="ui">Arête</span>, <span class="ui">Bordure</span> ou <span class="ui">Polygone</span>.</li>
+  <li><strong><span class="ui">Sélection</span>.</strong> Tout, rien et l'inverse, étendre et réduire, ce qui est lié, les boucles et les anneaux, la conversion d'une sélection vers un autre niveau, et le choix entre cadre et lasso pour un glissement.</li>
+  <li><strong><span class="ui">Transformer</span>.</strong> Le gizmo, son repère et son aimantation, et les interrupteurs qui changent ce que fait un déplacement.</li>
+  <li><strong>Les groupes propres au niveau.</strong> Ici <span class="ui">Polygone</span>, <span class="ui">Parties</span> et <span class="ui">Topologie</span>. Chaque bouton est un pictogramme, et son infobulle donne son nom.</li>
+  <li><strong>Le panneau <span class="ui">Maillage</span>.</strong> La liste des maillages, la ligne d'aide du niveau et, sous <span class="ui">Outil</span>, les mêmes outils sous forme de boutons qui portent leur nom.</li>
+  <li><strong>La bande.</strong> La transformation en nombres.</li>
+</ol>
+
+<h2 id="for">À quoi il sert</h2>
+<p>La surface d'un modèle est faite d'un ou de plusieurs maillages, qui portent chacun un matériau. Un fichier Warcraft III les appelle des geosets. Au niveau <span class="ui">Maillage</span>, le panneau les liste, chacun avec un œil qui le masque dans la vue, et montre un formulaire pour ceux qui sont sélectionnés : nom, matériau, couleur et alpha de sommet, indicateurs et statistiques. Le ruban les fusionne, les duplique et les supprime, crée de nouvelles formes, et contient les outils qui retravaillent un maillage en entier : <span class="ui">En quadrilatères</span>, <span class="ui">Retopologiser</span>, <span class="ui">Symétriser</span>, <span class="ui">Miroir</span> et le <span class="ui">Gizmo de contrôle</span>.</p>
+<p>Aux quatre niveaux d'éléments, la moitié droite du ruban devient les outils de ce niveau, et le panneau les montre de nouveau par leur nom sous <span class="ui">Outil</span>. Cette grille est l'endroit le plus commode pour les apprendre.</p>
+<p>Un modèle venu d'un jeu n'est fait que de triangles. <span class="ui">En quadrilatères</span> et <span class="ui">En polygones</span> les réunissent en quadrilatères et en polygones plus grands pour y travailler, et gardent en dessous les triangles du fichier. C'est pourquoi une arête n'est ici jamais une diagonale, et pourquoi le groupe <span class="ui">Topologie</span> a des outils qui ne font que choisir les triangles.</p>
+
+<h2 id="controls">Les contrôles qui comptent le plus</h2>
+<p>La plupart d'entre eux affichent un aperçu et attendent <kbd>Entrée</kbd> : voir <a href="edit-mode.html#tools">les outils qui montrent d'abord</a>. Chacun fonctionne aux niveaux où il a un sens, et son bouton est dans le groupe de ce niveau.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Niveau</span></td><td><span class="ui">Sommet</span>, <span class="ui">Arête</span>, <span class="ui">Bordure</span> et <span class="ui">Polygone</span>, dans cet ordre. La touche du niveau où vous êtes, ou 5, revient à <span class="ui">Maillage</span>.</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+      <tr><td><kbd>Maj</kbd> sur le gizmo</td><td>Aux niveaux <span class="ui">Polygone</span>, <span class="ui">Bordure</span> et <span class="ui">Arête</span>, <kbd>Maj</kbd> maintenue au début d'un glissement travaille sur de la géométrie nouvelle au lieu de la sélection : <span class="ui">Déplacer</span> extrude, <span class="ui">Échelle</span> incruste et <span class="ui">Pivoter</span> fait charnière. C'est fait dès que le bouton est relâché, sans boîte à confirmer.</td><td></td></tr>
+      <tr><td><span class="ui">Extruder</span></td><td>Soulever les polygones sélectionnés avec des parois autour. Les UV des parois sont une ligne de la texture tant qu&#x27;elles ne sont pas dépliées</td><td class="keys"><kbd>Maj</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Incrustation</span></td><td>Un anneau de polygones à l&#x27;intérieur de la sélection ; la texture reste où elle était</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">Chanfrein</span></td><td>Remplacer chaque arête sélectionnée par une bande</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Coupe en boucle</span></td><td>Pointer une arête pour voir son anneau, cliquer pour couper une boucle en travers</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">Couper</span></td><td>Cliquer sur la surface pour y couper de nouvelles arêtes</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Connecter</span></td><td>Relier les sommets sélectionnés à travers leurs polygones, ou ajouter des arêtes entre les arêtes sélectionnées</td><td class="keys"><kbd>J</kbd></td></tr>
+      <tr><td><span class="ui">Souder</span></td><td>Fusionner d&#x27;un coup les points sélectionnés plus proches que le seuil</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Souder sur cible</span></td><td>Cliquer un sommet, puis le sommet sur lequel le souder</td><td class="keys"><kbd>Maj</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Pont</span></td><td>Relier deux boucles de bordure par une bande de polygones</td><td class="keys"><kbd>Maj</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Retirer</span></td><td>Dissoudre : la surface reste fermée</td><td class="keys"><kbd>X</kbd>, <kbd>Retour arrière</kbd></td></tr>
+      <tr><td><span class="ui">Supprimer</span></td><td>Supprime les polygones sélectionnés et laisse un trou, là où <span class="ui">Retirer</span> referme la surface sur ce qu'il enlève.</td><td class="keys"><kbd>Suppr</kbd></td></tr>
+      <tr><td><span class="ui">Détacher</span></td><td>Sortir les polygones sélectionnés de leur maillage</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Symétriser</span></td><td>Remplacer un côté du maillage par le reflet de l&#x27;autre</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Gizmo de contrôle</span></td><td>Entoure les maillages sélectionnés d’un treillis de points de contrôle : déplacer ses points plie les maillages à l’intérieur</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Créer</span></td><td>Choisissez une forme, puis cliquez dans la vue pour la placer, dimensionner sa base et la dresser. Elle devient un nouveau maillage.</td><td class="keys"><kbd>Maj</kbd>+<kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">En quadrilatères</span></td><td>Réunir des paires de triangles en quadrilatères, en gardant les triangles du fichier</td><td class="keys"><kbd>Q</kbd></td></tr>
+      <tr><td><span class="ui">Retopologiser</span></td><td>Reconstruit les maillages en quadrilatères propres qui suivent leur forme, en conservant UV, skin et arêtes vives. S&#x27;exécute en arrière-plan.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>Q</kbd></td></tr>
+      <tr><td><span class="ui">Fusionner</span></td><td>Fusionne les maillages sélectionnés dans le principal : un seul maillage, avec le matériau, la couleur et les indicateurs du principal</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Le régler</h2>
+<ul>
+  <li><strong><span class="ui">Sélection traversante</span>.</strong> Choisir aussi les éléments derrière la surface. Quand elle est désactivée, un clic ou un cadre ne prend que ce qui vous fait face.</li>
+  <li><strong><span class="ui">Symétrie</span>.</strong> Refléter chaque sélection, déplacement et outil par le plan du modèle.</li>
+  <li><strong><span class="ui">Préserver les UV</span>.</strong> Les sommets déplacés glissent sous la texture au lieu de l&#x27;entraîner.</li>
+  <li><strong><span class="ui">Recalculer les normales</span>.</strong> Réombrer les faces autour de ce qui a bougé ; désactivé garde les normales du fichier.</li>
+  <li><strong><span class="ui">Aimanter au sommet</span></strong> et <strong><span class="ui">Souder à l&#x27;aimantation</span>.</strong> Pendant le déplacement, le point principal s&#x27;aimante au point sous le pointeur. Au relâchement, chaque point déplacé tombé sur un autre y est soudé.</li>
+  <li><strong><span class="ui">Repère</span>.</strong> Pour un maillage, les quatre signifient ceci. Monde : les axes du modèle · Local : ceux de la sélection, sa normale moyenne et son arête la plus longue · Parent : l&#x27;os auquel la sélection est liée · Vue : ceux de l&#x27;écran.</li>
+  <li><strong>Ce qui est dessiné.</strong> L'œil d'un maillage dans le panneau ne le masque que dans la vue. <span class="ui">Geosets</span>, sur la troisième plaque de la <a href="navigation.html#menu-modes">barre de vue</a>, a les mêmes coches geoset par geoset, avec <span class="ui">Tout afficher</span> et <span class="ui">Tout masquer</span>. <span class="ui">Maillages masqués</span>, en dessous, dessine un fantôme de chaque maillage que le modèle lui-même masque au repos.</li>
+  <li><strong><span class="ui">Générer les niveaux de détail</span></strong>, dans le groupe <span class="ui">LOD</span> au niveau <span class="ui">Maillage</span>. L&#x27;export .mdx écrit les LOD 1-3, faits à partir du LOD 0, après chaque geoset de LOD 0. Désactivé, il écrit le LOD 0 seul, que le jeu dessine à tous les réglages. Quand il est activé, <span class="ui">LOD</span>, sur la deuxième plaque de la barre de vue, choisit l'un de ces niveaux à regarder, et <span class="ui">Niveau d&#x27;aperçu</span>, dans le panneau, est le même choix : Affiche le niveau choisi tel que l&#x27;export l&#x27;écrira ; les niveaux d&#x27;éléments sont désactivés pendant ce temps.</li>
+</ul>
+
+<h2 id="work">Comment se déroule le travail</h2>
+<ol>
+  <li>Choisissez le niveau : <kbd>1</kbd> à <kbd>4</kbd>.</li>
+  <li>Sélectionnez. Un clic, <kbd>Maj</kbd> pour ajouter, un double-clic pour une boucle. <kbd>L</kbd> prend tout ce qui est connecté à la sélection et <kbd>Ctrl</kbd>+<kbd>Pg. préc.</kbd> l'étend d'un anneau.</li>
+  <li>Déplacez la sélection avec le gizmo, ou lancez un outil : depuis le ruban, depuis la grille du panneau, depuis la roue, ou par sa touche.</li>
+  <li>Ajustez l'aperçu, puis <kbd>Entrée</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> défait l'outil entier.</li>
+</ol>
+<p>Le <a href="tutorial-house.html">tutoriel</a> construit une maison de cette façon, en partant d'une boîte.</p>
+<div class="note"><p><strong>Une surface nouvelle a besoin d'une texture.</strong> Un outil qui crée des polygones ne peut pas inventer ce qui est peint dessus. L'infobulle de l'outil <span class="ui">Extruder</span> le dit elle-même : « Soulever les polygones sélectionnés avec des parois autour. Les UV des parois sont une ligne de la texture tant qu&#x27;elles ne sont pas dépliées ». Dépliez dans <a href="uv.html">UV</a> ce qu'un outil a créé.</p></div>
+
+<p class="next"><a href="uv.html">Suite : UV</a></p>
+
+</article>
+    <footer>
+      <p>Les images sont prises dans le programme et les noms de ses contrôles sont lus dans ses propres catalogues : une page décrit donc la version avec laquelle elle a été livrée. Les images montrent l'interface en anglais.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm et Diablo III sont des marques de Blizzard Entertainment, Inc. WhiteoutFlakes est un projet indépendant, qui n'est ni affilié à Blizzard ni approuvé par Blizzard, et ne lit que des ressources que l'utilisateur possède déjà.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

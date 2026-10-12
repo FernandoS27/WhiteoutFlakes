@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: una casa da un cubo - Guida di WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guida</span>
+    </a>
+    <nav aria-label="Capitoli">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La finestra</a>
+<a class="sec" href="index.html#modes">Due modalità</a>
+<a class="sec" href="index.html#file">La tessera e il menu File</a>
+<a class="sec" href="index.html#menus">I menu</a>
+<a class="sec" href="index.html#ribbon">La barra multifunzione</a>
+<a class="sec" href="index.html#rail">La barra laterale e le aree di lavoro</a>
+<a class="sec" href="index.html#tabs">Schede dei documenti</a>
+<a class="sec" href="index.html#panels">Pannelli, finestre e vassoio</a>
+<a class="sec" href="index.html#open">Aprire un modello</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Muoversi nella vista</a>
+<a class="sec" href="navigation.html#mouse">Il mouse</a>
+<a class="sec" href="navigation.html#fly">Volare</a>
+<a class="sec" href="navigation.html#frame">Inquadrare</a>
+<a class="sec" href="navigation.html#cube">Il Cubo di vista</a>
+<a class="sec" href="navigation.html#menu">La barra della vista</a>
+<a class="sec" href="navigation.html#cameras">Camere del modello</a>
+<a class="sec" href="navigation.html#trackpad">Sul trackpad di un Mac</a>
+<a class="sec" href="navigation.html#hand">Per la mano sinistra</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modalità Modifica</a>
+<button class="fold" type="button" aria-label="Mostra o nascondi le pagine di questa sezione" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Le undici aree di lavoro</a>
+<a class="sec" href="edit-mode.html#enter">Entrare, salvare, uscire</a>
+<a class="sec" href="edit-mode.html#apply">Applica, Annulla e Ripeti</a>
+<a class="sec" href="edit-mode.html#select">Selezionare</a>
+<a class="sec" href="edit-mode.html#gizmo">Sposta, Ruota e Scala</a>
+<a class="sec" href="edit-mode.html#wheel">La ruota</a>
+<a class="sec" href="edit-mode.html#tools">Strumenti che prima mostrano e poi cambiano</a>
+<a class="sec" href="edit-mode.html#keys">Tasti che le aree di lavoro condividono</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodi</a>
+<a class="sec" href="nodes.html#for">A cosa serve</a>
+<a class="sec" href="nodes.html#controls">I controlli che contano di più</a>
+<a class="sec" href="nodes.html#setup">Come impostarla</a>
+<a class="sec" href="nodes.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">A cosa serve</a>
+<a class="sec" href="mesh.html#controls">I controlli che contano di più</a>
+<a class="sec" href="mesh.html#setup">Come impostarla</a>
+<a class="sec" href="mesh.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">A cosa serve</a>
+<a class="sec" href="uv.html#controls">I controlli che contano di più</a>
+<a class="sec" href="uv.html#setup">Come impostarla</a>
+<a class="sec" href="uv.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normali</a>
+<a class="sec" href="normals.html#for">A cosa serve</a>
+<a class="sec" href="normals.html#controls">I controlli che contano di più</a>
+<a class="sec" href="normals.html#setup">Come impostarla</a>
+<a class="sec" href="normals.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pelle</a>
+<a class="sec" href="skin.html#for">A cosa serve</a>
+<a class="sec" href="skin.html#controls">I controlli che contano di più</a>
+<a class="sec" href="skin.html#setup">Come impostarla</a>
+<a class="sec" href="skin.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Fisica</a>
+<a class="sec" href="physics.html#for">A cosa serve</a>
+<a class="sec" href="physics.html#modes">Due modalità</a>
+<a class="sec" href="physics.html#controls">I controlli che contano di più</a>
+<a class="sec" href="physics.html#setup">Come impostarla</a>
+<a class="sec" href="physics.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiali</a>
+<a class="sec" href="materials.html#for">A cosa serve</a>
+<a class="sec" href="materials.html#controls">I controlli che contano di più</a>
+<a class="sec" href="materials.html#setup">Come impostarla</a>
+<a class="sec" href="materials.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effetti</a>
+<a class="sec" href="effects.html#for">A cosa serve</a>
+<a class="sec" href="effects.html#controls">I controlli che contano di più</a>
+<a class="sec" href="effects.html#setup">Come impostarla</a>
+<a class="sec" href="effects.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animazioni</a>
+<a class="sec" href="animations.html#for">A cosa serve</a>
+<a class="sec" href="animations.html#controls">I controlli che contano di più</a>
+<a class="sec" href="animations.html#setup">Come impostarla</a>
+<a class="sec" href="animations.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profili</a>
+<a class="sec" href="profiles.html#for">A cosa serve</a>
+<a class="sec" href="profiles.html#controls">I controlli che contano di più</a>
+<a class="sec" href="profiles.html#setup">Come impostarla</a>
+<a class="sec" href="profiles.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Officina</a>
+<a class="sec" href="workshop.html#for">A cosa serve</a>
+<a class="sec" href="workshop.html#tools">Gli strumenti</a>
+<a class="sec" href="workshop.html#controls">I controlli di Trasferimento animazioni</a>
+<a class="sec" href="workshop.html#work">Come procede il lavoro</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorial</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa da un cubo</a>
+<a class="sec" href="tutorial-house.html#tools">Che cosa usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nuovo modello</a>
+<a class="sec" href="tutorial-house.html#floor">2. Il pavimento: un cubo</a>
+<a class="sec" href="tutorial-house.html#walls">3. Le pareti</a>
+<a class="sec" href="tutorial-house.html#roof">4. Il tetto</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un timpano rientrato</a>
+<a class="sec" href="tutorial-house.html#corners">6. Angoli smussati</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;altra estremità, per specchiatura</a>
+<a class="sec" href="tutorial-house.html#slice">8. Più punti da piegare</a>
+<a class="sec" href="tutorial-house.html#bend">9. Piegala</a>
+<a class="sec" href="tutorial-house.html#next">10. Conservala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Una mappa UV per la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Nell&#x27;area di lavoro UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Guarda dove la mappa si interrompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. La prima cucitura: attorno alla base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Altri tre anelli di spigoli</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Togli un taglio: il timpano</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Il tetto, e gli spigoli corti</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Appiattisci e impacchetta: Scarto rapido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anelli</a>
+<a class="sec" href="tutorial-uv.html#save">10. Controlla, e salva</a>
+<a class="sec" href="tutorial-uv.html#paint">E poi: dipingila</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profili e materiali per la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profilo per Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Guarda che cosa manca</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Porta dentro la pittura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Altre tre, dalle altre due porte</a>
+<a class="sec" href="tutorial-materials.html#material">6. Il materiale</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un secondo materiale, per Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dai alla mesh il suo materiale</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Piegala un po&#x27;</a>
+<a class="sec" href="tutorial-materials.html#save">10. Guarda, e salva</a>
+<a class="sec" href="tutorial-materials.html#next">E poi</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elementale del mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Apri l&#x27;Elementale dell&#x27;Acqua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In modalità Modifica, e a Materiali</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Porta dentro i cinquanta fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dai al corpo il primo fotogramma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo stesso per la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Metti in riproduzione i fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Il set della normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Apri l&#x27;Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un ciclo globale su cui mettere le chiavi</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Due chiavi</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Addolcisci partenza e arrivo</a>
+<a class="sec" href="tutorial-mana.html#play">12. Riproducilo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Conservalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una posa di riposo per il grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Apri il grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In modalità Modifica, e a Nodi</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Attiva Posare, e risolvi</a>
+<a class="sec" href="tutorial-repose.html#head">4. Solleva la testa</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la testa in avanti</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Porta in fuori le mani</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Rendila il riposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Riproducilo</a>
+<a class="sec" href="tutorial-repose.html#save">Poi salvalo</a>
+<a class="sec" href="tutorial-repose.html#next">E poi</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-house">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: una casa da un cubo</h1>
+<p class="standfirst">Un cubo diventa una piccola casa: un pavimento, delle pareti, un tetto sporgente con un colmo, un timpano rientrato e angoli smussati. Poi un'estremità viene specchiata sull'altra, le pareti vengono tagliate per avere più punti, e il tutto viene piegato fuori squadra. Dieci passi, ognuno una clip che puoi riprodurre, e tutto nell'area di lavoro <span class="ui">Mesh</span>.</p>
+
+<figure class="cut">
+  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="La casa finita nella vista: una lastra del pavimento smussata, quattro pareti e un tetto a falde con un copricolmo.">
+  <figcaption>Dove finisce il tutorial.</figcaption>
+</figure>
+<p>I passi seguono una registrazione della costruzione della casa, e ognuno nomina che cosa è stato premuto e perché funziona. Qui niente richiede un gioco installato, una texture o un file da cui partire. Se le parti della finestra ti sono nuove, leggi prima <a href="index.html">La finestra</a>; la camera è in <a href="navigation.html">Muoversi nella vista</a>.</p>
+<div class="note"><p><strong>Un'immagine con un segno di riproduzione è una clip.</strong> Mostra dove finisce il passo. Fai clic su di essa per guardare il passo, e fai di nuovo clic per tornare all'immagine fissa. Le clip non hanno audio, e le pause della registrazione sono state accorciate.</p></div>
+
+<h2 id="tools">Che cosa usa la casa</h2>
+<p>Dieci cose, ognuna con le parole del programma stesso. I passi qui sotto dicono dove si trova ciascuna.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Strumento</th><th>Che cosa dice il suo suggerimento</th><th>Tasto</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Cubo</span></td><td>Scegli una forma, poi fai clic nella vista per collocarla, dimensionarne la base e alzarla. Diventa una mesh nuova.</td><td></td></tr>
+      <tr><td><span class="ui">Poligono</span></td><td>Poligoni: triangoli, quadrilateri e più grandi</td><td class="keys"><kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">Spigolo</span></td><td>Spigoli; le diagonali non sono spigoli</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Mesh</span></td><td>Mesh interi: materiale, colore, flag, unione</td><td class="keys"><kbd>5</kbd></td></tr>
+      <tr><td><span class="ui">Inserto</span></td><td>Un anello di poligoni dentro la selezione; la texture resta dov&#x27;era</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">Estrudi</span></td><td>Solleva i poligoni selezionati con pareti attorno. Le UV delle pareti sono una linea della texture finché non vengono svolte</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Smusso</span></td><td>Sostituisci ogni spigolo selezionato con una striscia</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Simmetrizza</span></td><td>Sostituisci un lato della mesh con il riflesso dell&#x27;altro</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Seziona</span></td><td>Taglia i poligoni selezionati lungo un piano</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Gizmo di controllo</span></td><td>Circonda le mesh selezionate con un reticolo di punti di controllo: spostarne i punti piega le mesh al suo interno</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Altre due non sono pulsanti. La <strong>ruota</strong> è il menu che un clic destro apre nella vista; i passi la usano per cambiare livello. E <strong>Maiusc tenuto premuto all'inizio di un trascinamento del gizmo</strong> trasforma quel trascinamento in uno strumento, ed è così che si alzano le pareti e il tetto.</p>
+
+<h2 id="new">1. Un nuovo modello</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="Il pulsante Nuovo della barra multifunzione con il suo suggerimento, Nuovo modello e la sua scorciatoia.">
+  </figure>
+  <div>
+    <ol>
+      <li>Premi <span class="ui">Nuovo</span> sulla barra multifunzione, oppure <kbd>Ctrl</kbd>+<kbd>N</kbd>.</li>
+      <li>Dai un nome al modello e scegli il profilo in cui viene creato. La registrazione lo chiama SimpleHouse e prende il profilo Warcraft III (Classic).</li>
+      <li>Premi <span class="ui">Crea</span>. Il modello si apre in modalità Modifica, vuoto. Scegli <span class="ui">Mesh</span> sulla barra laterale se è mostrata un'altra area di lavoro.</li>
+    </ol>
+  </div>
+</div>
+<figure class="cut">
+  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="La finestra di dialogo Nuovo modello: un campo per il nome, tre profili tra cui scegliere, e Crea e Annulla.">
+  <figcaption>La finestra di dialogo fa una sola domanda: «In quale profilo viene creato? Decide i suoi materiali, il file in cui viene scritto e da dove vengono le sue texture.» La scelta non è definitiva: «Un altro si può aggiungere poi nello spazio Profili.»</figcaption>
+</figure>
+<figure class="shot">
+  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="L'intera finestra in modalità Modifica con l'area di lavoro Mesh aperta: una griglia vuota nella vista e il pannello Mesh a destra.">
+  <figcaption>Un modello vuoto nell'area di lavoro Mesh. Il pannello a destra ha due schede: <span class="ui">Panoramica</span>, che elenca le mesh del modello, e <span class="ui">Crea</span>, che ne crea di nuove.</figcaption>
+</figure>
+
+<h2 id="floor">2. Il pavimento: un cubo</h2>
+<p>Il pavimento è un cubo appiattito, ed è l'unica forma da cui è fatta la casa. Tutto ciò che viene dopo è tirato fuori da questa sola mesh.</p>
+<ol>
+  <li>Apri la scheda <span class="ui">Crea</span> del pannello e premi <span class="ui">Cubo</span>.</li>
+  <li>Fai clic nella vista dove va un angolo del pavimento. Il pannello conta i passi: il primo è «Fai clic sul primo angolo».</li>
+  <li>Muovi il puntatore. La base lo segue sulla griglia. Fai clic per fissarla.</li>
+  <li>Muovi verso l'alto. Il cubo si alza. Fai clic quando è spesso quanto dovrebbe esserlo una lastra di pavimento. Fino a quell'ultimo clic, un clic destro torna indietro di un passo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="Un cubo largo e piatto posato sulla griglia, appena creato, con la scheda Crea aperta accanto."></a>
+  <figcaption>Tre clic: un angolo, la base, l'altezza.</figcaption>
+</figure>
+<p>I numeri accanto a <span class="ui">Dimensione</span> seguono il cubo mentre cresce. Sono semiestensioni: metà della sua larghezza, metà della sua profondità e metà della sua altezza.</p>
+
+<h2 id="walls">3. Le pareti</h2>
+<p>Le pareti escono dalla faccia superiore del pavimento. Per questo serve la faccia da sola, quindi l'area di lavoro deve scegliere poligoni anziché mesh intere: questo è il suo livello.</p>
+<ol>
+  <li>Fai clic destro nella vista. Sulla ruota scegli <span class="ui">Livello</span>, poi <span class="ui">Poligono</span>. Il tasto è <kbd>4</kbd>.</li>
+  <li>Fai clic sulla parte superiore della lastra. Prende il colore della selezione e su di essa compare il gizmo.</li>
+  <li>Passa il gizmo alla scala (<kbd>R</kbd>). Tieni premuto <kbd>Maiusc</kbd>, poi trascina il gizmo verso l'interno. Attorno alla faccia compare un anello di nuovi poligoni e la faccia si restringe al suo interno. Questo margine è il gradino da cui le pareti stanno arretrate.</li>
+  <li>Torna allo spostamento (<kbd>W</kbd>). Tieni premuto <kbd>Maiusc</kbd> e trascina la freccia che punta verso l'alto. La faccia si alza e sotto di essa vengono costruite le pareti.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="La lastra con sopra un cubo più piccolo: le pareti, alzate dalla faccia superiore."></a>
+  <figcaption>Livello Poligono, poi due trascinamenti con Maiusc: uno con la scala per il margine, uno con lo spostamento per le pareti.</figcaption>
+</figure>
+<div class="note"><p><strong>Maiusc tenuto premuto all'inizio di un trascinamento del gizmo crea nuova geometria.</strong> Uno spostamento estrude la selezione, una scala vi crea un inserto e una rotazione la fa ruotare a cerniera sullo spigolo più vicino al puntatore. Senza Maiusc lo stesso trascinamento sposta soltanto ciò che è selezionato. Maiusc viene letto una volta sola, quando il trascinamento comincia, e l'intero trascinamento è un solo passo per <span class="ui">Annulla</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</p></div>
+<p>Mentre trascini, l'etichetta accanto al gizmo dà la quantità: una distanza per uno spostamento, un fattore per una scala. Il pannello Mesh ripete i gesti per il livello in cui ti trovi. Al livello Poligono dice: «Clic seleziona · Maiusc aggiunge · Ctrl alterna · Ctrl+Maiusc toglie · Doppio clic anello · Trascinare il gizmo con Maiusc estrude · Clic destro menu · Alt sposta».</p>
+
+<h2 id="roof">4. Il tetto</h2>
+<p>Il tetto è fatto degli stessi due gesti, alternati: trascina verso l'alto con Maiusc per una nuova fascia, poi scala la parte superiore senza Maiusc per dare alla fascia la sua pendenza. La faccia superiore delle pareti è ancora selezionata, quindi comincia subito.</p>
+<ol>
+  <li>Strumento di spostamento, trascina un po' verso l'alto con Maiusc. Questa fascia corta è il lato inferiore della gronda.</li>
+  <li>Strumento di scala, senza Maiusc: trascina verso l'esterno. La faccia superiore cresce e la fascia si svasa oltre le pareti. Questa è la sporgenza.</li>
+  <li>Strumento di spostamento, trascina di nuovo verso l'alto con Maiusc, di più. Questa è la parte bassa del tetto.</li>
+  <li>Strumento di scala, senza Maiusc, e questa volta trascina solo la maniglia che corre di traverso alla casa. La faccia si restringe su quel solo asse, così i due lati lunghi si inclinano verso l'interno e le estremità restano verticali.</li>
+  <li>Ancora una volta: trascina verso l'alto con Maiusc, poi restringi di traverso finché la parte superiore non è una striscia sottile. Quella striscia è il colmo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="La casa con un tetto a falde in due pendenze che sporge oltre le pareti, vista da un angolo."></a>
+  <figcaption>Estrudi, svasa, estrudi, restringi, estrudi, restringi. La faccia in cima resta selezionata per tutto il tempo.</figcaption>
+</figure>
+<p>Una maniglia su uno degli assi del gizmo scala solo lungo quell'asse, e il quadrato tra due assi li scala entrambi. Qui la pendenza è questione di gusto: trascina, guarda, trascina di nuovo. Ogni rilascio è un passo da annullare.</p>
+
+<h3 id="ridge">Il copricolmo</h3>
+<p>La striscia rimasta in cima diventa un copricolmo. Trascinala verso l'alto con Maiusc usando lo strumento di spostamento, poi scalala lungo la lunghezza della casa, senza Maiusc, in modo che sporga un po' oltre entrambe le estremità.</p>
+<figure class="clip">
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="Il tetto visto dall'alto da un'estremità, con un copricolmo rialzato lungo il colmo."></a>
+  <figcaption>Un'altra estrusione, allungata lungo il colmo.</figcaption>
+</figure>
+
+<h2 id="gable">5. Un timpano rientrato</h2>
+<p>La parete di testa sotto il tetto è un timpano. Qui viene arretrato dietro una cornice, con i due strumenti di cui i trascinamenti con Maiusc fanno le veci. Usati come strumenti mostrano la loro quantità come numero, e aspettano <span class="ui">Applica</span>.</p>
+<ol>
+  <li>Fai clic sul poligono superiore del timpano, poi Maiusc+clic su quello inferiore. Il pannello conta due poligoni.</li>
+  <li>Premi <span class="ui">Inserto</span> nella sezione <span class="ui">Strumento</span> del pannello, oppure <kbd>I</kbd>. Attorno alla selezione viene disegnato un anello. Trascinalo verso l'interno: «Trascina l’anello verso l’interno per il rientro · Applica o Invio, Invio (tast. num.) conclude».</li>
+  <li>Premi <span class="ui">Estrudi</span>, oppure <kbd>Maiusc</kbd>+<kbd>E</kbd>, e trascina la sua freccia dentro la casa. Un'altezza sotto zero spinge i poligoni all'interno invece di sollevarli.</li>
+  <li>Concludi ogni strumento con <span class="ui">Applica</span> o <kbd>Invio</kbd>, <kbd>Invio (tast. num.)</kbd>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="Un'estremità della casa: il timpano sta arretrato dentro una cornice che segue il profilo del tetto."></a>
+  <figcaption>Inserto per la cornice, poi un'estrusione negativa per la profondità. Entrambi sono lasciati su <span class="ui">Gruppo</span>, così i due poligoni si muovono come un pezzo solo.</figcaption>
+</figure>
+<p>Uno strumento aperto ha una piccola finestra accanto alla selezione con i suoi campi, e gli stessi campi nel pannello. Niente è definitivo finché non viene applicato: <kbd>Esc</kbd> o un clic destro lo abbandona.</p>
+
+<h2 id="corners">6. Angoli smussati</h2>
+<p>La lastra del pavimento ha quattro angoli verticali vivi. Smusso sostituisce ciascuno con una striscia piatta. Lavora sugli spigoli, quindi il livello cambia di nuovo.</p>
+<ol>
+  <li>Clic destro, <span class="ui">Livello</span>, <span class="ui">Spigolo</span>; oppure <kbd>2</kbd>.</li>
+  <li>Fai clic su uno spigolo d'angolo verticale della lastra. Orbita, e fai Maiusc+clic sugli altri tre. Il pannello conta quattro spigoli.</li>
+  <li>Premi <span class="ui">Smusso</span> nel pannello, oppure <kbd>Ctrl</kbd>+<kbd>B</kbd>. Trascina la freccia per la larghezza: «Trascina la freccia per la larghezza · Applica o Invio, Invio (tast. num.) conclude».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="La casa da un angolo in basso: ogni angolo della lastra del pavimento è tagliato via da una striscia piatta."></a>
+  <figcaption>Quattro spigoli, un solo smusso. Con <span class="ui">Segmenti</span> a 1 ogni angolo diventa una singola faccia piatta.</figcaption>
+</figure>
+
+<h2 id="mirror">7. L'altra estremità, per specchiatura</h2>
+<p>Solo un'estremità ha il timpano rientrato. Invece di costruire l'altra a mano, copia una metà della casa sull'altra metà. Lo fa <span class="ui">Simmetrizza</span>: «Sostituisci un lato della mesh con il riflesso dell&#x27;altro».</p>
+<ol>
+  <li>Torna alle mesh intere: clic destro, <span class="ui">Livello</span>, <span class="ui">Mesh</span>; oppure <kbd>5</kbd>. Fai clic sulla casa.</li>
+  <li>Guardala di lato e trascinala lungo la sua lunghezza finché l'origine del modello, dove si incrociano le due linee degli assi della griglia, non è sotto il centro della casa.</li>
+  <li>Clic destro, <span class="ui">Simmetrizza</span>, <span class="ui">Specchia Y</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="La casa vista di fronte, selezionata come mesh intera, uguale alle due estremità."></a>
+  <figcaption>La mesh viene fatta scorrere sull'origine, poi specchiata lungo la sua lunghezza.</figcaption>
+</figure>
+<div class="note"><p><strong>Dalla ruota, Simmetrizza specchia rispetto al piano che passa per l'origine del modello</strong>, non per il centro della mesh. Ecco perché prima si sposta la casa. <span class="ui">Specchia dal lato +</span>, sotto la ruota, dice quale metà viene tenuta: se è attivo, la metà sul lato positivo dell'asse sostituisce l'altra. Tutto ciò che c'era sull'altra metà sparisce.</p></div>
+
+<h2 id="slice">8. Più punti da piegare</h2>
+<p>L'ultimo passo piega la casa, e una superficie può piegarsi solo dove ha dei punti. Ogni parete è ancora un unico pezzo piatto da un capo all'altro, quindi prima riceve due tagli.</p>
+<ol>
+  <li>Vai al livello <span class="ui">Poligono</span> e seleziona i poligoni attraverso cui deve passare il taglio. La registrazione prende una metà della casa alla volta.</li>
+  <li>Premi <span class="ui">Seziona</span> nel pannello, oppure <kbd>Maiusc</kbd>+<kbd>K</kbd>. Imposta <span class="ui">Piano</span> su <span class="ui">Lungo Y</span>, che mette il piano di taglio di traverso alla lunghezza della casa.</li>
+  <li>Posiziona il piano con il suo gizmo e applica: «Sposta o ruota il piano con il gizmo · Applica o Invio, Invio (tast. num.) taglia». Poi fai lo stesso sull'altra metà.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="La casa vista di fronte con nuovi spigoli che salgono lungo la parete e passano sopra il tetto."></a>
+  <figcaption>Due sezioni, una per metà. Il taglio attraversa ogni poligono selezionato che il piano incontra.</figcaption>
+</figure>
+
+<h2 id="bend">9. Piegala</h2>
+<p>Una casa disegnata con il righello sembra proprio disegnata con il righello. Il <span class="ui">Gizmo di controllo</span> mette una gabbia attorno alla mesh e permette di tirare la gabbia qua e là: «Circonda le mesh selezionate con un reticolo di punti di controllo: spostarne i punti piega le mesh al suo interno».</p>
+<ol>
+  <li>Al livello <span class="ui">Mesh</span>, con la casa selezionata, premi <kbd>Ctrl</kbd>+<kbd>G</kbd>. Il suo pulsante è nel gruppo <span class="ui">Trasforma</span> della barra multifunzione.</li>
+  <li>Fai clic su un punto di controllo, oppure trascina un riquadro attorno a più punti. Spostali con il gizmo. La mesh all'interno segue: «Clic o riquadro sui punti di controllo · spostali con il gizmo · Applica o Invio, Invio (tast. num.) conclude».</li>
+  <li>Ruota la vista e tira da un altro lato. Quando la casa pende come vuoi, applica.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="La casa dentro una gabbia di punti di controllo, con alcuni angoli tirati verso l'esterno e le pareti che pendono dietro di essi."></a>
+  <figcaption>Un reticolo di quattro per quattro per quattro punti, alcuni dei quali tirati fuori linea.</figcaption>
+</figure>
+<p><span class="ui">Suddivisioni</span> imposta quanto è fitta la gabbia: «Celle lungo ciascun asse del reticolo: X, Y e Z. Un nuovo numero adatta un nuovo reticolo, ogni punto a riposo.» E <span class="ui">Ripristina</span> ricomincia da capo: «Riporta ogni punto di controllo dove il reticolo è stato adattato».</p>
+
+<h2 id="next">10. Conservala</h2>
+<p><span class="ui">Salva</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) scrive il modello nel suo file <code>.wem</code>, e la prima volta chiede dove. <span class="ui">Esporta</span> invece lo converte: nel formato di un gioco, o in uno che un altro programma legge.</p>
+<p>La casa ha una forma e nient'altro: il pannello la elenca senza materiale. Ciò con cui viene dipinta spetta all'area di lavoro Materiali, e dove una texture cade su di essa all'area di lavoro UV: <a href="tutorial-uv.html">Una mappa UV per la casa</a> prosegue da qui.</p>
+
+</article>
+    <footer>
+      <p>Le immagini sono prese dal programma e i nomi dei suoi controlli sono letti dai suoi stessi cataloghi, quindi una pagina descrive la build con cui è arrivata. Le immagini mostrano l'interfaccia in inglese.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III sono marchi di Blizzard Entertainment, Inc. WhiteoutFlakes è un progetto indipendente, non affiliato a Blizzard né da essa approvato, e legge solo risorse che l'utente possiede già.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

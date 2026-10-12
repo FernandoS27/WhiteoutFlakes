@@ -1,0 +1,44 @@
+{
+  "_lang": "한국어",
+  "title": "물리",
+  "standfirst": "물리는 모델에 서로 충돌하는 바디, 바디를 붙들어 주는 조인트, 이 둘로 이루어진 래그돌, 늘어져 흔들리는 천, 그리고 이들을 미는 힘을 줍니다. 모드는 둘입니다. 하나는 정지 상태에서 이것들을 만들고 시험해 보는 모드이고, 다른 하나는 애니메이션 위에서 실행해 그 결과를 키로 기록하는 모드입니다.",
+
+  "alt.shot": "설정 모드의 물리 작업 공간: 본마다 캡슐 윤곽선이 둘러져 있고 그중 하나에 기즈모가 있는 영웅, 오른쪽에는 그 바디의 상태, 재질, 모양을 보여 주는 물리 패널, 그리고 번호 표시 일곱 개.",
+  "fig.shot": "{{UI:physics.mode.setup}} 모드의 {{UI:ribbon.mode.physics}} 작업 공간. 형체 전체에 래그돌을 만들었습니다. 본마다 캡슐이 하나씩 있고, 관절에서 이어져 있습니다.",
+  "leg.mode": "<strong>{{UI:physics.mode}}.</strong> {{UI:physics.mode.setup}} 또는 {{UI:physics.mode.simulate}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> 클릭이 무엇을 고르는지({{UI:physics.pick.bones}}, {{UI:physics.pick.bodies}}, {{UI:physics.pick.joints}} 또는 {{UI:physics.pick.everything}}), 그리고 이 모두를 이름으로 보여 주는 {{UI:physics.ribbon.list}}.",
+  "leg.create": "<strong>{{UI:ribbon.group.physics_create}}.</strong> {{UI:physics.ragdoll}}, {{UI:physics.wheel.body}}, {{UI:physics.wheel.joint}}, {{UI:physics.create.setups}}, {{UI:physics.mirror}}. 그 뒤에 기즈모의 그룹이 이어집니다.",
+  "leg.tune": "<strong>{{UI:ribbon.group.physics_tune}}.</strong> 고른 것의 모양, 상태, 재질, 조인트의 가동 범위, 그리고 질량.",
+  "leg.test": "<strong>{{UI:ribbon.group.physics_test}}.</strong> {{UI:physics.play}}을 누르면 리그가 지금 이 자리에서 떨어집니다.",
+  "leg.cloth": "<strong>{{UI:ribbon.group.physics_cloth}}</strong> 그룹. 이 너비에서는 접혀 있습니다. 면을 고르고, 그 면으로 천을 만들고, 천의 콜라이더와 고정을 다룹니다.",
+  "leg.panel": "<strong>{{UI:ribbon.mode.physics}} 패널</strong>에는 탭이 셋 있습니다: {{UI:physics.tab.create}}, {{UI:physics.tab.ragdoll}}, {{UI:physics.tab.edit}}. 여기서는 {{UI:physics.tab.edit}} 탭이 고른 바디를 보여 줍니다.",
+
+  "for.p1": "<strong>바디</strong>는 모양과 질량을 받은 본입니다. <strong>조인트</strong>는 두 바디를 묶고, 한쪽이 다른 쪽에 대해 얼마나 돌 수 있는지 제한합니다. <strong>래그돌</strong>은 이 둘의 묶음으로, 하나로 함께 풀려납니다. 바디에 대해 정할 것은 대부분 그 상태입니다:",
+  "th.state": "상태",
+  "th.means": "바디는",
+  "for.p2": "<strong>천</strong>은 다릅니다. 본이 전혀 아니고, 메시에서 고른 면입니다: {{UIT:physics.make_cloth.tip}}",
+
+  "h.modes": "두 가지 모드",
+  "modes.p1": "{{UI:physics.mode.setup}} 모드는 만드는 곳입니다. 툴팁은 이렇습니다: {{UIT:physics.mode.setup.tip}} 모델은 가만히 서 있고, {{UI:ribbon.group.physics_test}} 그룹이 지금까지 만든 것을 격자 위로 떨어뜨려 어떻게 움직이는지 보여 줍니다.",
+  "alt.simulate": "시뮬레이션 모드의 물리 작업 공간: 격자 위에 쓰러진 영웅의 래그돌, 그리고 뷰 아래에 바디마다 레인이 하나씩 있는 타임라인. 모든 레인에 동적이라고 표시되어 있고, 빨간 재생 헤드가 있습니다.",
+  "fig.simulate": "{{UI:physics.mode.simulate}} 모드. 리본에는 이제 {{UI:physics.sim.group.switch}}, {{UI:physics.sim.world}}, {{UI:physics.bake.group}} 그룹이 있고, 바디마다 뷰 아래에 레인이 하나씩 있습니다.",
+  "modes.p2": "{{UI:physics.mode.simulate}} 모드는 애니메이션을 위한 곳입니다. 툴팁은 이렇습니다: {{UIT:physics.mode.simulate.tip}} 레인은 애니메이션의 길이를 따라, 각 바디가 언제 자기 키를 따르고 언제 물리의 손에 있는지 보여 줍니다. 게임은 키를 재생하므로 마지막 단계는 {{UI:physics.bake.bake}}입니다: {{UIT:physics.bake.bake.tip}}",
+
+  "c.switch": "{{UI:physics.mode.simulate}} 모드에서, 재생 헤드 위치에 작용합니다. {{UIT:physics.sim.switch.dynamic.tip}} {{UIT:physics.sim.switch.follows.tip}} 키는 고른 바디를 한쪽에서 다른 쪽으로 전환합니다.",
+
+  "s.pick": "<strong>클릭이 무엇을 고르는지.</strong> {{KEY:level_1}}부터 {{KEY:level_4}}까지: 본, 바디, 조인트, 또는 모두. 새 리그는 본에서 시작합니다. 아직 바디가 없는 본에는 달리 클릭할 것이 없기 때문입니다.",
+  "s.symmetric": "<strong>{{UI:physics.symmetric}}</strong>({{KEY:physics_symmetric}}). {{UIT:physics.symmetric.tip}}",
+  "s.material": "<strong>{{UI:physics.inspector.material}}</strong>은 패널의 {{UI:physics.tab.edit}} 탭에 있습니다. 바디가 무엇으로 만들어졌는지이며, 이것이 밀도와 마찰, 그리고 얼마나 튀는지를 정합니다. 그 아래의 질량은 밀도와 모양에서 나옵니다.",
+  "s.test": "<strong>테스트.</strong> {{UI:ribbon.group.physics_test}} 그룹의 {{UI:physics.test.start}}, {{UI:physics.test.drop}}, {{UI:physics.test.speed}}가 {{UI:physics.play}}이 실행할 내용을 준비합니다.",
+  "s.world": "<strong>{{UI:physics.test.world}}.</strong> {{UIT:physics.test.world.tip}} {{UIT:physics.test.world.note}}",
+  "s.show": "<strong>무엇이 그려지는지</strong>는 <a href=\"navigation.html#menu-modes\">뷰 바</a>의 세 번째 플레이트와 휠에서 정합니다. {{UI:physics.show_joints}}: {{UIT:physics.show_joints.tip}} {{UI:physics.show_cloth}}: {{UIT:physics.show_cloth.tip}}",
+
+  "w.1": "{{UI:physics.mode.setup}} 모드에서 아무것도 고르지 않은 채 {{UI:physics.ragdoll}}을 누릅니다. 고른 것이 없으면 형체 전체에 래그돌을 만듭니다.",
+  "w.2": "{{UI:physics.play}}을 누르고 떨어지는 모습을 지켜봅니다. 재생되는 동안 바디를 드래그하면 이리저리 당길 수 있습니다. {{UI:physics.reset}}가 원래대로 돌려놓습니다.",
+  "w.3": "잘못돼 보이는 것을 바로잡습니다. 본에 제대로 얹히지 않은 모양에는 {{UI:physics.fit}}, 엉뚱한 쪽으로 접히는 팔다리에는 조인트의 {{UI:physics.inspector.range}}, 무거운 부분이 가벼운 부분에 매달린 리그에는 {{UI:physics.wheel.balance}}을 씁니다. 패널은 스스로 알아볼 수 있는 문제를 나열하며, 그 가운데 많은 것에 {{UI:physics.problems.fix}} 버튼이 있습니다.",
+  "w.4": "{{UI:physics.mode.simulate}} 모드로 가서 애니메이션을 고르고, 재생 헤드 위치에서 바디가 어디서 {{UI:physics.sim.switch.dynamic}}이 되고 어디서 다시 {{UI:physics.sim.switch.follows}}으로 돌아갈지 정합니다.",
+  "w.5": "{{UI:physics.bake.bake}}를 누릅니다. {{UI:physics.bake.unbake}}는 애니메이션의 원래 키를 되돌립니다.",
+  "note": "<strong>천에는 자체 작업 순서가 있으며</strong>, {{UI:ribbon.group.physics_cloth}} 그룹에 있습니다: {{UI:physics.cloth.choose}}, {{UI:physics.make_cloth}}, 천이 걸쳐져야 할 본마다 {{UI:physics.add_collider}} 하나, 그리고 천이 매달리는 가장자리를 위한 {{UI:physics.pin_brush}} 브러시. {{UIT:physics.cloth.choose.note}}",
+
+  "next": "다음: 머티리얼"
+}

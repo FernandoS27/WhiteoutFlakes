@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knoten - WhiteoutFlakes-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Für die linke Hand</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part current" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Zwei Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#controls">Die Bedienelemente der Animationsübertragung</a>
+<a class="sec" href="workshop.html#work">So läuft die Arbeit</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profile und Materialien für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Sehen, was fehlt</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#more">5. Drei weitere, durch die anderen zwei Türen</a>
+<a class="sec" href="tutorial-materials.html#material">6. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#save">10. Ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="nodes">
+<p class="eyebrow">Bearbeitungsmodus · Arbeitsbereich</p>
+<h1>Knoten</h1>
+<p class="standfirst">Der Arbeitsbereich Knoten ist das Skelett und alles andere in einem Modell, das ein Punkt und keine Oberfläche ist: Knochen, Hilfsobjekte, Anhängepunkte, Lichter, Kameras, Emitter, Ereignisobjekte und Kollisionsformen. Hier werden sie erstellt, benannt, aneinandergehängt und dorthin gesetzt, wo sie ruhen.</p>
+
+<figure class="shot">
+  <img src="../img/ws-nodes.webp" width="1600" height="900" loading="lazy" alt="Der Arbeitsbereich Knoten: ein Held, über den sein Skelett gezeichnet ist, mit einem Gizmo am ausgewählten Wurzelknochen, rechts das Knoten-Panel mit Name, Elternknoten, Ruhetransformation und Flags dieses Knochens, und fünf nummerierte Markierungen.">
+  <figcaption><span class="ui">Knoten</span>, mit ausgewähltem Wurzelknochen und dem Panel auf seinem Tab <span class="ui">Bearbeiten</span>.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Auswahl</span>.</strong> <span class="ui">Alle</span>, <span class="ui">Umkehren</span>, <span class="ui">Keine</span>, <span class="ui">Teilbaum</span>, das Fenster <span class="ui">Liste</span> und <span class="ui">Löschen</span>.</li>
+  <li><strong><span class="ui">Hierarchie</span>.</strong> <span class="ui">Verknüpfen</span> und <span class="ui">Lösen</span>: welcher Knoten an welchem hängt.</li>
+  <li><strong><span class="ui">Transformieren</span>.</strong> <span class="ui">Verschieben</span>, <span class="ui">Drehen</span> und <span class="ui">Posieren</span>, dazu <span class="ui">Raum</span> und <span class="ui">Raster</span> des Gizmos.</li>
+  <li><strong>Das Panel <span class="ui">Knoten</span></strong>, in drei Tabs: <span class="ui">Erstellen</span>, <span class="ui">Posieren</span> und <span class="ui">Bearbeiten</span>.</li>
+  <li><strong>Die Leiste.</strong> Wo der ausgewählte Knoten ist, als drei Zahlen, die sich eintippen lassen.</li>
+</ol>
+
+<h2 id="for">Wofür er da ist</h2>
+<p>Die Ansicht zeichnet jeden Knoten über das Modell. Ein Klick wählt einen aus, und der Tab <span class="ui">Bearbeiten</span> des Panels zeigt dann, was er ist: seinen Namen, seine Art und seinen Elternknoten unter <span class="ui">Identität</span>, wo er ruht unter <span class="ui">Ruhetransformation</span>, seine <span class="ui">Flags</span> und danach das Formular seiner Art. Ein Licht, eine Kamera, ein Emitter, ein Ereignis und eine Kollisionsform haben dort jeweils eigene Felder.</p>
+<p>Was dieser Arbeitsbereich festlegt, ist die <strong>Ruhehaltung</strong>: wo jeder Knoten ist, wenn keine Animation ihn bewegt. <span class="ui">Verschieben</span> und <span class="ui">Drehen</span> verschieben das Skelett unter der Haut, und das Mesh bleibt, wo es ist. Um ein Gelenk zu bewegen und das Mesh mitzunehmen, schalte <span class="ui">Posieren</span> ein. Um es über die Zeit zu bewegen, gehe zu <a href="animations.html">Animationen</a>, wo dasselbe Gizmo stattdessen Keys schreibt.</p>
+
+<h2 id="controls">Die wichtigsten Bedienelemente</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Erstellen</span></td><td>Wähle einen Typ und klicke dann in die Ansicht, um ihn zu platzieren. Die Typen kommen in fünf Gruppen: <span class="ui">Skelett</span>, <span class="ui">Spielobjekte</span>, <span class="ui">Szene</span>, <span class="ui">Kollision</span> und <span class="ui">Effekte</span>. Ein Knochen fragt immer weiter nach dem nächsten Gelenk unter ihm, bis ein Rechtsklick die Kette beendet.</td><td></td></tr>
+      <tr><td><span class="ui">Verknüpfen</span></td><td>Den ausgewählten Knoten einen neuen Elternknoten geben: auf Verknüpfen klicken, dann den Elternknoten in der Ansicht anklicken. Jeder Knoten bleibt, wo er ist; Esc bricht ab.</td><td></td></tr>
+      <tr><td><span class="ui">Lösen</span></td><td>Die ausgewählten Knoten zu Wurzeln machen: Jeder verliert seinen Elternknoten und bleibt, wo er ist.</td><td></td></tr>
+      <tr><td><span class="ui">Löschen</span></td><td>Ausgewählte Knoten löschen. Ihre Kinder wandern zum Elternknoten des gelöschten Knotens und bleiben, wo sie sind; die Skin-Gewichte eines gelöschten Knochens gehen an dessen Elternknoten.</td><td class="keys"><kbd>Entf</kbd></td></tr>
+      <tr><td><span class="ui">Liste</span></td><td>Aus einer Liste aller Knoten des Modells auswählen: Zeilen im Baum anklicken (Strg und Umschalt fügen hinzu), dann Auswählen.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Teilbaum</span></td><td>Fügt alles hinzu, was unter den ausgewählten Knoten hängt. Ein Klick mit <kbd>Umschalt</kbd> auf einen Knoten tut dasselbe für diesen Knoten.</td><td></td></tr>
+      <tr><td>Die Pfeiltasten</td><td>Führen die Auswahl zum Elternknoten, zum ersten Kind oder zum Geschwisterknoten davor oder danach. Mit <kbd>Strg</kbd> wird der Knoten, zu dem der Schritt führt, stattdessen hinzugefügt.</td><td class="keys"><kbd>Pfeil oben</kbd> <kbd>Pfeil unten</kbd><br><kbd>Pfeil links</kbd> <kbd>Pfeil rechts</kbd></td></tr>
+      <tr><td><span class="ui">Posieren</span></td><td>Posieren: Bewege oder drehe einen beliebigen Knoten, und das Mesh folgt; wenn die Haltung stimmt, mach sie zur Ruhehaltung. Das T-Pose-Werkzeug ist darin.</td><td></td></tr>
+      <tr><td><span class="ui">Tiefe</span></td><td>Wie das Skelett durch das Modell scheint: <span class="ui">Verdecken</span>, <span class="ui">Schemen</span> oder <span class="ui">Durchsicht</span>. Die Taste geht die drei der Reihe nach durch.</td><td class="keys"><kbd>X</kbd></td></tr>
+      <tr><td><span class="ui">Isolieren, solange gehalten</span></td><td>Zeigt die ausgewählten Knoten allein, solange die Taste gedrückt ist.</td><td class="keys"><kbd>Q</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Einrichten</h2>
+<ul>
+  <li><strong>Welche Arten gezeichnet werden.</strong> Ein vollständiges Rig ist ein Gedränge. Die dritte Plakette der <a href="navigation.html#menu-modes">Ansichtsleiste</a> schaltet jede Art von Knoten ein und aus, dazu ihre Namen und <span class="ui">Tiefe</span>, damit die Knochen nicht unter Anhängepunkten begraben sind. Das Menü <span class="ui">Anzeigen</span> des Rads hat diese Schalter und einige mehr, darunter <span class="ui">Unbeteiligte abdunkeln</span> und <span class="ui">Auswahl fokussieren</span>.</li>
+  <li><strong><span class="ui">Raum</span>.</strong> <span class="ui">Lokal</span> bewegt einen Knoten entlang seiner eigenen Achsen, <span class="ui">Übergeordnet</span> entlang der Achsen seines Elternknotens, <span class="ui">Welt</span> entlang der Achsen des Modells.</li>
+  <li><strong><span class="ui">Ausgeblendet</span> und <span class="ui">Eingefroren</span></strong>, zwei Häkchen unter <span class="ui">Identität</span>. Ein ausgeblendeter Knoten wird nicht gezeichnet. Ein eingefrorener wird grau gezeichnet und lässt sich nicht auswählen; so ist er einem Klick, der seinem Nachbarn gilt, nicht im Weg. Beide betreffen die Ansicht und werden nicht ins Modell geschrieben.</li>
+  <li><strong><span class="ui">Profile</span>.</strong> In einem Dokument, das mehr als ein Profil trägt, sagt dieser Abschnitt des Tabs <span class="ui">Bearbeiten</span>, für welche davon der Knoten geschrieben wird. Siehe <a href="profiles.html">Profile</a>.</li>
+</ul>
+
+<h2 id="work">So läuft die Arbeit</h2>
+<ol>
+  <li>Wähle einen Knoten in der Ansicht aus. Ist der gesuchte begraben, öffne <span class="ui">Liste</span> (<kbd>L</kbd>) und wähle ihn über seinen Namen.</li>
+  <li>Lies ihn und ändere ihn im Tab <span class="ui">Bearbeiten</span>.</li>
+  <li>Um einen Knoten hinzuzufügen, öffne den Tab <span class="ui">Erstellen</span>, gib dem Knoten einen Namen und einen Elternknoten, drücke seinen Typ und klicke in die Ansicht.</li>
+  <li>Um zu ändern, woran ein Knoten hängt, wähle ihn aus, drücke <span class="ui">Verknüpfen</span> und klicke seinen neuen Elternknoten an.</li>
+  <li>Um die Haltung zu ändern, in der das ganze Modell ruht, schalte <span class="ui">Posieren</span> ein, bringe das Modell in die Haltung und drücke <span class="ui">Als Ruhehaltung übernehmen</span> im Tab <span class="ui">Posieren</span>. Derselbe Tab enthält das Werkzeug <span class="ui">T-Pose</span>, das die Gliedmaßen für dich in eine T-Pose oder eine A-Pose bringt. <a href="tutorial-repose.html">Eine Ruhehaltung für den Grunzer</a> macht all das an einem Modell aus dem Spiel.</li>
+</ol>
+<div class="note"><p><strong>Constraints.</strong> Der Tab <span class="ui">Bearbeiten</span> endet mit <span class="ui">Constraints</span>, wo andere Knoten diesen steuern: <span class="ui">Position</span>, <span class="ui">Ausrichtung</span>, <span class="ui">Blick auf</span> oder <span class="ui">Verknüpfung</span>. Constraints posieren den Knoten in Ruhe und während er animiert. Jede Animation keyt ein Gewicht oder das Aktiv einer Verknüpfungsquelle für sich, im Kurveneditor unter diesem Knoten. Jeder Export backt sie in Keys.</p></div>
+
+<p class="next"><a href="mesh.html">Weiter: Mesh</a></p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

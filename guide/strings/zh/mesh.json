@@ -1,0 +1,42 @@
+{
+  "_lang": "简体中文",
+  "title": "网格",
+  "standfirst": "网格工作区编辑模型的表面。在最高层级上，它处理整个网格：有哪些网格，每个用什么材质，怎样合并和拆分。往下，它是一个针对顶点、边、边界和多边形的建模工具。",
+
+  "alt.shot": "多边形层级下的网格工作区：一个英雄，绘制出多边形的边，长袍的一部分被选中；功能区里是一排小图标按钮；右侧的网格面板里有一份网格列表和排成格子的工具按钮；另有六个带编号的标记。",
+  "fig.shot": "{{UI:edit.mesh.level.polygon}}层级下的{{UI:ribbon.mode.mesh}}，选中了长袍的一部分。",
+  "leg.level": "<strong>{{UI:ribbon.group.level}}。</strong>单击选中的是什么：{{UI:edit.mesh.level.mesh}}、{{UI:edit.mesh.level.vertex}}、{{UI:edit.mesh.level.edge}}、{{UI:edit.mesh.level.border}}或{{UI:edit.mesh.level.polygon}}。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>全选、全不选和反选，扩大和缩小，相连的部分，环和环带，把选择转换到另一个层级，以及拖动是框选还是套索。",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>操控器、它的坐标系和吸附，以及改变移动效果的那些开关。",
+  "leg.tools": "<strong>当前层级自己的组。</strong>这里是{{UI:ribbon.group.polygon}}、{{UI:ribbon.group.parts}}和{{UI:ribbon.group.topology}}。每个按钮都是一个图标，名称在它的工具提示里。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.mesh}}面板。</strong>网格列表、当前层级的提示行，以及{{UI:edit.mesh.section.tool}}下面那些同样的工具，在这里是写着名称的按钮。",
+  "leg.strip": "<strong>横条。</strong>以数值表示的变换。",
+
+  "for.p1": "模型的表面由一个或多个网格组成，每个网格使用一个材质。Warcraft III 的文件把它们叫做几何体（geoset）。在{{UI:edit.mesh.level.mesh}}层级，面板列出这些网格，每个都带一只眼睛，用来在视图中隐藏它；面板还为选中的网格显示一份表单：名称、材质、顶点颜色和透明度、标志和统计。功能区可以合并、复制和删除它们，创建新的形状，还放着对整个网格进行改造的工具：{{UI:edit.mesh.tool.to_quads}}、{{UI:edit.mesh.tool.retopologize}}、{{UI:edit.mesh.tool.symmetrize}}、{{UI:edit.mesh.tool.mirror}}和{{UI:edit.mesh.tool.lattice}}。",
+  "for.p2": "在四个元素层级上，功能区的右半部分变成该层级的工具，面板在{{UI:edit.mesh.section.tool}}下面又按名称把它们列了一遍。要学会这些工具，从这片按钮格子入手更容易。",
+  "for.p3": "来自游戏的模型全是三角形。{{UI:edit.mesh.tool.to_quads}}和{{UI:edit.mesh.tool.to_polygons}}把它们合并成四边形和更大的多边形，便于操作，同时在底下保留文件原有的三角形。正因如此，这里的边绝不会是对角线，{{UI:ribbon.group.topology}}组里也才会有一些只是选择三角形的工具。",
+
+  "controls.p1": "其中大多数会先给出预览，然后等你按 {{KEY1:apply}}：见<a href=\"edit-mode.html#tools\">先显示的工具</a>。每个工具都在它说得通的层级上工作，它的按钮就在那个层级的组里。",
+  "c.level": "依次是{{UI:edit.mesh.level.vertex}}、{{UI:edit.mesh.level.edge}}、{{UI:edit.mesh.level.border}}和{{UI:edit.mesh.level.polygon}}。按当前所在层级的键，或按 {{KEYT:level_none}}，就回到{{UI:edit.mesh.level.mesh}}。",
+  "c.shift.name": "在操控器上按 <kbd>Shift</kbd>",
+  "c.shift": "在{{UI:edit.mesh.level.polygon}}、{{UI:edit.mesh.level.border}}和{{UI:edit.mesh.level.edge}}层级，开始拖动时按住 <kbd>Shift</kbd>，操作的就是新的几何体，而不是所选内容：{{UI:edit.move}}变成挤出，{{UI:edit.scale}}变成内插，{{UI:edit.rotate}}变成铰链。松开鼠标键就完成了，没有需要确认的小框。",
+  "c.delete": "删除选中的多边形，留下一个洞；而{{UI:edit.mesh.tool.remove}}会让表面在它拿掉的东西上方合拢。",
+
+  "s.through": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。关闭时，单击或框选只取朝向你的部分。",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。",
+  "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}。</strong>{{UIT:edit.mesh.tool.preserve_uvs.tip}}。",
+  "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}。</strong>{{UIT:edit.mesh.transform.recompute_normals.tip}}。",
+  "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong>和<strong>{{UI:edit.mesh.transform.weld_on_snap}}。</strong>{{UIT:edit.mesh.transform.snap_vertex.tip}}。{{UIT:edit.mesh.transform.weld_on_snap.tip}}。",
+  "s.space": "<strong>{{UI:edit.space}}。</strong>对网格来说，这四种的含义是：{{UIT:edit.space.mesh.tip}}。",
+  "s.hidden": "<strong>绘制什么。</strong>面板里网格的眼睛只是在视图中隐藏它。<a href=\"navigation.html#menu-modes\">视图栏</a>第三块标牌上的{{UI:viewport.geosets}}逐个几何体地列出同样的勾选项，另有{{UI:viewport.geosets.show_all}}和{{UI:viewport.geosets.hide_all}}。它下面的{{UI:viewport.show.hidden_meshes}}为模型自身在静止时隐藏的每个网格绘制一个虚影。",
+  "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>，位于{{UI:edit.mesh.level.mesh}}层级的 {{UI:ribbon.group.lods}} 组。{{UIT:edit.mesh.lods.generate.tip}}。打开它之后，视图栏第二块标牌上的{{UI:menu.debug.lod}}可以选其中一个层次来查看，面板里的{{UI:edit.mesh.lods.preview}}也是同一个选择：{{UIT:edit.mesh.lods.preview.tip}}。",
+
+  "w.1": "选择层级：{{KEY:level_1}} 到 {{KEY:level_4}}。",
+  "w.2": "选择。单击；按住 <kbd>Shift</kbd> 添加；双击选一个环。{{KEY:select_linked}} 选取与所选内容相连的一切，{{KEY:select_grow}} 把选择扩大一圈。",
+  "w.3": "用操控器移动它，或者启动一个工具：从功能区、从面板的按钮格子、从轮盘，或者用它的按键。",
+  "w.4": "调整预览，然后按 {{KEY1:apply}}。{{KEY:undo}} 撤回整个工具的操作。",
+  "work.tutorial": "<a href=\"tutorial-house.html\">教程</a>就是用这种方式，从一个长方体开始建起一座房子。",
+  "note": "<strong>新的表面需要纹理。</strong>生成多边形的工具无法凭空造出画在它们上面的东西。{{UI:edit.mesh.tool.extrude}}自己的工具提示就这么说：“{{UIT:edit.mesh.tool.extrude.tip}}”。工具生成的东西，要到 <a href=\"uv.html\">UV</a> 里去展开。",
+
+  "next": "接下来：UV"
+}

@@ -1,0 +1,37 @@
+{
+  "_lang": "日本語",
+  "title": "ノード",
+  "standfirst": "「ノード」が扱うのは、スケルトンと、モデルの中で面ではなく点であるそのほかのすべてです。ボーン、ヘルパー、アタッチメントポイント、ライト、カメラ、エミッター、イベントオブジェクト、コリジョン形状がそれに当たります。ここでは、それらを作り、名前を付け、互いにぶら下げ、静止時の位置に置きます。",
+
+  "alt.shot": "「ノード」ワークスペース。スケルトンが重ねて描かれたヒーローと、選択したルートボーンに付いたギズモ。右側の「ノード」パネルには、そのボーンの名前、親、レスト変換、フラグが表示されている。5 つの番号付きマークがある。",
+  "fig.shot": "{{UI:ribbon.mode.nodes}}。ルートボーンを選択し、パネルは{{UI:edit.panel.tab.edit}}タブになっています。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>{{UI:edit.select_all}}、{{UI:edit.select_invert}}、{{UI:edit.select_none}}、{{UI:edit.select_subtree}}、{{UI:edit.select_list}}ウィンドウ、そして{{UI:edit.delete}}。",
+  "leg.hierarchy": "<strong>{{UI:ribbon.group.hierarchy}}。</strong>{{UI:edit.link}}と{{UI:edit.unlink}}：どのノードがどのノードにぶら下がるか。",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}、{{UI:edit.repose}}と、ギズモの{{UI:edit.space}}、{{UI:edit.snap}}。",
+  "leg.panel": "<strong>{{UI:edit.panel.title}}パネル</strong>。{{UI:edit.panel.tab.create}}、{{UI:edit.panel.tab.repose}}、{{UI:edit.panel.tab.edit}}の 3 つのタブがあります。",
+  "leg.strip": "<strong>ストリップ。</strong>選択したノードの位置を、入力もできる 3 つの数値で示します。",
+
+  "for.p1": "ビューは、すべてのノードをモデルの上に重ねて描きます。クリックするとノードが 1 つ選ばれ、パネルの{{UI:edit.panel.tab.edit}}タブに、それが何であるかが表示されます。{{UI:edit.panel.section.identity}}の下に名前、種類、親があり、{{UI:edit.panel.section.transform}}の下に静止時の位置、続いて{{UI:edit.panel.section.flags}}、そのあとにその種類のフォームがあります。ライト、カメラ、エミッター、イベント、コリジョン形状には、それぞれ固有のフィールドがそこにあります。",
+  "for.p2": "このワークスペースで設定するのは、<strong>静止ポーズ</strong>です。つまり、アニメーションが動かしていないときに、各ノードがどこにあるかです。{{UI:edit.move}}と{{UI:edit.rotate}}は、スキンの下でスケルトンをずらし、メッシュは元の位置に留まります。関節を動かして、メッシュも一緒に動かすには、{{UI:edit.repose}}をオンにします。時間に沿って動かすには、<a href=\"animations.html\">アニメーション</a>に移ります。そこでは、同じギズモが代わりにキーを書き込みます。",
+
+  "c.create": "{{UIT:edit.create.pick}}種類は 5 つのグループに分かれています。{{UI:edit.create.category.skeleton}}、{{UI:edit.create.category.ingame}}、{{UI:edit.create.category.scene}}、{{UI:edit.create.category.collision}}、{{UI:edit.create.category.effects}}です。ボーンは、右クリックでチェーンを終えるまで、その下の次の関節を尋ね続けます。",
+  "c.subtree": "選択したノードの下にぶら下がっているものを、すべて追加します。ノードを <kbd>Shift</kbd> クリックすると、そのノードについて同じことをします。",
+  "c.walk.name": "矢印キー",
+  "c.walk": "選択を、親、最初の子、または前後の兄弟へ移します。<kbd>Ctrl</kbd> を押していると、移った先のノードが、代わりに選択へ追加されます。",
+  "c.depth": "スケルトンがモデル越しにどう見えるか。{{UI:edit.show.depth.occlude}}、{{UI:edit.show.depth.ghost}}、{{UI:edit.show.xray}}のいずれかです。キーを押すたびに、この 3 つが順に切り替わります。",
+  "c.isolate_hold": "キーを押している間、選択したノードだけを表示します。",
+
+  "s.kinds": "<strong>どの種類を描くか。</strong>リグ全体を表示すると、ノードでごった返します。<a href=\"navigation.html#menu-modes\">ビューバー</a>の 3 つ目のプレートで、ノードの種類ごとのオンとオフ、名前、{{UI:edit.show.depth}}を切り替えられるので、ボーンがアタッチメントポイントに埋もれることはありません。ホイールの{{UI:edit.wheel.show}}メニューには、それらに加えて、{{UI:edit.show.dim_unrelated}}や{{UI:edit.show.focus}}など、さらにいくつかの項目があります。",
+  "s.space": "<strong>{{UI:edit.space}}。</strong>{{UI:edit.space.local}}はノードを自身の軸に沿って、{{UI:edit.space.parent}}は親の軸に沿って、{{UI:edit.space.world}}はモデルの軸に沿って動かします。",
+  "s.frozen": "<strong>{{UI:edit.node.hidden}}と{{UI:edit.node.frozen}}</strong>。{{UI:edit.panel.section.identity}}の下にある 2 つのチェックです。非表示のノードは描かれません。フリーズしたノードはグレーで描かれ、選べなくなるので、隣のノードを狙ったクリックの邪魔になりません。どちらもビューに関するもので、モデルには書き込まれません。",
+  "s.masks": "<strong>{{UI:edit.mask.section}}。</strong>複数のプロファイルを持つドキュメントでは、{{UI:edit.panel.tab.edit}}タブのこのセクションに、そのノードがどのプロファイル向けに書き込まれるかが示されます。<a href=\"profiles.html\">プロファイル</a>を参照してください。",
+
+  "w.1": "ビューでノードを選びます。目的のノードが埋もれているときは、{{UI:edit.select_list}}（{{KEY:select_list}}）を開き、名前で選びます。",
+  "w.2": "{{UI:edit.panel.tab.edit}}タブで、その内容を読み、変更します。",
+  "w.3": "ノードを追加するには、{{UI:edit.panel.tab.create}}タブを開き、名前と親を指定し、種類を押して、ビューでクリックします。",
+  "w.4": "ノードがぶら下がる先を変えるには、そのノードを選択し、{{UI:edit.link}}を押して、新しい親をクリックします。",
+  "w.5": "モデル全体が静止するポーズを変えるには、{{UI:edit.repose}}をオンにし、モデルにポーズを付けて、{{UI:edit.panel.tab.repose}}タブの{{UI:edit.repose.make_rest}}を押します。同じタブには {{UI:edit.tpose}}もあり、手足を T ポーズまたは A ポーズに整えてくれます。<a href=\"tutorial-repose.html\">グラントの静止ポーズ</a>では、ゲームのモデルでこのすべてを行います。",
+  "note": "<strong>コンストレイント。</strong>{{UI:edit.panel.tab.edit}}タブの最後は{{UI:edit.constraints.section}}で、ここでは、ほかのノードがこのノードを動かします。{{UI:edit.constraints.kind.position}}、{{UI:edit.constraints.kind.orientation}}、{{UI:edit.constraints.kind.look_at}}、{{UI:edit.constraints.kind.link}}のいずれかです。{{UIT:edit.constraints.note}}",
+
+  "next": "次へ：メッシュ"
+}

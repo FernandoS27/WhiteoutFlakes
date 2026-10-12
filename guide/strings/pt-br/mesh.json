@@ -1,0 +1,42 @@
+{
+  "_lang": "Português (Brasil)",
+  "title": "Malha",
+  "standfirst": "Malha edita a superfície do modelo. No nível mais alto, trabalha com malhas inteiras: quais existem, o que cada uma veste, como se mesclam e se dividem. Abaixo disso, é uma ferramenta de modelagem para vértices, arestas, bordas e polígonos.",
+
+  "alt.shot": "O espaço de trabalho Malha no nível Polígono: um herói desenhado com as arestas dos polígonos, parte do manto selecionada, uma faixa de opções com pequenos botões de ícone, o painel Malha à direita com uma lista de malhas e uma grade de botões de ferramenta, e seis marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.mesh}} no nível {{UI:edit.mesh.level.polygon}}, com parte do manto selecionada.",
+  "leg.level": "<strong>{{UI:ribbon.group.level}}.</strong> O que um clique seleciona: {{UI:edit.mesh.level.mesh}}, {{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} ou {{UI:edit.mesh.level.polygon}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Tudo, nada e o inverso, expandir e reduzir, o que está conectado, laços e anéis, converter uma seleção para outro nível, e se um arrasto desenha uma caixa ou um laço.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> O gizmo, o espaço e o encaixe dele, e os interruptores que mudam o que um movimento faz.",
+  "leg.tools": "<strong>Os grupos do próprio nível.</strong> Aqui, {{UI:ribbon.group.polygon}}, {{UI:ribbon.group.parts}} e {{UI:ribbon.group.topology}}. Cada botão é um ícone, e a dica dele traz o nome.",
+  "leg.panel": "<strong>O painel {{UI:ribbon.mode.mesh}}.</strong> A lista de malhas, a linha de ajuda do nível e, em {{UI:edit.mesh.section.tool}}, as mesmas ferramentas como botões com o nome escrito.",
+  "leg.strip": "<strong>A faixa abaixo da vista.</strong> A transformação em números.",
+
+  "for.p1": "A superfície de um modelo é uma ou mais malhas, cada uma vestindo um material. Um arquivo do Warcraft III as chama de geosets. No nível {{UI:edit.mesh.level.mesh}}, o painel as lista, cada uma com um olho que a oculta na vista, e mostra um formulário para as selecionadas: nome, material, cor e alfa do vértice, sinalizadores e estatísticas. A faixa de opções as mescla, duplica e exclui, cria novas formas e traz as ferramentas que retrabalham uma malha inteira: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} e o {{UI:edit.mesh.tool.lattice}}.",
+  "for.p2": "Nos quatro níveis de elemento, a metade direita da faixa de opções passa a ser as ferramentas daquele nível, e o painel as mostra de novo, pelo nome, em {{UI:edit.mesh.section.tool}}. Essa grade é o lugar mais fácil para aprendê-las.",
+  "for.p3": "Um modelo de um jogo é todo feito de triângulos. {{UI:edit.mesh.tool.to_quads}} e {{UI:edit.mesh.tool.to_polygons}} os unem em quadriláteros e em polígonos maiores para trabalhar, e mantêm por baixo os triângulos do arquivo. É por isso que aqui uma aresta nunca é uma diagonal, e que o grupo {{UI:ribbon.group.topology}} tem ferramentas que só escolhem triângulos.",
+
+  "controls.p1": "A maioria destes controles mostra uma prévia e espera por {{KEY1:apply}}: veja <a href=\"edit-mode.html#tools\">ferramentas que mostram primeiro</a>. Cada um funciona nos níveis em que faz sentido, e o botão dele está no grupo daquele nível.",
+  "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} e {{UI:edit.mesh.level.polygon}}, nessa ordem. A tecla do nível em que você está, ou {{KEYT:level_none}}, volta para {{UI:edit.mesh.level.mesh}}.",
+  "c.shift.name": "<kbd>Shift</kbd> no gizmo",
+  "c.shift": "Nos níveis {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} e {{UI:edit.mesh.level.edge}}, <kbd>Shift</kbd> pressionado quando um arrasto começa atua sobre geometria nova em vez da seleção: {{UI:edit.move}} extruda, {{UI:edit.scale}} faz uma inserção e {{UI:edit.rotate}} gira em dobradiça. A operação termina quando o botão é solto, sem caixa para confirmar.",
+  "c.delete": "Exclui os polígonos selecionados e deixa um buraco, enquanto {{UI:edit.mesh.tool.remove}} fecha a superfície sobre o que retira.",
+
+  "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Com ele desligado, um clique ou uma caixa pega só o que está de frente para você.",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",
+  "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}.</strong> {{UIT:edit.mesh.tool.preserve_uvs.tip}}.",
+  "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}.</strong> {{UIT:edit.mesh.transform.recompute_normals.tip}}.",
+  "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong> e <strong>{{UI:edit.mesh.transform.weld_on_snap}}.</strong> {{UIT:edit.mesh.transform.snap_vertex.tip}}. {{UIT:edit.mesh.transform.weld_on_snap.tip}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> Para uma malha, os quatro significam: {{UIT:edit.space.mesh.tip}}.",
+  "s.hidden": "<strong>O que é desenhado.</strong> O olho de uma malha no painel a oculta só na vista. {{UI:viewport.geosets}}, na terceira placa da <a href=\"navigation.html#menu-modes\">barra da vista</a>, tem as mesmas marcas, geoset por geoset, com {{UI:viewport.geosets.show_all}} e {{UI:viewport.geosets.hide_all}}. {{UI:viewport.show.hidden_meshes}}, logo abaixo, desenha um fantasma de cada malha que o próprio modelo oculta em repouso.",
+  "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>, no grupo {{UI:ribbon.group.lods}}, no nível {{UI:edit.mesh.level.mesh}}. {{UIT:edit.mesh.lods.generate.tip}}. Com a opção ligada, {{UI:menu.debug.lod}}, na segunda placa da barra da vista, escolhe um desses níveis para ser visto, e {{UI:edit.mesh.lods.preview}}, no painel, é a mesma escolha: {{UIT:edit.mesh.lods.preview.tip}}.",
+
+  "w.1": "Escolha o nível: de {{KEY:level_1}} a {{KEY:level_4}}.",
+  "w.2": "Selecione. Um clique, <kbd>Shift</kbd> para adicionar, um clique duplo para um laço. {{KEY:select_linked}} pega tudo o que está conectado à seleção e {{KEY:select_grow}} a expande em um anel.",
+  "w.3": "Mova a seleção com o gizmo, ou inicie uma ferramenta: pela faixa de opções, pela grade do painel, pela roda ou pela tecla dela.",
+  "w.4": "Ajuste a prévia e depois pressione {{KEY1:apply}}. {{KEY:undo}} desfaz a ferramenta inteira.",
+  "work.tutorial": "O <a href=\"tutorial-house.html\">tutorial</a> constrói uma casa desse jeito, a partir de uma caixa.",
+  "note": "<strong>Superfície nova precisa de textura.</strong> Uma ferramenta que cria polígonos não tem como inventar o que está pintado neles. A própria dica de {{UI:edit.mesh.tool.extrude}} diz isso: “{{UIT:edit.mesh.tool.extrude.tip}}”. Desdobre em <a href=\"uv.html\">UV</a> o que uma ferramenta criou.",
+
+  "next": "A seguir: UV"
+}

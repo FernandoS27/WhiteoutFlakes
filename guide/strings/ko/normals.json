@@ -1,0 +1,34 @@
+{
+  "_lang": "한국어",
+  "title": "노멀",
+  "standfirst": "노멀은 표면이 빛을 받는 방식을 정합니다. 어느 모서리가 부드럽게 셰이딩되고 어느 모서리가 하드하게 셰이딩되는지, 어디서 노멀을 손으로 꺾는지, 그리고 노멀 맵을 읽는 데 쓰이는 탄젠트입니다. 이 가운데 어느 것도 정점을 움직이지 않습니다.",
+
+  "alt.shot": "노멀 작업 공간: 스무딩 그룹마다 한 가지 색으로, 평평한 파스텔 조각들로 그려진 영웅, 오른쪽에는 네 종류의 문제를 선택 버튼과 고치기 버튼과 함께 나열한 노멀 패널, 그리고 번호 표시 여덟 개.",
+  "fig.shot": "{{UI:edit.normals.view.groups}}을 켜고 {{UI:viewport.shading.clay}}로 그린 {{UI:ribbon.mode.normals}} 작업 공간. 스무딩 그룹마다 자기 색으로 보입니다.",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> 수준, 세 가지 도구({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}}, {{UI:edit.normals.rotate}}), 그리고 루프, 스무딩 그룹, 하드 모서리를 기준으로 하는 선택.",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}}, {{UI:edit.normals.group}}.",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> 노멀 하나하나에 하는 일: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, 복사와 붙여넣기, {{UI:edit.mesh.tool.flip}}.",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}: 노멀과 UV로부터 탄젠트를 다시 만듭니다.",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> 문제의 개수. 패널이 문제를 나열합니다.",
+  "leg.panel": "<strong>{{UI:ribbon.mode.normals}} 패널.</strong> 종류별 문제, 각도가 딸린 스무딩 명령, 그다음 리본의 그룹마다 카드 하나.",
+  "leg.hint": "<strong>힌트.</strong> 켜져 있는 수준에서 클릭이 하는 일.",
+  "leg.bar": "<strong>뷰 바.</strong> 노멀을 작업하는 동안 모델을 어떻게 그릴지는 리본이 아니라 여기서 고릅니다. 두 번째 플레이트에 {{UI:viewport.shading.clay}}가, 세 번째 플레이트에 스무딩 그룹, 하드 모서리, 노멀 선이 있습니다.",
+
+  "for.p1": "모서리가 꺾인 자리로 보이느냐 곡면으로 보이느냐는 형태에 들어 있지 않습니다. 모서리 양쪽의 노멀에 들어 있습니다. 양쪽이 노멀을 공유하는 곳에서는 빛이 모서리를 타고 넘어가며, 그 모서리는 <strong>소프트</strong>입니다. 공유하지 않는 곳에서는 빛이 끊기며, 그 모서리는 <strong>하드</strong>입니다. 이 작업 공간은 이것을 모서리 하나씩, 또는 각도를 기준으로 한꺼번에 정합니다. 하드 모서리로 둘러싸인 폴리곤들이 <strong>스무딩 그룹</strong> 하나입니다.",
+  "for.p2": "그 밖에 노멀을 직접 편집하기도 합니다. 한 점에서 멀어지도록 겨누고, 돌리고, 하나를 다른 것들에 복사합니다. 손으로 정한 노멀은 <strong>사용자 지정</strong> 노멀이며, {{UI:edit.normals.reset}}로 돌려보낼 때까지 정한 그대로 있습니다. 또 <strong>탄젠트</strong>를 다시 만듭니다. 탄젠트는 노멀 맵을 읽는 데 쓰이며, 그 밑의 UV나 노멀이 바뀌면 틀어집니다.",
+
+  "s.view": "<strong>셰이딩만 보여 주고 다른 것은 보여 주지 않는 뷰.</strong> <a href=\"navigation.html#menu-modes\">뷰 바</a>에서 설정하며, 휠에도 같은 것이 있습니다. 두 번째 플레이트에는 {{UI:viewport.shading.clay}}가 있습니다: {{UIT:edit.normals.view.clay.tip}}. 세 번째 플레이트에는 {{UI:edit.normals.view.groups}}이 있습니다: {{UIT:edit.normals.view.groups.tip}}. {{UI:edit.normals.view.hard}}: {{UIT:edit.normals.view.hard.tip}}. {{UI:edit.normals.view.lines}}: {{UIT:edit.normals.view.lines.tip}}. 탄젠트도 같은 플레이트에서 그립니다.",
+  "s.angle": "<strong>각도</strong>는 패널에서 {{UI:edit.normals.auto_smooth}} 옆에 있습니다. 이 각도보다 날카롭게 만나는 면들 사이에는 하드 모서리가 생깁니다. 처음 값은 60도입니다.",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong>와 <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong>는 {{UI:edit.normals.card.smooth}} 아래에 있습니다. {{UI:edit.normals.auto_smooth}}이 건드리지 않고 두는 것과, 항상 끊는 곳을 정합니다.",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}.</strong> 정점을 둘러싼 면들이 그 정점의 노멀을 어떻게 나눠 갖는지 정합니다: {{UI:edit.normals.weighting.even}}, {{UI:edit.normals.weighting.angle}}, {{UI:edit.normals.weighting.area}} 또는 {{UI:edit.normals.weighting.area_angle}}.",
+  "s.level": "<strong>수준.</strong> {{UI:edit.mesh.level.mesh}} 다음의 첫 수준은 자동({{KEY:normals_level_auto}})입니다: {{UIT:edit.normals.level.auto.tip}}. {{UI:edit.mesh.tool.hard}}와 {{UI:edit.mesh.tool.soft}}는 모서리를 받고 {{UI:edit.normals.group}}은 폴리곤을 받으므로, 대부분의 작업에는 이 수준이 알맞습니다.",
+
+  "w.1": "뷰 바에서 두 번째 플레이트를 {{UI:viewport.shading.clay}}로 두거나 세 번째 플레이트에서 {{UI:edit.normals.view.groups}}에 체크해, 셰이딩 말고는 볼 것이 없게 합니다.",
+  "w.2": "{{UI:edit.normals.auto_smooth}}을 누르고, 대부분의 모서리가 맞을 때까지 각도를 옮깁니다.",
+  "w.3": "나머지는 손으로 바로잡습니다. 모서리를 선택하고 {{UI:edit.mesh.tool.hard}}나 {{UI:edit.mesh.tool.soft}}를 누르거나, 폴리곤을 선택하고 {{UI:edit.normals.group}}을 누릅니다.",
+  "w.4": "평평해야 할 면이 여전히 휜 것처럼 셰이딩되는 곳에서는 그 면을 선택하고 {{UI:edit.normals.favor}}을 누릅니다.",
+  "w.5": "{{UI:edit.normals.tangents.rebuild}}로 탄젠트를 다시 만든 다음, {{UI:ribbon.group.normals_check}}에 아직 남아 있는 것을 하나씩 처리합니다. 문제의 종류마다 그것을 선택하는 버튼과 고치는 버튼이 있습니다.",
+  "note": "<strong>노멀 맵은 메시가 원래 가지고 있던 노멀에 맞춰 구워졌습니다.</strong> 노멀 맵을 입은 메시의 노멀을 바꾸면 맵이 더는 그려진 대로 읽히지 않습니다. 그런 경우에는 패널이 그렇게 알려 줍니다. 그리고 Warcraft III 파일은 사용자 지정 노멀을 그대로 보관하지만, 그것이 사용자 지정이었다는 사실은 기억하지 못합니다.",
+
+  "next": "다음: 스킨"
+}

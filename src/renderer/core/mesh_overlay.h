@@ -213,6 +213,8 @@ struct MeshOverlayStyle {
     // draws none they are the wire that reads against the background. In a
     // tonemapped frame they take the values that survive it, as marks do.
     bool edgesOver = false;
+    // The same for the dots (the host's Vertices toggle).
+    bool verticesOver = false;
 
     bool Any() const {
         return faces || edges || vertices || marks || weights;

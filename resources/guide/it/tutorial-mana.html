@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: un elementale del mana - Guida di WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guida</span>
+    </a>
+    <nav aria-label="Capitoli">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La finestra</a>
+<a class="sec" href="index.html#modes">Due modalità</a>
+<a class="sec" href="index.html#file">La tessera e il menu File</a>
+<a class="sec" href="index.html#menus">I menu</a>
+<a class="sec" href="index.html#ribbon">La barra multifunzione</a>
+<a class="sec" href="index.html#rail">La barra laterale e le aree di lavoro</a>
+<a class="sec" href="index.html#tabs">Schede dei documenti</a>
+<a class="sec" href="index.html#panels">Pannelli, finestre e vassoio</a>
+<a class="sec" href="index.html#open">Aprire un modello</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Muoversi nella vista</a>
+<a class="sec" href="navigation.html#mouse">Il mouse</a>
+<a class="sec" href="navigation.html#fly">Volare</a>
+<a class="sec" href="navigation.html#frame">Inquadrare</a>
+<a class="sec" href="navigation.html#cube">Il Cubo di vista</a>
+<a class="sec" href="navigation.html#menu">La barra della vista</a>
+<a class="sec" href="navigation.html#cameras">Camere del modello</a>
+<a class="sec" href="navigation.html#trackpad">Sul trackpad di un Mac</a>
+<a class="sec" href="navigation.html#hand">Per la mano sinistra</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modalità Modifica</a>
+<button class="fold" type="button" aria-label="Mostra o nascondi le pagine di questa sezione" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Le undici aree di lavoro</a>
+<a class="sec" href="edit-mode.html#enter">Entrare, salvare, uscire</a>
+<a class="sec" href="edit-mode.html#apply">Applica, Annulla e Ripeti</a>
+<a class="sec" href="edit-mode.html#select">Selezionare</a>
+<a class="sec" href="edit-mode.html#gizmo">Sposta, Ruota e Scala</a>
+<a class="sec" href="edit-mode.html#wheel">La ruota</a>
+<a class="sec" href="edit-mode.html#tools">Strumenti che prima mostrano e poi cambiano</a>
+<a class="sec" href="edit-mode.html#keys">Tasti che le aree di lavoro condividono</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodi</a>
+<a class="sec" href="nodes.html#for">A cosa serve</a>
+<a class="sec" href="nodes.html#controls">I controlli che contano di più</a>
+<a class="sec" href="nodes.html#setup">Come impostarla</a>
+<a class="sec" href="nodes.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">A cosa serve</a>
+<a class="sec" href="mesh.html#controls">I controlli che contano di più</a>
+<a class="sec" href="mesh.html#setup">Come impostarla</a>
+<a class="sec" href="mesh.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">A cosa serve</a>
+<a class="sec" href="uv.html#controls">I controlli che contano di più</a>
+<a class="sec" href="uv.html#setup">Come impostarla</a>
+<a class="sec" href="uv.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normali</a>
+<a class="sec" href="normals.html#for">A cosa serve</a>
+<a class="sec" href="normals.html#controls">I controlli che contano di più</a>
+<a class="sec" href="normals.html#setup">Come impostarla</a>
+<a class="sec" href="normals.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pelle</a>
+<a class="sec" href="skin.html#for">A cosa serve</a>
+<a class="sec" href="skin.html#controls">I controlli che contano di più</a>
+<a class="sec" href="skin.html#setup">Come impostarla</a>
+<a class="sec" href="skin.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Fisica</a>
+<a class="sec" href="physics.html#for">A cosa serve</a>
+<a class="sec" href="physics.html#modes">Due modalità</a>
+<a class="sec" href="physics.html#controls">I controlli che contano di più</a>
+<a class="sec" href="physics.html#setup">Come impostarla</a>
+<a class="sec" href="physics.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiali</a>
+<a class="sec" href="materials.html#for">A cosa serve</a>
+<a class="sec" href="materials.html#controls">I controlli che contano di più</a>
+<a class="sec" href="materials.html#setup">Come impostarla</a>
+<a class="sec" href="materials.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effetti</a>
+<a class="sec" href="effects.html#for">A cosa serve</a>
+<a class="sec" href="effects.html#controls">I controlli che contano di più</a>
+<a class="sec" href="effects.html#setup">Come impostarla</a>
+<a class="sec" href="effects.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animazioni</a>
+<a class="sec" href="animations.html#for">A cosa serve</a>
+<a class="sec" href="animations.html#controls">I controlli che contano di più</a>
+<a class="sec" href="animations.html#setup">Come impostarla</a>
+<a class="sec" href="animations.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profili</a>
+<a class="sec" href="profiles.html#for">A cosa serve</a>
+<a class="sec" href="profiles.html#controls">I controlli che contano di più</a>
+<a class="sec" href="profiles.html#setup">Come impostarla</a>
+<a class="sec" href="profiles.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Officina</a>
+<a class="sec" href="workshop.html#for">A cosa serve</a>
+<a class="sec" href="workshop.html#tools">Gli strumenti</a>
+<a class="sec" href="workshop.html#controls">I controlli di Trasferimento animazioni</a>
+<a class="sec" href="workshop.html#work">Come procede il lavoro</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorial</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa da un cubo</a>
+<a class="sec" href="tutorial-house.html#tools">Che cosa usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nuovo modello</a>
+<a class="sec" href="tutorial-house.html#floor">2. Il pavimento: un cubo</a>
+<a class="sec" href="tutorial-house.html#walls">3. Le pareti</a>
+<a class="sec" href="tutorial-house.html#roof">4. Il tetto</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un timpano rientrato</a>
+<a class="sec" href="tutorial-house.html#corners">6. Angoli smussati</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;altra estremità, per specchiatura</a>
+<a class="sec" href="tutorial-house.html#slice">8. Più punti da piegare</a>
+<a class="sec" href="tutorial-house.html#bend">9. Piegala</a>
+<a class="sec" href="tutorial-house.html#next">10. Conservala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Una mappa UV per la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Nell&#x27;area di lavoro UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Guarda dove la mappa si interrompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. La prima cucitura: attorno alla base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Altri tre anelli di spigoli</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Togli un taglio: il timpano</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Il tetto, e gli spigoli corti</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Appiattisci e impacchetta: Scarto rapido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anelli</a>
+<a class="sec" href="tutorial-uv.html#save">10. Controlla, e salva</a>
+<a class="sec" href="tutorial-uv.html#paint">E poi: dipingila</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profili e materiali per la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profilo per Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Guarda che cosa manca</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Porta dentro la pittura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Altre tre, dalle altre due porte</a>
+<a class="sec" href="tutorial-materials.html#material">6. Il materiale</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un secondo materiale, per Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dai alla mesh il suo materiale</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Piegala un po&#x27;</a>
+<a class="sec" href="tutorial-materials.html#save">10. Guarda, e salva</a>
+<a class="sec" href="tutorial-materials.html#next">E poi</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elementale del mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Apri l&#x27;Elementale dell&#x27;Acqua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In modalità Modifica, e a Materiali</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Porta dentro i cinquanta fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dai al corpo il primo fotogramma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo stesso per la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Metti in riproduzione i fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Il set della normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Apri l&#x27;Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un ciclo globale su cui mettere le chiavi</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Due chiavi</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Addolcisci partenza e arrivo</a>
+<a class="sec" href="tutorial-mana.html#play">12. Riproducilo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Conservalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una posa di riposo per il grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Apri il grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In modalità Modifica, e a Nodi</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Attiva Posare, e risolvi</a>
+<a class="sec" href="tutorial-repose.html#head">4. Solleva la testa</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la testa in avanti</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Porta in fuori le mani</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Rendila il riposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Riproducilo</a>
+<a class="sec" href="tutorial-repose.html#save">Poi salvalo</a>
+<a class="sec" href="tutorial-repose.html#next">E poi</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-mana">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: un elementale del mana</h1>
+<p class="standfirst">L'Elementale dell'Acqua di Warcraft III diventa un elementale del mana senza che si muova un solo vertice. La sua acqua viene ridipinta con i cinquanta fotogrammi di una delle fontane del gioco stesso, i fotogrammi vengono messi in riproduzione in ciclo, e il motivo viene fatto scorrere sul suo corpo. Tredici passi, ognuno una clip che puoi riprodurre, in due aree di lavoro: <span class="ui">Materiali</span> e <span class="ui">Animazioni</span>.</p>
+
+<figure class="cut">
+  <img src="../img/mana-done.webp" width="840" height="800" loading="lazy" alt="L'Elementale dell'Acqua visto di fronte, con il corpo ora viola con una pallida marmorizzazione, in piedi in uno spruzzo d'acqua azzurra.">
+  <figcaption>Il corpo dopo il passo 7: i fotogrammi della fontana, in riproduzione.</figcaption>
+</figure>
+<p>I passi seguono una registrazione della sua creazione, e ognuno nomina che cosa è stato premuto e perché funziona. Il modello e ogni texture escono dagli archivi del gioco stesso, quindi questo tutorial richiede Warcraft III: Reforged installato dove il programma può trovarlo. Se le parti della finestra ti sono nuove, leggi prima <a href="index.html">La finestra</a>, e <a href="edit-mode.html">Modalità Modifica</a> per ciò che le aree di lavoro hanno in comune.</p>
+<div class="note"><p><strong>Un'immagine con un segno di riproduzione è una clip.</strong> Mostra dove finisce il passo. Fai clic su di essa per guardare il passo, e fai di nuovo clic per tornare all'immagine fissa. Le clip non hanno audio, le pause della registrazione sono state accorciate, e qua e là è stata tagliata una svista del puntatore.</p></div>
+
+<h2 id="tools">Che cosa usa</h2>
+<p>Dieci cose, ognuna con le parole del programma stesso. I passi qui sotto dicono dove si trova ciascuna.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Strumento</th><th>Dove</th><th>Che cosa dice il suo suggerimento</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Archivio</span></td><td>La barra multifunzione</td><td>Esplora archivio</td></tr>
+      <tr><td><span class="ui">Modifica modello</span></td><td>La barra multifunzione</td><td>Converte questo modello in un documento modificabile</td></tr>
+      <tr><td><span class="ui">Nuova</span></td><td><span class="ui">Materiali</span>, nella scheda <span class="ui">Texture</span></td><td>Aggiungi texture: dall&#x27;archivio o dal disco, anche più d&#x27;una alla volta, o una sostituibile.</td></tr>
+      <tr><td><span class="ui">Elimina</span></td><td><span class="ui">Materiali</span>, nella scheda <span class="ui">Texture</span></td><td>Elimina la texture selezionata. Ciò che la usa prende una texture a tua scelta.</td></tr>
+      <tr><td><span class="ui">Set in ciclo</span></td><td><span class="ui">Materiali</span>, sotto le texture di un livello</td><td>Fotogrammi mostrati uno dopo l&#x27;altro in un ciclo proprio, sotto ogni animazione: acqua, fuoco, uno schermo.</td></tr>
+      <tr><td><span class="ui">Aggiungi fotogrammi numerati</span></td><td>In un set in ciclo</td><td>Fotogrammi su una serie numerata di file: Water0001, Water0002 e così via, contando l&#x27;ultimo numero del nome. Le texture che mancano al documento vengono aggiunte.</td></tr>
+      <tr><td><span class="ui">Editor TVAnim</span></td><td><span class="ui">Animazioni</span>, sulla barra multifunzione</td><td>Editor dell&#x27;animazione della texture: sposta, ruota e scala le UV di un livello nel tempo</td></tr>
+      <tr><td><span class="ui">Aggiungi</span></td><td>L'<span class="ui">Editor TVAnim</span></td><td>Dà a questo livello un&#x27;animazione della texture. Nessun file cambia finché non c&#x27;è una chiave.</td></tr>
+      <tr><td><span class="ui">Sequenze</span></td><td><span class="ui">Animazioni</span>, sulla barra multifunzione</td><td>Crea, duplica, inverti ed elimina le animazioni e i cicli globali del modello, e modificane nomi, durate e opzioni</td></tr>
+      <tr><td>Il pulsante delle curve</td><td>All'estremità destra della riga di una traccia</td><td>Apri le curve di questa traccia in una finestra propria</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Due idee attraversano tutto il lavoro. Un <strong>set di texture</strong> è fatto di più texture che si danno il turno in un solo slot di un livello. Un <strong>ciclo globale</strong> è un orologio a sé che continua a girare sotto qualunque animazione sia in riproduzione: ciò che ha chiavi su di esso non si ferma mai e non aspetta mai che un'animazione cominci.</p>
+
+<h2 id="open">1. Apri l'Elementale dell'Acqua</h2>
+<p>Il modello è nel gioco, quindi lo si apre dal gioco.</p>
+<ol>
+  <li>Premi <span class="ui">Archivio</span> nel gruppo <span class="ui">Strumenti</span> della barra multifunzione. Sopra la vista si apre <span class="ui">Esplora archivio</span>.</li>
+  <li>Con Warcraft III scelto come gioco, scendi attraverso <code>_hd.w3mod</code>, <code>units</code> e <code>human</code> fino a <code>waterelemental</code>. La fila di nomi di cartelle sopra i riquadri mostra dove ti trovi. Nella registrazione l'esploratore si apre già lì, da una visita precedente.</li>
+  <li>Fai doppio clic su <code>waterelemental.mdx</code>. Il modello si apre in una scheda propria e viene riprodotto.</li>
+  <li>Chiudi l'esploratore con la crocetta nel suo angolo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-open-play.webp"><img src="../img/mana-open.webp" width="960" height="709" loading="lazy" alt="L'Elementale dell'Acqua nella vista, blu, appena aperto, con la barra multifunzione sopra."></a>
+  <figcaption>Il modello come lo fornisce il gioco. <code>_hd.w3mod</code> è dove il gioco tiene la sua grafica Reforged.</figcaption>
+</figure>
+
+<h2 id="edit">2. In modalità Modifica, e a Materiali</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-optimize.webp" width="335" height="300" loading="lazy" alt="L'elenco sotto Modifica modello: cinque scelte spuntate, una non spuntata, e i pulsanti Modifica e Annulla.">
+  </figure>
+  <div>
+    <ol>
+      <li>Premi <span class="ui">Modifica modello</span>: «Converte questo modello in un documento modificabile». Sotto di esso scende un elenco di ciò che la conversione può ripulire. La registrazione lo lascia com'è e preme <span class="ui">Modifica</span>. <a href="edit-mode.html#enter">Modalità Modifica</a> dice che cosa fa ogni spunta.</li>
+      <li>Ora il modello è un documento. La riga di stato in alto a destra dice per quale gioco viene modificato e che cosa ha ripulito la conversione.</li>
+      <li>Sulla barra laterale, scegli <span class="ui">Materiali</span>.</li>
+      <li>Nel pannello, apri la scheda <span class="ui">Texture</span>. Elenca ogni texture che il modello nomina, ognuna con un numero e con quanti livelli la usano. Il pannello della registrazione è già su quella scheda, e il suo clic su di essa è la prima cosa nella clip successiva.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-edit-play.webp"><img src="../img/mana-edit.webp" width="760" height="720" loading="lazy" alt="La parte sinistra della finestra in modalità Modifica: la barra laterale con Materiali acceso, e la barra multifunzione di Materiali con il suo gruppo Libreria."></a>
+  <figcaption><span class="ui">Modifica modello</span>, <span class="ui">Modifica</span>, poi <span class="ui">Materiali</span> sulla barra laterale. Il gruppo <span class="ui">Libreria</span> della barra multifunzione è quello che usano i passi successivi.</figcaption>
+</figure>
+
+<h2 id="frames">3. Porta dentro i cinquanta fotogrammi</h2>
+<p>I fotogrammi della fontana sono nel gioco e non ancora nel modello. <span class="ui">Nuova</span> li porta dentro: «Aggiungi texture: dall&#x27;archivio o dal disco, anche più d&#x27;una alla volta, o una sostituibile.»</p>
+<ol>
+  <li>Premi <span class="ui">Nuova</span> nel gruppo <span class="ui">Libreria</span> della barra multifunzione e scegli <span class="ui">Dall&#x27;archivio</span>. Si apre un selettore, un albero dei file del gioco con un'anteprima accanto.</li>
+  <li>Apri <code>_hd.w3mod</code>, <code>textures</code>, <code>water</code>. Il selettore della registrazione è già lì.</li>
+  <li>Fai clic su <code>war3_fountainpower_diff_0049.dds</code>, l'ultimo fotogramma. Scorri verso l'alto e fai Maiusc+clic su <code>war3_fountainpower_diff_0000.dds</code>, il primo. Tutto ciò che sta tra i due viene selezionato, e il pulsante sopra l'anteprima, che diceva <span class="ui">Usa questo file</span>, ora conta cinquanta file.</li>
+  <li>Premi quel pulsante. Il selettore si chiude, l'elenco cresce di cinquanta righe segnate <span class="ui">inutilizzato</span>, e una riga sotto l'elenco dice quante texture sono state aggiunte.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/mana-picker.webp" width="960" height="636" loading="lazy" alt="Il selettore: un elenco di nomi di file con quelli da war3_fountainpower_diff_0000 a 0013 e oltre evidenziati, un'anteprima viola e un pulsante con scritto Usa 50 file.">
+  <figcaption>Cinquanta file selezionati con due clic. Ctrl+clic aggiunge o toglie un file alla volta.</figcaption>
+</figure>
+<figure class="clip">
+  <a href="../img/mana-frames-play.webp"><img src="../img/mana-frames.webp" width="1280" height="622" loading="lazy" alt="Il selettore sparito, e l'elenco della scheda Texture che termina con nuove righe chiamate war3_fountainpower, ognuna segnata inutilizzato."></a>
+  <figcaption><span class="ui">Nuova</span>, <span class="ui">Dall&#x27;archivio</span>, un clic, un Maiusc+clic e il pulsante.</figcaption>
+</figure>
+<div class="note"><p><strong>La cartella contiene più di una fontana.</strong> Accanto a <code>war3_fountainpower</code> ci sono <code>war3_fountainmana</code>, <code>war3_fountainblood</code>, <code>war3_fountaindefiled</code>, <code>war3_fountainfel</code> e <code>war3_fountainwater</code>, cinquanta fotogrammi ciascuna. La registrazione le passa in rassegna nel passo 5. Ognuna entra allo stesso modo.</p></div>
+
+<h2 id="swap">4. Dai al corpo il primo fotogramma</h2>
+<p>L'acqua del corpo è una sola texture, <code>War3_WaterIntense_Diff_0000.tif</code>. La registrazione non modifica il livello che la usa. Elimina la texture, e l'eliminazione chiede che cosa debba prenderne il posto: «Elimina la texture selezionata. Ciò che la usa prende una texture a tua scelta.»</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-delete.webp" width="380" height="235" loading="lazy" alt="La finestra di dialogo Elimina texture: il nome War3_WaterIntense_Diff_0000.tif, la riga Usata da 1 livello e, sotto Useranno, una casella che contiene war3_fountainpower_diff_0000.dds.">
+  </figure>
+  <div>
+    <ol>
+      <li>Fai clic su una riga per vedere la sua texture nell'anteprima in cima alla scheda. La registrazione guarda il primo fotogramma nuovo, poi risale fino alla riga 9, l'acqua. Fermare il puntatore su una riga ne dà il percorso completo.</li>
+      <li>Fai clic destro sulla riga e scegli <span class="ui">Elimina</span>. Con la riga selezionata, <span class="ui">Elimina</span> sulla barra multifunzione fa lo stesso.</li>
+      <li>La finestra di dialogo nomina la texture e conta ciò che la usa: un livello. Apri la casella sotto <span class="ui">Useranno</span> e scegli <code>war3_fountainpower_diff_0000.dds</code>.</li>
+      <li>Premi <span class="ui">Elimina</span>. Il livello ora legge il primo fotogramma della fontana, e il corpo diventa viola.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-swap-diffuse-play.webp"><img src="../img/mana-swap-diffuse.webp" width="960" height="553" loading="lazy" alt="L'elementale con il corpo viola nella vista, e accanto la scheda Texture."></a>
+  <figcaption>Una texture fuori, un'altra al suo posto. L'elenco è più corto di una riga, quindi ogni numero dopo la riga 9 è sceso di uno.</figcaption>
+</figure>
+<p>Lo stesso scambio si può fare nella scheda <span class="ui">Materiali</span>, scegliendo il fotogramma nella casella <span class="ui">Diffuso</span> del livello. Eliminare lo fa in un colpo solo e non lascia dietro di sé alcuna texture inutilizzata.</p>
+
+<h2 id="normal">5. Lo stesso per la normal map</h2>
+<p>Un livello Reforged legge sei texture. <span class="ui">Diffuso</span> è il colore. <span class="ui">Normale</span> è il rilievo fine su cui si posa la luce, e quello del corpo è ancora quello della vecchia acqua. La fontana ha cinquanta normal map proprie, quindi i passi 3 e 4 si fanno un'altra volta.</p>
+<ol>
+  <li><span class="ui">Nuova</span>, <span class="ui">Dall&#x27;archivio</span>. Il selettore si apre dov'era stato lasciato.</li>
+  <li>Fai clic su <code>war3_fountainwater_0000_normal.dds</code>, scorri verso il basso, fai Maiusc+clic su <code>war3_fountainwater_0049_normal.dds</code> e premi il pulsante.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-normals-play.webp"><img src="../img/mana-normals.webp" width="1280" height="622" loading="lazy" alt="L'elenco della scheda Texture che termina con nuove righe chiamate war3_fountainwater, giallo-verdastre nelle miniature e segnate inutilizzato."></a>
+  <figcaption>Le cinquanta normal map, portate dentro. Strada facendo la registrazione scorre il resto della cartella.</figcaption>
+</figure>
+<ol start="3">
+  <li>Di nuovo nell'elenco, fai clic destro sulla riga 9, che ora è <code>War3_WaterIntense_0000_Normal.tif</code>, e scegli <span class="ui">Elimina</span>.</li>
+  <li>Sotto <span class="ui">Useranno</span> scegli <code>war3_fountainwater_0000_normal.dds</code>, molto in basso nella casella, e premi <span class="ui">Elimina</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-swap-normal-play.webp"><img src="../img/mana-swap-normal.webp" width="960" height="553" loading="lazy" alt="L'elementale viola e la scheda Texture, la cui riga 9 ora è War3_FountainWater."></a>
+  <figcaption>Il secondo scambio. Il corpo ha ora il colore della fontana e il rilievo della fontana, un fotogramma di ciascuno.</figcaption>
+</figure>
+
+<h2 id="loop">6. Metti in riproduzione i fotogrammi</h2>
+<p>Un fotogramma è un'immagine fissa. Un set in ciclo li riproduce tutti e cinquanta: «Fotogrammi mostrati uno dopo l&#x27;altro in un ciclo proprio, sotto ogni animazione: acqua, fuoco, uno schermo.»</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-diffuse-play.webp"><img src="../img/mana-loop-diffuse.webp" width="640" height="940" loading="lazy" alt="Il pannello Materiali, allargato: il livello di material_3 con sei righe di texture, Set in ciclo scelto per Diffuso, e un elenco di fotogrammi da 0040 a 0049 a 33 ms ciascuno."></a>
+    <figcaption>Cinquanta fotogrammi a 33 ms: un ciclo di 1,65 secondi. La vista lo mostra subito.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Apri la scheda <span class="ui">Materiali</span> del pannello e fai clic su <code>material_3</code> nell'elenco. È il materiale che il corpo indossa, e il suo campione ora è viola.</li>
+      <li>Sotto <span class="ui">Livelli</span> il materiale ha un solo livello, e il livello ha una riga per ogni texture che legge. Il piccolo pulsante all'estremità sinistra di una riga sceglie il set di texture di quello slot. Premi quello sulla riga <span class="ui">Diffuso</span>.</li>
+      <li>La casella sotto le sei righe dice <span class="ui">Texture singola</span>. Aprila e scegli <span class="ui">Set in ciclo</span>. Il set parte con un solo fotogramma, la texture propria dello slot, mostrata per 100 ms.</li>
+      <li>Digita 33 nel tempo di quel fotogramma. Con un solo fotogramma nel set, il campo proprio del fotogramma e <span class="ui">Durata fotogramma (ms)</span> sopra di esso sono lo stesso numero. 33 ms a fotogramma sono trenta fotogrammi al secondo.</li>
+      <li>Apri <span class="ui">Aggiungi fotogrammi numerati</span>. <span class="ui">Prima texture</span> contiene già il file successivo a quello proprio dello slot, quello numerato 0001. Digita 49 in <span class="ui">Fotogrammi</span>. La riga sotto i campi scrive la serie per esteso, da 0001 a 0049.</li>
+      <li>Premi <span class="ui">Aggiungi fotogrammi</span>. Il set ora conta 50 fotogrammi e 1650 ms per ciclo, e li elenca con un tempo ciascuno.</li>
+    </ol>
+    <div class="note"><p><strong>Il pannello è stretto per nomi di file così lunghi.</strong> A metà strada la registrazione trascina il bordo sinistro del pannello per allargarlo, e i nomi si leggono per intero.</p></div>
+    <div class="note"><p><strong><span class="ui">Aggiungi fotogrammi numerati</span> non ha bisogno che i file siano nel modello.</strong> Il suo suggerimento: «Fotogrammi su una serie numerata di file: Water0001, Water0002 e così via, contando l&#x27;ultimo numero del nome. Le texture che mancano al documento vengono aggiunte.» Il passo 3 avrebbe potuto portare dentro il solo primo fotogramma. Portarli dentro tutti e cinquanta, come fa la registrazione, li mette nell'elenco per poterli prima guardare.</p></div>
+  </div>
+</div>
+
+<h2 id="loopn">7. Il set della normal map</h2>
+<p>Il rilievo deve cambiare insieme al colore, quindi lo slot <span class="ui">Normale</span> riceve lo stesso set.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mana-loop-normal-play.webp"><img src="../img/mana-loop-normal.webp" width="640" height="940" loading="lazy" alt="Il pannello Materiali con Set in ciclo scelto per Normale e un elenco di fotogrammi di normal map da 0040 a 0049 a 33 ms ciascuno."></a>
+    <figcaption>Due set della stessa lunghezza restano al passo: un fotogramma del colore è sempre mostrato con la normal map dello stesso numero. Il pulsante di uno slot porta un punto una volta che lo slot contiene un set.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Premi il pulsante del set sulla riga <span class="ui">Normale</span>. La casella sotto le righe ora parla per quello slot, e dice di nuovo <span class="ui">Texture singola</span>.</li>
+      <li>Scegli <span class="ui">Set in ciclo</span> e digita 33 nel tempo del fotogramma.</li>
+      <li><span class="ui">Aggiungi fotogrammi numerati</span> è ancora aperto dal passo 6. <span class="ui">Prima texture</span> contiene la normal map numerata 0001 e <span class="ui">Fotogrammi</span> dice ancora 49. La sua <span class="ui">Durata fotogramma (ms)</span>, però, dice 100: quel campo viene compilato quando la sezione mostra per la prima volta un set, cosa che qui è avvenuta prima che venisse digitato il 33. Digitaci 33.</li>
+      <li>Premi <span class="ui">Aggiungi fotogrammi</span>: 50 fotogrammi, 1650 ms per ciclo.</li>
+    </ol>
+    <p>Orbita attorno al modello e guarda. La superficie del corpo ora cambia trenta volte al secondo, sotto qualunque animazione venga riprodotta.</p>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-look-play.webp"><img src="../img/mana-look.webp" width="720" height="527" loading="lazy" alt="L'elementale visto di fronte e un po' dall'alto: un corpo viola con riflessi in movimento."></a>
+  <figcaption>La registrazione ruota la vista per guardare il risultato di fronte, dall'alto e di lato.</figcaption>
+</figure>
+
+<h2 id="tvanim">8. Apri l'Editor TVAnim</h2>
+<p>I fotogrammi cambiano l'immagine. Il resto del tutorial muove l'immagine sul corpo, il che è un'animazione della texture, e ha un editor tutto suo: «Editor dell&#x27;animazione della texture: sposta, ruota e scala le UV di un livello nel tempo».</p>
+<ol>
+  <li>Sulla barra laterale, scegli <span class="ui">Animazioni</span>.</li>
+  <li>Premi <span class="ui">Editor TVAnim</span> nel gruppo <span class="ui">Animazione</span> della barra multifunzione. La sua finestra si aggancia a sinistra della vista.</li>
+  <li>Nella prima casella della finestra scegli <code>material_3</code>. La seconda casella è il livello, e questo materiale ne ha uno solo. L'area di disegno mostra la texture del livello, ripetuta in ogni direzione, con sopra disegnate le UV delle mesh che lo indossano.</li>
+  <li>Premi <span class="ui">Aggiungi</span>, accanto alle due caselle: «Dà a questo livello un&#x27;animazione della texture. Nessun file cambia finché non c&#x27;è una chiave.» La riga ai piedi della finestra, che dice che il livello non ha animazione della texture, ha lo stesso pulsante. Attorno alle UV compare un riquadro con maniglie, e sotto l'area di disegno tre righe: <span class="ui">Traslazione</span>, <span class="ui">Rotazione</span> e <span class="ui">Scala</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-tvanim-play.webp"><img src="../img/mana-tvanim.webp" width="1280" height="740" loading="lazy" alt="L'area di lavoro Animazioni con l'Editor TVAnim agganciato a sinistra: una texture viola, le UV del corpo dentro un riquadro con maniglie, e sotto tre righe di tracce."></a>
+  <figcaption>Il livello ha un'animazione della texture e ancora nessuna chiave. La timeline sotto la vista ora porta il nome del livello.</figcaption>
+</figure>
+<p>La riga ai piedi della finestra dice dove andrebbe una chiave: nell'animazione sulla timeline, qui Stand 1, e da nessun'altra parte. Nomina anche l'altra scelta, un ciclo globale, e il suo pulsante <span class="ui">Cicli globali</span> apre la finestra che usa il passo successivo.</p>
+
+<h2 id="global">9. Un ciclo globale su cui mettere le chiavi</h2>
+<p>Con le chiavi in Stand 1, lo scorrimento verrebbe riprodotto solo mentre l'elementale sta fermo in piedi. Su un ciclo globale gira sotto ogni animazione. I due set in ciclo dei passi 6 e 7 girano già su cicli globali, che il programma ha creato per loro.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mana-newloop.webp" width="562" height="444" loading="lazy" alt="La finestra Sequenze con il modulo Nuova compilato: il nome ManaTVGlobalLopp, Tipo impostato su Ciclo globale, Basata su in grigio, Durata 9.000, e Crea e Annulla.">
+  </figure>
+  <div>
+    <ol>
+      <li>Premi <span class="ui">Sequenze</span>, accanto a <span class="ui">Editor TVAnim</span> sulla barra multifunzione: «Crea, duplica, inverti ed elimina le animazioni e i cicli globali del modello, e modificane nomi, durate e opzioni».</li>
+      <li>Premi <span class="ui">Nuova</span>.</li>
+      <li>Digita un nome. Quello della registrazione è <code>ManaTVGlobalLopp</code>.</li>
+      <li>Imposta <span class="ui">Tipo</span> su <span class="ui">Ciclo globale</span>. La spunta <span class="ui">Ciclico</span> sparisce e <span class="ui">Basata su</span> diventa grigio: un ciclo globale parte vuoto.</li>
+      <li>Digita 9 in <span class="ui">Durata</span>. La durata è in secondi, e nove è il tempo che impiegherà un passaggio dello scorrimento.</li>
+      <li>Premi <span class="ui">Crea</span>. I campi sotto i pulsanti della finestra ora mostrano il nuovo ciclo: il suo nome, la sua durata e la riga che ne dà il tipo. L'elenco sopra di essi mostra ancora le animazioni, perché i cicli globali sono più in basso. Chiudi la finestra.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/mana-globalloop-play.webp"><img src="../img/mana-globalloop.webp" width="1280" height="740" loading="lazy" alt="L'area di lavoro Animazioni dopo la chiusura della finestra Sequenze: l'Editor TVAnim e la timeline nominano entrambi ManaTVGlobalLopp, e il righello della timeline va da 0 a 540."></a>
+  <figcaption><span class="ui">Sequenze</span>, <span class="ui">Nuova</span>, un nome, il tipo, nove secondi, <span class="ui">Crea</span>. L'immagine accanto ai passi è il modulo subito prima che venga premuto <span class="ui">Crea</span>.</figcaption>
+</figure>
+<p>Il nuovo ciclo è subito sulla timeline. Il suo nome è nella casella a sinistra della timeline e in cima all'<span class="ui">Editor TVAnim</span>, e il righello arriva a 540: nove secondi, ai sessanta fotogrammi al secondo della timeline. Mentre il ciclo sta fermo sulla timeline, la vista disegna il modello senza il suo spruzzo e la sua foschia. Tornano quando viene riprodotto.</p>
+
+<h2 id="keys">10. Due chiavi</h2>
+<p>Due chiavi bastano: dove stanno le UV quando il ciclo comincia, e dove stanno quando finisce. La texture si ripete, quindi delle UV spostate di una tessera esatta si trovano sulla stessa immagine. Partire una tessera da un lato e finire una tessera dall'altro rende uguali i due capi del ciclo.</p>
+<ol>
+  <li>Fai girare la rotellina sopra l'area di disegno per ridurre lo zoom, finché non c'è lo spazio di una tessera su ogni lato delle UV.</li>
+  <li>La testina è all'inizio del ciclo. Trascina dentro il riquadro, verso il basso e verso destra. Le UV scorrono sulla texture, un'etichetta al puntatore conta U e V, e un contorno resta dove stanno a riposo. Quando rilasci, la riga <span class="ui">Traslazione</span> mostra un segno di chiave e un 1: il trascinamento ha scritto una chiave.</li>
+  <li>Un trascinamento è a occhio, e i campi lo rendono esatto. Fai doppio clic su un campo per digitarvi, e dai un 1 a ciascuno dei due campi della riga: «Cambiare questo valore imposta una chiave sulla traccia alla testina».</li>
+  <li>Trascina il cursore di scorrimento in cima alla timeline fino alla sua fine, 540.</li>
+  <li>Trascina il riquadro verso l'alto e verso sinistra, oltre il punto in cui sta a riposo, e digita -1 in entrambi i campi. La riga conta 2 chiavi. La nota sotto le righe ricorda che due mesh indossano questo materiale, e si muovono entrambe.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-keys-play.webp"><img src="../img/mana-keys.webp" width="1280" height="803" loading="lazy" alt="L'Editor TVAnim con la testina a 540: il riquadro delle UV una tessera più in alto e a sinistra del loro contorno a riposo, e la riga Traslazione che indica 2 chiavi, Lineare, -1.000 e -1.000."></a>
+  <figcaption>Chiave 1 all'inizio, una tessera in basso e a destra. Chiave 2 alla fine, una tessera in alto e a sinistra.</figcaption>
+</figure>
+<p>Tra le due chiavi le UV attraversano due tessere intere in diagonale in nove secondi.</p>
+
+<h2 id="ease">11. Addolcisci partenza e arrivo</h2>
+<p>Una traccia nasce <span class="ui">Lineare</span>: una sola velocità costante da chiave a chiave. La registrazione dà invece allo scorrimento una pulsazione, lento in partenza dall'inizio, più veloce a metà, lento in arrivo alla fine. Per questo servono curve con maniglie.</p>
+<ol>
+  <li>Nella riga <span class="ui">Traslazione</span>, apri la casella che dice <span class="ui">Lineare</span> e scegli <span class="ui">Bézier</span>. Il suo suggerimento ricorda che la scelta è della traccia, non di questo ciclo: «Modifica questo attributo in ogni animazione».</li>
+  <li>Premi il pulsante all'estremità destra della riga: «Apri le curve di questa traccia in una finestra propria». Trascina l'angolo della nuova finestra per ingrandirla.</li>
+  <li>Il grafico ha il tempo lungo il lato superiore e il valore lungo il fianco. La traccia ha tre curve, X, Y e Z, e sopra il grafico tre pulsanti con quelle lettere. X e Y contengono i due numeri digitati nel passo 10, che sono uguali, quindi una curva sta esattamente sull'altra. Z non è usata e sta piatta a 0.</li>
+  <li>Fai clic sulla chiave all'estremità destra. Il suo tempo e i suoi valori compaiono sotto il grafico, e accanto a essa sulla curva compare una maniglia. Trascina la maniglia finché non è allo stesso livello della chiave. La curva ora si appiattisce mentre arriva.</li>
+  <li>Fai clic sulla chiave all'estremità sinistra e livella la sua maniglia allo stesso modo.</li>
+  <li>Questo ha dato forma alla curva che sta sopra, Y. Premi il pulsante Y per nasconderla, e sotto c'è X, ancora una linea retta. Livella anche le sue due maniglie, poi premi di nuovo Y per mostrarle entrambe.</li>
+  <li>Chiudi la finestra delle curve.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-ease-play.webp"><img src="../img/mana-ease.webp" width="1280" height="803" loading="lazy" alt="L'Editor TVAnim con la riga Traslazione impostata su Bézier, e la vista dietro di nuovo libera dopo la chiusura della finestra delle curve."></a>
+  <figcaption>Entrambe le curve lasciano la prima chiave in piano e raggiungono l'ultima in piano.</figcaption>
+</figure>
+<p><span class="ui">Piatta</span> sulla barra degli strumenti della finestra delle curve (<kbd>Maiusc</kbd>+<kbd>F</kbd>) livella una maniglia senza il trascinamento: «Livella ogni tangente selezionata: pendenza 0 su entrambi i lati della chiave».</p>
+
+<h2 id="play">12. Riproducilo</h2>
+<ol>
+  <li>Premi <span class="ui">Riproduci</span> sulla timeline, oppure <kbd>/</kbd>.</li>
+  <li>Orbita la vista mentre viene riprodotto.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mana-play-play.webp"><img src="../img/mana-play.webp" width="1120" height="703" loading="lazy" alt="Il ciclo in riproduzione: il riquadro delle UV a un certo punto del suo percorso nell'Editor TVAnim, e l'elementale nella vista visto di lato."></a>
+  <figcaption>Il riquadro scorre sull'area di disegno, i due numeri della riga scendono da 1 fino a -1, e sul modello la marmorizzazione scorre sul corpo mentre i fotogrammi vi passano attraverso.</figcaption>
+</figure>
+<p>A -1 la texture sta esattamente come a 1, a due tessere intere di distanza, quindi il ciclo si chiude senza stacco.</p>
+
+<h2 id="next">13. Conservalo</h2>
+<p><span class="ui">Salva</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) scrive il modello nel suo file <code>.wem</code>, e la prima volta chiede dove. <span class="ui">Esporta</span> invece lo converte, in un file per il gioco.</p>
+<p>È stato cambiato solo il materiale del corpo. Lo spruzzo alla sua base e la foschia sopra la sua testa sono effetti particellari e hanno ancora il colore dell'acqua: appartengono all'area di lavoro <a href="effects.html">Effetti</a>. Per che cos'altro possono fare un materiale e una timeline, vedi <a href="materials.html">Materiali</a> e <a href="animations.html">Animazioni</a>.</p>
+
+</article>
+    <footer>
+      <p>Le immagini sono prese dal programma e i nomi dei suoi controlli sono letti dai suoi stessi cataloghi, quindi una pagina descrive la build con cui è arrivata. Le immagini mostrano l'interfaccia in inglese.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III sono marchi di Blizzard Entertainment, Inc. WhiteoutFlakes è un progetto indipendente, non affiliato a Blizzard né da essa approvato, e legge solo risorse che l'utente possiede già.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

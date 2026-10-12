@@ -1,0 +1,42 @@
+{
+  "_lang": "Deutsch",
+  "title": "Mesh",
+  "standfirst": "Mesh bearbeitet die Oberfläche des Modells. Auf seiner obersten Ebene arbeitet es mit ganzen Meshes: welche es gibt, was jedes trägt, wie sie zusammengeführt und getrennt werden. Darunter ist es ein Modellierwerkzeug für Vertices, Kanten, Ränder und Polygone.",
+
+  "alt.shot": "Der Arbeitsbereich Mesh auf der Ebene Polygon: ein Held, mit seinen Polygonkanten gezeichnet, ein Teil seiner Robe ausgewählt, ein Menüband aus kleinen Symbolschaltflächen, rechts das Mesh-Panel mit einer Liste der Meshes und einem Feld aus Werkzeugschaltflächen, und sechs nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.mesh}} auf der Ebene {{UI:edit.mesh.level.polygon}}, mit einem ausgewählten Teil der Robe.",
+  "leg.level": "<strong>{{UI:ribbon.group.level}}.</strong> Was ein Klick auswählt: {{UI:edit.mesh.level.mesh}}, {{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} oder {{UI:edit.mesh.level.polygon}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Alles, nichts und die Umkehrung, Erweitern und Verkleinern, was verbunden ist, Schleifen und Ringe, das Umwandeln einer Auswahl in eine andere Ebene, und ob ein Ziehen ein Rahmen oder ein Lasso ist.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> Das Gizmo, sein Raum und sein Raster, und die Schalter, die ändern, was eine Bewegung tut.",
+  "leg.tools": "<strong>Die eigenen Gruppen der Ebene.</strong> Hier {{UI:ribbon.group.polygon}}, {{UI:ribbon.group.parts}} und {{UI:ribbon.group.topology}}. Jede Schaltfläche ist ein Symbol, und ihr Tooltip nennt ihren Namen.",
+  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.mesh}}.</strong> Die Liste der Meshes, die Hinweiszeile der Ebene und unter {{UI:edit.mesh.section.tool}} dieselben Werkzeuge als Schaltflächen, auf denen ihre Namen stehen.",
+  "leg.strip": "<strong>Die Leiste.</strong> Die Transformation als Zahlen.",
+
+  "for.p1": "Die Oberfläche eines Modells besteht aus einem oder mehreren Meshes, von denen jedes ein Material trägt. Eine Warcraft-III-Datei nennt sie Geosets. Auf der Ebene {{UI:edit.mesh.level.mesh}} listet das Panel sie auf, jedes mit einem Auge, das es in der Ansicht ausblendet, und zeigt ein Formular für die ausgewählten: Name, Material, Vertexfarbe und Alpha, Flags und Statistik. Das Menüband führt sie zusammen, dupliziert und löscht sie, erstellt neue Formen und enthält die Werkzeuge, die ein Mesh als Ganzes umarbeiten: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} und das {{UI:edit.mesh.tool.lattice}}.",
+  "for.p2": "Auf den vier Elementebenen wird die rechte Hälfte des Menübands zu den Werkzeugen dieser Ebene, und das Panel zeigt sie noch einmal mit Namen unter {{UI:edit.mesh.section.tool}}. In diesem Feld lernt man sie leichter kennen.",
+  "for.p3": "Ein Modell aus einem Spiel besteht nur aus Dreiecken. {{UI:edit.mesh.tool.to_quads}} und {{UI:edit.mesh.tool.to_polygons}} verbinden sie zu Vierecken und größeren Polygonen, mit denen sich arbeiten lässt, und behalten darunter die Dreiecke der Datei. Deshalb ist eine Kante hier nie eine Diagonale, und deshalb hat die Gruppe {{UI:ribbon.group.topology}} Werkzeuge, die nur die Dreiecke bestimmen.",
+
+  "controls.p1": "Die meisten davon zeigen eine Vorschau und warten auf {{KEY1:apply}}: siehe <a href=\"edit-mode.html#tools\">Werkzeuge, die erst zeigen</a>. Jedes arbeitet auf den Ebenen, auf denen es sinnvoll ist, und seine Schaltfläche liegt in der Gruppe dieser Ebene.",
+  "c.level": "{{UI:edit.mesh.level.vertex}}, {{UI:edit.mesh.level.edge}}, {{UI:edit.mesh.level.border}} und {{UI:edit.mesh.level.polygon}}, in dieser Reihenfolge. Die Taste der Ebene, auf der du gerade bist, oder {{KEYT:level_none}} führt zurück zu {{UI:edit.mesh.level.mesh}}.",
+  "c.shift.name": "<kbd>Umschalt</kbd> am Gizmo",
+  "c.shift": "Auf den Ebenen {{UI:edit.mesh.level.polygon}}, {{UI:edit.mesh.level.border}} und {{UI:edit.mesh.level.edge}} arbeitet <kbd>Umschalt</kbd>, zu Beginn eines Ziehens gehalten, an neuer Geometrie statt an der Auswahl: {{UI:edit.move}} extrudiert, {{UI:edit.scale}} fügt einen Ring ein und {{UI:edit.rotate}} klappt um ein Scharnier. Es ist fertig, sobald die Maustaste losgelassen wird, ohne einen Kasten zum Bestätigen.",
+  "c.delete": "Löscht die ausgewählten Polygone und hinterlässt ein Loch, während {{UI:edit.mesh.tool.remove}} die Oberfläche über dem schließt, was es herausnimmt.",
+
+  "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Ist es aus, nimmt ein Klick oder ein Rahmen nur, was dir zugewandt ist.",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",
+  "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}.</strong> {{UIT:edit.mesh.tool.preserve_uvs.tip}}.",
+  "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}.</strong> {{UIT:edit.mesh.transform.recompute_normals.tip}}.",
+  "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong> und <strong>{{UI:edit.mesh.transform.weld_on_snap}}.</strong> {{UIT:edit.mesh.transform.snap_vertex.tip}}. {{UIT:edit.mesh.transform.weld_on_snap.tip}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> Für ein Mesh bedeuten die vier: {{UIT:edit.space.mesh.tip}}.",
+  "s.hidden": "<strong>Was gezeichnet wird.</strong> Das Auge eines Meshes im Panel blendet es nur in der Ansicht aus. {{UI:viewport.geosets}}, auf der dritten Plakette der <a href=\"navigation.html#menu-modes\">Ansichtsleiste</a>, hat dieselben Häkchen Geoset für Geoset, mit {{UI:viewport.geosets.show_all}} und {{UI:viewport.geosets.hide_all}}. {{UI:viewport.show.hidden_meshes}}, darunter, zeichnet einen Geist jedes Meshes, das das Modell selbst in Ruhe ausblendet.",
+  "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>, in der Gruppe {{UI:ribbon.group.lods}} auf der Ebene {{UI:edit.mesh.level.mesh}}. {{UIT:edit.mesh.lods.generate.tip}}. Ist es an, wählt {{UI:menu.debug.lod}} auf der zweiten Plakette der Ansichtsleiste eine dieser Stufen zum Ansehen, und {{UI:edit.mesh.lods.preview}} im Panel ist dieselbe Wahl: {{UIT:edit.mesh.lods.preview.tip}}.",
+
+  "w.1": "Wähle die Ebene: {{KEY:level_1}} bis {{KEY:level_4}}.",
+  "w.2": "Wähle aus. Ein Klick, <kbd>Umschalt</kbd> zum Hinzufügen, ein Doppelklick für eine Schleife. {{KEY:select_linked}} nimmt alles, was mit der Auswahl verbunden ist, und {{KEY:select_grow}} erweitert sie um einen Ring.",
+  "w.3": "Bewege die Auswahl mit dem Gizmo, oder starte ein Werkzeug: aus dem Menüband, aus dem Schaltflächenfeld des Panels, aus dem Rad oder über seine Taste.",
+  "w.4": "Passe die Vorschau an, dann {{KEY1:apply}}. {{KEY:undo}} nimmt das ganze Werkzeug zurück.",
+  "work.tutorial": "Das <a href=\"tutorial-house.html\">Tutorial</a> baut auf diese Weise ein Haus, ausgehend von einem Quader.",
+  "note": "<strong>Neue Oberfläche braucht eine Textur.</strong> Ein Werkzeug, das Polygone erzeugt, kann nicht erfinden, was auf sie gemalt ist. Der Tooltip von {{UI:edit.mesh.tool.extrude}} sagt es selbst: „{{UIT:edit.mesh.tool.extrude.tip}}“. Wickle in <a href=\"uv.html\">UV</a> ab, was ein Werkzeug erzeugt hat.",
+
+  "next": "Weiter: UV"
+}

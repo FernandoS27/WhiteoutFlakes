@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: eine Ruhehaltung für den Grunzer - WhiteoutFlakes-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Für die linke Hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Zwei Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#controls">Die Bedienelemente der Animationsübertragung</a>
+<a class="sec" href="workshop.html#work">So läuft die Arbeit</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profile und Materialien für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Sehen, was fehlt</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#more">5. Drei weitere, durch die anderen zwei Türen</a>
+<a class="sec" href="tutorial-materials.html#material">6. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#save">10. Ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-repose">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: eine Ruhehaltung für den Grunzer</h1>
+<p class="standfirst">Ein Modell der Definitive Edition von Warcraft III spielt, wie es soll, und ruht, wie es nicht soll: Wenn keine Animation ihn bewegt, ist der Grunzer eine verdrehte Hocke mit der Axt über dem Kopf. <span class="ui">Posieren</span> gibt ihm eine Ruhehaltung, an der sich arbeiten lässt. Ein Druck stellt ihn in die Haltung, in der sein Reforged-Modell ruht, der Kopf und die Hände werden von Hand gesetzt, und die Haltung wird zur Ruhehaltung, während jede Animation spielt wie zuvor. Acht Schritte, jeder ein Clip, den du abspielen kannst, alle in <span class="ui">Knoten</span>.</p>
+
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/repose-before.webp" width="800" height="760" loading="lazy" alt="Der Grunzer im Arbeitsbereich Knoten, so wie seine Datei ihn ruhen lässt: gehockt und verdreht, der Axtarm über dem Kopf, sein Skelett in Weiß über ihn gezeichnet.">
+    <figcaption>Die Ruhehaltung, die das Spiel ausliefert.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/repose-done.webp" width="800" height="760" loading="lazy" alt="Derselbe Grunzer steht frontal zur Ansicht, die Arme seitlich nach unten gestreckt, sein Skelett in Weiß.">
+    <figcaption>Die Ruhehaltung nach Schritt 7.</figcaption>
+  </figure>
+</div>
+<p>Die <strong>Ruhehaltung</strong> ist, wie ein Modell dasteht, wenn nichts es animiert. Das Spiel zeigt sie nie, weil immer eine Animation spielt, und jede Animation sagt, wohin jeder Knochen kommt, gleich wie die Ruhehaltung war. Der Editor zeigt sie die ganze Zeit: <span class="ui">Knoten</span> öffnet sich auf ihr, und Modellieren, Skinning und Posieren gehen alle von ihr aus. Die Modelle von Reforged ruhen stehend, die Arme seitlich nach unten gestreckt. Die der Definitive Edition tun das nicht, und bevor sich mit einem davon viel anderes machen lässt, muss es aufgerichtet werden. Das tut diese Seite.</p>
+<p>Die Schritte folgen einer Aufnahme, in der das gemacht wird, und jeder nennt, was gedrückt wurde und warum es funktioniert. Das Modell kommt aus den eigenen Archiven des Spiels; das hier braucht also Warcraft III mit den Grafiken der Definitive Edition, dort installiert, wo das Programm es finden kann. Nichts wird ins Spiel zurückgeschrieben. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href="index.html">Das Fenster</a>, und <a href="nodes.html">Knoten</a> für den Arbeitsbereich, in dem das geschieht.</p>
+<div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen in der Aufnahme wurden gekürzt.</p></div>
+<div class="note warn"><p><strong>Ein bernsteinfarben umrandeter Kasten ist eine Warnung.</strong> Die Aufnahme ist ein erster Versuch, und man sieht es ihr an: Sie dreht das falsche Gelenk, macht zweimal ein Ziehen rückgängig, bewegt jede Hand nach Augenmaß, hakt ein Kästchen an, das sie nicht brauchte, und hört auf, ohne zu speichern. Jede Stelle ist dort markiert, wo sie passiert, zusammen mit dem, was stattdessen zu tun ist.</p></div>
+
+<h2 id="tools">Was dabei verwendet wird</h2>
+<p>Acht Dinge, in den eigenen Worten des Programms. Die Schritte unten sagen, wann jedes gedrückt wird.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Werkzeug</th><th>Wo</th><th>Was sein Tooltip sagt</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Modell bearbeiten</span></td><td>Das Menüband, in <span class="ui">Vorschau</span></td><td>Dieses Modell in ein bearbeitbares Dokument umwandeln</td><td></td></tr>
+      <tr><td><span class="ui">Posieren</span></td><td>Gruppe <span class="ui">Transformieren</span> des Menübands</td><td>Posieren: Bewege oder drehe einen beliebigen Knoten, und das Mesh folgt; wenn die Haltung stimmt, mach sie zur Ruhehaltung. Das T-Pose-Werkzeug ist darin.</td><td></td></tr>
+      <tr><td><span class="ui">Berechnen</span></td><td>Der Tab <span class="ui">Posieren</span></td><td>Jedes Glied, das der Rig-Eintrag benennt, auf seine kanonische Richtung strecken. Von Hand Bewegtes bleibt unangetastet.</td><td></td></tr>
+      <tr><td><span class="ui">Liste</span></td><td>Gruppe <span class="ui">Auswahl</span> des Menübands</td><td>Aus einer Liste aller Knoten des Modells auswählen: Zeilen im Baum anklicken (Strg und Umschalt fügen hinzu), dann Auswählen.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Verschieben</span>, <span class="ui">Drehen</span></td><td>Gruppe <span class="ui">Transformieren</span> des Menübands</td><td>Die zwei Gizmos. Solange <span class="ui">Posieren</span> an ist, geht das, was sie bewegen, in die Haltung, und das Mesh folgt.</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Auto-IK</span></td><td>Unter <span class="ui">Raum</span> und <span class="ui">Raster</span>, solange <span class="ui">Posieren</span> an ist</td><td>Auto-IK beim Posieren: an, greift Verschieben mit einer Hand oder einem Fuß, schwenkt einen Ellbogen oder ein Knie und bewegt den Körper, während die aufgesetzten Füße stehen bleiben; aus, verschiebt es den Knoten selbst. So oder so geht die Änderung in die Haltung, nicht in einen Key.</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Spiegeln</span></td><td>Oben im Tab <span class="ui">Posieren</span></td><td>Eine Gliedmaße oder ein frei verschobener oder gedrehter Knoten nimmt das Gegenstück auf der anderen Seite mit, an der Figur gespiegelt.</td><td></td></tr>
+      <tr><td><span class="ui">Als Ruhehaltung übernehmen</span></td><td>Am Ende des Tabs <span class="ui">Posieren</span></td><td>Mesh, Pivots, Bind-Frames und jeden Key auf diese Haltung setzen und die Haltung leeren. Die Animationen laufen unverändert.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Zwei Wörter ziehen sich durch alles. Die <strong>Haltung</strong> ist das, was <span class="ui">Posieren</span> aufbaut: eine Drehung oder eine Verschiebung für jedes Gelenk, über die Ruhehaltung gelegt und so leicht verworfen, wie sie gemacht wurde. Die <strong>Ruhehaltung</strong> ist das Modell selbst. Nichts in den Schritten 3 bis 6 rührt das Modell an; Schritt 7 tut es, einmal.</p>
+
+<h2 id="open">1. Den Grunzer öffnen</h2>
+<p>Die Grafiken der Definitive Edition liegen im Ordner <code>_de.w3mod</code> des Spiels. Die von Reforged liegen daneben, in <code>_hd.w3mod</code>.</p>
+<ol>
+  <li>Drücke <span class="ui">Speicher</span> in der Gruppe <span class="ui">Werkzeuge</span> des Menübands. Der <span class="ui">Speicher-Explorer</span> öffnet sich über der Ansicht.</li>
+  <li>Mit Warcraft III als gewähltem Spiel gehe durch <code>_de.w3mod</code>, <code>units</code> und <code>orc</code> hinunter zu <code>grunt</code>. Der Explorer der Aufnahme listet die Dateien als Baum auf und ist schon dort, von einem früheren Besuch.</li>
+  <li>Doppelklicke auf <code>grunt.mdx</code>. Das Modell öffnet sich in einem eigenen Tab und spielt, und die Zeile oben rechts im Fenster nennt seinen vollen Pfad.</li>
+  <li>Schließe den Explorer mit dem Kreuz in seiner Ecke.</li>
+  <li>Die Aufnahme wählt dann <code>Stand 1</code> in der Liste <span class="ui">Animation</span> des Menübands und dreht die Ansicht nach vorn. Der Grunzer steht und atmet wie im Spiel. Nichts hier sieht falsch aus.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-open-play.webp"><img src="../img/repose-open.webp" width="1280" height="740" loading="lazy" alt="Der Grunzer von vorn in der Vorschau, stehend, die Axt tief gehalten, und das Menüband darüber zeigt die Animation Stand 1."></a>
+  <figcaption>Das Modell, wie das Spiel es abspielt. Der Fehler steckt in einer Haltung, die keine Animation zeigt.</figcaption>
+</figure>
+
+<h2 id="edit">2. In den Bearbeitungsmodus und zu Knoten</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-optimize.webp" width="340" height="292" loading="lazy" alt="Die Liste unter Modell bearbeiten: sechs angehakte Optionen, eine nicht angehakte, und die Schaltflächen Bearbeiten und Abbrechen, mit dem Zeiger auf Bearbeiten.">
+  </figure>
+  <div>
+    <ol>
+      <li>Drücke <span class="ui">Modell bearbeiten</span>: „Dieses Modell in ein bearbeitbares Dokument umwandeln“. Darunter klappt eine Liste dessen auf, was die Umwandlung aufräumen darf.</li>
+      <li>Lass <span class="ui">Knochen behalten, die die T-Pose liest</span> angehakt, wie es ist. Der Tooltip dazu: „Nur beim Wechsel in den Bearbeitungsmodus. Die Gelenke jeder Gliedmaße und jeder Knochen ihrer Hand oder ihres Fußes bleiben, damit das T-Pose-Werkzeug beim Posieren Hände und Füße so ausrichtet und dreht wie am Modell im Originalzustand.“ Drücke dann <span class="ui">Bearbeiten</span>.</li>
+      <li>Wähle in der Seitenleiste <span class="ui">Knoten</span>.</li>
+      <li>Die Animation hält an, und das Modell geht in seine Ruhehaltung. An diese bindet die Datei ihr Mesh: eine Hocke, halb von der Vorderseite weggedreht, ein Arm über dem Kopf. Die roten und weißen Stücke an seiner Hüfte sind die blutigen Reste seiner Verwesungsanimation, die die anderen Animationen außer Sicht halten.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-edit-play.webp"><img src="../img/repose-edit.webp" width="1280" height="740" loading="lazy" alt="Das Fenster im Bearbeitungsmodus, Knoten leuchtet in der Seitenleiste, und der Grunzer hockt rechts in der Ansicht, sein Skelett über ihn gezeichnet."></a>
+  <figcaption><span class="ui">Modell bearbeiten</span>, <span class="ui">Bearbeiten</span>, dann <span class="ui">Knoten</span> in der Seitenleiste. Unterwegs ruht der Zeiger einen Moment auf <span class="ui">UV</span>; es wird nicht gedrückt.</figcaption>
+</figure>
+<div class="note"><p><strong>Warum eine solche Ruhehaltung richtig spielt.</strong> Ein Key sagt, wohin ein Knochen kommt, gemessen von dort, wo er ruht. Lass einen Knochen schlecht ruhen und gib jedem Key die Drehung, die das aufhebt, und die Animation sieht genauso aus wie eine auf einer guten Ruhehaltung. Viele Dateien der Definitive Edition sind so, und deshalb sieht es niemand, der das Spiel spielt.</p></div>
+
+<h2 id="solve">3. Posieren einschalten und berechnen</h2>
+<p>In <span class="ui">Knoten</span> verschieben <span class="ui">Verschieben</span> und <span class="ui">Drehen</span> das Skelett unter der Haut und lassen das Mesh, wo es ist. <span class="ui">Posieren</span> ändert das: „Posieren: Bewege oder drehe einen beliebigen Knoten, und das Mesh folgt; wenn die Haltung stimmt, mach sie zur Ruhehaltung. Das T-Pose-Werkzeug ist darin.“</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-report.webp" width="315" height="545" loading="lazy" alt="Der Abschnitt T-Pose nach der Berechnung: die fünf Häkchen, die Schaltflächen HD-A-Pose und Strenges T, ein Schieberegler bei 45 Grad, die Zeile HD-Zwilling: grunt, die Schaltfläche Berechnen und darunter vier Zeilen für die Arme und Beine und die Zeile Nichts liegt mehr als 5 Grad daneben.">
+    <figcaption>Der Bericht unter <span class="ui">Berechnen</span>. Eine Zeile pro Gliedmaße: wie weit sie gedreht wurde, woher ihr Ziel kam und ob sie dort angekommen ist.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Drücke <span class="ui">Posieren</span> in der Gruppe <span class="ui">Transformieren</span> des Menübands. Das Panel wechselt auf seinen Tab <span class="ui">Posieren</span>, und <span class="ui">Auto-IK</span> erscheint, leuchtend, unter <span class="ui">Raum</span> und <span class="ui">Raster</span>.</li>
+      <li>Der Abschnitt <span class="ui">T-Pose</span> des Tabs hat fünf Häkchen. <span class="ui">Arme</span>, <span class="ui">Beine</span>, <span class="ui">Hände und Füße</span> und <span class="ui">Symmetrie</span> sind von Anfang an angehakt. Die Aufnahme hakt auch <span class="ui">Wirbelsäule und Kopf</span> an, damit die Berechnung auch die Wirbelsäule, den Hals und den Kopf drehen darf.</li>
+      <li>Unter den Häkchen steht eine Zeile „HD-Zwilling: grunt“. Das Programm hat im Spiel das Reforged-Modell derselben Einheit gefunden, und jeder Knochen wird dorthin ausgerichtet, wohin der Knochen jenes Modells zeigt. Ohne Zwilling sind die Ziele eine Pose, die über die Modelle von Reforged insgesamt gemessen wurde.</li>
+      <li>Drücke <span class="ui">Berechnen</span>: „Jedes Glied, das der Rig-Eintrag benennt, auf seine kanonische Richtung strecken. Von Hand Bewegtes bleibt unangetastet.“ Auf dem Weg dorthin lässt die Aufnahme den Zeiger auf <span class="ui">HD-A-Pose</span> ruhen, deren Tooltip sagt, was die Pose ist: „Arme 45 Grad gesenkt und 11 nach hinten, Ellbogen 21, Knie gebeugt, Füße 11 Grad nach außen: die Pose, in der jedes Reforged-HD-Rig ausgeliefert wird.“</li>
+      <li>Der Grunzer steht. Die oberste Zeile des Tabs lautet „18 posiert, 0 deine“: Achtzehn Gelenke wurden gedreht, keines davon von Hand. Der Name des Tabs bekommt einen Punkt, weil die Haltung eine Änderung wie jede andere ist und <span class="ui">Rückgängig</span> sie zurücknimmt.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-solve-play.webp"><img src="../img/repose-solve.webp" width="1280" height="785" loading="lazy" alt="Der Grunzer steht nach der Berechnung in der Ansicht, die Arme seitlich nach unten gestreckt, daneben der Tab Posieren, der vier Gliedmaßen als am Ziel aufführt."></a>
+  <figcaption><span class="ui">Posieren</span>, ein Häkchen und <span class="ui">Berechnen</span>. Die Arme wurden um 89 und 67 Grad gedreht und die Beine um 67 und 99, um hierher zu kommen.</figcaption>
+</figure>
+<div class="note"><p><strong>Das Modell hat sich noch nicht geändert.</strong> Die Haltung liegt über der Ruhehaltung, und das Mesh, die Pivots und die Keys sind, wie sie waren. Halte <kbd>Leertaste</kbd> gedrückt, um die Ruhehaltung anstelle der Haltung zu sehen. <span class="ui">Haltung verwerfen</span>, am Ende des Tabs, leert die Haltung: „Jeden Knoten in einem Schritt in seine Ruhehaltung zurücksetzen.“</p></div>
+
+<h2 id="head">4. Den Kopf heben</h2>
+<p>Die Berechnung lässt den Kopf des Grunzers gesenkt und zur Seite gedreht, das Gesicht unter den Hörnern. Der Bericht hat nichts einzuwenden: Seine Zeile <span class="ui">Kopf</span> vergleicht den Knochen, der vom letzten Gelenk des Halses zum Kopf hinaufläuft, mit dem des Zwillings. Sie sieht nicht darauf, wohin das Gesicht zeigt, und nach ihrem Maß stimmt dieser Kopf. Das Auge sagt etwas anderes, und die nächsten zwei Schritte werden nach Augenmaß gemacht.</p>
+<ol>
+  <li>Drücke <span class="ui">Liste</span> in der Gruppe <span class="ui">Auswahl</span> des Menübands (<kbd>L</kbd>). Tippe <code>head</code> in das Feld oben: Der Baum behält die Zeilen, die passen, und die Zeilen über ihnen. Klicke auf <code>bone_head</code> und drücke <span class="ui">Auswählen</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-list-play.webp"><img src="../img/repose-list.webp" width="1280" height="871" loading="lazy" alt="Der Grunzer von vorn nach der Berechnung, den Kopf gesenkt, und das Gizmo sitzt nun an seinem Kopf."></a>
+  <figcaption><span class="ui">Liste</span>, <code>head</code>, <code>bone_head</code>, <span class="ui">Auswählen</span>. Die Gelenke eines Halses sitzen ineinander, und ein Klick in die Ansicht nimmt das, was am nächsten liegt. Ein Name ist sicherer.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Der erste Versuch der Aufnahme gilt dem falschen Gelenk.</strong> Vor diesem Clip öffnet sie <span class="ui">Liste</span>, tippt <code>head</code> und wählt <code>neck_C0_1_jnt</code>, zwei Zeilen über <code>bone_head</code>. Sie dreht dieses Gelenk zweimal mit <span class="ui">Drehen</span> und nimmt die zweite Drehung mit <span class="ui">Rückgängig</span> zurück. Die erste, zehn Grad, bleibt bis zum Ende in der Haltung, als eine der unter „deine“ gezählten. Wenn du ein Gelenk gedreht hast, das du nicht meintest, drücke <span class="ui">Rückgängig</span> (<kbd>Strg</kbd>+<kbd>Z</kbd>), bis die Zahl oben im Tab wieder ist, was sie war.</p></div>
+<ol start="2">
+  <li>Wähle <span class="ui">Verschieben</span> (<kbd>W</kbd>). Eine Plakette neben dem Gizmo sagt, was ein Ziehen tun wird, und am Kopf steht darauf <span class="ui">Kette</span>: Der Kopf geht dorthin, wohin er gezogen wird, und die Gelenke des Halses beugen sich, um es zuzulassen.</li>
+  <li>Lass die Kamera kreisen, bis du den Kopf von einer Seite siehst. Ziehe eines der Quadrate des Gizmos, die in einer Ebene bewegen, nach oben und hinten, bis der Kopf über den Schultern sitzt. Die Aufnahme zieht ein Quadrat von schräg vorn, dann einen Pfeil, von vorn gesehen, um den Kopf zu zentrieren.</li>
+  <li>Die oberste Zeile des Tabs zählt nun, was von Hand gesetzt wurde, und auf der Schaltfläche steht „Lösen — behält deine 2“: Eine zweite Berechnung würde diese Gelenke in Ruhe lassen.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-move-play.webp"><img src="../img/repose-head-move.webp" width="1280" height="785" loading="lazy" alt="Der Grunzer von vorn mit aufrechtem Kopf, dem Gizmo Verschieben am Kopf und darunter einer Plakette, auf der Kette steht."></a>
+  <figcaption><span class="ui">Verschieben</span> am Kopf, mit <span class="ui">Auto-IK</span> an. Der Hals beugt sich, und der Kopf kommt mit ihm hoch.</figcaption>
+</figure>
+<div class="note"><p><strong>Der Bericht führt nun den Kopf auf, 45 Grad daneben, wenn dieser Schritt erledigt ist.</strong> Den Kopf zu heben hat den Knochen, den diese Zeile misst, von dem des Zwillings wegbewegt. Bei diesem Modell stimmen die Zeile und das Auge nicht überein, und nichts liest die Zeile, wenn die Haltung zur Ruhehaltung wird. Richte dich nach dem Auge.</p></div>
+<div class="note warn"><p><strong>Ein Ziehen, das zu weit geht, wird rückgängig gemacht, nicht zurückgezogen.</strong> Nach diesem Clip zieht die Aufnahme den Kopf noch einmal von der Seite, der Bericht springt, und sie drückt <span class="ui">Rückgängig</span>. Das ist die richtige Antwort: <span class="ui">Rückgängig</span> setzt jedes Gelenk des Halses genau zurück, und ein zweites Ziehen nach Augenmaß tut das nicht.</p></div>
+
+<h2 id="turn">5. Den Kopf nach vorn drehen</h2>
+<ol>
+  <li>Wähle, während der Kopf noch ausgewählt ist, <span class="ui">Drehen</span> (<kbd>E</kbd>). Auf der Plakette steht <span class="ui">Drehen</span>, und das Gizmo ist ein Satz von Ringen, einer für jede Achse.</li>
+  <li>Ziehe den Ring, der flach um den Kopf liegt, um ihn nach vorn zu richten. Die Anzeige am Gizmo folgt dem Ziehen; die Aufnahme hört bei 37 Grad auf.</li>
+  <li>Lass die Kamera über den Scheitel und um den Rücken kreisen, um zu sehen, was noch fehlt, und ziehe dann einen aufrechten Ring, um das Gesicht nach oben zu kippen: 17 Grad in der Aufnahme.</li>
+  <li>Sieh von vorn hin. Das Gesicht blickt geradeaus, und die oberste Zeile lautet „19 posiert, 3 deine“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-head-turn-play.webp"><img src="../img/repose-head-turn.webp" width="1280" height="785" loading="lazy" alt="Der Grunzer von schräg vorn, der Kopf aufrecht und nach vorn gerichtet, sein Skelett über ihn gezeichnet und nichts ausgewählt."></a>
+  <figcaption>Zwei Ringe: einer, um den Kopf nach vorn zu richten, einer, um ihn nach oben zu kippen.</figcaption>
+</figure>
+<div class="note"><p><strong>Die Kopfzeile des Berichts bewegt sich nicht, während du drehst.</strong> Sie misst den Knochen, der zum Kopf hinaufläuft, und eine Drehung um das eigene Gelenk des Kopfs lässt diesen Knochen, wo er ist. In der Zeile steht 45.1 vor diesen zwei Drehungen und nach ihnen.</p></div>
+
+<h2 id="hands">6. Die Hände nach außen holen</h2>
+<p>Dieser Schritt ist Geschmackssache. Die Berechnung hat die Arme dorthin gesetzt, wo der Reforged-Grunzer sie hat. Die Aufnahme will die Hände weiter vom Körper weg.</p>
+<ol>
+  <li>Klicke auf das Gelenk an einem Handgelenk. Den Zeiger auf einem Gelenk ruhen zu lassen nennt es, bevor du klickst: Dieses ist <code>arm_L0_end_jnt</code>.</li>
+  <li>Wähle <span class="ui">Verschieben</span>. An einer Hand steht auf der Plakette <span class="ui">Greifen</span>: Die Hand geht dorthin, wohin sie gezogen wird, und der Ellbogen und die Schulter drehen sich, damit sie hinreicht.</li>
+  <li>Drehe die Ansicht nach vorn und ziehe das Quadrat des Gizmos nach außen. Klicke dann auf das andere Handgelenk, <code>arm_R0_end_jnt</code>, und mache dasselbe.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-hands-play.webp"><img src="../img/repose-hands.webp" width="1280" height="785" loading="lazy" alt="Der Grunzer von vorn, beide Arme etwas weiter ausgestellt als zuvor, mit dem Gizmo Verschieben an seinem rechten Handgelenk."></a>
+  <figcaption>Ein Handgelenk, <span class="ui">Verschieben</span>, ein Ziehen; dann das andere Handgelenk.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Jede Hand wird nach Augenmaß gezogen, und die zwei Arme fallen am Ende verschieden aus.</strong> Der Bericht hat den linken Arm 11.2 und 12.5 Grad neben seinem Ziel und den rechten 9.4 und 11.0. Hake vor dem ersten Ziehen <span class="ui">Spiegeln</span> oben im Tab an: „Eine Gliedmaße oder ein frei verschobener oder gedrehter Knoten nimmt das Gegenstück auf der anderen Seite mit, an der Figur gespiegelt.“ Ein Ziehen bewegt dann beide Arme gleich, und das zweite ist nicht nötig.</p></div>
+<figure class="cut">
+  <img src="../img/repose-off.webp" width="315" height="168" loading="lazy" alt="Die Liste Noch daneben des Berichts: vier Zeilen für die zwei Arme, zwischen 9.4 und 12.5 Grad daneben, und eine für den Kopf mit 45.1.">
+  <figcaption>Was der Bericht nach beiden Zügen sagt.</figcaption>
+</figure>
+
+<h2 id="rest">7. Zur Ruhehaltung machen</h2>
+<ol>
+  <li>Klicke auf einen leeren Teil der Ansicht, sodass nichts ausgewählt ist, und lass die Kamera um die Figur kreisen. Das ist der letzte Blick, bevor sich das Modell ändert.</li>
+  <li>Scrolle den Tab bis an sein Ende. <span class="ui">Animationen</span> steht auf <span class="ui">laufen wie bisher</span>: „Jeder Clip sieht genau aus wie vorher: nur die Ruhehaltung ändert sich. Was eine wiederhergestellte T-Pose braucht.“ Lass es so.</li>
+  <li><span class="ui">Was das bewirken würde</span> führt auf, was die Änderung kosten wird, bevor du den Preis zahlst. Lies es; die Liste neben dem Bild sagt, was die Zeilen bedeuten.</li>
+  <li>Drücke <span class="ui">Als Ruhehaltung übernehmen</span>: „Mesh, Pivots, Bind-Frames und jeden Key auf diese Haltung setzen und die Haltung leeren. Die Animationen laufen unverändert.“ Die oberste Zeile geht zurück auf „0 posiert, 0 deine“. Die Figur bewegt sich nicht: Die Haltung ist jetzt die Ruhehaltung, und nichts liegt über ihr.</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/repose-would.webp" width="315" height="605" loading="lazy" alt="Das Ende des Tabs Posieren: Animationen auf laufen wie bisher gestellt, Animationen bevorzugen angehakt, fünf Zeilen unter Was das bewirken würde, vierzehn Zeilen, die mit ungleichmäßige Skalierung beginnen, und die Schaltflächen Als Ruhehaltung übernehmen und Haltung verwerfen.">
+  </figure>
+  <div>
+    <ul>
+      <li><strong>19 posiert; 121 Knoten bewegen sich mit.</strong> Die Gelenke der Haltung und alles, was an ihnen hängt.</li>
+      <li><strong>Vertices bewegt.</strong> Das Mesh wird stehend neu aufgebaut: Jeder Vertex kommt dorthin, wohin seine Knochen ihn nun setzen.</li>
+      <li><strong>63188 Keys neu geschrieben, 37 hinzugefügt.</strong> Jeder Key jeder Animation wird von der neuen Ruhehaltung aus neu gemessen. So kommen die Animationen gleich heraus.</li>
+      <li><strong>Schlechtester Vertex 15.74% des Modells.</strong> Ein Vertex, der einem Knochen folgt, landet genau. Einer, den sich mehrere Knochen teilen, wird von jedem in eine andere Richtung gezogen, und das ist das Weiteste, um das einer gezogen wurde, als Anteil an der Größe des Modells.</li>
+      <li><strong>Ungleichmäßige Skalierung</strong>, eine Zeile pro Knoten. Diese Gelenke tragen eine Skalierung, die nicht auf jeder Achse gleich ist, und die kann ein Wechsel der Ruhehaltung nicht sauber mitnehmen. Sie werden aufgeführt und bleiben, wie sie sind.</li>
+    </ul>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/repose-rest-play.webp"><img src="../img/repose-rest.webp" width="1280" height="785" loading="lazy" alt="Der Grunzer steht, von vorn gesehen, sein Skelett in Weiß, und die oberste Zeile des Tabs Posieren lautet 0 posiert, 0 deine."></a>
+  <figcaption>Ein Blick ringsum, das Ende des Tabs und <span class="ui">Als Ruhehaltung übernehmen</span>.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Die Aufnahme hakt zuerst <span class="ui">Animationen bevorzugen</span> an und hätte es nicht gebraucht.</strong> Der Tooltip dazu: „Jeden Vertex auf die Ruhelage lösen, die sich über die Clips am wenigsten bewegt, statt ihn einmal zu skinnen. Das senkt die schlecht versorgten Vertices um etwa ein Drittel und verschiebt das Ruhenetz selbst um einige Prozent des Modells — deshalb ist die saubere Haltung die Voreinstellung.“ Im Bericht der Aufnahme hebt das Häkchen die bewegten Vertices von 8070 auf 8662, fügt die Zeile „Ruhenetz verschiebt sich um 4.76% des Modells“ hinzu und lässt den schlechtesten Vertex, wo er war, weil diese Zeile etwas misst, das das Häkchen nicht ändert. Für eine Ruhehaltung, an der du arbeiten willst, lass das Häkchen weg: Die Ruhehaltung, die du bekommst, ist dann genau die Haltung, die du gemacht hast.</p></div>
+
+<h2 id="preview">8. Abspielen</h2>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Vorschau</span>. <code>Stand 1</code> spielt wie in Schritt 1.</li>
+  <li>Wähle <code>Walk 1</code> in der Liste <span class="ui">Animation</span>, lass die Kamera kreisen und gehe zurück zu <code>Stand 1</code>. Die Animationen sind die, die das Spiel ausliefert, auf einer Ruhehaltung, die es nicht ausliefert.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/repose-preview-play.webp"><img src="../img/repose-preview.webp" width="1280" height="600" loading="lazy" alt="Der Grunzer in der Vorschau von vorn, stehend, die Axt tief gehalten, wie in Schritt 1."></a>
+  <figcaption>Dieselben zwei Animationen wie vor der Änderung.</figcaption>
+</figure>
+
+<h2 id="save">Dann speichern</h2>
+<div class="note warn"><p><strong>Die Aufnahme hört hier auf, ohne zu speichern.</strong> Der Punkt ist noch am Namen des Tabs, und den Tab zu schließen würde die neue Ruhehaltung verlieren.</p></div>
+<ol>
+  <li>Drücke <span class="ui">Speichern</span> im Menüband (<kbd>Strg</kbd>+<kbd>S</kbd>). Das Modell kam aus dem Spiel und hat noch keine eigene Datei, also fragt das erste Speichern nach einem Namen. Der Tooltip dazu: „Das Modell als WEM-Datei (.wem) speichern; spätere Speichervorgänge schreiben ohne Nachfrage dorthin“.</li>
+  <li>Für eine Datei, die das Spiel liest, drücke <span class="ui">Exportieren</span> und wähle <span class="ui">Als MDX exportieren</span>.</li>
+</ol>
+<p>So oder so bleiben die eigenen Dateien des Spiels, wie sie waren. Das Modell wurde aus seinen Archiven gelesen, und was du speicherst, ist eine Datei von dir.</p>
+
+<h2 id="next">Wie es weitergeht</h2>
+<p>Der Tab enthält mehr, als die Aufnahme verwendet. <span class="ui">Strenges T</span> berechnet ein T wie aus dem Lehrbuch anstelle der Pose von Reforged: „Arme waagerecht, jedes Gelenk gerade, Füße nach vorn: für ein Retargeting auf ein Rig, das ein Lehrbuch-T erwartet.“ <span class="ui">Aus einem Clip</span> geht von einem Moment einer Animation aus: „Die ganze Haltung durch den Clip in diesem Moment ersetzen. Danach ist es eine Haltung wie jede andere: von Hand korrigieren und zur Ruhehaltung machen.“ Und die vier Schaltflächen unter <span class="ui">Auswahl</span> wirken auf die Gelenke, die du ausgewählt hast: <span class="ui">Nullen</span>, <span class="ui">Von der anderen Seite spiegeln</span>, <span class="ui">Diese Gliedmaße strecken</span> und <span class="ui">Wie der Zwilling</span>.</p>
+<p>Der Grunzer steht nun, wenn nichts ihn bewegt, und die Arbeitsbereiche, die von der Ruhehaltung ausgehen, haben etwas, wovon sie ausgehen können: <a href="mesh.html">Mesh</a>, um seine Form zu ändern, <a href="skin.html">Skin</a> für seine Gewichte, <a href="animations.html">Animationen</a>, um ihn zu posieren und zu keyen. Jedes andere Modell der Definitive Edition wird auf dieselbe Weise aufgerichtet, und wenn die Berechnung nichts hinterlässt, was du ändern willst, sind die Schritte 1 bis 3 und Schritt 7 alles.</p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

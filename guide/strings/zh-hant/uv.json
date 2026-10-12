@@ -1,0 +1,37 @@
+{
+  "_lang": "繁體中文",
+  "title": "UV",
+  "standfirst": "「UV」決定每個網格如何攤平在自己的紋理上。接縫把表面切成一個個島，展開把每個島攤平，排布則把這些島安排在紋理上。這個工作區可以手動逐項完成，也可以一步全部做完。",
+
+  "alt.shot": "「UV」工作區：左側的 UV 編輯器顯示一件長袍的島鋪在它的紋理上，周圍有操控器；檢視中的模型上，同樣的多邊形以高亮顯示；右側的「UV」面板有問題、預設集和六張編號卡片；另有六個編號標記。",
+  "fig.shot": "處於{{UI:uv.level.island}}層級的 {{UI:ribbon.mode.uv}}。長袍的島在 {{UI:uv.window.title}}中被選取，並在模型上亮起。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>層級（{{UI:uv.level.mesh}}、{{UI:uv.level.auto}}、{{UI:uv.level.vertex}}、{{UI:uv.level.edge}}、{{UI:uv.level.face}}或{{UI:uv.level.island}}）、兩個工具，以及一貫的相連選取與擴展。",
+  "leg.cut": "<strong>{{UI:ribbon.group.uv_cut}}。</strong>接縫：標記、清除，以及讓程式自動找出來。",
+  "leg.folded": "<strong>{{UI:ribbon.group.uv_unwrap}}、{{UI:ribbon.group.uv_pack}}、{{UI:ribbon.group.uv_check}}、{{UI:ribbon.group.uv_straighten}}與{{UI:ribbon.group.uv_arrange}}</strong>，在這個寬度下各自摺疊成一顆按鈕。按一下就展開該群組。",
+  "leg.window": "<strong>{{UI:uv.window.title}}。</strong>鋪在紋理上的島，有自己的工具列、工具和操控器。它停靠在檢視的左側。",
+  "leg.view": "<strong>檢視。</strong>同一個選取範圍，顯示在模型上。兩邊都可以選取。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.uv}} 面板。</strong>找到的問題、三個主要命令、{{UI:uv.tool.quick_unwrap}}，然後是以編號卡片呈現的工作步驟。",
+
+  "for.p1": "這裡的一切都同時發生在兩個地方：檢視中的模型上，以及 {{UI:uv.window.title}}裡的平面配置上。在其中一處做的選取，會顯示在另一處。所以接縫可以在模型上選，因為在那裡容易看出它的走向；它切出來的島則可以在視窗裡移動，因為在那裡容易看出它蓋住了什麼。",
+  "for.p2": "面板依工作的順序排列：{{UI:uv.card.cut}}、{{UI:uv.card.unwrap}}、{{UI:uv.card.straighten}}、{{UI:uv.card.arrange}}、{{UI:uv.card.pack}}、{{UI:uv.card.check}}。卡片上方的{{UI:uv.tool.quick_unwrap}}會針對某一類模型執行整套流程：{{UI:uv.preset.character}}（{{UIT:uv.preset.character.for}}）、{{UI:uv.preset.prop}}（{{UIT:uv.preset.prop.for}}）或{{UI:uv.preset.hard_surface}}（{{UIT:uv.preset.hard_surface.for}}）。",
+
+  "c.gizmo.name": "移動、轉動、縮放",
+  "c.gizmo": "在 {{UI:uv.window.title}}中，作用於選取的頂點、邊、多邊形或島。視窗裡的欄位也接受用輸入的方式下達：{{UIT:edit.uv.typed.unreadable}}",
+
+  "s.meshes": "<strong>哪些網格。</strong>在{{UI:uv.level.mesh}}層級，在檢視中按一下可選擇要處理的網格，{{UI:uv.window.title}}頂端的選擇框則依名稱做同樣的事。其他層級接著就在這些網格之內作用。",
+  "s.set": "<strong>哪一個 UV 集。</strong>一個網格可以帶有不只一組座標。網格選擇框旁邊的數字是{{UIT:uv.window.set}}，面板的 {{UI:uv.panel.sets}}區段則用來新增和刪除 UV 集。",
+  "s.backdrop": "<strong>配置鋪在什麼上面</strong>，由視窗的工具列決定：網格的{{UI:uv.window.backdrop.texture}}、{{UI:uv.window.backdrop.checker}}，或{{UI:uv.window.backdrop.none}}。{{UI:uv.window.stretch}}會{{UIT:uv.window.stretch.tip}}，{{UI:uv.window.overlaps}}則為兩個島共同覆蓋的紋素著色。檢視中的模型有它自己的一套：<a href=\"navigation.html#menu-modes\">檢視列</a>的第二塊標牌把棋盤格套到模型上，第三塊則套上拉伸顯示。",
+  "s.live": "<strong>{{UI:uv.window.live}}。</strong>{{UIT:uv.window.live.tip}}。",
+  "s.mirror": "<strong>{{UI:uv.tool.mirror}}。</strong>{{UIT:uv.tool.mirror.tip}}。",
+  "s.pack": "<strong>島如何排布</strong>，在{{UI:uv.card.pack}}卡片中設定：島與島之間的間距、是否可以旋轉它們以便放得下、哪些島會移動，以及{{UI:uv.tool.set_density}}縮放時所依據的每單位紋素數。",
+
+  "w.1": "選擇網格，並看看 {{UI:uv.window.title}}顯示了什麼：取自遊戲的模型已經有一份配置。",
+  "w.2": "想一步得到新的配置，就按下適合該模型的{{UI:uv.tool.quick_unwrap}}預設集，然後看看結果。",
+  "w.3": "想手動做一份，就在允許紋理斷開的地方標記接縫（{{KEY:uv_mark_seam}}），然後{{UI:uv.tool.unwrap}}（{{KEY:uv_unwrap}}）。",
+  "w.4": "對拉伸的部分使用{{UI:uv.tool.relax}}，把該直的拉直，並把要共用同一塊紋理的鏡像兩半疊放在一起。",
+  "w.5": "對必須留在原處的島使用{{UI:uv.tool.lock}}，然後{{UI:uv.tool.pack}}（{{KEY:uv_pack}}）。",
+  "w.6": "看看{{UI:uv.card.check}}卡片。每一類問題都有{{UI:uv.panel.select}}（顯示問題在哪裡）和{{UI:uv.panel.fix}}。",
+  "note": "<strong>紋理是針對模型原本的配置繪製的。</strong>移動一個島，畫面就不再落在該落的位置。預設集要取代模型原有的配置之前，程式會先詢問，而{{UI:edit.undo}}可以把它還原。若要保留彩繪而改變配置，就在這裡新增第二個 UV 集，展開它，然後到<a href=\"materials.html\">材質</a>的{{UI:mat.panel.tab.textures}}分頁，用{{UI:mat.rebake}}透過新的 UV 集重新繪製紋理。",
+
+  "next": "接下來：法線"
+}

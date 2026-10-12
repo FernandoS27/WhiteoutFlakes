@@ -1,0 +1,37 @@
+{
+  "_lang": "Italiano",
+  "title": "UV",
+  "standfirst": "UV decide come ogni mesh è distesa in piano sulla sua texture. Le cuciture tagliano la superficie in isole, uno svolgimento appiattisce ogni isola e l'impacchettamento dispone le isole sulla texture. L'area di lavoro fa ognuna di queste cose a mano, oppure tutte in un solo passo.",
+
+  "alt.shot": "L'area di lavoro UV: l'Editor UV a sinistra che mostra l'isola di una veste distesa sulla sua texture con un gizmo attorno, il modello nella vista con gli stessi poligoni evidenziati, il pannello UV a destra con problemi, preimpostazioni e sei riquadri numerati, e sei segni numerati.",
+  "fig.shot": "{{UI:ribbon.mode.uv}} al livello {{UI:uv.level.island}}. L'isola della veste è selezionata nell'{{UI:uv.window.title}} e illuminata sul modello.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Il livello ({{UI:uv.level.mesh}}, {{UI:uv.level.auto}}, {{UI:uv.level.vertex}}, {{UI:uv.level.edge}}, {{UI:uv.level.face}} o {{UI:uv.level.island}}), i due strumenti, e il solito collegare ed espandere.",
+  "leg.cut": "<strong>{{UI:ribbon.group.uv_cut}}.</strong> Le cuciture: segnarle, toglierle, farle trovare.",
+  "leg.folded": "<strong>{{UI:ribbon.group.uv_unwrap}}, {{UI:ribbon.group.uv_pack}}, {{UI:ribbon.group.uv_check}}, {{UI:ribbon.group.uv_straighten}} e {{UI:ribbon.group.uv_arrange}}</strong>, ognuno ripiegato in un solo pulsante a questa larghezza. Un clic apre il gruppo.",
+  "leg.window": "<strong>L'{{UI:uv.window.title}}.</strong> Le isole sopra la texture, con una barra degli strumenti, strumenti e un gizmo propri. Si aggancia al lato sinistro della vista.",
+  "leg.view": "<strong>La vista.</strong> La stessa selezione, sul modello. Si può scegliere in entrambe.",
+  "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.uv}}.</strong> I problemi trovati, i tre comandi principali, {{UI:uv.tool.quick_unwrap}}, poi i passi del lavoro come riquadri numerati.",
+
+  "for.p1": "Qui tutto accade in due posti contemporaneamente: sul modello nella vista e sul layout piano nell'{{UI:uv.window.title}}. Una selezione fatta in uno si vede nell'altro. Così una cucitura si può scegliere sul modello, dove è facile vedere dove passa, e l'isola che ne risulta si può spostare nella finestra, dove è facile vedere che cosa copre.",
+  "for.p2": "Il pannello è disposto nell'ordine del lavoro: {{UI:uv.card.cut}}, {{UI:uv.card.unwrap}}, {{UI:uv.card.straighten}}, {{UI:uv.card.arrange}}, {{UI:uv.card.pack}}, {{UI:uv.card.check}}. Sopra i riquadri, {{UI:uv.tool.quick_unwrap}} esegue l'intera sequenza per un tipo di modello: {{UI:uv.preset.character}} ({{UIT:uv.preset.character.for}}), {{UI:uv.preset.prop}} ({{UIT:uv.preset.prop.for}}) o {{UI:uv.preset.hard_surface}} ({{UIT:uv.preset.hard_surface.for}}).",
+
+  "c.gizmo.name": "Spostare, ruotare, ridimensionare",
+  "c.gizmo": "Nell'{{UI:uv.window.title}}, sui vertici, sugli spigoli, sui poligoni o sulle isole selezionati. Il campo della finestra li accetta anche digitati: {{UIT:edit.uv.typed.unreadable}}",
+
+  "s.meshes": "<strong>Quali mesh.</strong> Al livello {{UI:uv.level.mesh}} un clic nella vista sceglie le mesh su cui lavorare, e la casella in cima all'{{UI:uv.window.title}} fa lo stesso per nome. Gli altri livelli lavorano poi al loro interno.",
+  "s.set": "<strong>Quale set.</strong> Una mesh può portare più di un set di coordinate. Il numero accanto alla casella delle mesh è «{{UIT:uv.window.set}}», e la sezione {{UI:uv.panel.sets}} del pannello aggiunge ed elimina i set.",
+  "s.backdrop": "<strong>Su che cosa è posato il layout</strong>, dalla barra degli strumenti della finestra: la {{UI:uv.window.backdrop.texture}} della mesh, una {{UI:uv.window.backdrop.checker}} o {{UI:uv.window.backdrop.none}}. {{UI:uv.window.stretch}} aggiunge «{{UIT:uv.window.stretch.tip}}», e {{UI:uv.window.overlaps}} colora i texel coperti da due isole. Il modello nella vista ha i propri: la seconda targhetta della <a href=\"navigation.html#menu-modes\">barra della vista</a> vi mette la scacchiera, e la terza lo stiramento.",
+  "s.live": "<strong>{{UI:uv.window.live}}.</strong> {{UIT:uv.window.live.tip}}.",
+  "s.mirror": "<strong>{{UI:uv.tool.mirror}}.</strong> {{UIT:uv.tool.mirror.tip}}.",
+  "s.pack": "<strong>Come vengono impacchettate le isole</strong>, nel riquadro {{UI:uv.card.pack}}: il margine tra le isole, se possono essere ruotate per farle entrare, quali di esse si muovono, e i texel per unità a cui scala {{UI:uv.tool.set_density}}.",
+
+  "w.1": "Scegli le mesh e guarda che cosa mostra l'{{UI:uv.window.title}}: un modello di un gioco ha già un layout.",
+  "w.2": "Per un nuovo layout in un solo passo, premi la preimpostazione di {{UI:uv.tool.quick_unwrap}} adatta al modello e guarda il risultato.",
+  "w.3": "Per costruirne uno a mano, segna le cuciture dove alla texture è permesso interrompersi ({{KEY:uv_mark_seam}}), poi {{UI:uv.tool.unwrap}} ({{KEY:uv_unwrap}}).",
+  "w.4": "{{UI:uv.tool.relax}} ciò che è stirato, raddrizza ciò che dovrebbe essere dritto e impila le metà speculari che devono condividere una stessa porzione di texture.",
+  "w.5": "{{UI:uv.tool.lock}} le isole che devono restare dove sono, poi {{UI:uv.tool.pack}} ({{KEY:uv_pack}}).",
+  "w.6": "Leggi il riquadro {{UI:uv.card.check}}. Ogni tipo di problema ha {{UI:uv.panel.select}}, che mostra dov'è, e {{UI:uv.panel.fix}}.",
+  "note": "<strong>La texture è stata dipinta per il layout con cui il modello è arrivato.</strong> Sposta un'isola e l'immagine non cade più dove dovrebbe. Il programma chiede conferma prima che una preimpostazione sostituisca un layout originale, e {{UI:edit.undo}} lo ripristina. Per conservare la pittura e cambiare il layout, aggiungi qui un secondo set, svolgi quello e usa {{UI:mat.rebake}} in <a href=\"materials.html\">Materiali</a>, nella sua scheda {{UI:mat.panel.tab.textures}}, per ridisegnare le texture attraverso il nuovo set.",
+
+  "next": "Avanti: Normali"
+}

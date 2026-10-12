@@ -1,0 +1,40 @@
+{
+  "_lang": "Português (Brasil)",
+  "title": "Animações",
+  "standfirst": "Animações edita como o modelo se move: as animações dele e as chaves de cada trilha de cada nó. Uma linha do tempo corre abaixo da vista, o gizmo grava chaves em vez de mover o repouso, e o Editor de curvas abre nas curvas entre elas.",
+
+  "alt.shot": "O espaço de trabalho Animações: o herói com o esqueleto desenhado e um gizmo de rotação no osso raiz selecionado, uma linha do tempo abaixo da vista com uma fileira de marcas de chave e controles de reprodução, o painel Animação à direita listando as trilhas de posição, rotação e escala desse osso, e cinco marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.animations}}, com o osso raiz selecionado e {{UI:edit.rotate}} em uso.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Como em Nós, sem {{UI:edit.delete}}: aqui {{KEY:delete}} apaga chaves.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} e {{UI:edit.auto_ik}}, e {{UI:edit.blend}} abaixo do espaço e do encaixe do gizmo.",
+  "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> As janelas: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}} e {{UI:ribbon.reduce_keys}}.",
+  "leg.panel": "<strong>O painel {{UI:animations.panel.title}}.</strong> As trilhas do nó selecionado, cada uma com a contagem de chaves, o modo como interpola e o valor dela no cursor de reprodução e, abaixo delas, a {{UI:mix.title}}.",
+  "leg.timeline": "<strong>A linha do tempo.</strong> Uma barra de tempo para percorrer a animação, uma régua, as chaves dos nós selecionados e uma linha com o nome da animação, os controles de reprodução, {{UI:timeline.set_key}} e os filtros.",
+
+  "for.p1": "O movimento de um modelo é uma lista de animações com nome, cada uma um trecho de tempo, e, para cada nó, até três trilhas de chaves dentro dela: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}} e {{UI:timeline.channel.scale}}. A linha do tempo mostra uma animação por vez, e as chaves do que estiver selecionado.",
+  "for.p2": "A pose é feita no modelo. Selecione um osso, ponha o cursor de reprodução onde a pose deve ficar e arraste o gizmo: o arrasto grava uma chave ali. Nós edita onde um nó fica em repouso, e este espaço de trabalho nunca toca nisso. Os campos do painel funcionam do mesmo jeito: mude um valor e a trilha ganha uma chave no cursor de reprodução.",
+  "for.p3": "Não são só os nós que podem se mover: o alfa de um material, a textura de uma camada, a cor de uma malha, a taxa de um emissor, uma luz. Essas trilhas não têm gizmo. O {{UI:ribbon.curve_editor}} tem todas elas.",
+
+  "c.play": "Reproduz a animação, e a para.",
+  "c.step": "Um passo para trás e um para a frente na linha do tempo.",
+  "c.keys": "Para a chave anterior e para a seguinte, no que está sendo mostrado.",
+  "c.ends": "Para o primeiro e para o último instante da animação.",
+  "c.menu.name": "Um clique com o botão direito nas chaves",
+  "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}} e {{UI:timeline.filter}}. As chaves são selecionadas na trilha e arrastadas ao longo dela para movê-las no tempo.",
+
+  "s.filter": "<strong>{{UI:timeline.filter.t}}, {{UI:timeline.filter.r}} e {{UI:timeline.filter.s}}</strong>, os três botões com letras da linha do tempo: quais ela mostra entre posição, rotação e escala. {{UI:timeline.set_key}} grava só nas que estão ligadas.",
+  "s.unit": "<strong>A unidade de tempo</strong>, ao lado deles. {{UIT:timeline.scale.tip}}.",
+  "s.snap": "<strong>{{UI:timeline.snap}}.</strong> {{UIT:timeline.snap.tip}}.",
+  "s.loop": "<strong>{{UI:timeline.loop}}.</strong> {{UIT:timeline.loop.tip}}.",
+  "s.aids": "<strong>O que a vista desenha para ajudar.</strong> O anel {{UI:edit.wheel.animate}} da roda liga uma {{UI:edit.wheel.animate.trail}} para os nós selecionados, e poses fantasma.",
+
+  "w.1": "Escolha a animação na caixa à esquerda da linha do tempo. {{UI:timeline.new_animation}}, na mesma caixa, cria uma, e {{UI:ribbon.sequences}} gerencia todas elas.",
+  "w.2": "Selecione um osso na vista.",
+  "w.3": "Percorra o tempo até um instante e pose com o gizmo. Uma chave aparece na trilha.",
+  "w.4": "Use {{KEY:previous_key}} e {{KEY:next_key}} para andar pelas chaves e {{KEY:play_pause}} para reproduzir.",
+  "w.5": "Abra o {{UI:ribbon.curve_editor}} para moldar o que acontece entre as chaves.",
+  "w.6": "Ligue {{UI:timeline.game_preview}} para ver a animação como o arquivo exportado a reproduziria.",
+  "note": "<strong>Uma animação por vez.</strong> A {{UI:mix.title}} do painel reproduz várias animações umas sobre as outras. É uma prévia, e ela mesma diz isso: {{UIT:mix.note}}",
+
+  "next": "A seguir: Perfis"
+}

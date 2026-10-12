@@ -1,5 +1,5 @@
 {
-  "languages": ["en"],
+  "languages": ["en", "es", "de", "fr", "it", "pt-br", "ru", "zh", "zh-hant", "ja", "ko"],
   "chapters": [
     "index",
     "navigation",

@@ -1,0 +1,37 @@
+{
+  "_lang": "Deutsch",
+  "title": "Knoten",
+  "standfirst": "Der Arbeitsbereich Knoten ist das Skelett und alles andere in einem Modell, das ein Punkt und keine Oberfläche ist: Knochen, Hilfsobjekte, Anhängepunkte, Lichter, Kameras, Emitter, Ereignisobjekte und Kollisionsformen. Hier werden sie erstellt, benannt, aneinandergehängt und dorthin gesetzt, wo sie ruhen.",
+
+  "alt.shot": "Der Arbeitsbereich Knoten: ein Held, über den sein Skelett gezeichnet ist, mit einem Gizmo am ausgewählten Wurzelknochen, rechts das Knoten-Panel mit Name, Elternknoten, Ruhetransformation und Flags dieses Knochens, und fünf nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.nodes}}, mit ausgewähltem Wurzelknochen und dem Panel auf seinem Tab {{UI:edit.panel.tab.edit}}.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> {{UI:edit.select_all}}, {{UI:edit.select_invert}}, {{UI:edit.select_none}}, {{UI:edit.select_subtree}}, das Fenster {{UI:edit.select_list}} und {{UI:edit.delete}}.",
+  "leg.hierarchy": "<strong>{{UI:ribbon.group.hierarchy}}.</strong> {{UI:edit.link}} und {{UI:edit.unlink}}: welcher Knoten an welchem hängt.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}} und {{UI:edit.repose}}, dazu {{UI:edit.space}} und {{UI:edit.snap}} des Gizmos.",
+  "leg.panel": "<strong>Das Panel {{UI:edit.panel.title}}</strong>, in drei Tabs: {{UI:edit.panel.tab.create}}, {{UI:edit.panel.tab.repose}} und {{UI:edit.panel.tab.edit}}.",
+  "leg.strip": "<strong>Die Leiste.</strong> Wo der ausgewählte Knoten ist, als drei Zahlen, die sich eintippen lassen.",
+
+  "for.p1": "Die Ansicht zeichnet jeden Knoten über das Modell. Ein Klick wählt einen aus, und der Tab {{UI:edit.panel.tab.edit}} des Panels zeigt dann, was er ist: seinen Namen, seine Art und seinen Elternknoten unter {{UI:edit.panel.section.identity}}, wo er ruht unter {{UI:edit.panel.section.transform}}, seine {{UI:edit.panel.section.flags}} und danach das Formular seiner Art. Ein Licht, eine Kamera, ein Emitter, ein Ereignis und eine Kollisionsform haben dort jeweils eigene Felder.",
+  "for.p2": "Was dieser Arbeitsbereich festlegt, ist die <strong>Ruhehaltung</strong>: wo jeder Knoten ist, wenn keine Animation ihn bewegt. {{UI:edit.move}} und {{UI:edit.rotate}} verschieben das Skelett unter der Haut, und das Mesh bleibt, wo es ist. Um ein Gelenk zu bewegen und das Mesh mitzunehmen, schalte {{UI:edit.repose}} ein. Um es über die Zeit zu bewegen, gehe zu <a href=\"animations.html\">Animationen</a>, wo dasselbe Gizmo stattdessen Keys schreibt.",
+
+  "c.create": "{{UIT:edit.create.pick}} Die Typen kommen in fünf Gruppen: {{UI:edit.create.category.skeleton}}, {{UI:edit.create.category.ingame}}, {{UI:edit.create.category.scene}}, {{UI:edit.create.category.collision}} und {{UI:edit.create.category.effects}}. Ein Knochen fragt immer weiter nach dem nächsten Gelenk unter ihm, bis ein Rechtsklick die Kette beendet.",
+  "c.subtree": "Fügt alles hinzu, was unter den ausgewählten Knoten hängt. Ein Klick mit <kbd>Umschalt</kbd> auf einen Knoten tut dasselbe für diesen Knoten.",
+  "c.walk.name": "Die Pfeiltasten",
+  "c.walk": "Führen die Auswahl zum Elternknoten, zum ersten Kind oder zum Geschwisterknoten davor oder danach. Mit <kbd>Strg</kbd> wird der Knoten, zu dem der Schritt führt, stattdessen hinzugefügt.",
+  "c.depth": "Wie das Skelett durch das Modell scheint: {{UI:edit.show.depth.occlude}}, {{UI:edit.show.depth.ghost}} oder {{UI:edit.show.xray}}. Die Taste geht die drei der Reihe nach durch.",
+  "c.isolate_hold": "Zeigt die ausgewählten Knoten allein, solange die Taste gedrückt ist.",
+
+  "s.kinds": "<strong>Welche Arten gezeichnet werden.</strong> Ein vollständiges Rig ist ein Gedränge. Die dritte Plakette der <a href=\"navigation.html#menu-modes\">Ansichtsleiste</a> schaltet jede Art von Knoten ein und aus, dazu ihre Namen und {{UI:edit.show.depth}}, damit die Knochen nicht unter Anhängepunkten begraben sind. Das Menü {{UI:edit.wheel.show}} des Rads hat diese Schalter und einige mehr, darunter {{UI:edit.show.dim_unrelated}} und {{UI:edit.show.focus}}.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> {{UI:edit.space.local}} bewegt einen Knoten entlang seiner eigenen Achsen, {{UI:edit.space.parent}} entlang der Achsen seines Elternknotens, {{UI:edit.space.world}} entlang der Achsen des Modells.",
+  "s.frozen": "<strong>{{UI:edit.node.hidden}} und {{UI:edit.node.frozen}}</strong>, zwei Häkchen unter {{UI:edit.panel.section.identity}}. Ein ausgeblendeter Knoten wird nicht gezeichnet. Ein eingefrorener wird grau gezeichnet und lässt sich nicht auswählen; so ist er einem Klick, der seinem Nachbarn gilt, nicht im Weg. Beide betreffen die Ansicht und werden nicht ins Modell geschrieben.",
+  "s.masks": "<strong>{{UI:edit.mask.section}}.</strong> In einem Dokument, das mehr als ein Profil trägt, sagt dieser Abschnitt des Tabs {{UI:edit.panel.tab.edit}}, für welche davon der Knoten geschrieben wird. Siehe <a href=\"profiles.html\">Profile</a>.",
+
+  "w.1": "Wähle einen Knoten in der Ansicht aus. Ist der gesuchte begraben, öffne {{UI:edit.select_list}} ({{KEY:select_list}}) und wähle ihn über seinen Namen.",
+  "w.2": "Lies ihn und ändere ihn im Tab {{UI:edit.panel.tab.edit}}.",
+  "w.3": "Um einen Knoten hinzuzufügen, öffne den Tab {{UI:edit.panel.tab.create}}, gib dem Knoten einen Namen und einen Elternknoten, drücke seinen Typ und klicke in die Ansicht.",
+  "w.4": "Um zu ändern, woran ein Knoten hängt, wähle ihn aus, drücke {{UI:edit.link}} und klicke seinen neuen Elternknoten an.",
+  "w.5": "Um die Haltung zu ändern, in der das ganze Modell ruht, schalte {{UI:edit.repose}} ein, bringe das Modell in die Haltung und drücke {{UI:edit.repose.make_rest}} im Tab {{UI:edit.panel.tab.repose}}. Derselbe Tab enthält das Werkzeug {{UI:edit.tpose}}, das die Gliedmaßen für dich in eine T-Pose oder eine A-Pose bringt. <a href=\"tutorial-repose.html\">Eine Ruhehaltung für den Grunzer</a> macht all das an einem Modell aus dem Spiel.",
+  "note": "<strong>Constraints.</strong> Der Tab {{UI:edit.panel.tab.edit}} endet mit {{UI:edit.constraints.section}}, wo andere Knoten diesen steuern: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} oder {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
+
+  "next": "Weiter: Mesh"
+}

@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UV - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part current" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
+<a class="sec" href="workshop.html#work">作業の流れ</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のプロファイルとマテリアル</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 足りないものを確かめる</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#more">5. さらに 3 つを、残りの 2 つの入口から</a>
+<a class="sec" href="tutorial-materials.html#material">6. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">8. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#save">10. 見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="uv">
+<p class="eyebrow">編集モード · ワークスペース</p>
+<h1>UV</h1>
+<p class="standfirst">「UV」は、各メッシュをテクスチャの上にどう平らに広げるかを決めます。シームが表面をアイランドに切り分け、展開が各アイランドを平らにし、パックがアイランドをテクスチャの上に並べます。このワークスペースでは、そのそれぞれを手作業で行うことも、すべてを 1 ステップで行うこともできます。</p>
+
+<figure class="shot">
+  <img src="../img/ws-uv.webp" width="1600" height="900" loading="lazy" alt="「UV」ワークスペース。左側の UV エディターには、テクスチャの上に広げたローブのアイランドと、それを囲むギズモが表示されている。ビューのモデルでは、同じポリゴンがハイライトされている。右側の「UV」パネルには、問題、プリセット、6 枚の番号付きカードがある。6 つの番号付きマークがある。">
+  <figcaption><span class="ui">アイランド</span>レベルの <span class="ui">UV</span>。ローブのアイランドが <span class="ui">UV エディター</span>で選択され、モデル上でも光っています。</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">選択</span>。</strong>レベル（<span class="ui">メッシュ</span>、<span class="ui">自動</span>、<span class="ui">頂点</span>、<span class="ui">エッジ</span>、<span class="ui">ポリゴン</span>、<span class="ui">アイランド</span>のいずれか）、2 つのツール、そしておなじみのリンク選択と拡大。</li>
+  <li><strong><span class="ui">カット</span>。</strong>シーム：マークする、解除する、見つけさせる。</li>
+  <li><strong><span class="ui">展開</span>、<span class="ui">パック</span>、<span class="ui">チェック</span>、<span class="ui">整える</span>、<span class="ui">配置</span></strong>。この幅では、それぞれが 1 つのボタンに折りたたまれています。クリックすると、グループが開きます。</li>
+  <li><strong><span class="ui">UV エディター</span>。</strong>テクスチャの上のアイランドを表示し、独自のツールバー、ツール、ギズモを持ちます。ビューの左側にドッキングします。</li>
+  <li><strong>ビュー。</strong>同じ選択を、モデル上に表示します。選択は、どちらでも行えます。</li>
+  <li><strong><span class="ui">UV</span> パネル。</strong>見つかった問題、3 つの主要なコマンド、<span class="ui">クイック展開</span>、そして番号付きのカードになった作業の手順。</li>
+</ol>
+
+<h2 id="for">用途</h2>
+<p>ここでは、すべてが 2 つの場所で同時に起こります。ビューのモデル上と、<span class="ui">UV エディター</span>の平らなレイアウト上です。一方で行った選択は、もう一方にも表示されます。そのため、シームは、どこを通るかが見やすいモデル上で選び、それによってできるアイランドは、何を覆うかが見やすいウィンドウの中で動かせます。</p>
+<p>パネルは、作業の順に並んでいます。<span class="ui">カット</span>、<span class="ui">展開</span>、<span class="ui">整える</span>、<span class="ui">配置</span>、<span class="ui">パック</span>、<span class="ui">チェック</span>です。カードの上にある<span class="ui">クイック展開</span>は、モデルの種類に合わせて、この一連の手順をすべて実行します。<span class="ui">キャラクター</span>（人物、クリーチャー、手足のあるもの）、<span class="ui">小物</span>（武器、ドゥーダッド、有機的な形）、<span class="ui">ハードサーフェス</span>（建物、機械、構造物）のいずれかです。</p>
+
+<h2 id="controls">特に重要なコントロール</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>コントロール</th><th>動作</th><th>キー</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">クイック展開</span></td><td>1 手順で全体を作成: シーム、展開、重ねるか向きを揃え、密度、パック</td><td></td></tr>
+      <tr><td><span class="ui">シームをマーク</span></td><td>選択したエッジを切る。面なら境界を切り、独立したアイランドにする</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">シームを解除</span></td><td>選択したシームを外す。面では内側のシーム (内側に無ければ境界)。2 つのアイランドがつながるなら小さい方を大きい方に縫い合わせる</td><td class="keys"><kbd>Shift</kbd>+<kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">カットブラシ</span></td><td>手でシームを切る: エッジに沿ってクリックまたはドラッグ、ダブルクリックでループ、Shift+クリックで直前の切り口からの経路、Ctrl で縫合</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">自動シーム</span></td><td>骨格、形状、または面が鋭角に接する場所からシームを追加</td><td></td></tr>
+      <tr><td><span class="ui">展開</span></td><td>選択した面を新しいピースにして空き領域に配置します。選択がなければ、マークがまだカットしていないアイランドをすべて展開します</td><td class="keys"><kbd>U</kbd></td></tr>
+      <tr><td><span class="ui">投影</span></td><td>平面・円柱・球で選択を平らにする</td><td></td></tr>
+      <tr><td><span class="ui">リラックス</span></td><td>選択の伸びを均す</td><td class="keys"><kbd>Shift</kbd>+<kbd>U</kbd></td></tr>
+      <tr><td><span class="ui">固定</span></td><td>選択した UV 頂点をその場に留める</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">まっすぐにする</span></td><td>選択した UV エッジを一直線に並べる</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">対称で重ねる</span></td><td>選択した各アイランドに鏡像の対を重ね、同じテクスチャを共有させます</td><td class="keys"><kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">パック</span></td><td>解放されたアイランドをロックされたものの周りに並べる</td><td class="keys"><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">密度を揃える</span></td><td>選択したアイランドをモデルのテクセル密度に合わせて拡大縮小</td><td class="keys"><kbd>D</kbd></td></tr>
+      <tr><td><span class="ui">ロック</span></td><td>選択したアイランドのすべての角を固定し、何にも動かされないようにします。ロック済みなら固定を解除します</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td>移動、回転、拡大縮小</td><td><span class="ui">UV エディター</span>の中で、選択した頂点、エッジ、ポリゴン、またはアイランドに対して行います。ウィンドウのフィールドに入力して行うこともできます：r 90 で回転、s 0.5 や s 2 1 でスケール、m 0.1 0 で移動と入力します。</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">設定</h2>
+<ul>
+  <li><strong>どのメッシュか。</strong><span class="ui">メッシュ</span>レベルでは、ビューでのクリックで、作業するメッシュを選びます。<span class="ui">UV エディター</span>の上部にあるボックスでも、名前で同じことができます。ほかのレベルは、そのメッシュの中で動作します。</li>
+  <li><strong>どのセットか。</strong>メッシュは、複数の座標セットを持つことができます。メッシュのボックスの横にある数値は、作業中の UV セットです。パネルの<span class="ui">セット</span>セクションで、セットの追加と削除ができます。</li>
+  <li><strong>レイアウトを何の上に置くか。</strong>ウィンドウのツールバーで選びます。メッシュの<span class="ui">テクスチャ</span>、<span class="ui">チェッカー</span>、または<span class="ui">背景なし</span>です。<span class="ui">伸び</span>は「最も伸びた面をヒートで表示」を加え、<span class="ui">重なりを表示</span>は、2 つのアイランドが覆っているテクセルに色を付けます。ビューのモデルにも、それ用の表示があります。<a href="navigation.html#menu-modes">ビューバー</a>の 2 つ目のプレートでモデルにチェッカーを、3 つ目のプレートで伸びを表示します。</li>
+  <li><strong><span class="ui">ライブ展開</span>。</strong>マークや固定が変わると解放されたアイランドを解き直す。</li>
+  <li><strong><span class="ui">ミラー</span>。</strong>切断と解除を体の反対側にも行います。</li>
+  <li><strong>アイランドをどうパックするか。</strong><span class="ui">パック</span>カードで設定します。アイランド間のパディング、収めるために回転してよいかどうか、どのアイランドを動かすか、そして<span class="ui">密度を設定</span>がスケールを合わせる、単位あたりのテクセル数です。</li>
+</ul>
+
+<h2 id="work">作業の流れ</h2>
+<ol>
+  <li>メッシュを選び、<span class="ui">UV エディター</span>に表示されるものを見ます。ゲームのモデルには、すでにレイアウトがあります。</li>
+  <li>1 ステップで新しいレイアウトを作るには、モデルに合った<span class="ui">クイック展開</span>のプリセットを押し、結果を確認します。</li>
+  <li>手作業で作るには、テクスチャが途切れてもよい場所にシームをマークし（<kbd>C</kbd>）、それから<span class="ui">展開</span>（<kbd>U</kbd>）を実行します。</li>
+  <li>伸びている部分には<span class="ui">リラックス</span>を使い、まっすぐであるべき部分はまっすぐにし、テクスチャの同じ領域を共有させる鏡像の半分どうしを重ねます。</li>
+  <li>動かしてはいけないアイランドに<span class="ui">ロック</span>を使い、それから<span class="ui">パック</span>（<kbd>Shift</kbd>+<kbd>P</kbd>）を実行します。</li>
+  <li><span class="ui">チェック</span>カードを読みます。問題の種類ごとに、その場所を示す<span class="ui">選択</span>と、<span class="ui">修正</span>があります。</li>
+</ol>
+<div class="note"><p><strong>テクスチャは、モデルに元からあったレイアウトに合わせて描かれています。</strong>アイランドを動かすと、絵はあるべき場所に来なくなります。プリセットが出荷時のレイアウトを置き換える前に、プログラムは確認を求めます。<span class="ui">元に戻す</span>で元に戻せます。絵を保ったままレイアウトを変えるには、ここで 2 つ目のセットを追加してそれを展開し、<a href="materials.html">マテリアル</a>の<span class="ui">テクスチャ</span>タブにある <span class="ui">UV セット経由で焼き直す</span>を使って、新しいセットを通してテクスチャを描き直します。</p></div>
+
+<p class="next"><a href="normals.html">次へ：法線</a></p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

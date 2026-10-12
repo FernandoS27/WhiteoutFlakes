@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>튜토리얼: 집의 UV 맵 - WhiteoutFlakes 가이드</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">가이드</span>
+    </a>
+    <nav aria-label="목차">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>프로그램 창</a>
+<a class="sec" href="index.html#modes">두 가지 모드</a>
+<a class="sec" href="index.html#file">타일과 파일 메뉴</a>
+<a class="sec" href="index.html#menus">메뉴</a>
+<a class="sec" href="index.html#ribbon">리본</a>
+<a class="sec" href="index.html#rail">레일과 작업 공간</a>
+<a class="sec" href="index.html#tabs">문서 탭</a>
+<a class="sec" href="index.html#panels">패널, 창, 트레이</a>
+<a class="sec" href="index.html#open">모델 열기</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>뷰 탐색</a>
+<a class="sec" href="navigation.html#mouse">마우스</a>
+<a class="sec" href="navigation.html#fly">비행</a>
+<a class="sec" href="navigation.html#frame">화면에 맞추기</a>
+<a class="sec" href="navigation.html#cube">뷰 큐브</a>
+<a class="sec" href="navigation.html#menu">뷰 바</a>
+<a class="sec" href="navigation.html#cameras">모델 카메라</a>
+<a class="sec" href="navigation.html#trackpad">Mac의 트랙패드에서</a>
+<a class="sec" href="navigation.html#hand">왼손으로 쓸 때</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>편집 모드</a>
+<button class="fold" type="button" aria-label="이 섹션의 페이지 표시 또는 숨기기" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">열한 개의 작업 공간</a>
+<a class="sec" href="edit-mode.html#enter">들어가기, 저장하기, 나가기</a>
+<a class="sec" href="edit-mode.html#apply">적용, 실행 취소, 다시 실행</a>
+<a class="sec" href="edit-mode.html#select">선택하기</a>
+<a class="sec" href="edit-mode.html#gizmo">이동, 회전, 스케일</a>
+<a class="sec" href="edit-mode.html#wheel">휠</a>
+<a class="sec" href="edit-mode.html#tools">먼저 보여 주고 나중에 바꾸는 도구</a>
+<a class="sec" href="edit-mode.html#keys">작업 공간이 함께 쓰는 키</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>노드</a>
+<a class="sec" href="nodes.html#for">용도</a>
+<a class="sec" href="nodes.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="nodes.html#setup">설정하기</a>
+<a class="sec" href="nodes.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>메시</a>
+<a class="sec" href="mesh.html#for">용도</a>
+<a class="sec" href="mesh.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="mesh.html#setup">설정하기</a>
+<a class="sec" href="mesh.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">용도</a>
+<a class="sec" href="uv.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="uv.html#setup">설정하기</a>
+<a class="sec" href="uv.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>노멀</a>
+<a class="sec" href="normals.html#for">용도</a>
+<a class="sec" href="normals.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="normals.html#setup">설정하기</a>
+<a class="sec" href="normals.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>스킨</a>
+<a class="sec" href="skin.html#for">용도</a>
+<a class="sec" href="skin.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="skin.html#setup">설정하기</a>
+<a class="sec" href="skin.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>물리</a>
+<a class="sec" href="physics.html#for">용도</a>
+<a class="sec" href="physics.html#modes">두 가지 모드</a>
+<a class="sec" href="physics.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="physics.html#setup">설정하기</a>
+<a class="sec" href="physics.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>머티리얼</a>
+<a class="sec" href="materials.html#for">용도</a>
+<a class="sec" href="materials.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="materials.html#setup">설정하기</a>
+<a class="sec" href="materials.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>효과</a>
+<a class="sec" href="effects.html#for">용도</a>
+<a class="sec" href="effects.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="effects.html#setup">설정하기</a>
+<a class="sec" href="effects.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>애니메이션</a>
+<a class="sec" href="animations.html#for">용도</a>
+<a class="sec" href="animations.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="animations.html#setup">설정하기</a>
+<a class="sec" href="animations.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>프로필</a>
+<a class="sec" href="profiles.html#for">용도</a>
+<a class="sec" href="profiles.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="profiles.html#setup">설정하기</a>
+<a class="sec" href="profiles.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>작업장</a>
+<a class="sec" href="workshop.html#for">용도</a>
+<a class="sec" href="workshop.html#tools">도구</a>
+<a class="sec" href="workshop.html#controls">애니메이션 전송의 컨트롤</a>
+<a class="sec" href="workshop.html#work">작업 순서</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>튜토리얼</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>상자로 만드는 집</a>
+<a class="sec" href="tutorial-house.html#tools">집에 쓰는 것</a>
+<a class="sec" href="tutorial-house.html#new">1. 새 모델</a>
+<a class="sec" href="tutorial-house.html#floor">2. 바닥: 상자</a>
+<a class="sec" href="tutorial-house.html#walls">3. 벽</a>
+<a class="sec" href="tutorial-house.html#roof">4. 지붕</a>
+<a class="sec" href="tutorial-house.html#gable">5. 안으로 들어간 박공</a>
+<a class="sec" href="tutorial-house.html#corners">6. 깎은 모퉁이</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 반대쪽 끝은 대칭으로</a>
+<a class="sec" href="tutorial-house.html#slice">8. 구부릴 점 더 만들기</a>
+<a class="sec" href="tutorial-house.html#bend">9. 구부리기</a>
+<a class="sec" href="tutorial-house.html#next">10. 보관하기</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>집의 UV 맵</a>
+<a class="sec" href="tutorial-uv.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-uv.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV 작업 공간으로</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 맵이 끊기는 곳 보기</a>
+<a class="sec" href="tutorial-uv.html#base">4. 첫 번째 심: 기단 둘레</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 루프 세 개 더</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 절단 없애기: 박공</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 지붕, 그리고 짧은 모서리들</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 펼치고 패킹하기: 빠른 펼치기</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 고리</a>
+<a class="sec" href="tutorial-uv.html#save">10. 점검하고 저장하기</a>
+<a class="sec" href="tutorial-uv.html#paint">다음에 할 일: 칠하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>집의 프로필과 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-materials.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged용 프로필</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 무엇이 빠졌는지 보기</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 그림 들여오기</a>
+<a class="sec" href="tutorial-materials.html#more">5. 나머지 두 문으로 세 개 더</a>
+<a class="sec" href="tutorial-materials.html#material">6. 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic용 두 번째 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#assign">8. 메시에 머티리얼 입히기</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 조금 구부리기</a>
+<a class="sec" href="tutorial-materials.html#save">10. 살펴보고 저장하기</a>
+<a class="sec" href="tutorial-materials.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>마나 정령</a>
+<a class="sec" href="tutorial-mana.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-mana.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 편집 모드로, 그리고 머티리얼로</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 프레임 쉰 장 들여오기</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 몸에 첫 프레임 주기</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 노멀 맵에도 똑같이</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 프레임 재생시키기</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 노멀 맵의 세트</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim 편집기 열기</a>
+<a class="sec" href="tutorial-mana.html#global">9. 키를 줄 전역 루프</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 키 두 개</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 부드럽게 떠나고 부드럽게 닿기</a>
+<a class="sec" href="tutorial-mana.html#play">12. 재생하기</a>
+<a class="sec" href="tutorial-mana.html#next">13. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>그런트의 기본 포즈</a>
+<a class="sec" href="tutorial-repose.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-repose.html#open">1. 그런트 열기</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 편집 모드로, 그리고 노드로</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 포즈 잡기를 켜고 풀기</a>
+<a class="sec" href="tutorial-repose.html#head">4. 머리 들기</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 머리를 정면으로 돌리기</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 손을 바깥으로 벌리기</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 기본 포즈로 만들기</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 재생하기</a>
+<a class="sec" href="tutorial-repose.html#save">그런 다음 저장하기</a>
+<a class="sec" href="tutorial-repose.html#next">다음에 할 일</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-uv">
+<p class="eyebrow">튜토리얼</p>
+<h1>튜토리얼: 집의 UV 맵</h1>
+<p class="standfirst">첫 번째 튜토리얼의 집에는 형태가 있고, 아무도 배치한 적 없는 맵이 있습니다. 지금 텍스처를 입히면 벽을 따라 뭉개질 것입니다. 여기서는 집을 모서리를 따라 자르고, 명령 하나로 조각들을 펼쳐 패킹한 다음, 그 명령이 알려 주는 문제를 바로잡습니다. 열 단계이고, 단계마다 재생할 수 있는 클립이 있으며, 모두 <span class="ui">UV</span> 작업 공간에서 합니다. 그다음에는 페인트 프로그램으로 나가는 길을 다룹니다.</p>
+
+<figure class="cut">
+  <img src="../img/uvmap-done.webp" width="960" height="575" loading="lazy" alt="가장자리가 곧은 조각들이 빨간 윤곽선과 함께 타일을 채운 UV 편집기와, 그 옆의 뷰에 모서리를 따라 빨간 선이 그려진 집 전체.">
+  <figcaption>9단계 막바지의 맵: 집의 모든 부분이 타일의 조각 하나씩을 따로 차지합니다.</figcaption>
+</figure>
+<p>단계는 맵을 만드는 과정을 녹화한 것을 따라가며, 단계마다 무엇을 눌렀는지와 그것이 왜 통하는지를 짚습니다. 시작과 끝이 모두 프로그램과 함께 제공되는 <code>samples</code> 폴더에 있습니다. <code>SimpleHouse.wem</code>은 시작할 집이고, <code>SimpleHouseUnwrapped.wem</code>은 녹화에서 저장한 맵으로, 직접 만든 것과 비교해 볼 수 있습니다. 이 집은 <a href="tutorial-house.html">상자로 만드는 집</a>에서 만드는 집이므로 직접 만든 집을 써도 됩니다. 다만 아일랜드와 심의 개수는 여기서 인용하는 숫자와 다를 것입니다. 설치된 게임은 필요 없습니다.</p>
+<p>이 작업 공간이 낯설다면 작업 공간 자체의 페이지인 <a href="uv.html">UV</a>가 각 부분이 무엇인지 알려 줍니다. 카메라는 <a href="navigation.html">뷰 탐색</a>에서 다룹니다.</p>
+<div class="note"><p><strong>재생 표시가 있는 그림은 클립입니다.</strong> 그림은 단계가 끝나는 곳을 보여 줍니다. 클릭하면 그 단계를 볼 수 있고, 다시 클릭하면 정지 그림으로 돌아갑니다. 클립에는 소리가 없으며, 녹화에서 멈춰 있던 부분은 줄였습니다.</p></div>
+<div class="note warn"><p><strong>호박색 테두리를 두른 상자는 경고입니다.</strong> 처음 만드는 맵이 으레 그렇듯, 녹화는 몇 군데에서 잘못됩니다. 파일을 두 번 열고, 엉뚱한 수준에 들어가고, 절단을 없애는 방법을 찾느라 한참 걸리고, 필요 이상으로 많이 손으로 자르고, 저장하는 맵에 실수 하나를 남깁니다. 각각은 일어나는 자리에 표시해 두었고, 그 대신 어떻게 해야 하는지 적었습니다.</p></div>
+
+<h2 id="tools">쓰는 것</h2>
+<p>아홉 가지이며, 프로그램에 그 말이 있으면 프로그램 자신의 말로 적었습니다. 각각을 언제 누르는지는 아래 단계에서 알려 줍니다.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>도구</th><th>위치</th><th>하는 일</th><th>키</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">에지</span>, <span class="ui">폴리곤</span>, <span class="ui">아일랜드</span></td><td>리본의 <span class="ui">선택</span> 그룹</td><td>클릭이 선택하는 것: 모서리, 폴리곤, 또는 아일랜드 전체.</td><td class="keys"><kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
+      <tr><td><span class="ui">루프</span></td><td>리본의 <span class="ui">선택</span> 그룹</td><td>선택한 모서리를 메시가 이끄는 데까지 모서리에서 모서리로 이어 갑니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">심 표시</span></td><td>리본의 <span class="ui">자르기</span> 그룹</td><td>선택한 에지를 자릅니다. 면이면 경계를 잘라 독립된 아일랜드로 만듭니다</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">미러</span></td><td>리본의 <span class="ui">자르기</span> 그룹</td><td>모든 자르기와 지우기가 반대편에도 적용됩니다</td><td></td></tr>
+      <tr><td><span class="ui">안쪽 심 지우기</span></td><td>휠: 뷰에서 오른쪽 클릭</td><td>선택한 폴리곤 둘 사이에 있는 심을 모두 없애고, 조각들을 하나로 꿰맵니다.</td><td></td></tr>
+      <tr><td><span class="ui">실시간 펼치기</span></td><td>리본의 <span class="ui">펼치기</span> 그룹</td><td>표시와 고정이 바뀌면 해제된 아일랜드를 다시 풉니다</td><td></td></tr>
+      <tr><td><span class="ui">빠른 펼치기</span></td><td>리본의 <span class="ui">펼치기</span> 그룹</td><td>한 번에 전체 맵: 심, 펼치기, 겹치기 또는 방향 맞춤, 밀도, 패킹</td><td></td></tr>
+      <tr><td><span class="ui">하드 서피스</span></td><td><span class="ui">빠른 펼치기</span> 아래</td><td>날카로운 각에 심, 펼치기, 방향 맞춤, 직사각형, 밀도 맞춤, 패킹. 다른 이름: 기계, 구조물, 건축</td><td></td></tr>
+      <tr><td><span class="ui">고리</span></td><td><span class="ui">UV</span> 패널의 맨 위</td><td>고리 모양으로 나온 아일랜드를 셉니다. <span class="ui">선택</span>이 그것들을 보여 주고, <span class="ui">고치기</span>가 잘라서 엽니다.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>나머지는 세 낱말이 맡습니다. <strong>심</strong>은 맵이 끊겨도 되는 모서리입니다. <strong>아일랜드</strong>는 심이 지나가지 않는 표면의 한 조각으로, 한 덩어리로 평평하게 놓입니다. <strong>타일</strong>은 텍스처의 정사각형이며, 아일랜드들이 이것을 나눠 씁니다. 너무 적게 자르면 조각이 늘어나지 않고는 평평하게 놓일 수 없고, 너무 많이 자르면 그림에 필요 이상으로 이음매가 생깁니다.</p>
+
+<h2 id="open">1. 집 열기</h2>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-profile.webp" width="752" height="164" loading="lazy" alt="프로필을 선택해 열기 상자: 파일의 이름, 프로필에 관한 문장 하나, 선택지 하나인 Warcraft III (Classic), 그리고 열기와 취소 버튼.">
+  </figure>
+  <div>
+    <ol>
+      <li>리본에서 <span class="ui">열기</span>를 누르고 <code>samples</code> 폴더의 <code>SimpleHouse.wem</code>을 고릅니다. <code>SimpleHouseUnwrapped.wem</code>이 아닙니다. 그것은 이미 완성된 것입니다.</li>
+      <li>어떤 프로필로 열지 묻는 상자가 나옵니다: “WEM 파일은 같은 지오메트리 위에 프로필마다 머티리얼 세트를 담을 수 있습니다. 어떤 것으로 열까요?” 집에는 프로필이 하나, Warcraft III (Classic)이 있고 “파일에 있음”이라고 표시되어 있습니다. <span class="ui">열기</span>를 누릅니다.</li>
+      <li>집이 별도의 탭에서 열리고 <span class="ui">미리보기</span>에 놓입니다.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-open-play.webp"><img src="../img/uvmap-open.webp" width="1280" height="740" loading="lazy" alt="미리보기의 집. 격자 위에 무늬 없는 흰색으로 서 있고, 위에 탭이 하나 있습니다."></a>
+  <figcaption>질문, 그다음 <span class="ui">미리보기</span>의 집. 텍스처가 없어서 흰색으로 그려집니다.</figcaption>
+</figure>
+<div class="note warn"><p><strong>이미 열려 있는 파일을 다시 열지 마세요.</strong> 녹화에서는 클립이 시작되기 전에 집이 이미 열려 있었기 때문에, 여는 순간 같은 이름의 두 번째 탭이 생겼고, 클립은 오래된 탭을 닫으면서 끝납니다. 탭은 저마다 모델의 사본을 따로 가집니다. 한 탭에서 한 편집은 다른 탭에 없습니다. 탭이 이미 있으면 그 탭을 클릭하세요.</p></div>
+
+<h2 id="enter">2. UV 작업 공간으로</h2>
+<p><code>.wem</code> 파일은 이미 문서이므로, 게임에서 꺼낸 모델과 달리 <span class="ui">모델 편집</span> 단계가 없습니다. 레일의 작업 공간이 처음부터 열려 있습니다.</p>
+<ol>
+  <li>레일에서 <span class="ui">UV</span>를 고릅니다.</li>
+  <li>열린 것을 읽습니다. 왼쪽에는 <span class="ui">UV 편집기</span>가 있습니다. 타일과, 파일에 들어 있는 그대로의 맵입니다. 오른쪽에서는 패널이 아일랜드 5개를 세고 무엇이 잘못됐는지 나열합니다: <span class="ui">겹침</span> 4, <span class="ui">뒤집힘</span> 3, <span class="ui">늘어남</span> 5, <span class="ui">고리</span> 1. 뷰에서는 집이 체커를 입고 있습니다.</li>
+  <li><span class="ui">UV 편집기</span> 위에서 휠을 굴려 타일 전체가 보이게 하고, 집을 궤도 회전합니다. 모델의 면을 가리키면 창에서도 그 면이 밝아지며, 반대로도 마찬가지입니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-enter-play.webp"><img src="../img/uvmap-enter.webp" width="1280" height="740" loading="lazy" alt="방금 열린 UV 작업 공간: 타일이 빽빽한 UV 편집기, 선명한 색의 줄무늬가 진 집, 그리고 네 종류의 문제를 나열한 패널."></a>
+  <figcaption>레일의 <span class="ui">UV</span>, 그다음 작업 공간의 양쪽 절반을 살펴봅니다.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/uvmap-before.webp" width="960" height="575" loading="lazy" alt="모든 아일랜드가 아래쪽 절반에 몰려 있는 타일과, 그 옆에 벽과 지붕을 따라 색 띠가 길게 늘어진 집.">
+  <figcaption>작업 전. 체커는 한 가지 크기의 정사각형이어야 합니다. 여기서는 줄무늬입니다. 벽 전체가 타일의 가느다란 조각 안에, 서로 겹친 채 욱여넣어져 있습니다.</figcaption>
+</figure>
+<p>이 맵은 아무도 배치하지 않았습니다. 모델링이 남기고 간 것이며, 지금 집에 텍스처를 입히면 체커처럼 뭉개질 것입니다. 문제 목록의 모든 행은 9단계가 끝날 때면 사라집니다.</p>
+
+<h2 id="shaded">3. 맵이 끊기는 곳 보기</h2>
+<p>체커는 늘어남을 보여 주지만 절단은 가립니다. <a href="navigation.html#menu-modes">뷰 바</a>의 두 번째 플레이트로 이것을 바꿉니다. 플레이트의 툴팁은 “모델을 그리는 방식”이고, 이 작업 공간에서는 세 행을 내놓습니다.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/uvmap-shaded-play.webp"><img src="../img/uvmap-shaded.webp" width="640" height="760" loading="lazy" alt="조명을 받은 흰 집에 모서리가 그려져 있고, 기단 둘레에 빨간 선 하나, 박공을 가로지르는 빨간 선 하나가 있습니다."></a>
+    <figcaption><span class="ui">셰이딩 없음</span>, 그다음 <span class="ui">셰이딩</span>. 빨간색은 절단이고, 나머지 선은 보통의 모서리입니다.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li><span class="ui">체커</span>라고 적힌 플레이트를 클릭하고 <span class="ui">셰이딩 없음</span>을 고릅니다. 집이 모서리가 그려진 평평한 흰색이 됩니다.</li>
+      <li>다시 열어 <span class="ui">셰이딩</span>을 고릅니다. 같은 선이 조명을 받은 표면 위에 그려지며, 궤도 회전하면서 읽기에 더 쉽습니다. 녹화는 끝까지 이 상태로 둡니다.</li>
+      <li>빨간 선을 봅니다. 하나하나가 절단, 곧 맵이 이미 끊겨 있는 모서리입니다. 아직 아무것도 표시하지 않았으니 파일에 원래 있던 것들입니다. 하나는 박공을 똑바로 가로지릅니다.</li>
+    </ol>
+    <div class="note"><p><strong>패널은 심이 0개라고 하는데, 집에는 빨간 선이 있습니다.</strong> 둘 다 맞습니다. <span class="ui">자르기</span> 카드는 직접 표시한 심을 세고, 선은 파일이 처음부터 가지고 온 끊김입니다. 박공을 가로지르는 선을 기억해 두세요. 6단계에서 없앱니다.</p></div>
+  </div>
+</div>
+
+<h2 id="base">4. 첫 번째 심: 기단 둘레</h2>
+<p>심은 모서리에 표시하므로 먼저 수준을 바꿉니다. 작업 공간은 <span class="ui">자동</span>으로 열리는데, 이 수준에서는 클릭이 닿는 거리 안에 모서리가 있으면 모서리를, 없으면 면을 선택합니다. 녹화에서는 클릭이 모서리만 선택할 수 있도록 <span class="ui">에지</span>를 고릅니다.</p>
+<ol>
+  <li>리본의 <span class="ui">선택</span> 그룹에서 툴팁이 “UV 에지”인 수준 버튼을 누르거나 <kbd>2</kbd> 키를 누릅니다. 이제 뷰 아래의 상태 바가 <span class="ui">에지</span>로 시작하고 클릭이 하는 일을 나열합니다: “클릭: 에지 · 더블 클릭: 루프 · 드래그: 사각형 · J: 경로 · C: 심 표시 · Shift+C: 지우기”.</li>
+  <li>기단의 윗면이 옆면과 만나는 테두리에서 모서리 하나를 클릭합니다. 모서리가 선택 색을 띠고, <span class="ui">UV 편집기</span>에서 그 둘레에 상자가 그려집니다.</li>
+  <li><span class="ui">루프</span>(<kbd>Shift</kbd>+<kbd>L</kbd>)를 누릅니다. 선택이 모서리에서 모서리로 이어져 기단을 한 바퀴 돌 때까지 갑니다. 모서리를 더블 클릭해도 같습니다.</li>
+  <li><span class="ui">심 표시</span>(<kbd>C</kbd>)를 누릅니다: “선택한 에지를 자릅니다. 면이면 경계를 잘라 독립된 아일랜드로 만듭니다”. 루프가 빨갛게 바뀝니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-base-play.webp"><img src="../img/uvmap-base.webp" width="1280" height="785" loading="lazy" alt="모퉁이에서 본 집. 기단의 위쪽 테두리를 따라 선이 둘러져 있고, 패널의 자르기 카드에 심 42개라고 적혀 있습니다."></a>
+  <figcaption>에지 수준, 클릭 한 번, <span class="ui">루프</span>, <span class="ui">심 표시</span>.</figcaption>
+</figure>
+<p>첫 표시와 함께 세 가지가 바뀝니다. <span class="ui">자르기</span> 카드가 세기 시작합니다. 녹화에서는 심 42개입니다. 패널의 첫 줄은 아일랜드 5개에서 6개가 됩니다. 루프가 조각 하나를 나머지에서 잘라 냈기 때문입니다. 그리고 탭에 점이 생깁니다. 문서에 저장할 편집이 있다는 뜻입니다.</p>
+
+<h2 id="loops">5. 루프 세 개 더</h2>
+<p>테두리는 어느 것이나 같은 세 번의 누름입니다. 테두리의 모서리 하나를 클릭하고, <span class="ui">루프</span>, <span class="ui">심 표시</span>. 클릭하기 전에 원하는 모서리가 훤히 보일 때까지 궤도 회전합니다. 엉뚱한 모서리를 클릭했다면 맞는 모서리를 클릭하면 바로잡힙니다.</p>
+<ol>
+  <li>벽의 위쪽. 낮게 궤도 회전해 벽이 처마 밑면과 만나는 모서리 하나를 클릭한 다음, <span class="ui">루프</span>와 <span class="ui">심 표시</span>. 카드는 52가 됩니다.</li>
+  <li>지붕의 가장자리. 조금 더 위, 처마 밑면이 지붕의 테두리와 만나는 모서리 하나를 클릭한 다음, <span class="ui">루프</span>와 <span class="ui">심 표시</span>: 58. 이제 빨간 선 두 줄이 위아래로 나란히 집을 돌고, 그 사이에 처마 밑의 띠가 있습니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-walls-play.webp"><img src="../img/uvmap-walls.webp" width="1280" height="785" loading="lazy" alt="낮은 곳에서 본 집. 지붕 아래에 빨간 선 두 줄이 있고, UV 편집기에서는 비뚤어진 아일랜드 하나가 타일 밖으로 삐져나와 있습니다. 패널의 주황색 줄이 이제 한 아일랜드가 다른 아일랜드와 겹친다고 알립니다."></a>
+  <figcaption>루프 두 개, 그리고 맵이 펄쩍 뜁니다. 아래의 경고가 바로 이 이야기입니다.</figcaption>
+</figure>
+<div class="note warn"><p><strong>자르는 동안 맵이 움직이는데, 이것은 오류가 아닙니다.</strong> 이 심 가운데 두 번째가 아일랜드 하나를 갈라 열고, <span class="ui">실시간 펼치기</span>가 곧바로 그것을 다시 펼칩니다: “표시와 고정이 바뀌면 해제된 아일랜드를 다시 풉니다”. 이제 <span class="ui">UV 편집기</span>에서 비뚤어진 조각 하나가 타일 밖으로 삐져나와 있고, 패널 맨 위의 주황색 줄(창 아래쪽에도 똑같이 나옵니다)이 그 조각이 다른 아일랜드와 겹친다고 알리며 <span class="ui">패킹 (Shift+P)</span> 버튼을 내밉니다. 그 버튼은 그냥 두세요. 패킹은 맨 끝에 모든 아일랜드를 한꺼번에 놓고 하는 일이며, 8단계에서 합니다. 녹화에서도 누르지 않습니다. 그 줄은 다음 클릭과 함께 사라집니다.</p></div>
+<ol start="3">
+  <li>박공의 틀. 안으로 들어간 박공은 틀 안에 있고, 틀의 윤곽은 모서리가 이어진 세 구간입니다. 한쪽 경사를 올라가는 구간, 다른 쪽 경사를 내려오는 구간, 그리고 밑변을 따라가는 구간입니다. 한 구간의 모서리 하나를 클릭하고 <span class="ui">루프</span>를 누릅니다. 다음 구간에서는 <kbd>Shift</kbd>를 누르고 있어서, 선택을 대체하지 않고 선택에 추가되게 합니다. 녹화에서는 클립이 시작될 때 한쪽 경사가 선택되어 있고, 나머지 둘을 추가합니다. <span class="ui">심 표시</span>: 심 68개, 아일랜드 11개.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-trim-play.webp"><img src="../img/uvmap-trim.webp" width="1280" height="785" loading="lazy" alt="집의 한쪽 끝. 박공의 틀 둘레에 빨간 윤곽선이 있고, 패널에 아일랜드 11개와 심 68개라고 적혀 있습니다."></a>
+  <figcaption>세 구간으로 된 틀의 윤곽. <span class="ui">미러</span>가 반대쪽 박공에 같은 다섯 모서리를 표시합니다.</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">루프</span>는 메시가 이끄는 데까지만 갑니다.</strong> 이 클립 전에 녹화는 갈 곳이 없는 모서리에서 이 버튼을 누르느라 몇 초를 씁니다. 루프는 똑바로 앞으로 가는 길이 하나 있는 곳에서는 이어지고, 모퉁이에서 멈춥니다. 아무것도 더해지지 않을 때는 <kbd>Shift</kbd>를 누른 채 다음 구간을 선택하거나, 7단계에서 다섯 번 하듯이 그 모서리만 따로 표시하세요.</p></div>
+
+<h2 id="gable">6. 절단 없애기: 박공</h2>
+<p>이제 3단계의 빨간 선입니다. 파일이 처음부터 가지고 온 절단으로, 박공의 한가운데를 가로지릅니다. 그대로 두면 박공이 두 아일랜드가 되어, 한 조각으로 칠할 가치가 가장 큰 바로 그 벽에 이음매가 지나가게 됩니다. 심을 추가하는 어떤 것도 이 선을 없애 주지 않습니다. 손으로 지워야 하며, 모서리가 아니라 면에서 지웁니다.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-wheel.webp" width="330" height="600" loading="lazy" alt="집 위에 열린 휠: 가운데에 다시: 선택 둘레가 있는 명령 여덟 개의 고리와, 그 아래에 안쪽 심 지우기가 밝게 표시된 목록.">
+  </figure>
+  <div>
+    <ol>
+      <li>툴팁이 “폴리곤”인 수준 버튼을 누르거나 <kbd>3</kbd> 키를 누릅니다.</li>
+      <li>박공의 위쪽 면을 클릭한 다음 아래쪽 면을 <kbd>Shift</kbd> 클릭합니다. 면 두 개만, 다른 것은 없이 선택합니다.</li>
+      <li>뷰에서 오른쪽 클릭합니다. 휠이 열리고, 고리 아래에 목록이 있습니다. <span class="ui">안쪽 심 지우기</span>를 고릅니다. 선택한 면 둘 사이에 있는 심은 모두 사라지고, 조각들이 한 아일랜드로 꿰매집니다. 박공을 가로지르던 선은 이제 다른 모서리와 똑같이 그려집니다.</li>
+      <li>집의 반대쪽 끝으로 궤도 회전해 반대쪽 박공에도 똑같이 합니다.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-gable-clear-play.webp"><img src="../img/uvmap-gable-clear.webp" width="1280" height="785" loading="lazy" alt="집의 한쪽 끝: 틀 안의 박공. 가로지르는 빨간 선이 없습니다."></a>
+  <figcaption>녹화가 이 일을 해낸 방식: 박공을 선택하고, 그다음 휠과 <span class="ui">안쪽 심 지우기</span>. 녹화의 선택은 면 두 개보다 넓은데, 아래의 두 번째 경고가 그 이야기입니다.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-othergable.webp" width="745" height="560" loading="lazy" alt="처마 위에서 본 집의 반대쪽 끝: 빨간 선이 여전히 박공을 가로지릅니다.">
+    <figcaption>녹화의 마지막 1분에 보이는 먼 쪽 박공. 절단이 그대로 있습니다.</figcaption>
+  </figure>
+  <div>
+    <div class="note warn"><p><strong>녹화는 한쪽 박공만 지우고 다른 쪽은 지우지 않습니다.</strong> <span class="ui">미러</span>가 켜져 있었고, 미러는 실제로 집의 반대쪽에 <span class="ui">심 표시</span>를 되풀이해 줍니다. 하지만 휠의 이 행은 선택된 면에만 작용하고 다른 곳에는 작용하지 않습니다. 그래서 먼 쪽 박공은 마지막 프레임까지 빨간 선을 그대로 가지고 있고, 녹화가 저장한 맵에서 그 박공은 아일랜드 두 개입니다. 양쪽 끝을 모두 하세요.</p></div>
+    <div class="note warn"><p><strong>아일랜드가 아니라 면 두 개를 선택하세요.</strong> 녹화는 도중에 <span class="ui">아일랜드</span> 수준으로 바꾸는데, 그러면 선택이 박공에서 박공에 이어진 모든 것으로, 곧 틀까지 넓어집니다. 그러면 지우기는 그 안에 있는 것을 전부 가져갑니다. 1분 전 5단계에서 표시한 심 다섯 개가 지워져 카드가 68에서 63으로 떨어지고, 파일이 틀 자체를 가로질러 가지고 있던 끊김도 지워집니다. 가로지르는 것이 하나도 남지 않은 그 틀은 9단계에서 고리로 나옵니다.</p></div>
+  </div>
+</div>
+<div class="note warn"><p><strong>통하지 않는 것들. 클립 전 40초 동안의 일입니다.</strong> 절단 자체의 모서리만 선택한 채 녹화는 리본의 <span class="ui">심 지우기</span>로 가지만, 선은 그대로입니다. <span class="ui">선택 둘레</span>도 시도하는데, 이것은 원하는 것의 정반대입니다: “어느 레벨에서든 선택이 덮는 면의 경계를 자릅니다”. 휠의 가운데에는 여전히 그것이 마지막 명령으로 적혀 있습니다. 면을 선택하면 상태 바가 어느 키가 무슨 일을 하는지 풀어 적어 줍니다: “클릭: 면 · 더블 클릭: 부분 · 드래그: 사각형 · C: 경계 자르기 · Shift+C: 안쪽 심 지우기 · U: 이것만 펼치기”.</p></div>
+
+<h2 id="roof">7. 지붕, 그리고 짧은 모서리들</h2>
+<p><span class="ui">에지</span> 수준(<kbd>2</kbd>)으로 돌아옵니다. 루프를 하나 더 하고, 그다음은 어떤 루프도 닿지 않는 모서리들입니다.</p>
+<ol>
+  <li>지붕의 경사면이 용마루 덮개와 만나는 모서리 하나를 클릭합니다.</li>
+  <li><span class="ui">루프</span>, 그다음 <span class="ui">심 표시</span>. 카드가 63에서 71이 되고, 반대쪽 경사면의 위쪽도 함께 표시됩니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ridge-play.webp"><img src="../img/uvmap-ridge.webp" width="1280" height="785" loading="lazy" alt="정면에서 본 지붕. 용마루 덮개 아래, 경사면의 위쪽을 따라 선이 있고, 카드에 심 71개라고 적혀 있습니다."></a>
+  <figcaption>한쪽 경사면의 위쪽. 반대쪽도 함께 표시됩니다.</figcaption>
+</figure>
+<ol start="3">
+  <li>남은 것은 어떤 루프도 지나가지 않는 짧은 모서리들입니다. 각각 클릭 한 번과 <span class="ui">심 표시</span> 한 번이며, 카드는 그때마다 둘씩 올라갑니다. <span class="ui">미러</span>가 집 반대쪽 끝에 있는 짝도 표시하기 때문입니다: 73, 75, 77, 79, 81.</li>
+  <li>녹화의 순서대로: 용마루 덮개가 끝나는 지붕 양 끝의 둘, 뒤쪽에 있는 벽의 세로 모퉁이 하나, 그리고 4단계의 루프가 짧은 모서리를 지나쳐 간 기단의 깎은 모퉁이 둘.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-leftovers-play.webp"><img src="../img/uvmap-leftovers.webp" width="1280" height="785" loading="lazy" alt="가까이에서 본 집의 뒤쪽. 벽의 모퉁이를 따라 내려가는 빨간 선과 기단의 깎은 모퉁이에 있는 빨간 선이 보이고, 카드에 심 81개라고 적혀 있습니다."></a>
+  <figcaption>짧은 모서리 다섯 개를 차례로. 클립은 그 사이를 건너뜁니다.</figcaption>
+</figure>
+<div class="note warn"><p><strong>엉뚱한 수준.</strong> 도중에 녹화는 <span class="ui">아일랜드</span> 수준을 누르려다 그 옆의 버튼인 <span class="ui">메시</span>를 누릅니다. 다음 클릭에 집 전체가 선택 색으로 바뀌고, <span class="ui">UV 편집기</span> 맨 위의 상자는 <span class="ui">모든 메시</span>라고 되어 있던 자리에 메시 0이라고 나오며, 상태 바는 <span class="ui">메시</span>로 시작합니다. 망가진 것은 없습니다. 이 수준은 작업 공간이 어느 메시를 작업할지 고르는 수준이고, 이 모델에는 메시가 하나뿐입니다. 원래 누르려던 수준을 누르거나, <kbd>6</kbd> 키로 UV로 돌아가세요.</p></div>
+<figure class="cut">
+  <img src="../img/uvmap-meshlevel.webp" width="960" height="604" loading="lazy" alt="선택 색으로 물든 집 전체, 메시 0이라고 적힌 UV 편집기의 상자, 그리고 메시로 시작하는 상태 바.">
+  <figcaption>실수: <span class="ui">메시</span> 수준에서 집 전체가 선택되었습니다.</figcaption>
+</figure>
+<div class="note"><p><strong>아직 붙어 있는 것 찾기.</strong> <span class="ui">아일랜드</span> 수준(<kbd>4</kbd>)에서는 모델을 가리키면 뷰와 <span class="ui">UV 편집기</span>에서 아일랜드가 한 번에 하나씩 밝아집니다. 녹화는 이렇게 기단의 마지막 모퉁이들을 찾습니다. 가리킨 띠가 멈춰야 할 모퉁이를 돌아 계속 이어져 있습니다.</p></div>
+
+<h2 id="quick">8. 펼치고 패킹하기: 빠른 펼치기</h2>
+<p>심은 표면이 어디서 갈라져도 되는지 알려 줍니다. 각 조각을 평평하게 펴고, 반듯하게 돌리고, 모두에 한 가지 축척을 주고, 타일 안에 패킹하는 일은 명령 하나입니다.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/uvmap-seams.webp" width="745" height="885" loading="lazy" alt="정면에서 본 집. 모든 테두리와 모퉁이를 따라 빨간 선이 있습니다.">
+    <figcaption>녹화가 손으로 표시한 모든 심: 카드에 81개.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>리본에서 <span class="ui">펼치기</span>를 클릭합니다. 이 너비에서는 그룹이 버튼 하나로 접혀 있고, 클릭하면 열립니다.</li>
+      <li><span class="ui">빠른 펼치기</span>(“한 번에 전체 맵: 심, 펼치기, 겹치기 또는 방향 맞춤, 밀도, 패킹”)를 가리키고 <span class="ui">하드 서피스</span>를 고릅니다. 건물, 기계, 구조물에 쓰는 프리셋이며, 툴팁이 곧 그 레시피입니다: “날카로운 각에 심, 펼치기, 방향 맞춤, 직사각형, 밀도 맞춤, 패킹. 다른 이름: 기계, 구조물, 건축”.</li>
+      <li>파일과 함께 온 맵을 바꾸기 전에는 먼저 묻습니다. 질문에 나오는 아일랜드 10개는 아직 아무것도 손대지 않은 것들입니다. 패널의 첫 줄에는 아일랜드 16개, 수정 6개라고 적혀 있습니다. <span class="ui">다시 펼치기</span>를 누릅니다. <span class="ui">실행 취소</span>(<kbd>Ctrl</kbd>+<kbd>Z</kbd>)로 예전 맵을 되찾을 수 있습니다.</li>
+      <li>타일이 가장자리가 곧은 조각들로 채워지고, 패널의 문제 목록이 한 행으로 줄어듭니다.</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/uvmap-ask.webp" width="380" height="122" loading="lazy" alt="이렇게 묻는 상자: 아일랜드 10개('SimpleHouse')를 모두 다시 펼칠까요? 원래 배치가 바뀝니다. 실행 취소로 되돌릴 수 있습니다. 버튼은 다시 펼치기와 취소입니다.">
+    </figure>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/uvmap-quick-play.webp"><img src="../img/uvmap-quick.webp" width="1280" height="785" loading="lazy" alt="곧은 조각들로 패킹된 타일, 그 옆의 집, 그리고 아일랜드 34개, 심 127개, 고리 2라고 적힌 패널."></a>
+  <figcaption>클릭 세 번과 대답 한 번: 아일랜드 34개, 그리고 남은 문제는 한 종류.</figcaption>
+</figure>
+<p>카드는 이제 심 127개입니다. 프리셋이 스스로 46개를 표시했습니다. 프리셋은 두 면이 <span class="ui">자르기</span> 카드의 <span class="ui">각도로</span> 옆 슬라이더에 있는 각도보다 크게 만나는 모서리를 모두 자르며, 이 각도는 바꾸기 전에는 60도입니다. 그리고 이미 있는 심에 더합니다. 심을 없애는 일은 절대 없으며, 박공을 손으로 지워야 했던 것은 그 때문입니다.</p>
+<div class="note warn"><p><strong>4, 5, 7단계의 루프는 대부분 필요 없었습니다.</strong> 그 루프들은 직각 모퉁이를 따라가는데, 그런 곳은 프리셋이 스스로 자릅니다. 아무것도 표시하지 않은, 제공된 그대로의 집에 <span class="ui">하드 서피스</span>를 누르면 겹침도 늘어남도 없는 아일랜드 27개가 나오고, 그중 둘이 고리입니다. 프리셋이 할 수 없는 일은 절단을 없애는 것이어서, 6단계를 먼저 하지 않으면 박공은 양쪽 다 두 조각으로 남습니다. 또 프리셋은 면이 그 각도보다 크게 만나는 곳만 자릅니다. 평평하거나 완만하게 굽은 표면을 가로지르는 이음매를 원한다면 그것은 직접 표시해야 합니다. 자신의 모델에서는 원하지 않는 절단은 손으로 지우고, 어떤 각도로도 드러나지 않는 이음매는 손으로 표시하고, 직각 모퉁이는 프리셋에 맡기세요.</p></div>
+
+<h2 id="rings">9. 고리</h2>
+<p>한 행이 남았습니다. <span class="ui">고리</span> 2이고, 패널 맨 위의 주황색 줄은 아일랜드가 고리로 나왔으니 곧게 펼치려면 잘라야 한다고 알립니다. 고리는 무언가를 빙 둘러 돌아 자기 자신과 다시 이어지는 면의 띠입니다. 풀어 펼칠 끝이 없으므로, 가운데가 빈 액자 모양으로 평평하게 놓입니다. 녹화의 집에는 둘이 있습니다. 첫째는 처마 밑의 띠로, 5단계의 두 루프가 위아래를 잘라 떼어 냈지만 가로질러 자르지는 않았습니다.</p>
+<ol>
+  <li>찾습니다. 툴팁이 “아일랜드 전체”인 수준 버튼(<kbd>4</kbd>)을 누르고 <span class="ui">UV 편집기</span>에서 고리를 클릭합니다. 그 면들이 모델에서 지붕 아래를 빙 돌아가며 밝아집니다. <span class="ui">고리</span> 행의 <span class="ui">선택</span>은 모든 고리를 한꺼번에 선택합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-result-play.webp"><img src="../img/uvmap-result.webp" width="1280" height="785" loading="lazy" alt="가운데가 빈 육각 고리를 확대한 UV 편집기와, 집에서 선택 색을 띤 처마 밑의 띠."></a>
+  <figcaption>창의 고리가 모델에서는 처마 밑의 띠입니다.</figcaption>
+</figure>
+<ol start="2">
+  <li>가로질러 자릅니다. <span class="ui">에지</span> 수준(<kbd>2</kbd>)에서 띠를 가로지르는 짧은 모서리 하나를 클릭합니다. 이음매가 가장 덜 보이는 집 뒤쪽의 모퉁이에서 고릅니다.</li>
+  <li><span class="ui">심 표시</span>. 행이 <span class="ui">고리</span> 1로 떨어지고, 카드는 129가 됩니다. 그 모서리와 그 대칭 짝입니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-soffit-play.webp"><img src="../img/uvmap-ring-soffit.webp" width="1280" height="785" loading="lazy" alt="집의 뒤쪽. 모퉁이에서 처마 밑의 띠를 가로지르는 짧은 빨간 모서리가 있고, 패널에 고리 1이라고 적혀 있습니다."></a>
+  <figcaption>뒤쪽에서 띠를 가로지르는 모서리 하나.</figcaption>
+</figure>
+<ol start="4">
+  <li><span class="ui">UV 편집기</span>에서 띠는 여전히 고리처럼 보입니다. 갈라졌을 뿐 곧게 펴지지는 않았습니다. <span class="ui">펼치기</span>를 열고 <span class="ui">하드 서피스</span>로 <span class="ui">빠른 펼치기</span>를 다시 실행합니다. 이번에는 아무것도 묻지 않습니다. 파일이 배치한 뒤로 모든 아일랜드에 손을 댔기 때문이며, 띠는 열린 채로 나옵니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-again-play.webp"><img src="../img/uvmap-again.webp" width="1280" height="785" loading="lazy" alt="다시 패킹된 타일: 고리는 사라졌고, 박공 모양의 조각 두 개가 아래쪽에 놓여 있습니다."></a>
+  <figcaption>프리셋을 두 번째로 실행. 질문은 없습니다.</figcaption>
+</figure>
+<ol start="5">
+  <li>두 번째 고리는 6단계에서 너무 넓게 지운 박공 둘레의 틀입니다. 거기서 면 두 개만 선택했다면 이 고리는 없습니다. 틀의 아래쪽 모퉁이 가운데 한 곳에서 틀을 가로지르는 짧은 모서리를 클릭하고 <span class="ui">심 표시</span>를 누릅니다. 패널이 <span class="ui">문제 없음</span>이라고 알립니다. 프리셋을 한 번 더 실행하면 틀이 열린 채로 펼쳐집니다. 다음 클립은 그 상태에서 시작합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-ring-trim-play.webp"><img src="../img/uvmap-ring-trim.webp" width="1280" height="785" loading="lazy" alt="가까이에서 본 박공 틀의 아래쪽 모퉁이, 그리고 아일랜드 38개, 심 133개, 문제 없음이라고 적힌 패널."></a>
+  <figcaption>아래쪽 모퉁이에서 자른 틀. 녹화는 여기서 바짝 확대되어 있습니다. 그 모서리는 틀의 밑변이 경사와 만나는 곳의 짧은 모서리입니다.</figcaption>
+</figure>
+<div class="note"><p><strong>프로그램이 고리를 대신 잘라 주기도 합니다.</strong> 주황색 줄의 <span class="ui">잘라 열기</span> 버튼과 <span class="ui">고리</span> 행의 <span class="ui">고치기</span>는 심을 스스로 고릅니다. 녹화는 손으로 자르는데, 그래야 이음매를 뒤쪽에 둘 수 있기 때문입니다. 어느 띠가 고리로 나오는지는 프리셋을 실행하기 전에 무엇을 잘랐는지에 달려 있으므로, 직접 만든 것은 녹화의 것과 다를 수 있습니다. 그 행의 <span class="ui">선택</span>이 고리들을 보여 줍니다.</p></div>
+<div class="note warn"><p><strong>펼치기는 두 번이면 충분합니다.</strong> 녹화는 프리셋을 세 번 실행합니다. 손으로 심을 표시한 뒤, 첫 번째 고리 뒤, 두 번째 고리 뒤입니다. 첫 실행이 고리가 어디 있는지 보여 줍니다. 고리를 모두 자르고 한 번만 더 실행하면 한꺼번에 펼쳐집니다.</p></div>
+<div class="note warn"><p><strong>한 번 자른 띠는 말굽 모양으로 열립니다.</strong> 녹화가 저장한 맵에는 말굽이 셋 있고, 저마다 두 팔 사이에 빈 타일이 있습니다. 패널은 여기서 문제를 찾지 못하지만, 타일을 가장 알뜰하게 쓰는 방법은 아닙니다. 띠를 모퉁이마다 자르면 변 하나하나가 따로 아일랜드가 됩니다.</p></div>
+<div class="note warn"><p><strong>지붕을 뚫고.</strong> 두 고리 사이에서 녹화는 휠을 한 번 더 굴리는 바람에 뷰가 집 안으로 들어가 버립니다. 모서리만 있고 벽은 없는 모습입니다. 휠을 반대로 굴려 다시 나오세요. 클립에서는 이 부분을 뺐습니다.</p></div>
+
+<h2 id="save">10. 점검하고 저장하기</h2>
+<ol>
+  <li>집 둘레를 한 바퀴 궤도 회전하고, 아래쪽도 봅니다. 빨간 선은 모두 심이고, 패널은 <span class="ui">문제 없음</span>이라고 합니다.</li>
+  <li>잠깐 체커를 다시 입힙니다. 뷰 바의 두 번째 플레이트에서 <span class="ui">체커</span>를 고릅니다. 집 전체에 한 가지 크기의 정사각형이 보이면 고른 맵입니다. 녹화는 <span class="ui">셰이딩</span>에 그대로 둡니다.</li>
+  <li>리본에서 <span class="ui">저장</span>을 누릅니다(<kbd>Ctrl</kbd>+<kbd>S</kbd>). 창의 오른쪽 위에 파일이 저장되었다고 나오고, 탭의 점이 사라집니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/uvmap-save-play.webp"><img src="../img/uvmap-save.webp" width="1280" height="740" loading="lazy" alt="창 전체: 패킹된 타일, 정면에서 본 집, 패널의 문제 없음, 그리고 오른쪽 위의 SimpleHouse.wem에 저장했습니다."></a>
+  <figcaption>프리셋을 마지막으로 한 번, 결과 확인, 그리고 <span class="ui">저장</span>.</figcaption>
+</figure>
+<div class="note warn"><p><strong><span class="ui">저장</span>은 연 파일 위에 덮어씁니다.</strong> 그것이 샘플이라면 먼저 <span class="ui">다른 이름으로 저장</span>을 눌러 집에 자기만의 이름을 주세요. 그러면 샘플은 두 번째 시도나 다음 사람을 위해 처음 그대로 남습니다.</p></div>
+
+<h2 id="paint">다음에 할 일: 칠하기</h2>
+<p>맵은 물감이 어디에 놓일지 정합니다. 칠하기 자체는 페인트 프로그램에서 하며, 거기로 가는 길은 FBX입니다. FBX는 메시와 이 맵을 실어 나르고, 그런 프로그램은 거의 모두 FBX를 읽습니다.</p>
+<ol>
+  <li>리본의 <span class="ui">문서</span> 그룹에서 <span class="ui">내보내기</span>를 누르고 <span class="ui">FBX로 내보내기</span>를 고릅니다.</li>
+  <li>열리는 상자가 무엇을 쓰는지 알려 줍니다: “이 모델을 스켈레톤, 스킨, 애니메이션과 함께 Autodesk FBX로 씁니다.” 집에는 스켈레톤도 애니메이션도 없으므로, 메시와 그 맵이 파일의 전부입니다.</li>
+  <li><code>.fbx</code>를 평소 칠할 때 쓰는 프로그램에서 엽니다. Substance 3D Painter, ArmorPaint, 3DCoat, Blender는 모델 위에 직접 칠하고 텍스처를 그림으로 써냅니다. Photoshop, GIMP 같은 2D 편집기는 평평한 그림에 칠합니다. 이런 프로그램을 쓸 때는 먼저 3D 프로그램 가운데 하나로 레이아웃을 써내서, 그 위에 칠할 길잡이로 삼으세요.</li>
+</ol>
+<p>완성된 그림은 <a href="materials.html">머티리얼</a>을 통해 돌아옵니다. <span class="ui">텍스처</span> 탭에서 <span class="ui">새로 만들기</span>, 그다음 <span class="ui">디스크에서</span>를 눌러 그림을 모델에 추가하고, 그 위에 머티리얼을 만듭니다: “선택한 텍스처로 머티리얼을 추가합니다. 이 모델이 담은 모든 프로필에 추가됩니다.” <a href="tutorial-materials.html">집의 프로필과 머티리얼</a>에서 바로 이 집으로 한 단계씩 해 봅니다.</p>
+<p><code>samples</code> 폴더의 <code>House</code> 폴더에 이렇게 칠한 한 벌이 있습니다: <code>House_Albedo.dds</code>, <code>House_Normal.dds</code>, <code>House_ORM.dds</code>. 녹화의 맵 위에 칠한 것이어서 <code>SimpleHouseUnwrapped.wem</code>에 맞습니다. 직접 만든 맵은 아일랜드를 다른 자리에 놓으므로, 그에 맞는 그림이 따로 필요합니다.</p>
+<div class="note"><p><strong>맵이 확정된 다음에 칠하세요.</strong> 텍스처는 한 레이아웃에 맞춰 칠합니다. 나중에 아일랜드를 옮기면 물감이 더는 칠한 자리에 놓이지 않습니다. <a href="uv.html">UV</a> 페이지에 두 번째 세트를 통해 그림을 지키면서 맵을 바꾸는 방법이 나와 있습니다.</p></div>
+
+</article>
+    <footer>
+      <p>그림은 프로그램에서 직접 찍은 것이고 컨트롤 이름은 프로그램의 카탈로그에서 읽어 온 것이므로, 각 페이지는 함께 제공된 빌드를 설명합니다. 그림 속 인터페이스는 영어로 되어 있습니다.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III는 Blizzard Entertainment, Inc.의 상표입니다. WhiteoutFlakes는 독립 프로젝트로, Blizzard와 제휴하지 않았고 Blizzard의 보증도 받지 않았으며, 사용자가 이미 소유한 애셋만 읽습니다.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

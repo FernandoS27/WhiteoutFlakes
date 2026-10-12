@@ -1,0 +1,34 @@
+{
+  "_lang": "Русский",
+  "title": "Нормали",
+  "standfirst": "«Нормали» решают, как поверхность ловит свет: какие рёбра затеняются гладко, а какие жёстко, где нормаль отогнута вручную и каковы касательные, через которые читается карта нормалей. Ничто из этого не двигает ни одной вершины.",
+
+  "alt.shot": "Рабочая область «Нормали»: герой нарисован плоскими пастельными пятнами, по одному цвету на каждую группу сглаживания, справа панель «Нормали» перечисляет четыре вида проблем с кнопками «Выбрать» и «Исправить», и восемь нумерованных меток.",
+  "fig.shot": "Рабочая область {{UI:ribbon.mode.normals}}, нарисованная в варианте {{UI:viewport.shading.clay}} с включённым переключателем {{UI:edit.normals.view.groups}}: каждая группа сглаживания своего цвета.",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> Уровень, три инструмента ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} и {{UI:edit.normals.rotate}}) и выделение по петле, по группе сглаживания или по жёсткому ребру.",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} и {{UI:edit.normals.group}}.",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> То, что делается с нормалями по одной: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, копирование и вставка, {{UI:edit.mesh.tool.flip}}.",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> Команда {{UI:edit.normals.tangents.rebuild}}, которая строит их заново по нормалям и UV.",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> Число проблем. Перечисляет их панель.",
+  "leg.panel": "<strong>Панель {{UI:ribbon.mode.normals}}.</strong> Проблемы по видам, команды сглаживания с их углом, затем по карточке на каждую группу ленты.",
+  "leg.hint": "<strong>Подсказка.</strong> Что делает щелчок на том уровне, который включён.",
+  "leg.bar": "<strong>Панель вида.</strong> То, как рисуется модель, пока идёт работа над её нормалями, выбирается здесь, а не на ленте: {{UI:viewport.shading.clay}} — на второй плашке, а группы сглаживания, жёсткие рёбра и линии нормалей — на третьей.",
+
+  "for.p1": "Читается ли ребро как излом или как изгиб — это заложено не в форме. Это заложено в нормалях по обе стороны от него. Там, где у двух сторон общая нормаль, свет перекатывается через ребро, и ребро <strong>мягкое</strong>. Там, где общей нормали нет, свет ломается, и ребро <strong>жёсткое</strong>. Эта рабочая область это и задаёт: ребро за ребром или всё сразу, по углу. Полигоны, которые окружены жёсткими рёбрами, — это <strong>группа сглаживания</strong>.",
+  "for.p2": "Кроме этого, она правит нормали напрямую: направляет их от точки, поворачивает, копирует одну на другие. Нормаль, заданная вручную, — <strong>пользовательская</strong>, и она остаётся такой, какой задана, пока команда {{UI:edit.normals.reset}} не вернёт её автоматике. И ещё она перестраивает <strong>касательные</strong>, через которые читается карта нормалей и которые портятся, когда под ними меняются UV или нормали.",
+
+  "s.view": "<strong>Вид, который показывает затенение и больше ничего.</strong> Он задаётся на <a href=\"navigation.html#menu-modes\">панели вида</a>, и кольцо его повторяет. На второй плашке есть {{UI:viewport.shading.clay}}: {{UIT:edit.normals.view.clay.tip}}. На третьей есть {{UI:edit.normals.view.groups}}: {{UIT:edit.normals.view.groups.tip}}. {{UI:edit.normals.view.hard}}: {{UIT:edit.normals.view.hard.tip}}. {{UI:edit.normals.view.lines}}: {{UIT:edit.normals.view.lines.tip}}. Касательные рисуются с той же плашки.",
+  "s.angle": "<strong>Угол</strong> рядом с кнопкой {{UI:edit.normals.auto_smooth}} на панели. Грани, которые сходятся под более острым углом, получают жёсткое ребро. Вначале он равен 60 градусам.",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong> и <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong> в карточке {{UI:edit.normals.card.smooth}}: что команда {{UI:edit.normals.auto_smooth}} не трогает и где она всегда делает излом.",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}.</strong> Как грани вокруг вершины делят её нормаль: {{UI:edit.normals.weighting.even}}, {{UI:edit.normals.weighting.angle}}, {{UI:edit.normals.weighting.area}} или {{UI:edit.normals.weighting.area_angle}}.",
+  "s.level": "<strong>Уровень.</strong> Первый после уровня {{UI:edit.mesh.level.mesh}} — автоматический ({{KEY:normals_level_auto}}): {{UIT:edit.normals.level.auto.tip}}. Он подходит для большей части работы, потому что командам {{UI:edit.mesh.tool.hard}} и {{UI:edit.mesh.tool.soft}} нужны рёбра, а команде {{UI:edit.normals.group}} — полигоны.",
+
+  "w.1": "На панели вида выберите на второй плашке {{UI:viewport.shading.clay}} или отметьте на третьей {{UI:edit.normals.view.groups}}, чтобы не было видно ничего, кроме затенения.",
+  "w.2": "Нажмите {{UI:edit.normals.auto_smooth}} и двигайте угол, пока большинство рёбер не станет правильным.",
+  "w.3": "Остальное поправьте вручную: выделите рёбра и нажмите {{UI:edit.mesh.tool.hard}} или {{UI:edit.mesh.tool.soft}}, либо выделите полигоны и нажмите {{UI:edit.normals.group}}.",
+  "w.4": "Там, где грань, которая должна быть плоской, всё ещё затеняется так, будто она изогнута, выделите её и нажмите {{UI:edit.normals.favor}}.",
+  "w.5": "Командой {{UI:edit.normals.tangents.rebuild}} перестройте касательные, затем пройдите по тому, что всё ещё перечисляет группа {{UI:ribbon.group.normals_check}}. У каждого вида проблем есть кнопка, которая его выделяет, и кнопка, которая его исправляет.",
+  "note": "<strong>Карта нормалей запечена под те нормали, что были у меша.</strong> Измените нормали меша, который носит такую карту, и она больше не будет читаться так, как была нарисована; панель говорит об этом, когда это так. А файл Warcraft III хранит пользовательские нормали как есть, но не помнит, что они были пользовательскими.",
+
+  "next": "Далее: Скин"
+}

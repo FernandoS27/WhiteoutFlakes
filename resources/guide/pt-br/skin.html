@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pele - Guia do WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guia</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>A janela</a>
+<a class="sec" href="index.html#modes">Dois modos</a>
+<a class="sec" href="index.html#file">O bloco e o menu Arquivo</a>
+<a class="sec" href="index.html#menus">Os menus</a>
+<a class="sec" href="index.html#ribbon">A faixa de opções</a>
+<a class="sec" href="index.html#rail">A barra lateral e os espaços de trabalho</a>
+<a class="sec" href="index.html#tabs">Abas de documento</a>
+<a class="sec" href="index.html#panels">Painéis, janelas e a bandeja</a>
+<a class="sec" href="index.html#open">Abrir um modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Mover-se pela vista</a>
+<a class="sec" href="navigation.html#mouse">O mouse</a>
+<a class="sec" href="navigation.html#fly">Voar</a>
+<a class="sec" href="navigation.html#frame">Enquadrar</a>
+<a class="sec" href="navigation.html#cube">O Cubo de Visão</a>
+<a class="sec" href="navigation.html#menu">A barra da vista</a>
+<a class="sec" href="navigation.html#cameras">Câmeras do modelo</a>
+<a class="sec" href="navigation.html#trackpad">No trackpad de um Mac</a>
+<a class="sec" href="navigation.html#hand">Para a mão esquerda</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edição</a>
+<button class="fold" type="button" aria-label="Mostrar ou ocultar as páginas desta seção" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Os onze espaços de trabalho</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, salvar, sair</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Desfazer e Refazer</a>
+<a class="sec" href="edit-mode.html#select">Selecionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Girar e Escala</a>
+<a class="sec" href="edit-mode.html#wheel">A roda</a>
+<a class="sec" href="edit-mode.html#tools">Ferramentas que mostram primeiro e mudam depois</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que os espaços de trabalho compartilham</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nós</a>
+<a class="sec" href="nodes.html#for">Para que serve</a>
+<a class="sec" href="nodes.html#controls">Os controles mais importantes</a>
+<a class="sec" href="nodes.html#setup">Configuração</a>
+<a class="sec" href="nodes.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malha</a>
+<a class="sec" href="mesh.html#for">Para que serve</a>
+<a class="sec" href="mesh.html#controls">Os controles mais importantes</a>
+<a class="sec" href="mesh.html#setup">Configuração</a>
+<a class="sec" href="mesh.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para que serve</a>
+<a class="sec" href="uv.html#controls">Os controles mais importantes</a>
+<a class="sec" href="uv.html#setup">Configuração</a>
+<a class="sec" href="uv.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normais</a>
+<a class="sec" href="normals.html#for">Para que serve</a>
+<a class="sec" href="normals.html#controls">Os controles mais importantes</a>
+<a class="sec" href="normals.html#setup">Configuração</a>
+<a class="sec" href="normals.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part current" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pele</a>
+<a class="sec" href="skin.html#for">Para que serve</a>
+<a class="sec" href="skin.html#controls">Os controles mais importantes</a>
+<a class="sec" href="skin.html#setup">Configuração</a>
+<a class="sec" href="skin.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para que serve</a>
+<a class="sec" href="physics.html#modes">Dois modos</a>
+<a class="sec" href="physics.html#controls">Os controles mais importantes</a>
+<a class="sec" href="physics.html#setup">Configuração</a>
+<a class="sec" href="physics.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiais</a>
+<a class="sec" href="materials.html#for">Para que serve</a>
+<a class="sec" href="materials.html#controls">Os controles mais importantes</a>
+<a class="sec" href="materials.html#setup">Configuração</a>
+<a class="sec" href="materials.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efeitos</a>
+<a class="sec" href="effects.html#for">Para que serve</a>
+<a class="sec" href="effects.html#controls">Os controles mais importantes</a>
+<a class="sec" href="effects.html#setup">Configuração</a>
+<a class="sec" href="effects.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animações</a>
+<a class="sec" href="animations.html#for">Para que serve</a>
+<a class="sec" href="animations.html#controls">Os controles mais importantes</a>
+<a class="sec" href="animations.html#setup">Configuração</a>
+<a class="sec" href="animations.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfis</a>
+<a class="sec" href="profiles.html#for">Para que serve</a>
+<a class="sec" href="profiles.html#controls">Os controles mais importantes</a>
+<a class="sec" href="profiles.html#setup">Configuração</a>
+<a class="sec" href="profiles.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Oficina</a>
+<a class="sec" href="workshop.html#for">Para que serve</a>
+<a class="sec" href="workshop.html#tools">As ferramentas</a>
+<a class="sec" href="workshop.html#controls">Os controles de Transferir animações</a>
+<a class="sec" href="workshop.html#work">Como se trabalha</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriais</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Uma casa a partir de uma caixa</a>
+<a class="sec" href="tutorial-house.html#tools">O que a casa usa</a>
+<a class="sec" href="tutorial-house.html#new">1. Um modelo novo</a>
+<a class="sec" href="tutorial-house.html#floor">2. O piso: uma caixa</a>
+<a class="sec" href="tutorial-house.html#walls">3. As paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. O telhado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Uma empena recuada</a>
+<a class="sec" href="tutorial-house.html#corners">6. Cantos chanfrados</a>
+<a class="sec" href="tutorial-house.html#mirror">7. A outra ponta, por espelho</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mais pontos para entortar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Entorte a casa</a>
+<a class="sec" href="tutorial-house.html#next">10. Guarde a casa</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Um mapa UV para a casa</a>
+<a class="sec" href="tutorial-uv.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abra a casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Para o espaço de trabalho UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Veja onde o mapa se rompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. A primeira costura: em volta da base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Mais três laços</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Tire um corte: a empena</a>
+<a class="sec" href="tutorial-uv.html#roof">7. O telhado, e as arestas curtas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Planificar e empacotar: Desdobramento rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anéis</a>
+<a class="sec" href="tutorial-uv.html#save">10. Confira e salve</a>
+<a class="sec" href="tutorial-uv.html#paint">E depois: pinte a casa</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Perfis e materiais para a casa</a>
+<a class="sec" href="tutorial-materials.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abra a casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Um perfil para o Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Veja o que falta</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Traga a pintura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Mais três, pelas outras duas portas</a>
+<a class="sec" href="tutorial-materials.html#material">6. O material</a>
+<a class="sec" href="tutorial-materials.html#second">7. Um segundo material, para o Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dê à malha o material dela</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Entorte um pouco</a>
+<a class="sec" href="tutorial-materials.html#save">10. Olhe e salve</a>
+<a class="sec" href="tutorial-materials.html#next">E depois</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Um elemental de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abra o Elemental da Água</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Para o modo de edição, e para Materiais</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Traga os cinquenta quadros</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dê ao corpo o primeiro quadro</a>
+<a class="sec" href="tutorial-mana.html#normal">5. O mesmo para o mapa de normais</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Ponha os quadros para rodar</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. O conjunto do mapa de normais</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abra o Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Um loop global para receber as chaves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Duas chaves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suavize a saída e a chegada</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reproduza</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guarde o resultado</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Uma pose de repouso para o Grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abra o Grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Para o modo de edição, e para Nós</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Ligue Posar e resolva</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levante a cabeça</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Vire a cabeça para a frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Afaste as mãos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faça dela o repouso</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reproduza</a>
+<a class="sec" href="tutorial-repose.html#save">Depois, salve</a>
+<a class="sec" href="tutorial-repose.html#next">E depois</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="skin">
+<p class="eyebrow">Modo de edição · Espaço de trabalho</p>
+<h1>Pele</h1>
+<p class="standfirst">Pele liga a superfície ao esqueleto: para cada ponto de cada malha, quais ossos o movem e quanto. Aqui os pesos são gerados, selecionados e atribuídos, pintados com um pincel, espelhados e verificados, e o modelo pode ser dobrado para ver o resultado.</p>
+
+<figure class="shot">
+  <img src="../img/ws-skin.webp" width="1600" height="900" loading="lazy" alt="O espaço de trabalho Pele com a ferramenta Pintar em uso: um herói cujo rosto está colorido pelos pesos do osso da cabeça selecionado, o painel Pele à direita com uma árvore de ossos, suas contagens de pontos e os ajustes do pincel, uma faixa de pose abaixo da vista, e seis marcas numeradas.">
+  <figcaption><span class="ui">Pele</span> com <span class="ui">Pintar</span> em uso. A cor na cabeça é o peso do osso escolhido no painel.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Ferramenta</span>.</strong> <span class="ui">Selecionar</span>, <span class="ui">Pintar</span>, <span class="ui">Envelopes</span> e <span class="ui">Posar</span>.</li>
+  <li><strong><span class="ui">Seleção</span>.</strong> O que um clique escolhe, o que um arrasto desenha, a seleção por osso e as seleções salvas.</li>
+  <li><strong><span class="ui">Pesos</span>.</strong> Comandos que reescrevem os pesos dos pontos selecionados com um único clique. Aqui eles estão em cinza porque nada está selecionado.</li>
+  <li><strong><span class="ui">Gerar</span>.</strong> Os pesos de <span class="ui">Auto</span>, copiá-los e colá-los, e transferi-los de outra malha.</li>
+  <li><strong>O painel <span class="ui">Pele</span>.</strong> A visualização de pesos e a opacidade dela, os ossos, cada um com uma cor e uma contagem de pontos, o pincel, os pesos da seleção em números, e os problemas.</li>
+  <li><strong>A faixa de pose.</strong> <span class="ui">Repouso</span> ou uma <span class="ui">Animação</span>, e um controle deslizante que a percorre, para ver a pele se mover.</li>
+</ol>
+
+<h2 id="for">Para que serve</h2>
+<p>Os pesos de um ponto dizem quais ossos ele segue e em que proporções. A vista colore a malha por eles, e a lista <span class="ui">Ossos</span> do painel dá a cada osso uma cor e o número de pontos que ele segura. Um osso é o <strong>principal</strong>: aquele para o qual o pincel pinta, e aquele ao qual comandos como <span class="ui">Rígido</span> entregam pontos. Escolha-o na lista.</p>
+<p>Há três maneiras de definir pesos, e o melhor é usá-las nesta ordem. Gere-os para o modelo inteiro. Corrija regiões inteiras selecionando pontos e pressionando um comando do grupo <span class="ui">Pesos</span>. Termine as articulações com o pincel. <span class="ui">Posar</span> então dobra o modelo sem alterá-lo, e esse é o único teste de verdade para qualquer uma delas.</p>
+
+<h2 id="controls">Os controles mais importantes</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Selecionar</span></td><td>Escolha pontos, faces, ilhas ou malhas na vista</td><td class="keys"><kbd>Q</kbd></td></tr>
+      <tr><td><span class="ui">Pintar</span></td><td>Pinte pesos com um pincel, para o osso principal. Ctrl subtrai e Shift suaviza enquanto mantidos. Esc cancela o traço.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Envelopes</span></td><td>Molde a cápsula de influência de cada osso</td><td class="keys"><kbd>V</kbd></td></tr>
+      <tr><td><span class="ui">Posar</span></td><td>Mova ossos à mão para ver como a pele acompanha</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Auto</span></td><td>Gerar pesos para a seleção ou para o modelo inteiro. A seta dele escolhe como. <span class="ui">Calor</span>: Pesos que se espalham pela superfície a partir do osso que cada ponto consegue ver. Executa como uma tarefa que pode ser cancelada. <span class="ui">Geodésico</span>: Pesos pela distância através do volume do modelo; alcança armaduras, correias e peças sobrepostas. Executa como uma tarefa que pode ser cancelada. Os outros dois são <span class="ui">Envelopes</span> e <span class="ui">Rígido por ilha</span>.</td><td></td></tr>
+      <tr><td><span class="ui">Rígido</span></td><td>Atribuir cada ponto selecionado inteiramente ao osso principal</td><td class="keys"><kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">Suavizar pesos</span></td><td>Suavizar: mistura cada ponto selecionado com os vizinhos, uma passada por clique</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Espelhar pesos</span></td><td>Espelhar: a seleção sobre sua imagem espelhada; sem seleção, o modelo inteiro (a seta define o eixo)</td><td class="keys"><kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Normalizar</span></td><td>Normalizar: faz os pesos de cada ponto selecionado somarem 1</td><td class="keys"><kbd>N</kbd></td></tr>
+      <tr><td><span class="ui">Podar</span></td><td>Podar: descarta pesos abaixo de 0,01 e normaliza</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Copiar pesos</span><br><span class="ui">Colar pesos</span></td><td>Copiar os pesos dos pontos selecionados. Colar os pesos copiados na seleção.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
+      <tr><td>O tamanho do pincel</td><td>Menor e maior. Com <kbd>Shift</kbd>, as mesmas duas teclas ajustam a força dele.</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Configuração</h2>
+<ul>
+  <li><strong>A visualização de pesos</strong>, na linha do topo do painel: <span class="ui">Osso</span>, <span class="ui">Influências</span>, <span class="ui">Quantidade</span>, <span class="ui">Problemas</span>, <span class="ui">Estiramento</span> ou <span class="ui">Desligado</span>, e com que força ela cobre a textura do próprio modelo. A segunda placa da <a href="navigation.html#menu-modes">barra da vista</a> tem as mesmas seis.</li>
+  <li><strong>O pincel</strong>, em <span class="ui">Pincel</span>, no painel: se ele soma, subtrai, define, suaviza ou realça; o raio, a força e a queda dele; e <span class="ui">Só faces da frente</span>, que impede um traço de alcançar o lado de trás do modelo.</li>
+  <li><strong>O que um clique e um arrasto selecionam</strong>, no grupo <span class="ui">Seleção</span>. As dicas os nomeiam. Ponto: um clique escolhe um ponto. Face: um clique escolhe os pontos de uma face. Ilha: um clique escolhe uma peça conectada inteira. Malha: um clique escolhe uma malha inteira. Retângulo: arrastar seleciona dentro de um retângulo. Laço: arrastar seleciona dentro de um laço livre (ou segure L).</li>
+  <li><strong>Somente visíveis.</strong> Somente visíveis: ignora pontos escondidos; desligado seleciona através do modelo.</li>
+  <li><strong>Travas.</strong> Travar os pontos selecionados: nenhum comando muda seus pesos. Um osso também pode ser travado, pelo menu de clique direito dele na lista.</li>
+  <li><strong><span class="ui">Clássico</span></strong>, uma seção do painel para um modelo que é gravado como um arquivo clássico do Warcraft III. Esse formato guarda a pele como grupos de ossos, no máximo 256 por geoset, e a seção mostra como o modelo cabe nisso.</li>
+</ul>
+
+<h2 id="work">Como se trabalha</h2>
+<ol>
+  <li>Pressione <span class="ui">Auto</span> para uma primeira passada no modelo inteiro.</li>
+  <li>Pegue <span class="ui">Posar</span> (<kbd>T</kbd>), dobre uma articulação e procure o que rasga ou desaba. O <span class="ui">Teste de esforço</span> do painel testa cada osso, um de cada vez, e lista o que encontrou.</li>
+  <li>De volta a <span class="ui">Selecionar</span> (<kbd>Q</kbd>), selecione os pontos que seguem o osso errado, escolha o certo na lista e pressione <span class="ui">Rígido</span>. Suavize a fronteira entre dois ossos com <kbd>S</kbd>.</li>
+  <li>Pinte as articulações com o pincel (<kbd>B</kbd>).</li>
+  <li>Espelhe um lado no outro (<kbd>M</kbd>). A seta do botão define o eixo.</li>
+  <li>Zere a seção <span class="ui">Problemas</span>: cada tipo de problema que ela conta tem um <span class="ui">Corrigir</span>.</li>
+</ol>
+<div class="note"><p><strong>Um ponto segue no máximo quatro ossos.</strong> Mais do que isso é listado em <span class="ui">Problemas</span>, e o grupo <span class="ui">Pesos</span> tem um comando para isso. Limitar: mantém os quatro ossos mais pesados de cada ponto.</p></div>
+
+<p class="next"><a href="physics.html">A seguir: Física</a></p>
+
+</article>
+    <footer>
+      <p>As imagens são tiradas do programa e os nomes dos controles são lidos dos catálogos dele, então cada página descreve a versão do programa com que veio. As imagens mostram a interface em inglês.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III são marcas comerciais da Blizzard Entertainment, Inc. O WhiteoutFlakes é um projeto independente, sem vínculo com a Blizzard nem endosso dela, e lê apenas os arquivos que o usuário já possui.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

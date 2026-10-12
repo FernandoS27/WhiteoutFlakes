@@ -1,0 +1,37 @@
+{
+  "_lang": "日本語",
+  "title": "エフェクト",
+  "standfirst": "「エフェクト」は、パーティクルエミッターとリボンを編集します。モデルはビューから消え、選択したエフェクトが、ステージの上で単独で再生されます。ステージでは、エフェクトのエリア、拡散、飛行が、ドラッグできるハンドルになります。パーティクルの寿命を通じた見た目は、パネルに並びます。",
+
+  "alt.shot": "「エフェクト」ワークスペース。何もないステージの上に紫色のパーティクルの雲があり、その上に白い輪郭線とオレンジ色の軸が描かれている。右側の「エフェクト」パネルには、エフェクトのリスト、テクスチャのセルのグリッド、パーティクルの寿命に沿った色の帯がある。7 つの番号付きマークがある。",
+  "fig.shot": "{{UI:ribbon.mode.effects}}：モデルのパーティクルエミッターの 1 つがステージにあり、{{UI:effects.tool.flight}}を手にしています。",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}。</strong>{{UI:effects.new}}、{{UI:effects.duplicate}}、{{UI:effects.delete}}、{{UI:effects.rename}}。",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}。</strong>ビューのハンドルが、エフェクトのどの部分を編集するか。この種類のエミッターでは、{{UI:effects.tool.area}}、{{UI:effects.tool.spread}}、{{UI:effects.tool.flight}}、{{UI:effects.tool.aim}}です。",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}。</strong>{{UI:effects.motion}}、{{UI:effects.show}}、{{UI:effects.emit}}：ステージがエフェクトをどう運ぶか、そしてその横に何を置くか。",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}。</strong>再生、最初から、ステップ、速度、そしてモデルのどのアニメーションを流すか。",
+  "leg.view": "<strong>ステージ。</strong>エフェクトと、その上に描かれる、手にしているツールのハンドル。",
+  "leg.panel": "<strong>{{UI:effects.panel.title}}パネル。</strong>モデルのエフェクトと、その下に、選択したエフェクトのフォーム：{{UI:effects.texture}}、{{UI:effects.life}}、{{UI:effects.numbers}}。",
+  "leg.strip": "<strong>ストリップ。</strong>アニメーションが今どこにあるか、そしてそこでエフェクトが放出するかどうか。",
+
+  "for.p1": "エフェクトはノードであり、配置とリンクは<a href=\"nodes.html\">ノード</a>で行います。しかし、それをエフェクトにしているのは、数値の並ぶ長いフォームと、動いて初めてわかる見た目です。そこでこのワークスペースは、モデルを画面から外し、エフェクトだけを、毎回同じように再生します。これで、変更の結果を、そのまま見ることができます。",
+  "for.p2": "種類は、Warcraft III のものです。{{UI:effects.new}}のツールチップに、その名前が挙げられています：{{UIT:effects.new.tip}}レールに{{UI:ribbon.mode.effects}}があるのは、プロファイルがそのいずれかを保持できるモデルの場合だけです。",
+
+  "c.ribbon": "リボンには、最初の 3 つの代わりに、固有の 3 つのツールがあります。",
+  "c.next": "パネルのリストで、前のエフェクトと、次のエフェクト。",
+
+  "s.animation": "<strong>{{UI:effects.animation}}。</strong>{{UIT:effects.animation.tip}}死んでいるように見えるエフェクトは、多くの場合、放出しないアニメーションの中にいるだけです。",
+  "s.motion": "<strong>{{UI:effects.motion}}。</strong>{{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}。</strong>{{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}。</strong>{{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}。</strong>{{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}。</strong>{{UIT:effects.tick.tip}}",
+
+  "w.1": "パネルのリストでエフェクトを選びます。{{KEY:effects_previous}} と {{KEY:effects_next}} で、リストを順に移動できます。",
+  "w.2": "エフェクトが放出するアニメーションを選びます。{{UI:effects.animation}}ボックスで * の付いているものです。",
+  "w.3": "ビューで、ギズモのツール（{{KEY:effects_tool_1}} から {{KEY:effects_tool_4}}）を使って形を整えます。",
+  "w.4": "パネルで、見た目を設定します。テクスチャと、そのどのセルを再生するか、次に、パーティクルの寿命の最初、中間、最後での色、不透明度、サイズです。",
+  "w.5": "{{UI:effects.numbers}}を読みます。ステージ上で生きているパーティクルの数を、ゲームがそのエミッターのために確保する数と比べて表示します。また、設定に問題が起こりそうな箇所では、フォームにオレンジ色の警告が表示されます。",
+  "note": "<strong>リボンは、動かなければなりません。</strong>リボンは軌跡なので、止まっていると何も描きません。ステージに、{{UI:effects.motion.still}}以外の{{UI:effects.motion}}を与えます。",
+
+  "next": "次へ：アニメーション"
+}

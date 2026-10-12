@@ -1,0 +1,37 @@
+{
+  "_lang": "한국어",
+  "title": "노드",
+  "standfirst": "노드는 스켈레톤이며, 모델에서 표면이 아니라 점인 나머지 모든 것이기도 합니다. 본, 헬퍼, 부착점, 조명, 카메라, 이미터, 이벤트 오브젝트, 충돌 모양이 그것입니다. 여기서 이것들을 만들고, 이름을 붙이고, 서로에게 매달고, 기본 포즈에서 있을 자리에 놓습니다.",
+
+  "alt.shot": "노드 작업 공간: 스켈레톤이 위에 그려진 영웅과 선택된 루트 본의 기즈모, 오른쪽에는 그 본의 이름, 부모, 레스트 변환, 플래그를 보여 주는 노드 패널, 그리고 번호 표시 다섯 개.",
+  "fig.shot": "루트 본을 선택하고 패널을 {{UI:edit.panel.tab.edit}} 탭에 둔 {{UI:ribbon.mode.nodes}} 작업 공간.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> {{UI:edit.select_all}}, {{UI:edit.select_invert}}, {{UI:edit.select_none}}, {{UI:edit.select_subtree}}, {{UI:edit.select_list}} 창, 그리고 {{UI:edit.delete}}.",
+  "leg.hierarchy": "<strong>{{UI:ribbon.group.hierarchy}}.</strong> {{UI:edit.link}}과 {{UI:edit.unlink}}: 어느 노드가 어느 노드에 매달리는지 정합니다.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.repose}}, 그리고 기즈모의 {{UI:edit.space}}와 {{UI:edit.snap}}.",
+  "leg.panel": "<strong>{{UI:edit.panel.title}} 패널</strong>에는 탭이 셋 있습니다: {{UI:edit.panel.tab.create}}, {{UI:edit.panel.tab.repose}}, {{UI:edit.panel.tab.edit}}.",
+  "leg.strip": "<strong>스트립.</strong> 선택한 노드가 있는 자리를 숫자 세 개로 보여 주며, 직접 입력할 수 있습니다.",
+
+  "for.p1": "뷰는 모든 노드를 모델 위에 그립니다. 클릭하면 하나가 선택되고, 패널의 {{UI:edit.panel.tab.edit}} 탭이 그것이 무엇인지 보여 줍니다. {{UI:edit.panel.section.identity}} 아래에 이름, 종류, 부모가, {{UI:edit.panel.section.transform}} 아래에 기본 포즈에서 있는 자리가 나오고, {{UI:edit.panel.section.flags}}가 이어지며, 그 뒤에 그 종류의 양식이 있습니다. 조명, 카메라, 이미터, 이벤트, 충돌 모양은 각각 자기만의 필드를 거기에 갖습니다.",
+  "for.p2": "이 작업 공간이 정하는 것은 <strong>기본 포즈</strong>, 곧 어떤 애니메이션도 움직이지 않을 때 각 노드가 있는 자리입니다. {{UI:edit.move}}과 {{UI:edit.rotate}}은 스킨 아래에서 스켈레톤을 옮기며, 메시는 제자리에 그대로 있습니다. 관절을 움직일 때 메시도 따라오게 하려면 {{UI:edit.repose}}를 켜세요. 시간에 따라 움직이게 하려면 <a href=\"animations.html\">애니메이션</a>으로 가세요. 거기서는 같은 기즈모가 대신 키를 씁니다.",
+
+  "c.create": "{{UIT:edit.create.pick}} 종류는 다섯 그룹으로 나뉩니다: {{UI:edit.create.category.skeleton}}, {{UI:edit.create.category.ingame}}, {{UI:edit.create.category.scene}}, {{UI:edit.create.category.collision}}, {{UI:edit.create.category.effects}}. 본은 오른쪽 클릭으로 체인을 끝낼 때까지 그 아래의 다음 관절을 계속 묻습니다.",
+  "c.subtree": "선택한 노드 아래에 매달린 모든 것을 추가합니다. 노드를 <kbd>Shift</kbd> 클릭하면 그 노드에 같은 일을 합니다.",
+  "c.walk.name": "화살표 키",
+  "c.walk": "선택을 부모로, 첫 번째 자식으로, 또는 앞이나 뒤의 형제로 옮깁니다. <kbd>Ctrl</kbd>과 함께 누르면 옮겨 간 노드가 대신 선택에 추가됩니다.",
+  "c.depth": "스켈레톤이 모델을 뚫고 어떻게 보일지 정합니다: {{UI:edit.show.depth.occlude}}, {{UI:edit.show.depth.ghost}} 또는 {{UI:edit.show.xray}}. 키를 누를 때마다 이 셋을 차례로 넘어갑니다.",
+  "c.isolate_hold": "키를 누르고 있는 동안 선택한 노드만 보여 줍니다.",
+
+  "s.kinds": "<strong>어떤 종류를 그릴지.</strong> 온전한 리그는 북적입니다. <a href=\"navigation.html#menu-modes\">뷰 바</a>의 세 번째 플레이트에서 노드의 종류마다 켜고 끌 수 있고, 노드의 이름과 {{UI:edit.show.depth}}도 여기 있어서, 본이 부착점에 파묻히지 않게 할 수 있습니다. 휠의 {{UI:edit.wheel.show}} 메뉴에는 이것들과 함께 몇 가지가 더 있으며, {{UI:edit.show.dim_unrelated}}와 {{UI:edit.show.focus}}도 그 가운데 있습니다.",
+  "s.space": "<strong>{{UI:edit.space}}.</strong> {{UI:edit.space.local}}은 노드를 자기 축을 따라, {{UI:edit.space.parent}}는 부모의 축을 따라, {{UI:edit.space.world}}는 모델의 축을 따라 움직입니다.",
+  "s.frozen": "<strong>{{UI:edit.node.hidden}}과 {{UI:edit.node.frozen}}</strong>. {{UI:edit.panel.section.identity}} 아래에 있는 체크 두 개입니다. 숨긴 노드는 그려지지 않습니다. 고정된 노드는 회색으로 그려지고 선택할 수 없어서, 옆 노드를 노린 클릭에 걸리지 않습니다. 둘 다 뷰에 관한 것이며 모델에는 기록되지 않습니다.",
+  "s.masks": "<strong>{{UI:edit.mask.section}}.</strong> 프로필을 둘 이상 가진 문서에서는 {{UI:edit.panel.tab.edit}} 탭의 이 섹션이 노드가 그중 어느 프로필용으로 기록되는지 알려 줍니다. <a href=\"profiles.html\">프로필</a>을 보세요.",
+
+  "w.1": "뷰에서 노드를 고릅니다. 원하는 노드가 파묻혀 있으면 {{UI:edit.select_list}}({{KEY:select_list}})을 열어 이름으로 고릅니다.",
+  "w.2": "{{UI:edit.panel.tab.edit}} 탭에서 읽고, 바꿉니다.",
+  "w.3": "노드를 추가하려면 {{UI:edit.panel.tab.create}} 탭을 열고, 이름과 부모를 정하고, 종류를 누른 다음, 뷰에서 클릭합니다.",
+  "w.4": "노드가 매달리는 곳을 바꾸려면 노드를 선택하고 {{UI:edit.link}}을 누른 다음 새 부모를 클릭합니다.",
+  "w.5": "모델 전체의 기본 포즈를 바꾸려면 {{UI:edit.repose}}를 켜고, 모델의 포즈를 잡은 다음, {{UI:edit.panel.tab.repose}} 탭에서 {{UI:edit.repose.make_rest}} 버튼을 누릅니다. 같은 탭에 있는 {{UI:edit.tpose}}는 팔다리를 T 포즈나 A 포즈로 대신 맞춰 줍니다. <a href=\"tutorial-repose.html\">그런트의 기본 포즈</a>에서 게임의 모델 하나로 이 모든 과정을 해 봅니다.",
+  "note": "<strong>구속.</strong> {{UI:edit.panel.tab.edit}} 탭은 {{UI:edit.constraints.section}}으로 끝나며, 여기서 다른 노드들이 이 노드를 움직입니다: {{UI:edit.constraints.kind.position}}, {{UI:edit.constraints.kind.orientation}}, {{UI:edit.constraints.kind.look_at}} 또는 {{UI:edit.constraints.kind.link}}. {{UIT:edit.constraints.note}}",
+
+  "next": "다음: 메시"
+}

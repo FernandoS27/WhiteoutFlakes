@@ -37,6 +37,7 @@ constexpr ViewRowInfo kInfo[] = {
     {M::Shading, "effects.backdrop", 5, false, 0, false, 0},
     // What is laid over it.
     {M::Shading, "viewport.shading.edges", 1, false, 0, false, 1},
+    {M::Shading, "viewport.shading.vertices", 1, false, 0, false, 1},
     {M::Shading, "viewport.shading.normal_maps", 1, false, 0, false, 1},
     {M::Shading, "viewport.weights.opacity", 1, false, 0, false, 1},
     {M::Shading, "viewport.weights.contours", 1, true, 0, false, 1},
@@ -83,7 +84,11 @@ static_assert(std::size(kInfo) == static_cast<usize>(ViewRow::Count), "a ViewRow
 // ---- Each workspace's rows (§8.1) --------------------------------------------
 
 #define WDX_VIEW_ROWS R::Perspective, R::Cameras, R::ViewCube
-#define WDX_SURFACE_ROWS R::Shaded, R::Unshaded, R::Clay, R::SeeThrough, R::Edges
+// The four surfaces are every workspace's that draws the model, whatever its
+// own surface is: which of them helps is the user's to say.
+#define WDX_FOUR_ROWS R::Shaded, R::Unshaded, R::Clay, R::SeeThrough
+#define WDX_WIRE_ROWS R::Edges, R::Vertices
+#define WDX_SURFACE_ROWS WDX_FOUR_ROWS, WDX_WIRE_ROWS
 #define WDX_EMPHASIS_ROWS R::Detail, R::Hierarchy, R::DimUnrelated, R::FocusSelection
 
 constexpr ViewRow kPreview[] = {WDX_VIEW_ROWS,  WDX_SURFACE_ROWS, R::DebugViews, R::Lod,    R::Grid,
@@ -95,13 +100,16 @@ constexpr ViewRow kNodes[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,  R::Geos
                               R::NodeKinds,  R::Names,         R::Depth, WDX_EMPHASIS_ROWS};
 // The level is the one its export will write (`EditService::SetLodPreview`).
 constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Lod, R::Grid, R::Geosets, R::HiddenMeshes};
-// No Edges: the cage is always up here. No Clay or See-Through: neither shows a UV.
-constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker, R::Shaded, R::Unshaded, R::Grid, R::Geosets, R::Stretch};
-// No Unshaded: a normal is only visible under light.
-constexpr ViewRow kNormals[] = {WDX_VIEW_ROWS, R::Clay,    R::Shaded,    R::SeeThrough, R::NormalMaps, R::Grid,
-                                R::Geosets,    R::HardEdges, R::Groups,  R::Lines,      R::Tangents};
-constexpr ViewRow kSkin[] = {WDX_VIEW_ROWS, R::WeightViews, R::WeightOpacity, R::WeightContours, R::Edges,
-                             R::WrittenAs,  R::Grid,        R::Geosets,       R::HiddenMeshes,   R::Bones,
+// No Edges: the cage is always up here.
+constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker, WDX_FOUR_ROWS, R::Grid, R::Geosets, R::Stretch};
+// Clay first: it is what the workspace opens on.
+constexpr ViewRow kNormals[] = {WDX_VIEW_ROWS, R::Clay,    R::Shaded,    R::Unshaded, R::SeeThrough,
+                                R::NormalMaps, R::Grid,    R::Geosets,   R::HardEdges, R::Groups,
+                                R::Lines,      R::Tangents};
+// The weight view is laid over whichever surface is up.
+constexpr ViewRow kSkin[] = {WDX_VIEW_ROWS, R::WeightViews, R::WeightOpacity, R::WeightContours, WDX_FOUR_ROWS,
+                             WDX_WIRE_ROWS, R::WrittenAs,   R::Grid,          R::Geosets,        R::HiddenMeshes,
+                             R::Bones,
                              // No Detail: bones are all this workspace draws, so
                              // there is nothing for it to reduce.
                              R::Depth, R::Points, R::Hierarchy, R::DimUnrelated, R::FocusSelection};
@@ -118,6 +126,8 @@ constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,   R::
                                  R::Ribbons,    R::Events,        R::Geosets};
 
 #undef WDX_VIEW_ROWS
+#undef WDX_FOUR_ROWS
+#undef WDX_WIRE_ROWS
 #undef WDX_SURFACE_ROWS
 #undef WDX_EMPHASIS_ROWS
 
@@ -248,8 +258,8 @@ bool ViewOffered(Workspace workspace, DebugView view) {
 }
 
 /// A state as the bar can show it (§5.2, §10.5). The four wireframe views are
-/// a surface with Edges now, and a view a workspace has no row for is one its
-/// user could not get back out of.
+/// a surface with Edges now, one of them with Vertices, and a view a workspace
+/// has no row for is one its user could not get back out of.
 void Normalise(Workspace workspace, ViewportState& state) {
     switch (state.view) {
     case DebugView::Wireframe:
@@ -259,6 +269,7 @@ void Normalise(Workspace workspace, ViewportState& state) {
     case DebugView::WireframeVertices:
         state.view = DebugView::Albedo;
         state.edges = true;
+        state.vertices = true;
         break;
     case DebugView::WireframeTeamColor:
         state.view = DebugView::Off;
@@ -275,6 +286,8 @@ void Normalise(Workspace workspace, ViewportState& state) {
         state.view = DebugView::Off;
     if (!Offers(workspace, ViewRow::Edges))
         state.edges = false;
+    if (!Offers(workspace, ViewRow::Vertices))
+        state.vertices = false;
 }
 
 /// A file from before the bar: one view and one set of flags for everything,
@@ -390,6 +403,7 @@ ViewportFrame ResolveViewport(Workspace workspace, const ViewportStates& states,
     ViewportFrame frame;
     frame.view = state.view;
     frame.edges = state.edges && Offers(workspace, ViewRow::Edges);
+    frame.vertices = state.vertices && Offers(workspace, ViewRow::Vertices);
     frame.grid = overlays && on(kShowGrid);
     frame.particles = on(kShowParticles);
     frame.ribbons = on(kShowRibbons);
@@ -448,6 +462,7 @@ void LoadViewport(const ini::IniMap& file, ViewportStates& states) {
         if (i32 v = 0; ReadInt(file, SectionKey(workspace, "View"), v))
             state.view = ViewFromInt(v);
         ReadBool(file, SectionKey(workspace, "Edges"), state.edges);
+        ReadBool(file, SectionKey(workspace, "Vertices"), state.vertices);
         if (i32 v = 0; SavesLod(workspace) && ReadInt(file, SectionKey(workspace, "Lod"), v) && v >= -1 &&
                        v <= kHighestLod)
             state.lod = v;
@@ -468,6 +483,8 @@ void SaveViewport(ini::IniMap& file, const ViewportStates& states) {
         file.Set(SectionKey(workspace, "View"), ini::ToString(static_cast<i32>(state.view)));
         if (Offers(workspace, ViewRow::Edges))
             file.Set(SectionKey(workspace, "Edges"), state.edges ? "1" : "0");
+        if (Offers(workspace, ViewRow::Vertices))
+            file.Set(SectionKey(workspace, "Vertices"), state.vertices ? "1" : "0");
         if (SavesLod(workspace))
             file.Set(SectionKey(workspace, "Lod"), ini::ToString(state.lod));
         const u32 offered = FlagsOffered(workspace) & ~kSharedFlags;

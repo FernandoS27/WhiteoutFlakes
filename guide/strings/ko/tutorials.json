@@ -1,0 +1,32 @@
+{
+  "_lang": "한국어",
+  "eyebrow": "한 단계씩",
+  "title": "튜토리얼",
+  "standfirst": "튜토리얼은 저마다 작업 하나를 첫 클릭부터 완성된 결과까지 따라가며, 단계마다 클립이 있습니다. 무엇을 만드는지를 보고 하나를 고르세요.",
+
+  "house.alt": "모퉁이를 깎은 바닥 슬래브, 벽 네 개, 용마루 덮개가 있는 박공지붕을 갖춘 작은 집.",
+  "house.title": "상자로 만드는 집",
+  "house.text": "상자 하나가 작은 집이 됩니다. 벽, 처마가 나온 지붕, 안으로 들어간 박공, 깎은 모퉁이를 만듭니다. 그런 다음 대칭시키고, 자르고, 반듯한 모양에서 벗어나게 구부립니다.",
+  "house.meta": "{{UIT:ribbon.mode.mesh}} · 열 단계 · 게임도, 텍스처도, 파일도 필요 없음",
+
+  "uv.alt": "가장자리가 곧은 조각들로 타일이 가득 찬 UV 편집기와, 그 옆에 모서리를 따라 빨간 심이 그려진 집.",
+  "uv.title": "집의 UV 맵",
+  "uv.text": "집에 그림을 그릴 맵이 생깁니다. 테두리를 따라 심을 자르고, 명령 하나로 조각들을 펼쳐 패킹하고, 고리 두 개를 바로잡습니다. 녹화가 잘못되는 곳마다 경고를 달았습니다.",
+  "uv.meta": "{{UIT:ribbon.mode.uv}} · 열 단계 · 게임 필요 없음: 집은 작업 전과 후 모두 샘플 폴더에 있음",
+
+  "mats.alt": "색칠된 집: 파란 슬레이트 지붕, 회반죽 위의 어두운 목재 골조, 불 켜진 창문, 돌 기단.",
+  "mats.title": "집의 프로필과 머티리얼",
+  "mats.text": "맵을 입힌 집이 Classic 프로필 옆에 Reforged 프로필을 얻고, 그린 그림 세 장이 텍스처로 들어오고, 그것들로 머티리얼을 만들어, 메시에 입힙니다. 그런 다음 집을 조금 구부리고 저장합니다.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.mesh}} · 열 단계 · 집과 그림은 샘플 폴더에 있음. 건너뛸 수 있는 한 단계는 Warcraft III의 파일을 읽음",
+  "mana.alt": "보랏빛 마블 무늬 몸을 한 Warcraft III의 물의 정령이 연한 파란색 물보라 속에 서 있습니다.",
+  "mana.title": "마나 정령",
+  "mana.text": "Warcraft III의 물의 정령을 분수의 프레임 쉰 장으로 다시 칠하고, 그 프레임을 루프로 재생시키고, 무늬가 몸 위를 흘러가게 합니다.",
+  "mana.meta": "{{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.animations}} · 열세 단계 · Warcraft III: Reforged 필요",
+
+  "repose.alt": "Warcraft III의 그런트가 팔을 비스듬히 아래로 벌린 채 뷰를 정면으로 보고 서 있고, 그 위에 스켈레톤이 흰색으로 그려져 있습니다.",
+  "repose.title": "그런트의 기본 포즈",
+  "repose.text": "Definitive Edition의 모델 하나가 비틀린 채 웅크린 자세를 기본 포즈로 하고 있습니다. 한 번 누르면 그 모델이 Reforged 모델의 기본 포즈로 서고, 머리와 손은 손으로 맞추며, 모든 애니메이션이 전과 똑같이 재생되는 채로 그 포즈가 기본 포즈가 됩니다.",
+  "repose.meta": "{{UIT:ribbon.mode.nodes}} · 여덟 단계 · Definitive Edition 아트가 있는 Warcraft III 필요",
+
+  "how.p1": "단계는 녹화를 따라가며, 단계마다 무엇을 눌렀는지와 그것이 왜 통하는지를 짚습니다. 창의 각 부분이 낯설다면 먼저 <a href=\"index.html\">프로그램 창</a>과 <a href=\"navigation.html\">뷰 탐색</a>을 읽으세요."
+}

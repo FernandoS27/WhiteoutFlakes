@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>法線 - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part current" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
+<a class="sec" href="workshop.html#work">作業の流れ</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のプロファイルとマテリアル</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#empty">3. 足りないものを確かめる</a>
+<a class="sec" href="tutorial-materials.html#disk">4. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#more">5. さらに 3 つを、残りの 2 つの入口から</a>
+<a class="sec" href="tutorial-materials.html#material">6. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">7. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">8. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#bend">9. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#save">10. 見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="normals">
+<p class="eyebrow">編集モード · ワークスペース</p>
+<h1>法線</h1>
+<p class="standfirst">「法線」は、表面が光をどう受けるかを決めます。どのエッジをスムーズに、どのエッジをハードにシェーディングするか、どこで法線を手で曲げるか、そしてノーマルマップを読むためのタンジェントです。どれも、頂点を動かすことはありません。</p>
+
+<figure class="shot">
+  <img src="../img/ws-normals.webp" width="1600" height="900" loading="lazy" alt="「法線」ワークスペース。スムージンググループごとに 1 色の、平坦なパステルカラーの区画で描かれたヒーロー。右側の「法線」パネルには、4 種類の問題が「選択」と「修正」のボタン付きで並んでいる。8 つの番号付きマークがある。">
+  <figcaption><span class="ui">法線</span>。<span class="ui">クレイ</span>で描き、<span class="ui">グループ</span>をオンにしています。スムージンググループごとに、それぞれの色が付きます。</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">選択</span>。</strong>レベル、3 つのツール（<span class="ui">選択</span>、<span class="ui">向き</span>、<span class="ui">回転</span>）、そしてループ、スムージンググループ、ハードエッジによる選択。</li>
+  <li><strong><span class="ui">スムーズ</span>。</strong><span class="ui">自動スムーズ</span>、<span class="ui">ハード</span>、<span class="ui">ソフト</span>、<span class="ui">グループ</span>。</li>
+  <li><strong><span class="ui">法線</span>。</strong>法線の 1 つ 1 つに対して行う操作：<span class="ui">優先</span>、<span class="ui">保持</span>、<span class="ui">リセット</span>、コピーと貼り付け、<span class="ui">反転</span>。</li>
+  <li><strong><span class="ui">タンジェント</span>。</strong><span class="ui">再構築</span>。法線と UV から、タンジェントを作り直します。</li>
+  <li><strong><span class="ui">チェック</span>。</strong>問題の数。パネルに、その一覧があります。</li>
+  <li><strong><span class="ui">法線</span>パネル。</strong>種類別の問題、スムージングのコマンドとその角度、そしてリボンのグループごとのカード。</li>
+  <li><strong>ヒント。</strong>オンになっているレベルで、クリックが何をするか。</li>
+  <li><strong>ビューバー。</strong>法線の作業中にモデルをどう描くかは、リボンではなく、ここで選びます。2 つ目のプレートに<span class="ui">クレイ</span>があり、3 つ目のプレートにスムージンググループ、ハードエッジ、法線のラインがあります。</li>
+</ol>
+
+<h2 id="for">用途</h2>
+<p>エッジが折り目に見えるか、曲面に見えるかは、形で決まるのではありません。エッジの両側の法線で決まります。両側が法線を共有していれば、光はエッジをなめらかに越え、そのエッジは<strong>ソフト</strong>です。共有していなければ、光はそこで途切れ、そのエッジは<strong>ハード</strong>です。このワークスペースでは、それをエッジごとに、または角度で一括して設定します。ハードエッジに囲まれたポリゴンが、1 つの<strong>スムージンググループ</strong>です。</p>
+<p>それに加えて、法線を直接編集することもできます。ある点から遠ざかる向きに向ける、回す、1 つの法線をほかの法線にコピーする、といった操作です。手で設定した法線は<strong>カスタム</strong>になり、<span class="ui">リセット</span>で元に返すまで、設定したままになります。また、<strong>タンジェント</strong>を再構築します。ノーマルマップはタンジェントを通して読まれ、その下の UV や法線が変わると、タンジェントはおかしくなります。</p>
+
+<h2 id="controls">特に重要なコントロール</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>コントロール</th><th>動作</th><th>キー</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">自動スムーズ</span></td><td>面どうしの角度がこの角度を超える所はハード、それ以外はソフトにします。これは出発点です。仕上げはハード、ソフト、グループで</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">ハード</span></td><td>ハードシェーディング。エッジ: そのエッジ。ポリゴン: そのすべてのエッジ (フラットに見えます)。頂点: そこに集まるすべてのエッジ</td><td class="keys"><kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">ソフト</span></td><td>スムーズシェーディング。エッジ: そのエッジ。ポリゴン: 選択ポリゴンどうしの間のエッジ。頂点: そこに集まるすべてのエッジ</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">グループ</span></td><td>1 つのスムージンググループにします。選択ポリゴンの内側はソフト、周囲はハード</td><td class="keys"><kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">優先</span></td><td>これらのポリゴンはフラットに見え、周囲のポリゴンがそれに合わせて曲がります</td><td class="keys"><kbd>F</kbd></td></tr>
+      <tr><td><span class="ui">向き</span></td><td>法線がハンドルと反対の向きを指します。ハンドルをドラッグし、離すと確定します</td><td class="keys"><kbd>W</kbd></td></tr>
+      <tr><td><span class="ui">回転</span></td><td>選択した法線を回します。離すと確定します</td><td class="keys"><kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">法線をコピー</span></td><td>ポインター下の法線を取得します</td><td></td></tr>
+      <tr><td><span class="ui">法線を貼り付け</span></td><td>コピーした法線を選択に書き込みます</td><td></td></tr>
+      <tr><td><span class="ui">保持</span></td><td>これらの法線を現状のままカスタムとしてマークします。メッシュの形を変えると面と一緒に回ります</td><td></td></tr>
+      <tr><td><span class="ui">リセット</span></td><td>自動に戻します</td><td class="keys"><kbd>X</kbd></td></tr>
+      <tr><td><span class="ui">反転</span></td><td>選択したポリゴンを裏返します。境界で切り離されますが、ファイルからは見えません</td><td class="keys"><kbd>Shift</kbd>+<kbd>N</kbd></td></tr>
+      <tr><td><span class="ui">再構築</span></td><td>法線と UV からタンジェントを再構築します。選択部分、または何も選択していなければすべてのメッシュが対象です</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">設定</h2>
+<ul>
+  <li><strong>シェーディングだけを見せるビュー。</strong><a href="navigation.html#menu-modes">ビューバー</a>で設定し、ホイールにも同じものがあります。2 つ目のプレートには<span class="ui">クレイ</span>があります：グレーのライティング表示。テクスチャとノーマルマップは使いません。3 つ目のプレートには<span class="ui">グループ</span>があります：スムージンググループごとに色分けします。<span class="ui">ハードエッジ</span>：ハードエッジを太く描きます。<span class="ui">ライン</span>：各法線に沿ったライン。選択部分、または何も選択していなければすべて。タンジェントも、同じプレートから描きます。</li>
+  <li><strong>角度</strong>。パネルの<span class="ui">自動スムーズ</span>の横にあります。この角度より鋭く交わる面どうしの間は、ハードエッジになります。最初は 60 度です。</li>
+  <li><strong><span class="ui">ハードエッジを保持</span></strong>と <strong><span class="ui">UV シームをハードに</span></strong>。<span class="ui">スムーズ</span>の下にあります。<span class="ui">自動スムーズ</span>が何に手を付けないか、そしてどこで必ず分けるかを決めます。</li>
+  <li><strong><span class="ui">重み付け</span>。</strong>頂点の周りの面が、その法線をどう分け合うか。<span class="ui">均等</span>、<span class="ui">角度</span>、<span class="ui">面積</span>、<span class="ui">面積と角度</span>のいずれかです。</li>
+  <li><strong>レベル。</strong><span class="ui">メッシュ</span>の次にある最初のレベルは、自動です（<kbd>5</kbd>）：クリックでポインター下のエッジ、なければポリゴンを選びます。<span class="ui">ハード</span>と<span class="ui">ソフト</span>はエッジを、<span class="ui">グループ</span>はポリゴンを対象にするので、作業のほとんどにこのレベルが合います。</li>
+</ul>
+
+<h2 id="work">作業の流れ</h2>
+<ol>
+  <li>ビューバーで、2 つ目のプレートを<span class="ui">クレイ</span>にするか、3 つ目のプレートで<span class="ui">グループ</span>にチェックを入れて、シェーディングだけが見えるようにします。</li>
+  <li><span class="ui">自動スムーズ</span>を押し、ほとんどのエッジが正しくなるまで、その角度を動かします。</li>
+  <li>残りは、手作業で直します。エッジを選択して<span class="ui">ハード</span>または<span class="ui">ソフト</span>を押すか、ポリゴンを選択して<span class="ui">グループ</span>を押します。</li>
+  <li>平らであるべき面が、まだ曲がっているかのようにシェーディングされる場所では、その面を選択して<span class="ui">優先</span>を押します。</li>
+  <li><span class="ui">再構築</span>でタンジェントを作り直し、それから、<span class="ui">チェック</span>にまだ並んでいるものを順に片付けます。問題の種類ごとに、それを選択するボタンと、修正するボタンがあります。</li>
+</ol>
+<div class="note"><p><strong>ノーマルマップは、メッシュが持っていた法線に合わせてベイクされています。</strong>ノーマルマップをまとうメッシュの法線を変えると、マップは描かれたとおりには読まれなくなります。これに当てはまるときは、パネルにそう表示されます。また、Warcraft III のファイルは、カスタム法線をそのまま保持しますが、それがカスタムだったことは覚えていません。</p></div>
+
+<p class="next"><a href="skin.html">次へ：スキン</a></p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

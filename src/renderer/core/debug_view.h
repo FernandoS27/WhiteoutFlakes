@@ -160,17 +160,27 @@ inline constexpr DebugFrame ResolveDebugFrameView(DebugView v) {
 // (Viewport::edgedFaces; 3ds Max's Edged Faces). It adds the overlay's `edges`
 // style and, like the two above, drops no pass: over Off the frame is the real
 // one with lines on it. A view that already draws its edges is left as it is.
+// `verticesWanted`: the same for the vertex dots (Viewport::vertexDots).
 inline constexpr DebugFrame ResolveDebugFrame(DebugView v, bool marksWanted = false,
-                                              bool weightsWanted = false, bool edgesWanted = false) {
+                                              bool weightsWanted = false, bool edgesWanted = false,
+                                              bool verticesWanted = false) {
     DebugFrame f = ResolveDebugFrameView(v);
     f.overlay.marks = marksWanted;
     f.overlay.weights = weightsWanted;
+    // A view whose overlay draws faces or edges of its own has said what hides.
+    const bool ownDepth = f.overlay.faces || f.overlay.edges;
     if (edgesWanted && !f.overlay.edges) {
         f.overlay.edges = true;
         f.overlay.edgesOver = true;
         // Over drawn surfaces the far side hides; over See-Through, which
         // draws none, nothing does: that pair is the wireframe.
         f.overlay.occluded = f.drawSurfaces;
+    }
+    if (verticesWanted && !f.overlay.vertices) {
+        f.overlay.vertices = true;
+        f.overlay.verticesOver = true;
+        if (!ownDepth)
+            f.overlay.occluded = f.drawSurfaces;
     }
     return f;
 }

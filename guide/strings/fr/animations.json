@@ -1,0 +1,40 @@
+{
+  "_lang": "Français",
+  "title": "Animations",
+  "standfirst": "Animations modifie la façon dont le modèle bouge : ses animations, et les clés de chaque piste de chaque nœud. Une timeline court sous la vue, le gizmo écrit des clés au lieu de déplacer le repos, et l'Éditeur de courbes s'ouvre sur les courbes entre ces clés.",
+
+  "alt.shot": "L'espace de travail Animations : le héros avec son squelette dessiné et un gizmo de rotation sur l'os racine sélectionné, une timeline sous la vue avec une rangée de marques de clés et des commandes de lecture, le panneau Animation à droite qui liste les pistes de position, de rotation et d'échelle de cet os, et cinq repères numérotés.",
+  "fig.shot": "{{UI:ribbon.mode.animations}}, avec l'os racine sélectionné et {{UI:edit.rotate}} en main.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Comme dans Nœuds, sans {{UI:edit.delete}} : ici, {{KEY:delete}} efface des clés.",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} et {{UI:edit.auto_ik}}, et {{UI:edit.blend}} sous le repère et l'aimantation du gizmo.",
+  "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> Les fenêtres : {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}} et {{UI:ribbon.reduce_keys}}.",
+  "leg.panel": "<strong>Le panneau {{UI:animations.panel.title}}.</strong> Les pistes du nœud sélectionné, chacune avec son nombre de clés, sa façon d'interpoler et sa valeur à la tête de lecture, et en dessous le {{UI:mix.title}}.",
+  "leg.timeline": "<strong>La timeline.</strong> Une barre de défilement, une règle, les clés des nœuds sélectionnés, et une rangée avec le nom de l'animation, les commandes de lecture, {{UI:timeline.set_key}} et les filtres.",
+
+  "for.p1": "Le mouvement d'un modèle est une liste d'animations nommées, chacune étant un intervalle de temps, avec dedans, pour chaque nœud, jusqu'à trois pistes de clés : {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}} et {{UI:timeline.channel.scale}}. La timeline montre une animation à la fois, et les clés de ce qui est sélectionné.",
+  "for.p2": "La pose se fait sur le modèle. Sélectionnez un os, mettez la tête de lecture là où la pose doit être, et faites glisser le gizmo : le glissement y écrit une clé. Nœuds modifie l'endroit où un nœud repose, et cet espace de travail n'y touche jamais. Les champs du panneau fonctionnent de la même façon : changez une valeur et la piste reçoit une clé à la tête de lecture.",
+  "for.p3": "Les nœuds ne sont pas seuls à pouvoir bouger : l'alpha d'un matériau, la texture d'une couche, la couleur d'un maillage, le débit d'un émetteur, une lumière. Ces pistes n'ont pas de gizmo. L'{{UI:ribbon.curve_editor}} les a toutes.",
+
+  "c.play": "Lit l'animation, et l'arrête.",
+  "c.step": "Un pas en arrière et un pas en avant le long de la timeline.",
+  "c.keys": "À la clé d'avant, et à la clé d'après, sur ce qui est montré.",
+  "c.ends": "Au premier et au dernier instant de l'animation.",
+  "c.menu.name": "Un clic droit sur les clés",
+  "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}} et {{UI:timeline.filter}}. Les clés se sélectionnent sur la piste et se font glisser le long de celle-ci pour les déplacer dans le temps.",
+
+  "s.filter": "<strong>{{UI:timeline.filter.t}}, {{UI:timeline.filter.r}} et {{UI:timeline.filter.s}}</strong>, les trois boutons à lettre de la timeline : ce qu'elle montre parmi la position, la rotation et l'échelle. {{UI:timeline.set_key}} n'écrit que dans ceux qui sont activés.",
+  "s.unit": "<strong>L'unité de temps</strong>, à côté d'eux. {{UIT:timeline.scale.tip}}.",
+  "s.snap": "<strong>{{UI:timeline.snap}}.</strong> {{UIT:timeline.snap.tip}}.",
+  "s.loop": "<strong>{{UI:timeline.loop}}.</strong> {{UIT:timeline.loop.tip}}.",
+  "s.aids": "<strong>Ce que la vue dessine pour aider.</strong> L'anneau {{UI:edit.wheel.animate}} de la roue active une {{UI:edit.wheel.animate.trail}} pour les nœuds sélectionnés, et des poses fantômes.",
+
+  "w.1": "Choisissez l'animation dans la liste déroulante à gauche de la timeline. {{UI:timeline.new_animation}}, dans la même liste, en crée une, et {{UI:ribbon.sequences}} les gère toutes.",
+  "w.2": "Sélectionnez un os dans la vue.",
+  "w.3": "Faites défiler jusqu'à un instant et posez avec le gizmo. Une clé apparaît sur la piste.",
+  "w.4": "Parcourez les clés avec {{KEY:previous_key}} et {{KEY:next_key}}, et lisez avec {{KEY:play_pause}}.",
+  "w.5": "Ouvrez l'{{UI:ribbon.curve_editor}} pour façonner ce qui se passe entre les clés.",
+  "w.6": "Activez {{UI:timeline.game_preview}} pour voir l'animation telle que le fichier exporté la jouerait.",
+  "note": "<strong>Une animation à la fois.</strong> Le {{UI:mix.title}} du panneau joue plusieurs animations les unes sur les autres. C'est un aperçu, et il le dit lui-même : « {{UIT:mix.note}} »",
+
+  "next": "Suite : Profils"
+}

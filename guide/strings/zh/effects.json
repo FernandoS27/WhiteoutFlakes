@@ -1,0 +1,37 @@
+{
+  "_lang": "简体中文",
+  "title": "特效",
+  "standfirst": "特效工作区编辑粒子发射器和条带。模型离开视图，选中的特效在舞台上单独播放；在那里，它的区域、扩散和飞行都是可以拖动的手柄，它在粒子一生中的外观则铺陈在面板里。",
+
+  "alt.shot": "特效工作区：空舞台上的一团紫色粒子，上面绘制着白色轮廓线和一根橙色的轴；右侧的特效面板里有一份特效列表、一片纹理单元格子，以及一条表示粒子一生中颜色变化的色带；另有七个带编号的标记。",
+  "fig.shot": "{{UI:ribbon.mode.effects}}：模型的一个粒子发射器在舞台上，手持的是{{UI:effects.tool.flight}}工具。",
+  "leg.effect": "<strong>{{UI:effects.group.effect}}。</strong>{{UI:effects.new}}、{{UI:effects.duplicate}}、{{UI:effects.delete}}和{{UI:effects.rename}}。",
+  "leg.gizmo": "<strong>{{UI:effects.group.gizmo}}。</strong>视图中的手柄编辑特效的哪一部分。对这种发射器来说是：{{UI:effects.tool.area}}、{{UI:effects.tool.spread}}、{{UI:effects.tool.flight}}和{{UI:effects.tool.aim}}。",
+  "leg.stage": "<strong>{{UI:effects.group.stage}}。</strong>{{UI:effects.motion}}、{{UI:effects.show}}和{{UI:effects.emit}}：舞台怎样承载特效，以及它旁边还站着什么。",
+  "leg.playback": "<strong>{{UI:effects.group.playback}}。</strong>播放、重新开始和单步，速度，以及正在运行模型的哪个动画。",
+  "leg.view": "<strong>舞台。</strong>特效，上面绘制着手中工具的手柄。",
+  "leg.panel": "<strong>{{UI:effects.panel.title}}面板。</strong>模型的各个特效，然后是选中特效的表单：{{UI:effects.texture}}、{{UI:effects.life}}、{{UI:effects.numbers}}。",
+  "leg.strip": "<strong>横条。</strong>动画进行到哪里，以及特效在那里是否发射。",
+
+  "for.p1": "特效是一个节点，它的放置和链接是在<a href=\"nodes.html\">节点</a>里做的。但让它成为特效的，是一长串数值的表单，和一种只有动起来才看得出的外观。所以这个工作区把模型从屏幕上拿开，单独播放特效，而且每次都以同样的方式播放，这样一处改动的效果才能如实看清。",
+  "for.p2": "种类就是 Warcraft III 的那几种。{{UI:effects.new}}的工具提示列出了它们：{{UIT:effects.new.tip}}只有当模型的配置能容纳其中某一种时，侧栏上才有{{UI:ribbon.mode.effects}}。",
+
+  "c.ribbon": "条带有自己的三个工具，取代前三个。",
+  "c.next": "面板列表中的上一个特效和下一个特效。",
+
+  "s.animation": "<strong>{{UI:effects.animation}}。</strong>{{UIT:effects.animation.tip}}一个看上去毫无动静的特效，往往只是正处在一个它不发射的动画里。",
+  "s.motion": "<strong>{{UI:effects.motion}}。</strong>{{UIT:effects.motion.tip}}",
+  "s.show": "<strong>{{UI:effects.show}}。</strong>{{UIT:effects.show.tip}}",
+  "s.emit": "<strong>{{UI:effects.emit}}。</strong>{{UIT:effects.emit.tip}}",
+  "s.warm": "<strong>{{UI:effects.warm}}。</strong>{{UIT:effects.warm.tip}}",
+  "s.tick": "<strong>{{UI:effects.tick}}。</strong>{{UIT:effects.tick.tip}}",
+
+  "w.1": "在面板的列表里选一个特效。{{KEY:effects_previous}} 和 {{KEY:effects_next}} 在列表中逐个切换。",
+  "w.2": "选一个特效会在其中发射的动画：{{UI:effects.animation}}下拉框里标 * 的那些。",
+  "w.3": "在视图中用操控器的工具（{{KEY:effects_tool_1}} 到 {{KEY:effects_tool_4}}）塑造它的形状。",
+  "w.4": "在面板里设定它的外观：纹理以及播放其中哪些单元，然后是粒子一生的开始、中间和结束时的颜色、不透明度和大小。",
+  "w.5": "查看{{UI:effects.numbers}}。它把舞台上存活的粒子数与游戏为这个发射器预留的数量相对照；某项设置很可能出问题时，表单会在那里用橙色打出警告。",
+  "note": "<strong>条带必须动起来。</strong>条带是一道拖尾，所以静止不动时它什么也不绘制。给舞台设一种{{UI:effects.motion.still}}以外的{{UI:effects.motion}}。",
+
+  "next": "接下来：动画"
+}

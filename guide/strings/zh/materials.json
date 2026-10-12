@@ -1,0 +1,41 @@
+{
+  "_lang": "简体中文",
+  "title": "材质",
+  "standfirst": "材质工作区编辑表面用什么来绘制：模型的材质、构成每个材质的图层，以及图层引用的纹理。面板顶部的样本单独显示选中的材质，与此同时模型继续在视图中播放。",
+
+  "alt.shot": "材质工作区：英雄在视图中播放；右侧的材质面板里有一个带光照的球体，用着选中的材质，一份只有这一个材质的列表，下面是材质的名称、它的图层，以及第一个图层的混合模式和纹理。四个带编号的标记。",
+  "fig.shot": "{{UI:ribbon.mode.materials}}，打开的是一个只有一个材质的 Reforged 模型。",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}。</strong>{{UI:mat.new}}、{{UI:mat.copy}}、{{UI:mat.delete}}、{{UI:mat.rename}}和{{UI:mat.purge}}。它们作用于材质还是纹理，取决于面板在哪个选项卡上。",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}。</strong>样本怎样显示：它的{{UI:preview.shape}}、{{UI:preview.backdrop}}、{{UI:preview.tiling}}，显示材质的哪种{{UI:preview.view}}，以及它是否播放动画。",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}。</strong>在这里，视图中的模型在播放，所以它的播放控制保留着。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.materials}}面板</strong>，分为两个选项卡。{{UI:mat.panel.tab.materials}}里有样本、列表和选中材质的表单。{{UI:mat.panel.tab.textures}}列出模型引用的每个纹理。",
+
+  "for.p1": "材质是一叠<strong>图层</strong>，一层盖一层地绘制。每个图层有一个{{UI:mat.field.filter_mode}}，说明它怎样盖在下面的东西之上；有它读取的纹理；有一个 {{UI:mat.field.alpha}}；还有一组{{UI:mat.field.shading}}开关。Reforged (HD) 图层读取六个纹理，各司其职：{{UI:mat.slot.diffuse}}、{{UI:mat.slot.normal}}、{{UI:mat.slot.orm}}、{{UI:mat.slot.emissive}}、{{UI:mat.slot.team}}和{{UI:mat.slot.environment}}。",
+  "for.p2": "一个网格使用一个材质，一个材质可以被许多网格使用。列表写明每个材质有多少网格在用，{{UI:mat.section.used_by}}列出它们的名称，{{UI:mat.section.geosets}}则是给网格换一个材质的地方。",
+  "for.p3": "材质属于某个配置。同时带有 Reforged 和 Classic 配置的文档，在同一份几何体上有两个材质集，这个工作区编辑的是活动配置的那一个：见<a href=\"profiles.html\">配置</a>。",
+
+  "c.purge": "删除所有既没有网格也没有发射器使用的材质。",
+  "c.layers": "{{UI:mat.layer.add}}、{{UI:mat.layer.duplicate}}、{{UI:mat.layer.remove}}、{{UI:mat.layer.up}}和{{UI:mat.layer.down}}用来搭建这一叠图层。{{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}、{{UI:edit.filter.alpha_key}}、{{UI:edit.filter.blend}}、{{UI:edit.filter.additive}}、{{UI:edit.filter.add_alpha}}、{{UI:edit.filter.modulate}}或{{UI:edit.filter.modulate2x}}。",
+  "c.shading": "每项一个勾选项，其中有{{UI:mat.bit.unshaded}}、{{UI:mat.bit.two_sided}}、{{UI:mat.bit.unfogged}}、{{UI:mat.bit.no_depth_test}}、{{UI:mat.bit.no_depth_set}}、{{UI:mat.bit.back_faces_shadows}}和{{UI:mat.bit.ambient_occlusion}}。",
+  "c.shader": "由游戏的哪个着色器绘制这个图层：{{UI:mat.shader.hd}}、{{UI:mat.shader.crystal}}、{{UI:mat.shader.sd_on_hd}} 或 {{UI:mat.shader.sd}}。",
+  "c.tvanim": "{{UI:curves.add_texture_animation}}给图层加上一个纹理动画。之后 {{UI:tvanim.open}}可以让图层的 UV 随时间移动、旋转和缩放。",
+  "c.tex.new": "在{{UI:mat.panel.tab.textures}}选项卡上。{{UIT:tex.new.tip}}",
+  "c.tex.relink": "在{{UI:mat.panel.tab.textures}}选项卡上，这时{{UI:mat.rename}}变成{{UI:tex.rename}}。{{UIT:tex.rename.tip}}",
+  "c.rebake": "在{{UI:mat.panel.tab.textures}}选项卡上。把纹理从模型的一个 UV 集重新绘制到另一个 UV 集，让新的布局保留原来画好的内容。",
+
+  "s.shape": "<strong>{{UI:preview.shape}}和{{UI:preview.backdrop}}。</strong>样本可以是{{UI:preview.shape.sphere}}、{{UI:preview.shape.box}}、{{UI:preview.shape.cylinder}}或{{UI:preview.shape.plane}}，背后衬着{{UI:preview.backdrop.checker}}、{{UI:preview.backdrop.scene}}、{{UI:preview.backdrop.black}}或{{UI:preview.backdrop.white}}。凡是透明的地方，都会透出棋盘格。",
+  "s.view": "<strong>{{UI:preview.view}}。</strong>{{UI:preview.view.shaded}}，或者单独显示材质的一个通道：它的颜色、法线、粗糙度等等。",
+  "s.tiling": "<strong>{{UI:preview.tiling}}。</strong>{{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}。</strong>{{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>，每个图层上都有：图层读取网格的哪一个 UV 集。",
+
+  "w.1": "在列表里选一个材质。样本会显示它。",
+  "w.2": "修改一个图层：它的纹理、混合模式、Alpha、各个开关。样本和模型都会随之变化。",
+  "w.3": "要引入一张新图像，转到{{UI:mat.panel.tab.textures}}选项卡，按{{UI:tex.new}}。它可以来自游戏的归档文件、来自磁盘，也可以是队伍颜色这样的可替换纹理。",
+  "w.4": "要给一个网格换一个材质，用这里的{{UI:mat.section.geosets}}，或者<a href=\"mesh.html\">网格</a>面板里的材质下拉框。",
+  "w.5": "在每个选项卡上，用{{UI:mat.purge}}清掉剩下没人用的东西。",
+  "note": "<strong>通用配置的材质不在这里编辑。</strong>{{UIT:mat.panel.generic}}",
+
+  "next": "接下来：特效"
+}

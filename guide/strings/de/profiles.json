@@ -1,0 +1,34 @@
+{
+  "_lang": "Deutsch",
+  "title": "Profile",
+  "standfirst": "Der Arbeitsbereich Profile entscheidet, für welche Spiele das Dokument geschrieben wird. Eine Geometrie, ein Skelett und ein Satz Animationen können für jedes Profil einen Satz Materialien tragen, und das aktive Profil ist das, das jeder andere Arbeitsbereich bearbeitet und die Ansicht zeichnet.",
+
+  "alt.shot": "Der Arbeitsbereich Profile: in der Ansicht spielt der Held, und rechts das Profile-Panel mit einer Tabelle von vier Profilen, Warcraft III (Reforged) als Aktiv markiert und die anderen drei als Nicht vorhanden, darunter die Details des aktiven, und zwei nummerierte Markierungen.",
+  "fig.shot": "{{UI:ribbon.mode.profiles}}, bei einem Reforged-Modell, das noch kein anderes Profil trägt.",
+  "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} und {{UI:profiles.delete}}. {{UI:ribbon.group.playback}} folgt, weil ein Satz danach beurteilt wird, wie er zeichnet.",
+  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.profiles}}.</strong> Eine Zeile für jedes Profil mit seinem Zustand, dann die Details des ausgewählten und dieselben drei Befehle.",
+
+  "for.p1": "Ein Profil ist ein Ziel, für das das Dokument geschrieben wird, mit seiner eigenen Art, eine Oberfläche zu zeichnen. Es gibt vier: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}} und {{UI:profiles.name.generic}}. Das Panel sagt es in einer Zeile: {{UIT:profiles.panel.intro}} Jedes Profil ist in einem von drei Zuständen.",
+  "th.state": "Zustand",
+  "th.means": "Das Profil",
+  "st.active": "Ist das, das bearbeitet und gezeichnet wird. Es gibt immer genau eines.",
+  "st.carried": "Hat einen Satz Materialien im Dokument, der behalten und gespeichert wird, ist aber nicht das auf dem Bildschirm.",
+  "st.absent": "Hat keinen Satz. {{UI:profiles.add}} erstellt einen.",
+  "for.p2": "Für das ausgewählte Profil zählt das Panel seine Materialien und die Abschnitte, die es zeichnet, und sagt, als welche Datei es geschrieben wird. Eine klassische und eine Reforged-Datei von Warcraft III sind verschiedene Versionen desselben Formats, und ein Dokument, das beide Profile trägt, lässt sich als die eine oder die andere exportieren.",
+  "for.p3": "{{UIT:profiles.panel.independent}}",
+
+  "c.derive": "Im Panel, neben {{UI:profiles.add}}: aus welchem vorhandenen Profil der neue Satz abgeleitet wird.",
+
+  "s.masks": "<strong>Was jedes Profil enthält.</strong> Ein Profil muss nicht jeden Teil des Modells enthalten. Die Panels von <a href=\"nodes.html\">Knoten</a> und <a href=\"mesh.html\">Mesh</a> haben je einen Abschnitt {{UI:edit.mask.section}}, mit einem Häkchen für jedes Profil, für das der Knoten oder das Mesh geschrieben wird.",
+  "s.materials": "<strong>Seine Materialien</strong> werden in <a href=\"materials.html\">Materialien</a> bearbeitet, wo immer der Satz des aktiven Profils zu sehen ist.",
+  "s.effects": "<strong>Was es enthalten kann.</strong> Das aktive Profil entscheidet, welche Arten von Knoten erstellt werden können, und damit, ob die Seitenleiste {{UI:ribbon.mode.effects}} hat.",
+
+  "w.1": "Wechsle in den Bearbeitungsmodus. Ein Modell kommt mit dem Profil der Datei herein, die es war, und dieses Profil ist aktiv.",
+  "w.2": "Um auch die andere Generation von Warcraft III zum Ziel zu machen, drücke {{UI:profiles.add}} und wähle sie. Ihre Materialien werden aus denen abgeleitet, die das Modell hat.",
+  "w.3": "Drücke beim neuen Profil {{UI:profiles.activate}}. Die Ansicht zeichnet es nun, und Materialien bearbeitet es.",
+  "w.4": "Bringe in Materialien in Ordnung, was die Ableitung nicht wissen konnte, und gehe dann auf demselben Weg zum ersten Profil zurück. <a href=\"tutorial-materials.html\">Profile und Materialien für das Haus</a> macht all das an einem Modell, das ohne Materialien beginnt.",
+  "note": "<strong>Generisch ist für andere Programme.</strong> {{UIT:profiles.detail.generic}}",
+  "note.definitive": "<strong>Die Definitive Edition ist Reforged mit anderen Grafiken.</strong> {{UIT:profiles.detail.definitive}} Ein Modell, das aus den Definitive-Edition-Dateien des Spiels geöffnet wird, kommt als dieses Profil in den Bearbeitungsmodus. Bei einem, das Reforged trägt, wähle die Zeile {{UI:profiles.name.wc3_definitive}} und drücke die Schaltfläche, die aus Reforged konvertiert; dieselbe Schaltfläche in der Reforged-Zeile konvertiert es zurück.",
+
+  "next": "Weiter: Werkstatt"
+}

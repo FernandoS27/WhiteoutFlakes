@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UV - Guida di WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guida</span>
+    </a>
+    <nav aria-label="Capitoli">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La finestra</a>
+<a class="sec" href="index.html#modes">Due modalità</a>
+<a class="sec" href="index.html#file">La tessera e il menu File</a>
+<a class="sec" href="index.html#menus">I menu</a>
+<a class="sec" href="index.html#ribbon">La barra multifunzione</a>
+<a class="sec" href="index.html#rail">La barra laterale e le aree di lavoro</a>
+<a class="sec" href="index.html#tabs">Schede dei documenti</a>
+<a class="sec" href="index.html#panels">Pannelli, finestre e vassoio</a>
+<a class="sec" href="index.html#open">Aprire un modello</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Muoversi nella vista</a>
+<a class="sec" href="navigation.html#mouse">Il mouse</a>
+<a class="sec" href="navigation.html#fly">Volare</a>
+<a class="sec" href="navigation.html#frame">Inquadrare</a>
+<a class="sec" href="navigation.html#cube">Il Cubo di vista</a>
+<a class="sec" href="navigation.html#menu">La barra della vista</a>
+<a class="sec" href="navigation.html#cameras">Camere del modello</a>
+<a class="sec" href="navigation.html#trackpad">Sul trackpad di un Mac</a>
+<a class="sec" href="navigation.html#hand">Per la mano sinistra</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modalità Modifica</a>
+<button class="fold" type="button" aria-label="Mostra o nascondi le pagine di questa sezione" aria-expanded="true"></button>
+<a class="sec" href="edit-mode.html#workspaces">Le undici aree di lavoro</a>
+<a class="sec" href="edit-mode.html#enter">Entrare, salvare, uscire</a>
+<a class="sec" href="edit-mode.html#apply">Applica, Annulla e Ripeti</a>
+<a class="sec" href="edit-mode.html#select">Selezionare</a>
+<a class="sec" href="edit-mode.html#gizmo">Sposta, Ruota e Scala</a>
+<a class="sec" href="edit-mode.html#wheel">La ruota</a>
+<a class="sec" href="edit-mode.html#tools">Strumenti che prima mostrano e poi cambiano</a>
+<a class="sec" href="edit-mode.html#keys">Tasti che le aree di lavoro condividono</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodi</a>
+<a class="sec" href="nodes.html#for">A cosa serve</a>
+<a class="sec" href="nodes.html#controls">I controlli che contano di più</a>
+<a class="sec" href="nodes.html#setup">Come impostarla</a>
+<a class="sec" href="nodes.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">A cosa serve</a>
+<a class="sec" href="mesh.html#controls">I controlli che contano di più</a>
+<a class="sec" href="mesh.html#setup">Come impostarla</a>
+<a class="sec" href="mesh.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part current" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">A cosa serve</a>
+<a class="sec" href="uv.html#controls">I controlli che contano di più</a>
+<a class="sec" href="uv.html#setup">Come impostarla</a>
+<a class="sec" href="uv.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normali</a>
+<a class="sec" href="normals.html#for">A cosa serve</a>
+<a class="sec" href="normals.html#controls">I controlli che contano di più</a>
+<a class="sec" href="normals.html#setup">Come impostarla</a>
+<a class="sec" href="normals.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pelle</a>
+<a class="sec" href="skin.html#for">A cosa serve</a>
+<a class="sec" href="skin.html#controls">I controlli che contano di più</a>
+<a class="sec" href="skin.html#setup">Come impostarla</a>
+<a class="sec" href="skin.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Fisica</a>
+<a class="sec" href="physics.html#for">A cosa serve</a>
+<a class="sec" href="physics.html#modes">Due modalità</a>
+<a class="sec" href="physics.html#controls">I controlli che contano di più</a>
+<a class="sec" href="physics.html#setup">Come impostarla</a>
+<a class="sec" href="physics.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiali</a>
+<a class="sec" href="materials.html#for">A cosa serve</a>
+<a class="sec" href="materials.html#controls">I controlli che contano di più</a>
+<a class="sec" href="materials.html#setup">Come impostarla</a>
+<a class="sec" href="materials.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effetti</a>
+<a class="sec" href="effects.html#for">A cosa serve</a>
+<a class="sec" href="effects.html#controls">I controlli che contano di più</a>
+<a class="sec" href="effects.html#setup">Come impostarla</a>
+<a class="sec" href="effects.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animazioni</a>
+<a class="sec" href="animations.html#for">A cosa serve</a>
+<a class="sec" href="animations.html#controls">I controlli che contano di più</a>
+<a class="sec" href="animations.html#setup">Come impostarla</a>
+<a class="sec" href="animations.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profili</a>
+<a class="sec" href="profiles.html#for">A cosa serve</a>
+<a class="sec" href="profiles.html#controls">I controlli che contano di più</a>
+<a class="sec" href="profiles.html#setup">Come impostarla</a>
+<a class="sec" href="profiles.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Officina</a>
+<a class="sec" href="workshop.html#for">A cosa serve</a>
+<a class="sec" href="workshop.html#tools">Gli strumenti</a>
+<a class="sec" href="workshop.html#controls">I controlli di Trasferimento animazioni</a>
+<a class="sec" href="workshop.html#work">Come procede il lavoro</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorial</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa da un cubo</a>
+<a class="sec" href="tutorial-house.html#tools">Che cosa usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nuovo modello</a>
+<a class="sec" href="tutorial-house.html#floor">2. Il pavimento: un cubo</a>
+<a class="sec" href="tutorial-house.html#walls">3. Le pareti</a>
+<a class="sec" href="tutorial-house.html#roof">4. Il tetto</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un timpano rientrato</a>
+<a class="sec" href="tutorial-house.html#corners">6. Angoli smussati</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;altra estremità, per specchiatura</a>
+<a class="sec" href="tutorial-house.html#slice">8. Più punti da piegare</a>
+<a class="sec" href="tutorial-house.html#bend">9. Piegala</a>
+<a class="sec" href="tutorial-house.html#next">10. Conservala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Una mappa UV per la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Nell&#x27;area di lavoro UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Guarda dove la mappa si interrompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. La prima cucitura: attorno alla base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Altri tre anelli di spigoli</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Togli un taglio: il timpano</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Il tetto, e gli spigoli corti</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Appiattisci e impacchetta: Scarto rapido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anelli</a>
+<a class="sec" href="tutorial-uv.html#save">10. Controlla, e salva</a>
+<a class="sec" href="tutorial-uv.html#paint">E poi: dipingila</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profili e materiali per la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profilo per Reforged</a>
+<a class="sec" href="tutorial-materials.html#empty">3. Guarda che cosa manca</a>
+<a class="sec" href="tutorial-materials.html#disk">4. Porta dentro la pittura</a>
+<a class="sec" href="tutorial-materials.html#more">5. Altre tre, dalle altre due porte</a>
+<a class="sec" href="tutorial-materials.html#material">6. Il materiale</a>
+<a class="sec" href="tutorial-materials.html#second">7. Un secondo materiale, per Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">8. Dai alla mesh il suo materiale</a>
+<a class="sec" href="tutorial-materials.html#bend">9. Piegala un po&#x27;</a>
+<a class="sec" href="tutorial-materials.html#save">10. Guarda, e salva</a>
+<a class="sec" href="tutorial-materials.html#next">E poi</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elementale del mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Apri l&#x27;Elementale dell&#x27;Acqua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In modalità Modifica, e a Materiali</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Porta dentro i cinquanta fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dai al corpo il primo fotogramma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo stesso per la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Metti in riproduzione i fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Il set della normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Apri l&#x27;Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un ciclo globale su cui mettere le chiavi</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Due chiavi</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Addolcisci partenza e arrivo</a>
+<a class="sec" href="tutorial-mana.html#play">12. Riproducilo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Conservalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una posa di riposo per il grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Apri il grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In modalità Modifica, e a Nodi</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Attiva Posare, e risolvi</a>
+<a class="sec" href="tutorial-repose.html#head">4. Solleva la testa</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la testa in avanti</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Porta in fuori le mani</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Rendila il riposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Riproducilo</a>
+<a class="sec" href="tutorial-repose.html#save">Poi salvalo</a>
+<a class="sec" href="tutorial-repose.html#next">E poi</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="uv">
+<p class="eyebrow">Modalità Modifica · Area di lavoro</p>
+<h1>UV</h1>
+<p class="standfirst">UV decide come ogni mesh è distesa in piano sulla sua texture. Le cuciture tagliano la superficie in isole, uno svolgimento appiattisce ogni isola e l'impacchettamento dispone le isole sulla texture. L'area di lavoro fa ognuna di queste cose a mano, oppure tutte in un solo passo.</p>
+
+<figure class="shot">
+  <img src="../img/ws-uv.webp" width="1600" height="900" loading="lazy" alt="L'area di lavoro UV: l'Editor UV a sinistra che mostra l'isola di una veste distesa sulla sua texture con un gizmo attorno, il modello nella vista con gli stessi poligoni evidenziati, il pannello UV a destra con problemi, preimpostazioni e sei riquadri numerati, e sei segni numerati.">
+  <figcaption><span class="ui">UV</span> al livello <span class="ui">Isola</span>. L'isola della veste è selezionata nell'<span class="ui">Editor UV</span> e illuminata sul modello.</figcaption>
+</figure>
+<ol class="legend">
+  <li><strong><span class="ui">Selezione</span>.</strong> Il livello (<span class="ui">Mesh</span>, <span class="ui">Auto</span>, <span class="ui">Vertice</span>, <span class="ui">Spigolo</span>, <span class="ui">Poligono</span> o <span class="ui">Isola</span>), i due strumenti, e il solito collegare ed espandere.</li>
+  <li><strong><span class="ui">Taglia</span>.</strong> Le cuciture: segnarle, toglierle, farle trovare.</li>
+  <li><strong><span class="ui">Scarta</span>, <span class="ui">Impacchetta</span>, <span class="ui">Controlla</span>, <span class="ui">Raddrizza</span> e <span class="ui">Disponi</span></strong>, ognuno ripiegato in un solo pulsante a questa larghezza. Un clic apre il gruppo.</li>
+  <li><strong>L'<span class="ui">Editor UV</span>.</strong> Le isole sopra la texture, con una barra degli strumenti, strumenti e un gizmo propri. Si aggancia al lato sinistro della vista.</li>
+  <li><strong>La vista.</strong> La stessa selezione, sul modello. Si può scegliere in entrambe.</li>
+  <li><strong>Il pannello <span class="ui">UV</span>.</strong> I problemi trovati, i tre comandi principali, <span class="ui">Scarto rapido</span>, poi i passi del lavoro come riquadri numerati.</li>
+</ol>
+
+<h2 id="for">A cosa serve</h2>
+<p>Qui tutto accade in due posti contemporaneamente: sul modello nella vista e sul layout piano nell'<span class="ui">Editor UV</span>. Una selezione fatta in uno si vede nell'altro. Così una cucitura si può scegliere sul modello, dove è facile vedere dove passa, e l'isola che ne risulta si può spostare nella finestra, dove è facile vedere che cosa copre.</p>
+<p>Il pannello è disposto nell'ordine del lavoro: <span class="ui">Taglia</span>, <span class="ui">Scarta</span>, <span class="ui">Raddrizza</span>, <span class="ui">Disponi</span>, <span class="ui">Impacchetta</span>, <span class="ui">Controlla</span>. Sopra i riquadri, <span class="ui">Scarto rapido</span> esegue l'intera sequenza per un tipo di modello: <span class="ui">Personaggio</span> (persone, creature, tutto ciò che ha arti), <span class="ui">Oggetto</span> (armi, doodad, forme organiche) o <span class="ui">Superficie dura</span> (edifici, macchine, strutture).</p>
+
+<h2 id="controls">I controlli che contano di più</h2>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controllo</th><th>Cosa fa</th><th>Tasto</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Scarto rapido</span></td><td>Una mappa intera in un passo: cuciture, scarto, impilatura o orientamento, densità e impacchettamento</td><td></td></tr>
+      <tr><td><span class="ui">Segna cucitura</span></td><td>Taglia gli spigoli selezionati; sulle facce, il loro bordo, così diventano un&#x27;isola a sé</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Togli cucitura</span></td><td>Toglie le cuciture selezionate; sulle facce, le cuciture al loro interno (il bordo se non ce ne sono). Dove unisce due isole, la minore si cuce alla maggiore</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Pennello di taglio</span></td><td>Taglia le cuciture a mano: clic o trascina lungo gli spigoli, doppio clic per un anello, Maiusc+clic per un percorso dall&#x27;ultimo taglio; Ctrl cuce</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Cuciture auto</span></td><td>Aggiunge cuciture dallo scheletro, dalla forma o dove le facce si incontrano ad angolo vivo</td><td></td></tr>
+      <tr><td><span class="ui">Scarta</span></td><td>Rendere le facce selezionate nuovi pezzi, posati nello spazio libero; senza selezione, aprire ogni isola che un segno non ha ancora tagliato</td><td class="keys"><kbd>U</kbd></td></tr>
+      <tr><td><span class="ui">Proietta</span></td><td>Appiattisci la selezione con un piano, un cilindro o una sfera</td><td></td></tr>
+      <tr><td><span class="ui">Rilassa</span></td><td>Uniforma lo stiramento della selezione</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>U</kbd></td></tr>
+      <tr><td><span class="ui">Fissa</span></td><td>Tieni i vertici UV selezionati dove sono</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Raddrizza</span></td><td>Metti gli spigoli UV selezionati su una linea</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Impila speculari</span></td><td>Posa la gemella speculare di ogni isola selezionata su di essa, così condividono la texture</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Impacchetta</span></td><td>Disponi le isole libere attorno a quelle bloccate</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Uniforma densità</span></td><td>Scala le isole selezionate alla densità di texel del modello</td><td class="keys"><kbd>D</kbd></td></tr>
+      <tr><td><span class="ui">Blocca</span></td><td>Fissa ogni angolo delle isole selezionate così che nulla le sposti; su isole bloccate, le sblocca</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>L</kbd></td></tr>
+      <tr><td>Spostare, ruotare, ridimensionare</td><td>Nell'<span class="ui">Editor UV</span>, sui vertici, sugli spigoli, sui poligoni o sulle isole selezionati. Il campo della finestra li accetta anche digitati: Scrivi r 90 per ruotare, s 0.5 o s 2 1 per scalare, m 0.1 0 per spostare.</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="setup">Come impostarla</h2>
+<ul>
+  <li><strong>Quali mesh.</strong> Al livello <span class="ui">Mesh</span> un clic nella vista sceglie le mesh su cui lavorare, e la casella in cima all'<span class="ui">Editor UV</span> fa lo stesso per nome. Gli altri livelli lavorano poi al loro interno.</li>
+  <li><strong>Quale set.</strong> Una mesh può portare più di un set di coordinate. Il numero accanto alla casella delle mesh è «Il set UV su cui si lavora», e la sezione <span class="ui">Set</span> del pannello aggiunge ed elimina i set.</li>
+  <li><strong>Su che cosa è posato il layout</strong>, dalla barra degli strumenti della finestra: la <span class="ui">Texture</span> della mesh, una <span class="ui">Scacchiera</span> o <span class="ui">Nessuno sfondo</span>. <span class="ui">Stiramento</span> aggiunge «Calore sulle facce più stirate», e <span class="ui">Mostra sovrapposizioni</span> colora i texel coperti da due isole. Il modello nella vista ha i propri: la seconda targhetta della <a href="navigation.html#menu-modes">barra della vista</a> vi mette la scacchiera, e la terza lo stiramento.</li>
+  <li><strong><span class="ui">Scartamento dal vivo</span>.</strong> Risolvi di nuovo le isole libere al cambiare di segni e fissaggi.</li>
+  <li><strong><span class="ui">Specchio</span>.</strong> Ogni taglio e ogni rimozione avviene anche sull&#x27;altro lato della figura.</li>
+  <li><strong>Come vengono impacchettate le isole</strong>, nel riquadro <span class="ui">Impacchetta</span>: il margine tra le isole, se possono essere ruotate per farle entrare, quali di esse si muovono, e i texel per unità a cui scala <span class="ui">Imposta densità</span>.</li>
+</ul>
+
+<h2 id="work">Come procede il lavoro</h2>
+<ol>
+  <li>Scegli le mesh e guarda che cosa mostra l'<span class="ui">Editor UV</span>: un modello di un gioco ha già un layout.</li>
+  <li>Per un nuovo layout in un solo passo, premi la preimpostazione di <span class="ui">Scarto rapido</span> adatta al modello e guarda il risultato.</li>
+  <li>Per costruirne uno a mano, segna le cuciture dove alla texture è permesso interrompersi (<kbd>C</kbd>), poi <span class="ui">Scarta</span> (<kbd>U</kbd>).</li>
+  <li><span class="ui">Rilassa</span> ciò che è stirato, raddrizza ciò che dovrebbe essere dritto e impila le metà speculari che devono condividere una stessa porzione di texture.</li>
+  <li><span class="ui">Blocca</span> le isole che devono restare dove sono, poi <span class="ui">Impacchetta</span> (<kbd>Maiusc</kbd>+<kbd>P</kbd>).</li>
+  <li>Leggi il riquadro <span class="ui">Controlla</span>. Ogni tipo di problema ha <span class="ui">Seleziona</span>, che mostra dov'è, e <span class="ui">Correggi</span>.</li>
+</ol>
+<div class="note"><p><strong>La texture è stata dipinta per il layout con cui il modello è arrivato.</strong> Sposta un'isola e l'immagine non cade più dove dovrebbe. Il programma chiede conferma prima che una preimpostazione sostituisca un layout originale, e <span class="ui">Annulla</span> lo ripristina. Per conservare la pittura e cambiare il layout, aggiungi qui un secondo set, svolgi quello e usa <span class="ui">Ricuoci tramite set UV</span> in <a href="materials.html">Materiali</a>, nella sua scheda <span class="ui">Texture</span>, per ridisegnare le texture attraverso il nuovo set.</p></div>
+
+<p class="next"><a href="normals.html">Avanti: Normali</a></p>
+
+</article>
+    <footer>
+      <p>Le immagini sono prese dal programma e i nomi dei suoi controlli sono letti dai suoi stessi cataloghi, quindi una pagina descrive la build con cui è arrivata. Le immagini mostrano l'interfaccia in inglese.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III sono marchi di Blizzard Entertainment, Inc. WhiteoutFlakes è un progetto indipendente, non affiliato a Blizzard né da essa approvato, e legge solo risorse che l'utente possiede già.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

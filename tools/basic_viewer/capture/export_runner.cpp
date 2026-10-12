@@ -540,6 +540,7 @@ void RenderAndPresent(const ExportHost& host) {
     vp.target = host.target;
     vp.camera = &svc.SceneAt(host.scene).Camera();
     vp.edgedFaces = host.edgedFaces;
+    vp.vertexDots = host.vertexDots;
     svc.Pipeline().RenderViewport(vp);
     svc.Pipeline().Present(host.target);
 }

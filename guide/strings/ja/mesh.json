@@ -1,0 +1,42 @@
+{
+  "_lang": "日本語",
+  "title": "メッシュ",
+  "standfirst": "「メッシュ」は、モデルの表面を編集します。最上位のレベルでは、メッシュ全体を扱います。どんなメッシュがあるか、それぞれが何をまとうか、どう結合し、どう分かれるかです。その下のレベルでは、頂点、エッジ、境界、ポリゴンを扱うモデリングツールになります。",
+
+  "alt.shot": "「ポリゴン」レベルの「メッシュ」ワークスペース。ポリゴンのエッジとともに描かれたヒーローで、ローブの一部が選択されている。小さなアイコンのボタンが並ぶリボン、右側にはメッシュのリストとツールボタンのグリッドがある「メッシュ」パネル、そして 6 つの番号付きマークがある。",
+  "fig.shot": "{{UI:edit.mesh.level.polygon}}レベルの{{UI:ribbon.mode.mesh}}。ローブの一部を選択しています。",
+  "leg.level": "<strong>{{UI:ribbon.group.level}}。</strong>クリックで何が選択されるか：{{UI:edit.mesh.level.mesh}}、{{UI:edit.mesh.level.vertex}}、{{UI:edit.mesh.level.edge}}、{{UI:edit.mesh.level.border}}、{{UI:edit.mesh.level.polygon}}のいずれかです。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>すべて選択、選択解除、反転、拡大と縮小、リンクしているもの、ループとリング、選択の別のレベルへの変換、そしてドラッグを矩形にするか投げ縄にするか。",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>ギズモ、その座標系とスナップ、そして移動の動作を変えるスイッチ。",
+  "leg.tools": "<strong>レベル固有のグループ。</strong>ここでは{{UI:ribbon.group.polygon}}、{{UI:ribbon.group.parts}}、{{UI:ribbon.group.topology}}です。どのボタンもアイコンで、名前はツールチップにあります。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.mesh}}パネル。</strong>メッシュのリスト、そのレベルのヒント行、そして{{UI:edit.mesh.section.tool}}の下に、同じツールが名前の書かれたボタンとして並びます。",
+  "leg.strip": "<strong>ストリップ。</strong>数値で表した変換。",
+
+  "for.p1": "モデルの表面は 1 つ以上のメッシュでできていて、それぞれが 1 つのマテリアルをまといます。Warcraft III のファイルでは、これをジオセットと呼びます。{{UI:edit.mesh.level.mesh}}レベルでは、パネルにメッシュが一覧表示され、それぞれに、ビューから隠すための目のアイコンが付きます。選択したメッシュについては、名前、マテリアル、頂点カラーとアルファ、フラグ、統計のフォームが表示されます。リボンでは、メッシュの結合、複製、削除と、新しい形状の作成ができます。メッシュを丸ごと作り直すツールもリボンにあります。{{UI:edit.mesh.tool.to_quads}}、{{UI:edit.mesh.tool.retopologize}}、{{UI:edit.mesh.tool.symmetrize}}、{{UI:edit.mesh.tool.mirror}}、{{UI:edit.mesh.tool.lattice}}です。",
+  "for.p2": "4 つの要素レベルでは、リボンの右半分がそのレベルのツールになり、パネルの{{UI:edit.mesh.section.tool}}の下にも、同じツールが名前付きで表示されます。ツールを覚えるには、このグリッドのほうが簡単です。",
+  "for.p3": "ゲームのモデルは、すべて三角形です。{{UI:edit.mesh.tool.to_quads}}と{{UI:edit.mesh.tool.to_polygons}}は、それらを作業用の四角形やもっと大きなポリゴンにまとめ、その下にファイルの三角形を保ちます。ここでエッジが対角線になることが決してないのも、{{UI:ribbon.group.topology}}グループに、三角形を選ぶだけのツールがあるのも、そのためです。",
+
+  "controls.p1": "これらのほとんどは、プレビューを出して {{KEY1:apply}} を待ちます。<a href=\"edit-mode.html#tools\">先に見せるツール</a>を参照してください。それぞれ、意味のあるレベルで動作し、そのボタンはそのレベルのグループにあります。",
+  "c.level": "{{UI:edit.mesh.level.vertex}}、{{UI:edit.mesh.level.edge}}、{{UI:edit.mesh.level.border}}、{{UI:edit.mesh.level.polygon}}の順です。今いるレベルのキー、または {{KEYT:level_none}} で、{{UI:edit.mesh.level.mesh}}に戻ります。",
+  "c.shift.name": "ギズモで <kbd>Shift</kbd>",
+  "c.shift": "{{UI:edit.mesh.level.polygon}}、{{UI:edit.mesh.level.border}}、{{UI:edit.mesh.level.edge}}の各レベルでは、ドラッグの開始時に <kbd>Shift</kbd> を押していると、選択ではなく新しいジオメトリに対して動作します。{{UI:edit.move}}は押し出し、{{UI:edit.scale}}はインセット、{{UI:edit.rotate}}はヒンジになります。ボタンを離した時点で完了し、確定のためのボックスは出ません。",
+  "c.delete": "選択したポリゴンを削除し、穴を残します。これに対して{{UI:edit.mesh.tool.remove}}は、取り除いた部分の上で表面を閉じます。",
+
+  "s.through": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。オフのときは、クリックでも矩形でも、手前を向いているものだけが選ばれます。",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。",
+  "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}。</strong>{{UIT:edit.mesh.tool.preserve_uvs.tip}}。",
+  "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}。</strong>{{UIT:edit.mesh.transform.recompute_normals.tip}}。",
+  "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong>と<strong>{{UI:edit.mesh.transform.weld_on_snap}}。</strong>{{UIT:edit.mesh.transform.snap_vertex.tip}}。{{UIT:edit.mesh.transform.weld_on_snap.tip}}。",
+  "s.space": "<strong>{{UI:edit.space}}。</strong>メッシュでは、4 つの意味は次のとおりです：{{UIT:edit.space.mesh.tip}}。",
+  "s.hidden": "<strong>何を描くか。</strong>パネルにあるメッシュの目のアイコンは、メッシュをビューから隠すだけです。<a href=\"navigation.html#menu-modes\">ビューバー</a>の 3 つ目のプレートにある{{UI:viewport.geosets}}には、同じチェックがジオセットごとに並び、{{UI:viewport.geosets.show_all}}と{{UI:viewport.geosets.hide_all}}もあります。その下の{{UI:viewport.show.hidden_meshes}}は、モデル自身が静止時に非表示にしている各メッシュのゴーストを描きます。",
+  "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>。{{UI:edit.mesh.level.mesh}}レベルの {{UI:ribbon.group.lods}} グループにあります。{{UIT:edit.mesh.lods.generate.tip}}。オンのときは、ビューバーの 2 つ目のプレートにある {{UI:menu.debug.lod}} で、それらのレベルの 1 つを選んで見ることができます。パネルの{{UI:edit.mesh.lods.preview}}も、同じ選択です：{{UIT:edit.mesh.lods.preview.tip}}。",
+
+  "w.1": "レベルを選びます：{{KEY:level_1}} から {{KEY:level_4}}。",
+  "w.2": "選択します。クリック、追加は <kbd>Shift</kbd>、ループはダブルクリックです。{{KEY:select_linked}} は選択につながっているものをすべて選び、{{KEY:select_grow}} は選択をリング 1 つ分広げます。",
+  "w.3": "ギズモで動かすか、ツールを開始します。ツールは、リボン、パネルのグリッド、ホイール、またはそのキーから開始できます。",
+  "w.4": "プレビューを調整してから、{{KEY1:apply}} を押します。{{KEY:undo}} で、ツール全体が取り消されます。",
+  "work.tutorial": "<a href=\"tutorial-house.html\">チュートリアル</a>では、この方法で、ボックスから始めて家を作ります。",
+  "note": "<strong>新しい表面にはテクスチャが必要です。</strong>ポリゴンを作るツールは、その上に描かれるものまでは作り出せません。{{UI:edit.mesh.tool.extrude}}自身のツールチップにも、そう書かれています。「{{UIT:edit.mesh.tool.extrude.tip}}」。ツールが作ったものは、<a href=\"uv.html\">UV</a> で展開します。",
+
+  "next": "次へ：UV"
+}

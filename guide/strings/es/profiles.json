@@ -1,0 +1,34 @@
+{
+  "_lang": "Español",
+  "title": "Perfiles",
+  "standfirst": "Perfiles decide para qué juegos se escribe el documento. Una geometría, un esqueleto y un conjunto de animaciones pueden llevar un conjunto de materiales para cada perfil, y el perfil activo es el que editan todos los demás espacios de trabajo y el que dibuja la vista.",
+
+  "alt.shot": "El espacio de trabajo Perfiles: el héroe reproduciéndose en la vista, y el panel Perfiles a la derecha con una tabla de cuatro perfiles, Warcraft III Reforged marcado como Activo y los otros tres como Ausente, los detalles del activo debajo, y dos marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.profiles}}, en un modelo de Reforged que todavía no lleva ningún otro perfil.",
+  "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} y {{UI:profiles.delete}}. Le sigue {{UI:ribbon.group.playback}}, porque un conjunto se juzga por cómo se dibuja.",
+  "leg.panel": "<strong>El panel {{UI:ribbon.mode.profiles}}.</strong> Una fila por cada perfil con su estado y, después, los detalles del seleccionado y los mismos tres comandos.",
+
+  "for.p1": "Un perfil es un destino para el que se escribe el documento, con su propia forma de dibujar una superficie. Hay cuatro: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}} y {{UI:profiles.name.generic}}. El panel lo dice en una línea: {{UIT:profiles.panel.intro}} Cada perfil está en uno de tres estados.",
+  "th.state": "Estado",
+  "th.means": "El perfil",
+  "st.active": "Es el que se está editando y dibujando. Siempre hay exactamente uno.",
+  "st.carried": "Tiene un conjunto de materiales en el documento, que se conserva y se guarda, pero no es el que está en pantalla.",
+  "st.absent": "No tiene conjunto. {{UI:profiles.add}} crea uno.",
+  "for.p2": "Para el perfil seleccionado, el panel cuenta sus materiales y las secciones que dibuja, y dice como qué archivo se escribe. Un archivo clásico y uno de Reforged de Warcraft III son versiones distintas del mismo formato, y un documento que lleva los dos perfiles se puede exportar como cualquiera de ellos.",
+  "for.p3": "{{UIT:profiles.panel.independent}}",
+
+  "c.derive": "En el panel, junto a {{UI:profiles.add}}: de cuál de los perfiles presentes se obtiene el conjunto nuevo.",
+
+  "s.masks": "<strong>Qué incluye cada perfil.</strong> Un perfil no tiene por qué contener todas las partes del modelo. Los paneles de <a href=\"nodes.html\">Nodos</a> y de <a href=\"mesh.html\">Malla</a> tienen cada uno una sección {{UI:edit.mask.section}}, con una casilla por cada perfil para el que se escribe el nodo o la malla.",
+  "s.materials": "<strong>Sus materiales</strong> se editan en <a href=\"materials.html\">Materiales</a>, que siempre muestra el conjunto del perfil activo.",
+  "s.effects": "<strong>Qué puede contener.</strong> El perfil activo decide qué tipos de nodo se pueden crear, y con ello si la barra lateral tiene {{UI:ribbon.mode.effects}}.",
+
+  "w.1": "Entra en el modo de edición. Un modelo entra llevando el perfil del archivo que era, y ese es el activo.",
+  "w.2": "Para apuntar también a la otra generación de Warcraft III, pulsa {{UI:profiles.add}} y elígela. Sus materiales se derivan de los que tiene el modelo.",
+  "w.3": "Pulsa {{UI:profiles.activate}} en el nuevo. La vista lo dibuja ahora, y Materiales lo edita.",
+  "w.4": "Arregla en Materiales lo que la derivación no podía saber, y luego vuelve al primer perfil de la misma forma. <a href=\"tutorial-materials.html\">Perfiles y materiales para la casa</a> hace todo esto con un modelo que empieza sin materiales.",
+  "note": "<strong>Genérico es para otros programas.</strong> {{UIT:profiles.detail.generic}}",
+  "note.definitive": "<strong>Definitive Edition es Reforged con otro arte.</strong> {{UIT:profiles.detail.definitive}} Un modelo abierto desde los archivos de Definitive Edition del juego entra en el modo de edición con este perfil. Para uno que lleva Reforged, selecciona la fila {{UI:profiles.name.wc3_definitive}} y pulsa el botón que convierte desde Reforged; el mismo botón, en la fila de Reforged, lo convierte de vuelta.",
+
+  "next": "Siguiente: Taller"
+}

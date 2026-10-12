@@ -1,0 +1,40 @@
+{
+  "_lang": "繁體中文",
+  "title": "動畫",
+  "standfirst": "「動畫」編輯模型如何運動：它的動畫，以及每個節點每條軌道上的關鍵影格。檢視下方有一條時間軸，操控器寫入的是關鍵影格，而不是移動靜止姿勢，曲線編輯器則用來處理關鍵影格之間的曲線。",
+
+  "alt.shot": "「動畫」工作區：畫出骨架的英雄，選取的根骨骼上有旋轉操控器；檢視下方是時間軸，上面有一排關鍵影格標記和播放控制；右側的「動畫」面板列出該骨骼的位置、旋轉和縮放軌道；另有五個編號標記。",
+  "fig.shot": "{{UI:ribbon.mode.animations}}，選取了根骨骼，手上拿著{{UI:edit.rotate}}工具。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>與「節點」中相同，只是沒有{{UI:edit.delete}}：在這裡 {{KEY:delete}} 清除的是關鍵影格。",
+  "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}、{{UI:edit.scale}}與{{UI:edit.auto_ik}}，以及位於操控器的座標系和吸附下方的{{UI:edit.blend}}。",
+  "leg.animation": "<strong>{{UI:ribbon.group.animation}}。</strong>各個視窗：{{UI:ribbon.sequences}}、{{UI:ribbon.curve_editor}}、{{UI:ribbon.tvanim}}與{{UI:ribbon.reduce_keys}}。",
+  "leg.panel": "<strong>{{UI:animations.panel.title}}面板。</strong>所選節點的軌道，每條都列出關鍵影格數、插值方式和播放頭處的值，下方則是{{UI:mix.title}}。",
+  "leg.timeline": "<strong>時間軸。</strong>一個時間滑桿、一把尺規、所選節點的關鍵影格，以及放著動畫名稱、播放控制、{{UI:timeline.set_key}}和篩選器的一列。",
+
+  "for.p1": "模型的動作是一份具名動畫的清單，每個動畫是一段時間，而每個節點在其中最多有三條關鍵影格軌道：{{UI:timeline.channel.translation}}、{{UI:timeline.channel.rotation}}與{{UI:timeline.channel.scale}}。時間軸一次顯示一個動畫，以及所選對象的關鍵影格。",
+  "for.p2": "擺姿勢是直接在模型上進行的。選取一根骨骼，把播放頭放到這個姿勢該在的位置，然後拖曳操控器：這一拖就在那裡寫入一個關鍵影格。「節點」編輯的是節點靜止時的位置，而這個工作區絕不會去動它。面板的欄位也是同樣的道理：改一個值，就在播放頭處為軌道設定關鍵影格。",
+  "for.p3": "能動的不只是節點：材質的 Alpha、圖層的紋理、網格的顏色、發射器的發射率、燈光。這些軌道沒有操控器。它們全都在{{UI:ribbon.curve_editor}}裡。",
+
+  "c.play": "播放動畫，以及停止播放。",
+  "c.step": "沿時間軸後退一步、前進一步。",
+  "c.keys": "移到目前顯示內容的上一個關鍵影格，以及下一個關鍵影格。",
+  "c.ends": "移到動畫的第一個時刻和最後一個時刻。",
+  "c.menu.name": "在關鍵影格上按右鍵",
+  "c.menu": "{{UI:timeline.delete_keys}}、{{UI:timeline.create_key}}、{{UI:timeline.key_properties}}、{{UI:timeline.controller}}與{{UI:timeline.filter}}。關鍵影格在軌道上選取，沿著軌道拖曳就能在時間上移動它們。",
+
+  "s.filter": "<strong>{{UI:timeline.filter.t}}、{{UI:timeline.filter.r}} 與 {{UI:timeline.filter.s}}</strong>，時間軸上三顆標著字母的按鈕：決定它顯示位置、旋轉和縮放中的哪幾種。{{UI:timeline.set_key}}只寫入開啟的那幾種。",
+  "s.unit": "<strong>時間單位</strong>，在它們旁邊。{{UIT:timeline.scale.tip}}。",
+  "s.snap": "<strong>{{UI:timeline.snap}}。</strong>{{UIT:timeline.snap.tip}}。",
+  "s.loop": "<strong>{{UI:timeline.loop}}。</strong>{{UIT:timeline.loop.tip}}。",
+  "s.aids": "<strong>檢視繪製的輔助顯示。</strong>輪盤的{{UI:edit.wheel.animate}}圈可為所選節點開啟{{UI:edit.wheel.animate.trail}}，以及幻影姿勢。",
+
+  "w.1": "在時間軸左側的選擇框中選擇動畫。同一個選擇框裡的{{UI:timeline.new_animation}}可以建立一個新的，{{UI:ribbon.sequences}}則管理全部動畫。",
+  "w.2": "在檢視中選取一根骨骼。",
+  "w.3": "把時間拖曳到某一刻，用操控器擺姿勢。軌道上會出現一個關鍵影格。",
+  "w.4": "用 {{KEY:previous_key}} 和 {{KEY:next_key}} 在關鍵影格之間移動，用 {{KEY:play_pause}} 播放。",
+  "w.5": "開啟{{UI:ribbon.curve_editor}}，塑造關鍵影格之間的變化。",
+  "w.6": "開啟{{UI:timeline.game_preview}}，看看匯出的檔案會如何播放這個動畫。",
+  "note": "<strong>一次一個動畫。</strong>面板的{{UI:mix.title}}可以把幾個動畫疊在一起播放。它只是預覽，它自己也這麼說：{{UIT:mix.note}}",
+
+  "next": "接下來：設定檔"
+}

@@ -1,0 +1,37 @@
+{
+  "_lang": "Español",
+  "title": "UV",
+  "standfirst": "UV decide cómo se extiende cada malla, en plano, sobre su textura. Las costuras cortan la superficie en islas, un despliegue aplana cada isla y el empaquetado ordena las islas sobre la textura. El espacio de trabajo hace cada una de esas cosas a mano, o todas en un solo paso.",
+
+  "alt.shot": "El espacio de trabajo UV: el Editor UV a la izquierda mostrando la isla de una túnica extendida sobre su textura con un gizmo alrededor, el modelo en la vista con los mismos polígonos resaltados, el panel UV a la derecha con problemas, preajustes y seis tarjetas numeradas, y seis marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.uv}} en el nivel {{UI:uv.level.island}}. La isla de la túnica está seleccionada en el {{UI:uv.window.title}} e iluminada en el modelo.",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> El nivel ({{UI:uv.level.mesh}}, {{UI:uv.level.auto}}, {{UI:uv.level.vertex}}, {{UI:uv.level.edge}}, {{UI:uv.level.face}} o {{UI:uv.level.island}}), las dos herramientas, y lo habitual de conectar y ampliar.",
+  "leg.cut": "<strong>{{UI:ribbon.group.uv_cut}}.</strong> Costuras: marcarlas, quitarlas, hacer que se busquen solas.",
+  "leg.folded": "<strong>{{UI:ribbon.group.uv_unwrap}}, {{UI:ribbon.group.uv_pack}}, {{UI:ribbon.group.uv_check}}, {{UI:ribbon.group.uv_straighten}} y {{UI:ribbon.group.uv_arrange}}</strong>, cada uno plegado en un solo botón con este ancho. Un clic abre el grupo.",
+  "leg.window": "<strong>El {{UI:uv.window.title}}.</strong> Las islas sobre la textura, con una barra de herramientas, herramientas y un gizmo propios. Se acopla a la izquierda de la vista.",
+  "leg.view": "<strong>La vista.</strong> La misma selección, sobre el modelo. Se puede elegir en las dos.",
+  "leg.panel": "<strong>El panel {{UI:ribbon.mode.uv}}.</strong> Los problemas encontrados, los tres comandos principales, {{UI:uv.tool.quick_unwrap}} y, después, los pasos del trabajo como tarjetas numeradas.",
+
+  "for.p1": "Aquí todo ocurre en dos sitios a la vez: sobre el modelo, en la vista, y sobre el diseño plano, en el {{UI:uv.window.title}}. Una selección hecha en uno se ve en el otro. Así, una costura se puede elegir sobre el modelo, donde es fácil ver por dónde pasa, y la isla que forma se puede mover en la ventana, donde es fácil ver qué cubre.",
+  "for.p2": "El panel está dispuesto en el orden del trabajo: {{UI:uv.card.cut}}, {{UI:uv.card.unwrap}}, {{UI:uv.card.straighten}}, {{UI:uv.card.arrange}}, {{UI:uv.card.pack}}, {{UI:uv.card.check}}. Encima de las tarjetas, {{UI:uv.tool.quick_unwrap}} ejecuta toda la secuencia para un tipo de modelo: {{UI:uv.preset.character}} ({{UIT:uv.preset.character.for}}), {{UI:uv.preset.prop}} ({{UIT:uv.preset.prop.for}}) o {{UI:uv.preset.hard_surface}} ({{UIT:uv.preset.hard_surface.for}}).",
+
+  "c.gizmo.name": "Mover, girar, cambiar de tamaño",
+  "c.gizmo": "En el {{UI:uv.window.title}}, sobre los vértices, aristas, polígonos o islas seleccionados. El campo de la ventana también los acepta escritos: {{UIT:edit.uv.typed.unreadable}}",
+
+  "s.meshes": "<strong>Qué mallas.</strong> En el nivel {{UI:uv.level.mesh}} un clic en la vista elige las mallas con las que trabajar, y el cuadro de lo alto del {{UI:uv.window.title}} hace lo mismo por nombre. Los demás niveles trabajan entonces dentro de ellas.",
+  "s.set": "<strong>Qué conjunto.</strong> Una malla puede llevar más de un conjunto de coordenadas. El número que hay junto al cuadro de mallas es «{{UIT:uv.window.set}}», y la sección {{UI:uv.panel.sets}} del panel añade y elimina conjuntos.",
+  "s.backdrop": "<strong>Sobre qué se apoya el diseño</strong>, desde la barra de herramientas de la ventana: la {{UI:uv.window.backdrop.texture}} de la malla, un {{UI:uv.window.backdrop.checker}} o {{UI:uv.window.backdrop.none}}. {{UI:uv.window.stretch}} añade «{{UIT:uv.window.stretch.tip}}», y {{UI:uv.window.overlaps}} tiñe los téxeles que cubren dos islas. El modelo de la vista tiene los suyos: la segunda placa de la <a href=\"navigation.html#menu-modes\">barra de la vista</a> le pone el ajedrez, y la tercera, el estiramiento.",
+  "s.live": "<strong>{{UI:uv.window.live}}.</strong> {{UIT:uv.window.live.tip}}.",
+  "s.mirror": "<strong>{{UI:uv.tool.mirror}}.</strong> {{UIT:uv.tool.mirror.tip}}.",
+  "s.pack": "<strong>Cómo se empaquetan las islas</strong>, en la tarjeta {{UI:uv.card.pack}}: el margen entre islas, si se pueden girar para que encajen, cuáles de ellas se mueven, y los téxeles por unidad a los que escala {{UI:uv.tool.set_density}}.",
+
+  "w.1": "Elige las mallas y mira lo que muestra el {{UI:uv.window.title}}: un modelo de un juego ya tiene un diseño.",
+  "w.2": "Para un diseño nuevo en un solo paso, pulsa el preajuste de {{UI:uv.tool.quick_unwrap}} que le vaya al modelo y mira el resultado.",
+  "w.3": "Para construir uno a mano, marca costuras donde se permite que la textura se rompa ({{KEY:uv_mark_seam}}), y después {{UI:uv.tool.unwrap}} ({{KEY:uv_unwrap}}).",
+  "w.4": "Aplica {{UI:uv.tool.relax}} a lo que esté estirado, endereza lo que deba ser recto y apila las mitades reflejadas que vayan a compartir un mismo trozo de textura.",
+  "w.5": "Aplica {{UI:uv.tool.lock}} a las islas que deban quedarse donde están, y después {{UI:uv.tool.pack}} ({{KEY:uv_pack}}).",
+  "w.6": "Lee la tarjeta {{UI:uv.card.check}}. Cada tipo de problema tiene {{UI:uv.panel.select}}, que muestra dónde está, y {{UI:uv.panel.fix}}.",
+  "note": "<strong>La textura se pintó para el diseño con el que venía el modelo.</strong> Mueve una isla y la imagen ya no cae donde debería. El programa pregunta antes de que un preajuste reemplace un diseño original, y {{UI:edit.undo}} lo restaura. Para conservar la pintura y cambiar el diseño, añade aquí un segundo conjunto, despliégalo y usa {{UI:mat.rebake}} en <a href=\"materials.html\">Materiales</a>, en su pestaña {{UI:mat.panel.tab.textures}}, para redibujar las texturas a través del conjunto nuevo.",
+
+  "next": "Siguiente: Normales"
+}

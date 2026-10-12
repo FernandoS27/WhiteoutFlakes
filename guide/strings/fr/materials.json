@@ -1,0 +1,41 @@
+{
+  "_lang": "Français",
+  "title": "Matériaux",
+  "standfirst": "Matériaux modifie ce avec quoi la surface est dessinée : les matériaux du modèle, les couches dont chacun est fait, et les textures que nomment les couches. Un échantillon en haut du panneau montre le matériau sélectionné seul, pendant que le modèle continue d'être joué dans la vue.",
+
+  "alt.shot": "L'espace de travail Matériaux : le héros en lecture dans la vue, et le panneau Matériaux à droite avec une sphère éclairée qui porte le matériau sélectionné, une liste qui contient ce seul matériau et, en dessous, le nom du matériau, ses couches, puis le mode de fusion et les textures de la première couche. Quatre repères numérotés.",
+  "fig.shot": "{{UI:ribbon.mode.materials}}, sur un modèle Reforged à un seul matériau.",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}.</strong> {{UI:mat.new}}, {{UI:mat.copy}}, {{UI:mat.delete}}, {{UI:mat.rename}} et {{UI:mat.purge}}. Ils agissent sur les matériaux ou sur les textures, selon l'onglet où se trouve le panneau.",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}.</strong> Comment l'échantillon est montré : sa {{UI:preview.shape}}, son {{UI:preview.backdrop}}, sa {{UI:preview.tiling}}, quelle {{UI:preview.view}} du matériau, et s'il s'anime.",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}.</strong> Le modèle dans la vue est joué ici, donc ses commandes de lecture restent.",
+  "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.materials}}</strong>, en deux onglets. {{UI:mat.panel.tab.materials}} contient l'échantillon, la liste et le formulaire du matériau sélectionné. {{UI:mat.panel.tab.textures}} liste toutes les textures que nomme le modèle.",
+
+  "for.p1": "Un matériau est une pile de <strong>couches</strong>, dessinées l'une sur l'autre. Chaque couche a un {{UI:mat.field.filter_mode}}, qui dit comment elle se pose sur ce qui est en dessous, les textures qu'elle lit, un {{UI:mat.field.alpha}}, et un ensemble d'interrupteurs d'{{UI:mat.field.shading}}. Une couche Reforged (HD) lit six textures, une pour chaque rôle : {{UI:mat.slot.diffuse}}, {{UI:mat.slot.normal}}, {{UI:mat.slot.orm}}, {{UI:mat.slot.emissive}}, {{UI:mat.slot.team}} et {{UI:mat.slot.environment}}.",
+  "for.p2": "Un maillage porte un seul matériau, et un matériau peut être porté par plusieurs maillages. La liste dit combien de maillages utilisent chacun, {{UI:mat.section.used_by}} les nomme, et c'est dans {{UI:mat.section.geosets}} qu'un maillage en reçoit un autre.",
+  "for.p3": "Les matériaux appartiennent à un profil. Un document qui porte à la fois le profil Reforged et le profil Classic a deux jeux de matériaux sur une même géométrie, et cet espace de travail modifie le jeu du profil actif : voir <a href=\"profiles.html\">Profils</a>.",
+
+  "c.purge": "Supprime tous les matériaux qu'aucun maillage ni aucun émetteur n'utilise.",
+  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} et {{UI:mat.layer.down}} construisent la pile. {{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} ou {{UI:edit.filter.modulate2x}}.",
+  "c.shading": "Une coche pour chacun : {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} et {{UI:mat.bit.ambient_occlusion}}, entre autres.",
+  "c.shader": "Lequel des shaders du jeu dessine la couche : {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} ou {{UI:mat.shader.sd}}.",
+  "c.tvanim": "{{UI:curves.add_texture_animation}} en donne une à la couche. L'{{UI:tvanim.open}} déplace, tourne et met alors à l'échelle les UV de la couche dans le temps.",
+  "c.tex.new": "Sur l'onglet {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
+  "c.tex.relink": "Sur l'onglet {{UI:mat.panel.tab.textures}}, où {{UI:mat.rename}} devient {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.rebake": "Sur l'onglet {{UI:mat.panel.tab.textures}}. Redessine les textures depuis l'un des jeux UV du modèle vers un autre, pour qu'une nouvelle disposition garde l'ancienne peinture.",
+
+  "s.shape": "<strong>{{UI:preview.shape}} et {{UI:preview.backdrop}}.</strong> L'échantillon est une {{UI:preview.shape.sphere}}, une {{UI:preview.shape.box}}, un {{UI:preview.shape.cylinder}} ou un {{UI:preview.shape.plane}}, sur un {{UI:preview.backdrop.checker}}, la {{UI:preview.backdrop.scene}}, du {{UI:preview.backdrop.black}} ou du {{UI:preview.backdrop.white}}. Un damier se voit à travers tout ce qui est transparent.",
+  "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, ou un seul canal du matériau : sa couleur, ses normales, sa rugosité et ainsi de suite.",
+  "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, sur chaque couche : lequel des jeux UV du maillage la couche lit.",
+
+  "w.1": "Choisissez un matériau dans la liste. L'échantillon le montre.",
+  "w.2": "Modifiez une couche : ses textures, son mode de fusion, son alpha, ses interrupteurs. L'échantillon et le modèle suivent tous les deux.",
+  "w.3": "Pour faire entrer une nouvelle image, allez sur l'onglet {{UI:mat.panel.tab.textures}} et appuyez sur {{UI:tex.new}}. Elle peut venir des archives d'un jeu, du disque, ou être une texture remplaçable comme la couleur d'équipe.",
+  "w.4": "Pour donner un autre matériau à un maillage, utilisez {{UI:mat.section.geosets}} ici, ou la liste déroulante du matériau dans le panneau <a href=\"mesh.html\">Maillage</a>.",
+  "w.5": "Avec {{UI:mat.purge}}, éliminez ce qui reste inutilisé, sur chaque onglet.",
+  "note": "<strong>Les matériaux d'un profil Générique ne se modifient pas ici.</strong> {{UIT:mat.panel.generic}}",
+
+  "next": "Suite : Effets"
+}

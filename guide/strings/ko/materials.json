@@ -1,0 +1,41 @@
+{
+  "_lang": "한국어",
+  "title": "머티리얼",
+  "standfirst": "머티리얼은 표면을 무엇으로 그리는지 편집합니다. 모델의 머티리얼, 머티리얼을 이루는 레이어, 그리고 레이어가 참조하는 텍스처입니다. 패널 맨 위의 샘플이 선택한 머티리얼만 따로 보여 주고, 그동안 뷰에서는 모델이 계속 재생됩니다.",
+
+  "alt.shot": "머티리얼 작업 공간: 뷰에서 재생 중인 영웅, 그리고 오른쪽의 머티리얼 패널. 패널에는 선택한 머티리얼을 입고 조명을 받는 구, 그 머티리얼 하나가 들어 있는 목록, 그 아래에 머티리얼의 이름과 레이어, 첫 레이어의 블렌드 모드와 텍스처가 있습니다. 번호 표시 네 개.",
+  "fig.shot": "머티리얼이 하나인 Reforged 모델을 연 {{UI:ribbon.mode.materials}} 작업 공간.",
+  "leg.library": "<strong>{{UI:ribbon.group.library}}.</strong> {{UI:mat.new}}, {{UI:mat.copy}}, {{UI:mat.delete}}, {{UI:mat.rename}}, {{UI:mat.purge}}. 패널이 어느 탭에 있느냐에 따라 머티리얼이나 텍스처에 작용합니다.",
+  "leg.preview": "<strong>{{UI:ribbon.group.preview}}.</strong> 샘플을 보여 주는 방식: 샘플의 {{UI:preview.shape}}, {{UI:preview.backdrop}}, {{UI:preview.tiling}}, 머티리얼의 어느 {{UI:preview.view}}인지, 그리고 애니메이션되는지.",
+  "leg.playback": "<strong>{{UI:ribbon.group.playback}}.</strong> 뷰의 모델은 여기서도 재생되므로 재생 컨트롤이 그대로 있습니다.",
+  "leg.panel": "<strong>{{UI:ribbon.mode.materials}} 패널</strong>에는 탭이 둘 있습니다. {{UI:mat.panel.tab.materials}} 탭에는 샘플, 목록, 선택한 머티리얼의 양식이 있습니다. {{UI:mat.panel.tab.textures}} 탭은 모델이 참조하는 모든 텍스처를 나열합니다.",
+
+  "for.p1": "머티리얼은 하나 위에 하나씩 겹쳐 그리는 <strong>레이어</strong>의 스택입니다. 레이어마다 그 아래 있는 것 위에 어떻게 겹칠지 정하는 {{UI:mat.field.filter_mode}}, 읽어 오는 텍스처, {{UI:mat.field.alpha}}, 그리고 한 벌의 {{UI:mat.field.shading}} 스위치가 있습니다. Reforged (HD) 레이어는 역할마다 하나씩 텍스처 여섯 개를 읽습니다: {{UI:mat.slot.diffuse}}, {{UI:mat.slot.normal}}, {{UI:mat.slot.orm}}, {{UI:mat.slot.emissive}}, {{UI:mat.slot.team}}, {{UI:mat.slot.environment}}.",
+  "for.p2": "메시는 머티리얼 하나를 입고, 머티리얼 하나는 여러 메시가 입을 수 있습니다. 목록은 머티리얼마다 몇 개가 쓰는지 알려 주고, {{UI:mat.section.used_by}}가 그 이름을 대며, 메시에 다른 머티리얼을 주는 곳은 {{UI:mat.section.geosets}}입니다.",
+  "for.p3": "머티리얼은 프로필에 속합니다. Reforged 프로필과 Classic 프로필을 모두 가진 문서는 지오메트리 하나 위에 머티리얼 세트가 둘이며, 이 작업 공간은 활성 프로필의 세트를 편집합니다. <a href=\"profiles.html\">프로필</a>을 보세요.",
+
+  "c.purge": "어떤 메시도, 어떤 이미터도 쓰지 않는 머티리얼을 모두 삭제합니다.",
+  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}}, {{UI:mat.layer.down}} 버튼으로 스택을 쌓습니다. {{UIT:mat.layer.last}}",
+  "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} 또는 {{UI:edit.filter.modulate2x}}.",
+  "c.shading": "항목마다 체크가 하나씩 있습니다. 그 가운데 {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}}, {{UI:mat.bit.ambient_occlusion}} 등이 있습니다.",
+  "c.shader": "게임의 셰이더 가운데 어느 것이 레이어를 그릴지 정합니다: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} 또는 {{UI:mat.shader.sd}}.",
+  "c.tvanim": "{{UI:curves.add_texture_animation}}로 레이어에 텍스처 애니메이션을 하나 줍니다. 그러면 {{UI:tvanim.open}}가 레이어의 UV를 시간에 따라 옮기고, 돌리고, 크기를 바꿉니다.",
+  "c.tex.new": "{{UI:mat.panel.tab.textures}} 탭에 있습니다. {{UIT:tex.new.tip}}",
+  "c.tex.relink": "{{UI:mat.panel.tab.textures}} 탭에 있으며, 거기서는 {{UI:mat.rename}}가 {{UI:tex.rename}}이 됩니다. {{UIT:tex.rename.tip}}",
+  "c.rebake": "{{UI:mat.panel.tab.textures}} 탭에 있습니다. 모델의 UV 세트 하나에서 다른 세트로 텍스처를 다시 그려, 새 레이아웃이 예전 그림을 그대로 유지하게 합니다.",
+
+  "s.shape": "<strong>{{UI:preview.shape}}과 {{UI:preview.backdrop}}.</strong> 샘플은 {{UI:preview.shape.sphere}}, {{UI:preview.shape.box}}, {{UI:preview.shape.cylinder}} 또는 {{UI:preview.shape.plane}}이고, 그 밑에는 {{UI:preview.backdrop.checker}}, {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} 또는 {{UI:preview.backdrop.white}}이 깔립니다. 체커는 투명한 곳이면 어디든 비쳐 보입니다.",
+  "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, 또는 머티리얼의 채널 하나만: 색, 노멀, 러프니스 등.",
+  "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
+  "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>는 레이어마다 있습니다. 메시의 UV 세트 가운데 어느 것을 레이어가 읽을지 정합니다.",
+
+  "w.1": "목록에서 머티리얼을 고릅니다. 샘플이 그것을 보여 줍니다.",
+  "w.2": "레이어를 바꿉니다. 텍스처, 블렌드 모드, 알파, 스위치입니다. 샘플과 모델이 둘 다 따라옵니다.",
+  "w.3": "새 이미지를 가져오려면 {{UI:mat.panel.tab.textures}} 탭으로 가서 {{UI:tex.new}}를 누릅니다. 이미지는 게임의 아카이브에서, 디스크에서 올 수 있고, 팀 색상 같은 대체 가능 텍스처일 수도 있습니다.",
+  "w.4": "메시에 다른 머티리얼을 주려면 여기의 {{UI:mat.section.geosets}}이나 <a href=\"mesh.html\">메시</a> 패널의 머티리얼 상자를 씁니다.",
+  "w.5": "탭마다, 쓰이지 않고 남은 것을 {{UI:mat.purge}}로 지웁니다.",
+  "note": "<strong>범용 프로필의 머티리얼은 여기서 편집하지 않습니다.</strong> {{UIT:mat.panel.generic}}",
+
+  "next": "다음: 효과"
+}

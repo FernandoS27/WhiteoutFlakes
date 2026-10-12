@@ -1,0 +1,34 @@
+{
+  "_lang": "Português (Brasil)",
+  "title": "Normais",
+  "standfirst": "Normais decide como a superfície recebe a luz: quais arestas têm sombreamento suave e quais têm sombreamento duro, onde uma normal é dobrada à mão, e as tangentes através das quais um mapa de normais é lido. Nada disso move um vértice.",
+
+  "alt.shot": "O espaço de trabalho Normais: um herói desenhado em manchas chapadas de tons pastel, uma cor para cada grupo de suavização, o painel Normais à direita listando quatro tipos de problema com os botões Selecionar e Corrigir, e oito marcas numeradas.",
+  "fig.shot": "{{UI:ribbon.mode.normals}}, desenhado como {{UI:viewport.shading.clay}} com {{UI:edit.normals.view.groups}} ligado: cada grupo de suavização em uma cor própria.",
+  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> O nível, as três ferramentas ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} e {{UI:edit.normals.rotate}}) e a seleção por laço, por grupo de suavização ou por aresta dura.",
+  "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} e {{UI:edit.normals.group}}.",
+  "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> O que se faz com as normais uma a uma: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copiar e colar, {{UI:edit.mesh.tool.flip}}.",
+  "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, que as refaz a partir das normais e das UVs.",
+  "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> A contagem de problemas. O painel os lista.",
+  "leg.panel": "<strong>O painel {{UI:ribbon.mode.normals}}.</strong> Os problemas por tipo, os comandos de suavização com o ângulo deles e, depois, um cartão para cada grupo da faixa de opções.",
+  "leg.hint": "<strong>A linha de ajuda.</strong> O que um clique faz no nível que está ativo.",
+  "leg.bar": "<strong>A barra da vista.</strong> Como o modelo é desenhado enquanto se trabalha nas normais dele é escolhido aqui, e não na faixa de opções: {{UI:viewport.shading.clay}} na segunda placa, e os grupos de suavização, as arestas duras e as linhas das normais na terceira.",
+
+  "for.p1": "Se uma aresta é lida como um vinco ou como uma curva, isso não está na forma. Está nas normais de um lado e do outro dela. Onde os dois lados compartilham uma normal, a luz rola por cima da aresta, e a aresta é <strong>suave</strong>. Onde não compartilham, a luz quebra, e a aresta é <strong>dura</strong>. Este espaço de trabalho define isso, aresta por aresta ou tudo de uma vez pelo ângulo. Os polígonos que as arestas duras cercam formam um <strong>grupo de suavização</strong>.",
+  "for.p2": "Além disso, ele edita as normais diretamente: apontando-as para longe de um ponto, girando-as, copiando uma sobre outras. Uma normal definida à mão é <strong>personalizada</strong>, e fica como foi definida até que {{UI:edit.normals.reset}} a devolva ao automático. E ele reconstrói as <strong>tangentes</strong>, através das quais um mapa de normais é lido e que ficam erradas quando as UVs ou as normais por baixo delas mudam.",
+
+  "s.view": "<strong>Uma vista que mostra o sombreamento e nada mais.</strong> Ela é definida na <a href=\"navigation.html#menu-modes\">barra da vista</a>, e a roda a repete. A segunda placa tem {{UI:viewport.shading.clay}}: {{UIT:edit.normals.view.clay.tip}}. A terceira tem {{UI:edit.normals.view.groups}}: {{UIT:edit.normals.view.groups.tip}}. {{UI:edit.normals.view.hard}}: {{UIT:edit.normals.view.hard.tip}}. {{UI:edit.normals.view.lines}}: {{UIT:edit.normals.view.lines.tip}}. As tangentes são desenhadas a partir da mesma placa.",
+  "s.angle": "<strong>O ângulo</strong> ao lado de {{UI:edit.normals.auto_smooth}}, no painel. Faces que se encontram de forma mais aguda que ele ganham uma aresta dura. Ele começa em 60 graus.",
+  "s.keep": "<strong>{{UI:edit.normals.auto_smooth.keep_hard}}</strong> e <strong>{{UI:edit.normals.auto_smooth.uv_seams}}</strong>, em {{UI:edit.normals.card.smooth}}: o que {{UI:edit.normals.auto_smooth}} deixa como está, e onde ela sempre quebra.",
+  "s.weighting": "<strong>{{UI:edit.normals.weighting}}.</strong> Como as faces em volta de um vértice dividem a normal dele: {{UI:edit.normals.weighting.even}}, {{UI:edit.normals.weighting.angle}}, {{UI:edit.normals.weighting.area}} ou {{UI:edit.normals.weighting.area_angle}}.",
+  "s.level": "<strong>O nível.</strong> O primeiro depois de {{UI:edit.mesh.level.mesh}} é automático ({{KEY:normals_level_auto}}): {{UIT:edit.normals.level.auto.tip}}. Ele serve para a maior parte do trabalho, já que {{UI:edit.mesh.tool.hard}} e {{UI:edit.mesh.tool.soft}} recebem arestas e {{UI:edit.normals.group}} recebe polígonos.",
+
+  "w.1": "Na barra da vista, ponha a segunda placa em {{UI:viewport.shading.clay}}, ou marque {{UI:edit.normals.view.groups}} na terceira, para que o sombreamento seja tudo o que há para ver.",
+  "w.2": "Pressione {{UI:edit.normals.auto_smooth}} e mova o ângulo dela até que a maioria das arestas esteja certa.",
+  "w.3": "Acerte o resto à mão: selecione arestas e pressione {{UI:edit.mesh.tool.hard}} ou {{UI:edit.mesh.tool.soft}}, ou selecione polígonos e pressione {{UI:edit.normals.group}}.",
+  "w.4": "Onde uma face que deveria ser plana ainda sombreia como se fosse curva, selecione-a e pressione {{UI:edit.normals.favor}}.",
+  "w.5": "Use {{UI:edit.normals.tangents.rebuild}} nas tangentes e depois resolva o que {{UI:ribbon.group.normals_check}} ainda lista. Cada tipo de problema tem um botão que o seleciona e outro que o corrige.",
+  "note": "<strong>Um mapa de normais foi gerado para as normais que a malha tinha.</strong> Mude as normais de uma malha que veste um mapa desses e ele deixa de ser lido como foi pintado; o painel avisa quando é o caso. E um arquivo do Warcraft III mantém as normais personalizadas como estão, mas não lembra que eram personalizadas.",
+
+  "next": "A seguir: Pele"
+}

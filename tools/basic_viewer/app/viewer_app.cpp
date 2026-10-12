@@ -326,8 +326,9 @@ void ViewerApp::Tick(f32 dt) {
 
     // A queued animation capture owns the frame (its own UI frame and render
     // loop) and skips the normal tick. It draws the view as the bar has it.
-    impl_->capture.SetEdgedFaces(
-        edit::ResolveViewport(impl_->edit.ActiveWorkspace(), impl_->viewport, impl_->edit.Session()).edges);
+    const edit::ViewportFrame view =
+        edit::ResolveViewport(impl_->edit.ActiveWorkspace(), impl_->viewport, impl_->edit.Session());
+    impl_->capture.SetWire(view.edges, view.vertices);
     if (impl_->capture.RunPending())
         return;
 
@@ -486,10 +487,12 @@ void ViewerApp::RenderViewport() {
     vp.scene = ViewScene();
     vp.target = impl_->window.Target();
     vp.camera = &service_.SceneAt(vp.scene).Camera();
-    // Edges are this render's alone (renderer::Viewport), so they need no
-    // writer: resolved here, for the workspace on screen.
-    vp.edgedFaces =
-        edit::ResolveViewport(impl_->edit.ActiveWorkspace(), impl_->viewport, impl_->edit.Session()).edges;
+    // Edges and vertices are this render's alone (renderer::Viewport), so
+    // they need no writer: resolved here, for the workspace on screen.
+    const edit::ViewportFrame view =
+        edit::ResolveViewport(impl_->edit.ActiveWorkspace(), impl_->viewport, impl_->edit.Session());
+    vp.edgedFaces = view.edges;
+    vp.vertexDots = view.vertices;
     // The stage's own debug view, grid and backdrop, around this render only.
     impl_->ui->Effects().BeginMainView();
     service_.Pipeline().RenderViewport(vp);

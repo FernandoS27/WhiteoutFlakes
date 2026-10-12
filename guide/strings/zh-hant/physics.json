@@ -1,0 +1,44 @@
+{
+  "_lang": "繁體中文",
+  "title": "物理",
+  "standfirst": "「物理」為模型加上會碰撞的剛體、把它們連在一起的關節、由兩者組成的布娃娃、會垂掛擺盪的布料，以及推動它們的力。它有兩種模式：一種用來在靜止狀態下建立這些東西並加以試驗，另一種用來讓它們隨著動畫運作，並把結果錄製成關鍵影格。",
+
+  "alt.shot": "處於「設定」模式的「物理」工作區：一個英雄，每根骨骼周圍都畫著一個膠囊的輪廓，其中一個上面有操控器；右側的「物理」面板顯示該剛體的狀態、材質和形狀；另有七個編號標記。",
+  "fig.shot": "處於{{UI:physics.mode.setup}}模式的{{UI:ribbon.mode.physics}}。已經為整個人形建立了布娃娃：每根骨骼上一個膠囊，在關節處相連。",
+  "leg.mode": "<strong>{{UI:physics.mode}}。</strong>{{UI:physics.mode.setup}}或{{UI:physics.mode.simulate}}。",
+  "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>按一下選取什麼（{{UI:physics.pick.bones}}、{{UI:physics.pick.bodies}}、{{UI:physics.pick.joints}}或{{UI:physics.pick.everything}}），以及依名稱列出它們全部的{{UI:physics.ribbon.list}}。",
+  "leg.create": "<strong>{{UI:ribbon.group.physics_create}}。</strong>{{UI:physics.ragdoll}}、{{UI:physics.wheel.body}}、{{UI:physics.wheel.joint}}、{{UI:physics.create.setups}}與{{UI:physics.mirror}}。操控器的群組緊跟在它後面。",
+  "leg.tune": "<strong>{{UI:ribbon.group.physics_tune}}。</strong>所選對象的形狀、狀態和材質，關節的範圍，以及質量。",
+  "leg.test": "<strong>{{UI:ribbon.group.physics_test}}。</strong>{{UI:physics.play}}讓這套裝配當場落下。",
+  "leg.cloth": "<strong>{{UI:ribbon.group.physics_cloth}}</strong>，在這個寬度下已摺疊：選擇面、把它們做成布料、布料的碰撞體和固定點。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.physics}}面板</strong>，分成三個分頁：{{UI:physics.tab.create}}、{{UI:physics.tab.ragdoll}}與{{UI:physics.tab.edit}}。圖中{{UI:physics.tab.edit}}顯示的是選取的剛體。",
+
+  "for.p1": "<strong>剛體</strong>是被賦予形狀和質量的骨骼。<strong>關節</strong>把兩個剛體綁在一起，並限制其中一個相對於另一個能怎麼轉動。<strong>布娃娃</strong>是由這兩者組成、作為一個整體一起放開的一組東西。關於剛體，要決定的事多半在於它的狀態：",
+  "th.state": "狀態",
+  "th.means": "剛體",
+  "for.p2": "<strong>布料</strong>則是另一回事。它根本不是骨骼，而是從網格上選出來的面：{{UIT:physics.make_cloth.tip}}",
+
+  "h.modes": "兩種模式",
+  "modes.p1": "{{UI:physics.mode.setup}}用來建立。它的工具提示是：{{UIT:physics.mode.setup.tip}}模型站著不動，{{UI:ribbon.group.physics_test}}群組則把你建立的東西丟到格線上，看看它的表現。",
+  "alt.simulate": "處於「模擬」模式的「物理」工作區：英雄的布娃娃癱倒在格線上，檢視下方是一條時間軸，每個剛體各佔一條軌道，每條軌道都標著「動態」，還有一個紅色的播放頭。",
+  "fig.simulate": "{{UI:physics.mode.simulate}}模式。功能區的群組現在是{{UI:physics.sim.group.switch}}、{{UI:physics.sim.world}}與{{UI:physics.bake.group}}，每個剛體在檢視下方各有一條軌道。",
+  "modes.p2": "{{UI:physics.mode.simulate}}是針對動畫的。它的工具提示是：{{UIT:physics.mode.simulate.tip}}這些軌道沿著動畫的長度，顯示每個剛體何時跟隨自己的關鍵影格、何時由物理接管。遊戲播放的是關鍵影格，所以最後一步是{{UI:physics.bake.bake}}：{{UIT:physics.bake.bake.tip}}",
+
+  "c.switch": "在{{UI:physics.mode.simulate}}模式下，作用於播放頭處。{{UIT:physics.sim.switch.dynamic.tip}}{{UIT:physics.sim.switch.follows.tip}}這個按鍵讓選取的剛體在兩者之間切換。",
+
+  "s.pick": "<strong>按一下選取什麼。</strong>{{KEY:level_1}} 到 {{KEY:level_4}}：骨骼、剛體、關節，或全部。新的裝配要從骨骼開始，因為還沒有剛體的骨骼上沒有別的東西可按。",
+  "s.symmetric": "<strong>{{UI:physics.symmetric}}</strong>（{{KEY:physics_symmetric}}）。{{UIT:physics.symmetric.tip}}",
+  "s.material": "<strong>{{UI:physics.inspector.material}}</strong>，在面板的{{UI:physics.tab.edit}}分頁中：剛體是什麼做的，這決定它的密度、摩擦力和彈跳的程度。它下方的質量由密度和形狀推算而來。",
+  "s.test": "<strong>測試。</strong>{{UI:ribbon.group.physics_test}}群組裡的{{UI:physics.test.start}}、{{UI:physics.test.drop}}和{{UI:physics.test.speed}}，設定{{UI:physics.play}}要執行的內容。",
+  "s.world": "<strong>{{UI:physics.test.world}}。</strong>{{UIT:physics.test.world.tip}}{{UIT:physics.test.world.note}}",
+  "s.show": "<strong>繪製什麼</strong>，在<a href=\"navigation.html#menu-modes\">檢視列</a>的第三塊標牌上和輪盤上設定。{{UI:physics.show_joints}}：{{UIT:physics.show_joints.tip}}{{UI:physics.show_cloth}}：{{UIT:physics.show_cloth.tip}}",
+
+  "w.1": "在{{UI:physics.mode.setup}}模式下，什麼都不選，按{{UI:physics.ragdoll}}。沒有選取任何東西時，它會為整個人形建立一個布娃娃。",
+  "w.2": "按{{UI:physics.play}}，看著它落下。播放時，拖曳剛體可以把它拉來拉去。{{UI:physics.reset}}把它放回原位。",
+  "w.3": "把看起來不對的地方修正過來：形狀沒有貼在骨骼上，用{{UI:physics.fit}}；肢體往錯的方向折，調關節的{{UI:physics.inspector.range}}；裝配中重的部分掛在輕的部分底下，用{{UI:physics.wheel.balance}}。面板會列出它自己看得出來的問題，其中許多都有{{UI:physics.problems.fix}}按鈕。",
+  "w.4": "切換到{{UI:physics.mode.simulate}}，選擇動畫，然後在播放頭處決定剛體從哪裡開始變成{{UI:physics.sim.switch.dynamic}}，又從哪裡回到{{UI:physics.sim.switch.follows}}。",
+  "w.5": "按{{UI:physics.bake.bake}}。{{UI:physics.bake.unbake}}會把動畫原本的關鍵影格放回來。",
+  "note": "<strong>布料有自己的工作流程</strong>，在{{UI:ribbon.group.physics_cloth}}群組中：{{UI:physics.cloth.choose}}、{{UI:physics.make_cloth}}、在布料應該披覆其上的每根骨骼上加一個{{UI:physics.add_collider}}，以及用{{UI:physics.pin_brush}}筆刷處理布料懸掛的那條邊。{{UIT:physics.cloth.choose.note}}",
+
+  "next": "接下來：材質"
+}

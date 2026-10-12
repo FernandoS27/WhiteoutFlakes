@@ -49,6 +49,7 @@ ExportHost CaptureController::MakeHost() {
     host.target = window_.Target();
     host.hero = playback_.FocusActor();
     host.edgedFaces = edgedFaces_;
+    host.vertexDots = vertexDots_;
     host.sequenceNames = state.sequenceNames;
     host.modelPath = state.modelPath;
     // An animated camera preset keeps tracking the sequence for every captured
