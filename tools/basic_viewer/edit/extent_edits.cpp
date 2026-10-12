@@ -4,6 +4,7 @@
 #include "edit/anim_sample.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/physics/soft_run.h>
 #include <whiteout/models/wem/skinning/deform.h>
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include <cstring>
 #include <limits>
 #include <map>
+#include <memory>
 #include <span>
 #include <thread>
 #include <utility>
@@ -458,8 +460,11 @@ void GrowEmitter(const Measure& measure, const Emitter& emitter, const Matrix44f
 }
 
 /// @p box grown by the posed mesh of @p clip at @p times, and by the emitters
-/// the measure counts.
-void GrowPosed(const Measure& measure, u32 clip, std::span<const u32> times, LaneBox& box) {
+/// the measure counts. With @p soft, the clip holds soft bodies' baked tracks:
+/// their points where the lumps put them too, as a file's bones will
+/// (EDIT_MODE_SOFTBODY_DESIGN.md §12).
+void GrowPosed(const Measure& measure, u32 clip, std::span<const u32> times, const wem::SoftDeformer* soft,
+               LaneBox& box) {
     const DrawnVertices& vertices = measure.vertices;
     std::vector<Matrix44f> blended(vertices.bindings.size());
     for (const u32 ms : times) {
@@ -483,6 +488,16 @@ void GrowPosed(const Measure& measure, u32 clip, std::span<const u32> times, Lan
         for (const Emitter& emitter : measure.emitters)
             if (emitter.node < pose.frame.size())
                 GrowEmitter(measure, emitter, pose.frame[emitter.node], when, box);
+        if (soft != nullptr) {
+            const std::vector<Matrix44f> palette = soft->palette(
+                pose.skin, wem::SoftDeparturesAt(measure.document, measure.model, clip, static_cast<f32>(ms) / 1000.0f));
+            for (const u32 mesh : soft->meshes()) {
+                if (measure.ignored[mesh])
+                    continue;
+                for (const Vector3f& at : soft->positions(mesh, palette))
+                    box.Point(at);
+            }
+        }
     }
 }
 
@@ -512,11 +527,24 @@ std::vector<wem::Extent> PosedExtents(const wem::Document& document, u32 model, 
             tasks.push_back({c, all.subspan(first, std::min(kSamplesPerTask, all.size() - first))});
     }
 
+    // The clips a bake left soft bodies' tracks in, posed through one deformer.
+    std::vector<u8> keysSoft(clips.size(), 0);
+    std::unique_ptr<wem::SoftDeformer> soft;
+    if (!document.models[model].physics.soft.empty()) {
+        bool any = false;
+        for (usize c = 0; c < clips.size(); ++c) {
+            keysSoft[c] = wem::ClipKeysSoftLumps(document, clips[c]) ? 1 : 0;
+            any = any || keysSoft[c] != 0;
+        }
+        if (any)
+            soft = std::make_unique<wem::SoftDeformer>(document.models[model]);
+    }
     std::vector<LaneBox> pieces(tasks.size());
     std::atomic<usize> next{0};
     const auto work = [&] {
         for (usize t = next++; t < tasks.size(); t = next++)
-            GrowPosed(measure, clips[tasks[t].clip], tasks[t].times, pieces[t]);
+            GrowPosed(measure, clips[tasks[t].clip], tasks[t].times,
+                      keysSoft[tasks[t].clip] != 0 ? soft.get() : nullptr, pieces[t]);
     };
     const usize threads = std::min<usize>(tasks.size(), std::max(1u, std::thread::hardware_concurrency()));
     std::vector<std::thread> helpers;

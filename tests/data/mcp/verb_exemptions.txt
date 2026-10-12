@@ -35,3 +35,5 @@ SetRecords: record_set physics writes one record through SetBody, SetJoint, SetC
 TransferAnimationsEdit: Anim Transfer's bake over the Workshop's equivalence; scene_edit merge animations_only is the agent's way.
 BakeLayers: Anim Layers' bake over the Workshop's layer stack.
 BakeMixClip: the Mix panel's bake over its blend tree.
+FinishSoftEffect: the release of a slider or of a place's handle held in the Soft Body tool; soft_effect_set is the agent's way.
+FixStageProblem: a Problems row's Fix that adds pose stages (a soft body's loose bones linked); soft_link is the agent's way.

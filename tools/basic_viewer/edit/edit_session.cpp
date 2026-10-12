@@ -208,8 +208,11 @@ bool EditSession::Commit(EditStep edit) {
     // first Undo takes back the drag and the second the click.
     JournalHeldSelection();
     ++selectionFollowed_;
-    if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit.kind))
+    if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit.kind)) {
         DropUnchanged(*geometry);
+        // A soft body's places name faces by number: they follow the renumbering.
+        FollowSoftPlaces(document_, model_, *geometry);
+    }
     if (auto* physics = std::get_if<PhysicsEdit>(&edit.kind); physics != nullptr && physicsCommit_ != nullptr)
         physicsCommit_(document_, model_, impl_->physicsView, *physics);
     if (Empty(edit))

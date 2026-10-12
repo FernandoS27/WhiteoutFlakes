@@ -52,6 +52,8 @@ constexpr ImU32 kField = IM_COL32(90, 200, 220, 255);
 constexpr ImU32 kWorld = IM_COL32(240, 190, 80, 255);
 /// The cloth's ink in the view.
 constexpr ImU32 kCloth = IM_COL32(200, 140, 230, 255);
+/// A soft body's spans: the Soft Body tool's own strip's green.
+constexpr ImU32 kSoft = IM_COL32(120, 205, 150, 255);
 
 constexpr edit::TimeScale kScales[] = {edit::TimeScale::Milliseconds, edit::TimeScale::Fps30,
                                        edit::TimeScale::Fps50, edit::TimeScale::Fps60};
@@ -267,6 +269,7 @@ void PhysicsTimeline::BuildNames(edit::EditSession& session, ImVec2 at, f32 widt
     // A right click opens the row's menu at the playhead, on the selection
     // when the row is in it.
     i32 menuAt = -1;
+    u32 openSoft = 0;
     const auto row = [&](const edit::SimulateRow& r, i32 index, const std::string& label, const Pick& target, f32 x,
                          const char* badge = nullptr) {
         const f32 w = std::max(end.x - pad - x, 10.0f);
@@ -320,6 +323,23 @@ void PhysicsTimeline::BuildNames(edit::EditSession& session, ImVec2 at, f32 widt
             row(r, firstRow_ + i, ClothName(model, r.index), Pick{Pick::Kind::Cloth, r.record},
                 at.x + pad * 0.5f + indent * 1.5f);
             break;
+        case Kind::SoftHeader:
+            header(T("physics.list.soft"), nullptr);
+            break;
+        case Kind::Soft: {
+            // No pick of Physics': the body is the Workshop's, and a double
+            // click opens its tool on it.
+            const f32 x = at.x + pad * 0.5f + indent * 1.5f;
+            ImGui::SetCursorScreenPos(ImVec2(x, ImGui::GetCursorScreenPos().y));
+            ImGui::Selectable(model.physics.soft[r.index].name.c_str(), false, ImGuiSelectableFlags_AllowDoubleClick,
+                              ImVec2(std::max(end.x - pad - x, 10.0f), rowHeight_ - 1.0f));
+            if (ImGui::IsItemHovered()) {
+                ui::Tooltip(T("physics.sim.soft.name.tip"));
+                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                    openSoft = r.record;
+            }
+            break;
+        }
         case Kind::Rig: {
             const wem::PhysicsRig& rig = model.physics.rigs[r.index];
             const auto it = std::find(view.sim.folded.begin(), view.sim.folded.end(), rig.id);
@@ -363,6 +383,13 @@ void PhysicsTimeline::BuildNames(edit::EditSession& session, ImVec2 at, f32 widt
     ImGui::PopClipRect();
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
+    if (openSoft != 0) {
+        // Workshop ▸ Soft Body on that body, in the clip and at the time shown here.
+        const u32 clip = session.Timeline().clip;
+        ctx_.app.Edit().OpenSoftBody(openSoft, edit::IsModelClip(document, session.ModelIndex(), clip) ? clip : ~0u,
+                                     static_cast<u32>(std::max(view.sim.ms, 0)));
+        return;
+    }
     // Opened out here, where the lanes' menu is begun; with no clip the lanes
     // build no menu to open.
     if (menuAt >= 0 && edit::IsModelClip(session.Document(), session.ModelIndex(), session.Timeline().clip)) {
@@ -531,6 +558,22 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
             }
             break;
         }
+        case Kind::Soft: {
+            // Each effect's spans, read only: the Soft Body tool places them.
+            const wem::SoftBody& body = owner.physics.soft[r.index];
+            for (const edit::SoftRowSpan& span : edit::SoftRowSpans(document, model, timeline.clip, r.record)) {
+                tools::ClipBar bar;
+                bar.startMs = span.startMs;
+                bar.endMs = span.endMs;
+                bar.blendInMs = span.easeInMs;
+                bar.blendOutMs = span.easeOutMs;
+                bar.derived = true;
+                bar.color = kSoft;
+                const wem::SoftEffect* effect = body.effect(span.effect);
+                add(lane, bar, effect != nullptr ? effect->name : std::string(), BarInfo{});
+            }
+            break;
+        }
         case Kind::World: {
             const wem::BakeWorldForce& force = document.clips[timeline.clip].physics->world[r.index];
             tools::ClipBar bar;
@@ -600,6 +643,8 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
             tip = T("physics.sim.field.tip");
         } else if (r.kind == Kind::Cloth) {
             tip = T("physics.sim.cloth.tip");
+        } else if (r.kind == Kind::Soft) {
+            tip = T("physics.sim.soft.tip");
         } else if (r.kind == Kind::World) {
             tip = T(bar.marker ? "physics.sim.blast.tip" : "physics.sim.wind.tip");
         }

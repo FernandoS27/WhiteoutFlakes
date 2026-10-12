@@ -17,6 +17,7 @@
 #include "ui/animation_panel.h"
 #include "ui/animation_timeline.h"
 #include "ui/layer_strip.h"
+#include "ui/soft_strip.h"
 #include "ui/curve_editor.h"
 #include "ui/element_overlay.h"
 #include "ui/key_properties.h"
@@ -46,6 +47,7 @@
 #include "ui/portrait_overlay.h"
 #include "ui/extents_overlay.h"
 #include "ui/fracture_overlay.h"
+#include "ui/soft_overlay.h"
 #include "ui/scene_merge_overlay.h"
 #include "ui/scene_merge_window.h"
 #include "ui/node_overlay.h"
@@ -158,7 +160,7 @@ public:
                elementOverlay_.WantsMouse() || skinOverlay_.WantsMouse() || uvOverlay_.WantsMouse() ||
                normalsOverlay_.WantsMouse() ||
                physicsOverlay_.WantsMouse() || sceneMergeOverlay_.WantsMouse() || portraitOverlay_.WantsMouse() ||
-               fractureOverlay_.WantsMouse() || effectOverlay_.WantsMouse();
+               fractureOverlay_.WantsMouse() || softOverlay_.WantsMouse() || effectOverlay_.WantsMouse();
     }
     /// The wheel, which only the element levels ever take, and only while a
     /// Connect or Loop Cut preview is reading it as a segment count
@@ -303,6 +305,9 @@ private:
     FractureOverlay fractureOverlay_;
     /// The Workshop's Extents view: the boxes the model states, around it.
     ExtentsOverlay extentsOverlay_;
+    /// The Workshop's Soft Body view: the points chosen, then the body's
+    /// softness and its lumps. Before the Workshop panel, which reads it.
+    SoftOverlay softOverlay_;
     /// The label in the 3D view's corner and every display option behind it.
     ViewportMenu viewportMenu_;
     /// The Nodes workspace: the viewport overlay, which the frame builds last
@@ -333,6 +338,7 @@ private:
     AnimationPanel animationPanel_;
     AnimationTimeline animationTimeline_;
     LayerStrip layerStrip_;
+    SoftStrip softStrip_;
     PhysicsTimeline physicsTimeline_;
     /// The Mesh workspace's right-edge panel.
     MeshPanel meshPanel_;

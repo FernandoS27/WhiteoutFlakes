@@ -571,7 +571,9 @@ std::pair<f32, f32> TestTilt(const PhysicsTestOptions& test, u32 run) {
 }
 
 void SymmetricCommit(wem::Document& document, u32 model, const PhysicsViewOptions& view, PhysicsEdit& edit) {
-    if (!view.symmetric || model >= document.models.size())
+    // An entry that changed nothing holds no capture to compare with: read as
+    // one, every record would count as new.
+    if (!view.symmetric || model >= document.models.size() || edit.empty())
         return;
     // What the entry added or changed, by id.
     const wem::PhysicsSet& was = edit.before.physics;

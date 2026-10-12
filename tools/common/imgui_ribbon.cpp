@@ -2605,6 +2605,23 @@ void DrawPhysicsGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col) {
         dl->AddLine(p(0.4f, -0.4f, kApart), p(0.4f, 0.85f, kApart), col, th);
         break;
     }
+    case Icon::SoftBody: {
+        // A blob sagging on the floor: flat under, bulged to one side.
+        ImVec2 blob[28];
+        for (int i = 0; i < 28; ++i) {
+            const f32 a = 6.2831853f * static_cast<f32>(i) / 28.0f;
+            const f32 x = std::cos(a), y = std::sin(a);
+            const f32 swell = 0.80f + 0.10f * std::cos(3.0f * a + 0.6f) + 0.07f * x;
+            // Squashed where it rests.
+            blob[i] = at(x * swell, std::min(y * swell * 0.92f + 0.06f, 0.74f));
+        }
+        dl->AddConcavePolyFilled(blob, IM_ARRAYSIZE(blob), Fade(col, 0.25f));
+        dl->AddPolyline(blob, IM_ARRAYSIZE(blob), col, ImDrawFlags_Closed, th);
+        // The highlight, up and to the left.
+        dl->PathArcTo(at(-0.12f, -0.08f), r * 0.46f, 3.45f, 4.45f, 8);
+        dl->PathStroke(Fade(col, 0.8f), 0, th);
+        break;
+    }
     case Icon::Sphere:
         dl->AddCircle(c, r * 0.9f, col, 24, th);
         dl->AddEllipse(c, ImVec2(r * 0.9f, r * 0.32f), Fade(col, 0.55f), 0.0f, 24, th * 0.8f);
@@ -3119,6 +3136,7 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::Blast:
     case Icon::Effects:
     case Icon::Fracture:
+    case Icon::SoftBody:
         DrawPhysicsGlyph(dl, icon, centre, size, col);
         break;
     default:
@@ -3159,8 +3177,9 @@ constexpr const char* kIconNames[] = {
     "Wind", "Blast", "Effects", "BodyChain", "Fracture",
     "Transform",
     "Loop", "Magnet", "Gamepad", "More",
+    "SoftBody",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::More) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::SoftBody) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

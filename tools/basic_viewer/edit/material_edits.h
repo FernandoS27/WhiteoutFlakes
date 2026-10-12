@@ -194,6 +194,9 @@ struct MaterialAxisState {
     std::vector<u32> linkNodes;                 ///< Nodes with a material link...
     std::vector<wem::NodePayload> linkPayloads; ///< ...and their payloads.
     std::vector<wem::TrackTarget> channelTargets; ///< Per channel.
+    /// The soft bodies: the parts one keeps clear of and those that ride it
+    /// name slots, and a rider let go renumbers its lumps.
+    std::vector<wem::SoftBody> soft;
 };
 
 /// One sub-track's values, by where it sits.

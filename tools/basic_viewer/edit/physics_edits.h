@@ -7,8 +7,9 @@
 //
 // An entry holds the whole `PhysicsSet`, the channel table and the stages,
 // which name its records, and every force field's payload (R§25.3); a pin
-// stroke adds the `cloth.movable` layer of each mesh a cage lives in, and
-// *Make cloth* the meshes whole.
+// stroke adds the `cloth.movable` layer of each mesh a cage lives in, a
+// softness stroke the soft body's own layers, and *Make cloth* the meshes
+// whole.
 //
 // Device-free and UI-free, as pose_stage_edits.h is.
 // ============================================================================
@@ -28,6 +29,7 @@
 
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -37,6 +39,13 @@ namespace wem = ::whiteout::models::wem;
 /// One mesh's `cloth.movable` layer, absent when the mesh has none.
 struct MovableLayer {
     u32 mesh = wem::kInvalidIndex;
+    std::optional<wem::geom::AttrLayer> layer;
+};
+
+/// One Vertex layer of one mesh by name, absent when the mesh has none.
+struct KeptLayer {
+    u32 mesh = wem::kInvalidIndex;
+    std::string name;
     std::optional<wem::geom::AttrLayer> layer;
 };
 
@@ -55,6 +64,9 @@ struct PhysicsState {
     /// Every cage mesh's pins, when the edit paints them.
     bool keepsPins = false;
     std::vector<MovableLayer> pins;
+    /// The layers the edit names (`KeepLayer`): what a softness stroke writes,
+    /// so it journals those and not the meshes.
+    std::vector<KeptLayer> layers;
     /// The meshes whole, when the edit adds a cage to one.
     bool keepsMeshes = false;
     std::vector<wem::Mesh> meshes;
@@ -80,6 +92,10 @@ struct PhysicsEdit {
 /// @p meshes the meshes, with @p clips its clips.
 PhysicsState CapturePhysics(const wem::Document& document, u32 model, bool pins = false, bool meshes = false,
                             bool clips = false);
+
+/// Adds Vertex layer @p name of mesh @p mesh, as it stands, to what @p state
+/// keeps: `FinishPhysics` then keeps the same one of the document after.
+void KeepLayer(PhysicsState& state, const wem::Document& document, u32 model, u32 mesh, const char* name);
 
 /// The edit from @p before to what the document holds now, once the
 /// colliders following shapes have followed them.
@@ -111,6 +127,17 @@ inline void WritePhysics(wem::Document& document, const PhysicsState& state, u32
         }
         attributes.create(pins.layer->name, pins.layer->domain, pins.layer->type, pins.layer->storage).data =
             pins.layer->data;
+    }
+    for (const KeptLayer& kept : state.layers) {
+        if (kept.mesh >= owner.meshes.size())
+            continue;
+        wem::geom::AttributeSet& attributes = owner.meshes[kept.mesh].attributes;
+        if (!kept.layer) {
+            attributes.remove(kept.name, wem::geom::Domain::Vertex);
+            continue;
+        }
+        attributes.create(kept.layer->name, kept.layer->domain, kept.layer->type, kept.layer->storage).data =
+            kept.layer->data;
     }
 }
 inline void Undo(wem::Document& document, const PhysicsEdit& edit, u32 model) {

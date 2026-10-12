@@ -1,0 +1,47 @@
+# Workshop > Soft Body census (EDIT_MODE_SOFTBODY_PLAN.md S0, P11). A path, a tab, the soft part,
+# a tab, what the row must give. Read by soft_census_test ([.soft-census]) through SOFT_LIST.
+# The first five are EDIT_MODE_SOFTBODY_DESIGN.md 24.1's bodies, with its numbers.
+war3.w3mod:_hd.w3mod:units/human/waterelementallvl3/waterelementallvl3.mdx	mesh:0,3	rides=89 as=69 copied=20 ridden=0 below=20 parentless=56 area=8.5/24.9/32.6/34.0 top5=27
+war3.w3mod:_hd.w3mod:units/creeps/reefelemental/reefelemental.mdx	mesh:0,3	rides=67 as=48 copied=19 ridden=0 below=19 parentless=0 area=8.2/33.8/47.1/10.9 top5=30
+creature/slimegiant/giantslime.m2	material:batch_0_1,batch_0_3	rides=67 as=62 copied=5 ridden=3 below=2 parentless=0 area=14.6/35.3/19.8/30.3 top5=27
+creature/catslime/catslime.m2	material:batch_0_1,batch_0_2	rides=36 as=9 copied=27 ridden=19 below=8 parentless=0 area=39.2/50.1/4.7/6.0 top5=50 detail=16
+creature/slimetentacle/slimetentacle.m2	model	rides=12 as=1 copied=11 ridden=0 below=11 parentless=1 area=38.3/61.7/0.0/0.0 top5=76
+# The other families (plan P11): the whole model, since a likely region there is a part no mesh or material names.
+# A Warcraft III model is listed at each tier that has a file of its own.
+war3.w3mod:_hd.w3mod:units/creeps/sludgeflinger/sludgeflinger.mdx	model
+war3.w3mod:_hd.w3mod:units/creeps/sludgemonster/sludgemonster.mdx	model
+war3.w3mod:_hd.w3mod:units/creeps/sludgemonstrosity/sludgemonstrosity.mdx	model
+war3.w3mod:_hd.w3mod:units/creeps/seaelemental/seaelemental.mdx	model
+war3.w3mod:_hd.w3mod:units/human/waterelemental/waterelemental.mdx	model
+war3.w3mod:_hd.w3mod:units/human/waterelementallvl2/waterelementallvl2.mdx	model
+war3.w3mod:_hd.w3mod:units/human/berserkelemental/berserkelemental.mdx	model
+war3.w3mod:_hd.w3mod:units/human/enragedelemental/enragedelemental.mdx	model
+war3.w3mod:_hd.w3mod:units/undead/abomination/abomination.mdx	model
+war3.w3mod:_hd.w3mod:units/creeps/ogre/ogre.mdx	model
+war3.w3mod:_hd.w3mod:units/creeps/ogrelord/ogrelord.mdx	model
+war3.w3mod:_hd.w3mod:units/creeps/ogremagi/ogremagi.mdx	model
+war3.w3mod:_hd.w3mod:units/creeps/ogreoneheaded/ogreoneheaded.mdx	model
+war3.w3mod:units/creeps/sludgemonster/sludgemonster.mdx	model
+war3.w3mod:units/creeps/seaelemental/seaelemental.mdx	model
+war3.w3mod:units/human/waterelemental/waterelemental.mdx	model
+war3.w3mod:units/undead/abomination/abomination.mdx	model
+war3.w3mod:units/creeps/ogre/ogre.mdx	model
+war3.w3mod:units/creeps/ogrelord/ogrelord.mdx	model
+war3.w3mod:units/creeps/ogremagi/ogremagi.mdx	model
+war3.w3mod:units/creeps/ogreoneheaded/ogreoneheaded.mdx	model
+creature/slime/slime.m2	model
+creature/slime/slimelesser.m2	model
+creature/greaterslime/greaterslime.m2	model
+creature/slimequeen/slimequeen.m2	model
+creature/slimeskeleton/slimeskeleton.m2	model
+creature/tentacleslime/tentacleslime.m2	model
+creature/catmountslime/catmountslime.m2	model
+creature/junkerslime/junkerslime.m2	model
+creature/maldraxxusslime/maldraxxusslime.m2	model
+creature/slimegiant2/slimegiant2.m2	model
+creature/waterelemental/waterelemental.m2	model
+creature/abominationsmall/abominationsmall.m2	model
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/baneling/baneling.m3	model
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/banelingex1/banelingex1.m3	model
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/overlord/overlord.m3	model
+mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/overlordtransport/overlordtransport.m3	model

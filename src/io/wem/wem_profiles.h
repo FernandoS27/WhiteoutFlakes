@@ -164,6 +164,12 @@ struct WemMdxOptions {
     /// where the host poses the model itself; @ref stageHooks runs its physics.
     bool bakeStages = true;
     const wem::StageHooks* stageHooks = nullptr;
+
+    /// A soft body's lumps made bones, as a written file holds them
+    /// (EDIT_MODE_SOFTBODY_DESIGN.md §12): a viewed file then plays what an
+    /// export would. Off for Edit Mode's spawn, whose host skins the soft
+    /// geosets itself and needs the document's own nodes.
+    bool expandSoft = true;
 };
 
 } // namespace whiteout::flakes::io

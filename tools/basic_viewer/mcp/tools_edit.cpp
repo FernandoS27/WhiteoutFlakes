@@ -14,6 +14,7 @@
 #include "edit/commands/reflect_json.h"
 #include "edit/commands/scene_jobs.h"
 #include "edit/commands/skin_jobs.h"
+#include "edit/commands/soft_jobs.h"
 #include "edit/edit_document.h"
 #include "edit/workshop_donor.h"
 #include "export/export_options.h"
@@ -28,6 +29,7 @@
 #include "localization.h"
 #include "mcp/command_batch.h"
 #include "mcp/routers.h"
+#include "mcp/schema_check.h"
 #if defined(WDX_HAVE_LUA)
 #include "mcp/lua_runner.h"
 #endif
@@ -836,6 +838,97 @@ ToolOutcome RunPhysicsSim(ToolContext& context) {
         if (!CommandOf(context.slot.tool->name, context.args, commandArgs, label, error))
             return Done(ErrorResult(error.empty() ? "That command is missing from this build." : error));
         return RunPhysicsTestStrip(context, commandArgs);
+    }
+    return RunCommandTool(context);
+}
+
+namespace {
+
+/// soft_body bake: `soft_bake` on an MCP-owned `BakeWorker`, as physics_sim's
+/// bake is, with the command's own prepare and finish round it.
+ToolOutcome RunSoftBake(ToolContext& context, const json::Value& commandArgs, const std::string& label) {
+    ViewerApp& app = context.app;
+    std::string error;
+    edit::EditSession* session = SessionOr(app, error);
+    if (!session)
+        return Done(ErrorResult(error));
+    if (app.Edit().Baking())
+        return Done(ErrorResult("The editor is baking already; job_status or the Soft Body tool shows it. Call "
+                                "again when it is done."));
+    const commands::CommandSpec* spec = commands::Registry().Get("soft_bake");
+    if (!spec)
+        return Done(ErrorResult("That command is missing from this build."));
+    if (std::optional<SchemaError> bad = ValidateAgainst(spec->schema, commandArgs))
+        return Done(ErrorResult(spec->name + ": " + bad->path + " " + bad->message + "."));
+    commands::CommandContext prepareContext{*session};
+    std::optional<commands::SoftBakeJob> prepared = commands::PrepareSoftBake(prepareContext, commandArgs, error);
+    if (!prepared)
+        return Done(ErrorResult(error));
+    session->Settle();
+    auto job = std::make_shared<commands::SoftBakeJob>(std::move(*prepared));
+    auto worker = std::make_shared<edit::BakeWorker>();
+    const u64 serial = session->Serial();
+    worker->Start(session->Document(), session->ModelIndex(), job->clips, serial, nullptr);
+    ToolOutcome outcome;
+    outcome.job = context.host.StartJob(label.substr(5), context.owner);
+    std::shared_ptr<JobState> state = outcome.job;
+    state->total = 1000;
+    app.Tasks().Run(
+        "Agent: soft body bake",
+        [worker, state](io::ProgressMonitor& monitor) {
+            monitor.Begin("Agent bake", 0);
+            while (!worker->Done()) {
+                if (monitor.Cancelled() || state->slot->cancelled.load()) {
+                    worker->Cancel();
+                    break;
+                }
+                state->done = static_cast<u32>(worker->Progress() * 1000.0f);
+                monitor.SetProgress(worker->Progress(), 1.0);
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            return io::TaskResult::Ok();
+        },
+        [app = &app, worker, job, state, label, serial](const io::TaskOutcome&) {
+            McpHost* host = app->Mcp();
+            if (!host)
+                return;
+            edit::EditSession* s = app->Edit().Session();
+            ToolResult result;
+            if (!s || s->Serial() != serial) {
+                worker->Cancel();
+                result = ErrorResult("The document closed while the clips baked; nothing was written.");
+            } else {
+                s->BeginGroup(label);
+                commands::CommandResult ran = commands::FinishSoftBake(*s, *job, *worker);
+                const usize steps = ran.ok ? s->GroupSize() : 0;
+                if (ran.ok)
+                    s->EndGroup();
+                else
+                    s->AbortGroup();
+                if (!ran.ok) {
+                    result = ErrorResult(ran.error);
+                } else {
+                    if (steps)
+                        ran.data.set("undo_label", Str(label));
+                    result = TextResult(ran.text + (steps ? " Undo: \"" + label + "\"." : ""), std::move(ran.data));
+                }
+            }
+            host->FinishJob(state, std::move(result));
+        },
+        /*cancellable=*/true, /*modal=*/false);
+    return outcome;
+}
+
+} // namespace
+
+ToolOutcome RunSoftBody(ToolContext& context) {
+    if (context.args.stringOf("op") == "bake") {
+        json::Value commandArgs;
+        std::string label;
+        std::string error;
+        if (!CommandOf(context.slot.tool->name, context.args, commandArgs, label, error))
+            return Done(ErrorResult(error.empty() ? "That command is missing from this build." : error));
+        return RunSoftBake(context, commandArgs, label);
     }
     return RunCommandTool(context);
 }

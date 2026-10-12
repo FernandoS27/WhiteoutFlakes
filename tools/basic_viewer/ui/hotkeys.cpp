@@ -280,6 +280,10 @@ constexpr Command kCommands[] = {
     {H::ViewWireframe, "view_wireframe", G::View, kWire, {K(ImGuiKey_F3)}},
     // The eye. Unbound: a key is the user's to give.
     {H::ViewOverlays, "view_overlays", G::View, kEverywhere, {}},
+
+    // The Workshop's Soft Body: what a click in its view does.
+    {H::SoftChoose, "soft_choose", G::Workshop, kWorkshop, {K(ImGuiKey_C)}},
+    {H::SoftPaint, "soft_paint", G::Workshop, kWorkshop, {K(ImGuiKey_B)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

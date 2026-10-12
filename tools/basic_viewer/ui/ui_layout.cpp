@@ -7,6 +7,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/physics_edits.h"
+#include "edit/soft_edits.h"
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "imgui_window_chrome.h"
@@ -69,6 +70,37 @@ LayerStripRows LayerStripHeights(const ViewerApp& app) {
     return rows;
 }
 
+bool SoftStripUp(const ViewerApp& app) {
+    const DocumentState& state = app.Documents().ActiveState();
+    const edit::EditSession* session = app.Edit().Session();
+    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop ||
+        state.workshop->tool != WorkshopState::Tool::SoftBody || session == nullptr ||
+        state.workshop->soft.body == 0 || session->ModelIndex() >= session->Document().models.size())
+        return false;
+    return session->Document().models[session->ModelIndex()].physics.softBody(state.workshop->soft.body) != nullptr;
+}
+
+SoftStripRows SoftStripHeights(const ViewerApp& app) {
+    const f32 frame = ImGui::GetFrameHeight();
+    SoftStripRows rows;
+    rows.controls = std::floor(frame * kTimelineControlsRows);
+    rows.ruler = std::floor(frame * kTimelineRulerRows);
+    rows.row = std::floor(frame * kLayerStripRowRows);
+    u32 wanted = 2;
+    if (SoftStripUp(app)) {
+        const edit::EditSession& session = *app.Edit().Session();
+        const wem::SoftBody& body = *session.Document()
+                                         .models[session.ModelIndex()]
+                                         .physics.softBody(app.Documents().ActiveState().workshop->soft.body);
+        // A row an effect, and one a kick of its Jiggle.
+        wanted = static_cast<u32>(body.effects.size() + edit::SoftKicksOf(body).size());
+    }
+    const f32 room = ImGui::GetMainViewport()->WorkSize.y / 3.0f - rows.controls - rows.ruler;
+    const u32 fit = static_cast<u32>(std::max(room / std::max(rows.row, 1.0f), 2.0f));
+    rows.rows = std::clamp(wanted, 2u, fit);
+    return rows;
+}
+
 PhysicsStripRows PhysicsStripHeights(const ViewerApp& app) {
     const f32 frame = ImGui::GetFrameHeight();
     PhysicsStripRows rows;
@@ -105,6 +137,8 @@ f32 ChromeBottom(const ViewerApp& app) {
         return TimelineRowHeights().controls;
     if (s.workspace == Workspace::Workshop && s.workshop->tool == WorkshopState::Tool::AnimLayers)
         return LayerStripHeights(app).total();
+    if (SoftStripUp(app))
+        return SoftStripHeights(app).total();
     if (s.workspace == Workspace::Physics && app.Edit().PhysicsSimulating())
         return PhysicsStripHeights(app).total();
     // The stage's playback strip.

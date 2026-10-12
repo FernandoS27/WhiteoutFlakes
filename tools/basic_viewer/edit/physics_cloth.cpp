@@ -87,6 +87,22 @@ void ChooseFaces(ElementSelections& picks, const ElementViews& views, u32 mesh, 
 const char* CanMakeClothFrom(const wem::Document& document, u32 model, const ChosenFaces& faces) {
     if (faces.split)
         return "physics.cloth.why.meshes";
+    // A soft body's points are its lumps' to move (`CanMakeSoft` refuses a
+    // cloth's the same way).
+    if (model < document.models.size() && faces.mesh < document.models[model].meshes.size()) {
+        const wem::Mesh& mesh = document.models[model].meshes[faces.mesh];
+        const std::span<const u32> soft = mesh.attributes.get<u32>(wem::geom::names::kSoftBody, wem::geom::Domain::Vertex);
+        if (!soft.empty()) {
+            const wem::geom::FaceSet& set = mesh.faceSet();
+            std::vector<usize> first(set.faceCount() + 1, 0);
+            for (usize f = 0; f < set.faceCount(); ++f)
+                first[f + 1] = first[f] + set.faceValence[f];
+            for (const u32 face : faces.faces)
+                for (usize c = face < set.faceCount() ? first[face] : 0; face < set.faceCount() && c < first[face + 1]; ++c)
+                    if (set.cornerVertex[c] < soft.size() && soft[set.cornerVertex[c]] != 0)
+                        return "physics.refused.soft_section";
+        }
+    }
     return wem::CanMakeClothFromFaces(document, model, faces.mesh, faces.faces);
 }
 
@@ -143,12 +159,16 @@ PhysicsEdit SetShapeCollider(wem::Document& document, u32 model, u32 body, u32 s
         collider.id = physics.allocateId();
         for (wem::Cloth& cloth : physics.cloths)
             cloth.colliders.push_back(collider.id);
+        for (wem::SoftBody& soft : physics.soft)
+            soft.colliders.push_back(collider.id);
         physics.colliders.push_back(collider);
     } else {
         const u32 id = wem::ShapeCollider(physics, body, shape)->id;
         std::erase_if(physics.colliders, [id](const wem::ClothCollider& collider) { return collider.id == id; });
         for (wem::Cloth& cloth : physics.cloths)
             std::erase(cloth.colliders, id);
+        for (wem::SoftBody& soft : physics.soft)
+            std::erase(soft.colliders, id);
     }
     return FinishPhysics(document, model, std::move(before));
 }

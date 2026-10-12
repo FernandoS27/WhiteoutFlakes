@@ -102,6 +102,7 @@ constexpr WorkshopToolInfo kTools[] = {
     {WorkshopState::Tool::PoseStages, "workshop.category.animation", "workshop.tool.pose_stages", ui::Icon::Pose},
     {WorkshopState::Tool::AnimLayers, "workshop.category.animation", "workshop.tool.anim_layers", ui::Icon::Profiles},
     {WorkshopState::Tool::ReduceKeys, "workshop.category.animation", "workshop.tool.reduce_keys", ui::Icon::Prune},
+    {WorkshopState::Tool::SoftBody, "workshop.category.animation", "workshop.tool.soft_body", ui::Icon::SoftBody},
     {WorkshopState::Tool::SceneRescale, "workshop.category.scene", "workshop.tool.scene_rescale", ui::Icon::Scale},
     {WorkshopState::Tool::SceneMerge, "workshop.category.scene", "workshop.tool.scene_merge", ui::Icon::Merge},
     {WorkshopState::Tool::Fracture, "workshop.category.scene", "workshop.tool.fracture", ui::Icon::Fracture},
@@ -148,9 +149,9 @@ void WorkshopPanel::BuildToolList(ViewerApp& app, bool menu) {
     }
 }
 
-WorkshopPanel::WorkshopPanel(UiContext& ctx)
+WorkshopPanel::WorkshopPanel(UiContext& ctx, SoftOverlay& soft)
     : ctx_(ctx), trackSets_(ctx), stages_(ctx), layers_(ctx), reduce_(ctx), rescale_(ctx), merge_(ctx),
-      portrait_(ctx), fracture_(ctx), extents_(ctx) {}
+      portrait_(ctx), fracture_(ctx), extents_(ctx), soft_(ctx, soft) {}
 
 bool WorkshopPanel::EraseSelected() {
     return ctx_.app.Edit().Workshop().tool == WorkshopState::Tool::AnimLayers && layers_.EraseSelectedKeys();
@@ -204,6 +205,8 @@ void WorkshopPanel::Build() {
             fracture_.Build(*session);
         } else if (ws.tool == WorkshopState::Tool::Extents) {
             extents_.Build(*session);
+        } else if (ws.tool == WorkshopState::Tool::SoftBody) {
+            soft_.Build(*session);
         } else {
             // Said until there is a donor; after that the tree wants the room.
             if (!ws.donor)

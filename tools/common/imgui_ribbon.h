@@ -275,6 +275,8 @@ enum class Icon {
     Magnet,  ///< A horseshoe magnet, its poles cut off from the bow: snap.
     Gamepad, ///< A controller with its two grips, a cross and a button on it: as the game shows it.
     More,    ///< Three dots in a row: what did not fit.
+    // The Workshop's Soft Body, after the rest so no value moves.
+    SoftBody, ///< A rounded blob with a highlight.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

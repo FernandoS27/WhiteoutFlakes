@@ -36,6 +36,7 @@
 #include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/crossing.h>
+#include <whiteout/models/wem/physics/soft_bake.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/writer.h>
 
@@ -803,12 +804,17 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
     // none bakes the set-up clips when asked; a game with switches plays a
     // baked clip from its source unless asked for its keys.
     const wem::PhysicsCaps& caps = wem::Profile(profile).physics;
-    const std::vector<u32> unbaked = caps.any() ? std::vector<u32>{} : wem::UnbakedSetUpClips(document);
+    // A game that runs its own physics bakes none of it. No game runs a soft
+    // body, so a clip one acts in is baked for any (soft design §12).
+    const std::vector<u32> unbaked =
+        !caps.any() ? wem::UnbakedSetUpClips(document)
+                    : options.expandSoft ? wem::UnbakedSoftClips(document) : std::vector<u32>{};
     const bool bakesPhysics = options.bakePhysics && !unbaked.empty() && options.bakeHooks != nullptr;
     const bool restores = caps.switches && !options.bakedKeys &&
-                          std::any_of(document.clips.begin(), document.clips.end(), [](const wem::Clip& clip) {
-                              return clip.physics.has_value() && clip.physics->baked.has_value();
-                          });
+                          (bakesPhysics ||
+                           std::any_of(document.clips.begin(), document.clips.end(), [](const wem::Clip& clip) {
+                               return clip.physics.has_value() && clip.physics->baked.has_value();
+                           }));
     // The bake, on a copy only when there is something to bake: a pose stage,
     // a layered clip for a game that plays one, or physics the target restates.
     const bool layers = std::any_of(document.models.begin(), document.models.end(),
@@ -817,23 +823,54 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
                          std::any_of(document.clips.begin(), document.clips.end(),
                                      [](const wem::Clip& clip) { return clip.containers.size() > 1; })) ||
                         wem::NeedsPhysicsFit(document, profile) || bakesPhysics || restores;
+    // A soft body's lumps go out as bones (soft design §12).
+    const bool softens = options.expandSoft && wem::CarriesSoft(document);
     wem::Document baked;
     wem::Diagnostics bakeReport;
-    if (layers) {
+    if (layers || softens) {
         baked = document;
-        // Unbaked on the copy: the rule then reads each clip's own switches.
-        if (restores) {
-            wem::RestoreBakeSources(baked);
-            for (wem::Clip& clip : baked.clips)
-                if (clip.physics)
-                    clip.physics->baked.reset();
-        }
-        // First, so it sees what the Bake button sees.
+        // First, so it sees what the Bake button sees; and before the sources
+        // go back, so a soft body's lumps' keys are there to take.
         if (bakesPhysics) {
-            const u32 count = wem::BakeForExport(baked, *options.bakeHooks, options.bakeRuns, bakeReport);
+            const u32 count = wem::BakeForExport(baked, *options.bakeHooks, options.bakeRuns, bakeReport, &unbaked);
             bakeReport.info(wem::DiagCode::AnimStageBaked, "physics baked in " + std::to_string(count) + " clip(s)");
         }
-        wem::BakeStages(baked, profile, hooks, bakeReport);
+        // Unbaked on the copy: the rule then reads each clip's own switches.
+        if (restores) {
+            // No game runs a soft body, so its lumps' keys are taken before the
+            // sources go back. A bone used as a lump was keyed in place, and
+            // goes back with them.
+            if (softens) {
+                const bool inPlace = std::any_of(baked.clips.begin(), baked.clips.end(), [](const wem::Clip& clip) {
+                    return clip.physics.has_value() && clip.physics->baked.has_value() &&
+                           !clip.physics->baked->softChannels.empty();
+                });
+                wem::ExpandSoftToBones(baked, profile, bakeReport);
+                wem::DropSoftForProfile(baked, profile, bakeReport);
+                if (inPlace)
+                    bakeReport.warn(wem::DiagCode::AnimStageNotBaked,
+                                    "soft bodies' bones used as they are go out from their source: Copy every bone "
+                                    "keeps their motion in a file whose game runs the clip's physics");
+            }
+            wem::RestoreBakeSources(baked);
+            // Settings a bake added to hold its record go with it: such a clip
+            // was not set up, and the game's rule reads it as it was.
+            for (wem::Clip& clip : baked.clips) {
+                if (clip.physics && clip.physics->baked && clip.physics->baked->madeSettings)
+                    clip.physics.reset();
+                else if (clip.physics)
+                    clip.physics->baked.reset();
+            }
+        }
+        if (layers)
+            wem::BakeStages(baked, profile, hooks, bakeReport);
+        // After the bakes, so a clip the export baked has its lumps' tracks;
+        // before the staging, so the bones' keys are crossed and reduced with
+        // the rest.
+        if (softens && wem::CarriesSoft(baked)) {
+            wem::ExpandSoftToBones(baked, profile, bakeReport);
+            wem::DropSoftForProfile(baked, profile, bakeReport);
+        }
     }
     if (!unbaked.empty() && !bakesPhysics)
         bakeReport.info(wem::DiagCode::AnimStageNotBaked,
@@ -845,7 +882,7 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
     else if (const std::vector<u32> stale = wem::OutOfDateBakes(document); !stale.empty())
         bakeReport.warn(wem::DiagCode::AnimStageBaked,
                         std::to_string(stale.size()) + " baked clip(s) are out of date; written as their keys stand");
-    WemStagingResult staged = StageWemDocument(layers ? baked : document, profile, scratch, options);
+    WemStagingResult staged = StageWemDocument(layers || softens ? baked : document, profile, scratch, options);
     staged.diagnostics.append(bakeReport);
     if (!staged.ok())
         return staged;

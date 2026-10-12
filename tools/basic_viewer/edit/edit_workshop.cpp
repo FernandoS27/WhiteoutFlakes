@@ -18,6 +18,7 @@
 #include "edit/profile_edits.h"
 #include "edit/scene_edits.h"
 #include "edit/skin_pose.h"
+#include "edit/soft_state.h"
 #include "edit/workshop_donor.h"
 #include "io/wem/wem_import.h"
 #include "io/file_resolver.h"
@@ -28,7 +29,10 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/physics/bake.h>
+#include <whiteout/models/wem/physics/soft_bake.h>
+#include <whiteout/models/wem/physics/soft_run.h>
 #include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/rigging/ik.h>
 
@@ -771,6 +775,28 @@ void EditService::RemoveFracture() {
     TouchWorkshop();
 }
 
+void EditService::OpenSoftBody(u32 body, u32 clip, u32 ms) {
+    WorkshopState& workshop = Workshop();
+    workshop.tool = WorkshopState::Tool::SoftBody;
+    workshop.soft.body = body;
+    workshop.soft.choosing = workshop.soft.painting = workshop.soft.placing = false;
+    workshop.soft.lump = ~0u;
+    workshop.soft.effect = 0;
+    workshop.soft.playing = false;
+    if (clip != ~0u) {
+        workshop.soft.clip = clip;
+        workshop.soft.ms = ms;
+    }
+    SetWorkspace(Workspace::Workshop);
+    TouchWorkshop();
+}
+
+bool EditService::ChoosingSoft() const {
+    const DocumentState& state = documents_.ActiveState();
+    return state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
+           state.workshop->tool == WorkshopState::Tool::SoftBody && state.workshop->soft.choosing;
+}
+
 void EditService::OpenFracture(u32 rig) {
     Document* doc = documents_.Active();
     edit::EditSession* session = Session();
@@ -886,6 +912,264 @@ void EditService::TickFracture(DocumentState& state, f32 dt) {
     wem::Document base = session.Document();
     edit::Unfracture(base, model, rig, true);
     fr.worker->Want(base, model, fr.settings, fr.generation, session.Revision());
+}
+
+void EditService::TickSoftTool(DocumentState& state, renderer::model::Actor& actor, f32 dt) {
+    WorkshopState::Soft& soft = state.workshop->soft;
+    const edit::EditSession& session = *state.edit;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    // A clip deleted or moved numbers them again, and the strip's is a
+    // number: it follows its clip by name, or goes to rest where it is gone.
+    if (soft.clipNumbering != session.ClipNumbering()) {
+        soft.clipNumbering = session.ClipNumbering();
+        if (soft.clip != ~0u && !soft.clipName.empty()) {
+            u32 found = ~0u;
+            for (u32 c = 0; c < document.clips.size() && found == ~0u; ++c)
+                if (edit::IsModelClip(document, model, c) && document.clips[c].name == soft.clipName)
+                    found = c;
+            soft.clip = found;
+        }
+    }
+    if (edit::IsModelClip(document, model, soft.clip))
+        soft.clipName = document.clips[soft.clip].name;
+    if (!edit::IsModelClip(document, model, soft.clip)) {
+        // No clip, or one deleted since: the model at rest.
+        soft.clip = ~0u;
+        soft.ms = 0;
+        soft.playing = false;
+        actor.globalClockMs = 0;
+        return;
+    }
+    const wem::Clip& clip = document.clips[soft.clip];
+    const u32 length = edit::ClipMs(clip);
+    // Play is the body's strip's and the ribbon's with a body picked: with
+    // none there is nothing to stop a clip by, so it holds where it is.
+    if (soft.body == 0)
+        soft.playing = false;
+    if (soft.playing && length > 0) {
+        soft.carryMs += dt * 1000.0f;
+        const u32 step = static_cast<u32>(soft.carryMs);
+        soft.carryMs -= static_cast<f32>(step);
+        const u32 next = soft.ms + step;
+        if (next > length && !clip.looping) {
+            // A clip played once stops on its last frame.
+            soft.ms = length;
+            soft.playing = false;
+        } else {
+            soft.ms = next > length ? next % length : next;
+        }
+    }
+    soft.ms = std::min(soft.ms, length);
+    // The actor's own sequence is the clip's, for the tracks the pose feed
+    // does not write; and the feed's map onto its nodes, made once the tool is up.
+    const wem::MdxExportMap map = wem::MdxExportMapOf(document, model, session.DrawnProfile());
+    if (state.nodeObjectId.empty() || state.nodeObjectIdNumbering != session.Numbering()) {
+        state.nodeObjectId = map.nodeObjectId;
+        state.nodeObjectIdNumbering = session.Numbering();
+    }
+    edit::PoseRequest request;
+    request.sequence = soft.clip < map.clipSequence.size() && map.clipSequence[soft.clip] != wem::kInvalidIndex
+                           ? static_cast<i32>(map.clipSequence[soft.clip])
+                           : -1;
+    request.ms = soft.ms;
+    request.clock = edit::PoseRequest::Clock::Pin;
+    edit::PoseActorAt(actor, request);
+}
+
+std::span<const wem::Transform> StepSoftTool(DocumentState& state, std::span<const Matrix44f>& skin,
+                                             std::vector<Matrix44f>& source, bool swing, bool wait) {
+    edit::EditSession& session = *state.edit;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    // The bodies stepped where the strip's playhead is (§10). A stack with no
+    // memory answers within the frame.
+    edit::SoftState& tool = session.State<edit::SoftState>();
+    const WorkshopState::Soft& strip = state.workshop->soft;
+    const bool clipped = edit::IsModelClip(document, model, strip.clip);
+    const wem::SoftClock clock{clipped ? strip.clip : wem::kInvalidIndex,
+                               clipped ? static_cast<f32>(strip.ms) / 1000.0f : 0.0f};
+    // A clip whose bake keyed a bone in place is stepped on what that bake
+    // read, or the bone's lump would depart from its own departure.
+    const wem::Clip* played = clipped ? &document.clips[strip.clip] : nullptr;
+    const bool inPlace = played != nullptr && played->physics.has_value() && played->physics->baked.has_value() &&
+                         !played->physics->baked->softChannels.empty();
+    std::optional<wem::Animator> animator;
+    if (inPlace) {
+        animator.emplace(document, model);
+        wem::Pose from;
+        wem::SoftSourcePose(document, *animator, strip.clip, clock.seconds, from);
+        source = std::move(from.skinning);
+        skin = source;
+    }
+    // The pose at any other time of the clip, as the bake's pass reads it:
+    // to the second, with the constraints on (soft design §11.1).
+    const wem::SoftPoseAt poseAt = [&](f32 at, std::vector<Matrix44f>& out) {
+        if (!animator)
+            animator.emplace(document, model);
+        wem::Pose from;
+        wem::SoftSourcePose(document, *animator, clock.clip, at, from);
+        out = std::move(from.skinning);
+    };
+    const u64 stamp = (static_cast<u64>(session.Generation()) << 32) ^ tool.hold.serial;
+    tool.preview.Ensure(document, model, edit::SoftPreview::KeyOf(session.Serial(), session.Generation()));
+    tool.preview.Step(skin, clock, clipped ? poseAt : wem::SoftPoseAt{}, stamp);
+    std::span<const wem::Transform> departures = tool.preview.Departures();
+    // What swings is solved over the whole clip, on the pose to the second
+    // as a bake reads it, and on a worker: a frame draws the run there is. A
+    // slider of another effect held in the hand is shown without it: the
+    // swing comes back when the slider is let go.
+    const bool holdsOther = tool.hold.held() && tool.hold.before.kind != wem::SoftEffectKind::Jiggle;
+    if (swing && clipped && !holdsOther) {
+        if (wait)
+            tool.preview.WaitSwing(document, model, strip.clip, stamp, tool.hold.held());
+        else
+            tool.preview.SwingAside(document, model, strip.clip, stamp, tool.hold.held());
+        departures = tool.preview.At(clock.seconds);
+    }
+    return departures;
+}
+
+void EditService::FeedSoftDeforms(DocumentState& state, renderer::model::Actor& actor, const edit::NodePose& pose,
+                                  u32 baked, f32 seconds, bool recorded) {
+    Impl::SoftPreview& soft = impl_->soft;
+    edit::EditSession& session = *state.edit;
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (model >= document.models.size() || document.models[model].physics.soft.empty() || pose.skin.empty())
+        return;
+    const wem::Model& owner = document.models[model];
+    // What is built below is the meshes', the nodes' and the bodies'. In the
+    // tool those are written live (a stroke's softness, a slider in the hand),
+    // so it follows every write. Outside it the live writes are a clip's keys,
+    // which none of it reads: it follows the commits, and a key dragged in
+    // Animations does not build a deformer a frame.
+    const bool tool = baked == wem::kInvalidIndex && !recorded;
+    const u64 edited = (session.Serial() << 32) ^ (tool ? session.Generation() : session.Revision()) ^
+                       (tool ? 1ull << 63 : 0ull);
+    // A clip that holds no lump's track has nothing soft to draw outside the
+    // tool: its geosets stay the renderer's to skin.
+    if (baked != wem::kInvalidIndex && !SoftKeysIn(session, baked))
+        return;
+    // The deformer and the geosets the soft points draw as, once per build of
+    // the actor: the lanes as a file for the drawn profile holds them.
+    const u64 key = edited ^ (static_cast<u64>(state.geosetsOfMesh.size()) << 48) ^
+                    (static_cast<u64>(actor.handle) << 20);
+    if (soft.builtFor != key || !soft.deformer) {
+        soft.builtFor = key;
+        soft.deformer = std::make_unique<wem::SoftDeformer>(owner, wem::SoftWeightsFor(session.DrawnProfile()));
+        soft.maps.clear();
+        const std::vector<wem::DrawnElements> drawn =
+            wem::MdxGeosetElements(document, model, session.DrawnProfile());
+        const std::vector<std::vector<u8>> sections = wem::SoftSections(owner);
+        for (u32 m = 0; m < owner.meshes.size() && m < state.geosetsOfMesh.size(); ++m)
+            for (u32 s = 0; s < owner.meshes[m].sections.size() && s < state.geosetsOfMesh[m].size(); ++s) {
+                const u32 geoset = state.geosetsOfMesh[m][s];
+                // A cloth's faces are the cloth's to move; a point of them is never soft.
+                if (sections[m][s] == 0 || geoset >= drawn.size() ||
+                    wem::hasFlag(owner.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced))
+                    continue;
+                soft.maps.push_back({m, static_cast<i32>(geoset), drawn[geoset].vertices, drawn[geoset].halfedges});
+            }
+    }
+    // An actor staged before the body was made has no geoset a host may move:
+    // one rebuild, asked once for this edit. A committed one: a body is made
+    // by a commit, and an actor that a rebuild leaves unstaged is not built
+    // again for every write of a drag.
+    const bool staged = std::all_of(soft.maps.begin(), soft.maps.end(), [&](const Impl::SoftPreview::Map& map) {
+        return actor.render.deformStaging.count(map.geoset) != 0;
+    });
+    if (const u64 asked = (session.Serial() << 32) ^ session.Revision(); !staged && soft.askedFor != asked) {
+        soft.askedFor = asked;
+        session.RequestRebuild();
+    }
+    // The pose the lumps depart from, and each one's departure. Outside the
+    // tool, a baked clip's own tracks: the pose is the keys', a bone a body
+    // keyed in place among them.
+    std::vector<Matrix44f> source;
+    std::vector<wem::Transform> tracked;
+    std::span<const Matrix44f> skin = pose.skin;
+    std::span<const wem::Transform> departures;
+    if (baked != wem::kInvalidIndex) {
+        tracked = wem::SoftDeparturesAt(document, model, baked, seconds);
+        departures = tracked;
+    } else if (recorded) {
+        // Simulate's recording (§10): the pose is its step's, and the lumps
+        // are where the soft pass over it left them there.
+        departures = impl_->preview.softDepartures;
+    } else {
+        departures = StepSoftTool(state, skin, source, /*swing=*/true);
+    }
+    const std::vector<Matrix44f> palette = soft.deformer->palette(skin, departures);
+    // Where each lump is, for the view: a bone used as it is moves as its bone.
+    soft.lumpBody.clear();
+    soft.lumpStart.clear();
+    soft.lumpCarried.clear();
+    soft.lumpPosed.clear();
+    for (u32 b = 0; b < owner.physics.soft.size(); ++b) {
+        const wem::SoftBody& body = owner.physics.soft[b];
+        soft.lumpBody.push_back(body.id);
+        soft.lumpStart.push_back(static_cast<u32>(soft.lumpCarried.size()));
+        for (u32 l = 0; l < body.lumps.size(); ++l) {
+            const wem::SoftLump& lump = body.lumps[l];
+            const u32 family = lump.family();
+            const u32 slot = lump.kind == wem::SoftLumpKind::Bone ? lump.node : soft.deformer->slot(b, l);
+            soft.lumpCarried.push_back(family < skin.size() ? transform_point(lump.anchor, skin[family]) : lump.anchor);
+            soft.lumpPosed.push_back(slot < palette.size() ? transform_point(lump.anchor, palette[slot])
+                                                           : soft.lumpCarried.back());
+        }
+    }
+    soft.lumpStart.push_back(static_cast<u32>(soft.lumpCarried.size()));
+    soft.positions.assign(owner.meshes.size(), {});
+    soft.normals.assign(owner.meshes.size(), {});
+    for (const u32 m : soft.deformer->meshes()) {
+        soft.positions[m] = soft.deformer->positions(m, palette);
+        soft.normals[m] = soft.deformer->normals(m, palette);
+    }
+    soft.draw.resize(soft.maps.size());
+    for (usize i = 0; i < soft.maps.size(); ++i) {
+        const Impl::SoftPreview::Map& map = soft.maps[i];
+        Impl::SoftPreview::Geoset& out = soft.draw[i];
+        out.positions.clear();
+        out.normals.clear();
+        const std::vector<Vector3f>& positions = soft.positions[map.mesh];
+        const std::vector<Vector3f>& normals = soft.normals[map.mesh];
+        if (positions.empty())
+            continue;
+        for (usize v = 0; v < map.vertices.size(); ++v) {
+            const u32 wv = map.vertices[v];
+            out.positions.push_back(wv < positions.size() ? positions[wv] : Vector3f{0, 0, 0});
+            const bool cornered = v < map.corners.size() && map.corners[v].valid() &&
+                                  map.corners[v].value() < normals.size();
+            out.normals.push_back(cornered ? normals[map.corners[v].value()] : Vector3f{0, 0, 1});
+        }
+        actor.hostDeforms.push_back({map.geoset, out.positions, out.normals});
+    }
+}
+
+bool EditService::SoftKeysIn(const edit::EditSession& session, u32 clip) {
+    Impl::SoftPreview& soft = impl_->soft;
+    const u64 key = (session.Serial() << 32) ^ session.Revision() ^ (static_cast<u64>(clip) << 48);
+    if (soft.keysFor != key) {
+        soft.keysFor = key;
+        soft.keys = wem::ClipKeysSoftLumps(session.Document(), clip);
+    }
+    return soft.keys;
+}
+
+std::span<const Vector3f> EditService::SoftPositions(u32 mesh) const {
+    const Impl::SoftPreview& soft = impl_->soft;
+    return mesh < soft.positions.size() ? std::span<const Vector3f>(soft.positions[mesh])
+                                        : std::span<const Vector3f>();
+}
+
+std::span<const Vector3f> EditService::SoftLumps(u32 body, bool posed) const {
+    const Impl::SoftPreview& soft = impl_->soft;
+    for (usize b = 0; b < soft.lumpBody.size() && b + 1 < soft.lumpStart.size(); ++b)
+        if (soft.lumpBody[b] == body)
+            return std::span<const Vector3f>(posed ? soft.lumpPosed : soft.lumpCarried)
+                .subspan(soft.lumpStart[b], soft.lumpStart[b + 1] - soft.lumpStart[b]);
+    return {};
 }
 
 bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& actor) {

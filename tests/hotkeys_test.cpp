@@ -245,7 +245,9 @@ constexpr const char* kShippedDefaults =
     "guide=F1\n"
     "view_edges=F4\n"
     "view_wireframe=F3\n"
-    "view_overlays=\n";
+    "view_overlays=\n"
+    "soft_choose=C\n"
+    "soft_paint=B\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

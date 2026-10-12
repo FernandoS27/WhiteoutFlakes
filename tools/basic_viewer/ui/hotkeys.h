@@ -231,6 +231,9 @@ enum class Hotkey : u16 {
     ViewEdges,
     ViewWireframe,
     ViewOverlays,
+    // The Workshop's Soft Body, appended likewise.
+    SoftChoose,
+    SoftPaint,
     Count,
 };
 

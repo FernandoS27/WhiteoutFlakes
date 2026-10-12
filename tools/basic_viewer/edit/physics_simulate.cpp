@@ -1,12 +1,15 @@
 #include "edit/physics_simulate.h"
 
 #include "edit/physics_edits.h"
+#include "edit/physics_forces.h"
 #include "edit/physics_tune.h"
 #include "export/pose_stage_physics.h"
 
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/nodes/fields.h>
 #include <whiteout/models/wem/physics/crossing.h>
+#include <whiteout/models/wem/physics/soft_run.h>
+#include <whiteout/models/wem/physics/soft_step.h>
 
 #include <algorithm>
 #include <cmath>
@@ -257,6 +260,11 @@ std::vector<SimulateRow> SimulateRows(const wem::Document& document, u32 model, 
         out.push_back(SimulateRow{SimulateRow::Kind::ClothHeader, 0, wem::kInvalidIndex});
     for (u32 c = 0; c < physics.cloths.size(); ++c)
         out.push_back(SimulateRow{SimulateRow::Kind::Cloth, physics.cloths[c].id, c});
+    // The soft bodies: where their effects act (soft body design §15).
+    if (!physics.soft.empty())
+        out.push_back(SimulateRow{SimulateRow::Kind::SoftHeader, 0, wem::kInvalidIndex});
+    for (u32 s = 0; s < physics.soft.size(); ++s)
+        out.push_back(SimulateRow{SimulateRow::Kind::Soft, physics.soft[s].id, s});
     std::vector<u32> fields;
     for (u32 n = 0; n < owner.nodes.size(); ++n)
         if (!owner.nodes.nodes[n].removed && owner.nodes.nodes[n].kind == wem::NodeKind::ForceField)
@@ -271,6 +279,41 @@ std::vector<SimulateRow> SimulateRows(const wem::Document& document, u32 model, 
     if (!view.sim.worldFolded && clip < document.clips.size() && document.clips[clip].physics.has_value())
         for (u32 w = 0; w < document.clips[clip].physics->world.size(); ++w)
             out.push_back(SimulateRow{SimulateRow::Kind::World, 0, w});
+    return out;
+}
+
+std::vector<SoftRowSpan> SoftRowSpans(const wem::Document& document, u32 model, u32 clip, u32 body) {
+    std::vector<SoftRowSpan> out;
+    if (model >= document.models.size() || clip >= document.clips.size() || document.clips[clip].model != model)
+        return out;
+    const wem::SoftBody* record = document.models[model].physics.softBody(body);
+    if (record == nullptr)
+        return out;
+    const u32 length = ClipMs(document.clips[clip]);
+    const auto ms = [&](f32 seconds) {
+        return std::min(static_cast<u32>(std::lround(std::max(seconds, 0.0f) * 1000.0f)), length);
+    };
+    for (const wem::SoftEffect& effect : record->effects) {
+        if (!effect.enabled)
+            continue;
+        const std::vector<wem::SoftSpan> spans = wem::SoftSpansOf(document, model, clip, body, effect.id);
+        for (const wem::SoftSpan& span : spans) {
+            SoftRowSpan row;
+            row.effect = effect.id;
+            row.startMs = ms(span.start);
+            row.endMs = std::max(ms(span.end), row.startMs);
+            row.easeInMs = std::min(ms(span.easeIn), row.endMs - row.startMs);
+            row.easeOutMs = std::min(ms(span.easeOut), row.endMs - row.startMs - row.easeInMs);
+            out.push_back(row);
+        }
+        if (spans.empty() && effect.everywhere) {
+            SoftRowSpan row;
+            row.effect = effect.id;
+            row.endMs = length;
+            row.everywhere = true;
+            out.push_back(row);
+        }
+    }
     return out;
 }
 
@@ -499,9 +542,9 @@ AnimEdit SpanEdit(wem::Document& document, u32 model, std::vector<u32> clips, co
     for (const u32 clip : capture.clips) {
         if (detach)
             Detach(document, model, clip);
-        // The first edit in Simulate sets the clip up.
-        if (!document.clips[clip].physics)
-            document.clips[clip].physics.emplace();
+        // The first edit in Simulate sets the clip up: settings a bake alone
+        // gave it are its own from here.
+        wem::SetUpClip(document.clips[clip]);
     }
     write();
     return DiffClips(document, model, capture);
@@ -563,7 +606,11 @@ AnimEdit ApplyClipPhysics(wem::Document& document, u32 model, u32 from, std::spa
 AnimEdit UnbakeEdit(wem::Document& document, u32 model, u32 clip) {
     if (clip >= document.clips.size() || !document.clips[clip].physics || !document.clips[clip].physics->baked)
         return {};
-    return SpanEdit(document, model, {clip}, [&] { wem::UnbakeClip(document, clip, false); }, false);
+    // Not a `SpanEdit`, which sets the clip up: a clip its bake alone gave
+    // settings goes back to having none.
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    wem::UnbakeClip(document, clip, false);
+    return DiffClips(document, model, capture);
 }
 
 BakeWorker::~BakeWorker() {
@@ -597,6 +644,8 @@ void BakeWorker::Start(const wem::Document& document, u32 model, std::vector<u32
     thread_ = std::thread([job] {
         StagePhysics host;
         const wem::BakeHooks hooks = host.BakeHooks();
+        // A soft body's modes are found once for the clips it is baked in.
+        wem::SoftModesCache softModes;
         for (const u32 clip : job->clips) {
             if (job->cancel)
                 break;
@@ -612,7 +661,7 @@ void BakeWorker::Start(const wem::Document& document, u32 model, std::vector<u32
                 job->error = run->error;
                 break;
             }
-            job->reports.push_back(wem::BakeClip(job->document, *run));
+            job->reports.push_back(wem::BakeClip(job->document, *run, nullptr, &softModes));
             if (!job->reports.back().ok) {
                 job->error = job->reports.back().error;
                 break;
@@ -882,8 +931,7 @@ u32 AddWorldForce(wem::Document& document, u32 clip, wem::BakeWorldForce::Kind k
     if (clip >= document.clips.size())
         return wem::kInvalidIndex;
     wem::Clip& played = document.clips[clip];
-    if (!played.physics)
-        played.physics.emplace();
+    wem::SetUpClip(played);
     wem::BakeWorldForce force;
     force.kind = kind;
     force.start = static_cast<f32>(ms) / 1000.0f;
@@ -1060,39 +1108,140 @@ void SimulateRecorder::Stop() {
 void SimulateRecorder::Clear() {
     Stop();
     recording_.reset();
+    soft_.reset();
     wanted_ = 0;
     clip_ = wem::kInvalidIndex;
     session_ = 0;
 }
 
-void SimulateRecorder::Want(const wem::Document& document, u32 model, u32 clip, u64 session) {
+std::vector<wem::SoftRun> SoftOverRecording(const wem::Document& document, const wem::BakeRun& run,
+                                            const std::atomic<bool>* cancel, wem::SoftModesCache* modes) {
+    std::vector<wem::SoftRun> out;
+    if (run.clip >= document.clips.size() || run.steps == 0 || !run.complete ||
+        run.recorded() < run.first + run.steps + 1)
+        return out;
+    const u32 model = document.clips[run.clip].model;
+    if (model >= document.models.size())
+        return out;
+    const wem::Model& owner = document.models[model];
+    const auto acts = [](const wem::SoftBody& body) { return !body.effects.empty() && !body.lumps.empty(); };
+    if (std::none_of(owner.physics.soft.begin(), owner.physics.soft.end(), acts))
+        return out;
+    out.resize(owner.physics.soft.size());
+    // The clip's own steps as Simulate shows them: the keys, with what the run
+    // recorded laid over them.
+    const wem::Animator animator(document, model);
+    std::vector<std::vector<Matrix44f>> skins(run.steps + 1);
+    for (u32 i = 0; i <= run.steps; ++i) {
+        wem::Pose pose;
+        RecordedStepPose(document, model, animator, run, run.first + i, pose);
+        skins[i] = std::move(pose.skinning);
+    }
+    const wem::SoftPoseAt poseAt = [&](f32 seconds, std::vector<Matrix44f>& skin) {
+        // A step's own pose; what reads the motion asks between two, and gets
+        // the line between them.
+        const f32 at = std::clamp(seconds / run.dt, 0.0f, static_cast<f32>(run.steps));
+        const u32 a = std::min(static_cast<u32>(at), run.steps), b = std::min(a + 1, run.steps);
+        const f32 u = at - static_cast<f32>(a);
+        skin = skins[a];
+        for (usize n = 0; u > 1e-4f && n < skin.size() && n < skins[b].size(); ++n)
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    skin[n].data[r][c] += (skins[b][n].data[r][c] - skin[n].data[r][c]) * u;
+    };
+    for (usize b = 0; b < owner.physics.soft.size(); ++b) {
+        const wem::SoftBody& body = owner.physics.soft[b];
+        out[b].body = body.id;
+        if (cancel != nullptr && cancel->load())
+            break;
+        if (!acts(body))
+            continue;
+        wem::SoftRun soft = wem::RunSoft(document, model, body.id, run.clip, run.steps, run.dt, poseAt, modes, cancel);
+        if (cancel != nullptr && cancel->load())
+            break;
+        if (soft.lumps == body.lumps.size() && soft.moves())
+            out[b] = std::move(soft);
+        out[b].body = body.id;
+    }
+    return out;
+}
+
+std::vector<wem::Transform> SoftRecordedDepartures(const wem::Document& document, u32 model, const wem::BakeRun& run,
+                                                   std::span<const wem::SoftRun> soft, u32 step) {
+    std::vector<wem::Transform> out;
+    if (model >= document.models.size() || soft.empty())
+        return out;
+    const u32 at = step > run.first ? std::min(step - run.first, run.steps) : 0;
+    bool any = false;
+    for (const wem::SoftBody& body : document.models[model].physics.soft) {
+        const auto of = std::find_if(soft.begin(), soft.end(),
+                                     [&](const wem::SoftRun& each) { return each.body == body.id; });
+        const wem::Transform* from =
+            of != soft.end() && of->lumps != 0 && of->lumps == body.lumps.size() ? of->at(at) : nullptr;
+        if (from != nullptr)
+            out.insert(out.end(), from, from + of->lumps);
+        else
+            out.insert(out.end(), body.lumps.size(), wem::Transform{});
+        any = any || from != nullptr;
+    }
+    if (!any)
+        out.clear();
+    return out;
+}
+
+std::vector<wem::Transform> SimulateRecorder::SoftDepartures(const wem::Document& document, u32 model, u32 step) const {
+    return recording_ && soft_ ? SoftRecordedDepartures(document, model, *recording_, *soft_, step)
+                               : std::vector<wem::Transform>{};
+}
+
+void SimulateRecorder::Want(const wem::Document& document, u32 model, u32 clip, u64 session, bool soft) {
     if (clip >= document.clips.size() || model >= document.models.size())
         return;
-    if (session != session_ || clip != clip_)
+    if (session != session_ || clip != clip_) {
         recording_.reset();
+        soft_.reset();
+    }
     const u64 inputs = wem::BakeInputs(document, clip);
-    if (session == session_ && clip == clip_ && inputs == wanted_)
+    if (session == session_ && clip == clip_ && inputs == wanted_ && soft == withSoft_)
         return;
     session_ = session;
     clip_ = clip;
     wanted_ = inputs;
+    withSoft_ = soft;
     Stop();
     auto job = std::make_shared<Job>();
     job->document = document;
-    // Meshes are most of a document, and a run reads none but a cloth's: the
-    // rest are emptied in place, so the cloths' indices hold.
+    // Meshes are most of a document, and a run reads none but a cloth's and a
+    // soft body's: the rest are emptied in place, so their indices hold.
     for (wem::Model& each : job->document.models)
-        for (u32 m = 0; m < each.meshes.size(); ++m)
-            if (std::none_of(each.physics.cloths.begin(), each.physics.cloths.end(),
-                             [m](const wem::Cloth& cloth) { return cloth.cage.mesh == m; }))
+        for (u32 m = 0; m < each.meshes.size(); ++m) {
+            const bool caged = std::any_of(each.physics.cloths.begin(), each.physics.cloths.end(),
+                                           [m](const wem::Cloth& cloth) { return cloth.cage.mesh == m; });
+            const bool softened = soft && std::any_of(each.physics.soft.begin(), each.physics.soft.end(),
+                                                      [m](const wem::SoftBody& body) {
+                                                          return std::find(body.meshes.begin(), body.meshes.end(),
+                                                                           m) != body.meshes.end();
+                                                      });
+            if (!caged && !softened)
                 each.meshes[m] = wem::Mesh{};
+        }
     job->clip = clip;
     job->inputs = inputs;
     job_ = job;
-    thread_ = std::thread([job] {
+    if (soft && !modes_)
+        modes_ = std::make_shared<wem::SoftModesCache>();
+    thread_ = std::thread([job, modes = soft ? modes_ : nullptr] {
         StagePhysics host;
         const wem::BakeHooks hooks = host.BakeHooks();
         job->run = wem::SimulateClip(job->document, job->clip, hooks, &job->cancel, &job->progress);
+        // The run stamps itself with its own copy's inputs, and that copy has
+        // meshes emptied which the run reads none of: a soft body's, where the
+        // soft pass was not asked for. It is the recording of what was asked.
+        job->run.inputs = job->inputs;
+        // The soft bodies last, on the poses just recorded (soft design §11.1).
+        if (modes && job->run.complete && !job->cancel)
+            job->soft = std::make_shared<std::vector<wem::SoftRun>>(
+                SoftOverRecording(job->document, job->run, &job->cancel, modes.get()));
         job->done = true;
     });
 }
@@ -1102,8 +1251,10 @@ void SimulateRecorder::Poll() {
         return;
     if (thread_.joinable())
         thread_.join();
-    if (!job_->cancel && job_->run.complete && job_->inputs == wanted_)
+    if (!job_->cancel && job_->run.complete && job_->inputs == wanted_) {
         recording_ = std::make_shared<const wem::BakeRun>(std::move(job_->run));
+        soft_ = std::move(job_->soft);
+    }
     job_.reset();
 }
 

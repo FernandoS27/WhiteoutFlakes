@@ -48,7 +48,8 @@ struct WorkshopState {
         SceneMerge,
         Portrait,
         Fracture,
-        Extents
+        Extents,
+        SoftBody
     };
     Tool tool = Tool::AnimTransfer;
     /// The Track Sets tool's set being edited: an index into the model's.
@@ -236,6 +237,88 @@ struct WorkshopState {
         std::vector<edit::FractureSettings> history;
         std::string status;
     } fracture;
+
+    /// Soft Body (EDIT_MODE_SOFTBODY_DESIGN.md §4): the body the panel is on,
+    /// what the view is armed for and what it shows. The brush, the form and
+    /// the readouts are the session's (`edit/soft_state.h`).
+    struct Soft {
+        /// *Show*'s bits.
+        enum : u8 { Lumps = 1, Softness = 2, Lanes = 4, Inside = 8, Goal = 16 };
+        /// A soft body's id, or 0: the panel is on the points being chosen.
+        u32 body = 0;
+        /// The panel has come up on this document: the first time, it goes to
+        /// the first body a file came with and not to one yet to make.
+        bool looked = false;
+        /// *Choose points*: the Mesh workspace's selection, picked in this view.
+        bool choosing = false;
+        /// What a click takes while choosing: a whole mesh, or a face.
+        bool pickMeshes = true;
+        bool painting = false;
+        u8 show = Lumps | Softness;
+        /// The lump picked in the view: its index in the body, or none.
+        u32 lump = ~0u;
+        /// *Fold small weights…*, open.
+        bool folding = false;
+        /// The effect the panel is on: its id in the body, or 0.
+        u32 effect = 0;
+        /// A click on the body places the picked effect there.
+        bool placing = false;
+        /// The kick of the body's Jiggle the panel is on: its id, or 0. A click
+        /// on the body puts it there while @ref kicking.
+        u32 kick = 0;
+        bool kicking = false;
+        /// The site of the body's Drip picked in the view: its place among
+        /// the Drip's sites, or none. A click on the body adds one while
+        /// @ref siting.
+        u32 site = ~0u;
+        bool siting = false;
+        /// A click on the body adds a point to the picked Bulge's line.
+        bool lining = false;
+        /// The ribbon's *Add effect* was pressed: the panel opens its menu.
+        bool adding = false;
+        /// *Make the lumps real bones* was confirmed: the panel bakes what
+        /// needs it, then does it.
+        bool toBones = false;
+        /// The tool has the actor's clock pinned: left, the scene's has it back.
+        bool pinned = false;
+        /// The strip's clip (a document clip, or none: the model at rest), its
+        /// playhead, and whether it plays.
+        u32 clip = ~0u;
+        u32 ms = 0;
+        f32 carryMs = 0.0f;
+        bool playing = false;
+        /// The clip's name and the session's clip numbering when it was last
+        /// read: a clip deleted or moved numbers them again, and the strip
+        /// finds its own by name.
+        std::string clipName;
+        u32 clipNumbering = 0;
+        /// What the last Make, Remake, fold or Remove said.
+        std::string status;
+
+        /// Another body picked, or none (0): what named the last one's lump,
+        /// effect, kick and site is put down, with the tools that place them.
+        void PickBody(u32 id) {
+            body = id;
+            lump = site = ~0u;
+            effect = kick = 0;
+            painting = placing = kicking = siting = lining = false;
+        }
+        /// *Paint softness* pressed, from the panel, the ribbon or its key.
+        /// Every other tool of the view is put down: a click means one thing.
+        void TogglePaint() {
+            painting = !painting;
+            choosing = placing = kicking = siting = lining = false;
+        }
+        /// Play pressed, on a clip @p length milliseconds long. Played from
+        /// its end, a clip played once starts over.
+        void TogglePlay(u32 length) {
+            if (length == 0)
+                return;
+            playing = !playing;
+            if (playing && ms >= length)
+                ms = 0;
+        }
+    } soft;
 
     /// The staged copy's own numbering, when a preview draws other nodes and
     /// meshes than the session's (the Fracture's draft): each node's objectId

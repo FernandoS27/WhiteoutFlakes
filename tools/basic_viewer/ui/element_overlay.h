@@ -97,6 +97,12 @@ public:
     /// Every mesh the Mesh level would let you pick (EDIT_MODE_MESH §3.4),
     /// selected or not: what the UV window's mesh list offers.
     std::vector<u8> PickableAt(edit::EditSession& session) const;
+    /// A tool that lists every mesh itself (the Soft Body's *Meshes*) is
+    /// offered them all, whatever the Mesh level has picked: there the picks
+    /// are not in sight to narrow by.
+    void OfferEveryMesh(bool every) {
+        everyMesh_ = every;
+    }
     /// Per offered mesh, what the UV workspace marks beside the selection: the
     /// edges a set's UVs are cut along, the marks not yet a cut (EDIT_MODE_UV
     /// §10.2), and the faces stretched past the panel's threshold (§10.3).
@@ -646,6 +652,7 @@ private:
     UiContext& ctx_;
     tools::CameraProjection camera_;
     std::vector<u8> offered_;
+    bool everyMesh_ = false;
     /// The buffer `offered_` outgrew, which a scope made before may still read.
     std::vector<u8> retired_;
     bool preparing_ = false;

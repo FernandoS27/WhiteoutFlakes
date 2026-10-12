@@ -708,6 +708,9 @@ if(TARGET snowball)
     # The Fracture's physics on a document (EDIT_MODE_FRACTURE_DESIGN.md §9): G-F4.
     wdx_add_edit_test(fracture_edits_test fracture_edits_test.cpp)
     target_link_libraries(fracture_edits_test PRIVATE WhiteoutFlakesConvert)
+    # Workshop > Soft Body on a document (EDIT_MODE_SOFTBODY_DESIGN.md §18): G-S4.
+    wdx_add_edit_test(soft_edits_test soft_edits_test.cpp)
+    target_link_libraries(soft_edits_test PRIVATE WhiteoutFlakesConvert)
 endif()
 # G-F3: the Fracture census (EDIT_MODE_FRACTURE_DESIGN.md §17), hidden: FRACTURE_LIST.
 wdx_add_test(fracture_census_test fracture_census_test.cpp)
@@ -715,6 +718,11 @@ target_link_libraries(fracture_census_test PRIVATE WhiteoutFlakesConvert)
 # The Normals census (EDIT_MODE_NORMALS_PLAN.md P17), hidden: 56 shipped models
 # read from the install, one path a line from NORMALS_LIST.
 wdx_add_test(normals_census_test normals_census_test.cpp)
+# G-S6 (EDIT_MODE_SOFTBODY_PLAN.md §8): what a soft body's region is on shipped
+# models, read from the installs. Hidden: `[.soft-census]`, its list in
+# SOFT_LIST (data/soft_census.txt).
+wdx_add_test(soft_census_test soft_census_test.cpp)
+target_link_libraries(soft_census_test PRIVATE WhiteoutFlakesConvert)
 # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_PLAN.md). G5, the
 # corpus census, is `[.corpus]`: run by name, skipped without the corpus.
 wdx_add_test(m2_corn_census_test m2_corn_census_test.cpp)
@@ -1155,6 +1163,9 @@ if(WDX_ENABLE_MCP)
     # Phase 4: the Physics workspace's verbs as commands, each one undo step.
     wdx_add_edit_test(physics_commands_test physics_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
                       "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
+    # Workshop > Soft Body as commands (EDIT_MODE_SOFTBODY_DESIGN.md §17), each one undo step.
+    wdx_add_edit_test(soft_commands_test soft_commands_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES}
+                      "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/command_batch.cpp")
     wdx_add_edit_test(mcp_schema_test mcp_schema_test.cpp ${WDX_MCP_CORE_SOURCES} ${WDX_MCP_TOOL_DEF_SOURCES})
     # Phase 5: the other workspaces' verbs as commands, each one undo step, and
     # every edit verb reachable or exempt with a reason.
@@ -1217,7 +1228,8 @@ if(WDX_ENABLE_MCP)
     target_compile_definitions(mesh_commands_test PRIVATE
         WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
     target_compile_definitions(mcp_schema_test PRIVATE
-        WDX_MCP_INSTRUCTIONS="${WhiteoutFlakes_SOURCE_DIR}/resources/mcp/instructions.md")
+        WDX_MCP_INSTRUCTIONS="${WhiteoutFlakes_SOURCE_DIR}/resources/mcp/instructions.md"
+        WDX_MCP_HOST_SOURCE="${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/mcp_host.cpp")
     wdx_add_test(mcp_guard_test mcp_guard_test.cpp ${WDX_MCP_CORE_SOURCES}
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/mcp/http_guard.cpp")
     # The commands reach Quick unwrap's charts through the converters, as
@@ -1226,14 +1238,14 @@ if(WDX_ENABLE_MCP)
                       skin_commands_test
                       pose_tools_test effect_commands_test effect_edits_test reflect_json_test record_commands_test
                       physics_commands_test track_commands_test workspace_commands_test journal_summary_test
-                      checkpoint_restore_test)
+                      checkpoint_restore_test soft_commands_test)
         target_link_libraries(${_mcp_test} PRIVATE WhiteoutFlakesConvert)
     endforeach()
     foreach(_mcp_test mcp_protocol_test mcp_schema_test mcp_guard_test command_registry_test mesh_commands_test
                       normal_edits_test
                       rig_template_test skin_commands_test pose_tools_test effect_commands_test effect_edits_test
                       reflect_json_test record_commands_test physics_commands_test track_commands_test
-                      workspace_commands_test journal_summary_test checkpoint_restore_test)
+                      workspace_commands_test journal_summary_test checkpoint_restore_test soft_commands_test)
         target_include_directories(${_mcp_test} PRIVATE
                                    "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer"
                                    "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

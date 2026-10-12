@@ -150,7 +150,8 @@ Matrix44f ForceFrame(const wem::Model& model, u32 node, std::span<const Matrix44
 void KeepFieldsAnimated(const wem::Model& model, std::span<const Matrix44f> animated, std::span<Matrix44f> frames);
 
 /// @p run's @p step as Simulate plays it: the clip that step played,
-/// constrained, the recorded nodes laid over it, the fields left animated.
+/// constrained, the recorded nodes laid over it, the fields left animated. A
+/// bone a soft body's bake keyed in place plays what that bake replaced.
 void RecordedStepPose(const wem::Document& document, u32 model, const wem::Animator& animator, const wem::BakeRun& run,
                       u32 step, wem::Pose& pose);
 

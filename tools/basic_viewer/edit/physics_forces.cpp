@@ -7,6 +7,7 @@
 #include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/physics/references.h>
+#include <whiteout/models/wem/physics/soft_run.h>
 
 #include <algorithm>
 #include <cmath>
@@ -153,6 +154,11 @@ void RecordedStepPose(const wem::Document& document, u32 model, const wem::Anima
     animator.evaluate(mix, pose);
     wem::StageRunner(document, model).constrain(animator, mix, pose);
     const std::vector<Matrix44f> animated = pose.frame;
+    // A bone a soft body's bake keyed in place plays its source here, as the
+    // nodes below play the run and not their baked keys: the soft pass over
+    // the recording departs from that (soft design §10).
+    if (wem::SoftSourceLocals(document, animator, run.clipAt(step), local, pose))
+        animator.compose(pose);
     wem::RecordedPose(document, run, step, pose);
     KeepFieldsAnimated(document.models[model], animated, pose.frame);
 }

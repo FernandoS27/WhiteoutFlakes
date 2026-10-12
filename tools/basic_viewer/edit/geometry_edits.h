@@ -39,6 +39,11 @@ struct MeshGeometryEdit {
     ElementSelections selectionBefore;     ///< The levels' (§4.3); empty at the Mesh level.
     ElementSelections selectionAfter;
     bool renumbers = true;                 ///< False for moves and row-only tools (§7.2).
+    /// The model's soft bodies before and after, where the entry moved a place
+    /// of theirs to another face (`FollowSoftPlaces`); empty where it moved none.
+    std::vector<wem::SoftBody> softBefore;
+    std::vector<wem::SoftBody> softAfter;
+    bool movesSoft = false;
 
     bool empty() const {
         return changes.empty();
@@ -47,6 +52,12 @@ struct MeshGeometryEdit {
 
 void Undo(wem::Document& document, const MeshGeometryEdit& edit, u32 model);
 void Redo(wem::Document& document, const MeshGeometryEdit& edit, u32 model);
+
+/// A soft body's place is a face's number, and @p edit handed the numbers of
+/// the meshes it renumbered out again: each place on one of them is put on the
+/// face nearest where it stood, in the document and in the entry, whose undo
+/// puts it back. The session calls it on every geometry entry it commits.
+void FollowSoftPlaces(wem::Document& document, u32 model, MeshGeometryEdit& edit);
 
 /// The meshes @p edit reshapes, ascending.
 std::vector<u32> MeshesOf(const MeshGeometryEdit& edit);

@@ -247,9 +247,10 @@ CommandResult MeshInfo(CommandContext& context, const json::Value& json) {
         json::Value row = Stats(session, m, stats);
         row.set("topology_rev", Num(session.TopologyNumbering(m)));
         row.set("modelled", json::Value::boolean(wem::geom::IsModelled(mesh)));
+        const wem::Extent box = MeshBox(mesh);
         json::Value bounds = json::Value::object();
-        bounds.set("min", Vec(mesh.bounds.minimum));
-        bounds.set("max", Vec(mesh.bounds.maximum));
+        bounds.set("min", Vec(box.minimum));
+        bounds.set("max", Vec(box.maximum));
         row.set("bounds", std::move(bounds));
         json::Value sections = json::Value::array();
         for (const wem::MeshSection& section : mesh.sections) {

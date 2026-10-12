@@ -169,9 +169,13 @@ void Redo(wem::Document& document, const MeshPropsEdit& edit, u32 model) {
 MeshAxisState CaptureMeshAxis(const wem::Model& model) {
     MeshAxisState state;
     const auto& channels = model.animChannels.channels;
-    for (u32 i = 0; i < channels.size(); ++i)
+    for (u32 i = 0; i < channels.size(); ++i) {
         if (channels[i].target.kind == wem::TrackTarget::Kind::Section)
             state.sections.push_back({i, channels[i].target.mesh, channels[i].target.sub});
+        if (channels[i].target.kind == wem::TrackTarget::Kind::Physics && wem::IsSoftChannel(channels[i].target.channel))
+            state.softChannels.push_back({i, channels[i].target.sub});
+    }
+    state.soft = model.physics.soft;
     for (u32 n = 0; n < model.nodes.size(); ++n) {
         const wem::NodePayload& payload = model.nodes.nodes[n].payload;
         if (const auto* bone = std::get_if<wem::BonePayload>(&payload))
@@ -190,6 +194,10 @@ void RestoreMeshAxis(wem::Model& model, const MeshAxisState& state) {
             channels[s.channel].target.sub = s.sub;
         }
     }
+    for (const MeshAxisState::SoftChannel& s : state.softChannels)
+        if (s.channel < channels.size() && channels[s.channel].target.kind == wem::TrackTarget::Kind::Physics)
+            channels[s.channel].target.sub = s.sub;
+    model.physics.soft = state.soft;
     for (const MeshAxisState::Gate& g : state.gates)
         if (g.node < model.nodes.size())
             if (auto* bone = std::get_if<wem::BonePayload>(&model.nodes.nodes[g.node].payload))

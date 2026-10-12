@@ -352,6 +352,8 @@ PhysicsEdit AddCollider(wem::Document& document, u32 model, const wem::ClothColl
     added.id = physics.allocateId();
     for (wem::Cloth& cloth : physics.cloths)
         cloth.colliders.push_back(added.id);
+    for (wem::SoftBody& soft : physics.soft)
+        soft.colliders.push_back(added.id);
     physics.colliders.push_back(added);
     if (made != nullptr)
         made->push_back(added.id);

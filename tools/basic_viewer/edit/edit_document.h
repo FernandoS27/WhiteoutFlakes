@@ -174,6 +174,29 @@ public:
     /// the bodies on. In Simulate, the playhead's; before a run, the rest with
     /// its constraints on, or empty when nothing constrains it.
     std::span<const Matrix44f> PhysicsPreviewFrames() const;
+    /// Where the soft bodies' lumps put mesh @p mesh's vertices this frame, in
+    /// document space: what the Soft Body view draws its points on. Empty for
+    /// a mesh the feed does not pose.
+    std::span<const Vector3f> SoftPositions(u32 mesh) const;
+    /// Soft body @p body's lumps this frame, document space: each one's anchor
+    /// where its carrier has it, or (@p posed) where the effects put it. Empty
+    /// when nothing was fed.
+    std::span<const Vector3f> SoftLumps(u32 body, bool posed) const;
+    /// The Soft Body tool's bodies stepped for the document as it stands now.
+    /// A panel writes it after the tick stepped them and before the view reads
+    /// them, and a stepper is not read past an edit: without this the handles
+    /// drawn from a step miss the frame of every write, and a slider being
+    /// dragged hides them throughout. Nothing where they are this edit's.
+    void RefreshSoftTool();
+    /// The Soft Body tool's run over its clip found, where one is out: the shots'.
+    void WaitSoftToolForShot();
+    /// Workshop ▸ Soft Body opened on body @p body, its strip on @p clip at
+    /// @p ms when @p clip is a clip of the model's: what a double-click on the
+    /// Physics strip's row does.
+    void OpenSoftBody(u32 body, u32 clip, u32 ms);
+    /// That tool is up with *Choose points* armed: the element levels stand
+    /// down for it, as for the cloth's *Choose faces*.
+    bool ChoosingSoft() const;
     /// Whether the Test or Simulate posed it: the view then shows what runs,
     /// and the gizmo stands down.
     bool PhysicsPreviewLive() const;
@@ -616,6 +639,23 @@ private:
     /// elsewhere, a clip baked in full detail through its drivers at the
     /// playhead (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.3), @p pose the nodes'.
     void FeedClothDeforms(DocumentState& state, renderer::model::Actor& actor, const edit::NodePose& pose);
+    /// The soft bodies' share, appended to the cloths': their geosets posed by
+    /// the lumps (EDIT_MODE_SOFTBODY_DESIGN.md §10), at rest until a pass moves
+    /// them. Fed while the Soft Body tool is up; otherwise a soft geoset is
+    /// skinned as it always was.
+    /// @p baked a clip: its lumps' baked tracks at @p seconds, where it holds
+    /// any. None: the Soft Body tool's own step at its strip's playhead, or
+    /// with @p recorded what Simulate's soft pass left at the step it shows.
+    void FeedSoftDeforms(DocumentState& state, renderer::model::Actor& actor, const edit::NodePose& pose, u32 baked,
+                         f32 seconds, bool recorded = false);
+    /// Whether @p clip holds a soft lump's baked track: asked once an edit.
+    bool SoftKeysIn(const edit::EditSession& session, u32 clip);
+    /// Where @p actor is in the animation it plays by itself: the document's
+    /// clip of its sequence, the time in it, and the global clock.
+    edit::PoseTime ActorTime(const edit::EditSession& session, const renderer::model::Actor& actor) const;
+    /// The Soft Body tool's playhead: advanced while it plays, and the actor
+    /// pinned to its clip and time, as the Skin strip pins it.
+    void TickSoftTool(DocumentState& state, renderer::model::Actor& actor, f32 dt);
     /// What this header names without defining: the physics preview, the
     /// stages, the recorders and the bake workers (edit_document_impl.h).
     /// Last, so it goes first: the workers join while the rest is alive.

@@ -127,12 +127,25 @@ PhysicsState CapturePhysics(const wem::Document& document, u32 model, bool pins,
     return state;
 }
 
+void KeepLayer(PhysicsState& state, const wem::Document& document, u32 model, u32 mesh, const char* name) {
+    if (model >= document.models.size() || mesh >= document.models[model].meshes.size())
+        return;
+    KeptLayer kept;
+    kept.mesh = mesh;
+    kept.name = name;
+    if (const geom::AttrLayer* found = document.models[model].meshes[mesh].attributes.layer(name, geom::Domain::Vertex))
+        kept.layer = *found;
+    state.layers.push_back(std::move(kept));
+}
+
 PhysicsEdit FinishPhysics(wem::Document& document, u32 model, PhysicsState before) {
     // Whatever moved a shape moved the cloth collider following it (§7).
     if (model < document.models.size())
         wem::FollowShapes(document.models[model].physics);
     PhysicsEdit edit;
     edit.after = CapturePhysics(document, model, before.keepsPins, before.keepsMeshes, before.keepsClips);
+    for (const KeptLayer& kept : before.layers)
+        KeepLayer(edit.after, document, model, kept.mesh, kept.name.c_str());
     edit.changed = before.keepsMeshes || wem::ReflectBytes(edit.after.physics) != wem::ReflectBytes(before.physics) ||
                    wem::ReflectBytes(edit.after.channels) != wem::ReflectBytes(before.channels) ||
                    edit.after.stages.size() != before.stages.size() ||
@@ -144,6 +157,8 @@ PhysicsEdit FinishPhysics(wem::Document& document, u32 model, PhysicsState befor
         edit.changed = wem::ReflectBytes(before.stages[i]) != wem::ReflectBytes(edit.after.stages[i]);
     for (usize i = 0; !edit.changed && i < before.pins.size(); ++i)
         edit.changed = !SameLayer(before.pins[i].layer, edit.after.pins[i].layer);
+    for (usize i = 0; !edit.changed && i < before.layers.size() && i < edit.after.layers.size(); ++i)
+        edit.changed = !SameLayer(before.layers[i].layer, edit.after.layers[i].layer);
     edit.before = std::move(before);
     return edit;
 }
@@ -191,6 +206,13 @@ const char* CanMakeCloth(const wem::Document& document, u32 model, u32 mesh, u32
     const std::vector<u8> used = SectionVertices(owner.meshes[mesh], section);
     if (std::count(used.begin(), used.end(), u8{1}) < 3)
         return "physics.refused.no_section";
+    // A soft body's points are its lumps' to move, as a cloth's are no soft
+    // body's (`CanMakeSoft`).
+    const std::span<const u32> soft =
+        owner.meshes[mesh].attributes.get<u32>(geom::names::kSoftBody, geom::Domain::Vertex);
+    for (usize v = 0; v < used.size() && v < soft.size(); ++v)
+        if (used[v] != 0 && soft[v] != 0)
+            return "physics.refused.soft_section";
     return nullptr;
 }
 
@@ -446,6 +468,9 @@ PhysicsEdit MirrorRecords(wem::Document& document, u32 model, std::span<const u3
         for (wem::Cloth& cloth : physics.cloths)
             if (std::find(cloth.colliders.begin(), cloth.colliders.end(), source.id) != cloth.colliders.end())
                 cloth.colliders.push_back(copy.id);
+        for (wem::SoftBody& soft : physics.soft)
+            if (std::find(soft.colliders.begin(), soft.colliders.end(), source.id) != soft.colliders.end())
+                soft.colliders.push_back(copy.id);
         if (made)
             made->push_back(copy.id);
     }
@@ -551,6 +576,8 @@ PhysicsEdit AddColliders(wem::Document& document, u32 model, std::span<const u32
         owner.physics.colliders.push_back(collider);
         for (wem::Cloth& cloth : owner.physics.cloths)
             cloth.colliders.push_back(collider.id);
+        for (wem::SoftBody& soft : owner.physics.soft)
+            soft.colliders.push_back(collider.id);
         if (made)
             made->push_back(collider.id);
     }
@@ -601,6 +628,8 @@ PhysicsEdit RemoveRecords(wem::Document& document, u32 model, std::span<const u3
     drop(physics.rigs);
     for (wem::Cloth& cloth : physics.cloths)
         std::erase_if(cloth.colliders, [&](u32 id) { return gone.count(id) != 0; });
+    for (wem::SoftBody& soft : physics.soft)
+        std::erase_if(soft.colliders, [&](u32 id) { return gone.count(id) != 0; });
     wem::Diagnostics ignored;
     wem::InvalidatePhysicsChannels(owner.animChannels, removed, ignored);
     wem::DetachPoseStages(owner.poseStages, removed);

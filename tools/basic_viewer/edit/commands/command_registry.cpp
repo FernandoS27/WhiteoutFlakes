@@ -137,6 +137,8 @@ const CommandRegistry& Registry() {
         RegisterNormalsCommands(r);
         r.SetArea("tvanim");
         RegisterTvAnimCommands(r);
+        r.SetArea("soft");
+        RegisterSoftCommands(r);
         return r;
     }();
     return registry;

@@ -953,9 +953,10 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
     }
     const wem::Mesh& mesh = model.meshes[made];
     json::Value summary = MeshSummary(session, made, MeshLevel::Mesh);
+    const wem::Extent box = MeshBox(mesh);
     json::Value bounds = json::Value::object();
-    bounds.set("min", Vec(mesh.bounds.minimum));
-    bounds.set("max", Vec(mesh.bounds.maximum));
+    bounds.set("min", Vec(box.minimum));
+    bounds.set("max", Vec(box.maximum));
     summary.set("bounds", std::move(bounds));
     result.data.set("mesh", Str(session.Handles().HandleOf(HandleKind::Mesh, made)));
     result.data.set("made", std::move(summary));

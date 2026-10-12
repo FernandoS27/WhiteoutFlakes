@@ -19,6 +19,7 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/physics/soft.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/validate.h>
 
@@ -2276,4 +2277,53 @@ TEST_CASE("Parent space is the bind frame of the bone the selection hangs from",
     edit::SelectionFrame loose = edit::FrameOfSelection(bench.Scope(), MeshLevel::Polygon, false);
     CHECK_FALSE(edit::AlignToBone(bench.Scope(), MeshLevel::Polygon, loose));
     CHECK(loose.axis[0] == Vector3f{1, 0, 0});
+}
+
+TEST_CASE("A soft body's place follows its spot through a delete, and the undo puts it back",
+          "[elements][edits][soft]") {
+    Bench bench;
+    wem::Model& model = bench.session.Document().models[0];
+    REQUIRE(bench.Mesh(0).faceCount() > 4u);
+    // A place is a face's number and weights on its first triangle: here on
+    // the mesh's last face, which a delete of its first numbers again.
+    wem::SoftBody body;
+    body.id = model.physics.allocateId();
+    body.name = "Soft";
+    body.meshes = {0};
+    wem::SoftEffect bulge = wem::DefaultSoftEffect(wem::SoftEffectKind::Bulge);
+    bulge.id = body.nextEffect++;
+    bulge.place.mesh = 0;
+    bulge.place.face = bench.Mesh(0).faceCount() - 1;
+    bulge.place.weights = Vector3f{0.2f, 0.3f, 0.5f};
+    body.effects.push_back(bulge);
+    model.physics.soft.push_back(body);
+    const auto place = [&]() -> const wem::SoftPlace& { return model.physics.soft[0].effects[0].place; };
+    const auto stands = [&]() {
+        const wem::Mesh& mesh = bench.Mesh(0);
+        const geom::FaceSet& faces = mesh.faceSet();
+        REQUIRE(place().face < faces.faceCount());
+        usize corner = 0;
+        for (u32 f = 0; f < place().face; ++f)
+            corner += faces.faceValence[f];
+        const auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        return positions[faces.cornerVertex[corner]] * place().weights.x +
+               positions[faces.cornerVertex[corner + 1]] * place().weights.y +
+               positions[faces.cornerVertex[corner + 2]] * place().weights.z;
+    };
+    const Vector3f stood = stands();
+    const std::vector<u8> before = wem::ReflectBytes(bench.session.Document());
+
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Polygon).Refused());
+    bench.Refresh();
+    REQUIRE(bench.session.JournalSize() == 1);
+    // One face fewer, and the place where it stood, under whatever number its face has now.
+    REQUIRE(place().mesh == 0u);
+    CHECK((stands() - stood).length() < 1e-4f);
+    const std::vector<u8> after = wem::ReflectBytes(bench.session.Document());
+    REQUIRE(bench.session.Undo());
+    CHECK(wem::ReflectBytes(bench.session.Document()) == before);
+    REQUIRE(bench.session.Redo());
+    CHECK(wem::ReflectBytes(bench.session.Document()) == after);
+    CHECK((stands() - stood).length() < 1e-4f);
 }

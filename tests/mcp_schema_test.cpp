@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include "edit/commands/command_registry.h"
+#include "mcp/routers.h"
 #include "mcp/schema_check.h"
 #include "mcp/tool_defs.h"
 
@@ -150,6 +151,37 @@ TEST_CASE("The server's instructions fit Claude Code's limit", "[mcp][schema]") 
     text << file.rdbuf();
     CHECK(!text.str().empty());
     CHECK(text.str().size() <= 2048);
+}
+
+TEST_CASE("Every curated tool has a runner in the host", "[mcp][schema]") {
+    // The host's table is the app's, which no test stands up: read where it
+    // is written. A tool defined and not named there answers "not available
+    // in this build" to every call.
+    std::ifstream file(WDX_MCP_HOST_SOURCE, std::ios::binary);
+    REQUIRE(file);
+    std::ostringstream text;
+    text << file.rdbuf();
+    const std::string host = text.str();
+    std::vector<std::string> errors;
+    for (const ToolDef& tool : BuildCuratedTools(&errors)) {
+        INFO(tool.name);
+        CHECK(host.find("{\"" + tool.name + "\", Run") != std::string::npos);
+    }
+    // A tool that fronts a job needs a runner of its own: the registry's
+    // refuses a job, and tells the caller to use a tool named after the command.
+    const auto fronts = [&](std::string_view tool, std::string_view command) {
+        const whiteout::flakes::edit::commands::CommandSpec* spec =
+            whiteout::flakes::edit::commands::Registry().Get(command);
+        if (spec == nullptr || !spec->hints.job)
+            return;
+        INFO(tool << " runs " << command);
+        CHECK(host.find("{\"" + std::string(tool) + "\", RunCommandTool}") == std::string::npos);
+    };
+    for (const Router& router : Routers())
+        for (const RouterOp& op : router.ops)
+            fronts(router.tool, op.command);
+    for (const DirectTool& direct : DirectTools())
+        fronts(direct.tool, direct.command);
 }
 
 TEST_CASE("A router takes what each of its ops takes for a name they share", "[mcp][schema]") {

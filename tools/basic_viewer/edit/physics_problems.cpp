@@ -4,6 +4,7 @@
 #include "edit/physics_fit.h"
 #include "edit/physics_simulate.h"
 #include "edit/physics_tune.h"
+#include "edit/soft_edits.h"
 
 #include <whiteout/models/m3/physics_cook.h>
 #include <whiteout/models/wem/anim/animator.h>
@@ -531,7 +532,7 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         if (!settings.baked) {
             clipRow(wem::Severity::Info, ProblemKind::NotBaked, "physics.problem.not_baked", c, ProblemFix::Bake);
         } else {
-            if (settings.baked->inputs != wem::BakeInputs(document, c))
+            if (!wem::BakeInDate(document, c))
                 clipRow(wem::Severity::Warning, ProblemKind::OutOfDate, "physics.problem.out_of_date", c, ProblemFix::Rebake);
             if (wem::BakedKeysEdited(document, c))
                 clipRow(wem::Severity::Info, ProblemKind::BakedEdited, "physics.problem.baked_edited", c, ProblemFix::None);
@@ -751,6 +752,10 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
         }
     }
 
+    // The soft bodies' (EDIT_MODE_SOFTBODY_DESIGN.md §16).
+    for (PhysicsProblem& row : FindSoftProblems(document, model, document.defaultProfile))
+        out.push_back(std::move(row));
+
     // The library's rows, and each target's.
     const auto library = [&](const wem::Diagnostics& found, ProblemKind kind, wem::ProfileId profile) {
         for (const wem::Diagnostic& d : found.all()) {
@@ -875,6 +880,50 @@ const char* ProblemKindKey(ProblemKind kind) {
         return "physics.problems.kind.fracture_too_many_bones";
     case ProblemKind::FractureWowLive:
         return "physics.problems.kind.fracture_wow_live";
+    case ProblemKind::SoftAllOrNone:
+        return "physics.problems.kind.soft_all_or_none";
+    case ProblemKind::SoftReach:
+        return "physics.problems.kind.soft_reach";
+    case ProblemKind::SoftLanesProfile:
+        return "physics.problems.kind.soft_lanes_profile";
+    case ProblemKind::SoftClassicShares:
+        return "physics.problems.kind.soft_classic_shares";
+    case ProblemKind::SoftPalette:
+        return "physics.problems.kind.soft_palette";
+    case ProblemKind::SoftClassicGroups:
+        return "physics.problems.kind.soft_classic_groups";
+    case ProblemKind::SoftTooManyBones:
+        return "physics.problems.kind.soft_too_many_bones";
+    case ProblemKind::SoftFlat:
+        return "physics.problems.kind.soft_flat";
+    case ProblemKind::SoftThinPlace:
+        return "physics.problems.kind.soft_thin_place";
+    case ProblemKind::SoftWaveDetail:
+        return "physics.problems.kind.soft_wave_detail";
+    case ProblemKind::SoftUnbaked:
+        return "physics.problems.kind.soft_unbaked";
+    case ProblemKind::SoftKeysChanged:
+        return "physics.problems.kind.soft_keys_changed";
+    case ProblemKind::SoftFollows:
+        return "physics.problems.kind.soft_follows";
+    case ProblemKind::SoftPushLimited:
+        return "physics.problems.kind.soft_push_limited";
+    case ProblemKind::SoftMovingAtEnd:
+        return "physics.problems.kind.soft_moving_at_end";
+    case ProblemKind::SoftAndSpring:
+        return "physics.problems.kind.soft_and_spring";
+    case ProblemKind::SoftParentless:
+        return "physics.problems.kind.soft_parentless";
+    case ProblemKind::SoftContactNone:
+        return "physics.problems.kind.soft_contact_none";
+    case ProblemKind::SoftContactDetail:
+        return "physics.problems.kind.soft_contact_detail";
+    case ProblemKind::SoftPlaceShared:
+        return "physics.problems.kind.soft_place_shared";
+    case ProblemKind::SoftLumpOnBone:
+        return "physics.problems.kind.soft_lump_on_bone";
+    case ProblemKind::SoftBoneStaged:
+        return "physics.problems.kind.soft_bone_staged";
     default:
         return nullptr;
     }
@@ -885,7 +934,11 @@ bool FixesTogether(ProblemFix fix) {
     const bool cloth = fix == ProblemFix::PinTopRow || fix == ProblemFix::RaiseReach || fix == ProblemFix::RemakeAt256 ||
                        fix == ProblemFix::RemakeFewer || fix == ProblemFix::FullDetail ||
                        fix == ProblemFix::RemoveClothBone;
-    return fix != ProblemFix::None && fix != ProblemFix::Join && !ClipFix(fix) && !cloth;
+    // So does a soft body's.
+    const bool soft = fix == ProblemFix::SoftRemake || fix == ProblemFix::SoftDetail ||
+                      fix == ProblemFix::SoftRadius || fix == ProblemFix::SoftCopyAll || fix == ProblemFix::SoftLink ||
+                      fix == ProblemFix::SoftSplit;
+    return fix != ProblemFix::None && fix != ProblemFix::Join && !ClipFix(fix) && !cloth && !soft;
 }
 
 PhysicsProblem MergedProblem(std::span<const PhysicsProblem> rows) {
@@ -1000,11 +1053,36 @@ PhysicsEdit FixProblem(wem::Document& document, u32 model, const PhysicsProblem&
             return {};
         }
     }
+    case ProblemFix::SoftRemake:
+    case ProblemFix::SoftCopyAll:
+    case ProblemFix::SoftDetail: {
+        const wem::SoftBody* found = document.models[model].physics.softBody(problem.soft);
+        if (found == nullptr)
+            return {};
+        wem::SoftBody settings = *found;
+        if (problem.fix == ProblemFix::SoftDetail)
+            settings.detail = problem.detail;
+        if (problem.fix == ProblemFix::SoftCopyAll)
+            settings.copyAll = true;
+        return RemakeSoft(document, model, problem.profile, settings);
+    }
+    case ProblemFix::SoftRadius: {
+        const wem::SoftBody* found = document.models[model].physics.softBody(problem.soft);
+        const wem::SoftEffect* effect = found ? found->effect(problem.effect) : nullptr;
+        if (effect == nullptr || !(problem.radius > 0.0f))
+            return {};
+        wem::SoftEffect value = *effect;
+        value.place.radius = problem.radius;
+        return SetSoftEffect(document, model, problem.soft, value);
+    }
+    case ProblemFix::SoftSplit:
+        return SplitSoftRegion(document, model, problem.soft);
     case ProblemFix::None:
     case ProblemFix::Bake:
     case ProblemFix::Rebake:
     case ProblemFix::ClearClipKeys:
     case ProblemFix::PreheatUp:
+    case ProblemFix::SoftLink:
         break;
     }
     return {};

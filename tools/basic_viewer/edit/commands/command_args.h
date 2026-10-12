@@ -21,6 +21,11 @@
 #include <utility>
 #include <vector>
 
+namespace whiteout::models::wem {
+class Mesh;
+struct Extent;
+} // namespace whiteout::models::wem
+
 namespace whiteout::flakes::edit::commands {
 
 class Args {
@@ -91,5 +96,8 @@ json::Value Str(std::string_view s);
 json::Value Num(f64 n);
 /// A measured number to four decimals, as `Vec` rounds each of its three.
 json::Value Approx(f32 v);
+/// Where @p mesh is: the extent its file stored, or the box round its points
+/// where it stored none (a Reforged geoset's is all zeros).
+wem::Extent MeshBox(const wem::Mesh& mesh);
 
 } // namespace whiteout::flakes::edit::commands

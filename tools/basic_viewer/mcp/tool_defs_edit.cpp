@@ -299,7 +299,43 @@ constexpr RouterOp kSceneOps[] = {
     {"unfracture", "scene_unfracture"},
 };
 
+constexpr RouterOp kSoftOps[] = {
+    {"query", "soft_query"},           {"make", "soft_make"},               {"remake", "soft_remake"},
+    {"set", "soft_set"},               {"remove", "soft_remove"},           {"fold_weights", "soft_fold_weights"},
+    {"paint", "soft_paint"},           {"effect_add", "soft_effect_add"},   {"effect_set", "soft_effect_set"},
+    {"effect_remove", "soft_effect_remove"}, {"span", "soft_span"},         {"bake", "soft_bake"},
+    {"unbake", "soft_unbake"},         {"swings", "soft_swings"},           {"to_bones", "soft_to_bones"},
+    {"quick_start", "soft_quick_start"}, {"drip_remake", "soft_drip_remake"}, {"link", "soft_link"},
+    {"kick", "soft_kick"},             {"colliders", "soft_colliders"},     {"sites", "soft_sites"},
+    {"split", "soft_split"},           {"region", "soft_region"},
+};
+
 constexpr Router kWorkspaceRouters[] = {
+    {"soft_body", "Soft bodies",
+     "The Workshop's Soft Body: points made soft, moved by lumps that effects drive. Nothing shows until a clip "
+     "is baked: set, bake, render. whiteout://manual/soft has the units and a recipe. Pick an `op`:\n"
+     "- query: the bodies, lumps, effects and spans.\n"
+     "- make {bones | materials | meshes | selection | model, name?, blend?, detail?, copy_all?}; remake {body?, "
+     "same}; region {body?, mode: add|remove|set, meshes | bones..}: its points, effects kept; set {body?, name}; "
+     "remove; split; paint {body?, value, mode?}; fold_weights {body?, under?, dry_run?}.\n"
+     "- make/remake take riders_meshes / riders_materials: parts that ride rigidly.\n"
+     "- link {body?, dry_run?}: loose bones linked to the bone they share most skin with.\n"
+     "- effect_add {body?, kind: inflate|bulge|jiggle|squash_stretch|wobble|blobify|drip|melt|ripple, fields?}; "
+     "effect_set {body?, effect?, fields?, before?}; effect_remove {body?, effect?}. fields: the effect's record "
+     "fields as query reads them; a choice by name, a bone by handle, place {point: [x,y,z], radius?} is the face "
+     "nearest a point. A jiggle's are in jiggle {looseness, bounce, weight, holdShape, keepVolume, limit}.\n"
+     "- kick {body?, add | kick, place?, direction?, strength?, clip?, at?, remove?}: a Jiggle's kick. colliders "
+     "{body?, colliders | all}: what it meets.\n"
+     "- A drip adds strands (bones and a mesh); drip {preset, sites, spacing, toGround, length, speed, thickness, "
+     "sway, pull, pinchEvery}. drip_remake builds them again; sites {body?, sites | auto} sets where they hang.\n"
+     "- swings {body?, bones, on? | reset}: which bones used as they are swing.\n"
+     "- to_bones {}: the lumps made real bones, one way. It bakes first.\n"
+     "- quick_start {body?, start: jelly_belly | slime | balloon | cartoon_bounce | melt_away | heartbeat | water_elemental "
+     "| slime_on_skeleton}: effects and clips at once.\n"
+     "- span {body?, effect?, clip | clips | every, from?, to?, ease_in?, ease_out?, add?, clear?}: where an effect "
+     "acts, in seconds.\n"
+     "- bake {clips?, all?, dry_run?}: into the clips' keys, as a job; with none, those needing it. unbake likewise.\n",
+     kSoftOps},
     {"track_edit", "Key any animated track",
      "The keys of any animated track, not only a node's translate, rotate and scale: a node's visibility, a "
      "material layer's alpha, colour or texture, a light's intensity, a section's alpha, a physics switch. target "

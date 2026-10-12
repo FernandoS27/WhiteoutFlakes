@@ -194,6 +194,7 @@ MaterialAxisState CaptureAxis(const wem::Model& model) {
         state.linkPayloads.push_back(model.nodes.nodes[n].payload);
     }
     state.channelTargets = ChannelTargets(model);
+    state.soft = model.physics.soft;
     return state;
 }
 
@@ -209,6 +210,7 @@ void RestoreAxis(wem::Model& model, const MaterialAxisState& state) {
         if (state.linkNodes[k] < model.nodes.size())
             model.nodes.nodes[state.linkNodes[k]].payload = state.linkPayloads[k];
     RestoreTargets(model, state.channelTargets);
+    model.physics.soft = state.soft;
 }
 
 // ---- The texture axis ---------------------------------------------------------

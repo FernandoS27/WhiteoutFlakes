@@ -22,29 +22,38 @@ forbid tools/basic_viewer/edit/edit_document.h  externals/WhiteoutLib/include/wh
 
 # ---- The hubs -----------------------------------------------------------------
 # 158: edit/viewport_profile.cpp resolves a workspace's view from its session.
-reach tools/basic_viewer/edit/edit_session.h    158
+# 162: the Soft Body's commands, panel, view and strip.
+reach tools/basic_viewer/edit/edit_session.h    162
 reach tools/basic_viewer/edit/edit_step.h        26
-reach tools/basic_viewer/documents/document.h   110
-reach tools/basic_viewer/edit/edit_document.h     87
-reach tools/basic_viewer/app/viewer_app.h        101
+# 113: the Soft Body's panel, view and strip (ui/soft_*.cpp).
+reach tools/basic_viewer/documents/document.h   113
+# 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
+reach tools/basic_viewer/edit/edit_document.h     89
+# 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
+reach tools/basic_viewer/app/viewer_app.h        104
 
 # ---- One edit kind each -------------------------------------------------------
-reach tools/basic_viewer/edit/anim_edits.h         124
+# 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.
+reach tools/basic_viewer/edit/anim_edits.h         126
 reach tools/basic_viewer/edit/anim_transfer.h       52
 reach tools/basic_viewer/edit/effect_value_edit.h   37
 reach tools/basic_viewer/edit/extent_edits.h        37
-reach tools/basic_viewer/edit/geometry_edits.h      99
+# 104: the Soft Body's sources, by scene_edits.h.
+reach tools/basic_viewer/edit/geometry_edits.h     104
 reach tools/basic_viewer/edit/material_edits.h      34
 reach tools/basic_viewer/edit/mesh_edits.h          35
 reach tools/basic_viewer/edit/node_edits.h          83
-reach tools/basic_viewer/edit/physics_edits.h       61
+# 63: the Soft Body's sources: its edits are PhysicsEdits (edit/soft_edits.h).
+reach tools/basic_viewer/edit/physics_edits.h       63
 reach tools/basic_viewer/edit/portrait.h            30
 reach tools/basic_viewer/edit/pose_stage_edits.h    32
 reach tools/basic_viewer/edit/profile_edits.h       37
 reach tools/basic_viewer/edit/profile_mask.h        32
 reach tools/basic_viewer/edit/repose_edits.h        34
 reach tools/basic_viewer/edit/rig_edits.h           31
-reach tools/basic_viewer/edit/scene_edits.h         63
+# 64: the Soft Body's sources: a Drip's strands are a scene edit, and its three
+# views read the Workshop's state, which holds the merge plan.
+reach tools/basic_viewer/edit/scene_edits.h         64
 reach tools/basic_viewer/edit/skin_edits.h          45
 reach tools/basic_viewer/edit/track_set_edits.h     28
 reach tools/basic_viewer/edit/uv_edit.h             40
@@ -54,23 +63,30 @@ reach tools/basic_viewer/edit/uv_sets.h             38
 reach tools/basic_viewer/edit/skin_state.h          41
 reach tools/basic_viewer/edit/uv_state.h            52
 # 36: the Skin wheel lists the node view's emphasis rows (edit/skin_wheel_commands.cpp).
-reach tools/basic_viewer/edit/node_view.h           36
+# 37: the Soft Body's view takes the selection's inks (edit/node_shapes.h).
+reach tools/basic_viewer/edit/node_view.h           37
 reach tools/basic_viewer/edit/timeline_state.h      29
-reach tools/basic_viewer/edit/transform_options.h   47
+# 48: the Soft Body's panel, view and strip read the Workshop's state.
+reach tools/basic_viewer/edit/transform_options.h   48
 reach tools/basic_viewer/documents/repose_state.h    12
 reach tools/basic_viewer/documents/workshop_state.h  33
 
 # ---- Library operations, which only their callers should see ------------------
 reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           99
-reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  105
+# 109: the Soft Body's sources, by scene_edits.h.
+reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  109
 reach externals/WhiteoutLib/include/whiteout/models/wem/skinning/ops.h         45
-reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            63
+# 64: the Soft Body's sources, by scene_edits.h.
+reach externals/WhiteoutLib/include/whiteout/models/wem/scene_ops.h            64
 reach externals/WhiteoutLib/include/whiteout/models/wem/rigging/tpose.h        36
-reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         84
-reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       146
+# 86: the Soft Body's seven sources: each steps or bakes a clip.
+reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         86
+# 147: the Soft Body's seven sources, by physics/bake.h.
+reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       147
 reach externals/WhiteoutLib/include/whiteout/models/wem/anim/stages.h          45
 reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             20
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         187
+# 189: the Soft Body's seven sources, by physics/bake.h.
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         189
 reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           118
 reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           108
 reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          103

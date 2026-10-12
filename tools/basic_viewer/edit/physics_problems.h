@@ -22,6 +22,8 @@
 
 namespace whiteout::flakes::edit {
 
+struct StageEdit;
+
 /// §15's checks, in its order.
 enum class ProblemKind : u8 {
     FramesDisagree,
@@ -66,6 +68,29 @@ enum class ProblemKind : u8 {
     FractureMovingAtEnd,
     FractureTooManyBones,
     FractureWowLive,
+    // The soft bodies' (EDIT_MODE_SOFTBODY_DESIGN.md §16).
+    SoftAllOrNone,
+    SoftReach,
+    SoftLanesProfile,
+    SoftClassicShares,
+    SoftPalette,
+    SoftClassicGroups,
+    SoftTooManyBones,
+    SoftFlat,
+    SoftThinPlace,
+    SoftWaveDetail,
+    SoftUnbaked,
+    SoftKeysChanged,
+    SoftFollows,
+    SoftPushLimited,
+    SoftMovingAtEnd,
+    SoftAndSpring,
+    SoftParentless,
+    SoftContactNone,
+    SoftContactDetail,
+    SoftPlaceShared,
+    SoftLumpOnBone, ///< A lump of the surface on a bone used as it is: a bone deleted under it left it there.
+    SoftBoneStaged, ///< A bone used as it is that a stage places or reads: a stage made since the body was.
     Target,   ///< A target lacks what a record uses (`CheckPhysicsForProfile`).
     Validate, ///< The library's own structural and warning rows (`CheckPhysics`).
     Count,
@@ -96,6 +121,17 @@ enum class ProblemFix : u8 {
     RemakeFewer,
     FullDetail,
     RemoveClothBone,
+    // A soft body's (§16): its lumps and lanes made again for the row's
+    // profile, or with the row's detail; or the place of the row's effect
+    // shrunk to the row's radius.
+    SoftRemake,
+    SoftDetail,
+    SoftRadius,
+    SoftCopyAll, ///< Remade with *Copy every bone*: a bake then keys none in place.
+    /// The body's bones with no parent linked, each to the bone it shares the
+    /// most skin with (§6.2): Link stages, so `FixStageProblem`'s.
+    SoftLink,
+    SoftSplit, ///< *Split the region into its own section* (§6.6).
 };
 
 struct PhysicsProblem {
@@ -115,12 +151,36 @@ struct PhysicsProblem {
     /// takes out.
     u32 cloth = 0;
     u32 node = wem::kInvalidNode;
+    /// A soft row's body, and the *Detail* its Fix remakes it with; or the
+    /// effect whose place its Fix shrinks, and the radius it shrinks it to.
+    u32 soft = 0;
+    u32 detail = 0;
+    u32 effect = 0;
+    f32 radius = 0.0f;
 };
 
 /// Every row for model @p model, errors first. @p recording, Simulate's run
 /// of a clip, adds what only a run tells: a fracture still moving at its end.
 std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 model,
                                          const wem::BakeRun* recording = nullptr);
+/// The soft bodies' rows of model @p model as @p profile holds it, which is
+/// what their lanes are solved for: `FindProblems` lists them for the
+/// document's own profile, the Soft Body tool for the one it is edited as.
+std::vector<PhysicsProblem> FindSoftProblems(const wem::Document& document, u32 model, wem::ProfileId profile);
+
+/// The most a geoset names with a soft body's lumps in it (§6.6): palette
+/// slots, and the distinct sets of them a classic file calls matrix groups,
+/// over the sections that draw a point of it. `split` is the same with each
+/// such section's faces that have a point of the body counted apart from its
+/// faces with none: what *Split the region into its own section* leaves.
+struct SoftCrowding {
+    u32 slots = 0;
+    u32 groups = 0;
+    u32 splitSlots = 0;
+    u32 splitGroups = 0;
+};
+/// @p byGroups counts for a classic file's equal shares, else for bytes.
+SoftCrowding SoftCrowdingOf(const wem::Document& document, u32 model, u32 body, bool byGroups);
 /// Every pick the rows name, once each: *Select ▸ With problems* and the
 /// list's *Problems only*.
 std::vector<PhysicsPick> ProblemPicks(std::span<const PhysicsProblem> problems);
@@ -134,6 +194,13 @@ constexpr bool ClipFix(ProblemFix fix) {
     return fix == ProblemFix::Bake || fix == ProblemFix::Rebake || fix == ProblemFix::ClearClipKeys ||
            fix == ProblemFix::PreheatUp;
 }
+/// Whether @p fix adds pose stages, and so is `FixStageProblem`'s.
+constexpr bool StageFix(ProblemFix fix) {
+    return fix == ProblemFix::SoftLink;
+}
+/// A row's Fix that adds pose stages, one entry: @p name is what a stage it
+/// adds is called, before its number.
+StageEdit FixStageProblem(wem::Document& document, u32 model, const PhysicsProblem& problem, const char* name);
 
 /// A kind's title, for the Edit tab's header over its rows when there are
 /// several; null for the library's rows, each its own sentence.

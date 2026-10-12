@@ -240,6 +240,9 @@ void ElementOverlay::Build() {
     if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Physics && session && actor &&
         session->PhysicsView().chooseFaces)
         return;
+    // And the Workshop's Soft Body while *Choose points* is (EDIT_MODE_SOFTBODY_DESIGN.md §5.1).
+    if (session && actor && app.Edit().ChoosingSoft())
+        return;
     if (!AtLevel(state, session) || !actor) {
         // Two of this overlay's things do run at the Mesh level: Create, which
         // MAKES a mesh rather than changing one, and the transform gizmo, which
@@ -654,7 +657,7 @@ std::vector<u8> ElementOverlay::OfferedAt(edit::EditSession& session) const {
     const edit::MeshSelection& meshes = session.MeshPicks();
     std::vector<u8> offered = PickableAt(session);
     for (u32 m = 0; m < offered.size(); ++m)
-        offered[m] = offered[m] && (meshes.Empty() || meshes.Contains(m)) ? 1 : 0;
+        offered[m] = offered[m] && (everyMesh_ || meshes.Empty() || meshes.Contains(m)) ? 1 : 0;
     return offered;
 }
 

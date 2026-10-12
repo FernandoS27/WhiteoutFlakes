@@ -2377,6 +2377,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/commands/pose_stage_commands.cpp
     tools/basic_viewer/edit/commands/profile_commands.cpp
     tools/basic_viewer/edit/commands/scene_edit_commands.cpp
+    tools/basic_viewer/edit/commands/soft_commands.cpp
     tools/basic_viewer/edit/rig_edits.cpp
     tools/basic_viewer/edit/tpose_edits.cpp
     tools/basic_viewer/edit/repose_edits.cpp
@@ -2439,6 +2440,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/physics_forces.cpp
     # Workshop ▸ Fracture (EDIT_MODE_FRACTURE_DESIGN.md).
     tools/basic_viewer/edit/fracture_edits.cpp
+    tools/basic_viewer/edit/soft_edits.cpp
+    tools/basic_viewer/edit/soft_problems.cpp
+    tools/basic_viewer/edit/soft_preview.cpp
     tools/basic_viewer/edit/fracture_draft.cpp
     tools/basic_viewer/edit/physics_ragdoll.cpp
     tools/basic_viewer/edit/physics_problems.cpp
@@ -2594,6 +2598,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/portrait_overlay.cpp
     tools/basic_viewer/ui/fracture_editor.cpp
     tools/basic_viewer/ui/fracture_overlay.cpp
+    tools/basic_viewer/ui/soft_editor.cpp
+    tools/basic_viewer/ui/soft_overlay.cpp
+    tools/basic_viewer/ui/soft_strip.cpp
     tools/basic_viewer/ui/scene_merge_editor.cpp
     tools/basic_viewer/ui/scene_merge_overlay.cpp
     # The Merge Options window (EDIT_MODE_SCENE_MERGER_DESIGN.md): its shell,

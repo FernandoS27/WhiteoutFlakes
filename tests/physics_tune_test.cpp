@@ -411,6 +411,15 @@ TEST_CASE("Symmetric writes the mirror side in the same entry, locked or not", "
     edit::PhysicsEdit single = edit::FinishPhysics(plain.document, 0, std::move(again));
     edit::SymmetricCommit(plain.document, 0, edit::PhysicsViewOptions{}, single);
     CHECK(alone.firstBodyOn(kUpperArmR)->shapes.front().radius == kept);
+    // An entry that changed nothing holds no capture: read as one, every body
+    // and joint would count as new and be mirrored, and its undo would write
+    // the empty set it holds. A verb with nothing to do hands back such an entry.
+    Ragdolled still;
+    const Document untouched = still.document;
+    edit::PhysicsEdit none;
+    edit::SymmetricCommit(still.document, 0, view, none);
+    CHECK(none.empty());
+    CHECK(SameReflected(still.document, untouched));
 }
 
 TEST_CASE("every hand edit locks, and a Fit to the skin hands it back", "[physics][tune]") {

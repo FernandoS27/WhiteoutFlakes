@@ -35,12 +35,20 @@ class ClothFaceTool {
 public:
     ClothFaceTool(UiContext& ctx, ElementOverlay& elements);
 
-    /// One frame while armed. True when the left button is the tool's.
-    bool Run(edit::EditSession& session, bool blocked);
+    /// One frame while armed. True when the left button is the tool's. With
+    /// @p wholeMeshes a pick takes every face of the mesh it lands on, as one
+    /// thing under the same modifiers, a drag catches the meshes behind as
+    /// well, and there is no brush: the Soft Body tool's *Meshes*.
+    bool Run(edit::EditSession& session, bool blocked, bool wholeMeshes = false);
     /// Put down: nothing in hand outlives it.
     void Cancel() {
         drag_.Cancel();
         brushing_ = false;
+        hoverMesh_ = ~0u;
+    }
+    /// The mesh a click would take from, or none.
+    u32 HoveredMesh() const {
+        return hoverMesh_;
     }
 
     /// The faces chosen, in the document's numbering, and the cloth they
@@ -69,6 +77,10 @@ private:
     bool brushing_ = false;
     u32 hoverMesh_ = ~0u;
     std::vector<u32> hover_;
+    /// Every face of the mesh last asked whole, until the document moves.
+    u32 wholeMesh_ = ~0u;
+    u64 wholeFor_ = 0;
+    std::vector<u32> whole_;
 
     struct Key {
         u64 session = 0;

@@ -167,6 +167,11 @@ struct WemStagingOptions {
     /// bodies off there. Off, it goes out from its bake's source, with the
     /// game's own physics.
     bool bakedKeys = false;
+    /// A soft body's lumps made bones and a baked clip's lump tracks their
+    /// keys, after the bakes and before the staging
+    /// (EDIT_MODE_SOFTBODY_DESIGN.md §12): what every written file gets. Off
+    /// for Game preview, which draws a soft body by the host's deform.
+    bool expandSoft = true;
 };
 
 /// @brief What staging had to do to make @p source convertible as a profile.

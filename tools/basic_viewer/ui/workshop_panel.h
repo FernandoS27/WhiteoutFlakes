@@ -23,6 +23,7 @@
 #include "ui/pose_stage_editor.h"
 #include "ui/scene_merge_editor.h"
 #include "ui/scene_rescale_editor.h"
+#include "ui/soft_editor.h"
 #include "ui/track_set_editor.h"
 #include "whiteout/flakes/types.h"
 
@@ -50,7 +51,8 @@ const WorkshopToolInfo& WorkshopToolOf(WorkshopState::Tool tool);
 
 class WorkshopPanel {
 public:
-    explicit WorkshopPanel(UiContext& ctx);
+    /// @p soft is the Soft Body view, whose choice of points its panel reads.
+    WorkshopPanel(UiContext& ctx, SoftOverlay& soft);
 
     void Build();
 
@@ -102,6 +104,7 @@ private:
     PortraitEditor portrait_;
     FractureEditor fracture_;
     ExtentsEditor extents_;
+    SoftEditor soft_;
 };
 
 } // namespace whiteout::flakes

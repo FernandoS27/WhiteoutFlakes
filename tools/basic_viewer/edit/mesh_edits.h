@@ -105,9 +105,18 @@ struct MeshAxisState {
         u32 node = 0;
         std::vector<u32> sections;
     };
+    /// A soft channel's body, as its `sub` holds it: a removal that takes a
+    /// body's last mesh takes the body, and clears the subs that named it.
+    struct SoftChannel {
+        u32 channel = 0; ///< Index in the channel table.
+        u32 sub = 0;
+    };
     std::vector<Section> sections;
     std::vector<Gate> gates;
     std::vector<Shape> shapes;
+    /// The soft bodies, which name meshes, parts of them and places on them.
+    std::vector<wem::SoftBody> soft;
+    std::vector<SoftChannel> softChannels;
 };
 MeshAxisState CaptureMeshAxis(const wem::Model& model);
 void RestoreMeshAxis(wem::Model& model, const MeshAxisState& state);

@@ -2,7 +2,6 @@
 
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
-#if WDX_HAVE_MCP
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/model_formats.h"
@@ -14,12 +13,15 @@
 #include "features/sc2_animation_files.h"
 #include "features/wow_appearance.h"
 #include "imgui_palette.h"
+#if WDX_HAVE_MCP
 #include "ui/mcp_approval.h"
 #endif
 #include "capture/export_window.h"
 #include "color_pack.h"
+#include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/soft_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_commands.h"
 #include "edit/profile_edits.h"
@@ -693,6 +695,45 @@ void Ribbon::BuildWorkshopGroup() {
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", i18n::tr("fracture.simulate.tip"));
+            return;
+        }
+        // Soft Body: its points chosen and its softness painted in the view.
+        // Effects, playing and the bake come with their phases.
+        if (tool == WorkshopState::Tool::SoftBody) {
+            WorkshopState::Soft& soft = app.Edit().Workshop().soft;
+            if (ui::RibbonButton("##workshop.soft.choose", ui::Icon::PickFace, i18n::tr("soft.choose"),
+                                 soft.body == 0, soft.choosing))
+                soft.choosing = !soft.choosing;
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ui::Tooltip(hotkeys::WithKeys(i18n::tr("soft.choose.tip"), hotkeys::Hotkey::SoftChoose).c_str());
+            if (ui::RibbonButton("##workshop.soft.paint", ui::Icon::Paint, i18n::tr("soft.paint"), soft.body != 0,
+                                 soft.painting))
+                soft.TogglePaint();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ui::Tooltip(hotkeys::WithKeys(i18n::tr("soft.paint.tip"), hotkeys::Hotkey::SoftPaint).c_str());
+            // The panel's *Add*, from here: its menu opens there.
+            if (ui::RibbonButton("##workshop.soft.effect", ui::Icon::Effects, i18n::tr("soft.effect.add"),
+                                 soft.body != 0, false))
+                soft.adding = true;
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr("soft.effect.add.tip"));
+            const edit::EditSession* softSession = app.Edit().Session();
+            const bool clipped = softSession != nullptr && soft.body != 0 &&
+                                 edit::IsModelClip(softSession->Document(), softSession->ModelIndex(), soft.clip);
+            if (ui::RibbonButton("##workshop.soft.play", soft.playing ? ui::Icon::Pause : ui::Icon::Play,
+                                 i18n::tr(soft.playing ? "layers.pause" : "soft.play"), clipped, soft.playing))
+                soft.TogglePlay(edit::ClipMs(softSession->Document().clips[soft.clip]));
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ui::Tooltip(hotkeys::WithKeys(i18n::tr(clipped ? "soft.play.tip" : "soft.play.rest"),
+                                              hotkeys::Hotkey::PlayPause)
+                                .c_str());
+            // The strip's animation, baked: the clip's one bake, on the worker.
+            const bool bakes = clipped && !app.Edit().Baking() &&
+                               edit::SoftActsIn(softSession->Document(), softSession->ModelIndex(), soft.clip);
+            if (ui::RibbonButton("##workshop.soft.bake", ui::Icon::Animation, i18n::tr("soft.bake"), bakes, false))
+                app.Edit().StartBake({soft.clip});
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", i18n::tr("soft.bake.tip"));
             return;
         }
         // The Scene Merger takes a model in; every other tool, a donor.

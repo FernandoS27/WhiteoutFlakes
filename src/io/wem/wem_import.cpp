@@ -21,6 +21,9 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/meshes/remove.h>
 #include <whiteout/models/wem/parser.h>
+#include <whiteout/models/wem/physics/crossing.h>
+#include <whiteout/models/wem/physics/soft_bake.h>
+#include <whiteout/models/wem/physics/soft_region.h>
 #include <whiteout/models/wem/retarget.h>
 
 #include <algorithm>
@@ -407,6 +410,16 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         SynthesizeOrm(stagedDocument, profile, provider, result.diagnostics);
     }
     const wem::Document* source = staged.document;
+    // A viewed file plays what an export would (soft design §12): its soft
+    // bodies' lumps as bones, a baked clip's lump tracks as their keys. Edit
+    // Mode's host skins them itself, on the document's own nodes.
+    wem::Document expanded;
+    if (mdx.expandSoft && wem::CarriesSoft(*source)) {
+        expanded = *source;
+        wem::ExpandSoftToBones(expanded, profile, result.diagnostics);
+        wem::DropSoftForProfile(expanded, profile, result.diagnostics);
+        source = &expanded;
+    }
 
     // One converter per format, chosen by the profile's `formatId` — the same
     // join `ConverterRegistry::findForProfile` makes, spelled out because each
@@ -435,14 +448,18 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         NameIdTextures(*source, model);
         auto adapter = std::make_shared<MdxModelAdapter>(std::move(model), basePath, provider);
         // A cloth's drawn faces are moved by the editor's host, which rewrites
-        // their geosets (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.2).
-        if (!source->models.empty() && !source->models.front().physics.cloths.empty()) {
+        // their geosets (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.2); so are a
+        // soft body's (EDIT_MODE_SOFTBODY_DESIGN.md §10).
+        if (!source->models.empty() &&
+            (!source->models.front().physics.cloths.empty() || !source->models.front().physics.soft.empty())) {
             const wem::MdxExportMap map = wem::MdxExportMapOf(*source, 0, profile);
             const wem::Model& front = source->models.front();
+            const std::vector<std::vector<u8>> soft = wem::SoftSections(front);
             std::vector<i32> deformable;
             for (u32 m = 0; m < front.meshes.size() && m < map.geosetsOfMesh.size(); ++m)
                 for (u32 s = 0; s < front.meshes[m].sections.size() && s < map.geosetsOfMesh[m].size(); ++s)
-                    if (wem::hasFlag(front.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced))
+                    if (wem::hasFlag(front.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced) ||
+                        (m < soft.size() && s < soft[m].size() && soft[m][s] != 0))
                         deformable.push_back(static_cast<i32>(map.geosetsOfMesh[m][s]));
             adapter->SetDeformableGeosets(std::move(deformable));
         }

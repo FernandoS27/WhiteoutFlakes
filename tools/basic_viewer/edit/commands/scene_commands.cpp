@@ -337,9 +337,10 @@ CommandResult SceneQuery(CommandContext& context, const json::Value& args) {
                     item.set("materials", std::move(materials));
                 }
                 if (Wants(fields, "bounds")) {
+                    const wem::Extent box = MeshBox(mesh);
                     json::Value bounds = json::Value::object();
-                    bounds.set("min", Rounded(mesh.bounds.minimum));
-                    bounds.set("max", Rounded(mesh.bounds.maximum));
+                    bounds.set("min", Rounded(box.minimum));
+                    bounds.set("max", Rounded(box.maximum));
                     item.set("bounds", std::move(bounds));
                 }
                 if (Wants(fields, "skinned"))

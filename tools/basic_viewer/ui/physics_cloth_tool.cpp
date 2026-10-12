@@ -34,7 +34,7 @@ const wem::Mesh* ViewOf(const edit::EditSession& session, const edit::ElementVie
 
 ClothFaceTool::ClothFaceTool(UiContext& ctx, ElementOverlay& elements) : ctx_(ctx), elements_(elements) {}
 
-bool ClothFaceTool::Run(edit::EditSession& session, bool blocked) {
+bool ClothFaceTool::Run(edit::EditSession& session, bool blocked, bool wholeMeshes) {
     const edit::ElementScope scope = elements_.UvScope(session);
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const ImGuiIO& io = ImGui::GetIO();
@@ -59,16 +59,39 @@ bool ClothFaceTool::Run(edit::EditSession& session, bool blocked) {
         }
     };
 
-    // The hover: the face a click would take.
+    // What a pick that caught @p faces of @p mesh takes: them, or every face
+    // the mesh has. One thing either way, so a toggle never leaves half a mesh.
+    const auto taken = [&](u32 mesh, const std::vector<u32>& faces) -> const std::vector<u32>& {
+        if (!wholeMeshes || faces.empty())
+            return faces;
+        const u64 key = (session.Serial() << 32) ^ session.Generation();
+        if (wholeMesh_ != mesh || wholeFor_ != key) {
+            wholeMesh_ = mesh;
+            wholeFor_ = key;
+            whole_.clear();
+            const edit::PreparedMesh* prepared = scope.views.Of(mesh);
+            if (const wem::Mesh* shown = ViewOf(session, scope.views, mesh); shown && prepared) {
+                edit::ElementSelection all;
+                edit::RunElementCommand(all, edit::MeshLevel::Polygon, edit::ElementCommand::All, *shown,
+                                        prepared->points);
+                whole_ = all.polygons.Items();
+            }
+        }
+        return whole_;
+    };
+
+    // The hover: the face a click would take, or the mesh, which the caller
+    // lights whole.
     hoverMesh_ = ~0u;
     hover_.clear();
     const edit::ElementPick under = over ? edit::PickPolygon(targets, pick) : edit::ElementPick{};
-    if (under.Hit() && !drag_.Pressing() && !view.faceBrush) {
+    if (under.Hit() && !drag_.Pressing() && (wholeMeshes || !view.faceBrush)) {
         hoverMesh_ = under.mesh;
-        hover_ = {under.element};
+        if (!wholeMeshes)
+            hover_ = {under.element};
     }
 
-    if (view.faceBrush) {
+    if (view.faceBrush && !wholeMeshes) {
         // Paint faces in, or out with Ctrl, under a ring the size of the pin
         // brush's (Skin's brush select).
         const f32 radius = view.brushPixels * ImGuiDpiScale();
@@ -93,7 +116,7 @@ bool ClothFaceTool::Run(edit::EditSession& session, bool blocked) {
         return over || brushing_;
     }
 
-    if (over && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && under.Hit()) {
+    if (!wholeMeshes && over && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && under.Hit()) {
         // A double-click: the connected part, as the Polygon level's.
         const edit::PreparedMesh* prepared = scope.views.Of(under.mesh);
         if (const wem::Mesh* mesh = ViewOf(session, scope.views, under.mesh); mesh && prepared)
@@ -111,12 +134,17 @@ bool ClothFaceTool::Run(edit::EditSession& session, bool blocked) {
     if (step == ui::DragSelect::Step::Drag) {
         const edit::SelectCombine how = edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Drag);
         combine(how, wem::kInvalidIndex, {}, true);
+        // Whole meshes are caught behind one another too, as the Fracture's
+        // marquee catches them: a drag is how the view takes what another hides.
+        edit::PickView reach = pick;
+        reach.through = reach.through || wholeMeshes;
         for (const edit::ElementRegion& region : edit::PickElementsInPolygon(
-                 targets, pick, edit::MeshLevel::Polygon, elements_.UvNdc(drag_.Polygon())))
-            combine(how, region.mesh, region.elements, false);
+                 targets, reach, edit::MeshLevel::Polygon, elements_.UvNdc(drag_.Polygon())))
+            combine(how, region.mesh, taken(region.mesh, region.elements), false);
     } else if (step == ui::DragSelect::Step::Click) {
+        const std::vector<u32> one = under.Hit() ? std::vector<u32>{under.element} : std::vector<u32>{};
         combine(edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Click), under.mesh,
-                under.Hit() ? std::vector<u32>{under.element} : std::vector<u32>{}, true);
+                taken(under.mesh, one), true);
     }
     (void)model;
     Publish(session);

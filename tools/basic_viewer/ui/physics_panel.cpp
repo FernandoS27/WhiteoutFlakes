@@ -16,6 +16,7 @@
 #include "edit/physics_list.h"
 #include "edit/physics_simulate.h"
 #include "edit/physics_wheel_commands.h"
+#include "edit/pose_stage_edits.h"
 #include "edit/timeline_state.h"
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
@@ -444,6 +445,18 @@ const char* FixKey(edit::ProblemFix fix) {
         return "physics.problems.fix_fewer";
     case edit::ProblemFix::FullDetail:
         return "physics.problems.fix_full_detail";
+    case edit::ProblemFix::SoftRemake:
+        return "soft.remake.tip";
+    case edit::ProblemFix::SoftDetail:
+        return "physics.problems.fix_soft_detail";
+    case edit::ProblemFix::SoftRadius:
+        return "physics.problems.fix_soft_radius";
+    case edit::ProblemFix::SoftCopyAll:
+        return "physics.problems.fix_soft_copy_all";
+    case edit::ProblemFix::SoftLink:
+        return "soft.fix.link.tip";
+    case edit::ProblemFix::SoftSplit:
+        return "soft.fix.split.tip";
     case edit::ProblemFix::RemoveClothBone:
         return "physics.problems.fix_remove_bone";
     default:
@@ -679,7 +692,7 @@ void PhysicsPanel::BuildClipTab(edit::EditSession& session) {
     };
     const auto name = [&](u32 of) { return of < document.clips.size() ? document.clips[of].name : std::string("?"); };
     const bool baked = clip.physics && clip.physics->baked;
-    const bool outOfDate = baked && clip.physics->baked->inputs != wem::BakeInputs(document, c);
+    const bool outOfDate = baked && !wem::BakeInDate(document, c);
 
     // ---- The clip, its state and the Bake ▾ menu (§8.1) ----
     char title[160];
@@ -3179,6 +3192,9 @@ void PhysicsPanel::BuildProblems(edit::EditSession& session) {
                 ctx_.app.Edit().StartBake({fixing.clip});
             else if (edit::ClipFix(fixing.fix))
                 session.Commit(edit::FixClipProblem(session.Document(), session.ModelIndex(), fixing));
+            else if (edit::StageFix(fixing.fix))
+                session.Commit(edit::FixStageProblem(session.Document(), session.ModelIndex(), fixing,
+                                                     T("edit.constraints.kind.link")));
             else
                 session.Commit(edit::FixProblem(session.Document(), session.ModelIndex(), fixing));
         }

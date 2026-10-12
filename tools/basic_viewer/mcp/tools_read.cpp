@@ -20,6 +20,7 @@
 #include "mcp/uv_layout.h"
 #include "edit/anim_trail.h"
 #include "edit/checkpoint_restore.h"
+#include "edit/commands/command_args.h"
 #include "edit/commands/command_registry.h"
 #include "edit/commands/element_offer.h"
 #include "edit/commands/physics_jobs.h"
@@ -287,8 +288,9 @@ bool SelectionShapes(edit::EditSession& session, SheetOverlay& overlay, std::pai
     if (level == edit::MeshLevel::Mesh) {
         for (const u32 m : session.MeshPicks().Items())
             if (m < model.meshes.size() && model.meshes[m].faceCount()) {
-                grow(model.meshes[m].bounds.minimum);
-                grow(model.meshes[m].bounds.maximum);
+                const wem::Extent mesh = edit::commands::MeshBox(model.meshes[m]);
+                grow(mesh.minimum);
+                grow(mesh.maximum);
             }
     } else {
         std::vector<u32> meshes;

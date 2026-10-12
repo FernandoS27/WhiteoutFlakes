@@ -1038,6 +1038,8 @@ CommandResult RigFix(CommandContext& context, const json::Value& json) {
     const PhysicsProblem problem = problems[index];
     if (problem.fix == ProblemFix::Bake || problem.fix == ProblemFix::Rebake)
         return CommandResult::Fail("That row is fixed by baking its clip: run physics_sim bake.");
+    if (StageFix(problem.fix))
+        return CommandResult::Fail("That row is fixed by linking the body's loose bones: run soft_link.");
     if (problem.fix == ProblemFix::None)
         return CommandResult::Fail("That row has no fix of its own: " + Sentence(problem));
     return Run(context, json, "Fixed: " + Sentence(problem), [&](wem::Document& d, u32 m) {

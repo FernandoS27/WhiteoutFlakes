@@ -2,8 +2,12 @@
 
 #include "edit/euler.h"
 
+#include <whiteout/models/wem/bounds.h>
+#include <whiteout/models/wem/geometry/mesh.h>
+
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace whiteout::flakes::edit::commands {
 
@@ -44,6 +48,21 @@ json::Value Str(std::string_view s) {
 
 json::Value Num(f64 n) {
     return json::Value::number(n);
+}
+
+wem::Extent MeshBox(const wem::Mesh& mesh) {
+    const wem::Extent& stored = mesh.bounds;
+    const std::span<const Vector3f> points =
+        mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    if (points.empty() || stored.maximum.x > stored.minimum.x || stored.maximum.y > stored.minimum.y ||
+        stored.maximum.z > stored.minimum.z)
+        return stored;
+    wem::Extent box;
+    wem::ResetExtent(box);
+    for (const Vector3f& point : points)
+        wem::GrowExtent(box, point);
+    wem::FinishExtent(box);
+    return box;
 }
 
 std::string Args::String(std::string_view key, std::string fallback) const {

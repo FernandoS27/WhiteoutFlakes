@@ -77,6 +77,13 @@ struct LayerStripRows {
 };
 LayerStripRows LayerStripHeights(const ViewerApp& app);
 
+/// The Soft Body tool's strip (ui/soft_strip.h), up while its panel is on a
+/// body: its transport, its ruler, and a row an effect, from two rows to as
+/// many as fit a third of the window.
+using SoftStripRows = LayerStripRows;
+bool SoftStripUp(const ViewerApp& app);
+SoftStripRows SoftStripHeights(const ViewerApp& app);
+
 /// Physics ▸ Simulate's strip (ui/physics_timeline.h): its controls, its
 /// ruler and a lane a row, as many as it has or as its top edge was dragged
 /// to, from three to a third of the window (EDIT_MODE_PHYSICS_BAKE_DESIGN.md

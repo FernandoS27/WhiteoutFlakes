@@ -30,6 +30,10 @@ struct EditService::BakeStatus {
     /// Each cloth baked into its bones, its fit's error the worst of its
     /// clips' (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §10.2).
     std::vector<wem::BakeReport::ClothLine> cloths;
+    /// Each soft body the bake carried, over all its clips: the lumps keyed
+    /// in any, the keys in all, and the worst clip's *within* and *follows*
+    /// (EDIT_MODE_SOFTBODY_DESIGN.md §11.2).
+    std::vector<wem::BakeReport::SoftLine> soft;
 };
 
 } // namespace whiteout::flakes

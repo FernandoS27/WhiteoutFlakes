@@ -45,6 +45,8 @@ ToolOutcome RunPhysicsSim(ToolContext& context);
 /// scene_edit: merge reads its donor inside the allowed folders, retopo
 /// solves as a job; every other op is RunCommandTool's.
 ToolOutcome RunSceneEdit(ToolContext& context);
+/// The soft_body router: every op a command, but bake a job.
+ToolOutcome RunSoftBody(ToolContext& context);
 ToolOutcome RunJobStatus(ToolContext& context);
 // tools_script.cpp (MCP_SERVER_PLAN.md N8)
 /// script_run: a Lua script against the registry, as one journal group.

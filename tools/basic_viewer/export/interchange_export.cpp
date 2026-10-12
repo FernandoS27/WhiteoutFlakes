@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/crossing.h>
+#include <whiteout/models/wem/physics/soft_bake.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/textures/pbr_bake.h>
 #include <whiteout/textures/png/writer.h>
@@ -190,6 +191,12 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     if (wem::CarriesCloth(document)) {
         wem::ExpandClothToBones(document, wem::ProfileId::Generic, report.diagnostics);
         wem::DropClothForProfile(document, wem::ProfileId::Generic, report.diagnostics);
+    }
+    // A soft body's lumps go as joints, a baked clip's lump tracks as their
+    // keys (EDIT_MODE_SOFTBODY_DESIGN.md §12).
+    if (wem::CarriesSoft(document)) {
+        wem::ExpandSoftToBones(document, wem::ProfileId::Generic, report.diagnostics);
+        wem::DropSoftForProfile(document, wem::ProfileId::Generic, report.diagnostics);
     }
     wem::ResampleForTarget(document, wem::ProfileId::Generic, wem::GameOf(document.defaultProfile),
                            report.diagnostics);

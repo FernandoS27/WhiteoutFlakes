@@ -21,8 +21,14 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <span>
 #include <thread>
 #include <vector>
+
+namespace whiteout::models::wem {
+struct SoftModesCache;
+struct SoftRun;
+} // namespace whiteout::models::wem
 
 namespace whiteout::flakes::edit {
 
@@ -107,11 +113,32 @@ struct SimulateRow {
         World,
         ClothHeader,
         Cloth,
+        // The soft bodies' (EDIT_MODE_SOFTBODY_DESIGN.md §15): where each one's
+        // effects act in the clip. Read here; placed in the Soft Body tool.
+        SoftHeader,
+        Soft,
     };
     Kind kind = Kind::Rig;
-    u32 record = 0;               ///< Rig, body or cloth id.
-    u32 index = wem::kInvalidIndex; ///< Rig, body or cloth index; field node; world force.
+    u32 record = 0;               ///< Rig, body, cloth or soft body id.
+    u32 index = wem::kInvalidIndex; ///< Rig, body, cloth or soft body index; field node; world force.
 };
+
+/// A stretch of a clip in which an effect of a soft body acts: what a *Soft
+/// bodies* row draws.
+struct SoftRowSpan {
+    u32 effect = 0; ///< Its id in its body.
+    u32 startMs = 0;
+    u32 endMs = 0;
+    u32 easeInMs = 0;
+    u32 easeOutMs = 0;
+    /// On *In every animation* with no span of its own here: the whole clip.
+    bool everywhere = false;
+    bool operator==(const SoftRowSpan&) const = default;
+};
+/// Soft body @p body's spans in @p clip, effect after effect in the order they
+/// run: each span placed there, or the whole clip for an effect that is on in
+/// every animation and places none. An effect that is off has none.
+std::vector<SoftRowSpan> SoftRowSpans(const wem::Document& document, u32 model, u32 clip, u32 body);
 /// The strip's rows for @p clip, as the view's folds and hiding leave them.
 std::vector<SimulateRow> SimulateRows(const wem::Document& document, u32 model, u32 clip,
                                       const PhysicsViewOptions& view);
@@ -326,9 +353,26 @@ private:
     std::thread thread_;
 };
 
+/// The soft pass over a recording (soft design §10, §11.1): every soft body of
+/// the clip's model stepped over the clip's own steps of @p run, on the poses
+/// Simulate shows there, so what swings swings on a ragdoll's fall. One entry a
+/// soft body, in the set's order; one with no effect, or that never moves, has
+/// no lumps. @p cancel stops it between bodies; @p modes may be null.
+std::vector<wem::SoftRun> SoftOverRecording(const wem::Document& document, const wem::BakeRun& run,
+                                            const std::atomic<bool>* cancel = nullptr,
+                                            wem::SoftModesCache* modes = nullptr);
+
+/// Every lump's departure at @p step of @p run as @p soft holds it, body after
+/// body in @p model's order: what `wem::SoftDeformer::palette` takes. A body
+/// whose entry is not of its lumps as they now are is at rest. Empty when no
+/// body has one.
+std::vector<wem::Transform> SoftRecordedDepartures(const wem::Document& document, u32 model, const wem::BakeRun& run,
+                                                   std::span<const wem::SoftRun> soft, u32 step);
+
 /// The recording of a clip (§6), made on a worker of its own, one at a time: a
 /// new one asked for cancels the one running. The worker runs on a copy whose
-/// meshes are emptied but a cloth's, the only ones a run reads.
+/// meshes are emptied but a cloth's and a soft body's, the only ones a run
+/// reads.
 class SimulateRecorder {
 public:
     SimulateRecorder() = default;
@@ -337,8 +381,9 @@ public:
     SimulateRecorder& operator=(const SimulateRecorder&) = delete;
 
     /// @p clip of @p document, for session @p session: nothing when the
-    /// recording held or running is already of these inputs.
-    void Want(const wem::Document& document, u32 model, u32 clip, u64 session);
+    /// recording held or running is already of these inputs. With @p soft the
+    /// soft pass runs over the recording once it is made (`SoftOverRecording`).
+    void Want(const wem::Document& document, u32 model, u32 clip, u64 session, bool soft = false);
     /// Collects a finished run. Host thread, once a frame.
     void Poll();
     /// Blocks until the run in flight is done, and collects it: the shots'.
@@ -350,6 +395,10 @@ public:
     std::shared_ptr<const wem::BakeRun> Shared() const {
         return recording_;
     }
+    /// The soft bodies at @p step of the recording held, as
+    /// `SoftRecordedDepartures` gives them; empty when it was not asked for
+    /// with them, or none moves.
+    std::vector<wem::Transform> SoftDepartures(const wem::Document& document, u32 model, u32 step) const;
     bool Running() const {
         return job_ != nullptr;
     }
@@ -371,12 +420,18 @@ private:
         std::atomic<bool> done{false};
         wem::BakeProgress progress;
         wem::BakeRun run;
+        std::shared_ptr<std::vector<wem::SoftRun>> soft;
     };
     void Stop();
 
     std::shared_ptr<Job> job_;
     std::thread thread_;
     std::shared_ptr<const wem::BakeRun> recording_;
+    std::shared_ptr<const std::vector<wem::SoftRun>> soft_;
+    /// The bodies' ways of swinging, kept from one recording to the next: read
+    /// by the worker alone, and only one runs at a time.
+    std::shared_ptr<wem::SoftModesCache> modes_;
+    bool withSoft_ = false;
     u64 wanted_ = 0;
     u32 clip_ = wem::kInvalidIndex;
     u64 session_ = 0;

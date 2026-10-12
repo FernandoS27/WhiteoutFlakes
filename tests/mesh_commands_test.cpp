@@ -341,6 +341,26 @@ TEST_CASE("mesh_bevel rounds a box's rim; a lathe turns a closed vase", "[mcp][m
     CHECK(session.Document().models[session.ModelIndex()].meshes.size() == meshes);
 }
 
+TEST_CASE("A mesh whose file stored no extent reads the box round its points", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box","at":[30,0,0]})");
+    // As a Reforged geoset reads: all zeros.
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    for (wem::Mesh& mesh : model.meshes)
+        if (mesh.name == "Box")
+            mesh.bounds = {};
+    const commands::CommandResult listed = Ok(session, "scene_query", R"({"kind":"meshes","fields":["handle","bounds"]})");
+    const json::Value* bounds = listed.data.arrayOf("items").at(listed.data.arrayOf("items").size() - 1).find("bounds");
+    REQUIRE(bounds != nullptr);
+    // A box of size 10 reaches ten each way from where it is put.
+    CHECK(bounds->find("min")->at(0).asF32() == 20.0f);
+    CHECK(bounds->find("max")->at(0).asF32() == 40.0f);
+    const commands::CommandResult info = Ok(session, "mesh_info", R"({"mesh":"Box"})");
+    const json::Value* read = info.data.arrayOf("meshes").at(0).find("bounds");
+    REQUIRE(read != nullptr);
+    CHECK(read->find("max")->at(2).asF32() - read->find("min")->at(2).asF32() == 20.0f);
+}
+
 TEST_CASE("mesh_info and validate read a box with a hole", "[mcp][mesh]") {
     edit::EditSession session = NewSession();
     Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");

@@ -198,6 +198,7 @@ McpHost::McpHost(ViewerApp& app) : app_(app) {
         {"uv_edit", RunCommandTool},
         {"skin_edit", RunCommandTool},
         {"scene_edit", RunSceneEdit},
+        {"soft_body", RunSoftBody},
     };
 }
 
