@@ -43,7 +43,7 @@ namespace {
 void AddRig(mdx::Model& model) {
     struct Bone {
         const char* name;
-        i32 parent;
+        u32 parent;
         Vector3f pivot;
     };
     const Bone bones[5]{{"root", mdx::Node::NO_PARENT, {0, 0, 0}},

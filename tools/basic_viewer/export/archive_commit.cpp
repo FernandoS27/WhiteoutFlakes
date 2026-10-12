@@ -221,7 +221,8 @@ std::string CommitModelPath(const fs::path& archive, ArchiveKind kind, CommitGam
     const std::optional<::whiteout::storages::mpq::Storage> storage =
         ::whiteout::storages::mpq::Storage::open(io::PathToUtf8(archive));
     if (storage) {
-        const std::string leaf = io::PathToUtf8(io::FsPathFromUtf8(fallback).filename());
+        // Cut by hand: `fs::path::filename` does not split on `\` off Windows.
+        const std::string leaf = fallback.substr(fallback.find_last_of("\\/") + 1);
         if (std::optional<std::string> existing = ExistingModelPath(storage->listFiles(), leaf))
             return *existing;
     }

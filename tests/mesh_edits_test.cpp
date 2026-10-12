@@ -373,7 +373,8 @@ TEST_CASE("white writes no bag entry", "[mesh_edits]") {
     REQUIRE(f.Write({3}, [](edit::MeshProps& p) { p.tint.color = Vector3f{1, 1, 1}; }));
     for (const wem::NativeBag::Entry& entry : f.Model().meshes[3].sections[0].native.entries)
         CHECK(entry.name.rfind("geosetColor", 0) != 0);
-    const mdx::GeosetAnimation* record = RecordFor(f.Export(), f.GeosetOf(3));
+    const mdx::Model out = f.Export();
+    const mdx::GeosetAnimation* record = RecordFor(out, f.GeosetOf(3));
     REQUIRE(record != nullptr);
     CHECK(record->color.x == 1.0f);
     CHECK(record->alpha == 0.5f);
@@ -640,7 +641,8 @@ TEST_CASE("an absorbed channel stops driving, and the popup counts only keys tha
         CHECK(invalidated == 1);
         for (u32 m = 0; m < f.Model().meshes.size(); ++m)
             CHECK(edit::AnimationsKeyingMesh(f.Doc(), 0, m) == 0);
-        const mdx::GeosetAnimation* record = RecordFor(f.Export(), f.GeosetOf(0));
+        const mdx::Model out = f.Export();
+        const mdx::GeosetAnimation* record = RecordFor(out, f.GeosetOf(0));
         CHECK((record == nullptr || !record->alphaTracks.isUsed));
     }
     SECTION("keyed the same: nothing to say, and the primary's keys play") {
@@ -653,7 +655,8 @@ TEST_CASE("an absorbed channel stops driving, and the popup counts only keys tha
             CHECK(d.kind != edit::MergeDifference::Kind::Keyed);
         REQUIRE(f.Merge({0, 4}, 0));
         CHECK(edit::AnimationsKeyingMesh(f.Doc(), 0, 0) == 1);
-        const mdx::GeosetAnimation* record = RecordFor(f.Export(), f.GeosetOf(0));
+        const mdx::Model out = f.Export();
+        const mdx::GeosetAnimation* record = RecordFor(out, f.GeosetOf(0));
         REQUIRE(record != nullptr);
         CHECK(record->alphaTracks.isUsed);
     }

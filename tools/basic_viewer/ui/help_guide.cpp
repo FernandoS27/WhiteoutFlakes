@@ -7,6 +7,7 @@
 #include "settings_ini.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -46,12 +47,8 @@ std::string FileAddress(const fs::path& page) {
 // theme in its address, where the guide's pages read it (scripts/guide.py). The
 // system starts a browser on a file's path and nothing after it, so the theme
 // cannot ride on the guide's own page. Empty when it cannot be written.
-fs::path WriteGuideDoor(const fs::path& page, bool light) {
-    std::error_code ec;
-    const fs::path temp = fs::temp_directory_path(ec);
-    if (ec)
-        return {};
-    const fs::path door = temp / "WhiteoutFlakesGuide.html";
+fs::path WriteGuideDoor(const fs::path& folder, const fs::path& page, bool light) {
+    const fs::path door = folder / "WhiteoutFlakesGuide.html";
     const std::string address = FileAddress(page) + (light ? "?theme=light" : "?theme=dark");
     std::ofstream out(door, std::ios::binary | std::ios::trunc);
     // On the guide's own ground (guide.css), so the moment before it moves on
@@ -64,6 +61,26 @@ fs::path WriteGuideDoor(const fs::path& page, bool light) {
     out.flush();
     return out ? door : fs::path{};
 }
+
+#if defined(__APPLE__)
+// Safari reads a local page's files only from under the folder of the file it
+// was asked to open: a door in the temp folder is refused the guide, and a
+// chapter opened by itself is refused `../guide.css`. So the door stands at the
+// root of a copy of @p guide in the user's cache, the bundle being read-only.
+// Empty when the copy cannot be made.
+fs::path GuideCopyForBrowser(const fs::path& guide) {
+    const char* home = std::getenv("HOME");
+    if (!home || !*home)
+        return {};
+    const fs::path copy = fs::path(home) / "Library" / "Caches" / "WhiteoutFlakes" / "guide";
+    std::error_code ec;
+    fs::create_directories(copy, ec);
+    if (ec)
+        return {};
+    fs::copy(guide, copy, fs::copy_options::recursive | fs::copy_options::update_existing, ec);
+    return ec ? fs::path{} : copy;
+}
+#endif
 
 } // namespace
 
@@ -91,11 +108,23 @@ bool OpenGuide(const DocumentState& state, bool launch) {
         return false;
     // The guide wears the interface's theme, dark or light.
     const bool light = ActiveInterfaceTheme() == InterfaceTheme::Light;
-    const fs::path door = WriteGuideDoor(page, light);
     // Said in the log, for when no browser answers.
     std::cerr << "[viewer] Guide: " << io::PathToUtf8(page) << " (" << (light ? "light" : "dark") << ")\n";
-    if (launch)
-        platform::OpenInBrowser(door.empty() ? page : door);
+    if (!launch)
+        return true;
+    std::error_code ec;
+    fs::path shown = page;
+    fs::path folder = fs::temp_directory_path(ec);
+#if defined(__APPLE__)
+    const fs::path guide = AssetDir() / "guide";
+    if (const fs::path copy = GuideCopyForBrowser(guide); !copy.empty()) {
+        shown = copy / page.lexically_relative(guide);
+        folder = copy;
+        ec.clear();
+    }
+#endif
+    const fs::path door = ec ? fs::path{} : WriteGuideDoor(folder, shown, light);
+    platform::OpenInBrowser(door.empty() ? shown : door);
     return true;
 }
 

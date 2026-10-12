@@ -70,6 +70,9 @@ i32 RunMultiSceneTest(const GateContext& ctx) {
             pipe.RenderViewport(vp);
             pipe.Present(target);
         }
+        // The capture slot is read once its copy has run: Metal submits it
+        // asynchronously, and an unfinished slot still holds an older frame.
+        pipe.Gfx()->WaitIdle();
         const std::optional<Readback> frame = ReadFrame(pipe, target, kSmokeTargetSize, kSmokeTargetSize);
         return frame ? std::optional<MeanRgb>(Mean(frame->rgba, kSmokeTargetSize * kSmokeTargetSize))
                      : std::nullopt;

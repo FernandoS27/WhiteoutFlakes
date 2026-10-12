@@ -539,7 +539,8 @@ wdx_add_edit_test(tool_fields_test tool_fields_test.cpp)
 wdx_add_edit_test(tool_caddy_test tool_caddy_test.cpp
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/tool_caddy.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/hotkeys.cpp"
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/localization.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_ribbon.cpp")
 # The command keys: the table, its text in the ini, and where two collide.
 wdx_add_test(hotkeys_test hotkeys_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/hotkeys.cpp"
