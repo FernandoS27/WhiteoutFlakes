@@ -94,8 +94,9 @@ struct AnimTransferOptions {
     bool matchBind = true;
     /// Motion measured from both models' Stand at its first frame rather than
     /// from their binds, when both have a Stand and are posed more alike there
-    /// than in their binds. Two models on one skeleton share a bind.
-    bool fromStand = true;
+    /// than in their binds. Two models on one skeleton share a bind. Off unless
+    /// asked for: it spoils more pairs than it helps.
+    bool fromStand = false;
     /// Scale keys carried as the donor's ratio to its rest.
     bool scale = true;
     /// Samples per second; every donor key time is sampled as well.

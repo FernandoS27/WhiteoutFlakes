@@ -450,7 +450,7 @@ TEST_CASE("Two models on one skeleton are measured from their bind, whatever the
     const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
     edit::AnimTransferOptions options;
     options.reduceDegrees = 0.0f;
-    REQUIRE(options.fromStand);
+    options.fromStand = true;
     const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
     REQUIRE(report.ok());
     CHECK_FALSE(report.fromStand);
@@ -496,6 +496,7 @@ TEST_CASE("A donor bound leaning is measured from the Stands, where both stand",
     const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
     edit::AnimTransferOptions options;
     options.reduceDegrees = 0.0f;
+    options.fromStand = true;
     options.clips = {ClipNamed(donor, "Stand")};
     const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
     REQUIRE(report.ok());
@@ -508,9 +509,10 @@ TEST_CASE("A donor bound leaning is measured from the Stands, where both stand",
         CHECK(Degrees(WorldTurn(ourRest.frame[n], made.frame[n]), Quaternion::identity()) < 0.1f);
     }
 
-    // Unticked, the binds it is: ours tips back as far as the donor's Stand does.
+    // Unticked, as it starts, the binds it is: ours tips back as far as the
+    // donor's Stand does.
     wem::Document forced = Document(Model(Figure(kOurs, true, 1.0f), false, {}));
-    options.fromStand = false;
+    options.fromStand = edit::AnimTransferOptions{}.fromStand;
     const edit::AnimTransferReport plain = edit::TransferAnimations(forced, 0, donor, 0, map, options);
     REQUIRE(plain.ok());
     CHECK_FALSE(plain.fromStand);
@@ -734,8 +736,8 @@ TEST_CASE("Corpus pair transfer report", "[.workshop-corpus]") {
     options.matchBind = std::getenv("WDX_WORKSHOP_BIND") != nullptr;
     if (!std::getenv("WDX_WORKSHOP_REDUCE"))
         options.reduceDegrees = 0.0f;
-    if (std::getenv("WDX_WORKSHOP_NO_STAND"))
-        options.fromStand = false;
+    if (std::getenv("WDX_WORKSHOP_STAND"))
+        options.fromStand = true;
     const edit::AnimTransferOptions asPanel;
     u32 donorClip = edit::TransferableClips(donor, 0).front();
     if (const char* clipName = std::getenv("WDX_WORKSHOP_CLIP"))
