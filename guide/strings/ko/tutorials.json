@@ -15,9 +15,9 @@
   "uv.meta": "{{UIT:ribbon.mode.uv}} · 열 단계 · 게임 필요 없음: 집은 작업 전과 후 모두 샘플 폴더에 있음",
 
   "mats.alt": "색칠된 집: 파란 슬레이트 지붕, 회반죽 위의 어두운 목재 골조, 불 켜진 창문, 돌 기단.",
-  "mats.title": "집의 프로필과 머티리얼",
-  "mats.text": "맵을 입힌 집이 Classic 프로필 옆에 Reforged 프로필을 얻고, 그린 그림 세 장이 텍스처로 들어오고, 그것들로 머티리얼을 만들어, 메시에 입힙니다. 그런 다음 집을 조금 구부리고 저장합니다.",
-  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.mesh}} · 열 단계 · 집과 그림은 샘플 폴더에 있음. 건너뛸 수 있는 한 단계는 Warcraft III의 파일을 읽음",
+  "mats.title": "집의 머티리얼과 노멀",
+  "mats.text": "맵을 입힌 집이 Classic 프로필 옆에 Reforged 프로필을 얻고, 그린 그림 세 장이 텍스처로 들어오고, 그것들로 머티리얼을 만들어, 메시에 입힙니다. 그런 다음 집을 조금 구부리고, 탄젠트를 만들고, 저장합니다.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.mesh}}, {{UIT:ribbon.mode.normals}} · 열 단계 · 집과 그림은 샘플 폴더에 있음",
   "mana.alt": "보랏빛 마블 무늬 몸을 한 Warcraft III의 물의 정령이 연한 파란색 물보라 속에 서 있습니다.",
   "mana.title": "마나 정령",
   "mana.text": "Warcraft III의 물의 정령을 분수의 프레임 쉰 장으로 다시 칠하고, 그 프레임을 루프로 재생시키고, 무늬가 몸 위를 흘러가게 합니다.",

@@ -15,9 +15,9 @@
   "uv.meta": "{{UIT:ribbon.mode.uv}} · dieci passi · non richiede un gioco: la casa è nella cartella samples, prima e dopo",
 
   "mats.alt": "La casa dipinta: un tetto di ardesia blu, telai di legno scuro sull'intonaco, finestre illuminate e una base di pietra.",
-  "mats.title": "Profili e materiali per la casa",
-  "mats.text": "La casa mappata riceve un profilo Reforged accanto a quello Classic, tre immagini dipinte entrano come texture, con esse si crea un materiale, e la mesh lo riceve da indossare. Poi la casa viene piegata un po' e salvata.",
-  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}} e {{UIT:ribbon.mode.mesh}} · dieci passi · la casa e le sue immagini sono nella cartella samples; un passo che puoi saltare legge i file di Warcraft III",
+  "mats.title": "Materiali e normali per la casa",
+  "mats.text": "La casa mappata riceve un profilo Reforged accanto a quello Classic, tre immagini dipinte entrano come texture, con esse si crea un materiale, e la mesh lo riceve da indossare. Poi la casa viene piegata un po', le sue tangenti vengono costruite, e viene salvata.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.mesh}} e {{UIT:ribbon.mode.normals}} · dieci passi · la casa e le sue immagini sono nella cartella samples",
   "mana.alt": "L'Elementale dell'Acqua di Warcraft III con un corpo viola e marmorizzato, in piedi in uno spruzzo d'acqua azzurra.",
   "mana.title": "Un elementale del mana",
   "mana.text": "L'Elementale dell'Acqua di Warcraft III viene ridipinto con i cinquanta fotogrammi di una fontana, i fotogrammi vengono messi in riproduzione in ciclo, e il motivo viene fatto scorrere sul suo corpo.",

@@ -185,9 +185,5 @@
       {"n": 1, "box": [540, 220, 40, 40]},
       {"n": 2, "box": [1340, 153, 100, 18]}
     ]
-  },
-  "mats-rows-now": {
-    "panel": "edit-mesh", "model": "$SAMPLES/SimpleHousePainted.wem",
-    "crop": {"box": [1284, 350, 302, 184]}
   }
 }

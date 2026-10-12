@@ -158,7 +158,7 @@
   "paint.1": "按功能區{{UI:ribbon.group.document}}群組裡的{{UI:ribbon.export}}，選擇{{UI:menu.file.export_fbx}}。",
   "paint.2": "開啟的對話方塊會說明它寫出什麼：「{{UIT:dialog.fbx.prompt}}」這棟房子沒有骨架也沒有動畫，所以檔案的全部內容就是網格和它的展開圖。",
   "paint.3": "用你平常繪圖的程式開啟這個 <code>.fbx</code>。Substance 3D Painter、ArmorPaint、3DCoat 和 Blender 是直接在模型上繪製，再把紋理寫出成圖片。Photoshop、GIMP 和其他 2D 編輯器則是畫在平面圖片上；用這類程式時，先讓某個 3D 程式把配置寫出來，當作繪製時的底稿。",
-  "paint.p2": "畫好的圖片透過<a href=\"materials.html\">材質</a>帶回來。在它的{{UI:mat.panel.tab.textures}}分頁上，{{UI:tex.new}}再{{UI:tex.new.disk}}就把圖片加入模型，然後以它建立一個材質：「{{UIT:mat.new.tip}}」<a href=\"tutorial-materials.html\">房子的設定檔與材質</a>用這棟房子一步一步示範了做法。",
+  "paint.p2": "畫好的圖片透過<a href=\"materials.html\">材質</a>帶回來。在它的{{UI:mat.panel.tab.textures}}分頁上，{{UI:tex.new}}再{{UI:tex.new.disk}}就把圖片加入模型，然後以它建立一個材質：「{{UIT:mat.new.tip}}」<a href=\"tutorial-materials.html\">房子的材質與法線</a>用這棟房子一步一步示範了做法。",
   "paint.p3": "<code>samples</code> 資料夾的 <code>House</code> 資料夾裡，有一組用這種方式畫好的圖：<code>House_Albedo.dds</code>、<code>House_Normal.dds</code> 和 <code>House_ORM.dds</code>。它們是照著錄影的展開圖畫的，所以適用於 <code>SimpleHouseUnwrapped.wem</code>。你自己做的展開圖會把島放在別的位置，需要另外為它繪製。",
   "paint.note": "<strong>等展開圖定案了再繪製。</strong>紋理是針對某一份配置繪製的：事後移動一個島，顏料就不再落在原本的位置。<a href=\"uv.html\">UV</a> 頁面說明了如何透過第二個 UV 集，在改變展開圖的同時保留彩繪。"
 }

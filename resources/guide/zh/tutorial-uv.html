@@ -179,18 +179,18 @@
 <a class="sec" href="tutorial-uv.html#paint">接下来：给它上色</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-materials">
-<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的配置与材质</a>
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的材质与法线</a>
 <a class="sec" href="tutorial-materials.html#tools">用到的东西</a>
 <a class="sec" href="tutorial-materials.html#open">1. 打开房子</a>
 <a class="sec" href="tutorial-materials.html#profile">2. 一个 Reforged 配置</a>
-<a class="sec" href="tutorial-materials.html#empty">3. 看看缺什么</a>
-<a class="sec" href="tutorial-materials.html#disk">4. 把画引入进来</a>
-<a class="sec" href="tutorial-materials.html#more">5. 再加三个，走另外两扇门</a>
-<a class="sec" href="tutorial-materials.html#material">6. 材质</a>
-<a class="sec" href="tutorial-materials.html#second">7. 给 Classic 的第二个材质</a>
-<a class="sec" href="tutorial-materials.html#assign">8. 给网格指定材质</a>
-<a class="sec" href="tutorial-materials.html#bend">9. 把它掰弯一点</a>
-<a class="sec" href="tutorial-materials.html#save">10. 查看并保存</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 把画引入进来</a>
+<a class="sec" href="tutorial-materials.html#material">4. 材质</a>
+<a class="sec" href="tutorial-materials.html#second">5. 给 Classic 的第二个材质</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 给网格指定材质</a>
+<a class="sec" href="tutorial-materials.html#look">7. 再换两种方式看看它</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 把它掰弯一点</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法线与切线</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看看整体，然后保存</a>
 <a class="sec" href="tutorial-materials.html#next">接下来</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-mana">
@@ -486,7 +486,7 @@
   <li>打开的对话框说明了它写出什么：“将此模型写为 Autodesk FBX，包含骨骼、蒙皮和动画。”这座房子没有骨架，也没有动画，所以网格和它的展开图就是文件的全部。</li>
   <li>用你作画的软件打开这个 <code>.fbx</code>。Substance 3D Painter、ArmorPaint、3DCoat 和 Blender 直接在模型上作画，并把纹理写成一张图片。Photoshop、GIMP 和其他 2D 编辑器画的是平面图片；用这些软件时，先让某个 3D 程序把布局写出来，作为底稿在上面画。</li>
 </ol>
-<p>画好的图片通过<a href="materials.html">材质</a>回来。在它的<span class="ui">纹理</span>选项卡上，先按<span class="ui">新建</span>，再按<span class="ui">从磁盘</span>，把图片加入模型，然后以它为基础建一个材质：“以选中的纹理添加一个材质，写入此模型包含的每个配置。”<a href="tutorial-materials.html">房子的配置与材质</a>用这座房子一步一步地做了这件事。</p>
+<p>画好的图片通过<a href="materials.html">材质</a>回来。在它的<span class="ui">纹理</span>选项卡上，先按<span class="ui">新建</span>，再按<span class="ui">从磁盘</span>，把图片加入模型，然后以它为基础建一个材质：“以选中的纹理添加一个材质，写入此模型包含的每个配置。”<a href="tutorial-materials.html">房子的材质与法线</a>用这座房子一步一步地做了这件事。</p>
 <p><code>samples</code> 文件夹的 <code>House</code> 文件夹里有一套这样画出来的图：<code>House_Albedo.dds</code>、<code>House_Normal.dds</code> 和 <code>House_ORM.dds</code>。它们是照着录像里的展开图画的，所以与 <code>SimpleHouseUnwrapped.wem</code> 相配。你自己做的展开图把岛放在别的位置，需要另画一套。</p>
 <div class="note"><p><strong>展开图定稿之后再画。</strong>纹理是为某一个布局画的：画完之后再移动一个岛，颜料就不再落在原来的位置。<a href="uv.html">UV</a> 一页说明了怎样借助第二个 UV 集，在更改展开图的同时保留画好的内容。</p></div>
 

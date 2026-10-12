@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tutorial: profiles and materials for the house - WhiteoutFlakes Guide</title>
+<title>Tutorial: materials and normals for the house - WhiteoutFlakes Guide</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -179,18 +179,18 @@
 <a class="sec" href="tutorial-uv.html#paint">What next: paint it</a>
 </div>
 <div class="nav-ch part current" data-ch="tutorial-materials">
-<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profiles and materials for the house</a>
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materials and normals for the house</a>
 <a class="sec" href="tutorial-materials.html#tools">What it uses</a>
 <a class="sec" href="tutorial-materials.html#open">1. Open the house</a>
 <a class="sec" href="tutorial-materials.html#profile">2. A profile for Reforged</a>
-<a class="sec" href="tutorial-materials.html#empty">3. See what is missing</a>
-<a class="sec" href="tutorial-materials.html#disk">4. Bring in the painting</a>
-<a class="sec" href="tutorial-materials.html#more">5. Three more, through the other two doors</a>
-<a class="sec" href="tutorial-materials.html#material">6. The material</a>
-<a class="sec" href="tutorial-materials.html#second">7. A second material, for Classic</a>
-<a class="sec" href="tutorial-materials.html#assign">8. Give the mesh its material</a>
-<a class="sec" href="tutorial-materials.html#bend">9. Bend it a little</a>
-<a class="sec" href="tutorial-materials.html#save">10. Look, and save</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Bring in the painting</a>
+<a class="sec" href="tutorial-materials.html#material">4. The material</a>
+<a class="sec" href="tutorial-materials.html#second">5. A second material, for Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Give the mesh its material</a>
+<a class="sec" href="tutorial-materials.html#look">7. Look at it two more ways</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Bend it a little</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normals and tangents</a>
+<a class="sec" href="tutorial-materials.html#save">10. See it whole, and save</a>
 <a class="sec" href="tutorial-materials.html#next">What next</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-mana">
@@ -230,26 +230,26 @@
   <main>
 <article class="chapter" id="tutorial-materials">
 <p class="eyebrow">Tutorial</p>
-<h1>Tutorial: profiles and materials for the house</h1>
-<p class="standfirst">The house has a shape, a UV map, and a painting made over that map. Here it is told which games it is for, the painting comes in as textures, a material is made of them, and the mesh is given that material to wear. Ten steps, each a clip you can play, through three workspaces: <span class="ui">Profiles</span>, <span class="ui">Materials</span> and <span class="ui">Mesh</span>.</p>
+<h1>Tutorial: materials and normals for the house</h1>
+<p class="standfirst">The house has a shape, a UV map, and a painting made over that map. Here it is told which games it is for, the painting comes in as textures, a material is made of them, and the mesh is given that material to wear. Then it is bent a little, and its shading and tangents are put in order. Ten steps, each a clip you can play, through four workspaces: <span class="ui">Profiles</span>, <span class="ui">Materials</span>, <span class="ui">Mesh</span> and <span class="ui">Normals</span>.</p>
 
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-before.webp" width="740" height="790" loading="lazy" alt="The house in the Mesh workspace, plain grey, with no texture on it.">
+    <img src="../img/mats-before.webp" width="800" height="860" loading="lazy" alt="The house with no material on it: plain, pale and unpainted.">
     <figcaption>Before: a mesh that wears no material.</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-done.webp" width="740" height="790" loading="lazy" alt="The same house from the same side, painted: a blue slate roof, dark timber frames over plaster, lit windows and a stone base.">
-    <figcaption>After step 8: the same mesh, wearing the material.</figcaption>
+    <img src="../img/mats-done.webp" width="800" height="860" loading="lazy" alt="The house painted: a blue slate roof, dark timber frames over plaster, lit windows and a stone base.">
+    <figcaption>After step 6: the same mesh, wearing the material.</figcaption>
   </figure>
 </div>
 <p>The steps follow a recording, and each names what was pressed and why it works. All of it is in the <code>samples</code> folder that comes with the program: <code>SimpleHouseUnwrapped.wem</code> is the house to start from, the <code>House</code> folder beside it holds the three painted pictures, and <code>SimpleHousePainted.wem</code> is the house the recording saves, to compare yours with. The house was built in <a href="tutorial-house.html">A house from a box</a> and mapped in <a href="tutorial-uv.html">A UV map for the house</a>.</p>
-<p>Each workspace has a page of its own that says what its parts are: <a href="profiles.html">Profiles</a>, <a href="materials.html">Materials</a> and <a href="mesh.html">Mesh</a>. The camera is in <a href="navigation.html">Moving around the view</a>.</p>
-<div class="note"><p><strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The recording is spoken over; the clips carry no sound, so what was said is written into the steps. Pauses have been shortened.</p></div>
-<div class="note warn"><p><strong>A box edged in amber is a warning.</strong> This recording goes right nearly all the way, and there are three. It fetches two textures the program would have supplied by itself. It makes a second material that this house turns out not to need. And one panel reads differently in the program you have than it does in the clip. Each is marked where it happens.</p></div>
+<p>Each workspace has a page of its own that says what its parts are: <a href="profiles.html">Profiles</a>, <a href="materials.html">Materials</a>, <a href="mesh.html">Mesh</a> and <a href="normals.html">Normals</a>. The camera is in <a href="navigation.html">Moving around the view</a>.</p>
+<div class="note"><p><strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The clips carry no sound, and pauses have been shortened.</p></div>
+<div class="note warn"><p><strong>A box edged in amber is a warning.</strong> This recording goes right nearly all the way. It makes a second material that this house turns out not to need, and the pick it makes with it changes nothing. It starts the shading over after the normal map was painted. And it saves over the sample you would compare yours with. Each is marked where it happens.</p></div>
 
 <h2 id="tools">What it uses</h2>
-<p>Ten things. Where the program has a tooltip for one, the table gives it in the program's words. The steps below say when each is pressed.</p>
+<p>Twelve things. Where the program has a tooltip for one, the table gives it in the program's words. The steps below say when each is pressed.</p>
 <div class="tw">
   <table>
     <thead><tr><th>Tool</th><th>Where</th><th>What it does</th><th>Key</th></tr></thead>
@@ -258,21 +258,24 @@
       <tr><td><span class="ui">Make Active</span></td><td><span class="ui">Profiles</span>: the panel, and the ribbon's <span class="ui">Profiles</span> group</td><td>Edit and draw the model as this profile. A saved .wem opens as it.</td><td></td></tr>
       <tr><td><span class="ui">New</span></td><td><span class="ui">Materials</span>, on the <span class="ui">Textures</span> tab: the ribbon's <span class="ui">Library</span> group</td><td>Add textures: from storage or from disk, several at once, or a replaceable one.</td><td></td></tr>
       <tr><td><span class="ui">New</span></td><td>The same button, on the <span class="ui">Materials</span> tab</td><td>Add a material, in every profile this model carries, over the selected texture.</td><td></td></tr>
-      <tr><td><span class="ui">Stock</span></td><td>Beside each slot of an HD layer</td><td>Use Warcraft III&#x27;s neutral texture for this slot.</td><td></td></tr>
       <tr><td><span class="ui">Shader</span></td><td>The foot of a layer's form</td><td>Which of Warcraft III's shaders draws the layer: <span class="ui">HD</span>, <span class="ui">Crystal</span>, <span class="ui">SD on HD</span> or <span class="ui">SD</span>.</td><td></td></tr>
       <tr><td><span class="ui">Material</span></td><td>The <span class="ui">Mesh</span> panel, with a mesh selected</td><td>What these meshes wear in this profile. A pick here leaves the other profiles as they are: where they then differ, the meshes take a material of their own, with a copy of the picked one in this profile.</td><td></td></tr>
-      <tr><td><span class="ui">Control Gizmo</span></td><td><span class="ui">Mesh</span>: the ribbon's <span class="ui">Transform</span> group</td><td>Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">Clay</span>, <span class="ui">See-Through</span></td><td>The view bar's second plate</td><td>How the model is drawn. <span class="ui">Clay</span> is lit grey with the colour left out, <span class="ui">See-Through</span> a shell of glass.</td><td></td></tr>
+      <tr><td><span class="ui">Control Gizmo</span></td><td><span class="ui">Mesh</span>: the ribbon's <span class="ui">Transform</span> group</td><td>Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Auto smooth</span></td><td>The <span class="ui">Normals</span> panel</td><td>Hard where the faces meet at more than the angle, soft elsewhere. It is a start: finish with Hard, Soft and Group</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">Reshade all</span></td><td>The <span class="ui">Normals</span> panel</td><td>Auto smooth the whole model, reset every normal, rebuild every tangent. Discards hand-made normals</td><td></td></tr>
+      <tr><td><span class="ui">Build</span></td><td>The <span class="ui">Normals</span> panel's <span class="ui">Tangents</span> card</td><td>Makes the tangents from the normals and the UVs, for a mesh that has none.</td><td></td></tr>
       <tr><td><span class="ui">Save As</span></td><td>The ribbon's <span class="ui">Document</span> group</td><td>Saves the model as a <code>.wem</code> file under a name you give.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
     </tbody>
   </table>
 </div>
 <p>Three words carry the rest. A <strong>profile</strong> is a game the model is written for: Warcraft III as it was, or Warcraft III: Reforged. A <strong>texture</strong> is a picture the model lists once, by its path, for any material to read. A <strong>material</strong> is what a mesh wears. It is one entry with a description for each profile the model carries, and that is how one mesh can be drawn one way by one game and another way by the other.</p>
+<p>Two more come in at step 9. A <strong>normal</strong> is the way a point of the surface faces, which is what the light is measured against. A <strong>tangent</strong> is a direction along the surface, and a normal map is read through it.</p>
 
 <h2 id="open">1. Open the house</h2>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-box.webp" width="560" height="129" loading="lazy" alt="The box Open as profile: the file's name, a sentence about profiles, one choice, Warcraft III (Classic), marked in the file, and the buttons Open and Cancel.">
+    <img src="../img/mats-box.webp" width="560" height="126" loading="lazy" alt="The box Open as profile: the file's name, a sentence about profiles, one choice, Warcraft III (Classic), marked in the file, and the buttons Open and Cancel.">
   </figure>
   <div>
     <ol>
@@ -291,224 +294,239 @@
 <p>Profiles come before materials. A profile is how the model looks in one game: the same model can have different materials, different effects and different parts in each. The house was made as a Classic model. This step gives it a Reforged profile as well, and makes that the one being worked on.</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-profiles.webp" width="330" height="500" loading="lazy" alt="The Profiles panel: a table with Warcraft III (Reforged) Active, Warcraft III (Classic) Carried and Generic Not carried, each with 0 materials; under it the Reforged profile's details, written as .mdx version 1800, and the buttons Make Active and Delete.">
-    <figcaption>After step 4. Both profiles count 0 materials.</figcaption>
+    <img src="../img/mats-profiles.webp" width="320" height="510" loading="lazy" alt="The Profiles panel: a table with Warcraft III (Reforged) Active and Warcraft III (Classic) Carried, each with 0 materials, and Definitive Edition and Generic Not carried; under it the Reforged profile's details, written as .mdx version 1800, and the buttons Make Active and Delete.">
+    <figcaption>Both profiles count 0 materials.</figcaption>
   </figure>
   <div>
     <ol>
       <li>On the rail, choose <span class="ui">Profiles</span>. The panel lists four profiles: <span class="ui">Warcraft III (Classic)</span> is <span class="ui">Active</span>, and <span class="ui">Warcraft III (Reforged)</span>, <span class="ui">Warcraft III (Definitive Edition)</span> and <span class="ui">Generic</span> are <span class="ui">Not carried</span>.</li>
       <li>Click the <span class="ui">Warcraft III (Reforged)</span> row. Under the table, <span class="ui">Derive from</span> names the profile the new one starts from. The house carries one, so there is one to choose: <span class="ui">Warcraft III (Classic)</span>.</li>
       <li>Press <span class="ui">Add</span>. The row turns to <span class="ui">Carried</span>, and the top right of the window says "Added Warcraft III (Reforged), derived from Warcraft III (Classic) (0 warning(s); see the log)".</li>
-      <li>Press <span class="ui">Make Active</span>. Reforged is now <span class="ui">Active</span> and Classic <span class="ui">Carried</span>, the top right reads "Editing as Warcraft III (Reforged)", and the house turns from white to grey: the view now lights it as Reforged does.</li>
+      <li>Press <span class="ui">Make Active</span>. Reforged is now <span class="ui">Active</span> and Classic <span class="ui">Carried</span>, the top right reads "Editing as Warcraft III (Reforged)", and the house turns from white to a pale violet: the view now lights it as Reforged does.</li>
     </ol>
   </div>
 </div>
 <figure class="clip">
-  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="The Profiles workspace with the grey house in the view and the panel on the right listing Reforged as Active and Classic as Carried."></a>
+  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="The Profiles workspace with the pale violet house in the view and the panel on the right listing Reforged as Active and Classic as Carried."></a>
   <figcaption><span class="ui">Add</span>, then <span class="ui">Make Active</span>. The light on the house changes with the second press.</figcaption>
 </figure>
 <div class="note"><p><strong>Why Reforged is made active first.</strong> One geometry carries a material set per profile. The active profile is the one every workspace edits and the view draws. A material made while Reforged is active shows its Reforged side in the form, the one with six textures, and that is the side the painted pictures were made for. The active profile is also the one the file comes back as: "A saved .wem opens as this profile."</p></div>
 
-<h2 id="empty">3. See what is missing</h2>
-<ol>
-  <li>On the rail, choose <span class="ui">Mesh</span>. The panel lists the house as one mesh of 216 triangles, and its <span class="ui">Material</span> column reads <span class="ui">(no material)</span>.</li>
-  <li>On the rail, choose <span class="ui">Materials</span>. The panel has two tabs. <span class="ui">Textures</span> says "This model has no textures." and <span class="ui">Materials</span> says "This model has no materials."</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-empty-play.webp"><img src="../img/mats-empty.webp" width="1280" height="740" loading="lazy" alt="The Materials workspace with the grey house in the view and an empty panel on the right, its Textures tab open."></a>
-  <figcaption><span class="ui">Mesh</span> shows a mesh with no material, <span class="ui">Materials</span> a model with no textures.</figcaption>
-</figure>
-<p>So the order is given: textures first, then a material over them, then the mesh. The program holds to it. Until the model has a texture, the button that makes a material says "Add a texture first: a new material needs a colour map."</p>
-
-<h2 id="disk">4. Bring in the painting</h2>
+<h2 id="disk">3. Bring in the painting</h2>
 <p>The painting is three pictures, each doing one job. <code>House_Albedo.dds</code> is the colour. <code>House_Normal.dds</code> is the fine relief, the edges of the slates and the beams, stored as the direction each point faces. <code>House_ORM.dds</code> packs three measures into one picture: how much each part is shaded by what is around it, how rough it is and how much it is metal.</p>
 <ol>
+  <li>On the rail, choose <span class="ui">Materials</span>. The panel has two tabs. <span class="ui">Textures</span> says "This model has no textures." and <span class="ui">Materials</span> says "This model has no materials."</li>
   <li>On the <span class="ui">Textures</span> tab, press <span class="ui">New</span> in the ribbon. Its tooltip: "Add textures: from storage or from disk, several at once, or a replaceable one." A menu of three opens: <span class="ui">From Storage</span>, <span class="ui">From Disk</span> and <span class="ui">Replaceable</span>.</li>
-  <li>Choose <span class="ui">From Disk</span>. In the file box, open the <code>House</code> folder and select all three pictures: click the first, then click the others with Ctrl held. Press Open.</li>
-  <li>The tab lists them, numbered 0 to 2, each marked <span class="ui">unused</span>, and the panel says "Added 3 texture(s); 0 were already in the model." Click a row to see the picture with its size and format above the list. The ORM picture shows as bare checker: its alpha is empty, which step 6 comes back to.</li>
+  <li>Choose <span class="ui">From Disk</span>. In the file box, open the <code>House</code> folder and select all three pictures: drag a box round them, or click the first and click the others with Ctrl held. Press Open.</li>
+  <li>The tab lists them, numbered 0 to 2, each marked <span class="ui">unused</span>, and the panel says "Added 3 texture(s); 0 were already in the model." The first row is selected, and its picture shows above the list with its size and format. Click another row to see that one.</li>
 </ol>
 <figure class="cut">
-  <img src="../img/mats-maps.webp" width="424" height="182" loading="lazy" alt="Three files selected in the file box: House_Albedo.dds with a thumbnail of the painted pieces, House_Normal.dds and House_ORM.dds.">
+  <img src="../img/mats-maps.webp" width="424" height="180" loading="lazy" alt="Three files selected in the file box: House_Albedo.dds with a thumbnail of the painted pieces, House_Normal.dds and House_ORM.dds.">
   <figcaption>All three at once.</figcaption>
 </figure>
 <figure class="clip">
   <a href="../img/mats-disk-play.webp"><img src="../img/mats-disk.webp" width="1280" height="740" loading="lazy" alt="The Materials workspace: the Textures tab lists House_Albedo.dds, House_Normal.dds and House_ORM.dds, each marked unused, with the Texture form under the list."></a>
   <figcaption><span class="ui">New</span>, <span class="ui">From Disk</span>, and three rows. The file box itself is left out of the clip.</figcaption>
 </figure>
+<p>So the order is given: textures first, then a material over them, then the mesh. The program holds to it. Until the model has a texture, the button that makes a material says "Add a texture first: a new material needs a colour map."</p>
 <div class="note"><p><strong>A texture is kept as a path from the model's folder.</strong> The form under the list shows it: <code>House/House_Albedo.dds</code>. A picture has to be in the model's folder or under it to be picked this way, and the program says so when it is not: "Pick a file inside the model&#x27;s folder. A model stores a path the game can find, never a drive path."</p></div>
 <div class="note"><p><strong><span class="ui">Wrap U</span> and <span class="ui">Wrap V</span> come ticked.</strong> Unticked is clamp: past the edge, the last row or column of the image is repeated. The house's map stays inside the picture, so the recording leaves both as they are.</p></div>
 
-<h2 id="more">5. Three more, through the other two doors</h2>
-<p>A Reforged material reads six textures and the painting supplies three. The recording adds three more by hand, through the menu's other two entries. This step can be skipped: read the warning at its end first.</p>
+<h2 id="material">4. The material</h2>
 <ol>
-  <li><span class="ui">New</span>, <span class="ui">Replaceable</span>, <span class="ui">Team Colour</span>. Row 3 is <span class="ui">Team Colour</span>, and it names no file: the game puts the owning player's colour there. Its preview is red, the colour of the team the viewer is set to.</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-team-play.webp"><img src="../img/mats-team.webp" width="1280" height="740" loading="lazy" alt="The Textures tab with a fourth row, Team Colour, selected, and a red slab in the preview above the list."></a>
-  <figcaption><span class="ui">Replaceable</span>, <span class="ui">Team Colour</span>.</figcaption>
-</figure>
-<ol start="2">
-  <li><span class="ui">New</span>, <span class="ui">From Storage</span>. A window named <span class="ui">Pick textures</span> opens on the game's own files. Type <code>black32</code> in its filter; five files match. Double-click <code>textures\black32.dds</code>, or select it and press <span class="ui">Use this file</span>. Row 4 is a small black picture, for a surface that gives off no light of its own.</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-storage-play.webp"><img src="../img/mats-storage.webp" width="1280" height="740" loading="lazy" alt="The Textures tab with five rows, the last of them black32.dds, and a black square in the preview."></a>
-  <figcaption><span class="ui">From Storage</span>, the filter, and the black picture. Part of the search is cut from the clip.</figcaption>
-</figure>
-<ol start="3">
-  <li><span class="ui">New</span>, <span class="ui">From Storage</span> again. Type <code>environmentmap</code>; fourteen files match. Pick <code>_de.w3mod\replaceabletextures\environmentmap.dds</code>, a sky over a field. Row 5.</li>
-</ol>
-<figure class="cut">
-  <img src="../img/mats-picker.webp" width="960" height="634" loading="lazy" alt="The window Pick textures: Game: Warcraft III, the filter reading environmentmap with 14 matches, a tree of folders with environmentmap.dds selected under _de.w3mod, replaceabletextures, and a preview of a sky over a field beside the button Use this file.">
-  <figcaption><span class="ui">Pick textures</span>: the filter, the files that match it, and the one selected.</figcaption>
-</figure>
-<figure class="clip">
-  <a href="../img/mats-envmap-play.webp"><img src="../img/mats-envmap.webp" width="1280" height="740" loading="lazy" alt="The Textures tab with six rows, the last of them environmentmap.dds, and the sky over a field in the preview."></a>
-  <figcaption>The second search. The clip keeps the filter's first try, which finds nothing.</figcaption>
-</figure>
-<div class="note"><p><strong>The filter matches the letters you type, anywhere in a file's whole path.</strong> The recording first types <code>environmap</code>, which matches nothing, and puts it right.</p></div>
-<div class="cols">
-  <figure class="cut">
-    <img src="../img/mats-library.webp" width="524" height="680" loading="lazy" alt="The Textures tab: a preview of the sky over a field, then six rows, House_Albedo.dds, House_Normal.dds, House_ORM.dds, Team Colour, black32.dds and environmentmap.dds, each marked unused, and the Texture form with the path replaceabletextures/environmentmap.dds.">
-    <figcaption>Six textures, none of them used yet.</figcaption>
-  </figure>
-  <div>
-    <div class="note warn"><p><strong>The program would have supplied all three.</strong> The next step's <span class="ui">New</span> fills every slot it has no picture for with Warcraft III's neutral one: a flat normal, a neutral ORM, black for <span class="ui">Emissive</span>, the team colour and the environment map. The recording puts its black picture to use, where the neutral black did the same job, and never uses the environment map it fetched. <span class="ui">From Storage</span> also reads the game's own files, so it needs Warcraft III installed. Without the game, skip this step.</p></div>
-  </div>
-</div>
-
-<h2 id="material">6. The material</h2>
-<ol>
-  <li>On the <span class="ui">Textures</span> tab, click <code>House_Albedo.dds</code>, so that it is the selected texture. A new material is made over the selected one.</li>
+  <li>On the <span class="ui">Textures</span> tab, see that <code>House_Albedo.dds</code> is the selected row. It is after step 3; click it if you chose another. A new material is made over the selected texture.</li>
   <li>Go to the <span class="ui">Materials</span> tab and press <span class="ui">New</span>: the same button, which now makes what this tab lists. Its tooltip: "Add a material, in every profile this model carries, over the selected texture."</li>
-  <li>A row appears: <code>0 Material 1</code>, tagged SD and HD and marked <span class="ui">unused</span>. Above the list a sphere wears it, captioned "HD - Reforged". In the recording's words, it already is set up with the basics, and it is an HD material because Reforged is the active profile.</li>
-  <li>Read Layers and the layer under it. It has six slots. <span class="ui">Diffuse</span> is <code>[0] House_Albedo.dds</code>, the picture you selected. The other five were filled for you: <span class="ui">Normal</span> <code>[6] normal.blp</code>, <span class="ui">ORM</span> <code>[7] ORM.blp</code>, <span class="ui">Emissive</span> <code>[8] Black32.blp</code>, <span class="ui">Team colour</span> <code>[3] Team Colour</code> and <span class="ui">Environment</span> <code>[9] EnvironmentMap.blp</code>. Numbers 6 to 9 are new entries on the <span class="ui">Textures</span> tab; the team colour was there from step 5 and was used again. If you skipped step 5, the numbers are lower and the team colour is a new entry too.</li>
+  <li>A row appears: <code>0 Material 1</code>, tagged SD and HD and marked <span class="ui">unused</span>. Above the list a sphere wears it, captioned "HD - Reforged": it is shown as the active profile draws it.</li>
+  <li>Read Layers and the layer under it. It has six slots. <span class="ui">Diffuse</span> is <code>[0] House_Albedo.dds</code>, the selected picture. The other five were filled for you with Warcraft III's neutral pictures: <span class="ui">Normal</span> <code>[3] normal.blp</code>, <span class="ui">ORM</span> <code>[4] ORM.blp</code>, <span class="ui">Emissive</span> <code>[5] Black32.blp</code>, <span class="ui">Team colour</span> <code>[6] Team Colour</code> and <span class="ui">Environment</span> <code>[7] EnvironmentMap.blp</code>. Numbers 3 to 7 are new rows on the <span class="ui">Textures</span> tab.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="785" loading="lazy" alt="The Materials tab with one row, Material 1, and its form: a name, a layer list with one Opaque layer, and Layer 0 with six slots, the first House_Albedo.dds and the others normal.blp, ORM.blp, Black32.blp, Team Colour and EnvironmentMap.blp."></a>
+  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="740" loading="lazy" alt="The Materials tab with a sphere wearing the painting, one row, Material 1, tagged SD and HD and marked unused, and the start of its form: a name, a layer list with one Opaque layer, and the first slots of Layer 0."></a>
   <figcaption><span class="ui">New</span> on the <span class="ui">Materials</span> tab, and the layer it makes.</figcaption>
 </figure>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="The Materials panel scrolled to Layer 0, its Normal, ORM and Emissive slots now reading House_Normal.dds, House_ORM.dds and black32.dds."></a>
-    <figcaption>Three slots given their pictures. The panel alone, at the recording's own size.</figcaption>
-  </figure>
-  <div>
-    <ol start="5">
-      <li>Open the <span class="ui">Normal</span> slot's list and pick <code>[1] House_Normal.dds</code>. Do the same for <span class="ui">ORM</span> with <code>[2] House_ORM.dds</code>. The recording also sets <span class="ui">Emissive</span> to <code>[4] black32.dds</code>; if you skipped step 5, leave it.</li>
-      <li>Leave <span class="ui">Team colour</span> and <span class="ui">Environment</span> as they are. The environment row is dimmed and cannot be changed: "The game replaces this with the map&#x27;s own reflection."</li>
-    </ol>
-    <figure class="cut">
-      <img src="../img/mats-six.webp" width="524" height="352" loading="lazy" alt="Layer 0 of the material: Blend mode Opaque, then six slots each with a Stock button: Diffuse House_Albedo.dds, Normal House_Normal.dds, ORM House_ORM.dds, Emissive black32.dds, Team colour Team Colour, and Environment EnvironmentMap.blp, dimmed.">
-      <figcaption>The six slots when step 5 of this list is done. <span class="ui">Stock</span> beside a slot puts the neutral picture back: "Use Warcraft III&#x27;s neutral texture for this slot."</figcaption>
-    </figure>
-  </div>
-</div>
-<div class="cols">
-  <figure class="clip">
-    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="The Materials panel with the list's one row renamed Material House HD."></a>
+    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="The Material form with Material HD House typed in its Name box, above the layer list and the first slots of Layer 0."></a>
     <figcaption>The name. "Kept in this session and in a .wem file. An .mdx or .mdl file has no field for a material&#x27;s name."</figcaption>
   </figure>
   <div>
-    <ol start="7">
-      <li>Scroll back to the top of the form and type a name in <span class="ui">Name</span>. The recording calls it <code>Material House HD</code>, to be clear about which one it is.</li>
+    <ol start="5">
+      <li>Type a name in <span class="ui">Name</span>. The recording calls it <code>Material HD House</code>, to be clear about which one it is. The row in the list takes the name when you click anywhere else.</li>
     </ol>
-    <div class="note"><p><strong>The team colour is always in its slot, and the house still shows none.</strong> How much of the player's colour shows is read from the ORM picture's alpha, and the house's is empty: that is why its preview in step 4 is all checker. The recording says as much, adding the team colour "even though we don't really use it".</p></div>
-    <p>The house in the view has not changed. The material exists and nothing wears it: its row still says <span class="ui">unused</span>. That is step 8.</p>
+    <div class="note"><p><strong>The team colour is always in its slot, and the house still shows none.</strong> How much of the player's colour shows is read from the ORM picture's alpha, and the house's is empty.</p></div>
+  </div>
+</div>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="The Materials panel scrolled to Layer 0, its Normal and ORM slots now reading House_Normal.dds and House_ORM.dds."></a>
+    <figcaption>Two slots given their pictures. The panel alone, at the recording's own size.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Scroll down to the slots. Open the <span class="ui">Normal</span> slot's list and pick <code>[1] House_Normal.dds</code>. Do the same for <span class="ui">ORM</span> with <code>[2] House_ORM.dds</code>.</li>
+      <li>Leave the other three as they are. <span class="ui">Emissive</span> keeps its black picture: the house gives off no light of its own. <span class="ui">Team colour</span> keeps the team colour. The <span class="ui">Environment</span> row is dimmed and cannot be changed: "The game replaces this with the map&#x27;s own reflection."</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/mats-six.webp" width="524" height="296" loading="lazy" alt="Layer 0 of the material: Blend mode Opaque, then six slots each with a Stock button: Diffuse House_Albedo.dds, Normal House_Normal.dds, ORM House_ORM.dds, Emissive Black32.blp, Team colour Team Colour, and Environment EnvironmentMap.blp, dimmed.">
+      <figcaption>The six slots at the end of this step. <span class="ui">Stock</span> beside a slot puts the neutral picture back: "Use Warcraft III&#x27;s neutral texture for this slot."</figcaption>
+    </figure>
+    <p>The house in the view has not changed. The material exists and nothing wears it: its row still says <span class="ui">unused</span>. That is step 6.</p>
   </div>
 </div>
 
-<h2 id="second">7. A second material, for Classic</h2>
-<p>The recording now makes a material for the other profile: "an SD material for the SD profile".</p>
+<h2 id="second">5. A second material, for Classic</h2>
+<p>The recording now makes a second material and names it for the other profile.</p>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="The Materials panel listing Material House HD and Material House SD, both tagged SD and HD and marked unused, with the second one's form below."></a>
+    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="The Materials panel listing Material HD House and Material SD House, both tagged SD and HD and marked unused, with the second one's form below."></a>
     <figcaption><span class="ui">New</span>, the name, and <span class="ui">Shader</span> set to <span class="ui">SD</span>.</figcaption>
   </figure>
   <div>
     <ol>
       <li>Press <span class="ui">New</span> again. Row 1 is another <code>Material 1</code>, over the same colour picture.</li>
-      <li>Name it <code>Material House SD</code>.</li>
+      <li>Name it <code>Material SD House</code>.</li>
       <li>Scroll to the foot of its layer and open <span class="ui">Shader</span>. It offers <span class="ui">HD</span>, <span class="ui">Crystal</span>, <span class="ui">SD on HD</span> and <span class="ui">SD</span>. Pick <span class="ui">SD</span>. The six slots fold into one, <span class="ui">Colour map</span>, which reads <code>[0] House_Albedo.dds</code>.</li>
     </ol>
     <figure class="cut">
-      <img src="../img/mats-sdlayer.webp" width="524" height="440" loading="lazy" alt="Layer 0 of the second material after the switch: Blend mode Opaque, one slot, Colour map House_Albedo.dds, a texture set, Alpha 1.000, six Shading boxes, and Shader SD.">
+      <img src="../img/mats-sdlayer.webp" width="524" height="500" loading="lazy" alt="Layer 0 of the second material after the switch: Blend mode Opaque, one slot, Colour map House_Albedo.dds, a texture set, Alpha 1.000, six Shading boxes, and Shader SD.">
       <figcaption>An SD layer: one picture.</figcaption>
     </figure>
   </div>
 </div>
-<div class="note warn"><p><strong>This house does not need the second material.</strong> A material is one entry with a side for each profile, and the SD and HD tags on its row say it has both. When step 6 made <code>Material House HD</code> it made its Classic side too: an SD layer over the same colour picture. That side is what Classic draws, and it is already right. A second material earns its place when Classic is to look different. The recording names one such case and leaves it for another day: a cavity map made from the normal map and baked over the colour, for Classic's material to read in place of the plain one.</p></div>
-<div class="note warn"><p><strong>The <span class="ui">Shader</span> box changed the Reforged side, not the Classic one.</strong> The form edits the active profile, and that is Reforged. So <code>Material House SD</code> is now an SD layer in Reforged as well as in Classic, and a mesh wearing it in Reforged would be drawn without its normal map. Nothing wears it there, so no harm comes of it. To edit a material's Classic side, make Classic active in <span class="ui">Profiles</span> first. To look at the other side without leaving, click the caption in the corner of the sample: "Show this material as the other profile carries it. The form keeps editing this one."</p></div>
+<div class="note warn"><p><strong>This house does not need the second material.</strong> A material is one entry with a side for each profile, and the SD and HD tags on its row say it has both. When step 4 made <code>Material HD House</code> it made its Classic side too: an SD layer over the same colour picture. That side is what Classic draws, and it is already right. A second material earns its place when Classic is to look different, with a picture of its own.</p></div>
+<div class="note warn"><p><strong>The <span class="ui">Shader</span> box changed the Reforged side, not the Classic one.</strong> The form edits the active profile, and that is Reforged. So <code>Material SD House</code> is now an SD layer in Reforged as well as in Classic, and a mesh wearing it in Reforged would be drawn without its normal map. Nothing wears it there, so no harm comes of it. To edit a material's Classic side, make Classic active in <span class="ui">Profiles</span> first. To look at the other side without leaving, click the caption in the corner of the sample: "Show this material as the other profile carries it. The form keeps editing this one."</p></div>
 
-<h2 id="assign">8. Give the mesh its material</h2>
+<h2 id="assign">6. Give the mesh its material</h2>
 <ol>
   <li>On the rail, choose <span class="ui">Mesh</span>. Click the house's row in the list, or the house in the view. It takes the selection's tint and the panel opens its form.</li>
   <li>Find <span class="ui">Material</span> in the form. There is a box for each profile that draws the mesh, <span class="ui">Warcraft III (Reforged)</span> and <span class="ui">Warcraft III (Classic)</span>, and both read <span class="ui">(no material)</span>.</li>
-  <li>Open the Reforged box and pick <code>[0] Material House HD</code>. The house is painted, under the tint.</li>
-  <li>The recording then opens the Classic box and picks <code>[1] Material House SD</code>. Read the warning below before you do the same.</li>
+  <li>Open the Reforged box and pick <code>[0] Material HD House</code>. The house is painted, under the tint, and both boxes now read <code>[0] Material HD House</code>.</li>
+  <li>The recording then opens the Classic box and picks <code>[1] Material SD House</code>. The box goes on reading <code>[0] Material HD House</code>. The warning below says why.</li>
   <li>Click an empty part of the view to let go of the selection, and look: slates, beams, plaster, lit windows, stone.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="The Mesh workspace with the painted house seen from the front and the list's one row reading Material House HD."></a>
-  <figcaption>From <span class="ui">Materials</span> to <span class="ui">Mesh</span>, the mesh selected, a material picked for each profile, and the selection dropped.</figcaption>
+  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="The Mesh workspace with the painted house seen from a front corner and the list's one row reading Material HD House."></a>
+  <figcaption>From <span class="ui">Materials</span> to <span class="ui">Mesh</span>, the mesh selected, a pick in each profile's box, and the selection dropped. A turn of the view in between is cut from the clip.</figcaption>
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-rows-now.webp" width="302" height="184" loading="lazy" alt="The Mesh form in the current program: the Profiles boxes for Reforged and Classic both ticked, and under Material two boxes, Warcraft III (Reforged) and Warcraft III (Classic), both reading Material House HD.">
-    <figcaption>The program as it is now, on the recording's saved house: both boxes name the one material the mesh wears.</figcaption>
+    <img src="../img/mats-rows.webp" width="390" height="230" loading="lazy" alt="The Mesh form: the Profiles boxes for Reforged and Classic both ticked, and under Material two boxes, Warcraft III (Reforged) and Warcraft III (Classic), both reading Material HD House.">
+    <figcaption>After the first pick, and after the second: one material, in both boxes.</figcaption>
   </figure>
   <div>
-    <div class="note warn"><p><strong>In the program you have, the Classic box does not read as it does in the clip.</strong> The clip was recorded on a build in which the Classic box turned to <code>Material House SD</code> by itself. The program has changed since. Now both boxes read <code>Material House HD</code> after step 3, and picking <code>Material House SD</code> in the Classic box changes nothing: in Classic the two materials are alike (step 7), so the mesh keeps the one it wears. The house is right in both profiles all the same. Reforged draws the layer with six pictures, and Classic draws the colour picture alone.</p></div>
+    <div class="note warn"><p><strong>The Classic box does not change, and nothing is wrong.</strong> Each box shows what the mesh reads as wearing in that profile. In Classic the two materials are alike: both are an SD layer over the colour picture (step 5). So the house already draws in Classic exactly as <code>Material SD House</code> would have it drawn, the pick has nothing to change, and the box keeps the first name that fits. The house is right in both profiles. Reforged draws the layer with six pictures, and Classic draws the colour picture alone.</p></div>
   </div>
 </div>
 <div class="note"><p><strong>What a pick in one profile does when the materials do differ.</strong> "What these meshes wear in this profile. A pick here leaves the other profiles as they are: where they then differ, the meshes take a material of their own, with a copy of the picked one in this profile." The first pick on a mesh that wears nothing is the exception: it gives the mesh that material in every profile.</p></div>
 <p>To see the house as Classic draws it, go to <span class="ui">Profiles</span>, select <span class="ui">Warcraft III (Classic)</span> and press <span class="ui">Make Active</span>. Make Reforged active again before you save if that is the profile the file should open as.</p>
 
-<h2 id="bend">9. Bend it a little</h2>
-<p>The recording ends with what it calls little tweaks: very small changes, so that the building is not perfectly uniform and has some edginess here and there.</p>
-<ol>
-  <li>Select the house again and press <span class="ui">Control Gizmo</span> in the ribbon's <span class="ui">Transform</span> group (<kbd>Ctrl</kbd>+<kbd>G</kbd>). "Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it" A cage of four by four by four points boxes the house, and a small window counts them.</li>
-  <li>Click a control point, Shift-click to add another, and drag an arrow of the gizmo that appears on them. The recording pulls points on the cage's corners and edges outward, five to twenty units at a time, turning the view between pulls, until the walls lean out toward the roof.</li>
-  <li>Press <span class="ui">Apply</span> in the small window, or <kbd>Enter</kbd>. The cage goes and the house keeps its bend. <span class="ui">Reset</span> in the same window starts over: "Put every control point back where the lattice was fitted"</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="The painted house from the corner after the bend, its walls leaning out a little toward the eaves, with nothing selected."></a>
-  <figcaption>The cage, the first pulls and the last, then <span class="ui">Apply</span>. The pulls in between are cut from the clip.</figcaption>
-</figure>
-<div class="note"><p><strong>The painting bends with the house.</strong> Moving a mesh's points leaves its map as it is, so every part of the picture stays on the face it was painted for. That is why this can come after the painting. What cannot is anything that lays the map out again.</p></div>
-
-<h2 id="save">10. Look, and save</h2>
+<h2 id="look">7. Look at it two more ways</h2>
 <ol>
   <li>Open the view bar's second plate, which reads <span class="ui">Shaded</span>, and choose <span class="ui">Clay</span>. The colour goes and the house is lit grey, yet the slates, the beams and the planks of the door still stand out. None of that is in the mesh, whose walls are flat. It is the normal map at work.</li>
   <li>Choose <span class="ui">See-Through</span> from the same plate: the house as a shell of glass, with no picture on it. Then go back to <span class="ui">Shaded</span>.</li>
 </ol>
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-clay.webp" width="820" height="700" loading="lazy" alt="The house drawn in plain lit grey, with the rows of slates, the timber frame, the window bars and the planks of the door standing out in relief.">
+    <img src="../img/mats-clay.webp" width="840" height="800" loading="lazy" alt="The house drawn in plain lit grey, with the rows of slates, the timber frame, the window bars and the planks of the door standing out in relief.">
     <figcaption><span class="ui">Clay</span>: no colour, and the relief of the normal map.</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-through.webp" width="820" height="700" loading="lazy" alt="The house drawn as a pale, glassy shell with the grid showing through it.">
+    <img src="../img/mats-through.webp" width="840" height="800" loading="lazy" alt="The house drawn as a pale, glassy shell with the grid showing through it.">
     <figcaption><span class="ui">See-Through</span>: the shape alone.</figcaption>
   </figure>
 </div>
 <figure class="clip">
   <a href="../img/mats-views-play.webp"><img src="../img/mats-views.webp" width="1280" height="785" loading="lazy" alt="The painted house in the Mesh workspace, seen from a front corner and a little above."></a>
-  <figcaption><span class="ui">Clay</span>, <span class="ui">See-Through</span>, and back to <span class="ui">Shaded</span>.</figcaption>
+  <figcaption><span class="ui">Clay</span>, <span class="ui">See-Through</span>, and back to <span class="ui">Shaded</span>. The house is selected when the clip starts, and is let go once the view is clay.</figcaption>
+</figure>
+
+<h2 id="bend">8. Bend it a little</h2>
+<p>A house drawn with a ruler looks made by a machine. This step pulls it a little out of true.</p>
+<ol>
+  <li>Select the house again and press <span class="ui">Control Gizmo</span> in the ribbon's <span class="ui">Transform</span> group (<kbd>Ctrl</kbd>+<kbd>G</kbd>). "Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it" A cage of four by four by four points boxes the house, and a small window counts them.</li>
+  <li>Click a control point, or drag a box round several, and drag an arrow of the gizmo that appears on them. The recording pulls points along the foot of the cage outward and lifts points along its top, two to twenty units at a time, turning the view between pulls, until the base spreads at its corners and the ridge rises in the middle.</li>
+  <li>Press <span class="ui">Apply</span> in the small window, or <kbd>Enter</kbd>. The cage goes and the house keeps its bend. <span class="ui">Reset</span> in the same window starts over: "Put every control point back where the lattice was fitted"</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="The painted house from a front corner after the bend, its base spread a little and its ridge no longer straight, with nothing selected."></a>
+  <figcaption>The cage, some of the pulls, then <span class="ui">Apply</span>. The other pulls are cut from the clip.</figcaption>
+</figure>
+<div class="note"><p><strong>The painting bends with the house.</strong> Moving a mesh's points leaves its map as it is, so every part of the picture stays on the face it was painted for. That is why this can come after the painting. What cannot is anything that lays the map out again.</p></div>
+
+<h2 id="normals">9. Normals and tangents</h2>
+<p>One thing is still missing. A normal map is read through tangents, and this house has none: nothing so far has made them. <span class="ui">Normals</span> is the workspace that makes them, and it is also where the house's shading, its hard and soft edges, can be looked over now that it is bent.</p>
+<ol>
+  <li>On the rail, choose <span class="ui">Normals</span>. The view turns to <span class="ui">Clay</span>, which this workspace opens in, and the panel opens with three lines. The first counts: "1 meshes, 306 file vertices". The second is in grey: "This mesh&#x27;s normal map was baked for the normals it had." The third is in orange: <span class="ui">Tangents missing</span>, counted 1, with a <span class="ui">Build</span> button beside it. The ribbon's <span class="ui">Check</span> button shows the same 1.</li>
+  <li>Click the house. It takes the selection's tint.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-normals-play.webp"><img src="../img/mats-normals.webp" width="1280" height="740" loading="lazy" alt="The Normals workspace: the house drawn in clay under the selection's tint, and the Normals panel on the right with the line Tangents missing 1 in orange."></a>
+  <figcaption>From <span class="ui">Mesh</span> to <span class="ui">Normals</span>, and the house selected.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-shade-play.webp"><img src="../img/mats-shade.webp" width="320" height="330" loading="lazy" alt="The top of the Normals panel: 1 meshes, 306 file vertices; in green, Reshaded 428 normals: 122 hard edges at 34 degrees; the grey line about the normal map; Tangents missing 1 with a Build button; and Auto smooth with its angle at 34°."></a>
+    <figcaption>The angle, the orange answer, <span class="ui">Reshade all</span>, the green one. The panel alone, at the recording's own size.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>Drag the angle beside <span class="ui">Auto smooth</span> from 60° down to 34°. <span class="ui">Auto smooth</span> runs when you let go: "Hard where the faces meet at more than the angle, soft elsewhere. It is a start: finish with Hard, Soft and Group" What it answers depends on a tick under <span class="ui">Smooth</span>, <span class="ui">Keep hard edges</span>: "Only add hard edges; soften none" It comes unticked, and then two edges go soft and the panel says in green "Changed 2 edges: 122 hard at 34 degrees". The recording has it ticked, which the program remembered from an earlier day, so at 34° it finds no edge to add and answers in orange: "Every edge is already as that angle sets it."</li>
+      <li>Press <span class="ui">Reshade all</span>, beside the words <span class="ui">Start over</span>. "Auto smooth the whole model, reset every normal, rebuild every tangent. Discards hand-made normals" It does not ask the tick: every edge is set by the angle alone. The panel answers in green: "Reshaded 428 normals: 122 hard edges at 34 degrees". The house had 124 hard edges. The two where the faces meet at less than 34° are soft now, and <span class="ui">Smooth</span> counts 20 groups and 122 hard edges.</li>
+    </ol>
+    <div class="note warn"><p><strong>The grey line is a caution, and this is what it cautions about.</strong> A normal map is painted for the shading its mesh had on that day, and both of these presses change the shading. Here the change is two edges and the house looks the same, so no harm comes of it. On a model of your own, settle which edges are hard before the normal map is painted, and leave both alone afterwards. The bend did not call for either: normals that were never set by hand follow the mesh when it is reshaped.</p></div>
+  </div>
+</div>
+<ol start="5">
+  <li>Open the <span class="ui">Tangents</span> card, which reads <span class="ui">missing</span>, and press <span class="ui">Build</span>. Green again: "Built tangents for 1 meshes". The orange line gives way to <span class="ui">No problems</span>, the card reads <span class="ui">up to date</span>, and the ribbon's <span class="ui">Check</span> button loses its 1. The view changes too: the relief was muddled, and now it is crisp.</li>
+  <li>Click an empty part of the view to let go of the selection.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-tangents-play.webp"><img src="../img/mats-tangents.webp" width="1280" height="785" loading="lazy" alt="The Normals workspace after Build: the house in clay under the selection's tint, its relief crisp, and the panel reading Built tangents for 1 meshes in green, then No problems."></a>
+  <figcaption>The <span class="ui">Tangents</span> card opened, and <span class="ui">Build</span>. The recording's card shows <span class="ui">Rebuild</span> beside <span class="ui">Build</span>. The program has since put the two on one button, which reads <span class="ui">Build</span> while a mesh has no tangents.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/mats-tangents-before.webp" width="560" height="520" loading="lazy" alt="The long wall and the roof over it in clay, before the tangents are built: the slates are lit from the wrong side, and the frame, the windows and the door are faint, broken lines.">
+    <figcaption>Before <span class="ui">Build</span>, with nothing selected: a normal map read with no tangents to go by.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/mats-tangents-after.webp" width="560" height="520" loading="lazy" alt="The same wall and roof after the tangents are built: the slates, the frame, the windows and the door stand out in clean relief.">
+    <figcaption>After: the same wall, from the same place.</figcaption>
+  </figure>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-check.webp" width="320" height="536" loading="lazy" alt="The Normals panel after the step: in green, Built tangents for 1 meshes; No problems; Auto smooth at 34°; Smooth, 20 groups, 122 hard edges, Even; Normals, 0 custom; Tangents, up to date, with a Rebuild button; Check, No problems.">
+    <figcaption>The panel after <span class="ui">Build</span>.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Tangents come last.</strong> They are made from the normals and the UVs, so they are built when both are settled. <span class="ui">Reshade all</span> makes again the tangents a mesh has. It did not make the ones this house lacked, which is why the orange line stayed until <span class="ui">Build</span>. Change the normals or the UV map later and press <span class="ui">Rebuild</span>: "Rebuild the tangents from the normals and the UVs: the selection&#x27;s, or every mesh&#x27;s with nothing selected"</p></div>
+    <div class="note"><p><strong>An orange line is an answer, not an error.</strong> It says a press had nothing to change. The recording presses <span class="ui">Auto smooth</span> once more after <span class="ui">Reshade all</span>, and <span class="ui">Rebuild</span> twice after <span class="ui">Build</span>. The program answers the first with the same line as before, and the others with "The tangents are already what a rebuild gives."</p></div>
+  </div>
+</div>
+
+<h2 id="save">10. See it whole, and save</h2>
+<ol>
+  <li>Still in <span class="ui">Normals</span>, open the view bar's second plate, which reads <span class="ui">Clay</span> here, and choose <span class="ui">Shaded</span>. The painting is back, with the hard edges this workspace marks drawn over it in white.</li>
+  <li>On the rail, choose <span class="ui">Preview</span>: the house with nothing of the editor drawn over it. Turn it round and look. Then go back to <span class="ui">Normals</span>, as the recording does, or to any other workspace.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-preview-play.webp"><img src="../img/mats-preview.webp" width="1280" height="740" loading="lazy" alt="The painted house in Preview, seen from a front corner: the blue roof, the lit windows either side of the door, the stone base."></a>
+  <figcaption><span class="ui">Shaded</span> in <span class="ui">Normals</span>, then <span class="ui">Preview</span>. A turn of the view in between is cut from the clip.</figcaption>
 </figure>
 <ol start="3">
   <li>Press <span class="ui">Save As</span> in the ribbon's <span class="ui">Document</span> group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). The recording goes to the <code>samples</code> folder, picks <code>SimpleHousePainted.wem</code> there and agrees to replace it.</li>
   <li>The top right of the window says "Saved SimpleHousePainted.wem" and the dot on the tab goes.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="The painted house from the front, with the words Saved SimpleHousePainted.wem at the top right of the window."></a>
+  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="The painted house in the Normals workspace, with the words Saved SimpleHousePainted.wem at the top right of the window."></a>
   <figcaption><span class="ui">Save As</span>, and the saved house. The file box is left out of the clip.</figcaption>
 </figure>
 <div class="note warn"><p><strong>Save beside the textures, under a name of your own.</strong> A <code>.wem</code> is saved alone: its textures are not copied with it, and their paths start at the model's folder (<code>House/House_Albedo.dds</code>). Saved into another folder, the house would look for its pictures there and not find them. So save into the <code>samples</code> folder, or copy the <code>House</code> folder along. And choose a new name: the recording writes over <code>SimpleHousePainted.wem</code>, which is the sample you would compare yours with.</p></div>
 
 <h2 id="next">What next</h2>
 <p>The house now carries two profiles, and can be written as a file for either game. Press <span class="ui">Export</span> in the ribbon and choose <span class="ui">Export to MDX</span>. The box asks "Which Warcraft III should this model be written for?" and offers <span class="ui">Warcraft III: Classic (v800)</span> and <span class="ui">Warcraft III: Reforged (v1800)</span>. For a profile the house carries it says "This model carries that set: it is written as it is."</p>
-<p>Before that, <span class="ui">Purge</span> on the <span class="ui">Textures</span> tab removes the textures nothing uses, the environment map from step 5 among them, and <span class="ui">Purge</span> on the <span class="ui">Materials</span> tab removes <code>Material House SD</code> if nothing wears it.</p>
-<p><a href="materials.html">Materials</a> says what the rest of a layer's form does: blend modes, alpha, the shading boxes. <a href="tutorial-mana.html">A mana elemental</a> goes on from here to a texture that changes over time and a pattern that drifts across a surface.</p>
+<p>Before that, <span class="ui">Purge</span> on the <span class="ui">Textures</span> tab removes the textures nothing uses, here the two neutral pictures that step 4 replaced, and <span class="ui">Purge</span> on the <span class="ui">Materials</span> tab removes <code>Material SD House</code>, which nothing wears.</p>
+<p><a href="materials.html">Materials</a> says what the rest of a layer's form does: blend modes, alpha, the shading boxes. <a href="normals.html">Normals</a> says what the rest of its panel does: hard and soft edges set by hand, normals aimed and turned. <a href="tutorial-mana.html">A mana elemental</a> goes on from here to a texture that changes over time and a pattern that drifts across a surface.</p>
 
 </article>
     <footer>

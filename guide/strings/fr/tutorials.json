@@ -15,9 +15,9 @@
   "uv.meta": "{{UIT:ribbon.mode.uv}} · dix étapes · ne demande aucun jeu : la maison est dans le dossier samples, avant et après",
 
   "mats.alt": "La maison peinte : un toit d'ardoise bleue, des colombages sombres sur de l'enduit, des fenêtres éclairées et une base en pierre.",
-  "mats.title": "Des profils et des matériaux pour la maison",
-  "mats.text": "La maison, avec sa carte, reçoit un profil Reforged à côté de son profil Classic, trois images peintes entrent comme textures, un matériau en est fait, et le maillage le reçoit à porter. Puis la maison est un peu pliée et enregistrée.",
-  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}} et {{UIT:ribbon.mode.mesh}} · dix étapes · la maison et ses images sont dans le dossier samples ; une étape, que vous pouvez sauter, lit les fichiers de Warcraft III",
+  "mats.title": "Des matériaux et des normales pour la maison",
+  "mats.text": "La maison, avec sa carte, reçoit un profil Reforged à côté de son profil Classic, trois images peintes entrent comme textures, un matériau en est fait, et le maillage le reçoit à porter. Puis la maison est un peu pliée, ses tangentes sont construites, et elle est enregistrée.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.mesh}} et {{UIT:ribbon.mode.normals}} · dix étapes · la maison et ses images sont dans le dossier samples",
   "mana.alt": "L'Élémentaire d'eau de Warcraft III avec un corps violet et marbré, debout dans une gerbe d'eau bleu clair.",
   "mana.title": "Un élémentaire de mana",
   "mana.text": "L'Élémentaire d'eau de Warcraft III est repeint avec les cinquante images d'une fontaine, les images sont mises en lecture en boucle, et le motif est envoyé dériver sur son corps.",

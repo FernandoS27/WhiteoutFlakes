@@ -26,7 +26,7 @@
   "w.1": "进入编辑模式。模型进来时带着它原来那个文件的配置，这个配置就是活动的。",
   "w.2": "想同时面向 Warcraft III 的另一代，就按{{UI:profiles.add}}并选中它。它的材质从模型已有的材质派生出来。",
   "w.3": "在新配置上按{{UI:profiles.activate}}。现在视图绘制的是它，材质工作区编辑的也是它。",
-  "w.4": "在材质工作区里，把派生过程无从知道的地方改对，然后用同样的办法回到第一个配置。<a href=\"tutorial-materials.html\">房子的配置与材质</a>在一个起初没有任何材质的模型上把这些全做了一遍。",
+  "w.4": "在材质工作区里，把派生过程无从知道的地方改对，然后用同样的办法回到第一个配置。<a href=\"tutorial-materials.html\">房子的材质与法线</a>在一个起初没有任何材质的模型上把这些全做了一遍。",
   "note": "<strong>通用是给其他程序用的。</strong>{{UIT:profiles.detail.generic}}",
   "note.definitive": "<strong>Definitive Edition 就是换了一套美术资源的 Reforged。</strong>{{UIT:profiles.detail.definitive}}从游戏的 Definitive Edition 文件中打开的模型，会以这个配置进入编辑模式。对于带有 Reforged 的模型，选中 {{UI:profiles.name.wc3_definitive}} 一行，按下那个从 Reforged 转换的按钮；Reforged 一行上的同一个按钮可以把它转换回去。",
 

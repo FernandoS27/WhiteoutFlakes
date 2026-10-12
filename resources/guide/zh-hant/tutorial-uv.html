@@ -179,18 +179,18 @@
 <a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-materials">
-<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的設定檔與材質</a>
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的材質與法線</a>
 <a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
 <a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
 <a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
-<a class="sec" href="tutorial-materials.html#empty">3. 看看缺了什麼</a>
-<a class="sec" href="tutorial-materials.html#disk">4. 把彩繪帶進來</a>
-<a class="sec" href="tutorial-materials.html#more">5. 再加三個，走另外兩扇門</a>
-<a class="sec" href="tutorial-materials.html#material">6. 材質</a>
-<a class="sec" href="tutorial-materials.html#second">7. 給 Classic 的第二個材質</a>
-<a class="sec" href="tutorial-materials.html#assign">8. 把材質交給網格</a>
-<a class="sec" href="tutorial-materials.html#bend">9. 把它稍微彎一下</a>
-<a class="sec" href="tutorial-materials.html#save">10. 看一看，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#material">4. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">5. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#look">7. 再用另外兩種方式看看它</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線與切線</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看看全貌，然後儲存</a>
 <a class="sec" href="tutorial-materials.html#next">接下來</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-mana">
@@ -486,7 +486,7 @@
   <li>開啟的對話方塊會說明它寫出什麼：「將此模型寫為 Autodesk FBX，包含骨骼、蒙皮與動畫。」這棟房子沒有骨架也沒有動畫，所以檔案的全部內容就是網格和它的展開圖。</li>
   <li>用你平常繪圖的程式開啟這個 <code>.fbx</code>。Substance 3D Painter、ArmorPaint、3DCoat 和 Blender 是直接在模型上繪製，再把紋理寫出成圖片。Photoshop、GIMP 和其他 2D 編輯器則是畫在平面圖片上；用這類程式時，先讓某個 3D 程式把配置寫出來，當作繪製時的底稿。</li>
 </ol>
-<p>畫好的圖片透過<a href="materials.html">材質</a>帶回來。在它的<span class="ui">貼圖</span>分頁上，<span class="ui">新增</span>再<span class="ui">從磁碟</span>就把圖片加入模型，然後以它建立一個材質：「以選取的貼圖新增材質，寫入此模型包含的每個設定檔。」<a href="tutorial-materials.html">房子的設定檔與材質</a>用這棟房子一步一步示範了做法。</p>
+<p>畫好的圖片透過<a href="materials.html">材質</a>帶回來。在它的<span class="ui">貼圖</span>分頁上，<span class="ui">新增</span>再<span class="ui">從磁碟</span>就把圖片加入模型，然後以它建立一個材質：「以選取的貼圖新增材質，寫入此模型包含的每個設定檔。」<a href="tutorial-materials.html">房子的材質與法線</a>用這棟房子一步一步示範了做法。</p>
 <p><code>samples</code> 資料夾的 <code>House</code> 資料夾裡，有一組用這種方式畫好的圖：<code>House_Albedo.dds</code>、<code>House_Normal.dds</code> 和 <code>House_ORM.dds</code>。它們是照著錄影的展開圖畫的，所以適用於 <code>SimpleHouseUnwrapped.wem</code>。你自己做的展開圖會把島放在別的位置，需要另外為它繪製。</p>
 <div class="note"><p><strong>等展開圖定案了再繪製。</strong>紋理是針對某一份配置繪製的：事後移動一個島，顏料就不再落在原本的位置。<a href="uv.html">UV</a> 頁面說明了如何透過第二個 UV 集，在改變展開圖的同時保留彩繪。</p></div>
 

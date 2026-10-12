@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>チュートリアル：家のプロファイルとマテリアル - WhiteoutFlakes ガイド</title>
+<title>チュートリアル：家のマテリアルと法線 - WhiteoutFlakes ガイド</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -179,18 +179,18 @@
 <a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
 </div>
 <div class="nav-ch part current" data-ch="tutorial-materials">
-<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のプロファイルとマテリアル</a>
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のマテリアルと法線</a>
 <a class="sec" href="tutorial-materials.html#tools">使うもの</a>
 <a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
 <a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
-<a class="sec" href="tutorial-materials.html#empty">3. 足りないものを確かめる</a>
-<a class="sec" href="tutorial-materials.html#disk">4. 絵を取り込む</a>
-<a class="sec" href="tutorial-materials.html#more">5. さらに 3 つを、残りの 2 つの入口から</a>
-<a class="sec" href="tutorial-materials.html#material">6. マテリアル</a>
-<a class="sec" href="tutorial-materials.html#second">7. Classic 用の、2 つ目のマテリアル</a>
-<a class="sec" href="tutorial-materials.html#assign">8. メッシュにマテリアルを与える</a>
-<a class="sec" href="tutorial-materials.html#bend">9. 少し曲げる</a>
-<a class="sec" href="tutorial-materials.html#save">10. 見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#material">4. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">5. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">6. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#look">7. 別の 2 通りの表示で見る</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線とタンジェント</a>
+<a class="sec" href="tutorial-materials.html#save">10. 全体を見て、保存する</a>
 <a class="sec" href="tutorial-materials.html#next">次にすること</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-mana">
@@ -230,26 +230,26 @@
   <main>
 <article class="chapter" id="tutorial-materials">
 <p class="eyebrow">チュートリアル</p>
-<h1>チュートリアル：家のプロファイルとマテリアル</h1>
-<p class="standfirst">家には、形と、UV マップと、そのマップの上に描いた絵があります。ここでは、家がどのゲーム向けのものかを決め、絵をテクスチャとして取り込み、それらからマテリアルを作り、メッシュにそのマテリアルをまとわせます。10 のステップがあり、それぞれが再生できるクリップになっています。<span class="ui">プロファイル</span>、<span class="ui">マテリアル</span>、<span class="ui">メッシュ</span>の 3 つのワークスペースを通ります。</p>
+<h1>チュートリアル：家のマテリアルと法線</h1>
+<p class="standfirst">家には、形と、UV マップと、そのマップの上に描いた絵があります。ここでは、家がどのゲーム向けのものかを決め、絵をテクスチャとして取り込み、それらからマテリアルを作り、メッシュにそのマテリアルをまとわせます。そのあと、家を少し曲げ、シェーディングとタンジェントを整えます。10 のステップがあり、それぞれが再生できるクリップになっています。<span class="ui">プロファイル</span>、<span class="ui">マテリアル</span>、<span class="ui">メッシュ</span>、<span class="ui">法線</span>の 4 つのワークスペースを通ります。</p>
 
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-before.webp" width="740" height="790" loading="lazy" alt="「メッシュ」ワークスペースの家。無地のグレーで、テクスチャは付いていない。">
+    <img src="../img/mats-before.webp" width="800" height="860" loading="lazy" alt="マテリアルの付いていない家。無地の淡い色で、絵は付いていない。">
     <figcaption>作業前：マテリアルをまとっていないメッシュ。</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-done.webp" width="740" height="790" loading="lazy" alt="同じ家を同じ側から見たところ。絵が付いていて、青いスレートの屋根、漆喰の上の濃い色の木枠、明かりのともった窓、石の土台がある。">
-    <figcaption>ステップ 8 のあと：同じメッシュが、マテリアルをまとっています。</figcaption>
+    <img src="../img/mats-done.webp" width="800" height="860" loading="lazy" alt="絵の付いた家。青いスレートの屋根、漆喰の上の濃い色の木枠、明かりのともった窓、石の土台がある。">
+    <figcaption>ステップ 6 のあと：同じメッシュが、マテリアルをまとっています。</figcaption>
   </figure>
 </div>
 <p>各ステップは録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。必要なものはすべて、プログラムに付属する <code>samples</code> フォルダーにあります。<code>SimpleHouseUnwrapped.wem</code> は出発点の家で、その隣の <code>House</code> フォルダーには、描いた 3 枚の画像があります。<code>SimpleHousePainted.wem</code> は録画が保存した家で、自分の家と比べるのに使えます。この家は、<a href="tutorial-house.html">ボックスから作る家</a>で作り、<a href="tutorial-uv.html">家の UV マップ</a>でマップを付けたものです。</p>
-<p>各ワークスペースには、その各部を説明する専用のページがあります。<a href="profiles.html">プロファイル</a>、<a href="materials.html">マテリアル</a>、<a href="mesh.html">メッシュ</a>です。カメラについては、<a href="navigation.html">ビューを動かす</a>にあります。</p>
-<div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。録画にはナレーションが入っていますが、クリップには音声がないので、話された内容はステップの中に書いてあります。間は、短くしてあります。</p></div>
-<div class="note warn"><p><strong>琥珀色の縁取りのボックスは、注意書きです。</strong>この録画は、ほとんど最後までうまくいっていて、注意書きは 3 つです。プログラムが自分で用意したはずのテクスチャを、2 つ取りに行っています。結局この家には必要のなかった、2 つ目のマテリアルを作っています。そして、あるパネルの表示が、手元のプログラムではクリップと違っています。それぞれ、起こった箇所に印を付けてあります。</p></div>
+<p>各ワークスペースには、その各部を説明する専用のページがあります。<a href="profiles.html">プロファイル</a>、<a href="materials.html">マテリアル</a>、<a href="mesh.html">メッシュ</a>、<a href="normals.html">法線</a>です。カメラについては、<a href="navigation.html">ビューを動かす</a>にあります。</p>
+<div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。クリップに音声はなく、間は短くしてあります。</p></div>
+<div class="note warn"><p><strong>琥珀色の縁取りのボックスは、注意書きです。</strong>この録画は、ほとんど最後までうまくいっています。結局この家には必要のなかった 2 つ目のマテリアルを作り、それを選んでいますが、その選択では何も変わりません。ノーマルマップを描いたあとで、シェーディングを最初からやり直しています。そして、自分の家と比べるためのサンプルを、上書きして保存しています。それぞれ、起こった箇所に印を付けてあります。</p></div>
 
 <h2 id="tools">使うもの</h2>
-<p>10 個あります。プログラムにツールチップがあるものは、表ではプログラムの言葉で示します。それぞれをいつ押すかは、下のステップで説明します。</p>
+<p>12 個あります。プログラムにツールチップがあるものは、表ではプログラムの言葉で示します。それぞれをいつ押すかは、下のステップで説明します。</p>
 <div class="tw">
   <table>
     <thead><tr><th>ツール</th><th>場所</th><th>動作</th><th>キー</th></tr></thead>
@@ -258,21 +258,24 @@
       <tr><td><span class="ui">アクティブにする</span></td><td><span class="ui">プロファイル</span>：パネルと、リボンの<span class="ui">プロファイル</span>グループ</td><td>このプロファイルとしてモデルを編集・描画します。保存した .wem はこのプロファイルで開きます。</td><td></td></tr>
       <tr><td><span class="ui">新規</span></td><td><span class="ui">マテリアル</span>の<span class="ui">テクスチャ</span>タブ：リボンの<span class="ui">ライブラリ</span>グループ</td><td>テクスチャを追加します。ストレージまたはディスクから (複数同時に追加可)、または置換可能テクスチャとして。</td><td></td></tr>
       <tr><td><span class="ui">新規</span></td><td>同じボタン。<span class="ui">マテリアル</span>タブで</td><td>選択したテクスチャでマテリアルを追加します。このモデルが持つすべてのプロファイルに追加されます。</td><td></td></tr>
-      <tr><td><span class="ui">標準</span></td><td>HD レイヤーの各スロットの横</td><td>このスロットに Warcraft III のニュートラルテクスチャを使います。</td><td></td></tr>
       <tr><td><span class="ui">シェーダー</span></td><td>レイヤーのフォームの最下部</td><td>Warcraft III のどのシェーダーでレイヤーを描くか。<span class="ui">HD</span>、<span class="ui">クリスタル</span>、<span class="ui">SD on HD</span>、<span class="ui">SD</span> のいずれかです。</td><td></td></tr>
       <tr><td><span class="ui">マテリアル</span></td><td>メッシュを選択した状態の<span class="ui">メッシュ</span>パネル</td><td>これらのメッシュがこのプロファイルで使うマテリアル。ここで選んでも他のプロファイルはそのままです。プロファイル間で違いが生じる場合、メッシュは専用のマテリアルを持ち、このプロファイルでは選んだマテリアルのコピーになります。</td><td></td></tr>
-      <tr><td><span class="ui">コントロールギズモ</span></td><td><span class="ui">メッシュ</span>：リボンの<span class="ui">変換</span>グループ</td><td>選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">クレイ</span>、<span class="ui">半透明</span></td><td>ビューバーの 2 つ目のプレート</td><td>モデルをどう描くか。<span class="ui">クレイ</span>は、色を除いてライティングしたグレー、<span class="ui">半透明</span>は、ガラスの殻のような表示です。</td><td></td></tr>
+      <tr><td><span class="ui">コントロールギズモ</span></td><td><span class="ui">メッシュ</span>：リボンの<span class="ui">変換</span>グループ</td><td>選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">自動スムーズ</span></td><td><span class="ui">法線</span>パネル</td><td>面どうしの角度がこの角度を超える所はハード、それ以外はソフトにします。これは出発点です。仕上げはハード、ソフト、グループで</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">すべて再シェーディング</span></td><td><span class="ui">法線</span>パネル</td><td>モデル全体を自動スムーズし、すべての法線をリセットし、すべてのタンジェントを再構築します。手作業の法線は破棄されます</td><td></td></tr>
+      <tr><td><span class="ui">構築</span></td><td><span class="ui">法線</span>パネルの<span class="ui">タンジェント</span>カード</td><td>タンジェントを持たないメッシュに、法線と UV からタンジェントを作ります。</td><td></td></tr>
       <tr><td><span class="ui">名前を付けて保存</span></td><td>リボンの<span class="ui">ドキュメント</span>グループ</td><td>モデルを、指定した名前の <code>.wem</code> ファイルとして保存します。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
     </tbody>
   </table>
 </div>
 <p>あとは、3 つの言葉で足ります。<strong>プロファイル</strong>は、モデルが対象とするゲームです。かつての Warcraft III か、Warcraft III: Reforged です。<strong>テクスチャ</strong>は、モデルがパスで 1 回だけリストに載せる画像で、どのマテリアルからも読めます。<strong>マテリアル</strong>は、メッシュがまとうものです。マテリアルは 1 つの項目で、モデルが持つプロファイルごとの記述を持ちます。1 つのメッシュが、一方のゲームではある描き方で、もう一方のゲームでは別の描き方で描かれるのは、このためです。</p>
+<p>ステップ 9 で、あと 2 つ出てきます。<strong>法線</strong>は、表面の 1 点が向いている方向で、光はこれを基準に測られます。<strong>タンジェント</strong>は、表面に沿った方向で、ノーマルマップはこれを通して読まれます。</p>
 
 <h2 id="open">1. 家を開く</h2>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-box.webp" width="560" height="129" loading="lazy" alt="「プロファイルを選んで開く」のボックス。ファイルの名前、プロファイルについての 1 文、「ファイルにあり」と表示された Warcraft III (Classic) という 1 つの選択肢、「開く」と「キャンセル」のボタンがある。">
+    <img src="../img/mats-box.webp" width="560" height="126" loading="lazy" alt="「プロファイルを選んで開く」のボックス。ファイルの名前、プロファイルについての 1 文、「ファイルにあり」と表示された Warcraft III (Classic) という 1 つの選択肢、「開く」と「キャンセル」のボタンがある。">
   </figure>
   <div>
     <ol>
@@ -291,224 +294,239 @@
 <p>プロファイルは、マテリアルより先です。プロファイルとは、1 つのゲームの中でのモデルの見え方です。同じモデルが、プロファイルごとに違うマテリアル、違うエフェクト、違うパーツを持てます。この家は、Classic のモデルとして作られました。このステップでは、Reforged のプロファイルも与え、それを作業対象のプロファイルにします。</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-profiles.webp" width="330" height="500" loading="lazy" alt="「プロファイル」パネル。表には、Warcraft III (Reforged) が「アクティブ」、Warcraft III (Classic) が「あり」、汎用が「なし」と並び、どれもマテリアルは 0。その下に Reforged プロファイルの詳細があり、.mdx バージョン 1800 として書き出されると示されている。「アクティブにする」と「削除」のボタンがある。">
-    <figcaption>ステップ 4 のあと。どちらのプロファイルも、マテリアルは 0 です。</figcaption>
+    <img src="../img/mats-profiles.webp" width="320" height="510" loading="lazy" alt="「プロファイル」パネル。表には、Warcraft III (Reforged) が「アクティブ」、Warcraft III (Classic) が「あり」と並び、どちらもマテリアルは 0。Definitive Edition と汎用は「なし」。その下に Reforged プロファイルの詳細があり、.mdx バージョン 1800 として書き出されると示されている。「アクティブにする」と「削除」のボタンがある。">
+    <figcaption>どちらのプロファイルも、マテリアルは 0 です。</figcaption>
   </figure>
   <div>
     <ol>
       <li>レールで<span class="ui">プロファイル</span>を選びます。パネルには、4 つのプロファイルが並んでいます。<span class="ui">Warcraft III (Classic)</span> は<span class="ui">アクティブ</span>で、<span class="ui">Warcraft III (Reforged)</span>、<span class="ui">Warcraft III (Definitive Edition)</span>、<span class="ui">汎用</span>は<span class="ui">なし</span>です。</li>
       <li><span class="ui">Warcraft III (Reforged)</span> の行をクリックします。表の下の<span class="ui">派生元</span>に、新しいプロファイルの出発点になるプロファイルが表示されます。この家が持つプロファイルは 1 つなので、選べるのも 1 つ、<span class="ui">Warcraft III (Classic)</span> です。</li>
       <li><span class="ui">追加</span>を押します。行は<span class="ui">あり</span>に変わり、ウィンドウの右上には「Warcraft III (Reforged) を追加しました（Warcraft III (Classic) から派生、警告 0 件。ログを参照）」と表示されます。</li>
-      <li><span class="ui">アクティブにする</span>を押します。Reforged が<span class="ui">アクティブ</span>、Classic が<span class="ui">あり</span>になり、右上の表示は「Warcraft III (Reforged) として編集中」になります。家は、白からグレーに変わります。ビューが、Reforged と同じ方法で家を照らすようになったからです。</li>
+      <li><span class="ui">アクティブにする</span>を押します。Reforged が<span class="ui">アクティブ</span>、Classic が<span class="ui">あり</span>になり、右上の表示は「Warcraft III (Reforged) として編集中」になります。家は、白から淡い紫色に変わります。ビューが、Reforged と同じ方法で家を照らすようになったからです。</li>
     </ol>
   </div>
 </div>
 <figure class="clip">
-  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="「プロファイル」ワークスペース。ビューにはグレーの家があり、右側のパネルには Reforged が「アクティブ」、Classic が「あり」と表示されている。"></a>
+  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="「プロファイル」ワークスペース。ビューには淡い紫色の家があり、右側のパネルには Reforged が「アクティブ」、Classic が「あり」と表示されている。"></a>
   <figcaption><span class="ui">追加</span>、次に<span class="ui">アクティブにする</span>。2 回目に押したとき、家に当たる光が変わります。</figcaption>
 </figure>
 <div class="note"><p><strong>なぜ先に Reforged をアクティブにするのか。</strong>1 つのジオメトリがプロファイルごとにマテリアルセットを持ちます。アクティブなプロファイルは、すべてのワークスペースが編集し、ビューが描画するものです。Reforged がアクティブな間に作ったマテリアルは、フォームに Reforged の側、つまり 6 つのテクスチャを持つ側を表示します。描いた画像は、その側のために作られたものです。アクティブなプロファイルは、ファイルを開き直したときのプロファイルにもなります：「保存した .wem はこのプロファイルで開きます。」</p></div>
 
-<h2 id="empty">3. 足りないものを確かめる</h2>
-<ol>
-  <li>レールで<span class="ui">メッシュ</span>を選びます。パネルには、家が 216 個の三角形からなる 1 つのメッシュとして表示され、その<span class="ui">マテリアル</span>の列は<span class="ui">（マテリアルなし）</span>になっています。</li>
-  <li>レールで<span class="ui">マテリアル</span>を選びます。パネルには、2 つのタブがあります。<span class="ui">テクスチャ</span>には「このモデルにはテクスチャがありません。」、<span class="ui">マテリアル</span>には「このモデルにはマテリアルがありません。」と表示されています。</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-empty-play.webp"><img src="../img/mats-empty.webp" width="1280" height="740" loading="lazy" alt="「マテリアル」ワークスペース。ビューにはグレーの家があり、右側のパネルは空で、「テクスチャ」タブが開いている。"></a>
-  <figcaption><span class="ui">メッシュ</span>にはマテリアルのないメッシュが、<span class="ui">マテリアル</span>にはテクスチャのないモデルが表示されます。</figcaption>
-</figure>
-<p>これで、順序が決まります。まずテクスチャ、次にそれを使うマテリアル、そのあとメッシュです。プログラムも、この順序を守ります。モデルにテクスチャができるまで、マテリアルを作るボタンには「先にテクスチャを追加してください。新しいマテリアルにはカラーマップが必要です。」と表示されます。</p>
-
-<h2 id="disk">4. 絵を取り込む</h2>
+<h2 id="disk">3. 絵を取り込む</h2>
 <p>絵は 3 枚の画像でできていて、それぞれが 1 つの役割を持ちます。<code>House_Albedo.dds</code> は、色です。<code>House_Normal.dds</code> は、スレートや梁の縁といった細かな凹凸で、各点が向いている方向として保存されています。<code>House_ORM.dds</code> は、3 つの量を 1 枚の画像に詰め込んでいます。各部分が周りのものによってどれだけ陰になるか、どれだけ粗いか、どれだけ金属であるかです。</p>
 <ol>
+  <li>レールで<span class="ui">マテリアル</span>を選びます。パネルには、2 つのタブがあります。<span class="ui">テクスチャ</span>には「このモデルにはテクスチャがありません。」、<span class="ui">マテリアル</span>には「このモデルにはマテリアルがありません。」と表示されています。</li>
   <li><span class="ui">テクスチャ</span>タブで、リボンの<span class="ui">新規</span>を押します。そのツールチップ：「テクスチャを追加します。ストレージまたはディスクから (複数同時に追加可)、または置換可能テクスチャとして。」3 つの項目があるメニューが開きます。<span class="ui">ストレージから</span>、<span class="ui">ディスクから</span>、<span class="ui">置換可能</span>です。</li>
-  <li><span class="ui">ディスクから</span>を選びます。ファイルのボックスで <code>House</code> フォルダーを開き、3 枚の画像をすべて選択します。最初の 1 枚をクリックし、残りは Ctrl を押したままクリックします。「開く」を押します。</li>
-  <li>タブに、0 から 2 の番号が付いた 3 枚が並び、それぞれに<span class="ui">未使用</span>と表示されます。パネルには、「テクスチャを 3 個追加しました。0 個はすでにモデルにありました。」と表示されます。行をクリックすると、リストの上に、画像とそのサイズ、形式が表示されます。ORM の画像は、チェッカーだけに見えます。アルファが空だからで、これについてはステップ 6 でもう一度触れます。</li>
+  <li><span class="ui">ディスクから</span>を選びます。ファイルのボックスで <code>House</code> フォルダーを開き、3 枚の画像をすべて選択します。矩形のドラッグで 3 枚を囲むか、最初の 1 枚をクリックし、残りは Ctrl を押したままクリックします。「開く」を押します。</li>
+  <li>タブに、0 から 2 の番号が付いた 3 枚が並び、それぞれに<span class="ui">未使用</span>と表示されます。パネルには、「テクスチャを 3 個追加しました。0 個はすでにモデルにありました。」と表示されます。最初の行が選択されていて、リストの上に、その画像がサイズと形式とともに表示されています。別の行をクリックすると、その行の画像が表示されます。</li>
 </ol>
 <figure class="cut">
-  <img src="../img/mats-maps.webp" width="424" height="182" loading="lazy" alt="ファイルのボックスで選択された 3 つのファイル。描いたピースのサムネイルが付いた House_Albedo.dds、House_Normal.dds、House_ORM.dds。">
+  <img src="../img/mats-maps.webp" width="424" height="180" loading="lazy" alt="ファイルのボックスで選択された 3 つのファイル。描いたピースのサムネイルが付いた House_Albedo.dds、House_Normal.dds、House_ORM.dds。">
   <figcaption>3 枚を一度に。</figcaption>
 </figure>
 <figure class="clip">
   <a href="../img/mats-disk-play.webp"><img src="../img/mats-disk.webp" width="1280" height="740" loading="lazy" alt="「マテリアル」ワークスペース。「テクスチャ」タブに House_Albedo.dds、House_Normal.dds、House_ORM.dds が並び、それぞれに「未使用」と表示されている。リストの下に「テクスチャ」のフォームがある。"></a>
   <figcaption><span class="ui">新規</span>、<span class="ui">ディスクから</span>、そして 3 つの行。ファイルのボックスそのものは、クリップでは省いてあります。</figcaption>
 </figure>
+<p>これで、順序が決まります。まずテクスチャ、次にそれを使うマテリアル、そのあとメッシュです。プログラムも、この順序を守ります。モデルにテクスチャができるまで、マテリアルを作るボタンには「先にテクスチャを追加してください。新しいマテリアルにはカラーマップが必要です。」と表示されます。</p>
 <div class="note"><p><strong>テクスチャは、モデルのフォルダーからのパスとして保持されます。</strong>リストの下のフォームに、それが表示されています：<code>House/House_Albedo.dds</code>。この方法で選ぶには、画像がモデルのフォルダーか、その下にある必要があります。そうでない場合、プログラムはこう知らせます：「モデルのフォルダー内のファイルを選んでください。モデルが保存するのはゲームが見つけられるパスで、ドライブのパスではありません。」</p></div>
 <div class="note"><p><strong><span class="ui">U リピート</span>と <span class="ui">V リピート</span>には、最初からチェックが入っています。</strong>オフはクランプです。端より外では画像の最後の行または列が繰り返されます。家のマップは画像の内側に収まっているので、録画では、どちらもそのままにしています。</p></div>
 
-<h2 id="more">5. さらに 3 つを、残りの 2 つの入口から</h2>
-<p>Reforged のマテリアルは 6 つのテクスチャを読み、絵が用意するのは 3 つです。録画では、さらに 3 つを手作業で追加していて、メニューのほかの 2 つの項目から追加しています。このステップは省略できます。先に、最後にある注意書きを読んでください。</p>
+<h2 id="material">4. マテリアル</h2>
 <ol>
-  <li><span class="ui">新規</span>、<span class="ui">置換可能</span>、<span class="ui">チームカラー</span>の順に選びます。行 3 は<span class="ui">チームカラー</span>で、ファイルを指していません。ゲームが、そこに所有プレイヤーの色を入れます。そのプレビューは赤で、これはビューアーに設定されているチームの色です。</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-team-play.webp"><img src="../img/mats-team.webp" width="1280" height="740" loading="lazy" alt="「テクスチャ」タブ。4 つ目の行の「チームカラー」が選択され、リストの上のプレビューに赤い板が表示されている。"></a>
-  <figcaption><span class="ui">置換可能</span>、<span class="ui">チームカラー</span>。</figcaption>
-</figure>
-<ol start="2">
-  <li><span class="ui">新規</span>、<span class="ui">ストレージから</span>の順に選びます。<span class="ui">テクスチャを複数選択</span>という名前のウィンドウが、ゲーム自身のファイルを表示して開きます。そのフィルターに <code>black32</code> と入力すると、5 つのファイルが一致します。<code>textures\black32.dds</code> をダブルクリックするか、選択して<span class="ui">このファイルを使用</span>を押します。行 4 は小さな黒い画像で、自分では光を出さない表面のためのものです。</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-storage-play.webp"><img src="../img/mats-storage.webp" width="1280" height="740" loading="lazy" alt="5 つの行がある「テクスチャ」タブ。最後の行は black32.dds で、プレビューには黒い正方形が表示されている。"></a>
-  <figcaption><span class="ui">ストレージから</span>、フィルター、そして黒い画像。検索の一部は、クリップからカットしてあります。</figcaption>
-</figure>
-<ol start="3">
-  <li>もう一度、<span class="ui">新規</span>、<span class="ui">ストレージから</span>の順に選びます。<code>environmentmap</code> と入力すると、14 個のファイルが一致します。<code>_de.w3mod\replaceabletextures\environmentmap.dds</code> を選びます。野原の上の空の画像です。これが、行 5 です。</li>
-</ol>
-<figure class="cut">
-  <img src="../img/mats-picker.webp" width="960" height="634" loading="lazy" alt="「テクスチャを複数選択」ウィンドウ。ゲームは Warcraft III、フィルターには environmentmap と入力されていて、14 件が一致している。フォルダーのツリーでは、_de.w3mod、replaceabletextures の下の environmentmap.dds が選択されている。野原の上の空のプレビューがあり、その横に「このファイルを使用」ボタンがある。">
-  <figcaption><span class="ui">テクスチャを複数選択</span>：フィルター、それに一致するファイル、そして選択されたファイル。</figcaption>
-</figure>
-<figure class="clip">
-  <a href="../img/mats-envmap-play.webp"><img src="../img/mats-envmap.webp" width="1280" height="740" loading="lazy" alt="6 つの行がある「テクスチャ」タブ。最後の行は environmentmap.dds で、プレビューには野原の上の空が表示されている。"></a>
-  <figcaption>2 回目の検索。クリップには、何も見つからなかった、フィルターへの最初の入力も残してあります。</figcaption>
-</figure>
-<div class="note"><p><strong>フィルターは、入力した文字を、ファイルのパス全体のどこにあっても一致させます。</strong>録画では、最初に <code>environmap</code> と入力していて、これは何にも一致せず、そのあと入力し直しています。</p></div>
-<div class="cols">
-  <figure class="cut">
-    <img src="../img/mats-library.webp" width="524" height="680" loading="lazy" alt="「テクスチャ」タブ。野原の上の空のプレビューがあり、その下に House_Albedo.dds、House_Normal.dds、House_ORM.dds、チームカラー、black32.dds、environmentmap.dds の 6 つの行が並び、それぞれに「未使用」と表示されている。「テクスチャ」のフォームには、パス replaceabletextures/environmentmap.dds が表示されている。">
-    <figcaption>6 つのテクスチャ。まだ、どれも使われていません。</figcaption>
-  </figure>
-  <div>
-    <div class="note warn"><p><strong>この 3 つは、どれもプログラムが用意したはずのものです。</strong>次のステップの<span class="ui">新規</span>は、画像のないスロットをすべて、Warcraft III のニュートラルなテクスチャで埋めます。平らな法線、ニュートラルな ORM、<span class="ui">エミッシブ</span>用の黒、チームカラー、環境マップです。録画では、取ってきた黒い画像を使っていますが、ニュートラルの黒でも同じ役目を果たせました。取ってきた環境マップのほうは、一度も使っていません。また、<span class="ui">ストレージから</span>はゲーム自身のファイルを読むので、Warcraft III がインストールされている必要があります。ゲームがない場合は、このステップを省略してください。</p></div>
-  </div>
-</div>
-
-<h2 id="material">6. マテリアル</h2>
-<ol>
-  <li><span class="ui">テクスチャ</span>タブで <code>House_Albedo.dds</code> をクリックし、それを選択中のテクスチャにします。新しいマテリアルは、選択中のテクスチャを使って作られます。</li>
+  <li><span class="ui">テクスチャ</span>タブで、<code>House_Albedo.dds</code> が選択中の行になっていることを確かめます。ステップ 3 のあとは、そうなっています。別の行を選んでいた場合は、この行をクリックします。新しいマテリアルは、選択中のテクスチャを使って作られます。</li>
   <li><span class="ui">マテリアル</span>タブに移り、<span class="ui">新規</span>を押します。同じボタンですが、今度は、このタブに並ぶものを作ります。そのツールチップ：「選択したテクスチャでマテリアルを追加します。このモデルが持つすべてのプロファイルに追加されます。」</li>
-  <li>行が 1 つ現れます。<code>0 Material 1</code> で、SD と HD のタグが付き、<span class="ui">未使用</span>と表示されています。リストの上では、球がこのマテリアルをまとっていて、「HD - Reforged」というキャプションが付いています。録画の言葉を借りれば、基本的なものはすでに設定済みで、Reforged がアクティブなプロファイルなので、HD マテリアルになっています。</li>
-  <li>「レイヤー」と、その下のレイヤーを読みます。スロットが 6 つあります。<span class="ui">ディフューズ</span>は <code>[0] House_Albedo.dds</code> で、選択した画像です。残りの 5 つは、自動で埋められています。<span class="ui">法線</span>は <code>[6] normal.blp</code>、<span class="ui">ORM</span> は <code>[7] ORM.blp</code>、<span class="ui">エミッシブ</span>は <code>[8] Black32.blp</code>、<span class="ui">チームカラー</span>は <code>[3] Team Colour</code>、<span class="ui">環境</span>は <code>[9] EnvironmentMap.blp</code> です。6 から 9 の番号は、<span class="ui">テクスチャ</span>タブに新しくできた項目です。チームカラーはステップ 5 からあったもので、それがもう一度使われています。ステップ 5 を省略した場合は、番号がもっと小さくなり、チームカラーも新しい項目になります。</li>
+  <li>行が 1 つ現れます。<code>0 Material 1</code> で、SD と HD のタグが付き、<span class="ui">未使用</span>と表示されています。リストの上では、球がこのマテリアルをまとっていて、「HD - Reforged」というキャプションが付いています。アクティブなプロファイルが描くとおりに表示されている、ということです。</li>
+  <li>「レイヤー」と、その下のレイヤーを読みます。スロットが 6 つあります。<span class="ui">ディフューズ</span>は <code>[0] House_Albedo.dds</code> で、選択中の画像です。残りの 5 つは、Warcraft III のニュートラルな画像で、自動で埋められています。<span class="ui">法線</span>は <code>[3] normal.blp</code>、<span class="ui">ORM</span> は <code>[4] ORM.blp</code>、<span class="ui">エミッシブ</span>は <code>[5] Black32.blp</code>、<span class="ui">チームカラー</span>は <code>[6] Team Colour</code>、<span class="ui">環境</span>は <code>[7] EnvironmentMap.blp</code> です。3 から 7 の番号は、<span class="ui">テクスチャ</span>タブに新しくできた行です。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="785" loading="lazy" alt="1 つの行 Material 1 がある「マテリアル」タブと、そのフォーム。名前、「不透明」のレイヤーが 1 つあるレイヤーのリスト、そして 6 つのスロットを持つ「レイヤー 0」がある。スロットの 1 つ目は House_Albedo.dds で、残りは normal.blp、ORM.blp、Black32.blp、チームカラー、EnvironmentMap.blp。"></a>
+  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="740" loading="lazy" alt="「マテリアル」タブ。絵をまとった球と、1 つの行 Material 1 があり、行には SD と HD のタグが付いて「未使用」と表示されている。その下にフォームの先頭部分があり、名前、「不透明」のレイヤーが 1 つあるレイヤーのリスト、そして「レイヤー 0」の最初のスロットがある。"></a>
   <figcaption><span class="ui">マテリアル</span>タブの<span class="ui">新規</span>と、それが作るレイヤー。</figcaption>
 </figure>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="「レイヤー 0」までスクロールした「マテリアル」パネル。「法線」「ORM」「エミッシブ」のスロットが、House_Normal.dds、House_ORM.dds、black32.dds になっている。"></a>
-    <figcaption>画像を与えた 3 つのスロット。パネルだけを、録画そのままの大きさで示しています。</figcaption>
-  </figure>
-  <div>
-    <ol start="5">
-      <li><span class="ui">法線</span>スロットのリストを開き、<code>[1] House_Normal.dds</code> を選びます。<span class="ui">ORM</span> にも同じようにして、<code>[2] House_ORM.dds</code> を選びます。録画では、<span class="ui">エミッシブ</span>も <code>[4] black32.dds</code> に設定しています。ステップ 5 を省略した場合は、そのままにしておきます。</li>
-      <li><span class="ui">チームカラー</span>と<span class="ui">環境</span>は、そのままにします。環境の行は薄く表示されていて、変更できません：「ゲームはこれをマップ自身の反射に置き換えます。」</li>
-    </ol>
-    <figure class="cut">
-      <img src="../img/mats-six.webp" width="524" height="352" loading="lazy" alt="マテリアルの「レイヤー 0」。「ブレンドモード」は「不透明」で、その下に、それぞれ「標準」ボタンの付いた 6 つのスロットがある。「ディフューズ」は House_Albedo.dds、「法線」は House_Normal.dds、「ORM」は House_ORM.dds、「エミッシブ」は black32.dds、「チームカラー」はチームカラー、「環境」は EnvironmentMap.blp で、薄く表示されている。">
-      <figcaption>このリストのステップ 5 を終えたときの、6 つのスロット。スロットの横の<span class="ui">標準</span>で、ニュートラルな画像に戻せます：「このスロットに Warcraft III のニュートラルテクスチャを使います。」</figcaption>
-    </figure>
-  </div>
-</div>
-<div class="cols">
-  <figure class="clip">
-    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="リストの 1 つの行が Material House HD に名前変更された「マテリアル」パネル。"></a>
+    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="「マテリアル」のフォーム。「名前」のボックスに Material HD House と入力されていて、その下にレイヤーのリストと「レイヤー 0」の最初のスロットがある。"></a>
     <figcaption>名前。「このセッションと .wem ファイルに保持されます。.mdx や .mdl ファイルにはマテリアル名の欄がありません。」</figcaption>
   </figure>
   <div>
-    <ol start="7">
-      <li>フォームの先頭までスクロールして戻り、<span class="ui">名前</span>に名前を入力します。録画では、どのマテリアルかがはっきりわかるように、<code>Material House HD</code> という名前にしています。</li>
+    <ol start="5">
+      <li><span class="ui">名前</span>に名前を入力します。録画では、どのマテリアルかがはっきりわかるように、<code>Material HD House</code> という名前にしています。ほかの場所をクリックすると、リストの行がその名前になります。</li>
     </ol>
-    <div class="note"><p><strong>チームカラーは常にそのスロットにありますが、それでも家にはチームカラーが出ません。</strong>プレイヤーの色がどれだけ出るかは、ORM の画像のアルファから読まれますが、この家のアルファは空です。ステップ 4 でそのプレビューがチェッカーだけだったのは、そのためです。録画でも同じことを言っていて、チームカラーを「実際には使わないけれど」と言いながら追加しています。</p></div>
-    <p>ビューの家は、変わっていません。マテリアルは存在しますが、何もそれをまとっていないからです。その行には、まだ<span class="ui">未使用</span>と表示されています。これは、ステップ 8 で行います。</p>
+    <div class="note"><p><strong>チームカラーは常にそのスロットにありますが、それでも家にはチームカラーが出ません。</strong>プレイヤーの色がどれだけ出るかは、ORM の画像のアルファから読まれますが、この家のアルファは空です。</p></div>
+  </div>
+</div>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="「レイヤー 0」までスクロールした「マテリアル」パネル。「法線」と「ORM」のスロットが、House_Normal.dds と House_ORM.dds になっている。"></a>
+    <figcaption>画像を与えた 2 つのスロット。パネルだけを、録画そのままの大きさで示しています。</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>スロットのところまで、下にスクロールします。<span class="ui">法線</span>スロットのリストを開き、<code>[1] House_Normal.dds</code> を選びます。<span class="ui">ORM</span> にも同じようにして、<code>[2] House_ORM.dds</code> を選びます。</li>
+      <li>残りの 3 つは、そのままにします。<span class="ui">エミッシブ</span>は、黒い画像のままです。この家は、自分では光を出さないからです。<span class="ui">チームカラー</span>は、チームカラーのままです。<span class="ui">環境</span>の行は薄く表示されていて、変更できません：「ゲームはこれをマップ自身の反射に置き換えます。」</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/mats-six.webp" width="524" height="296" loading="lazy" alt="マテリアルの「レイヤー 0」。「ブレンドモード」は「不透明」で、その下に、それぞれ「標準」ボタンの付いた 6 つのスロットがある。「ディフューズ」は House_Albedo.dds、「法線」は House_Normal.dds、「ORM」は House_ORM.dds、「エミッシブ」は Black32.blp、「チームカラー」はチームカラー、「環境」は EnvironmentMap.blp で、薄く表示されている。">
+      <figcaption>このステップを終えたときの、6 つのスロット。スロットの横の<span class="ui">標準</span>で、ニュートラルな画像に戻せます：「このスロットに Warcraft III のニュートラルテクスチャを使います。」</figcaption>
+    </figure>
+    <p>ビューの家は、変わっていません。マテリアルは存在しますが、何もそれをまとっていないからです。その行には、まだ<span class="ui">未使用</span>と表示されています。これは、ステップ 6 で行います。</p>
   </div>
 </div>
 
-<h2 id="second">7. Classic 用の、2 つ目のマテリアル</h2>
-<p>録画では、ここで、もう一方のプロファイル用のマテリアルを作ります。「SD プロファイル用の SD マテリアル」です。</p>
+<h2 id="second">5. Classic 用の、2 つ目のマテリアル</h2>
+<p>録画では、ここで 2 つ目のマテリアルを作り、もう一方のプロファイル用の名前を付けます。</p>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="Material House HD と Material House SD が並んだ「マテリアル」パネル。どちらにも SD と HD のタグが付き、「未使用」と表示されている。下には、2 つ目のマテリアルのフォームがある。"></a>
+    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="Material HD House と Material SD House が並んだ「マテリアル」パネル。どちらにも SD と HD のタグが付き、「未使用」と表示されている。下には、2 つ目のマテリアルのフォームがある。"></a>
     <figcaption><span class="ui">新規</span>、名前、そして <span class="ui">SD</span> に設定した<span class="ui">シェーダー</span>。</figcaption>
   </figure>
   <div>
     <ol>
       <li>もう一度、<span class="ui">新規</span>を押します。行 1 は、もう 1 つの <code>Material 1</code> で、同じ色の画像を使っています。</li>
-      <li><code>Material House SD</code> という名前を付けます。</li>
+      <li><code>Material SD House</code> という名前を付けます。</li>
       <li>そのレイヤーの最下部までスクロールし、<span class="ui">シェーダー</span>を開きます。<span class="ui">HD</span>、<span class="ui">クリスタル</span>、<span class="ui">SD on HD</span>、<span class="ui">SD</span> の中から選べます。<span class="ui">SD</span> を選びます。6 つのスロットは 1 つにまとまり、<span class="ui">カラーマップ</span>になります。その表示は <code>[0] House_Albedo.dds</code> です。</li>
     </ol>
     <figure class="cut">
-      <img src="../img/mats-sdlayer.webp" width="524" height="440" loading="lazy" alt="切り替えたあとの、2 つ目のマテリアルの「レイヤー 0」。「ブレンドモード」は「不透明」、スロットは 1 つで「カラーマップ」が House_Albedo.dds、テクスチャセット、「アルファ」1.000、6 つの「シェーディング」のチェックボックス、そして「シェーダー」SD がある。">
+      <img src="../img/mats-sdlayer.webp" width="524" height="500" loading="lazy" alt="切り替えたあとの、2 つ目のマテリアルの「レイヤー 0」。「ブレンドモード」は「不透明」、スロットは 1 つで「カラーマップ」が House_Albedo.dds、テクスチャセット、「アルファ」1.000、6 つの「シェーディング」のチェックボックス、そして「シェーダー」SD がある。">
       <figcaption>SD のレイヤー：画像は 1 枚です。</figcaption>
     </figure>
   </div>
 </div>
-<div class="note warn"><p><strong>この家に、2 つ目のマテリアルは必要ありません。</strong>マテリアルは、プロファイルごとの側を持つ 1 つの項目で、行に付いた SD と HD のタグは、その両方があることを示しています。ステップ 6 で <code>Material House HD</code> を作ったとき、その Classic の側も作られています。同じ色の画像を使った SD レイヤーです。Classic が描くのはその側で、それはすでに正しい状態です。2 つ目のマテリアルに意味があるのは、Classic で違う見た目にしたいときです。録画では、そうした例を 1 つ挙げ、別の機会に回しています。ノーマルマップから作ったキャビティマップを色の上にベイクし、Classic のマテリアルに、素の画像の代わりにそれを読ませるというものです。</p></div>
-<div class="note warn"><p><strong><span class="ui">シェーダー</span>のボックスが変えたのは Reforged の側で、Classic の側ではありません。</strong>フォームが編集するのはアクティブなプロファイルで、それは Reforged です。そのため <code>Material House SD</code> は、今では Classic だけでなく Reforged でも SD レイヤーになっていて、Reforged でこれをまとったメッシュは、ノーマルマップなしで描かれることになります。Reforged では何もこれをまとっていないので、害はありません。マテリアルの Classic の側を編集するには、先に<span class="ui">プロファイル</span>で Classic をアクティブにします。ここを離れずにもう一方の側を見るには、サンプルの隅にあるキャプションをクリックします：「このマテリアルをもう一方のプロファイルでの内容で表示します。フォームは引き続きこちらを編集します。」</p></div>
+<div class="note warn"><p><strong>この家に、2 つ目のマテリアルは必要ありません。</strong>マテリアルは、プロファイルごとの側を持つ 1 つの項目で、行に付いた SD と HD のタグは、その両方があることを示しています。ステップ 4 で <code>Material HD House</code> を作ったとき、その Classic の側も作られています。同じ色の画像を使った SD レイヤーです。Classic が描くのはその側で、それはすでに正しい状態です。2 つ目のマテリアルに意味があるのは、Classic 専用の画像を使って、Classic で違う見た目にしたいときです。</p></div>
+<div class="note warn"><p><strong><span class="ui">シェーダー</span>のボックスが変えたのは Reforged の側で、Classic の側ではありません。</strong>フォームが編集するのはアクティブなプロファイルで、それは Reforged です。そのため <code>Material SD House</code> は、今では Classic だけでなく Reforged でも SD レイヤーになっていて、Reforged でこれをまとったメッシュは、ノーマルマップなしで描かれることになります。Reforged では何もこれをまとっていないので、害はありません。マテリアルの Classic の側を編集するには、先に<span class="ui">プロファイル</span>で Classic をアクティブにします。ここを離れずにもう一方の側を見るには、サンプルの隅にあるキャプションをクリックします：「このマテリアルをもう一方のプロファイルでの内容で表示します。フォームは引き続きこちらを編集します。」</p></div>
 
-<h2 id="assign">8. メッシュにマテリアルを与える</h2>
+<h2 id="assign">6. メッシュにマテリアルを与える</h2>
 <ol>
   <li>レールで<span class="ui">メッシュ</span>を選びます。リストの家の行か、ビューの家をクリックします。家に選択の色合いが付き、パネルにそのフォームが開きます。</li>
   <li>フォームで<span class="ui">マテリアル</span>を探します。メッシュを描くプロファイルごとにボックスがあり、<span class="ui">Warcraft III (Reforged)</span> と <span class="ui">Warcraft III (Classic)</span> の 2 つです。どちらも<span class="ui">（マテリアルなし）</span>になっています。</li>
-  <li>Reforged のボックスを開き、<code>[0] Material House HD</code> を選びます。選択の色合いの下で、家に絵が付きます。</li>
-  <li>録画では、このあと Classic のボックスを開き、<code>[1] Material House SD</code> を選んでいます。同じことをする前に、下の注意書きを読んでください。</li>
+  <li>Reforged のボックスを開き、<code>[0] Material HD House</code> を選びます。選択の色合いの下で、家に絵が付き、どちらのボックスも <code>[0] Material HD House</code> になります。</li>
+  <li>録画では、このあと Classic のボックスを開き、<code>[1] Material SD House</code> を選んでいます。ボックスの表示は、<code>[0] Material HD House</code> のままです。その理由は、下の注意書きにあります。</li>
   <li>ビューの何もない部分をクリックして選択を外し、家を見ます。スレート、梁、漆喰、明かりのともった窓、石があります。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="「メッシュ」ワークスペース。絵の付いた家を正面から見ていて、リストの 1 つの行には Material House HD と表示されている。"></a>
-  <figcaption><span class="ui">マテリアル</span>から<span class="ui">メッシュ</span>へ移り、メッシュを選択し、プロファイルごとにマテリアルを選び、選択を外します。</figcaption>
+  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="「メッシュ」ワークスペース。絵の付いた家を正面の角から見ていて、リストの 1 つの行には Material HD House と表示されている。"></a>
+  <figcaption><span class="ui">マテリアル</span>から<span class="ui">メッシュ</span>へ移り、メッシュを選択し、プロファイルごとのボックスで 1 つずつ選び、選択を外します。途中でビューを回したところは、クリップからカットしてあります。</figcaption>
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-rows-now.webp" width="302" height="184" loading="lazy" alt="現在のプログラムでの「メッシュ」のフォーム。「プロファイル」では Reforged と Classic のチェックボックスが両方とも入っていて、「マテリアル」の下には Warcraft III (Reforged) と Warcraft III (Classic) の 2 つのボックスがあり、どちらも Material House HD になっている。">
-    <figcaption>現在のプログラムで、録画が保存した家を開いたところ。どちらのボックスにも、メッシュがまとう 1 つのマテリアルの名前が出ています。</figcaption>
+    <img src="../img/mats-rows.webp" width="390" height="230" loading="lazy" alt="「メッシュ」のフォーム。「プロファイル」では Reforged と Classic のチェックボックスが両方とも入っていて、「マテリアル」の下には Warcraft III (Reforged) と Warcraft III (Classic) の 2 つのボックスがあり、どちらも Material HD House になっている。">
+    <figcaption>1 回目に選んだあとと、2 回目に選んだあと：どちらのボックスにも、同じ 1 つのマテリアルがあります。</figcaption>
   </figure>
   <div>
-    <div class="note warn"><p><strong>手元のプログラムでは、Classic のボックスの表示が、クリップとは違います。</strong>クリップは、Classic のボックスがひとりでに <code>Material House SD</code> に変わるビルドで録画されました。プログラムは、そのあと変わっています。現在は、ステップ 3 のあと、どちらのボックスも <code>Material House HD</code> になり、Classic のボックスで <code>Material House SD</code> を選んでも、何も変わりません。Classic では 2 つのマテリアルが同じ内容なので（ステップ 7）、メッシュは今まとっているものを保ちます。それでも、家はどちらのプロファイルでも正しい状態です。Reforged は 6 枚の画像のレイヤーを描き、Classic は色の画像だけを描きます。</p></div>
+    <div class="note warn"><p><strong>Classic のボックスは変わりませんが、何もおかしくありません。</strong>それぞれのボックスには、そのプロファイルでメッシュがまとっていると読み取れるものが表示されます。Classic では、2 つのマテリアルは同じ内容です。どちらも、色の画像を使った SD レイヤーです（ステップ 5）。そのため、家は Classic で、すでに <code>Material SD House</code> で描いた場合とまったく同じに描かれていて、この選択で変わるものは何もなく、ボックスは、当てはまる最初の名前のままです。家は、どちらのプロファイルでも正しい状態です。Reforged は 6 枚の画像のレイヤーを描き、Classic は色の画像だけを描きます。</p></div>
   </div>
 </div>
 <div class="note"><p><strong>マテリアルが実際に違う場合に、1 つのプロファイルでの選択が何をするか。</strong>「これらのメッシュがこのプロファイルで使うマテリアル。ここで選んでも他のプロファイルはそのままです。プロファイル間で違いが生じる場合、メッシュは専用のマテリアルを持ち、このプロファイルでは選んだマテリアルのコピーになります。」何もまとっていないメッシュでの最初の選択は、例外です。そのマテリアルが、すべてのプロファイルでメッシュに与えられます。</p></div>
 <p>Classic が描くとおりの家を見るには、<span class="ui">プロファイル</span>に移り、<span class="ui">Warcraft III (Classic)</span> を選択して、<span class="ui">アクティブにする</span>を押します。ファイルを Reforged のプロファイルで開くようにしたい場合は、保存する前に、もう一度 Reforged をアクティブにします。</p>
 
-<h2 id="bend">9. 少し曲げる</h2>
-<p>録画は、「ちょっとした調整」と呼ぶもので終わります。建物が完全に均一にならず、ところどころに少し荒さが出るようにするための、ごく小さな変更です。</p>
-<ol>
-  <li>もう一度家を選択し、リボンの<span class="ui">変換</span>グループの<span class="ui">コントロールギズモ</span>を押します（<kbd>Ctrl</kbd>+<kbd>G</kbd>）。「選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります」4 × 4 × 4 個の点からなるケージが家を囲み、小さなウィンドウに点の数が表示されます。</li>
-  <li>コントロールポイントをクリックし、Shift クリックでもう 1 つ追加して、そこに現れるギズモの矢印をドラッグします。録画では、ケージの角と辺にある点を、一度に 5 から 20 ユニットずつ外側へ引っ張り、引っ張るたびにビューを回して、壁が屋根に向かって外へ傾くまで続けています。</li>
-  <li>小さなウィンドウの<span class="ui">適用</span>を押すか、<kbd>Enter</kbd> を押します。ケージが消え、家は曲がったまま残ります。同じウィンドウの<span class="ui">リセット</span>で、最初からやり直せます：「すべてのコントロールポイントを格子をフィットした位置に戻します」</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="曲げたあとの、絵の付いた家を角から見たところ。壁が軒に向かって少し外へ傾いていて、何も選択されていない。"></a>
-  <figcaption>ケージ、最初の数回と最後の引っ張り、そして<span class="ui">適用</span>。その間の引っ張りは、クリップからカットしてあります。</figcaption>
-</figure>
-<div class="note"><p><strong>絵は、家と一緒に曲がります。</strong>メッシュの点を動かしても、マップはそのままなので、絵のどの部分も、それが描かれた面の上に留まります。この作業を絵のあとに回せるのは、そのためです。あとに回せないのは、マップをレイアウトし直す操作すべてです。</p></div>
-
-<h2 id="save">10. 見て、保存する</h2>
+<h2 id="look">7. 別の 2 通りの表示で見る</h2>
 <ol>
   <li>ビューバーの 2 つ目のプレートを開きます。<span class="ui">シェーディング</span>と表示されているプレートです。そこで<span class="ui">クレイ</span>を選びます。色が消え、家はライティングされたグレーになりますが、スレート、梁、ドアの板は、まだ浮き出て見えます。そのどれも、メッシュにはありません。メッシュの壁は平らです。これは、ノーマルマップの働きです。</li>
   <li>同じプレートから<span class="ui">半透明</span>を選びます。家が、絵のない、ガラスの殻のように表示されます。そのあと、<span class="ui">シェーディング</span>に戻します。</li>
 </ol>
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-clay.webp" width="820" height="700" loading="lazy" alt="無地のライティングされたグレーで描かれた家。スレートの列、木組み、窓の桟、ドアの板が、凹凸として浮き出ている。">
+    <img src="../img/mats-clay.webp" width="840" height="800" loading="lazy" alt="無地のライティングされたグレーで描かれた家。スレートの列、木組み、窓の桟、ドアの板が、凹凸として浮き出ている。">
     <figcaption><span class="ui">クレイ</span>：色はなく、ノーマルマップの凹凸があります。</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-through.webp" width="820" height="700" loading="lazy" alt="薄い色のガラスのような殻として描かれた家。グリッドが透けて見えている。">
+    <img src="../img/mats-through.webp" width="840" height="800" loading="lazy" alt="薄い色のガラスのような殻として描かれた家。グリッドが透けて見えている。">
     <figcaption><span class="ui">半透明</span>：形だけ。</figcaption>
   </figure>
 </div>
 <figure class="clip">
   <a href="../img/mats-views-play.webp"><img src="../img/mats-views.webp" width="1280" height="785" loading="lazy" alt="「メッシュ」ワークスペースの絵の付いた家。正面の角の、少し上から見ている。"></a>
-  <figcaption><span class="ui">クレイ</span>、<span class="ui">半透明</span>、そして<span class="ui">シェーディング</span>に戻ります。</figcaption>
+  <figcaption><span class="ui">クレイ</span>、<span class="ui">半透明</span>、そして<span class="ui">シェーディング</span>に戻ります。クリップの始まりでは家が選択されていて、ビューがクレイになったところで選択を外しています。</figcaption>
+</figure>
+
+<h2 id="bend">8. 少し曲げる</h2>
+<p>定規で引いたような家は、機械が作ったように見えます。このステップでは、家を引っ張って、まっすぐな形から少しだけ崩します。</p>
+<ol>
+  <li>もう一度家を選択し、リボンの<span class="ui">変換</span>グループの<span class="ui">コントロールギズモ</span>を押します（<kbd>Ctrl</kbd>+<kbd>G</kbd>）。「選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります」4 × 4 × 4 個の点からなるケージが家を囲み、小さなウィンドウに点の数が表示されます。</li>
+  <li>コントロールポイントをクリックするか、いくつかを矩形のドラッグで囲み、そこに現れるギズモの矢印をドラッグします。録画では、ケージの下端に沿った点を外側へ引っ張り、上端に沿った点を持ち上げています。一度に 2 から 20 ユニットずつ動かし、引っ張るたびにビューを回して、土台が角のところで広がり、棟の中央が持ち上がるまで続けています。</li>
+  <li>小さなウィンドウの<span class="ui">適用</span>を押すか、<kbd>Enter</kbd> を押します。ケージが消え、家は曲がったまま残ります。同じウィンドウの<span class="ui">リセット</span>で、最初からやり直せます：「すべてのコントロールポイントを格子をフィットした位置に戻します」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="曲げたあとの、絵の付いた家を正面の角から見たところ。土台が少し広がり、棟はもうまっすぐではなく、何も選択されていない。"></a>
+  <figcaption>ケージ、引っ張りのいくつか、そして<span class="ui">適用</span>。残りの引っ張りは、クリップからカットしてあります。</figcaption>
+</figure>
+<div class="note"><p><strong>絵は、家と一緒に曲がります。</strong>メッシュの点を動かしても、マップはそのままなので、絵のどの部分も、それが描かれた面の上に留まります。この作業を絵のあとに回せるのは、そのためです。あとに回せないのは、マップをレイアウトし直す操作すべてです。</p></div>
+
+<h2 id="normals">9. 法線とタンジェント</h2>
+<p>まだ 1 つ、足りないものがあります。ノーマルマップはタンジェントを通して読まれますが、この家にはタンジェントがありません。ここまでのどの操作も、タンジェントを作っていないからです。<span class="ui">法線</span>は、それを作るワークスペースです。曲げ終えた今、家のシェーディング、つまりハードエッジとソフトエッジを見直せる場所でもあります。</p>
+<ol>
+  <li>レールで<span class="ui">法線</span>を選びます。ビューは<span class="ui">クレイ</span>に変わります。このワークスペースは、この表示で開くからです。パネルは、3 つの行から始まります。1 行目は、数を示します：「メッシュ 1、ファイル頂点 306」。2 行目は、グレーの行です：「このメッシュのノーマルマップは、元の法線に合わせてベイクされています。」3 行目は、オレンジ色の行です。<span class="ui">タンジェントなし</span>とあり、数は 1 で、その横に<span class="ui">構築</span>ボタンがあります。リボンの<span class="ui">チェック</span>ボタンにも、同じ 1 が表示されています。</li>
+  <li>家をクリックします。家に選択の色合いが付きます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-normals-play.webp"><img src="../img/mats-normals.webp" width="1280" height="740" loading="lazy" alt="「法線」ワークスペース。選択の色合いの下で、家がクレイで描かれている。右側の「法線」パネルには、オレンジ色の行「タンジェントなし 1」がある。"></a>
+  <figcaption><span class="ui">メッシュ</span>から<span class="ui">法線</span>へ移り、家を選択します。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-shade-play.webp"><img src="../img/mats-shade.webp" width="320" height="330" loading="lazy" alt="「法線」パネルの上部。「メッシュ 1、ファイル頂点 306」、緑色の「428 本の法線を再シェーディング: ハードエッジ 122 本、角度 34 度」、ノーマルマップについてのグレーの行、「構築」ボタンの付いた「タンジェントなし 1」、そして角度が 34° の「自動スムーズ」がある。"></a>
+    <figcaption>角度、オレンジ色の答え、<span class="ui">すべて再シェーディング</span>、緑色の答え。パネルだけを、録画そのままの大きさで示しています。</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li><span class="ui">自動スムーズ</span>の横の角度をドラッグして、60° から 34° まで下げます。放すと、<span class="ui">自動スムーズ</span>が実行されます：「面どうしの角度がこの角度を超える所はハード、それ以外はソフトにします。これは出発点です。仕上げはハード、ソフト、グループで」どう答えるかは、<span class="ui">スムーズ</span>の下にあるチェック、<span class="ui">ハードエッジを保持</span>で変わります：「ハードエッジを追加するだけで、ソフトにはしません」このチェックは、最初は入っていません。その場合は、2 本のエッジがソフトになり、パネルに緑色で「2 本のエッジを変更: ハード 122 本、角度 34 度」と表示されます。録画では、チェックが入っています。以前の日に入れたチェックを、プログラムが覚えていたからです。そのため、34° では追加するエッジが見つからず、オレンジ色でこう答えます：「すべてのエッジがすでにその角度どおりです。」</li>
+      <li><span class="ui">やり直す</span>という文字の横にある、<span class="ui">すべて再シェーディング</span>を押します。「モデル全体を自動スムーズし、すべての法線をリセットし、すべてのタンジェントを再構築します。手作業の法線は破棄されます」こちらは、先ほどのチェックを見ません。すべてのエッジが、角度だけで決まります。パネルは、緑色で答えます：「428 本の法線を再シェーディング: ハードエッジ 122 本、角度 34 度」。家には、ハードエッジが 124 本ありました。面どうしが 34° より小さい角度で交わる 2 本は、今はソフトになっていて、<span class="ui">スムーズ</span>の表示は、グループ 20、ハードエッジ 122 です。</li>
+    </ol>
+    <div class="note warn"><p><strong>グレーの行は注意で、その注意が指しているのは、このことです。</strong>ノーマルマップは、それを描いた日のメッシュのシェーディングに合わせて描かれていて、ここで押した 2 つのボタンは、どちらもそのシェーディングを変えます。ここでは、変わったのはエッジ 2 本で、家の見た目は同じなので、害はありません。自分のモデルでは、ノーマルマップを描く前に、どのエッジをハードにするかを決めておき、そのあとは、どちらのボタンにも触れないでください。曲げたからといって、どちらかが必要だったわけでもありません。手で設定したことのない法線は、メッシュの形を変えると、メッシュについていきます。</p></div>
+  </div>
+</div>
+<ol start="5">
+  <li><span class="ui">なし</span>と表示されている<span class="ui">タンジェント</span>カードを開き、<span class="ui">構築</span>を押します。今度も緑色です：「1 個のメッシュにタンジェントを構築しました」。オレンジ色の行は<span class="ui">問題なし</span>に変わり、カードの表示は<span class="ui">最新</span>になり、リボンの<span class="ui">チェック</span>ボタンから 1 が消えます。ビューも変わります。乱れていた凹凸が、くっきりします。</li>
+  <li>ビューの何もない部分をクリックして、選択を外します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-tangents-play.webp"><img src="../img/mats-tangents.webp" width="1280" height="785" loading="lazy" alt="「構築」のあとの「法線」ワークスペース。選択の色合いの下で、家がクレイで描かれ、凹凸はくっきりしている。パネルには、緑色で「1 個のメッシュにタンジェントを構築しました」、その次に「問題なし」と表示されている。"></a>
+  <figcaption><span class="ui">タンジェント</span>カードを開き、<span class="ui">構築</span>を押します。録画のカードでは、<span class="ui">構築</span>の横に<span class="ui">再構築</span>が並んでいます。プログラムは、そのあと、この 2 つを 1 つのボタンにまとめました。メッシュにタンジェントがない間は、そのボタンに<span class="ui">構築</span>と表示されます。</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/mats-tangents-before.webp" width="560" height="520" loading="lazy" alt="タンジェントを構築する前の、クレイで描かれた長い壁と、その上の屋根。スレートには逆の側から光が当たっていて、木組み、窓、ドアは、かすれて途切れた線になっている。">
+    <figcaption><span class="ui">構築</span>の前、何も選択していない状態：頼りにするタンジェントがないまま読まれたノーマルマップ。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/mats-tangents-after.webp" width="560" height="520" loading="lazy" alt="タンジェントを構築したあとの、同じ壁と屋根。スレート、木組み、窓、ドアが、きれいな凹凸として浮き出ている。">
+    <figcaption>あと：同じ壁を、同じ位置から見ています。</figcaption>
+  </figure>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-check.webp" width="320" height="536" loading="lazy" alt="このステップのあとの「法線」パネル。緑色の「1 個のメッシュにタンジェントを構築しました」、「問題なし」、34° の「自動スムーズ」、「スムーズ」に「グループ 20、ハードエッジ 122」と「均等」、「法線」に「カスタム 0」、「タンジェント」に「最新」と「再構築」ボタン、「チェック」に「問題なし」がある。">
+    <figcaption><span class="ui">構築</span>のあとのパネル。</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>タンジェントは、最後です。</strong>タンジェントは法線と UV から作られるので、その両方が決まってから構築します。<span class="ui">すべて再シェーディング</span>は、メッシュがすでに持っているタンジェントを作り直します。この家になかったタンジェントは、作りませんでした。<span class="ui">構築</span>を押すまでオレンジ色の行が残っていたのは、そのためです。あとで法線や UV マップを変えたときは、<span class="ui">再構築</span>を押します：「法線と UV からタンジェントを再構築します。選択部分、または何も選択していなければすべてのメッシュが対象です」</p></div>
+    <div class="note"><p><strong>オレンジ色の行は答えで、エラーではありません。</strong>押しても、変えるものが何もなかったという意味です。録画では、<span class="ui">すべて再シェーディング</span>のあとにもう一度<span class="ui">自動スムーズ</span>を押し、<span class="ui">構築</span>のあとに<span class="ui">再構築</span>を 2 回押しています。プログラムは、1 つ目には前と同じ行で答え、残りにはこう答えます：「タンジェントはすでに再構築した結果と同じです。」</p></div>
+  </div>
+</div>
+
+<h2 id="save">10. 全体を見て、保存する</h2>
+<ol>
+  <li><span class="ui">法線</span>のまま、ビューバーの 2 つ目のプレートを開きます。ここでは<span class="ui">クレイ</span>と表示されているプレートです。そこで<span class="ui">シェーディング</span>を選びます。絵が戻り、その上に、このワークスペースが印を付けるハードエッジが白で描かれます。</li>
+  <li>レールで<span class="ui">プレビュー</span>を選びます。エディターのものが何も上に描かれていない家です。家を回して、見てみます。そのあと、録画と同じように<span class="ui">法線</span>に戻るか、ほかのどのワークスペースにでも移ります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-preview-play.webp"><img src="../img/mats-preview.webp" width="1280" height="740" loading="lazy" alt="プレビューの、絵の付いた家。正面の角から見ていて、青い屋根、ドアの両側の明かりのともった窓、石の土台がある。"></a>
+  <figcaption><span class="ui">法線</span>での<span class="ui">シェーディング</span>、次に<span class="ui">プレビュー</span>。途中でビューを回したところは、クリップからカットしてあります。</figcaption>
 </figure>
 <ol start="3">
   <li>リボンの<span class="ui">ドキュメント</span>グループの<span class="ui">名前を付けて保存</span>を押します（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>）。録画では、<code>samples</code> フォルダーに移り、そこにある <code>SimpleHousePainted.wem</code> を選んで、置き換えに同意しています。</li>
   <li>ウィンドウの右上に「SimpleHousePainted.wem に保存しました」と表示され、タブの点が消えます。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="正面から見た絵の付いた家。ウィンドウの右上に「SimpleHousePainted.wem に保存しました」という文字がある。"></a>
+  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="「法線」ワークスペースの、絵の付いた家。ウィンドウの右上に「SimpleHousePainted.wem に保存しました」という文字がある。"></a>
   <figcaption><span class="ui">名前を付けて保存</span>と、保存された家。ファイルのボックスは、クリップでは省いてあります。</figcaption>
 </figure>
 <div class="note warn"><p><strong>テクスチャの隣に、自分で決めた名前で保存してください。</strong><code>.wem</code> は、単独で保存されます。テクスチャは一緒にコピーされず、そのパスはモデルのフォルダーを起点にしています（<code>House/House_Albedo.dds</code>）。別のフォルダーに保存すると、家はそこで画像を探し、見つけられません。ですから、<code>samples</code> フォルダーに保存するか、<code>House</code> フォルダーも一緒にコピーしてください。そして、新しい名前を選んでください。録画では <code>SimpleHousePainted.wem</code> を上書きしていますが、これは、自分の家と比べるためのサンプルです。</p></div>
 
 <h2 id="next">次にすること</h2>
 <p>家は、これで 2 つのプロファイルを持ち、どちらのゲーム用のファイルとしても書き出せます。リボンの<span class="ui">書き出し</span>を押し、<span class="ui">MDX に書き出し</span>を選びます。ボックスは「どの Warcraft III 向けにこのモデルを書き出しますか?」と尋ね、<span class="ui">Warcraft III: Classic (v800)</span> と <span class="ui">Warcraft III: Reforged (v1800)</span> を選べます。家が持っているプロファイルについては、「このモデルはそのセットを保持しています。そのまま書き出されます。」と表示されます。</p>
-<p>その前に、<span class="ui">テクスチャ</span>タブの<span class="ui">未使用を削除</span>で、何にも使われていないテクスチャを取り除けます。ステップ 5 の環境マップも、その 1 つです。<span class="ui">マテリアル</span>タブの<span class="ui">未使用を削除</span>では、<code>Material House SD</code> が、それをまとうものが何もなければ取り除かれます。</p>
-<p><a href="materials.html">マテリアル</a>に、レイヤーのフォームの残りの部分、つまりブレンドモード、アルファ、シェーディングのチェックボックスの説明があります。<a href="tutorial-mana.html">マナエレメンタル</a>では、ここから先へ進み、時間とともに変わるテクスチャと、表面の上を流れていく模様を扱います。</p>
+<p>その前に、<span class="ui">テクスチャ</span>タブの<span class="ui">未使用を削除</span>で、何にも使われていないテクスチャを取り除けます。ここでは、ステップ 4 で置き換えた 2 枚のニュートラルな画像です。<span class="ui">マテリアル</span>タブの<span class="ui">未使用を削除</span>では、それをまとうものが何もない <code>Material SD House</code> が取り除かれます。</p>
+<p><a href="materials.html">マテリアル</a>に、レイヤーのフォームの残りの部分、つまりブレンドモード、アルファ、シェーディングのチェックボックスの説明があります。<a href="normals.html">法線</a>には、そのパネルの残りの部分、つまり手で設定するハードエッジとソフトエッジ、法線を向けたり回したりする操作の説明があります。<a href="tutorial-mana.html">マナエレメンタル</a>では、ここから先へ進み、時間とともに変わるテクスチャと、表面の上を流れていく模様を扱います。</p>
 
 </article>
     <footer>

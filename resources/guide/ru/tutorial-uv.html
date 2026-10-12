@@ -179,18 +179,18 @@
 <a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-materials">
-<a class="ch" href="tutorial-materials.html"><span class="n"></span>Профили и материалы для дома</a>
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Материалы и нормали для дома</a>
 <a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
 <a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
 <a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
-<a class="sec" href="tutorial-materials.html#empty">3. Посмотрите, чего не хватает</a>
-<a class="sec" href="tutorial-materials.html#disk">4. Внесите рисунок</a>
-<a class="sec" href="tutorial-materials.html#more">5. Ещё три, через две другие двери</a>
-<a class="sec" href="tutorial-materials.html#material">6. Материал</a>
-<a class="sec" href="tutorial-materials.html#second">7. Второй материал, для Classic</a>
-<a class="sec" href="tutorial-materials.html#assign">8. Дайте мешу его материал</a>
-<a class="sec" href="tutorial-materials.html#bend">9. Немного изогните его</a>
-<a class="sec" href="tutorial-materials.html#save">10. Посмотрите и сохраните</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#material">4. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">5. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#look">7. Посмотрите на него ещё двумя способами</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Нормали и касательные</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите на него целиком и сохраните</a>
 <a class="sec" href="tutorial-materials.html#next">Что дальше</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-mana">
@@ -486,7 +486,7 @@
   <li>Открывшееся окно говорит, что оно записывает: «Записать эту модель в формате Autodesk FBX вместе со скелетом, скином и анимациями.» У дома нет ни скелета, ни анимации, так что меш и его развёртка — это и есть весь файл.</li>
   <li>Откройте <code>.fbx</code> в том, чем вы рисуете. Substance 3D Painter, ArmorPaint, 3DCoat и Blender рисуют прямо на модели и записывают текстуру как картинку. Photoshop, GIMP и другие 2D-редакторы рисуют плоскую картинку; для них сначала дайте одной из 3D-программ записать раскладку — как направляющую, поверх которой рисовать.</li>
 </ol>
-<p>Готовая картинка возвращается через <a href="materials.html">Материалы</a>. На вкладке <span class="ui">Текстуры</span> кнопка <span class="ui">Новая</span>, а затем <span class="ui">С диска</span> добавляют её в модель, и поверх неё создаётся материал: «Добавить материал с выбранной текстурой во все профили, которые содержит эта модель.» Урок <a href="tutorial-materials.html">Профили и материалы для дома</a> делает это с этим самым домом, шаг за шагом.</p>
+<p>Готовая картинка возвращается через <a href="materials.html">Материалы</a>. На вкладке <span class="ui">Текстуры</span> кнопка <span class="ui">Новая</span>, а затем <span class="ui">С диска</span> добавляют её в модель, и поверх неё создаётся материал: «Добавить материал с выбранной текстурой во все профили, которые содержит эта модель.» Урок <a href="tutorial-materials.html">Материалы и нормали для дома</a> делает это с этим самым домом, шаг за шагом.</p>
 <p>В папке <code>samples</code> есть набор, нарисованный таким способом, в её папке <code>House</code>: <code>House_Albedo.dds</code>, <code>House_Normal.dds</code> и <code>House_ORM.dds</code>. Они нарисованы поверх развёртки из записи, поэтому подходят к <code>SimpleHouseUnwrapped.wem</code>. Развёртка, которую вы сделали сами, кладёт свои острова в другие места, и ей нужен собственный рисунок.</p>
 <div class="note"><p><strong>Рисуйте, когда развёртка окончательна.</strong> Текстура рисуется под одну раскладку: сдвиньте после этого остров, и краска уже не ляжет туда, куда её положили. Страница <a href="uv.html">UV</a> рассказывает, как изменить развёртку и сохранить рисунок — через второй набор.</p></div>
 

@@ -51,7 +51,7 @@ Sets are independent: editing one profile's materials leaves the others as they 
 1. Enter Edit Mode. A model comes in carrying the profile of the file it was, and that one is active.
 2. To target the other generation of Warcraft III as well, press *Add* and pick it. Its materials are derived from the ones the model has.
 3. Press *Make Active* on the new one. The view now draws it, and Materials edits it.
-4. Put right what the derivation could not know, in Materials, then go back to the first profile the same way. [Profiles and materials for the house](tutorial-materials.md) does all of this on a model that starts with no materials.
+4. Put right what the derivation could not know, in Materials, then go back to the first profile the same way. [Materials and normals for the house](tutorial-materials.md) does all of this on a model that starts with no materials.
 
 > **Generic is for other programs.** Generic names no game. It is carried for glTF and other tools; made active, it is drawn as its Reforged derive, and Materials lists its slots without editing them.
 

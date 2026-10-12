@@ -27,16 +27,19 @@
       <tr><td>{{UI:profiles.activate}}</td><td>{{T:where.profiles}}</td><td>{{UIT:profiles.activate.tip}}</td><td></td></tr>
       <tr><td>{{UI:tex.new}}</td><td>{{T:where.textures}}</td><td>{{UIT:tex.new.tip}}</td><td></td></tr>
       <tr><td>{{UI:mat.new}}</td><td>{{T:where.materials}}</td><td>{{UIT:mat.new.tip}}</td><td></td></tr>
-      <tr><td>{{UI:mat.slot.stock}}</td><td>{{T:where.slot}}</td><td>{{UIT:mat.slot.stock.tip}}</td><td></td></tr>
       <tr><td>{{UI:mat.field.shader}}</td><td>{{T:where.layer}}</td><td>{{T:does.shader}}</td><td></td></tr>
       <tr><td>{{UI:edit.mesh.section.material}}</td><td>{{T:where.mesh}}</td><td>{{UIT:edit.mesh.material.profile.tip}}</td><td></td></tr>
-      <tr><td>{{UI:edit.mesh.tool.lattice}}</td><td>{{T:where.transform}}</td><td>{{UIT:edit.mesh.tool.lattice.tip}}</td><td class="keys">{{KEY:mesh_control_gizmo}}</td></tr>
       <tr><td>{{UI:viewport.shading.clay}}{{T:sep.list}}{{UI:viewport.shading.see_through}}</td><td>{{T:where.plate}}</td><td>{{T:does.plate}}</td><td></td></tr>
+      <tr><td>{{UI:edit.mesh.tool.lattice}}</td><td>{{T:where.transform}}</td><td>{{UIT:edit.mesh.tool.lattice.tip}}</td><td class="keys">{{KEY:mesh_control_gizmo}}</td></tr>
+      <tr><td>{{UI:edit.normals.auto_smooth}}</td><td>{{T:where.normals}}</td><td>{{UIT:edit.normals.auto_smooth.tip}}</td><td class="keys">{{KEY:normals_auto_smooth}}</td></tr>
+      <tr><td>{{UI:edit.normals.reshade_all}}</td><td>{{T:where.normals}}</td><td>{{UIT:edit.normals.reshade_all.tip}}</td><td></td></tr>
+      <tr><td>{{UI:edit.normals.tangents.build}}</td><td>{{T:where.tangents}}</td><td>{{T:does.build}}</td><td></td></tr>
       <tr><td>{{UI:ribbon.save}}</td><td>{{T:where.document}}</td><td>{{T:does.saveas}}</td><td class="keys">{{KEY:file_save_as}}</td></tr>
     </tbody>
   </table>
 </div>
 <p>{{T:tools.p2}}</p>
+<p>{{T:tools.p3}}</p>
 
 <h2 id="open">{{T:h.open}}</h2>
 <div class="cols">
@@ -78,20 +81,10 @@
 </figure>
 <div class="note"><p>{{T:profile.note}}</p></div>
 
-<h2 id="empty">{{T:h.empty}}</h2>
-<ol>
-  <li>{{T:empty.1}}</li>
-  <li>{{T:empty.2}}</li>
-</ol>
-<figure class="clip">
-  <a href="{{IMG:mats-empty-play}}"><img src="{{IMG:mats-empty}}" alt="{{T:alt.empty}}"></a>
-  <figcaption>{{T:fig.empty}}</figcaption>
-</figure>
-<p>{{T:empty.p1}}</p>
-
 <h2 id="disk">{{T:h.disk}}</h2>
 <p>{{T:disk.p1}}</p>
 <ol>
+  <li>{{T:empty.2}}</li>
   <li>{{T:disk.1}}</li>
   <li>{{T:disk.2}}</li>
   <li>{{T:disk.3}}</li>
@@ -104,46 +97,9 @@
   <a href="{{IMG:mats-disk-play}}"><img src="{{IMG:mats-disk}}" alt="{{T:alt.disk}}"></a>
   <figcaption>{{T:fig.disk}}</figcaption>
 </figure>
+<p>{{T:empty.p1}}</p>
 <div class="note"><p>{{T:disk.note}}</p></div>
 <div class="note"><p>{{T:disk.wrap}}</p></div>
-
-<h2 id="more">{{T:h.more}}</h2>
-<p>{{T:more.p1}}</p>
-<ol>
-  <li>{{T:more.1}}</li>
-</ol>
-<figure class="clip">
-  <a href="{{IMG:mats-team-play}}"><img src="{{IMG:mats-team}}" alt="{{T:alt.team}}"></a>
-  <figcaption>{{T:fig.team}}</figcaption>
-</figure>
-<ol start="2">
-  <li>{{T:more.2}}</li>
-</ol>
-<figure class="clip">
-  <a href="{{IMG:mats-storage-play}}"><img src="{{IMG:mats-storage}}" alt="{{T:alt.storage}}"></a>
-  <figcaption>{{T:fig.storage}}</figcaption>
-</figure>
-<ol start="3">
-  <li>{{T:more.3}}</li>
-</ol>
-<figure class="cut">
-  <img src="{{IMG:mats-picker}}" alt="{{T:alt.picker}}">
-  <figcaption>{{T:fig.picker}}</figcaption>
-</figure>
-<figure class="clip">
-  <a href="{{IMG:mats-envmap-play}}"><img src="{{IMG:mats-envmap}}" alt="{{T:alt.envmap}}"></a>
-  <figcaption>{{T:fig.envmap}}</figcaption>
-</figure>
-<div class="note"><p>{{T:more.note}}</p></div>
-<div class="cols">
-  <figure class="cut">
-    <img src="{{IMG:mats-library}}" alt="{{T:alt.library}}">
-    <figcaption>{{T:fig.library}}</figcaption>
-  </figure>
-  <div>
-    <div class="note warn"><p>{{T:more.warn}}</p></div>
-  </div>
-</div>
 
 <h2 id="material">{{T:h.material}}</h2>
 <ol>
@@ -158,30 +114,30 @@
 </figure>
 <div class="cols">
   <figure class="clip">
-    <a href="{{IMG:mats-slots-play}}"><img src="{{IMG:mats-slots}}" alt="{{T:alt.slots}}"></a>
-    <figcaption>{{T:fig.slots}}</figcaption>
+    <a href="{{IMG:mats-name-play}}"><img src="{{IMG:mats-name}}" alt="{{T:alt.name}}"></a>
+    <figcaption>{{T:fig.name}}</figcaption>
   </figure>
   <div>
     <ol start="5">
       <li>{{T:material.5}}</li>
+    </ol>
+    <div class="note"><p>{{T:material.note}}</p></div>
+  </div>
+</div>
+<div class="cols">
+  <figure class="clip">
+    <a href="{{IMG:mats-slots-play}}"><img src="{{IMG:mats-slots}}" alt="{{T:alt.slots}}"></a>
+    <figcaption>{{T:fig.slots}}</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
       <li>{{T:material.6}}</li>
+      <li>{{T:material.7}}</li>
     </ol>
     <figure class="cut">
       <img src="{{IMG:mats-six}}" alt="{{T:alt.six}}">
       <figcaption>{{T:fig.six}}</figcaption>
     </figure>
-  </div>
-</div>
-<div class="cols">
-  <figure class="clip">
-    <a href="{{IMG:mats-name-play}}"><img src="{{IMG:mats-name}}" alt="{{T:alt.name}}"></a>
-    <figcaption>{{T:fig.name}}</figcaption>
-  </figure>
-  <div>
-    <ol start="7">
-      <li>{{T:material.7}}</li>
-    </ol>
-    <div class="note"><p>{{T:material.note}}</p></div>
     <p>{{T:material.view}}</p>
   </div>
 </div>
@@ -222,7 +178,7 @@
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="{{IMG:mats-rows-now}}" alt="{{T:alt.rows}}">
+    <img src="{{IMG:mats-rows}}" alt="{{T:alt.rows}}">
     <figcaption>{{T:fig.rows}}</figcaption>
   </figure>
   <div>
@@ -232,23 +188,10 @@
 <div class="note"><p>{{T:assign.note}}</p></div>
 <p>{{T:assign.see}}</p>
 
-<h2 id="bend">{{T:h.bend}}</h2>
-<p>{{T:bend.p1}}</p>
+<h2 id="look">{{T:h.look}}</h2>
 <ol>
-  <li>{{T:bend.1}}</li>
-  <li>{{T:bend.2}}</li>
-  <li>{{T:bend.3}}</li>
-</ol>
-<figure class="clip">
-  <a href="{{IMG:mats-lattice-play}}"><img src="{{IMG:mats-lattice}}" alt="{{T:alt.lattice}}"></a>
-  <figcaption>{{T:fig.lattice}}</figcaption>
-</figure>
-<div class="note"><p>{{T:bend.note}}</p></div>
-
-<h2 id="save">{{T:h.save}}</h2>
-<ol>
-  <li>{{T:save.1}}</li>
-  <li>{{T:save.2}}</li>
+  <li>{{T:look.1}}</li>
+  <li>{{T:look.2}}</li>
 </ol>
 <div class="pair">
   <figure class="cut">
@@ -263,6 +206,81 @@
 <figure class="clip">
   <a href="{{IMG:mats-views-play}}"><img src="{{IMG:mats-views}}" alt="{{T:alt.views}}"></a>
   <figcaption>{{T:fig.views}}</figcaption>
+</figure>
+
+<h2 id="bend">{{T:h.bend}}</h2>
+<p>{{T:bend.p1}}</p>
+<ol>
+  <li>{{T:bend.1}}</li>
+  <li>{{T:bend.2}}</li>
+  <li>{{T:bend.3}}</li>
+</ol>
+<figure class="clip">
+  <a href="{{IMG:mats-lattice-play}}"><img src="{{IMG:mats-lattice}}" alt="{{T:alt.lattice}}"></a>
+  <figcaption>{{T:fig.lattice}}</figcaption>
+</figure>
+<div class="note"><p>{{T:bend.note}}</p></div>
+
+<h2 id="normals">{{T:h.normals}}</h2>
+<p>{{T:normals.p1}}</p>
+<ol>
+  <li>{{T:normals.1}}</li>
+  <li>{{T:normals.2}}</li>
+</ol>
+<figure class="clip">
+  <a href="{{IMG:mats-normals-play}}"><img src="{{IMG:mats-normals}}" alt="{{T:alt.normals}}"></a>
+  <figcaption>{{T:fig.normals}}</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="{{IMG:mats-shade-play}}"><img src="{{IMG:mats-shade}}" alt="{{T:alt.shade}}"></a>
+    <figcaption>{{T:fig.shade}}</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>{{T:normals.3}}</li>
+      <li>{{T:normals.4}}</li>
+    </ol>
+    <div class="note warn"><p>{{T:normals.warn}}</p></div>
+  </div>
+</div>
+<ol start="5">
+  <li>{{T:normals.5}}</li>
+  <li>{{T:normals.6}}</li>
+</ol>
+<figure class="clip">
+  <a href="{{IMG:mats-tangents-play}}"><img src="{{IMG:mats-tangents}}" alt="{{T:alt.tangents}}"></a>
+  <figcaption>{{T:fig.tangents}}</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="{{IMG:mats-tangents-before}}" alt="{{T:alt.tbefore}}">
+    <figcaption>{{T:fig.tbefore}}</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="{{IMG:mats-tangents-after}}" alt="{{T:alt.tafter}}">
+    <figcaption>{{T:fig.tafter}}</figcaption>
+  </figure>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="{{IMG:mats-check}}" alt="{{T:alt.check}}">
+    <figcaption>{{T:fig.check}}</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p>{{T:normals.last}}</p></div>
+    <div class="note"><p>{{T:normals.orange}}</p></div>
+  </div>
+</div>
+
+<h2 id="save">{{T:h.save}}</h2>
+<ol>
+  <li>{{T:save.1}}</li>
+  <li>{{T:save.2}}</li>
+</ol>
+<figure class="clip">
+  <a href="{{IMG:mats-preview-play}}"><img src="{{IMG:mats-preview}}" alt="{{T:alt.preview}}"></a>
+  <figcaption>{{T:fig.preview}}</figcaption>
 </figure>
 <ol start="3">
   <li>{{T:save.3}}</li>

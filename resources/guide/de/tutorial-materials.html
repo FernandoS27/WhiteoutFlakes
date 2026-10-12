@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tutorial: Profile und Materialien für das Haus - WhiteoutFlakes-Handbuch</title>
+<title>Tutorial: Materialien und Normalen für das Haus - WhiteoutFlakes-Handbuch</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -179,18 +179,18 @@
 <a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
 </div>
 <div class="nav-ch part current" data-ch="tutorial-materials">
-<a class="ch" href="tutorial-materials.html"><span class="n"></span>Profile und Materialien für das Haus</a>
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materialien und Normalen für das Haus</a>
 <a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
 <a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
 <a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
-<a class="sec" href="tutorial-materials.html#empty">3. Sehen, was fehlt</a>
-<a class="sec" href="tutorial-materials.html#disk">4. Die Bemalung hereinholen</a>
-<a class="sec" href="tutorial-materials.html#more">5. Drei weitere, durch die anderen zwei Türen</a>
-<a class="sec" href="tutorial-materials.html#material">6. Das Material</a>
-<a class="sec" href="tutorial-materials.html#second">7. Ein zweites Material, für Classic</a>
-<a class="sec" href="tutorial-materials.html#assign">8. Dem Mesh sein Material geben</a>
-<a class="sec" href="tutorial-materials.html#bend">9. Ein wenig verbiegen</a>
-<a class="sec" href="tutorial-materials.html#save">10. Ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#material">4. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#look">7. Auf zwei weitere Arten ansehen</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normalen und Tangenten</a>
+<a class="sec" href="tutorial-materials.html#save">10. Im Ganzen ansehen und speichern</a>
 <a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-mana">
@@ -230,26 +230,26 @@
   <main>
 <article class="chapter" id="tutorial-materials">
 <p class="eyebrow">Tutorial</p>
-<h1>Tutorial: Profile und Materialien für das Haus</h1>
-<p class="standfirst">Das Haus hat eine Form, eine UV-Karte und eine Bemalung, die über dieser UV-Karte gemacht wurde. Hier wird ihm gesagt, für welche Spiele es gedacht ist, die Bemalung kommt als Texturen herein, aus ihnen wird ein Material gemacht, und das Mesh bekommt dieses Material zu tragen. Zehn Schritte, jeder ein Clip, den du abspielen kannst, durch drei Arbeitsbereiche: <span class="ui">Profile</span>, <span class="ui">Materialien</span> und <span class="ui">Mesh</span>.</p>
+<h1>Tutorial: Materialien und Normalen für das Haus</h1>
+<p class="standfirst">Das Haus hat eine Form, eine UV-Karte und eine Bemalung, die über dieser UV-Karte gemacht wurde. Hier wird ihm gesagt, für welche Spiele es gedacht ist, die Bemalung kommt als Texturen herein, aus ihnen wird ein Material gemacht, und das Mesh bekommt dieses Material zu tragen. Dann wird es ein wenig verbogen, und seine Schattierung und seine Tangenten werden in Ordnung gebracht. Zehn Schritte, jeder ein Clip, den du abspielen kannst, durch vier Arbeitsbereiche: <span class="ui">Profile</span>, <span class="ui">Materialien</span>, <span class="ui">Mesh</span> und <span class="ui">Normalen</span>.</p>
 
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-before.webp" width="740" height="790" loading="lazy" alt="Das Haus im Arbeitsbereich Mesh, schlicht grau, ohne Textur darauf.">
+    <img src="../img/mats-before.webp" width="800" height="860" loading="lazy" alt="Das Haus ohne Material darauf: schlicht, blass und unbemalt.">
     <figcaption>Vorher: ein Mesh, das kein Material trägt.</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-done.webp" width="740" height="790" loading="lazy" alt="Dasselbe Haus von derselben Seite, bemalt: ein blaues Schieferdach, dunkles Fachwerk über Putz, erleuchtete Fenster und ein Steinsockel.">
-    <figcaption>Nach Schritt 8: dasselbe Mesh, das nun das Material trägt.</figcaption>
+    <img src="../img/mats-done.webp" width="800" height="860" loading="lazy" alt="Das Haus bemalt: ein blaues Schieferdach, dunkles Fachwerk über Putz, erleuchtete Fenster und ein Steinsockel.">
+    <figcaption>Nach Schritt 6: dasselbe Mesh, das nun das Material trägt.</figcaption>
   </figure>
 </div>
 <p>Die Schritte folgen einer Aufnahme, und jeder nennt, was gedrückt wurde und warum es funktioniert. Alles dafür liegt im Ordner <code>samples</code>, der mit dem Programm kommt: <code>SimpleHouseUnwrapped.wem</code> ist das Haus, mit dem du beginnst, der Ordner <code>House</code> daneben enthält die drei gemalten Bilder, und <code>SimpleHousePainted.wem</code> ist das Haus, das die Aufnahme speichert, zum Vergleich mit deinem. Das Haus wurde in <a href="tutorial-house.html">Ein Haus aus einem Quader</a> gebaut und bekam seine UV-Karte in <a href="tutorial-uv.html">Eine UV-Karte für das Haus</a>.</p>
-<p>Jeder Arbeitsbereich hat eine eigene Seite, die sagt, was seine Teile sind: <a href="profiles.html">Profile</a>, <a href="materials.html">Materialien</a> und <a href="mesh.html">Mesh</a>. Die Kamera steht in <a href="navigation.html">In der Ansicht navigieren</a>.</p>
-<div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Aufnahme ist besprochen; die Clips haben keinen Ton, also ist das Gesagte in die Schritte geschrieben. Pausen wurden gekürzt.</p></div>
-<div class="note warn"><p><strong>Ein bernsteinfarben umrandeter Kasten ist eine Warnung.</strong> Diese Aufnahme geht fast durchweg gut, und es gibt drei davon. Sie holt zwei Texturen, die das Programm von selbst geliefert hätte. Sie macht ein zweites Material, das dieses Haus, wie sich zeigt, nicht braucht. Und ein Panel liest sich in dem Programm, das du hast, anders als im Clip. Jede ist dort markiert, wo es passiert.</p></div>
+<p>Jeder Arbeitsbereich hat eine eigene Seite, die sagt, was seine Teile sind: <a href="profiles.html">Profile</a>, <a href="materials.html">Materialien</a>, <a href="mesh.html">Mesh</a> und <a href="normals.html">Normalen</a>. Die Kamera steht in <a href="navigation.html">In der Ansicht navigieren</a>.</p>
+<div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen wurden gekürzt.</p></div>
+<div class="note warn"><p><strong>Ein bernsteinfarben umrandeter Kasten ist eine Warnung.</strong> Diese Aufnahme geht fast durchweg gut. Sie macht ein zweites Material, das dieses Haus, wie sich zeigt, nicht braucht, und die Wahl, die sie damit trifft, ändert nichts. Sie beginnt die Schattierung neu, nachdem die Normal-Map gemalt wurde. Und sie überschreibt die Beispieldatei, mit der du deine vergleichen würdest. Jedes davon ist dort markiert, wo es passiert.</p></div>
 
 <h2 id="tools">Was dabei verwendet wird</h2>
-<p>Zehn Dinge. Wo das Programm für eines einen Tooltip hat, gibt die Tabelle ihn in den Worten des Programms wieder. Die Schritte unten sagen, wann jedes gedrückt wird.</p>
+<p>Zwölf Dinge. Wo das Programm für eines einen Tooltip hat, gibt die Tabelle ihn in den Worten des Programms wieder. Die Schritte unten sagen, wann jedes gedrückt wird.</p>
 <div class="tw">
   <table>
     <thead><tr><th>Werkzeug</th><th>Wo</th><th>Was es tut</th><th>Taste</th></tr></thead>
@@ -258,21 +258,24 @@
       <tr><td><span class="ui">Aktivieren</span></td><td><span class="ui">Profile</span>: das Panel und die Gruppe <span class="ui">Profile</span> des Menübands</td><td>Das Modell als dieses Profil bearbeiten und darstellen. Eine gespeicherte .wem öffnet sich als dieses Profil.</td><td></td></tr>
       <tr><td><span class="ui">Neu</span></td><td><span class="ui">Materialien</span>, im Tab <span class="ui">Texturen</span>: die Gruppe <span class="ui">Bibliothek</span> des Menübands</td><td>Texturen hinzufügen: aus dem Speicher oder vom Datenträger, mehrere auf einmal, oder eine ersetzbare.</td><td></td></tr>
       <tr><td><span class="ui">Neu</span></td><td>Dieselbe Schaltfläche, im Tab <span class="ui">Materialien</span></td><td>Ein Material mit der ausgewählten Textur hinzufügen, in jedem Profil, das dieses Modell enthält.</td><td></td></tr>
-      <tr><td><span class="ui">Standard</span></td><td>Neben jedem Slot einer HD-Schicht</td><td>Die neutrale Textur von Warcraft III für diesen Slot verwenden.</td><td></td></tr>
       <tr><td><span class="ui">Shader</span></td><td>Am Fuß des Formulars einer Schicht</td><td>Welcher der Shader von Warcraft III die Schicht zeichnet: <span class="ui">HD</span>, <span class="ui">Kristall</span>, <span class="ui">SD on HD</span> oder <span class="ui">SD</span>.</td><td></td></tr>
       <tr><td><span class="ui">Material</span></td><td>Das Panel <span class="ui">Mesh</span>, mit einem ausgewählten Mesh</td><td>Was diese Meshes in diesem Profil tragen. Eine Auswahl hier lässt die anderen Profile, wie sie sind: Wo sie sich dann unterscheiden, bekommen die Meshes ein eigenes Material, mit einer Kopie des gewählten in diesem Profil.</td><td></td></tr>
-      <tr><td><span class="ui">Kontroll-Gizmo</span></td><td><span class="ui">Mesh</span>: die Gruppe <span class="ui">Transformieren</span> des Menübands</td><td>Ein Gitter aus Kontrollpunkten um die gewählten Meshes legen: seine Punkte zu bewegen verbiegt die Meshes darin</td><td class="keys"><kbd>Strg</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">Clay</span>, <span class="ui">Halbtransparent</span></td><td>Die zweite Plakette der Ansichtsleiste</td><td>Wie das Modell gezeichnet wird. <span class="ui">Clay</span> ist grau beleuchtet, ohne die Farbe, <span class="ui">Halbtransparent</span> eine Hülle aus Glas.</td><td></td></tr>
+      <tr><td><span class="ui">Kontroll-Gizmo</span></td><td><span class="ui">Mesh</span>: die Gruppe <span class="ui">Transformieren</span> des Menübands</td><td>Ein Gitter aus Kontrollpunkten um die gewählten Meshes legen: seine Punkte zu bewegen verbiegt die Meshes darin</td><td class="keys"><kbd>Strg</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Auto-Glätten</span></td><td>Das Panel <span class="ui">Normalen</span></td><td>Hart, wo sich Flächen in mehr als dem Winkel treffen, sonst weich. Das ist ein Anfang: mit Hart, Weich und Gruppe fertigstellen</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">Alles neu schattieren</span></td><td>Das Panel <span class="ui">Normalen</span></td><td>Das ganze Modell automatisch glätten, jede Normale zurücksetzen, jede Tangente neu aufbauen. Verwirft von Hand gesetzte Normalen</td><td></td></tr>
+      <tr><td><span class="ui">Aufbauen</span></td><td>Die Karte <span class="ui">Tangenten</span> des Panels <span class="ui">Normalen</span></td><td>Erzeugt die Tangenten aus den Normalen und den UVs, für ein Mesh, das keine hat.</td><td></td></tr>
       <tr><td><span class="ui">Speichern unter</span></td><td>Die Gruppe <span class="ui">Dokument</span> des Menübands</td><td>Speichert das Modell als <code>.wem</code>-Datei unter einem Namen, den du angibst.</td><td class="keys"><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>S</kbd></td></tr>
     </tbody>
   </table>
 </div>
 <p>Drei Wörter tragen den Rest. Ein <strong>Profil</strong> ist ein Spiel, für das das Modell geschrieben wird: Warcraft III, wie es war, oder Warcraft III: Reforged. Eine <strong>Textur</strong> ist ein Bild, das das Modell einmal aufführt, mit seinem Pfad, damit jedes Material es lesen kann. Ein <strong>Material</strong> ist das, was ein Mesh trägt. Es ist ein Eintrag mit einer Beschreibung für jedes Profil, das das Modell trägt, und so kann ein Mesh von dem einen Spiel auf die eine Weise gezeichnet werden und von dem anderen auf eine andere.</p>
+<p>Zwei weitere kommen in Schritt 9 dazu. Eine <strong>Normale</strong> ist die Richtung, in die ein Punkt der Oberfläche zeigt, und an ihr wird das Licht gemessen. Eine <strong>Tangente</strong> ist eine Richtung entlang der Oberfläche, und durch sie wird eine Normal-Map gelesen.</p>
 
 <h2 id="open">1. Das Haus öffnen</h2>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-box.webp" width="560" height="129" loading="lazy" alt="Der Dialog Als Profil öffnen: der Name der Datei, ein Satz über Profile, eine Wahl, Warcraft III (Classic), markiert mit in der Datei, und die Schaltflächen Öffnen und Abbrechen.">
+    <img src="../img/mats-box.webp" width="560" height="126" loading="lazy" alt="Der Dialog Als Profil öffnen: der Name der Datei, ein Satz über Profile, eine Wahl, Warcraft III (Classic), markiert mit in der Datei, und die Schaltflächen Öffnen und Abbrechen.">
   </figure>
   <div>
     <ol>
@@ -291,224 +294,239 @@
 <p>Profile kommen vor Materialien. Ein Profil ist, wie das Modell in einem Spiel aussieht: Dasselbe Modell kann in jedem andere Materialien, andere Effekte und andere Teile haben. Das Haus wurde als Classic-Modell gemacht. Dieser Schritt gibt ihm zusätzlich ein Reforged-Profil und macht dieses zu dem, an dem gearbeitet wird.</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-profiles.webp" width="330" height="500" loading="lazy" alt="Das Profile-Panel: eine Tabelle mit Warcraft III (Reforged) Aktiv, Warcraft III (Classic) Vorhanden und Generisch Nicht vorhanden, jedes mit 0 Materialien; darunter die Details des Reforged-Profils, Geschrieben als .mdx Version 1800, und die Schaltflächen Aktivieren und Löschen.">
-    <figcaption>Nach Schritt 4. Beide Profile zählen 0 Materialien.</figcaption>
+    <img src="../img/mats-profiles.webp" width="320" height="510" loading="lazy" alt="Das Profile-Panel: eine Tabelle mit Warcraft III (Reforged) Aktiv und Warcraft III (Classic) Vorhanden, jedes mit 0 Materialien, sowie Definitive Edition und Generisch Nicht vorhanden; darunter die Details des Reforged-Profils, Geschrieben als .mdx Version 1800, und die Schaltflächen Aktivieren und Löschen.">
+    <figcaption>Beide Profile zählen 0 Materialien.</figcaption>
   </figure>
   <div>
     <ol>
       <li>Wähle in der Seitenleiste <span class="ui">Profile</span>. Das Panel listet vier Profile auf: <span class="ui">Warcraft III (Classic)</span> ist <span class="ui">Aktiv</span>, und <span class="ui">Warcraft III (Reforged)</span>, <span class="ui">Warcraft III (Definitive Edition)</span> und <span class="ui">Generisch</span> sind <span class="ui">Nicht vorhanden</span>.</li>
       <li>Klicke auf die Zeile <span class="ui">Warcraft III (Reforged)</span>. Unter der Tabelle nennt <span class="ui">Ableiten von</span> das Profil, von dem das neue ausgeht. Das Haus trägt eines, also gibt es eines zur Auswahl: <span class="ui">Warcraft III (Classic)</span>.</li>
       <li>Drücke <span class="ui">Hinzufügen</span>. Die Zeile wechselt zu <span class="ui">Vorhanden</span>, und oben rechts im Fenster steht „Warcraft III (Reforged) hinzugefügt, abgeleitet von Warcraft III (Classic) (0 Warnung(en); siehe Protokoll)“.</li>
-      <li>Drücke <span class="ui">Aktivieren</span>. Reforged ist nun <span class="ui">Aktiv</span> und Classic <span class="ui">Vorhanden</span>, oben rechts steht „Bearbeitung als Warcraft III (Reforged)“, und das Haus wechselt von Weiß zu Grau: Die Ansicht beleuchtet es nun so, wie Reforged es tut.</li>
+      <li>Drücke <span class="ui">Aktivieren</span>. Reforged ist nun <span class="ui">Aktiv</span> und Classic <span class="ui">Vorhanden</span>, oben rechts steht „Bearbeitung als Warcraft III (Reforged)“, und das Haus wechselt von Weiß zu einem blassen Violett: Die Ansicht beleuchtet es nun so, wie Reforged es tut.</li>
     </ol>
   </div>
 </div>
 <figure class="clip">
-  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="Der Arbeitsbereich Profile mit dem grauen Haus in der Ansicht und rechts dem Panel, das Reforged als Aktiv und Classic als Vorhanden aufführt."></a>
+  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="Der Arbeitsbereich Profile mit dem blassvioletten Haus in der Ansicht und rechts dem Panel, das Reforged als Aktiv und Classic als Vorhanden aufführt."></a>
   <figcaption><span class="ui">Hinzufügen</span>, dann <span class="ui">Aktivieren</span>. Das Licht auf dem Haus ändert sich mit dem zweiten Druck.</figcaption>
 </figure>
 <div class="note"><p><strong>Warum Reforged zuerst aktiviert wird.</strong> Eine Geometrie trägt einen Materialsatz pro Profil. Das aktive Profil ist das, das jeder Arbeitsbereich bearbeitet und die Ansicht darstellt. Ein Material, das gemacht wird, während Reforged aktiv ist, zeigt im Formular seine Reforged-Seite, die mit sechs Texturen, und für diese Seite wurden die gemalten Bilder gemacht. Das aktive Profil ist auch das, als das die Datei zurückkommt: „Eine gespeicherte .wem öffnet sich als dieses Profil.“</p></div>
 
-<h2 id="empty">3. Sehen, was fehlt</h2>
-<ol>
-  <li>Wähle in der Seitenleiste <span class="ui">Mesh</span>. Das Panel führt das Haus als ein Mesh aus 216 Dreiecken auf, und in seiner Spalte <span class="ui">Material</span> steht <span class="ui">(kein Material)</span>.</li>
-  <li>Wähle in der Seitenleiste <span class="ui">Materialien</span>. Das Panel hat zwei Tabs. <span class="ui">Texturen</span> sagt „Dieses Modell hat keine Texturen.“ und <span class="ui">Materialien</span> sagt „Dieses Modell hat keine Materialien.“</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-empty-play.webp"><img src="../img/mats-empty.webp" width="1280" height="740" loading="lazy" alt="Der Arbeitsbereich Materialien mit dem grauen Haus in der Ansicht und rechts einem leeren Panel, dessen Tab Texturen geöffnet ist."></a>
-  <figcaption><span class="ui">Mesh</span> zeigt ein Mesh ohne Material, <span class="ui">Materialien</span> ein Modell ohne Texturen.</figcaption>
-</figure>
-<p>Damit ist die Reihenfolge gegeben: zuerst Texturen, dann ein Material über ihnen, dann das Mesh. Das Programm hält sich daran. Bis das Modell eine Textur hat, sagt die Schaltfläche, die ein Material macht: „Zuerst eine Textur hinzufügen: Ein neues Material braucht eine Farb-Map.“</p>
-
-<h2 id="disk">4. Die Bemalung hereinholen</h2>
+<h2 id="disk">3. Die Bemalung hereinholen</h2>
 <p>Die Bemalung besteht aus drei Bildern, von denen jedes eine Aufgabe hat. <code>House_Albedo.dds</code> ist die Farbe. <code>House_Normal.dds</code> ist das feine Relief, die Kanten der Schieferplatten und der Balken, gespeichert als die Richtung, in die jeder Punkt zeigt. <code>House_ORM.dds</code> packt drei Maße in ein Bild: wie stark jeder Teil von dem beschattet wird, was um ihn herum ist, wie rau er ist und wie sehr er Metall ist.</p>
 <ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Materialien</span>. Das Panel hat zwei Tabs. <span class="ui">Texturen</span> sagt „Dieses Modell hat keine Texturen.“ und <span class="ui">Materialien</span> sagt „Dieses Modell hat keine Materialien.“</li>
   <li>Drücke im Tab <span class="ui">Texturen</span> die Schaltfläche <span class="ui">Neu</span> im Menüband. Ihr Tooltip: „Texturen hinzufügen: aus dem Speicher oder vom Datenträger, mehrere auf einmal, oder eine ersetzbare.“ Ein Menü mit drei Einträgen öffnet sich: <span class="ui">Aus dem Speicher</span>, <span class="ui">Vom Datenträger</span> und <span class="ui">Ersetzbar</span>.</li>
-  <li>Wähle <span class="ui">Vom Datenträger</span>. Öffne im Dateidialog den Ordner <code>House</code> und wähle alle drei Bilder aus: Klicke auf das erste, dann mit gehaltener Strg-Taste auf die anderen. Drücke Öffnen.</li>
-  <li>Der Tab listet sie auf, von 0 bis 2 nummeriert, jedes mit <span class="ui">unbenutzt</span> markiert, und das Panel sagt „3 Textur(en) hinzugefügt; 0 waren bereits im Modell.“ Klicke auf eine Zeile, um das Bild mit seiner Größe und seinem Format über der Liste zu sehen. Das ORM-Bild erscheint als bloßes Schachbrett: Sein Alpha ist leer, und darauf kommt Schritt 6 zurück.</li>
+  <li>Wähle <span class="ui">Vom Datenträger</span>. Öffne im Dateidialog den Ordner <code>House</code> und wähle alle drei Bilder aus: Ziehe einen Rahmen um sie, oder klicke auf das erste und mit gehaltener Strg-Taste auf die anderen. Drücke Öffnen.</li>
+  <li>Der Tab listet sie auf, von 0 bis 2 nummeriert, jedes mit <span class="ui">unbenutzt</span> markiert, und das Panel sagt „3 Textur(en) hinzugefügt; 0 waren bereits im Modell.“ Die erste Zeile ist ausgewählt, und ihr Bild erscheint über der Liste mit seiner Größe und seinem Format. Klicke auf eine andere Zeile, um deren Bild zu sehen.</li>
 </ol>
 <figure class="cut">
-  <img src="../img/mats-maps.webp" width="424" height="182" loading="lazy" alt="Drei im Dateidialog ausgewählte Dateien: House_Albedo.dds mit einem Vorschaubild der gemalten Teile, House_Normal.dds und House_ORM.dds.">
+  <img src="../img/mats-maps.webp" width="424" height="180" loading="lazy" alt="Drei im Dateidialog ausgewählte Dateien: House_Albedo.dds mit einem Vorschaubild der gemalten Teile, House_Normal.dds und House_ORM.dds.">
   <figcaption>Alle drei auf einmal.</figcaption>
 </figure>
 <figure class="clip">
   <a href="../img/mats-disk-play.webp"><img src="../img/mats-disk.webp" width="1280" height="740" loading="lazy" alt="Der Arbeitsbereich Materialien: Der Tab Texturen listet House_Albedo.dds, House_Normal.dds und House_ORM.dds auf, jede mit unbenutzt markiert, mit dem Formular Textur unter der Liste."></a>
   <figcaption><span class="ui">Neu</span>, <span class="ui">Vom Datenträger</span>, und drei Zeilen. Der Dateidialog selbst ist aus dem Clip herausgelassen.</figcaption>
 </figure>
+<p>Damit ist die Reihenfolge gegeben: zuerst Texturen, dann ein Material über ihnen, dann das Mesh. Das Programm hält sich daran. Bis das Modell eine Textur hat, sagt die Schaltfläche, die ein Material macht: „Zuerst eine Textur hinzufügen: Ein neues Material braucht eine Farb-Map.“</p>
 <div class="note"><p><strong>Eine Textur wird als Pfad ab dem Ordner des Modells gespeichert.</strong> Das Formular unter der Liste zeigt ihn: <code>House/House_Albedo.dds</code>. Ein Bild muss im Ordner des Modells oder darunter liegen, um auf diese Weise gewählt zu werden, und das Programm sagt es, wenn das nicht so ist: „Wähle eine Datei im Ordner des Modells. Ein Modell speichert einen Pfad, den das Spiel finden kann, nie einen Laufwerkspfad.“</p></div>
 <div class="note"><p><strong><span class="ui">U wiederholen</span> und <span class="ui">V wiederholen</span> sind von Anfang an angehakt.</strong> Aus heißt am Rand begrenzt: Jenseits des Rands wird die letzte Zeile oder Spalte des Bildes wiederholt. Die UV-Karte des Hauses bleibt innerhalb des Bildes, also lässt die Aufnahme beide, wie sie sind.</p></div>
 
-<h2 id="more">5. Drei weitere, durch die anderen zwei Türen</h2>
-<p>Ein Reforged-Material liest sechs Texturen, und die Bemalung liefert drei. Die Aufnahme fügt drei weitere von Hand hinzu, über die beiden anderen Einträge des Menüs. Dieser Schritt lässt sich überspringen: Lies zuerst die Warnung an seinem Ende.</p>
+<h2 id="material">4. Das Material</h2>
 <ol>
-  <li><span class="ui">Neu</span>, <span class="ui">Ersetzbar</span>, <span class="ui">Teamfarbe</span>. Zeile 3 ist <span class="ui">Teamfarbe</span>, und sie nennt keine Datei: Das Spiel setzt dort die Farbe des Spielers ein, dem das Modell gehört. Ihre Vorschau ist rot, die Farbe des Teams, auf das der Viewer eingestellt ist.</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-team-play.webp"><img src="../img/mats-team.webp" width="1280" height="740" loading="lazy" alt="Der Tab Texturen mit einer vierten Zeile, Teamfarbe, ausgewählt, und einer roten Platte in der Vorschau über der Liste."></a>
-  <figcaption><span class="ui">Ersetzbar</span>, <span class="ui">Teamfarbe</span>.</figcaption>
-</figure>
-<ol start="2">
-  <li><span class="ui">Neu</span>, <span class="ui">Aus dem Speicher</span>. Ein Fenster namens <span class="ui">Texturen wählen</span> öffnet sich mit den eigenen Dateien des Spiels. Tippe <code>black32</code> in seinen Filter; fünf Dateien passen. Doppelklicke auf <code>textures\black32.dds</code>, oder wähle sie aus und drücke <span class="ui">Diese Datei verwenden</span>. Zeile 4 ist ein kleines schwarzes Bild, für eine Oberfläche, die kein eigenes Licht abgibt.</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-storage-play.webp"><img src="../img/mats-storage.webp" width="1280" height="740" loading="lazy" alt="Der Tab Texturen mit fünf Zeilen, die letzte davon black32.dds, und einem schwarzen Quadrat in der Vorschau."></a>
-  <figcaption><span class="ui">Aus dem Speicher</span>, der Filter und das schwarze Bild. Ein Teil der Suche ist aus dem Clip geschnitten.</figcaption>
-</figure>
-<ol start="3">
-  <li>Noch einmal <span class="ui">Neu</span>, <span class="ui">Aus dem Speicher</span>. Tippe <code>environmentmap</code>; vierzehn Dateien passen. Wähle <code>_de.w3mod\replaceabletextures\environmentmap.dds</code>, einen Himmel über einem Feld. Zeile 5.</li>
-</ol>
-<figure class="cut">
-  <img src="../img/mats-picker.webp" width="960" height="634" loading="lazy" alt="Das Fenster Texturen wählen: Spiel: Warcraft III, im Filter steht environmentmap mit 14 Treffern, ein Ordnerbaum, in dem environmentmap.dds unter _de.w3mod, replaceabletextures ausgewählt ist, und die Vorschau eines Himmels über einem Feld neben der Schaltfläche Diese Datei verwenden.">
-  <figcaption><span class="ui">Texturen wählen</span>: der Filter, die Dateien, die zu ihm passen, und die ausgewählte.</figcaption>
-</figure>
-<figure class="clip">
-  <a href="../img/mats-envmap-play.webp"><img src="../img/mats-envmap.webp" width="1280" height="740" loading="lazy" alt="Der Tab Texturen mit sechs Zeilen, die letzte davon environmentmap.dds, und dem Himmel über einem Feld in der Vorschau."></a>
-  <figcaption>Die zweite Suche. Der Clip behält den ersten Versuch im Filter, der nichts findet.</figcaption>
-</figure>
-<div class="note"><p><strong>Der Filter findet die Buchstaben, die du tippst, an beliebiger Stelle im ganzen Pfad einer Datei.</strong> Die Aufnahme tippt zuerst <code>environmap</code>, was nichts findet, und korrigiert es.</p></div>
-<div class="cols">
-  <figure class="cut">
-    <img src="../img/mats-library.webp" width="524" height="680" loading="lazy" alt="Der Tab Texturen: eine Vorschau des Himmels über einem Feld, dann sechs Zeilen, House_Albedo.dds, House_Normal.dds, House_ORM.dds, Teamfarbe, black32.dds und environmentmap.dds, jede mit unbenutzt markiert, und das Formular Textur mit dem Pfad replaceabletextures/environmentmap.dds.">
-    <figcaption>Sechs Texturen, noch keine davon verwendet.</figcaption>
-  </figure>
-  <div>
-    <div class="note warn"><p><strong>Das Programm hätte alle drei geliefert.</strong> <span class="ui">Neu</span> im nächsten Schritt füllt jeden Slot, für den es kein Bild hat, mit dem neutralen von Warcraft III: eine flache Normale, ein neutrales ORM, Schwarz für <span class="ui">Emissiv</span>, die Teamfarbe und die Umgebungs-Map. Die Aufnahme setzt ihr schwarzes Bild ein, wo das neutrale Schwarz dieselbe Arbeit getan hätte, und verwendet die Umgebungs-Map, die sie geholt hat, nie. <span class="ui">Aus dem Speicher</span> liest außerdem die eigenen Dateien des Spiels, braucht also ein installiertes Warcraft III. Ohne das Spiel überspringe diesen Schritt.</p></div>
-  </div>
-</div>
-
-<h2 id="material">6. Das Material</h2>
-<ol>
-  <li>Klicke im Tab <span class="ui">Texturen</span> auf <code>House_Albedo.dds</code>, sodass sie die ausgewählte Textur ist. Ein neues Material wird über der ausgewählten gemacht.</li>
+  <li>Vergewissere dich im Tab <span class="ui">Texturen</span>, dass <code>House_Albedo.dds</code> die ausgewählte Zeile ist. Nach Schritt 3 ist sie es; klicke darauf, wenn du eine andere gewählt hast. Ein neues Material wird über der ausgewählten Textur gemacht.</li>
   <li>Gehe zum Tab <span class="ui">Materialien</span> und drücke <span class="ui">Neu</span>: dieselbe Schaltfläche, die nun das macht, was dieser Tab auflistet. Ihr Tooltip: „Ein Material mit der ausgewählten Textur hinzufügen, in jedem Profil, das dieses Modell enthält.“</li>
-  <li>Eine Zeile erscheint: <code>0 Material 1</code>, mit SD und HD gekennzeichnet und mit <span class="ui">unbenutzt</span> markiert. Über der Liste trägt eine Kugel das Material, beschriftet mit „HD - Reforged“. In den Worten der Aufnahme: Es ist bereits mit dem Grundlegenden eingerichtet, und es ist ein HD-Material, weil Reforged das aktive Profil ist.</li>
-  <li>Lies Schichten und die Schicht darunter. Sie hat sechs Slots. <span class="ui">Diffus</span> ist <code>[0] House_Albedo.dds</code>, das Bild, das du ausgewählt hast. Die anderen fünf wurden für dich gefüllt: <span class="ui">Normale</span> <code>[6] normal.blp</code>, <span class="ui">ORM</span> <code>[7] ORM.blp</code>, <span class="ui">Emissiv</span> <code>[8] Black32.blp</code>, <span class="ui">Teamfarbe</span> <code>[3] Team Colour</code> und <span class="ui">Umgebung</span> <code>[9] EnvironmentMap.blp</code>. Die Nummern 6 bis 9 sind neue Einträge im Tab <span class="ui">Texturen</span>; die Teamfarbe war seit Schritt 5 da und wurde wiederverwendet. Wenn du Schritt 5 übersprungen hast, sind die Nummern niedriger, und auch die Teamfarbe ist ein neuer Eintrag.</li>
+  <li>Eine Zeile erscheint: <code>0 Material 1</code>, mit SD und HD gekennzeichnet und mit <span class="ui">unbenutzt</span> markiert. Über der Liste trägt eine Kugel das Material, beschriftet mit „HD - Reforged“: Es wird so gezeigt, wie das aktive Profil es zeichnet.</li>
+  <li>Lies Schichten und die Schicht darunter. Sie hat sechs Slots. <span class="ui">Diffus</span> ist <code>[0] House_Albedo.dds</code>, das ausgewählte Bild. Die anderen fünf wurden für dich mit den neutralen Bildern von Warcraft III gefüllt: <span class="ui">Normale</span> <code>[3] normal.blp</code>, <span class="ui">ORM</span> <code>[4] ORM.blp</code>, <span class="ui">Emissiv</span> <code>[5] Black32.blp</code>, <span class="ui">Teamfarbe</span> <code>[6] Team Colour</code> und <span class="ui">Umgebung</span> <code>[7] EnvironmentMap.blp</code>. Die Nummern 3 bis 7 sind neue Zeilen im Tab <span class="ui">Texturen</span>.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="785" loading="lazy" alt="Der Tab Materialien mit einer Zeile, Material 1, und ihrem Formular: ein Name, eine Schichtliste mit einer Schicht Deckend, und Schicht 0 mit sechs Slots, der erste House_Albedo.dds und die anderen normal.blp, ORM.blp, Black32.blp, Teamfarbe und EnvironmentMap.blp."></a>
+  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="740" loading="lazy" alt="Der Tab Materialien mit einer Kugel, die die Bemalung trägt, einer Zeile, Material 1, mit SD und HD gekennzeichnet und mit unbenutzt markiert, und dem Anfang ihres Formulars: ein Name, eine Schichtliste mit einer Schicht Deckend, und die ersten Slots von Schicht 0."></a>
   <figcaption><span class="ui">Neu</span> im Tab <span class="ui">Materialien</span>, und die Schicht, die dabei entsteht.</figcaption>
 </figure>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="Das Materialien-Panel, zu Schicht 0 gescrollt; ihre Slots Normale, ORM und Emissiv zeigen nun House_Normal.dds, House_ORM.dds und black32.dds."></a>
-    <figcaption>Drei Slots haben ihre Bilder bekommen. Das Panel allein, in der Größe der Aufnahme selbst.</figcaption>
-  </figure>
-  <div>
-    <ol start="5">
-      <li>Öffne die Liste des Slots <span class="ui">Normale</span> und wähle <code>[1] House_Normal.dds</code>. Mache dasselbe für <span class="ui">ORM</span> mit <code>[2] House_ORM.dds</code>. Die Aufnahme stellt außerdem <span class="ui">Emissiv</span> auf <code>[4] black32.dds</code>; wenn du Schritt 5 übersprungen hast, lass es.</li>
-      <li>Lass <span class="ui">Teamfarbe</span> und <span class="ui">Umgebung</span>, wie sie sind. Die Zeile der Umgebung ist abgeblendet und lässt sich nicht ändern: „Das Spiel ersetzt dies durch die eigene Spiegelung der Karte.“</li>
-    </ol>
-    <figure class="cut">
-      <img src="../img/mats-six.webp" width="524" height="352" loading="lazy" alt="Schicht 0 des Materials: Mischmodus Deckend, dann sechs Slots mit je einer Schaltfläche Standard: Diffus House_Albedo.dds, Normale House_Normal.dds, ORM House_ORM.dds, Emissiv black32.dds, Teamfarbe Teamfarbe und Umgebung EnvironmentMap.blp, abgeblendet.">
-      <figcaption>Die sechs Slots, wenn Schritt 5 dieser Liste erledigt ist. <span class="ui">Standard</span> neben einem Slot holt das neutrale Bild zurück: „Die neutrale Textur von Warcraft III für diesen Slot verwenden.“</figcaption>
-    </figure>
-  </div>
-</div>
-<div class="cols">
-  <figure class="clip">
-    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="Das Materialien-Panel, in dem die eine Zeile der Liste in Material House HD umbenannt ist."></a>
+    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="Das Formular Material, in dessen Feld Name Material HD House getippt ist, über der Schichtliste und den ersten Slots von Schicht 0."></a>
     <figcaption>Der Name. „Wird in dieser Sitzung und in einer .wem-Datei gespeichert. Eine .mdx- oder .mdl-Datei hat kein Feld für den Namen eines Materials.“</figcaption>
   </figure>
   <div>
-    <ol start="7">
-      <li>Scrolle zurück an den Anfang des Formulars und tippe einen Namen in <span class="ui">Name</span>. Die Aufnahme nennt es <code>Material House HD</code>, damit klar ist, welches es ist.</li>
+    <ol start="5">
+      <li>Tippe einen Namen in <span class="ui">Name</span>. Die Aufnahme nennt es <code>Material HD House</code>, damit klar ist, welches es ist. Die Zeile in der Liste übernimmt den Namen, sobald du irgendwo anders hinklickst.</li>
     </ol>
-    <div class="note"><p><strong>Die Teamfarbe ist immer in ihrem Slot, und das Haus zeigt trotzdem keine.</strong> Wie viel von der Farbe des Spielers zu sehen ist, wird aus dem Alpha des ORM-Bilds gelesen, und das des Hauses ist leer: Deshalb ist seine Vorschau in Schritt 4 nichts als Schachbrett. Die Aufnahme sagt es auch, als sie die Teamfarbe hinzufügt: „auch wenn wir sie eigentlich nicht verwenden“.</p></div>
-    <p>Das Haus in der Ansicht hat sich nicht verändert. Das Material existiert, und nichts trägt es: In seiner Zeile steht immer noch <span class="ui">unbenutzt</span>. Das ist Schritt 8.</p>
+    <div class="note"><p><strong>Die Teamfarbe ist immer in ihrem Slot, und das Haus zeigt trotzdem keine.</strong> Wie viel von der Farbe des Spielers zu sehen ist, wird aus dem Alpha des ORM-Bilds gelesen, und das des Hauses ist leer.</p></div>
+  </div>
+</div>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="Das Materialien-Panel, zu Schicht 0 gescrollt; ihre Slots Normale und ORM zeigen nun House_Normal.dds und House_ORM.dds."></a>
+    <figcaption>Zwei Slots haben ihre Bilder bekommen. Das Panel allein, in der Größe der Aufnahme selbst.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Scrolle hinunter zu den Slots. Öffne die Liste des Slots <span class="ui">Normale</span> und wähle <code>[1] House_Normal.dds</code>. Mache dasselbe für <span class="ui">ORM</span> mit <code>[2] House_ORM.dds</code>.</li>
+      <li>Lass die anderen drei, wie sie sind. <span class="ui">Emissiv</span> behält sein schwarzes Bild: Das Haus gibt kein eigenes Licht ab. <span class="ui">Teamfarbe</span> behält die Teamfarbe. Die Zeile <span class="ui">Umgebung</span> ist abgeblendet und lässt sich nicht ändern: „Das Spiel ersetzt dies durch die eigene Spiegelung der Karte.“</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/mats-six.webp" width="524" height="296" loading="lazy" alt="Schicht 0 des Materials: Mischmodus Deckend, dann sechs Slots mit je einer Schaltfläche Standard: Diffus House_Albedo.dds, Normale House_Normal.dds, ORM House_ORM.dds, Emissiv Black32.blp, Teamfarbe Teamfarbe und Umgebung EnvironmentMap.blp, abgeblendet.">
+      <figcaption>Die sechs Slots am Ende dieses Schritts. <span class="ui">Standard</span> neben einem Slot holt das neutrale Bild zurück: „Die neutrale Textur von Warcraft III für diesen Slot verwenden.“</figcaption>
+    </figure>
+    <p>Das Haus in der Ansicht hat sich nicht verändert. Das Material existiert, und nichts trägt es: In seiner Zeile steht immer noch <span class="ui">unbenutzt</span>. Das ist Schritt 6.</p>
   </div>
 </div>
 
-<h2 id="second">7. Ein zweites Material, für Classic</h2>
-<p>Die Aufnahme macht nun ein Material für das andere Profil: „ein SD-Material für das SD-Profil“.</p>
+<h2 id="second">5. Ein zweites Material, für Classic</h2>
+<p>Die Aufnahme macht nun ein zweites Material und benennt es nach dem anderen Profil.</p>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="Das Materialien-Panel führt Material House HD und Material House SD auf, beide mit SD und HD gekennzeichnet und mit unbenutzt markiert, darunter das Formular des zweiten."></a>
+    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="Das Materialien-Panel führt Material HD House und Material SD House auf, beide mit SD und HD gekennzeichnet und mit unbenutzt markiert, darunter das Formular des zweiten."></a>
     <figcaption><span class="ui">Neu</span>, der Name, und <span class="ui">Shader</span> auf <span class="ui">SD</span> gestellt.</figcaption>
   </figure>
   <div>
     <ol>
       <li>Drücke noch einmal <span class="ui">Neu</span>. Zeile 1 ist ein weiteres <code>Material 1</code>, über demselben Farbbild.</li>
-      <li>Nenne es <code>Material House SD</code>.</li>
+      <li>Nenne es <code>Material SD House</code>.</li>
       <li>Scrolle zum Fuß seiner Schicht und öffne <span class="ui">Shader</span>. Es bietet <span class="ui">HD</span>, <span class="ui">Kristall</span>, <span class="ui">SD on HD</span> und <span class="ui">SD</span> an. Wähle <span class="ui">SD</span>. Die sechs Slots falten sich zu einem zusammen, <span class="ui">Farb-Map</span>, in dem <code>[0] House_Albedo.dds</code> steht.</li>
     </ol>
     <figure class="cut">
-      <img src="../img/mats-sdlayer.webp" width="524" height="440" loading="lazy" alt="Schicht 0 des zweiten Materials nach dem Wechsel: Mischmodus Deckend, ein Slot, Farb-Map House_Albedo.dds, ein Texturset, Alpha 1.000, sechs Kästchen unter Schattierung und Shader SD.">
+      <img src="../img/mats-sdlayer.webp" width="524" height="500" loading="lazy" alt="Schicht 0 des zweiten Materials nach dem Wechsel: Mischmodus Deckend, ein Slot, Farb-Map House_Albedo.dds, ein Texturset, Alpha 1.000, sechs Kästchen unter Schattierung und Shader SD.">
       <figcaption>Eine SD-Schicht: ein Bild.</figcaption>
     </figure>
   </div>
 </div>
-<div class="note warn"><p><strong>Dieses Haus braucht das zweite Material nicht.</strong> Ein Material ist ein Eintrag mit einer Seite für jedes Profil, und die Kennzeichen SD und HD in seiner Zeile sagen, dass es beide hat. Als Schritt 6 <code>Material House HD</code> machte, machte er auch dessen Classic-Seite: eine SD-Schicht über demselben Farbbild. Diese Seite ist es, die Classic zeichnet, und sie stimmt bereits. Ein zweites Material verdient seinen Platz, wenn Classic anders aussehen soll. Die Aufnahme nennt einen solchen Fall und hebt ihn für einen anderen Tag auf: eine Cavity-Map, aus der Normal-Map gemacht und über die Farbe gebacken, die das Material von Classic anstelle der einfachen liest.</p></div>
-<div class="note warn"><p><strong>Das Auswahlfeld <span class="ui">Shader</span> hat die Reforged-Seite geändert, nicht die Classic-Seite.</strong> Das Formular bearbeitet das aktive Profil, und das ist Reforged. Also ist <code>Material House SD</code> nun in Reforged ebenso eine SD-Schicht wie in Classic, und ein Mesh, das es in Reforged trägt, würde ohne seine Normal-Map gezeichnet. Dort trägt es nichts, also entsteht kein Schaden. Um die Classic-Seite eines Materials zu bearbeiten, aktiviere zuerst Classic in <span class="ui">Profile</span>. Um die andere Seite anzusehen, ohne zu wechseln, klicke auf die Beschriftung in der Ecke des Vorschauobjekts: „Dieses Material so zeigen, wie das andere Profil es enthält. Das Formular bearbeitet weiter dieses.“</p></div>
+<div class="note warn"><p><strong>Dieses Haus braucht das zweite Material nicht.</strong> Ein Material ist ein Eintrag mit einer Seite für jedes Profil, und die Kennzeichen SD und HD in seiner Zeile sagen, dass es beide hat. Als Schritt 4 <code>Material HD House</code> machte, machte er auch dessen Classic-Seite: eine SD-Schicht über demselben Farbbild. Diese Seite ist es, die Classic zeichnet, und sie stimmt bereits. Ein zweites Material verdient seinen Platz, wenn Classic anders aussehen soll, mit einem eigenen Bild.</p></div>
+<div class="note warn"><p><strong>Das Auswahlfeld <span class="ui">Shader</span> hat die Reforged-Seite geändert, nicht die Classic-Seite.</strong> Das Formular bearbeitet das aktive Profil, und das ist Reforged. Also ist <code>Material SD House</code> nun in Reforged ebenso eine SD-Schicht wie in Classic, und ein Mesh, das es in Reforged trägt, würde ohne seine Normal-Map gezeichnet. Dort trägt es nichts, also entsteht kein Schaden. Um die Classic-Seite eines Materials zu bearbeiten, aktiviere zuerst Classic in <span class="ui">Profile</span>. Um die andere Seite anzusehen, ohne zu wechseln, klicke auf die Beschriftung in der Ecke des Vorschauobjekts: „Dieses Material so zeigen, wie das andere Profil es enthält. Das Formular bearbeitet weiter dieses.“</p></div>
 
-<h2 id="assign">8. Dem Mesh sein Material geben</h2>
+<h2 id="assign">6. Dem Mesh sein Material geben</h2>
 <ol>
   <li>Wähle in der Seitenleiste <span class="ui">Mesh</span>. Klicke auf die Zeile des Hauses in der Liste oder auf das Haus in der Ansicht. Es nimmt die Tönung der Auswahl an, und das Panel öffnet sein Formular.</li>
   <li>Suche im Formular <span class="ui">Material</span>. Dort gibt es ein Auswahlfeld für jedes Profil, das das Mesh zeichnet, <span class="ui">Warcraft III (Reforged)</span> und <span class="ui">Warcraft III (Classic)</span>, und in beiden steht <span class="ui">(kein Material)</span>.</li>
-  <li>Öffne das Reforged-Feld und wähle <code>[0] Material House HD</code>. Das Haus ist bemalt, unter der Tönung.</li>
-  <li>Die Aufnahme öffnet dann das Classic-Feld und wählt <code>[1] Material House SD</code>. Lies die Warnung unten, bevor du dasselbe tust.</li>
+  <li>Öffne das Reforged-Feld und wähle <code>[0] Material HD House</code>. Das Haus ist bemalt, unter der Tönung, und in beiden Feldern steht nun <code>[0] Material HD House</code>.</li>
+  <li>Die Aufnahme öffnet dann das Classic-Feld und wählt <code>[1] Material SD House</code>. Im Feld steht weiterhin <code>[0] Material HD House</code>. Die Warnung unten sagt, warum.</li>
   <li>Klicke auf einen leeren Teil der Ansicht, um die Auswahl loszulassen, und sieh hin: Schiefer, Balken, Putz, erleuchtete Fenster, Stein.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="Der Arbeitsbereich Mesh mit dem bemalten Haus von vorn gesehen, und in der einen Zeile der Liste steht Material House HD."></a>
-  <figcaption>Von <span class="ui">Materialien</span> zu <span class="ui">Mesh</span>, das Mesh ausgewählt, für jedes Profil ein Material gewählt und die Auswahl losgelassen.</figcaption>
+  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="Der Arbeitsbereich Mesh mit dem bemalten Haus von einer vorderen Ecke gesehen, und in der einen Zeile der Liste steht Material HD House."></a>
+  <figcaption>Von <span class="ui">Materialien</span> zu <span class="ui">Mesh</span>, das Mesh ausgewählt, eine Wahl im Feld jedes Profils und die Auswahl losgelassen. Eine Drehung der Ansicht dazwischen ist aus dem Clip geschnitten.</figcaption>
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-rows-now.webp" width="302" height="184" loading="lazy" alt="Das Mesh-Formular im aktuellen Programm: Unter Profile sind die Kästchen für Reforged und Classic beide angehakt, und unter Material stehen zwei Auswahlfelder, Warcraft III (Reforged) und Warcraft III (Classic), beide mit Material House HD.">
-    <figcaption>Das Programm, wie es jetzt ist, mit dem gespeicherten Haus der Aufnahme: Beide Felder nennen das eine Material, das das Mesh trägt.</figcaption>
+    <img src="../img/mats-rows.webp" width="390" height="230" loading="lazy" alt="Das Mesh-Formular: Unter Profile sind die Kästchen für Reforged und Classic beide angehakt, und unter Material stehen zwei Auswahlfelder, Warcraft III (Reforged) und Warcraft III (Classic), beide mit Material HD House.">
+    <figcaption>Nach der ersten Wahl und nach der zweiten: ein Material, in beiden Feldern.</figcaption>
   </figure>
   <div>
-    <div class="note warn"><p><strong>In dem Programm, das du hast, steht im Classic-Feld nicht dasselbe wie im Clip.</strong> Der Clip wurde mit einem Build aufgenommen, in dem das Classic-Feld von selbst auf <code>Material House SD</code> wechselte. Das Programm hat sich seitdem geändert. Jetzt steht nach Schritt 3 in beiden Feldern <code>Material House HD</code>, und <code>Material House SD</code> im Classic-Feld zu wählen ändert nichts: In Classic sind die zwei Materialien gleich (Schritt 7), also behält das Mesh das, das es trägt. Das Haus stimmt trotzdem in beiden Profilen. Reforged zeichnet die Schicht mit sechs Bildern, und Classic zeichnet das Farbbild allein.</p></div>
+    <div class="note warn"><p><strong>Das Classic-Feld ändert sich nicht, und nichts ist falsch.</strong> Jedes Feld zeigt, was das Mesh in diesem Profil zu tragen scheint. In Classic sind die zwei Materialien gleich: Beide sind eine SD-Schicht über dem Farbbild (Schritt 5). Also wird das Haus in Classic bereits genau so gezeichnet, wie <code>Material SD House</code> es zeichnen ließe, die Wahl hat nichts zu ändern, und das Feld behält den ersten Namen, der passt. Das Haus stimmt in beiden Profilen. Reforged zeichnet die Schicht mit sechs Bildern, und Classic zeichnet das Farbbild allein.</p></div>
   </div>
 </div>
 <div class="note"><p><strong>Was eine Wahl in einem Profil bewirkt, wenn sich die Materialien doch unterscheiden.</strong> „Was diese Meshes in diesem Profil tragen. Eine Auswahl hier lässt die anderen Profile, wie sie sind: Wo sie sich dann unterscheiden, bekommen die Meshes ein eigenes Material, mit einer Kopie des gewählten in diesem Profil.“ Die erste Wahl bei einem Mesh, das nichts trägt, ist die Ausnahme: Sie gibt dem Mesh dieses Material in jedem Profil.</p></div>
 <p>Um das Haus so zu sehen, wie Classic es zeichnet, gehe zu <span class="ui">Profile</span>, wähle <span class="ui">Warcraft III (Classic)</span> aus und drücke <span class="ui">Aktivieren</span>. Aktiviere Reforged wieder, bevor du speicherst, wenn das das Profil ist, als das sich die Datei öffnen soll.</p>
 
-<h2 id="bend">9. Ein wenig verbiegen</h2>
-<p>Die Aufnahme endet mit dem, was sie kleine Anpassungen nennt: sehr kleine Änderungen, damit das Gebäude nicht vollkommen gleichmäßig ist und hier und da ein paar Ecken und Kanten hat.</p>
-<ol>
-  <li>Wähle das Haus wieder aus und drücke <span class="ui">Kontroll-Gizmo</span> in der Gruppe <span class="ui">Transformieren</span> des Menübands (<kbd>Strg</kbd>+<kbd>G</kbd>). „Ein Gitter aus Kontrollpunkten um die gewählten Meshes legen: seine Punkte zu bewegen verbiegt die Meshes darin“. Ein Käfig aus vier mal vier mal vier Punkten umschließt das Haus, und ein kleines Fenster zählt sie.</li>
-  <li>Klicke auf einen Kontrollpunkt, klicke mit Umschalt, um einen weiteren hinzuzufügen, und ziehe an einem Pfeil des Gizmos, das auf ihnen erscheint. Die Aufnahme zieht Punkte an den Ecken und Kanten des Käfigs nach außen, fünf bis zwanzig Einheiten auf einmal, und dreht die Ansicht zwischen den Zügen, bis sich die Wände zum Dach hin nach außen neigen.</li>
-  <li>Drücke <span class="ui">Anwenden</span> im kleinen Fenster, oder <kbd>Eingabe</kbd>. Der Käfig verschwindet, und das Haus behält seine Biegung. <span class="ui">Zurücksetzen</span> im selben Fenster beginnt von vorn: „Jeden Kontrollpunkt dorthin zurücksetzen, wo das Gitter angelegt wurde“.</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="Das bemalte Haus von der Ecke aus nach dem Verbiegen, seine Wände neigen sich zur Traufe hin ein wenig nach außen, und nichts ist ausgewählt."></a>
-  <figcaption>Der Käfig, die ersten Züge und die letzten, dann <span class="ui">Anwenden</span>. Die Züge dazwischen sind aus dem Clip geschnitten.</figcaption>
-</figure>
-<div class="note"><p><strong>Die Bemalung biegt sich mit dem Haus.</strong> Die Punkte eines Meshes zu bewegen lässt seine UV-Karte, wie sie ist, also bleibt jeder Teil des Bildes auf der Fläche, für die er gemalt wurde. Deshalb kann das nach dem Bemalen kommen. Was nicht danach kommen kann, ist alles, was die UV-Karte neu auslegt.</p></div>
-
-<h2 id="save">10. Ansehen und speichern</h2>
+<h2 id="look">7. Auf zwei weitere Arten ansehen</h2>
 <ol>
   <li>Öffne die zweite Plakette der Ansichtsleiste, auf der <span class="ui">Schattiert</span> steht, und wähle <span class="ui">Clay</span>. Die Farbe verschwindet, und das Haus ist grau beleuchtet; trotzdem treten die Schieferplatten, die Balken und die Bretter der Tür weiterhin hervor. Nichts davon steckt im Mesh, dessen Wände flach sind. Es ist die Normal-Map bei der Arbeit.</li>
   <li>Wähle auf derselben Plakette <span class="ui">Halbtransparent</span>: das Haus als Hülle aus Glas, ohne Bild darauf. Gehe dann zurück zu <span class="ui">Schattiert</span>.</li>
 </ol>
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-clay.webp" width="820" height="700" loading="lazy" alt="Das Haus in schlichtem, beleuchtetem Grau gezeichnet; die Reihen der Schieferplatten, das Fachwerk, die Fenstersprossen und die Bretter der Tür treten als Relief hervor.">
+    <img src="../img/mats-clay.webp" width="840" height="800" loading="lazy" alt="Das Haus in schlichtem, beleuchtetem Grau gezeichnet; die Reihen der Schieferplatten, das Fachwerk, die Fenstersprossen und die Bretter der Tür treten als Relief hervor.">
     <figcaption><span class="ui">Clay</span>: keine Farbe, und das Relief der Normal-Map.</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-through.webp" width="820" height="700" loading="lazy" alt="Das Haus als blasse, gläserne Hülle gezeichnet, durch die das Gitter scheint.">
+    <img src="../img/mats-through.webp" width="840" height="800" loading="lazy" alt="Das Haus als blasse, gläserne Hülle gezeichnet, durch die das Gitter scheint.">
     <figcaption><span class="ui">Halbtransparent</span>: die Form allein.</figcaption>
   </figure>
 </div>
 <figure class="clip">
   <a href="../img/mats-views-play.webp"><img src="../img/mats-views.webp" width="1280" height="785" loading="lazy" alt="Das bemalte Haus im Arbeitsbereich Mesh, von einer vorderen Ecke und ein wenig von oben gesehen."></a>
-  <figcaption><span class="ui">Clay</span>, <span class="ui">Halbtransparent</span>, und zurück zu <span class="ui">Schattiert</span>.</figcaption>
+  <figcaption><span class="ui">Clay</span>, <span class="ui">Halbtransparent</span>, und zurück zu <span class="ui">Schattiert</span>. Das Haus ist ausgewählt, wenn der Clip beginnt, und wird losgelassen, sobald die Ansicht auf Clay steht.</figcaption>
+</figure>
+
+<h2 id="bend">8. Ein wenig verbiegen</h2>
+<p>Ein Haus, das mit dem Lineal gezeichnet ist, sieht aus wie von einer Maschine gemacht. Dieser Schritt zieht es ein wenig aus dem Lot.</p>
+<ol>
+  <li>Wähle das Haus wieder aus und drücke <span class="ui">Kontroll-Gizmo</span> in der Gruppe <span class="ui">Transformieren</span> des Menübands (<kbd>Strg</kbd>+<kbd>G</kbd>). „Ein Gitter aus Kontrollpunkten um die gewählten Meshes legen: seine Punkte zu bewegen verbiegt die Meshes darin“. Ein Käfig aus vier mal vier mal vier Punkten umschließt das Haus, und ein kleines Fenster zählt sie.</li>
+  <li>Klicke auf einen Kontrollpunkt oder ziehe einen Rahmen um mehrere, und ziehe an einem Pfeil des Gizmos, das auf ihnen erscheint. Die Aufnahme zieht Punkte entlang des Fußes des Käfigs nach außen und hebt Punkte entlang seiner Oberseite an, zwei bis zwanzig Einheiten auf einmal, und dreht die Ansicht zwischen den Zügen, bis sich der Sockel an seinen Ecken spreizt und der First in der Mitte ansteigt.</li>
+  <li>Drücke <span class="ui">Anwenden</span> im kleinen Fenster, oder <kbd>Eingabe</kbd>. Der Käfig verschwindet, und das Haus behält seine Biegung. <span class="ui">Zurücksetzen</span> im selben Fenster beginnt von vorn: „Jeden Kontrollpunkt dorthin zurücksetzen, wo das Gitter angelegt wurde“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="Das bemalte Haus von einer vorderen Ecke aus nach dem Verbiegen, sein Sockel ein wenig gespreizt und sein First nicht mehr gerade, und nichts ist ausgewählt."></a>
+  <figcaption>Der Käfig, einige der Züge, dann <span class="ui">Anwenden</span>. Die anderen Züge sind aus dem Clip geschnitten.</figcaption>
+</figure>
+<div class="note"><p><strong>Die Bemalung biegt sich mit dem Haus.</strong> Die Punkte eines Meshes zu bewegen lässt seine UV-Karte, wie sie ist, also bleibt jeder Teil des Bildes auf der Fläche, für die er gemalt wurde. Deshalb kann das nach dem Bemalen kommen. Was nicht danach kommen kann, ist alles, was die UV-Karte neu auslegt.</p></div>
+
+<h2 id="normals">9. Normalen und Tangenten</h2>
+<p>Eines fehlt noch. Eine Normal-Map wird durch Tangenten gelesen, und dieses Haus hat keine: Bisher hat nichts sie erzeugt. <span class="ui">Normalen</span> ist der Arbeitsbereich, der sie erzeugt, und dort lässt sich auch die Schattierung des Hauses, seine harten und weichen Kanten, durchsehen, jetzt, da es verbogen ist.</p>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Normalen</span>. Die Ansicht wechselt zu <span class="ui">Clay</span>, denn so öffnet sich dieser Arbeitsbereich, und das Panel öffnet sich mit drei Zeilen. Die erste zählt: „1 Meshes, 306 Datei-Vertices“. Die zweite ist grau: „Die Normal-Map dieses Meshes wurde für seine bisherigen Normalen gebacken.“ Die dritte ist orange: <span class="ui">Tangenten fehlen</span>, mit der Zahl 1 und einer Schaltfläche <span class="ui">Aufbauen</span> daneben. Die Schaltfläche <span class="ui">Prüfen</span> des Menübands zeigt dieselbe 1.</li>
+  <li>Klicke auf das Haus. Es nimmt die Tönung der Auswahl an.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-normals-play.webp"><img src="../img/mats-normals.webp" width="1280" height="740" loading="lazy" alt="Der Arbeitsbereich Normalen: das Haus als Clay gezeichnet unter der Tönung der Auswahl, und rechts das Normalen-Panel mit der Zeile Tangenten fehlen 1 in Orange."></a>
+  <figcaption>Von <span class="ui">Mesh</span> zu <span class="ui">Normalen</span>, und das Haus ausgewählt.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-shade-play.webp"><img src="../img/mats-shade.webp" width="320" height="330" loading="lazy" alt="Der obere Teil des Normalen-Panels: 1 Meshes, 306 Datei-Vertices; in Grün 428 Normalen neu schattiert: 122 harte Kanten bei 34 Grad; die graue Zeile über die Normal-Map; Tangenten fehlen 1 mit einer Schaltfläche Aufbauen; und Auto-Glätten mit seinem Winkel auf 34°."></a>
+    <figcaption>Der Winkel, die orangefarbene Antwort, <span class="ui">Alles neu schattieren</span>, die grüne. Das Panel allein, in der Größe der Aufnahme selbst.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>Ziehe den Winkel neben <span class="ui">Auto-Glätten</span> von 60° auf 34° herunter. <span class="ui">Auto-Glätten</span> läuft, sobald du loslässt: „Hart, wo sich Flächen in mehr als dem Winkel treffen, sonst weich. Das ist ein Anfang: mit Hart, Weich und Gruppe fertigstellen“. Was es antwortet, hängt von einem Häkchen unter <span class="ui">Glätten</span> ab, <span class="ui">Harte Kanten behalten</span>: „Nur harte Kanten hinzufügen; keine weich machen“. Das Häkchen ist anfangs nicht gesetzt, und dann werden zwei Kanten weich, und das Panel sagt in Grün „2 Kanten geändert: 122 hart bei 34 Grad“. In der Aufnahme ist es gesetzt, was sich das Programm von einem früheren Tag gemerkt hatte, also findet es bei 34° keine Kante, die hinzuzufügen wäre, und antwortet in Orange: „Jede Kante ist schon so, wie dieser Winkel sie setzt.“</li>
+      <li>Drücke <span class="ui">Alles neu schattieren</span>, neben den Worten <span class="ui">Neu beginnen</span>. „Das ganze Modell automatisch glätten, jede Normale zurücksetzen, jede Tangente neu aufbauen. Verwirft von Hand gesetzte Normalen“. Diese Schaltfläche fragt nicht nach dem Häkchen: Jede Kante wird allein vom Winkel gesetzt. Das Panel antwortet in Grün: „428 Normalen neu schattiert: 122 harte Kanten bei 34 Grad“. Das Haus hatte 124 harte Kanten. Die zwei, an denen sich die Flächen in weniger als 34° treffen, sind nun weich, und <span class="ui">Glätten</span> zählt 20 Gruppen und 122 harte Kanten.</li>
+    </ol>
+    <div class="note warn"><p><strong>Die graue Zeile mahnt zur Vorsicht, und das hier ist es, wovor sie warnt.</strong> Eine Normal-Map wird für die Schattierung gemalt, die ihr Mesh an jenem Tag hatte, und beides, was hier gedrückt wird, ändert die Schattierung. Hier sind es zwei Kanten, die sich ändern, und das Haus sieht gleich aus, also entsteht kein Schaden. Lege bei einem eigenen Modell fest, welche Kanten hart sind, bevor die Normal-Map gemalt wird, und lass danach beides in Ruhe. Das Verbiegen hat keines von beiden verlangt: Normalen, die nie von Hand gesetzt wurden, folgen dem Mesh, wenn es umgeformt wird.</p></div>
+  </div>
+</div>
+<ol start="5">
+  <li>Öffne die Karte <span class="ui">Tangenten</span>, auf der <span class="ui">fehlen</span> steht, und drücke <span class="ui">Aufbauen</span>. Wieder Grün: „Tangenten für 1 Meshes aufgebaut“. Die orangefarbene Zeile macht <span class="ui">Keine Probleme</span> Platz, auf der Karte steht <span class="ui">aktuell</span>, und die Schaltfläche <span class="ui">Prüfen</span> des Menübands verliert ihre 1. Auch die Ansicht ändert sich: Das Relief war wirr, und jetzt ist es scharf.</li>
+  <li>Klicke auf einen leeren Teil der Ansicht, um die Auswahl loszulassen.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-tangents-play.webp"><img src="../img/mats-tangents.webp" width="1280" height="785" loading="lazy" alt="Der Arbeitsbereich Normalen nach Aufbauen: das Haus als Clay unter der Tönung der Auswahl, sein Relief scharf, und im Panel steht in Grün Tangenten für 1 Meshes aufgebaut, dann Keine Probleme."></a>
+  <figcaption>Die Karte <span class="ui">Tangenten</span> geöffnet, und <span class="ui">Aufbauen</span>. Die Karte der Aufnahme zeigt <span class="ui">Neu aufbauen</span> neben <span class="ui">Aufbauen</span>. Das Programm hat die beiden inzwischen auf eine Schaltfläche gelegt, auf der <span class="ui">Aufbauen</span> steht, solange ein Mesh keine Tangenten hat.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/mats-tangents-before.webp" width="560" height="520" loading="lazy" alt="Die lange Wand und das Dach darüber als Clay, bevor die Tangenten aufgebaut sind: Die Schieferplatten sind von der falschen Seite beleuchtet, und das Fachwerk, die Fenster und die Tür sind schwache, unterbrochene Linien.">
+    <figcaption>Vor <span class="ui">Aufbauen</span>, ohne Auswahl: eine Normal-Map, gelesen ohne Tangenten, nach denen sie sich richten könnte.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/mats-tangents-after.webp" width="560" height="520" loading="lazy" alt="Dieselbe Wand und dasselbe Dach, nachdem die Tangenten aufgebaut sind: Die Schieferplatten, das Fachwerk, die Fenster und die Tür treten als sauberes Relief hervor.">
+    <figcaption>Nachher: dieselbe Wand, von derselben Stelle aus.</figcaption>
+  </figure>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-check.webp" width="320" height="536" loading="lazy" alt="Das Normalen-Panel nach dem Schritt: in Grün Tangenten für 1 Meshes aufgebaut; Keine Probleme; Auto-Glätten bei 34°; Glätten, 20 Gruppen, 122 harte Kanten, Gleichmäßig; Normalen, 0 benutzerdefiniert; Tangenten, aktuell, mit einer Schaltfläche Neu aufbauen; Prüfen, Keine Probleme.">
+    <figcaption>Das Panel nach <span class="ui">Aufbauen</span>.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Tangenten kommen zuletzt.</strong> Sie werden aus den Normalen und den UVs erzeugt, also werden sie aufgebaut, wenn beide feststehen. <span class="ui">Alles neu schattieren</span> erzeugt die Tangenten neu, die ein Mesh hat. Die, die diesem Haus fehlten, hat es nicht erzeugt, und deshalb blieb die orangefarbene Zeile bis <span class="ui">Aufbauen</span> stehen. Änderst du später die Normalen oder die UV-Karte, drücke <span class="ui">Neu aufbauen</span>: „Die Tangenten aus den Normalen und den UVs neu aufbauen: die der Auswahl oder, ohne Auswahl, die aller Meshes“.</p></div>
+    <div class="note"><p><strong>Eine orangefarbene Zeile ist eine Antwort, kein Fehler.</strong> Sie sagt, dass ein Druck nichts zu ändern hatte. Die Aufnahme drückt nach <span class="ui">Alles neu schattieren</span> noch einmal <span class="ui">Auto-Glätten</span> und nach <span class="ui">Aufbauen</span> zweimal <span class="ui">Neu aufbauen</span>. Das Programm antwortet auf das erste mit derselben Zeile wie zuvor und auf die anderen mit „Die Tangenten sind schon so, wie ein Neuaufbau sie ergibt.“</p></div>
+  </div>
+</div>
+
+<h2 id="save">10. Im Ganzen ansehen und speichern</h2>
+<ol>
+  <li>Öffne, immer noch in <span class="ui">Normalen</span>, die zweite Plakette der Ansichtsleiste, auf der hier <span class="ui">Clay</span> steht, und wähle <span class="ui">Schattiert</span>. Die Bemalung ist zurück, und darüber sind in Weiß die harten Kanten gezeichnet, die dieser Arbeitsbereich markiert.</li>
+  <li>Wähle in der Seitenleiste <span class="ui">Vorschau</span>: das Haus, über das nichts vom Editor gezeichnet ist. Drehe es herum und sieh es dir an. Gehe dann zurück zu <span class="ui">Normalen</span>, wie es die Aufnahme tut, oder zu irgendeinem anderen Arbeitsbereich.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-preview-play.webp"><img src="../img/mats-preview.webp" width="1280" height="740" loading="lazy" alt="Das bemalte Haus in der Vorschau, von einer vorderen Ecke gesehen: das blaue Dach, die erleuchteten Fenster beiderseits der Tür, der Steinsockel."></a>
+  <figcaption><span class="ui">Schattiert</span> in <span class="ui">Normalen</span>, dann <span class="ui">Vorschau</span>. Eine Drehung der Ansicht dazwischen ist aus dem Clip geschnitten.</figcaption>
 </figure>
 <ol start="3">
   <li>Drücke <span class="ui">Speichern unter</span> in der Gruppe <span class="ui">Dokument</span> des Menübands (<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>S</kbd>). Die Aufnahme geht in den Ordner <code>samples</code>, wählt dort <code>SimpleHousePainted.wem</code> und stimmt dem Ersetzen zu.</li>
   <li>Oben rechts im Fenster steht „SimpleHousePainted.wem gespeichert“, und der Punkt auf dem Tab verschwindet.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="Das bemalte Haus von vorn, mit den Worten SimpleHousePainted.wem gespeichert oben rechts im Fenster."></a>
+  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="Das bemalte Haus im Arbeitsbereich Normalen, mit den Worten SimpleHousePainted.wem gespeichert oben rechts im Fenster."></a>
   <figcaption><span class="ui">Speichern unter</span>, und das gespeicherte Haus. Der Dateidialog ist aus dem Clip herausgelassen.</figcaption>
 </figure>
 <div class="note warn"><p><strong>Speichere neben den Texturen, unter einem eigenen Namen.</strong> Eine <code>.wem</code> wird allein gespeichert: Ihre Texturen werden nicht mitkopiert, und deren Pfade beginnen beim Ordner des Modells (<code>House/House_Albedo.dds</code>). In einen anderen Ordner gespeichert, würde das Haus seine Bilder dort suchen und nicht finden. Speichere also in den Ordner <code>samples</code>, oder kopiere den Ordner <code>House</code> mit. Und wähle einen neuen Namen: Die Aufnahme überschreibt <code>SimpleHousePainted.wem</code>, und das ist die Beispieldatei, mit der du deine vergleichen würdest.</p></div>
 
 <h2 id="next">Wie es weitergeht</h2>
 <p>Das Haus trägt nun zwei Profile und lässt sich als Datei für jedes der beiden Spiele schreiben. Drücke <span class="ui">Exportieren</span> im Menüband und wähle <span class="ui">Als MDX exportieren</span>. Der Dialog fragt „Für welches Warcraft III soll dieses Modell geschrieben werden?“ und bietet <span class="ui">Warcraft III: Classic (v800)</span> und <span class="ui">Warcraft III: Reforged (v1800)</span> an. Bei einem Profil, das das Haus trägt, sagt er: „Dieses Modell führt diesen Satz mit: Er wird unverändert geschrieben.“</p>
-<p>Vorher entfernt <span class="ui">Bereinigen</span> im Tab <span class="ui">Texturen</span> die Texturen, die nichts verwendet, darunter die Umgebungs-Map aus Schritt 5, und <span class="ui">Bereinigen</span> im Tab <span class="ui">Materialien</span> entfernt <code>Material House SD</code>, wenn nichts es trägt.</p>
-<p><a href="materials.html">Materialien</a> sagt, was der Rest des Formulars einer Schicht tut: Mischmodi, Alpha, die Kästchen der Schattierung. <a href="tutorial-mana.html">Ein Mana-Elementar</a> geht von hier aus weiter zu einer Textur, die sich über die Zeit ändert, und einem Muster, das über eine Oberfläche treibt.</p>
+<p>Vorher entfernt <span class="ui">Bereinigen</span> im Tab <span class="ui">Texturen</span> die Texturen, die nichts verwendet, hier die zwei neutralen Bilder, die Schritt 4 ersetzt hat, und <span class="ui">Bereinigen</span> im Tab <span class="ui">Materialien</span> entfernt <code>Material SD House</code>, das von nichts getragen wird.</p>
+<p><a href="materials.html">Materialien</a> sagt, was der Rest des Formulars einer Schicht tut: Mischmodi, Alpha, die Kästchen der Schattierung. <a href="normals.html">Normalen</a> sagt, was der Rest seines Panels tut: harte und weiche Kanten von Hand gesetzt, Normalen ausgerichtet und gedreht. <a href="tutorial-mana.html">Ein Mana-Elementar</a> geht von hier aus weiter zu einer Textur, die sich über die Zeit ändert, und einem Muster, das über eine Oberfläche treibt.</p>
 
 </article>
     <footer>

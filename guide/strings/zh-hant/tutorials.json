@@ -15,9 +15,9 @@
   "uv.meta": "{{UIT:ribbon.mode.uv}} · 十個步驟 · 不需要遊戲：房子就在範例資料夾裡，做之前和做之後的都有",
 
   "mats.alt": "上了色的房子：藍色石板屋頂、灰泥牆上的深色木框架、亮著燈的窗戶和石砌的基座。",
-  "mats.title": "房子的設定檔與材質",
-  "mats.text": "展開好的房子在 Classic 設定檔之外再加上 Reforged 設定檔，三張畫好的圖片作為紋理帶進來，用它們做成一個材質，再讓網格使用這個材質。然後把房子稍微彎一下並儲存。",
-  "mats.meta": "{{UIT:ribbon.mode.profiles}}、{{UIT:ribbon.mode.materials}}與{{UIT:ribbon.mode.mesh}} · 十個步驟 · 房子和它的圖片都在範例資料夾裡；有一個可以跳過的步驟會讀取 Warcraft III 的檔案",
+  "mats.title": "房子的材質與法線",
+  "mats.text": "展開好的房子在 Classic 設定檔之外再加上 Reforged 設定檔，三張畫好的圖片作為紋理帶進來，用它們做成一個材質，再讓網格使用這個材質。然後把房子稍微彎一下，產生它的切線，再儲存。",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}、{{UIT:ribbon.mode.materials}}、{{UIT:ribbon.mode.mesh}}與{{UIT:ribbon.mode.normals}} · 十個步驟 · 房子和它的圖片都在範例資料夾裡",
   "mana.alt": "Warcraft III 的水元素，有著紫色大理石紋的身體，站在一灘濺起的淺藍色水花裡。",
   "mana.title": "魔力元素",
   "mana.text": "用一座泉水的五十個影格為 Warcraft III 的水元素重新上色，讓這些影格循環播放，再讓花紋在它身上緩緩漂移。",

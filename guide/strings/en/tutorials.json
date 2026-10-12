@@ -15,9 +15,9 @@
   "uv.meta": "{{UIT:ribbon.mode.uv}} · ten steps · needs no game: the house is in the samples folder, before and after",
 
   "mats.alt": "The house painted: a blue slate roof, dark timber frames over plaster, lit windows and a stone base.",
-  "mats.title": "Profiles and materials for the house",
-  "mats.text": "The mapped house gets a Reforged profile beside its Classic one, three painted pictures come in as textures, a material is made of them, and the mesh is given it to wear. Then the house is bent a little and saved.",
-  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}} and {{UIT:ribbon.mode.mesh}} · ten steps · the house and its pictures are in the samples folder; one step you can skip reads Warcraft III's files",
+  "mats.title": "Materials and normals for the house",
+  "mats.text": "The mapped house gets a Reforged profile beside its Classic one, three painted pictures come in as textures, a material is made of them, and the mesh is given it to wear. Then the house is bent a little, its tangents are built, and it is saved.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.mesh}} and {{UIT:ribbon.mode.normals}} · ten steps · the house and its pictures are in the samples folder",
   "mana.alt": "Warcraft III's Water Elemental with a violet, marbled body, standing in a splash of light blue water.",
   "mana.title": "A mana elemental",
   "mana.text": "Warcraft III's Water Elemental is repainted with the fifty frames of a fountain, the frames are set playing on a loop, and the pattern is sent drifting across its body.",

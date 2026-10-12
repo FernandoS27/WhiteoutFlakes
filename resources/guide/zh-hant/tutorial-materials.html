@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>教學：房子的設定檔與材質 - WhiteoutFlakes 指南</title>
+<title>教學：房子的材質與法線 - WhiteoutFlakes 指南</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -179,18 +179,18 @@
 <a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
 </div>
 <div class="nav-ch part current" data-ch="tutorial-materials">
-<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的設定檔與材質</a>
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的材質與法線</a>
 <a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
 <a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
 <a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
-<a class="sec" href="tutorial-materials.html#empty">3. 看看缺了什麼</a>
-<a class="sec" href="tutorial-materials.html#disk">4. 把彩繪帶進來</a>
-<a class="sec" href="tutorial-materials.html#more">5. 再加三個，走另外兩扇門</a>
-<a class="sec" href="tutorial-materials.html#material">6. 材質</a>
-<a class="sec" href="tutorial-materials.html#second">7. 給 Classic 的第二個材質</a>
-<a class="sec" href="tutorial-materials.html#assign">8. 把材質交給網格</a>
-<a class="sec" href="tutorial-materials.html#bend">9. 把它稍微彎一下</a>
-<a class="sec" href="tutorial-materials.html#save">10. 看一看，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#material">4. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">5. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#look">7. 再用另外兩種方式看看它</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線與切線</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看看全貌，然後儲存</a>
 <a class="sec" href="tutorial-materials.html#next">接下來</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-mana">
@@ -230,26 +230,26 @@
   <main>
 <article class="chapter" id="tutorial-materials">
 <p class="eyebrow">教學</p>
-<h1>教學：房子的設定檔與材質</h1>
-<p class="standfirst">房子有了形狀、有了 UV 展開圖，還有一份照著那張展開圖畫好的彩繪。這裡要告訴它是給哪些遊戲用的，把彩繪作為紋理帶進來，用它們做成一個材質，再讓網格使用這個材質。共十個步驟，每一步都是一段可以播放的短片，會經過三個工作區：<span class="ui">設定檔</span>、<span class="ui">材質</span>與<span class="ui">網格</span>。</p>
+<h1>教學：房子的材質與法線</h1>
+<p class="standfirst">房子有了形狀、有了 UV 展開圖，還有一份照著那張展開圖畫好的彩繪。這裡要告訴它是給哪些遊戲用的，把彩繪作為紋理帶進來，用它們做成一個材質，再讓網格使用這個材質。接著把它稍微彎一下，再把它的著色和切線整理妥當。共十個步驟，每一步都是一段可以播放的短片，會經過四個工作區：<span class="ui">設定檔</span>、<span class="ui">材質</span>、<span class="ui">網格</span>與<span class="ui">法線</span>。</p>
 
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-before.webp" width="740" height="790" loading="lazy" alt="「網格」工作區中的房子，一片灰色，上面沒有紋理。">
+    <img src="../img/mats-before.webp" width="800" height="860" loading="lazy" alt="沒有使用任何材質的房子：素淨、色淡，還沒有上色。">
     <figcaption>做之前：一個沒有使用任何材質的網格。</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-done.webp" width="740" height="790" loading="lazy" alt="從同一側看到的同一棟房子，已經上色：藍色石板屋頂、灰泥牆上的深色木框架、亮著燈的窗戶和石砌的基座。">
-    <figcaption>步驟 8 之後：同一個網格，用上了材質。</figcaption>
+    <img src="../img/mats-done.webp" width="800" height="860" loading="lazy" alt="已經上色的房子：藍色石板屋頂、灰泥牆上的深色木框架、亮著燈的窗戶和石砌的基座。">
+    <figcaption>步驟 6 之後：同一個網格，用上了材質。</figcaption>
   </figure>
 </div>
 <p>這些步驟是跟著一段錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。所需的一切都在程式隨附的 <code>samples</code> 資料夾裡：<code>SimpleHouseUnwrapped.wem</code> 是起步用的房子，它旁邊的 <code>House</code> 資料夾放著三張畫好的圖片，<code>SimpleHousePainted.wem</code> 則是錄影最後儲存的房子，可以拿來和你的比較。這棟房子是在<a href="tutorial-house.html">用長方體蓋一棟房子</a>中蓋出來的，並在<a href="tutorial-uv.html">為房子製作 UV 展開圖</a>中做好了展開圖。</p>
-<p>每個工作區都有自己的頁面，說明它有哪些部分：<a href="profiles.html">設定檔</a>、<a href="materials.html">材質</a>和<a href="mesh.html">網格</a>。攝影機的操作在<a href="navigation.html">在檢視中移動</a>裡。</p>
-<div class="note"><p><strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。錄影原本有旁白；短片不帶聲音，所以旁白說的話都寫進了步驟裡。停頓也已經剪短。</p></div>
-<div class="note warn"><p><strong>琥珀色邊框的方框是提醒。</strong>這段錄影幾乎從頭到尾都做對了，提醒只有三則。它去取了兩個程式本來就會自己補上的紋理。它做了第二個材質，結果這棟房子並不需要。還有一個面板，在你手上的程式裡顯示的內容和短片裡的不一樣。每一處都在發生的地方標了出來。</p></div>
+<p>每個工作區都有自己的頁面，說明它有哪些部分：<a href="profiles.html">設定檔</a>、<a href="materials.html">材質</a>、<a href="mesh.html">網格</a>和<a href="normals.html">法線</a>。攝影機的操作在<a href="navigation.html">在檢視中移動</a>裡。</p>
+<div class="note"><p><strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。短片不帶聲音，停頓也已經剪短。</p></div>
+<div class="note warn"><p><strong>琥珀色邊框的方框是提醒。</strong>這段錄影幾乎從頭到尾都做對了。它做了第二個材質，結果這棟房子並不需要，而它拿這個材質所做的那次選擇也沒有改變任何東西。它在法線貼圖畫好之後，才把著色重新開始了一遍。它還覆寫了你要拿來和自己的成果比較的那個範例。每一處都在發生的地方標了出來。</p></div>
 
 <h2 id="tools">用到的東西</h2>
-<p>共十樣。程式為其中某一樣提供了工具提示時，表格就用程式自己的話來說明。下面的步驟會說每一樣在什麼時候按。</p>
+<p>共十二樣。程式為其中某一樣提供了工具提示時，表格就用程式自己的話來說明。下面的步驟會說每一樣在什麼時候按。</p>
 <div class="tw">
   <table>
     <thead><tr><th>工具</th><th>位置</th><th>作用</th><th>按鍵</th></tr></thead>
@@ -258,21 +258,24 @@
       <tr><td><span class="ui">設為作用中</span></td><td><span class="ui">設定檔</span>：面板，以及功能區的<span class="ui">設定檔</span>群組</td><td>以此設定檔編輯並繪製模型。儲存的 .wem 會以它開啟。</td><td></td></tr>
       <tr><td><span class="ui">新增</span></td><td><span class="ui">材質</span>，位於<span class="ui">貼圖</span>分頁時：功能區的<span class="ui">資源庫</span>群組</td><td>新增貼圖：來自儲存空間或磁碟，可一次新增多個，或可替換貼圖。</td><td></td></tr>
       <tr><td><span class="ui">新增</span></td><td>同一顆按鈕，位於<span class="ui">材質</span>分頁時</td><td>以選取的貼圖新增材質，寫入此模型包含的每個設定檔。</td><td></td></tr>
-      <tr><td><span class="ui">預設</span></td><td>HD 圖層每個插槽的旁邊</td><td>為此插槽使用 Warcraft III 的中性貼圖。</td><td></td></tr>
       <tr><td><span class="ui">著色器</span></td><td>圖層表單的底部</td><td>由 Warcraft III 的哪一個著色器繪製這個圖層：<span class="ui">HD</span>、<span class="ui">水晶</span>、<span class="ui">SD on HD</span> 或 <span class="ui">SD</span>。</td><td></td></tr>
       <tr><td><span class="ui">材質</span></td><td><span class="ui">網格</span>面板，選取了一個網格時</td><td>這些網格在此設定檔中使用的材質。在這裡選擇不會改變其他設定檔：當它們因此不同時，網格會得到一個自己的材質，其在此設定檔中的內容是所選材質的副本。</td><td></td></tr>
-      <tr><td><span class="ui">控制操控器</span></td><td><span class="ui">網格</span>：功能區的<span class="ui">變換</span>群組</td><td>用控制點晶格包圍所選網格:移動其控制點即可彎曲其中的網格</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">素模</span>、<span class="ui">半透明</span></td><td>檢視列的第二塊標牌</td><td>模型如何繪製。<span class="ui">素模</span>是帶光照的灰色，不含顏色；<span class="ui">半透明</span>則是一層玻璃般的外殼。</td><td></td></tr>
+      <tr><td><span class="ui">控制操控器</span></td><td><span class="ui">網格</span>：功能區的<span class="ui">變換</span>群組</td><td>用控制點晶格包圍所選網格:移動其控制點即可彎曲其中的網格</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">自動平滑</span></td><td><span class="ui">法線</span>面板</td><td>面的夾角超過該角度處為硬邊，其餘為軟邊。這只是起點：再用硬邊、軟邊和群組完成</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">全部重新著色</span></td><td><span class="ui">法線</span>面板</td><td>自動平滑整個模型，重設所有法線，重建所有切線。會捨棄手動製作的法線</td><td></td></tr>
+      <tr><td><span class="ui">產生</span></td><td><span class="ui">法線</span>面板的<span class="ui">切線</span>卡片</td><td>依據法線和 UV，為沒有切線的網格產生切線。</td><td></td></tr>
       <tr><td><span class="ui">另存為</span></td><td>功能區的<span class="ui">文件</span>群組</td><td>以你指定的名稱把模型儲存成 <code>.wem</code> 檔案。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
     </tbody>
   </table>
 </div>
 <p>其餘的全靠三個詞。<strong>設定檔</strong>是模型寫出時所針對的遊戲：原本的 Warcraft III，或是 Warcraft III: Reforged。<strong>紋理</strong>是模型依路徑列出一次、可供任何材質讀取的圖片。<strong>材質</strong>是網格所使用的東西。它是一個項目，為模型帶有的每個設定檔各有一份描述，所以同一個網格才能在一個遊戲裡畫成一種樣子，在另一個遊戲裡畫成另一種樣子。</p>
+<p>到了步驟 9 還會再多兩個詞。<strong>法線</strong>是表面上某一點所朝的方向，光照就是對照著它來量的。<strong>切線</strong>是沿著表面的一個方向，法線貼圖要透過它來讀取。</p>
 
 <h2 id="open">1. 開啟房子</h2>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-box.webp" width="560" height="129" loading="lazy" alt="「選擇設定檔開啟」對話方塊：檔案的名稱、一句關於設定檔的話、一個標著「檔案內含」的選項 Warcraft III (Classic)，以及「開啟」和「取消」按鈕。">
+    <img src="../img/mats-box.webp" width="560" height="126" loading="lazy" alt="「選擇設定檔開啟」對話方塊：檔案的名稱、一句關於設定檔的話、一個標著「檔案內含」的選項 Warcraft III (Classic)，以及「開啟」和「取消」按鈕。">
   </figure>
   <div>
     <ol>
@@ -291,224 +294,239 @@
 <p>設定檔要排在材質之前。設定檔就是模型在某個遊戲裡的樣子：同一個模型在每個遊戲裡可以有不同的材質、不同的特效和不同的部件。這棟房子當初是當成 Classic 模型做的。這一步要再給它一個 Reforged 設定檔，並讓它成為目前處理的那一個。</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-profiles.webp" width="330" height="500" loading="lazy" alt="「設定檔」面板：表格中 Warcraft III (Reforged) 為「作用中」、Warcraft III (Classic) 為「已有」、通用為「沒有」，各有 0 個材質；下方是 Reforged 設定檔的詳細資料，寫為 .mdx 版本 1800，還有「設為作用中」和「刪除」按鈕。">
-    <figcaption>第 4 步之後。兩個設定檔的材質數都是 0。</figcaption>
+    <img src="../img/mats-profiles.webp" width="320" height="510" loading="lazy" alt="「設定檔」面板：表格中 Warcraft III (Reforged) 為「作用中」、Warcraft III (Classic) 為「已有」，各有 0 個材質，Definitive Edition 和通用則為「沒有」；下方是 Reforged 設定檔的詳細資料，寫為 .mdx 版本 1800，還有「設為作用中」和「刪除」按鈕。">
+    <figcaption>兩個設定檔的材質數都是 0。</figcaption>
   </figure>
   <div>
     <ol>
       <li>在側邊欄上選擇<span class="ui">設定檔</span>。面板列出四個設定檔：<span class="ui">Warcraft III (Classic)</span> 是<span class="ui">作用中</span>，<span class="ui">Warcraft III (Reforged)</span>、<span class="ui">Warcraft III (Definitive Edition)</span> 和<span class="ui">通用</span>則是<span class="ui">沒有</span>。</li>
       <li>在 <span class="ui">Warcraft III (Reforged)</span> 那一列上按一下。表格下方的<span class="ui">衍生自</span>指明新設定檔要從哪個設定檔出發。這棟房子只帶有一個，所以只有一個可選：<span class="ui">Warcraft III (Classic)</span>。</li>
       <li>按<span class="ui">加入</span>。那一列變成<span class="ui">已有</span>，視窗右上角寫著「已加入 Warcraft III (Reforged)，衍生自 Warcraft III (Classic)（0 個警告；請查看記錄）」。</li>
-      <li>按<span class="ui">設為作用中</span>。現在 Reforged 是<span class="ui">作用中</span>，Classic 是<span class="ui">已有</span>，右上角寫著「以 Warcraft III (Reforged) 編輯」，房子也從白色變成灰色：現在檢視是依 Reforged 的方式為它打光。</li>
+      <li>按<span class="ui">設為作用中</span>。現在 Reforged 是<span class="ui">作用中</span>，Classic 是<span class="ui">已有</span>，右上角寫著「以 Warcraft III (Reforged) 編輯」，房子也從白色變成淡紫色：現在檢視是依 Reforged 的方式為它打光。</li>
     </ol>
   </div>
 </div>
 <figure class="clip">
-  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="「設定檔」工作區，檢視中是灰色的房子，右側面板把 Reforged 列為「作用中」、Classic 列為「已有」。"></a>
+  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="「設定檔」工作區，檢視中是淡紫色的房子，右側面板把 Reforged 列為「作用中」、Classic 列為「已有」。"></a>
   <figcaption><span class="ui">加入</span>，然後<span class="ui">設為作用中</span>。按第二下時，房子上的光照就變了。</figcaption>
 </figure>
 <div class="note"><p><strong>為什麼先把 Reforged 設為作用中。</strong>一份幾何可為每個設定檔帶有一個材質集。作用中的設定檔是各工作區所編輯、視圖所繪製的那一個。在 Reforged 作用中時建立的材質，表單裡顯示的是它的 Reforged 那一面，也就是有六個紋理的那一面，而那些畫好的圖片正是為這一面做的。作用中的設定檔也是檔案再次開啟時所用的設定檔：「儲存的 .wem 會以此設定檔開啟。」</p></div>
 
-<h2 id="empty">3. 看看缺了什麼</h2>
-<ol>
-  <li>在側邊欄上選擇<span class="ui">網格</span>。面板把房子列為一個 216 個三角形的網格，它的<span class="ui">材質</span>欄寫著<span class="ui">（無材質）</span>。</li>
-  <li>在側邊欄上選擇<span class="ui">材質</span>。面板有兩個分頁。<span class="ui">貼圖</span>寫著「此模型沒有貼圖。」<span class="ui">材質</span>寫著「此模型沒有材質。」</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-empty-play.webp"><img src="../img/mats-empty.webp" width="1280" height="740" loading="lazy" alt="「材質」工作區，檢視中是灰色的房子，右側是空的面板，開著「貼圖」分頁。"></a>
-  <figcaption><span class="ui">網格</span>顯示一個沒有材質的網格，<span class="ui">材質</span>顯示一個沒有紋理的模型。</figcaption>
-</figure>
-<p>所以順序是定好的：先有紋理，再以它們建立材質，然後才輪到網格。程式也堅守這個順序。在模型有紋理之前，建立材質的那顆按鈕會說「請先新增貼圖：新材質需要一張顏色貼圖。」</p>
-
-<h2 id="disk">4. 把彩繪帶進來</h2>
+<h2 id="disk">3. 把彩繪帶進來</h2>
 <p>彩繪是三張圖片，各負責一件事。<code>House_Albedo.dds</code> 是顏色。<code>House_Normal.dds</code> 是細微的凹凸，像石板瓦和木樑的邊緣，以每個點所朝的方向來儲存。<code>House_ORM.dds</code> 把三種量測值裝進一張圖片：每個部分被周圍的東西遮暗多少、有多粗糙，以及金屬的程度。</p>
 <ol>
+  <li>在側邊欄上選擇<span class="ui">材質</span>。面板有兩個分頁。<span class="ui">貼圖</span>寫著「此模型沒有貼圖。」<span class="ui">材質</span>寫著「此模型沒有材質。」</li>
   <li>在<span class="ui">貼圖</span>分頁上，按功能區裡的<span class="ui">新增</span>。它的工具提示是：「新增貼圖：來自儲存空間或磁碟，可一次新增多個，或可替換貼圖。」接著開啟一個有三個項目的選單：<span class="ui">從儲存空間</span>、<span class="ui">從磁碟</span>和<span class="ui">可替換</span>。</li>
-  <li>選擇<span class="ui">從磁碟</span>。在檔案對話方塊中，開啟 <code>House</code> 資料夾，選取全部三張圖片：先按一下第一張，再按住 Ctrl 按其他兩張。按「開啟」。</li>
-  <li>分頁會列出它們，編號 0 到 2，每個都標著<span class="ui">未使用</span>，面板寫著「已新增 3 個貼圖；另有 0 個已在模型中。」按一下某一列，就能在清單上方看到圖片及其尺寸和格式。ORM 圖片顯示出來只有棋盤格：它的 Alpha 是空的，步驟 6 會再回來談這件事。</li>
+  <li>選擇<span class="ui">從磁碟</span>。在檔案對話方塊中，開啟 <code>House</code> 資料夾，選取全部三張圖片：拖曳出一個方框圈住它們，或先按一下第一張，再按住 Ctrl 按其他兩張。按「開啟」。</li>
+  <li>分頁會列出它們，編號 0 到 2，每個都標著<span class="ui">未使用</span>，面板寫著「已新增 3 個貼圖；另有 0 個已在模型中。」第一列是選取的，它的圖片顯示在清單上方，並附上尺寸和格式。按一下另一列，就能看到那一張。</li>
 </ol>
 <figure class="cut">
-  <img src="../img/mats-maps.webp" width="424" height="182" loading="lazy" alt="檔案對話方塊中選取了三個檔案：House_Albedo.dds（縮圖顯示畫好的各塊）、House_Normal.dds 和 House_ORM.dds。">
+  <img src="../img/mats-maps.webp" width="424" height="180" loading="lazy" alt="檔案對話方塊中選取了三個檔案：House_Albedo.dds（縮圖顯示畫好的各塊）、House_Normal.dds 和 House_ORM.dds。">
   <figcaption>三張一次選好。</figcaption>
 </figure>
 <figure class="clip">
   <a href="../img/mats-disk-play.webp"><img src="../img/mats-disk.webp" width="1280" height="740" loading="lazy" alt="「材質」工作區：「貼圖」分頁列出 House_Albedo.dds、House_Normal.dds 和 House_ORM.dds，每個都標著「未使用」，清單下方是「貼圖」表單。"></a>
   <figcaption><span class="ui">新增</span>、<span class="ui">從磁碟</span>，然後出現三列。短片沒有收錄檔案對話方塊本身。</figcaption>
 </figure>
+<p>所以順序是定好的：先有紋理，再以它們建立材質，然後才輪到網格。程式也堅守這個順序。在模型有紋理之前，建立材質的那顆按鈕會說「請先新增貼圖：新材質需要一張顏色貼圖。」</p>
 <div class="note"><p><strong>紋理是以相對於模型資料夾的路徑保存的。</strong>清單下方的表單會顯示這個路徑：<code>House/House_Albedo.dds</code>。圖片必須在模型的資料夾裡或它的子資料夾裡，才能用這種方式選取；不符合時程式會這麼說：「請選擇模型資料夾內的檔案。模型保存的是遊戲能找到的路徑，而不是磁碟機路徑。」</p></div>
 <div class="note"><p><strong><span class="ui">U 向重複</span>和 <span class="ui">V 向重複</span>一開始就是勾選的。</strong>不勾選即為鉗制：超出邊緣時，重複圖片的最後一列或一欄。房子的展開圖沒有超出圖片範圍，所以錄影讓兩者維持原樣。</p></div>
 
-<h2 id="more">5. 再加三個，走另外兩扇門</h2>
-<p>Reforged 材質讀取六個紋理，而彩繪提供了三個。錄影又手動加了三個，都是透過選單的另外兩個項目加入的。這一步可以跳過：請先讀它最後的提醒。</p>
+<h2 id="material">4. 材質</h2>
 <ol>
-  <li><span class="ui">新增</span>、<span class="ui">可替換</span>、<span class="ui">隊伍顏色</span>。第 3 列是<span class="ui">隊伍顏色</span>，它不指名任何檔案：遊戲會把所屬玩家的顏色放在那裡。它的預覽是紅色，也就是檢視器目前所設隊伍的顏色。</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-team-play.webp"><img src="../img/mats-team.webp" width="1280" height="740" loading="lazy" alt="「貼圖」分頁，選取了第四列「隊伍顏色」，清單上方的預覽中是一塊紅色的板子。"></a>
-  <figcaption><span class="ui">可替換</span>、<span class="ui">隊伍顏色</span>。</figcaption>
-</figure>
-<ol start="2">
-  <li><span class="ui">新增</span>、<span class="ui">從儲存空間</span>。一個名為<span class="ui">選擇多個貼圖</span>的視窗會開啟，裡面是遊戲自己的檔案。在它的篩選欄中輸入 <code>black32</code>；有五個檔案符合。在 <code>textures\black32.dds</code> 上按兩下，或選取它再按<span class="ui">使用此檔案</span>。第 4 列是一張小小的黑色圖片，用於本身不發光的表面。</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-storage-play.webp"><img src="../img/mats-storage.webp" width="1280" height="740" loading="lazy" alt="「貼圖」分頁有五列，最後一列是 black32.dds，預覽中是一個黑色方塊。"></a>
-  <figcaption><span class="ui">從儲存空間</span>、篩選欄，以及那張黑色圖片。搜尋過程有一部分從短片中剪掉了。</figcaption>
-</figure>
-<ol start="3">
-  <li>再一次<span class="ui">新增</span>、<span class="ui">從儲存空間</span>。輸入 <code>environmentmap</code>；有十四個檔案符合。選 <code>_de.w3mod\replaceabletextures\environmentmap.dds</code>，那是一片原野上的天空。這是第 5 列。</li>
-</ol>
-<figure class="cut">
-  <img src="../img/mats-picker.webp" width="960" height="634" loading="lazy" alt="「選擇多個貼圖」視窗：遊戲為 Warcraft III，篩選欄寫著 environmentmap、有 14 個符合，資料夾樹中選取了 _de.w3mod、replaceabletextures 底下的 environmentmap.dds，「使用此檔案」按鈕旁邊是一片原野上天空的預覽。">
-  <figcaption><span class="ui">選擇多個貼圖</span>：篩選欄、符合篩選條件的檔案，以及選取的那一個。</figcaption>
-</figure>
-<figure class="clip">
-  <a href="../img/mats-envmap-play.webp"><img src="../img/mats-envmap.webp" width="1280" height="740" loading="lazy" alt="「貼圖」分頁有六列，最後一列是 environmentmap.dds，預覽中是那片原野上的天空。"></a>
-  <figcaption>第二次搜尋。短片保留了篩選欄的第一次嘗試，那次什麼都沒找到。</figcaption>
-</figure>
-<div class="note"><p><strong>篩選欄比對的是你輸入的字母，出現在檔案完整路徑的任何位置都算。</strong>錄影一開始輸入的是 <code>environmap</code>，什麼都比對不到，後來才改正。</p></div>
-<div class="cols">
-  <figure class="cut">
-    <img src="../img/mats-library.webp" width="524" height="680" loading="lazy" alt="「貼圖」分頁：一片原野上天空的預覽，接著是六列：House_Albedo.dds、House_Normal.dds、House_ORM.dds、隊伍顏色、black32.dds 和 environmentmap.dds，每個都標著「未使用」，然後是「貼圖」表單，路徑為 replaceabletextures/environmentmap.dds。">
-    <figcaption>六個紋理，還沒有一個被使用。</figcaption>
-  </figure>
-  <div>
-    <div class="note warn"><p><strong>這三個程式本來都會自己補上。</strong>下一步的<span class="ui">新增</span>會把每個沒有圖片的插槽，填上 Warcraft III 的中性紋理：平坦的法線、中性的 ORM、給<span class="ui">自發光</span>用的黑色、隊伍顏色，以及環境貼圖。錄影用上了它取來的黑色圖片，但中性的黑色本來就能做同樣的事；而它取來的環境貼圖則始終沒有用到。另外，<span class="ui">從儲存空間</span>讀取的是遊戲自己的檔案，所以需要安裝 Warcraft III。沒有遊戲的話，就跳過這一步。</p></div>
-  </div>
-</div>
-
-<h2 id="material">6. 材質</h2>
-<ol>
-  <li>在<span class="ui">貼圖</span>分頁上，按一下 <code>House_Albedo.dds</code>，讓它成為選取的紋理。新的材質會以選取的紋理來建立。</li>
+  <li>在<span class="ui">貼圖</span>分頁上，確認 <code>House_Albedo.dds</code> 是選取的那一列。做完步驟 3 之後它就是；如果你選了別的，就按一下它。新的材質會以選取的紋理來建立。</li>
   <li>切換到<span class="ui">材質</span>分頁，按<span class="ui">新增</span>：還是同一顆按鈕，現在它建立的是這個分頁所列的東西。它的工具提示是：「以選取的貼圖新增材質，寫入此模型包含的每個設定檔。」</li>
-  <li>出現了一列：<code>0 Material 1</code>，帶有 SD 和 HD 標籤，並標著<span class="ui">未使用</span>。清單上方有一顆球體套著它，標題寫著「HD - Reforged」。用錄影裡的話說，它已經把基本的東西都設定好了，而且因為作用中的設定檔是 Reforged，所以它是 HD 材質。</li>
-  <li>看看「圖層」和它底下的圖層。它有六個插槽。<span class="ui">漫反射</span>是 <code>[0] House_Albedo.dds</code>，也就是你選取的那張圖片。另外五個已經替你填好了：<span class="ui">法線</span> <code>[6] normal.blp</code>、<span class="ui">ORM</span> <code>[7] ORM.blp</code>、<span class="ui">自發光</span> <code>[8] Black32.blp</code>、<span class="ui">隊伍顏色</span> <code>[3] Team Colour</code>，以及<span class="ui">環境</span> <code>[9] EnvironmentMap.blp</code>。編號 6 到 9 是<span class="ui">貼圖</span>分頁上的新項目；隊伍顏色從步驟 5 起就在那裡，這次再次被使用。如果你跳過了步驟 5，編號會比較小，隊伍顏色也會是新項目。</li>
+  <li>出現了一列：<code>0 Material 1</code>，帶有 SD 和 HD 標籤，並標著<span class="ui">未使用</span>。清單上方有一顆球體套著它，標題寫著「HD - Reforged」：它顯示的是作用中的設定檔繪製它的樣子。</li>
+  <li>看看「圖層」和它底下的圖層。它有六個插槽。<span class="ui">漫反射</span>是 <code>[0] House_Albedo.dds</code>，也就是選取的那張圖片。另外五個已經替你填上了 Warcraft III 的中性圖片：<span class="ui">法線</span> <code>[3] normal.blp</code>、<span class="ui">ORM</span> <code>[4] ORM.blp</code>、<span class="ui">自發光</span> <code>[5] Black32.blp</code>、<span class="ui">隊伍顏色</span> <code>[6] Team Colour</code>，以及<span class="ui">環境</span> <code>[7] EnvironmentMap.blp</code>。編號 3 到 7 是<span class="ui">貼圖</span>分頁上新增的列。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="785" loading="lazy" alt="「材質」分頁有一列 Material 1，以及它的表單：名稱、只有一個「不透明」圖層的圖層清單，以及有六個插槽的「圖層 0」，第一個是 House_Albedo.dds，其餘是 normal.blp、ORM.blp、Black32.blp、隊伍顏色和 EnvironmentMap.blp。"></a>
+  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="740" loading="lazy" alt="「材質」分頁：一顆套著彩繪的球體，一列 Material 1，帶有 SD 和 HD 標籤並標著「未使用」，以及它的表單的開頭：名稱、只有一個「不透明」圖層的圖層清單，以及「圖層 0」的前幾個插槽。"></a>
   <figcaption><span class="ui">材質</span>分頁上的<span class="ui">新增</span>，以及它建立的圖層。</figcaption>
 </figure>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="捲到「圖層 0」的「材質」面板，它的「法線」、ORM 和「自發光」插槽現在分別是 House_Normal.dds、House_ORM.dds 和 black32.dds。"></a>
-    <figcaption>三個插槽放上了各自的圖片。只擷取面板，維持錄影原本的大小。</figcaption>
-  </figure>
-  <div>
-    <ol start="5">
-      <li>開啟<span class="ui">法線</span>插槽的清單，選 <code>[1] House_Normal.dds</code>。<span class="ui">ORM</span> 也一樣，選 <code>[2] House_ORM.dds</code>。錄影還把<span class="ui">自發光</span>設成了 <code>[4] black32.dds</code>；如果你跳過了步驟 5，就別動它。</li>
-      <li><span class="ui">隊伍顏色</span>和<span class="ui">環境</span>維持原樣。環境那一列是暗的，無法變更：「遊戲會以地圖自身的反射取代它。」</li>
-    </ol>
-    <figure class="cut">
-      <img src="../img/mats-six.webp" width="524" height="352" loading="lazy" alt="材質的「圖層 0」：混合模式為「不透明」，接著是六個插槽，各有一顆「預設」按鈕：漫反射 House_Albedo.dds、法線 House_Normal.dds、ORM House_ORM.dds、自發光 black32.dds、隊伍顏色為「隊伍顏色」，以及呈暗色的環境 EnvironmentMap.blp。">
-      <figcaption>這份清單的第 5 步完成時的六個插槽。插槽旁邊的<span class="ui">預設</span>會把中性圖片放回去：「為此插槽使用 Warcraft III 的中性貼圖。」</figcaption>
-    </figure>
-  </div>
-</div>
-<div class="cols">
-  <figure class="clip">
-    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="「材質」面板，清單中唯一的一列已改名為 Material House HD。"></a>
+    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="「材質」表單，「名稱」欄位中輸入了 Material HD House，下方是圖層清單和「圖層 0」的前幾個插槽。"></a>
     <figcaption>名稱。「保存在本次工作階段和 .wem 檔案中。.mdx 或 .mdl 檔案沒有材質名稱欄位。」</figcaption>
   </figure>
   <div>
-    <ol start="7">
-      <li>捲回表單頂端，在<span class="ui">名稱</span>中輸入名稱。錄影把它叫做 <code>Material House HD</code>，好清楚分辨它是哪一個。</li>
+    <ol start="5">
+      <li>在<span class="ui">名稱</span>中輸入名稱。錄影把它叫做 <code>Material HD House</code>，好清楚分辨它是哪一個。在其他任何地方按一下，清單中的那一列就會換上這個名稱。</li>
     </ol>
-    <div class="note"><p><strong>隊伍顏色始終在它的插槽裡，但房子上還是一點都看不到。</strong>玩家的顏色要顯現多少，是從 ORM 圖片的 Alpha 讀出來的，而這棟房子的是空的：這就是為什麼它在步驟 4 的預覽全是棋盤格。錄影也這麼說，加入隊伍顏色時提到「雖然我們其實用不到它」。</p></div>
-    <p>檢視中的房子沒有變化。材質已經存在，卻沒有東西在用它：它那一列仍然寫著<span class="ui">未使用</span>。那是步驟 8 的事。</p>
+    <div class="note"><p><strong>隊伍顏色始終在它的插槽裡，但房子上還是一點都看不到。</strong>玩家的顏色要顯現多少，是從 ORM 圖片的 Alpha 讀出來的，而這棟房子的是空的。</p></div>
+  </div>
+</div>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="捲到「圖層 0」的「材質」面板，它的「法線」和 ORM 插槽現在分別是 House_Normal.dds 和 House_ORM.dds。"></a>
+    <figcaption>兩個插槽放上了各自的圖片。只擷取面板，維持錄影原本的大小。</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>往下捲到插槽的地方。開啟<span class="ui">法線</span>插槽的清單，選 <code>[1] House_Normal.dds</code>。<span class="ui">ORM</span> 也一樣，選 <code>[2] House_ORM.dds</code>。</li>
+      <li>另外三個維持原樣。<span class="ui">自發光</span>保留它的黑色圖片：這棟房子自己不發光。<span class="ui">隊伍顏色</span>保留隊伍顏色。<span class="ui">環境</span>那一列是暗的，無法變更：「遊戲會以地圖自身的反射取代它。」</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/mats-six.webp" width="524" height="296" loading="lazy" alt="材質的「圖層 0」：混合模式為「不透明」，接著是六個插槽，各有一顆「預設」按鈕：漫反射 House_Albedo.dds、法線 House_Normal.dds、ORM House_ORM.dds、自發光 Black32.blp、隊伍顏色為「隊伍顏色」，以及呈暗色的環境 EnvironmentMap.blp。">
+      <figcaption>這一步結束時的六個插槽。插槽旁邊的<span class="ui">預設</span>會把中性圖片放回去：「為此插槽使用 Warcraft III 的中性貼圖。」</figcaption>
+    </figure>
+    <p>檢視中的房子沒有變化。材質已經存在，卻沒有東西在用它：它那一列仍然寫著<span class="ui">未使用</span>。那是步驟 6 的事。</p>
   </div>
 </div>
 
-<h2 id="second">7. 給 Classic 的第二個材質</h2>
-<p>錄影接著為另一個設定檔做了一個材質：「給 SD 設定檔用的 SD 材質」。</p>
+<h2 id="second">5. 給 Classic 的第二個材質</h2>
+<p>錄影接著做了第二個材質，並以另一個設定檔來為它命名。</p>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="「材質」面板列出 Material House HD 和 Material House SD，兩者都帶有 SD 和 HD 標籤並標著「未使用」，下方是第二個材質的表單。"></a>
+    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="「材質」面板列出 Material HD House 和 Material SD House，兩者都帶有 SD 和 HD 標籤並標著「未使用」，下方是第二個材質的表單。"></a>
     <figcaption><span class="ui">新增</span>、名稱，以及設為 <span class="ui">SD</span> 的<span class="ui">著色器</span>。</figcaption>
   </figure>
   <div>
     <ol>
       <li>再按一次<span class="ui">新增</span>。第 1 列是另一個 <code>Material 1</code>，以同一張顏色圖片建立。</li>
-      <li>把它命名為 <code>Material House SD</code>。</li>
+      <li>把它命名為 <code>Material SD House</code>。</li>
       <li>捲到它的圖層底部，開啟<span class="ui">著色器</span>。它提供 <span class="ui">HD</span>、<span class="ui">水晶</span>、<span class="ui">SD on HD</span> 和 <span class="ui">SD</span>。選 <span class="ui">SD</span>。六個插槽收合成一個<span class="ui">顏色貼圖</span>，寫著 <code>[0] House_Albedo.dds</code>。</li>
     </ol>
     <figure class="cut">
-      <img src="../img/mats-sdlayer.webp" width="524" height="440" loading="lazy" alt="切換之後第二個材質的「圖層 0」：混合模式為「不透明」，一個插槽「顏色貼圖」House_Albedo.dds，一個紋理集，Alpha 1.000，六個「著色」核取方塊，以及著色器 SD。">
+      <img src="../img/mats-sdlayer.webp" width="524" height="500" loading="lazy" alt="切換之後第二個材質的「圖層 0」：混合模式為「不透明」，一個插槽「顏色貼圖」House_Albedo.dds，一個紋理集，Alpha 1.000，六個「著色」核取方塊，以及著色器 SD。">
       <figcaption>SD 圖層：只有一張圖片。</figcaption>
     </figure>
   </div>
 </div>
-<div class="note warn"><p><strong>這棟房子不需要第二個材質。</strong>材質是一個項目，為每個設定檔各有一面，它那一列上的 SD 和 HD 標籤說明它兩面都有。步驟 6 建立 <code>Material House HD</code> 時，也一併建立了它的 Classic 那一面：一個以同一張顏色圖片建立的 SD 圖層。Classic 繪製的就是那一面，而它已經是對的了。只有當 Classic 要看起來不一樣時，第二個材質才有存在的價值。錄影提到了這樣的一個例子，並把它留待日後：用法線貼圖做出一張凹陷貼圖（cavity map），烘焙到顏色上，讓 Classic 的材質讀取它，取代單純的那一張。</p></div>
-<div class="note warn"><p><strong><span class="ui">著色器</span>選擇框改變的是 Reforged 那一面，不是 Classic 那一面。</strong>表單編輯的是作用中的設定檔，也就是 Reforged。所以 <code>Material House SD</code> 現在不只在 Classic 中是 SD 圖層，在 Reforged 中也是，在 Reforged 中使用它的網格繪製時就不會有法線貼圖。那裡沒有東西使用它，所以沒造成什麼損害。要編輯材質的 Classic 那一面，先在<span class="ui">設定檔</span>中把 Classic 設為作用中。要不離開就看到另一面，按一下樣本角落的標題：「依另一個設定檔中的樣子顯示此材質。表單仍編輯目前這個。」</p></div>
+<div class="note warn"><p><strong>這棟房子不需要第二個材質。</strong>材質是一個項目，為每個設定檔各有一面，它那一列上的 SD 和 HD 標籤說明它兩面都有。步驟 4 建立 <code>Material HD House</code> 時，也一併建立了它的 Classic 那一面：一個以同一張顏色圖片建立的 SD 圖層。Classic 繪製的就是那一面，而它已經是對的了。只有當 Classic 要看起來不一樣、用上它自己的圖片時，第二個材質才有存在的價值。</p></div>
+<div class="note warn"><p><strong><span class="ui">著色器</span>選擇框改變的是 Reforged 那一面，不是 Classic 那一面。</strong>表單編輯的是作用中的設定檔，也就是 Reforged。所以 <code>Material SD House</code> 現在不只在 Classic 中是 SD 圖層，在 Reforged 中也是，在 Reforged 中使用它的網格繪製時就不會有法線貼圖。那裡沒有東西使用它，所以沒造成什麼損害。要編輯材質的 Classic 那一面，先在<span class="ui">設定檔</span>中把 Classic 設為作用中。要不離開就看到另一面，按一下樣本角落的標題：「依另一個設定檔中的樣子顯示此材質。表單仍編輯目前這個。」</p></div>
 
-<h2 id="assign">8. 把材質交給網格</h2>
+<h2 id="assign">6. 把材質交給網格</h2>
 <ol>
   <li>在側邊欄上選擇<span class="ui">網格</span>。按一下清單中房子的那一列，或檢視中的房子。它會染上選取的色調，面板也開啟它的表單。</li>
   <li>在表單中找到<span class="ui">材質</span>。每個會繪製這個網格的設定檔各有一個選擇框，也就是 <span class="ui">Warcraft III (Reforged)</span> 和 <span class="ui">Warcraft III (Classic)</span>，兩者都寫著<span class="ui">（無材質）</span>。</li>
-  <li>開啟 Reforged 的選擇框，選 <code>[0] Material House HD</code>。在選取的色調底下，房子上色了。</li>
-  <li>錄影接著開啟 Classic 的選擇框，選了 <code>[1] Material House SD</code>。照做之前，請先讀下面的提醒。</li>
+  <li>開啟 Reforged 的選擇框，選 <code>[0] Material HD House</code>。在選取的色調底下，房子上色了，兩個選擇框現在也都寫著 <code>[0] Material HD House</code>。</li>
+  <li>錄影接著開啟 Classic 的選擇框，選了 <code>[1] Material SD House</code>。選擇框仍然寫著 <code>[0] Material HD House</code>。下面的提醒會說明原因。</li>
   <li>在檢視的空白處按一下以放開選取，然後看看：石板瓦、木樑、灰泥、亮著燈的窗戶、石頭。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="「網格」工作區，從正面看到上了色的房子，清單中唯一的一列寫著 Material House HD。"></a>
-  <figcaption>從<span class="ui">材質</span>到<span class="ui">網格</span>，選取網格，為每個設定檔選一個材質，然後放開選取。</figcaption>
+  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="「網格」工作區，從前方一角看到上了色的房子，清單中唯一的一列寫著 Material HD House。"></a>
+  <figcaption>從<span class="ui">材質</span>到<span class="ui">網格</span>，選取網格，在每個設定檔的選擇框裡各選一次，然後放開選取。中間轉動檢視的一段從短片中剪掉了。</figcaption>
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-rows-now.webp" width="302" height="184" loading="lazy" alt="目前版本程式中的「網格」表單：「設定檔」中 Reforged 和 Classic 的核取方塊都已勾選，「材質」底下有兩個選擇框，Warcraft III (Reforged) 和 Warcraft III (Classic)，兩者都寫著 Material House HD。">
-    <figcaption>現在的程式，開啟的是錄影儲存的房子：兩個選擇框寫的都是網格所用的那一個材質。</figcaption>
+    <img src="../img/mats-rows.webp" width="390" height="230" loading="lazy" alt="「網格」表單：「設定檔」中 Reforged 和 Classic 的核取方塊都已勾選，「材質」底下有兩個選擇框，Warcraft III (Reforged) 和 Warcraft III (Classic)，兩者都寫著 Material HD House。">
+    <figcaption>第一次選擇之後，還有第二次選擇之後：兩個選擇框裡都是同一個材質。</figcaption>
   </figure>
   <div>
-    <div class="note warn"><p><strong>在你手上的程式裡，Classic 選擇框顯示的內容和短片裡的不一樣。</strong>短片是在某個版本上錄的，在那個版本裡，Classic 選擇框會自己變成 <code>Material House SD</code>。程式後來改了。現在在第 3 步之後，兩個選擇框都寫著 <code>Material House HD</code>，而在 Classic 選擇框裡選 <code>Material House SD</code> 不會改變任何東西：在 Classic 中這兩個材質是一樣的（步驟 7），所以網格保留它正在用的那一個。儘管如此，房子在兩個設定檔中都是對的。Reforged 繪製的是有六張圖片的圖層，Classic 則只繪製顏色圖片。</p></div>
+    <div class="note warn"><p><strong>Classic 選擇框沒有變，而這並沒有出錯。</strong>每個選擇框顯示的，是網格在那個設定檔中讀起來所使用的材質。在 Classic 中這兩個材質是一樣的：兩者都是以那張顏色圖片建立的 SD 圖層（步驟 5）。所以房子在 Classic 中繪製出來的樣子，已經和 <code>Material SD House</code> 會讓它繪製出來的樣子一模一樣，這次選擇沒有什麼可改，選擇框就保留第一個符合的名稱。房子在兩個設定檔中都是對的。Reforged 繪製的是有六張圖片的圖層，Classic 則只繪製顏色圖片。</p></div>
   </div>
 </div>
 <div class="note"><p><strong>材質確實不同時，在一個設定檔中做的選擇會有什麼效果。</strong>「這些網格在此設定檔中使用的材質。在這裡選擇不會改變其他設定檔：當它們因此不同時，網格會得到一個自己的材質，其在此設定檔中的內容是所選材質的副本。」對一個什麼材質都沒用的網格所做的第一次選擇是例外：它會讓網格在每個設定檔中都使用那個材質。</p></div>
 <p>要看 Classic 繪製出來的房子，切換到<span class="ui">設定檔</span>，選取 <span class="ui">Warcraft III (Classic)</span> 並按<span class="ui">設為作用中</span>。如果檔案應該以 Reforged 開啟，儲存之前記得再把 Reforged 設為作用中。</p>
 
-<h2 id="bend">9. 把它稍微彎一下</h2>
-<p>錄影以它所謂的小調整作結：非常細微的變動，讓這棟建築不那麼整齊劃一，在這裡那裡帶點稜角。</p>
-<ol>
-  <li>再次選取房子，按功能區<span class="ui">變換</span>群組裡的<span class="ui">控制操控器</span>（<kbd>Ctrl</kbd>+<kbd>G</kbd>）：「用控制點晶格包圍所選網格:移動其控制點即可彎曲其中的網格」。一個四乘四乘四個點的籠子把房子框了起來，一個小視窗顯示點的數目。</li>
-  <li>在一個控制點上按一下，按住 Shift 再按一下以加選另一個，然後拖曳出現在它們上面的操控器的某個箭頭。錄影把籠子的角上和邊上的點往外拉，每次五到二十個單位，每拉一次就轉動一下檢視，直到牆面朝屋頂的方向向外傾斜。</li>
-  <li>按小視窗裡的<span class="ui">套用</span>，或按 <kbd>Enter</kbd>。籠子消失，房子保留它的彎曲。同一個視窗裡的<span class="ui">重設</span>會重新來過：「把所有控制點放回晶格擬合時的位置」。</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="彎過之後從角落看到的上色房子，牆面朝屋簷的方向稍微向外傾斜，沒有選取任何東西。"></a>
-  <figcaption>籠子、最初幾次和最後一次的拉動，然後<span class="ui">套用</span>。中間的拉動從短片中剪掉了。</figcaption>
-</figure>
-<div class="note"><p><strong>彩繪會跟著房子一起彎。</strong>移動網格的點不會改動它的展開圖，所以圖片的每個部分都留在當初為它繪製的那個面上。這就是為什麼這一步可以排在彩繪之後。不能排在後面的，是任何會把展開圖重新配置的操作。</p></div>
-
-<h2 id="save">10. 看一看，然後儲存</h2>
+<h2 id="look">7. 再用另外兩種方式看看它</h2>
 <ol>
   <li>開啟檢視列上寫著<span class="ui">著色</span>的第二塊標牌，選擇<span class="ui">素模</span>。顏色消失了，房子變成帶光照的灰色，但石板瓦、木樑和門板仍然凸顯出來。這些都不在網格裡，網格的牆面是平的。這是法線貼圖在起作用。</li>
   <li>從同一塊標牌選擇<span class="ui">半透明</span>：房子成了一層玻璃般的外殼，上面沒有圖片。然後回到<span class="ui">著色</span>。</li>
 </ol>
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-clay.webp" width="820" height="700" loading="lazy" alt="以帶光照的素灰色繪製的房子，一排排石板瓦、木框架、窗櫺和門板都以浮雕般的凹凸凸顯出來。">
+    <img src="../img/mats-clay.webp" width="840" height="800" loading="lazy" alt="以帶光照的素灰色繪製的房子，一排排石板瓦、木框架、窗櫺和門板都以浮雕般的凹凸凸顯出來。">
     <figcaption><span class="ui">素模</span>：沒有顏色，只有法線貼圖的凹凸。</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-through.webp" width="820" height="700" loading="lazy" alt="房子畫成一層淡淡的玻璃般外殼，可以透過它看到格線。">
+    <img src="../img/mats-through.webp" width="840" height="800" loading="lazy" alt="房子畫成一層淡淡的玻璃般外殼，可以透過它看到格線。">
     <figcaption><span class="ui">半透明</span>：只有形狀。</figcaption>
   </figure>
 </div>
 <figure class="clip">
   <a href="../img/mats-views-play.webp"><img src="../img/mats-views.webp" width="1280" height="785" loading="lazy" alt="「網格」工作區中上了色的房子，從前方一角略高處看過去。"></a>
-  <figcaption><span class="ui">素模</span>、<span class="ui">半透明</span>，再回到<span class="ui">著色</span>。</figcaption>
+  <figcaption><span class="ui">素模</span>、<span class="ui">半透明</span>，再回到<span class="ui">著色</span>。短片開始時房子是選取的，等檢視變成素模之後才放開。</figcaption>
+</figure>
+
+<h2 id="bend">8. 把它稍微彎一下</h2>
+<p>用尺畫出來的房子，看起來像是機器做的。這一步要把它稍微拉歪一點。</p>
+<ol>
+  <li>再次選取房子，按功能區<span class="ui">變換</span>群組裡的<span class="ui">控制操控器</span>（<kbd>Ctrl</kbd>+<kbd>G</kbd>）：「用控制點晶格包圍所選網格:移動其控制點即可彎曲其中的網格」。一個四乘四乘四個點的籠子把房子框了起來，一個小視窗顯示點的數目。</li>
+  <li>在一個控制點上按一下，或拖曳出一個方框圈住好幾個，然後拖曳出現在它們上面的操控器的某個箭頭。錄影把籠子底邊上的點往外拉，把頂邊上的點往上提，每次二到二十個單位，每拉一次就轉動一下檢視，直到基座在轉角處向外張開、屋脊在中間隆起。</li>
+  <li>按小視窗裡的<span class="ui">套用</span>，或按 <kbd>Enter</kbd>。籠子消失，房子保留它的彎曲。同一個視窗裡的<span class="ui">重設</span>會重新來過：「把所有控制點放回晶格擬合時的位置」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="彎過之後從前方一角看到的上色房子，基座稍微向外張開，屋脊也不再筆直，沒有選取任何東西。"></a>
+  <figcaption>籠子、其中幾次拉動，然後<span class="ui">套用</span>。其餘的拉動從短片中剪掉了。</figcaption>
+</figure>
+<div class="note"><p><strong>彩繪會跟著房子一起彎。</strong>移動網格的點不會改動它的展開圖，所以圖片的每個部分都留在當初為它繪製的那個面上。這就是為什麼這一步可以排在彩繪之後。不能排在後面的，是任何會把展開圖重新配置的操作。</p></div>
+
+<h2 id="normals">9. 法線與切線</h2>
+<p>還缺一樣東西。法線貼圖要透過切線來讀取，而這棟房子沒有切線：到目前為止沒有任何操作產生過它們。<span class="ui">法線</span>就是產生切線的工作區；房子既然已經彎過，它的著色，也就是它的硬邊和軟邊，也可以在這裡檢查一遍。</p>
+<ol>
+  <li>在側邊欄上選擇<span class="ui">法線</span>。檢視變成<span class="ui">素模</span>，這個工作區一開啟就是這樣；面板最上面有三行。第一行是計數：「1 個網格，306 個檔案頂點」。第二行是灰色的：「此網格的法線貼圖是依它原有的法線烘焙的。」第三行是橘色的：<span class="ui">缺少切線</span>，計數為 1，旁邊有一顆<span class="ui">產生</span>按鈕。功能區的<span class="ui">檢查</span>按鈕上也顯示同樣的 1。</li>
+  <li>按一下房子。它會染上選取的色調。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-normals-play.webp"><img src="../img/mats-normals.webp" width="1280" height="740" loading="lazy" alt="「法線」工作區：在選取的色調底下以「素模」繪製的房子，右側的「法線」面板上有一行橘色的「缺少切線 1」。"></a>
+  <figcaption>從<span class="ui">網格</span>到<span class="ui">法線</span>，並選取了房子。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-shade-play.webp"><img src="../img/mats-shade.webp" width="320" height="330" loading="lazy" alt="「法線」面板的頂端：「1 個網格，306 個檔案頂點」；綠色的「已重新著色 428 條法線：122 條硬邊，角度 34 度」；關於法線貼圖的那一行灰色文字；「缺少切線 1」和一顆「產生」按鈕；以及角度為 34° 的「自動平滑」。"></a>
+    <figcaption>角度、橘色的回應、<span class="ui">全部重新著色</span>、綠色的回應。只擷取面板，維持錄影原本的大小。</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>把<span class="ui">自動平滑</span>旁邊的角度從 60° 往下拖到 34°。一放開，<span class="ui">自動平滑</span>就會執行：「面的夾角超過該角度處為硬邊，其餘為軟邊。這只是起點：再用硬邊、軟邊和群組完成」。它會回應什麼，取決於<span class="ui">平滑</span>底下的一個勾選項，<span class="ui">保留硬邊</span>：「只加入硬邊；不柔化任何邊」。它一開始是沒有勾選的，這時會有兩條邊變成軟邊，面板以綠色寫著「已變更 2 條邊：122 條硬邊，角度 34 度」。錄影裡它是勾選的，那是程式從先前某一天記下來的，所以在 34° 時它找不到可以加入的邊，並以橘色回應：「所有邊都已符合該角度的設定。」</li>
+      <li>按<span class="ui">重新開始</span>這幾個字旁邊的<span class="ui">全部重新著色</span>。「自動平滑整個模型，重設所有法線，重建所有切線。會捨棄手動製作的法線」。它不看那個勾選項：每一條邊都只由角度決定。面板以綠色回應：「已重新著色 428 條法線：122 條硬邊，角度 34 度」。房子原本有 124 條硬邊。面的夾角小於 34° 的那兩條現在是軟邊了，<span class="ui">平滑</span>的計數是 20 個群組和 122 條硬邊。</li>
+    </ol>
+    <div class="note warn"><p><strong>灰色那一行是一句警語，它要你當心的就是這件事。</strong>法線貼圖是針對網格當天的著色畫的，而剛才按的這兩樣都會改變著色。這裡改變的是兩條邊，房子看起來還是一樣，所以沒造成什麼損害。在你自己的模型上，要在畫法線貼圖之前就定好哪些邊是硬邊，之後這兩樣都別再碰。彎曲那一步用不著其中任何一樣：從來沒有手動設定過的法線，在網格改變形狀時會跟著網格走。</p></div>
+  </div>
+</div>
+<ol start="5">
+  <li>開啟寫著<span class="ui">缺少</span>的<span class="ui">切線</span>卡片，按<span class="ui">產生</span>。又是綠色：「已為 1 個網格產生切線」。橘色那一行換成了<span class="ui">沒有問題</span>，卡片寫著<span class="ui">已是最新</span>，功能區的<span class="ui">檢查</span>按鈕上的 1 也不見了。檢視也變了：原本凹凸糊成一團，現在清晰分明。</li>
+  <li>在檢視的空白處按一下以放開選取。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-tangents-play.webp"><img src="../img/mats-tangents.webp" width="1280" height="785" loading="lazy" alt="按了「產生」之後的「法線」工作區：在選取的色調底下以「素模」繪製的房子，凹凸清晰分明，面板以綠色寫著「已為 1 個網格產生切線」，接著是「沒有問題」。"></a>
+  <figcaption>開啟<span class="ui">切線</span>卡片，然後<span class="ui">產生</span>。錄影裡的卡片在<span class="ui">產生</span>旁邊還顯示著<span class="ui">重建</span>。程式後來把這兩者合成了一顆按鈕，有網格沒有切線時，它寫的是<span class="ui">產生</span>。</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/mats-tangents-before.webp" width="560" height="520" loading="lazy" alt="產生切線之前，以「素模」繪製的長牆和它上方的屋頂：石板瓦的受光方向是反的，框架、窗戶和門只是模糊而斷續的線條。">
+    <figcaption>按<span class="ui">產生</span>之前，沒有選取任何東西：讀取法線貼圖時沒有切線可依據。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/mats-tangents-after.webp" width="560" height="520" loading="lazy" alt="產生切線之後的同一面牆和屋頂：石板瓦、框架、窗戶和門都以俐落的凹凸凸顯出來。">
+    <figcaption>之後：同一面牆，從同一個位置看。</figcaption>
+  </figure>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-check.webp" width="320" height="536" loading="lazy" alt="這一步做完之後的「法線」面板：綠色的「已為 1 個網格產生切線」；「沒有問題」；「自動平滑」為 34°；「平滑」，20 個群組，122 條硬邊，「均勻」；「法線」，0 條自訂；「切線」，已是最新，附一顆「重建」按鈕；「檢查」，沒有問題。">
+    <figcaption>按了<span class="ui">產生</span>之後的面板。</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>切線排在最後。</strong>它們是依據法線和 UV 產生的，所以要等兩者都定下來之後再產生。<span class="ui">全部重新著色</span>會把網格已有的切線重新做一遍。這棟房子缺少的切線，它並沒有做出來，所以橘色那一行一直留到按了<span class="ui">產生</span>才消失。日後要是改了法線或展開圖，就按<span class="ui">重建</span>：「依據法線和 UV 重建切線：所選內容的切線，未選取時為所有網格的切線」。</p></div>
+    <div class="note"><p><strong>橘色的一行是回應，不是錯誤。</strong>它說的是這一按沒有什麼可改。錄影在<span class="ui">全部重新著色</span>之後又按了一次<span class="ui">自動平滑</span>，在<span class="ui">產生</span>之後按了兩次<span class="ui">重建</span>。程式對前者的回應是和先前相同的那一行，對後兩次的回應則是「切線已與重建的結果相同。」</p></div>
+  </div>
+</div>
+
+<h2 id="save">10. 看看全貌，然後儲存</h2>
+<ol>
+  <li>仍然在<span class="ui">法線</span>中，開啟檢視列的第二塊標牌，它在這裡寫著<span class="ui">素模</span>，然後選擇<span class="ui">著色</span>。彩繪回來了，上面還以白色畫著這個工作區所標示的硬邊。</li>
+  <li>在側邊欄上選擇<span class="ui">預覽</span>：房子上面沒有畫任何編輯器的東西。把它轉一轉，看一看。然後像錄影那樣回到<span class="ui">法線</span>，或回到其他任何一個工作區。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-preview-play.webp"><img src="../img/mats-preview.webp" width="1280" height="740" loading="lazy" alt="處於「預覽」的上色房子，從前方一角看過去：藍色的屋頂、門兩側亮著燈的窗戶、石砌的基座。"></a>
+  <figcaption>在<span class="ui">法線</span>中選<span class="ui">著色</span>，然後是<span class="ui">預覽</span>。中間轉動檢視的一段從短片中剪掉了。</figcaption>
 </figure>
 <ol start="3">
   <li>按功能區<span class="ui">文件</span>群組裡的<span class="ui">另存為</span>（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>）。錄影切換到 <code>samples</code> 資料夾，選了那裡的 <code>SimpleHousePainted.wem</code>，並同意取代它。</li>
   <li>視窗右上角寫著「已儲存至 SimpleHousePainted.wem」，分頁上的圓點也消失了。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="從正面看到上了色的房子，視窗右上角有「已儲存至 SimpleHousePainted.wem」字樣。"></a>
+  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="「法線」工作區中上了色的房子，視窗右上角有「已儲存至 SimpleHousePainted.wem」字樣。"></a>
   <figcaption><span class="ui">另存為</span>，以及儲存好的房子。短片沒有收錄檔案對話方塊。</figcaption>
 </figure>
 <div class="note warn"><p><strong>存在紋理旁邊，並用你自己的名稱。</strong><code>.wem</code> 是單獨儲存的：它的紋理不會跟著複製，而它們的路徑是從模型的資料夾算起的（<code>House/House_Albedo.dds</code>）。如果存到別的資料夾，房子會到那裡去找它的圖片，結果找不到。所以要存到 <code>samples</code> 資料夾裡，或者把 <code>House</code> 資料夾一起複製過去。另外要取一個新名稱：錄影覆寫了 <code>SimpleHousePainted.wem</code>，而那正是你要拿來和自己的成果比較的範例。</p></div>
 
 <h2 id="next">接下來</h2>
 <p>房子現在帶有兩個設定檔，可以寫成給任何一個遊戲用的檔案。按功能區裡的<span class="ui">匯出</span>，選擇<span class="ui">匯出為 MDX</span>。對話方塊會問「這個模型要寫給哪個版本的 Warcraft III？」並提供 <span class="ui">Warcraft III: Classic (v800)</span> 和 <span class="ui">Warcraft III: Reforged (v1800)</span>。對於房子帶有的設定檔，它會說「此模型帶有該組：將原樣寫出。」</p>
-<p>在那之前，<span class="ui">貼圖</span>分頁上的<span class="ui">清理</span>會移除沒有任何東西使用的紋理，其中包括步驟 5 的環境貼圖；<span class="ui">材質</span>分頁上的<span class="ui">清理</span>則會移除 <code>Material House SD</code>，如果沒有東西使用它的話。</p>
-<p><a href="materials.html">材質</a>說明了圖層表單其餘部分的作用：混合模式、Alpha、著色的核取方塊。<a href="tutorial-mana.html">魔力元素</a>從這裡繼續，做出隨時間變化的紋理，以及在表面上漂移的花紋。</p>
+<p>在那之前，<span class="ui">貼圖</span>分頁上的<span class="ui">清理</span>會移除沒有任何東西使用的紋理，在這裡就是步驟 4 換掉的那兩張中性圖片；<span class="ui">材質</span>分頁上的<span class="ui">清理</span>則會移除沒有東西使用的 <code>Material SD House</code>。</p>
+<p><a href="materials.html">材質</a>說明了圖層表單其餘部分的作用：混合模式、Alpha、著色的核取方塊。<a href="normals.html">法線</a>說明了它的面板其餘部分的作用：手動設定的硬邊和軟邊、為法線設定朝向和轉動法線。<a href="tutorial-mana.html">魔力元素</a>從這裡繼續，做出隨時間變化的紋理，以及在表面上漂移的花紋。</p>
 
 </article>
     <footer>

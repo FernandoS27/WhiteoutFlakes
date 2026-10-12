@@ -15,9 +15,9 @@
   "uv.meta": "{{UIT:ribbon.mode.uv}} · 10 ステップ · ゲームは不要：家は、作業前と作業後のものがサンプルフォルダーにあります",
 
   "mats.alt": "塗装された家。青いスレートの屋根、漆喰の上の濃い色の木枠、明かりのともった窓、石の土台がある。",
-  "mats.title": "家のプロファイルとマテリアル",
-  "mats.text": "マップの付いた家に、Classic のプロファイルと並べて Reforged のプロファイルを与え、描いた 3 枚の絵をテクスチャとして取り込み、それらからマテリアルを作り、メッシュにそのマテリアルをまとわせます。そのあと、家を少し曲げて保存します。",
-  "mats.meta": "{{UIT:ribbon.mode.profiles}}、{{UIT:ribbon.mode.materials}}、{{UIT:ribbon.mode.mesh}} · 10 ステップ · 家とその絵は、サンプルフォルダーにあります。省略できるステップが 1 つあり、そこでは Warcraft III のファイルを読みます",
+  "mats.title": "家のマテリアルと法線",
+  "mats.text": "マップの付いた家に、Classic のプロファイルと並べて Reforged のプロファイルを与え、描いた 3 枚の絵をテクスチャとして取り込み、それらからマテリアルを作り、メッシュにそのマテリアルをまとわせます。そのあと、家を少し曲げ、タンジェントを構築して、保存します。",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}、{{UIT:ribbon.mode.materials}}、{{UIT:ribbon.mode.mesh}}、{{UIT:ribbon.mode.normals}} · 10 ステップ · 家とその絵は、サンプルフォルダーにあります",
   "mana.alt": "紫色のマーブル模様の体をした Warcraft III のウォーターエレメンタルが、水色の水しぶきの中に立っている。",
   "mana.title": "マナエレメンタル",
   "mana.text": "Warcraft III のウォーターエレメンタルを、噴水の 50 フレームで塗り替え、そのフレームをループで再生させ、模様を体の上で流れるように動かします。",

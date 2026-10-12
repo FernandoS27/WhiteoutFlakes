@@ -15,9 +15,9 @@
   "uv.meta": "{{UIT:ribbon.mode.uv}} · dez passos · não precisa de jogo: a casa está na pasta samples, antes e depois",
 
   "mats.alt": "A casa pintada: um telhado de ardósia azul, estrutura de madeira escura sobre reboco, janelas iluminadas e uma base de pedra.",
-  "mats.title": "Perfis e materiais para a casa",
-  "mats.text": "A casa mapeada ganha um perfil Reforged ao lado do Classic, três imagens pintadas entram como texturas, um material é feito com elas, e a malha o recebe para vestir. Depois a casa é entortada um pouco e salva.",
-  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}} e {{UIT:ribbon.mode.mesh}} · dez passos · a casa e as imagens dela estão na pasta samples; um passo que você pode pular lê os arquivos do Warcraft III",
+  "mats.title": "Materiais e normais para a casa",
+  "mats.text": "A casa mapeada ganha um perfil Reforged ao lado do Classic, três imagens pintadas entram como texturas, um material é feito com elas, e a malha o recebe para vestir. Depois a casa é entortada um pouco, as tangentes dela são construídas, e ela é salva.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.mesh}} e {{UIT:ribbon.mode.normals}} · dez passos · a casa e as imagens dela estão na pasta samples",
   "mana.alt": "O Elemental da Água do Warcraft III com um corpo violeta e marmorizado, em pé sobre um respingo de água azul-clara.",
   "mana.title": "Um elemental de mana",
   "mana.text": "O Elemental da Água do Warcraft III é repintado com os cinquenta quadros de uma fonte, os quadros são postos para rodar em loop, e o padrão é posto para deslizar pelo corpo dele.",

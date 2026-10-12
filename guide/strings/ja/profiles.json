@@ -26,7 +26,7 @@
   "w.1": "編集モードに入ります。モデルは、元のファイルのプロファイルを持った状態で入り、そのプロファイルがアクティブになります。",
   "w.2": "Warcraft III のもう一方の世代もターゲットにするには、{{UI:profiles.add}}を押して、それを選びます。そのマテリアルは、モデルが持っているマテリアルから派生します。",
   "w.3": "新しいプロファイルで{{UI:profiles.activate}}を押します。これで、ビューはそのプロファイルを描き、「マテリアル」はそのプロファイルを編集します。",
-  "w.4": "派生では知りようのなかったところを「マテリアル」で直し、それから、同じ方法で最初のプロファイルに戻ります。<a href=\"tutorial-materials.html\">家のプロファイルとマテリアル</a>では、マテリアルのない状態から始まるモデルで、このすべてを行います。",
+  "w.4": "派生では知りようのなかったところを「マテリアル」で直し、それから、同じ方法で最初のプロファイルに戻ります。<a href=\"tutorial-materials.html\">家のマテリアルと法線</a>では、マテリアルのない状態から始まるモデルで、このすべてを行います。",
   "note": "<strong>汎用は、ほかのプログラムのためのものです。</strong>{{UIT:profiles.detail.generic}}",
   "note.definitive": "<strong>Definitive Edition は、アートの違う Reforged です。</strong>{{UIT:profiles.detail.definitive}}ゲームの Definitive Edition のファイルから開いたモデルは、このプロファイルとして編集モードに入ります。Reforged を持つモデルでは、{{UI:profiles.name.wc3_definitive}} の行を選択し、Reforged から変換するボタンを押します。Reforged の行にある同じボタンで、元に戻せます。",
 

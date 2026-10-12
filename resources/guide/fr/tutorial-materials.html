@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tutoriel : des profils et des matériaux pour la maison - Guide de WhiteoutFlakes</title>
+<title>Tutoriel : des matériaux et des normales pour la maison - Guide de WhiteoutFlakes</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -179,18 +179,18 @@
 <a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
 </div>
 <div class="nav-ch part current" data-ch="tutorial-materials">
-<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des profils et des matériaux pour la maison</a>
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des matériaux et des normales pour la maison</a>
 <a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
 <a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
 <a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
-<a class="sec" href="tutorial-materials.html#empty">3. Voyez ce qui manque</a>
-<a class="sec" href="tutorial-materials.html#disk">4. Faites entrer la peinture</a>
-<a class="sec" href="tutorial-materials.html#more">5. Trois de plus, par les deux autres portes</a>
-<a class="sec" href="tutorial-materials.html#material">6. Le matériau</a>
-<a class="sec" href="tutorial-materials.html#second">7. Un second matériau, pour Classic</a>
-<a class="sec" href="tutorial-materials.html#assign">8. Donnez son matériau au maillage</a>
-<a class="sec" href="tutorial-materials.html#bend">9. Pliez-la un peu</a>
-<a class="sec" href="tutorial-materials.html#save">10. Regardez, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#material">4. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">5. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#look">7. Regardez-la de deux autres façons</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normales et tangentes</a>
+<a class="sec" href="tutorial-materials.html#save">10. Voyez-la en entier, et enregistrez</a>
 <a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
 </div>
 <div class="nav-ch part" data-ch="tutorial-mana">
@@ -230,26 +230,26 @@
   <main>
 <article class="chapter" id="tutorial-materials">
 <p class="eyebrow">Tutoriel</p>
-<h1>Tutoriel : des profils et des matériaux pour la maison</h1>
-<p class="standfirst">La maison a une forme, une carte UV, et une peinture faite sur cette carte. Ici, on lui dit pour quels jeux elle est faite, la peinture entre sous forme de textures, un matériau en est fait, et le maillage reçoit ce matériau à porter. Dix étapes, chacune étant un clip que vous pouvez lire, à travers trois espaces de travail : <span class="ui">Profils</span>, <span class="ui">Matériaux</span> et <span class="ui">Maillage</span>.</p>
+<h1>Tutoriel : des matériaux et des normales pour la maison</h1>
+<p class="standfirst">La maison a une forme, une carte UV, et une peinture faite sur cette carte. Ici, on lui dit pour quels jeux elle est faite, la peinture entre sous forme de textures, un matériau en est fait, et le maillage reçoit ce matériau à porter. Puis elle est un peu pliée, et son ombrage et ses tangentes sont mis en ordre. Dix étapes, chacune étant un clip que vous pouvez lire, à travers quatre espaces de travail : <span class="ui">Profils</span>, <span class="ui">Matériaux</span>, <span class="ui">Maillage</span> et <span class="ui">Normales</span>.</p>
 
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-before.webp" width="740" height="790" loading="lazy" alt="La maison dans l'espace de travail Maillage, d'un gris uni, sans aucune texture dessus.">
+    <img src="../img/mats-before.webp" width="800" height="860" loading="lazy" alt="La maison sans aucun matériau dessus : unie, pâle et non peinte.">
     <figcaption>Avant : un maillage qui ne porte aucun matériau.</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-done.webp" width="740" height="790" loading="lazy" alt="La même maison vue du même côté, peinte : un toit d'ardoise bleue, des colombages sombres sur de l'enduit, des fenêtres éclairées et une base en pierre.">
-    <figcaption>Après l'étape 8 : le même maillage, qui porte le matériau.</figcaption>
+    <img src="../img/mats-done.webp" width="800" height="860" loading="lazy" alt="La maison peinte : un toit d'ardoise bleue, des colombages sombres sur de l'enduit, des fenêtres éclairées et une base en pierre.">
+    <figcaption>Après l'étape 6 : le même maillage, qui porte le matériau.</figcaption>
   </figure>
 </div>
 <p>Les étapes suivent un enregistrement, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Tout se trouve dans le dossier <code>samples</code> fourni avec le programme : <code>SimpleHouseUnwrapped.wem</code> est la maison de départ, le dossier <code>House</code>, à côté, contient les trois images peintes, et <code>SimpleHousePainted.wem</code> est la maison que sauvegarde l'enregistrement, pour la comparer à la vôtre. La maison a été construite dans <a href="tutorial-house.html">Une maison à partir d'une boîte</a> et sa carte a été faite dans <a href="tutorial-uv.html">Une carte UV pour la maison</a>.</p>
-<p>Chaque espace de travail a une page à lui qui dit ce que sont ses parties : <a href="profiles.html">Profils</a>, <a href="materials.html">Matériaux</a> et <a href="mesh.html">Maillage</a>. La caméra est dans <a href="navigation.html">Se déplacer dans la vue</a>.</p>
-<div class="note"><p><strong>Une image avec une marque de lecture est un clip.</strong> Elle montre là où l'étape se termine. Cliquez dessus pour regarder l'étape, et cliquez de nouveau pour revenir à l'image fixe. L'enregistrement est commenté à voix haute ; les clips n'ont pas de son, donc ce qui a été dit est écrit dans les étapes. Les pauses ont été raccourcies.</p></div>
-<div class="note warn"><p><strong>Un encadré bordé d'ambre est un avertissement.</strong> Cet enregistrement se déroule bien presque jusqu'au bout, et il y en a trois. Il va chercher deux textures que le programme aurait fournies de lui-même. Il crée un second matériau dont cette maison se révèle ne pas avoir besoin. Et un panneau ne se lit pas de la même façon dans le programme que vous avez que dans le clip. Chacun est signalé là où il se produit.</p></div>
+<p>Chaque espace de travail a une page à lui qui dit ce que sont ses parties : <a href="profiles.html">Profils</a>, <a href="materials.html">Matériaux</a>, <a href="mesh.html">Maillage</a> et <a href="normals.html">Normales</a>. La caméra est dans <a href="navigation.html">Se déplacer dans la vue</a>.</p>
+<div class="note"><p><strong>Une image avec une marque de lecture est un clip.</strong> Elle montre là où l'étape se termine. Cliquez dessus pour regarder l'étape, et cliquez de nouveau pour revenir à l'image fixe. Les clips n'ont pas de son, et les pauses ont été raccourcies.</p></div>
+<div class="note warn"><p><strong>Un encadré bordé d'ambre est un avertissement.</strong> Cet enregistrement se déroule bien presque jusqu'au bout. Il crée un second matériau dont cette maison se révèle ne pas avoir besoin, et le choix qu'il fait avec lui ne change rien. Il recommence l'ombrage après que la normal map a été peinte. Et il écrase l'exemple auquel vous compareriez le vôtre. Chacun est signalé là où il se produit.</p></div>
 
 <h2 id="tools">Ce dont on se sert</h2>
-<p>Dix choses. Quand le programme a une infobulle pour l'une d'elles, le tableau la donne dans les mots du programme. Les étapes ci-dessous disent quand chacune est pressée.</p>
+<p>Douze choses. Quand le programme a une infobulle pour l'une d'elles, le tableau la donne dans les mots du programme. Les étapes ci-dessous disent quand chacune est pressée.</p>
 <div class="tw">
   <table>
     <thead><tr><th>Outil</th><th>Où</th><th>Ce qu'il fait</th><th>Touche</th></tr></thead>
@@ -258,21 +258,24 @@
       <tr><td><span class="ui">Activer</span></td><td><span class="ui">Profils</span> : le panneau, et le groupe <span class="ui">Profils</span> du ruban</td><td>Modifier et afficher le modèle dans ce profil. Un .wem enregistré s’ouvre dans ce profil.</td><td></td></tr>
       <tr><td><span class="ui">Nouvelle</span></td><td><span class="ui">Matériaux</span>, sur l'onglet <span class="ui">Textures</span> : le groupe <span class="ui">Bibliothèque</span> du ruban</td><td>Ajouter des textures : depuis le stockage ou depuis le disque, plusieurs à la fois, ou une texture remplaçable.</td><td></td></tr>
       <tr><td><span class="ui">Nouveau</span></td><td>Le même bouton, sur l'onglet <span class="ui">Matériaux</span></td><td>Ajouter un matériau, dans chaque profil que contient ce modèle, avec la texture sélectionnée.</td><td></td></tr>
-      <tr><td><span class="ui">Standard</span></td><td>À côté de chaque emplacement d'une couche HD</td><td>Utiliser la texture neutre de Warcraft III pour cet emplacement.</td><td></td></tr>
       <tr><td><span class="ui">Shader</span></td><td>Le pied du formulaire d'une couche</td><td>Lequel des shaders de Warcraft III dessine la couche : <span class="ui">HD</span>, <span class="ui">Cristal</span>, <span class="ui">SD on HD</span> ou <span class="ui">SD</span>.</td><td></td></tr>
       <tr><td><span class="ui">Matériau</span></td><td>Le panneau <span class="ui">Maillage</span>, un maillage étant sélectionné</td><td>Ce que portent ces maillages dans ce profil. Un choix ici laisse les autres profils tels quels : là où ils diffèrent alors, les maillages reçoivent un matériau à eux, avec une copie du matériau choisi dans ce profil.</td><td></td></tr>
-      <tr><td><span class="ui">Gizmo de contrôle</span></td><td><span class="ui">Maillage</span> : le groupe <span class="ui">Transformer</span> du ruban</td><td>Entoure les maillages sélectionnés d’un treillis de points de contrôle : déplacer ses points plie les maillages à l’intérieur</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">Argile</span>, <span class="ui">Semi-transparent</span></td><td>La deuxième plaque de la barre de vue</td><td>Comment le modèle est dessiné. <span class="ui">Argile</span> est un gris éclairé sans la couleur, <span class="ui">Semi-transparent</span> une coque de verre.</td><td></td></tr>
+      <tr><td><span class="ui">Gizmo de contrôle</span></td><td><span class="ui">Maillage</span> : le groupe <span class="ui">Transformer</span> du ruban</td><td>Entoure les maillages sélectionnés d’un treillis de points de contrôle : déplacer ses points plie les maillages à l’intérieur</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Lissage auto</span></td><td>Le panneau <span class="ui">Normales</span></td><td>Vive là où les faces se rencontrent à plus que l&#x27;angle, douce ailleurs. C&#x27;est un début : terminez avec Vive, Douce et Groupe</td><td class="keys"><kbd>A</kbd></td></tr>
+      <tr><td><span class="ui">Tout réombrer</span></td><td>Le panneau <span class="ui">Normales</span></td><td>Lissage auto de tout le modèle, réinitialise chaque normale, reconstruit chaque tangente. Supprime les normales faites à la main</td><td></td></tr>
+      <tr><td><span class="ui">Construire</span></td><td>La fiche <span class="ui">Tangentes</span> du panneau <span class="ui">Normales</span></td><td>Fait les tangentes à partir des normales et des UV, pour un maillage qui n'en a pas.</td><td></td></tr>
       <tr><td><span class="ui">Enregistrer sous</span></td><td>Le groupe <span class="ui">Document</span> du ruban</td><td>Enregistre le modèle dans un fichier <code>.wem</code> sous un nom que vous donnez.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>S</kbd></td></tr>
     </tbody>
   </table>
 </div>
 <p>Trois mots portent le reste. Un <strong>profil</strong> est un jeu pour lequel le modèle est écrit : Warcraft III tel qu'il était, ou Warcraft III: Reforged. Une <strong>texture</strong> est une image que le modèle liste une seule fois, par son chemin, pour que n'importe quel matériau la lise. Un <strong>matériau</strong> est ce que porte un maillage. C'est une seule entrée avec une description pour chaque profil que porte le modèle, et c'est ainsi qu'un même maillage peut être dessiné d'une façon par un jeu et d'une autre façon par l'autre.</p>
+<p>Deux autres arrivent à l'étape 9. Une <strong>normale</strong> est la direction vers laquelle un point de la surface est tourné, et c'est par rapport à elle que la lumière est mesurée. Une <strong>tangente</strong> est une direction le long de la surface, et c'est à travers elle qu'une normal map est lue.</p>
 
 <h2 id="open">1. Ouvrez la maison</h2>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-box.webp" width="560" height="129" loading="lazy" alt="La boîte Ouvrir comme profil : le nom du fichier, une phrase sur les profils, un seul choix, Warcraft III (Classic), marqué dans le fichier, et les boutons Ouvrir et Annuler.">
+    <img src="../img/mats-box.webp" width="560" height="126" loading="lazy" alt="La boîte Ouvrir comme profil : le nom du fichier, une phrase sur les profils, un seul choix, Warcraft III (Classic), marqué dans le fichier, et les boutons Ouvrir et Annuler.">
   </figure>
   <div>
     <ol>
@@ -291,224 +294,239 @@
 <p>Les profils viennent avant les matériaux. Un profil, c'est l'aspect du modèle dans un jeu : le même modèle peut avoir des matériaux différents, des effets différents et des parties différentes dans chacun. La maison a été faite comme un modèle Classic. Cette étape lui donne aussi un profil Reforged, et en fait celui sur lequel on travaille.</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-profiles.webp" width="330" height="500" loading="lazy" alt="Le panneau Profils : un tableau avec Warcraft III (Reforged) Actif, Warcraft III (Classic) Présent et Générique Absent, chacun avec 0 matériau ; en dessous, les détails du profil Reforged, Écrit en .mdx version 1800, et les boutons Activer et Supprimer.">
-    <figcaption>Après l'étape 4. Les deux profils comptent 0 matériau.</figcaption>
+    <img src="../img/mats-profiles.webp" width="320" height="510" loading="lazy" alt="Le panneau Profils : un tableau avec Warcraft III (Reforged) Actif et Warcraft III (Classic) Présent, chacun avec 0 matériau, puis Definitive Edition et Générique, chacun Absent ; en dessous, les détails du profil Reforged, Écrit en .mdx version 1800, et les boutons Activer et Supprimer.">
+    <figcaption>Les deux profils comptent 0 matériau.</figcaption>
   </figure>
   <div>
     <ol>
       <li>Sur le rail, choisissez <span class="ui">Profils</span>. Le panneau liste quatre profils : <span class="ui">Warcraft III (Classic)</span> est marqué <span class="ui">Actif</span>, et <span class="ui">Warcraft III (Reforged)</span>, <span class="ui">Warcraft III (Definitive Edition)</span> et <span class="ui">Générique</span> sont marqués <span class="ui">Absent</span>.</li>
       <li>Cliquez sur la ligne <span class="ui">Warcraft III (Reforged)</span>. Sous le tableau, <span class="ui">Dériver de</span> nomme le profil dont part le nouveau. La maison en porte un seul, il n'y en a donc qu'un à choisir : <span class="ui">Warcraft III (Classic)</span>.</li>
       <li>Appuyez sur <span class="ui">Ajouter</span>. La ligne passe à <span class="ui">Présent</span>, et le haut à droite de la fenêtre dit « Warcraft III (Reforged) ajouté, dérivé de Warcraft III (Classic) (0 avertissement(s) ; voir le journal) ».</li>
-      <li>Appuyez sur <span class="ui">Activer</span>. Reforged est maintenant <span class="ui">Actif</span> et Classic <span class="ui">Présent</span>, le haut à droite indique « Édition en tant que Warcraft III (Reforged) », et la maison passe du blanc au gris : la vue l'éclaire maintenant comme le fait Reforged.</li>
+      <li>Appuyez sur <span class="ui">Activer</span>. Reforged est maintenant <span class="ui">Actif</span> et Classic <span class="ui">Présent</span>, le haut à droite indique « Édition en tant que Warcraft III (Reforged) », et la maison passe du blanc à un violet pâle : la vue l'éclaire maintenant comme le fait Reforged.</li>
     </ol>
   </div>
 </div>
 <figure class="clip">
-  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="L'espace de travail Profils avec la maison grise dans la vue et, à droite, le panneau qui liste Reforged comme Actif et Classic comme Présent."></a>
+  <a href="../img/mats-profile-play.webp"><img src="../img/mats-profile.webp" width="1280" height="740" loading="lazy" alt="L'espace de travail Profils avec la maison violet pâle dans la vue et, à droite, le panneau qui liste Reforged comme Actif et Classic comme Présent."></a>
   <figcaption><span class="ui">Ajouter</span>, puis <span class="ui">Activer</span>. La lumière sur la maison change au second appui.</figcaption>
 </figure>
 <div class="note"><p><strong>Pourquoi Reforged est rendu actif d'abord.</strong> Une géométrie porte un jeu de matériaux par profil. Le profil actif est celui que modifie chaque espace de travail et qu’affiche la vue. Un matériau créé pendant que Reforged est actif montre dans le formulaire son côté Reforged, celui qui a six textures, et c'est pour ce côté que les images peintes ont été faites. Le profil actif est aussi celui sous lequel le fichier revient : « Un .wem enregistré s’ouvre dans ce profil. »</p></div>
 
-<h2 id="empty">3. Voyez ce qui manque</h2>
-<ol>
-  <li>Sur le rail, choisissez <span class="ui">Maillage</span>. Le panneau liste la maison comme un seul maillage de 216 triangles, et sa colonne <span class="ui">Matériau</span> indique <span class="ui">(aucun matériau)</span>.</li>
-  <li>Sur le rail, choisissez <span class="ui">Matériaux</span>. Le panneau a deux onglets. <span class="ui">Textures</span> dit « Ce modèle n&#x27;a aucune texture. » et <span class="ui">Matériaux</span> dit « Ce modèle n&#x27;a aucun matériau. »</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-empty-play.webp"><img src="../img/mats-empty.webp" width="1280" height="740" loading="lazy" alt="L'espace de travail Matériaux avec la maison grise dans la vue et un panneau vide à droite, son onglet Textures ouvert."></a>
-  <figcaption><span class="ui">Maillage</span> montre un maillage sans matériau, <span class="ui">Matériaux</span> un modèle sans textures.</figcaption>
-</figure>
-<p>L'ordre est donc donné : les textures d'abord, puis un matériau par-dessus, puis le maillage. Le programme s'y tient. Tant que le modèle n'a pas de texture, le bouton qui crée un matériau dit « Ajoutez d&#x27;abord une texture : un nouveau matériau a besoin d&#x27;une carte de couleur. »</p>
-
-<h2 id="disk">4. Faites entrer la peinture</h2>
+<h2 id="disk">3. Faites entrer la peinture</h2>
 <p>La peinture, ce sont trois images, chacune avec un rôle. <code>House_Albedo.dds</code> est la couleur. <code>House_Normal.dds</code> est le relief fin, les bords des ardoises et des poutres, stocké comme la direction vers laquelle chaque point est tourné. <code>House_ORM.dds</code> range trois mesures dans une seule image : à quel point chaque partie est ombrée par ce qui l'entoure, à quel point elle est rugueuse et à quel point elle est du métal.</p>
 <ol>
+  <li>Sur le rail, choisissez <span class="ui">Matériaux</span>. Le panneau a deux onglets. <span class="ui">Textures</span> dit « Ce modèle n&#x27;a aucune texture. » et <span class="ui">Matériaux</span> dit « Ce modèle n&#x27;a aucun matériau. »</li>
   <li>Sur l'onglet <span class="ui">Textures</span>, appuyez sur <span class="ui">Nouvelle</span> dans le ruban. Son infobulle : « Ajouter des textures : depuis le stockage ou depuis le disque, plusieurs à la fois, ou une texture remplaçable. » Un menu de trois entrées s'ouvre : <span class="ui">Depuis le stockage</span>, <span class="ui">Depuis le disque</span> et <span class="ui">Remplaçable</span>.</li>
-  <li>Choisissez <span class="ui">Depuis le disque</span>. Dans la boîte de fichiers, ouvrez le dossier <code>House</code> et sélectionnez les trois images : cliquez sur la première, puis cliquez sur les autres en maintenant Ctrl. Appuyez sur Ouvrir.</li>
-  <li>L'onglet les liste, numérotées de 0 à 2, chacune marquée <span class="ui">inutilisé</span>, et le panneau dit « 3 texture(s) ajoutée(s) ; 0 étaient déjà dans le modèle. » Cliquez sur une ligne pour voir l'image, avec sa taille et son format, au-dessus de la liste. L'image ORM apparaît comme un damier nu : son alpha est vide, ce sur quoi l'étape 6 revient.</li>
+  <li>Choisissez <span class="ui">Depuis le disque</span>. Dans la boîte de fichiers, ouvrez le dossier <code>House</code> et sélectionnez les trois images : tirez un cadre autour d'elles, ou cliquez sur la première et cliquez sur les autres en maintenant Ctrl. Appuyez sur Ouvrir.</li>
+  <li>L'onglet les liste, numérotées de 0 à 2, chacune marquée <span class="ui">inutilisé</span>, et le panneau dit « 3 texture(s) ajoutée(s) ; 0 étaient déjà dans le modèle. » La première ligne est sélectionnée, et son image s'affiche au-dessus de la liste, avec sa taille et son format. Cliquez sur une autre ligne pour voir la sienne.</li>
 </ol>
 <figure class="cut">
-  <img src="../img/mats-maps.webp" width="424" height="182" loading="lazy" alt="Trois fichiers sélectionnés dans la boîte de fichiers : House_Albedo.dds avec une vignette des pièces peintes, House_Normal.dds et House_ORM.dds.">
+  <img src="../img/mats-maps.webp" width="424" height="180" loading="lazy" alt="Trois fichiers sélectionnés dans la boîte de fichiers : House_Albedo.dds avec une vignette des pièces peintes, House_Normal.dds et House_ORM.dds.">
   <figcaption>Les trois à la fois.</figcaption>
 </figure>
 <figure class="clip">
   <a href="../img/mats-disk-play.webp"><img src="../img/mats-disk.webp" width="1280" height="740" loading="lazy" alt="L'espace de travail Matériaux : l'onglet Textures liste House_Albedo.dds, House_Normal.dds et House_ORM.dds, chacune marquée inutilisé, avec le formulaire Texture sous la liste."></a>
   <figcaption><span class="ui">Nouvelle</span>, <span class="ui">Depuis le disque</span>, et trois lignes. La boîte de fichiers elle-même est laissée hors du clip.</figcaption>
 </figure>
+<p>L'ordre est donc donné : les textures d'abord, puis un matériau par-dessus, puis le maillage. Le programme s'y tient. Tant que le modèle n'a pas de texture, le bouton qui crée un matériau dit « Ajoutez d&#x27;abord une texture : un nouveau matériau a besoin d&#x27;une carte de couleur. »</p>
 <div class="note"><p><strong>Une texture est conservée comme un chemin à partir du dossier du modèle.</strong> Le formulaire sous la liste le montre : <code>House/House_Albedo.dds</code>. Une image doit être dans le dossier du modèle, ou en dessous, pour être choisie de cette façon, et le programme le dit quand ce n'est pas le cas : « Choisissez un fichier dans le dossier du modèle. Un modèle stocke un chemin que le jeu peut trouver, jamais un chemin de lecteur. »</p></div>
 <div class="note"><p><strong><span class="ui">Répéter U</span> et <span class="ui">Répéter V</span> arrivent cochés.</strong> Décoché, la texture est limitée au bord : au-delà, la dernière ligne ou colonne de l&#x27;image est répétée. La carte de la maison reste à l'intérieur de l'image : l'enregistrement laisse donc les deux tels quels.</p></div>
 
-<h2 id="more">5. Trois de plus, par les deux autres portes</h2>
-<p>Un matériau Reforged lit six textures, et la peinture en fournit trois. L'enregistrement en ajoute trois autres à la main, par les deux autres entrées du menu. Cette étape peut être sautée : lisez d'abord l'avertissement qui la termine.</p>
+<h2 id="material">4. Le matériau</h2>
 <ol>
-  <li><span class="ui">Nouvelle</span>, <span class="ui">Remplaçable</span>, <span class="ui">Couleur d&#x27;équipe</span>. La ligne 3 est <span class="ui">Couleur d&#x27;équipe</span>, et elle ne nomme aucun fichier : le jeu y met la couleur du joueur propriétaire. Son aperçu est rouge, la couleur de l'équipe sur laquelle la visionneuse est réglée.</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-team-play.webp"><img src="../img/mats-team.webp" width="1280" height="740" loading="lazy" alt="L'onglet Textures avec une quatrième ligne, Couleur d'équipe, sélectionnée, et une plaque rouge dans l'aperçu au-dessus de la liste."></a>
-  <figcaption><span class="ui">Remplaçable</span>, <span class="ui">Couleur d&#x27;équipe</span>.</figcaption>
-</figure>
-<ol start="2">
-  <li><span class="ui">Nouvelle</span>, <span class="ui">Depuis le stockage</span>. Une fenêtre nommée <span class="ui">Choisir des textures</span> s'ouvre sur les fichiers du jeu lui-même. Tapez <code>black32</code> dans son filtre ; cinq fichiers correspondent. Double-cliquez sur <code>textures\black32.dds</code>, ou sélectionnez-le et appuyez sur <span class="ui">Utiliser ce fichier</span>. La ligne 4 est une petite image noire, pour une surface qui n'émet aucune lumière propre.</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-storage-play.webp"><img src="../img/mats-storage.webp" width="1280" height="740" loading="lazy" alt="L'onglet Textures avec cinq lignes, dont la dernière est black32.dds, et un carré noir dans l'aperçu."></a>
-  <figcaption><span class="ui">Depuis le stockage</span>, le filtre, et l'image noire. Une partie de la recherche est coupée du clip.</figcaption>
-</figure>
-<ol start="3">
-  <li><span class="ui">Nouvelle</span>, <span class="ui">Depuis le stockage</span> de nouveau. Tapez <code>environmentmap</code> ; quatorze fichiers correspondent. Choisissez <code>_de.w3mod\replaceabletextures\environmentmap.dds</code>, un ciel au-dessus d'un champ. Ligne 5.</li>
-</ol>
-<figure class="cut">
-  <img src="../img/mats-picker.webp" width="960" height="634" loading="lazy" alt="La fenêtre Choisir des textures : Jeu : Warcraft III, le filtre qui contient environmentmap avec 14 correspondances, un arbre de dossiers avec environmentmap.dds sélectionné sous _de.w3mod, replaceabletextures, et un aperçu d'un ciel au-dessus d'un champ à côté du bouton Utiliser ce fichier.">
-  <figcaption><span class="ui">Choisir des textures</span> : le filtre, les fichiers qui lui correspondent, et celui qui est sélectionné.</figcaption>
-</figure>
-<figure class="clip">
-  <a href="../img/mats-envmap-play.webp"><img src="../img/mats-envmap.webp" width="1280" height="740" loading="lazy" alt="L'onglet Textures avec six lignes, dont la dernière est environmentmap.dds, et le ciel au-dessus d'un champ dans l'aperçu."></a>
-  <figcaption>La seconde recherche. Le clip garde le premier essai du filtre, qui ne trouve rien.</figcaption>
-</figure>
-<div class="note"><p><strong>Le filtre cherche les lettres que vous tapez, n'importe où dans le chemin complet d'un fichier.</strong> L'enregistrement tape d'abord <code>environmap</code>, qui ne correspond à rien, puis corrige.</p></div>
-<div class="cols">
-  <figure class="cut">
-    <img src="../img/mats-library.webp" width="524" height="680" loading="lazy" alt="L'onglet Textures : un aperçu du ciel au-dessus d'un champ, puis six lignes, House_Albedo.dds, House_Normal.dds, House_ORM.dds, Couleur d'équipe, black32.dds et environmentmap.dds, chacune marquée inutilisé, et le formulaire Texture avec le chemin replaceabletextures/environmentmap.dds.">
-    <figcaption>Six textures, dont aucune n'est encore utilisée.</figcaption>
-  </figure>
-  <div>
-    <div class="note warn"><p><strong>Le programme aurait fourni les trois.</strong> Le <span class="ui">Nouveau</span> de l'étape suivante remplit chaque emplacement pour lequel il n'a pas d'image avec l'image neutre de Warcraft III : une normale plate, un ORM neutre, du noir pour <span class="ui">Émissif</span>, la couleur d'équipe et la carte d'environnement. L'enregistrement emploie son image noire là où le noir neutre faisait le même travail, et n'utilise jamais la carte d'environnement qu'il est allé chercher. <span class="ui">Depuis le stockage</span> lit en outre les fichiers du jeu lui-même : il lui faut donc Warcraft III installé. Sans le jeu, sautez cette étape.</p></div>
-  </div>
-</div>
-
-<h2 id="material">6. Le matériau</h2>
-<ol>
-  <li>Sur l'onglet <span class="ui">Textures</span>, cliquez sur <code>House_Albedo.dds</code>, pour que ce soit la texture sélectionnée. Un nouveau matériau est créé avec celle qui est sélectionnée.</li>
+  <li>Sur l'onglet <span class="ui">Textures</span>, vérifiez que <code>House_Albedo.dds</code> est la ligne sélectionnée. Elle l'est après l'étape 3 ; cliquez dessus si vous en avez choisi une autre. Un nouveau matériau est créé avec la texture sélectionnée.</li>
   <li>Allez sur l'onglet <span class="ui">Matériaux</span> et appuyez sur <span class="ui">Nouveau</span> : le même bouton, qui crée maintenant ce que liste cet onglet. Son infobulle : « Ajouter un matériau, dans chaque profil que contient ce modèle, avec la texture sélectionnée. »</li>
-  <li>Une ligne apparaît : <code>0 Material 1</code>, étiquetée SD et HD et marquée <span class="ui">inutilisé</span>. Au-dessus de la liste, une sphère le porte, avec la légende « HD - Reforged ». Pour reprendre les mots de l'enregistrement, il est déjà configuré avec l'essentiel, et c'est un matériau HD parce que Reforged est le profil actif.</li>
-  <li>Lisez la section Couches et la couche en dessous. Elle a six emplacements. <span class="ui">Diffus</span> est <code>[0] House_Albedo.dds</code>, l'image que vous avez sélectionnée. Les cinq autres ont été remplis pour vous : <span class="ui">Normale</span> <code>[6] normal.blp</code>, <span class="ui">ORM</span> <code>[7] ORM.blp</code>, <span class="ui">Émissif</span> <code>[8] Black32.blp</code>, <span class="ui">Couleur d&#x27;équipe</span> <code>[3] Team Colour</code> et <span class="ui">Environnement</span> <code>[9] EnvironmentMap.blp</code>. Les numéros 6 à 9 sont de nouvelles entrées de l'onglet <span class="ui">Textures</span> ; la couleur d'équipe était là depuis l'étape 5 et a été réutilisée. Si vous avez sauté l'étape 5, les numéros sont plus bas et la couleur d'équipe est elle aussi une nouvelle entrée.</li>
+  <li>Une ligne apparaît : <code>0 Material 1</code>, étiquetée SD et HD et marquée <span class="ui">inutilisé</span>. Au-dessus de la liste, une sphère le porte, avec la légende « HD - Reforged » : il est montré tel que le profil actif le dessine.</li>
+  <li>Lisez la section Couches et la couche en dessous. Elle a six emplacements. <span class="ui">Diffus</span> est <code>[0] House_Albedo.dds</code>, l'image sélectionnée. Les cinq autres ont été remplis pour vous avec les images neutres de Warcraft III : <span class="ui">Normale</span> <code>[3] normal.blp</code>, <span class="ui">ORM</span> <code>[4] ORM.blp</code>, <span class="ui">Émissif</span> <code>[5] Black32.blp</code>, <span class="ui">Couleur d&#x27;équipe</span> <code>[6] Team Colour</code> et <span class="ui">Environnement</span> <code>[7] EnvironmentMap.blp</code>. Les numéros 3 à 7 sont de nouvelles lignes de l'onglet <span class="ui">Textures</span>.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="785" loading="lazy" alt="L'onglet Matériaux avec une seule ligne, Material 1, et son formulaire : un nom, une liste de couches avec une seule couche Opaque, et la Couche 0 avec six emplacements, le premier House_Albedo.dds et les autres normal.blp, ORM.blp, Black32.blp, Couleur d'équipe et EnvironmentMap.blp."></a>
+  <a href="../img/mats-new-play.webp"><img src="../img/mats-new.webp" width="1280" height="740" loading="lazy" alt="L'onglet Matériaux avec une sphère qui porte la peinture, une seule ligne, Material 1, étiquetée SD et HD et marquée inutilisé, et le début de son formulaire : un nom, une liste de couches avec une seule couche Opaque, et les premiers emplacements de la Couche 0."></a>
   <figcaption><span class="ui">Nouveau</span> sur l'onglet <span class="ui">Matériaux</span>, et la couche qu'il crée.</figcaption>
 </figure>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="Le panneau Matériaux défilé jusqu'à la Couche 0, dont les emplacements Normale, ORM et Émissif affichent maintenant House_Normal.dds, House_ORM.dds et black32.dds."></a>
-    <figcaption>Trois emplacements qui ont reçu leurs images. Le panneau seul, à la taille de l'enregistrement lui-même.</figcaption>
-  </figure>
-  <div>
-    <ol start="5">
-      <li>Ouvrez la liste de l'emplacement <span class="ui">Normale</span> et choisissez <code>[1] House_Normal.dds</code>. Faites de même pour <span class="ui">ORM</span> avec <code>[2] House_ORM.dds</code>. L'enregistrement règle aussi <span class="ui">Émissif</span> sur <code>[4] black32.dds</code> ; si vous avez sauté l'étape 5, n'y touchez pas.</li>
-      <li>Laissez <span class="ui">Couleur d&#x27;équipe</span> et <span class="ui">Environnement</span> tels quels. La ligne de l'environnement est grisée et ne peut pas être changée : « Le jeu le remplace par le reflet propre à la carte. »</li>
-    </ol>
-    <figure class="cut">
-      <img src="../img/mats-six.webp" width="524" height="352" loading="lazy" alt="La Couche 0 du matériau : Mode de fusion Opaque, puis six emplacements, chacun avec un bouton Standard : Diffus House_Albedo.dds, Normale House_Normal.dds, ORM House_ORM.dds, Émissif black32.dds, Couleur d'équipe Couleur d'équipe, et Environnement EnvironmentMap.blp, grisé.">
-      <figcaption>Les six emplacements quand l'étape 5 de cette liste est faite. <span class="ui">Standard</span>, à côté d'un emplacement, remet l'image neutre : « Utiliser la texture neutre de Warcraft III pour cet emplacement. »</figcaption>
-    </figure>
-  </div>
-</div>
-<div class="cols">
-  <figure class="clip">
-    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="Le panneau Matériaux avec la seule ligne de la liste renommée Material House HD."></a>
+    <a href="../img/mats-name-play.webp"><img src="../img/mats-name.webp" width="524" height="640" loading="lazy" alt="Le formulaire Matériau avec Material HD House tapé dans son champ Nom, au-dessus de la liste de couches et des premiers emplacements de la Couche 0."></a>
     <figcaption>Le nom. « Conservé dans cette session et dans un fichier .wem. Un fichier .mdx ou .mdl n&#x27;a aucun champ pour le nom d&#x27;un matériau. »</figcaption>
   </figure>
   <div>
-    <ol start="7">
-      <li>Remontez en haut du formulaire et tapez un nom dans <span class="ui">Nom</span>. L'enregistrement l'appelle <code>Material House HD</code>, pour que l'on sache bien duquel il s'agit.</li>
+    <ol start="5">
+      <li>Tapez un nom dans <span class="ui">Nom</span>. L'enregistrement l'appelle <code>Material HD House</code>, pour que l'on sache bien duquel il s'agit. La ligne de la liste prend le nom quand vous cliquez n'importe où ailleurs.</li>
     </ol>
-    <div class="note"><p><strong>La couleur d'équipe est toujours dans son emplacement, et la maison n'en montre pourtant aucune.</strong> La part de la couleur du joueur qui se voit est lue dans l'alpha de l'image ORM, et celui de la maison est vide : c'est pourquoi son aperçu, à l'étape 4, n'est que damier. L'enregistrement le dit bien, en ajoutant la couleur d'équipe « même si nous ne nous en servons pas vraiment ».</p></div>
-    <p>La maison dans la vue n'a pas changé. Le matériau existe et rien ne le porte : sa ligne dit toujours <span class="ui">inutilisé</span>. C'est l'étape 8.</p>
+    <div class="note"><p><strong>La couleur d'équipe est toujours dans son emplacement, et la maison n'en montre pourtant aucune.</strong> La part de la couleur du joueur qui se voit est lue dans l'alpha de l'image ORM, et celui de la maison est vide.</p></div>
+  </div>
+</div>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-slots-play.webp"><img src="../img/mats-slots.webp" width="524" height="932" loading="lazy" alt="Le panneau Matériaux défilé jusqu'à la Couche 0, dont les emplacements Normale et ORM affichent maintenant House_Normal.dds et House_ORM.dds."></a>
+    <figcaption>Deux emplacements qui ont reçu leurs images. Le panneau seul, à la taille de l'enregistrement lui-même.</figcaption>
+  </figure>
+  <div>
+    <ol start="6">
+      <li>Descendez jusqu'aux emplacements. Ouvrez la liste de l'emplacement <span class="ui">Normale</span> et choisissez <code>[1] House_Normal.dds</code>. Faites de même pour <span class="ui">ORM</span> avec <code>[2] House_ORM.dds</code>.</li>
+      <li>Laissez les trois autres tels quels. <span class="ui">Émissif</span> garde son image noire : la maison n'émet aucune lumière propre. <span class="ui">Couleur d&#x27;équipe</span> garde la couleur d'équipe. La ligne <span class="ui">Environnement</span> est grisée et ne peut pas être changée : « Le jeu le remplace par le reflet propre à la carte. »</li>
+    </ol>
+    <figure class="cut">
+      <img src="../img/mats-six.webp" width="524" height="296" loading="lazy" alt="La Couche 0 du matériau : Mode de fusion Opaque, puis six emplacements, chacun avec un bouton Standard : Diffus House_Albedo.dds, Normale House_Normal.dds, ORM House_ORM.dds, Émissif Black32.blp, Couleur d'équipe Couleur d'équipe, et Environnement EnvironmentMap.blp, grisé.">
+      <figcaption>Les six emplacements à la fin de cette étape. <span class="ui">Standard</span>, à côté d'un emplacement, remet l'image neutre : « Utiliser la texture neutre de Warcraft III pour cet emplacement. »</figcaption>
+    </figure>
+    <p>La maison dans la vue n'a pas changé. Le matériau existe et rien ne le porte : sa ligne dit toujours <span class="ui">inutilisé</span>. C'est l'étape 6.</p>
   </div>
 </div>
 
-<h2 id="second">7. Un second matériau, pour Classic</h2>
-<p>L'enregistrement crée maintenant un matériau pour l'autre profil : « un matériau SD pour le profil SD ».</p>
+<h2 id="second">5. Un second matériau, pour Classic</h2>
+<p>L'enregistrement crée maintenant un second matériau et le nomme d'après l'autre profil.</p>
 <div class="cols">
   <figure class="clip">
-    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="Le panneau Matériaux qui liste Material House HD et Material House SD, tous deux étiquetés SD et HD et marqués inutilisé, avec le formulaire du second en dessous."></a>
+    <a href="../img/mats-sd-play.webp"><img src="../img/mats-sd.webp" width="524" height="932" loading="lazy" alt="Le panneau Matériaux qui liste Material HD House et Material SD House, tous deux étiquetés SD et HD et marqués inutilisé, avec le formulaire du second en dessous."></a>
     <figcaption><span class="ui">Nouveau</span>, le nom, et <span class="ui">Shader</span> réglé sur <span class="ui">SD</span>.</figcaption>
   </figure>
   <div>
     <ol>
       <li>Appuyez de nouveau sur <span class="ui">Nouveau</span>. La ligne 1 est un autre <code>Material 1</code>, avec la même image de couleur.</li>
-      <li>Nommez-le <code>Material House SD</code>.</li>
+      <li>Nommez-le <code>Material SD House</code>.</li>
       <li>Descendez jusqu'au pied de sa couche et ouvrez <span class="ui">Shader</span>. Il propose <span class="ui">HD</span>, <span class="ui">Cristal</span>, <span class="ui">SD on HD</span> et <span class="ui">SD</span>. Choisissez <span class="ui">SD</span>. Les six emplacements se replient en un seul, <span class="ui">Carte de couleur</span>, qui affiche <code>[0] House_Albedo.dds</code>.</li>
     </ol>
     <figure class="cut">
-      <img src="../img/mats-sdlayer.webp" width="524" height="440" loading="lazy" alt="La Couche 0 du second matériau après le changement : Mode de fusion Opaque, un seul emplacement, Carte de couleur House_Albedo.dds, un jeu de textures, Alpha 1.000, six cases Ombrage, et Shader SD.">
+      <img src="../img/mats-sdlayer.webp" width="524" height="500" loading="lazy" alt="La Couche 0 du second matériau après le changement : Mode de fusion Opaque, un seul emplacement, Carte de couleur House_Albedo.dds, un jeu de textures, Alpha 1.000, six cases Ombrage, et Shader SD.">
       <figcaption>Une couche SD : une seule image.</figcaption>
     </figure>
   </div>
 </div>
-<div class="note warn"><p><strong>Cette maison n'a pas besoin du second matériau.</strong> Un matériau est une seule entrée avec un côté pour chaque profil, et les étiquettes SD et HD de sa ligne disent qu'il a les deux. Quand l'étape 6 a créé <code>Material House HD</code>, elle a créé aussi son côté Classic : une couche SD avec la même image de couleur. Ce côté est ce que dessine Classic, et il est déjà bon. Un second matériau mérite sa place quand Classic doit avoir un autre aspect. L'enregistrement nomme un cas de ce genre et le laisse pour un autre jour : une carte de cavité tirée de la normal map et cuite par-dessus la couleur, que le matériau de Classic lirait à la place de l'image simple.</p></div>
-<div class="note warn"><p><strong>La liste <span class="ui">Shader</span> a changé le côté Reforged, pas le côté Classic.</strong> Le formulaire modifie le profil actif, et c'est Reforged. <code>Material House SD</code> est donc maintenant une couche SD dans Reforged aussi bien que dans Classic, et un maillage qui le porterait dans Reforged serait dessiné sans sa normal map. Rien ne le porte là : il n'y a donc aucun mal. Pour modifier le côté Classic d'un matériau, rendez d'abord Classic actif dans <span class="ui">Profils</span>. Pour regarder l'autre côté sans sortir, cliquez sur la légende dans le coin de l'échantillon : « Afficher ce matériau tel que l&#x27;autre profil le contient. Le formulaire continue de modifier celui-ci. »</p></div>
+<div class="note warn"><p><strong>Cette maison n'a pas besoin du second matériau.</strong> Un matériau est une seule entrée avec un côté pour chaque profil, et les étiquettes SD et HD de sa ligne disent qu'il a les deux. Quand l'étape 4 a créé <code>Material HD House</code>, elle a créé aussi son côté Classic : une couche SD avec la même image de couleur. Ce côté est ce que dessine Classic, et il est déjà bon. Un second matériau mérite sa place quand Classic doit avoir un autre aspect, avec une image à lui.</p></div>
+<div class="note warn"><p><strong>La liste <span class="ui">Shader</span> a changé le côté Reforged, pas le côté Classic.</strong> Le formulaire modifie le profil actif, et c'est Reforged. <code>Material SD House</code> est donc maintenant une couche SD dans Reforged aussi bien que dans Classic, et un maillage qui le porterait dans Reforged serait dessiné sans sa normal map. Rien ne le porte là : il n'y a donc aucun mal. Pour modifier le côté Classic d'un matériau, rendez d'abord Classic actif dans <span class="ui">Profils</span>. Pour regarder l'autre côté sans sortir, cliquez sur la légende dans le coin de l'échantillon : « Afficher ce matériau tel que l&#x27;autre profil le contient. Le formulaire continue de modifier celui-ci. »</p></div>
 
-<h2 id="assign">8. Donnez son matériau au maillage</h2>
+<h2 id="assign">6. Donnez son matériau au maillage</h2>
 <ol>
   <li>Sur le rail, choisissez <span class="ui">Maillage</span>. Cliquez sur la ligne de la maison dans la liste, ou sur la maison dans la vue. Elle prend la teinte de la sélection et le panneau ouvre son formulaire.</li>
   <li>Trouvez <span class="ui">Matériau</span> dans le formulaire. Il y a une liste déroulante pour chaque profil qui dessine le maillage, <span class="ui">Warcraft III (Reforged)</span> et <span class="ui">Warcraft III (Classic)</span>, et les deux affichent <span class="ui">(aucun matériau)</span>.</li>
-  <li>Ouvrez la liste Reforged et choisissez <code>[0] Material House HD</code>. La maison est peinte, sous la teinte.</li>
-  <li>L'enregistrement ouvre ensuite la liste Classic et choisit <code>[1] Material House SD</code>. Lisez l'avertissement ci-dessous avant d'en faire autant.</li>
+  <li>Ouvrez la liste Reforged et choisissez <code>[0] Material HD House</code>. La maison est peinte, sous la teinte, et les deux listes affichent maintenant <code>[0] Material HD House</code>.</li>
+  <li>L'enregistrement ouvre ensuite la liste Classic et choisit <code>[1] Material SD House</code>. La liste continue d'afficher <code>[0] Material HD House</code>. L'avertissement ci-dessous dit pourquoi.</li>
   <li>Cliquez sur une partie vide de la vue pour lâcher la sélection, et regardez : ardoises, poutres, enduit, fenêtres éclairées, pierre.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="L'espace de travail Maillage avec la maison peinte vue de face et la seule ligne de la liste qui indique Material House HD."></a>
-  <figcaption>De <span class="ui">Matériaux</span> à <span class="ui">Maillage</span>, le maillage sélectionné, un matériau choisi pour chaque profil, et la sélection lâchée.</figcaption>
+  <a href="../img/mats-assign-play.webp"><img src="../img/mats-assign.webp" width="1280" height="740" loading="lazy" alt="L'espace de travail Maillage avec la maison peinte vue depuis un angle avant et la seule ligne de la liste qui indique Material HD House."></a>
+  <figcaption>De <span class="ui">Matériaux</span> à <span class="ui">Maillage</span>, le maillage sélectionné, un choix dans la liste de chaque profil, et la sélection lâchée. Une rotation de la vue, faite entre-temps, est coupée du clip.</figcaption>
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/mats-rows-now.webp" width="302" height="184" loading="lazy" alt="Le formulaire Maillage dans le programme actuel : les cases Profils de Reforged et de Classic toutes deux cochées, et sous Matériau deux listes, Warcraft III (Reforged) et Warcraft III (Classic), qui affichent toutes deux Material House HD.">
-    <figcaption>Le programme tel qu'il est maintenant, sur la maison sauvegardée par l'enregistrement : les deux listes nomment le seul matériau que porte le maillage.</figcaption>
+    <img src="../img/mats-rows.webp" width="390" height="230" loading="lazy" alt="Le formulaire Maillage : les cases Profils de Reforged et de Classic toutes deux cochées, et sous Matériau deux listes, Warcraft III (Reforged) et Warcraft III (Classic), qui affichent toutes deux Material HD House.">
+    <figcaption>Après le premier choix, et après le second : un seul matériau, dans les deux listes.</figcaption>
   </figure>
   <div>
-    <div class="note warn"><p><strong>Dans le programme que vous avez, la liste Classic n'affiche pas la même chose que dans le clip.</strong> Le clip a été enregistré sur une version dans laquelle la liste Classic passait d'elle-même à <code>Material House SD</code>. Le programme a changé depuis. Maintenant, les deux listes affichent <code>Material House HD</code> après l'étape 3, et choisir <code>Material House SD</code> dans la liste Classic ne change rien : dans Classic, les deux matériaux sont pareils (étape 7), le maillage garde donc celui qu'il porte. La maison est bonne dans les deux profils malgré tout. Reforged dessine la couche à six images, et Classic dessine l'image de couleur seule.</p></div>
+    <div class="note warn"><p><strong>La liste Classic ne change pas, et il n'y a là rien d'anormal.</strong> Chaque liste montre ce que le maillage, lu dans ce profil, se trouve porter. Dans Classic, les deux matériaux sont pareils : tous deux sont une couche SD avec l'image de couleur (étape 5). La maison se dessine donc déjà dans Classic exactement comme <code>Material SD House</code> la ferait dessiner, le choix n'a rien à changer, et la liste garde le premier nom qui convient. La maison est bonne dans les deux profils. Reforged dessine la couche à six images, et Classic dessine l'image de couleur seule.</p></div>
   </div>
 </div>
 <div class="note"><p><strong>Ce que fait un choix dans un profil quand les matériaux diffèrent bel et bien.</strong> « Ce que portent ces maillages dans ce profil. Un choix ici laisse les autres profils tels quels : là où ils diffèrent alors, les maillages reçoivent un matériau à eux, avec une copie du matériau choisi dans ce profil. » Le premier choix sur un maillage qui ne porte rien est l'exception : il donne ce matériau au maillage dans tous les profils.</p></div>
 <p>Pour voir la maison telle que Classic la dessine, allez dans <span class="ui">Profils</span>, sélectionnez <span class="ui">Warcraft III (Classic)</span> et appuyez sur <span class="ui">Activer</span>. Rendez Reforged actif de nouveau avant d'enregistrer si c'est sous ce profil que le fichier doit s'ouvrir.</p>
 
-<h2 id="bend">9. Pliez-la un peu</h2>
-<p>L'enregistrement se termine par ce qu'il appelle de petites retouches : de très petits changements, pour que le bâtiment ne soit pas parfaitement uniforme et ait quelques aspérités ici et là.</p>
-<ol>
-  <li>Sélectionnez de nouveau la maison et appuyez sur <span class="ui">Gizmo de contrôle</span> dans le groupe <span class="ui">Transformer</span> du ruban (<kbd>Ctrl</kbd>+<kbd>G</kbd>). « Entoure les maillages sélectionnés d’un treillis de points de contrôle : déplacer ses points plie les maillages à l’intérieur ». Une cage de quatre points sur quatre sur quatre enferme la maison, et une petite fenêtre les compte.</li>
-  <li>Cliquez sur un point de contrôle, cliquez avec Maj pour en ajouter un autre, et faites glisser une flèche du gizmo qui apparaît sur eux. L'enregistrement tire vers l'extérieur des points des coins et des arêtes de la cage, de cinq à vingt unités à la fois, en tournant la vue entre deux tractions, jusqu'à ce que les murs penchent vers l'extérieur en montant vers le toit.</li>
-  <li>Appuyez sur <span class="ui">Appliquer</span> dans la petite fenêtre, ou sur <kbd>Entrée</kbd>. La cage s'en va et la maison garde sa courbure. <span class="ui">Réinitialiser</span>, dans la même fenêtre, repart de zéro : « Remet chaque point de contrôle là où le treillis a été ajusté ».</li>
-</ol>
-<figure class="clip">
-  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="La maison peinte vue depuis l'angle après avoir été pliée, ses murs penchant un peu vers l'extérieur en montant vers l'avant-toit, sans rien de sélectionné."></a>
-  <figcaption>La cage, les premières tractions et la dernière, puis <span class="ui">Appliquer</span>. Les tractions intermédiaires sont coupées du clip.</figcaption>
-</figure>
-<div class="note"><p><strong>La peinture se plie avec la maison.</strong> Déplacer les points d'un maillage laisse sa carte telle quelle : chaque partie de l'image reste donc sur la face pour laquelle elle a été peinte. C'est pourquoi cela peut venir après la peinture. Ce qui ne le peut pas, c'est tout ce qui dispose la carte de nouveau.</p></div>
-
-<h2 id="save">10. Regardez, et enregistrez</h2>
+<h2 id="look">7. Regardez-la de deux autres façons</h2>
 <ol>
   <li>Ouvrez la deuxième plaque de la barre de vue, qui affiche <span class="ui">Ombré</span>, et choisissez <span class="ui">Argile</span>. La couleur s'en va et la maison est d'un gris éclairé, et pourtant les ardoises, les poutres et les planches de la porte ressortent toujours. Rien de cela n'est dans le maillage, dont les murs sont plats. C'est la normal map au travail.</li>
   <li>Choisissez <span class="ui">Semi-transparent</span> sur la même plaque : la maison comme une coque de verre, sans image dessus. Puis revenez à <span class="ui">Ombré</span>.</li>
 </ol>
 <div class="pair">
   <figure class="cut">
-    <img src="../img/mats-clay.webp" width="820" height="700" loading="lazy" alt="La maison dessinée d'un gris éclairé uni, avec les rangées d'ardoises, le colombage, les croisillons des fenêtres et les planches de la porte qui ressortent en relief.">
+    <img src="../img/mats-clay.webp" width="840" height="800" loading="lazy" alt="La maison dessinée d'un gris éclairé uni, avec les rangées d'ardoises, le colombage, les croisillons des fenêtres et les planches de la porte qui ressortent en relief.">
     <figcaption><span class="ui">Argile</span> : pas de couleur, et le relief de la normal map.</figcaption>
   </figure>
   <figure class="cut">
-    <img src="../img/mats-through.webp" width="820" height="700" loading="lazy" alt="La maison dessinée comme une coque pâle et vitreuse, avec la grille qui se voit à travers.">
+    <img src="../img/mats-through.webp" width="840" height="800" loading="lazy" alt="La maison dessinée comme une coque pâle et vitreuse, avec la grille qui se voit à travers.">
     <figcaption><span class="ui">Semi-transparent</span> : la forme seule.</figcaption>
   </figure>
 </div>
 <figure class="clip">
   <a href="../img/mats-views-play.webp"><img src="../img/mats-views.webp" width="1280" height="785" loading="lazy" alt="La maison peinte dans l'espace de travail Maillage, vue depuis un angle avant et d'un peu au-dessus."></a>
-  <figcaption><span class="ui">Argile</span>, <span class="ui">Semi-transparent</span>, et retour à <span class="ui">Ombré</span>.</figcaption>
+  <figcaption><span class="ui">Argile</span>, <span class="ui">Semi-transparent</span>, et retour à <span class="ui">Ombré</span>. La maison est sélectionnée quand le clip commence, et elle est lâchée une fois la vue en argile.</figcaption>
+</figure>
+
+<h2 id="bend">8. Pliez-la un peu</h2>
+<p>Une maison tracée à la règle a l'air faite par une machine. Cette étape la tire un peu hors d'équerre.</p>
+<ol>
+  <li>Sélectionnez de nouveau la maison et appuyez sur <span class="ui">Gizmo de contrôle</span> dans le groupe <span class="ui">Transformer</span> du ruban (<kbd>Ctrl</kbd>+<kbd>G</kbd>). « Entoure les maillages sélectionnés d’un treillis de points de contrôle : déplacer ses points plie les maillages à l’intérieur ». Une cage de quatre points sur quatre sur quatre enferme la maison, et une petite fenêtre les compte.</li>
+  <li>Cliquez sur un point de contrôle, ou tirez un cadre autour de plusieurs, et faites glisser une flèche du gizmo qui apparaît sur eux. L'enregistrement tire vers l'extérieur des points le long du pied de la cage et soulève des points le long de son haut, de deux à vingt unités à la fois, en tournant la vue entre deux tractions, jusqu'à ce que la base s'évase à ses angles et que le faîtage s'élève en son milieu.</li>
+  <li>Appuyez sur <span class="ui">Appliquer</span> dans la petite fenêtre, ou sur <kbd>Entrée</kbd>. La cage s'en va et la maison garde sa courbure. <span class="ui">Réinitialiser</span>, dans la même fenêtre, repart de zéro : « Remet chaque point de contrôle là où le treillis a été ajusté ».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-lattice-play.webp"><img src="../img/mats-lattice.webp" width="1280" height="785" loading="lazy" alt="La maison peinte vue depuis un angle avant après avoir été pliée, sa base un peu évasée et son faîtage qui n'est plus droit, sans rien de sélectionné."></a>
+  <figcaption>La cage, quelques-unes des tractions, puis <span class="ui">Appliquer</span>. Les autres tractions sont coupées du clip.</figcaption>
+</figure>
+<div class="note"><p><strong>La peinture se plie avec la maison.</strong> Déplacer les points d'un maillage laisse sa carte telle quelle : chaque partie de l'image reste donc sur la face pour laquelle elle a été peinte. C'est pourquoi cela peut venir après la peinture. Ce qui ne le peut pas, c'est tout ce qui dispose la carte de nouveau.</p></div>
+
+<h2 id="normals">9. Normales et tangentes</h2>
+<p>Une chose manque encore. Une normal map est lue à travers des tangentes, et cette maison n'en a pas : rien jusqu'ici ne les a faites. <span class="ui">Normales</span> est l'espace de travail qui les fait, et c'est aussi là que l'ombrage de la maison, ses arêtes vives et ses arêtes douces, peut être passé en revue maintenant qu'elle est pliée.</p>
+<ol>
+  <li>Sur le rail, choisissez <span class="ui">Normales</span>. La vue passe en <span class="ui">Argile</span>, l'affichage dans lequel cet espace de travail s'ouvre, et le panneau s'ouvre sur trois lignes. La première compte : « 1 maillages, 306 sommets du fichier ». La deuxième est en gris : « La normal map de ce maillage a été cuite pour les normales qu&#x27;il avait. » La troisième est en orange : <span class="ui">Tangentes manquantes</span>, au nombre de 1, avec un bouton <span class="ui">Construire</span> à côté. Le bouton <span class="ui">Vérifier</span> du ruban affiche le même 1.</li>
+  <li>Cliquez sur la maison. Elle prend la teinte de la sélection.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-normals-play.webp"><img src="../img/mats-normals.webp" width="1280" height="740" loading="lazy" alt="L'espace de travail Normales : la maison dessinée en argile sous la teinte de la sélection, et à droite le panneau Normales avec la ligne Tangentes manquantes 1 en orange."></a>
+  <figcaption>De <span class="ui">Maillage</span> à <span class="ui">Normales</span>, et la maison sélectionnée.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/mats-shade-play.webp"><img src="../img/mats-shade.webp" width="320" height="330" loading="lazy" alt="Le haut du panneau Normales : 1 maillages, 306 sommets du fichier ; en vert, 428 normales réombrées : 122 arêtes vives à 34 degrés ; la ligne grise sur la normal map ; Tangentes manquantes 1 avec un bouton Construire ; et Lissage auto avec son angle à 34°."></a>
+    <figcaption>L'angle, la réponse orange, <span class="ui">Tout réombrer</span>, la réponse verte. Le panneau seul, à la taille de l'enregistrement lui-même.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>Faites glisser l'angle à côté de <span class="ui">Lissage auto</span> pour le descendre de 60° à 34°. <span class="ui">Lissage auto</span> s'exécute quand vous relâchez : « Vive là où les faces se rencontrent à plus que l&#x27;angle, douce ailleurs. C&#x27;est un début : terminez avec Vive, Douce et Groupe ». Ce qu'il répond dépend d'une coche sous <span class="ui">Lisser</span>, <span class="ui">Garder les arêtes vives</span> : « Ajoute seulement des arêtes vives ; n&#x27;en adoucit aucune ». Elle est décochée au départ, et dans ce cas deux arêtes deviennent douces et le panneau dit en vert « 2 arêtes modifiées : 122 vives à 34 degrés ». Dans l'enregistrement, elle est cochée, ce que le programme avait retenu d'un jour précédent ; à 34°, il ne trouve donc aucune arête à ajouter et répond en orange : « Chaque arête est déjà telle que cet angle la règle. »</li>
+      <li>Appuyez sur <span class="ui">Tout réombrer</span>, à côté de la mention <span class="ui">Recommencer</span>. « Lissage auto de tout le modèle, réinitialise chaque normale, reconstruit chaque tangente. Supprime les normales faites à la main ». Il ne consulte pas la coche : chaque arête est réglée par l'angle seul. Le panneau répond en vert : « 428 normales réombrées : 122 arêtes vives à 34 degrés ». La maison avait 124 arêtes vives. Les deux où les faces se rencontrent à moins de 34° sont maintenant douces, et la fiche <span class="ui">Lisser</span> compte 20 groupes et 122 arêtes vives.</li>
+    </ol>
+    <div class="note warn"><p><strong>La ligne grise est une mise en garde, et voici contre quoi elle met en garde.</strong> Une normal map est peinte pour l'ombrage que son maillage avait ce jour-là, et ces deux appuis changent l'ombrage. Ici, le changement est de deux arêtes et la maison garde le même aspect : il n'y a donc aucun mal. Sur un modèle à vous, décidez quelles arêtes sont vives avant que la normal map soit peinte, et laissez ensuite les deux tranquilles. Le pliage ne demandait ni l'un ni l'autre : des normales qui n'ont jamais été réglées à la main suivent le maillage quand il est remodelé.</p></div>
+  </div>
+</div>
+<ol start="5">
+  <li>Ouvrez la fiche <span class="ui">Tangentes</span>, qui affiche <span class="ui">manquantes</span>, et appuyez sur <span class="ui">Construire</span>. De nouveau en vert : « Tangentes construites pour 1 maillages ». La ligne orange cède la place à <span class="ui">Aucun problème</span>, la fiche affiche <span class="ui">à jour</span>, et le bouton <span class="ui">Vérifier</span> du ruban perd son 1. La vue change aussi : le relief était brouillé, et il est maintenant net.</li>
+  <li>Cliquez sur une partie vide de la vue pour lâcher la sélection.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-tangents-play.webp"><img src="../img/mats-tangents.webp" width="1280" height="785" loading="lazy" alt="L'espace de travail Normales après Construire : la maison en argile sous la teinte de la sélection, son relief net, et le panneau qui affiche Tangentes construites pour 1 maillages en vert, puis Aucun problème."></a>
+  <figcaption>La fiche <span class="ui">Tangentes</span> ouverte, et <span class="ui">Construire</span>. La fiche de l'enregistrement montre <span class="ui">Reconstruire</span> à côté de <span class="ui">Construire</span>. Depuis, le programme a réuni les deux sur un seul bouton, qui affiche <span class="ui">Construire</span> tant qu'un maillage n'a pas de tangentes.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/mats-tangents-before.webp" width="560" height="520" loading="lazy" alt="Le long mur et le toit au-dessus, en argile, avant que les tangentes soient construites : les ardoises sont éclairées du mauvais côté, et le colombage, les fenêtres et la porte ne sont que des lignes ténues et brisées.">
+    <figcaption>Avant <span class="ui">Construire</span>, sans rien de sélectionné : une normal map lue sans tangentes sur lesquelles s'appuyer.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/mats-tangents-after.webp" width="560" height="520" loading="lazy" alt="Le même mur et le même toit après la construction des tangentes : les ardoises, le colombage, les fenêtres et la porte ressortent en un relief net.">
+    <figcaption>Après : le même mur, vu du même endroit.</figcaption>
+  </figure>
+</div>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/mats-check.webp" width="320" height="536" loading="lazy" alt="Le panneau Normales après l'étape : en vert, Tangentes construites pour 1 maillages ; Aucun problème ; Lissage auto à 34° ; Lisser, 20 groupes, 122 arêtes vives, Uniforme ; Normales, 0 personnalisées ; Tangentes, à jour, avec un bouton Reconstruire ; Vérifier, Aucun problème.">
+    <figcaption>Le panneau après <span class="ui">Construire</span>.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Les tangentes viennent en dernier.</strong> Elles sont faites à partir des normales et des UV : on les construit donc quand normales et UV ne bougent plus. <span class="ui">Tout réombrer</span> refait les tangentes qu'un maillage a déjà. Il n'a pas fait celles qui manquaient à cette maison, et c'est pourquoi la ligne orange est restée jusqu'à <span class="ui">Construire</span>. Si vous changez plus tard les normales ou la carte UV, appuyez sur <span class="ui">Reconstruire</span> : « Reconstruire les tangentes à partir des normales et des UV : celles de la sélection, ou de tous les maillages sans sélection ».</p></div>
+    <div class="note"><p><strong>Une ligne orange est une réponse, pas une erreur.</strong> Elle dit qu'un appui n'avait rien à changer. L'enregistrement appuie une fois de plus sur <span class="ui">Lissage auto</span> après <span class="ui">Tout réombrer</span>, et deux fois sur <span class="ui">Reconstruire</span> après <span class="ui">Construire</span>. Le programme répond au premier appui par la même ligne qu'avant, et aux autres par « Les tangentes sont déjà celles qu&#x27;une reconstruction donnerait. »</p></div>
+  </div>
+</div>
+
+<h2 id="save">10. Voyez-la en entier, et enregistrez</h2>
+<ol>
+  <li>Toujours dans <span class="ui">Normales</span>, ouvrez la deuxième plaque de la barre de vue, qui affiche ici <span class="ui">Argile</span>, et choisissez <span class="ui">Ombré</span>. La peinture est de retour, avec, tracées par-dessus en blanc, les arêtes vives que marque cet espace de travail.</li>
+  <li>Sur le rail, choisissez <span class="ui">Aperçu</span> : la maison sans rien de l'éditeur dessiné par-dessus. Faites-la tourner et regardez. Puis revenez à <span class="ui">Normales</span>, comme le fait l'enregistrement, ou à n'importe quel autre espace de travail.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/mats-preview-play.webp"><img src="../img/mats-preview.webp" width="1280" height="740" loading="lazy" alt="La maison peinte dans Aperçu, vue depuis un angle avant : le toit bleu, les fenêtres éclairées de part et d'autre de la porte, la base en pierre."></a>
+  <figcaption><span class="ui">Ombré</span> dans <span class="ui">Normales</span>, puis <span class="ui">Aperçu</span>. Une rotation de la vue, faite entre-temps, est coupée du clip.</figcaption>
 </figure>
 <ol start="3">
   <li>Appuyez sur <span class="ui">Enregistrer sous</span> dans le groupe <span class="ui">Document</span> du ruban (<kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>S</kbd>). L'enregistrement va dans le dossier <code>samples</code>, y choisit <code>SimpleHousePainted.wem</code> et accepte de le remplacer.</li>
   <li>Le haut à droite de la fenêtre dit « Enregistré : SimpleHousePainted.wem » et le point de l'onglet s'en va.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="La maison peinte vue de face, avec les mots Enregistré : SimpleHousePainted.wem en haut à droite de la fenêtre."></a>
+  <a href="../img/mats-save-play.webp"><img src="../img/mats-save.webp" width="1280" height="740" loading="lazy" alt="La maison peinte dans l'espace de travail Normales, avec les mots Enregistré : SimpleHousePainted.wem en haut à droite de la fenêtre."></a>
   <figcaption><span class="ui">Enregistrer sous</span>, et la maison enregistrée. La boîte de fichiers est laissée hors du clip.</figcaption>
 </figure>
 <div class="note warn"><p><strong>Enregistrez à côté des textures, sous un nom à vous.</strong> Un <code>.wem</code> s'enregistre seul : ses textures ne sont pas copiées avec lui, et leurs chemins partent du dossier du modèle (<code>House/House_Albedo.dds</code>). Enregistrée dans un autre dossier, la maison y chercherait ses images et ne les trouverait pas. Enregistrez donc dans le dossier <code>samples</code>, ou copiez le dossier <code>House</code> avec elle. Et choisissez un nouveau nom : l'enregistrement écrase <code>SimpleHousePainted.wem</code>, qui est l'exemple auquel vous compareriez le vôtre.</p></div>
 
 <h2 id="next">Et ensuite</h2>
 <p>La maison porte maintenant deux profils, et peut être écrite comme un fichier pour l'un ou l'autre jeu. Appuyez sur <span class="ui">Exporter</span> dans le ruban et choisissez <span class="ui">Exporter en MDX</span>. La boîte demande « Pour quel Warcraft III ce modèle doit-il être écrit ? » et propose <span class="ui">Warcraft III: Classic (v800)</span> et <span class="ui">Warcraft III: Reforged (v1800)</span>. Pour un profil que porte la maison, elle dit « Ce modèle porte cet ensemble : il est écrit tel quel. »</p>
-<p>Avant cela, <span class="ui">Purger</span>, sur l'onglet <span class="ui">Textures</span>, retire les textures que rien n'utilise, dont la carte d'environnement de l'étape 5, et <span class="ui">Purger</span>, sur l'onglet <span class="ui">Matériaux</span>, retire <code>Material House SD</code> si rien ne le porte.</p>
-<p><a href="materials.html">Matériaux</a> dit ce que fait le reste du formulaire d'une couche : modes de fusion, alpha, cases d'ombrage. <a href="tutorial-mana.html">Un élémentaire de mana</a> poursuit à partir d'ici vers une texture qui change dans le temps et un motif qui dérive sur une surface.</p>
+<p>Avant cela, <span class="ui">Purger</span>, sur l'onglet <span class="ui">Textures</span>, retire les textures que rien n'utilise, ici les deux images neutres que l'étape 4 a remplacées, et <span class="ui">Purger</span>, sur l'onglet <span class="ui">Matériaux</span>, retire <code>Material SD House</code>, que rien ne porte.</p>
+<p><a href="materials.html">Matériaux</a> dit ce que fait le reste du formulaire d'une couche : modes de fusion, alpha, cases d'ombrage. <a href="normals.html">Normales</a> dit ce que fait le reste de son panneau : arêtes vives et douces réglées à la main, normales orientées et tournées. <a href="tutorial-mana.html">Un élémentaire de mana</a> poursuit à partir d'ici vers une texture qui change dans le temps et un motif qui dérive sur une surface.</p>
 
 </article>
     <footer>

@@ -26,7 +26,7 @@
   "w.1": "Wechsle in den Bearbeitungsmodus. Ein Modell kommt mit dem Profil der Datei herein, die es war, und dieses Profil ist aktiv.",
   "w.2": "Um auch die andere Generation von Warcraft III zum Ziel zu machen, drücke {{UI:profiles.add}} und wähle sie. Ihre Materialien werden aus denen abgeleitet, die das Modell hat.",
   "w.3": "Drücke beim neuen Profil {{UI:profiles.activate}}. Die Ansicht zeichnet es nun, und Materialien bearbeitet es.",
-  "w.4": "Bringe in Materialien in Ordnung, was die Ableitung nicht wissen konnte, und gehe dann auf demselben Weg zum ersten Profil zurück. <a href=\"tutorial-materials.html\">Profile und Materialien für das Haus</a> macht all das an einem Modell, das ohne Materialien beginnt.",
+  "w.4": "Bringe in Materialien in Ordnung, was die Ableitung nicht wissen konnte, und gehe dann auf demselben Weg zum ersten Profil zurück. <a href=\"tutorial-materials.html\">Materialien und Normalen für das Haus</a> macht all das an einem Modell, das ohne Materialien beginnt.",
   "note": "<strong>Generisch ist für andere Programme.</strong> {{UIT:profiles.detail.generic}}",
   "note.definitive": "<strong>Die Definitive Edition ist Reforged mit anderen Grafiken.</strong> {{UIT:profiles.detail.definitive}} Ein Modell, das aus den Definitive-Edition-Dateien des Spiels geöffnet wird, kommt als dieses Profil in den Bearbeitungsmodus. Bei einem, das Reforged trägt, wähle die Zeile {{UI:profiles.name.wc3_definitive}} und drücke die Schaltfläche, die aus Reforged konvertiert; dieselbe Schaltfläche in der Reforged-Zeile konvertiert es zurück.",
 

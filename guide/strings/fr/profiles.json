@@ -26,7 +26,7 @@
   "w.1": "Entrez en mode Édition. Un modèle arrive en portant le profil du fichier qu'il était, et c'est ce profil qui est actif.",
   "w.2": "Pour viser aussi l'autre génération de Warcraft III, appuyez sur {{UI:profiles.add}} et choisissez-la. Ses matériaux sont dérivés de ceux qu'a le modèle.",
   "w.3": "Appuyez sur {{UI:profiles.activate}} sur le nouveau profil. La vue le dessine maintenant, et Matériaux le modifie.",
-  "w.4": "Corrigez dans Matériaux ce que la dérivation ne pouvait pas savoir, puis revenez au premier profil de la même façon. <a href=\"tutorial-materials.html\">Des profils et des matériaux pour la maison</a> fait tout cela sur un modèle qui part sans aucun matériau.",
+  "w.4": "Corrigez dans Matériaux ce que la dérivation ne pouvait pas savoir, puis revenez au premier profil de la même façon. <a href=\"tutorial-materials.html\">Des matériaux et des normales pour la maison</a> fait tout cela sur un modèle qui part sans aucun matériau.",
   "note": "<strong>Générique est fait pour les autres programmes.</strong> {{UIT:profiles.detail.generic}}",
   "note.definitive": "<strong>Definitive Edition, c'est Reforged avec d'autres graphismes.</strong> {{UIT:profiles.detail.definitive}} Un modèle ouvert depuis les fichiers Definitive Edition du jeu entre en mode Édition sous ce profil. Pour un modèle qui porte Reforged, sélectionnez la ligne {{UI:profiles.name.wc3_definitive}} et appuyez sur le bouton qui convertit depuis Reforged ; le même bouton, sur la ligne Reforged, le reconvertit.",
 

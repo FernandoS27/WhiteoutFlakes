@@ -26,7 +26,7 @@
   "w.1": "Entra in modalità Modifica. Un modello entra portando il profilo del file che era, e quello è attivo.",
   "w.2": "Per puntare anche all'altra generazione di Warcraft III, premi {{UI:profiles.add}} e sceglila. I suoi materiali vengono derivati da quelli che il modello ha.",
   "w.3": "Premi {{UI:profiles.activate}} su quello nuovo. La vista ora lo disegna, e Materiali lo modifica.",
-  "w.4": "Sistema in Materiali ciò che la derivazione non poteva sapere, poi torna al primo profilo allo stesso modo. <a href=\"tutorial-materials.html\">Profili e materiali per la casa</a> fa tutto questo su un modello che parte senza materiali.",
+  "w.4": "Sistema in Materiali ciò che la derivazione non poteva sapere, poi torna al primo profilo allo stesso modo. <a href=\"tutorial-materials.html\">Materiali e normali per la casa</a> fa tutto questo su un modello che parte senza materiali.",
   "note": "<strong>Generico è per gli altri programmi.</strong> {{UIT:profiles.detail.generic}}",
   "note.definitive": "<strong>Definitive Edition è Reforged con un'altra grafica.</strong> {{UIT:profiles.detail.definitive}} Un modello aperto dai file Definitive Edition del gioco entra in modalità Modifica come questo profilo. Per uno che contiene Reforged, seleziona la riga {{UI:profiles.name.wc3_definitive}} e premi il pulsante che converte da Reforged; lo stesso pulsante sulla riga Reforged lo riconverte.",
 

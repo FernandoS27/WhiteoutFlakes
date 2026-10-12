@@ -158,7 +158,7 @@
   "paint.1": "按功能区{{UI:ribbon.group.document}}组里的{{UI:ribbon.export}}，选{{UI:menu.file.export_fbx}}。",
   "paint.2": "打开的对话框说明了它写出什么：“{{UIT:dialog.fbx.prompt}}”这座房子没有骨架，也没有动画，所以网格和它的展开图就是文件的全部。",
   "paint.3": "用你作画的软件打开这个 <code>.fbx</code>。Substance 3D Painter、ArmorPaint、3DCoat 和 Blender 直接在模型上作画，并把纹理写成一张图片。Photoshop、GIMP 和其他 2D 编辑器画的是平面图片；用这些软件时，先让某个 3D 程序把布局写出来，作为底稿在上面画。",
-  "paint.p2": "画好的图片通过<a href=\"materials.html\">材质</a>回来。在它的{{UI:mat.panel.tab.textures}}选项卡上，先按{{UI:tex.new}}，再按{{UI:tex.new.disk}}，把图片加入模型，然后以它为基础建一个材质：“{{UIT:mat.new.tip}}”<a href=\"tutorial-materials.html\">房子的配置与材质</a>用这座房子一步一步地做了这件事。",
+  "paint.p2": "画好的图片通过<a href=\"materials.html\">材质</a>回来。在它的{{UI:mat.panel.tab.textures}}选项卡上，先按{{UI:tex.new}}，再按{{UI:tex.new.disk}}，把图片加入模型，然后以它为基础建一个材质：“{{UIT:mat.new.tip}}”<a href=\"tutorial-materials.html\">房子的材质与法线</a>用这座房子一步一步地做了这件事。",
   "paint.p3": "<code>samples</code> 文件夹的 <code>House</code> 文件夹里有一套这样画出来的图：<code>House_Albedo.dds</code>、<code>House_Normal.dds</code> 和 <code>House_ORM.dds</code>。它们是照着录像里的展开图画的，所以与 <code>SimpleHouseUnwrapped.wem</code> 相配。你自己做的展开图把岛放在别的位置，需要另画一套。",
   "paint.note": "<strong>展开图定稿之后再画。</strong>纹理是为某一个布局画的：画完之后再移动一个岛，颜料就不再落在原来的位置。<a href=\"uv.html\">UV</a> 一页说明了怎样借助第二个 UV 集，在更改展开图的同时保留画好的内容。"
 }

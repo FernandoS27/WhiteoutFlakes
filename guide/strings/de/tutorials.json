@@ -15,9 +15,9 @@
   "uv.meta": "{{UIT:ribbon.mode.uv}} · zehn Schritte · braucht kein Spiel: das Haus liegt im Ordner samples, vorher und nachher",
 
   "mats.alt": "Das Haus bemalt: ein blaues Schieferdach, dunkles Fachwerk über Putz, erleuchtete Fenster und ein Steinsockel.",
-  "mats.title": "Profile und Materialien für das Haus",
-  "mats.text": "Das Haus mit seiner UV-Karte bekommt ein Reforged-Profil neben seinem Classic-Profil, drei gemalte Bilder kommen als Texturen herein, aus ihnen wird ein Material gemacht, und das Mesh bekommt es zu tragen. Dann wird das Haus ein wenig verbogen und gespeichert.",
-  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}} und {{UIT:ribbon.mode.mesh}} · zehn Schritte · das Haus und seine Bilder liegen im Ordner samples; ein Schritt, den du überspringen kannst, liest die Dateien von Warcraft III",
+  "mats.title": "Materialien und Normalen für das Haus",
+  "mats.text": "Das Haus mit seiner UV-Karte bekommt ein Reforged-Profil neben seinem Classic-Profil, drei gemalte Bilder kommen als Texturen herein, aus ihnen wird ein Material gemacht, und das Mesh bekommt es zu tragen. Dann wird das Haus ein wenig verbogen, seine Tangenten werden aufgebaut, und es wird gespeichert.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.mesh}} und {{UIT:ribbon.mode.normals}} · zehn Schritte · das Haus und seine Bilder liegen im Ordner samples",
   "mana.alt": "Der Wasserelementar aus Warcraft III mit einem violetten, marmorierten Körper, in einem Spritzer hellblauen Wassers stehend.",
   "mana.title": "Ein Mana-Elementar",
   "mana.text": "Der Wasserelementar aus Warcraft III wird mit den fünfzig Frames eines Brunnens neu bemalt, die Frames werden in einer Schleife abgespielt, und das Muster wird über seinen Körper treiben gelassen.",

@@ -15,9 +15,9 @@
   "uv.meta": "{{UIT:ribbon.mode.uv}} · diez pasos · no necesita ningún juego: la casa está en la carpeta samples, antes y después",
 
   "mats.alt": "La casa pintada: un tejado de pizarra azul, entramados de madera oscura sobre yeso, ventanas iluminadas y un zócalo de piedra.",
-  "mats.title": "Perfiles y materiales para la casa",
-  "mats.text": "La casa con su mapa recibe un perfil Reforged junto a su perfil Classic, tres imágenes pintadas entran como texturas, con ellas se hace un material, y a la malla se le da para que lo lleve. Después la casa se dobla un poco y se guarda.",
-  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}} y {{UIT:ribbon.mode.mesh}} · diez pasos · la casa y sus imágenes están en la carpeta samples; un paso que puedes saltarte lee los archivos de Warcraft III",
+  "mats.title": "Materiales y normales para la casa",
+  "mats.text": "La casa con su mapa recibe un perfil Reforged junto a su perfil Classic, tres imágenes pintadas entran como texturas, con ellas se hace un material, y a la malla se le da para que lo lleve. Después la casa se dobla un poco, se construyen sus tangentes y se guarda.",
+  "mats.meta": "{{UIT:ribbon.mode.profiles}}, {{UIT:ribbon.mode.materials}}, {{UIT:ribbon.mode.mesh}} y {{UIT:ribbon.mode.normals}} · diez pasos · la casa y sus imágenes están en la carpeta samples",
   "mana.alt": "El Elemental de agua de Warcraft III con un cuerpo violeta y veteado, de pie en una salpicadura de agua azul claro.",
   "mana.title": "Un elemental de maná",
   "mana.text": "El Elemental de agua de Warcraft III se repinta con los cincuenta fotogramas de una fuente, los fotogramas se ponen a reproducirse en bucle y el dibujo se pone a deslizarse por su cuerpo.",
