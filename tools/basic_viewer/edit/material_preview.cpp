@@ -293,8 +293,8 @@ wem::Material BackdropMaterial(wem::ProfileId profile, u32 white, u32 version) {
     layer.emissiveGain = 1.0f;
     layer.fresnelColor = Vector3f{1, 1, 1};
     layer.textureAnimationId = 0xFFFFFFFFu;
-    layer.shaderType = profile == wem::ProfileId::Wc3Reforged ? wem::native::MdxShaderType::SDOnHD
-                                                              : wem::native::MdxShaderType::SD;
+    layer.shaderType = wem::IsWc3Hd(profile) ? wem::native::MdxShaderType::SDOnHD
+                                             : wem::native::MdxShaderType::SD;
     if (version >= 900) {
         wem::native::MdxSubTexture sub;
         sub.textureId = white;

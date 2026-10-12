@@ -283,7 +283,8 @@ WemStagingResult StageWemDocument(const wem::Document& source, wem::ProfileId pr
                            wem::Profile(from).displayName;
             return result;
         }
-        result.derived = true;
+        // A copy between two profiles of one shading approximated nothing.
+        result.derived = !wem::SameShading(from, profile);
     }
 
     // The rig convention, which a converter only WARNS about (§10.5): restating

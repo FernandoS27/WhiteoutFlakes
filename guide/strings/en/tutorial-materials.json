@@ -44,7 +44,7 @@
 
   "h.profile": "2. A profile for Reforged",
   "profile.p1": "Profiles come before materials. A profile is how the model looks in one game: the same model can have different materials, different effects and different parts in each. The house was made as a Classic model. This step gives it a Reforged profile as well, and makes that the one being worked on.",
-  "profile.1": "On the rail, choose {{UI:ribbon.mode.profiles}}. The panel lists three profiles: {{UI:profiles.name.wc3_reforged}} is {{UI:profiles.state.absent}}, {{UI:profiles.name.wc3_classic}} is {{UI:profiles.state.active}}, and {{UI:profiles.name.generic}} is {{UI:profiles.state.absent}}.",
+  "profile.1": "On the rail, choose {{UI:ribbon.mode.profiles}}. The panel lists four profiles: {{UI:profiles.name.wc3_classic}} is {{UI:profiles.state.active}}, and {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}} and {{UI:profiles.name.generic}} are {{UI:profiles.state.absent}}.",
   "profile.2": "Click the {{UI:profiles.name.wc3_reforged}} row. Under the table, {{UI:profiles.derive_from}} names the profile the new one starts from. The house carries one, so there is one to choose: {{UI:profiles.name.wc3_classic}}.",
   "profile.3": "Press {{UI:profiles.add}}. The row turns to {{UI:profiles.state.carried}}, and the top right of the window says \"Added Warcraft III (Reforged), derived from Warcraft III (Classic) (0 warning(s); see the log)\".",
   "profile.4": "Press {{UI:profiles.activate}}. Reforged is now {{UI:profiles.state.active}} and Classic {{UI:profiles.state.carried}}, the top right reads \"Editing as Warcraft III (Reforged)\", and the house turns from white to grey: the view now lights it as Reforged does.",

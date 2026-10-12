@@ -29,6 +29,8 @@ const char* NoteKey(wem::ProfileId profile) {
         return "dialog.new.note.wc3_classic";
     case wem::ProfileId::Wc3Reforged:
         return "dialog.new.note.wc3_reforged";
+    case wem::ProfileId::Wc3Definitive:
+        return "dialog.new.note.wc3_definitive";
     default:
         return "dialog.new.note.generic";
     }

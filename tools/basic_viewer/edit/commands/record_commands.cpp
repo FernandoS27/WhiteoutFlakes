@@ -70,13 +70,14 @@ std::optional<Record> RecordOf(EditSession& session, const json::Value& address,
         if (args.Has("profile"))
             record.profile = args.Enum("profile",
                                        {{"wc3_classic", wem::ProfileId::Wc3Classic},
-                                        {"wc3_reforged", wem::ProfileId::Wc3Reforged}},
+                                        {"wc3_reforged", wem::ProfileId::Wc3Reforged},
+                                        {"wc3_definitive", wem::ProfileId::Wc3Definitive}},
                                        record.profile);
         if (args.Ok()) {
             record.label = "material '" + session.Handles().HandleOf(HandleKind::Material, record.index) + "'";
             if (!IsMaterialProfile(record.profile))
                 args.Fail("materials are read and written as a Warcraft III profile's block; pass profile "
-                          "wc3_classic or wc3_reforged");
+                          "wc3_classic, wc3_reforged or wc3_definitive");
             const wem::ProfileMaterialSet* set = model.setFor(record.profile);
             if (args.Ok() && set && record.index < set->slotBindings.size() &&
                 !set->slotBindings[record.index].byLook.empty())
@@ -637,7 +638,7 @@ constexpr const char* kAddress =
         "kind":{"type":"string","enum":["node","material","texture","physics","clip","stage"]},
         "node":{"type":"string","description":"kind node: its handle."},
         "material":{"type":"string","description":"kind material: its handle."},
-        "profile":{"type":"string","enum":["wc3_classic","wc3_reforged"],"description":"kind material: whose block; the edited profile when absent."},
+        "profile":{"type":"string","enum":["wc3_classic","wc3_reforged","wc3_definitive"],"description":"kind material: whose block; the edited profile when absent."},
         "texture":{"type":"string","description":"kind texture: its handle."},
         "id":{"type":"integer","minimum":1,"description":"kind physics: the record's id (a body, joint, collider, cloth or rig)."},
         "clip":{"type":"string","description":"kind clip: its handle."},

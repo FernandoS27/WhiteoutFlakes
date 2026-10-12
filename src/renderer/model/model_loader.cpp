@@ -2345,6 +2345,11 @@ Actor* ModelLoader::SpawnWemDocument(const io::WemDocument& document, wem::Profi
             if (changed)
                 rs_.Settings().MarkRenderModeDirty();
         }
+        // After the mode, which forwards the tier it implies: a Definitive
+        // profile states its own, and an asset latches the tier it is
+        // acquired under, so before anything is staged.
+        if (const auto tier = io::WemProfileArtTier(chosen))
+            rs_.Scene().SetArtTier(*tier);
     }
 
     const io::WemSourceResult built = io::BuildWemSource(document, chosen, {}, provider,

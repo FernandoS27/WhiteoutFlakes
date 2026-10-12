@@ -72,8 +72,31 @@ const char* WemProfileUnsupportedReason(wem::ProfileId profile);
 wem::ProfileId WemProfileFromName(const std::string& name);
 
 /// @brief Whether this WEM profile is Warcraft III's HD generation, which the
-///        host applies as `RenderMode::HD` before the spawn.
+///        host applies as `RenderMode::HD` before the spawn: Reforged, and
+///        Definitive, which is Reforged read from another art tier.
 bool WemProfileIsHd(wem::ProfileId profile);
+
+/// @brief The art tier a profile states, when it states one.
+///
+/// Only Definitive does. Reforged and Classic read whatever the render mode
+/// implies or the host picked, as they did before the tier had a profile.
+std::optional<Wc3ArtTier> WemProfileArtTier(wem::ProfileId profile);
+
+/// @brief The HD profile a model read from @p tier is: Definitive from the
+///        Definitive tier, Reforged from any other.
+wem::ProfileId Wc3HdProfileForTier(Wc3ArtTier tier);
+
+/// @brief The profile a Warcraft III file asked for as @p wanted is written
+///        from: @p wanted, or the other HD profile where the document carries
+///        that one alone. Reforged and Definitive are one file.
+wem::ProfileId Wc3WrittenProfile(const wem::Document& document, wem::ProfileId wanted);
+
+/// @brief Name @p document's HD set for the tier its model is read from.
+///
+/// Nothing in an `.mdx` says which tier it belongs to, so `fromMdx` declares
+/// Reforged and the host that knows where the file lives says the rest. False
+/// when there was nothing to rename: no HD set, or one named so already.
+bool NameWc3ArtTier(wem::Document& document, Wc3ArtTier tier);
 
 /// @brief The `.mdx` version a Warcraft III profile is written at.
 ///
@@ -136,9 +159,10 @@ wem::ProfileId DefaultWemProfile(const wem::Document& document);
 
 /// @brief Which profile a derive to @p target should read from.
 ///
-/// The document's default when it carries it, else the first carried profile,
-/// else `ProfileId::Count`. Kept beside the option list because the loader has
-/// to make the same choice the dialog showed.
+/// A carried profile of @p target's own shading (`wem::SameShading`), whose
+/// derive is a copy; else the document's default when it carries it, else the
+/// first carried profile, else `ProfileId::Count`. Kept beside the option list
+/// because the loader has to make the same choice the dialog showed.
 wem::ProfileId WemDeriveSource(const wem::Document& document, wem::ProfileId target);
 
 /// What a Warcraft III build may ask of the MDX writer beyond the profile.

@@ -636,7 +636,7 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     // ---- Shader: all four in a Reforged model, SD alone in a classic one ----
     {
         const wem::ProfileId profile = session.Profile();
-        const bool classic = profile != wem::ProfileId::Wc3Reforged;
+        const bool classic = !wem::IsWc3Hd(profile);
         const bool materialWide = block.sourceVersion < 1100;
         const char* current = "?";
         for (const Shader& shader : kShaders)
@@ -1604,9 +1604,25 @@ wem::ProfileId PreviewProfile(const wem::Model& model, u32 slot, wem::ProfileId 
     return edit::DrawnProfile(wanted);
 }
 
-wem::ProfileId OtherProfile(wem::ProfileId profile) {
-    return profile == wem::ProfileId::Wc3Reforged ? wem::ProfileId::Wc3Classic
-                                                  : wem::ProfileId::Wc3Reforged;
+/// The model's other generation beside @p profile: Classic for an HD one, and
+/// for anything else the HD set it carries.
+wem::ProfileId OtherProfile(const wem::Model& model, wem::ProfileId profile) {
+    if (wem::IsWc3Hd(profile))
+        return wem::ProfileId::Wc3Classic;
+    return !model.setFor(wem::ProfileId::Wc3Reforged) && model.setFor(wem::ProfileId::Wc3Definitive)
+               ? wem::ProfileId::Wc3Definitive
+               : wem::ProfileId::Wc3Reforged;
+}
+
+/// A Warcraft III set by the two words its corner reads. Game terms, in no
+/// catalog.
+const char* ShadingWord(wem::ProfileId profile) {
+    return profile == wem::ProfileId::Wc3Definitive ? "DE" : wem::IsWc3Hd(profile) ? "HD" : "SD";
+}
+const char* GenerationWord(wem::ProfileId profile) {
+    return profile == wem::ProfileId::Wc3Definitive ? "Definitive"
+           : wem::IsWc3Hd(profile)                  ? "Reforged"
+                                                    : "Classic";
 }
 
 } // namespace
@@ -1648,7 +1664,7 @@ void MaterialPanel::BuildPreviewPane(edit::EditSession& session, u32 slot) {
         return;
     // The other set's material, read-only, is the one place it can be seen at
     // all (§9.5); it is only offered when that set binds the slot.
-    const wem::ProfileId other = OtherProfile(session.Profile());
+    const wem::ProfileId other = OtherProfile(model, session.Profile());
     const bool otherBinds = edit::SlotBound(model, slot, other);
     if (!otherBinds)
         previewOther_ = false;
@@ -1698,9 +1714,7 @@ void MaterialPanel::BuildPreviewPane(edit::EditSession& session, u32 slot) {
 
     // The corner: which profile this is, and whether it follows the mouse.
     char corner[96];
-    std::snprintf(corner, sizeof(corner), "%s - %s",
-                  shown == wem::ProfileId::Wc3Reforged ? "HD" : "SD",
-                  shown == wem::ProfileId::Wc3Reforged ? "Reforged" : "Classic");
+    std::snprintf(corner, sizeof(corner), "%s - %s", ShadingWord(shown), GenerationWord(shown));
     const ImVec2 chip(a.x + 6.0f, b.y - ImGui::GetTextLineHeight() - 6.0f);
     ImGui::SetCursorScreenPos(chip);
     if (otherBinds) {
@@ -1712,8 +1726,7 @@ void MaterialPanel::BuildPreviewPane(edit::EditSession& session, u32 slot) {
     }
     if (previewOther_) {
         char line[96];
-        std::snprintf(line, sizeof(line), T("preview.read_only"),
-                      other == wem::ProfileId::Wc3Reforged ? "Reforged" : "Classic");
+        std::snprintf(line, sizeof(line), T("preview.read_only"), GenerationWord(other));
         ImGui::SameLine();
         ImGui::TextDisabled("%s", line);
     }

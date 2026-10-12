@@ -33,7 +33,7 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
-/// Whether the workspace edits @p profile's materials: the two Warcraft III
+/// Whether the workspace edits @p profile's materials: the Warcraft III
 /// sets, the only ones with a native block `setMaterialBlock` understands.
 bool IsMaterialProfile(wem::ProfileId profile);
 

@@ -64,7 +64,7 @@ Profiles come before materials. A profile is how the model looks in one game: th
 
 After step 4. Both profiles count 0 materials.
 
-1. On the rail, choose *Profiles*. The panel lists three profiles: *Warcraft III (Reforged)* is *Not carried*, *Warcraft III (Classic)* is *Active*, and *Generic* is *Not carried*.
+1. On the rail, choose *Profiles*. The panel lists four profiles: *Warcraft III (Classic)* is *Active*, and *Warcraft III (Reforged)*, *Warcraft III (Definitive Edition)* and *Generic* are *Not carried*.
 2. Click the *Warcraft III (Reforged)* row. Under the table, *Derive from* names the profile the new one starts from. The house carries one, so there is one to choose: *Warcraft III (Classic)*.
 3. Press *Add*. The row turns to *Carried*, and the top right of the window says "Added Warcraft III (Reforged), derived from Warcraft III (Classic) (0 warning(s); see the log)".
 4. Press *Make Active*. Reforged is now *Active* and Classic *Carried*, the top right reads "Editing as Warcraft III (Reforged)", and the house turns from white to grey: the view now lights it as Reforged does.

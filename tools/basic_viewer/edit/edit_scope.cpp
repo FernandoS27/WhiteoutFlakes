@@ -8,6 +8,8 @@
 
 #include <whiteout/models/wem/document.h>
 
+#include <array>
+
 namespace whiteout::flakes::edit {
 
 const char* EditRefusalKey(EditRefusal refusal) {
@@ -27,8 +29,7 @@ const char* EditRefusalKey(EditRefusal refusal) {
 }
 
 bool EditableProfile(wem::ProfileId profile) {
-    return profile == wem::ProfileId::Wc3Classic || profile == wem::ProfileId::Wc3Reforged ||
-           profile == wem::ProfileId::Generic;
+    return wem::IsWc3(profile) || profile == wem::ProfileId::Generic;
 }
 
 wem::ProfileId DrawnProfile(wem::ProfileId profile) {
@@ -44,9 +45,10 @@ wem::ProfileId EntryProfile(const wem::Document& document, wem::ProfileId shown,
     };
     if (EditableProfile(shown) && ofGame(shown))
         return shown;
-    const wem::ProfileId wanted = hd ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Wc3Classic;
-    const wem::ProfileId other = hd ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
-    for (const wem::ProfileId profile : {wanted, other, wem::ProfileId::Generic})
+    using enum wem::ProfileId;
+    const std::array<wem::ProfileId, 4> order = hd ? std::array{Wc3Reforged, Wc3Definitive, Wc3Classic, Generic}
+                                                   : std::array{Wc3Classic, Wc3Reforged, Wc3Definitive, Generic};
+    for (const wem::ProfileId profile : order)
         if (ofGame(profile))
             return profile;
     return wem::ProfileId::Count;

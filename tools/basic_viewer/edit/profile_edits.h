@@ -2,13 +2,15 @@
 
 // ============================================================================
 // The Profiles workspace's edits: add a profile's material set, derived from one
-// the document carries; delete one; and make one the profile the session edits
-// and draws — each as one journal entry and its exact inverse.
+// the document carries; delete one; make one the profile the session edits and
+// draws; and convert a Reforged set to a Definitive one or back — each as one
+// journal entry and its exact inverse.
 //
 // Device-free and UI-free, as material_edits.h is. The operations are WEM's own
-// (`DeriveProfile`, `RemoveProfileSet`) plus the two things neither does: a
-// derived set is drawn by every section its source draws, and a deleted set
-// takes the material channels that animate it, and their keys, with it.
+// (`DeriveProfile`, `RemoveProfileSet`, `RenameProfile`) plus the two things
+// none does: a derived set is drawn by every section its source draws, and a
+// deleted set takes the material channels that animate it, and their keys,
+// with it.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -27,11 +29,13 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
-/// The profiles the workspace offers, in the order its list shows them: the two
-/// Warcraft III generations the editor edits, and `Generic`, the neutral set a
-/// document can carry for glTF and every other reader.
-inline constexpr std::array<wem::ProfileId, 3> kWorkspaceProfiles = {
-    wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Classic, wem::ProfileId::Generic};
+/// The profiles the workspace offers, in the order its list shows them: the
+/// Warcraft III profiles the editor edits, the two HD ones together, and
+/// `Generic`, the neutral set a document can carry for glTF and every other
+/// reader.
+inline constexpr std::array<wem::ProfileId, 4> kWorkspaceProfiles = {
+    wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Definitive, wem::ProfileId::Wc3Classic,
+    wem::ProfileId::Generic};
 
 bool WorkspaceProfile(wem::ProfileId profile);
 
@@ -53,6 +57,8 @@ enum class ProfileRefusal : u8 {
     /// Make Active: EDIT_MODE §1.1 will not edit it — the document has no
     /// model, or a rig the view would have to retarget.
     NotEditable,
+    /// Convert: the document carries no set of the same shading to rename.
+    NoTwin,
 };
 
 /// The i18n key that says why; empty for `None`.
@@ -67,6 +73,13 @@ ProfileRefusal CanRemoveProfile(const wem::Document& document, wem::ProfileId pr
                                 wem::ProfileId active);
 ProfileRefusal CanActivateProfile(const wem::Document& document, wem::ProfileId profile,
                                   wem::ProfileId active);
+ProfileRefusal CanConvertProfile(const wem::Document& document, wem::ProfileId profile);
+
+/// The carried profile Convert would rename to @p profile: Reforged for
+/// Definitive and Definitive for Reforged, which hold the same materials and
+/// differ in the art tier they are read from. `ProfileId::Count` for any other,
+/// and when that one is not carried.
+wem::ProfileId ConvertSource(const wem::Document& document, wem::ProfileId profile);
 
 /// One row of the workspace's list.
 struct ProfileRow {
@@ -109,7 +122,7 @@ struct ProfileAxisState {
     std::vector<Tracks> tracks;
 };
 
-enum class ProfileOp : u8 { None, Add, Remove, Activate };
+enum class ProfileOp : u8 { None, Add, Remove, Activate, Convert };
 
 struct ProfileEdit {
     ProfileOp op = ProfileOp::None;
@@ -150,6 +163,12 @@ ProfileEdit RemoveProfile(wem::Document& document, wem::ProfileId profile, wem::
 /// it its default, so a saved `.wem` opens as what was being edited.
 ProfileEdit ActivateProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active,
                             wem::Diagnostics* report = nullptr);
+
+/// Convert: `ConvertSource`'s set becomes @p profile's, in place and whole
+/// (`wem::RenameProfile`): its materials, the nodes and sections in it and the
+/// channels that animate it. Nothing is derived, so nothing is lost. The
+/// session follows when the renamed profile was the one it edits.
+ProfileEdit ConvertProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active);
 
 /// Make Active without the workspace's refusals: @p profile becomes the main
 /// profile, and when that moves the document to another game every clip of

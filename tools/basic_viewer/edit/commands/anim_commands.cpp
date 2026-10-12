@@ -426,6 +426,7 @@ std::optional<TrackRow> TrackArg(Args& args, const EditSession& session) {
         target.material.slot = in.Handle(HandleKind::Material, "material");
         target.material.profile = in.Enum("profile",
                                           {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
+                                           {"wc3_definitive", wem::ProfileId::Wc3Definitive},
                                            {"wc3_classic", wem::ProfileId::Wc3Classic}},
                                           session.Profile());
         target.sub = static_cast<u32>(in.Number("layer", 0.0f));

@@ -37,11 +37,11 @@ struct MaterialPreviewOptions {
     DebugView view = DebugView::Off;
 };
 
-/// The views a preview of @p profile can answer: a Reforged material is drawn in
-/// HD and answers the PBR set, a classic one the legacy set (§9.4).
+/// The views a preview of @p profile can answer: a Reforged or Definitive
+/// material is drawn in HD and answers the PBR set, a classic one the legacy
+/// set (§9.4).
 inline DebugViewFamily PreviewFamilyOf(::whiteout::models::wem::ProfileId profile) {
-    return profile == ::whiteout::models::wem::ProfileId::Wc3Reforged ? DebugViewFamily::Pbr
-                                                                      : DebugViewFamily::Legacy;
+    return ::whiteout::models::wem::IsWc3Hd(profile) ? DebugViewFamily::Pbr : DebugViewFamily::Legacy;
 }
 
 /// The sample's radius, in the source's units (§9.2). The model's own size

@@ -175,6 +175,7 @@ CommandResult MaterialAssign(CommandContext& context, const json::Value& json) {
     if (args.Has("profile"))
         profile = args.Enum("profile",
                             {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
+                             {"wc3_definitive", wem::ProfileId::Wc3Definitive},
                              {"wc3_classic", wem::ProfileId::Wc3Classic},
                              {"generic", wem::ProfileId::Generic}},
                             session.Profile());
@@ -583,6 +584,7 @@ CommandResult MaterialAddToProfile(CommandContext& context, const json::Value& j
     const u32 slot = args.Handle(HandleKind::Material, "material");
     const wem::ProfileId profile = args.Enum("profile",
                                              {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
+                                              {"wc3_definitive", wem::ProfileId::Wc3Definitive},
                                               {"wc3_classic", wem::ProfileId::Wc3Classic}},
                                              session.Profile());
     if (!args.Ok())
@@ -652,7 +654,7 @@ void RegisterMaterialCommands(CommandRegistry& r) {
                              "alone, by a material of their own where the profiles differ.",
           R"({"type":"object","properties":{"material":{"type":"string"},
             "meshes":{"description":"A mesh handle or a list."},
-            "profile":{"type":"string","enum":["wc3_reforged","wc3_classic","generic"],
+            "profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic"],
               "description":"Only what this profile draws; the others keep what the meshes wore."}},
             "required":["material","meshes"],"additionalProperties":false})",
           {false, false, true, false}, MaterialAssign);
@@ -751,7 +753,7 @@ void RegisterMaterialCommands(CommandRegistry& r) {
           {}, MaterialCopy);
     r.Add("material_add_to_profile", "Give a material a block in a Warcraft III profile that does not bind it yet.",
           R"({"type":"object","properties":{)" + material +
-              R"(,"profile":{"type":"string","enum":["wc3_reforged","wc3_classic"]}},"required":["material","profile"],"additionalProperties":false})",
+              R"(,"profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic"]}},"required":["material","profile"],"additionalProperties":false})",
           {}, MaterialAddToProfile);
     r.Add("texture_copy", "Copy a texture entry (path, team colour, wrap) as a new one.",
           R"({"type":"object","properties":{"texture":{"type":"string"}},"required":["texture"],"additionalProperties":false})",

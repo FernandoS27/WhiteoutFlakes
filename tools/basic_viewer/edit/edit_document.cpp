@@ -89,9 +89,12 @@ constexpr f32 kTimelineEffectBudgetMs = 16.0f;
 wem::ProfileId PickProfile(const wem::Document& document, bool hd) {
     // Never another game's: a document whose main profile is StarCraft II is
     // not opened as Warcraft III (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7).
-    const wem::ProfileId wanted = hd ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Wc3Classic;
-    if (document.carries(wanted) && wem::GameOf(wanted) == wem::GameOf(document.defaultProfile))
-        return wanted;
+    // An HD model's set is Definitive's where its art is (`io::NameWc3ArtTier`).
+    const wem::Game game = wem::GameOf(document.defaultProfile);
+    for (const wem::ProfileId wanted : {wem::ProfileId::Wc3Definitive, wem::ProfileId::Wc3Reforged,
+                                        wem::ProfileId::Wc3Classic})
+        if (wem::IsWc3Hd(wanted) == hd && document.carries(wanted) && wem::GameOf(wanted) == game)
+            return wanted;
     return document.defaultProfile;
 }
 
@@ -423,6 +426,9 @@ bool EditService::Enter() {
         io::WemExportOptions options;
         options.documentName = io::PathToUtf8(state.modelPath.stem());
         options.optimize = edit::OptimizeOptionsOf(impl_->optimize, true);
+        // The tier the model is being read from: a Definitive model enters as
+        // the Definitive profile, and keeps its art when it is saved.
+        options.artTier = service_.EffectiveArtTier();
         io::WemExportResult exported =
             io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
         if (!exported.ok()) {
@@ -537,6 +543,10 @@ void EditService::CloseEditor() {
     repose.tpose.score.reset();
     // A level left up in Preview was this buffer's ladder.
     doc->state.lodPreview = 0;
+    // A tier the edited profile stated was the session's; the reload states
+    // the file's own.
+    if (io::WemProfileArtTier(doc->state.edit->DrawnProfile()))
+        service_.Scene().ClearArtTier();
     doc->state.edit.reset();
     doc->state.mode = ViewerMode::Preview;
     status_.clear();
@@ -2565,6 +2575,30 @@ bool EditService::ActivateProfile(wem::ProfileId profile) {
     return true;
 }
 
+bool EditService::ConvertProfile(wem::ProfileId profile) {
+    Document* doc = documents_.Active();
+    edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    if (!session)
+        return false;
+    const edit::ProfileRefusal refusal = edit::CanConvertProfile(session->Document(), profile);
+    if (refusal != edit::ProfileRefusal::None) {
+        status_ = i18n::tr(edit::ProfileRefusalKey(refusal));
+        return false;
+    }
+    session->Settle();
+    const wem::ProfileId from = edit::ConvertSource(session->Document(), profile);
+    session->Commit(edit::ConvertProfile(session->Document(), profile, session->Profile()));
+    // The edited profile renamed is the same file read from another art tier.
+    if (session->Profile() == profile)
+        RebuildActor(*doc);
+    char line[256];
+    std::snprintf(line, sizeof(line), i18n::tr("profiles.status.converted"),
+                  i18n::tr(edit::ProfileNameKey(from)), i18n::tr(edit::ProfileNameKey(profile)));
+    status_ = line;
+    std::printf("[viewer] %s\n", status_.c_str());
+    return true;
+}
+
 bool EditService::RecomputeExtents() {
     edit::EditSession* session = Session();
     if (!session)
@@ -2724,9 +2758,14 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     // (DocumentLoader::LoadModelInto). Only then: the entry keeps the mode the
     // model was being looked at in (§2).
     const wem::ProfileId drawn = session->DrawnProfile();
-    if (drawn != edit::DrawnProfile(session->BuiltProfile()))
+    if (const wem::ProfileId built = edit::DrawnProfile(session->BuiltProfile()); drawn != built) {
         loader_.ApplyRenderMode(loader_.ForceHd() || io::WemProfileIsHd(drawn) ? RenderMode::HD
                                                                                : RenderMode::SD);
+        // The spawn states a Definitive profile's art tier; a profile that
+        // states none gives up the one the last did.
+        if (io::WemProfileArtTier(built) && !io::WemProfileArtTier(drawn))
+            service_.Scene().ClearArtTier();
+    }
 
     // What survives a rebuild, because a rebuild is not a reload (§10). The
     // free camera, the selection, the tracks and the workspace are not touched

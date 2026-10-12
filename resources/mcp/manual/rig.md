@@ -53,4 +53,6 @@ How to build a skeleton with `rig_build` and `node_edit`, and check it.
 
 ## Profiles
 
-A document carries profiles (`wc3_reforged`, `wc3_classic`, `generic`), one file each. `profile_edit add {profile, from?}` derives one, `activate` edits it, `make_main` makes it the one the file opens as, and `masks {profile, nodes | meshes, on}` says what it keeps: a high-detail part left out of Classic is not written there.
+A document carries profiles (`wc3_reforged`, `wc3_definitive`, `wc3_classic`, `generic`), one file each. `profile_edit add {profile, from?}` derives one, `activate` edits it, `make_main` makes it the one the file opens as, and `masks {profile, nodes | meshes, on}` says what it keeps: a high-detail part left out of Classic is not written there.
+
+`wc3_definitive` is `wc3_reforged` with its textures read from the Definitive Edition art tier, and nothing else differs. A model opened from the Definitive tier enters as it; `convert {profile}` renames one to the other, with nothing derived.

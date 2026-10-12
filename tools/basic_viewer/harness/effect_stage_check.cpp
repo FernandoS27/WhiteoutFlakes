@@ -150,7 +150,7 @@ struct StageScene {
             id = c.service.CreateScene();
             renderer::SceneManager& scene = c.service.SceneAt(id);
             scene.SetContentProvider(c.doc.provider);
-            scene.SetRenderMode(profile == wem::ProfileId::Wc3Reforged ? RenderMode::HD : RenderMode::SD);
+            scene.SetRenderMode(wem::IsWc3Hd(profile) ? RenderMode::HD : RenderMode::SD);
             c.service.SetActiveScene(id);
             c.service.EnsureWc3GameData();
             c.service.SetActiveScene(c.doc.scene);

@@ -52,7 +52,7 @@ Most of them share one habit, which their own descriptions repeat: the view prev
 | *Replace* | This model's animations are replaced by the ones brought: one with the same name keeps its place, and the rest of this model's are removed. |
 | *Root motion* | The body carries the donor's travel, scaled by the two figures' heights. |
 | *Match bind pose* | Each bone is first turned to point where the donor's bone points at rest, so a T-pose donor does not push an A-pose figure's arms into its body. |
-| *From Stand* | Measure the motion from both models' Stand at its first frame instead of from their bind poses. A bind is whatever the rig was modelled in; a Stand always stands. |
+| *From Stand* | Measure the motion from both models' Stand at its first frame instead of from their bind poses, when the two Stands are more alike than the two binds. A bind is whatever the rig was modelled in; a Stand always stands. |
 | *Equivalence* | Which of the donor's nodes drives each node of this model. Click a donor to change it; right-click it to clear it. |
 | *Auto match* | Match every node again by name and by what the rig says each bone is, dropping the changes made by hand. |
 | *Preview* | Play the highlighted animation on this model, transferred with these settings, without changing the model. |

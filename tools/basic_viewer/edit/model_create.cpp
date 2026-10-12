@@ -19,12 +19,13 @@ constexpr f32 kFirstClipSeconds = 1.0f;
 } // namespace
 
 std::span<const wem::ProfileId> NewModelProfiles() {
-    // Registry order, which is also the order the three were asked for. The
+    // Registry order, which is also the order they were asked for. The
     // prompt's default is `NewModelSpec`'s, not this list's first row.
     static constexpr wem::ProfileId kOffered[] = {
         wem::ProfileId::Generic,
         wem::ProfileId::Wc3Classic,
         wem::ProfileId::Wc3Reforged,
+        wem::ProfileId::Wc3Definitive,
     };
     return kOffered;
 }

@@ -32,6 +32,7 @@ namespace {
 
 constexpr wem::ProfileId kClassic = wem::ProfileId::Wc3Classic;
 constexpr wem::ProfileId kReforged = wem::ProfileId::Wc3Reforged;
+constexpr wem::ProfileId kDefinitive = wem::ProfileId::Wc3Definitive;
 constexpr wem::ProfileId kGeneric = wem::ProfileId::Generic;
 
 template <class T>
@@ -199,6 +200,13 @@ bool AnySectionDrawnIn(const wem::Model& model, wem::ProfileId profile) {
 bool ExportsAs(const wem::Document& document, wem::ProfileId profile) {
     const wem::MdxConverter converter;
     return converter.toMdx(document, profile).ok();
+}
+
+/// The `.mdx` @p profile is written as; empty when it does not write.
+std::vector<u8> Written(const wem::Document& document, wem::ProfileId profile) {
+    const wem::MdxConverter converter;
+    wem::Result<std::vector<u8>> bytes = converter.exportToBytes(document, profile, 0);
+    return bytes.ok() ? std::move(*bytes.value) : std::vector<u8>{};
 }
 
 } // namespace
@@ -447,11 +455,111 @@ TEST_CASE("the list reports what each profile carries", "[profile_edits]") {
     }
     CHECK(rows[0].profile == kReforged);
     CHECK(rows[0].sections == 2u);
-    CHECK(rows[1].profile == kClassic);
-    CHECK(rows[1].sections == 1u);
-    CHECK(rows[1].isDefault);
-    CHECK(rows[2].profile == kGeneric);
-    CHECK(rows[2].sections == 0u);
+    // The two HD profiles together.
+    CHECK(rows[1].profile == kDefinitive);
+    CHECK_FALSE(rows[1].carried);
+    CHECK(rows[2].profile == kClassic);
+    CHECK(rows[2].sections == 1u);
+    CHECK(rows[2].isDefault);
+    CHECK(rows[3].profile == kGeneric);
+    CHECK(rows[3].sections == 0u);
+}
+
+// ---- Definitive Edition: Reforged read from another art tier ------------------------
+
+TEST_CASE("Convert names the Reforged set Definitive, the session with it, and undoes to the byte",
+          "[profile_edits][definitive]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    const u32 channels = ChannelsOf(f.Model(), kReforged);
+    const u32 tracks = TracksOf(f.Doc(), kReforged);
+    const std::vector<u8> written = Written(f.Doc(), kReforged);
+    REQUIRE_FALSE(written.empty());
+
+    using R = edit::ProfileRefusal;
+    CHECK(edit::ConvertSource(f.Doc(), kDefinitive) == kReforged);
+    CHECK(edit::CanConvertProfile(f.Doc(), kDefinitive) == R::None);
+    CHECK(edit::CanConvertProfile(f.Doc(), kReforged) == R::Carried);
+    CHECK(edit::CanConvertProfile(f.Doc(), kGeneric) == R::NoTwin);
+    CHECK(edit::CanConvertProfile(f.Doc(), wem::ProfileId::Wow) == R::OutOfScope);
+    CHECK(std::string(edit::ProfileRefusalKey(R::NoTwin)).rfind("profiles.refused.", 0) == 0);
+
+    REQUIRE(f.session.Commit(edit::ConvertProfile(f.Doc(), kDefinitive, f.session.Profile())));
+    CHECK(f.Doc().carries(kDefinitive));
+    CHECK_FALSE(f.Doc().carries(kReforged));
+    CHECK(f.Model().setFor(kReforged) == nullptr);
+    CHECK(f.session.Profile() == kDefinitive);
+    CHECK(f.session.DrawnProfile() == kDefinitive);
+    // Its sections, channels and keys, under the new name and none left behind.
+    CHECK_FALSE(AnySectionDrawnIn(f.Model(), kReforged));
+    CHECK(AnySectionDrawnIn(f.Model(), kDefinitive));
+    CHECK(ChannelsOf(f.Model(), kDefinitive) == channels);
+    CHECK(ChannelsOf(f.Model(), kReforged) == 0u);
+    CHECK(TracksOf(f.Doc(), kDefinitive) == tracks);
+    CHECK(DanglingTracks(f.Doc()) == 0u);
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+    // The same file: the two profiles differ in the art they are read from.
+    CHECK(Written(f.Doc(), kDefinitive) == written);
+    // Classic was the default and still is; the classic set is not touched.
+    CHECK(f.Doc().defaultProfile == kClassic);
+    CHECK(edit::CanConvertProfile(f.Doc(), kReforged) == R::None);
+    const wem::Document converted = f.Doc();
+
+    REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
+    CHECK(f.session.Profile() == kReforged);
+    REQUIRE(f.session.Redo());
+    CHECK(wem::SameReflected(f.Doc(), converted));
+    CHECK(f.session.Profile() == kDefinitive);
+
+    // And back, to the document it started as.
+    REQUIRE(f.session.Commit(edit::ConvertProfile(f.Doc(), kReforged, f.session.Profile())));
+    CHECK(f.session.Profile() == kReforged);
+    CHECK(wem::SameReflected(f.Doc(), original));
+}
+
+TEST_CASE("a session on another profile stays there when the HD set is converted",
+          "[profile_edits][definitive]") {
+    Fixture f;
+    REQUIRE(f.Activate(kClassic));
+    REQUIRE(f.session.Commit(edit::ConvertProfile(f.Doc(), kDefinitive, f.session.Profile())));
+    CHECK(f.session.Profile() == kClassic);
+    CHECK(f.Doc().carries(kDefinitive));
+    REQUIRE(f.session.Undo());
+    CHECK(f.session.Profile() == kClassic);
+    CHECK(f.Doc().carries(kReforged));
+}
+
+TEST_CASE("Definitive added from Reforged is a copy, and Reforged from Definitive", "[profile_edits][definitive]") {
+    Fixture f;
+    const wem::Document original = f.Doc();
+    const std::vector<u8> written = Written(f.Doc(), kReforged);
+
+    wem::Diagnostics report;
+    REQUIRE(f.Add(kDefinitive, kReforged, &report));
+    // Nothing derived, so nothing to warn of: the HD material's SD neighbour
+    // would fold into a PBR body on its way to any other profile.
+    CHECK(report.bySeverity(wem::Severity::Warning).empty());
+    CHECK(f.Doc().carries(kReforged));
+    CHECK(ChannelsOf(f.Model(), kDefinitive) == ChannelsOf(f.Model(), kReforged));
+    CHECK(TracksOf(f.Doc(), kDefinitive) == TracksOf(f.Doc(), kReforged));
+    CHECK(DrawnWherever(f.Model(), kReforged, kDefinitive));
+    CHECK(DrawnWherever(f.Model(), kDefinitive, kReforged));
+    CHECK(DanglingTracks(f.Doc()) == 0u);
+    CHECK(ErrorsOf(f.Doc()) == 0u);
+    CHECK(Written(f.Doc(), kDefinitive) == written);
+    CHECK(f.session.Profile() == kReforged);
+
+    // Edited as Definitive with Reforged deleted, the same model again.
+    REQUIRE(f.Activate(kDefinitive));
+    REQUIRE(f.Remove(kReforged));
+    CHECK(Written(f.Doc(), kDefinitive) == written);
+    REQUIRE(f.Add(kReforged, kDefinitive));
+    CHECK(Written(f.Doc(), kReforged) == written);
+
+    while (f.session.CanUndo())
+        REQUIRE(f.session.Undo());
+    CHECK(wem::SameReflected(f.Doc(), original));
 }
 
 // ---- A main profile of another game converts the clips (G-G, the undo half) --------

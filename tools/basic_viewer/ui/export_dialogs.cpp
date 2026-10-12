@@ -382,10 +382,12 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     if (o.held && held) {
         // What the row costs, said on the row: a set the model carries
         // is written as it is, and one it does not is derived.
-        const wem::ProfileId chosen =
-            o.profile == 0 ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
-        ImGui::TextDisabled("%s", i18n::tr(held->carries(chosen) ? "dialog.mdx.carried"
-                                                                 : "dialog.mdx.derived"));
+        // The HD row is carried under either of its names: Definitive is
+        // written as the Reforged file it is.
+        const bool carried = o.profile == 0 ? held->carries(wem::ProfileId::Wc3Classic)
+                                            : held->carries(wem::ProfileId::Wc3Reforged) ||
+                                                  held->carries(wem::ProfileId::Wc3Definitive);
+        ImGui::TextDisabled("%s", i18n::tr(carried ? "dialog.mdx.carried" : "dialog.mdx.derived"));
     } else if (!o.classic) {
         ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.classic_soon"));
     } else if (o.profile == 0) {
@@ -536,7 +538,7 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
     options.flipbookRate = static_cast<FlipbookRate>(o.flipbookRate);
     options.bakeQuality = static_cast<BakeQuality>(o.bakeQuality);
     options.hiveMdl = o.mdl && o.dialect == 1;
-    const bool popcorn = o.wow && options.profile == wem::ProfileId::Wc3Reforged &&
+    const bool popcorn = o.wow && wem::IsWc3Hd(options.profile) &&
                          !o.cornSyrupFound.empty() && o.particles == 1;
     options.particles = popcorn ? MdxParticles::PopcornFx : MdxParticles::Pre2;
     options.keepEffectSources = popcorn && o.keepEffectSources;

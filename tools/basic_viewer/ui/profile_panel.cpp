@@ -164,6 +164,8 @@ void ProfilePanel::BuildDetails(edit::EditSession& session) {
     }
     if (profile == wem::ProfileId::Generic)
         Note("profiles.detail.generic");
+    if (profile == wem::ProfileId::Wc3Definitive)
+        Note("profiles.detail.definitive");
     ImGui::Spacing();
 
     if (!row.carried) {
@@ -184,6 +186,17 @@ void ProfilePanel::BuildDetails(edit::EditSession& session) {
             ImGui::SetTooltip("%s", T("profiles.derive_from.tip"));
         if (CommandButton("profiles.add", "profiles.add.tip", edit::CanAddProfile(document, profile, from)))
             app.Edit().AddProfile(profile, from);
+        // Reforged and Definitive hold the same materials, so one is made of
+        // the other by name alone: offered where there is one to rename. On
+        // its own line: the label names a profile, and is long in any catalog.
+        if (const wem::ProfileId twin = edit::ConvertSource(document, profile); twin != wem::ProfileId::Count) {
+            char label[160];
+            std::snprintf(label, sizeof(label), T("profiles.convert"), T(edit::ProfileNameKey(twin)));
+            if (ImGui::Button(label))
+                app.Edit().ConvertProfile(profile);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("profiles.convert.tip"));
+        }
         return;
     }
     if (CommandButton("profiles.activate", "profiles.activate.tip",

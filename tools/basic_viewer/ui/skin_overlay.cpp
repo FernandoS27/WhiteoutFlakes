@@ -1016,7 +1016,8 @@ bool SkinOverlay::AskFirst(edit::SkinAskCommand command, const char* methodKey,
     const edit::SkinAsk ask =
         edit::SkinAskOf(command, document.models[session->ModelIndex()], session->SkinPicks(),
                         session->AllPoints(), MirrorOf(session->SkinTools()), sources,
-                        document.carries(wem::ProfileId::Wc3Reforged));
+                        document.carries(wem::ProfileId::Wc3Reforged) ||
+                            document.carries(wem::ProfileId::Wc3Definitive));
     if (!ask.ask)
         return false;
     ask_ = ask;

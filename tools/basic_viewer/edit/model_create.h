@@ -42,7 +42,7 @@ std::span<const wem::ProfileId> NewModelProfiles();
 
 /// What New asks for.
 struct NewModelSpec {
-    /// Warcraft III's classic generation, of the three: it is the profile the
+    /// Warcraft III's classic generation, of those offered: it is the profile the
     /// largest body of Warcraft III content is authored in, and an `.mdx`
     /// written at its version is one every build of the game reads.
     wem::ProfileId profile = wem::ProfileId::Wc3Classic;

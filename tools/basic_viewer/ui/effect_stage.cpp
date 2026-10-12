@@ -244,7 +244,7 @@ bool EffectStage::Spawn(State& state, bool keep) {
     // SD-HDR, as the material preview's cells take them.
     renderer::SceneManager& scene = service.SceneAt(state.scene);
     const renderer::SceneManager& document = service.SceneAt(state.document);
-    scene.SetRenderMode(state.profile == wem::ProfileId::Wc3Reforged ? RenderMode::HD : RenderMode::SD);
+    scene.SetRenderMode(wem::IsWc3Hd(state.profile) ? RenderMode::HD : RenderMode::SD);
     scene.SetArtTier(document.EffectiveArtTier());
     if (const std::optional<bool> sdHdr = document.SceneHdrInSdOverride())
         scene.SetSceneHdrInSdOverride(*sdHdr);

@@ -553,6 +553,31 @@ TEST_CASE("a quadruped's front legs are legs", "[rig][detect]") {
     CHECK(rig[back].role == Role::End);
 }
 
+TEST_CASE("a backdrop bone overhead does not make a biped's arms legs", "[rig][detect]") {
+    // P1 measures the hands against the feet by the figure's height. A portrait
+    // model stands a `Portrait_Background` bone six heights up: counted, the
+    // hands are "level" with the feet and the arms read as legs.
+    Rig rig;
+    const u32 pelvis = rig.Root("pelvis", {0, 0, 50});
+    const u32 chest = rig.Add("bone_chest", pelvis, {0, 0, 80});
+    const u32 upper = rig.Add("L_upr_arm", chest, {0, 20, 85});
+    const u32 lower = rig.Add("L_lwr_arm", upper, {0, 22, 70});
+    const u32 hand = rig.Add("bone_hand_left", lower, {0, 22, 55});
+    const u32 thigh = rig.Add("L_leg_01_bind_jnt", pelvis, {0, 10, 45});
+    const u32 shin = rig.Add("L_leg_02_bind_jnt", thigh, {0, 10, 25});
+    const u32 foot = rig.Add("bone_leg_left", shin, {0, 10, 5});
+    rig.Add("Portrait_Background", pelvis, {-300, 0, 800});
+    rig.Detect();
+    for (const u32 n : {upper, lower, hand}) {
+        CAPTURE(n);
+        CHECK(rig[n].limb == Limb::Arm);
+    }
+    for (const u32 n : {thigh, shin, foot}) {
+        CAPTURE(n);
+        CHECK(rig[n].limb == Limb::Leg);
+    }
+}
+
 TEST_CASE("a root that holds its offset in the clips rides, and one that drifts does not",
           "[rig][detect]") {
     // Where the names are silent (§3.4): a root rides the node whose offset to

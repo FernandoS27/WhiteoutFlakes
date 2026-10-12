@@ -25,6 +25,7 @@
 #include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/parser.h>
+#include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/validate.h>
 #include <whiteout/models/wem/writer.h>
 
@@ -459,6 +460,74 @@ TEST_CASE("export dispatches on the adapter and refuses what it does not know", 
 
     const wem::Diagnostics report = wem::Validate(*exported.document, wem::ValidateLevel::Profile);
     CHECK_FALSE(report.hasErrors());
+}
+
+TEST_CASE("a model read from the Definitive tier is the Definitive profile", "[wem][definitive]") {
+    // An HD material, so the file declares a Reforged set to name.
+    mdx::Model model = QuadModel();
+    model.version = 1100;
+    mdx::Layer& layer = model.materials.front().layers.front();
+    layer.shader = mdx::Layer::ShaderType::HD;
+    layer.is_hd = true;
+    layer.textureAnimationId = 0xFFFFFFFF;
+    for (u32 s = 0; s < 6; ++s) {
+        mdx::Layer::SubTexture slot;
+        slot.textureId = 0;
+        slot.slot = static_cast<mdx::Layer::SlotType>(s);
+        layer.subTextures.push_back(slot);
+    }
+    MdxModelAdapter adapter(model);
+
+    // The file alone reads as Reforged, and the host that knows where it lives
+    // says the rest.
+    const WemExportResult plain = ExportModelToWem(adapter);
+    REQUIRE(plain.ok());
+    REQUIRE(plain.document->carries(wem::ProfileId::Wc3Reforged));
+    WemExportOptions options;
+    options.artTier = Wc3ArtTier::Definitive;
+    const WemExportResult named = ExportModelToWem(adapter, nullptr, options);
+    REQUIRE(named.ok());
+    CHECK(named.document->carries(wem::ProfileId::Wc3Definitive));
+    CHECK_FALSE(named.document->carries(wem::ProfileId::Wc3Reforged));
+    CHECK(named.document->defaultProfile == wem::ProfileId::Wc3Definitive);
+    CHECK_FALSE(wem::Validate(*named.document, wem::ValidateLevel::Profile).hasErrors());
+    options.artTier = Wc3ArtTier::Reforged;
+    CHECK(ExportModelToWem(adapter, nullptr, options).document->carries(wem::ProfileId::Wc3Reforged));
+
+    // The profile is HD and states its tier; the other two leave it to the host.
+    CHECK(WemProfileIsHd(wem::ProfileId::Wc3Definitive));
+    CHECK(WemProfileArtTier(wem::ProfileId::Wc3Definitive) == Wc3ArtTier::Definitive);
+    CHECK_FALSE(WemProfileArtTier(wem::ProfileId::Wc3Reforged).has_value());
+    CHECK_FALSE(WemProfileArtTier(wem::ProfileId::Wc3Classic).has_value());
+    CHECK(Wc3HdProfileForTier(Wc3ArtTier::Definitive) == wem::ProfileId::Wc3Definitive);
+    CHECK(Wc3HdProfileForTier(Wc3ArtTier::Reforged) == wem::ProfileId::Wc3Reforged);
+    CHECK(MdxVersionForWemProfile(wem::ProfileId::Wc3Definitive) == MdxVersionForWemProfile(wem::ProfileId::Wc3Reforged));
+
+    // It opens as itself, and as Reforged by a copy of its set rather than a
+    // derive: the same file either way.
+    WemDocument holder;
+    holder.document = *named.document;
+    holder.name = "fixture.wem";
+    CHECK(DefaultWemProfile(holder.document) == wem::ProfileId::Wc3Definitive);
+    CHECK(WemDeriveSource(holder.document, wem::ProfileId::Wc3Reforged) == wem::ProfileId::Wc3Definitive);
+    const WemSourceResult own = BuildWemSource(holder, wem::ProfileId::Wc3Definitive);
+    INFO(own.error);
+    REQUIRE(own.ok());
+    CHECK(own.hd);
+    CHECK_FALSE(own.derived);
+    const WemSourceResult copied = BuildWemSource(holder, wem::ProfileId::Wc3Reforged);
+    INFO(copied.error);
+    REQUIRE(copied.ok());
+    CHECK(copied.hd);
+    CHECK_FALSE(copied.derived);
+    const wem::MdxConverter converter;
+    wem::Document staged = holder.document;
+    REQUIRE(wem::DeriveProfile(staged, wem::ProfileId::Wc3Definitive, wem::ProfileId::Wc3Reforged).ok);
+    const wem::Result<std::vector<u8>> asDefinitive = converter.exportToBytes(staged, wem::ProfileId::Wc3Definitive, 0);
+    const wem::Result<std::vector<u8>> asReforged = converter.exportToBytes(staged, wem::ProfileId::Wc3Reforged, 0);
+    REQUIRE(asDefinitive.ok());
+    REQUIRE(asReforged.ok());
+    CHECK(*asDefinitive.value == *asReforged.value);
 }
 
 TEST_CASE("export optimizes the conversion only when asked", "[wem]") {

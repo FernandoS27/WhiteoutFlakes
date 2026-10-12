@@ -124,19 +124,22 @@ wem::Document Wc3Document() {
 // §1.1 — the scope
 // ---------------------------------------------------------------------------
 
-TEST_CASE("the two Warcraft III profiles and Generic are in scope", "[edit]") {
+TEST_CASE("the Warcraft III profiles and Generic are in scope", "[edit]") {
     for (u32 i = 0; i < static_cast<u32>(wem::ProfileId::Count); ++i) {
         const auto profile = static_cast<wem::ProfileId>(i);
         const bool wanted = profile == wem::ProfileId::Wc3Classic ||
                             profile == wem::ProfileId::Wc3Reforged ||
+                            profile == wem::ProfileId::Wc3Definitive ||
                             profile == wem::ProfileId::Generic;
         INFO(wem::Profile(profile).name);
         CHECK(edit::EditableProfile(profile) == wanted);
         // What the actor is built as: a Warcraft III file, always.
         const wem::ProfileId drawn = edit::DrawnProfile(profile);
         if (wanted)
-            CHECK((drawn == wem::ProfileId::Wc3Classic || drawn == wem::ProfileId::Wc3Reforged));
+            CHECK(wem::IsWc3(drawn));
     }
+    // Definitive is drawn as itself: its file is Reforged's, its art is not.
+    CHECK(edit::DrawnProfile(wem::ProfileId::Wc3Definitive) == wem::ProfileId::Wc3Definitive);
     CHECK(edit::DrawnProfile(wem::ProfileId::Generic) == wem::ProfileId::Wc3Reforged);
     CHECK(edit::DrawnProfile(wem::ProfileId::Wc3Classic) == wem::ProfileId::Wc3Classic);
 }

@@ -58,7 +58,8 @@ struct MdxExportReport : ConversionReport {
 MdxExportReport ExportModelAsMdx(const MdxExportRequest& request);
 
 /// @brief The file extension @p profile's textures are written in — ".dds" for
-///        Reforged, ".blp" (BLP1) for classic. Empty for anything else.
+///        Reforged and Definitive, ".blp" (BLP1) for classic. Empty for anything
+///        else.
 const char* Wc3TextureExtension(::whiteout::models::wem::ProfileId profile);
 
 } // namespace whiteout::flakes

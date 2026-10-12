@@ -711,7 +711,8 @@ std::vector<PhysicsProblem> FindProblems(const wem::Document& document, u32 mode
 
     // The Fracture's (EDIT_MODE_FRACTURE_DESIGN.md §15). Its clip is the one
     // its start is keyed in: the rig's drop, or each piece's own release.
-    const bool toWc3 = Targets(document, wem::ProfileId::Wc3Classic) || Targets(document, wem::ProfileId::Wc3Reforged);
+    const bool toWc3 = Targets(document, wem::ProfileId::Wc3Classic) || Targets(document, wem::ProfileId::Wc3Reforged) ||
+                       Targets(document, wem::ProfileId::Wc3Definitive);
     const bool toWow = Targets(document, wem::ProfileId::Wow);
     const bool toClassic = Targets(document, wem::ProfileId::Wc3Classic);
     for (const wem::PhysicsRig& rig : physics.rigs) {

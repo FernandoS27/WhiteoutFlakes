@@ -469,7 +469,7 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     target.bounds = from.bounds;
     doc.bounds = from.bounds;
     if (options.checker > 0.0f) {
-        u32 version = profile == wem::ProfileId::Wc3Reforged ? 1000u : 800u;
+        u32 version = wem::IsWc3Hd(profile) ? 1000u : 800u;
         if (!target.profileSets.front().materials.empty())
             if (const auto* block =
                     std::get_if<wem::native::MdxMaterial>(&target.profileSets.front().materials.front().Native()))

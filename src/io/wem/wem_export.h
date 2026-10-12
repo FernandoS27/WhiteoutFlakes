@@ -87,6 +87,11 @@ struct WemExportOptions {
     /// is the result -- entering Edit Mode, File ▸ Export ▸ WEM -- and by
     /// nothing that goes through WEM on its way to another format.
     std::optional<wem::OptimizeOptions> optimize;
+
+    /// Warcraft III only: the art tier the model is read from, which names its
+    /// HD set (`NameWc3ArtTier`): Definitive's is `Wc3Definitive`. Unset, the
+    /// set is Reforged's, as the file alone reads.
+    std::optional<Wc3ArtTier> artTier;
 };
 
 /// One line for an export's key reduction: the keys before and after and the

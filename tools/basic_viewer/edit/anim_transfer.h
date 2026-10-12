@@ -12,7 +12,9 @@
 // world turn away from the donor's bind is carried onto ours, and the key that
 // lands it is solved the way a gizmo drag solves one (`SolveKey`), so pivot
 // rigs, explicit binds and don't-inherit flags are all the sampler's problem.
-// Only the body translates; its motion is scaled by the two rigs' heights.
+// The body travels as the donor's does, and a bone the donor moves under its
+// parent (a blinking eyelid, a swaying hip) moves as far under ours; both are
+// scaled by the two rigs' heights.
 //
 // The undo step keeps the model's clip list and channel table whole, before
 // and after: a transfer appends, replaces or removes many clips and adds
@@ -91,7 +93,8 @@ struct AnimTransferOptions {
     /// bind: a T-pose donor on an A-pose figure keeps its arms out of the body.
     bool matchBind = true;
     /// Motion measured from both models' Stand at its first frame rather than
-    /// from their binds, when both have a Stand.
+    /// from their binds, when both have a Stand and are posed more alike there
+    /// than in their binds. Two models on one skeleton share a bind.
     bool fromStand = true;
     /// Scale keys carried as the donor's ratio to its rest.
     bool scale = true;
@@ -123,7 +126,8 @@ struct AnimTransferReport {
     u32 keys = 0;
     /// The turn about +Z that faces the donor the way we face, in degrees.
     f32 facingDegrees = 0.0f;
-    /// Our height over the donor's: what the body's travel was scaled by.
+    /// Our height over the donor's, each over its matched joints: what the
+    /// body's travel and every bone's own move were scaled by.
     f32 heightRatio = 1.0f;
     /// Whether the motion was measured from both Stands (`fromStand`).
     bool fromStand = false;

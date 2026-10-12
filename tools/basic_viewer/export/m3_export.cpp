@@ -1054,8 +1054,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     if (options.textures)
         plans = PlanTextures(document, io::PathToUtf8(subject.outPath.stem()));
 
-    const bool warcraft = document.defaultProfile == wem::ProfileId::Wc3Classic ||
-                          document.defaultProfile == wem::ProfileId::Wc3Reforged;
+    const bool warcraft = wem::IsWc3(document.defaultProfile);
 
     // Unconditional: it also puts emitter nodes back under their parents, which
     // their bones need whether or not anything rides them.

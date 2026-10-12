@@ -202,13 +202,14 @@ Vector3f FacingOf(const wem::Model& model, std::span<const Matrix44f> rest) {
     return forward.length() < 1e-5f ? Vector3f{0, 0, 0} : forward.normalized();
 }
 
-/// The joints' extent along +Z at rest.
-f32 HeightOf(const wem::Model& model, std::span<const Matrix44f> rest) {
+/// The extent along +Z of @p joints at rest: the matched ones, so that a
+/// portrait's backdrop bone far overhead is not the figure's height.
+f32 HeightOf(std::span<const Matrix44f> rest, std::span<const u32> joints) {
     f32 lo = 0.0f;
     f32 hi = 0.0f;
     bool any = false;
-    for (u32 n = 0; n < model.nodes.size() && n < rest.size(); ++n) {
-        if (!TransfersNode(model.nodes.nodes[n]))
+    for (const u32 n : joints) {
+        if (n >= rest.size())
             continue;
         const f32 z = OriginOf(rest[n]).z;
         lo = any ? std::min(lo, z) : z;
@@ -218,22 +219,65 @@ f32 HeightOf(const wem::Model& model, std::span<const Matrix44f> rest) {
     return any ? hi - lo : 0.0f;
 }
 
-/// @p node's frame composed again from its parent's and its own track values,
-/// exactly as `PoseNodes` composes it. A camera keeps the frame it was posed at.
-void Recompose(const wem::NodeTree& tree, NodePose& pose, u32 node) {
+/// @p node's frame composed from its parent's and its own track values,
+/// exactly as `PoseNodes` composes it, with @p t for its translation.
+Matrix44f ComposedWith(const wem::NodeTree& tree, const NodePose& pose, u32 node, const Vector3f& t) {
     const u32 count = tree.size();
     const wem::Node& self = tree.nodes[node];
-    if (self.kind == wem::NodeKind::Camera)
-        return;
     const auto pivotOf = [&](u32 n) {
         return tree.rig == wem::RigConvention::PivotRelative ? tree.nodes[n].pivot : tree.worldBind(n).translation;
     };
     const u32 parent = self.parent;
     const bool rooted = parent < count && parent != node && tree.nodes[parent].kind != wem::NodeKind::Camera;
-    pose.frame[node] = io::ComposeNode(rooted ? pose.frame[parent] : Matrix44f::identity(),
-                                       rooted ? pivotOf(parent) : Vector3f{0, 0, 0}, pivotOf(node), pose.t[node],
-                                       pose.r[node], pose.s[node], MdxNodeFlags(self))
-                           .frame;
+    return io::ComposeNode(rooted ? pose.frame[parent] : Matrix44f::identity(),
+                           rooted ? pivotOf(parent) : Vector3f{0, 0, 0}, pivotOf(node), t, pose.r[node],
+                           pose.s[node], MdxNodeFlags(self))
+        .frame;
+}
+
+/// @p node's frame composed again. A camera keeps the frame it was posed at.
+void Recompose(const wem::NodeTree& tree, NodePose& pose, u32 node) {
+    if (tree.nodes[node].kind != wem::NodeKind::Camera)
+        pose.frame[node] = ComposedWith(tree, pose, node, pose.t[node]);
+}
+
+/// How far @p node's own translation carries it in the world from where
+/// @p from would stand it: what an eyelid's blink or a hip's sway is, apart
+/// from every turn above it.
+Vector3f Carried(const wem::NodeTree& tree, const NodePose& pose, u32 node, const Vector3f& from) {
+    return OriginOf(ComposedWith(tree, pose, node, pose.t[node])) - OriginOf(ComposedWith(tree, pose, node, from));
+}
+
+/// How unlike two figures are posed, in radians: the angle between each driven
+/// bone's line from its nearest driven ancestor in ours and in the donor's
+/// faced our way, averaged by the bone's length. Zero for one skeleton in one
+/// pose, whatever its size.
+f32 Unlikeness(const wem::NodeTree& ours, const wem::NodeTree& theirs, std::span<const u32> source,
+               std::span<const u32> driven, std::span<const Matrix44f> ourFrames,
+               std::span<const Matrix44f> theirFrames, const Quaternion& facing) {
+    std::vector<u8> isDriven(ours.size(), 0);
+    for (const u32 t : driven)
+        isDriven[t] = 1;
+    f32 sum = 0.0f;
+    f32 weight = 0.0f;
+    for (const u32 t : driven) {
+        u32 above = ours.nodes[t].parent;
+        for (u32 guard = 0; above < ours.size() && !isDriven[above] && guard < ours.size(); ++guard) {
+            const u32 next = ours.nodes[above].parent;
+            above = next == above ? wem::kInvalidNode : next;
+        }
+        if (above >= ours.size() || above == t || !isDriven[above] || !IsBelow(theirs, source[t], source[above]))
+            continue;
+        const Vector3f mine = OriginOf(ourFrames[t]) - OriginOf(ourFrames[above]);
+        const Vector3f other =
+            Rotated(facing, OriginOf(theirFrames[source[t]]) - OriginOf(theirFrames[source[above]]));
+        const f32 length = mine.length();
+        if (length < 1e-4f || other.length() < 1e-4f)
+            continue;
+        sum += length * std::acos(std::clamp(mine.dot(other) / (length * other.length()), -1.0f, 1.0f));
+        weight += length;
+    }
+    return weight > 0.0f ? sum / weight : 0.0f;
 }
 
 /// A `Ref_Head` or a `Head Ref`: an attachment point named for where it sits,
@@ -375,6 +419,15 @@ std::string Lower(std::string text) {
     return text;
 }
 
+/// An animation's name as the game matches it: any case, and the spaces an
+/// exporter left around it dropped (`Stand ` is the Stand).
+std::string ClipKey(const std::string& name) {
+    const usize first = name.find_first_not_of(' ');
+    if (first == std::string::npos)
+        return {};
+    return Lower(name.substr(first, name.find_last_not_of(' ') - first + 1));
+}
+
 /// The model's Stand: one named just that, or failing it the first whose name
 /// starts with it (`Stand - 1`, `stand_a`).
 u32 StandOf(const wem::Document& document, u32 model) {
@@ -383,7 +436,7 @@ u32 StandOf(const wem::Document& document, u32 model) {
         const wem::Clip& clip = document.clips[c];
         if (clip.model != model || IsGlobalLoop(clip))
             continue;
-        const std::string name = Lower(clip.name);
+        const std::string name = ClipKey(clip.name);
         if (name == "stand")
             return c;
         if (name.rfind("stand", 0) == 0 && first == wem::kInvalidIndex)
@@ -451,12 +504,12 @@ void CarryOwnChannels(wem::Document& document, u32 model, u32 clip, const wem::C
     }
 }
 
-/// Our animation @p name would replace: same name, any case.
+/// Our animation @p name would replace: the same name as the game reads it.
 u32 SameNamed(const wem::Document& document, u32 model, const std::string& name) {
-    const std::string wanted = Lower(name);
+    const std::string wanted = ClipKey(name);
     for (u32 c = 0; c < document.clips.size(); ++c) {
         const wem::Clip& clip = document.clips[c];
-        if (clip.model == model && !IsGlobalLoop(clip) && Lower(clip.name) == wanted)
+        if (clip.model == model && !IsGlobalLoop(clip) && ClipKey(clip.name) == wanted)
             return c;
     }
     return wem::kInvalidIndex;
@@ -817,7 +870,8 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
 
     // Both rests as the sampler poses them: the frame a node stands in when no
     // key moves it, which is the pose the mesh is bound in.
-    const std::vector<Matrix44f> ourRest = PoseNodes(target, model, PoseTime{}).frame;
+    const NodePose ourRestPose = PoseNodes(target, model, PoseTime{});
+    const std::vector<Matrix44f>& ourRest = ourRestPose.frame;
     const NodePose theirRestPose = PoseNodes(source, sourceModel, PoseTime{});
     const std::vector<Matrix44f>& theirRest = theirRestPose.frame;
     const wem::Model& ourModel = target.models[model];
@@ -831,21 +885,37 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
         const f32 sine = cross(theirFacing, ourFacing).z;
         report.facingDegrees = std::atan2(sine, theirFacing.dot(ourFacing)) * 180.0f / kPi;
     }
-    const f32 ourHeight = HeightOf(ourModel, ourRest);
-    const f32 theirHeight = HeightOf(donor, theirRest);
+    std::vector<u32> drivers;
+    for (const u32 t : driven)
+        drivers.push_back(map.source[t]);
+    const f32 ourHeight = HeightOf(ourRest, driven);
+    const f32 theirHeight = HeightOf(theirRest, drivers);
     report.heightRatio = theirHeight > 1e-4f && ourHeight > 1e-4f ? ourHeight / theirHeight : 1.0f;
 
     // The pose each figure's motion is measured from: both Stands' first frame
-    // when both have one (`fromStand`), their binds otherwise. A game's bind is
-    // whatever its rig was modelled in, a Reaper's leaning 48 degrees off its
-    // stance; every Stand stands.
+    // (`fromStand`) when the two are more alike there than in their binds, the
+    // binds otherwise. A game's bind is whatever its rig was modelled in, a
+    // Reaper's leaning 48 degrees off its stance, and every Stand stands. But
+    // two models on one skeleton share a bind and seldom a stance, and a new
+    // model's Stand is often its bind: measured from there, an archer's turned
+    // hips and feet never reach it.
     const u32 ourStand = StandOf(target, model);
     const u32 theirStand = StandOf(source, sourceModel);
-    report.fromStand = options.fromStand && ourStand != wem::kInvalidIndex && theirStand != wem::kInvalidIndex;
-    const std::vector<Matrix44f> ourRef =
-        report.fromStand ? PoseNodes(target, model, PoseTime{ourStand, 0, 0}).frame : ourRest;
-    const NodePose theirRefPose =
-        report.fromStand ? PoseNodes(source, sourceModel, PoseTime{theirStand, 0, 0}) : theirRestPose;
+    NodePose ourRefPose = ourRestPose;
+    NodePose theirRefPose = theirRestPose;
+    if (options.fromStand && ourStand != wem::kInvalidIndex && theirStand != wem::kInvalidIndex) {
+        NodePose ourStance = PoseNodes(target, model, PoseTime{ourStand, 0, 0});
+        NodePose theirStance = PoseNodes(source, sourceModel, PoseTime{theirStand, 0, 0});
+        const auto unlike = [&](const NodePose& mine, const NodePose& other) {
+            return Unlikeness(ourModel.nodes, theirs, map.source, driven, mine.frame, other.frame, facing);
+        };
+        if (unlike(ourStance, theirStance) < unlike(ourRestPose, theirRestPose)) {
+            report.fromStand = true;
+            ourRefPose = std::move(ourStance);
+            theirRefPose = std::move(theirStance);
+        }
+    }
+    const std::vector<Matrix44f>& ourRef = ourRefPose.frame;
     const std::vector<Matrix44f>& theirRef = theirRefPose.frame;
 
     // Each driven bone's rest, first turned to point where the donor's bone
@@ -853,6 +923,9 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
     // a pelvis or a chest points at no one child, and aiming it at the first
     // tips the whole figure.
     const std::vector<std::vector<u32>> ourChildren = ChildrenOf(ourModel.nodes);
+    const auto drivenChild = [&](u32 c) {
+        return c < map.source.size() && map.source[c] < theirs.size() && TransfersNode(ourModel.nodes.nodes[c]);
+    };
     std::vector<Quaternion> ourBind(ourCount, Quaternion::identity());
     for (const u32 t : driven) {
         ourBind[t] = TurnOf(ourRef[t]);
@@ -862,11 +935,18 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
         u32 child = wem::kInvalidNode;
         u32 count = 0;
         for (const u32 c : ourChildren[t])
-            if (c < map.source.size() && map.source[c] < theirs.size() && TransfersNode(ourModel.nodes.nodes[c])) {
+            if (drivenChild(c)) {
                 child = c;
                 ++count;
             }
         if (count != 1 || !IsBelow(theirs, map.source[child], s))
+            continue;
+        // A bone neither rig record names is a segment only as a link of a
+        // chain (a tail, a finger): a jaw over its one lip handle points at
+        // nothing, and aiming it opens the mouth.
+        const bool named = ourModel.nodes.nodes[t].rig.role != wem::RigRole::None ||
+                           theirs.nodes[s].rig.role != wem::RigRole::None;
+        if (!named && std::none_of(ourChildren[child].begin(), ourChildren[child].end(), drivenChild))
             continue;
         const Vector3f mine = OriginOf(ourRef[child]) - OriginOf(ourRef[t]);
         const Vector3f theirsDir = Rotated(facing, OriginOf(theirRef[map.source[child]]) - OriginOf(theirRef[s]));
@@ -877,20 +957,18 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
     // pelvis and turret move together, whichever donor node each took), or
     // failing that every driven node with no driven ancestor.
     std::vector<u32> roots;
-    if (options.rootMotion) {
-        for (const u32 t : driven)
-            if (theirs.nodes[map.source[t]].rig.role == wem::RigRole::Body ||
-                ourModel.nodes.nodes[t].rig.role == wem::RigRole::Body)
+    for (const u32 t : driven)
+        if (theirs.nodes[map.source[t]].rig.role == wem::RigRole::Body ||
+            ourModel.nodes.nodes[t].rig.role == wem::RigRole::Body)
+            roots.push_back(t);
+    if (roots.empty())
+        for (const u32 t : driven) {
+            bool top = true;
+            for (const u32 other : driven)
+                top = top && !(other != t && IsBelow(ourModel.nodes, t, other));
+            if (top)
                 roots.push_back(t);
-        if (roots.empty())
-            for (const u32 t : driven) {
-                bool top = true;
-                for (const u32 other : driven)
-                    top = top && !(other != t && IsBelow(ourModel.nodes, t, other));
-                if (top)
-                    roots.push_back(t);
-            }
-    }
+        }
 
     // Every node parents first, and which of them are driven or carry travel:
     // one pass per sample poses the figure and solves each key against the
@@ -902,9 +980,15 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
     std::vector<u32> slot(ourCount, ~0u);
     for (u32 i = 0; i < driven.size(); ++i)
         slot[driven[i]] = i;
+    // The body travels through the world when asked to (`rootMotion`); every
+    // other bone the donor moves is moved as far under its own parent.
+    std::vector<u8> body(ourCount, 0);
     std::vector<u8> travels(ourCount, 0);
-    for (const u32 r : roots)
-        travels[r] = 1;
+    for (const u32 r : roots) {
+        body[r] = 1;
+        travels[r] = options.rootMotion ? 1 : 0;
+    }
+    const f32 still = std::max(theirHeight * 1e-4f, 1e-5f);
 
     const f32 step = 1000.0f / static_cast<f32>(std::max<u32>(options.fps, 1));
     for (u32 n = 0; n < clips.size(); ++n) {
@@ -994,10 +1078,18 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
         std::vector<Baked> scales(driven.size());
         std::vector<Baked> moves(driven.size());
         std::vector<u8> scaled(driven.size(), 0);
+        // The bones the donor's own translation moves in this clip: a blinking
+        // eyelid, a swaying hip. The rest keep whatever ours play.
+        std::vector<u8> shifts(driven.size(), 0);
         for (u32 i = 0; i < driven.size(); ++i) {
             turns[i] = {driven[i], kTrsRotation, {}};
             scales[i] = {driven[i], kTrsScale, {}};
             moves[i] = {driven[i], kTrsTranslation, {}};
+            const u32 s = map.source[driven[i]];
+            if (!body[driven[i]])
+                shifts[i] = std::any_of(theirPoses.begin(), theirPoses.end(), [&](const NodePose& pose) {
+                    return Carried(theirs, pose, s, theirRefPose.t[s]).length() > still;
+                });
         }
         for (usize k = 0; k < ms.size(); ++k) {
             // Rest and global loops once; the driven values replace theirs as
@@ -1051,6 +1143,19 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
                     ours.t[t] = Load<Vector3f>(value);
                     moves[i].values.push_back(std::move(value));
                     Recompose(ourModel.nodes, ours, t);
+                } else if (shifts[i]) {
+                    // The donor's own move of this bone, as far in the world,
+                    // from where our reference pose stands ours.
+                    wem::Transform move;
+                    move.translation =
+                        Rotated(facing, Carried(theirs, theirPose, s, theirRefPose.t[s])) * report.heightRatio;
+                    ours.t[t] = ourRefPose.t[t];
+                    Recompose(ourModel.nodes, ours, t);
+                    std::vector<u8> value = SolveKey(SolveFrameOf(ourModel.nodes, ours, t), KeyTool::Move,
+                                                     wem::ToMatrix(move), Vector3f{1, 1, 1});
+                    ours.t[t] = Load<Vector3f>(value);
+                    moves[i].values.push_back(std::move(value));
+                    Recompose(ourModel.nodes, ours, t);
                 }
             }
         }
@@ -1058,7 +1163,7 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
             report.keys += WriteBaked(target, model, landed, ms, turns[i], written);
             if (options.scale && scaled[i])
                 report.keys += WriteBaked(target, model, landed, ms, scales[i], written);
-            if (travels[driven[i]])
+            if (travels[driven[i]] || shifts[i])
                 report.keys += WriteBaked(target, model, landed, ms, moves[i], written);
         }
     }

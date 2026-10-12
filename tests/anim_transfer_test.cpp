@@ -4,9 +4,11 @@
 // The equivalence reads names through their sides and wrappers, then the rig
 // record, then the chains. The bake is judged by what the sampler draws: every
 // driven bone of ours turns in the world as the donor's turns (faced our way),
-// the body travels the donor's distance scaled by the heights, Union lands a
-// clip where the same-named one stood, Replace also removes the rest of ours,
-// and the journal undoes it to the byte.
+// the body travels the donor's distance scaled by the heights, a bone the
+// donor moves under its parent moves as far under ours, the motion is measured
+// from whichever of bind and Stand the two models agree in, Union lands a clip
+// where the same-named one stood, Replace also removes the rest of ours, and
+// the journal undoes it to the byte.
 //
 // Device-free.
 // ============================================================================
@@ -401,6 +403,185 @@ TEST_CASE("Match Bind points our bones where the donor's point at rest", "[works
     CHECK(upper.z == Approx(0.0f).margin(1e-3));
 }
 
+TEST_CASE("A bone the donor moves under its parent moves as far under ours", "[workshop]") {
+    // The donor's hand slides along its forearm through the Walk, as an eyelid
+    // blinks or a hip sways: ours, twice the size, slides twice as far.
+    mdx::Model moving = Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0});
+    moving.bones[4].node.translationTracks =
+        MakeTrack<Vector3f>(mdx::InterpolationType::Linear, {2000, 3000}, {Vector3f{0, 0, 0}, Vector3f{0, 3, 6}});
+    const wem::Document donor = Document(moving);
+    const u32 donorWalk = ClipNamed(donor, "Walk");
+    for (const bool rootMotion : {true, false}) {
+        DYNAMIC_SECTION("root motion " << (rootMotion ? "on" : "off")) {
+            wem::Document ours = Document(Model(Figure(kOurs, true, 2.0f), false, {}));
+            const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+            edit::AnimTransferOptions options;
+            options.matchBind = false;
+            options.reduceDegrees = 0.0f;
+            options.rootMotion = rootMotion;
+            options.clips = {donorWalk};
+            const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+            REQUIRE(report.ok());
+            for (const u32 ms : {0u, 300u, 700u, 1000u}) {
+                INFO("at " << ms);
+                const edit::NodePose made = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), ms, 0});
+                const edit::NodePose theirs = edit::PoseNodes(donor, 0, edit::PoseTime{donorWalk, ms, 0});
+                // The forearm above turns as the donor's does, so the slide
+                // reads the same in its frame.
+                CHECK((made.t[4] - theirs.t[4] * 2.0f).length() < 0.02f);
+                // A bone the donor only turns is not moved.
+                CHECK(made.t[3].length() < 1e-4f);
+                // The body's travel is the option's alone.
+                CHECK((made.t[0] - (rootMotion ? theirs.t[0] * 2.0f : Vector3f{0, 0, 0})).length() < 0.02f);
+            }
+        }
+    }
+}
+
+TEST_CASE("Two models on one skeleton are measured from their bind, whatever their Stands", "[workshop]") {
+    // Ours is new: its Stand is its bind. The donor's Stand holds an arm up.
+    // Measured from the Stands, that arm would hang as far down in every clip.
+    const Quaternion raised = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 1.0f);
+    mdx::Model posed = Model(Figure(kBiped, true, 1.0f), true, Vector3f{0, 0, 1});
+    posed.bones[5].node.rotationTracks =
+        MakeTrack<Quaternion>(mdx::InterpolationType::Linear, {0, 1000}, {raised, raised});
+    const wem::Document donor = Document(posed);
+    wem::Document ours = Document(Model(Figure(kOurs, true, 1.0f), false, {}));
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    edit::AnimTransferOptions options;
+    options.reduceDegrees = 0.0f;
+    REQUIRE(options.fromStand);
+    const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    CHECK_FALSE(report.fromStand);
+    REQUIRE(report.landed.size() == 2);
+    const edit::NodePose ourRest = edit::PoseNodes(ours, 0, edit::PoseTime{});
+    const edit::NodePose theirRest = edit::PoseNodes(donor, 0, edit::PoseTime{});
+    for (u32 brought = 0; brought < 2; ++brought) {
+        const u32 donorClip = ClipNamed(donor, brought == 0 ? "Stand" : "Walk");
+        for (const u32 ms : {0u, 400u, 1000u}) {
+            const edit::NodePose ourPose = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed[brought], ms, 0});
+            const edit::NodePose theirPose = edit::PoseNodes(donor, 0, edit::PoseTime{donorClip, ms, 0});
+            for (u32 n = 0; n < ours.models[0].nodes.size(); ++n) {
+                INFO(ours.clips[report.landed[brought]].name << ", node " << n << " at " << ms);
+                CHECK(Degrees(WorldTurn(ourRest.frame[n], ourPose.frame[n]),
+                              WorldTurn(theirRest.frame[map.source[n]], theirPose.frame[map.source[n]])) < 0.1f);
+            }
+        }
+    }
+}
+
+TEST_CASE("A donor bound leaning is measured from the Stands, where both stand", "[workshop]") {
+    // The donor's rig was modelled tipped about its pelvis, and its Stand
+    // stands it up. Ours is bound upright with a Stand that is its bind.
+    const Quaternion tip = Quaternion::from_axis_angle(Vector3f{0, 1, 0}, 0.7f);
+    wem::Transform undo;
+    undo.rotation = tip;
+    const Quaternion upright = wem::Inverse(undo).rotation.normalized();
+    // Where the joints stand once tipped: the sampler says, so no sense is assumed.
+    mdx::Model tipping = Model(Figure(kBiped, true, 1.0f), false, {});
+    tipping.bones[0].node.rotationTracks = MakeTrack<Quaternion>(mdx::InterpolationType::Linear, {0, 1000}, {tip, tip});
+    const wem::Document tipped = Document(tipping);
+    const edit::NodePose leaning = edit::PoseNodes(tipped, 0, edit::PoseTime{ClipNamed(tipped, "Stand"), 0, 0});
+    std::vector<Joint> bound = Figure(kBiped, true, 1.0f);
+    for (u32 j = 0; j < bound.size(); ++j)
+        bound[j].pivot = Vector3f{leaning.frame[j].data[3][0], leaning.frame[j].data[3][1], leaning.frame[j].data[3][2]};
+    REQUIRE(std::abs(bound[1].pivot.x) > 5.0f);
+    mdx::Model standing = Model(bound, false, {});
+    standing.bones[0].node.rotationTracks =
+        MakeTrack<Quaternion>(mdx::InterpolationType::Linear, {0, 1000}, {upright, upright});
+    const wem::Document donor = Document(standing);
+
+    wem::Document ours = Document(Model(Figure(kOurs, true, 1.0f), false, {}));
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    edit::AnimTransferOptions options;
+    options.reduceDegrees = 0.0f;
+    options.clips = {ClipNamed(donor, "Stand")};
+    const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    CHECK(report.fromStand);
+    // The donor's Stand stands, and so does ours: nothing tips back.
+    const edit::NodePose ourRest = edit::PoseNodes(ours, 0, edit::PoseTime{});
+    const edit::NodePose made = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), 500, 0});
+    for (u32 n = 0; n < ours.models[0].nodes.size(); ++n) {
+        INFO("node " << n);
+        CHECK(Degrees(WorldTurn(ourRest.frame[n], made.frame[n]), Quaternion::identity()) < 0.1f);
+    }
+
+    // Unticked, the binds it is: ours tips back as far as the donor's Stand does.
+    wem::Document forced = Document(Model(Figure(kOurs, true, 1.0f), false, {}));
+    options.fromStand = false;
+    const edit::AnimTransferReport plain = edit::TransferAnimations(forced, 0, donor, 0, map, options);
+    REQUIRE(plain.ok());
+    CHECK_FALSE(plain.fromStand);
+    const edit::NodePose back = edit::PoseNodes(forced, 0, edit::PoseTime{plain.landed.front(), 500, 0});
+    CHECK(Degrees(WorldTurn(ourRest.frame[1], back.frame[1]), Quaternion::identity()) > 30.0f);
+}
+
+TEST_CASE("The figures' heights are their matched joints', not a backdrop's", "[workshop]") {
+    // A portrait model's backdrop is a bone far overhead that nothing of ours
+    // answers to. Counted, the donor is sixteen times its height and every
+    // move arrives a sixteenth as long.
+    std::vector<Joint> staged = Figure(kBiped, true, 1.0f);
+    staged.push_back({"Portrait_Background", 0, Vector3f{-300, 0, 800}});
+    const wem::Document donor = Document(Model(staged, true, Vector3f{1, 0, 0}));
+    wem::Document ours = Document(Model(Figure(kOurs, true, 2.0f), false, {}));
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    REQUIRE(map.matched() == 8);
+    edit::AnimTransferOptions options;
+    options.clips = {ClipNamed(donor, "Walk")};
+    const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    CHECK(report.heightRatio == Approx(2.0f));
+}
+
+TEST_CASE("Match Bind leaves a nameless bone over one handle as it is bound", "[workshop]") {
+    // A jaw over its one lip bone, named nothing a rig record reads: the line
+    // between the two is where the rig put them, not where a limb points, and
+    // aiming ours along the donor's opens the mouth.
+    std::vector<Joint> ourFace = Figure(kOurs, true, 1.0f);
+    ourFace.push_back({"biped_bone11", 1, Vector3f{5, 0, 75}});
+    ourFace.push_back({"biped_bone12", 8, Vector3f{10, 0, 74}});
+    std::vector<Joint> theirFace = Figure(kBiped, true, 1.0f);
+    theirFace.push_back({"biped_bone11", 1, Vector3f{0, 0, 78}});
+    theirFace.push_back({"biped_bone12", 8, Vector3f{10, 0, 72}});
+    wem::Document ours = Document(Model(ourFace, false, {}));
+    const wem::Document donor = Document(Model(theirFace, true, Vector3f{1, 0, 0}));
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    REQUIRE(map.source[8] == 8);
+    REQUIRE(map.source[9] == 9);
+    REQUIRE(ours.models[0].nodes.nodes[8].rig.role == wem::RigRole::None);
+    edit::AnimTransferOptions options;
+    REQUIRE(options.matchBind);
+    options.clips = {ClipNamed(donor, "Stand")};
+    const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    const edit::NodePose ourRest = edit::PoseNodes(ours, 0, edit::PoseTime{});
+    const edit::NodePose pose = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), 0, 0});
+    CHECK(Degrees(WorldTurn(ourRest.frame[8], pose.frame[8]), Quaternion::identity()) < 0.01f);
+    CHECK(Degrees(WorldTurn(ourRest.frame[9], pose.frame[9]), Quaternion::identity()) < 0.01f);
+}
+
+TEST_CASE("An animation's name matches whatever spaces an exporter left around it", "[workshop]") {
+    // `Stand ` is the Stand to the game, and to a Union.
+    wem::Document ours = Document(Model(Figure(kOurs, true, 1.0f), true, Vector3f{0, 0, 1}));
+    wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0}));
+    const u32 donorWalk = ClipNamed(donor, "Walk");
+    donor.clips[donorWalk].name = "Walk ";
+    const u32 ourWalk = ClipNamed(ours, "Walk");
+    const usize clips = ours.clips.size();
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    edit::AnimTransferOptions options;
+    options.mode = edit::TransferMode::Union;
+    options.clips = {donorWalk};
+    const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
+    REQUIRE(report.ok());
+    CHECK(report.replaced == 1);
+    CHECK(report.added == 0);
+    CHECK(ours.clips.size() == clips);
+    CHECK(report.landed.front() == ourWalk);
+}
+
 TEST_CASE("Union lands in place, Add appends, and the journal undoes both to the byte", "[workshop]") {
     edit::EditSession session(Document(Model(Figure(kOurs, true, 1.0f), true, Vector3f{0, 0, 1})),
                               wem::ProfileId::Wc3Classic);
@@ -553,6 +734,9 @@ TEST_CASE("Corpus pair transfer report", "[.workshop-corpus]") {
     options.matchBind = std::getenv("WDX_WORKSHOP_BIND") != nullptr;
     if (!std::getenv("WDX_WORKSHOP_REDUCE"))
         options.reduceDegrees = 0.0f;
+    if (std::getenv("WDX_WORKSHOP_NO_STAND"))
+        options.fromStand = false;
+    const edit::AnimTransferOptions asPanel;
     u32 donorClip = edit::TransferableClips(donor, 0).front();
     if (const char* clipName = std::getenv("WDX_WORKSHOP_CLIP"))
         donorClip = ClipNamed(donor, clipName);
@@ -561,8 +745,8 @@ TEST_CASE("Corpus pair transfer report", "[.workshop-corpus]") {
     const auto started = std::chrono::steady_clock::now();
     const edit::AnimTransferReport report = edit::TransferAnimations(ours, 0, donor, 0, map, options);
     REQUIRE(report.ok());
-    std::printf("clip %s: %u keys, facing %.1f, height x%.3f, %.1f ms\n", donor.clips[donorClip].name.c_str(),
-                report.keys, report.facingDegrees, report.heightRatio,
+    std::printf("clip %s: %u keys, facing %.1f, height x%.3f, %s, %.1f ms\n", donor.clips[donorClip].name.c_str(),
+                report.keys, report.facingDegrees, report.heightRatio, report.fromStand ? "from Stand" : "from bind",
                 std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started).count());
     const edit::NodePose ourRest = edit::PoseNodes(ours, 0, edit::PoseTime{});
     const edit::NodePose theirRest = edit::PoseNodes(donor, 0, edit::PoseTime{});
@@ -598,13 +782,67 @@ TEST_CASE("Corpus pair transfer report", "[.workshop-corpus]") {
     }
     std::printf("worst axis error %.4f at %s\n", worst, worstName.c_str());
 
+    // Where each joint stands against the donor's, faced and scaled: two
+    // models on one skeleton agree to the solver's precision.
+    {
+        const auto at = [](const Matrix44f& m) { return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]}; };
+        wem::Transform f;
+        f.rotation = face;
+        std::vector<std::pair<f32, u32>> off(tree.size(), {0.0f, 0u});
+        for (u32 ms = 0; ms <= edit::Milliseconds(donor.clips[donorClip].duration); ms += 33) {
+            const edit::NodePose ourPose = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), ms, 0});
+            const edit::NodePose theirPose = edit::PoseNodes(donor, 0, edit::PoseTime{donorClip, ms, 0});
+            for (u32 n = 0; n < tree.size(); ++n) {
+                const u32 s = map.source[n];
+                if (s >= theirs.size() || !edit::TransfersNode(tree.nodes[n]))
+                    continue;
+                const Vector3f expected = wem::TransformPoint(f, at(theirPose.frame[s])) * report.heightRatio;
+                const f32 away = (at(ourPose.frame[n]) - expected).length();
+                if (away > off[n].first)
+                    off[n] = {away, ms};
+            }
+        }
+        std::vector<u32> byOff;
+        for (u32 n = 0; n < tree.size(); ++n)
+            if (off[n].first > 0.0f)
+                byOff.push_back(n);
+        std::sort(byOff.begin(), byOff.end(), [&](u32 a, u32 b) { return off[a].first > off[b].first; });
+        const u32 shown = std::getenv("WDX_WORKSHOP_ALL") ? static_cast<u32>(byOff.size()) : 12u;
+        for (u32 i = 0; i < byOff.size() && i < shown; ++i)
+            std::printf("  place %-28s %7.2f off the donor's at %u ms\n", tree.nodes[byOff[i]].name.c_str(),
+                        off[byOff[i]].first, off[byOff[i]].second);
+    }
+
+    // The nodes of ours WDX_WORKSHOP_TRACE names, comma-separated: what the
+    // donor's node plays in its own frame, and what ours came to play.
+    if (const char* trace = std::getenv("WDX_WORKSHOP_TRACE")) {
+        const std::string wanted = "," + std::string(trace) + ",";
+        const u32 length = edit::Milliseconds(donor.clips[donorClip].duration);
+        for (u32 n = 0; n < tree.size(); ++n) {
+            const u32 s = map.source[n];
+            if (s >= theirs.size() || wanted.find("," + tree.nodes[n].name + ",") == std::string::npos)
+                continue;
+            std::printf("  trace %s <- %s\n", tree.nodes[n].name.c_str(), theirs.nodes[s].name.c_str());
+            for (u32 k = 0; k <= 10; ++k) {
+                const u32 ms = length * k / 10;
+                const edit::NodePose mine = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), ms, 0});
+                const edit::NodePose other = edit::PoseNodes(donor, 0, edit::PoseTime{donorClip, ms, 0});
+                std::printf("    %5u ms  theirs t (%6.2f %6.2f %6.2f) r (%5.2f %5.2f %5.2f %5.2f) | ours t (%6.2f %6.2f %6.2f) "
+                            "r (%5.2f %5.2f %5.2f %5.2f)\n",
+                            ms, other.t[s].x, other.t[s].y, other.t[s].z, other.r[s].x, other.r[s].y, other.r[s].z,
+                            other.r[s].w, mine.t[n].x, mine.t[n].y, mine.t[n].z, mine.r[n].x, mine.r[n].y, mine.r[n].z,
+                            mine.r[n].w);
+            }
+        }
+    }
+
     // Noise: each bone's world path, 10 ms apart, against the donor bone's.
     // A clean bake walks as far as the donor does; jitter walks further.
     const u32 durationMs = edit::Milliseconds(donor.clips[donorClip].duration);
     std::vector<f32> ourPath(tree.size(), 0.0f);
-    std::vector<f32> theirPath(tree.size(), 0.0f);
+    std::vector<f32> theirPath(theirs.size(), 0.0f);
     std::vector<f32> ourTravel(tree.size(), 0.0f);
-    std::vector<f32> theirTravel(tree.size(), 0.0f);
+    std::vector<f32> theirTravel(theirs.size(), 0.0f);
     edit::NodePose ourLast = edit::PoseNodes(ours, 0, edit::PoseTime{report.landed.front(), 0, 0});
     edit::NodePose theirLast = edit::PoseNodes(donor, 0, edit::PoseTime{donorClip, 0, 0});
     for (u32 ms = 10; ms <= durationMs; ms += 10) {
@@ -664,6 +902,17 @@ TEST_CASE("Corpus pair transfer report", "[.workshop-corpus]") {
         }
     }
     std::printf("export: worst turn %.3f deg at %s, %u ms\n", exportWorst, exportWorstName.c_str(), exportWorstMs);
+    if (const char* savePath = std::getenv("WDX_WORKSHOP_SAVE")) {
+        wem::Document all = read(targetPath);
+        const edit::AnimTransferReport brought = edit::TransferAnimations(all, 0, donor, 0, map, asPanel);
+        REQUIRE(brought.ok());
+        const wem::Result<std::vector<u8>> bytes = converter.exportToBytes(all, all.defaultProfile, 0);
+        REQUIRE(bytes.ok());
+        std::ofstream out(savePath, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.value->data()), static_cast<std::streamsize>(bytes.value->size()));
+        std::printf("saved %u animation(s) to %s (%s)\n", static_cast<u32>(brought.landed.size()), savePath,
+                    brought.fromStand ? "from Stand" : "from bind");
+    }
     if (!options.matchBind)
         CHECK(worst < 0.02f);
 }

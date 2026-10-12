@@ -605,7 +605,10 @@ void RestateReforgedMaterials(wem::Document& document, io::IContentProvider* pro
     }
     wem::Model& model = document.models.front();
 
-    const wem::ProfileMaterialSet* reforged = SetFor(model, wem::ProfileId::Wc3Reforged);
+    // The HD set, under whichever of its two names the document carries.
+    const wem::ProfileId hd = SetFor(model, wem::ProfileId::Wc3Reforged) ? wem::ProfileId::Wc3Reforged
+                                                                         : wem::ProfileId::Wc3Definitive;
+    const wem::ProfileMaterialSet* reforged = SetFor(model, hd);
     if (reforged == nullptr) {
         return; // a Classic document; nothing to invert.
     }
@@ -618,8 +621,7 @@ void RestateReforgedMaterials(wem::Document& document, io::IContentProvider* pro
 
     if (!document.carries(wem::ProfileId::Sc2)) {
         document.declare(wem::ProfileId::Sc2);
-        const wem::DeriveResult derived =
-            wem::DeriveProfile(document, wem::ProfileId::Wc3Reforged, wem::ProfileId::Sc2);
+        const wem::DeriveResult derived = wem::DeriveProfile(document, hd, wem::ProfileId::Sc2);
         out.append(derived.diagnostics);
         if (!derived.ok) {
             out.warn(wem::DiagCode::LossyKindConversion,
@@ -630,7 +632,7 @@ void RestateReforgedMaterials(wem::Document& document, io::IContentProvider* pro
     }
     // The derive pushed a set, which reallocates `profileSets` -- the source
     // pointer from before it is dangling. Find both again.
-    const wem::ProfileMaterialSet* source = SetFor(model, wem::ProfileId::Wc3Reforged);
+    const wem::ProfileMaterialSet* source = SetFor(model, hd);
     wem::ProfileMaterialSet* target = SetFor(model, wem::ProfileId::Sc2);
     if (source == nullptr) {
         return;
@@ -1121,8 +1123,7 @@ int RenameSequencesForSc2(wem::Document& document, wem::Diagnostics& diagnostics
 Wc3ToSc2Result RestateWc3AsSc2(wem::Document& document, io::IContentProvider* provider,
                                wem::Diagnostics& diagnostics, const Wc3ToSc2Options& options) {
     Wc3ToSc2Result result;
-    if (document.defaultProfile != wem::ProfileId::Wc3Classic &&
-        document.defaultProfile != wem::ProfileId::Wc3Reforged) {
+    if (!wem::IsWc3(document.defaultProfile)) {
         return result;
     }
 

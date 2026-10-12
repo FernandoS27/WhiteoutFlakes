@@ -1759,8 +1759,8 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
     Fields f(*this, session, tree, node);
     ImGui::PushItemWidth(-kFieldLabelWidth);
     // Warcraft III 3.0's own terms are offered only where such a file is written.
-    const bool warcraft = session.Document().carries(wem::ProfileId::Wc3Classic) ||
-                          session.Document().carries(wem::ProfileId::Wc3Reforged);
+    const std::vector<wem::ProfileId>& carried = session.Document().profiles;
+    const bool warcraft = std::any_of(carried.begin(), carried.end(), wem::IsWc3);
     switch (self.kind) {
     case wem::NodeKind::Bone:
         BoneForm(f, std::get<wem::BonePayload>(self.payload));

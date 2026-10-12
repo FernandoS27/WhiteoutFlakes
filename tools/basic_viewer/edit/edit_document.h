@@ -503,6 +503,9 @@ public:
     bool AddProfile(::whiteout::models::wem::ProfileId profile, ::whiteout::models::wem::ProfileId from);
     bool RemoveProfile(::whiteout::models::wem::ProfileId profile);
     bool ActivateProfile(::whiteout::models::wem::ProfileId profile);
+    /// Convert: the Reforged set becomes @p profile, Definitive, or the other
+    /// way, whole and in place (`edit::ConvertProfile`).
+    bool ConvertProfile(::whiteout::models::wem::ProfileId profile);
 
     // ---- Extents (extent_edits.h) ----
     /// The Workshop's Extents tool's Recompute: measure every bound the model

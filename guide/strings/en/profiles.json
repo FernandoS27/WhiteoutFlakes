@@ -3,12 +3,12 @@
   "title": "Profiles",
   "standfirst": "Profiles decides which games the document is written for. One geometry, one skeleton and one set of animations can carry a set of materials for each profile, and the active profile is the one every other workspace edits and the view draws.",
 
-  "alt.shot": "The Profiles workspace: the hero playing in the view, and the Profiles panel on the right with a table of three profiles, Warcraft III Reforged marked Active and the other two Not carried, the active one's details under it, and two numbered marks.",
+  "alt.shot": "The Profiles workspace: the hero playing in the view, and the Profiles panel on the right with a table of four profiles, Warcraft III Reforged marked Active and the other three Not carried, the active one's details under it, and two numbered marks.",
   "fig.shot": "{{UI:ribbon.mode.profiles}}, on a Reforged model that carries no other profile yet.",
   "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} and {{UI:profiles.delete}}. {{UI:ribbon.group.playback}} follows, because a set is judged by how it draws.",
   "leg.panel": "<strong>The {{UI:ribbon.mode.profiles}} panel.</strong> A row for each profile with its state, then the selected one's details and the same three commands.",
 
-  "for.p1": "A profile is a target the document is written for, with its own way of drawing a surface. There are three: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_classic}} and {{UI:profiles.name.generic}}. The panel says it in one line: {{UIT:profiles.panel.intro}} Each profile is in one of three states.",
+  "for.p1": "A profile is a target the document is written for, with its own way of drawing a surface. There are four: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}} and {{UI:profiles.name.generic}}. The panel says it in one line: {{UIT:profiles.panel.intro}} Each profile is in one of three states.",
   "th.state": "State",
   "th.means": "The profile",
   "st.active": "Is the one being edited and drawn. There is always exactly one.",
@@ -28,6 +28,7 @@
   "w.3": "Press {{UI:profiles.activate}} on the new one. The view now draws it, and Materials edits it.",
   "w.4": "Put right what the derivation could not know, in Materials, then go back to the first profile the same way. <a href=\"tutorial-materials.html\">Profiles and materials for the house</a> does all of this on a model that starts with no materials.",
   "note": "<strong>Generic is for other programs.</strong> {{UIT:profiles.detail.generic}}",
+  "note.definitive": "<strong>Definitive Edition is Reforged with other art.</strong> {{UIT:profiles.detail.definitive}} A model opened from the game's Definitive Edition files enters Edit Mode as this profile. For one that carries Reforged, select the {{UI:profiles.name.wc3_definitive}} row and press the button that converts from Reforged; the same button on the Reforged row converts it back.",
 
   "next": "Next: Workshop"
 }

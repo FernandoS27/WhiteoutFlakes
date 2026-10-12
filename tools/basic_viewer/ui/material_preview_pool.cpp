@@ -220,7 +220,7 @@ void MaterialPreviewPool::Rebuild(Cell& cell) {
     // FollowModelRenderMode off, so the loader's own true-up never runs
     // (reference: WC3 art tiers). Art tier and SD-HDR are the document scene's.
     const renderer::SceneManager& document = service_.SceneAt(request.documentScene);
-    const bool hd = request.profile == wem::ProfileId::Wc3Reforged;
+    const bool hd = wem::IsWc3Hd(request.profile);
     scene.SetRenderMode(hd ? RenderMode::HD : RenderMode::SD);
     scene.SetArtTier(document.EffectiveArtTier());
     if (const std::optional<bool> sdHdr = document.SceneHdrInSdOverride())

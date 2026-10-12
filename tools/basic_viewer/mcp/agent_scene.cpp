@@ -31,7 +31,7 @@ bool AgentScene::Spawn(const Document& document, const edit::EditSession& sessio
     renderer::SceneManager& scene = service_.SceneAt(scene_);
     const renderer::SceneManager& source = service_.SceneAt(document.scene);
     const wem::ProfileId drawn = session.DrawnProfile();
-    scene.SetRenderMode(drawn == wem::ProfileId::Wc3Reforged ? RenderMode::HD : RenderMode::SD);
+    scene.SetRenderMode(wem::IsWc3Hd(drawn) ? RenderMode::HD : RenderMode::SD);
     scene.SetArtTier(source.EffectiveArtTier());
     if (const std::optional<bool> sdHdr = source.SceneHdrInSdOverride())
         scene.SetSceneHdrInSdOverride(*sdHdr);

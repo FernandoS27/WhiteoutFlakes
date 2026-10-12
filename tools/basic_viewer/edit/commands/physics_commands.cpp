@@ -2012,7 +2012,7 @@ CommandResult ValidatePhysics(CommandContext& context, const json::Value& json) 
     json::Value rows = json::Value::array();
     for (usize i = 0; i < problems.size(); ++i) {
         const PhysicsProblem& p = problems[i];
-        const bool wc3 = target == wem::ProfileId::Wc3Classic || target == wem::ProfileId::Wc3Reforged;
+        const bool wc3 = wem::IsWc3(target);
         const bool bake = p.kind == ProblemKind::NotBaked || p.kind == ProblemKind::OutOfDate;
         // The target's own rows are the issues above; a bake's are Warcraft III's.
         if (p.kind == ProblemKind::Target || (bake && !wc3))
@@ -2306,7 +2306,7 @@ void RegisterPhysicsCommands(CommandRegistry& r) {
     r.Add("validate_physics",
           "Physics checks for a target (the drawn profile when none): what the target's format carries and drops, "
           "and the Problems rows -- for Warcraft III, its bake rows (not baked, out of date).",
-          Schema(R"("target":{"type":"string","enum":["wc3_classic","wc3_reforged","wow","sc2","heroes","diablo3","generic"]})"),
+          Schema(R"("target":{"type":"string","enum":["wc3_classic","wc3_reforged","wc3_definitive","wow","sc2","heroes","diablo3","generic"]})"),
           {.readOnly = true, .idempotent = true}, ValidatePhysics);
     r.Add("physics_query",
           "Read the model's physics: rigs, bodies (with volume, mass, share, role, state, material, how much of the "

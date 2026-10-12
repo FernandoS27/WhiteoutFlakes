@@ -277,6 +277,7 @@ constexpr RouterOp kStageOps[] = {
 constexpr RouterOp kProfileOps[] = {
     {"add", "profile_add"},           {"remove", "profile_remove"},   {"activate", "profile_activate"},
     {"make_main", "profile_activate"}, {"masks", "profile_masks"},   {"lod_export", "profile_lod_export"},
+    {"convert", "profile_convert"},
 };
 constexpr RouterOp kReposeOps[] = {
     {"tpose", "tpose_solve"},  {"mirror", "tpose_mirror"}, {"straighten", "tpose_straighten"},
@@ -368,10 +369,12 @@ constexpr Router kWorkspaceRouters[] = {
      "A stage is named by its index or name (scene_query {kind: stages}).",
      kStageOps},
     {"profile_edit", "Profiles",
-     "The profiles a document carries (wc3_reforged, wc3_classic, generic): one file each, edited one at a time. "
+     "The profiles a document carries (wc3_reforged, wc3_definitive, wc3_classic, generic): one file each, edited "
+     "one at a time. wc3_definitive is wc3_reforged with its textures read from the Definitive Edition art tier. "
      "Pick an `op`:\n"
      "- add {profile, from?}: derived from one it carries; remove {profile}; activate (or make_main) {profile}: "
      "edit it now, and it is the one the file opens as.\n"
+     "- convert {profile}: wc3_reforged renamed wc3_definitive, or back, with nothing derived.\n"
      "- masks {profile, nodes?, meshes?, on}: what a profile keeps; a node or a mesh left out of Classic is not "
      "written there.\n"
      "- lod_export {fields: {generate, ratio1, ratio2, ratio3, lockBorders}}: the levels of detail a Reforged "
@@ -766,13 +769,14 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
         t.title = "New document";
         t.description =
             "Opens a new, empty model in its own tab, in Edit Mode, and makes it the active document. profile: "
-            "wc3_classic (default: an .mdx every Warcraft III build reads), wc3_reforged (HD materials), or generic. "
+            "wc3_classic (default: an .mdx every Warcraft III build reads), wc3_reforged (HD materials), "
+            "wc3_definitive (the same, with Definitive Edition art), or generic. "
             "Add meshes with mesh_create and nodes with node_edit; doc_save writes it.";
         t.annotations = {false, false, false, false};
         t.mutates = true;
         if (SetSchema(t, R"({"type":"object","properties":{
             "name":{"type":"string","maxLength":79},
-            "profile":{"type":"string","enum":["wc3_classic","wc3_reforged","generic"],"default":"wc3_classic"}},
+            "profile":{"type":"string","enum":["wc3_classic","wc3_reforged","wc3_definitive","generic"],"default":"wc3_classic"}},
             "additionalProperties":false})",
                       errors))
             out.push_back(std::move(t));
@@ -836,13 +840,14 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "- anim: empty clips, keys past the end, loop seams, sequence names the game plays, the 255 cap.\n"
             "- physics (or physics:<target>, e.g. physics:sc2): what the target carries of the physics, and the "
             "Problems rows; for Warcraft III, whether each clip is baked.\n"
-            "- export:wc3 (or export:wc3_classic, export:wc3_reforged): writes the .mdx to a scratch file, without "
+            "- export:wc3 (or export:wc3_classic, export:wc3_reforged, export:wc3_definitive): writes the .mdx to a "
+            "scratch file, without "
             "textures, reports the exporter's diagnostics, and deletes it.\n"
             "ok is true when no domain found an error.";
         t.annotations = {true, false, true, false};
         t.alwaysLoad = true;
         if (SetSchema(t, R"({"type":"object","properties":{
-            "domains":{"type":"array","items":{"type":"string"},"minItems":1,"description":"mesh, uv, normals, rig, skin, anim, physics, physics:<target>, export:wc3, export:wc3_classic, export:wc3_reforged."},
+            "domains":{"type":"array","items":{"type":"string"},"minItems":1,"description":"mesh, uv, normals, rig, skin, anim, physics, physics:<target>, export:wc3, export:wc3_classic, export:wc3_reforged, export:wc3_definitive."},
             "mesh":{"description":"A mesh handle or a list; every mesh when absent."},
             "set":{"type":"integer","minimum":0,"maximum":7}},
             "required":["domains"],"additionalProperties":false})",

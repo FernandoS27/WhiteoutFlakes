@@ -346,6 +346,10 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
         // `Generic` names no game and is drawn as its Reforged derive.
         const ProfileId drawn = edit::DrawnProfile(pendingWemProfile_);
         ApplyRenderMode((forceHd_ || io::WemProfileIsHd(drawn)) ? RenderMode::HD : RenderMode::SD);
+        // The art tier is the profile's too: the spawn states Definitive's,
+        // and a profile that states none gives up a pin this tab was left with.
+        if (!io::WemProfileArtTier(drawn))
+            service_.Scene().ClearArtTier();
         service_.Loader().RequestClearAll();
 
         std::shared_ptr<io::WemDocument> document = pendingWemDocument_;

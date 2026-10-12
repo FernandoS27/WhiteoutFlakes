@@ -361,7 +361,7 @@ wem::Material* MaterialAt(wem::Document& document, u32 model, wem::ProfileId pro
 } // namespace
 
 bool IsMaterialProfile(wem::ProfileId profile) {
-    return profile == wem::ProfileId::Wc3Classic || profile == wem::ProfileId::Wc3Reforged;
+    return wem::IsWc3(profile);
 }
 
 // ---- Names --------------------------------------------------------------------
@@ -1244,7 +1244,7 @@ bool ShadesAsHd(wem::native::MdxShaderType shader) {
 bool ShaderAllowed(const wem::native::MdxMaterial& block, wem::ProfileId profile,
                    wem::native::MdxShaderType shader) {
     using Shader = wem::native::MdxShaderType;
-    if (profile != wem::ProfileId::Wc3Reforged)
+    if (!wem::IsWc3Hd(profile))
         return shader == Shader::SD;
     if (shader != Shader::SD && shader != Shader::SDOnHD && !ShadesAsHd(shader))
         return false;

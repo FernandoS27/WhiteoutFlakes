@@ -199,6 +199,8 @@ const char* ProfileRefusalKey(ProfileRefusal refusal) {
         return "profiles.refused.already_active";
     case ProfileRefusal::NotEditable:
         return "profiles.refused.not_editable";
+    case ProfileRefusal::NoTwin:
+        return "profiles.refused.no_twin";
     case ProfileRefusal::None:
         break;
     }
@@ -209,6 +211,8 @@ const char* ProfileNameKey(wem::ProfileId profile) {
     switch (profile) {
     case wem::ProfileId::Wc3Reforged:
         return "profiles.name.wc3_reforged";
+    case wem::ProfileId::Wc3Definitive:
+        return "profiles.name.wc3_definitive";
     case wem::ProfileId::Wc3Classic:
         return "profiles.name.wc3_classic";
     default:
@@ -250,6 +254,23 @@ ProfileRefusal CanActivateProfile(const wem::Document& document, wem::ProfileId 
     // about what the editor can draw.
     if (EditRefusalFor(document, profile) != EditRefusal::None)
         return ProfileRefusal::NotEditable;
+    return ProfileRefusal::None;
+}
+
+wem::ProfileId ConvertSource(const wem::Document& document, wem::ProfileId profile) {
+    const wem::ProfileId twin = profile == wem::ProfileId::Wc3Definitive ? wem::ProfileId::Wc3Reforged
+                                : profile == wem::ProfileId::Wc3Reforged ? wem::ProfileId::Wc3Definitive
+                                                                         : wem::ProfileId::Count;
+    return twin != wem::ProfileId::Count && document.carries(twin) ? twin : wem::ProfileId::Count;
+}
+
+ProfileRefusal CanConvertProfile(const wem::Document& document, wem::ProfileId profile) {
+    if (!WorkspaceProfile(profile))
+        return ProfileRefusal::OutOfScope;
+    if (document.carries(profile))
+        return ProfileRefusal::Carried;
+    if (ConvertSource(document, profile) == wem::ProfileId::Count)
+        return ProfileRefusal::NoTwin;
     return ProfileRefusal::None;
 }
 
@@ -324,6 +345,22 @@ ProfileEdit ActivateProfile(wem::Document& document, wem::ProfileId profile, wem
     if (CanActivateProfile(document, profile, active) != ProfileRefusal::None)
         return {};
     return MakeMainProfile(document, profile, active, report);
+}
+
+ProfileEdit ConvertProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active) {
+    if (CanConvertProfile(document, profile) != ProfileRefusal::None)
+        return {};
+    const wem::ProfileId from = ConvertSource(document, profile);
+    ProfileEdit edit;
+    edit.before = Capture(document);
+    if (!wem::RenameProfile(document, from, profile))
+        return {};
+    edit.op = ProfileOp::Convert;
+    edit.profile = profile;
+    edit.activeBefore = active;
+    edit.activeAfter = active == from ? profile : active;
+    edit.after = Capture(document);
+    return edit;
 }
 
 ProfileEdit MakeMainProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId active,

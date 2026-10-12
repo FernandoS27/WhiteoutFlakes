@@ -4586,14 +4586,24 @@ bool ViewerUI::OpenProfilesForShot(std::string_view panel) {
             return false;
         if (!app.Edit().ActivateProfile(wem::ProfileId::Generic))
             return false;
-        for (const wem::ProfileId wc3 : {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged})
+        for (const wem::ProfileId wc3 :
+             {wem::ProfileId::Wc3Classic, wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Definitive})
             if (session->Document().carries(wc3) && !app.Edit().RemoveProfile(wc3))
                 return false;
         // Delete leaves the rebuild to the next tick, which a shot does not run.
         return app.Edit().Apply();
     }
-    const wem::ProfileId other = active == wem::ProfileId::Wc3Reforged ? wem::ProfileId::Wc3Classic
-                                                                       : wem::ProfileId::Wc3Reforged;
+    // Convert's: the HD set under the other name, selected. A classic model
+    // has none to rename, and shows the row it would be on.
+    if (panel == "edit-profiles-definitive") {
+        const wem::ProfileId to = active == wem::ProfileId::Wc3Definitive ? wem::ProfileId::Wc3Reforged
+                                                                          : wem::ProfileId::Wc3Definitive;
+        profilePanel_.Select(to);
+        if (edit::CanConvertProfile(session->Document(), to) != edit::ProfileRefusal::None)
+            return true;
+        return app.Edit().ConvertProfile(to);
+    }
+    const wem::ProfileId other = wem::IsWc3Hd(active) ? wem::ProfileId::Wc3Classic : wem::ProfileId::Wc3Reforged;
     if (panel == "edit-profiles-switch") {
         if (!session->Document().carries(other) && !app.Edit().AddProfile(other, active))
             return false;

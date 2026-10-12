@@ -1127,9 +1127,10 @@ void SkinPanel::BuildClassic() {
         overlay_.Quantize();
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        // In a document that also carries Reforged, Quantize flattens THOSE
-        // weights too: it writes the document, not a second file (§12.6).
-        ImGui::SetTooltip("%s", T(session->Document().carries(wem::ProfileId::Wc3Reforged)
+        // In a document that also carries an HD profile, Quantize flattens
+        // THOSE weights too: it writes the document, not a second file (§12.6).
+        const std::vector<wem::ProfileId>& carried = session->Document().profiles;
+        ImGui::SetTooltip("%s", T(std::any_of(carried.begin(), carried.end(), wem::IsWc3Hd)
                                       ? "skin.panel.classic.quantize.both"
                                       : "skin.panel.classic.quantize.tip"));
     }

@@ -442,6 +442,8 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
             return result;
         }
         result.document = converted.take();
+        if (options.artTier)
+            NameWc3ArtTier(*result.document, *options.artTier);
         finish(result);
         return result;
     }
@@ -924,9 +926,12 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
 MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOptions& options) {
     MdxExportResult result;
 
-    const u32 version = MdxVersionForWemProfile(options.profile);
+    // Asked for either HD profile, a document that carries the other alone is
+    // written from the set it has: the two are one file.
+    const wem::ProfileId profile = Wc3WrittenProfile(document, options.profile);
+    const u32 version = MdxVersionForWemProfile(profile);
     if (version == 0) {
-        result.error = std::string(wem::Profile(options.profile).displayName) +
+        result.error = std::string(wem::Profile(profile).displayName) +
                        " is not a Warcraft III profile";
         return result;
     }
@@ -942,12 +947,12 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         // written: the derive below restates a material set and never touches a
         // vertex. `defaultProfile` is what every importer stamps and the only
         // thing that answers the question.
-        staging.rescale = wem::RescaleFactorBetween(document.defaultProfile, options.profile);
+        staging.rescale = wem::RescaleFactorBetween(document.defaultProfile, profile);
     }
 
     wem::Document scratch;
     const WemStagingResult staged =
-        PrepareWemExport(document, options.profile, scratch, staging, options.stageHooks);
+        PrepareWemExport(document, profile, scratch, staging, options.stageHooks);
     result.diagnostics.append(staged.diagnostics);
     if (!staged.ok()) {
         result.error = "this model " + staged.error;
@@ -1057,8 +1062,8 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     // in full detail as bones made from its drivers. The viewport keeps the
     // cage, a hidden geoset the edit actor numbers one per section.
     if (wem::CarriesCloth(*toWrite)) {
-        wem::ExpandClothToBones(writable(), options.profile, result.diagnostics);
-        wem::DropClothForProfile(writable(), options.profile, result.diagnostics);
+        wem::ExpandClothToBones(writable(), profile, result.diagnostics);
+        wem::DropClothForProfile(writable(), profile, result.diagnostics);
     }
 
     // The ladder, on the staged copy and never on the document
@@ -1075,7 +1080,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
 
     wem::MdxConverter converter;
     wem::Result<::whiteout::mdx::Model> converted =
-        converter.toMdx(*toWrite, options.profile, version);
+        converter.toMdx(*toWrite, profile, version);
     result.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {
         result.error = "the conversion to a Warcraft III model failed";

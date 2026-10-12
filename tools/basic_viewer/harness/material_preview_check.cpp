@@ -127,7 +127,7 @@ u32 BoundMaterial(const wem::Model& model, wem::ProfileId profile, u32 slot) {
 }
 
 const char* ProfileName(wem::ProfileId profile) {
-    return profile == wem::ProfileId::Wc3Reforged ? "Reforged" : "Classic";
+    return wem::IsWc3Hd(profile) ? "Reforged" : "Classic";
 }
 
 class Check {

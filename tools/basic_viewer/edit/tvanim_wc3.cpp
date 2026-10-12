@@ -370,6 +370,7 @@ const TvGame* TvGameOf(wem::ProfileId profile) {
     switch (profile) {
     case wem::ProfileId::Wc3Classic:
     case wem::ProfileId::Wc3Reforged:
+    case wem::ProfileId::Wc3Definitive:
     case wem::ProfileId::Generic:
         return &kWarcraft;
     default:

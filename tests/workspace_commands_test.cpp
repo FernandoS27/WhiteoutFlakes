@@ -134,6 +134,14 @@ TEST_CASE("Profiles added, activated, masked, made main and removed, each one st
     CHECK_FALSE(Call(session, "profile_remove", R"({"profile":"wc3_reforged"})").ok);
     UndoesWhole(session, "profile_remove", R"({"profile":"wc3_classic"})");
     CHECK_FALSE(session.Document().carries(wem::ProfileId::Wc3Classic));
+    // Reforged under its other name, the session with it, and back.
+    UndoesWhole(session, "profile_convert", R"({"profile":"wc3_definitive"})");
+    CHECK(session.Profile() == wem::ProfileId::Wc3Definitive);
+    CHECK_FALSE(session.Document().carries(wem::ProfileId::Wc3Reforged));
+    CHECK_FALSE(Call(session, "profile_convert", R"({"profile":"wc3_definitive"})").ok);
+    CHECK_FALSE(Call(session, "profile_convert", R"({"profile":"wc3_classic"})").ok);
+    Ok(session, "profile_convert", R"({"profile":"wc3_reforged"})");
+    CHECK(session.Profile() == wem::ProfileId::Wc3Reforged);
 }
 
 TEST_CASE("The T-pose solved, its limbs mirrored and straightened, joints turned, locked and zeroed",

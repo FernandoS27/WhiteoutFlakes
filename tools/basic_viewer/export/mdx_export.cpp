@@ -61,8 +61,7 @@ constexpr tx::pbr::NormalRestatement kNormalRestatement{/*swapXY=*/false, /*inve
 /// Encode @p source as the container @p profile reads: Reforged's
 /// block-compressed `.dds`, or classic's BLP1.
 EncodedTexture EncodeForWc3(const tx::Texture& source, wem::ProfileId profile) {
-    return profile == wem::ProfileId::Wc3Reforged ? EncodeGameDds(source)
-                                                  : EncodeClassicBlp(source);
+    return wem::IsWc3Hd(profile) ? EncodeGameDds(source) : EncodeClassicBlp(source);
 }
 
 /// The folder a converted model's textures land in, named for the game they
@@ -409,7 +408,7 @@ M2CornForeign ResolveCornForeign(const wem::M2ParticleEmitterPayload& emitter, c
 } // namespace
 
 const char* Wc3TextureExtension(wem::ProfileId profile) {
-    if (profile == wem::ProfileId::Wc3Reforged)
+    if (wem::IsWc3Hd(profile))
         return ".dds";
     if (profile == wem::ProfileId::Wc3Classic)
         return ".blp";
@@ -464,8 +463,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                     return true;
         return false;
     };
-    if (options.particles == MdxParticles::PopcornFx && options.profile == wem::ProfileId::Wc3Reforged &&
-        wowEmitters()) {
+    if (options.particles == MdxParticles::PopcornFx && wem::IsWc3Hd(options.profile) && wowEmitters()) {
         cornSyrup = FindCornSyrup(io::FsPathFromUtf8(options.cornSyrup));
     }
     std::map<u32, BakedTexture> wowBakes;
@@ -487,7 +485,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // map is a document texture like any other. A model that is not StarCraft
     // II leaves this untouched.
     Sc2PbrBakeResult pbr;
-    if (options.profile == wem::ProfileId::Wc3Reforged) {
+    if (wem::IsWc3Hd(options.profile)) {
         if (options.textures) {
             pbr = BakeSc2AsReforgedPbr(document, subject.provider, kNormalRestatement,
                                        report.diagnostics);

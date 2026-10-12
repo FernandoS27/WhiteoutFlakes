@@ -117,12 +117,13 @@ constexpr std::array kOptions = {
     Option{"--wgpu-backend", "", "s", Group::Viewer, "<name>",
         "Dawn's adapter under --backend webgpu (d3d11|d3d12|vulkan|gl|metal)", ROW_STRING(wgpuBackend)},
     Option{"--wem-profile", "", "s", Group::Viewer, "<name>",
-        "open a .wem as generic|wc3_classic|wc3_reforged|wow|sc2|heroes|diablo3",
+        "open a .wem as generic|wc3_classic|wc3_reforged|wc3_definitive|wow|sc2|heroes|diablo3",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             o.wemProfile = io::WemProfileFromName(v[0]);
             if (o.wemProfile == wem::ProfileId::Count)
                 return Fail(1, "Unknown WEM profile: " + v[0] +
-                                   " (generic | wc3_classic | wc3_reforged | wow | sc2 | heroes | diablo3)\n");
+                                   " (generic | wc3_classic | wc3_reforged | wc3_definitive | wow | sc2 |"
+                                   " heroes | diablo3)\n");
             return Status{};
         }},
     Option{"--import-units", "", "s", Group::Viewer, "<unit>",
@@ -246,13 +247,12 @@ constexpr std::array kOptions = {
     Option{"--export-mdx", "", "s", Group::Conversion, "<out.mdx>",
         "write it as Warcraft III and exit", ROW_PATH(convert.mdxPath)},
     Option{"--export-mdx-profile", "", "s", Group::Conversion, "<name>",
-        "wc3_reforged (default) | wc3_classic",
+        "wc3_reforged (default) | wc3_classic | wc3_definitive",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             o.convert.mdx.profile = io::WemProfileFromName(v[0]);
-            if (o.convert.mdx.profile != wem::ProfileId::Wc3Classic &&
-                o.convert.mdx.profile != wem::ProfileId::Wc3Reforged)
+            if (!wem::IsWc3(o.convert.mdx.profile))
                 return Fail(1, "Unknown Warcraft III profile: " + v[0] +
-                                   " (wc3_classic | wc3_reforged)\n");
+                                   " (wc3_classic | wc3_reforged | wc3_definitive)\n");
             return Status{};
         }},
     Option{"--export-mdx-no-textures", "", "", Group::Conversion, "",

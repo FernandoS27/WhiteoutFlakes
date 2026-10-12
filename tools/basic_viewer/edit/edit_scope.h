@@ -4,7 +4,7 @@
 // §1.1's predicate: which documents Edit Mode is available for, and why not.
 //
 //   Editable(document, profile) :=
-//         profile is Wc3Classic, Wc3Reforged or Generic   // §1.2 — the scope
+//         profile is a Warcraft III one or Generic        // §1.2 — the scope
 //      && document.carries(profile)                 // no DeriveProfile in the view path
 //      && document.models[0].nodes.rig == PivotRelative   // no RetargetSkeleton either
 //
@@ -66,7 +66,7 @@ enum class EditRefusal : u8 {
 /// question this design is trying not to generate.
 const char* EditRefusalKey(EditRefusal refusal);
 
-/// §1.2's scope, on its own: `Wc3Classic`, `Wc3Reforged` or `Generic`.
+/// §1.2's scope, on its own: a Warcraft III profile (`wem::IsWc3`) or `Generic`.
 bool EditableProfile(wem::ProfileId profile);
 
 /// The Warcraft III file a session editing @p profile is drawn as: the profile
@@ -79,8 +79,8 @@ wem::ProfileId DrawnProfile(wem::ProfileId profile);
 
 /// The profile Edit Mode enters @p document as. @p shown is what the tab was
 /// opened as, and wins when it is editable and carried; otherwise the carried
-/// Warcraft III profile the render mode names (@p hd), then the other, then
-/// `Generic`. `ProfileId::Count` when the document carries none of the three.
+/// Warcraft III profile the render mode names (@p hd), then the others, then
+/// `Generic`. `ProfileId::Count` when the document carries none of them.
 wem::ProfileId EntryProfile(const wem::Document& document, wem::ProfileId shown, bool hd);
 
 /// The predicate over a parsed document.

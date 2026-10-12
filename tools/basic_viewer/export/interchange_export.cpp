@@ -158,6 +158,7 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     // its one alpha-hidden SD geoset — while the viewer draws any model with an
     // HD layer in HD, and PBR is Reforged's own vocabulary.
     staged.profile = hasMaterials(wem::ProfileId::Wc3Reforged)   ? wem::ProfileId::Wc3Reforged
+                     : hasMaterials(wem::ProfileId::Wc3Definitive) ? wem::ProfileId::Wc3Definitive
                      : document.carries(document.defaultProfile) ? document.defaultProfile
                      : !document.profiles.empty()                ? document.profiles.front()
                                                                  : wem::ProfileId::Generic;

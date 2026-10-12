@@ -55,7 +55,7 @@ bool InPortrait(const DocumentState& state) {
 }
 
 bool Warcraft(wem::ProfileId profile) {
-    return profile == wem::ProfileId::Wc3Classic || profile == wem::ProfileId::Wc3Reforged;
+    return wem::IsWc3(profile);
 }
 
 DocumentState* StateOfScene(ViewerApp& app, u32 scene) {

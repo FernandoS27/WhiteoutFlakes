@@ -43,16 +43,21 @@ constexpr f32 kThumb = 32.0f;
 /// How much of the panel the list takes before it scrolls.
 constexpr f32 kListFraction = 0.42f;
 
-/// The two Warcraft III sets by the word a row's chip and a sentence use.
+/// The Warcraft III sets by the word a row's chip and a sentence use.
 const char* ProfileWord(wem::ProfileId profile) {
     // Generic reaches here as the set a section draws in that does not bind a
     // slot (§4.6), once the Profiles workspace has added one.
     if (profile == wem::ProfileId::Generic)
         return "Generic";
+    if (profile == wem::ProfileId::Wc3Definitive)
+        return "Definitive";
     return profile == wem::ProfileId::Wc3Reforged ? "Reforged" : "Classic";
 }
 
+/// Definitive has its own, so a model carrying both HD sets shows which binds.
 const char* ProfileChip(wem::ProfileId profile) {
+    if (profile == wem::ProfileId::Wc3Definitive)
+        return "DE";
     return profile == wem::ProfileId::Wc3Reforged ? "HD" : "SD";
 }
 

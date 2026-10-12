@@ -89,7 +89,7 @@ dump:
   saveM3MergeAnims=0
   saveM3Sc2=0
   saveM3Textures=0
-  wemProfile=7
+  wemProfile=8
   exportSeq=0
   exportDurationMs=0
   exportFill=0
@@ -400,7 +400,7 @@ dump:
 argv: model.mdx	--wem-profile	--draw-trace-hd	heroes
 exit: 1
 out:
-  Unknown WEM profile: --draw-trace-hd (wc3_classic | wc3_reforged | wow | sc2 | heroes | diablo3)
+  Unknown WEM profile: --draw-trace-hd (generic | wc3_classic | wc3_reforged | wc3_definitive | wow | sc2 | heroes | diablo3)
 === flag--export-wem
 argv: model.mdx	--export-wem	out.wem
 exit: 0
@@ -473,7 +473,7 @@ dump:
 argv: model.mdx	--export-mdx-profile	--draw-trace-hd	wc3_classic
 exit: 1
 out:
-  Unknown Warcraft III profile: --draw-trace-hd (wc3_classic | wc3_reforged)
+  Unknown Warcraft III profile: --draw-trace-hd (wc3_classic | wc3_reforged | wc3_definitive)
 === flag--export-mdx-no-textures
 argv: model.mdx	--export-mdx-no-textures
 exit: 0
@@ -2791,7 +2791,7 @@ dump:
 argv: model.m2	--export-mdx	o.mdx	--export-mdx-profile	wow
 exit: 1
 out:
-  Unknown Warcraft III profile: wow (wc3_classic | wc3_reforged)
+  Unknown Warcraft III profile: wow (wc3_classic | wc3_reforged | wc3_definitive)
 === m3-profile-wow
 argv: model.mdx	--export-m3	o.m3	--export-m3-profile	wow
 exit: 1
@@ -2807,7 +2807,7 @@ dump:
 argv: model.m2	--export-mdx	o.mdx	--export-mdx-profile	sc2
 exit: 1
 out:
-  Unknown Warcraft III profile: sc2 (wc3_classic | wc3_reforged)
+  Unknown Warcraft III profile: sc2 (wc3_classic | wc3_reforged | wc3_definitive)
 === m3-profile-sc2
 argv: model.mdx	--export-m3	o.m3	--export-m3-profile	sc2
 exit: 0
@@ -2824,7 +2824,7 @@ dump:
 argv: model.m2	--export-mdx	o.mdx	--export-mdx-profile	heroes
 exit: 1
 out:
-  Unknown Warcraft III profile: heroes (wc3_classic | wc3_reforged)
+  Unknown Warcraft III profile: heroes (wc3_classic | wc3_reforged | wc3_definitive)
 === m3-profile-heroes
 argv: model.mdx	--export-m3	o.m3	--export-m3-profile	heroes
 exit: 0
@@ -2842,7 +2842,7 @@ dump:
 argv: model.m2	--export-mdx	o.mdx	--export-mdx-profile	diablo3
 exit: 1
 out:
-  Unknown Warcraft III profile: diablo3 (wc3_classic | wc3_reforged)
+  Unknown Warcraft III profile: diablo3 (wc3_classic | wc3_reforged | wc3_definitive)
 === m3-profile-diablo3
 argv: model.mdx	--export-m3	o.m3	--export-m3-profile	diablo3
 exit: 1
@@ -2852,12 +2852,12 @@ out:
 argv: model.wem	--wem-profile	bogus
 exit: 1
 out:
-  Unknown WEM profile: bogus (wc3_classic | wc3_reforged | wow | sc2 | heroes | diablo3)
+  Unknown WEM profile: bogus (generic | wc3_classic | wc3_reforged | wc3_definitive | wow | sc2 | heroes | diablo3)
 === mdx-profile-bogus
 argv: model.m2	--export-mdx	o.mdx	--export-mdx-profile	bogus
 exit: 1
 out:
-  Unknown Warcraft III profile: bogus (wc3_classic | wc3_reforged)
+  Unknown Warcraft III profile: bogus (wc3_classic | wc3_reforged | wc3_definitive)
 === m3-profile-bogus
 argv: model.mdx	--export-m3	o.m3	--export-m3-profile	bogus
 exit: 1
@@ -3078,7 +3078,7 @@ out:
   saveM3MergeAnims=0
   saveM3Sc2=0
   saveM3Textures=0
-  wemProfile=7
+  wemProfile=8
   exportSeq=0
   exportDurationMs=0
   exportFill=0
@@ -3207,7 +3207,7 @@ out:
   saveM3MergeAnims=0
   saveM3Sc2=0
   saveM3Textures=0
-  wemProfile=7
+  wemProfile=8
   exportSeq=0
   exportDurationMs=0
   exportFill=0
@@ -3341,7 +3341,7 @@ out:
   saveM3MergeAnims=0
   saveM3Sc2=0
   saveM3Textures=0
-  wemProfile=7
+  wemProfile=8
   exportSeq=0
   exportDurationMs=0
   exportFill=0
@@ -3470,7 +3470,7 @@ out:
   saveM3MergeAnims=0
   saveM3Sc2=0
   saveM3Textures=0
-  wemProfile=7
+  wemProfile=8
   exportSeq=0
   exportDurationMs=0
   exportFill=0

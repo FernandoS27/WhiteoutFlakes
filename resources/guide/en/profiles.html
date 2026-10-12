@@ -234,7 +234,7 @@
 <p class="standfirst">Profiles decides which games the document is written for. One geometry, one skeleton and one set of animations can carry a set of materials for each profile, and the active profile is the one every other workspace edits and the view draws.</p>
 
 <figure class="shot">
-  <img src="../img/ws-profiles.webp" width="1600" height="900" loading="lazy" alt="The Profiles workspace: the hero playing in the view, and the Profiles panel on the right with a table of three profiles, Warcraft III Reforged marked Active and the other two Not carried, the active one's details under it, and two numbered marks.">
+  <img src="../img/ws-profiles.webp" width="1600" height="900" loading="lazy" alt="The Profiles workspace: the hero playing in the view, and the Profiles panel on the right with a table of four profiles, Warcraft III Reforged marked Active and the other three Not carried, the active one's details under it, and two numbered marks.">
   <figcaption><span class="ui">Profiles</span>, on a Reforged model that carries no other profile yet.</figcaption>
 </figure>
 <ol class="legend">
@@ -243,7 +243,7 @@
 </ol>
 
 <h2 id="for">What it is for</h2>
-<p>A profile is a target the document is written for, with its own way of drawing a surface. There are three: <span class="ui">Warcraft III (Reforged)</span>, <span class="ui">Warcraft III (Classic)</span> and <span class="ui">Generic</span>. The panel says it in one line: One geometry carries a material set per profile. The active profile is the one every workspace edits and the view draws. Each profile is in one of three states.</p>
+<p>A profile is a target the document is written for, with its own way of drawing a surface. There are four: <span class="ui">Warcraft III (Reforged)</span>, <span class="ui">Warcraft III (Definitive Edition)</span>, <span class="ui">Warcraft III (Classic)</span> and <span class="ui">Generic</span>. The panel says it in one line: One geometry carries a material set per profile. The active profile is the one every workspace edits and the view draws. Each profile is in one of three states.</p>
 <div class="tw">
   <table>
     <thead><tr><th>State</th><th>The profile</th></tr></thead>
@@ -285,6 +285,7 @@
   <li>Put right what the derivation could not know, in Materials, then go back to the first profile the same way. <a href="tutorial-materials.html">Profiles and materials for the house</a> does all of this on a model that starts with no materials.</li>
 </ol>
 <div class="note"><p><strong>Generic is for other programs.</strong> Generic names no game. It is carried for glTF and other tools; made active, it is drawn as its Reforged derive, and Materials lists its slots without editing them.</p></div>
+<div class="note"><p><strong>Definitive Edition is Reforged with other art.</strong> Definitive Edition is Reforged with its textures read from the Definitive Edition art. Nothing else differs, so Convert renames one to the other and loses nothing. A model opened from the game's Definitive Edition files enters Edit Mode as this profile. For one that carries Reforged, select the <span class="ui">Warcraft III (Definitive Edition)</span> row and press the button that converts from Reforged; the same button on the Reforged row converts it back.</p></div>
 
 <p class="next"><a href="workshop.html">Next: Workshop</a></p>
 

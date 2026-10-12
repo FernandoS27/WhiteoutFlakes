@@ -25,6 +25,7 @@ namespace {
 wem::ProfileId ProfileArg(Args& args, std::string_view key) {
     return args.Enum(key,
                      {{"wc3_reforged", wem::ProfileId::Wc3Reforged},
+                      {"wc3_definitive", wem::ProfileId::Wc3Definitive},
                       {"wc3_classic", wem::ProfileId::Wc3Classic},
                       {"generic", wem::ProfileId::Generic}},
                      wem::ProfileId::Count);
@@ -102,6 +103,20 @@ CommandResult ProfileActivate(CommandContext& context, const json::Value& json) 
     return ProfileDone(session, ActivateProfile(session.Document(), profile, session.Profile(), &report), report,
                        "Editing " + std::string(wem::ToString(profile)) + " now; it is the main profile, the one the "
                        "file opens as.");
+}
+
+CommandResult ProfileConvert(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const wem::ProfileId profile = ProfileArg(args, "profile");
+    if (!args.Ok())
+        return args.Failed();
+    if (const ProfileRefusal refusal = CanConvertProfile(session.Document(), profile); refusal != ProfileRefusal::None)
+        return Refusal(refusal);
+    const wem::ProfileId from = ConvertSource(session.Document(), profile);
+    return ProfileDone(session, ConvertProfile(session.Document(), profile, session.Profile()), {},
+                       "Converted " + std::string(wem::ToString(from)) + " to " + wem::ToString(profile) +
+                           ": the same materials, read from the other art tier.");
 }
 
 CommandResult ProfileMasks(CommandContext& context, const json::Value& json) {
@@ -282,10 +297,11 @@ CommandResult ReposeTurn(CommandContext& context, const json::Value& json) {
 } // namespace
 
 void RegisterProfileCommands(CommandRegistry& r) {
-    const std::string profile = R"("profile":{"type":"string","enum":["wc3_reforged","wc3_classic","generic"]})";
+    const std::string profile =
+        R"("profile":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic"]})";
     r.Add("profile_add", "Add a profile to the document, derived from another it carries (the edited one by default).",
           R"({"type":"object","properties":{)" + profile +
-              R"(,"from":{"type":"string","enum":["wc3_reforged","wc3_classic","generic"]}},"required":["profile"],"additionalProperties":false})",
+              R"(,"from":{"type":"string","enum":["wc3_reforged","wc3_definitive","wc3_classic","generic"]}},"required":["profile"],"additionalProperties":false})",
           {}, ProfileAdd);
     r.Add("profile_remove", "Remove a profile, its materials and their keys; not the one being edited.",
           R"({"type":"object","properties":{)" + profile + R"(},"required":["profile"],"additionalProperties":false})",
@@ -295,6 +311,12 @@ void RegisterProfileCommands(CommandRegistry& r) {
           "clips convert when the game changes).",
           R"({"type":"object","properties":{)" + profile + R"(},"required":["profile"],"additionalProperties":false})",
           {.idempotent = true}, ProfileActivate);
+    r.Add("profile_convert",
+          "Convert the Reforged profile to Definitive Edition (wc3_definitive), or back (wc3_reforged): the same "
+          "materials, nodes and keys under the other name, which says the art tier the model's textures are read "
+          "from. Nothing is derived.",
+          R"({"type":"object","properties":{)" + profile + R"(},"required":["profile"],"additionalProperties":false})",
+          {}, ProfileConvert);
     r.Add("profile_masks", "Put nodes and meshes in a profile (on) or leave them out of it (off).",
           R"({"type":"object","properties":{)" + profile +
               R"(,"nodes":{"description":"Node handles."},"meshes":{"description":"Mesh handles."},

@@ -80,7 +80,7 @@ bool MergePreview::Render(f32 dt) {
     service_.SetActiveScene(scene_);
     if (request_.key != builtKey_ || actor_ == 0) {
         const renderer::SceneManager& owner = service_.SceneAt(request_.documentScene);
-        scene.SetRenderMode(request_.profile == wem::ProfileId::Wc3Reforged ? RenderMode::HD : RenderMode::SD);
+        scene.SetRenderMode(wem::IsWc3Hd(request_.profile) ? RenderMode::HD : RenderMode::SD);
         scene.SetArtTier(owner.EffectiveArtTier());
         service_.Loader().RequestClearAll();
         actor_ = 0;

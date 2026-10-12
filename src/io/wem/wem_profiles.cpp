@@ -1,6 +1,7 @@
 #include "io/wem/wem_profiles.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/retarget.h>
 
 #include <algorithm>
 #include <cctype>
@@ -44,6 +45,7 @@ ProductId ProductForWemProfile(wem::ProfileId profile) {
     case wem::ProfileId::Generic:
     case wem::ProfileId::Wc3Classic:
     case wem::ProfileId::Wc3Reforged:
+    case wem::ProfileId::Wc3Definitive:
     default:
         return ProductId::Wc3;
     }
@@ -53,6 +55,7 @@ bool WemProfileOpenable(wem::ProfileId profile) {
     switch (profile) {
     case wem::ProfileId::Wc3Classic:
     case wem::ProfileId::Wc3Reforged:
+    case wem::ProfileId::Wc3Definitive:
         return true;
     case wem::ProfileId::Generic:
         // Never, and not because of a build flag: `Generic` names no game, so
@@ -97,7 +100,34 @@ wem::ProfileId WemProfileFromName(const std::string& name) {
 }
 
 bool WemProfileIsHd(wem::ProfileId profile) {
-    return profile == wem::ProfileId::Wc3Reforged;
+    return wem::IsWc3Hd(profile);
+}
+
+std::optional<Wc3ArtTier> WemProfileArtTier(wem::ProfileId profile) {
+    if (profile == wem::ProfileId::Wc3Definitive)
+        return Wc3ArtTier::Definitive;
+    return std::nullopt;
+}
+
+wem::ProfileId Wc3HdProfileForTier(Wc3ArtTier tier) {
+    return tier == Wc3ArtTier::Definitive ? wem::ProfileId::Wc3Definitive : wem::ProfileId::Wc3Reforged;
+}
+
+wem::ProfileId Wc3WrittenProfile(const wem::Document& document, wem::ProfileId wanted) {
+    if (!wem::IsWc3Hd(wanted) || document.carries(wanted))
+        return wanted;
+    for (const wem::ProfileId declared : document.profiles) {
+        if (wem::IsWc3Hd(declared))
+            return declared;
+    }
+    return wanted;
+}
+
+bool NameWc3ArtTier(wem::Document& document, Wc3ArtTier tier) {
+    const wem::ProfileId wanted = Wc3HdProfileForTier(tier);
+    const wem::ProfileId other = wanted == wem::ProfileId::Wc3Definitive ? wem::ProfileId::Wc3Reforged
+                                                                         : wem::ProfileId::Wc3Definitive;
+    return wem::RenameProfile(document, other, wanted);
 }
 
 u32 MdxVersionForWemProfile(wem::ProfileId profile) {
@@ -114,6 +144,12 @@ bool LooksLikeWemPath(const std::filesystem::path& path) {
 wem::ProfileId WemDeriveSource(const wem::Document& document, wem::ProfileId target) {
     if (document.carries(target))
         return target;
+    // A set of the same shading first: Reforged of Definitive, or the other
+    // way, is a copy where any other derive is lossy.
+    for (const wem::ProfileId declared : document.profiles) {
+        if (wem::SameShading(declared, target))
+            return declared;
+    }
     if (document.carries(document.defaultProfile))
         return document.defaultProfile;
     for (const wem::ProfileId declared : document.profiles) {

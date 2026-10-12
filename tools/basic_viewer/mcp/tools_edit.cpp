@@ -454,9 +454,10 @@ ToolOutcome RunDocNew(ToolContext& context) {
     ViewerApp& app = context.app;
     const std::string& profileName = context.args.stringOf("profile");
     edit::NewModelSpec spec;
-    spec.profile = profileName == "wc3_reforged" ? wem::ProfileId::Wc3Reforged
-                   : profileName == "generic"    ? wem::ProfileId::Generic
-                                                 : wem::ProfileId::Wc3Classic;
+    spec.profile = profileName == "wc3_reforged"     ? wem::ProfileId::Wc3Reforged
+                   : profileName == "wc3_definitive" ? wem::ProfileId::Wc3Definitive
+                   : profileName == "generic"        ? wem::ProfileId::Generic
+                                                     : wem::ProfileId::Wc3Classic;
     spec.name = context.args.stringOf("name");
     auto held = std::make_shared<io::WemDocument>();
     held->document = edit::NewModelDocument(spec);
@@ -583,8 +584,8 @@ ToolOutcome RunDocSave(ToolContext& context) {
     // Each format's options as its dialog starts them, the call's over them;
     // a bad one refuses the save before anything is written.
     MdxExportOptions mdx;
-    mdx.profile = session->DrawnProfile() == wem::ProfileId::Wc3Classic ? wem::ProfileId::Wc3Classic
-                                                                       : wem::ProfileId::Wc3Reforged;
+    // The file the session is drawn as, which is always a Warcraft III one.
+    mdx.profile = session->DrawnProfile();
     mdx.textures = textures;
     M3ExportOptions m3;
     m3.textures = textures;
@@ -1207,15 +1208,12 @@ ToolOutcome RunValidate(ToolContext& context) {
             const std::string target = domain.substr(7);
             wem::ProfileId profile = wem::ProfileId::Count;
             if (target == "wc3")
-                profile = session->DrawnProfile() == wem::ProfileId::Wc3Classic ? wem::ProfileId::Wc3Classic
-                                                                                : wem::ProfileId::Wc3Reforged;
-            else if (target == "wc3_classic")
-                profile = wem::ProfileId::Wc3Classic;
-            else if (target == "wc3_reforged")
-                profile = wem::ProfileId::Wc3Reforged;
+                profile = session->DrawnProfile();
+            else if (const wem::ProfileId named = wem::ProfileFromName(target); wem::IsWc3(named))
+                profile = named;
             if (profile == wem::ProfileId::Count)
-                return Done(ErrorResult("'" + domain + "': export checks are export:wc3, export:wc3_classic or "
-                                        "export:wc3_reforged."));
+                return Done(ErrorResult("'" + domain + "': export checks are export:wc3, export:wc3_classic, "
+                                        "export:wc3_reforged or export:wc3_definitive."));
             // The user's open gesture is theirs to apply; a check waits for it.
             if (session->HasLive()) {
                 text += " export: skipped while the user is mid-edit; ask again.";
@@ -1224,7 +1222,8 @@ ToolOutcome RunValidate(ToolContext& context) {
             results.set(domain, ExportDryRun(context.app, *session, profile, ok, text));
         } else {
             return Done(ErrorResult("'" + domain + "' is not a domain: mesh, uv, normals, rig, skin, anim, physics (or "
-                                    "physics:<target>), export:wc3, export:wc3_classic or export:wc3_reforged."));
+                                    "physics:<target>), export:wc3, export:wc3_classic, export:wc3_reforged or "
+                                    "export:wc3_definitive."));
         }
     }
     json::Value out = json::Value::object();
