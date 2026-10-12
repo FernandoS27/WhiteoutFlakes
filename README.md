@@ -178,6 +178,18 @@ Workspaces, each with its own ribbon, panel and viewport tools:
   model has is cut along with it, and each side is a ragdoll of its own. The
   broken faces can take a material of their own, with their UVs packed into one
   square. For a game with no physics, it bakes the pieces into keys.
+  Soft Body makes a part of the model soft and gives it effects: Inflate, Bulge,
+  Jiggle, Wobble, Blobify, Drip, Squash & stretch, Melt and Ripple. The part is
+  moved by lumps (a bone itself, a copy of one, or a frame on the surface), so
+  every effect is a bone animation a game can play; a bake keys them, and an
+  export writes the lumps as bones. A Drip's strands are bones and a small mesh
+  the effect adds. A rigid part worn on the body (a bracelet, a saddle) can ride
+  it as one piece that never stretches. A Jiggle takes kicks marked on its
+  strip and is kept out of the model's colliders, and a Bulge can come from
+  where a collider presses, or travel down a line drawn over the surface, with
+  lumps of its own along it. A Drip's sites can be placed by hand in the view.
+  Physics ▸ Simulate plays the soft bodies with the rest, before a clip is
+  baked.
 
 An AI agent can do the same through the editor's **MCP server**: Claude Code,
 Claude Desktop, Cursor or VS Code model, unwrap, rig, skin, animate, texture and
