@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>チュートリアル - WhiteoutFlakes ガイド</title>
+<title>チュートリアル - WhiteoutFlakes+ ガイド</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -27,7 +27,7 @@
         <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <span class="name">WhiteoutFlakes</span>
+      <span class="name">WhiteoutFlakes+</span>
       <span class="sub">ガイド</span>
     </a>
     <nav aria-label="章">
@@ -274,6 +274,33 @@
 <a class="sec" href="tutorial-sword.html#save">15. 保存する</a>
 <a class="sec" href="tutorial-sword.html#next">次にすること</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>騎士の攻撃</a>
+<a class="sec" href="tutorial-attack.html#tools">使うもの</a>
+<a class="sec" href="tutorial-attack.html#open">1. 騎士を開く</a>
+<a class="sec" href="tutorial-attack.html#donor">2. ドナーを選ぶ</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 試す、選ぶ、転送する</a>
+<a class="sec" href="tutorial-attack.html#main">4. メインアニメーション</a>
+<a class="sec" href="tutorial-attack.html#layer">5. その上に構えを重ねる</a>
+<a class="sec" href="tutorial-attack.html#weight">6. ウェイト</a>
+<a class="sec" href="tutorial-attack.html#play">7. 再生して、あらゆる側から見る</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 名前を付けて、ベイクする</a>
+<a class="sec" href="tutorial-attack.html#second">9. 2 つ目の攻撃</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. キーを削減</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 剣のボーンを見つける</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 最初から最後まで、両手で</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 刃が先に進むように、刀身を回す</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 始まったところで終わらせる</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 前の足：持ち上げる</a>
+<a class="sec" href="tutorial-attack.html#between">16. 間のフレーム</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 着地</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 2 つ目の攻撃：回転だけ</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 刀身を斬撃に沿わせる</a>
+<a class="sec" href="tutorial-attack.html#again">20. もう一度削減する</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. シーケンス</a>
+<a class="sec" href="tutorial-attack.html#save">22. 保存する</a>
+<a class="sec" href="tutorial-attack.html#next">次にすること</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -326,6 +353,12 @@
     <span class="card-text">騎士の剣は、最初は騎士の横で宙に浮いています。コンストレイントが剣を手に持たせ、1 つのキーが柄（つか）を収めて、すべてのアニメーションにコピーされます。さらに 2 つのキーが、剣を両手に分け持たせ、もう 1 つのキーが剣を放させます。騎士が死ぬときには、モデルの物理が、剣を体の横に落とします。</span>
     <span class="card-meta">ノード、アニメーション、物理 · 15 ステップ · 騎士は、作業前と作業後のものがサンプルフォルダーにあります</span>
   </a>
+  <a class="card" href="tutorial-attack.html">
+    <img src="../img/attack-done.webp" width="700" height="780" loading="lazy" alt="正面から見た騎士。剣を振っている途中で、膝を曲げ、両方のこぶしで柄を握り、剣は体の前を斜め上へ横切っている。その上に、スケルトンが白で描かれている。">
+    <span class="card-title">騎士の攻撃</span>
+    <span class="card-text">騎士には剣がありますが、それを振るためのものがありません。Warcraft III のブレードマスターから 2 つの攻撃を借り、両端で騎士自身の構えにブレンドし、手で扱える数のキーまで間引きます。そのあと、手作業で、両手で剣を持たせ、刀身を斬る向きに回し、足を地面の中から持ち上げます。</span>
+    <span class="card-meta">ワークショップとアニメーション · 22 ステップ · Definitive Edition のアートを含む Warcraft III が必要で、騎士は、作業前と作業後のものがサンプルフォルダーにあります</span>
+  </a>
 </div>
 
 <p>各ステップは録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。ウィンドウの各部になじみがなければ、先に<a href="index.html">ウィンドウ</a>と<a href="navigation.html">ビューを動かす</a>を読んでください。</p>
@@ -333,7 +366,7 @@
 </article>
     <footer>
       <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
-      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes+ は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
     </footer>
   </main>
 </div>

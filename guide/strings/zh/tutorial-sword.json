@@ -32,7 +32,7 @@
 
   "h.open": "1. 打开骑士",
   "open.1": "按功能区里的{{UI:ribbon.open}}（{{KEY1:file_open}}），选择 <code>samples</code> 文件夹里的 <code>two_handed_obsidian_knight.wem</code>。",
-  "open.2": "一个对话框询问以哪个配置打开它：“{{UIT:dialog.wem.prompt}}”这个文件带有两个，{{UI:profiles.name.wc3_classic}} 和 {{UI:profiles.name.wc3_reforged}}，各自标着“{{UIT:dialog.wem.carried}}”。像录像里那样选 {{UI:profiles.name.wc3_reforged}}，再按{{UI:dialog.wem.open}}。",
+  "open.2": "一个对话框询问以哪个配置打开它：“{{UIT:dialog.wem.prompt}}”文件带有的每个配置都标着“{{UIT:dialog.wem.carried}}”。录这段录像时，这个文件带有两个，{{UI:profiles.name.wc3_classic}} 和 {{UI:profiles.name.wc3_reforged}}。后来它又多了一个 {{UI:profiles.name.wc3_definitive}}，对话框打开时选中的就是它。像录像里那样选 {{UI:profiles.name.wc3_reforged}}，再按{{UI:dialog.wem.open}}。",
   "open.3": "骑士站在{{UI:ribbon.mode.preview}}里，播放 <code>Stand 1</code>。一个 <code>.wem</code> 文件本来就是文档，所以侧栏上的工作区马上就对它开放，窗口右上角写着“以 Warcraft III (Reforged) 编辑”。",
   "open.4": "像这一页顶部的片段那样，绕着它转动视图。骑士呼吸着，挪动着重心。剑悬在它左手旁的半空中，却一点也不参与其中。功能区里的{{UI:toolbar.animation}}列表有 23 个动画，而在其中每一个里，剑都在这同一个地方。",
   "alt.open": "预览中从正面看的骑士，在宽阔的视图里显得很小，剑悬在它右边的空中，视图上方有一个选项卡。",
@@ -198,5 +198,5 @@
   "h.next": "接下来",
   "next.p1": "{{UI:edit.constraints.add}}里的另外三种，是按权重把节点拉向它的源，而链接则是把节点交出去。{{UI:edit.constraints.kind.position}}和{{UI:edit.constraints.kind.orientation}}把节点放到源所在的位置，或者让它随着源一起转动，两者各有一个勾选项{{UI:edit.constraints.keep_offset}}：“{{UIT:edit.constraints.keep_offset.tip}}”。{{UI:edit.constraints.kind.look_at}}让节点转过去朝向它的源，就像眼睛跟着目标转。",
   "next.p2": "链接还有一个源可选，就是它列表里的第一个：{{UI:edit.constraints.world}}。挂在别的节点下面的节点可以交给它，这样父级继续往前走时，它留在原地。把一样东西放下，就是这么做的。至于扔出去的武器，或者挥到一半时从一只手换到另一只手的武器，不过是把第 10 步再做一遍，在别的帧上用别的份额。",
-  "next.p3": "<a href=\"nodes.html\">节点</a>、<a href=\"animations.html\">动画</a>和<a href=\"physics.html\">物理</a>是这一页用到的三个工作区。<a href=\"tutorial-soft.html\">水元素的软体</a>是另一种烘焙，烘焙的是柔软而不是坠落；<a href=\"tutorial-repose.html\">兽人步兵的静止姿势</a>讲的则是{{UI:ribbon.mode.nodes}}里显示的、每个关键帧都以它为基准来计算的那个姿势。"
+  "next.p3": "<a href=\"tutorial-attack.html\">骑士的攻击</a>从这一页保存的文件接着往下做：骑士得到两个攻击，每个攻击里的剑都是手动转好的。<a href=\"nodes.html\">节点</a>、<a href=\"animations.html\">动画</a>和<a href=\"physics.html\">物理</a>是这一页用到的三个工作区。<a href=\"tutorial-soft.html\">水元素的软体</a>是另一种烘焙，烘焙的是柔软而不是坠落；<a href=\"tutorial-repose.html\">兽人步兵的静止姿势</a>讲的则是{{UI:ribbon.mode.nodes}}里显示的、每个关键帧都以它为基准来计算的那个姿势。"
 }

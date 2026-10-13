@@ -36,6 +36,10 @@
   "sword.title": "Una spada in mano al cavaliere",
   "sword.text": "Un cavaliere arriva con la spada sospesa in aria al suo fianco. Un vincolo mette la spada nella mano, una chiave ne sistema l'impugnatura e viene copiata in ogni animazione, altre due la dividono tra le due mani, una la lascia andare, e la fisica del modello la lascia cadere accanto al corpo quando il cavaliere muore.",
   "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}} e {{UIT:ribbon.mode.physics}} · quindici passi · il cavaliere è nella cartella samples, prima e dopo",
+  "attack.alt": "Il cavaliere visto di fronte, nel mezzo di un fendente: ginocchia piegate, entrambi i pugni sull'impugnatura e la spada che sale di sbieco attraverso il corpo, con lo scheletro disegnato sopra in bianco.",
+  "attack.title": "Un attacco per il cavaliere",
+  "attack.text": "Il cavaliere ha una spada e nulla con cui sferrare un colpo. Due attacchi vengono presi in prestito dal Blademaster di Warcraft III, mescolati alla postura propria del cavaliere a entrambe le estremità, e sfoltiti fino ad avere chiavi su cui si può lavorare. Poi entrambe le mani vengono messe sulla spada, la lama viene girata per tagliare, e un piede viene sollevato fuori dal suolo, a mano.",
+  "attack.meta": "{{UIT:ribbon.mode.workshop}} e {{UIT:ribbon.mode.animations}} · ventidue passi · richiede Warcraft III con la grafica Definitive Edition; il cavaliere è nella cartella samples, prima e dopo",
 
   "how.p1": "I passi seguono delle registrazioni, e ognuno nomina che cosa è stato premuto e perché funziona. Se le parti della finestra ti sono nuove, leggi prima <a href=\"index.html\">La finestra</a> e <a href=\"navigation.html\">Muoversi nella vista</a>."
 }

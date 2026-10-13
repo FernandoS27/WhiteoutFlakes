@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Урок: атака для рыцаря - Руководство WhiteoutFlakes+</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#anim-transfer">Перенос анимаций</a>
+<a class="sec" href="workshop.html#track-sets">Наборы дорожек</a>
+<a class="sec" href="workshop.html#pose-stages">Этапы позы</a>
+<a class="sec" href="workshop.html#anim-layers">Слои анимации</a>
+<a class="sec" href="workshop.html#reduce-keys">Сократить ключи</a>
+<a class="sec" href="workshop.html#soft-body">Мягкое тело</a>
+<a class="sec" href="workshop.html#scene-rescale">Масштаб сцены</a>
+<a class="sec" href="workshop.html#scene-merge">Объединение сцены</a>
+<a class="sec" href="workshop.html#fracture">Разрушение</a>
+<a class="sec" href="workshop.html#extents">Габариты</a>
+<a class="sec" href="workshop.html#portrait">Создание портрета</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Материалы и нормали для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#material">4. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">5. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#look">7. Посмотрите на него ещё двумя способами</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Нормали и касательные</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите на него целиком и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Мягкое тело для водного элементаля</a>
+<a class="sec" href="tutorial-soft.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-soft.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-soft.html#edit">2. В режим правки и к инструменту</a>
+<a class="sec" href="tutorial-soft.html#points">3. Выберите, что станет мягким</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Комы</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Рябь, во всех анимациях</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Сжатие и растяжение, в семи анимациях</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Дрожание — для ходьбы и атаки</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Для атаки — сжатие посильнее</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Рождение из лужи</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Покачивание для Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Колыхание и сплав для Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Смерть, которая стекает каплями</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Запекание</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Проиграйте</a>
+<a class="sec" href="tutorial-soft.html#save">15. Сохраните</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Посмотрите на кости</a>
+<a class="sec" href="tutorial-soft.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Меч в руке рыцаря</a>
+<a class="sec" href="tutorial-sword.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-sword.html#open">1. Откройте рыцаря</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Найдите кость меча</a>
+<a class="sec" href="tutorial-sword.html#link">3. Свяжите меч с руками</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Посмотрите, как меч идёт за рукой</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Посадите рукоять в кулак</a>
+<a class="sec" href="tutorial-sword.html#copy">6. Следующая анимация: Копировать ключ</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Все остальные: Мультикопия ключей</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Пусть связь принимает ключи</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Две руки в Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: рука отпускает меч</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Что есть в физике образца</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Симулируйте смерть</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Запекание</a>
+<a class="sec" href="tutorial-sword.html#keys">14. Смерть — ключами</a>
+<a class="sec" href="tutorial-sword.html#save">15. Сохраните</a>
+<a class="sec" href="tutorial-sword.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Атака для рыцаря</a>
+<a class="sec" href="tutorial-attack.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-attack.html#open">1. Откройте рыцаря</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Выберите донора</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Попробуйте, выберите, перенесите</a>
+<a class="sec" href="tutorial-attack.html#main">4. Основная анимация</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Наложите на неё стойку</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Вес</a>
+<a class="sec" href="tutorial-attack.html#play">7. Проиграйте её со всех сторон</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Дайте имя и запеките</a>
+<a class="sec" href="tutorial-attack.html#second">9. Вторая атака</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Сократить ключи</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Найдите кость меча</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Обе руки — от начала до конца</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Разверните клинок лезвием вперёд</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Закончите там, где начали</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Передняя стопа: поднимите её</a>
+<a class="sec" href="tutorial-attack.html#between">16. Кадры в промежутках</a>
+<a class="sec" href="tutorial-attack.html#landing">17. Постановка стопы</a>
+<a class="sec" href="tutorial-attack.html#filter">18. Вторая атака: только поворот</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Уложите клинок в удар</a>
+<a class="sec" href="tutorial-attack.html#again">20. Сократите ещё раз</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Последовательности</a>
+<a class="sec" href="tutorial-attack.html#save">22. Сохраните</a>
+<a class="sec" href="tutorial-attack.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-attack">
+<p class="eyebrow">Урок</p>
+<h1>Урок: атака для рыцаря</h1>
+<p class="standfirst">Рыцарь из прошлого урока держит меч, а взмахнуть им нечем: 23 анимации, и среди них ни одной атаки. У мастера клинка из Warcraft III их две. Их переносят инструментом <span class="ui">Перенос анимаций</span>, смешивают с собственной стойкой рыцаря инструментом <span class="ui">Слои анимации</span>, прореживают инструментом <span class="ui">Сократить ключи</span>, а затем доводят вручную там, где инструменты останавливаются: хват обеих рук, поворот клинка и стопа, которая оказалась под землёй. Двадцать два шага в рабочих областях <span class="ui">Мастерская</span> и <span class="ui">Анимации</span>, у каждого — ролик, который можно проиграть.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-before-play.webp"><img src="../img/attack-before.webp" width="540" height="534" loading="lazy" alt="Рыцарь в режиме просмотра, вид спереди: стоит, держа меч поперёк груди. Над ним раскрыт список «Анимация», прокрученный до конца: Cinematic Sitting One, Cinematic Standard One, Cinematic Wave One, Stand 6, Stand Ready 1, Cinematic Walk One, Stand Victory 1 и Stand 3."></a>
+    <figcaption>До: список <span class="ui">Анимация</span>, прокрученный до последней строки. Двадцать три анимации, и ни одной атаки.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-after-play.webp"><img src="../img/attack-after.webp" width="540" height="534" loading="lazy" alt="Рыцарь спереди в рабочей области «Анимации», поверх него нарисован скелет, посреди взмаха: колени согнуты, оба кулака на рукояти, а меч наискось поднимается поперёк тела влево вверх."></a>
+    <figcaption>После: <code>Attack 1</code>, взмах мастера клинка между двумя мгновениями собственной стойки рыцаря.</figcaption>
+  </figure>
+</div>
+<p>Анимации — самая большая работа в модели, и их же проще всего позаимствовать. Две модели, скелеты которых устроены одинаково, могут проигрывать анимации друг друга, а у юнитов Warcraft III скелеты чаще одинаковые, чем разные. Заимствованное никогда не ложится совсем правильно. Оно начинается и кончается в стойке другой модели. Оно ничего не знает о том, что эта модель держит в руках. И его стопы не всегда встают на землю этой модели. Эта страница заимствует две атаки и разбирает эти три вещи по очереди.</p>
+<p>Шаги следуют записи, и каждый называет, что было нажато и почему это работает. Рыцарь — это файл <code>two_handed_obsidian_knight_sword_set.wem</code> в папке <code>samples</code>, которая поставляется с программой: тот файл, которым заканчивается урок <a href="tutorial-sword.html">Меч в руке рыцаря</a>. А <code>two_handed_obsidian_knight_attack_set.wem</code> в той же папке — это модель такой, какой эта запись сохраняет её в конце. Если части окна вам в новинку, сначала прочитайте главу <a href="index.html">Окно</a>, а о двух рабочих областях, которые здесь нужны, — страницы <a href="workshop.html">Мастерская</a> и <a href="animations.html">Анимации</a>.</p>
+<div class="note"><p><strong>Для этой страницы нужна игра.</strong> Две атаки берутся у мастера клинка из Definitive Edition игры Warcraft III, которого программа в шаге 2 читает из собственных файлов игры. Без игры в шаге 2 есть другой путь — для вашего собственного файла модели, а готовый образец показывает, чем заканчивается страница.</p></div>
+<div class="note"><p><strong>Картинка со значком воспроизведения — это ролик.</strong> Она показывает, чем заканчивается шаг. Щёлкните её, чтобы посмотреть шаг, и щёлкните ещё раз, чтобы вернуться к неподвижному кадру. В роликах звука нет, а паузы сокращены.</p></div>
+<div class="note warn"><p><strong>Рамка с янтарной каймой — это предупреждение.</strong> Ниже их два, в шагах 13 и 17: каждое о том, что запись делает, хотя работе без этого лучше.</p></div>
+
+<h2 id="tools">Что для этого нужно</h2>
+<p>Восемь вещей — словами самой программы. Шаги ниже говорят, когда нажимается каждая.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Инструмент</th><th>Где</th><th>Что говорит о нём программа</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Перенос анимаций</span></td><td>Список <span class="ui">Инструмент</span> вверху панели, в рабочей области <span class="ui">Мастерская</span></td><td>Переносите элементы из других моделей. Перенос анимаций проигрывает анимации другой модели на скелете этой: выберите модель, что переносить, и проверьте ниже, какой узел чем управляет.</td><td></td></tr>
+      <tr><td><span class="ui">Слои анимации</span></td><td>Список <span class="ui">Инструмент</span> вверху панели, в рабочей области <span class="ui">Мастерская</span></td><td>Наложите другие анимации на основную, каждую на часть её дорожек и с весом, заданным ключами во времени, а затем запеките то, что показывает окно просмотра, в новую анимацию.</td><td></td></tr>
+      <tr><td><span class="ui">Сократить ключи</span></td><td>Список <span class="ui">Инструмент</span> вверху панели, в рабочей области <span class="ui">Мастерская</span></td><td>Удаляет ключи, без которых ничто из того, что рисует модель, не сдвигается дальше допуска ни в одном кадре. Окно показывает результат; модель меняется только по «Применить».</td><td></td></tr>
+      <tr><td><span class="ui">Список</span></td><td>Группа <span class="ui">Выделение</span> на ленте, в рабочей области <span class="ui">Анимации</span></td><td>Выбрать из списка всех узлов модели: отметьте строки в дереве (Ctrl и Shift добавляют), затем нажмите «Выбрать».</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Задать ключ</span></td><td>Шкала времени под видом, в рабочей области <span class="ui">Анимации</span></td><td>Поставить ключи выбранным узлам в их текущем положении, на каналах, которые показывает фильтр</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Копировать ключ</span></td><td>Шкала времени под видом, в рабочей области <span class="ui">Анимации</span></td><td>Скопировать позу выбранных узлов из другого момента или другой анимации в ключ на курсоре. Окно открывается с последним источником, из которого копировали.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Авто-IK</span></td><td>Группа <span class="ui">Преобразование</span> на ленте, в рабочей области <span class="ui">Анимации</span></td><td>Авто-IK: Перемещение тянется рукой или ногой, поворачивает колено или локоть и двигает тело, пока стоящие ступни остаются на месте; Поворот поворачивает тело. Всё остальное тянется цепочкой: PgUp и PgDn задают её длину.</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Последовательности</span></td><td>Группа <span class="ui">Анимация</span> на ленте, в рабочей области <span class="ui">Анимации</span></td><td>Создавать, дублировать, обращать и удалять анимации и глобальные циклы модели, а также менять их имена, длительность и флаги</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Вся страница держится на пяти словах. <strong>Донор</strong> — это модель, у которой берут анимации. <strong>Слой</strong> — это анимация, наложенная на другую, а его <strong>вес</strong> говорит, насколько слой виден, от 0 до 1. <strong>Ключ</strong> — это значение, записанное в один момент одной анимации. <strong>Стойка</strong> — это поза, в которой рыцарь ждёт между двумя взмахами, его <code>Stand Ready 1</code>.</p>
+<p>У страницы пять частей:</p>
+<ul>
+  <li><a href="#open">Заимствование</a>, шаги с 1 по 3: две атаки переносятся с мастера клинка.</li>
+  <li><a href="#main">Смешивание</a>, шаги с 4 по 9: стойка рыцаря накладывается на оба конца каждой атаки, а результат записывается как новая анимация.</li>
+  <li><a href="#reduce">Прореживание</a>, шаг 10: убираются ключи, которые ничему не нужны.</li>
+  <li><a href="#bone">Вручную</a>, шаги с 11 по 19: обе руки на мече, клинок, повёрнутый для удара, и передняя стопа, поднятая из земли.</li>
+  <li><a href="#again">Уборка</a>, шаги с 20 по 22: ключи прорежены ещё раз, заимствованные анимации удалены, новые получили имена, а файл сохранён.</li>
+</ul>
+<p>Здесь всё легко вернуть назад. Каждое нажатие — один шаг для команды <span class="ui">Отменить</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), а файл на диске остаётся нетронутым до шага 22.</p>
+
+<p class="eyebrow">Часть 1 · Заимствование</p>
+<h2 id="open">1. Откройте рыцаря</h2>
+<ol>
+  <li>Нажмите <span class="ui">Открыть</span> на ленте (<kbd>Ctrl</kbd>+<kbd>O</kbd>) и выберите <code>two_handed_obsidian_knight_sword_set.wem</code> в папке <code>samples</code>.</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-profile-box.webp" width="560" height="177" loading="lazy" alt="Окно «Открыть как профиль»: имя файла, вопрос, с каким профилем открыть модель, и три варианта — Warcraft III (Classic), Warcraft III (Reforged) и Warcraft III (Definitive Edition), у каждого пометка «есть в файле», выбран третий, — над кнопками «Открыть» и «Отмена».">
+    <figcaption>Вопрос таким, каким он появляется.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>Окно спрашивает, в каком профиле его открыть. Этот файл несёт три профиля, <span class="ui">Warcraft III (Classic)</span>, <span class="ui">Warcraft III (Reforged)</span> и <span class="ui">Warcraft III (Definitive Edition)</span>, у каждого стоит пометка «есть в файле», и, когда окно открывается, выбран третий. Оставьте так и нажмите <span class="ui">Открыть</span>.</li>
+      <li>Рыцарь стоит в режиме <span class="ui">Просмотр</span> и проигрывает <code>Stand 1</code>, меч у него поперёк груди, в левой руке, куда его вложил прошлый урок. Справа вверху в окне написано «Правка как Warcraft III (Definitive Edition)».</li>
+      <li>Откройте список <span class="ui">Анимация</span> на ленте и прокрутите его колесом мыши до конца, как это делает ролик вверху страницы. В нём 23 анимации: стойки, ходьба, смерть, ряд кинематографических поз, <code>Stand Ready 1</code> и <code>Stand Victory 1</code>. Атаки нет.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-open-play.webp"><img src="../img/attack-open.webp" width="1280" height="740" loading="lazy" alt="Только что открытый рыцарь в режиме просмотра, вид сверху спереди слева, меч поперёк груди, над видом одна вкладка, а справа вверху в окне слова «Правка как Warcraft III (Definitive Edition)»."></a>
+  <figcaption><span class="ui">Открыть</span>, файл, вопрос и рыцарь в режиме <span class="ui">Просмотр</span>.</figcaption>
+</figure>
+
+<h2 id="donor">2. Выберите донора</h2>
+<p>Анимации приходят из другой модели, донора. Здесь это мастер клинка, герой орков. Его скелет из того же семейства, что и скелет рыцаря: большинство их костей носит одни и те же имена.</p>
+<ol>
+  <li>На рейке выберите <span class="ui">Мастерская</span>. Её панель открывается на первом инструменте списка <span class="ui">Инструмент</span>, <span class="ui">Перенос анимаций</span>, и говорит: «Модель не выбрана.» Если панель открыта на другом инструменте, которым пользовались раньше, выберите в этом списке <span class="ui">Перенос анимаций</span>.</li>
+  <li>Нажмите <span class="ui">Из хранилища</span>: «Открывает обозреватель хранилища; дважды щёлкните модель (.mdx, .mdl, .m2 или .m3), чтобы взять её анимации. Её текстуры и файлы анимаций читаются из того же хранилища.» Поверх вида открывается окно <span class="ui">Обозреватель хранилища</span>, а строка на панели говорит, чего она ждёт: «Дважды щёлкните модель в обозревателе хранилища, чтобы сделать её донором.»</li>
+  <li>Найдите файл мастера клинка. В записи обозреватель открывается там, где им пользовались в прошлый раз, на самом файле. Чтобы дойти туда с самого верха, выберите Warcraft III в списке с подписью «Game» и введите <code>heroblademaster</code> в поле, в котором написано «Filter». В дереве остаются только папки, в которых есть совпадение. Раскройте <code>_de.w3mod</code>, затем <code>units</code>, <code>orc</code> и <code>heroblademaster</code> и щёлкните <code>heroblademaster.mdx</code>: правая часть обозревателя показывает путь и модель.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/attack-explorer.webp" width="870" height="800" loading="lazy" alt="Обозреватель хранилища: в списке «Game» стоит Warcraft III, отмечены флажки «Models» и «Effects», поле «Filter» пусто, дерево папок, в котором раскрыта heroblademaster и отмечен heroblademaster.mdx, а справа путь _de.w3mod\units\orc\heroblademaster\heroblademaster.mdx над небольшим изображением мастера клинка — зелёного орка со знаменем за спиной и длинным изогнутым клинком.">
+  <figcaption>Окно <span class="ui">Обозреватель хранилища</span> на файле мастера клинка.</figcaption>
+</figure>
+<ol start="4">
+  <li>Дважды щёлкните файл. Через секунду-другую панель называет донора, <code>heroblademaster</code>, и подсчитывает его: «Узлов: 167, анимаций: 16». Закройте обозреватель крестиком в его правом верхнем углу.</li>
+  <li>Рыцарь уже делает что-то новое. Флажок <span class="ui">Предпросмотр</span> у инструмента изначально отмечен, поэтому первая анимация в списке донора, его <code>Stand 2</code>, проигрывается на скелете рыцаря. В модели пока ничего не изменилось.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-donor-play.webp"><img src="../img/attack-donor.webp" width="1280" height="740" loading="lazy" alt="«Мастерская» с выбранным донором: рыцарь в виде стоит в чужой позе — ноги расставлены, меч выставлен горизонтально у пояса, правая рука поднята к голове, — а панель называет heroblademaster, «Узлов: 167, анимаций: 16», над списком анимаций, в котором отмечены все."></a>
+  <figcaption><span class="ui">Мастерская</span>, <span class="ui">Из хранилища</span>, двойной щелчок и донор на панели.</figcaption>
+</figure>
+<div class="note"><p><strong>Два других пути.</strong> Кнопка <span class="ui">Выбрать модель</span> берёт файл модели с диска: «Файл .wem, .mdx, .mdl, .m3, .m2, .acr или .app из Diablo III либо glTF, из которого брать анимации.» Список <span class="ui">Из открытой вкладки</span> берёт модель, открытую в другой вкладке программы. Годится любой из них, когда игры нет под рукой.</p></div>
+
+<h2 id="transfer">3. Попробуйте, выберите, перенесите</h2>
+<ol>
+  <li>Под заголовком <span class="ui">Анимации</span> выберите вариант <span class="ui">Выбранные</span>: «Переносятся только анимации, отмеченные в списке.» Все флажки в списке снимаются. После этого нажатия окно замирает секунды на две, и так же после каждого из двух следующих. Программа работает, хотя на экране об этом ничто не говорит.</li>
+  <li>Щёлкните имя <code>Attack 1</code> в списке. Щелчок по имени проигрывает эту анимацию на рыцаре: «Проигрывает выделенную анимацию на этой модели, перенесённую с этими настройками, не изменяя модель.» Рыцарь приседает в стойку мастера клинка, вскидывает меч над головой и рубит сверху вниз, раз за разом.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-preview-play.webp"><img src="../img/attack-preview.webp" width="1280" height="790" loading="lazy" alt="«Перенос анимаций» с выбранным вариантом «Выбранные»: рыцарь в виде, обе руки подняты, меч горизонтально над шлемом, а в списке строка Attack 1, подсвеченная и отмеченная, среди строк без подсветки и без флажка."></a>
+  <figcaption><span class="ui">Выбранные</span>, щелчок по <code>Attack 1</code> и флажок.</figcaption>
+</figure>
+<ol start="3">
+  <li>Отметьте флажок перед <code>Attack 1</code>. Крутите колесо мыши над списком, пока несколькими строками ниже не покажется <code>Attack 2</code>, и отметьте её флажок тоже. Запись отмечает вторую не глядя. Щелчок по её имени перед этим стоит двух секунд и показывает, что именно берётся.</li>
+  <li>Остальное оставьте как есть: вариант <span class="ui">Добавить</span> и отмеченные флажки <span class="ui">Движение корня</span>, <span class="ui">Совместить позу привязки</span> и <span class="ui">Ключи масштаба</span>.</li>
+  <li>Нажмите <span class="ui">Перенести</span>: «Переносит анимации одним шагом отмены.» Строка под кнопкой отвечает, в имени вкладки появляется точка — знак несохранённого изменения, — а на ленте загорается кнопка <span class="ui">Отменить</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-transfer-play.webp"><img src="../img/attack-transfer.webp" width="1280" height="785" loading="lazy" alt="«Мастерская» после переноса: рыцарь низко присел в заимствованной атаке, рядом с именем вкладки точка, на ленте горит «Отменить», а на панели в списке отмечена Attack 2 и под кнопкой «Перенести» две серые строки результата."></a>
+  <figcaption>Прокрутка колесом мыши, второй флажок и <span class="ui">Перенести</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="Панель «Перенос анимаций» после нажатия: heroblademaster, «Узлов: 167, анимаций: 16»; «Выбранные»; список, в котором отмечена Attack 2; «Добавить»; флажки «Движение корня», «Совместить позу привязки», «Ключи масштаба» и «Предпросмотр» отмечены, «От Stand» — нет; кнопка «Перенести»; а под ней строка «Перенесено: добавлено 2, заменено 0, удалено 0, ключей 2924. Донор повёрнут на 2 градусов в эту сторону, его перемещение масштабировано x0.83.» Под заголовком «Соответствие»: «Сопоставлено 66 из 82» над таблицей костей этой модели, рядом с каждой из которых стоит кость донора.">
+    <figcaption>Панель, когда всё готово.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>«Перенесено: добавлено 2, заменено 0, удалено 0, ключей 2924.»</strong> У рыцаря теперь 25 анимаций, и <code>Attack 1</code> и <code>Attack 2</code> — две последние в каждом списке. Ничто не копировалось ключ в ключ: каждая атака была проиграна на мастере клинка, а то, что делали его кости, записано ключами для костей рыцаря.</li>
+      <li><strong>«Донор повёрнут на 2 градусов в эту сторону, его перемещение масштабировано x0.83.»</strong> Две модели смотрят не совсем в одну сторону, а рыцарь — меньший из двух, поэтому шаги, которые делает мастер клинка, укорочены под его размер. Это работа флажка <span class="ui">Движение корня</span>: «Тело переносит перемещение донора, масштабированное по росту обеих фигур.»</li>
+      <li><strong>«Сопоставлено 66 из 82»</strong> над таблицей <span class="ui">Соответствие</span> — это то, скольким костям рыцаря нашлась кость донора, за которой можно следовать. Таблица говорит, каким именно: зелёная точка и имя там, где пара составлена, и <span class="ui">(нет)</span> там, где донору нечего предложить, как в строках шлема и его плюмажа. Запись берёт пары такими, какими их составил инструмент.</li>
+      <li><strong>Меч.</strong> Перенос не даёт кости меча ни одного ключа донора. То, что перенос оставляет в новой анимации без ключей, он заполняет из собственной <code>Stand 1</code> этой модели: здесь это связь с левой рукой и ключ хвата, какими их оставил прошлый урок. Поэтому меч идёт за рукой через обе атаки без единого нажатия.</li>
+    </ul>
+    <div class="note"><p><strong><span class="ui">Наборы дорожек</span> — мимоходом.</strong> По пути к следующему инструменту запись открывает список <span class="ui">Инструмент</span>, заглядывает в инструмент <span class="ui">Наборы дорожек</span> и ничего там не нажимает. В файле один набор, <code>LowerBody</code>, и слой из следующей части можно было бы ограничить его дорожками. Эта страница накладывает все дорожки.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">Часть 2 · Смешивание</p>
+<h2 id="main">4. Основная анимация</h2>
+<p>Warcraft III проигрывает <code>Stand Ready</code> юнита, пока тот ждёт между двумя взмахами. Заимствованная атака начинается и кончается там, где стоит мастер клинка: низко, с мечом в одной руке. Проигранная после собственной <code>Stand Ready 1</code> рыцаря, она давала бы скачок на обоих концах.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-starts.webp" width="760" height="780" loading="lazy" alt="Рыцарь спереди на первом кадре заимствованной атаки: колени согнуты, меч в одной левой руке, наискось поднимается поперёк тела, а правая рука не на рукояти.">
+    <figcaption>Первый кадр заимствованной <code>Attack 1</code>.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-stance.webp" width="760" height="780" loading="lazy" alt="Рыцарь спереди в собственной стойке: стоит прямо, оба кулака на рукояти перед грудью, а меч стоит вертикально перед лицом.">
+    <figcaption><code>Stand Ready 1</code> самого рыцаря.</figcaption>
+  </figure>
+</div>
+<p>Это исправляет инструмент <span class="ui">Слои анимации</span>. Он проигрывает одну анимацию, основную, и накладывает на неё другие, каждую по весу: при 1 виден слой, а то, что под ним, — нет, при 0 — наоборот. Здесь основная анимация — атака, а слой — стойка, а не наоборот, потому что новая анимация получает настройки основной: например, зациклена ли она, а атака не зациклена.</p>
+<ol>
+  <li>Откройте список <span class="ui">Инструмент</span> и выберите <span class="ui">Слои анимации</span>. Панель говорит, для чего нужен инструмент, и предлагает один список, <span class="ui">Основная анимация</span>. Под видом открывается полоса с линейкой времени.</li>
+  <li>Откройте этот список, в котором написано <span class="ui">Выберите анимацию</span>, прокрутите его колесом мыши до конца и выберите <code>Attack 1</code>.</li>
+  <li>Панель заполняется: <span class="ui">Длина</span> — 1167 ms, пустой список слоёв, а внизу, в разделе <span class="ui">Запечь</span>, имя, которое получит результат, — <code>Attack 1 Слои</code>. На полосе две полоски: новая анимация, красная, над основной, фиолетовой. Рыцарь проигрывает одну только атаку, раз за разом.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="«Слои анимации» с основной анимацией: рыцарь низко согнут в конце атаки, на панели написано Attack 1, длина 1167 ms и «Слоёв пока нет», а под видом полоса с красной полоской, названной Attack 1 Слои, над фиолетовой, названной Attack 1."></a>
+  <figcaption><span class="ui">Слои анимации</span>, и <code>Attack 1</code> в списке <span class="ui">Основная анимация</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Полоса открывается на одной десятой секунды.</strong> Её линейка идёт от 0 до .1, поэтому обе полоски уходят за её правый край. Шаг 5 вписывает их целиком.</p></div>
+
+<h2 id="layer">5. Наложите на неё стойку</h2>
+<ol>
+  <li>Откройте список <span class="ui">Добавить слой</span> и выберите <code>Stand Ready 1</code>, ближе к концу списка. Атака исчезла, а рыцарь стоит в своей стойке и дышит. Слой появляется с весом 1, на всех дорожках, на всю свою длину: он полностью закрывает основную анимацию.</li>
+  <li>Нажмите квадратную кнопку рядом с показанием полосы, <span class="ui">Вписать</span>: «Вписать все полосы в ленту. Колесо масштабирует; Shift+колесо или средняя кнопка прокручивают». Линейка теперь идёт до 1.5 s, и три полоски видны целиком. Основная кончается на 1.167 s. Слой и новая анимация кончаются на 1.5 s: такова длина <code>Stand Ready 1</code>.</li>
+  <li>Перетащите правый край полоски слоя влево, к концу основной полоски. Пока вы тянете, надпись у указателя отсчитывает длину полоски. Отпустите, когда она покажет 1.167 s. В поле <span class="ui">Длина</span> снова стоит 1167 ms — и вверху панели, и в собственных строках слоя.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-layer-play.webp"><img src="../img/attack-layer.webp" width="1280" height="785" loading="lazy" alt="«Слои анимации» с одним слоем: рыцарь стоит прямо в своей стойке, на панели слой Stand Ready 1 со своими строками и графиком веса — одной ровной линией, — а на полосе три полоски, красная, фиолетовая и оранжевая, и все кончаются на 1.167 на линейке, которая идёт до 1.5."></a>
+  <figcaption><span class="ui">Добавить слой</span>, <span class="ui">Вписать</span> и полоска слоя, обрезанная до длины атаки.</figcaption>
+</figure>
+<ul>
+  <li><strong><span class="ui">Анимация</span> и <span class="ui">Дорожки</span></strong>: анимация, которую проигрывает слой, и то, какие её дорожки он накладывает. Второй список остаётся на значении <span class="ui">Все дорожки</span>.</li>
+  <li><strong><span class="ui">Начало</span>, <span class="ui">Длина</span> и <span class="ui">Скорость</span></strong>: полоска на полосе, числами. Флажок <span class="ui">Повтор</span> отмечен с момента создания слоя: «После одного цикла анимация начинается снова; если выключено, держит последний кадр».</li>
+  <li><strong><span class="ui">Плавный вход</span> и <span class="ui">Плавный выход</span></strong>: «За сколько слой плавно входит в начале полосы и выходит в конце, поверх своего веса». Оба остаются равными 0. Они плавно вводят слой там, где он начинается, и выводят там, где он кончается, а этот слой нужен наоборот: на двух его концах, а не между ними.</li>
+  <li><strong><span class="ui">Вес</span></strong>: график веса слоя по длине новой анимации. У только что созданного слоя это ровная линия на 1.0 с одним ключом, в начале. Шаг 6 придаёт ей форму.</li>
+</ul>
+
+<h2 id="weight">6. Вес</h2>
+<p>Стойке должны достаться первый и последний кадры, а взмах между ними она должна оставить атаке. Это вес 1 на обоих концах и 0 в середине, и для этого нужны четыре ключа.</p>
+<ol>
+  <li>Нажмите <span class="ui">Пауза</span> на полосе (<kbd>/</kbd>), когда показание находится где-то в середине взмаха. Запись останавливается на 0.760 s. Тогда вид показывает, что делает вес в этот момент.</li>
+  <li>В списке под надписью <span class="ui">Вес</span>, в котором написано <span class="ui">Линейно</span>, выберите <span class="ui">Плавно</span>: «Как вес идёт от одного ключа к следующему: по прямой, плавно выходя из одного ключа и входя в следующий, или держась до следующего».</li>
+  <li>Нажмите кнопку <span class="ui">Добавить</span>, которая остаётся подсвеченной: «Щёлкните по линии веса выбранного слоя, чтобы поставить там ключ, и перетащите, чтобы разместить его». Щёлкните линию три раза: чуть после её начала, чуть перед её концом и в самом конце. Каждый щелчок оставляет на линии ключ, на 1.0, как и первый. Затем нажмите <span class="ui">Добавить</span> ещё раз, чтобы выключить её.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-keys-play.webp"><img src="../img/attack-weight-keys.webp" width="555" height="260" loading="lazy" alt="Раздел «Вес»: в списке стоит «Плавно», кнопки «Ключ», «Добавить» и «Удалить», из которых подсвечена «Добавить», и график с ровной линией на 1.0 и четырьмя ключами на ней: в начале, около 0.18 s, около 1 s и в конце."></a>
+  <figcaption><span class="ui">Плавно</span>, <span class="ui">Добавить</span> и три щелчка по линии.</figcaption>
+</figure>
+<ol start="4">
+  <li>Обведите рамкой второй ключ, начав в пустой части графика, чтобы выбрать только его. Затем перетащите ключ прямо вниз, до нижней линии, 0.0.</li>
+  <li>Так же выберите третий ключ и тоже перетащите его вниз. Пока он опускается, рыцарь оседает из своей стойки в низкую позу, которая у атаки в этот момент: слой отпустил.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-pull-play.webp"><img src="../img/attack-weight-pull.webp" width="1280" height="871" loading="lazy" alt="«Слои анимации» на паузе, на 0.760 s: рыцарь низко согнут в позе атаки, а на панели график веса — линия, которая падает с 1.0 до 0.0, идёт по низу и в конце снова поднимается до 1.0."></a>
+  <figcaption>Два ключа, опущенные до 0, и атака, которая проступает сквозь слой.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-curve.webp" width="555" height="235" loading="lazy" alt="Готовый график веса: линия, которая начинается на 1.0, плавной буквой S опускается до 0.0 примерно к 0.18 s, лежит на 0.0 примерно до 1 s и плавной буквой S поднимается до 1.0 в конце, с ключом на каждом из четырёх изгибов.">
+    <figcaption>Готовая линия.</figcaption>
+  </figure>
+  <div>
+    <p>Четыре ключа записи: 1 в начале, 0 примерно на 0.18 s, 0 примерно на 1.01 s и 1 в конце, на 1.167 s. График не показывает чисел, поэтому два средних ключа измерены по картинке. Стойка владеет рыцарем по шестой доле секунды на каждом конце, а всё остальное время им владеет атака.</p>
+    <div class="note"><p><strong>Почему <span class="ui">Плавно</span>.</strong> Плавная линия выходит из ключа горизонтально и приходит в ключ горизонтально. Стойка мягко отпускает и мягко берёт снова, а линия по пути нигде не заходит за 0 или 1.</p></div>
+  </div>
+</div>
+
+<h2 id="play">7. Проиграйте её со всех сторон</h2>
+<ol>
+  <li>Нажмите <span class="ui">Воспроизвести</span> на полосе. Рыцарь стоит в своей стойке, замахивается, рубит и к концу анимации снова оказывается в стойке: атака мастера клинка между двумя мгновениями собственной позы рыцаря.</li>
+  <li>Вращайте вид, пока идёт воспроизведение, и посмотрите сбоку и сверху.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-blend-look-play.webp"><img src="../img/attack-blend-look.webp" width="720" height="538" loading="lazy" alt="«Слои анимации» проигрывают смешанную атаку, вид спереди слева от рыцаря: рыцарь посреди взмаха, а под видом полоса с тремя полосками и указателем времени, который их пересекает."></a>
+  <figcaption>Результат смешивания, проигранный и осмотренный с трёх сторон.</figcaption>
+</figure>
+
+<h2 id="bake">8. Дайте имя и запеките</h2>
+<p>То, что проигрывается в виде, вычисляется прямо на ваших глазах. Запекание записывает это в модель — новой анимацией рядом с остальными.</p>
+<ol>
+  <li>В разделе <span class="ui">Запечь</span>, внизу панели, в поле стоит имя, которое получит новая анимация: <code>Attack 1 Слои</code>. Выделите перетаскиванием то, что идёт в нём после <code>Attack 1</code>, и введите <code>New</code>, чтобы в поле стояло <code>Attack 1 New</code>.</li>
+  <li>Нажмите <span class="ui">Запечь как новую анимацию</span>: «Записать то, что окно просмотра показывает на всей длине, в новую анимацию одним шагом отмены. Слои остаются, чтобы запечь снова».</li>
+  <li>Строка под кнопкой отвечает: «„Attack 1 New“ запечена: дорожек 181, ключей 6444».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bake-play.webp"><img src="../img/attack-bake.webp" width="555" height="180" loading="lazy" alt="Низ панели «Слои анимации» после запекания: имя Attack 1 New, янтарная строка о том, что это имя носит другая анимация, кнопка «Запечь как новую анимацию» и строка «„Attack 1 New“ запечена: дорожек 181, ключей 6444»."></a>
+  <figcaption>Имя, кнопка и ответ.</figcaption>
+</figure>
+<div class="note"><p><strong>Янтарная строка.</strong> Как только запекание выполнено, над кнопкой появляется строка: «Другая анимация носит это имя; игра выбирает между ними по редкости». В поле всё ещё стоит только что использованное имя, а анимация с таким именем теперь существует. Это замечание о втором запекании под тем же именем, и оно ничему не мешает. Строка исчезает, как только в поле оказывается свободное имя.</p></div>
+<div class="note"><p><strong>Слои остаются.</strong> Полоски и вес принадлежат инструменту, а не модели. Они остаются как есть, пока открыта вкладка, чтобы их можно было изменить и запечь снова, а сохранённый файл их не хранит. Этим пользуется шаг 9.</p></div>
+
+<h2 id="second">9. Вторая атака</h2>
+<ol>
+  <li>Откройте список <span class="ui">Основная анимация</span> и выберите <code>Attack 2</code>. Теперь она в списке предпоследняя: после неё идёт только что запечённая анимация.</li>
+  <li>Слой остался каким был. Строки под списком теперь относятся к основной полоске, и в её поле <span class="ui">Длина</span> стоит 1133 ms: эта атака на два кадра короче первой. Щёлкните строку слоя в списке под заголовком <span class="ui">Слои</span>, чтобы вернуть его строки и его график веса.</li>
+  <li>На полосе перетащите правый край полоски слоя назад, к концу основной полоски, 1.133 s. Поле <span class="ui">Длина</span> следует за ним само.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-second-play.webp"><img src="../img/attack-second.webp" width="1280" height="785" loading="lazy" alt="«Слои анимации» на второй атаке: на панели написано Attack 2 и длина 1133 ms, под ними слой Stand Ready 1, а на полосе три полоски, и все кончаются на 1.133."></a>
+  <figcaption><code>Attack 2</code> как основная анимация и полоска слоя, обрезанная по ней.</figcaption>
+</figure>
+<ol start="4">
+  <li>Посмотрите на график веса. Ключи сохранили своё время, поэтому последний, поставленный на 1.167 s, теперь лежит за концом, а линия обрывается, немного не дойдя до 1: на последнем кадре стойка взяла бы рыцаря не до конца. Перетащите этот ключ влево, на конец.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-key-past.webp" width="560" height="220" loading="lazy" alt="График веса после того, как полоску обрезали: последний ключ стоит на тёмном поле справа от конца анимации, а линия приходит к концу ниже 1.0.">
+    <figcaption>Последний ключ, оставшийся за концом.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-key-back.webp" width="560" height="220" loading="lazy" alt="Тот же график с последним ключом на конце анимации: линия достигает 1.0 точно там.">
+    <figcaption>Тот же ключ, перетащенный обратно на конец.</figcaption>
+  </figure>
+</div>
+<ol start="5">
+  <li>Проиграйте её. Эта атака — выпад: рыцарь отворачивается, замахиваясь, а затем глубоко шагает вперёд, выставив меч перед собой.</li>
+  <li>Задайте имя <code>Attack 2 New</code> и нажмите <span class="ui">Запечь как новую анимацию</span>: «„Attack 2 New“ запечена: дорожек 187, ключей 6155». Запись вводит имя до того, как меняет основную анимацию, поэтому в ролике выше оно уже стоит в поле.</li>
+</ol>
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-second-look-play.webp"><img src="../img/attack-second-look.webp" width="540" height="427" loading="lazy" alt="Рыцарь с правого бока в смешанной второй атаке: глубокий выпад, переднее колено согнуто, задняя нога вытянута назад, а меч выброшен вперёд и вверх."></a>
+    <figcaption><code>Attack 2</code> со стойкой на обоих концах.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-second-bake-play.webp"><img src="../img/attack-second-bake.webp" width="555" height="180" loading="lazy" alt="Низ панели после второго запекания: имя Attack 2 New, янтарная строка, кнопка и строка «„Attack 2 New“ запечена: дорожек 187, ключей 6155»."></a>
+    <figcaption>Второе имя и второе запекание.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Когда слой оставляют для другой основной анимации,</strong> проверьте перед запеканием две вещи: что его полоска кончается там же, где новая основная полоска, и что за концом не осталось ни одного ключа веса.</p></div>
+
+<p class="eyebrow">Часть 3 · Прореживание</p>
+<h2 id="reduce">10. <span class="ui">Сократить ключи</span></h2>
+<p>Запекание пишет ключи плотно: 6444 и 6155 штук, и каждый раз это чуть больше секунды движения. С таким количеством нельзя работать вручную, а большинство из них не говорит ничего, чего не говорят их соседи.</p>
+<ol>
+  <li>Откройте список <span class="ui">Инструмент</span> и выберите <span class="ui">Сократить ключи</span>. Чтобы он начал работу, ничего нажимать не нужно. На панели написано «Сокращение ключей», рядом с меню вверху окна заполняется индикатор, и через несколько секунд результат готов.</li>
+  <li>Прочитайте его: «Ключи: 40186 -&gt; 26202 (на 34.8 % меньше)», а под этим «Наибольший сдвиг 0.5065 ед. (0.407 % высоты), RMS 0.0490». Подсчитаны все анимации модели, а не одни только две новые, потому что параметр <span class="ui">Охват</span> стоит на значении <span class="ui">Все анимации</span>. Рыцарь в виде — сокращённый, а маленькие колечки по всему его телу отмечают точки, которые сдвигаются больше чем на половину допуска.</li>
+  <li>Нажмите <span class="ui">Применить</span>: «Записывает сокращение в модель одним шагом, который отменяется «Отменить».» Строка под кнопкой говорит: «Ключей сокращено с 40186 до 26202; ничто не сдвигается дальше 0.5065 ед.»</li>
+  <li>После этого инструмент измеряет заново, на модели такой, какая она теперь, и предлагает ещё немного: с 26202 ключей до 25170. Запись нажимает <span class="ui">Применить</span> и для этого, и для следующего предложения, с 25170 до 24757. Четвёртое, с 24757 до 24592, она оставляет как есть.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-play.webp"><img src="../img/attack-reduce.webp" width="1280" height="785" loading="lazy" alt="«Сократить ключи» после трёх нажатий «Применить»: рыцарь посреди выпада, усеянный маленькими белыми колечками, и панель с допуском 0.411 %, результатом «Ключи: 24757 -&gt; 24592 (на 0.7 % меньше)», кнопкой «Применить» и таблицей костей."></a>
+  <figcaption><span class="ui">Сократить ключи</span>, первый результат и трижды <span class="ui">Применить</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-reduced.webp" width="560" height="935" loading="lazy" alt="Панель «Сократить ключи» с первым результатом: «Допуск» 0.411 % «= 0.512 ед.»; «Поиск» — «Сбалансированный», «Мера» — «Скелет»; флажок «Подгонять касательные кривых» отмечен; «Охват» — «Все анимации»; «Ключи: 40186 -&gt; 26202 (на 34.8 % меньше)»; «Наибольший сдвиг 0.5065 ед. (0.407 % высоты), RMS 0.0490»; «Показать» — «Сокращённое»; кнопка «Применить»; и таблица костей с их ключами до и после, первыми идут набедренные щитки и плюмаж.">
+    <figcaption>Первый результат.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Допуск.</strong> В разделе <span class="ui">Допуск</span> в записи стоит 0.411 %, а рядом «= 0.512 ед.»: половина единицы при рыцаре ростом около 125 единиц. Программа запомнила это число с прежней работы. Там, где инструментом ещё не пользовались, он открывается на 0.1 %: «Насколько может сдвинуться то, что рисует модель, в долях её высоты. По умолчанию 0,1 процента: около десятой доли единицы у героя Warcraft III.» При 0.1 % уходит меньше ключей, и каждое число отсюда и до конца страницы получается больше. Задайте 0.4 %, чтобы получить числа, близкие к числам записи.</p></div>
+    <div class="note"><p><strong>Каждое нажатие <span class="ui">Применить</span> начинает с ключей, какие есть сейчас.</strong> Инструмент измеряет относительно той модели, которую находит. Поэтому второе нажатие — это второе сокращение той же ширины поверх первого, а не более тонкое. Одно нажатие даёт то, что говорит число. Каждое следующее отдаёт ещё немного точности за несколько сотен ключей.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">Часть 4 · Вручную</p>
+<h2 id="bone">11. Найдите кость меча</h2>
+<ol>
+  <li>На рейке выберите <span class="ui">Анимации</span>. Поверх рыцаря нарисован скелет, а под видом открывается шкала времени.</li>
+  <li>Откройте список у левого края шкалы времени. Две запечённые анимации — последние две в нём. Выберите <code>Attack 1 New</code>. Показание над шкалой времени гласит «0 / 70»: семьдесят кадров при шестидесяти в секунду.</li>
+  <li>Нажмите <span class="ui">Список</span> в группе <span class="ui">Выделение</span> на ленте (<kbd>L</kbd>). Найдите в дереве строку <code>Wep01_L0_0_jnt</code>, ближе к его концу, щёлкните её и нажмите <span class="ui">Выбрать</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bone-play.webp"><img src="../img/attack-bone.webp" width="1280" height="740" loading="lazy" alt="Рабочая область «Анимации» на анимации Attack 1 New, кадр 0: рыцарь в своей стойке, вид с правого бока, поверх него нарисован скелет, на гарде меча гизмо перемещения, под видом шкала времени с ключами только на кадре 0, а панель открыта на Wep01_L0_0_jnt."></a>
+  <figcaption><span class="ui">Анимации</span>, <code>Attack 1 New</code> и кость меча, выбранная из списка.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-bone-panel.webp" width="330" height="640" loading="lazy" alt="Панель «Анимация» на кости меча: Wep01_L0_0_jnt, «Кость»; Attack 1 New, 0.000 s; «Позиция» -3.935, -15.618 и 1.773; «Поворот» 0.37°, 4.54° и -4.70°; «Масштаб» трижды 1.000; а в разделе «Ограничения» строка «Связь 1 · Вес» со значением 1.000 и строки «Связь 1 · arm_L0_en» и «Связь 1 · arm_R0_en» по 0.500, у каждой на правом конце карандаш.">
+    <figcaption>Панель на кости меча.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>Панель открыта на кости меча. В строках <span class="ui">Позиция</span> и <span class="ui">Поворот</span> стоит хват из прошлого урока: -3.935, -15.618 и 1.773, а также 0.37°, 4.54° и -4.70°. В разделе <span class="ui">Ограничения</span> в двух строках источников связи стоит по 0.500. На этом кадре меч делят обе руки, как и в <code>Stand Ready 1</code>.</li>
+    </ol>
+  </div>
+</div>
+
+<h2 id="hands">12. Обе руки — от начала до конца</h2>
+<p>Это кадр 0. Дальше запекание оставило кое-что другое. Доли связи не смешиваются. Там, где вес слоя больше половины, запекание берёт доли слоя, по половине на каждую руку. Там, где он меньше, оно берёт доли атаки, а это флажки из прошлого урока: всё левой руке. Поэтому две дорожки источников вышли ступеньками, и в середине взмаха правый кулак сжимает рукоять и ничего не несёт.</p>
+<ol>
+  <li>На панели нажмите карандаш на правом конце строки <code>Связь 1 · arm_L0_en</code>: «Открыть кривые этой дорожки в отдельном окне». Открывается небольшое окно с одной этой дорожкой. Линия лежит на 0.5, на 0.091 s ступенькой поднимается до 1.0, а на 1.088 s ступенькой опускается обратно до 0.5.</li>
+  <li>Обведите рамкой ключ на 0.091 s. Поля под графиком показывают его время и значение, 0.091 и 1.000. Нажмите <kbd>Del</kbd>.</li>
+  <li>Обведите рамкой последний ключ, на 1.088 s, и снова нажмите <kbd>Del</kbd>. Остаётся один ключ, 0.5 в начале, и линия ровная. Закройте окно.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-hands-play.webp"><img src="../img/attack-hands.webp" width="520" height="310" loading="lazy" alt="Окно кривой с заголовком «Связь 1 · arm_L0_end_jnt · Включено · Wep01_L0_0_jnt», на анимации Attack 1 New: ровная линия вдоль низа графика с единственным ключом в начале."></a>
+  <figcaption>Кривая левой руки: рамка вокруг ключа, <kbd>Del</kbd>, и то же самое для следующего.</figcaption>
+</figure>
+<ol start="4">
+  <li>Сделайте то же для строки <code>Связь 1 · arm_R0_en</code>. Её кривая — зеркальное отражение первой: 0.5, вниз до 0 на 0.091 s и снова вверх до 0.5 на 1.088 s.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-right-before.webp" width="500" height="300" loading="lazy" alt="Кривая правой руки такой, какой её оставило запекание: 0.5 в начале, ступенька вниз до 0.0 на 0.091 s и ступенька обратно вверх до 0.5 ближе к концу, на каждой — ключ.">
+    <figcaption>Доля правой руки после запекания.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-right-after.webp" width="500" height="300" loading="lazy" alt="Та же кривая с одним оставшимся ключом: ровная линия на 0.5 от начала до конца.">
+    <figcaption>Она же без двух поздних ключей.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Нажатия клавиши не видно.</strong> В ролике каждый из ключей исчезает, пока указатель неподвижен: это <kbd>Del</kbd>. Без них каждая рука несёт половину меча от первого кадра до последнего, и меч лежит между двумя кулаками, пока они движутся.</p></div>
+
+<h2 id="roll">13. Разверните клинок лезвием вперёд</h2>
+<p>У собственной кости меча по-прежнему один ключ из прошлого урока — хват. Он годится для меча, который не движется. А в ударе клинок с ним идёт плашмя, тогда как меч рубит лезвием. Поэтому клинок разворачивают вокруг его собственной длины там, где начинается взмах, и этот разворот держится до конца удара.</p>
+<ol>
+  <li>Протащите указатель времени по шкале времени до кадра 15, верхней точки замаха. Показание гласит «15 / 70».</li>
+  <li>Нажмите <span class="ui">Поворот</span> (<kbd>E</kbd>). В группе <span class="ui">Преобразование</span> на ленте откройте список <span class="ui">Система</span> и выберите <span class="ui">Локальная</span>. Теперь кольца стоят по собственным осям меча, и синее поворачивает вокруг длины клинка.</li>
+  <li>Тяните синее кольцо. Показание рядом с гизмо отсчитывает поворот. Записи нужно три перетаскивания, чтобы остановиться: «X -58.8°», «X -77.0°» и затем обратно на «X +34.6°» — всего 101°, а в строке <span class="ui">Поворот</span> в итоге стоит -78.41°, 160.94° и -155.94°. На кадре 15 появляется ключ.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-play.webp"><img src="../img/attack-roll.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на кадре 15 анимации Attack 1 New: рыцарь спиной к виду, меч над плечом, вокруг гарды меча кольца поворота, на ленте горит «Поворот», а в списке «Система» стоит «Локальная», на шкале времени ключи на кадрах 0 и 15, а в строке «Поворот» на панели стоит -78.41°, 160.94° и -155.94°."></a>
+  <figcaption>Кадр 15, <span class="ui">Поворот</span>, <span class="ui">Локальная</span> и три перетаскивания одного кольца.</figcaption>
+</figure>
+<ol start="4">
+  <li>Протащите указатель времени до кадра 25, где удар идёт вниз, и нажмите <span class="ui">Задать ключ</span> (<kbd>K</kbd>). Ничего не двигается. Ключ удерживает разворот как есть, чтобы то, что делается дальше, не дотянулось назад, в удар.</li>
+  <li>Протащите его дальше, до кадра 35, конца удара. Потяните на несколько градусов кольцо, которое обращено к камере, — в записи это «Y -6.3°»: остриё клинка опускается к земле.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-hold-play.webp"><img src="../img/attack-roll-hold.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на кадре 35: рыцарь низко в выпаде, меч выставлен горизонтально, одно кольцо гизмо подсвечено, а на шкале времени ключи на кадрах 0, 15, 25 и 35."></a>
+  <figcaption>Ключ на кадре 25, чтобы удержать разворот, и небольшой поворот на кадре 35.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-blade-before.webp" width="960" height="700" loading="lazy" alt="Кадр 25 до разворота, вид сверху справа от рыцаря: рыцарь в выпаде, меч выставлен к левому краю картинки, клинок — тонкая тёмная черта: он виден с ребра.">
+    <figcaption>Кадр 25 до разворота: клинок лежит плашмя и с этой стороны выглядит тонкой чертой.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-blade-after.webp" width="960" height="700" loading="lazy" alt="Тот же кадр с той же камеры после разворота: клинок показывает свою широкую сторону.">
+    <figcaption>После него: клинок стоит на лезвии и показывает широкую сторону.</figcaption>
+  </figure>
+</div>
+<div class="note warn"><p><strong>Запись нажимает <span class="ui">Задать ключ</span> ещё и на кадре 15, перед первым перетаскиванием, а шагу это не нужно.</strong> Перетаскивание кольца записывает собственный ключ, только на дорожке <span class="ui">Поворот</span>. Кнопка <span class="ui">Задать ключ</span> пишет в каждый канал, буква которого горит на шкале времени, а горели все три: <span class="ui">T</span>, <span class="ui">R</span> и <span class="ui">S</span>. Поэтому на кадрах 15 и 25 кость меча получила ещё и ключ на дорожке <span class="ui">Позиция</span>, который повторяет хват, и дорожку <span class="ui">Масштаб</span>, которой у неё не было. В движении они ничего не меняют, и это ключи, которые файл несёт зря. Лекарство — в самих буквах: щёлкните <span class="ui">T</span> и <span class="ui">S</span>, чтобы выключить их, и кнопка <span class="ui">Задать ключ</span> будет писать один только поворот. Запись приходит к этому в шаге 18. До того она ещё три раза нажимает <span class="ui">Задать ключ</span> при всех трёх горящих буквах, каждый раз с выделенными костями ноги: на кадре 34 в шаге 16 и на кадрах 15 и 25 в шаге 17.</p></div>
+<div class="note"><p><strong>На глаз или числами.</strong> Числа взяты из записи, где они найдены перетаскиванием. Чтобы получить тот же поворот, введите их в поля строки <span class="ui">Поворот</span> на панели: -78.41°, 160.94° и -155.94° на кадре 15 и -79.20°, -168.19° и 173.76° на кадре 35. В поле рядом с флажком <span class="ui">Привязка</span> стоит «15 deg», пока в руке инструмент <span class="ui">Поворот</span>. Это шаг, которым пользовалась бы привязка. Её флажок пуст, и каждый поворот здесь свободный.</p></div>
+
+<h2 id="copy">14. Закончите там, где начали</h2>
+<p>Протащите указатель времени до последнего кадра, 70. Рыцарь вернулся в свою стойку, а меч — нет: он всё ещё развёрнут на четверть оборота, потому что последний ключ его поворота — тот, что на кадре 35. Каждый раз в конце атаки меч рывком проворачивался бы в кулаках.</p>
+<ol>
+  <li>Щёлкните шкалу времени правой кнопкой и выберите <span class="ui">Копировать ключ</span> (<kbd>Shift</kbd>+<kbd>K</kbd>).</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-copy-box.webp" width="420" height="235" loading="lazy" alt="Окно «Копировать ключ»: в списке «Источник» стоит Attack 1 New, «Время источника (кадр)» — 0, «Назначение (кадр)» — 70, рядом кнопка «Курсор», флажки «Позиция» и «Поворот» отмечены, «Масштаб» и «Отразить» — нет, и кнопки «ОК» и «Отмена».">
+    <figcaption>Окно со снятым флажком <span class="ui">Масштаб</span>.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>В окне в списке <span class="ui">Источник</span> стоит эта анимация, время источника — 0, а назначение — кадр указателя времени, 70. Это и нужно: поза первого кадра, записанная на последнем. Если окно помнит другое копирование, задайте все три так. Снимите флажок <span class="ui">Масштаб</span> и нажмите <span class="ui">ОК</span>.</li>
+      <li>Меч поворачивается обратно в хват кадра 0, и на кадре 70 появляется ключ.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-copy-play.webp"><img src="../img/attack-copy.webp" width="1280" height="665" loading="lazy" alt="Рабочая область «Анимации» на кадре 70 анимации Attack 1 New после копирования: рыцарь в своей стойке, меч стоит вертикально в обоих кулаках, а на шкале времени ключи на кадрах 0, 15, 25, 35 и 70."></a>
+  <figcaption>Последний кадр, меню шкалы времени, <span class="ui">Копировать ключ</span> и меч, повёрнутый обратно.</figcaption>
+</figure>
+<ol start="4">
+  <li>Нажмите <span class="ui">Воспроизвести</span> (<kbd>/</kbd>) и вращайте вид, пока идёт воспроизведение: с левого бока рыцаря, вокруг его спины и строго с правого бока.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-sword-look-play.webp"><img src="../img/attack-sword-look.webp" width="720" height="396" loading="lazy" alt="Проигрывается Attack 1 New, вид строго с правого бока рыцаря: рыцарь глубоко в выпаде, меч выставлен горизонтально на высоте колена, его клинок виден широкой полосой, а сетка — тонкой чертой под ногами."></a>
+  <figcaption>Взмах с развёрнутым клинком, сзади и справа.</figcaption>
+</figure>
+
+<h2 id="foot">15. Передняя стопа: поднимите её</h2>
+<p>Если смотреть строго сбоку, опустив вид так, чтобы сетка стала линией под ногами, заимствованная атака показывает, что ещё осталось. На протяжении выпада передний сапог находится под землёй. Его оставил там перенос, и исправляется это вручную.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-boot-under.webp" width="660" height="490" loading="lazy" alt="Передняя нога рыцаря сбоку на кадре 25: сапог уходит ниже белой линии, которой видна земля, а на лодыжке стоит гизмо перемещения, одна стрелка которого направлена вверх вдоль голени.">
+    <figcaption>Кадр 25: сапог в земле.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-boot-on.webp" width="660" height="490" loading="lazy" alt="Та же нога после перетаскивания: колено согнуто чуть сильнее, а подошва на белой линии.">
+    <figcaption>Тот же кадр, стопа поднята.</figcaption>
+  </figure>
+</div>
+<ol>
+  <li>Остановитесь на кадре 25 и щёлкните переднюю стопу. Надпись под указателем называет её кость, <code>leg_R0_end_jnt</code>. Шкала времени теперь показывает ключи этой кости: два десятка ключей поворота по всей атаке, оставленных запеканием и сокращением.</li>
+  <li>Нажмите <span class="ui">Переместить</span> (<kbd>W</kbd>), а затем <span class="ui">Авто-IK</span> в той же группе ленты (<kbd>T</kbd>): «Авто-IK: Перемещение тянется рукой или ногой, поворачивает колено или локоть и двигает тело, пока стоящие ступни остаются на месте; Поворот поворачивает тело. Всё остальное тянется цепочкой: PgUp и PgDn задают её длину.»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-pick-play.webp"><img src="../img/attack-foot-pick.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на кадре 25, вид с правого бока рыцаря: рыцарь в выпаде, на лодыжке его передней ноги гизмо перемещения, на ленте горят «Переместить» и «Авто-IK», вдоль шкалы времени ряд ключей поворота, а панель открыта на leg_R0_end_jnt."></a>
+  <figcaption>Щелчок по стопе, <span class="ui">Переместить</span> и <span class="ui">Авто-IK</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>Тяните ту стрелку гизмо, которая направлена вверх вдоль голени, пока подошва не встанет на линию земли. Показание рядом с гизмо отсчитывает сдвиг, и запись останавливается на «Z +4.83». Колено сгибается, пропуская стопу вверх, а тело остаётся на месте.</li>
+  <li>Сделайте то же на кадре 26, «Z +3.51», и на кадре 34, «Z +3.46».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-lift-play.webp"><img src="../img/attack-foot-lift.webp" width="1280" height="529" loading="lazy" alt="Ноги сбоку на кадре 34, над шкалой времени: подошва переднего сапога на линии земли, на лодыжке гизмо, а указатель времени стоит на 34 среди ключей кости стопы."></a>
+  <figcaption>Три подъёма: кадры 25, 26 и 34.</figcaption>
+</figure>
+<div class="note"><p><strong>Что здесь делает <span class="ui">Авто-IK</span>.</strong> Без него инструмент <span class="ui">Переместить</span> оторвал бы кость стопы от голени. С ним стопа — это то, чем тянутся: бедро и голень поворачиваются так, чтобы лодыжка пришла туда, куда тянут стрелку, а стопа сохраняет собственный наклон. Ключи получает поворот — на кости стопы и на двух костях ноги над ней. В строке <span class="ui">Позиция</span> кости стопы остаётся 0, 0 и 0.</p></div>
+
+<h2 id="between">16. Кадры в промежутках</h2>
+<ol>
+  <li>Протащите указатель времени между двумя поднятыми кадрами. На кадре 29 сапог снова под линией. У каждой кости ноги есть собственный ключ примерно на каждом втором кадре, и поза, заданная на кадрах 26 и 34, не держит кадры между ними.</li>
+  <li>Наведите указатель на центр гизмо и щёлкните правой кнопкой, не перетаскивая. Открывается кольцевое меню. Выберите <span class="ui">Расширить цепочку</span>. Выделение растёт от кости стопы вверх по ноге до таза, на панели написано «Выбрано узлов: 6. Выберите один, чтобы увидеть его дорожки.», а шкала времени теперь показывает ключи всех шести.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-chain-play.webp"><img src="../img/attack-chain.webp" width="1280" height="606" loading="lazy" alt="Передняя нога сбоку, выделена вся нога: она нарисована розовым от лодыжки до таза, а под ней шкала времени, густо заполненная ключами поворота."></a>
+  <figcaption>Кадр 29, кольцевое меню и <span class="ui">Расширить цепочку</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>На шкале времени обведите рамкой ключи на кадрах 28 и 30, которые лежат между поднятыми кадрами 26 и 34. Они становятся белыми. Нажмите <kbd>Del</kbd>.</li>
+  <li>Протащите указатель времени с 26 до 31. Сапог остаётся на линии: когда между ними ничего нет, две позы несут кадры от одной к другой. Так же уберите ключ на кадре 32 и ключи на кадрах 36 и 38, за кадром 34. По пути запись нажимает <span class="ui">Задать ключ</span> на кадре 34, а шагу это не нужно: это одно из тех нажатий, о которых говорит предупреждение в шаге 13.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-play.webp"><img src="../img/attack-clear.webp" width="1280" height="529" loading="lazy" alt="Ноги над шкалой времени: в ключах ноги пробелы по обе стороны от кадра 34, а передний сапог у линии земли."></a>
+  <figcaption>Рамки вокруг ключей между поднятыми кадрами и <kbd>Del</kbd>.</figcaption>
+</figure>
+<ol start="5">
+  <li>Идите дальше по выпаду. На кадре 42 сапог опять немного под линией. Щёлкните пустое место вида, чтобы снять выделение, щёлкните стопу и поднимите её, «Z +3.34». Откройте кольцевое меню, выберите <span class="ui">Расширить цепочку</span> и уберите ключи на кадрах 44 и 46. На кадре 50 то же самое: «Z +3.46».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-lunge-play.webp"><img src="../img/attack-lunge.webp" width="1280" height="606" loading="lazy" alt="Ноги на кадре 50 после последнего подъёма: передний сапог на линии земли, на лодыжке гизмо, а под ними шкала времени с указателем времени на 50."></a>
+  <figcaption>Кадры 42 и 50: поднять, выделить ногу, убрать ключи.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-gaps.webp" width="960" height="77" loading="lazy" alt="Шкала времени при выделенной ноге: ключи на каждом кадре или через один до кадра 26, затем одиночные ключи на 34, 42 и 50 с пустыми промежутками между ними и снова ключи через каждые два кадра начиная с 52.">
+  <figcaption>Ключи ноги на протяжении выпада, когда это сделано: 26, 34, 42 и 50, и ничего между ними.</figcaption>
+</figure>
+<div class="note"><p><strong>Команда <span class="ui">Расширить цепочку</span> касается выделения.</strong> Она добавляет кости выше выделенной, вверх по конечности. От этого зависит, какие ключи показывает шкала времени и какие убирает <kbd>Del</kbd>. Она не меняет того, как далеко дотягивается <span class="ui">Авто-IK</span>, когда тянут стопу.</p></div>
+<div class="note"><p><strong>Пять или шесть.</strong> На кадрах 42 и 50 щелчок записи попадает в кость прямо над костью стопы, <code>leg_R0_4_jnt</code>, которая кончается на той же лодыжке. Тогда команда <span class="ui">Расширить цепочку</span> выделяет пять узлов там, где выделяла шесть. Подъём и удаление ключей работают так же.</p></div>
+
+<h2 id="landing">17. Постановка стопы</h2>
+<ol>
+  <li>Нажмите <span class="ui">Воспроизвести</span> и посмотрите сбоку. Выпад теперь держится. Постановка стопы перед ним — нет: примерно с кадра 13 по кадр 23 стопа опускается слишком низко, а на кадре 24 подскакивает к первому из поднятых кадров.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-look-play.webp"><img src="../img/attack-landing-look.webp" width="640" height="399" loading="lazy" alt="Проигрывается Attack 1 New, вид строго с правого бока рыцаря, сетка видна линией: рыцарь в выпаде, а передняя нога нарисована розовым."></a>
+  <figcaption>Воспроизведение сбоку: стопа встаёт слишком низко и подскакивает.</figcaption>
+</figure>
+<ol start="2">
+  <li>Не снимая выделения с ноги, остановитесь на кадре 15 и нажмите <span class="ui">Задать ключ</span>. Протащите до кадра 25 и нажмите ещё раз. Эти две позы и должны нести постановку стопы.</li>
+  <li>Обведите рамкой ключи между ними, с 16 по 24, и нажмите <kbd>Del</kbd>.</li>
+  <li>Протащите указатель времени назад через кадры 22, 21 и 20. Скачка больше нет, а на полпути сапог теперь глубоко под линией. Нога идёт от одной позы к другой кратчайшим путём, а кратчайший путь проходит сквозь землю.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-keys-play.webp"><img src="../img/attack-landing-keys.webp" width="1280" height="529" loading="lazy" alt="Ноги на кадре 20 над шкалой времени, ключей ноги между кадрами 15 и 25 больше нет: передний сапог висит ниже линии земли."></a>
+  <figcaption><span class="ui">Задать ключ</span> на кадрах 15 и 25, ключи между ними убраны, и сапог под линией.</figcaption>
+</figure>
+<ol start="5">
+  <li>Щёлкните пустое место вида, а затем стопу. На кадре 20 поднимите её, как в шаге 15: «Z +9.91».</li>
+  <li>На кадре 21 — «Z +2.04», а на кадре 19 — «Z +0.52».</li>
+  <li>На кадре 19 запись поворачивает ещё и саму стопу. Нажмите <span class="ui">Поворот</span> (<kbd>E</kbd>), поверните вид так, чтобы стопа была видна сверху, и немного потяните одно кольцо, «Y -5.5°», чтобы приподнять носок. Затем проиграйте ещё раз и выключите <span class="ui">Авто-IK</span>. Ролик вверху страницы — это то самое воспроизведение, вид спереди.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-lift-play.webp"><img src="../img/attack-landing-lift.webp" width="1280" height="529" loading="lazy" alt="Передняя стопа на кадре 19, вид сверху справа от рыцаря: вокруг лодыжки кольца поворота, одно из них подсвечено, а под ней шкала времени с ключами на кадрах 19, 20 и 21."></a>
+  <figcaption>Подъёмы на кадрах 20, 21 и 19 и поворот стопы.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Ключи безопасно убирать там, где стопа стоит неподвижно между двумя позами, а не там, где она движется.</strong> В выпаде из шага 16 стопа стоит на земле, и две позы в нескольких кадрах друг от друга говорят всё, что нужно сказать. При постановке стопа движется вниз и вперёд. Удаление ключей с 16 по 24 убрало те, что её несли, и понадобилось три подъёма вручную, по кадру за раз, чтобы снова дать ей путь. На таком участке сначала поднимите середину, а убирайте потом — или убирайте меньше.</p></div>
+
+<h2 id="filter">18. Вторая атака: только поворот</h2>
+<ol>
+  <li>Выберите <code>Attack 2 New</code> в списке шкалы времени: «0 / 68». Снова выделите кость меча кнопкой <span class="ui">Список</span> и уберите ключи запекания из кривой каждой руки, как в шаге 12, чтобы обе показывали 0.5 от начала до конца. В этой анимации второй из этих ключей стоит на 1.071 s, тогда как в первой атаке он стоял на 1.088 s.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-hands-play.webp"><img src="../img/attack-two-hands.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на анимации Attack 2 New, кадр 0, выделена кость меча, на гарде её кольца поворота: рыцарь в своей стойке, а в двух строках источников на панели стоит по 0.500."></a>
+  <figcaption><code>Attack 2 New</code>, кость меча и выровненная кривая левой руки.</figcaption>
+</figure>
+<ol start="2">
+  <li>Поверните вид к рыцарю спереди и протащите указатель времени с 0 до 15. В замахе клинок поднимается сквозь красный наплечник левого плеча.</li>
+  <li>Прежде чем ставить какой-либо ключ, посмотрите на три буквы справа от кнопки <span class="ui">Задать ключ</span>: <span class="ui">T</span>, <span class="ui">R</span> и <span class="ui">S</span>. Щёлкните <span class="ui">T</span> и <span class="ui">S</span>, чтобы выключить их. Теперь шкала времени показывает одни только ключи поворота, высокими столбиками, а кнопка <span class="ui">Задать ключ</span> пишет один только поворот: «Поставить ключи выбранным узлам в их текущем положении, на каналах, которые показывает фильтр».</li>
+  <li>На кадре 10 нажмите <span class="ui">Задать ключ</span>. Там появляется один столбик, а у кости меча нет ни нового ключа позиции, ни дорожки масштаба.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-filter-play.webp"><img src="../img/attack-filter.webp" width="1280" height="795" loading="lazy" alt="Рыцарь спереди на кадре 10 анимации Attack 2 New, над шкалой времени: буквы T и S тёмные, R горит, а на шкале времени два высоких зелёных столбика, на кадрах 0 и 10."></a>
+  <figcaption>Замах спереди, выключенные <span class="ui">T</span> и <span class="ui">S</span> и <span class="ui">Задать ключ</span> на кадре 10.</figcaption>
+</figure>
+<ol start="5">
+  <li>Перейдите на кадр 15 и поверните вид так, чтобы плечо было видно сверху. Тяните зелёное кольцо, пока клинок не окажется по другую сторону головы, не задевая наплечник: в записи это «Y +72.6°».</li>
+  <li>Вернувшись на кадр 10, потяните то же кольцо на часть пути, «Y +17.8°». На кадре 20 поверните его ещё немного в ту же сторону, «Y +15.9°».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-plate-play.webp"><img src="../img/attack-clear-plate.webp" width="1280" height="654" loading="lazy" alt="Рабочая область «Анимации» на кадре 20 анимации Attack 2 New, вид сверху спереди справа от рыцаря: меч высоко над плечом рыцаря, вокруг его гарды кольца поворота, высокие зелёные столбики на кадрах 0, 10, 15 и 20, а в строке «Поворот» на панели стоит 4.71°, 93.07° и 0.25°."></a>
+  <figcaption>Ключи на кадрах 15, 10 и 20, все зелёным кольцом.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-plate-before.webp" width="720" height="720" loading="lazy" alt="Кадр 15, вид сверху спереди справа от рыцаря, до поворота: клинок поднимается прямо вверх сквозь красный наплечник левого плеча.">
+    <figcaption>Кадр 15, каким его оставило запекание: клинок проходит сквозь наплечник.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-plate-after.webp" width="720" height="720" loading="lazy" alt="Тот же кадр после поворота: клинок наклонён на другую сторону шлема и не задевает наплечник.">
+    <figcaption>После поворота: клинок его не задевает.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Буквы решают сразу две вещи.</strong> Что показывает шкала времени и что пишет кнопка <span class="ui">Задать ключ</span>. Когда горит одна <span class="ui">R</span>, ключ — это высокий столбик, и ключи получает только дорожка <span class="ui">Поворот</span>. Буквы остаются как заданы, когда выбирают другой узел или другую анимацию, поэтому включите их обратно, когда работа закончена.</p></div>
+
+<h2 id="cut">19. Уложите клинок в удар</h2>
+<p>На кадре 25 руки уже рубят, а клинок всё ещё стоит прямо вверх от кулаков.</p>
+<ol>
+  <li>На кадре 25 тяните зелёное кольцо в другую сторону, пока клинок не ляжет вдоль взмаха, «Y -84.6°». Поверните вид к рыцарю спереди и добавьте немного, «Y -9.6°». Затем потяните фиолетовое кольцо, «Z +24.1°», чтобы наклонить остриё к земле: низкий удар.</li>
+  <li>На кадре 30 нажмите <span class="ui">Задать ключ</span> и зелёным кольцом проведите клинок чуть дальше, «Y +11.5°».</li>
+  <li>Нажмите <span class="ui">Задать ключ</span> на кадре 35 и на кадре 40, чтобы клинок сохранял этот поворот, пока рыцарь остаётся внизу. Запись ставит ключ на кадре 41, а потом сдвигает его: рамка вокруг него на шкале времени и перетаскивание самого ключа на один кадр влево.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-cut-play.webp"><img src="../img/attack-cut.webp" width="1280" height="654" loading="lazy" alt="Рабочая область «Анимации» на кадре 41 анимации Attack 2 New, вид сверху спереди слева от рыцаря: рыцарь низко в выпаде, меч выставлен вправо и вниз, высокие зелёные столбики на кадрах 0, 10, 15, 20, 25, 30 и 35 и белый на кадре 40."></a>
+  <figcaption>Кадры 25, 30, 35 и 40.</figcaption>
+</figure>
+<ol start="4">
+  <li>Протащите указатель времени до последнего кадра, 68. Рыцарь в своей стойке, а меч в его кулаках клонится вбок: снова шаг 14. Нажмите <span class="ui">Копировать ключ</span>. На этот раз окно открывается на <code>Attack 1 New</code>, кадр 0, — последнем источнике, из которого делалось копирование, — и это годится, потому что обе атаки начинаются с одного и того же хвата. Снимите флажок <span class="ui">Позиция</span>, чтобы копировался один только поворот, и нажмите <span class="ui">ОК</span>.</li>
+  <li>Меч стоит вертикально в кулаках. Ключ попал на кадр 67, как и было указано в поле <span class="ui">Назначение (кадр)</span> окна, — за один кадр до конца. Обведите его рамкой и перетащите ключ на один кадр вправо.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-close-play.webp"><img src="../img/attack-close.webp" width="1280" height="871" loading="lazy" alt="Рабочая область «Анимации» на последнем кадре анимации Attack 2 New: рыцарь в своей стойке, меч стоит вертикально в обоих кулаках, а у правого края шкалы времени под указателем времени белый ключ."></a>
+  <figcaption>Последний кадр, <span class="ui">Копировать ключ</span> и ключ, сдвинутый с 67 на 68.</figcaption>
+</figure>
+<ol start="6">
+  <li>Нажмите <span class="ui">Воспроизвести</span> и посмотрите с трёх сторон. Затем снова включите <span class="ui">T</span> и <span class="ui">S</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-look-play.webp"><img src="../img/attack-two-look.webp" width="720" height="391" loading="lazy" alt="Проигрывается Attack 2 New, вид с правого бока рыцаря и немного сверху: рыцарь в выпаде, меч выброшен горизонтально перед ним."></a>
+  <figcaption>Вторая атака: сверху, слева и справа.</figcaption>
+</figure>
+<div class="note"><p><strong>Что запись делает напоследок.</strong> При горящих <span class="ui">T</span> и <span class="ui">R</span> и тёмной <span class="ui">S</span> она ещё раз нажимает <span class="ui">Задать ключ</span> на последнем кадре. Это добавляет ключ позиции, который повторяет ключ первого кадра, и шаг 20 снова его убирает. Ключи поворота меча в <code>Attack 2 New</code> после этого стоят на кадрах 0, 10, 15, 20, 25, 30, 35, 40 и 68.</p></div>
+
+<p class="eyebrow">Часть 5 · Уборка</p>
+<h2 id="again">20. Сократите ещё раз</h2>
+<ol>
+  <li>Нажмите <span class="ui">Сократить ключи</span> в группе <span class="ui">Анимация</span> на ленте: «Меньше ключей, и ничто из того, что рисует модель, не сдвигается дальше заданного допуска: «Сократить ключи» в Мастерской, с предпросмотром до применения.» Программа сама переходит в рабочую область <span class="ui">Мастерская</span>, и инструмент измеряет.</li>
+  <li>Результат: «Ключи: 24786 -&gt; 24579 (на 0.8 % меньше)». Нажмите <span class="ui">Применить</span>. Запись нажимает ещё раз, для сокращения с 24579 ключей до 24515, а третье предложение оставляет.</li>
+  <li>На рейке снова выберите <span class="ui">Анимации</span> и посмотрите на ключи меча на шкале времени.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-again-play.webp"><img src="../img/attack-reduce-again.webp" width="1280" height="785" loading="lazy" alt="«Сократить ключи» после второго захода: рыцарь под своими белыми колечками, а на панели над кнопкой «Применить» написано «Ключи: 24515 -&gt; 24497 (на 0.1 % меньше)»."></a>
+  <figcaption><span class="ui">Сократить ключи</span> на ленте и дважды <span class="ui">Применить</span>.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-before.webp" width="960" height="76" loading="lazy" alt="Шкала времени анимации Attack 2 New при выделенной кости меча, до сокращения: ключи поворота на кадрах 0, 10, 15, 20, 25, 30, 35 и 40 и два ключа на последнем кадре, один для позиции и один для поворота.">
+  <figcaption>Ключи меча до.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-after.webp" width="960" height="76" loading="lazy" alt="Та же шкала времени после него: ключа на кадре 35 больше нет, а на последнем кадре остался один ключ.">
+  <figcaption>И после.</figcaption>
+</figure>
+<div class="note"><p><strong>Инструмент обращается с ключом, поставленным вручную, так же, как с запечённым.</strong> Каждый ключ, который держит собственную позу, остался на месте. Ключ на кадре 35 исчез: он говорил то же, что говорят 30 и 40. Исчез и ключ позиции на последнем кадре, который говорил то же, что говорит первый кадр.</p></div>
+
+<h2 id="sequences">21. <span class="ui">Последовательности</span></h2>
+<p>Теперь у модели четыре атаки: две заимствованные и две, сделанные из них. Две заимствованные своё дело сделали.</p>
+<ol>
+  <li>Нажмите <span class="ui">Последовательности</span> в группе <span class="ui">Анимация</span> на ленте. Это окно перечисляет все анимации: у каждой её длительность, зациклена ли она и сколько в ней ключей. Потяните за угол окна, чтобы сделать его выше, и прокрутите таблицу колесом мыши до конца.</li>
+  <li>Щёлкните строку <code>Attack 1</code> и нажмите <span class="ui">Удалить</span> под таблицей. Окно спрашивает: «Удалить 'Attack 1' и её ключи (1182)?» Нажмите <span class="ui">Удалить</span> в этом окне.</li>
+  <li>Выделение переходит на строку, которая заняла её место, <code>Attack 2</code>. Снова нажмите <span class="ui">Удалить</span> и снова согласитесь: «Удалить 'Attack 2' и её ключи (1156)?»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-delete-play.webp"><img src="../img/attack-delete.webp" width="900" height="1000" loading="lazy" alt="Окно «Последовательности» после обоих удалений: таблица анимаций со столбцами «Имя», «Длительность», «Цикл», «Скорость», «Редкость» и «Ключи», которая кончается строками Attack 1 New, выделенной, и Attack 2 New, а под ней кнопки «Новая», «Дублировать», «Обратить», «Отразить» и «Удалить» и поля «Имя», «Длительность», «Цикл», «Скорость движения» и «Редкость»."></a>
+  <figcaption><span class="ui">Последовательности</span>, и две заимствованные атаки удалены.</figcaption>
+</figure>
+<ol start="4">
+  <li>Выделение теперь на <code>Attack 1 New</code>. В поле <span class="ui">Имя</span> выделите последнее слово и сотрите его вместе с пробелом перед ним, чтобы в поле стояло <code>Attack 1</code>. Таблица принимает имя, когда щёлкают другую строку.</li>
+  <li>Щёлкните строку <code>Attack 2 New</code> и сделайте то же. В списке у левого края шкалы времени, который стоял на этой анимации, теперь написано <code>Attack 2</code>. Закройте окно.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-rename-play.webp"><img src="../img/attack-rename.webp" width="1280" height="648" loading="lazy" alt="Окно «Последовательности» после смены обоих имён, над шкалой времени: таблица кончается строками Attack 1, выделенной, и Attack 2, а в списке у левого края шкалы времени написано Attack 2."></a>
+  <figcaption>Последнее слово стёрто из каждого имени.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-sequences.webp" width="640" height="650" loading="lazy" alt="Окно «Последовательности» в конце: последние строки его таблицы — Stand 3, затем Attack 1 с длительностью 1.167 и 1495 ключами, выделенная, и Attack 2 с 1.133 и 1591 ключом и точкой перед именем; столбец «Цикл» у обеих пуст.">
+    <figcaption>Таблица, когда всё готово.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Почему такие имена.</strong> Подсказка поля: «Warcraft III считает всё до &#x27;-&#x27; именем, а остальное комментарием; число в конце — вариант (Stand - 2).» Значит, <code>Attack 1</code> и <code>Attack 2</code> — два варианта одной анимации, Attack, и игра проигрывает тот или другой, когда рыцарь бьёт. Столбец <span class="ui">Цикл</span> у обеих пуст. Запекание взяло это у заимствованных атак, которые тоже не зациклены.</p></div>
+  </div>
+</div>
+
+<h2 id="save">22. Сохраните</h2>
+<ol>
+  <li>Нажмите <span class="ui">Сохранить как</span> в группе <span class="ui">Документ</span> на ленте (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) и выберите для файла папку и имя по своему усмотрению. Запись переходит в папку <code>samples</code> программы, выбирает там <code>two_handed_obsidian_knight_attack_set.wem</code> и соглашается его заменить.</li>
+  <li>Справа вверху в окне написано «Сохранено: two_handed_obsidian_knight_attack_set.wem», а из имени вкладки исчезла точка. Вкладка по-прежнему показывает имя, под которым файл был открыт.</li>
+  <li>Чтобы получить файл, который читает игра, нажмите <span class="ui">Экспорт</span> и выберите <span class="ui">Экспорт в MDX</span>. Две атаки уходят ключами, как и любая другая анимация, а экспорт записывает то, что делает связь, ключами на кости меча, как и говорил прошлый урок.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-save-play.webp"><img src="../img/attack-save.webp" width="1280" height="740" loading="lazy" alt="Рабочая область «Анимации» после сохранения: рыцарь в своей стойке, имя вкладки без точки и слова «Сохранено: two_handed_obsidian_knight_attack_set.wem» справа вверху в окне."></a>
+  <figcaption><span class="ui">Сохранить как</span>, файл и сообщение о том, что он сохранён.</figcaption>
+</figure>
+
+<h2 id="next">Что дальше</h2>
+<p>Эта страница поднимает одну стопу в одной атаке. Задняя стопа и обе стопы в <code>Attack 2</code> поднимаются тем же способом: вид сбоку, <span class="ui">Авто-IK</span>, стрелка вверх вдоль голени и ключи в промежутках, убранные там, где стопа стоит неподвижно.</p>
+<p>Инструмент <span class="ui">Слои анимации</span> умеет накладывать не только стойку. Слой можно ограничить набором дорожек, например <code>LowerBody</code> из образца, чтобы взять ноги одной анимации и руки другой. Он может проигрываться отражённым, задом наперёд или с другой скоростью, а ключи его веса можно ставить в любом месте по его длине. На странице <a href="workshop.html">Мастерская</a> у каждого из трёх инструментов этого урока есть свой раздел.</p>
+<p>В уроке <a href="tutorial-sword.html">Меч в руке рыцаря</a> этот рыцарь получил свою связь и свой хват. Урок <a href="tutorial-repose.html">Поза покоя для бугая</a> — о позе, от которой перенос отсчитывает обе модели, а урок <a href="tutorial-soft.html">Мягкое тело для водного элементаля</a> — это ещё один способ записать движение ключами.</p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes+ — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

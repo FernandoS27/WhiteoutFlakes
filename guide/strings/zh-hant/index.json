@@ -2,9 +2,9 @@
   "_lang": "繁體中文",
   "eyebrow": "第 0 章",
   "title": "視窗",
-  "standfirst": "WhiteoutFlakes 依照各遊戲繪製的樣子，繪製 Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 的模型，並能編輯其中它寫得回去的那些。本章為視窗的各個部分定下名稱，之後的每一章都使用這些名稱。",
+  "standfirst": "WhiteoutFlakes+ 依照各遊戲繪製的樣子，繪製 Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 的模型，並能編輯其中它寫得回去的那些。本章為視窗的各個部分定下名稱，之後的每一章都使用這些名稱。",
 
-  "alt.preview": "WhiteoutFlakes 視窗：一個 Warcraft III 英雄站在格線上，上方有三個文件分頁，下方清單所列的各個部分上有八個編號標記。",
+  "alt.preview": "WhiteoutFlakes+ 視窗：一個 Warcraft III 英雄站在格線上，上方有三個文件分頁，下方清單所列的各個部分上有八個編號標記。",
   "fig.preview": "模型剛開啟時的樣子，處於預覽模式。開啟了三個檔案，各佔一個分頁。",
   "leg.tile": "<strong>圖磚。</strong>按一下會開啟「檔案」選單。載入檔案時，它的標誌會轉動。",
   "leg.menus": "<strong>選單</strong>：{{UI:menu.tools}}、{{UI:menu.preferences}}、{{UI:menu.language}}與{{UI:menu.help}}。",
@@ -54,7 +54,7 @@
   "menus.tools": "{{UI:menu.tools.storage_explorer}}，用來瀏覽遊戲的封存檔並從中開啟模型；{{UI:menu.settings}}；以及{{UI:menu.debug.log_console}}，顯示程式輸出過的訊息。在編輯模式下還有{{UI:menu.tools.sequences}}、{{UI:menu.tools.curve_editor}}與 {{UI:menu.tools.tvanim}}，在用得到它們的工作區中才可用。{{UI:menu.tools.mcp_log}}列出連線到編輯器的 AI 代理所發出的呼叫。",
   "menus.preferences": "{{UI:menu.preferences.hotkeys}}可變更任何命令的按鍵。{{UI:menu.preferences.interface}}把面板和視窗放回最初的位置，並設定用哪隻手握滑鼠。{{UI:menu.preferences.themes}}選擇深色或淺色介面，以及繪製在模型之上的顏色。",
   "menus.language": "十一種語言。選定其中一種，整個介面立刻跟著改變。",
-  "menus.help": "{{UI:menu.help.guide}}或 {{KEY:guide}} 會在你的瀏覽器中開啟這份指南。在編輯模式下，如果指南裡有畫面上那個工作區的章節，就會直接開在那一章。{{UI:menu.help.about}} 顯示版本和建置時間、授權條款，以及程式使用的第三方元件。",
+  "menus.help": "{{UI:menu.help.guide}}或 {{KEY:guide}} 會在你的瀏覽器中開啟這份指南。在編輯模式下，如果指南裡有畫面上那個工作區的章節，就會直接開在那一章。{{UI:menu.help.discord}} 會在你的瀏覽器中開啟 Whiteout Discord 伺服器的邀請連結。{{UI:menu.help.about}} 顯示版本和建置時間、授權條款，以及程式使用的第三方元件。",
   "menus.p2": "選單右邊的這一列是狀態列。在背景執行的工作會在那裡回報進度，連線到編輯器的 AI 代理也顯示在那裡，最右端則寫著開啟的檔案，在編輯模式下則寫著模型是當成哪個遊戲的模型來編輯。",
 
   "h.ribbon": "功能區",

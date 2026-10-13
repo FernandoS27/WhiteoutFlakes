@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A janela - Guia do WhiteoutFlakes</title>
+<title>A janela - Guia do WhiteoutFlakes+</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -27,7 +27,7 @@
         <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <span class="name">WhiteoutFlakes</span>
+      <span class="name">WhiteoutFlakes+</span>
       <span class="sub">Guia</span>
     </a>
     <nav aria-label="Capítulos">
@@ -274,6 +274,33 @@
 <a class="sec" href="tutorial-sword.html#save">15. Salve</a>
 <a class="sec" href="tutorial-sword.html#next">E depois</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Um ataque para o cavaleiro</a>
+<a class="sec" href="tutorial-attack.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-attack.html#open">1. Abra o cavaleiro</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Escolha o doador</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Experimente, escolha, transfira</a>
+<a class="sec" href="tutorial-attack.html#main">4. Uma animação principal</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Aplique a postura sobre ela</a>
+<a class="sec" href="tutorial-attack.html#weight">6. O peso</a>
+<a class="sec" href="tutorial-attack.html#play">7. Reproduza, de todos os lados</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Dê um nome e asse</a>
+<a class="sec" href="tutorial-attack.html#second">9. O segundo ataque</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Reduzir chaves</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Encontre o osso da espada</a>
+<a class="sec" href="tutorial-attack.html#hands">12. As duas mãos, do início ao fim</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Gire a lâmina para que o gume vá na frente</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Termine onde começou</a>
+<a class="sec" href="tutorial-attack.html#foot">15. O pé da frente: erga-o</a>
+<a class="sec" href="tutorial-attack.html#between">16. Os quadros do meio</a>
+<a class="sec" href="tutorial-attack.html#landing">17. O pouso</a>
+<a class="sec" href="tutorial-attack.html#filter">18. O segundo ataque: só a rotação</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Deite a lâmina no corte</a>
+<a class="sec" href="tutorial-attack.html#again">20. Reduza de novo</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequências</a>
+<a class="sec" href="tutorial-attack.html#save">22. Salve</a>
+<a class="sec" href="tutorial-attack.html#next">E depois</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -281,10 +308,10 @@
 <article class="chapter" id="index">
 <p class="eyebrow">Capítulo 0</p>
 <h1>A janela</h1>
-<p class="standfirst">O WhiteoutFlakes desenha modelos de Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III como os jogos os desenham, e edita os que consegue gravar de volta. Este capítulo dá nome às partes da janela. Todos os capítulos seguintes usam esses nomes.</p>
+<p class="standfirst">O WhiteoutFlakes+ desenha modelos de Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III como os jogos os desenham, e edita os que consegue gravar de volta. Este capítulo dá nome às partes da janela. Todos os capítulos seguintes usam esses nomes.</p>
 
 <figure class="shot">
-  <img src="../img/window-preview.webp" width="1600" height="900" loading="lazy" alt="A janela do WhiteoutFlakes com um herói do Warcraft III em pé sobre uma grade, três abas de documento acima dele e oito marcas numeradas nas partes que a lista abaixo nomeia.">
+  <img src="../img/window-preview.webp" width="1600" height="900" loading="lazy" alt="A janela do WhiteoutFlakes+ com um herói do Warcraft III em pé sobre uma grade, três abas de documento acima dele e oito marcas numeradas nas partes que a lista abaixo nomeia.">
   <figcaption>Um modelo logo ao abrir, no modo de visualização. Três arquivos estão abertos, cada um em uma aba.</figcaption>
 </figure>
 <ol class="legend">
@@ -354,7 +381,7 @@
         <tr><td><span class="ui">Ferramentas</span></td><td><span class="ui">Explorador de Armazenamento</span>, que navega pelos arquivos de pacote de um jogo e abre modelos de dentro deles; <span class="ui">Configurações</span>; e o <span class="ui">Console de log</span>, que mostra o que o programa imprimiu. No modo de edição, também <span class="ui">Sequências</span>, <span class="ui">Editor de curvas</span> e <span class="ui">Editor TVAnim</span>, ativos nos espaços de trabalho que os usam. <span class="ui">Registro MCP</span> lista as chamadas de um agente de IA conectado ao editor.</td></tr>
         <tr><td><span class="ui">Preferências</span></td><td><span class="ui">Atalhos de teclado</span> muda as teclas de qualquer comando. <span class="ui">Interface</span> devolve painéis e janelas ao lugar onde começaram e define qual mão segura o mouse. <span class="ui">Temas</span> escolhe uma interface escura ou clara e as cores desenhadas sobre um modelo.</td></tr>
         <tr><td><span class="ui">Idioma</span></td><td>Onze idiomas. A interface inteira muda no momento em que um é escolhido.</td></tr>
-        <tr><td><span class="ui">Ajuda</span></td><td><span class="ui">Guia</span>, ou <kbd>F1</kbd>, abre este guia no seu navegador. No modo de edição ele abre no capítulo do espaço de trabalho que está na tela, se o guia tiver um. <span class="ui">Sobre o WhiteoutFlakes</span> mostra a versão e quando ela foi compilada, a licença e os componentes de terceiros que o programa usa.</td></tr>
+        <tr><td><span class="ui">Ajuda</span></td><td><span class="ui">Guia</span>, ou <kbd>F1</kbd>, abre este guia no seu navegador. No modo de edição ele abre no capítulo do espaço de trabalho que está na tela, se o guia tiver um. <span class="ui">Entrar no Discord do Whiteout</span> abre no seu navegador o convite para o servidor do Whiteout no Discord. <span class="ui">Sobre o WhiteoutFlakes+</span> mostra a versão e quando ela foi compilada, a licença e os componentes de terceiros que o programa usa.</td></tr>
       </tbody>
     </table>
   </div>
@@ -475,7 +502,7 @@
 </article>
     <footer>
       <p>As imagens são tiradas do programa e os nomes dos controles são lidos dos catálogos dele, então cada página descreve a versão do programa com que veio. As imagens mostram a interface em inglês.</p>
-      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III são marcas comerciais da Blizzard Entertainment, Inc. O WhiteoutFlakes é um projeto independente, sem vínculo com a Blizzard nem endosso dela, e lê apenas os arquivos que o usuário já possui.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III são marcas comerciais da Blizzard Entertainment, Inc. O WhiteoutFlakes+ é um projeto independente, sem vínculo com a Blizzard nem endosso dela, e lê apenas os arquivos que o usuário já possui.</p>
     </footer>
   </main>
 </div>

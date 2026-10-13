@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel : une attaque pour le chevalier - Guide de WhiteoutFlakes+</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapitres">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La fenêtre</a>
+<a class="sec" href="index.html#modes">Deux modes</a>
+<a class="sec" href="index.html#file">La tuile et le menu Fichier</a>
+<a class="sec" href="index.html#menus">Les menus</a>
+<a class="sec" href="index.html#ribbon">Le ruban</a>
+<a class="sec" href="index.html#rail">Le rail et les espaces de travail</a>
+<a class="sec" href="index.html#tabs">Les onglets de document</a>
+<a class="sec" href="index.html#panels">Les panneaux, les fenêtres et le plateau</a>
+<a class="sec" href="index.html#open">Ouvrir un modèle</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Se déplacer dans la vue</a>
+<a class="sec" href="navigation.html#mouse">La souris</a>
+<a class="sec" href="navigation.html#fly">Voler</a>
+<a class="sec" href="navigation.html#frame">Cadrer</a>
+<a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#menu">La barre de vue</a>
+<a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
+<a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
+<a class="sec" href="navigation.html#hand">Pour la main gauche</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Le mode Édition</a>
+<button class="fold" type="button" aria-label="Afficher ou masquer les pages de cette section" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Les onze espaces de travail</a>
+<a class="sec" href="edit-mode.html#enter">Entrer, enregistrer, sortir</a>
+<a class="sec" href="edit-mode.html#apply">Appliquer, Annuler et Rétablir</a>
+<a class="sec" href="edit-mode.html#select">Sélectionner</a>
+<a class="sec" href="edit-mode.html#gizmo">Déplacer, Pivoter et Échelle</a>
+<a class="sec" href="edit-mode.html#wheel">La roue</a>
+<a class="sec" href="edit-mode.html#tools">Les outils qui montrent d&#x27;abord et modifient ensuite</a>
+<a class="sec" href="edit-mode.html#keys">Les touches que partagent les espaces de travail</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nœuds</a>
+<a class="sec" href="nodes.html#for">À quoi il sert</a>
+<a class="sec" href="nodes.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="nodes.html#setup">Le régler</a>
+<a class="sec" href="nodes.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Maillage</a>
+<a class="sec" href="mesh.html#for">À quoi il sert</a>
+<a class="sec" href="mesh.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="mesh.html#setup">Le régler</a>
+<a class="sec" href="mesh.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">À quoi il sert</a>
+<a class="sec" href="uv.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="uv.html#setup">Le régler</a>
+<a class="sec" href="uv.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">À quoi il sert</a>
+<a class="sec" href="normals.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="normals.html#setup">Le régler</a>
+<a class="sec" href="normals.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Peau</a>
+<a class="sec" href="skin.html#for">À quoi il sert</a>
+<a class="sec" href="skin.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="skin.html#setup">Le régler</a>
+<a class="sec" href="skin.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physique</a>
+<a class="sec" href="physics.html#for">À quoi il sert</a>
+<a class="sec" href="physics.html#modes">Deux modes</a>
+<a class="sec" href="physics.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="physics.html#setup">Le régler</a>
+<a class="sec" href="physics.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Matériaux</a>
+<a class="sec" href="materials.html#for">À quoi il sert</a>
+<a class="sec" href="materials.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="materials.html#setup">Le régler</a>
+<a class="sec" href="materials.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effets</a>
+<a class="sec" href="effects.html#for">À quoi il sert</a>
+<a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="effects.html#setup">Le régler</a>
+<a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">À quoi il sert</a>
+<a class="sec" href="animations.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="animations.html#setup">Le régler</a>
+<a class="sec" href="animations.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profils</a>
+<a class="sec" href="profiles.html#for">À quoi il sert</a>
+<a class="sec" href="profiles.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="profiles.html#setup">Le régler</a>
+<a class="sec" href="profiles.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Atelier</a>
+<a class="sec" href="workshop.html#for">À quoi il sert</a>
+<a class="sec" href="workshop.html#tools">Les outils</a>
+<a class="sec" href="workshop.html#anim-transfer">Transfert d&amp;#x27;animations</a>
+<a class="sec" href="workshop.html#track-sets">Jeux de pistes</a>
+<a class="sec" href="workshop.html#pose-stages">Étapes de pose</a>
+<a class="sec" href="workshop.html#anim-layers">Calques d&amp;#x27;animation</a>
+<a class="sec" href="workshop.html#reduce-keys">Réduire les clés</a>
+<a class="sec" href="workshop.html#soft-body">Corps mou</a>
+<a class="sec" href="workshop.html#scene-rescale">Remise à l&amp;#x27;échelle de la scène</a>
+<a class="sec" href="workshop.html#scene-merge">Fusion de scène</a>
+<a class="sec" href="workshop.html#fracture">Fracture</a>
+<a class="sec" href="workshop.html#extents">Étendue</a>
+<a class="sec" href="workshop.html#portrait">Créateur de portrait</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriels</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Une maison à partir d&#x27;une boîte</a>
+<a class="sec" href="tutorial-house.html#tools">Ce dont la maison se sert</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nouveau modèle</a>
+<a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
+<a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
+<a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
+<a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
+<a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Une carte UV pour la maison</a>
+<a class="sec" href="tutorial-uv.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-uv.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Dans l&#x27;espace de travail UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Voyez où la carte se rompt</a>
+<a class="sec" href="tutorial-uv.html#base">4. La première couture : autour de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Trois boucles de plus</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Retirez une coupe : le pignon</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Le toit, et les arêtes courtes</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplatissez et rangez : Dépliage rapide</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Les anneaux</a>
+<a class="sec" href="tutorial-uv.html#save">10. Vérifiez, et enregistrez</a>
+<a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des matériaux et des normales pour la maison</a>
+<a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#material">4. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">5. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#look">7. Regardez-la de deux autres façons</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normales et tangentes</a>
+<a class="sec" href="tutorial-materials.html#save">10. Voyez-la en entier, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un élémentaire de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-mana.html#open">1. Ouvrez l&#x27;Élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-mana.html#edit">2. En mode Édition, puis dans Matériaux</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Faites entrer les cinquante images</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Donnez au corps la première image</a>
+<a class="sec" href="tutorial-mana.html#normal">5. La même chose pour la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Mettez les images en lecture</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Le jeu de la normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Ouvrez l&#x27;Éditeur TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Une boucle globale où poser les clés</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Deux clés</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Adoucissez le départ et l&#x27;arrivée</a>
+<a class="sec" href="tutorial-mana.html#play">12. Lisez-la</a>
+<a class="sec" href="tutorial-mana.html#next">13. Gardez-le</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Une pose de repos pour le grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-repose.html#open">1. Ouvrez le grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. En mode Édition, puis dans Nœuds</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activez Poser, et résolvez</a>
+<a class="sec" href="tutorial-repose.html#head">4. Relevez la tête</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Tournez la tête vers l&#x27;avant</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Écartez les mains</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faites-en le repos</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Lisez-le</a>
+<a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
+<a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un corps mou pour l&#x27;élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-soft.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-soft.html#open">1. Ouvrez l&#x27;élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-soft.html#edit">2. En mode Édition, puis jusqu&#x27;à l&#x27;outil</a>
+<a class="sec" href="tutorial-soft.html#points">3. Choisissez ce qui devient mou</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Les blocs</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Une ondulation, dans toutes les animations</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Écrasement et étirement, dans sept animations</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un tremblement, pour la marche et l&#x27;attaque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Un écrasement plus fort pour l&#x27;attaque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Une naissance hors d&#x27;une flaque</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un balancement pour Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Une oscillation et une goutte pour Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Une mort qui dégouline</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Cuisez</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Lisez-le</a>
+<a class="sec" href="tutorial-soft.html#save">15. Enregistrez-le</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Regardez les os</a>
+<a class="sec" href="tutorial-soft.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Une épée dans la main du chevalier</a>
+<a class="sec" href="tutorial-sword.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-sword.html#open">1. Ouvrez le chevalier</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Trouvez l&#x27;os de l&#x27;épée</a>
+<a class="sec" href="tutorial-sword.html#link">3. Liez l&#x27;épée aux mains</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Voyez-la suivre la main</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Logez la poignée dans le poing</a>
+<a class="sec" href="tutorial-sword.html#copy">6. L&#x27;animation suivante : Copier une clé</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Toutes les autres : Multicopie de clés</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Laissez le lien recevoir des clés</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Deux mains dans Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1 : la main lâche</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Ce que contient la physique de l&#x27;exemple</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simulez la mort</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Pré-calculez</a>
+<a class="sec" href="tutorial-sword.html#keys">14. La mort, en clés</a>
+<a class="sec" href="tutorial-sword.html#save">15. Enregistrez-le</a>
+<a class="sec" href="tutorial-sword.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Une attaque pour le chevalier</a>
+<a class="sec" href="tutorial-attack.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-attack.html#open">1. Ouvrez le chevalier</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Choisissez le donneur</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Essayez, choisissez, transférez</a>
+<a class="sec" href="tutorial-attack.html#main">4. Une animation principale</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Superposez la posture</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Le poids</a>
+<a class="sec" href="tutorial-attack.html#play">7. Lisez-le, de tous les côtés</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Nommez-la et cuisez</a>
+<a class="sec" href="tutorial-attack.html#second">9. La seconde attaque</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Réduire les clés</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Trouvez l&#x27;os de l&#x27;épée</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Les deux mains, d&#x27;un bout à l&#x27;autre</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Tournez la lame pour que son tranchant passe en premier</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Finissez là où cela a commencé</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Le pied avant : relevez-le</a>
+<a class="sec" href="tutorial-attack.html#between">16. Les images intermédiaires</a>
+<a class="sec" href="tutorial-attack.html#landing">17. La réception</a>
+<a class="sec" href="tutorial-attack.html#filter">18. La seconde attaque : la rotation seule</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Couchez la lame dans la coupe</a>
+<a class="sec" href="tutorial-attack.html#again">20. Réduisez de nouveau</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Séquences</a>
+<a class="sec" href="tutorial-attack.html#save">22. Enregistrez-le</a>
+<a class="sec" href="tutorial-attack.html#next">Et ensuite</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-attack">
+<p class="eyebrow">Tutoriel</p>
+<h1>Tutoriel : une attaque pour le chevalier</h1>
+<p class="standfirst">Le chevalier du tutoriel précédent tient son épée et n'a pas de quoi s'en servir : 23 animations, et pas une attaque parmi elles. Le Maître-lame de Warcraft III en a deux. Elles sont reprises avec <span class="ui">Transfert d&#x27;animations</span>, fondues dans la posture du chevalier lui-même avec <span class="ui">Calques d&#x27;animation</span>, allégées avec <span class="ui">Réduire les clés</span>, puis corrigées à la main là où les outils s'arrêtent : la prise des deux mains, la rotation de la lame, et un pied qui est sous le sol. Vingt-deux étapes à travers l'<span class="ui">Atelier</span> et <span class="ui">Animations</span>, chacune avec un clip que vous pouvez lire.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-before-play.webp"><img src="../img/attack-before.webp" width="540" height="534" loading="lazy" alt="Le chevalier dans Aperçu, vu de face, debout, l'épée en travers de la poitrine. La liste Animation est ouverte par-dessus lui, déroulée jusqu'à sa fin : Cinematic Sitting One, Cinematic Standard One, Cinematic Wave One, Stand 6, Stand Ready 1, Cinematic Walk One, Stand Victory 1 et Stand 3."></a>
+    <figcaption>Avant : la liste <span class="ui">Animation</span>, déroulée jusqu'à sa dernière entrée. Vingt-trois animations, et aucune n'est une attaque.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-after-play.webp"><img src="../img/attack-after.webp" width="540" height="534" loading="lazy" alt="Le chevalier vu de face dans Animations, son squelette dessiné par-dessus lui, en plein coup d'épée : les genoux pliés, les deux poings sur la poignée, et l'épée qui monte en biais en travers de son corps, vers le haut à gauche."></a>
+    <figcaption>Après : <code>Attack 1</code>, le coup du Maître-lame entre deux instants de la posture du chevalier lui-même.</figcaption>
+  </figure>
+</div>
+<p>Les animations sont ce qui demande le plus de travail dans un modèle, et ce qui s'emprunte le plus facilement. Deux modèles dont les squelettes sont construits de la même façon peuvent jouer les animations l'un de l'autre, et les unités de Warcraft III partagent le plus souvent leurs squelettes. Ce qui est emprunté n'est jamais tout à fait juste à l'arrivée. Cela commence et finit dans la posture de l'autre modèle. Cela ne sait rien de ce que ce modèle porte dans ses mains. Et ses pieds ne rencontrent pas toujours le sol de ce modèle. Cette page emprunte deux attaques et traite ces trois points l'un après l'autre.</p>
+<p>Les étapes suivent un enregistrement, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Le chevalier est <code>two_handed_obsidian_knight_sword_set.wem</code>, dans le dossier <code>samples</code> fourni avec le programme : le fichier sur lequel se termine <a href="tutorial-sword.html">Une épée dans la main du chevalier</a>. <code>two_handed_obsidian_knight_attack_set.wem</code>, dans le même dossier, est le modèle tel que cet enregistrement le sauvegarde à la fin. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href="index.html">La fenêtre</a>, puis <a href="workshop.html">Atelier</a> et <a href="animations.html">Animations</a> pour les deux espaces de travail de cette page.</p>
+<div class="note"><p><strong>Cette page demande le jeu.</strong> Les deux attaques sont prises au Maître-lame de la Definitive Edition de Warcraft III, que le programme lit dans les fichiers du jeu lui-même à l'étape 2. Sans le jeu, l'étape 2 a une autre porte d'entrée, pour un fichier de modèle à vous, et l'exemple terminé montre où aboutit la page.</p></div>
+<div class="note"><p><strong>Une image avec une marque de lecture est un clip.</strong> Elle montre là où l'étape se termine. Cliquez dessus pour regarder l'étape, et cliquez de nouveau pour revenir à l'image fixe. Les clips n'ont pas de son, et les pauses ont été raccourcies.</p></div>
+<div class="note warn"><p><strong>Un encadré bordé d'ambre est un avertissement.</strong> Il y en a deux ci-dessous, aux étapes 13 et 17, chacun à propos d'une chose que fait l'enregistrement et sans laquelle le travail se porte mieux.</p></div>
+
+<h2 id="tools">Ce dont on se sert</h2>
+<p>Huit choses, dans les mots du programme lui-même. Les étapes ci-dessous disent quand chacune est pressée.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Outil</th><th>Où</th><th>Ce que le programme en dit</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Transfert d&#x27;animations</span></td><td>La liste déroulante <span class="ui">Outil</span> en haut du panneau, dans l'<span class="ui">Atelier</span></td><td>Récupérez des éléments d&#x27;autres modèles. Le transfert d&#x27;animations joue les animations d&#x27;un autre modèle sur le squelette de celui-ci : choisissez le modèle, ce qui est repris, et vérifiez plus bas quel nœud anime lequel.</td><td></td></tr>
+      <tr><td><span class="ui">Calques d&#x27;animation</span></td><td>La liste déroulante <span class="ui">Outil</span> en haut du panneau, dans l'<span class="ui">Atelier</span></td><td>Superposez d&#x27;autres animations à une animation principale, chacune sur une partie de ses pistes et avec un poids animé par clés dans le temps, puis cuisez ce que montre la vue en une nouvelle animation.</td><td></td></tr>
+      <tr><td><span class="ui">Réduire les clés</span></td><td>La liste déroulante <span class="ui">Outil</span> en haut du panneau, dans l'<span class="ui">Atelier</span></td><td>Supprime les clés dont l&#x27;absence ne déplace rien de ce que dessine le modèle au-delà de la tolérance, dans aucune image. La vue montre le résultat ; le modèle ne change qu&#x27;avec Appliquer.</td><td></td></tr>
+      <tr><td><span class="ui">Liste</span></td><td>Le groupe <span class="ui">Sélection</span> du ruban, dans <span class="ui">Animations</span></td><td>Sélectionner dans la liste de tous les nœuds du modèle : choisissez des lignes dans l&#x27;arbre (Ctrl et Maj ajoutent), puis Sélectionner.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Définir la clé</span></td><td>La timeline sous la vue, dans <span class="ui">Animations</span></td><td>Poser une clé sur les nœuds sélectionnés là où ils sont, sur les canaux que le filtre affiche</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copier une clé</span></td><td>La timeline sous la vue, dans <span class="ui">Animations</span></td><td>Copier la pose des nœuds sélectionnés depuis un autre instant ou une autre animation vers une clé à la tête de lecture. La fenêtre s&#x27;ouvre sur la dernière source copiée.</td><td class="keys"><kbd>Maj</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">IK auto</span></td><td>Le groupe <span class="ui">Transformer</span> du ruban, dans <span class="ui">Animations</span></td><td>IK auto : Déplacer atteint avec une main ou un pied, fait pivoter un genou ou un coude et déplace le corps pendant que les pieds posés restent en place ; Pivoter tourne le corps. Le reste atteint avec une chaîne : Pg. préc. et Pg. suiv. règlent sa longueur.</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Séquences</span></td><td>Le groupe <span class="ui">Animation</span> du ruban, dans <span class="ui">Animations</span></td><td>Créer, dupliquer, inverser et supprimer les animations et les boucles globales du modèle, et modifier leurs noms, durées et options</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Cinq mots portent la page. Le <strong>donneur</strong> est le modèle auquel les animations sont prises. Un <strong>calque</strong> est une animation posée par-dessus une autre, et son <strong>poids</strong> dit quelle part du calque se voit, de 0 à 1. Une <strong>clé</strong> est une valeur écrite à un instant d'une animation. La <strong>posture</strong> est la pose dans laquelle le chevalier attend entre deux coups d'épée, sa <code>Stand Ready 1</code>.</p>
+<p>La page a cinq parties :</p>
+<ul>
+  <li><a href="#open">Emprunter</a>, étapes 1 à 3 : les deux attaques sont reprises au Maître-lame.</li>
+  <li><a href="#main">Fondre</a>, étapes 4 à 9 : la posture du chevalier est superposée aux deux extrémités de chaque attaque, et le résultat est écrit comme une nouvelle animation.</li>
+  <li><a href="#reduce">Alléger</a>, étape 10 : les clés dont rien n'a besoin sont retirées.</li>
+  <li><a href="#bone">À la main</a>, étapes 11 à 19 : les deux mains sur l'épée, la lame tournée pour couper, et le pied avant relevé hors du sol.</li>
+  <li><a href="#again">Ranger</a>, étapes 20 à 22 : les clés allégées encore une fois, les animations empruntées supprimées, les nouvelles nommées, et le fichier enregistré.</li>
+</ul>
+<p>Rien ici n'est difficile à défaire. Chaque appui est une étape pour <span class="ui">Annuler</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), et le fichier sur le disque n'est pas touché avant l'étape 22.</p>
+
+<p class="eyebrow">Partie 1 · Emprunter</p>
+<h2 id="open">1. Ouvrez le chevalier</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Ouvrir</span> dans le ruban (<kbd>Ctrl</kbd>+<kbd>O</kbd>) et choisissez <code>two_handed_obsidian_knight_sword_set.wem</code> dans le dossier <code>samples</code>.</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-profile-box.webp" width="560" height="177" loading="lazy" alt="La boîte Ouvrir comme profil : le nom du fichier, la question de savoir avec quel profil le modèle doit être ouvert, et trois choix, Warcraft III (Classic), Warcraft III (Reforged) et Warcraft III (Definitive Edition), chacun marqué dans le fichier, le troisième étant choisi, au-dessus des boutons Ouvrir et Annuler.">
+    <figcaption>La question, telle qu'elle se présente.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>Une boîte demande sous quel profil l'ouvrir. Ce fichier en porte trois, <span class="ui">Warcraft III (Classic)</span>, <span class="ui">Warcraft III (Reforged)</span> et <span class="ui">Warcraft III (Definitive Edition)</span>, chacun marqué « dans le fichier », et le troisième est choisi à l'ouverture de la boîte. Laissez-le ainsi et appuyez sur <span class="ui">Ouvrir</span>.</li>
+      <li>Le chevalier se tient debout dans <span class="ui">Aperçu</span> et joue <code>Stand 1</code>, l'épée en travers de la poitrine dans sa main gauche, là où le tutoriel précédent l'a mise. Le haut à droite de la fenêtre indique « Édition en tant que Warcraft III (Definitive Edition) ».</li>
+      <li>Ouvrez la liste <span class="ui">Animation</span> du ruban et faites tourner la molette jusqu'à sa fin, comme le fait le clip en haut de la page. Elle contient 23 animations : des Stand, une marche, une mort, une série de poses cinématiques, une <code>Stand Ready 1</code> et une <code>Stand Victory 1</code>. Il n'y a aucune attaque.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-open-play.webp"><img src="../img/attack-open.webp" width="1280" height="740" loading="lazy" alt="Le chevalier tout juste ouvert dans Aperçu, vu d'en haut depuis son avant gauche, l'épée en travers de la poitrine, un seul onglet au-dessus de la vue, et les mots Édition en tant que Warcraft III (Definitive Edition) en haut à droite de la fenêtre."></a>
+  <figcaption><span class="ui">Ouvrir</span>, le fichier, la question, et le chevalier dans <span class="ui">Aperçu</span>.</figcaption>
+</figure>
+
+<h2 id="donor">2. Choisissez le donneur</h2>
+<p>Les animations viennent d'un autre modèle, le donneur. Ici, c'est le Maître-lame, le héros orc. Son squelette est de la même famille que celui du chevalier : la plupart de leurs os portent les mêmes noms.</p>
+<ol>
+  <li>Sur le rail, choisissez <span class="ui">Atelier</span>. Son panneau s'ouvre sur le premier outil de sa liste déroulante <span class="ui">Outil</span>, <span class="ui">Transfert d&#x27;animations</span>, et dit : « Aucun modèle choisi. » Si le panneau est sur un autre outil, qui a servi plus tôt, choisissez <span class="ui">Transfert d&#x27;animations</span> dans cette liste déroulante.</li>
+  <li>Appuyez sur <span class="ui">Depuis le stockage</span> : « Ouvre l&#x27;explorateur de stockage ; double-cliquez sur un modèle (.mdx, .mdl, .m2 ou .m3) pour en reprendre les animations. Ses textures et fichiers d&#x27;animation sont lus depuis le même stockage. » L'<span class="ui">Explorateur de stockage</span> s'ouvre par-dessus la vue, et une ligne du panneau dit ce qu'il attend : « Double-cliquez sur un modèle dans l&#x27;explorateur de stockage pour l&#x27;utiliser comme donneur. »</li>
+  <li>Trouvez le fichier du Maître-lame. Dans l'enregistrement, l'explorateur s'ouvre là où il a servi la dernière fois, sur le fichier lui-même. Pour y arriver depuis le haut, choisissez Warcraft III dans la liste déroulante intitulée « Game » et tapez <code>heroblademaster</code> dans le champ qui affiche « Filter ». L'arbre ne garde que les dossiers qui contiennent une correspondance. Dépliez <code>_de.w3mod</code>, puis <code>units</code>, <code>orc</code> et <code>heroblademaster</code>, et cliquez sur <code>heroblademaster.mdx</code> : le côté droit de l'explorateur montre le chemin et le modèle.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/attack-explorer.webp" width="870" height="800" loading="lazy" alt="L'Explorateur de stockage : la liste déroulante Game sur Warcraft III, des coches sur Models et Effects, un champ Filter vide, un arbre de dossiers avec heroblademaster déplié et heroblademaster.mdx marqué dedans, et à droite le chemin _de.w3mod\units\orc\heroblademaster\heroblademaster.mdx au-dessus d'une petite image du Maître-lame, un orc vert avec une bannière dans le dos et une longue lame courbe.">
+  <figcaption>L'<span class="ui">Explorateur de stockage</span> sur le fichier du Maître-lame.</figcaption>
+</figure>
+<ol start="4">
+  <li>Double-cliquez sur le fichier. Au bout d'une seconde ou deux, le panneau nomme le donneur, <code>heroblademaster</code>, et en fait le compte : « 167 nœuds, 16 animations ». Fermez l'explorateur avec la croix en haut à droite.</li>
+  <li>Le chevalier fait déjà quelque chose de nouveau. <span class="ui">Aperçu</span> est coché à l'ouverture de l'outil : la première animation de la liste du donneur, sa <code>Stand 2</code>, est donc jouée sur le squelette du chevalier. Rien n'a encore changé dans le modèle.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-donor-play.webp"><img src="../img/attack-donor.webp" width="1280" height="740" loading="lazy" alt="L'Atelier avec un donneur choisi : le chevalier dans la vue, dans une pose qui n'est pas la sienne, les pieds écartés, l'épée tendue à l'horizontale à hauteur de la taille et la main droite levée à côté de la tête, et le panneau qui nomme heroblademaster, 167 nœuds et 16 animations, au-dessus d'une liste d'animations toutes cochées."></a>
+  <figcaption><span class="ui">Atelier</span>, <span class="ui">Depuis le stockage</span>, un double-clic, et le donneur dans le panneau.</figcaption>
+</figure>
+<div class="note"><p><strong>Les deux autres portes.</strong> <span class="ui">Choisir un modèle</span> prend un fichier de modèle sur le disque : « Un fichier .wem, .mdx, .mdl, .m3, .m2, .acr ou .app de Diablo III, ou glTF dont reprendre les animations. » <span class="ui">Depuis un onglet ouvert</span> prend un modèle ouvert dans un autre onglet du programme. L'une comme l'autre sert là où le jeu n'est pas à portée de main.</p></div>
+
+<h2 id="transfer">3. Essayez, choisissez, transférez</h2>
+<ol>
+  <li>Sous <span class="ui">Animations</span>, choisissez <span class="ui">Sélectionnées</span> : « Seules les animations cochées dans la liste sont reprises. » Toutes les coches de la liste disparaissent. La fenêtre reste figée deux secondes environ après cet appui, et après chacun des deux suivants. Le programme travaille, bien que rien à l'écran ne le dise.</li>
+  <li>Cliquez sur le nom <code>Attack 1</code> dans la liste. Un clic sur un nom joue cette animation sur le chevalier : « Joue l&#x27;animation en surbrillance sur ce modèle, transférée avec ces réglages, sans modifier le modèle. » Le chevalier se ramasse dans la posture du Maître-lame, lance l'épée au-dessus de sa tête et l'abat, encore et encore.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-preview-play.webp"><img src="../img/attack-preview.webp" width="1280" height="790" loading="lazy" alt="Transfert d'animations avec Sélectionnées choisi : le chevalier dans la vue, les deux bras levés et l'épée à l'horizontale au-dessus de son casque, et dans la liste la ligne Attack 1, allumée et cochée, parmi des lignes qui ne le sont pas."></a>
+  <figcaption><span class="ui">Sélectionnées</span>, un clic sur <code>Attack 1</code>, et une coche.</figcaption>
+</figure>
+<ol start="3">
+  <li>Cochez la case devant <code>Attack 1</code>. Faites tourner la molette au-dessus de la liste jusqu'à ce qu'<code>Attack 2</code> apparaisse, quelques lignes plus bas, et cochez aussi sa case. L'enregistrement coche la seconde sans l'avoir vue. Cliquer d'abord sur son nom coûte deux secondes et montre ce que l'on prend.</li>
+  <li>Laissez le reste comme il vient : <span class="ui">Ajouter</span>, et les coches sur <span class="ui">Mouvement racine</span>, <span class="ui">Aligner la pose de liaison</span> et <span class="ui">Clés d&#x27;échelle</span>.</li>
+  <li>Appuyez sur <span class="ui">Transférer</span> : « Reprend les animations, en une seule étape d&#x27;annulation. » Une ligne sous le bouton répond, le nom de l'onglet reçoit un point, pour une modification non enregistrée, et <span class="ui">Annuler</span> s'allume dans le ruban.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-transfer-play.webp"><img src="../img/attack-transfer.webp" width="1280" height="785" loading="lazy" alt="L'Atelier après le transfert : le chevalier bas dans l'attaque empruntée, un point à côté du nom de l'onglet, Annuler allumé dans le ruban, et dans le panneau Attack 2 cochée dans la liste et deux lignes grises de résultat sous le bouton Transférer."></a>
+  <figcaption>Un tour de molette, une seconde coche, et <span class="ui">Transférer</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="Le panneau Transfert d'animations après l'appui : heroblademaster, 167 nœuds, 16 animations ; Sélectionnées ; la liste avec Attack 2 cochée ; Ajouter ; des coches sur Mouvement racine, Aligner la pose de liaison, Clés d'échelle et Aperçu, et aucune sur Depuis Stand ; le bouton Transférer ; et en dessous la ligne Transféré : 2 ajoutées, 0 remplacées, 0 supprimées, 2924 clés. Le donneur a été tourné de 2 degrés pour faire face dans ce sens et son déplacement mis à l'échelle x0.83. Sous Équivalence : 66 sur 82 associés, au-dessus d'un tableau des os de ce modèle avec l'os du donneur à côté de chacun.">
+    <figcaption>Le panneau quand c'est terminé.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>« Transféré : 2 ajoutées, 0 remplacées, 0 supprimées, 2924 clés. »</strong> Le chevalier a maintenant 25 animations, et <code>Attack 1</code> et <code>Attack 2</code> sont les deux dernières de chaque liste. Rien n'a été copié clé pour clé : chaque attaque a été jouée sur le Maître-lame, et ce que faisaient ses os a été écrit sous forme de clés pour ceux du chevalier.</li>
+      <li><strong>« Le donneur a été tourné de 2 degrés pour faire face dans ce sens et son déplacement mis à l'échelle x0.83. »</strong> Les deux modèles ne font pas tout à fait face dans le même sens, et le chevalier est le plus petit des deux : les pas que fait le Maître-lame sont donc raccourcis à sa taille. C'est <span class="ui">Mouvement racine</span> à l'œuvre : « Le corps reprend le déplacement du donneur, mis à l&#x27;échelle selon la taille des deux figures. »</li>
+      <li><strong>« 66 sur 82 associés »</strong>, au-dessus du tableau <span class="ui">Équivalence</span>, est le nombre d'os du chevalier qui ont trouvé un os du donneur à suivre. Le tableau dit lesquels : un point vert et un nom là où une paire a été faite, <span class="ui">(aucun)</span> là où le donneur n'a rien à offrir, comme dans les lignes du casque et de son panache. L'enregistrement prend les paires telles que l'outil les a faites.</li>
+      <li><strong>L'épée.</strong> Le transfert ne donne à l'os de l'épée aucune clé du donneur. Ce qu'un transfert laisse sans clé dans une nouvelle animation, il le remplit à partir de la <code>Stand 1</code> de ce modèle lui-même : ici, le lien à la main gauche et la clé de la prise, tels que le tutoriel précédent les a laissés. L'épée suit donc la main tout au long des deux attaques, sans un seul appui.</li>
+    </ul>
+    <div class="note"><p><strong><span class="ui">Jeux de pistes</span>, en passant.</strong> En allant vers l'outil suivant, l'enregistrement ouvre la liste déroulante <span class="ui">Outil</span>, jette un coup d'œil à <span class="ui">Jeux de pistes</span> et n'y presse rien. Le fichier a un seul jeu, <code>LowerBody</code>, et un calque de la partie suivante pourrait être limité à ses pistes. Cette page pose toutes les pistes.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">Partie 2 · Fondre</p>
+<h2 id="main">4. Une animation principale</h2>
+<p>Warcraft III joue la <code>Stand Ready</code> d'une unité pendant qu'elle attend entre deux coups. Une attaque empruntée commence et finit là où se tient le Maître-lame : bas, l'épée dans une seule main. Jouée après la <code>Stand Ready 1</code> du chevalier lui-même, elle ferait un saut aux deux extrémités.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-starts.webp" width="760" height="780" loading="lazy" alt="Le chevalier vu de face à la première image de l'attaque empruntée : les genoux pliés, l'épée dans la seule main gauche, montant en biais en travers de son corps, et la main droite hors de la poignée.">
+    <figcaption>La première image de l'<code>Attack 1</code> empruntée.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-stance.webp" width="760" height="780" loading="lazy" alt="Le chevalier vu de face dans sa propre posture : bien droit, les deux poings sur la poignée devant la poitrine, et l'épée dressée toute droite devant son visage.">
+    <figcaption><code>Stand Ready 1</code>, celle du chevalier lui-même.</figcaption>
+  </figure>
+</div>
+<p><span class="ui">Calques d&#x27;animation</span> y remédie. L'outil joue une animation, la principale, et en pose d'autres par-dessus, chacune selon un poids : à 1, le calque se voit et ce qui est dessous ne se voit pas ; à 0, c'est l'inverse. Ici, l'attaque est l'animation principale et la posture est le calque, et non le contraire, parce que la nouvelle animation reçoit les réglages de la principale : le fait de boucler ou non, par exemple, et une attaque ne boucle pas.</p>
+<ol>
+  <li>Ouvrez la liste déroulante <span class="ui">Outil</span> et choisissez <span class="ui">Calques d&#x27;animation</span>. Le panneau dit à quoi sert l'outil et propose une seule liste déroulante, <span class="ui">Animation principale</span>. Une bande avec une règle de temps s'ouvre sous la vue.</li>
+  <li>Ouvrez cette liste déroulante, qui affiche <span class="ui">Choisir une animation</span>, faites tourner la molette jusqu'à la fin de la liste, et choisissez <code>Attack 1</code>.</li>
+  <li>Le panneau se remplit : une <span class="ui">Durée</span> de 1167 ms, une liste de calques sans rien dedans, et au pied, sous <span class="ui">Cuire</span>, le nom que recevra le résultat, <code>Attack 1 Calques</code>. La bande a deux barres, la nouvelle animation en rouge au-dessus de la principale en violet. Le chevalier joue l'attaque seule, encore et encore.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="Calques d'animation avec une animation principale : le chevalier courbé bas à la fin de l'attaque, le panneau qui indique Attack 1, une durée de 1167 ms et Pas encore de calque, et sous la vue une bande avec une barre rouge nommée Attack 1 Calques au-dessus d'une violette nommée Attack 1."></a>
+  <figcaption><span class="ui">Calques d&#x27;animation</span>, et <code>Attack 1</code> comme <span class="ui">Animation principale</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>La bande s'ouvre sur un dixième de seconde.</strong> Sa règle va de 0 à .1 : les deux barres en sortent donc par la droite. L'étape 5 les y fait tenir.</p></div>
+
+<h2 id="layer">5. Superposez la posture</h2>
+<ol>
+  <li>Ouvrez <span class="ui">Ajouter un calque</span> et choisissez <code>Stand Ready 1</code>, vers la fin de la liste. L'attaque a disparu, et le chevalier se tient dans sa posture et respire. Un calque arrive avec un poids de 1, sur toutes les pistes, pour toute sa durée : il cache complètement l'animation principale.</li>
+  <li>Appuyez sur le bouton carré à côté du compteur de la bande, <span class="ui">Cadrer</span> : « Faire tenir toutes les barres dans la bande. La molette zoome ; Maj+molette ou le bouton du milieu défile ». La règle va maintenant jusqu'à 1.5 s et les trois barres se voient en entier. La principale finit à 1.167 s. Le calque et la nouvelle animation finissent à 1.5 s, ce qui est la durée de <code>Stand Ready 1</code>.</li>
+  <li>Faites glisser l'extrémité droite de la barre du calque vers la gauche, jusqu'à la fin de la barre principale. Une étiquette au pointeur compte la durée de la barre pendant que vous faites glisser. Lâchez quand elle indique 1.167 s. <span class="ui">Durée</span> indique de nouveau 1167 ms, en haut du panneau et dans les lignes du calque lui-même.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-layer-play.webp"><img src="../img/attack-layer.webp" width="1280" height="785" loading="lazy" alt="Calques d'animation avec un calque : le chevalier bien droit dans sa posture, le panneau qui liste le calque Stand Ready 1 avec ses lignes et un graphique de poids qui est une seule ligne plate, et trois barres sur la bande, rouge, violette et orange, qui finissent toutes à 1.167 sur une règle qui va jusqu'à 1.5."></a>
+  <figcaption><span class="ui">Ajouter un calque</span>, <span class="ui">Cadrer</span>, et la barre du calque coupée à la durée de l'attaque.</figcaption>
+</figure>
+<ul>
+  <li><strong><span class="ui">Animation</span> et <span class="ui">Pistes</span></strong> : l'animation que joue le calque, et celles de ses pistes qu'il pose. La seconde reste sur <span class="ui">Toutes les pistes</span>.</li>
+  <li><strong><span class="ui">Début</span>, <span class="ui">Durée</span> et <span class="ui">Vitesse</span></strong> : la barre de la bande, en nombres. <span class="ui">Répéter</span> est coché à la création du calque : « Après un cycle, l&#x27;animation recommence ; désactivé, elle maintient sa dernière image ».</li>
+  <li><strong><span class="ui">Fondu d&#x27;entrée</span> et <span class="ui">Fondu de sortie</span></strong> : « Le temps que met le calque à apparaître en douceur au début de sa barre et à disparaître à la fin, en plus de son poids ». Les deux restent à 0. Ils font apparaître un calque en fondu là où il commence et le font disparaître là où il finit, et ce calque-ci est voulu à l'inverse : à ses deux extrémités, et pas entre elles.</li>
+  <li><strong><span class="ui">Poids</span></strong> : un graphique du poids du calque sur la durée de la nouvelle animation. Quand le calque arrive, c'est une ligne plate à 1.0 avec une seule clé, au début. L'étape 6 lui donne sa forme.</li>
+</ul>
+
+<h2 id="weight">6. Le poids</h2>
+<p>La posture doit avoir la première et la dernière image, et laisser à l'attaque le coup qui les sépare. C'est un poids de 1 aux deux extrémités et de 0 au milieu, et il y faut quatre clés.</p>
+<ol>
+  <li>Sur la bande, appuyez sur <span class="ui">Pause</span> (<kbd>/</kbd>) pendant que le compteur est quelque part au milieu du coup d'épée. L'enregistrement s'arrête à 0.760 s. La vue montre alors ce que fait le poids à cet instant.</li>
+  <li>Dans la liste déroulante sous <span class="ui">Poids</span>, qui affiche <span class="ui">Linéaire</span>, choisissez <span class="ui">Adouci</span> : « Comment le poids passe d&#x27;une clé à la suivante : en ligne droite, adouci en sortie d&#x27;une clé et en entrée de la suivante, ou maintenu jusqu&#x27;à la suivante ».</li>
+  <li>Appuyez sur <span class="ui">Ajouter</span>, qui reste allumé : « Cliquez sur la ligne de poids du calque sélectionné pour y poser une clé, et faites glisser pour la placer ». Cliquez trois fois sur la ligne : un peu après son début, un peu avant sa fin, et tout à la fin. Chaque clic laisse une clé sur la ligne, à 1.0 comme la première. Puis appuyez de nouveau sur <span class="ui">Ajouter</span>, pour l'éteindre.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-keys-play.webp"><img src="../img/attack-weight-keys.webp" width="555" height="260" loading="lazy" alt="La section Poids : la liste déroulante sur Adouci, les boutons Clé, Ajouter et Supprimer, avec Ajouter allumé, et un graphique avec une ligne plate à 1.0 et quatre clés dessus, au début, vers 0.18 s, vers 1 s et à la fin."></a>
+  <figcaption><span class="ui">Adouci</span>, <span class="ui">Ajouter</span>, et trois clics sur la ligne.</figcaption>
+</figure>
+<ol start="4">
+  <li>Tirez un cadre autour de la deuxième clé, en partant d'une partie vide du graphique, pour choisir cette clé seule. Puis faites glisser la clé tout droit vers le bas, jusqu'à la ligne du bas, 0.0.</li>
+  <li>Choisissez la troisième clé de la même façon et faites-la glisser vers le bas elle aussi. À mesure qu'elle descend, le chevalier quitte sa posture et s'enfonce dans la pose basse qu'a l'attaque à cet instant : le calque a lâché.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-pull-play.webp"><img src="../img/attack-weight-pull.webp" width="1280" height="871" loading="lazy" alt="Calques d'animation, en pause à 0.760 s : le chevalier courbé bas dans la pose de l'attaque, et dans le panneau le graphique de poids, une ligne qui tombe de 1.0 à 0.0, court le long du bas et remonte à 1.0 à la fin."></a>
+  <figcaption>Deux clés tirées jusqu'à 0, et l'attaque qui transparaît.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-curve.webp" width="555" height="235" loading="lazy" alt="Le graphique de poids, terminé : une ligne qui part de 1.0, tombe en un S doux jusqu'à 0.0 vers 0.18 s, reste sur 0.0 jusqu'à 1 s environ, et remonte en un S doux jusqu'à 1.0 à la fin, avec une clé à chacun des quatre tournants.">
+    <figcaption>La ligne terminée.</figcaption>
+  </figure>
+  <div>
+    <p>Les quatre clés de l'enregistrement : 1 au début, 0 vers 0.18 s, 0 vers 1.01 s, et 1 à la fin, 1.167 s. Le graphique n'affiche aucun chiffre : les deux du milieu sont donc mesurées sur l'illustration. La posture a le chevalier pendant un sixième de seconde à chaque extrémité, et l'attaque l'a pendant le reste.</p>
+    <div class="note"><p><strong>Pourquoi <span class="ui">Adouci</span>.</strong> Une ligne adoucie quitte une clé à l'horizontale et arrive à l'horizontale. La posture lâche en douceur et reprend en douceur, et la ligne ne dépasse jamais 0 ni 1 en chemin.</p></div>
+  </div>
+</div>
+
+<h2 id="play">7. Lisez-le, de tous les côtés</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Lire</span>, sur la bande. Le chevalier se tient dans sa posture, prend son élan, coupe, et se retrouve dans sa posture quand l'animation se termine : l'attaque du Maître-lame, entre deux instants de la pose du chevalier lui-même.</li>
+  <li>Tournez la vue pendant la lecture, et regardez de côté et d'en haut.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-blend-look-play.webp"><img src="../img/attack-blend-look.webp" width="720" height="538" loading="lazy" alt="Calques d'animation en train de jouer l'attaque fondue avec la posture, vue depuis l'avant gauche du chevalier : le chevalier en plein coup d'épée, et la bande sous la vue avec ses trois barres et la tête de lecture qui les traverse."></a>
+  <figcaption>Le fondu, lu et regardé de trois côtés.</figcaption>
+</figure>
+
+<h2 id="bake">8. Nommez-la et cuisez</h2>
+<p>Ce qui se joue dans la vue est calculé pendant que vous regardez. Une cuisson l'écrit dans le modèle, comme une nouvelle animation à côté des autres.</p>
+<ol>
+  <li>Sous <span class="ui">Cuire</span>, au pied du panneau, un champ contient le nom que recevra la nouvelle animation : <code>Attack 1 Calques</code>. Faites glisser sur ce qui suit <code>Attack 1</code> dans ce champ et tapez <code>New</code>, pour qu'il indique <code>Attack 1 New</code>.</li>
+  <li>Appuyez sur <span class="ui">Cuire en nouvelle animation</span> : « Écrire ce que montre la vue sur toute la durée dans une nouvelle animation, en une seule étape d&#x27;annulation. Les calques restent, pour cuire à nouveau ».</li>
+  <li>Une ligne sous le bouton répond : « « Attack 1 New » cuite : 181 pistes, 6444 clés ».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bake-play.webp"><img src="../img/attack-bake.webp" width="555" height="180" loading="lazy" alt="Le pied du panneau Calques d'animation après la cuisson : le nom Attack 1 New, une ligne en ambre sur une autre animation qui porte ce nom, le bouton Cuire en nouvelle animation, et la ligne « Attack 1 New » cuite : 181 pistes, 6444 clés."></a>
+  <figcaption>Le nom, le bouton, et la réponse.</figcaption>
+</figure>
+<div class="note"><p><strong>La ligne en ambre.</strong> Dès que la cuisson est faite, une ligne apparaît au-dessus du bouton : « Une autre animation porte ce nom ; le jeu choisit entre elles selon la rareté ». Le champ contient encore le nom qui vient de servir, et une animation de ce nom existe maintenant. C'est une remarque sur une seconde cuisson sous le même nom, et elle n'empêche rien. Elle s'en va dès que le champ contient un nom libre.</p></div>
+<div class="note"><p><strong>Les calques restent.</strong> Les barres et le poids sont à l'outil, pas au modèle. Ils restent tels quels tant que l'onglet est ouvert, pour être changés et cuits de nouveau, et un fichier enregistré ne les garde pas. L'étape 9 s'en sert.</p></div>
+
+<h2 id="second">9. La seconde attaque</h2>
+<ol>
+  <li>Ouvrez <span class="ui">Animation principale</span> et choisissez <code>Attack 2</code>. C'est maintenant l'avant-dernière de la liste : l'animation qui vient d'être cuite la suit.</li>
+  <li>Le calque est gardé tel qu'il était. Les lignes sous la liste sont maintenant celles de la barre principale elle-même, et sa <span class="ui">Durée</span> indique 1133 ms : cette attaque est plus courte que la première de deux images. Cliquez sur la ligne du calque dans la liste sous <span class="ui">Calques</span> pour retrouver ses lignes et son graphique de poids.</li>
+  <li>Sur la bande, faites glisser l'extrémité droite de la barre du calque pour la ramener à la fin de la barre principale, 1.133 s. <span class="ui">Durée</span> suit d'elle-même.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-second-play.webp"><img src="../img/attack-second.webp" width="1280" height="785" loading="lazy" alt="Calques d'animation sur la seconde attaque : le panneau qui indique Attack 2 et une durée de 1133 ms, avec le calque Stand Ready 1 en dessous, et sur la bande trois barres qui finissent toutes à 1.133."></a>
+  <figcaption><code>Attack 2</code> comme animation principale, et la barre du calque coupée à sa durée.</figcaption>
+</figure>
+<ol start="4">
+  <li>Regardez le graphique de poids. Les clés ont gardé leurs temps. La dernière, créée à 1.167 s, se trouve donc maintenant au-delà de la fin, et la ligne est coupée un peu avant d'atteindre 1 : à la dernière image, la posture n'aurait pas tout à fait repris. Faites glisser cette clé vers la gauche, jusque sur la fin.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-key-past.webp" width="560" height="220" loading="lazy" alt="Le graphique de poids une fois la barre coupée : la dernière clé se trouve dans la marge sombre à droite de la fin de l'animation, et la ligne atteint la fin en dessous de 1.0.">
+    <figcaption>La dernière clé, restée au-delà de la fin.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-key-back.webp" width="560" height="220" loading="lazy" alt="Le même graphique avec la dernière clé sur la fin de l'animation : la ligne atteint 1.0 exactement à cet endroit.">
+    <figcaption>La même clé, ramenée dessus.</figcaption>
+  </figure>
+</div>
+<ol start="5">
+  <li>Lisez-la. Cette attaque est une fente : le chevalier se détourne pour prendre son élan, puis se fend à fond, l'épée tendue devant lui.</li>
+  <li>Mettez le nom à <code>Attack 2 New</code> et appuyez sur <span class="ui">Cuire en nouvelle animation</span> : « « Attack 2 New » cuite : 187 pistes, 6155 clés ». L'enregistrement tape le nom avant de changer l'animation principale, et c'est pourquoi le clip ci-dessus le montre déjà dans le champ.</li>
+</ol>
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-second-look-play.webp"><img src="../img/attack-second-look.webp" width="540" height="427" loading="lazy" alt="Le chevalier vu de sa droite dans la seconde attaque, fondue avec la posture : une fente profonde, le genou avant plié et la jambe arrière tendue derrière, l'épée poussée vers l'avant et vers le haut."></a>
+    <figcaption><code>Attack 2</code> avec la posture à ses deux extrémités.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-second-bake-play.webp"><img src="../img/attack-second-bake.webp" width="555" height="180" loading="lazy" alt="Le pied du panneau après la seconde cuisson : le nom Attack 2 New, la ligne en ambre, le bouton, et la ligne « Attack 2 New » cuite : 187 pistes, 6155 clés."></a>
+    <figcaption>Le second nom, et la seconde cuisson.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Quand un calque est gardé pour une autre animation principale,</strong> vérifiez deux choses avant la cuisson : que sa barre finit là où finit la nouvelle barre principale, et qu'aucune clé de poids n'est restée au-delà de la fin.</p></div>
+
+<p class="eyebrow">Partie 3 · Alléger</p>
+<h2 id="reduce">10. <span class="ui">Réduire les clés</span></h2>
+<p>Une cuisson écrit ses clés en rangs serrés : 6444 et 6155, pour un peu plus d'une seconde de mouvement chacune. On ne peut pas en travailler autant à la main, et la plupart ne disent rien que leurs voisines ne disent déjà.</p>
+<ol>
+  <li>Ouvrez la liste déroulante <span class="ui">Outil</span> et choisissez <span class="ui">Réduire les clés</span>. Il n'y a rien à presser pour que l'outil démarre. Le panneau dit « Réduction des clés », une barre se remplit à côté des menus en haut de la fenêtre, et quelques secondes plus tard le résultat est là.</li>
+  <li>Lisez-le : « Clés : 40186 -&gt; 26202 (34.8 % de moins) », et en dessous « Plus grand déplacement 0.5065 unités (0.407 % de la hauteur), RMS 0.0490 ». Le compte est celui de toutes les animations du modèle, et pas des deux nouvelles seules, parce que <span class="ui">Portée</span> est sur <span class="ui">Toutes les animations</span>. Le chevalier dans la vue est le chevalier réduit, et les petits anneaux qui le couvrent marquent les points qui bougent de plus de la moitié de la tolérance.</li>
+  <li>Appuyez sur <span class="ui">Appliquer</span> : « Écrit la réduction dans le modèle en une seule étape, qu&#x27;Annuler reprend. » Une ligne sous le bouton dit : « 40186 clés réduites à 26202 ; rien ne bouge de plus de 0.5065 unités. »</li>
+  <li>L'outil mesure alors de nouveau, sur le modèle tel qu'il est maintenant, et propose un peu plus : de 26202 clés à 25170. L'enregistrement appuie sur <span class="ui">Appliquer</span> pour cela aussi, et pour la proposition suivante, de 25170 à 24757. Il laisse la quatrième, de 24757 à 24592, où elle est.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-play.webp"><img src="../img/attack-reduce.webp" width="1280" height="785" loading="lazy" alt="Réduire les clés après trois appuis sur Appliquer : le chevalier en pleine fente, couvert de petits anneaux blancs, et le panneau avec sa tolérance à 0.411 %, le résultat Clés : 24757 -&gt; 24592 (0.7 % de moins), le bouton Appliquer et un tableau des os."></a>
+  <figcaption><span class="ui">Réduire les clés</span>, le premier résultat, et <span class="ui">Appliquer</span> trois fois.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-reduced.webp" width="560" height="935" loading="lazy" alt="Le panneau Réduire les clés sur son premier résultat : Tolérance 0.411 % = 0.512 unités ; Recherche sur Équilibrée et Mesure sur Squelette ; Réajuster les tangentes des courbes coché ; Portée sur Toutes les animations ; Clés : 40186 -&gt; 26202 (34.8 % de moins) ; Plus grand déplacement 0.5065 unités (0.407 % de la hauteur), RMS 0.0490 ; Afficher sur Réduit ; le bouton Appliquer ; et un tableau des os avec leurs clés avant et après, les plaques de hanche et le panache en premier.">
+    <figcaption>Le premier résultat.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>La tolérance.</strong> <span class="ui">Tolérance</span> indique 0.411 % dans l'enregistrement, avec « = 0.512 unités » à côté : une demi-unité, sur un chevalier haut de quelque 125 unités. Le programme avait gardé ce chiffre d'un travail antérieur. Là où l'outil n'a encore jamais servi, il s'ouvre à 0.1 % : « Jusqu&#x27;où ce que dessine le modèle peut bouger, en part de sa hauteur. 0,1 pour cent par défaut : environ un dixième d&#x27;unité sur un héros de Warcraft III. » À 0.1 %, moins de clés partent, et tous les comptes d'ici à la fin de la page ressortent plus élevés. Réglez-la sur 0.4 % pour avoir des chiffres proches de ceux de l'enregistrement.</p></div>
+    <div class="note"><p><strong>Chaque <span class="ui">Appliquer</span> part des clés telles qu'elles sont.</strong> L'outil mesure par rapport au modèle qu'il trouve. Un second appui est donc une seconde réduction de la même largeur par-dessus la première, et non une réduction plus fine. Un seul appui donne ce que dit le chiffre. Chaque appui de plus cède encore un peu d'exactitude contre quelques centaines de clés.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">Partie 4 · À la main</p>
+<h2 id="bone">11. Trouvez l'os de l'épée</h2>
+<ol>
+  <li>Sur le rail, choisissez <span class="ui">Animations</span>. Le squelette est dessiné par-dessus le chevalier, et une timeline s'ouvre sous la vue.</li>
+  <li>Ouvrez la liste déroulante à gauche de la timeline. Les deux animations cuites sont les deux dernières de sa liste. Choisissez <code>Attack 1 New</code>. Le compteur au-dessus de la timeline indique « 0 / 70 » : soixante-dix images, à soixante par seconde.</li>
+  <li>Appuyez sur <span class="ui">Liste</span> dans le groupe <span class="ui">Sélection</span> du ruban (<kbd>L</kbd>). Trouvez la ligne <code>Wep01_L0_0_jnt</code> dans l'arbre, vers sa fin, cliquez dessus, et appuyez sur <span class="ui">Sélectionner</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bone-play.webp"><img src="../img/attack-bone.webp" width="1280" height="740" loading="lazy" alt="Animations sur Attack 1 New à l'image 0 : le chevalier dans sa posture, vu de sa droite, son squelette dessiné par-dessus lui et le gizmo Déplacer sur la garde de l'épée, la timeline sous la vue avec des clés à l'image 0 seulement, et le panneau sur Wep01_L0_0_jnt."></a>
+  <figcaption><span class="ui">Animations</span>, <code>Attack 1 New</code>, et l'os de l'épée choisi dans la liste.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-bone-panel.webp" width="330" height="640" loading="lazy" alt="Le panneau Animation sur l'os de l'épée : Wep01_L0_0_jnt, Os ; Attack 1 New, 0.000 s ; Position -3.935, -15.618 et 1.773 ; Rotation 0.37°, 4.54° et -4.70° ; Échelle 1.000 trois fois ; et sous Contraintes les lignes Lien 1 · Poids à 1.000, et Lien 1 · arm_L0_en et Lien 1 · arm_R0_en à 0.500 chacune, chacune avec un crayon à son extrémité droite.">
+    <figcaption>Le panneau sur l'os de l'épée.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>Le panneau est sur l'os de l'épée. <span class="ui">Position</span> et <span class="ui">Rotation</span> indiquent la prise du tutoriel précédent : -3.935, -15.618 et 1.773, et 0.37°, 4.54° et -4.70°. Sous <span class="ui">Contraintes</span>, les deux lignes de source du lien indiquent chacune 0.500. À cette image, les deux mains se partagent l'épée, comme dans <code>Stand Ready 1</code>.</li>
+    </ol>
+  </div>
+</div>
+
+<h2 id="hands">12. Les deux mains, d'un bout à l'autre</h2>
+<p>Voilà pour l'image 0. Plus loin, la cuisson a laissé autre chose. Les parts d'un lien ne se fondent pas. Là où le poids du calque dépasse un demi, la cuisson prend les parts du calque, la moitié à chaque main. Là où il est en dessous, elle prend celles de l'attaque, et ce sont les coches du tutoriel précédent : tout à la main gauche. Les deux pistes de source sont donc sorties en paliers, et, pendant le milieu du coup d'épée, le poing droit se ferme sur la poignée et ne porte rien.</p>
+<ol>
+  <li>Dans le panneau, appuyez sur le crayon à l'extrémité droite de la ligne <code>Lien 1 · arm_L0_en</code> : « Ouvrir les courbes de cette piste dans leur propre fenêtre ». Une petite fenêtre s'ouvre sur cette seule piste. La ligne est à 0.5, monte d'un coup à 1.0 à 0.091 s, et redescend d'un coup à 0.5 à 1.088 s.</li>
+  <li>Tirez un cadre autour de la clé à 0.091 s. Des champs sous le graphique donnent son temps et sa valeur, 0.091 et 1.000. Appuyez sur <kbd>Suppr</kbd>.</li>
+  <li>Tirez un cadre autour de la dernière clé, à 1.088 s, et appuyez de nouveau sur <kbd>Suppr</kbd>. Il reste une clé, 0.5 au début, et la ligne est horizontale. Fermez la fenêtre.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-hands-play.webp"><img src="../img/attack-hands.webp" width="520" height="310" loading="lazy" alt="La fenêtre de courbe intitulée Lien 1 · arm_L0_end_jnt · Activée · Wep01_L0_0_jnt, sur Attack 1 New : une ligne horizontale le long du pied de son graphique, avec une seule clé au début."></a>
+  <figcaption>La courbe de la main gauche : un cadre autour d'une clé, <kbd>Suppr</kbd>, et de même pour la suivante.</figcaption>
+</figure>
+<ol start="4">
+  <li>Faites de même pour la ligne <code>Lien 1 · arm_R0_en</code>. Sa courbe est le miroir de la première : 0.5, une descente à 0 à 0.091 s, et une remontée à 0.5 à 1.088 s.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-right-before.webp" width="500" height="300" loading="lazy" alt="La courbe de la main droite telle que la cuisson l'a laissée : 0.5 au début, une descente d'un coup à 0.0 à 0.091 s, et une remontée d'un coup à 0.5 vers la fin, avec une clé à chaque fois.">
+    <figcaption>La part de la main droite, telle qu'elle a été cuite.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-right-after.webp" width="500" height="300" loading="lazy" alt="La même courbe avec une seule clé restante : une ligne horizontale à 0.5 du début à la fin.">
+    <figcaption>La même, sans ses deux clés suivantes.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>L'appui sur la touche ne se voit pas.</strong> Dans le clip, chacune des clés disparaît pendant que le pointeur est immobile : c'est <kbd>Suppr</kbd>. Une fois ces clés parties, chaque main a la moitié de l'épée de la première image à la dernière, et l'épée reste entre les deux poings pendant qu'ils bougent.</p></div>
+
+<h2 id="roll">13. Tournez la lame pour que son tranchant passe en premier</h2>
+<p>L'os de l'épée lui-même a toujours la seule clé du tutoriel précédent, la prise. Elle convient à une épée au repos. Pendant la coupe, elle fait avancer la lame le plat en avant, et une épée coupe avec son tranchant. La lame est donc tournée autour de sa propre longueur là où le coup commence, et ce roulis est tenu pendant toute la coupe.</p>
+<ol>
+  <li>Faites glisser la tête de lecture le long de la timeline jusqu'à l'image 15, le sommet de l'élan. Le compteur indique « 15 / 70 ».</li>
+  <li>Appuyez sur <span class="ui">Pivoter</span> (<kbd>E</kbd>). Dans le groupe <span class="ui">Transformer</span> du ruban, ouvrez la liste déroulante <span class="ui">Repère</span> et choisissez <span class="ui">Local</span>. Les anneaux sont maintenant alignés sur les axes de l'épée elle-même, et le bleu tourne autour de la longueur de la lame.</li>
+  <li>Faites glisser l'anneau bleu. Un nombre à côté du gizmo compte la rotation. L'enregistrement s'y prend en trois glissements, « X -58.8° », « X -77.0° », puis un retour de « X +34.6° » : 101° en tout, la <span class="ui">Rotation</span> finissant à -78.41°, 160.94° et -155.94°. Une clé apparaît à l'image 15.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-play.webp"><img src="../img/attack-roll.webp" width="1280" height="785" loading="lazy" alt="Animations à l'image 15 d'Attack 1 New : le chevalier de dos et l'épée au-dessus de son épaule, les anneaux de rotation autour de la garde de l'épée, Pivoter allumé et Repère sur Local dans le ruban, des clés aux images 0 et 15 sur la timeline, et la Rotation du panneau qui indique -78.41°, 160.94° et -155.94°."></a>
+  <figcaption>L'image 15, <span class="ui">Pivoter</span>, <span class="ui">Local</span>, et trois glissements d'un même anneau.</figcaption>
+</figure>
+<ol start="4">
+  <li>Faites glisser la tête de lecture jusqu'à l'image 25, où la coupe s'abat, et appuyez sur <span class="ui">Définir la clé</span> (<kbd>K</kbd>). Rien ne bouge. La clé tient le roulis tel qu'il est, pour que ce qui est fait ensuite ne remonte pas jusque dans la coupe.</li>
+  <li>Continuez jusqu'à l'image 35, la fin de la coupe. Faites glisser de quelques degrés l'anneau qui fait face à la caméra, « Y -6.3° » dans l'enregistrement : la pointe de la lame plonge vers le sol.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-hold-play.webp"><img src="../img/attack-roll-hold.webp" width="1280" height="785" loading="lazy" alt="Animations à l'image 35 : le chevalier bas dans sa fente, l'épée tendue à l'horizontale, un anneau du gizmo allumé, et des clés aux images 0, 15, 25 et 35 sur la timeline."></a>
+  <figcaption>Une clé à 25 pour tenir le roulis, et une petite rotation à 35.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-blade-before.webp" width="960" height="700" loading="lazy" alt="L'image 25 avant le roulis, vue d'en haut depuis la droite du chevalier : le chevalier dans sa fente, l'épée tendue vers la gauche de l'illustration, la lame une mince barre sombre, vue par la tranche.">
+    <figcaption>L'image 25 avant le roulis : la lame est à plat, une barre mince vue de ce côté.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-blade-after.webp" width="960" height="700" loading="lazy" alt="La même image, de la même caméra, après le roulis : la lame montre sa face large.">
+    <figcaption>Après : la lame est dressée sur son tranchant, et montre sa face large.</figcaption>
+  </figure>
+</div>
+<div class="note warn"><p><strong>L'enregistrement appuie aussi sur <span class="ui">Définir la clé</span> à l'image 15, avant le premier glissement, et l'étape n'en a pas besoin.</strong> Le glissement d'un anneau écrit sa propre clé, sur la <span class="ui">Rotation</span> seule. <span class="ui">Définir la clé</span> écrit chaque canal dont la lettre est allumée sur la timeline, et les trois l'étaient : <span class="ui">T</span>, <span class="ui">R</span> et <span class="ui">S</span>. Aux images 15 et 25, l'os de l'épée a donc reçu aussi une clé de <span class="ui">Position</span> qui répète la prise, et une piste d'<span class="ui">Échelle</span> qu'il n'avait pas. Elles ne changent rien au mouvement, et ce sont des clés que le fichier porte pour rien. Le remède est dans les lettres elles-mêmes : cliquez sur <span class="ui">T</span> et <span class="ui">S</span> pour les éteindre, et <span class="ui">Définir la clé</span> n'écrit plus que la rotation. L'enregistrement y vient à l'étape 18. Avant cela, il appuie encore trois fois sur <span class="ui">Définir la clé</span> avec les trois lettres allumées, chaque fois avec les os d'une jambe sélectionnés : à l'image 34 à l'étape 16, et aux images 15 et 25 à l'étape 17.</p></div>
+<div class="note"><p><strong>À l'œil, ou par les nombres.</strong> Les chiffres sont ceux de l'enregistrement, trouvés en faisant glisser. Pour avoir la même rotation, tapez-les dans les champs <span class="ui">Rotation</span> du panneau : -78.41°, 160.94° et -155.94° à l'image 15, et -79.20°, -168.19° et 173.76° à l'image 35. Le champ à côté de <span class="ui">Magnétisme</span> indique « 15 deg » tant que <span class="ui">Pivoter</span> est en main. C'est le pas qu'emploierait une aimantation. Sa coche est vide, et chaque rotation ici est libre.</p></div>
+
+<h2 id="copy">14. Finissez là où cela a commencé</h2>
+<p>Faites glisser la tête de lecture jusqu'à la dernière image, 70. Le chevalier a retrouvé sa posture, et l'épée non : elle garde encore un quart de tour de roulis, parce que la dernière clé de sa rotation est celle de l'image 35. À chaque fin de l'attaque, l'épée tournerait d'un coup dans les poings.</p>
+<ol>
+  <li>Cliquez sur la timeline avec le bouton droit et choisissez <span class="ui">Copier une clé</span> (<kbd>Maj</kbd>+<kbd>K</kbd>).</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-copy-box.webp" width="420" height="235" loading="lazy" alt="La fenêtre Copier une clé : Attack 1 New dans la liste déroulante Source, 0 comme temps source en images, 70 comme destination avec un bouton Tête de lecture à côté, Position et Rotation cochées, Échelle et Miroir non, et les boutons OK et Annuler.">
+    <figcaption>La fenêtre, la coche retirée d'<span class="ui">Échelle</span>.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>La fenêtre indique cette animation comme <span class="ui">Source</span>, 0 comme temps source, et l'image de la tête de lecture, 70, comme destination. C'est ce qu'il faut : la pose de la première image, écrite à la dernière. Si la fenêtre se souvient d'une autre copie, réglez les trois ainsi. Retirez la coche d'<span class="ui">Échelle</span> et appuyez sur <span class="ui">OK</span>.</li>
+      <li>L'épée revient en tournant dans la prise de l'image 0, et une clé apparaît à l'image 70.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-copy-play.webp"><img src="../img/attack-copy.webp" width="1280" height="665" loading="lazy" alt="Animations à l'image 70 d'Attack 1 New après la copie : le chevalier dans sa posture, l'épée dressée dans ses deux poings, et des clés sur la timeline aux images 0, 15, 25, 35 et 70."></a>
+  <figcaption>La dernière image, le menu de la timeline, <span class="ui">Copier une clé</span>, et l'épée revenue en place.</figcaption>
+</figure>
+<ol start="4">
+  <li>Appuyez sur <span class="ui">Lire</span> (<kbd>/</kbd>) et tournez la vue pendant la lecture : depuis la gauche du chevalier, en passant par son dos, puis exactement de côté depuis sa droite.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-sword-look-play.webp"><img src="../img/attack-sword-look.webp" width="720" height="396" loading="lazy" alt="Attack 1 New en lecture, vue exactement de côté depuis la droite du chevalier : le chevalier au plus profond de sa fente, l'épée tendue à l'horizontale à hauteur de genou, sa lame formant une large bande, et la grille une mince bande sous les pieds."></a>
+  <figcaption>Le coup d'épée avec le roulis de la lame, vu de dos et de la droite.</figcaption>
+</figure>
+
+<h2 id="foot">15. Le pied avant : relevez-le</h2>
+<p>Regardée exactement de côté, la vue abaissée jusqu'à ce que la grille ne soit plus qu'une ligne sous les pieds, l'attaque empruntée montre ce qui reste. Pendant toute la fente, la botte avant est sous le sol. C'est le transfert qui l'y a laissée, et cela se corrige à la main.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-boot-under.webp" width="660" height="490" loading="lazy" alt="La jambe avant du chevalier vue de côté à l'image 25 : la botte descend sous la ligne blanche que forme le sol, et le gizmo Déplacer est sur la cheville, avec une flèche qui remonte le long du tibia.">
+    <figcaption>L'image 25 : la botte dans le sol.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-boot-on.webp" width="660" height="490" loading="lazy" alt="La même jambe après le glissement : le genou un peu plus plié, et la semelle sur la ligne blanche.">
+    <figcaption>La même image, le pied relevé.</figcaption>
+  </figure>
+</div>
+<ol>
+  <li>Arrêtez-vous sur l'image 25 et cliquez sur le pied avant. L'étiquette sous le pointeur nomme son os, <code>leg_R0_end_jnt</code>. La timeline montre maintenant les clés de cet os : deux douzaines de clés de rotation tout le long de l'attaque, laissées par la cuisson et la réduction.</li>
+  <li>Appuyez sur <span class="ui">Déplacer</span> (<kbd>W</kbd>), puis sur <span class="ui">IK auto</span>, dans le même groupe du ruban (<kbd>T</kbd>) : « IK auto : Déplacer atteint avec une main ou un pied, fait pivoter un genou ou un coude et déplace le corps pendant que les pieds posés restent en place ; Pivoter tourne le corps. Le reste atteint avec une chaîne : Pg. préc. et Pg. suiv. règlent sa longueur. »</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-pick-play.webp"><img src="../img/attack-foot-pick.webp" width="1280" height="785" loading="lazy" alt="Animations à l'image 25, vu de la droite du chevalier : le chevalier dans sa fente, le gizmo Déplacer sur la cheville de son pied avant, Déplacer et IK auto allumés dans le ruban, une rangée de clés de rotation le long de la timeline, et le panneau sur leg_R0_end_jnt."></a>
+  <figcaption>Un clic sur le pied, <span class="ui">Déplacer</span>, et <span class="ui">IK auto</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>Faites glisser la flèche du gizmo qui remonte le long du tibia, jusqu'à ce que la semelle soit sur la ligne du sol. Le nombre à côté du gizmo compte, et l'enregistrement s'arrête à « Z +4.83 ». Le genou se plie pour laisser monter le pied, et le corps reste où il est.</li>
+  <li>Faites de même à l'image 26, « Z +3.51 », et à l'image 34, « Z +3.46 ».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-lift-play.webp"><img src="../img/attack-foot-lift.webp" width="1280" height="529" loading="lazy" alt="Les jambes vues de côté à l'image 34, au-dessus de la timeline : la semelle de la botte avant sur la ligne du sol, le gizmo sur sa cheville, et la tête de lecture sur 34 parmi les clés de l'os du pied."></a>
+  <figcaption>Le pied relevé trois fois : aux images 25, 26 et 34.</figcaption>
+</figure>
+<div class="note"><p><strong>Ce que fait <span class="ui">IK auto</span> ici.</strong> Sans elle, <span class="ui">Déplacer</span> arracherait l'os du pied au tibia. Avec elle, le pied est ce avec quoi l'on atteint : la cuisse et le tibia tournent pour que la cheville vienne là où la flèche est glissée, et le pied garde sa propre inclinaison. Ce qui reçoit des clés, c'est la rotation, sur l'os du pied et sur deux os de la jambe au-dessus de lui. La <span class="ui">Position</span> de l'os du pied reste à 0, 0 et 0.</p></div>
+
+<h2 id="between">16. Les images intermédiaires</h2>
+<ol>
+  <li>Faites glisser la tête de lecture entre deux des images où le pied a été relevé. À 29, la botte est de nouveau sous la ligne. Chaque os de la jambe a une clé à lui toutes les deux images environ, et une pose réglée à 26 et à 34 ne tient pas les images qui les séparent.</li>
+  <li>Laissez le pointeur sur le centre du gizmo et cliquez du bouton droit sans faire glisser. La roue s'ouvre. Choisissez <span class="ui">Étendre la chaîne</span>. La sélection s'étend de l'os du pied, en remontant la jambe, jusqu'à la hanche, le panneau dit « 6 nœuds sélectionnés. Sélectionnez-en un pour voir ses pistes. », et la timeline montre maintenant les clés des six.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-chain-play.webp"><img src="../img/attack-chain.webp" width="1280" height="606" loading="lazy" alt="La jambe avant vue de côté, la jambe entière sélectionnée, dessinée en rose de la cheville jusqu'à la hanche, et en dessous une timeline dense de clés de rotation."></a>
+  <figcaption>L'image 29, la roue, et <span class="ui">Étendre la chaîne</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>Sur la timeline, tirez un cadre autour des clés à 28 et 30, qui se trouvent entre les images 26 et 34, où le pied a été relevé. Elles deviennent blanches. Appuyez sur <kbd>Suppr</kbd>.</li>
+  <li>Faites glisser la tête de lecture de 26 à 31. La botte reste sur la ligne : sans rien entre elles, les deux poses portent les images de l'une à l'autre. Effacez de la même façon la clé à 32, et celles à 36 et 38, au-delà de 34. En chemin, l'enregistrement appuie sur <span class="ui">Définir la clé</span> à l'image 34, ce dont l'étape n'a pas besoin : c'est l'un des appuis dont parle l'avertissement de l'étape 13.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-play.webp"><img src="../img/attack-clear.webp" width="1280" height="529" loading="lazy" alt="Les jambes au-dessus de la timeline, avec des trous dans les clés de la jambe de part et d'autre de l'image 34, et la botte avant sur la ligne du sol."></a>
+  <figcaption>Des cadres autour des clés entre les images où le pied a été relevé, et <kbd>Suppr</kbd>.</figcaption>
+</figure>
+<ol start="5">
+  <li>Continuez le long de la fente. À l'image 42, la botte est de nouveau un peu sous la ligne. Cliquez sur une partie vide de la vue pour lâcher la sélection, cliquez sur le pied, et relevez-le, « Z +3.34 ». Ouvrez la roue pour <span class="ui">Étendre la chaîne</span>, et effacez les clés à 44 et 46. À l'image 50, de même : « Z +3.46 ».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-lunge-play.webp"><img src="../img/attack-lunge.webp" width="1280" height="606" loading="lazy" alt="Les jambes à l'image 50, une fois le pied relevé pour la dernière fois : la botte avant sur la ligne du sol, le gizmo sur sa cheville, et en dessous la timeline avec la tête de lecture sur 50."></a>
+  <figcaption>Les images 42 et 50 : relever, sélectionner la jambe, effacer.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-gaps.webp" width="960" height="77" loading="lazy" alt="La timeline avec la jambe sélectionnée : des clés toutes les une ou deux images jusqu'à 26, puis des clés isolées à 34, 42 et 50 avec des intervalles vides entre elles, et de nouveau des clés toutes les deux images à partir de 52.">
+  <figcaption>Les clés de la jambe pendant la fente une fois cela fait : 26, 34, 42 et 50, sans rien entre elles.</figcaption>
+</figure>
+<div class="note"><p><strong><span class="ui">Étendre la chaîne</span> concerne la sélection.</strong> La commande ajoute les os au-dessus de celui qui est sélectionné, en remontant le membre. Cela décide des clés que montre la timeline et de celles que retire <kbd>Suppr</kbd>. Cela ne change pas jusqu'où porte l'<span class="ui">IK auto</span> quand on fait glisser le pied.</p></div>
+<div class="note"><p><strong>Cinq, ou six.</strong> Aux images 42 et 50, le clic de l'enregistrement tombe sur l'os juste au-dessus de celui du pied, <code>leg_R0_4_jnt</code>, qui se termine à la même cheville. <span class="ui">Étendre la chaîne</span> sélectionne alors cinq nœuds là où la commande en avait sélectionné six. Relever le pied et effacer les clés fonctionnent de la même façon.</p></div>
+
+<h2 id="landing">17. La réception</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Lire</span> et regardez de côté. La fente tient maintenant. La réception du pied, juste avant, ne tient pas : de l'image 13 à l'image 23 environ, le pied descend trop bas, et à 24 il saute vers le haut, jusqu'à la première des images où il a été relevé.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-look-play.webp"><img src="../img/attack-landing-look.webp" width="640" height="399" loading="lazy" alt="Attack 1 New en lecture, vue exactement de côté depuis la droite du chevalier, la grille réduite à une ligne : le chevalier dans sa fente, et la jambe avant dessinée en rose."></a>
+  <figcaption>La lecture vue de côté : le pied arrive bas, et saute.</figcaption>
+</figure>
+<ol start="2">
+  <li>La jambe étant toujours sélectionnée, arrêtez-vous sur l'image 15 et appuyez sur <span class="ui">Définir la clé</span>. Faites glisser jusqu'à l'image 25 et appuyez de nouveau. Ces deux poses doivent porter la réception.</li>
+  <li>Tirez un cadre autour des clés qui les séparent, de 16 à 24, et appuyez sur <kbd>Suppr</kbd>.</li>
+  <li>Ramenez la tête de lecture en arrière, par 22, 21 et 20. Le saut a disparu, et à mi-chemin la botte est maintenant bien en dessous de la ligne. La jambe va d'une pose à l'autre par le plus court chemin, et le plus court chemin passe à travers le sol.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-keys-play.webp"><img src="../img/attack-landing-keys.webp" width="1280" height="529" loading="lazy" alt="Les jambes à l'image 20, au-dessus de la timeline, sans les clés de la jambe entre les images 15 et 25 : la botte avant pend sous la ligne du sol."></a>
+  <figcaption><span class="ui">Définir la clé</span> à 15 et à 25, les clés intermédiaires effacées, et la botte sous la ligne.</figcaption>
+</figure>
+<ol start="5">
+  <li>Cliquez sur une partie vide de la vue, puis sur le pied. À l'image 20, relevez-le comme à l'étape 15 : « Z +9.91 ».</li>
+  <li>À l'image 21, « Z +2.04 », et à l'image 19, « Z +0.52 ».</li>
+  <li>À l'image 19, l'enregistrement tourne aussi le pied lui-même. Appuyez sur <span class="ui">Pivoter</span> (<kbd>E</kbd>), tournez la vue jusqu'à voir le pied d'en haut, et faites glisser un anneau d'un rien, « Y -5.5° », pour relever la pointe du pied. Puis lisez encore une fois, et désactivez l'<span class="ui">IK auto</span>. Le clip en haut de la page est cette lecture, vue de face.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-lift-play.webp"><img src="../img/attack-landing-lift.webp" width="1280" height="529" loading="lazy" alt="Le pied avant à l'image 19, vu d'en haut depuis la droite du chevalier : les anneaux de rotation autour de la cheville, dont un allumé, et en dessous la timeline avec des clés à 19, 20 et 21."></a>
+  <figcaption>Le pied relevé à 20, 21 et 19, et une rotation du pied.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Les clés s'effacent sans risque là où le pied reste immobile entre deux poses, et pas là où il se déplace.</strong> Dans la fente de l'étape 16, le pied est posé, et deux poses à quelques images d'écart disent tout ce qu'il y a à dire. Dans la réception, le pied est en train de descendre et d'avancer. Effacer de 16 à 24 a retiré les clés qui le portaient, et il a fallu le relever trois fois à la main, une image à la fois, pour lui rendre un chemin. Sur un tel passage, relevez d'abord le milieu et effacez ensuite, ou effacez moins.</p></div>
+
+<h2 id="filter">18. La seconde attaque : la rotation seule</h2>
+<ol>
+  <li>Choisissez <code>Attack 2 New</code> dans la liste déroulante de la timeline : « 0 / 68 ». Sélectionnez de nouveau l'os de l'épée avec <span class="ui">Liste</span>, et retirez les clés de la cuisson de la courbe de chaque main comme à l'étape 12, pour que les deux indiquent 0.5 du début à la fin. Dans cette animation, la seconde de ces clés est à 1.071 s, là où la première attaque l'avait à 1.088 s.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-hands-play.webp"><img src="../img/attack-two-hands.webp" width="1280" height="785" loading="lazy" alt="Animations sur Attack 2 New à l'image 0, l'os de l'épée sélectionné et ses anneaux de rotation sur la garde : le chevalier dans sa posture, et les deux lignes de source du panneau qui indiquent chacune 0.500."></a>
+  <figcaption><code>Attack 2 New</code>, l'os de l'épée, et la courbe de la main gauche remise à l'horizontale.</figcaption>
+</figure>
+<ol start="2">
+  <li>Tournez la vue vers l'avant du chevalier et faites glisser la tête de lecture de 0 à 15. Pendant l'élan, la lame monte à travers l'épaulière rouge de l'épaule gauche.</li>
+  <li>Avant de créer la moindre clé, regardez les trois lettres à droite de <span class="ui">Définir la clé</span> : <span class="ui">T</span>, <span class="ui">R</span> et <span class="ui">S</span>. Cliquez sur <span class="ui">T</span> et <span class="ui">S</span> pour les éteindre. La timeline ne montre plus que les clés de rotation, sous forme de hautes barres, et <span class="ui">Définir la clé</span> n'écrit plus que la rotation : « Poser une clé sur les nœuds sélectionnés là où ils sont, sur les canaux que le filtre affiche ».</li>
+  <li>À l'image 10, appuyez sur <span class="ui">Définir la clé</span>. Une seule barre y apparaît, et l'os de l'épée n'a ni nouvelle clé de position ni piste d'échelle.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-filter-play.webp"><img src="../img/attack-filter.webp" width="1280" height="795" loading="lazy" alt="Le chevalier vu de face à l'image 10 d'Attack 2 New, au-dessus de la timeline : les lettres T et S éteintes et R allumée, et deux hautes barres vertes sur la timeline, aux images 0 et 10."></a>
+  <figcaption>L'élan vu de face, <span class="ui">T</span> et <span class="ui">S</span> éteintes, et <span class="ui">Définir la clé</span> à 10.</figcaption>
+</figure>
+<ol start="5">
+  <li>Allez à l'image 15 et tournez la vue jusqu'à voir l'épaule d'en haut. Faites glisser l'anneau vert jusqu'à ce que la lame soit passée de l'autre côté de la tête, dégagée de l'épaulière : « Y +72.6° » dans l'enregistrement.</li>
+  <li>De retour à l'image 10, faites glisser le même anneau sur une partie du chemin, « Y +17.8° ». À l'image 20, tournez-le encore un peu dans le même sens, « Y +15.9° ».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-plate-play.webp"><img src="../img/attack-clear-plate.webp" width="1280" height="654" loading="lazy" alt="Animations à l'image 20 d'Attack 2 New, vu d'en haut depuis l'avant droit du chevalier : l'épée portée haut au-dessus de l'épaule du chevalier, les anneaux de rotation autour de sa garde, de hautes barres vertes aux images 0, 10, 15 et 20, et la Rotation du panneau qui indique 4.71°, 93.07° et 0.25°."></a>
+  <figcaption>Des clés à 15, 10 et 20, toutes avec l'anneau vert.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-plate-before.webp" width="720" height="720" loading="lazy" alt="L'image 15 vue d'en haut depuis l'avant droit du chevalier, avant la rotation : la lame monte tout droit à travers l'épaulière rouge de l'épaule gauche.">
+    <figcaption>L'image 15 telle que la cuisson l'a laissée : la lame à travers l'épaulière.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-plate-after.webp" width="720" height="720" loading="lazy" alt="La même image après la rotation : la lame penche de l'autre côté du casque, dégagée de l'épaulière.">
+    <figcaption>Après la rotation : dégagée.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Les lettres décident de deux choses à la fois.</strong> Ce que montre la timeline, et ce qu'écrit <span class="ui">Définir la clé</span>. Avec <span class="ui">R</span> seule allumée, une clé est une haute barre, et seule la <span class="ui">Rotation</span> reçoit des clés. Les lettres restent comme elles sont réglées quand on choisit un autre nœud ou une autre animation : rallumez-les donc quand le travail est fait.</p></div>
+
+<h2 id="cut">19. Couchez la lame dans la coupe</h2>
+<p>À l'image 25, les bras sont déjà en train de couper, et la lame est encore dressée toute droite au-dessus des poings.</p>
+<ol>
+  <li>À l'image 25, faites glisser l'anneau vert dans l'autre sens jusqu'à ce que la lame soit couchée dans le sens du coup, « Y -84.6° ». Tournez la vue vers l'avant du chevalier et ajoutez-en un peu, « Y -9.6° ». Puis faites glisser l'anneau violet, « Z +24.1° », pour incliner la pointe vers le sol : une coupe basse.</li>
+  <li>À l'image 30, appuyez sur <span class="ui">Définir la clé</span> et emmenez la lame un peu plus loin avec l'anneau vert, « Y +11.5° ».</li>
+  <li>Appuyez sur <span class="ui">Définir la clé</span> à l'image 35 et à l'image 40, pour que la lame garde cette rotation pendant que le chevalier reste bas. L'enregistrement pose la clé à 41, puis la déplace : un cadre autour d'elle sur la timeline, et un glissement de la clé elle-même, d'une image vers la gauche.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-cut-play.webp"><img src="../img/attack-cut.webp" width="1280" height="654" loading="lazy" alt="Animations à l'image 41 d'Attack 2 New, vu d'en haut depuis l'avant gauche du chevalier : le chevalier bas dans sa fente, l'épée tendue vers la droite et vers le bas, de hautes barres vertes à 0, 10, 15, 20, 25, 30 et 35, et une blanche à 40."></a>
+  <figcaption>Les images 25, 30, 35 et 40.</figcaption>
+</figure>
+<ol start="4">
+  <li>Faites glisser la tête de lecture jusqu'à la dernière image, 68. Le chevalier est dans sa posture, et l'épée penche hors de ses poings : c'est de nouveau l'étape 14. Appuyez sur <span class="ui">Copier une clé</span>. Cette fois, la fenêtre s'ouvre sur <code>Attack 1 New</code> à l'image 0, la dernière source d'où une copie a été prise, et cela convient, parce que les deux attaques partent de la même prise. Retirez la coche de <span class="ui">Position</span>, pour que seule la rotation soit copiée, et appuyez sur <span class="ui">OK</span>.</li>
+  <li>L'épée est dressée dans les poings. La clé est arrivée sur l'image 67, là où le disait le champ <span class="ui">Destination (image)</span> de la fenêtre, une image avant la fin. Tirez un cadre autour d'elle, et faites glisser la clé d'une image vers la droite.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-close-play.webp"><img src="../img/attack-close.webp" width="1280" height="871" loading="lazy" alt="Animations à la dernière image d'Attack 2 New : le chevalier dans sa posture, l'épée dressée dans ses deux poings, et à l'extrémité droite de la timeline une clé blanche sous la tête de lecture."></a>
+  <figcaption>La dernière image, <span class="ui">Copier une clé</span>, et la clé déplacée de 67 à 68.</figcaption>
+</figure>
+<ol start="6">
+  <li>Appuyez sur <span class="ui">Lire</span> et regardez de trois côtés. Puis rallumez <span class="ui">T</span> et <span class="ui">S</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-look-play.webp"><img src="../img/attack-two-look.webp" width="720" height="391" loading="lazy" alt="Attack 2 New en lecture, vue depuis la droite du chevalier et d'un peu au-dessus : le chevalier dans sa fente, l'épée poussée à l'horizontale devant lui."></a>
+  <figcaption>La seconde attaque : d'en haut, de la gauche, et de la droite.</figcaption>
+</figure>
+<div class="note"><p><strong>Ce que l'enregistrement fait en dernier.</strong> Avec <span class="ui">T</span> et <span class="ui">R</span> allumées et <span class="ui">S</span> éteinte, il appuie encore une fois sur <span class="ui">Définir la clé</span> à la dernière image. Cela ajoute une clé de position qui répète celle de la première image, et l'étape 20 la retire. Les clés de rotation de l'épée dans <code>Attack 2 New</code> sont alors aux images 0, 10, 15, 20, 25, 30, 35, 40 et 68.</p></div>
+
+<p class="eyebrow">Partie 5 · Ranger</p>
+<h2 id="again">20. Réduisez de nouveau</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Réduire les clés</span> dans le groupe <span class="ui">Animation</span> du ruban : « Moins de clés, sans que rien de ce que dessine le modèle ne bouge au-delà d&#x27;une tolérance choisie : Réduire les clés de l&#x27;Atelier, prévisualisé avant d&#x27;être appliqué. » Le programme passe de lui-même à l'<span class="ui">Atelier</span>, et l'outil mesure.</li>
+  <li>Le résultat : « Clés : 24786 -&gt; 24579 (0.8 % de moins) ». Appuyez sur <span class="ui">Appliquer</span>. L'enregistrement appuie une fois de plus, pour passer de 24579 clés à 24515, et laisse la troisième proposition.</li>
+  <li>Sur le rail, choisissez de nouveau <span class="ui">Animations</span>, et regardez les clés de l'épée sur la timeline.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-again-play.webp"><img src="../img/attack-reduce-again.webp" width="1280" height="785" loading="lazy" alt="Réduire les clés après la seconde série : le chevalier sous ses anneaux blancs, et le panneau qui indique Clés : 24515 -&gt; 24497 (0.1 % de moins) au-dessus du bouton Appliquer."></a>
+  <figcaption><span class="ui">Réduire les clés</span> dans le ruban, et <span class="ui">Appliquer</span> deux fois.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-before.webp" width="960" height="76" loading="lazy" alt="La timeline d'Attack 2 New avec l'os de l'épée sélectionné, avant la réduction : des clés de rotation aux images 0, 10, 15, 20, 25, 30, 35 et 40, et deux clés à la dernière image, une de position et une de rotation.">
+  <figcaption>Les clés de l'épée avant.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-after.webp" width="960" height="76" loading="lazy" alt="La même timeline après : la clé à 35 a disparu, et il reste une seule clé à la dernière image.">
+  <figcaption>Et après.</figcaption>
+</figure>
+<div class="note"><p><strong>L'outil traite une clé faite à la main comme une clé cuite.</strong> Chaque clé qui tient une pose à elle est toujours là. Celle à 35 a disparu : elle disait ce que disent 30 et 40. La clé de position à la dernière image aussi, qui disait ce que dit la première image.</p></div>
+
+<h2 id="sequences">21. <span class="ui">Séquences</span></h2>
+<p>Le modèle a maintenant quatre attaques : les deux qui ont été empruntées, et les deux qui en ont été tirées. Les deux empruntées ont fait leur travail.</p>
+<ol>
+  <li>Appuyez sur <span class="ui">Séquences</span> dans le groupe <span class="ui">Animation</span> du ruban. Sa fenêtre liste chaque animation avec sa durée, si elle boucle, et le nombre de ses clés. Faites glisser le coin de la fenêtre pour la rendre plus haute, et faites tourner la molette jusqu'à la fin du tableau.</li>
+  <li>Cliquez sur la ligne <code>Attack 1</code> et appuyez sur <span class="ui">Supprimer</span> sous le tableau. Une boîte demande : « Supprimer 'Attack 1' et ses 1182 clé(s) ? » Appuyez sur <span class="ui">Supprimer</span> dans la boîte.</li>
+  <li>La sélection passe à la ligne qui prend sa place, <code>Attack 2</code>. Appuyez de nouveau sur <span class="ui">Supprimer</span>, et acceptez de nouveau : « Supprimer 'Attack 2' et ses 1156 clé(s) ? »</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-delete-play.webp"><img src="../img/attack-delete.webp" width="900" height="1000" loading="lazy" alt="La fenêtre Séquences après les deux suppressions : un tableau d'animations avec les colonnes Nom, Durée, En boucle, Vitesse, Rareté et Clés, qui se termine par Attack 1 New, sélectionnée, et Attack 2 New, et en dessous les boutons Nouvelle, Dupliquer, Inverser, Miroir et Supprimer, et les champs Nom, Durée, En boucle, Vitesse de déplacement et Rareté."></a>
+  <figcaption><span class="ui">Séquences</span>, et les deux attaques empruntées supprimées.</figcaption>
+</figure>
+<ol start="4">
+  <li>La sélection est maintenant sur <code>Attack 1 New</code>. Dans le champ <span class="ui">Nom</span>, sélectionnez le dernier mot et effacez-le, avec l'espace qui le précède, pour que le champ indique <code>Attack 1</code>. Le tableau prend le nom quand on clique sur une autre ligne.</li>
+  <li>Cliquez sur la ligne <code>Attack 2 New</code> et faites de même. La liste déroulante à gauche de la timeline, qui était sur cette animation, indique maintenant <code>Attack 2</code>. Fermez la fenêtre.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-rename-play.webp"><img src="../img/attack-rename.webp" width="1280" height="648" loading="lazy" alt="La fenêtre Séquences une fois les deux noms changés, au-dessus de la timeline : le tableau se termine par Attack 1, sélectionnée, et Attack 2, et la liste déroulante à gauche de la timeline indique Attack 2."></a>
+  <figcaption>Le dernier mot effacé de chaque nom.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-sequences.webp" width="640" height="650" loading="lazy" alt="La fenêtre Séquences à la fin : les dernières lignes de son tableau, Stand 3, puis Attack 1 avec une durée de 1.167 et 1495 clés, sélectionnée, et Attack 2 avec 1.133 et 1591 clés et un point devant son nom ; la colonne En boucle est vide pour les deux.">
+    <figcaption>Le tableau quand c'est terminé.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Pourquoi ces noms.</strong> L'infobulle du champ : « Warcraft III lit tout ce qui précède un &#x27;-&#x27; comme le nom et le reste comme un commentaire ; un nombre final est une variante (Stand - 2). » <code>Attack 1</code> et <code>Attack 2</code> sont donc deux variantes d'une même animation, Attack, et le jeu joue l'une ou l'autre quand le chevalier frappe. La colonne <span class="ui">En boucle</span> est vide pour les deux. La cuisson a pris cela aux attaques empruntées, qui ne bouclent pas non plus.</p></div>
+  </div>
+</div>
+
+<h2 id="save">22. Enregistrez-le</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Enregistrer sous</span> dans le groupe <span class="ui">Document</span> du ruban (<kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>S</kbd>) et donnez au fichier un dossier et un nom à vous. L'enregistrement va dans le dossier <code>samples</code> du programme, y choisit <code>two_handed_obsidian_knight_attack_set.wem</code> et accepte de le remplacer.</li>
+  <li>Le haut à droite de la fenêtre dit « Enregistré : two_handed_obsidian_knight_attack_set.wem », et le point a disparu du nom de l'onglet. L'onglet continue d'afficher le nom sous lequel le fichier a été ouvert.</li>
+  <li>Pour un fichier que le jeu lit, appuyez sur <span class="ui">Exporter</span> et choisissez <span class="ui">Exporter en MDX</span>. Les deux attaques sortent sous forme de clés, comme toutes les autres animations, et l'export écrit ce que fait le lien sous forme de clés sur l'os de l'épée, comme le disait le tutoriel précédent.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-save-play.webp"><img src="../img/attack-save.webp" width="1280" height="740" loading="lazy" alt="Animations après l'enregistrement : le chevalier dans sa posture, le nom de l'onglet sans son point, et les mots Enregistré : two_handed_obsidian_knight_attack_set.wem en haut à droite de la fenêtre."></a>
+  <figcaption><span class="ui">Enregistrer sous</span>, le fichier, et le mot qui dit qu'il est enregistré.</figcaption>
+</figure>
+
+<h2 id="next">Et ensuite</h2>
+<p>Cette page relève un seul pied dans une seule attaque. Le pied arrière, et les deux pieds d'<code>Attack 2</code>, se relèvent de la même façon : la vue de côté, l'<span class="ui">IK auto</span>, la flèche qui remonte le long du tibia, et les clés intermédiaires effacées là où le pied reste immobile.</p>
+<p><span class="ui">Calques d&#x27;animation</span> a plus à superposer qu'une posture. Un calque peut être limité à un jeu de pistes, comme le <code>LowerBody</code> de l'exemple, pour prendre les jambes d'une animation et les bras d'une autre. Il peut être joué en miroir, à l'envers ou à une autre vitesse, et son poids peut recevoir des clés n'importe où sur sa durée. <a href="workshop.html">Atelier</a> a une section pour chacun des trois outils de cette page.</p>
+<p>C'est dans <a href="tutorial-sword.html">Une épée dans la main du chevalier</a> que ce chevalier a reçu son lien et sa prise. <a href="tutorial-repose.html">Une pose de repos pour le grunt</a> porte sur la pose à partir de laquelle un transfert mesure les deux modèles, et <a href="tutorial-soft.html">Un corps mou pour l'élémentaire d'eau</a> est une autre façon d'écrire du mouvement en clés.</p>
+
+</article>
+    <footer>
+      <p>Les images sont prises dans le programme et les noms de ses contrôles sont lus dans ses propres catalogues : une page décrit donc la version avec laquelle elle a été livrée. Les images montrent l'interface en anglais.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm et Diablo III sont des marques de Blizzard Entertainment, Inc. WhiteoutFlakes+ est un projet indépendant, qui n'est ni affilié à Blizzard ni approuvé par Blizzard, et ne lit que des ressources que l'utilisateur possède déjà.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

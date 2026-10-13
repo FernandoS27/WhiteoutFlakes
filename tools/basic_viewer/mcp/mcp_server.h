@@ -135,7 +135,7 @@ public:
 
 struct ServerIdentity {
     std::string name = "whiteoutflakes";
-    std::string title = "WhiteoutFlakes Editor";
+    std::string title = "WhiteoutFlakes+ Editor";
     std::string version = "1.0";
     /// At most 2,048 characters: Claude Code truncates past that.
     std::string instructions;

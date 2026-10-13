@@ -36,6 +36,10 @@
   "sword.title": "기사의 손에 쥔 검",
   "sword.text": "기사의 검이 그 옆 허공에 떠 있습니다. 구속이 검을 손에 쥐여 주고, 키 하나가 손잡이를 주먹 안에 넣은 뒤 모든 애니메이션으로 복사되며, 키 두 개가 더 들어가 검을 두 손에 나눠 맡기고, 또 하나가 검을 놓게 하며, 기사가 죽을 때는 모델의 물리가 검을 몸 옆에 떨어뜨립니다.",
   "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}}, {{UIT:ribbon.mode.physics}} · 열다섯 단계 · 기사는 작업 전과 후 모두 샘플 폴더에 있음",
+  "attack.alt": "정면에서 본 기사. 검을 휘두르는 도중으로, 무릎을 굽히고 두 주먹으로 손잡이를 쥐었으며 검은 몸을 가로질러 비스듬히 올라가 있고, 그 위에 스켈레톤이 흰색으로 그려져 있습니다.",
+  "attack.title": "기사를 위한 공격",
+  "attack.text": "기사에게는 검이 있지만 그 검을 휘두를 방법이 없습니다. Warcraft III의 블레이드마스터에서 공격 두 개를 빌려 와, 양 끝에서 기사 자신의 대기 자세에 섞어 넣고, 손으로 작업할 수 있는 만큼의 키로 덜어 냅니다. 그런 다음 두 손을 검에 올리고, 칼날을 벨 수 있게 돌리고, 발을 바닥에서 들어 올리는 일은 손으로 합니다.",
+  "attack.meta": "{{UIT:ribbon.mode.workshop}}, {{UIT:ribbon.mode.animations}} · 스물두 단계 · Definitive Edition 아트가 있는 Warcraft III 필요, 기사는 작업 전과 후 모두 샘플 폴더에 있음",
 
   "how.p1": "단계는 녹화를 따라가며, 단계마다 무엇을 눌렀는지와 그것이 왜 통하는지를 짚습니다. 창의 각 부분이 낯설다면 먼저 <a href=\"index.html\">프로그램 창</a>과 <a href=\"navigation.html\">뷰 탐색</a>을 읽으세요."
 }

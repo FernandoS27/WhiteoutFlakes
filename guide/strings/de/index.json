@@ -2,9 +2,9 @@
   "_lang": "Deutsch",
   "eyebrow": "Kapitel 0",
   "title": "Das Fenster",
-  "standfirst": "WhiteoutFlakes zeichnet Modelle aus Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III so, wie ihre Spiele sie zeichnen, und bearbeitet die, die es zurückschreiben kann. Dieses Kapitel benennt die Teile seines Fensters. Alle späteren Kapitel verwenden diese Namen.",
+  "standfirst": "WhiteoutFlakes+ zeichnet Modelle aus Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III so, wie ihre Spiele sie zeichnen, und bearbeitet die, die es zurückschreiben kann. Dieses Kapitel benennt die Teile seines Fensters. Alle späteren Kapitel verwenden diese Namen.",
 
-  "alt.preview": "Das WhiteoutFlakes-Fenster mit einem Warcraft-III-Helden, der auf einem Gitter steht, darüber drei Dokument-Tabs, und acht nummerierte Markierungen an den Teilen, die die Liste darunter benennt.",
+  "alt.preview": "Das WhiteoutFlakes+-Fenster mit einem Warcraft-III-Helden, der auf einem Gitter steht, darüber drei Dokument-Tabs, und acht nummerierte Markierungen an den Teilen, die die Liste darunter benennt.",
   "fig.preview": "Ein Modell, wie es sich öffnet, im Vorschaumodus. Drei Dateien sind geöffnet, jede in einem Tab.",
   "leg.tile": "<strong>Die Kachel.</strong> Ein Klick öffnet das Menü Datei. Ihr Zeichen dreht sich, während eine Datei lädt.",
   "leg.menus": "<strong>Die Menüs</strong>: {{UI:menu.tools}}, {{UI:menu.preferences}}, {{UI:menu.language}} und {{UI:menu.help}}.",
@@ -54,7 +54,7 @@
   "menus.tools": "Der {{UI:menu.tools.storage_explorer}}, der die Archive eines Spiels durchblättert und Modelle daraus öffnet; die {{UI:menu.settings}}; und die {{UI:menu.debug.log_console}}, die zeigt, was das Programm ausgegeben hat. Im Bearbeitungsmodus außerdem {{UI:menu.tools.sequences}}, {{UI:menu.tools.curve_editor}} und {{UI:menu.tools.tvanim}}, aktiv in den Arbeitsbereichen, die sie verwenden. {{UI:menu.tools.mcp_log}} listet die Aufrufe eines KI-Agenten auf, der mit dem Editor verbunden ist.",
   "menus.preferences": "{{UI:menu.preferences.hotkeys}} ändert die Tasten jedes beliebigen Befehls. {{UI:menu.preferences.interface}} setzt Panels und Fenster dorthin zurück, wo sie anfangs waren, und legt fest, welche Hand die Maus hält. {{UI:menu.preferences.themes}} wählt eine dunkle oder helle Oberfläche und die Farben, die über ein Modell gezeichnet werden.",
   "menus.language": "Elf Sprachen. Die ganze Oberfläche wechselt in dem Moment, in dem eine gewählt wird.",
-  "menus.help": "{{UI:menu.help.guide}} oder {{KEY:guide}} öffnet dieses Handbuch in deinem Browser. Im Bearbeitungsmodus öffnet es sich beim Kapitel des Arbeitsbereichs, der gerade auf dem Bildschirm ist, wenn das Handbuch eines dafür hat. {{UI:menu.help.about}} zeigt die Version und wann sie gebaut wurde, die Lizenz und die Komponenten Dritter, die das Programm verwendet.",
+  "menus.help": "{{UI:menu.help.guide}} oder {{KEY:guide}} öffnet dieses Handbuch in deinem Browser. Im Bearbeitungsmodus öffnet es sich beim Kapitel des Arbeitsbereichs, der gerade auf dem Bildschirm ist, wenn das Handbuch eines dafür hat. {{UI:menu.help.discord}} öffnet die Einladung zum Whiteout-Discord-Server in deinem Browser. {{UI:menu.help.about}} zeigt die Version und wann sie gebaut wurde, die Lizenz und die Komponenten Dritter, die das Programm verwendet.",
   "menus.p2": "Rechts von den Menüs ist die Zeile eine Statuszeile. Arbeit, die im Hintergrund läuft, meldet dort ihren Fortschritt, ein mit dem Editor verbundener KI-Agent wird dort angezeigt, und ganz rechts steht die geöffnete Datei oder, im Bearbeitungsmodus, das Spiel, als das das Modell bearbeitet wird.",
 
   "h.ribbon": "Das Menüband",

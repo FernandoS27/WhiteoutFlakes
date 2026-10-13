@@ -350,9 +350,12 @@ void DrawTags(ImDrawList* dl, const std::vector<Tag>& tags, ImVec2 lo, ImVec2 hi
 CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGraphState& state, ImVec2 size) {
     CurveGraphResult result;
     ImGuiIO& io = ImGui::GetIO();
-    const f32 lanesHeight = in.laneHeight * static_cast<f32>(in.lanes.size());
+    const f32 lanes = static_cast<f32>(in.lanes.size());
+    const bool fill = in.lanesFill && !in.lanes.empty();
     size.x = std::max(size.x, 32.0f);
-    size.y = std::max(size.y, in.rulerHeight + lanesHeight + 32.0f);
+    size.y = std::max(size.y, in.rulerHeight + in.laneHeight * lanes + (fill ? 0.0f : 32.0f));
+    const f32 laneHeight = fill ? (size.y - in.rulerHeight) / lanes : in.laneHeight;
+    const f32 lanesHeight = laneHeight * lanes;
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton(id, size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
@@ -364,7 +367,8 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     // The rectangles: the ruler along the top, the graph under it with the
     // lanes of marks along its top, and the value labels down its left side
     // when there are any.
-    const f32 labelWidth = in.valueLabels ? ImGui::CalcTextSize("-0000.00").x + style.ItemInnerSpacing.x : 0.0f;
+    const f32 labelWidth =
+        in.valueLabels && !fill ? ImGui::CalcTextSize("-0000.00").x + style.ItemInnerSpacing.x : 0.0f;
     const ImVec2 rulerMin = origin;
     const ImVec2 rulerMax(origin.x + size.x, origin.y + in.rulerHeight);
     const ImVec2 graphMin(origin.x, rulerMax.y);
@@ -389,11 +393,13 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     std::vector<ImVec2> markGrab(in.marks.size());
     for (usize i = 0; i < in.marks.size(); ++i) {
         markPx[i] = ImVec2(curves::TimeToX(view, in.marks[i].ms),
-                           graphMin.y + (static_cast<f32>(in.marks[i].lane) + 0.5f) * in.laneHeight);
+                           graphMin.y + (static_cast<f32>(in.marks[i].lane) + 0.5f) * laneHeight);
         markGrab[i] = in.marks[i].dimmed ? ImVec2(-1e9f, -1e9f) : markPx[i];
     }
     const auto laneAt = [&](f32 y) {
-        return y >= graphMin.y && y < lanesMax ? static_cast<i32>((y - graphMin.y) / in.laneHeight) : -1;
+        return y >= graphMin.y && y < lanesMax
+                   ? std::min(static_cast<i32>((y - graphMin.y) / laneHeight), static_cast<i32>(in.lanes.size()) - 1)
+                   : -1;
     };
     std::vector<ImVec2> handlePx(in.handles.size());
     for (usize i = 0; i < in.handles.size(); ++i)
@@ -656,11 +662,11 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     }
     dl->PopClipRect();
 
-    // The value grid, and its labels down the left.
+    // The value grid, and its labels down the left: none under lanes alone.
     const f64 step = curves::ValueStep(view, 24.0f);
     const f64 vlo = std::min(view.v0, view.v1);
     const f64 vhi = std::max(view.v0, view.v1);
-    for (f64 v = std::ceil(vlo / step) * step; v <= vhi; v += step) {
+    for (f64 v = std::ceil(vlo / step) * step; !fill && v <= vhi; v += step) {
         const f32 y = curves::ValueToY(view, v);
         if (y < lanesMax || y > graphMax.y)
             continue;
@@ -678,20 +684,26 @@ CurveGraphResult CurveGraph(const char* id, const CurveGraphInput& in, CurveGrap
     // The lanes, each a strip with its name at its left; their marks' lines
     // run down through the curves.
     for (usize l = 0; l < in.lanes.size(); ++l) {
-        const f32 top = graphMin.y + in.laneHeight * static_cast<f32>(l);
-        dl->AddRectFilled(ImVec2(view.x0, top), ImVec2(graphMax.x, top + in.laneHeight),
+        const f32 top = graphMin.y + laneHeight * static_cast<f32>(l);
+        dl->AddRectFilled(ImVec2(view.x0, top), ImVec2(graphMax.x, top + laneHeight),
                           l % 2 ? IM_COL32(0, 0, 0, 30) : IM_COL32(0, 0, 0, 50));
+        // A tall lane is named at its top, clear of the marks along its middle.
+        const f32 textTop = fill ? 3.0f : (laneHeight - ImGui::GetTextLineHeight()) * 0.5f;
         if (in.lanes[l].label)
-            dl->AddText(ImVec2(view.x0 + 4.0f, top + (in.laneHeight - ImGui::GetTextLineHeight()) * 0.5f), dim,
-                        in.lanes[l].label);
+            dl->AddText(ImVec2(view.x0 + 4.0f, top + textTop), dim, in.lanes[l].label);
+        if (fill && l > 0)
+            dl->AddLine(ImVec2(view.x0, top), ImVec2(graphMax.x, top), Faded(dim, 0.5f));
     }
-    if (!in.lanes.empty())
+    if (!in.lanes.empty() && !fill)
         dl->AddLine(ImVec2(view.x0, lanesMax), ImVec2(graphMax.x, lanesMax), Faded(dim, 0.5f));
-    for (usize i = 0; i < in.marks.size(); ++i)
-        dl->AddLine(ImVec2(markPx[i].x, lanesMax), ImVec2(markPx[i].x, graphMax.y),
+    // A mark's line: down through the curves, or through its own lane alone.
+    for (usize i = 0; i < in.marks.size(); ++i) {
+        const f32 top = fill ? graphMin.y + laneHeight * static_cast<f32>(in.marks[i].lane) : lanesMax;
+        dl->AddLine(ImVec2(markPx[i].x, top), ImVec2(markPx[i].x, fill ? top + laneHeight : graphMax.y),
                     Faded(in.marks[i].color, in.marks[i].selected ? 0.45f : 0.2f));
+    }
     dl->PopClipRect();
-    dl->PushClipRect(ImVec2(view.x0, lanesMax), graphMax, true);
+    dl->PushClipRect(ImVec2(view.x0, fill ? graphMin.y : lanesMax), graphMax, true);
     // Nothing plays outside the animation (CURVE §4.1).
     const ImU32 outside = IM_COL32(0, 0, 0, 70);
     const f32 startX = curves::TimeToX(view, 0.0);

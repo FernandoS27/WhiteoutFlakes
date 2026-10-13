@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tutorial: una espada en la mano del caballero - Guía de WhiteoutFlakes</title>
+<title>Tutorial: una espada en la mano del caballero - Guía de WhiteoutFlakes+</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -27,7 +27,7 @@
         <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <span class="name">WhiteoutFlakes</span>
+      <span class="name">WhiteoutFlakes+</span>
       <span class="sub">Guía</span>
     </a>
     <nav aria-label="Capítulos">
@@ -274,6 +274,33 @@
 <a class="sec" href="tutorial-sword.html#save">15. Guárdalo</a>
 <a class="sec" href="tutorial-sword.html#next">Y después</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Un ataque para el caballero</a>
+<a class="sec" href="tutorial-attack.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-attack.html#open">1. Abre el caballero</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Elige el donante</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Prueba, elige, transfiere</a>
+<a class="sec" href="tutorial-attack.html#main">4. Una animación principal</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Superponle la postura</a>
+<a class="sec" href="tutorial-attack.html#weight">6. El peso</a>
+<a class="sec" href="tutorial-attack.html#play">7. Reprodúcelo, desde todos los lados</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Ponle nombre y hornea</a>
+<a class="sec" href="tutorial-attack.html#second">9. El segundo ataque</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Reducir claves</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Encuentra el hueso de la espada</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Las dos manos, de principio a fin</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Gira la hoja para que el filo vaya por delante</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Termina donde empezó</a>
+<a class="sec" href="tutorial-attack.html#foot">15. El pie delantero: levántalo</a>
+<a class="sec" href="tutorial-attack.html#between">16. Los fotogramas intermedios</a>
+<a class="sec" href="tutorial-attack.html#landing">17. El aterrizaje</a>
+<a class="sec" href="tutorial-attack.html#filter">18. El segundo ataque: solo rotación</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Tiende la hoja en el tajo</a>
+<a class="sec" href="tutorial-attack.html#again">20. Reduce otra vez</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Secuencias</a>
+<a class="sec" href="tutorial-attack.html#save">22. Guárdalo</a>
+<a class="sec" href="tutorial-attack.html#next">Y después</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -321,7 +348,7 @@
 <h2 id="open">1. Abre el caballero</h2>
 <ol>
   <li>Pulsa <span class="ui">Abrir</span> en la cinta de opciones (<kbd>Ctrl</kbd>+<kbd>O</kbd>) y elige <code>two_handed_obsidian_knight.wem</code> en la carpeta <code>samples</code>.</li>
-  <li>Un cuadro pregunta con qué perfil abrirlo: «Un archivo WEM puede llevar un conjunto de materiales por perfil sobre la misma geometría. ¿Con cuál se debe abrir este modelo?» Este archivo lleva dos, <span class="ui">Warcraft III (Classic)</span> y <span class="ui">Warcraft III (Reforged)</span>, cada uno marcado como «en el archivo». Elige <span class="ui">Warcraft III (Reforged)</span>, como hace la grabación, y pulsa <span class="ui">Abrir</span>.</li>
+  <li>Un cuadro pregunta con qué perfil abrirlo: «Un archivo WEM puede llevar un conjunto de materiales por perfil sobre la misma geometría. ¿Con cuál se debe abrir este modelo?» Cada perfil que lleva el archivo está marcado como «en el archivo». Cuando se hizo la grabación el archivo llevaba dos, <span class="ui">Warcraft III (Classic)</span> y <span class="ui">Warcraft III (Reforged)</span>. Desde entonces ha ganado <span class="ui">Warcraft III (Definitive Edition)</span>, que es el que está elegido cuando se abre el cuadro. Elige <span class="ui">Warcraft III (Reforged)</span>, como hace la grabación, y pulsa <span class="ui">Abrir</span>.</li>
   <li>El caballero está en <span class="ui">Vista previa</span> y reproduce <code>Stand 1</code>. Un archivo <code>.wem</code> ya es un documento, así que los espacios de trabajo de la barra lateral están abiertos para él desde el primer momento, y en la parte superior derecha de la ventana se lee «Editando como Warcraft III (Reforged)».</li>
   <li>Gira la vista a su alrededor, como hace el clip de lo alto de la página. El caballero respira y cambia el peso de un pie a otro. La espada queda suspendida en el aire junto a su mano izquierda y no participa en nada. La lista <span class="ui">Animación</span> de la cinta de opciones contiene 23 animaciones, y en todas ellas la espada está en ese mismo sitio.</li>
 </ol>
@@ -604,12 +631,12 @@
 <h2 id="next">Y después</h2>
 <p>Los otros tres tipos de <span class="ui">Añadir restricción</span> tiran de un nodo hacia sus fuentes según un peso, mientras que un vínculo lo entrega. <span class="ui">Posición</span> y <span class="ui">Orientación</span> ponen un nodo donde están sus fuentes, o lo giran como giran ellas, y cada una tiene una casilla, <span class="ui">Mantener desfase inicial</span>: «Mantiene la posición actual del nodo respecto a sus fuentes en lugar de ajustarlo a ellas». <span class="ui">Mirar a</span> gira un nodo para que mire hacia sus fuentes, como un ojo sigue un objetivo.</p>
 <p>Un vínculo tiene una fuente más que ofrecer, la primera de su lista: <span class="ui">Mundo</span>. Un nodo que cuelga de otro se le puede entregar a esa fuente, y se queda donde está mientras su padre sigue adelante. Así es como se deja una cosa en un sitio. Y un arma que se lanza, o que pasa de una mano a la otra en mitad de un golpe, es otra vez el paso 10 con otras partes en otros fotogramas.</p>
-<p><a href="nodes.html">Nodos</a>, <a href="animations.html">Animaciones</a> y <a href="physics.html">Física</a> son los tres espacios de trabajo de esta página. <a href="tutorial-soft.html">Un cuerpo blando para el elemental de agua</a> es otro horneado, de blandura en lugar de caída, y <a href="tutorial-repose.html">Una pose de reposo para el bruto</a> trata de la pose que muestra <span class="ui">Nodos</span> y desde la que se cuenta cada clave.</p>
+<p><a href="tutorial-attack.html">Un ataque para el caballero</a> sigue a partir del archivo que guarda esta página: el caballero recibe dos ataques, y la espada se gira a mano a lo largo de cada uno de ellos. <a href="nodes.html">Nodos</a>, <a href="animations.html">Animaciones</a> y <a href="physics.html">Física</a> son los tres espacios de trabajo de esta página. <a href="tutorial-soft.html">Un cuerpo blando para el elemental de agua</a> es otro horneado, de blandura en lugar de caída, y <a href="tutorial-repose.html">Una pose de reposo para el bruto</a> trata de la pose que muestra <span class="ui">Nodos</span> y desde la que se cuenta cada clave.</p>
 
 </article>
     <footer>
       <p>Las imágenes están tomadas del programa y los nombres de sus controles se leen de sus propios catálogos, así que cada página describe la compilación con la que venía. Las imágenes muestran la interfaz en inglés.</p>
-      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III son marcas comerciales de Blizzard Entertainment, Inc. WhiteoutFlakes es un proyecto independiente, que no está afiliado a Blizzard ni cuenta con su respaldo, y solo lee recursos que el usuario ya posee.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III son marcas comerciales de Blizzard Entertainment, Inc. WhiteoutFlakes+ es un proyecto independiente, que no está afiliado a Blizzard ni cuenta con su respaldo, y solo lee recursos que el usuario ya posee.</p>
     </footer>
   </main>
 </div>

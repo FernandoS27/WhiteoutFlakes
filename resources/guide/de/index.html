@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Das Fenster - WhiteoutFlakes-Handbuch</title>
+<title>Das Fenster - WhiteoutFlakes+-Handbuch</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -27,7 +27,7 @@
         <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <span class="name">WhiteoutFlakes</span>
+      <span class="name">WhiteoutFlakes+</span>
       <span class="sub">Handbuch</span>
     </a>
     <nav aria-label="Kapitel">
@@ -274,6 +274,33 @@
 <a class="sec" href="tutorial-sword.html#save">15. Speichern</a>
 <a class="sec" href="tutorial-sword.html#next">Wie es weitergeht</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Ein Angriff für den Ritter</a>
+<a class="sec" href="tutorial-attack.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-attack.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Den Spender wählen</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Ausprobieren, wählen, übertragen</a>
+<a class="sec" href="tutorial-attack.html#main">4. Eine Hauptanimation</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Die Kampfstellung darüberlegen</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Das Gewicht</a>
+<a class="sec" href="tutorial-attack.html#play">7. Abspielen, von allen Seiten</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Benennen und backen</a>
+<a class="sec" href="tutorial-attack.html#second">9. Der zweite Angriff</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Keys reduzieren</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Beide Hände, von Anfang bis Ende</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Die Klinge so drehen, dass ihre Schneide vorangeht</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Enden, wo es begann</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Der vordere Fuß: anheben</a>
+<a class="sec" href="tutorial-attack.html#between">16. Die Frames dazwischen</a>
+<a class="sec" href="tutorial-attack.html#landing">17. Die Landung</a>
+<a class="sec" href="tutorial-attack.html#filter">18. Der zweite Angriff: allein die Rotation</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Die Klinge in den Hieb legen</a>
+<a class="sec" href="tutorial-attack.html#again">20. Noch einmal reduzieren</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequenzen</a>
+<a class="sec" href="tutorial-attack.html#save">22. Speichern</a>
+<a class="sec" href="tutorial-attack.html#next">Wie es weitergeht</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -281,10 +308,10 @@
 <article class="chapter" id="index">
 <p class="eyebrow">Kapitel 0</p>
 <h1>Das Fenster</h1>
-<p class="standfirst">WhiteoutFlakes zeichnet Modelle aus Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III so, wie ihre Spiele sie zeichnen, und bearbeitet die, die es zurückschreiben kann. Dieses Kapitel benennt die Teile seines Fensters. Alle späteren Kapitel verwenden diese Namen.</p>
+<p class="standfirst">WhiteoutFlakes+ zeichnet Modelle aus Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III so, wie ihre Spiele sie zeichnen, und bearbeitet die, die es zurückschreiben kann. Dieses Kapitel benennt die Teile seines Fensters. Alle späteren Kapitel verwenden diese Namen.</p>
 
 <figure class="shot">
-  <img src="../img/window-preview.webp" width="1600" height="900" loading="lazy" alt="Das WhiteoutFlakes-Fenster mit einem Warcraft-III-Helden, der auf einem Gitter steht, darüber drei Dokument-Tabs, und acht nummerierte Markierungen an den Teilen, die die Liste darunter benennt.">
+  <img src="../img/window-preview.webp" width="1600" height="900" loading="lazy" alt="Das WhiteoutFlakes+-Fenster mit einem Warcraft-III-Helden, der auf einem Gitter steht, darüber drei Dokument-Tabs, und acht nummerierte Markierungen an den Teilen, die die Liste darunter benennt.">
   <figcaption>Ein Modell, wie es sich öffnet, im Vorschaumodus. Drei Dateien sind geöffnet, jede in einem Tab.</figcaption>
 </figure>
 <ol class="legend">
@@ -354,7 +381,7 @@
         <tr><td><span class="ui">Werkzeuge</span></td><td>Der <span class="ui">Speicher-Explorer</span>, der die Archive eines Spiels durchblättert und Modelle daraus öffnet; die <span class="ui">Einstellungen</span>; und die <span class="ui">Log-Konsole</span>, die zeigt, was das Programm ausgegeben hat. Im Bearbeitungsmodus außerdem <span class="ui">Sequenzen</span>, <span class="ui">Kurveneditor</span> und <span class="ui">TVAnim-Editor</span>, aktiv in den Arbeitsbereichen, die sie verwenden. <span class="ui">MCP-Protokoll</span> listet die Aufrufe eines KI-Agenten auf, der mit dem Editor verbunden ist.</td></tr>
         <tr><td><span class="ui">Voreinstellungen</span></td><td><span class="ui">Tastenkürzel</span> ändert die Tasten jedes beliebigen Befehls. <span class="ui">Oberfläche</span> setzt Panels und Fenster dorthin zurück, wo sie anfangs waren, und legt fest, welche Hand die Maus hält. <span class="ui">Farbschemata</span> wählt eine dunkle oder helle Oberfläche und die Farben, die über ein Modell gezeichnet werden.</td></tr>
         <tr><td><span class="ui">Sprache</span></td><td>Elf Sprachen. Die ganze Oberfläche wechselt in dem Moment, in dem eine gewählt wird.</td></tr>
-        <tr><td><span class="ui">Hilfe</span></td><td><span class="ui">Handbuch</span> oder <kbd>F1</kbd> öffnet dieses Handbuch in deinem Browser. Im Bearbeitungsmodus öffnet es sich beim Kapitel des Arbeitsbereichs, der gerade auf dem Bildschirm ist, wenn das Handbuch eines dafür hat. <span class="ui">Über WhiteoutFlakes</span> zeigt die Version und wann sie gebaut wurde, die Lizenz und die Komponenten Dritter, die das Programm verwendet.</td></tr>
+        <tr><td><span class="ui">Hilfe</span></td><td><span class="ui">Handbuch</span> oder <kbd>F1</kbd> öffnet dieses Handbuch in deinem Browser. Im Bearbeitungsmodus öffnet es sich beim Kapitel des Arbeitsbereichs, der gerade auf dem Bildschirm ist, wenn das Handbuch eines dafür hat. <span class="ui">Whiteout-Discord beitreten</span> öffnet die Einladung zum Whiteout-Discord-Server in deinem Browser. <span class="ui">Über WhiteoutFlakes+</span> zeigt die Version und wann sie gebaut wurde, die Lizenz und die Komponenten Dritter, die das Programm verwendet.</td></tr>
       </tbody>
     </table>
   </div>
@@ -475,7 +502,7 @@
 </article>
     <footer>
       <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
-      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes+ ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
     </footer>
   </main>
 </div>

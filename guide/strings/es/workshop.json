@@ -13,7 +13,7 @@
 
   "h.tools": "Las herramientas",
   "th.tool": "Herramienta",
-  "t.anim_transfer": "Reproduce las animaciones de otro modelo en el esqueleto de este, y trae las que elijas. Los dos esqueletos no tienen por qué coincidir: la herramienta empareja sus huesos, y tú corriges las parejas en las que se ha equivocado.",
+  "t.anim_transfer": "Reproduce las animaciones de otro modelo en el esqueleto de este, y trae las que elijas. Los dos esqueletos no tienen por qué coincidir: la herramienta empareja sus huesos, y tú corriges las parejas en las que se ha equivocado. El tutorial <a href=\"tutorial-attack.html\">Un ataque para el caballero</a> la recorre, y después de ella {{UI:workshop.tool.anim_layers}} y {{UI:workshop.tool.reduce_keys}}.",
   "t.track_sets": "Agrupa pistas que una animación reproduce en una capa propia, por encima del resto de la animación, como hacen las animaciones de cuerpo dividido de StarCraft II. La exportación a StarCraft II los escribe. Los demás formatos reproducen todas las pistas juntas.",
   "t.soft_body": "Vuelve blanda una parte del modelo. Su piel sigue unos bultos que crea la herramienta, sobre las animaciones se ponen efectos como una onda, un temblor, una hinchazón o un derretimiento, y un horneado escribe lo que hacen los bultos como claves en huesos, que cualquier juego reproduce. El tutorial <a href=\"tutorial-soft.html\">Un cuerpo blando para el elemental de agua</a> lo recorre.",
   "t.fracture": "Rompe las mallas elegidas en piezas, a lo largo de planos que colocas o alrededor de un centro. Cada pieza recibe un hueso propio, que mueve la física o al que tú pones claves, y sobre el borrador se puede reproducir una explosión antes de que nada de ello pase a formar parte del modelo.",

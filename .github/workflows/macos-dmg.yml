@@ -260,7 +260,7 @@ jobs:
           # create-dmg treats <source> as the directory whose contents
           # become the DMG root; it adds the Applications drop link itself.
           create-dmg \
-            --volname "WhiteoutFlakes" \
+            --volname "WhiteoutFlakes+" \
             --window-size 640 440 \
             --icon-size 96 \
             --icon "WhiteoutFlakes.app" 180 130 \

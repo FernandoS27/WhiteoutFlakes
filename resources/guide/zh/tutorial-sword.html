@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>教程：骑士手中的剑 - WhiteoutFlakes 指南</title>
+<title>教程：骑士手中的剑 - WhiteoutFlakes+ 指南</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -27,7 +27,7 @@
         <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <span class="name">WhiteoutFlakes</span>
+      <span class="name">WhiteoutFlakes+</span>
       <span class="sub">指南</span>
     </a>
     <nav aria-label="章节">
@@ -274,6 +274,33 @@
 <a class="sec" href="tutorial-sword.html#save">15. 保存</a>
 <a class="sec" href="tutorial-sword.html#next">接下来</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>骑士的攻击</a>
+<a class="sec" href="tutorial-attack.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-attack.html#open">1. 打开骑士</a>
+<a class="sec" href="tutorial-attack.html#donor">2. 选择源模型</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 试看、选择、迁移</a>
+<a class="sec" href="tutorial-attack.html#main">4. 主动画</a>
+<a class="sec" href="tutorial-attack.html#layer">5. 把架势叠加上去</a>
+<a class="sec" href="tutorial-attack.html#weight">6. 权重</a>
+<a class="sec" href="tutorial-attack.html#play">7. 播放，从各个方向看</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 起名并烘焙</a>
+<a class="sec" href="tutorial-attack.html#second">9. 第二个攻击</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. 精简关键帧</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 找到剑的骨骼</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 双手，从头到尾</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 转动剑身，让剑刃在前</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 从哪里开始，就在哪里结束</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 前脚：把它抬起来</a>
+<a class="sec" href="tutorial-attack.html#between">16. 中间的那些帧</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 落地</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 第二个攻击：只写旋转</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 让剑身顺着劈砍的方向</a>
+<a class="sec" href="tutorial-attack.html#again">20. 再精简一次</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. 序列</a>
+<a class="sec" href="tutorial-attack.html#save">22. 保存</a>
+<a class="sec" href="tutorial-attack.html#next">接下来</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -321,7 +348,7 @@
 <h2 id="open">1. 打开骑士</h2>
 <ol>
   <li>按功能区里的<span class="ui">打开</span>（<kbd>Ctrl</kbd>+<kbd>O</kbd>），选择 <code>samples</code> 文件夹里的 <code>two_handed_obsidian_knight.wem</code>。</li>
-  <li>一个对话框询问以哪个配置打开它：“一个 WEM 文件可以在同一份几何上带有每个配置各自的材质集。要以哪一个打开这个模型？”这个文件带有两个，<span class="ui">Warcraft III (Classic)</span> 和 <span class="ui">Warcraft III (Reforged)</span>，各自标着“文件中已有”。像录像里那样选 <span class="ui">Warcraft III (Reforged)</span>，再按<span class="ui">打开</span>。</li>
+  <li>一个对话框询问以哪个配置打开它：“一个 WEM 文件可以在同一份几何上带有每个配置各自的材质集。要以哪一个打开这个模型？”文件带有的每个配置都标着“文件中已有”。录这段录像时，这个文件带有两个，<span class="ui">Warcraft III (Classic)</span> 和 <span class="ui">Warcraft III (Reforged)</span>。后来它又多了一个 <span class="ui">Warcraft III (Definitive Edition)</span>，对话框打开时选中的就是它。像录像里那样选 <span class="ui">Warcraft III (Reforged)</span>，再按<span class="ui">打开</span>。</li>
   <li>骑士站在<span class="ui">预览</span>里，播放 <code>Stand 1</code>。一个 <code>.wem</code> 文件本来就是文档，所以侧栏上的工作区马上就对它开放，窗口右上角写着“以 Warcraft III (Reforged) 编辑”。</li>
   <li>像这一页顶部的片段那样，绕着它转动视图。骑士呼吸着，挪动着重心。剑悬在它左手旁的半空中，却一点也不参与其中。功能区里的<span class="ui">动画</span>列表有 23 个动画，而在其中每一个里，剑都在这同一个地方。</li>
 </ol>
@@ -604,12 +631,12 @@
 <h2 id="next">接下来</h2>
 <p><span class="ui">添加约束</span>里的另外三种，是按权重把节点拉向它的源，而链接则是把节点交出去。<span class="ui">位置</span>和<span class="ui">方向</span>把节点放到源所在的位置，或者让它随着源一起转动，两者各有一个勾选项<span class="ui">保持初始偏移</span>：“保持节点当前相对于其源的位置，而不是吸附到源上”。<span class="ui">注视</span>让节点转过去朝向它的源，就像眼睛跟着目标转。</p>
 <p>链接还有一个源可选，就是它列表里的第一个：<span class="ui">世界</span>。挂在别的节点下面的节点可以交给它，这样父级继续往前走时，它留在原地。把一样东西放下，就是这么做的。至于扔出去的武器，或者挥到一半时从一只手换到另一只手的武器，不过是把第 10 步再做一遍，在别的帧上用别的份额。</p>
-<p><a href="nodes.html">节点</a>、<a href="animations.html">动画</a>和<a href="physics.html">物理</a>是这一页用到的三个工作区。<a href="tutorial-soft.html">水元素的软体</a>是另一种烘焙，烘焙的是柔软而不是坠落；<a href="tutorial-repose.html">兽人步兵的静止姿势</a>讲的则是<span class="ui">节点</span>里显示的、每个关键帧都以它为基准来计算的那个姿势。</p>
+<p><a href="tutorial-attack.html">骑士的攻击</a>从这一页保存的文件接着往下做：骑士得到两个攻击，每个攻击里的剑都是手动转好的。<a href="nodes.html">节点</a>、<a href="animations.html">动画</a>和<a href="physics.html">物理</a>是这一页用到的三个工作区。<a href="tutorial-soft.html">水元素的软体</a>是另一种烘焙，烘焙的是柔软而不是坠落；<a href="tutorial-repose.html">兽人步兵的静止姿势</a>讲的则是<span class="ui">节点</span>里显示的、每个关键帧都以它为基准来计算的那个姿势。</p>
 
 </article>
     <footer>
       <p>图片截取自程序本身，控件的名称读取自程序自己的语言文件，因此每一页描述的都是随它一同发布的那个版本。图片中的界面是英文的。</p>
-      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 和 Diablo III 是 Blizzard Entertainment, Inc. 的商标。WhiteoutFlakes 是一个独立项目，与 Blizzard 没有关联，也未获其认可，并且只读取用户已经拥有的资源。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 和 Diablo III 是 Blizzard Entertainment, Inc. 的商标。WhiteoutFlakes+ 是一个独立项目，与 Blizzard 没有关联，也未获其认可，并且只读取用户已经拥有的资源。</p>
     </footer>
   </main>
 </div>

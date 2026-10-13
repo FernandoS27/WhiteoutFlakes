@@ -1,6 +1,6 @@
 # Overview
 
-The WhiteoutFlakes Editor's MCP server lets an agent read, edit and look at the model the user has open, or at a document it opens itself.
+The WhiteoutFlakes+ Editor's MCP server lets an agent read, edit and look at the model the user has open, or at a document it opens itself.
 
 ## Documents
 

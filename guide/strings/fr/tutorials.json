@@ -36,6 +36,10 @@
   "sword.title": "Une épée dans la main du chevalier",
   "sword.text": "Un chevalier arrive avec son épée suspendue en l'air à côté de lui. Une contrainte met l'épée dans la main, une clé met la poignée en place et est copiée dans toutes les animations, deux autres partagent l'épée entre les deux mains, une dernière la lâche, et la physique du modèle la fait tomber à côté du corps quand le chevalier meurt.",
   "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}} et {{UIT:ribbon.mode.physics}} · quinze étapes · le chevalier est dans le dossier samples, avant et après",
+  "attack.alt": "Le chevalier vu de face, en plein coup d'épée : les genoux pliés, les deux poings sur la poignée et l'épée qui monte en biais en travers de son corps, son squelette dessiné par-dessus lui en blanc.",
+  "attack.title": "Une attaque pour le chevalier",
+  "attack.text": "Le chevalier a une épée et pas de quoi s'en servir. Deux attaques sont empruntées au Maître-lame de Warcraft III, fondues dans la posture du chevalier lui-même aux deux extrémités, et allégées jusqu'à des clés sur lesquelles on peut travailler. Puis les deux mains sont mises sur l'épée, la lame est tournée pour couper, et un pied est relevé hors du sol, à la main.",
+  "attack.meta": "{{UIT:ribbon.mode.workshop}} et {{UIT:ribbon.mode.animations}} · vingt-deux étapes · demande Warcraft III avec ses graphismes Definitive Edition ; le chevalier est dans le dossier samples, avant et après",
 
   "how.p1": "Les étapes suivent des enregistrements, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href=\"index.html\">La fenêtre</a> et <a href=\"navigation.html\">Se déplacer dans la vue</a>."
 }

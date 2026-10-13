@@ -32,7 +32,7 @@
 
   "h.open": "1. 기사 열기",
   "open.1": "리본에서 {{UI:ribbon.open}}를 누르고({{KEY1:file_open}}) <code>samples</code> 폴더의 <code>two_handed_obsidian_knight.wem</code>을 고릅니다.",
-  "open.2": "어떤 프로필로 열지 묻는 상자가 나옵니다: “{{UIT:dialog.wem.prompt}}” 이 파일에는 프로필이 둘, {{UI:profiles.name.wc3_classic}} 프로필과 {{UI:profiles.name.wc3_reforged}} 프로필이 있고, 각각 “{{UIT:dialog.wem.carried}}”이라고 표시되어 있습니다. 녹화에서처럼 {{UI:profiles.name.wc3_reforged}} 프로필을 고르고 {{UI:dialog.wem.open}}를 누릅니다.",
+  "open.2": "어떤 프로필로 열지 묻는 상자가 나옵니다: “{{UIT:dialog.wem.prompt}}” 파일에 들어 있는 프로필에는 저마다 “{{UIT:dialog.wem.carried}}”이라고 표시되어 있습니다. 녹화할 때 이 파일에는 프로필이 둘, {{UI:profiles.name.wc3_classic}} 프로필과 {{UI:profiles.name.wc3_reforged}} 프로필이 있었습니다. 그 뒤에 {{UI:profiles.name.wc3_definitive}} 프로필이 더해졌고, 상자가 열릴 때 골라져 있는 것이 이 프로필입니다. 녹화에서처럼 {{UI:profiles.name.wc3_reforged}} 프로필을 고르고 {{UI:dialog.wem.open}}를 누릅니다.",
   "open.3": "기사가 {{UI:ribbon.mode.preview}}에 서서 <code>Stand 1</code>을 재생합니다. <code>.wem</code> 파일은 이미 문서이므로 레일의 작업 공간들이 곧바로 열려 있고, 창의 오른쪽 위에는 “Warcraft III (Reforged)(으)로 편집 중”이라고 나옵니다.",
   "open.4": "페이지 맨 위의 클립에서처럼 기사 둘레로 뷰를 돌려 봅니다. 기사는 숨을 쉬고 무게 중심을 옮깁니다. 검은 왼손 옆 허공에 떠 있을 뿐 그 움직임에 끼지 않습니다. 리본의 {{UI:toolbar.animation}} 목록에는 애니메이션이 23개 있고, 검은 그 모두에서 지금 그 자리에 있습니다.",
   "alt.open": "미리보기에서 정면으로 본 기사. 넓은 뷰 안에 작게 보이고, 그 오른쪽 허공에 검이 있으며, 뷰 위에 탭이 하나 있습니다.",
@@ -198,5 +198,5 @@
   "h.next": "다음에 할 일",
   "next.p1": "{{UI:edit.constraints.add}}의 나머지 세 종류는, 링크가 노드를 넘겨주는 것과 달리, 가중치에 따라 노드를 소스 쪽으로 끌어당깁니다. {{UI:edit.constraints.kind.position}}와 {{UI:edit.constraints.kind.orientation}}은 노드를 소스가 있는 자리에 놓거나 소스가 도는 대로 돌리며, 둘 다 {{UI:edit.constraints.keep_offset}} 체크가 있습니다: “{{UIT:edit.constraints.keep_offset.tip}}”. {{UI:edit.constraints.kind.look_at}}는 눈이 대상을 따라가듯 노드를 돌려 소스를 바라보게 합니다.",
   "next.p2": "링크에는 내놓을 소스가 하나 더 있습니다. 목록의 맨 처음에 있는 {{UI:edit.constraints.world}}입니다. 다른 노드에 매달린 노드를 여기에 넘겨줄 수 있으며, 그러면 부모가 계속 움직여도 노드는 제자리에 머뭅니다. 물건을 내려놓는 방법이 이것입니다. 그리고 던지는 무기나, 휘두르는 도중에 한 손에서 다른 손으로 넘기는 무기는 다른 프레임에 다른 몫을 준 10단계입니다.",
-  "next.p3": "<a href=\"nodes.html\">노드</a>, <a href=\"animations.html\">애니메이션</a>, <a href=\"physics.html\">물리</a>는 이 페이지의 세 작업 공간입니다. <a href=\"tutorial-soft.html\">물의 정령을 위한 소프트 바디</a>는 또 다른 굽기로, 낙하가 아니라 부드러움을 굽습니다. <a href=\"tutorial-repose.html\">그런트의 기본 포즈</a>는 {{UI:ribbon.mode.nodes}}가 보여 주고 모든 키가 기준으로 삼는 포즈에 관한 것입니다."
+  "next.p3": "<a href=\"tutorial-attack.html\">기사를 위한 공격</a>은 이 페이지가 저장한 파일에서 이어집니다. 기사에게 공격 두 개를 주고, 각 공격 내내 검을 손으로 돌립니다. <a href=\"nodes.html\">노드</a>, <a href=\"animations.html\">애니메이션</a>, <a href=\"physics.html\">물리</a>는 이 페이지의 세 작업 공간입니다. <a href=\"tutorial-soft.html\">물의 정령을 위한 소프트 바디</a>는 또 다른 굽기로, 낙하가 아니라 부드러움을 굽습니다. <a href=\"tutorial-repose.html\">그런트의 기본 포즈</a>는 {{UI:ribbon.mode.nodes}}가 보여 주고 모든 키가 기준으로 삼는 포즈에 관한 것입니다."
 }

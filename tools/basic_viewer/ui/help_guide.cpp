@@ -53,11 +53,11 @@ fs::path WriteGuideDoor(const fs::path& folder, const fs::path& page, bool light
     std::ofstream out(door, std::ios::binary | std::ios::trunc);
     // On the guide's own ground (guide.css), so the moment before it moves on
     // is not a white flash. The link is for a browser that runs no script.
-    out << "<!doctype html>\n<meta charset=\"utf-8\">\n<title>WhiteoutFlakes</title>\n"
+    out << "<!doctype html>\n<meta charset=\"utf-8\">\n<title>WhiteoutFlakes+</title>\n"
         << "<style>html { background: " << (light ? "#eceef1" : "#1c262b") << "; } a { color: "
         << (light ? "#1557c0" : "#9cc4ff") << "; font: 16px sans-serif; }</style>\n"
         << "<script>location.replace(\"" << address << "\");</script>\n"
-        << "<a href=\"" << address << "\">WhiteoutFlakes Guide</a>\n";
+        << "<a href=\"" << address << "\">WhiteoutFlakes+ Guide</a>\n";
     out.flush();
     return out ? door : fs::path{};
 }

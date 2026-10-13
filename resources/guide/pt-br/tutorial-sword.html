@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tutorial: uma espada na mão do cavaleiro - Guia do WhiteoutFlakes</title>
+<title>Tutorial: uma espada na mão do cavaleiro - Guia do WhiteoutFlakes+</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -27,7 +27,7 @@
         <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <span class="name">WhiteoutFlakes</span>
+      <span class="name">WhiteoutFlakes+</span>
       <span class="sub">Guia</span>
     </a>
     <nav aria-label="Capítulos">
@@ -274,6 +274,33 @@
 <a class="sec" href="tutorial-sword.html#save">15. Salve</a>
 <a class="sec" href="tutorial-sword.html#next">E depois</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Um ataque para o cavaleiro</a>
+<a class="sec" href="tutorial-attack.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-attack.html#open">1. Abra o cavaleiro</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Escolha o doador</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Experimente, escolha, transfira</a>
+<a class="sec" href="tutorial-attack.html#main">4. Uma animação principal</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Aplique a postura sobre ela</a>
+<a class="sec" href="tutorial-attack.html#weight">6. O peso</a>
+<a class="sec" href="tutorial-attack.html#play">7. Reproduza, de todos os lados</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Dê um nome e asse</a>
+<a class="sec" href="tutorial-attack.html#second">9. O segundo ataque</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Reduzir chaves</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Encontre o osso da espada</a>
+<a class="sec" href="tutorial-attack.html#hands">12. As duas mãos, do início ao fim</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Gire a lâmina para que o gume vá na frente</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Termine onde começou</a>
+<a class="sec" href="tutorial-attack.html#foot">15. O pé da frente: erga-o</a>
+<a class="sec" href="tutorial-attack.html#between">16. Os quadros do meio</a>
+<a class="sec" href="tutorial-attack.html#landing">17. O pouso</a>
+<a class="sec" href="tutorial-attack.html#filter">18. O segundo ataque: só a rotação</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Deite a lâmina no corte</a>
+<a class="sec" href="tutorial-attack.html#again">20. Reduza de novo</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequências</a>
+<a class="sec" href="tutorial-attack.html#save">22. Salve</a>
+<a class="sec" href="tutorial-attack.html#next">E depois</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -321,7 +348,7 @@
 <h2 id="open">1. Abra o cavaleiro</h2>
 <ol>
   <li>Pressione <span class="ui">Abrir</span> na faixa de opções (<kbd>Ctrl</kbd>+<kbd>O</kbd>) e escolha <code>two_handed_obsidian_knight.wem</code> na pasta <code>samples</code>.</li>
-  <li>Uma caixa pergunta com qual perfil abri-lo: “Um arquivo WEM pode carregar um conjunto de materiais por perfil sobre a mesma geometria. Com qual este modelo deve ser aberto?” Este arquivo carrega dois, <span class="ui">Warcraft III (Classic)</span> e <span class="ui">Warcraft III (Reforged)</span>, cada um marcado com “no arquivo”. Escolha <span class="ui">Warcraft III (Reforged)</span>, como faz a gravação, e pressione <span class="ui">Abrir</span>.</li>
+  <li>Uma caixa pergunta com qual perfil abri-lo: “Um arquivo WEM pode carregar um conjunto de materiais por perfil sobre a mesma geometria. Com qual este modelo deve ser aberto?” Cada perfil que o arquivo carrega está marcado com “no arquivo”. Quando a gravação foi feita, o arquivo carregava dois, <span class="ui">Warcraft III (Classic)</span> e <span class="ui">Warcraft III (Reforged)</span>. Depois disso ele ganhou <span class="ui">Warcraft III (Definitive Edition)</span>, que é o que já vem escolhido quando a caixa abre. Escolha <span class="ui">Warcraft III (Reforged)</span>, como faz a gravação, e pressione <span class="ui">Abrir</span>.</li>
   <li>O cavaleiro está de pé em <span class="ui">Visualização</span> e reproduz <code>Stand 1</code>. Um arquivo <code>.wem</code> já é um documento, então os espaços de trabalho da barra lateral ficam abertos para ele de imediato, e o canto superior direito da janela diz “Editando como Warcraft III (Reforged)”.</li>
   <li>Gire a vista em volta dele, como faz o clipe do topo da página. O cavaleiro respira e desloca o peso do corpo. A espada paira no ar ao lado da mão esquerda dele e não participa. A lista <span class="ui">Animação</span> da faixa de opções tem 23 animações, e a espada está onde está em todas elas.</li>
 </ol>
@@ -604,12 +631,12 @@
 <h2 id="next">E depois</h2>
 <p>Os outros três tipos de <span class="ui">Adicionar restrição</span> puxam um nó para as fontes dele conforme um peso, ao passo que um vínculo o entrega a elas. <span class="ui">Posição</span> e <span class="ui">Orientação</span> põem um nó onde as fontes dele estão, ou o giram como elas giram, e cada um tem uma marca, <span class="ui">Manter deslocamento inicial</span>: “Mantém onde o nó está em relação às fontes agora, em vez de encaixá-lo nelas”. <span class="ui">Olhar para</span> gira um nó para que ele fique de frente para as fontes dele, como um olho segue um alvo.</p>
 <p>Um vínculo tem mais uma fonte a oferecer, a primeira da lista dele: <span class="ui">Mundo</span>. Um nó que pende de outro pode ser entregue a essa fonte, e fica onde está enquanto o pai dele segue adiante. É assim que se larga uma coisa. E uma arma que é arremessada, ou passada de uma mão para a outra no meio de um golpe, é o passo 10 de novo, com outras parcelas em outros quadros.</p>
-<p><a href="nodes.html">Nós</a>, <a href="animations.html">Animações</a> e <a href="physics.html">Física</a> são os três espaços de trabalho desta página. <a href="tutorial-soft.html">Um corpo mole para o Elemental da Água</a> é outro assado, de maciez em vez de queda, e <a href="tutorial-repose.html">Uma pose de repouso para o Grunt</a> trata da pose que <span class="ui">Nós</span> mostra e a partir da qual toda chave é contada.</p>
+<p><a href="tutorial-attack.html">Um ataque para o cavaleiro</a> continua a partir do arquivo que esta página salva: o cavaleiro ganha dois ataques, e a espada é girada à mão ao longo de cada um deles. <a href="nodes.html">Nós</a>, <a href="animations.html">Animações</a> e <a href="physics.html">Física</a> são os três espaços de trabalho desta página. <a href="tutorial-soft.html">Um corpo mole para o Elemental da Água</a> é outro assado, de maciez em vez de queda, e <a href="tutorial-repose.html">Uma pose de repouso para o Grunt</a> trata da pose que <span class="ui">Nós</span> mostra e a partir da qual toda chave é contada.</p>
 
 </article>
     <footer>
       <p>As imagens são tiradas do programa e os nomes dos controles são lidos dos catálogos dele, então cada página descreve a versão do programa com que veio. As imagens mostram a interface em inglês.</p>
-      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III são marcas comerciais da Blizzard Entertainment, Inc. O WhiteoutFlakes é um projeto independente, sem vínculo com a Blizzard nem endosso dela, e lê apenas os arquivos que o usuário já possui.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III são marcas comerciais da Blizzard Entertainment, Inc. O WhiteoutFlakes+ é um projeto independente, sem vínculo com a Blizzard nem endosso dela, e lê apenas os arquivos que o usuário já possui.</p>
     </footer>
   </main>
 </div>

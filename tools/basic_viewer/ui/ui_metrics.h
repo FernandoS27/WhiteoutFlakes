@@ -11,7 +11,7 @@
 
 namespace whiteout::flakes::ui {
 
-inline constexpr const char* kWindowTitle = "WhiteoutFlakes";
+inline constexpr const char* kWindowTitle = "WhiteoutFlakes+";
 inline constexpr i32 kDefaultWindowWidth = 1024;
 inline constexpr i32 kDefaultWindowHeight = 768;
 

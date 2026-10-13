@@ -24,7 +24,7 @@ namespace whiteout::flakes {
 
 namespace {
 
-constexpr const char* kName = "WhiteoutFlakes";
+constexpr const char* kName = "WhiteoutFlakes+";
 // LICENSE's own line: a notice is not translated.
 constexpr const char* kCopyright = "Copyright (c) 2026, Fernando Sahmkow";
 constexpr const char* kRepository = "https://github.com/FernandoS27/WhiteoutFlakes";

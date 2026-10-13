@@ -32,7 +32,7 @@
 
   "h.open": "1. 開啟騎士",
   "open.1": "按功能區裡的{{UI:ribbon.open}}（{{KEY1:file_open}}），選擇 <code>samples</code> 資料夾中的 <code>two_handed_obsidian_knight.wem</code>。",
-  "open.2": "一個對話方塊會問要以哪個設定檔開啟它：「{{UIT:dialog.wem.prompt}}」這個檔案帶有兩個設定檔，{{UI:profiles.name.wc3_classic}} 和 {{UI:profiles.name.wc3_reforged}}，各自標著「{{UIT:dialog.wem.carried}}」。像錄影那樣選擇 {{UI:profiles.name.wc3_reforged}}，再按{{UI:dialog.wem.open}}。",
+  "open.2": "一個對話方塊會問要以哪個設定檔開啟它：「{{UIT:dialog.wem.prompt}}」檔案帶有的每個設定檔都標著「{{UIT:dialog.wem.carried}}」。錄影製作時，這個檔案帶有兩個設定檔，{{UI:profiles.name.wc3_classic}} 和 {{UI:profiles.name.wc3_reforged}}。後來它又多了 {{UI:profiles.name.wc3_definitive}}，對話方塊開啟時選的就是這一個。像錄影那樣選擇 {{UI:profiles.name.wc3_reforged}}，再按{{UI:dialog.wem.open}}。",
   "open.3": "騎士處於{{UI:ribbon.mode.preview}}，播放著 <code>Stand 1</code>。因為 <code>.wem</code> 檔案本來就是文件，側邊欄的工作區立刻就能使用，視窗右上角也寫著「以 Warcraft III (Reforged) 編輯」。",
   "open.4": "像這一頁最上面的短片那樣，繞著它轉動檢視。騎士在呼吸，重心也在挪動。劍懸在它左手旁的半空中，完全不參與。功能區裡的{{UI:toolbar.animation}}清單有 23 個動畫，而在每一個動畫裡，劍都在同一個地方。",
   "alt.open": "處於「預覽」、從正面看到的騎士，在寬闊的檢視中顯得很小，劍懸在它右邊的半空中，檢視上方有一個分頁。",
@@ -198,5 +198,5 @@
   "h.next": "接下來",
   "next.p1": "{{UI:edit.constraints.add}}裡的另外三種，是依權重把節點拉向它的來源，而連結則是把節點交出去。{{UI:edit.constraints.kind.position}}和{{UI:edit.constraints.kind.orientation}}把節點放到來源所在的位置，或讓它跟著來源一起轉動，兩者各有一個勾選項{{UI:edit.constraints.keep_offset}}：「{{UIT:edit.constraints.keep_offset.tip}}」。{{UI:edit.constraints.kind.look_at}}則把節點轉向它的來源，就像眼睛跟著目標那樣。",
   "next.p2": "連結還有一個來源可以提供，就是它清單裡的第一個：{{UI:edit.constraints.world}}。掛在另一個節點底下的節點可以交給它，之後父級繼續移動，這個節點卻留在原地。東西就是這樣放下來的。至於擲出去的武器，或是揮到一半從一隻手換到另一隻手的武器，就是把步驟 10 再做一次，只是在不同的影格上用不同的份額。",
-  "next.p3": "<a href=\"nodes.html\">節點</a>、<a href=\"animations.html\">動畫</a>和<a href=\"physics.html\">物理</a>是這一頁用到的三個工作區。<a href=\"tutorial-soft.html\">水元素的軟體</a>是另一種烘焙，烘焙的是柔軟而不是墜落；<a href=\"tutorial-repose.html\">獸人步兵的靜止姿勢</a>講的則是{{UI:ribbon.mode.nodes}}所顯示、每個關鍵影格都從它算起的那個姿勢。"
+  "next.p3": "<a href=\"tutorial-attack.html\">騎士的攻擊</a>從這一頁儲存的檔案接著做下去：騎士得到兩個攻擊動畫，劍也在每個攻擊動畫裡手動轉好方向。<a href=\"nodes.html\">節點</a>、<a href=\"animations.html\">動畫</a>和<a href=\"physics.html\">物理</a>是這一頁用到的三個工作區。<a href=\"tutorial-soft.html\">水元素的軟體</a>是另一種烘焙，烘焙的是柔軟而不是墜落；<a href=\"tutorial-repose.html\">獸人步兵的靜止姿勢</a>講的則是{{UI:ribbon.mode.nodes}}所顯示、每個關鍵影格都從它算起的那個姿勢。"
 }

@@ -337,7 +337,7 @@ ToolResult McpHost::CallTool(const ToolDef& tool, json::Value arguments, CallInf
         const Approval approval = queue_.Ask(client, kApprovalWait);
         if (approval != Approval::Allowed)
             return ErrorResult("The user has not allowed '" + client +
-                               "' to use the WhiteoutFlakes Editor. Ask them to accept the prompt in the editor, "
+                               "' to use the WhiteoutFlakes+ Editor. Ask them to accept the prompt in the editor, "
                                "then call again.");
     }
 

@@ -2,9 +2,9 @@
   "_lang": "Español",
   "eyebrow": "Capítulo 0",
   "title": "La ventana",
-  "standfirst": "WhiteoutFlakes dibuja modelos de Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III como los dibujan sus juegos, y edita los que puede volver a escribir. Este capítulo da nombre a las partes de su ventana. Todos los capítulos siguientes usan estos nombres.",
+  "standfirst": "WhiteoutFlakes+ dibuja modelos de Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III como los dibujan sus juegos, y edita los que puede volver a escribir. Este capítulo da nombre a las partes de su ventana. Todos los capítulos siguientes usan estos nombres.",
 
-  "alt.preview": "La ventana de WhiteoutFlakes con un héroe de Warcraft III de pie sobre una cuadrícula, tres pestañas de documento encima y ocho marcas numeradas en las partes que nombra la lista de abajo.",
+  "alt.preview": "La ventana de WhiteoutFlakes+ con un héroe de Warcraft III de pie sobre una cuadrícula, tres pestañas de documento encima y ocho marcas numeradas en las partes que nombra la lista de abajo.",
   "fig.preview": "Un modelo recién abierto, en el modo de vista previa. Hay tres archivos abiertos, cada uno en una pestaña.",
   "leg.tile": "<strong>El recuadro.</strong> Un clic abre el menú Archivo. Su símbolo gira mientras se carga un archivo.",
   "leg.menus": "<strong>Los menús</strong>: {{UI:menu.tools}}, {{UI:menu.preferences}}, {{UI:menu.language}} y {{UI:menu.help}}.",
@@ -54,7 +54,7 @@
   "menus.tools": "{{UI:menu.tools.storage_explorer}}, que recorre los archivos de datos de un juego y abre modelos desde ellos; {{UI:menu.settings}}; y la {{UI:menu.debug.log_console}}, que muestra lo que el programa ha impreso. En el modo de edición, también {{UI:menu.tools.sequences}}, {{UI:menu.tools.curve_editor}} y {{UI:menu.tools.tvanim}}, activos en los espacios de trabajo que los usan. {{UI:menu.tools.mcp_log}} lista las llamadas de un agente de IA conectado al editor.",
   "menus.preferences": "{{UI:menu.preferences.hotkeys}} cambia las teclas de cualquier comando. {{UI:menu.preferences.interface}} devuelve los paneles y las ventanas a donde empezaron, y establece qué mano sostiene el ratón. {{UI:menu.preferences.themes}} elige una interfaz oscura o clara y los colores que se dibujan sobre un modelo.",
   "menus.language": "Once idiomas. Toda la interfaz cambia en cuanto se elige uno.",
-  "menus.help": "{{UI:menu.help.guide}}, o {{KEY:guide}}, abre esta guía en tu navegador. En el modo de edición la abre por el capítulo del espacio de trabajo que está en pantalla, si la guía tiene uno. {{UI:menu.help.about}} muestra la versión y cuándo se compiló, la licencia y los componentes de terceros que usa el programa.",
+  "menus.help": "{{UI:menu.help.guide}}, o {{KEY:guide}}, abre esta guía en tu navegador. En el modo de edición la abre por el capítulo del espacio de trabajo que está en pantalla, si la guía tiene uno. {{UI:menu.help.discord}} abre en tu navegador la invitación al servidor de Discord de Whiteout. {{UI:menu.help.about}} muestra la versión y cuándo se compiló, la licencia y los componentes de terceros que usa el programa.",
   "menus.p2": "A la derecha de los menús, la fila es una línea de estado. El trabajo que se ejecuta en segundo plano informa ahí de su progreso, ahí se muestra un agente de IA conectado al editor, y el extremo derecho nombra el archivo abierto o, en el modo de edición, el juego para el que se edita el modelo.",
 
   "h.ribbon": "La cinta de opciones",

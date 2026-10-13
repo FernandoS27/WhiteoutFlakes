@@ -46,7 +46,7 @@ Nothing here is hard to take back. Every press is one step for *Undo* (<kbd>Ctrl
 ## 1. Open the knight
 
 1. Press *Open* in the ribbon (<kbd>Ctrl</kbd>+<kbd>O</kbd>) and choose `two_handed_obsidian_knight.wem` in the `samples` folder.
-2. A box asks which profile to open it as: "A WEM file can carry one material set per profile over the same geometry. Which one should this model be opened as?" This file carries two, *Warcraft III (Classic)* and *Warcraft III (Reforged)*, each marked "in the file". Choose *Warcraft III (Reforged)*, as the recording does, and press *Open*.
+2. A box asks which profile to open it as: "A WEM file can carry one material set per profile over the same geometry. Which one should this model be opened as?" Each profile the file carries is marked "in the file". When the recording was made the file carried two, *Warcraft III (Classic)* and *Warcraft III (Reforged)*. It has since gained *Warcraft III (Definitive Edition)*, which is the one picked as the box opens. Choose *Warcraft III (Reforged)*, as the recording does, and press *Open*.
 3. The knight stands in *Preview* and plays `Stand 1`. A `.wem` file is a document already, so the rail's workspaces are open to it at once, and the top right of the window reads "Editing as Warcraft III (Reforged)".
 4. Turn the view round it, as the clip at the top of the page does. The knight breathes and shifts its weight. The sword hangs in the air beside its left hand and takes no part. The *Animation* list in the ribbon holds 23 animations, and the sword is where it is in every one of them.
 
@@ -321,4 +321,4 @@ The other three kinds in *Add constraint* pull a node toward its sources by weig
 
 A link has one more source to offer, the first in its list: *World*. A node that hangs from another can be handed to it, and stays where it is while its parent moves on. That is how a thing is put down. And a weapon that is thrown, or passed from one hand to the other in the middle of a swing, is step 10 again with other shares at other frames.
 
-[Nodes](nodes.md), [Animations](animations.md) and [Physics](physics.md) are the three workspaces of this page. [A soft body for the water elemental](tutorial-soft.md) is another bake, of softness in place of falling, and [A rest pose for the grunt](tutorial-repose.md) is about the pose that *Nodes* shows and every key is counted from.
+[An attack for the knight](tutorial-attack.md) goes on from the file this page saves: the knight is given two attacks, and the sword is turned by hand through each of them. [Nodes](nodes.md), [Animations](animations.md) and [Physics](physics.md) are the three workspaces of this page. [A soft body for the water elemental](tutorial-soft.md) is another bake, of softness in place of falling, and [A rest pose for the grunt](tutorial-repose.md) is about the pose that *Nodes* shows and every key is counted from.

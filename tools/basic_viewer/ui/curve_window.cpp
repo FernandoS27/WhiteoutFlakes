@@ -1076,6 +1076,9 @@ void CurveWindow::BuildGraph(edit::EditSession& session, ImVec2 size) {
     in.marks = marks_;
     in.lanes = lanes_;
     in.laneHeight = ImGui::GetFrameHeight();
+    // Events alone: their lanes are the graph, so a click anywhere in it is on
+    // one. As a strip over an empty value axis, the rest of it added nothing.
+    in.lanesFill = clipOk && lines_.empty() && rests_.empty() && note_.empty();
     in.playheadMs = static_cast<f32>(timeline.ms);
     in.durationMs = duration;
     in.editable = clipOk && !editor.TimelinePlaying();

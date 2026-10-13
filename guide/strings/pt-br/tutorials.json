@@ -36,6 +36,10 @@
   "sword.title": "Uma espada na mão do cavaleiro",
   "sword.text": "Um cavaleiro vem com a espada pairando no ar ao lado dele. Uma restrição põe a espada na mão, uma chave encaixa o cabo e é copiada para todas as animações, mais duas a dividem entre as duas mãos, outra a solta, e a física do modelo a deixa cair ao lado do corpo quando o cavaleiro morre.",
   "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}} e {{UIT:ribbon.mode.physics}} · quinze passos · o cavaleiro está na pasta samples, antes e depois",
+  "attack.alt": "O cavaleiro de frente, no meio de um golpe: joelhos dobrados, os dois punhos no cabo e a espada subindo inclinada diante do corpo, com o esqueleto desenhado em branco por cima.",
+  "attack.title": "Um ataque para o cavaleiro",
+  "attack.text": "O cavaleiro tem uma espada e não tem com que golpear. Dois ataques são tomados emprestados do Blademaster do Warcraft III, mesclados à postura do próprio cavaleiro nas duas pontas, e desbastados até sobrarem chaves com que se pode trabalhar. Depois as duas mãos são postas na espada, a lâmina é girada para cortar, e um pé é erguido para fora do chão, à mão.",
+  "attack.meta": "{{UIT:ribbon.mode.workshop}} e {{UIT:ribbon.mode.animations}} · vinte e dois passos · precisa do Warcraft III com a arte da Definitive Edition; o cavaleiro está na pasta samples, antes e depois",
 
   "how.p1": "Os passos seguem gravações, e cada um diz o que foi pressionado e por que funciona. Se as partes da janela são novidade para você, leia primeiro <a href=\"index.html\">A janela</a> e <a href=\"navigation.html\">Mover-se pela vista</a>."
 }

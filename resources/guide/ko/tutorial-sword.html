@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>튜토리얼: 기사의 손에 쥔 검 - WhiteoutFlakes 가이드</title>
+<title>튜토리얼: 기사의 손에 쥔 검 - WhiteoutFlakes+ 가이드</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -27,7 +27,7 @@
         <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <span class="name">WhiteoutFlakes</span>
+      <span class="name">WhiteoutFlakes+</span>
       <span class="sub">가이드</span>
     </a>
     <nav aria-label="목차">
@@ -274,6 +274,33 @@
 <a class="sec" href="tutorial-sword.html#save">15. 저장하기</a>
 <a class="sec" href="tutorial-sword.html#next">다음에 할 일</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>기사를 위한 공격</a>
+<a class="sec" href="tutorial-attack.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-attack.html#open">1. 기사 열기</a>
+<a class="sec" href="tutorial-attack.html#donor">2. 원본 고르기</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 시험하고, 고르고, 전송하기</a>
+<a class="sec" href="tutorial-attack.html#main">4. 메인 애니메이션</a>
+<a class="sec" href="tutorial-attack.html#layer">5. 그 위에 대기 자세 겹치기</a>
+<a class="sec" href="tutorial-attack.html#weight">6. 가중치</a>
+<a class="sec" href="tutorial-attack.html#play">7. 재생하고 사방에서 보기</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 이름을 주고 굽기</a>
+<a class="sec" href="tutorial-attack.html#second">9. 두 번째 공격</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. 키 줄이기</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 검의 본 찾기</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 처음부터 끝까지 두 손으로</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 날이 앞서도록 칼날 돌리기</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 시작한 곳에서 끝내기</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 앞발: 들어 올리기</a>
+<a class="sec" href="tutorial-attack.html#between">16. 사이의 프레임</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 착지</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 두 번째 공격: 회전만</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 베는 방향으로 칼날 눕히기</a>
+<a class="sec" href="tutorial-attack.html#again">20. 다시 줄이기</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. 시퀀스</a>
+<a class="sec" href="tutorial-attack.html#save">22. 저장하기</a>
+<a class="sec" href="tutorial-attack.html#next">다음에 할 일</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -321,7 +348,7 @@
 <h2 id="open">1. 기사 열기</h2>
 <ol>
   <li>리본에서 <span class="ui">열기</span>를 누르고(<kbd>Ctrl</kbd>+<kbd>O</kbd>) <code>samples</code> 폴더의 <code>two_handed_obsidian_knight.wem</code>을 고릅니다.</li>
-  <li>어떤 프로필로 열지 묻는 상자가 나옵니다: “WEM 파일은 같은 지오메트리 위에 프로필마다 머티리얼 세트를 담을 수 있습니다. 어떤 것으로 열까요?” 이 파일에는 프로필이 둘, <span class="ui">Warcraft III (Classic)</span> 프로필과 <span class="ui">Warcraft III (Reforged)</span> 프로필이 있고, 각각 “파일에 있음”이라고 표시되어 있습니다. 녹화에서처럼 <span class="ui">Warcraft III (Reforged)</span> 프로필을 고르고 <span class="ui">열기</span>를 누릅니다.</li>
+  <li>어떤 프로필로 열지 묻는 상자가 나옵니다: “WEM 파일은 같은 지오메트리 위에 프로필마다 머티리얼 세트를 담을 수 있습니다. 어떤 것으로 열까요?” 파일에 들어 있는 프로필에는 저마다 “파일에 있음”이라고 표시되어 있습니다. 녹화할 때 이 파일에는 프로필이 둘, <span class="ui">Warcraft III (Classic)</span> 프로필과 <span class="ui">Warcraft III (Reforged)</span> 프로필이 있었습니다. 그 뒤에 <span class="ui">Warcraft III (Definitive Edition)</span> 프로필이 더해졌고, 상자가 열릴 때 골라져 있는 것이 이 프로필입니다. 녹화에서처럼 <span class="ui">Warcraft III (Reforged)</span> 프로필을 고르고 <span class="ui">열기</span>를 누릅니다.</li>
   <li>기사가 <span class="ui">미리보기</span>에 서서 <code>Stand 1</code>을 재생합니다. <code>.wem</code> 파일은 이미 문서이므로 레일의 작업 공간들이 곧바로 열려 있고, 창의 오른쪽 위에는 “Warcraft III (Reforged)(으)로 편집 중”이라고 나옵니다.</li>
   <li>페이지 맨 위의 클립에서처럼 기사 둘레로 뷰를 돌려 봅니다. 기사는 숨을 쉬고 무게 중심을 옮깁니다. 검은 왼손 옆 허공에 떠 있을 뿐 그 움직임에 끼지 않습니다. 리본의 <span class="ui">애니메이션</span> 목록에는 애니메이션이 23개 있고, 검은 그 모두에서 지금 그 자리에 있습니다.</li>
 </ol>
@@ -604,12 +631,12 @@
 <h2 id="next">다음에 할 일</h2>
 <p><span class="ui">구속 추가</span>의 나머지 세 종류는, 링크가 노드를 넘겨주는 것과 달리, 가중치에 따라 노드를 소스 쪽으로 끌어당깁니다. <span class="ui">위치</span>와 <span class="ui">방향</span>은 노드를 소스가 있는 자리에 놓거나 소스가 도는 대로 돌리며, 둘 다 <span class="ui">초기 오프셋 유지</span> 체크가 있습니다: “소스에 붙이지 않고 지금 소스에 대한 노드의 위치를 유지합니다”. <span class="ui">주시</span>는 눈이 대상을 따라가듯 노드를 돌려 소스를 바라보게 합니다.</p>
 <p>링크에는 내놓을 소스가 하나 더 있습니다. 목록의 맨 처음에 있는 <span class="ui">월드</span>입니다. 다른 노드에 매달린 노드를 여기에 넘겨줄 수 있으며, 그러면 부모가 계속 움직여도 노드는 제자리에 머뭅니다. 물건을 내려놓는 방법이 이것입니다. 그리고 던지는 무기나, 휘두르는 도중에 한 손에서 다른 손으로 넘기는 무기는 다른 프레임에 다른 몫을 준 10단계입니다.</p>
-<p><a href="nodes.html">노드</a>, <a href="animations.html">애니메이션</a>, <a href="physics.html">물리</a>는 이 페이지의 세 작업 공간입니다. <a href="tutorial-soft.html">물의 정령을 위한 소프트 바디</a>는 또 다른 굽기로, 낙하가 아니라 부드러움을 굽습니다. <a href="tutorial-repose.html">그런트의 기본 포즈</a>는 <span class="ui">노드</span>가 보여 주고 모든 키가 기준으로 삼는 포즈에 관한 것입니다.</p>
+<p><a href="tutorial-attack.html">기사를 위한 공격</a>은 이 페이지가 저장한 파일에서 이어집니다. 기사에게 공격 두 개를 주고, 각 공격 내내 검을 손으로 돌립니다. <a href="nodes.html">노드</a>, <a href="animations.html">애니메이션</a>, <a href="physics.html">물리</a>는 이 페이지의 세 작업 공간입니다. <a href="tutorial-soft.html">물의 정령을 위한 소프트 바디</a>는 또 다른 굽기로, 낙하가 아니라 부드러움을 굽습니다. <a href="tutorial-repose.html">그런트의 기본 포즈</a>는 <span class="ui">노드</span>가 보여 주고 모든 키가 기준으로 삼는 포즈에 관한 것입니다.</p>
 
 </article>
     <footer>
       <p>그림은 프로그램에서 직접 찍은 것이고 컨트롤 이름은 프로그램의 카탈로그에서 읽어 온 것이므로, 각 페이지는 함께 제공된 빌드를 설명합니다. 그림 속 인터페이스는 영어로 되어 있습니다.</p>
-      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III는 Blizzard Entertainment, Inc.의 상표입니다. WhiteoutFlakes는 독립 프로젝트로, Blizzard와 제휴하지 않았고 Blizzard의 보증도 받지 않았으며, 사용자가 이미 소유한 애셋만 읽습니다.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III는 Blizzard Entertainment, Inc.의 상표입니다. WhiteoutFlakes+는 독립 프로젝트로, Blizzard와 제휴하지 않았고 Blizzard의 보증도 받지 않았으며, 사용자가 이미 소유한 애셋만 읽습니다.</p>
     </footer>
   </main>
 </div>

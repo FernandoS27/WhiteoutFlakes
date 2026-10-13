@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: ein Angriff für den Ritter - WhiteoutFlakes+-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Für die linke Hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Zwei Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#anim-transfer">Animationsübertragung</a>
+<a class="sec" href="workshop.html#track-sets">Spursets</a>
+<a class="sec" href="workshop.html#pose-stages">Posenstufen</a>
+<a class="sec" href="workshop.html#anim-layers">Animationsebenen</a>
+<a class="sec" href="workshop.html#reduce-keys">Keys reduzieren</a>
+<a class="sec" href="workshop.html#soft-body">Weichkörper</a>
+<a class="sec" href="workshop.html#scene-rescale">Szene skalieren</a>
+<a class="sec" href="workshop.html#scene-merge">Szene zusammenführen</a>
+<a class="sec" href="workshop.html#fracture">Zerbrechen</a>
+<a class="sec" href="workshop.html#extents">Ausdehnung</a>
+<a class="sec" href="workshop.html#portrait">Porträt gestalten</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materialien und Normalen für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#material">4. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#look">7. Auf zwei weitere Arten ansehen</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normalen und Tangenten</a>
+<a class="sec" href="tutorial-materials.html#save">10. Im Ganzen ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Ein Weichkörper für den Wasserelementar</a>
+<a class="sec" href="tutorial-soft.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-soft.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-soft.html#edit">2. In den Bearbeitungsmodus und zum Werkzeug</a>
+<a class="sec" href="tutorial-soft.html#points">3. Wählen, was weich wird</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Die Klumpen</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Eine Welle, in jeder Animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Stauchen und Strecken, in sieben Animationen</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Ein Wackeln, für die Gehanimation und den Angriff</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Ein stärkeres Stauchen für den Angriff</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Eine Geburt aus einer Pfütze</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Ein Schwanken für Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Ein Schwabbeln und ein Verklumpen für Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Ein Tod, der tropft</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Abspielen</a>
+<a class="sec" href="tutorial-soft.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Die Knochen ansehen</a>
+<a class="sec" href="tutorial-soft.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Ein Schwert in der Hand des Ritters</a>
+<a class="sec" href="tutorial-sword.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-sword.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-sword.html#link">3. Das Schwert mit den Händen verknüpfen</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Sehen, wie es mit der Hand mitgeht</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Den Griff in die Faust setzen</a>
+<a class="sec" href="tutorial-sword.html#copy">6. Die nächste Animation: Key kopieren</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Alle anderen: Keys mehrfach kopieren</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Die Verknüpfung fürs Keyen freigeben</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Zwei Hände in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: Die Hand lässt los</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Was die Physik der Beispieldatei enthält</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Den Tod simulieren</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-sword.html#keys">14. Der Tod, als Keys</a>
+<a class="sec" href="tutorial-sword.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-sword.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Ein Angriff für den Ritter</a>
+<a class="sec" href="tutorial-attack.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-attack.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Den Spender wählen</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Ausprobieren, wählen, übertragen</a>
+<a class="sec" href="tutorial-attack.html#main">4. Eine Hauptanimation</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Die Kampfstellung darüberlegen</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Das Gewicht</a>
+<a class="sec" href="tutorial-attack.html#play">7. Abspielen, von allen Seiten</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Benennen und backen</a>
+<a class="sec" href="tutorial-attack.html#second">9. Der zweite Angriff</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Keys reduzieren</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Beide Hände, von Anfang bis Ende</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Die Klinge so drehen, dass ihre Schneide vorangeht</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Enden, wo es begann</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Der vordere Fuß: anheben</a>
+<a class="sec" href="tutorial-attack.html#between">16. Die Frames dazwischen</a>
+<a class="sec" href="tutorial-attack.html#landing">17. Die Landung</a>
+<a class="sec" href="tutorial-attack.html#filter">18. Der zweite Angriff: allein die Rotation</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Die Klinge in den Hieb legen</a>
+<a class="sec" href="tutorial-attack.html#again">20. Noch einmal reduzieren</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequenzen</a>
+<a class="sec" href="tutorial-attack.html#save">22. Speichern</a>
+<a class="sec" href="tutorial-attack.html#next">Wie es weitergeht</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-attack">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: ein Angriff für den Ritter</h1>
+<p class="standfirst">Der Ritter des letzten Tutorials hält sein Schwert und hat nichts, womit er es schwingen könnte: 23 Animationen, und kein Angriff darunter. Der Klingenmeister aus Warcraft III hat zwei. Sie werden mit der <span class="ui">Animationsübertragung</span> herübergeholt, mit dem Werkzeug <span class="ui">Animationsebenen</span> in die eigene Kampfstellung des Ritters überblendet, mit <span class="ui">Keys reduzieren</span> ausgedünnt und dann von Hand in Ordnung gebracht, wo die Werkzeuge aufhören: der Griff beider Hände, die Drehung der Klinge und ein Fuß, der unter dem Boden ist. Zweiundzwanzig Schritte durch die <span class="ui">Werkstatt</span> und <span class="ui">Animationen</span>, jeder mit einem Clip, den du abspielen kannst.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-before-play.webp"><img src="../img/attack-before.webp" width="540" height="534" loading="lazy" alt="Der Ritter in der Vorschau von vorn, stehend, das Schwert quer vor der Brust. Über ihm hängt die Liste Animation offen, bis an ihr Ende gescrollt: Cinematic Sitting One, Cinematic Standard One, Cinematic Wave One, Stand 6, Stand Ready 1, Cinematic Walk One, Stand Victory 1 und Stand 3."></a>
+    <figcaption>Vorher: die Liste <span class="ui">Animation</span>, bis zu ihrem letzten Eintrag gescrollt. Dreiundzwanzig Animationen, und keine davon ein Angriff.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-after-play.webp"><img src="../img/attack-after.webp" width="540" height="534" loading="lazy" alt="Der Ritter von vorn in Animationen, sein Skelett über ihn gezeichnet, mitten im Schwung: die Knie gebeugt, beide Fäuste am Griff, und das Schwert schräg vor dem Körper nach oben links gerichtet."></a>
+    <figcaption>Nachher: <code>Attack 1</code>, der Schwung des Klingenmeisters zwischen zwei Momenten der eigenen Kampfstellung des Ritters.</figcaption>
+  </figure>
+</div>
+<p>Animationen sind an einem Modell die meiste Arbeit und das, was sich am leichtesten leihen lässt. Zwei Modelle, deren Skelette gleich gebaut sind, können die Animationen des jeweils anderen abspielen, und die Einheiten von Warcraft III teilen sich ihre Skelette in den meisten Fällen. Was geliehen ist, stimmt nie ganz, wenn es ankommt. Es beginnt und endet in der Kampfstellung des anderen Modells. Es weiß nichts davon, was dieses Modell in den Händen trägt. Und seine Füße treffen nicht immer den Boden dieses Modells. Diese Seite leiht zwei Angriffe und nimmt sich diese drei Dinge der Reihe nach vor.</p>
+<p>Die Schritte folgen einer Aufnahme, und jeder nennt, was gedrückt wurde und warum es funktioniert. Der Ritter ist <code>two_handed_obsidian_knight_sword_set.wem</code> im Ordner <code>samples</code>, der mit dem Programm kommt: die Datei, mit der <a href="tutorial-sword.html">Ein Schwert in der Hand des Ritters</a> endet. <code>two_handed_obsidian_knight_attack_set.wem</code> im selben Ordner ist das Modell, wie diese Aufnahme es am Ende speichert. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href="index.html">Das Fenster</a>, und <a href="workshop.html">Werkstatt</a> und <a href="animations.html">Animationen</a> für die zwei Arbeitsbereiche dieser Seite.</p>
+<div class="note"><p><strong>Diese Seite braucht das Spiel.</strong> Die zwei Angriffe werden vom Klingenmeister der Definitive Edition von Warcraft III genommen, den das Programm in Schritt 2 aus den eigenen Dateien des Spiels liest. Ohne das Spiel hat Schritt 2 einen anderen Weg, für eine eigene Modelldatei, und die fertige Beispieldatei zeigt, wo die Seite endet.</p></div>
+<div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen wurden gekürzt.</p></div>
+<div class="note warn"><p><strong>Ein bernsteinfarben umrandeter Kasten ist eine Warnung.</strong> Unten stehen zwei, in den Schritten 13 und 17, jede über etwas, das die Aufnahme tut und ohne das die Arbeit besser auskommt.</p></div>
+
+<h2 id="tools">Was dabei verwendet wird</h2>
+<p>Acht Dinge, in den eigenen Worten des Programms. Die Schritte unten sagen, wann jedes gedrückt wird.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Werkzeug</th><th>Wo</th><th>Was das Programm dazu sagt</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Animationsübertragung</span></td><td>Das Auswahlfeld <span class="ui">Werkzeug</span> oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Übernimm Dinge aus anderen Modellen. Die Animationsübertragung spielt die Animationen eines anderen Modells auf dem Skelett dieses Modells ab: Modell wählen, festlegen, was übernommen wird, und unten prüfen, welcher Knoten welchen bewegt.</td><td></td></tr>
+      <tr><td><span class="ui">Animationsebenen</span></td><td>Das Auswahlfeld <span class="ui">Werkzeug</span> oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Andere Animationen über eine Hauptanimation legen, jede über einen Teil ihrer Spuren und mit einem Gewicht, das über die Zeit gekeyt wird, und dann das, was das Ansichtsfenster zeigt, in eine neue Animation backen.</td><td></td></tr>
+      <tr><td><span class="ui">Keys reduzieren</span></td><td>Das Auswahlfeld <span class="ui">Werkzeug</span> oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Entfernt die Keys, ohne die sich nichts, was das Modell zeichnet, in irgendeinem Frame weiter als die Toleranz bewegt. Das Ansichtsfenster zeigt das Ergebnis; das Modell ändert sich erst mit Übernehmen.</td><td></td></tr>
+      <tr><td><span class="ui">Liste</span></td><td>Gruppe <span class="ui">Auswahl</span> des Menübands, in <span class="ui">Animationen</span></td><td>Aus einer Liste aller Knoten des Modells auswählen: Zeilen im Baum anklicken (Strg und Umschalt fügen hinzu), dann Auswählen.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Key setzen</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die ausgewählten Knoten an ihrer jetzigen Stelle keyen, auf den Kanälen, die der Filter zeigt</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Key kopieren</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet mit der Quelle, von der zuletzt kopiert wurde.</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Auto-IK</span></td><td>Gruppe <span class="ui">Transformieren</span> des Menübands, in <span class="ui">Animationen</span></td><td>Auto-IK: Verschieben greift mit Hand oder Fuß, schwenkt Knie oder Ellbogen und bewegt den Körper, während aufgesetzte Füße stehen bleiben; Drehen dreht den Körper. Alles andere greift mit einer Kette: Bild auf und Bild ab stellen ihre Länge ein.</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Sequenzen</span></td><td>Gruppe <span class="ui">Animation</span> des Menübands, in <span class="ui">Animationen</span></td><td>Animationen und globale Schleifen des Modells anlegen, duplizieren, umkehren und löschen und ihre Namen, Längen und Optionen bearbeiten</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Fünf Wörter tragen die Seite. Der <strong>Spender</strong> ist das Modell, aus dem die Animationen genommen werden. Eine <strong>Ebene</strong> ist eine Animation, die über eine andere gelegt wird, und ihr <strong>Gewicht</strong> sagt, wie viel von der Ebene zu sehen ist, von 0 bis 1. Ein <strong>Key</strong> ist ein Wert, der für einen Moment einer Animation geschrieben ist. Die <strong>Kampfstellung</strong> ist die Pose, in der der Ritter zwischen zwei Schwüngen wartet, sein <code>Stand Ready 1</code>.</p>
+<p>Die Seite hat fünf Teile:</p>
+<ul>
+  <li><a href="#open">Leihen</a>, Schritte 1 bis 3: Die zwei Angriffe werden vom Klingenmeister herübergeholt.</li>
+  <li><a href="#main">Überblenden</a>, Schritte 4 bis 9: Die Kampfstellung des Ritters wird über die zwei Enden jedes Angriffs gelegt, und das Ergebnis wird als neue Animation geschrieben.</li>
+  <li><a href="#reduce">Ausdünnen</a>, Schritt 10: Die Keys, die für nichts gebraucht werden, werden herausgenommen.</li>
+  <li><a href="#bone">Von Hand</a>, Schritte 11 bis 19: beide Hände am Schwert, die Klinge so gedreht, dass sie schneidet, und der vordere Fuß aus dem Boden gehoben.</li>
+  <li><a href="#again">Aufräumen</a>, Schritte 20 bis 22: die Keys noch einmal ausgedünnt, die geliehenen Animationen gelöscht, die neuen benannt und die Datei gespeichert.</li>
+</ul>
+<p>Nichts hier ist schwer zurückzunehmen. Jeder Druck ist ein Schritt für <span class="ui">Rückgängig</span> (<kbd>Strg</kbd>+<kbd>Z</kbd>), und die Datei auf der Festplatte wird bis Schritt 22 nicht angerührt.</p>
+
+<p class="eyebrow">Teil 1 · Leihen</p>
+<h2 id="open">1. Den Ritter öffnen</h2>
+<ol>
+  <li>Drücke <span class="ui">Öffnen</span> im Menüband (<kbd>Strg</kbd>+<kbd>O</kbd>) und wähle <code>two_handed_obsidian_knight_sword_set.wem</code> im Ordner <code>samples</code>.</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-profile-box.webp" width="560" height="177" loading="lazy" alt="Der Dialog Als Profil öffnen: der Name der Datei, die Frage, als welches Profil das Modell geöffnet werden soll, und drei Optionen, Warcraft III (Classic), Warcraft III (Reforged) und Warcraft III (Definitive Edition), jede mit dem Vermerk in der Datei, die dritte gewählt, über den Schaltflächen Öffnen und Abbrechen.">
+    <figcaption>Die Frage, wie sie kommt.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>Ein Dialog fragt, als welches Profil die Datei geöffnet werden soll. Diese Datei trägt drei, <span class="ui">Warcraft III (Classic)</span>, <span class="ui">Warcraft III (Reforged)</span> und <span class="ui">Warcraft III (Definitive Edition)</span>, jedes mit „in der Datei“ markiert, und das dritte ist gewählt, wenn sich der Dialog öffnet. Lass es so und drücke <span class="ui">Öffnen</span>.</li>
+      <li>Der Ritter steht in der <span class="ui">Vorschau</span> und spielt <code>Stand 1</code>, das Schwert quer vor der Brust in der linken Hand, wo das letzte Tutorial es hingelegt hat. Oben rechts im Fenster steht „Bearbeitung als Warcraft III (Definitive Edition)“.</li>
+      <li>Öffne die Liste <span class="ui">Animation</span> im Menüband und drehe das Mausrad bis an ihr Ende, wie es der Clip oben auf der Seite tut. Sie enthält 23 Animationen: Stand-Animationen, eine Gehanimation, einen Tod, eine Reihe von Cinematic-Posen, ein <code>Stand Ready 1</code> und ein <code>Stand Victory 1</code>. Ein Angriff ist nicht dabei.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-open-play.webp"><img src="../img/attack-open.webp" width="1280" height="740" loading="lazy" alt="Der eben geöffnete Ritter in der Vorschau, von links vorn oben gesehen, das Schwert quer vor der Brust, ein Tab über der Ansicht, und oben rechts im Fenster die Worte Bearbeitung als Warcraft III (Definitive Edition)."></a>
+  <figcaption><span class="ui">Öffnen</span>, die Datei, die Frage, und der Ritter in der <span class="ui">Vorschau</span>.</figcaption>
+</figure>
+
+<h2 id="donor">2. Den Spender wählen</h2>
+<p>Die Animationen kommen aus einem anderen Modell, dem Spender. Hier ist es der Klingenmeister, der Held der Orcs. Sein Skelett ist aus derselben Familie wie das des Ritters: Die meisten ihrer Knochen tragen dieselben Namen.</p>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Werkstatt</span>. Ihr Panel öffnet sich mit dem ersten Werkzeug seines Auswahlfelds <span class="ui">Werkzeug</span>, <span class="ui">Animationsübertragung</span>, und sagt: „Kein Modell gewählt.“ Steht das Panel auf einem anderen Werkzeug, einem, das früher benutzt wurde, wähle in diesem Auswahlfeld <span class="ui">Animationsübertragung</span>.</li>
+  <li>Drücke <span class="ui">Aus dem Speicher</span>: „Öffnet den Speicher-Explorer; ein Doppelklick auf ein Modell (.mdx, .mdl, .m2 oder .m3) übernimmt dessen Animationen. Texturen und Animationsdateien werden aus demselben Speicher gelesen.“ Der <span class="ui">Speicher-Explorer</span> öffnet sich über der Ansicht, und eine Zeile im Panel sagt, worauf es wartet: „Doppelklicke im Speicher-Explorer auf ein Modell, um es als Spender zu verwenden.“</li>
+  <li>Finde die Datei des Klingenmeisters. In der Aufnahme öffnet sich der Explorer dort, wo er zuletzt benutzt wurde, auf der Datei selbst. Um von oben dorthin zu kommen, wähle Warcraft III im Auswahlfeld mit der Beschriftung „Game“ und tippe <code>heroblademaster</code> in das Feld, in dem „Filter“ steht. Der Baum behält nur die Ordner, die einen Treffer enthalten. Klappe <code>_de.w3mod</code> auf, dann <code>units</code>, <code>orc</code> und <code>heroblademaster</code>, und klicke auf <code>heroblademaster.mdx</code>: Die rechte Seite des Explorers zeigt den Pfad und das Modell.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/attack-explorer.webp" width="870" height="800" loading="lazy" alt="Der Speicher-Explorer: das Auswahlfeld „Game“ auf Warcraft III, Häkchen bei „Models“ und „Effects“, ein leeres Feld „Filter“, ein Baum von Ordnern, in dem heroblademaster aufgeklappt und heroblademaster.mdx markiert ist, und rechts der Pfad _de.w3mod\units\orc\heroblademaster\heroblademaster.mdx über einem kleinen Bild des Klingenmeisters, eines grünen Orcs mit einem Banner auf dem Rücken und einer langen gebogenen Klinge.">
+  <figcaption>Der <span class="ui">Speicher-Explorer</span> auf der Datei des Klingenmeisters.</figcaption>
+</figure>
+<ol start="4">
+  <li>Doppelklicke auf die Datei. Nach ein, zwei Sekunden nennt das Panel den Spender, <code>heroblademaster</code>, und zählt ihn: „167 Knoten, 16 Animationen“. Schließe den Explorer mit dem Kreuz oben rechts.</li>
+  <li>Der Ritter tut schon etwas Neues. <span class="ui">Vorschau</span> ist angehakt, wie das Werkzeug kommt, also spielt die erste Animation in der Liste des Spenders, sein <code>Stand 2</code>, auf dem Skelett des Ritters. Am Modell hat sich noch nichts geändert.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-donor-play.webp"><img src="../img/attack-donor.webp" width="1280" height="740" loading="lazy" alt="Die Werkstatt mit einem gewählten Spender: der Ritter in der Ansicht in einer Pose, die nicht seine eigene ist, die Füße auseinander, das Schwert waagerecht auf Hüfthöhe vorgestreckt und die rechte Hand neben den Kopf gehoben, und das Panel nennt heroblademaster, 167 Knoten und 16 Animationen, über einer Liste von Animationen, die alle angehakt sind."></a>
+  <figcaption><span class="ui">Werkstatt</span>, <span class="ui">Aus dem Speicher</span>, ein Doppelklick, und der Spender im Panel.</figcaption>
+</figure>
+<div class="note"><p><strong>Die anderen zwei Wege.</strong> <span class="ui">Modell wählen</span> nimmt eine Modelldatei von der Festplatte: „Eine .wem-, .mdx-, .mdl-, .m3-, .m2-, Diablo-III-.acr- oder -.app- oder glTF-Datei, aus der Animationen übernommen werden.“ <span class="ui">Aus offenem Tab</span> nimmt ein Modell, das in einem anderen Tab des Programms geöffnet ist. Beide taugen, wo das Spiel nicht zur Hand ist.</p></div>
+
+<h2 id="transfer">3. Ausprobieren, wählen, übertragen</h2>
+<ol>
+  <li>Wähle unter <span class="ui">Animationen</span> die Option <span class="ui">Ausgewählte</span>: „Nur die in der Liste angehakten Animationen werden übernommen.“ Jedes Häkchen in der Liste verschwindet. Nach diesem Druck steht das Fenster etwa zwei Sekunden still, und nach jedem der nächsten zwei ebenso. Das Programm arbeitet, auch wenn nichts auf dem Bildschirm es sagt.</li>
+  <li>Klicke in der Liste auf den Namen <code>Attack 1</code>. Ein Klick auf einen Namen spielt diese Animation auf dem Ritter ab: „Spielt die markierte Animation auf diesem Modell ab, mit diesen Einstellungen übertragen, ohne das Modell zu ändern.“ Der Ritter duckt sich in die Kampfstellung des Klingenmeisters, wirft das Schwert über den Kopf hoch und hackt nach unten, wieder und wieder.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-preview-play.webp"><img src="../img/attack-preview.webp" width="1280" height="790" loading="lazy" alt="Die Animationsübertragung mit der gewählten Option Ausgewählte: der Ritter in der Ansicht mit beiden Armen oben und dem Schwert waagerecht über dem Helm, und in der Liste die Zeile Attack 1, leuchtend und angehakt, zwischen Zeilen, die es nicht sind."></a>
+  <figcaption><span class="ui">Ausgewählte</span>, ein Klick auf <code>Attack 1</code>, und ein Häkchen.</figcaption>
+</figure>
+<ol start="3">
+  <li>Hake das Kästchen vor <code>Attack 1</code> an. Drehe das Mausrad über der Liste, bis <code>Attack 2</code> in Sicht kommt, ein paar Zeilen weiter unten, und hake auch sein Kästchen an. Die Aufnahme hakt den zweiten ungesehen an. Ein Klick auf seinen Namen davor kostet zwei Sekunden und zeigt, was genommen wird.</li>
+  <li>Lass den Rest, wie er kommt: <span class="ui">Hinzufügen</span> und die Häkchen bei <span class="ui">Wurzelbewegung</span>, <span class="ui">Bindepose angleichen</span> und <span class="ui">Skalierungsschlüssel</span>.</li>
+  <li>Drücke <span class="ui">Übertragen</span>: „Übernimmt die Animationen als ein Rückgängig-Schritt.“ Eine Zeile unter der Schaltfläche antwortet, der Name des Tabs bekommt einen Punkt für eine Änderung, die nicht gespeichert ist, und <span class="ui">Rückgängig</span> leuchtet im Menüband auf.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-transfer-play.webp"><img src="../img/attack-transfer.webp" width="1280" height="785" loading="lazy" alt="Die Werkstatt nach der Übertragung: der Ritter tief im geliehenen Angriff, ein Punkt neben dem Namen des Tabs, Rückgängig leuchtet im Menüband, und im Panel ist Attack 2 in der Liste angehakt, und unter der Schaltfläche Übertragen stehen zwei graue Ergebniszeilen."></a>
+  <figcaption>Ein Dreh am Mausrad, ein zweites Häkchen, und <span class="ui">Übertragen</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="Das Panel der Animationsübertragung nach dem Druck: heroblademaster, 167 Knoten, 16 Animationen; Ausgewählte; die Liste mit angehaktem Attack 2; Hinzufügen; Häkchen bei Wurzelbewegung, Bindepose angleichen, Skalierungsschlüssel und Vorschau und keines bei Ab Stand; die Schaltfläche Übertragen; und darunter die Zeile Übertragen: 2 hinzugefügt, 0 ersetzt, 0 entfernt, 2924 Schlüssel. Der Spender wurde um 2 Grad in diese Richtung gedreht und seine Fortbewegung x0.83 skaliert. Unter Entsprechung: 66 von 82 zugeordnet, über einer Tabelle der Knochen dieses Modells, neben jedem der Knochen des Spenders.">
+    <figcaption>Das Panel, wenn es fertig ist.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>„Übertragen: 2 hinzugefügt, 0 ersetzt, 0 entfernt, 2924 Schlüssel.“</strong> Der Ritter hat nun 25 Animationen, und <code>Attack 1</code> und <code>Attack 2</code> sind in jeder Liste die letzten zwei. Nichts wurde Key für Key kopiert: Jeder Angriff wurde auf dem Klingenmeister abgespielt, und was dessen Knochen taten, wurde als Keys für die des Ritters geschrieben.</li>
+      <li><strong>„Der Spender wurde um 2 Grad in diese Richtung gedreht und seine Fortbewegung x0.83 skaliert.“</strong> Die zwei Modelle blicken nicht ganz in dieselbe Richtung, und der Ritter ist der kleinere von beiden, also werden die Schritte, die der Klingenmeister macht, auf die Größe des Ritters gekürzt. Das ist die <span class="ui">Wurzelbewegung</span> bei der Arbeit: „Der Körper übernimmt die Fortbewegung des Spenders, skaliert mit den Höhen der beiden Figuren.“</li>
+      <li><strong>„66 von 82 zugeordnet“</strong>, über der Tabelle <span class="ui">Entsprechung</span>, sagt, wie viele Knochen des Ritters einen Knochen des Spenders gefunden haben, dem sie folgen. Die Tabelle sagt, welche: ein grüner Punkt und ein Name, wo ein Paar gebildet wurde, <span class="ui">(keiner)</span>, wo der Spender nichts zu bieten hat, wie in den Zeilen des Helms und seines Helmbuschs. Die Aufnahme nimmt die Paare, wie das Werkzeug sie gebildet hat.</li>
+      <li><strong>Das Schwert.</strong> Die Übertragung gibt dem Knochen des Schwerts keine Keys des Spenders. Was eine Übertragung in einer neuen Animation ohne Keys lässt, füllt sie aus dem eigenen <code>Stand 1</code> dieses Modells auf: hier die Verknüpfung mit der linken Hand und den Key des Griffs, wie das letzte Tutorial sie hinterlassen hat. Also geht das Schwert durch beide Angriffe mit der Hand mit, ohne einen einzigen Druck.</li>
+    </ul>
+    <div class="note"><p><strong><span class="ui">Spursets</span>, im Vorbeigehen.</strong> Auf dem Weg zum nächsten Werkzeug öffnet die Aufnahme das Auswahlfeld <span class="ui">Werkzeug</span>, schaut bei <span class="ui">Spursets</span> hinein und drückt dort nichts. Die Datei hat ein Set, <code>LowerBody</code>, und eine Ebene des nächsten Teils ließe sich auf dessen Spuren beschränken. Diese Seite legt jede Spur.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">Teil 2 · Überblenden</p>
+<h2 id="main">4. Eine Hauptanimation</h2>
+<p>Warcraft III spielt das <code>Stand Ready</code> einer Einheit, während sie zwischen zwei Schwüngen wartet. Ein geliehener Angriff beginnt und endet dort, wo der Klingenmeister steht: tief, mit dem Schwert in einer Hand. Nach dem eigenen <code>Stand Ready 1</code> des Ritters abgespielt, würde er an beiden Enden springen.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-starts.webp" width="760" height="780" loading="lazy" alt="Der Ritter von vorn beim ersten Frame des geliehenen Angriffs: die Knie gebeugt, das Schwert allein in der linken Hand, schräg vor dem Körper nach oben gerichtet, und die rechte Hand nicht am Griff.">
+    <figcaption>Der erste Frame des geliehenen <code>Attack 1</code>.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-stance.webp" width="760" height="780" loading="lazy" alt="Der Ritter von vorn in seiner eigenen Kampfstellung: aufrecht, beide Fäuste am Griff vor der Brust, und das Schwert steht senkrecht vor seinem Gesicht.">
+    <figcaption><code>Stand Ready 1</code>, das eigene des Ritters.</figcaption>
+  </figure>
+</div>
+<p>Das Werkzeug <span class="ui">Animationsebenen</span> behebt das. Es spielt eine Animation ab, die Hauptanimation, und legt andere darüber, jede mit einem Gewicht: Bei 1 ist die Ebene zu sehen und das, was darunter liegt, nicht, bei 0 ist es umgekehrt. Hier ist der Angriff die Hauptanimation und die Kampfstellung die Ebene, und nicht umgekehrt, weil die neue Animation die Einstellungen der Hauptanimation bekommt: zum Beispiel, ob sie in einer Schleife spielt, und ein Angriff tut das nicht.</p>
+<ol>
+  <li>Öffne das Auswahlfeld <span class="ui">Werkzeug</span> und wähle <span class="ui">Animationsebenen</span>. Das Panel sagt, wofür das Werkzeug da ist, und bietet ein Auswahlfeld an, <span class="ui">Hauptanimation</span>. Unter der Ansicht öffnet sich eine Leiste mit einem Zeitlineal.</li>
+  <li>Öffne das Auswahlfeld, in dem <span class="ui">Animation wählen</span> steht, drehe das Mausrad bis ans Ende seiner Liste und wähle <code>Attack 1</code>.</li>
+  <li>Das Panel füllt sich: eine <span class="ui">Länge</span> von 1167 ms, eine Liste von Ebenen, in der nichts steht, und am Fuß, unter <span class="ui">Backen</span>, der Name, den das Ergebnis bekommen wird, <code>Attack 1 Geschichtet</code>. Die Leiste hat zwei Balken, die neue Animation in Rot über der Hauptanimation in Violett. Der Ritter spielt den Angriff allein, immer wieder.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="Animationsebenen mit einer Hauptanimation: der Ritter tief gebeugt am Ende des Angriffs, im Panel stehen Attack 1, eine Länge von 1167 ms und Noch keine Ebenen, und unter der Ansicht eine Leiste mit einem roten Balken namens Attack 1 Geschichtet über einem violetten namens Attack 1."></a>
+  <figcaption><span class="ui">Animationsebenen</span>, und <code>Attack 1</code> als <span class="ui">Hauptanimation</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Die Leiste öffnet sich mit einer Zehntelsekunde.</strong> Ihr Lineal läuft von 0 bis .1, also laufen beide Balken rechts aus ihr hinaus. Schritt 5 passt sie ein.</p></div>
+
+<h2 id="layer">5. Die Kampfstellung darüberlegen</h2>
+<ol>
+  <li>Öffne <span class="ui">Ebene hinzufügen</span> und wähle <code>Stand Ready 1</code>, kurz vor dem Ende der Liste. Der Angriff ist weg, und der Ritter steht in seiner Kampfstellung und atmet. Eine Ebene kommt mit einem Gewicht von 1, über jeder Spur, für ihre ganze Länge: Sie verdeckt die Hauptanimation vollständig.</li>
+  <li>Drücke die quadratische Schaltfläche neben der Anzeige der Leiste, <span class="ui">Einpassen</span>: „Alle Balken in den Streifen einpassen. Das Mausrad zoomt; Umschalt+Mausrad oder die mittlere Taste verschiebt“. Das Lineal läuft nun bis 1.5 s, und die drei Balken sind ganz zu sehen. Der Hauptbalken endet bei 1.167 s. Die Ebene und die neue Animation enden bei 1.5 s, und so lang ist <code>Stand Ready 1</code>.</li>
+  <li>Ziehe das rechte Ende des Balkens der Ebene nach links, bis zum Ende des Hauptbalkens. Eine Beschriftung am Zeiger zählt die Länge des Balkens mit, während du ziehst. Lass los, wenn dort 1.167 s steht. Bei <span class="ui">Länge</span> steht wieder 1167 ms, oben im Panel und in den eigenen Zeilen der Ebene.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-layer-play.webp"><img src="../img/attack-layer.webp" width="1280" height="785" loading="lazy" alt="Animationsebenen mit einer Ebene: der Ritter aufrecht in seiner Kampfstellung, das Panel listet die Ebene Stand Ready 1 mit ihren Zeilen und einem Gewichtsgraphen auf, der eine einzige flache Linie ist, und auf der Leiste drei Balken, rot, violett und orange, die alle bei 1.167 enden, auf einem Lineal, das bis 1.5 läuft."></a>
+  <figcaption><span class="ui">Ebene hinzufügen</span>, <span class="ui">Einpassen</span>, und der Balken der Ebene, auf die Länge des Angriffs gekürzt.</figcaption>
+</figure>
+<ul>
+  <li><strong><span class="ui">Animation</span> und <span class="ui">Spuren</span></strong>: die Animation, die die Ebene abspielt, und welche ihrer Spuren sie legt. Das zweite bleibt auf <span class="ui">Alle Spuren</span>.</li>
+  <li><strong><span class="ui">Start</span>, <span class="ui">Länge</span> und <span class="ui">Tempo</span></strong>: der Balken auf der Leiste, als Zahlen. <span class="ui">Wiederholen</span> ist angehakt, wenn die Ebene entsteht: „Nach einem Zyklus beginnt die Animation von vorn; aus, hält sie ihr letztes Bild“.</li>
+  <li><strong><span class="ui">Einblenden</span> und <span class="ui">Ausblenden</span></strong>: „Wie lange die Ebene am Anfang ihres Balkens ein- und am Ende ausblendet, zusätzlich zu ihrem Gewicht“. Beide bleiben bei 0. Sie blenden eine Ebene ein, wo sie beginnt, und aus, wo sie endet, und diese Ebene wird andersherum gebraucht: an ihren zwei Enden, und nicht dazwischen.</li>
+  <li><strong><span class="ui">Gewicht</span></strong>: ein Graph des Gewichts der Ebene über die Länge der neuen Animation. So, wie die Ebene kommt, ist er eine flache Linie bei 1.0 mit einem Key, am Anfang. Schritt 6 formt sie.</li>
+</ul>
+
+<h2 id="weight">6. Das Gewicht</h2>
+<p>Die Kampfstellung soll den ersten und den letzten Frame haben und den Schwung dazwischen dem Angriff überlassen. Das ist ein Gewicht von 1 an beiden Enden und 0 in der Mitte, und es braucht vier Keys.</p>
+<ol>
+  <li>Drücke <span class="ui">Pause</span> auf der Leiste (<kbd>/</kbd>), während die Anzeige irgendwo in der Mitte des Schwungs ist. Die Aufnahme hält bei 0.760 s an. Die Ansicht zeigt dann, was das Gewicht in diesem Moment tut.</li>
+  <li>Wähle im Auswahlfeld unter <span class="ui">Gewicht</span>, in dem <span class="ui">Linear</span> steht, <span class="ui">Weich</span>: „Wie das Gewicht von einem Key zum nächsten verläuft: gerade, weich aus dem einen Key heraus und in den nächsten hinein, oder gehalten bis zum nächsten“.</li>
+  <li>Drücke <span class="ui">Hinzufügen</span>, das danach weiter leuchtet: „Auf die Gewichtslinie der gewählten Ebene klicken, um sie dort zu keyen, und ziehen, um den Key zu setzen“. Klicke dreimal auf die Linie: ein wenig nach ihrem Anfang, ein wenig vor ihrem Ende und ganz am Ende. Jeder Klick hinterlässt einen Key auf der Linie, bei 1.0 wie der erste. Drücke dann noch einmal <span class="ui">Hinzufügen</span>, um es auszuschalten.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-keys-play.webp"><img src="../img/attack-weight-keys.webp" width="555" height="260" loading="lazy" alt="Die Rubrik Gewicht: das Auswahlfeld auf Weich, die Schaltflächen Key, Hinzufügen und Löschen, von denen Hinzufügen leuchtet, und ein Graph mit einer flachen Linie bei 1.0 und vier Keys darauf, am Anfang, nahe 0.18 s, nahe 1 s und am Ende."></a>
+  <figcaption><span class="ui">Weich</span>, <span class="ui">Hinzufügen</span>, und drei Klicks auf die Linie.</figcaption>
+</figure>
+<ol start="4">
+  <li>Ziehe einen Rahmen um den zweiten Key, von einer leeren Stelle des Graphen aus, um diesen Key allein zu wählen. Ziehe den Key dann gerade nach unten auf die unterste Linie, 0.0.</li>
+  <li>Wähle den dritten Key auf dieselbe Weise und ziehe auch ihn nach unten. Während er nach unten geht, sinkt der Ritter aus seiner Kampfstellung in die tiefe Pose, die der Angriff in diesem Moment hat: Die Ebene hat losgelassen.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-pull-play.webp"><img src="../img/attack-weight-pull.webp" width="1280" height="871" loading="lazy" alt="Animationsebenen, bei 0.760 s angehalten: der Ritter tief gebeugt in der Pose des Angriffs, und im Panel der Gewichtsgraph als Linie, die von 1.0 auf 0.0 fällt, unten entlangläuft und am Ende wieder auf 1.0 steigt."></a>
+  <figcaption>Zwei Keys auf 0 heruntergezogen, und der Angriff scheint durch.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-curve.webp" width="555" height="235" loading="lazy" alt="Der Gewichtsgraph, fertig: eine Linie, die bei 1.0 beginnt, in einem weichen S bis etwa 0.18 s auf 0.0 fällt, bis etwa 1 s auf 0.0 liegt und in einem weichen S zum Ende hin auf 1.0 steigt, mit einem Key an jeder der vier Biegungen.">
+    <figcaption>Die fertige Linie.</figcaption>
+  </figure>
+  <div>
+    <p>Die vier Keys der Aufnahme: 1 am Anfang, 0 bei etwa 0.18 s, 0 bei etwa 1.01 s und 1 am Ende, 1.167 s. Der Graph zeigt keine Zahlen an, also sind die zwei in der Mitte vom Bild abgemessen. Die Kampfstellung hat den Ritter an jedem Ende eine Sechstelsekunde lang, und der Angriff hat ihn für den Rest.</p>
+    <div class="note"><p><strong>Warum <span class="ui">Weich</span>.</strong> Eine weiche Linie verlässt einen Key waagerecht und kommt waagerecht an. Die Kampfstellung lässt sanft los und greift sanft zu, und die Linie schwingt unterwegs nie über 0 oder 1 hinaus.</p></div>
+  </div>
+</div>
+
+<h2 id="play">7. Abspielen, von allen Seiten</h2>
+<ol>
+  <li>Drücke <span class="ui">Abspielen</span> auf der Leiste. Der Ritter steht in seiner Kampfstellung, holt aus, führt den Hieb und ist wieder in seiner Kampfstellung, wenn die Animation endet: der Angriff des Klingenmeisters, zwischen zwei Momenten der eigenen Pose des Ritters.</li>
+  <li>Drehe die Ansicht, während es spielt, und sieh von der Seite und von oben hin.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-blend-look-play.webp"><img src="../img/attack-blend-look.webp" width="720" height="538" loading="lazy" alt="Animationsebenen beim Abspielen des überblendeten Angriffs, von schräg links vor dem Ritter gesehen: der Ritter mitten im Schwung, und die Leiste unter der Ansicht mit ihren drei Balken und dem Abspielkopf, der sie kreuzt."></a>
+  <figcaption>Die Überblendung, abgespielt und von drei Seiten betrachtet.</figcaption>
+</figure>
+
+<h2 id="bake">8. Benennen und backen</h2>
+<p>Was in der Ansicht spielt, wird ausgerechnet, während du zusiehst. Ein Backen schreibt es ins Modell, als neue Animation neben den anderen.</p>
+<ol>
+  <li>Unter <span class="ui">Backen</span>, am Fuß des Panels, enthält ein Feld den Namen, den die neue Animation bekommen wird: <code>Attack 1 Geschichtet</code>. Ziehe darin über das, was auf <code>Attack 1</code> folgt, und tippe <code>New</code>, sodass dort <code>Attack 1 New</code> steht.</li>
+  <li>Drücke <span class="ui">Als neue Animation backen</span>: „Das, was das Ansichtsfenster über die ganze Länge zeigt, in eine neue Animation schreiben, als ein Rückgängig-Schritt. Die Ebenen bleiben, um erneut zu backen“.</li>
+  <li>Eine Zeile unter der Schaltfläche antwortet: „'Attack 1 New' gebacken: 181 Spuren, 6444 Keys“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bake-play.webp"><img src="../img/attack-bake.webp" width="555" height="180" loading="lazy" alt="Der Fuß des Panels der Animationsebenen nach dem Backen: der Name Attack 1 New, eine bernsteinfarbene Zeile darüber, dass eine andere Animation diesen Namen hat, die Schaltfläche Als neue Animation backen und die Zeile 'Attack 1 New' gebacken: 181 Spuren, 6444 Keys."></a>
+  <figcaption>Der Name, die Schaltfläche und die Antwort.</figcaption>
+</figure>
+<div class="note"><p><strong>Die bernsteinfarbene Zeile.</strong> In dem Moment, in dem das Backen fertig ist, erscheint über der Schaltfläche eine Zeile: „Eine andere Animation hat diesen Namen; das Spiel wählt nach Seltenheit zwischen ihnen“. Das Feld enthält noch den Namen, der eben verwendet wurde, und eine Animation dieses Namens gibt es nun. Es ist eine Bemerkung über ein zweites Backen unter demselben Namen, und sie hält nichts auf. Sie verschwindet, sobald das Feld einen Namen enthält, der frei ist.</p></div>
+<div class="note"><p><strong>Die Ebenen bleiben.</strong> Die Balken und das Gewicht gehören dem Werkzeug, nicht dem Modell. Sie bleiben, wie sie sind, solange der Tab offen ist, zum Ändern und erneuten Backen, und eine gespeicherte Datei behält sie nicht. Schritt 9 nutzt das.</p></div>
+
+<h2 id="second">9. Der zweite Angriff</h2>
+<ol>
+  <li>Öffne <span class="ui">Hauptanimation</span> und wähle <code>Attack 2</code>. Es ist jetzt der vorletzte Eintrag der Liste: Die eben gebackene Animation kommt danach.</li>
+  <li>Die Ebene bleibt, wie sie war. Die Zeilen unter der Liste sind nun die des Hauptbalkens, und bei seiner <span class="ui">Länge</span> steht 1133 ms: Dieser Angriff ist zwei Frames kürzer als der erste. Klicke in der Liste unter <span class="ui">Ebenen</span> auf die Zeile der Ebene, um ihre Zeilen und ihren Gewichtsgraphen zurückzubekommen.</li>
+  <li>Ziehe auf der Leiste das rechte Ende des Balkens der Ebene zurück bis zum Ende des Hauptbalkens, 1.133 s. Die <span class="ui">Länge</span> folgt von selbst.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-second-play.webp"><img src="../img/attack-second.webp" width="1280" height="785" loading="lazy" alt="Animationsebenen auf dem zweiten Angriff: im Panel stehen Attack 2 und eine Länge von 1133 ms, darunter die Ebene Stand Ready 1, und auf der Leiste drei Balken, die alle bei 1.133 enden."></a>
+  <figcaption><code>Attack 2</code> als Hauptanimation, und der Balken der Ebene, auf ihre Länge gekürzt.</figcaption>
+</figure>
+<ol start="4">
+  <li>Sieh dir den Gewichtsgraphen an. Die Keys haben ihre Zeiten behalten, also liegt der letzte, bei 1.167 s gesetzt, nun hinter dem Ende, und die Linie wird knapp unter 1 abgeschnitten: Beim letzten Frame hätte die Kampfstellung noch nicht ganz zugegriffen. Ziehe diesen Key nach links, auf das Ende.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-key-past.webp" width="560" height="220" loading="lazy" alt="Der Gewichtsgraph, nachdem der Balken gekürzt wurde: Der letzte Key sitzt im dunklen Rand rechts vom Ende der Animation, und die Linie erreicht das Ende unter 1.0.">
+    <figcaption>Der letzte Key, hinter dem Ende zurückgeblieben.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-key-back.webp" width="560" height="220" loading="lazy" alt="Derselbe Graph mit dem letzten Key auf dem Ende der Animation: Die Linie erreicht 1.0 genau dort.">
+    <figcaption>Derselbe Key, darauf zurückgezogen.</figcaption>
+  </figure>
+</div>
+<ol start="5">
+  <li>Spiele ihn ab. Dieser Angriff ist ein Ausfallschritt: Der Ritter dreht sich weg, um auszuholen, und geht dann tief in den Schritt hinein, das Schwert nach vorn ausgestreckt.</li>
+  <li>Setze den Namen auf <code>Attack 2 New</code> und drücke <span class="ui">Als neue Animation backen</span>: „'Attack 2 New' gebacken: 187 Spuren, 6155 Keys“. Die Aufnahme tippt den Namen, bevor sie die Hauptanimation wechselt, und deshalb zeigt der Clip oben ihn schon im Feld.</li>
+</ol>
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-second-look-play.webp"><img src="../img/attack-second-look.webp" width="540" height="427" loading="lazy" alt="Der Ritter von seiner rechten Seite im überblendeten zweiten Angriff: ein tiefer Ausfallschritt, das vordere Knie gebeugt und das hintere Bein nach hinten gestreckt, das Schwert nach vorn oben gestoßen."></a>
+    <figcaption><code>Attack 2</code> mit der Kampfstellung an seinen zwei Enden.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-second-bake-play.webp"><img src="../img/attack-second-bake.webp" width="555" height="180" loading="lazy" alt="Der Fuß des Panels nach dem zweiten Backen: der Name Attack 2 New, die bernsteinfarbene Zeile, die Schaltfläche und die Zeile 'Attack 2 New' gebacken: 187 Spuren, 6155 Keys."></a>
+    <figcaption>Der zweite Name, und das zweite Backen.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Wenn eine Ebene für eine andere Hauptanimation behalten wird,</strong> prüfe vor dem Backen zwei Dinge: dass ihr Balken dort endet, wo der neue Hauptbalken endet, und dass kein Gewichtskey hinter dem Ende zurückgeblieben ist.</p></div>
+
+<p class="eyebrow">Teil 3 · Ausdünnen</p>
+<h2 id="reduce">10. <span class="ui">Keys reduzieren</span></h2>
+<p>Ein Backen schreibt seine Keys dicht: 6444 und 6155 davon, für jeweils etwas über eine Sekunde Bewegung. So viele lassen sich nicht von Hand bearbeiten, und die meisten von ihnen sagen nichts, was ihre Nachbarn nicht auch sagen.</p>
+<ol>
+  <li>Öffne das Auswahlfeld <span class="ui">Werkzeug</span> und wähle <span class="ui">Keys reduzieren</span>. Damit es beginnt, muss nichts gedrückt werden. Das Panel sagt „Keys werden reduziert“, neben den Menüs oben im Fenster füllt sich ein Balken, und ein paar Sekunden später ist das Ergebnis da.</li>
+  <li>Lies es: „Keys: 40186 -&gt; 26202 (34.8 % weniger)“, und darunter „Größte Bewegung 0.5065 Einheiten (0.407 % der Höhe), RMS 0.0490“. Gezählt wird jede Animation des Modells, nicht die zwei neuen allein, weil <span class="ui">Umfang</span> auf <span class="ui">Alle Animationen</span> steht. Der Ritter in der Ansicht ist der reduzierte, und die kleinen Ringe überall an ihm markieren die Stellen, die sich um mehr als die halbe Toleranz bewegen.</li>
+  <li>Drücke <span class="ui">Übernehmen</span>: „Schreibt die Reduktion als einen Schritt ins Modell, den Rückgängig zurücknimmt.“ Eine Zeile unter der Schaltfläche sagt: „40186 Keys auf 26202 reduziert; nichts bewegt sich weiter als 0.5065 Einheiten.“</li>
+  <li>Das Werkzeug misst dann erneut, am Modell, wie es jetzt ist, und bietet noch etwas mehr an: 26202 Keys auf 25170. Die Aufnahme drückt auch dafür <span class="ui">Übernehmen</span>, und für das nächste Angebot, 25170 auf 24757. Das vierte, 24757 auf 24592, lässt sie stehen.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-play.webp"><img src="../img/attack-reduce.webp" width="1280" height="785" loading="lazy" alt="Keys reduzieren, nachdem dreimal Übernehmen gedrückt wurde: der Ritter mitten im Ausfallschritt, mit kleinen weißen Ringen übersät, und das Panel mit seiner Toleranz bei 0.411 %, dem Ergebnis Keys: 24757 -&gt; 24592 (0.7 % weniger), der Schaltfläche Übernehmen und einer Tabelle der Knochen."></a>
+  <figcaption><span class="ui">Keys reduzieren</span>, das erste Ergebnis, und dreimal <span class="ui">Übernehmen</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-reduced.webp" width="560" height="935" loading="lazy" alt="Das Panel von Keys reduzieren mit seinem ersten Ergebnis: Toleranz 0.411 % = 0.512 Einheiten; Suche auf Ausgewogen und Maß auf Skelett; Kurventangenten neu anpassen angehakt; Umfang auf Alle Animationen; Keys: 40186 -&gt; 26202 (34.8 % weniger); Größte Bewegung 0.5065 Einheiten (0.407 % der Höhe), RMS 0.0490; Zeigen auf Reduziert; die Schaltfläche Übernehmen; und eine Tabelle der Knochen mit ihren Keys vorher und nachher, zuerst die Hüftplatten und der Helmbusch.">
+    <figcaption>Das erste Ergebnis.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Die Toleranz.</strong> Bei <span class="ui">Toleranz</span> steht in der Aufnahme 0.411 %, mit „= 0.512 Einheiten“ daneben: eine halbe Einheit, bei einem Ritter von etwa 125 Einheiten Höhe. Das Programm hatte diese Zahl von früherer Arbeit behalten. Wo das Werkzeug noch nie benutzt wurde, öffnet es sich mit 0.1 %: „Wie weit sich etwas, das das Modell zeichnet, bewegen darf, als Anteil seiner Höhe. 0,1 Prozent sind der Standard: etwa ein Zehntel Einheit bei einem Warcraft-III-Helden.“ Bei 0.1 % fallen weniger Keys weg, und jede Zahl von hier bis zum Ende der Seite fällt höher aus. Stelle sie auf 0.4 %, um Zahlen nahe an denen der Aufnahme zu bekommen.</p></div>
+    <div class="note"><p><strong>Jedes <span class="ui">Übernehmen</span> geht von den Keys aus, wie sie gerade sind.</strong> Das Werkzeug misst gegen das Modell, das es vorfindet. Ein zweiter Druck ist deshalb eine zweite Reduktion derselben Weite, zusätzlich zur ersten, und keine feinere. Ein Druck gibt, was die Zahl sagt. Jeder weitere Druck gibt für ein paar hundert Keys noch etwas mehr Genauigkeit auf.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">Teil 4 · Von Hand</p>
+<h2 id="bone">11. Den Knochen des Schwerts finden</h2>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Animationen</span>. Das Skelett wird über den Ritter gezeichnet, und unter der Ansicht öffnet sich eine Zeitleiste.</li>
+  <li>Öffne das Auswahlfeld links auf der Zeitleiste. Die zwei gebackenen Animationen sind die letzten zwei in seiner Liste. Wähle <code>Attack 1 New</code>. Die Anzeige über der Zeitleiste sagt „0 / 70“: siebzig Frames, bei sechzig pro Sekunde.</li>
+  <li>Drücke <span class="ui">Liste</span> in der Gruppe <span class="ui">Auswahl</span> des Menübands (<kbd>L</kbd>). Finde im Baum die Zeile <code>Wep01_L0_0_jnt</code>, kurz vor seinem Ende, klicke darauf und drücke <span class="ui">Auswählen</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bone-play.webp"><img src="../img/attack-bone.webp" width="1280" height="740" loading="lazy" alt="Animationen auf Attack 1 New bei Frame 0: der Ritter in seiner Kampfstellung von seiner rechten Seite, sein Skelett über ihn gezeichnet und das Gizmo Verschieben an der Parierstange des Schwerts, die Zeitleiste unter der Ansicht mit Keys allein bei Frame 0, und das Panel auf Wep01_L0_0_jnt."></a>
+  <figcaption><span class="ui">Animationen</span>, <code>Attack 1 New</code>, und der Knochen des Schwerts, aus der Liste gewählt.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-bone-panel.webp" width="330" height="640" loading="lazy" alt="Das Panel Animation auf dem Knochen des Schwerts: Wep01_L0_0_jnt, Knochen; Attack 1 New, 0.000 s; Position -3.935, -15.618 und 1.773; Rotation 0.37°, 4.54° und -4.70°; Skalierung dreimal 1.000; und unter Constraints die Zeilen Verknüpfung 1 · Gewicht bei 1.000 und Verknüpfung 1 · arm_L0_en und Verknüpfung 1 · arm_R0_en bei je 0.500, jede mit einem Stift an ihrem rechten Ende.">
+    <figcaption>Das Panel auf dem Knochen des Schwerts.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>Das Panel ist auf dem Knochen des Schwerts. Bei <span class="ui">Position</span> und <span class="ui">Rotation</span> steht der Griff aus dem letzten Tutorial: -3.935, -15.618 und 1.773, und 0.37°, 4.54° und -4.70°. Unter <span class="ui">Constraints</span> steht in den zwei Quellenzeilen der Verknüpfung je 0.500. Bei diesem Frame teilen sich beide Hände das Schwert, wie in <code>Stand Ready 1</code>.</li>
+    </ol>
+  </div>
+</div>
+
+<h2 id="hands">12. Beide Hände, von Anfang bis Ende</h2>
+<p>Das ist Frame 0. Weiter drinnen hat das Backen etwas anderes hinterlassen. Die Anteile einer Verknüpfung werden nicht überblendet. Wo das Gewicht der Ebene über der Hälfte liegt, nimmt das Backen die Anteile der Ebene, die Hälfte für jede Hand. Wo es darunter liegt, nimmt es die des Angriffs, und das sind die Häkchen des letzten Tutorials: alles für die linke Hand. Also sind die zwei Spuren der Quellen als Stufen herausgekommen, und für die Mitte des Schwungs schließt sich die rechte Faust um den Griff und trägt nichts.</p>
+<ol>
+  <li>Drücke im Panel den Stift am rechten Ende der Zeile <code>Verknüpfung 1 · arm_L0_en</code>: „Die Kurven dieser Spur in einem eigenen Fenster öffnen“. Ein kleines Fenster öffnet sich auf dieser einen Spur. Die Linie liegt bei 0.5, steigt bei 0.091 s in einer Stufe auf 1.0 und fällt bei 1.088 s in einer Stufe wieder auf 0.5.</li>
+  <li>Ziehe einen Rahmen um den Key bei 0.091 s. Felder unter dem Graphen geben seine Zeit und seinen Wert an, 0.091 und 1.000. Drücke <kbd>Entf</kbd>.</li>
+  <li>Ziehe einen Rahmen um den letzten Key, bei 1.088 s, und drücke noch einmal <kbd>Entf</kbd>. Ein Key bleibt übrig, 0.5 am Anfang, und die Linie ist waagerecht. Schließe das Fenster.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-hands-play.webp"><img src="../img/attack-hands.webp" width="520" height="310" loading="lazy" alt="Das Kurvenfenster mit dem Titel Verknüpfung 1 · arm_L0_end_jnt · Aktiv · Wep01_L0_0_jnt, auf Attack 1 New: eine waagerechte Linie am Fuß seines Graphen, mit einem einzigen Key am Anfang."></a>
+  <figcaption>Die Kurve der linken Hand: ein Rahmen um einen Key, <kbd>Entf</kbd>, und dasselbe für den nächsten.</figcaption>
+</figure>
+<ol start="4">
+  <li>Tue dasselbe für die Zeile <code>Verknüpfung 1 · arm_R0_en</code>. Ihre Kurve ist das Spiegelbild der ersten: 0.5, bei 0.091 s hinunter auf 0 und bei 1.088 s wieder hinauf auf 0.5.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-right-before.webp" width="500" height="300" loading="lazy" alt="Die Kurve der rechten Hand, wie das Backen sie hinterlassen hat: 0.5 am Anfang, eine Stufe hinunter auf 0.0 bei 0.091 s und eine Stufe zurück hinauf auf 0.5 kurz vor dem Ende, mit einem Key an jeder.">
+    <figcaption>Der Anteil der rechten Hand, wie gebacken.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-right-after.webp" width="500" height="300" loading="lazy" alt="Dieselbe Kurve mit einem übrigen Key: eine waagerechte Linie bei 0.5 von Anfang bis Ende.">
+    <figcaption>Dieselbe, ohne ihre zwei späteren Keys.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Der Tastendruck ist nicht zu sehen.</strong> Im Clip verschwindet jeder der Keys, während der Zeiger stillsteht: Das ist <kbd>Entf</kbd>. Sind sie weg, hat jede Hand vom ersten Frame bis zum letzten die Hälfte des Schwerts, und das Schwert liegt zwischen den zwei Fäusten, während sie sich bewegen.</p></div>
+
+<h2 id="roll">13. Die Klinge so drehen, dass ihre Schneide vorangeht</h2>
+<p>Der eigene Knochen des Schwerts hat noch den einen Key des letzten Tutorials, den Griff. Er passt zu einem Schwert, das ruhig gehalten wird. Durch den Hieb hindurch lässt er die Klinge mit der flachen Seite voran laufen, und ein Schwert schneidet mit der Schneide. Also wird die Klinge dort, wo der Schwung beginnt, um ihre eigene Länge gerollt, und die Rolldrehung wird durch den Hieb hindurch gehalten.</p>
+<ol>
+  <li>Ziehe den Abspielkopf die Zeitleiste entlang zu Frame 15, dem höchsten Punkt des Ausholens. Die Anzeige sagt „15 / 70“.</li>
+  <li>Drücke <span class="ui">Drehen</span> (<kbd>E</kbd>). Öffne in der Gruppe <span class="ui">Transformieren</span> des Menübands das Auswahlfeld <span class="ui">Raum</span> und wähle <span class="ui">Lokal</span>. Die Ringe stehen nun auf den eigenen Achsen des Schwerts, und der blaue dreht um die Länge der Klinge.</li>
+  <li>Ziehe den blauen Ring. Eine Anzeige neben dem Gizmo zählt die Drehung mit. Die Aufnahme braucht dreimal Ziehen, bis es sitzt, „X -58.8°“, „X -77.0°“ und dann zurück um „X +34.6°“: 101° insgesamt, wobei <span class="ui">Rotation</span> bei -78.41°, 160.94° und -155.94° endet. Bei Frame 15 zeigt sich ein Key.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-play.webp"><img src="../img/attack-roll.webp" width="1280" height="785" loading="lazy" alt="Animationen bei Frame 15 von Attack 1 New: der Ritter mit dem Rücken zur Ansicht und dem Schwert über der Schulter, die Ringe des Gizmos Drehen um die Parierstange des Schwerts, im Menüband leuchtet Drehen und Raum steht auf Lokal, Keys bei den Frames 0 und 15 auf der Zeitleiste, und bei Rotation im Panel steht -78.41°, 160.94° und -155.94°."></a>
+  <figcaption>Frame 15, <span class="ui">Drehen</span>, <span class="ui">Lokal</span>, und dreimal Ziehen an einem Ring.</figcaption>
+</figure>
+<ol start="4">
+  <li>Ziehe den Abspielkopf zu Frame 25, wo der Hieb herunterkommt, und drücke <span class="ui">Key setzen</span> (<kbd>K</kbd>). Nichts bewegt sich. Der Key hält die Rolldrehung, wie sie ist, damit das, was als Nächstes getan wird, nicht in den Hieb zurückreicht.</li>
+  <li>Ziehe weiter zu Frame 35, dem Ende des Hiebs. Ziehe den Ring, der zur Kamera zeigt, um ein paar Grad, „Y -6.3°“ in der Aufnahme: Die Spitze der Klinge senkt sich zum Boden hin.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-hold-play.webp"><img src="../img/attack-roll-hold.webp" width="1280" height="785" loading="lazy" alt="Animationen bei Frame 35: der Ritter tief im Ausfallschritt, das Schwert waagerecht vorgestreckt, ein Ring des Gizmos leuchtet, und Keys bei den Frames 0, 15, 25 und 35 auf der Zeitleiste."></a>
+  <figcaption>Ein Key bei 25, der die Rolldrehung hält, und eine kleine Drehung bei 35.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-blade-before.webp" width="960" height="700" loading="lazy" alt="Frame 25 vor der Rolldrehung, von rechts oberhalb des Ritters: der Ritter im Ausfallschritt, das Schwert zum linken Bildrand hin ausgestreckt, die Klinge ein dünner dunkler Strich, von der Schneide her gesehen.">
+    <figcaption>Frame 25 vor der Rolldrehung: Die Klinge liegt flach, von dieser Seite ein dünner Strich.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-blade-after.webp" width="960" height="700" loading="lazy" alt="Derselbe Frame aus derselben Kamera nach der Rolldrehung: Die Klinge zeigt ihre breite Fläche.">
+    <figcaption>Danach: Die Klinge steht auf ihrer Schneide und zeigt ihre breite Seite.</figcaption>
+  </figure>
+</div>
+<div class="note warn"><p><strong>Die Aufnahme drückt bei Frame 15 auch <span class="ui">Key setzen</span>, vor dem ersten Ziehen, und der Schritt braucht es nicht.</strong> Das Ziehen an einem Ring schreibt seinen eigenen Key, allein auf <span class="ui">Rotation</span>. <span class="ui">Key setzen</span> schreibt jeden Kanal, dessen Buchstabe auf der Zeitleiste leuchtet, und das taten alle drei, <span class="ui">T</span>, <span class="ui">R</span> und <span class="ui">S</span>. Also bekam der Knochen des Schwerts bei den Frames 15 und 25 auch einen Key auf <span class="ui">Position</span>, der den Griff wiederholt, und eine Spur <span class="ui">Skalierung</span>, die er nicht hatte. Sie ändern nichts an der Bewegung, und es sind Keys, die die Datei für nichts trägt. Die Abhilfe liegt in den Buchstaben selbst: Klicke auf <span class="ui">T</span> und <span class="ui">S</span>, um sie auszuschalten, und <span class="ui">Key setzen</span> schreibt allein die Rotation. Die Aufnahme kommt in Schritt 18 dazu. Vorher drückt sie <span class="ui">Key setzen</span> noch dreimal, während alle drei leuchten, jedes Mal, während die Knochen eines Beins ausgewählt sind: bei Frame 34 in Schritt 16 und bei den Frames 15 und 25 in Schritt 17.</p></div>
+<div class="note"><p><strong>Nach Augenmaß oder nach Zahlen.</strong> Die Zahlen sind die der Aufnahme, durch Ziehen gefunden. Um dieselbe Drehung zu bekommen, tippe sie in die Felder <span class="ui">Rotation</span> des Panels: -78.41°, 160.94° und -155.94° bei Frame 15 und -79.20°, -168.19° und 173.76° bei Frame 35. Im Feld neben <span class="ui">Raster</span> steht „15 deg“, solange <span class="ui">Drehen</span> in der Hand ist. Das ist der Schritt, den ein Einrasten verwenden würde. Das Kästchen dazu ist leer, und jede Drehung hier ist frei.</p></div>
+
+<h2 id="copy">14. Enden, wo es begann</h2>
+<p>Ziehe den Abspielkopf zum letzten Frame, 70. Der Ritter ist zurück in seiner Kampfstellung, und das Schwert ist es nicht: Es ist noch um eine Vierteldrehung gerollt, weil der letzte Key, den seine Rotation hat, der bei Frame 35 ist. Jedes Mal, wenn der Angriff endete, würde sich das Schwert in den Fäusten mit einem Ruck herumdrehen.</p>
+<ol>
+  <li>Klicke mit der rechten Taste auf die Zeitleiste und wähle <span class="ui">Key kopieren</span> (<kbd>Umschalt</kbd>+<kbd>K</kbd>).</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-copy-box.webp" width="420" height="235" loading="lazy" alt="Das Fenster Key kopieren: Attack 1 New im Auswahlfeld Quelle, 0 als Quellzeit in Frames, 70 als Ziel mit einer Schaltfläche Abspielkopf daneben, Position und Rotation angehakt, Skalierung und Spiegeln nicht, und die Schaltflächen OK und Abbrechen.">
+    <figcaption>Das Fenster, mit entferntem Häkchen bei <span class="ui">Skalierung</span>.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>Im Fenster steht diese Animation als <span class="ui">Quelle</span>, 0 als Quellzeit und der Frame des Abspielkopfs, 70, als Ziel. Das ist es, was gebraucht wird: die Pose des ersten Frames, beim letzten geschrieben. Falls sich das Fenster an ein anderes Kopieren erinnert, stelle die drei so ein. Entferne das Häkchen bei <span class="ui">Skalierung</span> und drücke <span class="ui">OK</span>.</li>
+      <li>Das Schwert dreht sich zurück in den Griff von Frame 0, und bei Frame 70 zeigt sich ein Key.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-copy-play.webp"><img src="../img/attack-copy.webp" width="1280" height="665" loading="lazy" alt="Animationen bei Frame 70 von Attack 1 New nach dem Kopieren: der Ritter in seiner Kampfstellung, das Schwert aufrecht in beiden Fäusten, und Keys auf der Zeitleiste bei den Frames 0, 15, 25, 35 und 70."></a>
+  <figcaption>Der letzte Frame, das Menü der Zeitleiste, <span class="ui">Key kopieren</span>, und das Schwert zurückgedreht.</figcaption>
+</figure>
+<ol start="4">
+  <li>Drücke <span class="ui">Abspielen</span> (<kbd>/</kbd>) und drehe die Ansicht, während es spielt: von der linken Seite des Ritters, um seinen Rücken herum, und genau von seiner rechten Seite.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-sword-look-play.webp"><img src="../img/attack-sword-look.webp" width="720" height="396" loading="lazy" alt="Attack 1 New beim Abspielen, genau von der rechten Seite des Ritters gesehen: der Ritter tief im Ausfallschritt, das Schwert waagerecht auf Kniehöhe vorgestreckt, seine Klinge ein breites Band, und das Gitter ein dünnes Band unter den Füßen."></a>
+  <figcaption>Der Schwung mit gerollter Klinge, von hinten und von rechts.</figcaption>
+</figure>
+
+<h2 id="foot">15. Der vordere Fuß: anheben</h2>
+<p>Genau von der Seite gesehen, die Ansicht so weit gesenkt, dass das Gitter eine Linie unter den Füßen ist, zeigt der geliehene Angriff, was noch übrig ist. Den ganzen Ausfallschritt hindurch ist der vordere Stiefel unter dem Boden. Die Übertragung hat ihn dort gelassen, und in Ordnung gebracht wird das von Hand.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-boot-under.webp" width="660" height="490" loading="lazy" alt="Das vordere Bein des Ritters von der Seite bei Frame 25: Der Stiefel reicht unter die weiße Linie, die der Boden bildet, und das Gizmo Verschieben sitzt am Knöchel, ein Pfeil zeigt das Schienbein hinauf.">
+    <figcaption>Frame 25: der Stiefel im Boden.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-boot-on.webp" width="660" height="490" loading="lazy" alt="Dasselbe Bein nach dem Ziehen: das Knie etwas mehr gebeugt, und die Sohle auf der weißen Linie.">
+    <figcaption>Derselbe Frame, angehoben.</figcaption>
+  </figure>
+</div>
+<ol>
+  <li>Halte bei Frame 25 an und klicke auf den vorderen Fuß. Die Beschriftung unter dem Zeiger nennt seinen Knochen, <code>leg_R0_end_jnt</code>. Die Zeitleiste zeigt nun die Keys dieses Knochens: zwei Dutzend Rotations-Keys über den ganzen Angriff, vom Backen und von der Reduktion übrig gelassen.</li>
+  <li>Drücke <span class="ui">Verschieben</span> (<kbd>W</kbd>) und dann <span class="ui">Auto-IK</span>, in derselben Gruppe des Menübands (<kbd>T</kbd>): „Auto-IK: Verschieben greift mit Hand oder Fuß, schwenkt Knie oder Ellbogen und bewegt den Körper, während aufgesetzte Füße stehen bleiben; Drehen dreht den Körper. Alles andere greift mit einer Kette: Bild auf und Bild ab stellen ihre Länge ein.“</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-pick-play.webp"><img src="../img/attack-foot-pick.webp" width="1280" height="785" loading="lazy" alt="Animationen bei Frame 25 von der rechten Seite des Ritters: der Ritter im Ausfallschritt, das Gizmo Verschieben am Knöchel seines vorderen Fußes, im Menüband leuchten Verschieben und Auto-IK, eine Reihe von Rotations-Keys entlang der Zeitleiste, und das Panel auf leg_R0_end_jnt."></a>
+  <figcaption>Ein Klick auf den Fuß, <span class="ui">Verschieben</span>, und <span class="ui">Auto-IK</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>Ziehe den Pfeil des Gizmos, der das Schienbein hinauf zeigt, bis die Sohle auf der Bodenlinie ist. Die Anzeige neben dem Gizmo zählt mit, und die Aufnahme hört bei „Z +4.83“ auf. Das Knie beugt sich, um den Fuß hochkommen zu lassen, und der Körper bleibt, wo er ist.</li>
+  <li>Tue dasselbe bei Frame 26, „Z +3.51“, und bei Frame 34, „Z +3.46“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-lift-play.webp"><img src="../img/attack-foot-lift.webp" width="1280" height="529" loading="lazy" alt="Die Beine von der Seite bei Frame 34, über der Zeitleiste: die Sohle des vorderen Stiefels auf der Bodenlinie, das Gizmo an seinem Knöchel, und der Abspielkopf auf 34 zwischen den Keys des Fußknochens."></a>
+  <figcaption>Dreimal Anheben: die Frames 25, 26 und 34.</figcaption>
+</figure>
+<div class="note"><p><strong>Was <span class="ui">Auto-IK</span> hier tut.</strong> Wäre es aus, würde <span class="ui">Verschieben</span> den Knochen des Fußes vom Schienbein wegziehen. Ist es an, ist der Fuß etwas, womit gegriffen wird: Oberschenkel und Schienbein drehen sich so, dass der Knöchel dorthin kommt, wohin der Pfeil gezogen wird, und der Fuß behält seine eigene Neigung. Gekeyt wird Rotation, auf dem Knochen des Fußes und auf zwei Knochen des Beins darüber. Die <span class="ui">Position</span> des Fußknochens bleibt 0, 0 und 0.</p></div>
+
+<h2 id="between">16. Die Frames dazwischen</h2>
+<ol>
+  <li>Ziehe den Abspielkopf zwischen zwei der angehobenen Frames. Bei 29 ist der Stiefel wieder unter der Linie. Jeder Knochen des Beins hat etwa alle zwei Frames einen eigenen Key, und eine Pose, die bei 26 und bei 34 gesetzt ist, hält die Frames zwischen den beiden nicht.</li>
+  <li>Lass den Zeiger auf der Mitte des Gizmos ruhen und klicke mit der rechten Taste, ohne zu ziehen. Das Rad öffnet sich. Wähle <span class="ui">Kette erweitern</span>. Die Auswahl wächst vom Knochen des Fußes das Bein hinauf bis zur Hüfte, das Panel sagt „6 Knoten ausgewählt. Wähle einen, um seine Spuren zu sehen.“, und die Zeitleiste zeigt nun die Keys aller sechs.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-chain-play.webp"><img src="../img/attack-chain.webp" width="1280" height="606" loading="lazy" alt="Das vordere Bein von der Seite, das ganze Bein ausgewählt und vom Knöchel bis hinauf zur Hüfte rosa gezeichnet, und darunter eine Zeitleiste, dicht mit Rotations-Keys besetzt."></a>
+  <figcaption>Frame 29, das Rad, und <span class="ui">Kette erweitern</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>Ziehe auf der Zeitleiste einen Rahmen um die Keys bei 28 und 30, die zwischen den angehobenen Frames 26 und 34 liegen. Sie werden weiß. Drücke <kbd>Entf</kbd>.</li>
+  <li>Ziehe den Abspielkopf von 26 bis 31. Der Stiefel bleibt auf der Linie: Wenn nichts zwischen ihnen liegt, tragen die zwei Posen die Frames von der einen zur anderen. Entferne den Key bei 32 auf dieselbe Weise, und die bei 36 und 38, jenseits von 34. Unterwegs drückt die Aufnahme bei Frame 34 <span class="ui">Key setzen</span>, was der Schritt nicht braucht: Das ist einer der Drücke, von denen die Warnung in Schritt 13 spricht.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-play.webp"><img src="../img/attack-clear.webp" width="1280" height="529" loading="lazy" alt="Die Beine über der Zeitleiste, mit Lücken in den Keys des Beins zu beiden Seiten von Frame 34, und der vordere Stiefel an der Bodenlinie."></a>
+  <figcaption>Rahmen um die Keys zwischen den angehobenen Frames, und <kbd>Entf</kbd>.</figcaption>
+</figure>
+<ol start="5">
+  <li>Gehe weiter den Ausfallschritt entlang. Bei Frame 42 ist der Stiefel wieder ein wenig unter der Linie. Klicke auf einen leeren Teil der Ansicht, um die Auswahl loszulassen, klicke auf den Fuß und hebe ihn an, „Z +3.34“. Öffne das Rad für <span class="ui">Kette erweitern</span> und entferne die Keys bei 44 und 46. Bei Frame 50 dasselbe: „Z +3.46“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-lunge-play.webp"><img src="../img/attack-lunge.webp" width="1280" height="606" loading="lazy" alt="Die Beine bei Frame 50 nach dem letzten Anheben: der vordere Stiefel auf der Bodenlinie, das Gizmo an seinem Knöchel, und darunter die Zeitleiste mit dem Abspielkopf auf 50."></a>
+  <figcaption>Die Frames 42 und 50: anheben, das Bein auswählen, entfernen.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-gaps.webp" width="960" height="77" loading="lazy" alt="Die Zeitleiste mit ausgewähltem Bein: Keys alle ein, zwei Frames bis 26, dann einzelne Keys bei 34, 42 und 50 mit leeren Strecken dazwischen, und ab 52 wieder Keys alle zwei Frames.">
+  <figcaption>Die Keys des Beins durch den Ausfallschritt, wenn das getan ist: 26, 34, 42 und 50, und nichts dazwischen.</figcaption>
+</figure>
+<div class="note"><p><strong>Bei <span class="ui">Kette erweitern</span> geht es um die Auswahl.</strong> Es fügt die Knochen über dem ausgewählten hinzu, die Gliedmaße hinauf. Das entscheidet, welche Keys die Zeitleiste zeigt und welche <kbd>Entf</kbd> löscht. Es ändert nicht, wie weit <span class="ui">Auto-IK</span> reicht, wenn der Fuß gezogen wird.</p></div>
+<div class="note"><p><strong>Fünf oder sechs.</strong> Bei den Frames 42 und 50 landet der Klick der Aufnahme auf dem Knochen direkt über dem des Fußes, <code>leg_R0_4_jnt</code>, der am selben Knöchel endet. <span class="ui">Kette erweitern</span> wählt dann fünf Knoten aus, wo es sechs ausgewählt hatte. Das Anheben und das Entfernen funktionieren genauso.</p></div>
+
+<h2 id="landing">17. Die Landung</h2>
+<ol>
+  <li>Drücke <span class="ui">Abspielen</span> und sieh von der Seite zu. Der Ausfallschritt hält nun. Die Landung davor nicht: Von etwa Frame 13 bis Frame 23 kommt der Fuß zu tief herunter, und bei 24 springt er hinauf zum ersten der angehobenen Frames.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-look-play.webp"><img src="../img/attack-landing-look.webp" width="640" height="399" loading="lazy" alt="Attack 1 New beim Abspielen, genau von der rechten Seite des Ritters gesehen, das Gitter als Linie: der Ritter im Ausfallschritt, und das vordere Bein rosa gezeichnet."></a>
+  <figcaption>Das Abspielen von der Seite: Der Fuß landet zu tief und springt.</figcaption>
+</figure>
+<ol start="2">
+  <li>Halte, während das Bein noch ausgewählt ist, bei Frame 15 an und drücke <span class="ui">Key setzen</span>. Ziehe zu Frame 25 und drücke es noch einmal. Diese zwei Posen sollen die Landung tragen.</li>
+  <li>Ziehe einen Rahmen um die Keys zwischen ihnen, 16 bis 24, und drücke <kbd>Entf</kbd>.</li>
+  <li>Ziehe den Abspielkopf zurück durch 22, 21 und 20. Der Sprung ist weg, und auf halbem Weg ist der Stiefel nun deutlich unter der Linie. Das Bein geht auf dem kürzesten Weg von der einen Pose zur anderen, und der kürzeste Weg führt durch den Boden.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-keys-play.webp"><img src="../img/attack-landing-keys.webp" width="1280" height="529" loading="lazy" alt="Die Beine bei Frame 20 über der Zeitleiste, die Keys des Beins zwischen den Frames 15 und 25 sind fort: Der vordere Stiefel hängt unter der Bodenlinie."></a>
+  <figcaption><span class="ui">Key setzen</span> bei 15 und bei 25, die Keys dazwischen entfernt, und der Stiefel unter der Linie.</figcaption>
+</figure>
+<ol start="5">
+  <li>Klicke auf einen leeren Teil der Ansicht und dann auf den Fuß. Hebe ihn bei Frame 20 an wie in Schritt 15: „Z +9.91“.</li>
+  <li>Bei Frame 21 „Z +2.04“ und bei Frame 19 „Z +0.52“.</li>
+  <li>Bei Frame 19 dreht die Aufnahme auch den Fuß selbst. Drücke <span class="ui">Drehen</span> (<kbd>E</kbd>), drehe die Ansicht, bis der Fuß von oben zu sehen ist, und ziehe einen Ring ein wenig, „Y -5.5°“, um die Fußspitze anzuheben. Spiele es dann noch einmal ab und schalte <span class="ui">Auto-IK</span> aus. Der Clip oben auf der Seite ist dieses Abspielen, von vorn gesehen.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-lift-play.webp"><img src="../img/attack-landing-lift.webp" width="1280" height="529" loading="lazy" alt="Der vordere Fuß bei Frame 19, von rechts oberhalb des Ritters gesehen: die Ringe des Gizmos Drehen um den Knöchel, ein Ring leuchtet, und darunter die Zeitleiste mit Keys bei 19, 20 und 21."></a>
+  <figcaption>Anheben bei 20, 21 und 19, und eine Drehung des Fußes.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Keys lassen sich gefahrlos entfernen, wo der Fuß zwischen zwei Posen stillsteht, und nicht, wo er unterwegs ist.</strong> Im Ausfallschritt von Schritt 16 ist der Fuß aufgesetzt, und zwei Posen im Abstand von ein paar Frames sagen alles, was es zu sagen gibt. In der Landung ist der Fuß auf dem Weg nach unten und nach vorn. Das Entfernen von 16 bis 24 hat die Keys herausgenommen, die ihn trugen, und es brauchte dreimal Anheben von Hand, einen Frame nach dem anderen, um ihm wieder einen Weg zu geben. Hebe auf einer solchen Strecke zuerst die Mitte an und entferne danach, oder entferne weniger.</p></div>
+
+<h2 id="filter">18. Der zweite Angriff: allein die Rotation</h2>
+<ol>
+  <li>Wähle <code>Attack 2 New</code> im Auswahlfeld der Zeitleiste: „0 / 68“. Wähle den Knochen des Schwerts wieder mit <span class="ui">Liste</span> aus und nimm die Keys des Backens aus der Kurve jeder Hand wie in Schritt 12, sodass beide von Anfang bis Ende bei 0.5 stehen. In dieser Animation liegt der zweite dieser Keys bei 1.071 s, wo der erste Angriff ihn bei 1.088 s hatte.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-hands-play.webp"><img src="../img/attack-two-hands.webp" width="1280" height="785" loading="lazy" alt="Animationen auf Attack 2 New bei Frame 0, der Knochen des Schwerts ausgewählt und die Ringe seines Gizmos Drehen an der Parierstange: der Ritter in seiner Kampfstellung, und in den zwei Quellenzeilen des Panels steht je 0.500."></a>
+  <figcaption><code>Attack 2 New</code>, der Knochen des Schwerts, und die Kurve der linken Hand, waagerecht gemacht.</figcaption>
+</figure>
+<ol start="2">
+  <li>Drehe die Ansicht zur Vorderseite des Ritters und ziehe den Abspielkopf von 0 bis 15. Beim Ausholen kommt die Klinge durch die rote Platte der linken Schulter nach oben.</li>
+  <li>Bevor irgendein Key gesetzt wird, sieh dir die drei Buchstaben rechts von <span class="ui">Key setzen</span> an: <span class="ui">T</span>, <span class="ui">R</span> und <span class="ui">S</span>. Klicke auf <span class="ui">T</span> und <span class="ui">S</span>, um sie auszuschalten. Die Zeitleiste zeigt nun allein Rotations-Keys, als hohe Balken, und <span class="ui">Key setzen</span> schreibt allein die Rotation: „Die ausgewählten Knoten an ihrer jetzigen Stelle keyen, auf den Kanälen, die der Filter zeigt“.</li>
+  <li>Drücke bei Frame 10 <span class="ui">Key setzen</span>. Dort zeigt sich ein Balken, und der Knochen des Schwerts hat keinen neuen Positions-Key und keine Skalierungsspur.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-filter-play.webp"><img src="../img/attack-filter.webp" width="1280" height="795" loading="lazy" alt="Der Ritter von vorn bei Frame 10 von Attack 2 New, über der Zeitleiste: die Buchstaben T und S dunkel und R leuchtend, und zwei hohe grüne Balken auf der Zeitleiste, bei den Frames 0 und 10."></a>
+  <figcaption>Das Ausholen von vorn, <span class="ui">T</span> und <span class="ui">S</span> ausgeschaltet, und <span class="ui">Key setzen</span> bei 10.</figcaption>
+</figure>
+<ol start="5">
+  <li>Gehe zu Frame 15 und drehe die Ansicht, bis die Schulter von oben zu sehen ist. Ziehe den grünen Ring, bis die Klinge drüben auf der anderen Seite des Kopfs ist, frei von der Platte: „Y +72.6°“ in der Aufnahme.</li>
+  <li>Zurück bei Frame 10, ziehe denselben Ring einen Teil des Wegs, „Y +17.8°“. Drehe ihn bei Frame 20 noch ein wenig in dieselbe Richtung, „Y +15.9°“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-plate-play.webp"><img src="../img/attack-clear-plate.webp" width="1280" height="654" loading="lazy" alt="Animationen bei Frame 20 von Attack 2 New, von rechts vorn oberhalb des Ritters gesehen: das Schwert hoch über der Schulter des Ritters getragen, die Ringe des Gizmos Drehen um seine Parierstange, hohe grüne Balken bei den Frames 0, 10, 15 und 20, und bei Rotation im Panel steht 4.71°, 93.07° und 0.25°."></a>
+  <figcaption>Keys bei 15, 10 und 20, alle mit dem grünen Ring.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-plate-before.webp" width="720" height="720" loading="lazy" alt="Frame 15 von rechts vorn oberhalb des Ritters, vor der Drehung: Die Klinge steigt senkrecht durch die rote Platte der linken Schulter nach oben.">
+    <figcaption>Frame 15, wie das Backen ihn hinterlassen hat: die Klinge durch die Schulterplatte.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-plate-after.webp" width="720" height="720" loading="lazy" alt="Derselbe Frame nach der Drehung: Die Klinge neigt sich hinüber zur anderen Seite des Helms, frei von der Platte.">
+    <figcaption>Nach der Drehung: frei davon.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Die Buchstaben entscheiden zwei Dinge zugleich.</strong> Was die Zeitleiste zeigt und was <span class="ui">Key setzen</span> schreibt. Leuchtet allein <span class="ui">R</span>, ist ein Key ein hoher Balken, und nichts als <span class="ui">Rotation</span> wird gekeyt. Die Buchstaben bleiben, wie sie gestellt sind, wenn ein anderer Knoten oder eine andere Animation gewählt wird, also schalte sie wieder ein, wenn die Arbeit getan ist.</p></div>
+
+<h2 id="cut">19. Die Klinge in den Hieb legen</h2>
+<p>Bei Frame 25 führen die Arme schon den Hieb, und die Klinge steht noch senkrecht aus den Fäusten nach oben.</p>
+<ol>
+  <li>Ziehe bei Frame 25 den grünen Ring in die andere Richtung, bis die Klinge ausgestreckt in der Richtung des Schwungs liegt, „Y -84.6°“. Drehe die Ansicht zur Vorderseite des Ritters und gib ein wenig dazu, „Y -9.6°“. Ziehe dann den violetten Ring, „Z +24.1°“, um die Spitze zum Boden hin zu kippen: ein tiefer Hieb.</li>
+  <li>Drücke bei Frame 30 <span class="ui">Key setzen</span> und führe die Klinge mit dem grünen Ring ein wenig weiter, „Y +11.5°“.</li>
+  <li>Drücke <span class="ui">Key setzen</span> bei Frame 35 und bei Frame 40, damit die Klinge diese Drehung behält, während der Ritter tief bleibt. Die Aufnahme keyt 41 und verschiebt den Key dann: ein Rahmen um ihn auf der Zeitleiste und ein Ziehen am Key selbst, einen Frame nach links.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-cut-play.webp"><img src="../img/attack-cut.webp" width="1280" height="654" loading="lazy" alt="Animationen bei Frame 41 von Attack 2 New, von links vorn oberhalb des Ritters gesehen: der Ritter tief im Ausfallschritt, das Schwert nach rechts unten ausgestreckt, hohe grüne Balken bei 0, 10, 15, 20, 25, 30 und 35, und ein weißer bei 40."></a>
+  <figcaption>Die Frames 25, 30, 35 und 40.</figcaption>
+</figure>
+<ol start="4">
+  <li>Ziehe den Abspielkopf zum letzten Frame, 68. Der Ritter ist in seiner Kampfstellung, und das Schwert neigt sich aus seinen Fäusten heraus: noch einmal Schritt 14. Drücke <span class="ui">Key kopieren</span>. Diesmal öffnet sich das Fenster mit <code>Attack 1 New</code> bei Frame 0, der Quelle, von der zuletzt kopiert wurde, und das taugt, weil beide Angriffe mit demselben Griff beginnen. Entferne das Häkchen bei <span class="ui">Position</span>, damit allein die Rotation kopiert wird, und drücke <span class="ui">OK</span>.</li>
+  <li>Das Schwert steht aufrecht in den Fäusten. Der Key ist bei Frame 67 gelandet, wie es das Feld <span class="ui">Ziel (Frame)</span> des Fensters sagte, einen Frame vor dem Ende. Ziehe einen Rahmen um ihn und ziehe den Key einen Frame nach rechts.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-close-play.webp"><img src="../img/attack-close.webp" width="1280" height="871" loading="lazy" alt="Animationen beim letzten Frame von Attack 2 New: der Ritter in seiner Kampfstellung, das Schwert aufrecht in beiden Fäusten, und am rechten Ende der Zeitleiste ein weißer Key unter dem Abspielkopf."></a>
+  <figcaption>Der letzte Frame, <span class="ui">Key kopieren</span>, und der Key von 67 auf 68 verschoben.</figcaption>
+</figure>
+<ol start="6">
+  <li>Drücke <span class="ui">Abspielen</span> und sieh von drei Seiten hin. Schalte dann <span class="ui">T</span> und <span class="ui">S</span> wieder ein.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-look-play.webp"><img src="../img/attack-two-look.webp" width="720" height="391" loading="lazy" alt="Attack 2 New beim Abspielen, von der rechten Seite des Ritters und ein wenig von oben gesehen: der Ritter im Ausfallschritt, das Schwert waagerecht nach vorn gestoßen."></a>
+  <figcaption>Der zweite Angriff: von oben, von links und von rechts.</figcaption>
+</figure>
+<div class="note"><p><strong>Was die Aufnahme zuletzt tut.</strong> Während <span class="ui">T</span> und <span class="ui">R</span> leuchten und <span class="ui">S</span> dunkel ist, drückt sie beim letzten Frame noch einmal <span class="ui">Key setzen</span>. Das fügt einen Positions-Key hinzu, der den des ersten Frames wiederholt, und Schritt 20 nimmt ihn wieder heraus. Die Rotations-Keys des Schwerts in <code>Attack 2 New</code> liegen dann bei den Frames 0, 10, 15, 20, 25, 30, 35, 40 und 68.</p></div>
+
+<p class="eyebrow">Teil 5 · Aufräumen</p>
+<h2 id="again">20. Noch einmal reduzieren</h2>
+<ol>
+  <li>Drücke <span class="ui">Keys reduzieren</span> in der Gruppe <span class="ui">Animation</span> des Menübands: „Weniger Keys, ohne dass sich etwas, das das Modell zeichnet, weiter als eine gewählte Toleranz bewegt: Keys reduzieren in der Werkstatt, vor dem Übernehmen als Vorschau.“ Das Programm geht von selbst in die <span class="ui">Werkstatt</span>, und das Werkzeug misst.</li>
+  <li>Das Ergebnis: „Keys: 24786 -&gt; 24579 (0.8 % weniger)“. Drücke <span class="ui">Übernehmen</span>. Die Aufnahme drückt es noch einmal, für 24579 Keys auf 24515, und lässt das dritte Angebot stehen.</li>
+  <li>Wähle in der Seitenleiste wieder <span class="ui">Animationen</span> und sieh dir die Keys des Schwerts auf der Zeitleiste an.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-again-play.webp"><img src="../img/attack-reduce-again.webp" width="1280" height="785" loading="lazy" alt="Keys reduzieren nach der zweiten Runde: der Ritter unter seinen weißen Ringen, und im Panel steht Keys: 24515 -&gt; 24497 (0.1 % weniger) über der Schaltfläche Übernehmen."></a>
+  <figcaption><span class="ui">Keys reduzieren</span> im Menüband, und zweimal <span class="ui">Übernehmen</span>.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-before.webp" width="960" height="76" loading="lazy" alt="Die Zeitleiste von Attack 2 New mit ausgewähltem Knochen des Schwerts, vor der Reduktion: Rotations-Keys bei den Frames 0, 10, 15, 20, 25, 30, 35 und 40, und zwei Keys beim letzten Frame, einer für die Position und einer für die Rotation.">
+  <figcaption>Die Keys des Schwerts vorher.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-after.webp" width="960" height="76" loading="lazy" alt="Dieselbe Zeitleiste danach: Der Key bei 35 ist fort, und beim letzten Frame ist ein Key übrig.">
+  <figcaption>Und nachher.</figcaption>
+</figure>
+<div class="note"><p><strong>Das Werkzeug behandelt einen von Hand gesetzten Key wie einen gebackenen.</strong> Jeder Key, der eine eigene Pose hält, ist noch da. Der bei 35 ist fort: Er sagte, was 30 und 40 sagen. Ebenso der Positions-Key beim letzten Frame, der sagte, was der erste Frame sagt.</p></div>
+
+<h2 id="sequences">21. <span class="ui">Sequenzen</span></h2>
+<p>Das Modell hat nun vier Angriffe: die zwei, die geliehen wurden, und die zwei, die aus ihnen gemacht wurden. Die zwei geliehenen haben ihre Arbeit getan.</p>
+<ol>
+  <li>Drücke <span class="ui">Sequenzen</span> in der Gruppe <span class="ui">Animation</span> des Menübands. Das Fenster dazu listet jede Animation auf, mit ihrer Länge, ob sie in einer Schleife spielt und wie viele Keys sie hat. Ziehe an der Ecke des Fensters, um es höher zu machen, und drehe das Mausrad bis ans Ende der Tabelle.</li>
+  <li>Klicke auf die Zeile <code>Attack 1</code> und drücke <span class="ui">Löschen</span> unter der Tabelle. Ein Dialog fragt: „'Attack 1' und seine 1182 Key(s) löschen?“ Drücke <span class="ui">Löschen</span> im Dialog.</li>
+  <li>Die Auswahl geht auf die Zeile über, die ihren Platz einnimmt, <code>Attack 2</code>. Drücke noch einmal <span class="ui">Löschen</span> und stimme noch einmal zu: „'Attack 2' und seine 1156 Key(s) löschen?“</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-delete-play.webp"><img src="../img/attack-delete.webp" width="900" height="1000" loading="lazy" alt="Das Fenster Sequenzen nach beiden Löschungen: eine Tabelle der Animationen mit den Spalten Name, Dauer, Schleife, Laufgeschw., Seltenheit und Keys, die mit Attack 1 New, ausgewählt, und Attack 2 New endet, und darunter die Schaltflächen Neu, Duplizieren, Umkehren, Spiegeln und Löschen und die Felder Name, Dauer, Schleife, Laufgeschwindigkeit und Seltenheit."></a>
+  <figcaption><span class="ui">Sequenzen</span>, und die zwei geliehenen Angriffe gelöscht.</figcaption>
+</figure>
+<ol start="4">
+  <li>Die Auswahl steht nun auf <code>Attack 1 New</code>. Markiere im Feld <span class="ui">Name</span> das letzte Wort und lösche es, und das Leerzeichen davor, sodass im Feld <code>Attack 1</code> steht. Die Tabelle übernimmt den Namen, wenn auf eine andere Zeile geklickt wird.</li>
+  <li>Klicke auf die Zeile <code>Attack 2 New</code> und tue dasselbe. Im Auswahlfeld links auf der Zeitleiste, das auf dieser Animation stand, steht nun <code>Attack 2</code>. Schließe das Fenster.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-rename-play.webp"><img src="../img/attack-rename.webp" width="1280" height="648" loading="lazy" alt="Das Fenster Sequenzen, nachdem beide Namen geändert wurden, über der Zeitleiste: Die Tabelle endet mit Attack 1, ausgewählt, und Attack 2, und im Auswahlfeld links auf der Zeitleiste steht Attack 2."></a>
+  <figcaption>Das letzte Wort aus jedem Namen gelöscht.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-sequences.webp" width="640" height="650" loading="lazy" alt="Das Fenster Sequenzen am Ende: die letzten Zeilen seiner Tabelle, Stand 3, dann Attack 1 mit einer Dauer von 1.167 und 1495 Keys, ausgewählt, und Attack 2 mit 1.133 und 1591 Keys und einem Punkt vor seinem Namen; die Spalte Schleife ist bei beiden leer.">
+    <figcaption>Die Tabelle, wenn es getan ist.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Warum diese Namen.</strong> Der Tooltip des Felds: „Warcraft III liest alles vor einem &#x27;-&#x27; als Namen und den Rest als Kommentar; eine Zahl am Ende ist eine Variante (Stand - 2).“ Also sind <code>Attack 1</code> und <code>Attack 2</code> zwei Varianten einer Animation, Attack, und das Spiel spielt die eine oder die andere, wenn der Ritter zuschlägt. Die Spalte <span class="ui">Schleife</span> ist bei beiden leer. Das Backen hat das von den geliehenen Angriffen übernommen, die auch nicht in einer Schleife spielen.</p></div>
+  </div>
+</div>
+
+<h2 id="save">22. Speichern</h2>
+<ol>
+  <li>Drücke <span class="ui">Speichern unter</span> in der Gruppe <span class="ui">Dokument</span> des Menübands (<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>S</kbd>) und gib der Datei einen Ordner und einen Namen deiner Wahl. Die Aufnahme geht in den Ordner <code>samples</code> des Programms, wählt dort <code>two_handed_obsidian_knight_attack_set.wem</code> und stimmt dem Ersetzen zu.</li>
+  <li>Oben rechts im Fenster steht „two_handed_obsidian_knight_attack_set.wem gespeichert“, und der Punkt ist vom Namen des Tabs verschwunden. Der Tab zeigt weiter den Namen, unter dem die Datei geöffnet wurde.</li>
+  <li>Für eine Datei, die das Spiel liest, drücke <span class="ui">Exportieren</span> und wähle <span class="ui">Als MDX exportieren</span>. Die zwei Angriffe gehen als Keys hinaus, wie jede andere Animation, und der Export schreibt das, was die Verknüpfung tut, als Keys auf den Knochen des Schwerts, wie es das letzte Tutorial gesagt hat.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-save-play.webp"><img src="../img/attack-save.webp" width="1280" height="740" loading="lazy" alt="Animationen nach dem Speichern: der Ritter in seiner Kampfstellung, der Name des Tabs ohne seinen Punkt, und oben rechts im Fenster die Worte two_handed_obsidian_knight_attack_set.wem gespeichert."></a>
+  <figcaption><span class="ui">Speichern unter</span>, die Datei, und die Meldung, dass sie gespeichert ist.</figcaption>
+</figure>
+
+<h2 id="next">Wie es weitergeht</h2>
+<p>Diese Seite hebt einen Fuß durch einen Angriff hindurch an. Der hintere Fuß und beide Füße von <code>Attack 2</code> werden auf dieselbe Weise angehoben: die Ansicht von der Seite, <span class="ui">Auto-IK</span>, der Pfeil das Schienbein hinauf, und die Keys dazwischen entfernt, wo der Fuß stillsteht.</p>
+<p>Das Werkzeug <span class="ui">Animationsebenen</span> hat mehr zu legen als eine Kampfstellung. Eine Ebene lässt sich auf ein Spurset beschränken, etwa das <code>LowerBody</code> der Beispieldatei, um die Beine der einen Animation und die Arme einer anderen zu nehmen. Sie kann gespiegelt, rückwärts oder in einem anderen Tempo spielen, und ihr Gewicht lässt sich überall entlang ihrer Länge keyen. <a href="workshop.html">Werkstatt</a> hat einen Abschnitt für jedes der drei Werkzeuge dieser Seite.</p>
+<p>In <a href="tutorial-sword.html">Ein Schwert in der Hand des Ritters</a> hat dieser Ritter seine Verknüpfung und seinen Griff bekommen. <a href="tutorial-repose.html">Eine Ruhehaltung für den Grunzer</a> handelt von der Haltung, von der aus eine Übertragung beide Modelle misst, und <a href="tutorial-soft.html">Ein Weichkörper für den Wasserelementar</a> ist ein anderer Weg, Bewegung in Keys zu schreiben.</p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes+ ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

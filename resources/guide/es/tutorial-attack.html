@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: un ataque para el caballero - Guía de WhiteoutFlakes+</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Guía</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La ventana</a>
+<a class="sec" href="index.html#modes">Dos modos</a>
+<a class="sec" href="index.html#file">El recuadro y el menú Archivo</a>
+<a class="sec" href="index.html#menus">Los menús</a>
+<a class="sec" href="index.html#ribbon">La cinta de opciones</a>
+<a class="sec" href="index.html#rail">La barra lateral y los espacios de trabajo</a>
+<a class="sec" href="index.html#tabs">Pestañas de documento</a>
+<a class="sec" href="index.html#panels">Paneles, ventanas y la bandeja</a>
+<a class="sec" href="index.html#open">Abrir un modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moverse por la vista</a>
+<a class="sec" href="navigation.html#mouse">El ratón</a>
+<a class="sec" href="navigation.html#fly">Volar</a>
+<a class="sec" href="navigation.html#frame">Encuadrar</a>
+<a class="sec" href="navigation.html#cube">El Cubo de vista</a>
+<a class="sec" href="navigation.html#menu">La barra de la vista</a>
+<a class="sec" href="navigation.html#cameras">Cámaras del modelo</a>
+<a class="sec" href="navigation.html#trackpad">En el trackpad de un Mac</a>
+<a class="sec" href="navigation.html#hand">Para la mano izquierda</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edición</a>
+<button class="fold" type="button" aria-label="Mostrar u ocultar las páginas de esta sección" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Los once espacios de trabajo</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, guardar, salir</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Deshacer y Rehacer</a>
+<a class="sec" href="edit-mode.html#select">Seleccionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Rotar y Escalar</a>
+<a class="sec" href="edit-mode.html#wheel">La rueda</a>
+<a class="sec" href="edit-mode.html#tools">Herramientas que primero muestran y después cambian</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que comparten los espacios de trabajo</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodos</a>
+<a class="sec" href="nodes.html#for">Para qué sirve</a>
+<a class="sec" href="nodes.html#controls">Los controles más importantes</a>
+<a class="sec" href="nodes.html#setup">Cómo se configura</a>
+<a class="sec" href="nodes.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malla</a>
+<a class="sec" href="mesh.html#for">Para qué sirve</a>
+<a class="sec" href="mesh.html#controls">Los controles más importantes</a>
+<a class="sec" href="mesh.html#setup">Cómo se configura</a>
+<a class="sec" href="mesh.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para qué sirve</a>
+<a class="sec" href="uv.html#controls">Los controles más importantes</a>
+<a class="sec" href="uv.html#setup">Cómo se configura</a>
+<a class="sec" href="uv.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">Para qué sirve</a>
+<a class="sec" href="normals.html#controls">Los controles más importantes</a>
+<a class="sec" href="normals.html#setup">Cómo se configura</a>
+<a class="sec" href="normals.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Piel</a>
+<a class="sec" href="skin.html#for">Para qué sirve</a>
+<a class="sec" href="skin.html#controls">Los controles más importantes</a>
+<a class="sec" href="skin.html#setup">Cómo se configura</a>
+<a class="sec" href="skin.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para qué sirve</a>
+<a class="sec" href="physics.html#modes">Dos modos</a>
+<a class="sec" href="physics.html#controls">Los controles más importantes</a>
+<a class="sec" href="physics.html#setup">Cómo se configura</a>
+<a class="sec" href="physics.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiales</a>
+<a class="sec" href="materials.html#for">Para qué sirve</a>
+<a class="sec" href="materials.html#controls">Los controles más importantes</a>
+<a class="sec" href="materials.html#setup">Cómo se configura</a>
+<a class="sec" href="materials.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efectos</a>
+<a class="sec" href="effects.html#for">Para qué sirve</a>
+<a class="sec" href="effects.html#controls">Los controles más importantes</a>
+<a class="sec" href="effects.html#setup">Cómo se configura</a>
+<a class="sec" href="effects.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animaciones</a>
+<a class="sec" href="animations.html#for">Para qué sirve</a>
+<a class="sec" href="animations.html#controls">Los controles más importantes</a>
+<a class="sec" href="animations.html#setup">Cómo se configura</a>
+<a class="sec" href="animations.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfiles</a>
+<a class="sec" href="profiles.html#for">Para qué sirve</a>
+<a class="sec" href="profiles.html#controls">Los controles más importantes</a>
+<a class="sec" href="profiles.html#setup">Cómo se configura</a>
+<a class="sec" href="profiles.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Taller</a>
+<a class="sec" href="workshop.html#for">Para qué sirve</a>
+<a class="sec" href="workshop.html#tools">Las herramientas</a>
+<a class="sec" href="workshop.html#anim-transfer">Transferir animaciones</a>
+<a class="sec" href="workshop.html#track-sets">Conjuntos de pistas</a>
+<a class="sec" href="workshop.html#pose-stages">Etapas de pose</a>
+<a class="sec" href="workshop.html#anim-layers">Capas de animación</a>
+<a class="sec" href="workshop.html#reduce-keys">Reducir claves</a>
+<a class="sec" href="workshop.html#soft-body">Cuerpo blando</a>
+<a class="sec" href="workshop.html#scene-rescale">Reescalar escena</a>
+<a class="sec" href="workshop.html#scene-merge">Fusionar escena</a>
+<a class="sec" href="workshop.html#fracture">Fractura</a>
+<a class="sec" href="workshop.html#extents">Extensión</a>
+<a class="sec" href="workshop.html#portrait">Creador de retratos</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriales</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa a partir de una caja</a>
+<a class="sec" href="tutorial-house.html#tools">Lo que usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un modelo nuevo</a>
+<a class="sec" href="tutorial-house.html#floor">2. El suelo: una caja</a>
+<a class="sec" href="tutorial-house.html#walls">3. Las paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. El tejado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un hastial rehundido</a>
+<a class="sec" href="tutorial-house.html#corners">6. Esquinas achaflanadas</a>
+<a class="sec" href="tutorial-house.html#mirror">7. El otro extremo, por reflejo</a>
+<a class="sec" href="tutorial-house.html#slice">8. Más puntos para doblar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Dóblala</a>
+<a class="sec" href="tutorial-house.html#next">10. Guárdala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Un mapa UV para la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Al espacio de trabajo UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Mira dónde se rompe el mapa</a>
+<a class="sec" href="tutorial-uv.html#base">4. La primera costura: alrededor de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Tres bucles más</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Quita un corte: el hastial</a>
+<a class="sec" href="tutorial-uv.html#roof">7. El tejado, y las aristas cortas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplanar y empaquetar: Despliegue rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anillos</a>
+<a class="sec" href="tutorial-uv.html#save">10. Comprueba y guarda</a>
+<a class="sec" href="tutorial-uv.html#paint">Y después: píntala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materiales y normales para la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un perfil para Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Trae la pintura</a>
+<a class="sec" href="tutorial-materials.html#material">4. El material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Un segundo material, para Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dale a la malla su material</a>
+<a class="sec" href="tutorial-materials.html#look">7. Mírala de otras dos maneras</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Dóblala un poco</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normales y tangentes</a>
+<a class="sec" href="tutorial-materials.html#save">10. Mírala entera y guarda</a>
+<a class="sec" href="tutorial-materials.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elemental de maná</a>
+<a class="sec" href="tutorial-mana.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abre el Elemental de agua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Al modo de edición, y a Materiales</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Trae los cincuenta fotogramas</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dale al cuerpo el primer fotograma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo mismo para el mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Pon los fotogramas en reproducción</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. El conjunto del mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abre el Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un bucle global en el que poner las claves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Dos claves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suaviza la entrada y la salida</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reprodúcelo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guárdalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una pose de reposo para el bruto</a>
+<a class="sec" href="tutorial-repose.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abre el bruto</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Al modo de edición, y a Nodos</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activa Posar y calcula</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levanta la cabeza</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la cabeza hacia el frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Separa las manos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Conviértela en el reposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reprodúcelo</a>
+<a class="sec" href="tutorial-repose.html#save">Luego, guárdalo</a>
+<a class="sec" href="tutorial-repose.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un cuerpo blando para el elemental de agua</a>
+<a class="sec" href="tutorial-soft.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-soft.html#open">1. Abre el elemental de agua</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Al modo de edición, y a la herramienta</a>
+<a class="sec" href="tutorial-soft.html#points">3. Elige lo que se vuelve blando</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Los bultos</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Una onda, en todas las animaciones</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Aplastar y estirar, en siete animaciones</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un temblor, para la marcha y el ataque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Un aplastamiento más fuerte para el ataque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Un nacimiento desde un charco</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un vaivén para Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Un bamboleo y una masa para Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Una muerte que gotea</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Hornea</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Reprodúcelo</a>
+<a class="sec" href="tutorial-soft.html#save">15. Guárdalo</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Mira los huesos</a>
+<a class="sec" href="tutorial-soft.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Una espada en la mano del caballero</a>
+<a class="sec" href="tutorial-sword.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-sword.html#open">1. Abre el caballero</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Encuentra el hueso de la espada</a>
+<a class="sec" href="tutorial-sword.html#link">3. Vincula la espada a las manos</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Mira cómo sigue a la mano</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Encaja la empuñadura en el puño</a>
+<a class="sec" href="tutorial-sword.html#copy">6. La animación siguiente: Copiar clave</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Todas las demás: Multicopiar claves</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Deja que el vínculo admita claves</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Dos manos en Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: la mano suelta la espada</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Lo que contiene la física del ejemplo</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simula la muerte</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Hornea</a>
+<a class="sec" href="tutorial-sword.html#keys">14. La muerte, en claves</a>
+<a class="sec" href="tutorial-sword.html#save">15. Guárdalo</a>
+<a class="sec" href="tutorial-sword.html#next">Y después</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Un ataque para el caballero</a>
+<a class="sec" href="tutorial-attack.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-attack.html#open">1. Abre el caballero</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Elige el donante</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Prueba, elige, transfiere</a>
+<a class="sec" href="tutorial-attack.html#main">4. Una animación principal</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Superponle la postura</a>
+<a class="sec" href="tutorial-attack.html#weight">6. El peso</a>
+<a class="sec" href="tutorial-attack.html#play">7. Reprodúcelo, desde todos los lados</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Ponle nombre y hornea</a>
+<a class="sec" href="tutorial-attack.html#second">9. El segundo ataque</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Reducir claves</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Encuentra el hueso de la espada</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Las dos manos, de principio a fin</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Gira la hoja para que el filo vaya por delante</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Termina donde empezó</a>
+<a class="sec" href="tutorial-attack.html#foot">15. El pie delantero: levántalo</a>
+<a class="sec" href="tutorial-attack.html#between">16. Los fotogramas intermedios</a>
+<a class="sec" href="tutorial-attack.html#landing">17. El aterrizaje</a>
+<a class="sec" href="tutorial-attack.html#filter">18. El segundo ataque: solo rotación</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Tiende la hoja en el tajo</a>
+<a class="sec" href="tutorial-attack.html#again">20. Reduce otra vez</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Secuencias</a>
+<a class="sec" href="tutorial-attack.html#save">22. Guárdalo</a>
+<a class="sec" href="tutorial-attack.html#next">Y después</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-attack">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: un ataque para el caballero</h1>
+<p class="standfirst">El caballero del tutorial anterior empuña su espada y no tiene con qué blandirla: 23 animaciones, y ningún ataque entre ellas. El Maestro de espadas de Warcraft III tiene dos. Se traen con <span class="ui">Transferir animaciones</span>, se mezclan con la postura propia del caballero mediante <span class="ui">Capas de animación</span>, se aligeran con <span class="ui">Reducir claves</span>, y después se corrigen a mano allí donde las herramientas no llegan: el agarre de las dos manos, el giro de la hoja, y un pie que está bajo el suelo. Veintidós pasos por el <span class="ui">Taller</span> y <span class="ui">Animaciones</span>, cada uno con un clip que puedes reproducir.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-before-play.webp"><img src="../img/attack-before.webp" width="540" height="534" loading="lazy" alt="El caballero en Vista previa, de frente, de pie con la espada cruzada sobre el pecho. La lista Animación está abierta encima de él, desplazada hasta el final: Cinematic Sitting One, Cinematic Standard One, Cinematic Wave One, Stand 6, Stand Ready 1, Cinematic Walk One, Stand Victory 1 y Stand 3."></a>
+    <figcaption>Antes: la lista <span class="ui">Animación</span>, desplazada hasta su última entrada. Veintitrés animaciones, y ninguna de ellas es un ataque.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-after-play.webp"><img src="../img/attack-after.webp" width="540" height="534" loading="lazy" alt="El caballero de frente en Animaciones, con su esqueleto dibujado encima, en mitad de un golpe: las rodillas dobladas, los dos puños en la empuñadura, y la espada en diagonal, cruzándole el cuerpo hacia arriba y a la izquierda."></a>
+    <figcaption>Después: <code>Attack 1</code>, el golpe del Maestro de espadas entre dos momentos de la postura propia del caballero.</figcaption>
+  </figure>
+</div>
+<p>Las animaciones son lo que más trabajo da en un modelo y lo más fácil de tomar prestado. Dos modelos cuyos esqueletos están construidos de la misma manera pueden reproducir cada uno las animaciones del otro, y las unidades de Warcraft III comparten esqueleto las más de las veces. Lo prestado nunca llega del todo bien. Empieza y termina en la postura del otro modelo. No sabe nada de lo que este modelo lleva en las manos. Y sus pies no siempre encuentran el suelo de este modelo. Esta página toma prestados dos ataques y se ocupa de esas tres cosas, una tras otra.</p>
+<p>Los pasos siguen una grabación, y cada uno nombra lo que se pulsó y por qué funciona. El caballero es <code>two_handed_obsidian_knight_sword_set.wem</code>, en la carpeta <code>samples</code> que viene con el programa: el archivo con el que termina <a href="tutorial-sword.html">Una espada en la mano del caballero</a>. <code>two_handed_obsidian_knight_attack_set.wem</code>, en la misma carpeta, es el modelo tal como lo guarda esta grabación al final. Si las partes de la ventana son nuevas para ti, lee primero <a href="index.html">La ventana</a>, y <a href="workshop.html">Taller</a> y <a href="animations.html">Animaciones</a> para los dos espacios de trabajo de esta página.</p>
+<div class="note"><p><strong>Esta página necesita el juego.</strong> Los dos ataques se toman del Maestro de espadas de la Definitive Edition de Warcraft III, que el programa lee de los archivos del propio juego en el paso 2. Sin el juego, el paso 2 tiene otra entrada para un archivo de modelo tuyo, y el ejemplo terminado muestra dónde acaba la página.</p></div>
+<div class="note"><p><strong>Una imagen con una marca de reproducción es un clip.</strong> Muestra dónde termina el paso. Haz clic en ella para ver el paso, y vuelve a hacer clic para regresar a la imagen fija. Los clips no llevan sonido, y las pausas se han acortado.</p></div>
+<div class="note warn"><p><strong>Un recuadro con el borde ámbar es un aviso.</strong> Abajo hay dos, en los pasos 13 y 17, cada uno sobre algo que la grabación hace y sin lo cual el trabajo sale mejor.</p></div>
+
+<h2 id="tools">Lo que usa</h2>
+<p>Ocho cosas, con las palabras del propio programa. Los pasos de abajo dicen cuándo se pulsa cada una.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Herramienta</th><th>Dónde</th><th>Qué dice de ella el programa</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Transferir animaciones</span></td><td>El cuadro <span class="ui">Herramienta</span> de lo alto del panel, en el <span class="ui">Taller</span></td><td>Trae elementos de otros modelos. Transferir animaciones reproduce las animaciones de otro modelo con el esqueleto de este: elige el modelo, qué se trae y comprueba abajo qué nodo mueve a cuál.</td><td></td></tr>
+      <tr><td><span class="ui">Capas de animación</span></td><td>El cuadro <span class="ui">Herramienta</span> de lo alto del panel, en el <span class="ui">Taller</span></td><td>Superpón otras animaciones sobre una principal, cada una sobre parte de sus pistas y con un peso que se anima con claves en el tiempo, y hornea lo que muestra la vista en una animación nueva.</td><td></td></tr>
+      <tr><td><span class="ui">Reducir claves</span></td><td>El cuadro <span class="ui">Herramienta</span> de lo alto del panel, en el <span class="ui">Taller</span></td><td>Quita las claves cuya ausencia no mueve nada de lo que dibuja el modelo más allá de la tolerancia, en ningún fotograma. La ventana muestra el resultado; el modelo solo cambia al Aplicar.</td><td></td></tr>
+      <tr><td><span class="ui">Lista</span></td><td>El grupo <span class="ui">Selección</span> de la cinta de opciones, en <span class="ui">Animaciones</span></td><td>Seleccionar de una lista con todos los nodos del modelo: elige filas en el árbol (Ctrl y Mayús añaden) y luego Seleccionar.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Fijar clave</span></td><td>La línea de tiempo que hay bajo la vista, en <span class="ui">Animaciones</span></td><td>Crea claves de los nodos seleccionados donde están ahora, en los canales que muestra el filtro</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copiar clave</span></td><td>La línea de tiempo que hay bajo la vista, en <span class="ui">Animaciones</span></td><td>Copia la pose de los nodos seleccionados desde otro momento u otra animación a una clave en el cabezal. La ventana se abre con el último origen del que se copió.</td><td class="keys"><kbd>Mayús</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">IK automática</span></td><td>El grupo <span class="ui">Transformar</span> de la cinta de opciones, en <span class="ui">Animaciones</span></td><td>IK automática: Mover alcanza con una mano o un pie, gira una rodilla o un codo y mueve el cuerpo mientras los pies apoyados se quedan quietos; Rotar gira el cuerpo. Lo demás alcanza con una cadena: RePág y AvPág fijan su longitud.</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">Secuencias</span></td><td>El grupo <span class="ui">Animación</span> de la cinta de opciones, en <span class="ui">Animaciones</span></td><td>Crea, duplica, invierte y elimina las animaciones y los bucles globales del modelo, y edita sus nombres, duraciones y opciones</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Cinco palabras sostienen la página. El <strong>donante</strong> es el modelo del que se toman las animaciones. Una <strong>capa</strong> es una animación superpuesta a otra, y su <strong>peso</strong> dice cuánto se ve de la capa, de 0 a 1. Una <strong>clave</strong> es un valor escrito en un momento de una animación. La <strong>postura</strong> es la pose en la que el caballero espera entre dos golpes, su <code>Stand Ready 1</code>.</p>
+<p>La página tiene cinco partes:</p>
+<ul>
+  <li><a href="#open">Tomar prestado</a>, pasos 1 a 3: los dos ataques se traen del Maestro de espadas.</li>
+  <li><a href="#main">Mezclar</a>, pasos 4 a 9: la postura del caballero se superpone a los dos extremos de cada ataque, y el resultado se escribe como una animación nueva.</li>
+  <li><a href="#reduce">Aligerar</a>, paso 10: se quitan las claves que nada necesita.</li>
+  <li><a href="#bone">A mano</a>, pasos 11 a 19: las dos manos en la espada, la hoja girada para cortar, y el pie delantero sacado del suelo.</li>
+  <li><a href="#again">Ordenar</a>, pasos 20 a 22: las claves aligeradas una vez más, las animaciones prestadas eliminadas, las nuevas con su nombre, y el archivo guardado.</li>
+</ul>
+<p>Nada de esto es difícil de deshacer. Cada pulsación es un solo paso para <span class="ui">Deshacer</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), y el archivo del disco no se toca hasta el paso 22.</p>
+
+<p class="eyebrow">Parte 1 · Tomar prestado</p>
+<h2 id="open">1. Abre el caballero</h2>
+<ol>
+  <li>Pulsa <span class="ui">Abrir</span> en la cinta de opciones (<kbd>Ctrl</kbd>+<kbd>O</kbd>) y elige <code>two_handed_obsidian_knight_sword_set.wem</code> en la carpeta <code>samples</code>.</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-profile-box.webp" width="560" height="177" loading="lazy" alt="El cuadro Abrir como perfil: el nombre del archivo, la pregunta de con qué perfil se debe abrir el modelo, y tres opciones, Warcraft III (Classic), Warcraft III (Reforged) y Warcraft III (Definitive Edition), cada una marcada como «en el archivo», con la tercera elegida, encima de los botones Abrir y Cancelar.">
+    <figcaption>La pregunta, tal como viene.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>Un cuadro pregunta con qué perfil abrirlo. Este archivo lleva tres, <span class="ui">Warcraft III (Classic)</span>, <span class="ui">Warcraft III (Reforged)</span> y <span class="ui">Warcraft III (Definitive Edition)</span>, cada uno marcado como «en el archivo», y el tercero está elegido cuando se abre el cuadro. Déjalo así y pulsa <span class="ui">Abrir</span>.</li>
+      <li>El caballero está en <span class="ui">Vista previa</span> y reproduce <code>Stand 1</code>, con la espada cruzada sobre el pecho en la mano izquierda, donde la puso el tutorial anterior. En la parte superior derecha de la ventana se lee «Editando como Warcraft III (Definitive Edition)».</li>
+      <li>Abre la lista <span class="ui">Animación</span> de la cinta de opciones y gira la rueda del ratón hasta el final, como hace el clip de lo alto de la página. Contiene 23 animaciones: varios Stand, una marcha, una muerte, una fila de poses cinemáticas, un <code>Stand Ready 1</code> y un <code>Stand Victory 1</code>. No hay ningún ataque.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-open-play.webp"><img src="../img/attack-open.webp" width="1280" height="740" loading="lazy" alt="El caballero recién abierto en Vista previa, visto desde arriba, por delante y a su izquierda, con la espada cruzada sobre el pecho, una sola pestaña sobre la vista, y las palabras Editando como Warcraft III (Definitive Edition) en la parte superior derecha de la ventana."></a>
+  <figcaption><span class="ui">Abrir</span>, el archivo, la pregunta, y el caballero en <span class="ui">Vista previa</span>.</figcaption>
+</figure>
+
+<h2 id="donor">2. Elige el donante</h2>
+<p>Las animaciones vienen de otro modelo, el donante. Aquí es el Maestro de espadas, el héroe orco. Su esqueleto es de la misma familia que el del caballero: la mayoría de sus huesos llevan los mismos nombres.</p>
+<ol>
+  <li>En la barra lateral, elige <span class="ui">Taller</span>. Su panel se abre con la primera herramienta de su cuadro <span class="ui">Herramienta</span>, <span class="ui">Transferir animaciones</span>, y dice «Ningún modelo elegido.» Si el panel está en otra herramienta, una que se usó antes, elige <span class="ui">Transferir animaciones</span> en ese cuadro.</li>
+  <li>Pulsa <span class="ui">Desde almacenamiento</span>: «Abre el Explorador de almacenamiento y haz doble clic en un modelo (.mdx, .mdl, .m2 o .m3) para tomar sus animaciones. Sus texturas y archivos de animación se leen del mismo almacenamiento.» El <span class="ui">Explorador de almacenamiento</span> se abre sobre la vista, y una línea del panel dice qué espera: «Haz doble clic en un modelo del Explorador de almacenamiento para usarlo como donante.»</li>
+  <li>Busca el archivo del Maestro de espadas. En la grabación el explorador se abre donde se usó la última vez, en el propio archivo. Para llegar allí desde arriba, elige Warcraft III en el cuadro rotulado «Game» y escribe <code>heroblademaster</code> en el cuadro en el que se lee «Filter». El árbol conserva solo las carpetas que contienen una coincidencia. Despliega <code>_de.w3mod</code>, luego <code>units</code>, <code>orc</code> y <code>heroblademaster</code>, y haz clic en <code>heroblademaster.mdx</code>: el lado derecho del explorador muestra la ruta y el modelo.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/attack-explorer.webp" width="870" height="800" loading="lazy" alt="El Explorador de almacenamiento: el cuadro Game en Warcraft III, marcas en Models y Effects, un cuadro Filter vacío, un árbol de carpetas con heroblademaster desplegada y heroblademaster.mdx marcado en ella, y a la derecha la ruta _de.w3mod\units\orc\heroblademaster\heroblademaster.mdx sobre una pequeña imagen del Maestro de espadas, un orco verde con un estandarte a la espalda y una hoja larga y curva.">
+  <figcaption>El <span class="ui">Explorador de almacenamiento</span> con el archivo del Maestro de espadas.</figcaption>
+</figure>
+<ol start="4">
+  <li>Haz doble clic en el archivo. Al cabo de uno o dos segundos el panel nombra al donante, <code>heroblademaster</code>, y lo cuenta: «167 nodos, 16 animaciones». Cierra el explorador con el aspa de su esquina superior derecha.</li>
+  <li>El caballero ya está haciendo algo nuevo. <span class="ui">Vista previa</span> está marcada tal como viene la herramienta, así que la primera animación de la lista del donante, su <code>Stand 2</code>, se reproduce en el esqueleto del caballero. Todavía no ha cambiado nada en el modelo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-donor-play.webp"><img src="../img/attack-donor.webp" width="1280" height="740" loading="lazy" alt="El Taller con un donante elegido: el caballero en la vista en una pose que no es la suya, con los pies separados, la espada tendida en horizontal a la altura de la cintura y la mano derecha levantada junto a la cabeza, y el panel, que nombra heroblademaster, 167 nodos y 16 animaciones, encima de una lista de animaciones que están todas marcadas."></a>
+  <figcaption><span class="ui">Taller</span>, <span class="ui">Desde almacenamiento</span>, un doble clic, y el donante en el panel.</figcaption>
+</figure>
+<div class="note"><p><strong>Las otras dos entradas.</strong> <span class="ui">Elegir modelo</span> toma un archivo de modelo del disco: «Un archivo .wem, .mdx, .mdl, .m3, .m2, .acr o .app de Diablo III, o glTF del que tomar animaciones.» <span class="ui">Desde pestaña abierta</span> toma un modelo que esté abierto en otra pestaña del programa. Cualquiera de las dos sirve cuando no se tiene el juego a mano.</p></div>
+
+<h2 id="transfer">3. Prueba, elige, transfiere</h2>
+<ol>
+  <li>Bajo <span class="ui">Animaciones</span>, elige <span class="ui">Seleccionadas</span>: «Solo se traen las animaciones marcadas en la lista.» Todas las marcas de la lista desaparecen. La ventana se queda parada unos dos segundos después de esta pulsación, y después de cada una de las dos siguientes. El programa está trabajando, aunque nada en la pantalla lo diga.</li>
+  <li>Haz clic en el nombre <code>Attack 1</code> de la lista. Un clic en un nombre reproduce esa animación en el caballero: «Reproduce la animación resaltada en este modelo, transferida con estos ajustes, sin cambiar el modelo.» El caballero se agacha hasta la postura del Maestro de espadas, alza la espada de un tirón por encima de la cabeza y descarga el golpe hacia abajo, una y otra vez.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-preview-play.webp"><img src="../img/attack-preview.webp" width="1280" height="790" loading="lazy" alt="Transferir animaciones con Seleccionadas elegida: el caballero en la vista con los dos brazos en alto y la espada horizontal sobre el yelmo, y en la lista la fila Attack 1, iluminada y marcada, entre filas que no lo están."></a>
+  <figcaption><span class="ui">Seleccionadas</span>, un clic en <code>Attack 1</code>, y una marca.</figcaption>
+</figure>
+<ol start="3">
+  <li>Marca la casilla que hay antes de <code>Attack 1</code>. Gira la rueda del ratón sobre la lista hasta que aparezca <code>Attack 2</code>, unas filas más abajo, y marca también su casilla. La grabación marca la segunda sin haberla visto. Un clic previo en su nombre cuesta dos segundos y muestra lo que se va a tomar.</li>
+  <li>Deja lo demás como viene: <span class="ui">Añadir</span>, y las marcas de <span class="ui">Movimiento de raíz</span>, <span class="ui">Igualar pose de enlace</span> y <span class="ui">Claves de escala</span>.</li>
+  <li>Pulsa <span class="ui">Transferir</span>: «Trae las animaciones, como un solo paso de deshacer.» Una línea bajo el botón responde, el nombre de la pestaña gana un punto por un cambio sin guardar, y <span class="ui">Deshacer</span> se ilumina en la cinta de opciones.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-transfer-play.webp"><img src="../img/attack-transfer.webp" width="1280" height="785" loading="lazy" alt="El Taller después de la transferencia: el caballero agachado en el ataque prestado, un punto junto al nombre de la pestaña, Deshacer iluminado en la cinta de opciones, y en el panel Attack 2 marcada en la lista y dos líneas grises de resultado bajo el botón Transferir."></a>
+  <figcaption>Un giro de la rueda del ratón, una segunda marca, y <span class="ui">Transferir</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="El panel de Transferir animaciones después de la pulsación: heroblademaster, 167 nodos, 16 animaciones; Seleccionadas; la lista con Attack 2 marcada; Añadir; marcas en Movimiento de raíz, Igualar pose de enlace, Claves de escala y Vista previa, y ninguna en Desde Stand; el botón Transferir; y debajo la línea Transferido: 2 añadidas, 0 reemplazadas, 0 eliminadas, 2924 claves. El donante se giró 2 grados para mirar hacia aquí y su desplazamiento se escaló x0.83. Bajo Equivalencia: 66 de 82 emparejados, encima de una tabla de los huesos de este modelo con el hueso del donante al lado de cada uno.">
+    <figcaption>El panel cuando ha terminado.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>«Transferido: 2 añadidas, 0 reemplazadas, 0 eliminadas, 2924 claves.»</strong> El caballero tiene ahora 25 animaciones, y <code>Attack 1</code> y <code>Attack 2</code> son las dos últimas de todas las listas. Nada se copió clave por clave: cada ataque se reprodujo en el Maestro de espadas, y lo que hicieron sus huesos se escribió como claves para los del caballero.</li>
+      <li><strong>«El donante se giró 2 grados para mirar hacia aquí y su desplazamiento se escaló x0.83.»</strong> Los dos modelos no miran exactamente hacia el mismo lado, y el caballero es el más pequeño de los dos, así que los pasos que da el Maestro de espadas se acortan a su tamaño. Eso es <span class="ui">Movimiento de raíz</span> en acción: «El cuerpo lleva el desplazamiento del donante, escalado por la altura de ambas figuras.»</li>
+      <li><strong>«66 de 82 emparejados»</strong>, sobre la tabla <span class="ui">Equivalencia</span>, es cuántos huesos del caballero encontraron un hueso del donante al que seguir. La tabla dice cuáles: un punto verde y un nombre donde se formó una pareja, <span class="ui">(ninguno)</span> donde el donante no tiene nada que ofrecer, como en las filas del yelmo y su penacho. La grabación deja las parejas tal como las hizo la herramienta.</li>
+      <li><strong>La espada.</strong> La transferencia no le da al hueso de la espada ninguna clave del donante. Lo que una transferencia deja sin claves en una animación nueva lo rellena a partir del <code>Stand 1</code> propio de este modelo: aquí, el vínculo con la mano izquierda y la clave del agarre, tal como los dejó el tutorial anterior. Así que la espada va con la mano durante los dos ataques sin una sola pulsación.</li>
+    </ul>
+    <div class="note"><p><strong><span class="ui">Conjuntos de pistas</span>, de pasada.</strong> De camino a la herramienta siguiente la grabación abre el cuadro <span class="ui">Herramienta</span>, se asoma a <span class="ui">Conjuntos de pistas</span> y no pulsa nada allí. El archivo tiene un conjunto, <code>LowerBody</code>, y una capa de la parte siguiente se podría limitar a sus pistas. Esta página aplica todas las pistas.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">Parte 2 · Mezclar</p>
+<h2 id="main">4. Una animación principal</h2>
+<p>Warcraft III reproduce el <code>Stand Ready</code> de una unidad mientras espera entre dos golpes. Un ataque prestado empieza y termina como se planta el Maestro de espadas: agachado, con la espada en una mano. Reproducido después del <code>Stand Ready 1</code> propio del caballero, daría un salto en los dos extremos.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-starts.webp" width="760" height="780" loading="lazy" alt="El caballero de frente en el primer fotograma del ataque prestado: las rodillas dobladas, la espada solo en la mano izquierda, en diagonal, cruzándole el cuerpo hacia arriba, y la mano derecha fuera de la empuñadura.">
+    <figcaption>El primer fotograma del <code>Attack 1</code> prestado.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-stance.webp" width="760" height="780" loading="lazy" alt="El caballero de frente en su propia postura: erguido, con los dos puños en la empuñadura delante del pecho, y la espada vertical ante la cara.">
+    <figcaption><code>Stand Ready 1</code>, el propio del caballero.</figcaption>
+  </figure>
+</div>
+<p><span class="ui">Capas de animación</span> arregla eso. Reproduce una animación, la principal, y le superpone otras, cada una según un peso: con 1 se ve la capa y no lo que hay debajo, con 0 es al revés. Aquí el ataque es la animación principal y la postura es la capa, y no al contrario, porque la animación nueva recibe los ajustes de la principal: si se reproduce en bucle, por ejemplo, y un ataque no lo hace.</p>
+<ol>
+  <li>Abre el cuadro <span class="ui">Herramienta</span> y elige <span class="ui">Capas de animación</span>. El panel dice para qué sirve la herramienta y ofrece un solo cuadro, <span class="ui">Animación principal</span>. Bajo la vista se abre una tira con una regla de tiempo.</li>
+  <li>Abre el cuadro, en el que se lee <span class="ui">Elige una animación</span>, gira la rueda del ratón hasta el final de su lista, y elige <code>Attack 1</code>.</li>
+  <li>El panel se rellena: una <span class="ui">Duración</span> de 1167 ms, una lista de capas sin nada dentro, y al pie, bajo <span class="ui">Hornear</span>, el nombre que recibirá el resultado, <code>Attack 1 Capas</code>. La tira tiene dos barras, la animación nueva en rojo sobre la principal en morado. El caballero reproduce el ataque solo, una y otra vez.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="Capas de animación con una animación principal: el caballero muy agachado al final del ataque, el panel, en el que se lee Attack 1, una duración de 1167 ms y Aún no hay capas, y bajo la vista una tira con una barra roja llamada Attack 1 Capas sobre una morada llamada Attack 1."></a>
+  <figcaption><span class="ui">Capas de animación</span>, y <code>Attack 1</code> como <span class="ui">Animación principal</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>La tira se abre mostrando una décima de segundo.</strong> Su regla va de 0 a .1, así que las dos barras se salen de ella por la derecha. El paso 5 las encaja.</p></div>
+
+<h2 id="layer">5. Superponle la postura</h2>
+<ol>
+  <li>Abre <span class="ui">Añadir capa</span> y elige <code>Stand Ready 1</code>, cerca del final de la lista. El ataque ha desaparecido, y el caballero está en su postura y respira. Una capa viene con un peso de 1, sobre todas las pistas, durante toda su duración: tapa por completo la animación principal.</li>
+  <li>Pulsa el botón cuadrado que hay junto a la lectura de la tira, <span class="ui">Encuadrar</span>: «Encaja todas las barras en la tira. La rueda hace zoom; Mayús+rueda o el botón central desplazan». La regla llega ahora hasta 1.5 s y las tres barras se ven enteras. La principal termina en 1.167 s. La capa y la animación nueva terminan en 1.5 s, que es lo que dura <code>Stand Ready 1</code>.</li>
+  <li>Arrastra el extremo derecho de la barra de la capa hacia la izquierda, hasta el final de la barra principal. Una etiqueta junto al puntero cuenta la duración de la barra mientras arrastras. Suelta cuando en ella se lea 1.167 s. En <span class="ui">Duración</span> se vuelve a leer 1167 ms, en lo alto del panel y en las filas propias de la capa.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-layer-play.webp"><img src="../img/attack-layer.webp" width="1280" height="785" loading="lazy" alt="Capas de animación con una capa: el caballero erguido en su postura, el panel con la capa Stand Ready 1 en la lista, sus filas y una gráfica de peso que es una sola línea plana, y tres barras en la tira, roja, morada y naranja, que terminan todas en 1.167 sobre una regla que llega hasta 1.5."></a>
+  <figcaption><span class="ui">Añadir capa</span>, <span class="ui">Encuadrar</span>, y la barra de la capa recortada a la duración del ataque.</figcaption>
+</figure>
+<ul>
+  <li><strong><span class="ui">Animación</span> y <span class="ui">Pistas</span></strong>: la animación que reproduce la capa, y cuáles de sus pistas aplica. Lo segundo se queda en <span class="ui">Todas las pistas</span>.</li>
+  <li><strong><span class="ui">Inicio</span>, <span class="ui">Duración</span> y <span class="ui">Velocidad</span></strong>: la barra de la tira, en números. <span class="ui">Repetir</span> está marcada cuando se crea la capa: «Pasado un ciclo, la animación vuelve a empezar; desactivado, mantiene su último fotograma».</li>
+  <li><strong><span class="ui">Fundido de entrada</span> y <span class="ui">Fundido de salida</span></strong>: «Cuánto tarda la capa en entrar suavemente al inicio de su barra y en salir al final, además de su peso». Los dos se quedan en 0. Hacen que una capa entre con un fundido donde empieza y salga con otro donde termina, y esta capa se quiere al revés: en sus dos extremos, y no entre ellos.</li>
+  <li><strong><span class="ui">Peso</span></strong>: una gráfica del peso de la capa a lo largo de la duración de la animación nueva. Tal como viene la capa es una línea plana en 1.0 con una sola clave, al principio. El paso 6 le da forma.</li>
+</ul>
+
+<h2 id="weight">6. El peso</h2>
+<p>La postura debe quedarse con el primer fotograma y con el último, y dejarle al ataque el golpe que hay entre ellos. Eso es un peso de 1 en los dos extremos y de 0 en el medio, y hacen falta cuatro claves.</p>
+<ol>
+  <li>Pulsa <span class="ui">Pausa</span> en la tira (<kbd>/</kbd>) mientras la lectura está en algún punto de la mitad del golpe. La grabación se detiene en 0.760 s. La vista muestra entonces lo que hace el peso en ese momento.</li>
+  <li>En el cuadro que hay bajo <span class="ui">Peso</span>, en el que se lee <span class="ui">Lineal</span>, elige <span class="ui">Suave</span>: «Cómo pasa el peso de una clave a la siguiente: en línea recta, suavizado al salir de una clave y al entrar en la siguiente, o mantenido hasta la siguiente».</li>
+  <li>Pulsa <span class="ui">Añadir</span>, que se queda iluminado: «Haz clic en la línea de peso de la capa seleccionada para poner una clave ahí, y arrastra para colocarla». Haz clic tres veces en la línea: un poco después de su principio, un poco antes de su final, y en el final mismo. Cada clic deja una clave en la línea, en 1.0 como la primera. Luego pulsa <span class="ui">Añadir</span> otra vez, para desactivarlo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-keys-play.webp"><img src="../img/attack-weight-keys.webp" width="555" height="260" loading="lazy" alt="La sección Peso: el cuadro en Suave, los botones Clave, Añadir y Eliminar con Añadir iluminado, y una gráfica con una línea plana en 1.0 y cuatro claves sobre ella, al principio, cerca de 0.18 s, cerca de 1 s y al final."></a>
+  <figcaption><span class="ui">Suave</span>, <span class="ui">Añadir</span>, y tres clics en la línea.</figcaption>
+</figure>
+<ol start="4">
+  <li>Arrastra una caja alrededor de la segunda clave, empezando en una parte vacía de la gráfica, para elegir solo esa clave. Luego arrastra la clave recto hacia abajo hasta la línea inferior, 0.0.</li>
+  <li>Elige la tercera clave de la misma manera y arrástrala también hacia abajo. A medida que baja, el caballero se hunde desde su postura hasta la pose agachada que tiene el ataque en ese momento: la capa lo ha soltado.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-pull-play.webp"><img src="../img/attack-weight-pull.webp" width="1280" height="871" loading="lazy" alt="Capas de animación, en pausa en 0.760 s: el caballero muy agachado en la pose del ataque, y en el panel la gráfica de peso como una línea que cae de 1.0 a 0.0, corre por el fondo y vuelve a subir a 1.0 al final."></a>
+  <figcaption>Dos claves bajadas hasta 0, y el ataque que se deja ver.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-curve.webp" width="555" height="235" loading="lazy" alt="La gráfica de peso, terminada: una línea que empieza en 1.0, cae en una S suave hasta 0.0 hacia los 0.18 s, se queda en 0.0 hasta más o menos 1 s, y sube en una S suave hasta 1.0 al final, con una clave en cada uno de los cuatro cambios de dirección.">
+    <figcaption>La línea terminada.</figcaption>
+  </figure>
+  <div>
+    <p>Las cuatro claves de la grabación: 1 al principio, 0 hacia los 0.18 s, 0 hacia los 1.01 s, y 1 al final, en 1.167 s. La gráfica no escribe cifras, así que las dos del medio están medidas sobre la imagen. La postura tiene al caballero durante una sexta parte de segundo en cada extremo, y el ataque lo tiene el resto del tiempo.</p>
+    <div class="note"><p><strong>Por qué <span class="ui">Suave</span>.</strong> Una línea suavizada sale de una clave en horizontal y llega en horizontal. La postura suelta al caballero con suavidad y lo vuelve a tomar con suavidad, y la línea nunca se pasa de 0 ni de 1 por el camino.</p></div>
+  </div>
+</div>
+
+<h2 id="play">7. Reprodúcelo, desde todos los lados</h2>
+<ol>
+  <li>Pulsa <span class="ui">Reproducir</span> en la tira. El caballero está en su postura, toma impulso, da el tajo, y vuelve a estar en su postura cuando la animación termina: el ataque del Maestro de espadas, entre dos momentos de la pose propia del caballero.</li>
+  <li>Gira la vista mientras se reproduce, y mira desde un lado y desde arriba.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-blend-look-play.webp"><img src="../img/attack-blend-look.webp" width="720" height="538" loading="lazy" alt="Capas de animación reproduciendo el ataque mezclado, visto por delante y a la izquierda del caballero: el caballero en pleno golpe, y la tira bajo la vista con sus tres barras y el cabezal cruzándolas."></a>
+  <figcaption>La mezcla, reproducida y vista desde tres lados.</figcaption>
+</figure>
+
+<h2 id="bake">8. Ponle nombre y hornea</h2>
+<p>Lo que se reproduce en la vista se calcula mientras miras. Un horneado lo escribe en el modelo, como una animación nueva junto a las demás.</p>
+<ol>
+  <li>Bajo <span class="ui">Hornear</span>, al pie del panel, un campo contiene el nombre que recibirá la animación nueva: <code>Attack 1 Capas</code>. Arrastra sobre lo que sigue a <code>Attack 1</code> en él y escribe <code>New</code>, para que se lea <code>Attack 1 New</code>.</li>
+  <li>Pulsa <span class="ui">Hornear como animación nueva</span>: «Escribir lo que muestra la vista en toda la duración en una animación nueva, como un solo paso de deshacer. Las capas se conservan para volver a hornear».</li>
+  <li>Una línea bajo el botón responde: «'Attack 1 New' horneada: 181 pistas, 6444 claves».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bake-play.webp"><img src="../img/attack-bake.webp" width="555" height="180" loading="lazy" alt="El pie del panel de Capas de animación después del horneado: el nombre Attack 1 New, una línea en ámbar que dice que otra animación tiene este nombre, el botón Hornear como animación nueva, y la línea 'Attack 1 New' horneada: 181 pistas, 6444 claves."></a>
+  <figcaption>El nombre, el botón, y la respuesta.</figcaption>
+</figure>
+<div class="note"><p><strong>La línea en ámbar.</strong> En el momento en que el horneado termina, aparece una línea encima del botón: «Otra animación tiene este nombre; el juego elige entre ellas por rareza». El campo sigue conteniendo el nombre que se acaba de usar, y ahora existe una animación con ese nombre. Es una observación sobre hornear por segunda vez con el mismo nombre, y no impide nada. Se va en cuanto el campo contiene un nombre que esté libre.</p></div>
+<div class="note"><p><strong>Las capas se quedan.</strong> Las barras y el peso son de la herramienta, no del modelo. Se quedan como están mientras la pestaña esté abierta, para cambiarlos y volver a hornear, y un archivo guardado no los conserva. El paso 9 se sirve de eso.</p></div>
+
+<h2 id="second">9. El segundo ataque</h2>
+<ol>
+  <li>Abre <span class="ui">Animación principal</span> y elige <code>Attack 2</code>. Ahora es la penúltima de la lista: la animación recién horneada va después de ella.</li>
+  <li>La capa se conserva como estaba. Las filas que hay bajo la lista son ahora las de la barra principal, y en su <span class="ui">Duración</span> se lee 1133 ms: este ataque es dos fotogramas más corto que el primero. Haz clic en la fila de la capa, en la lista que hay bajo <span class="ui">Capas</span>, para recuperar sus filas y su gráfica de peso.</li>
+  <li>En la tira, arrastra el extremo derecho de la barra de la capa de vuelta hasta el final de la barra principal, 1.133 s. <span class="ui">Duración</span> lo sigue por sí sola.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-second-play.webp"><img src="../img/attack-second.webp" width="1280" height="785" loading="lazy" alt="Capas de animación con el segundo ataque: el panel, en el que se lee Attack 2 y una duración de 1133 ms, con la capa Stand Ready 1 debajo, y en la tira tres barras que terminan todas en 1.133."></a>
+  <figcaption><code>Attack 2</code> como animación principal, y la barra de la capa recortada a su duración.</figcaption>
+</figure>
+<ol start="4">
+  <li>Mira la gráfica de peso. Las claves han conservado sus tiempos, así que la última, creada en 1.167 s, queda ahora más allá del final, y la línea se corta un poco antes de llegar a 1: en el último fotograma la postura no habría terminado de tomar al caballero. Arrastra esa clave hacia la izquierda, hasta el final.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-key-past.webp" width="560" height="220" loading="lazy" alt="La gráfica de peso después de recortar la barra: la última clave está en el margen oscuro que hay a la derecha del final de la animación, y la línea llega al final por debajo de 1.0.">
+    <figcaption>La última clave, que quedó más allá del final.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-key-back.webp" width="560" height="220" loading="lazy" alt="La misma gráfica con la última clave en el final de la animación: la línea llega a 1.0 justo ahí.">
+    <figcaption>La misma clave, arrastrada de vuelta hasta él.</figcaption>
+  </figure>
+</div>
+<ol start="5">
+  <li>Reprodúcelo. Este ataque es una zancada: el caballero se gira para tomar impulso, y luego entra a fondo en ella, con la espada tendida por delante.</li>
+  <li>Pon el nombre <code>Attack 2 New</code> y pulsa <span class="ui">Hornear como animación nueva</span>: «'Attack 2 New' horneada: 187 pistas, 6155 claves». La grabación escribe el nombre antes de cambiar la animación principal, y por eso el clip de arriba ya lo muestra en el campo.</li>
+</ol>
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-second-look-play.webp"><img src="../img/attack-second-look.webp" width="540" height="427" loading="lazy" alt="El caballero desde su derecha en el segundo ataque mezclado: una zancada profunda, con la rodilla delantera doblada y la pierna trasera estirada hacia atrás, y la espada lanzada hacia delante y hacia arriba."></a>
+    <figcaption><code>Attack 2</code> con la postura en sus dos extremos.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-second-bake-play.webp"><img src="../img/attack-second-bake.webp" width="555" height="180" loading="lazy" alt="El pie del panel después del segundo horneado: el nombre Attack 2 New, la línea en ámbar, el botón, y la línea 'Attack 2 New' horneada: 187 pistas, 6155 claves."></a>
+    <figcaption>El segundo nombre, y el segundo horneado.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Cuando una capa se conserva para otra animación principal,</strong> comprueba dos cosas antes del horneado: que su barra termina donde termina la nueva barra principal, y que no queda ninguna clave de peso más allá del final.</p></div>
+
+<p class="eyebrow">Parte 3 · Aligerar</p>
+<h2 id="reduce">10. <span class="ui">Reducir claves</span></h2>
+<p>Un horneado escribe sus claves muy juntas: 6444 y 6155, para poco más de un segundo de movimiento en cada caso. Con tantas no se puede trabajar a mano, y la mayoría no dicen nada que no digan sus vecinas.</p>
+<ol>
+  <li>Abre el cuadro <span class="ui">Herramienta</span> y elige <span class="ui">Reducir claves</span>. No hay que pulsar nada para que empiece. El panel dice «Reduciendo claves», una barra se va llenando junto a los menús de lo alto de la ventana, y unos segundos después el resultado está ahí.</li>
+  <li>Léelo: «Claves: 40186 -&gt; 26202 (34.8 % menos)», y debajo «Mayor movimiento 0.5065 unidades (0.407 % de la altura), RMS 0.0490». El recuento es de todas las animaciones del modelo, no solo de las dos nuevas, porque <span class="ui">Alcance</span> está en <span class="ui">Todas las animaciones</span>. El caballero de la vista es el reducido, y los pequeños anillos que lo cubren marcan los puntos que se mueven más de la mitad de la tolerancia.</li>
+  <li>Pulsa <span class="ui">Aplicar</span>: «Escribe la reducción en el modelo como un solo paso, que Deshacer revierte.» Una línea bajo el botón dice «Se redujeron 40186 claves a 26202; nada se mueve más de 0.5065 unidades.»</li>
+  <li>La herramienta mide entonces otra vez, sobre el modelo tal como está ahora, y ofrece un poco más: de 26202 claves a 25170. La grabación pulsa <span class="ui">Aplicar</span> también para eso, y para la oferta siguiente, de 25170 a 24757. La cuarta, de 24757 a 24592, la deja donde está.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-play.webp"><img src="../img/attack-reduce.webp" width="1280" height="785" loading="lazy" alt="Reducir claves después de tres pulsaciones de Aplicar: el caballero en plena zancada, cubierto de pequeños anillos blancos, y el panel con su tolerancia en 0.411 %, el resultado Claves: 24757 -&gt; 24592 (0.7 % menos), el botón Aplicar y una tabla de huesos."></a>
+  <figcaption><span class="ui">Reducir claves</span>, el primer resultado, y <span class="ui">Aplicar</span> tres veces.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-reduced.webp" width="560" height="935" loading="lazy" alt="El panel de Reducir claves con su primer resultado: Tolerancia 0.411 % = 0.512 unidades; Búsqueda en Equilibrada y Medida en Esqueleto; Reajustar tangentes de curva marcada; Alcance en Todas las animaciones; Claves: 40186 -&gt; 26202 (34.8 % menos); Mayor movimiento 0.5065 unidades (0.407 % de la altura), RMS 0.0490; Mostrar en Reducido; el botón Aplicar; y una tabla de huesos con sus claves antes y después, con las placas de la cadera y el penacho en primer lugar.">
+    <figcaption>El primer resultado.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>La tolerancia.</strong> En <span class="ui">Tolerancia</span> se lee 0.411 % en la grabación, con «= 0.512 unidades» al lado: media unidad, en un caballero de unas 125 unidades de alto. El programa había conservado esa cifra de un trabajo anterior. Donde la herramienta no se ha usado antes se abre en 0.1 %: «Cuánto puede moverse lo que dibuja el modelo, como fracción de su altura. 0,1 por ciento es el valor por defecto: una décima de unidad en un héroe de Warcraft III.» Con 0.1 % se van menos claves, y todos los recuentos de aquí al final de la página salen más altos. Ponla en 0.4 % para tener cifras cercanas a las de la grabación.</p></div>
+    <div class="note"><p><strong>Cada <span class="ui">Aplicar</span> parte de las claves tal como están.</strong> La herramienta mide respecto al modelo que encuentra. Una segunda pulsación es, por tanto, una segunda reducción de la misma amplitud encima de la primera, y no una más fina. Una pulsación da lo que dice la cifra. Cada pulsación adicional cede un poco más de exactitud a cambio de unos cientos de claves.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">Parte 4 · A mano</p>
+<h2 id="bone">11. Encuentra el hueso de la espada</h2>
+<ol>
+  <li>En la barra lateral, elige <span class="ui">Animaciones</span>. El esqueleto se dibuja sobre el caballero, y bajo la vista se abre una línea de tiempo.</li>
+  <li>Abre el cuadro del extremo izquierdo de la línea de tiempo. Las dos animaciones horneadas son las dos últimas de su lista. Elige <code>Attack 1 New</code>. La lectura que hay sobre la línea de tiempo dice «0 / 70»: setenta fotogramas, a sesenta por segundo.</li>
+  <li>Pulsa <span class="ui">Lista</span> en el grupo <span class="ui">Selección</span> de la cinta de opciones (<kbd>L</kbd>). Busca la fila <code>Wep01_L0_0_jnt</code> en el árbol, cerca del final, haz clic en ella y pulsa <span class="ui">Seleccionar</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bone-play.webp"><img src="../img/attack-bone.webp" width="1280" height="740" loading="lazy" alt="Animaciones en Attack 1 New, en el fotograma 0: el caballero en su postura visto desde su derecha, con su esqueleto dibujado encima y el gizmo de Mover en la guarda de la espada, la línea de tiempo bajo la vista con claves solo en el fotograma 0, y el panel con Wep01_L0_0_jnt."></a>
+  <figcaption><span class="ui">Animaciones</span>, <code>Attack 1 New</code>, y el hueso de la espada elegido en la lista.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-bone-panel.webp" width="330" height="640" loading="lazy" alt="El panel Animación con el hueso de la espada: Wep01_L0_0_jnt, Hueso; Attack 1 New, 0.000 s; Posición -3.935, -15.618 y 1.773; Rotación 0.37°, 4.54° y -4.70°; Escala 1.000 tres veces; y bajo Restricciones las filas Vínculo 1 · Peso en 1.000, y Vínculo 1 · arm_L0_en y Vínculo 1 · arm_R0_en en 0.500 cada una, cada una con un lápiz en su extremo derecho.">
+    <figcaption>El panel con el hueso de la espada.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>El panel está en el hueso de la espada. En <span class="ui">Posición</span> y <span class="ui">Rotación</span> se lee el agarre del tutorial anterior: -3.935, -15.618 y 1.773, y 0.37°, 4.54° y -4.70°. Bajo <span class="ui">Restricciones</span>, en cada una de las dos filas de fuente del vínculo se lee 0.500. En este fotograma las dos manos se reparten la espada, como hacen en <code>Stand Ready 1</code>.</li>
+    </ol>
+  </div>
+</div>
+
+<h2 id="hands">12. Las dos manos, de principio a fin</h2>
+<p>Eso es el fotograma 0. Más adelante, el horneado ha dejado otra cosa. Las partes de un vínculo no se mezclan. Donde el peso de la capa pasa de un medio, el horneado toma las partes de la capa, la mitad para cada mano. Donde queda por debajo, toma las del ataque, y esas son las casillas del tutorial anterior: todo para la mano izquierda. Así que las dos pistas de fuente salieron en escalones, y durante la parte central del golpe el puño derecho se cierra sobre la empuñadura y no lleva nada.</p>
+<ol>
+  <li>En el panel, pulsa el lápiz que hay en el extremo derecho de la fila <code>Vínculo 1 · arm_L0_en</code>: «Abrir las curvas de esta pista en su propia ventana». Se abre una ventana pequeña con esa única pista. La línea está en 0.5, sube en escalón a 1.0 en 0.091 s, y baja en escalón otra vez a 0.5 en 1.088 s.</li>
+  <li>Arrastra una caja alrededor de la clave de 0.091 s. Unos campos bajo la gráfica dan su tiempo y su valor, 0.091 y 1.000. Pulsa <kbd>Supr</kbd>.</li>
+  <li>Arrastra una caja alrededor de la última clave, la de 1.088 s, y pulsa <kbd>Supr</kbd> otra vez. Queda una sola clave, 0.5 al principio, y la línea es horizontal. Cierra la ventana.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-hands-play.webp"><img src="../img/attack-hands.webp" width="520" height="310" loading="lazy" alt="La ventana de curvas titulada Vínculo 1 · arm_L0_end_jnt · Activada · Wep01_L0_0_jnt, en Attack 1 New: una línea horizontal a lo largo del pie de su gráfica, con una sola clave al principio."></a>
+  <figcaption>La curva de la mano izquierda: una caja alrededor de una clave, <kbd>Supr</kbd>, y lo mismo con la siguiente.</figcaption>
+</figure>
+<ol start="4">
+  <li>Haz lo mismo con la fila <code>Vínculo 1 · arm_R0_en</code>. Su curva es el reflejo de la primera: 0.5, baja a 0 en 0.091 s, y vuelve a subir a 0.5 en 1.088 s.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-right-before.webp" width="500" height="300" loading="lazy" alt="La curva de la mano derecha tal como la dejó el horneado: 0.5 al principio, un escalón de bajada a 0.0 en 0.091 s, y un escalón de vuelta a 0.5 cerca del final, con una clave en cada uno.">
+    <figcaption>La parte de la mano derecha, tal como se horneó.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-right-after.webp" width="500" height="300" loading="lazy" alt="La misma curva con una sola clave: una línea horizontal en 0.5 de principio a fin.">
+    <figcaption>La misma, sin sus dos claves posteriores.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>La pulsación de la tecla no se ve.</strong> En el clip cada una de las claves desaparece mientras el puntero está quieto: eso es <kbd>Supr</kbd>. Sin ellas, cada mano tiene la mitad de la espada desde el primer fotograma hasta el último, y la espada queda entre los dos puños mientras se mueven.</p></div>
+
+<h2 id="roll">13. Gira la hoja para que el filo vaya por delante</h2>
+<p>El hueso propio de la espada sigue teniendo la única clave del tutorial anterior, el agarre. Le va bien a una espada quieta. Durante el tajo hace que la hoja avance de plano, y una espada corta con el filo. Así que la hoja se gira sobre su propio eje donde empieza el golpe, y ese giro se mantiene durante el tajo.</p>
+<ol>
+  <li>Arrastra el cabezal por la línea de tiempo hasta el fotograma 15, el punto más alto de la toma de impulso. La lectura dice «15 / 70».</li>
+  <li>Pulsa <span class="ui">Rotar</span> (<kbd>E</kbd>). En el grupo <span class="ui">Transformar</span> de la cinta de opciones, abre el cuadro <span class="ui">Espacio</span> y elige <span class="ui">Local</span>. Los anillos se alinean ahora con los ejes propios de la espada, y el azul gira alrededor del largo de la hoja.</li>
+  <li>Arrastra el anillo azul. Una lectura junto al gizmo cuenta el giro. La grabación necesita tres arrastres para dar con él, «X -58.8°», «X -77.0°» y luego de vuelta «X +34.6°»: 101° en total, con <span class="ui">Rotación</span> acabando en -78.41°, 160.94° y -155.94°. Aparece una clave en el fotograma 15.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-play.webp"><img src="../img/attack-roll.webp" width="1280" height="785" loading="lazy" alt="Animaciones en el fotograma 15 de Attack 1 New: el caballero de espaldas a la vista y con la espada sobre el hombro, los anillos de Rotar alrededor de la guarda de la espada, Rotar iluminado y Espacio en Local en la cinta de opciones, claves en los fotogramas 0 y 15 de la línea de tiempo, y la Rotación del panel, en la que se lee -78.41°, 160.94° y -155.94°."></a>
+  <figcaption>El fotograma 15, <span class="ui">Rotar</span>, <span class="ui">Local</span>, y tres arrastres de un mismo anillo.</figcaption>
+</figure>
+<ol start="4">
+  <li>Arrastra el cabezal hasta el fotograma 25, donde cae el tajo, y pulsa <span class="ui">Fijar clave</span> (<kbd>K</kbd>). No se mueve nada. La clave mantiene el giro tal como está, para que lo que se haga después no llegue hacia atrás hasta el tajo.</li>
+  <li>Sigue arrastrando hasta el fotograma 35, el final del tajo. Arrastra unos pocos grados el anillo que mira a la cámara, «Y -6.3°» en la grabación: la punta de la hoja baja hacia el suelo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-hold-play.webp"><img src="../img/attack-roll-hold.webp" width="1280" height="785" loading="lazy" alt="Animaciones en el fotograma 35: el caballero agachado en su zancada con la espada tendida en horizontal, un anillo del gizmo iluminado, y claves en los fotogramas 0, 15, 25 y 35 de la línea de tiempo."></a>
+  <figcaption>Una clave en el 25 para mantener el giro de la hoja sobre su eje, y un giro pequeño en el 35.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-blade-before.webp" width="960" height="700" loading="lazy" alt="El fotograma 25 antes del giro, desde arriba y a la derecha del caballero: el caballero en su zancada con la espada tendida hacia la izquierda de la imagen, y la hoja, una barra oscura y delgada, vista de canto.">
+    <figcaption>El fotograma 25 antes del giro: la hoja está de plano, una barra delgada desde este lado.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-blade-after.webp" width="960" height="700" loading="lazy" alt="El mismo fotograma desde la misma cámara después del giro: la hoja muestra su cara ancha.">
+    <figcaption>Después: la hoja está de filo, y muestra su cara ancha.</figcaption>
+  </figure>
+</div>
+<div class="note warn"><p><strong>La grabación pulsa además <span class="ui">Fijar clave</span> en el fotograma 15, antes del primer arrastre, y al paso no le hace falta.</strong> Un arrastre de un anillo escribe su propia clave, solo en <span class="ui">Rotación</span>. <span class="ui">Fijar clave</span> escribe en cada canal cuya letra esté iluminada en la línea de tiempo, y lo estaban las tres, <span class="ui">T</span>, <span class="ui">R</span> y <span class="ui">S</span>. Así que en los fotogramas 15 y 25 el hueso de la espada recibió también una clave de <span class="ui">Posición</span> que repite el agarre, y una pista de <span class="ui">Escala</span> que no tenía. No cambian nada en el movimiento, y son claves que el archivo lleva para nada. El remedio está en las propias letras: haz clic en <span class="ui">T</span> y <span class="ui">S</span> para desactivarlas, y <span class="ui">Fijar clave</span> escribe solo la rotación. La grabación llega a eso en el paso 18. Antes de hacerlo, pulsa <span class="ui">Fijar clave</span> con las tres iluminadas tres veces más, cada vez con los huesos de una pierna seleccionados: en el fotograma 34 en el paso 16, y en los fotogramas 15 y 25 en el paso 17.</p></div>
+<div class="note"><p><strong>A ojo, o con números.</strong> Las cifras son las de la grabación, halladas arrastrando. Para tener el mismo giro, escríbelas en los campos de <span class="ui">Rotación</span> del panel: -78.41°, 160.94° y -155.94° en el fotograma 15, y -79.20°, -168.19° y 173.76° en el fotograma 35. En el cuadro que hay junto a <span class="ui">Ajuste</span> se lee «15 deg» mientras <span class="ui">Rotar</span> está en la mano. Ese es el paso que usaría un ajuste. Su casilla está vacía, y aquí todos los giros son libres.</p></div>
+
+<h2 id="copy">14. Termina donde empezó</h2>
+<p>Arrastra el cabezal hasta el último fotograma, el 70. El caballero ha vuelto a su postura, y la espada no: sigue girada un cuarto de vuelta sobre su eje, porque la última clave que tiene su rotación es la del fotograma 35. Cada vez que el ataque terminara, la espada daría un giro brusco en los puños.</p>
+<ol>
+  <li>Haz clic con el botón derecho en la línea de tiempo y elige <span class="ui">Copiar clave</span> (<kbd>Mayús</kbd>+<kbd>K</kbd>).</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-copy-box.webp" width="420" height="235" loading="lazy" alt="La ventana Copiar clave: Attack 1 New en el cuadro Origen, 0 como tiempo de origen en fotogramas, 70 como destino con un botón Cabezal al lado, Posición y Rotación marcadas, Escala y Reflejar sin marcar, y los botones Aceptar y Cancelar.">
+    <figcaption>La ventana, con <span class="ui">Escala</span> desmarcada.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>En la ventana se lee esta animación como <span class="ui">Origen</span>, 0 como tiempo de origen, y el fotograma del cabezal, el 70, como destino. Eso es lo que se quiere: la pose del primer fotograma, escrita en el último. Si la ventana recuerda otra copia, pon los tres así. Desmarca <span class="ui">Escala</span> y pulsa <span class="ui">Aceptar</span>.</li>
+      <li>La espada vuelve girando al agarre del fotograma 0, y aparece una clave en el fotograma 70.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-copy-play.webp"><img src="../img/attack-copy.webp" width="1280" height="665" loading="lazy" alt="Animaciones en el fotograma 70 de Attack 1 New después de la copia: el caballero en su postura con la espada vertical en los dos puños, y claves en la línea de tiempo en los fotogramas 0, 15, 25, 35 y 70."></a>
+  <figcaption>El último fotograma, el menú de la línea de tiempo, <span class="ui">Copiar clave</span>, y la espada girada de vuelta.</figcaption>
+</figure>
+<ol start="4">
+  <li>Pulsa <span class="ui">Reproducir</span> (<kbd>/</kbd>) y gira la vista mientras se reproduce: desde la izquierda del caballero, por detrás de él, y exactamente de lado desde su derecha.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-sword-look-play.webp"><img src="../img/attack-sword-look.webp" width="720" height="396" loading="lazy" alt="Attack 1 New en reproducción, visto exactamente de lado desde la derecha del caballero: el caballero hundido en su zancada, la espada tendida en horizontal a la altura de la rodilla con la hoja como una banda ancha, y la cuadrícula como una banda delgada bajo los pies."></a>
+  <figcaption>El golpe con la hoja girada sobre su eje, por detrás y desde la derecha.</figcaption>
+</figure>
+
+<h2 id="foot">15. El pie delantero: levántalo</h2>
+<p>Visto exactamente de lado, con la vista bajada hasta que la cuadrícula es una línea bajo los pies, el ataque prestado muestra lo que queda. Durante la zancada la bota delantera está bajo el suelo. La transferencia la dejó ahí, y se corrige a mano.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-boot-under.webp" width="660" height="490" loading="lazy" alt="La pierna delantera del caballero vista de lado en el fotograma 25: la bota llega por debajo de la línea blanca que forma el suelo, y el gizmo de Mover está en el tobillo con una flecha que apunta espinilla arriba.">
+    <figcaption>El fotograma 25: la bota dentro del suelo.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-boot-on.webp" width="660" height="490" loading="lazy" alt="La misma pierna después del arrastre: la rodilla un poco más doblada, y la suela sobre la línea blanca.">
+    <figcaption>El mismo fotograma, con el pie levantado.</figcaption>
+  </figure>
+</div>
+<ol>
+  <li>Detente en el fotograma 25 y haz clic en el pie delantero. La etiqueta que hay bajo el puntero nombra su hueso, <code>leg_R0_end_jnt</code>. La línea de tiempo muestra ahora las claves de ese hueso: dos docenas de claves de rotación a lo largo de todo el ataque, dejadas por el horneado y la reducción.</li>
+  <li>Pulsa <span class="ui">Mover</span> (<kbd>W</kbd>), y luego <span class="ui">IK automática</span>, en el mismo grupo de la cinta de opciones (<kbd>T</kbd>): «IK automática: Mover alcanza con una mano o un pie, gira una rodilla o un codo y mueve el cuerpo mientras los pies apoyados se quedan quietos; Rotar gira el cuerpo. Lo demás alcanza con una cadena: RePág y AvPág fijan su longitud.»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-pick-play.webp"><img src="../img/attack-foot-pick.webp" width="1280" height="785" loading="lazy" alt="Animaciones en el fotograma 25, desde la derecha del caballero: el caballero en su zancada, el gizmo de Mover en el tobillo de su pie delantero, Mover e IK automática iluminados en la cinta de opciones, una fila de claves de rotación a lo largo de la línea de tiempo, y el panel con leg_R0_end_jnt."></a>
+  <figcaption>Un clic en el pie, <span class="ui">Mover</span>, e <span class="ui">IK automática</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>Arrastra la flecha del gizmo que apunta espinilla arriba, hasta que la suela esté sobre la línea del suelo. La lectura que hay junto al gizmo va contando, y la grabación se detiene en «Z +4.83». La rodilla se dobla para dejar subir el pie, y el cuerpo se queda donde está.</li>
+  <li>Haz lo mismo en el fotograma 26, «Z +3.51», y en el fotograma 34, «Z +3.46».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-lift-play.webp"><img src="../img/attack-foot-lift.webp" width="1280" height="529" loading="lazy" alt="Las piernas vistas de lado en el fotograma 34, encima de la línea de tiempo: la suela de la bota delantera sobre la línea del suelo, el gizmo en su tobillo, y el cabezal en el 34 entre las claves del hueso del pie."></a>
+  <figcaption>El pie, levantado tres veces: en los fotogramas 25, 26 y 34.</figcaption>
+</figure>
+<div class="note"><p><strong>Qué hace aquí la <span class="ui">IK automática</span>.</strong> Sin ella, <span class="ui">Mover</span> arrancaría el hueso del pie de la espinilla. Con ella el pie es algo con lo que alcanzar: el muslo y la espinilla giran para que el tobillo llegue adonde se arrastra la flecha, y el pie conserva su propia inclinación. Lo que recibe claves es la rotación, en el hueso del pie y en dos huesos de la pierna que hay por encima de él. La <span class="ui">Posición</span> del hueso del pie se queda en 0, 0 y 0.</p></div>
+
+<h2 id="between">16. Los fotogramas intermedios</h2>
+<ol>
+  <li>Arrastra el cabezal entre dos de los fotogramas con el pie levantado. En el 29 la bota vuelve a estar bajo la línea. Cada hueso de la pierna tiene una clave propia cada dos fotogramas más o menos, y una pose fijada en el 26 y en el 34 no sujeta los fotogramas que hay entre los dos.</li>
+  <li>Deja el puntero sobre el centro del gizmo y haz clic con el botón derecho sin arrastrar. Se abre la rueda. Elige <span class="ui">Expandir cadena</span>. La selección crece desde el hueso del pie, pierna arriba, hasta la cadera, el panel dice «6 nodos seleccionados. Selecciona uno para ver sus pistas.», y la línea de tiempo muestra ahora las claves de los seis.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-chain-play.webp"><img src="../img/attack-chain.webp" width="1280" height="606" loading="lazy" alt="La pierna delantera vista de lado con toda la pierna seleccionada, dibujada en rosa desde el tobillo hasta la cadera, y debajo una línea de tiempo llena de claves de rotación."></a>
+  <figcaption>El fotograma 29, la rueda, y <span class="ui">Expandir cadena</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>En la línea de tiempo, arrastra una caja alrededor de las claves del 28 y del 30, que están entre el 26 y el 34, los fotogramas con el pie levantado. Se vuelven blancas. Pulsa <kbd>Supr</kbd>.</li>
+  <li>Arrastra el cabezal del 26 al 31. La bota se queda sobre la línea: sin nada entre ellas, las dos poses llevan los fotogramas de la una a la otra. Borra de la misma manera la clave del 32, y las del 36 y el 38, más allá del 34. De paso la grabación pulsa <span class="ui">Fijar clave</span> en el fotograma 34, cosa que al paso no le hace falta: es una de las pulsaciones de las que habla el aviso del paso 13.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-play.webp"><img src="../img/attack-clear.webp" width="1280" height="529" loading="lazy" alt="Las piernas encima de la línea de tiempo, con huecos en las claves de la pierna a los dos lados del fotograma 34, y la bota delantera en la línea del suelo."></a>
+  <figcaption>Cajas alrededor de las claves que hay entre los fotogramas con el pie levantado, y <kbd>Supr</kbd>.</figcaption>
+</figure>
+<ol start="5">
+  <li>Sigue a lo largo de la zancada. En el fotograma 42 la bota vuelve a estar un poco bajo la línea. Haz clic en una parte vacía de la vista para soltar la selección, haz clic en el pie, y levántalo, «Z +3.34». Abre la rueda para <span class="ui">Expandir cadena</span>, y borra las claves del 44 y el 46. En el fotograma 50, lo mismo: «Z +3.46».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-lunge-play.webp"><img src="../img/attack-lunge.webp" width="1280" height="606" loading="lazy" alt="Las piernas en el fotograma 50 después de levantar el pie por última vez: la bota delantera sobre la línea del suelo, el gizmo en su tobillo, y debajo la línea de tiempo con el cabezal en el 50."></a>
+  <figcaption>Los fotogramas 42 y 50: levantar, seleccionar la pierna, borrar.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-gaps.webp" width="960" height="77" loading="lazy" alt="La línea de tiempo con la pierna seleccionada: claves cada uno o dos fotogramas hasta el 26, luego claves sueltas en el 34, el 42 y el 50 con tramos vacíos entre ellas, y otra vez claves cada dos fotogramas a partir del 52.">
+  <figcaption>Las claves de la pierna durante la zancada cuando esto está hecho: 26, 34, 42 y 50, sin nada entre ellas.</figcaption>
+</figure>
+<div class="note"><p><strong><span class="ui">Expandir cadena</span> trata de la selección.</strong> Añade los huesos que hay por encima del seleccionado, extremidad arriba. Eso decide qué claves muestra la línea de tiempo y cuáles quita <kbd>Supr</kbd>. No cambia hasta dónde alcanza la <span class="ui">IK automática</span> cuando se arrastra el pie.</p></div>
+<div class="note"><p><strong>Cinco, o seis.</strong> En los fotogramas 42 y 50 el clic de la grabación cae en el hueso que está justo encima del hueso del pie, <code>leg_R0_4_jnt</code>, que termina en el mismo tobillo. <span class="ui">Expandir cadena</span> selecciona entonces cinco nodos donde antes había seleccionado seis. Levantar y borrar funcionan igual.</p></div>
+
+<h2 id="landing">17. El aterrizaje</h2>
+<ol>
+  <li>Pulsa <span class="ui">Reproducir</span> y mira desde un lado. La zancada ya aguanta. El aterrizaje que la precede, no: desde el fotograma 13 más o menos hasta el 23 el pie baja demasiado, y en el 24 salta hacia arriba hasta el primero de los fotogramas con el pie levantado.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-look-play.webp"><img src="../img/attack-landing-look.webp" width="640" height="399" loading="lazy" alt="Attack 1 New en reproducción, visto exactamente de lado desde la derecha del caballero, con la cuadrícula como una línea: el caballero en su zancada, y la pierna delantera dibujada en rosa."></a>
+  <figcaption>La reproducción vista de lado: el pie aterriza bajo, y salta.</figcaption>
+</figure>
+<ol start="2">
+  <li>Con la pierna todavía seleccionada, detente en el fotograma 15 y pulsa <span class="ui">Fijar clave</span>. Arrastra hasta el fotograma 25 y púlsalo otra vez. Esas dos poses son las que han de llevar el aterrizaje.</li>
+  <li>Arrastra una caja alrededor de las claves que hay entre ellas, del 16 al 24, y pulsa <kbd>Supr</kbd>.</li>
+  <li>Arrastra el cabezal hacia atrás por el 22, el 21 y el 20. El salto ha desaparecido, y a medio camino la bota está ahora muy por debajo de la línea. La pierna va de una pose a la otra por el camino más corto, y el camino más corto pasa a través del suelo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-keys-play.webp"><img src="../img/attack-landing-keys.webp" width="1280" height="529" loading="lazy" alt="Las piernas en el fotograma 20, encima de la línea de tiempo, sin las claves de la pierna entre los fotogramas 15 y 25: la bota delantera cuelga por debajo de la línea del suelo."></a>
+  <figcaption><span class="ui">Fijar clave</span> en el 15 y en el 25, las claves intermedias borradas, y la bota bajo la línea.</figcaption>
+</figure>
+<ol start="5">
+  <li>Haz clic en una parte vacía de la vista, y luego en el pie. En el fotograma 20, levántalo como en el paso 15: «Z +9.91».</li>
+  <li>En el fotograma 21, «Z +2.04», y en el fotograma 19, «Z +0.52».</li>
+  <li>En el fotograma 19 la grabación gira además el propio pie. Pulsa <span class="ui">Rotar</span> (<kbd>E</kbd>), gira la vista hasta ver el pie desde arriba, y arrastra un poco un anillo, «Y -5.5°», para subir la puntera. Luego reprodúcelo una vez más, y desactiva la <span class="ui">IK automática</span>. El clip de lo alto de la página es esa reproducción, vista de frente.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-lift-play.webp"><img src="../img/attack-landing-lift.webp" width="1280" height="529" loading="lazy" alt="El pie delantero en el fotograma 19, visto desde arriba y a la derecha del caballero: los anillos de Rotar alrededor del tobillo con un anillo iluminado, y debajo la línea de tiempo con claves en el 19, el 20 y el 21."></a>
+  <figcaption>El pie levantado en el 20, el 21 y el 19, y un giro del propio pie.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Se pueden borrar claves sin riesgo donde el pie está quieto entre dos poses, y no donde se desplaza.</strong> En la zancada del paso 16 el pie está apoyado, y dos poses separadas por unos pocos fotogramas dicen todo lo que hay que decir. En el aterrizaje el pie va de camino hacia abajo y hacia delante. Borrar del 16 al 24 quitó las claves que lo llevaban, y hubo que levantarlo tres veces a mano, fotograma a fotograma, para volver a darle un camino. En un tramo así, levanta primero el medio y borra después, o borra menos.</p></div>
+
+<h2 id="filter">18. El segundo ataque: solo rotación</h2>
+<ol>
+  <li>Elige <code>Attack 2 New</code> en el cuadro de la línea de tiempo: «0 / 68». Selecciona otra vez el hueso de la espada con <span class="ui">Lista</span>, y quita las claves del horneado de la curva de cada mano como en el paso 12, para que en las dos se lea 0.5 de principio a fin. En esta animación la segunda de esas claves está en 1.071 s, donde el primer ataque la tenía en 1.088 s.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-hands-play.webp"><img src="../img/attack-two-hands.webp" width="1280" height="785" loading="lazy" alt="Animaciones en Attack 2 New, en el fotograma 0, con el hueso de la espada seleccionado y sus anillos de Rotar en la guarda: el caballero en su postura, y las dos filas de fuente del panel, en cada una de las cuales se lee 0.500."></a>
+  <figcaption><code>Attack 2 New</code>, el hueso de la espada, y la curva de la mano izquierda puesta horizontal.</figcaption>
+</figure>
+<ol start="2">
+  <li>Gira la vista hacia el frente del caballero y arrastra el cabezal del 0 al 15. En la toma de impulso la hoja sube atravesando la hombrera roja del hombro izquierdo.</li>
+  <li>Antes de crear ninguna clave, mira las tres letras que hay a la derecha de <span class="ui">Fijar clave</span>: <span class="ui">T</span>, <span class="ui">R</span> y <span class="ui">S</span>. Haz clic en <span class="ui">T</span> y <span class="ui">S</span> para desactivarlas. La línea de tiempo muestra ahora solo claves de rotación, como barras altas, y <span class="ui">Fijar clave</span> escribe solo la rotación: «Crea claves de los nodos seleccionados donde están ahora, en los canales que muestra el filtro».</li>
+  <li>En el fotograma 10, pulsa <span class="ui">Fijar clave</span>. Ahí aparece una sola barra, y el hueso de la espada no tiene ninguna clave de posición nueva ni ninguna pista de escala.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-filter-play.webp"><img src="../img/attack-filter.webp" width="1280" height="795" loading="lazy" alt="El caballero de frente en el fotograma 10 de Attack 2 New, encima de la línea de tiempo: las letras T y S apagadas y la R iluminada, y dos barras verdes altas en la línea de tiempo, en los fotogramas 0 y 10."></a>
+  <figcaption>La toma de impulso vista de frente, <span class="ui">T</span> y <span class="ui">S</span> desactivadas, y <span class="ui">Fijar clave</span> en el 10.</figcaption>
+</figure>
+<ol start="5">
+  <li>Ve al fotograma 15 y gira la vista hasta ver el hombro desde arriba. Arrastra el anillo verde hasta que la hoja quede al otro lado de la cabeza, sin tocar la hombrera: «Y +72.6°» en la grabación.</li>
+  <li>De vuelta en el fotograma 10, arrastra el mismo anillo parte del camino, «Y +17.8°». En el fotograma 20, gíralo un poco más hacia el mismo lado, «Y +15.9°».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-plate-play.webp"><img src="../img/attack-clear-plate.webp" width="1280" height="654" loading="lazy" alt="Animaciones en el fotograma 20 de Attack 2 New, visto desde arriba, por delante y a la derecha del caballero: la espada en alto sobre el hombro del caballero con los anillos de Rotar alrededor de su guarda, barras verdes altas en los fotogramas 0, 10, 15 y 20, y la Rotación del panel, en la que se lee 4.71°, 93.07° y 0.25°."></a>
+  <figcaption>Claves en el 15, el 10 y el 20, todas con el anillo verde.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-plate-before.webp" width="720" height="720" loading="lazy" alt="El fotograma 15 desde arriba, por delante y a la derecha del caballero, antes del giro: la hoja sube recta atravesando la hombrera roja del hombro izquierdo.">
+    <figcaption>El fotograma 15 tal como lo dejó el horneado: la hoja atravesando la hombrera.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-plate-after.webp" width="720" height="720" loading="lazy" alt="El mismo fotograma después del giro: la hoja se inclina hacia el otro lado del yelmo, sin tocar la hombrera.">
+    <figcaption>Después del giro: sin tocarla.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>Las letras deciden dos cosas a la vez.</strong> Lo que muestra la línea de tiempo, y lo que escribe <span class="ui">Fijar clave</span>. Con solo <span class="ui">R</span> iluminada, una clave es una barra alta, y nada más que <span class="ui">Rotación</span> recibe claves. Las letras se quedan como estén puestas cuando se elige otro nodo u otra animación, así que vuelve a activarlas cuando el trabajo esté hecho.</p></div>
+
+<h2 id="cut">19. Tiende la hoja en el tajo</h2>
+<p>En el fotograma 25 los brazos ya están dando el tajo, y la hoja todavía se alza recta desde los puños.</p>
+<ol>
+  <li>En el fotograma 25, arrastra el anillo verde hacia el otro lado hasta que la hoja quede tendida a lo largo del golpe, «Y -84.6°». Gira la vista hacia el frente del caballero y añade un poco, «Y -9.6°». Luego arrastra el anillo morado, «Z +24.1°», para inclinar la punta hacia el suelo: un tajo bajo.</li>
+  <li>En el fotograma 30, pulsa <span class="ui">Fijar clave</span> y lleva la hoja un poco más allá con el anillo verde, «Y +11.5°».</li>
+  <li>Pulsa <span class="ui">Fijar clave</span> en el fotograma 35 y en el fotograma 40, para que la hoja conserve ese giro mientras el caballero sigue agachado. La grabación pone la clave en el 41 y después la mueve: una caja alrededor de ella en la línea de tiempo, y un arrastre de la propia clave, un fotograma a la izquierda.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-cut-play.webp"><img src="../img/attack-cut.webp" width="1280" height="654" loading="lazy" alt="Animaciones en el fotograma 41 de Attack 2 New, visto desde arriba, por delante y a la izquierda del caballero: el caballero agachado en su zancada con la espada tendida hacia la derecha y hacia abajo, barras verdes altas en el 0, el 10, el 15, el 20, el 25, el 30 y el 35, y una blanca en el 40."></a>
+  <figcaption>Los fotogramas 25, 30, 35 y 40.</figcaption>
+</figure>
+<ol start="4">
+  <li>Arrastra el cabezal hasta el último fotograma, el 68. El caballero está en su postura, y la espada se inclina fuera de sus puños: otra vez el paso 14. Pulsa <span class="ui">Copiar clave</span>. Esta vez la ventana se abre con <code>Attack 1 New</code> en el fotograma 0, el último origen del que se tomó una copia, y eso sirve, porque los dos ataques parten del mismo agarre. Desmarca <span class="ui">Posición</span>, para que se copie solo la rotación, y pulsa <span class="ui">Aceptar</span>.</li>
+  <li>La espada queda vertical en los puños. La clave ha caído en el fotograma 67, donde decía el campo <span class="ui">Destino (fotograma)</span> de la ventana, un fotograma antes del final. Arrastra una caja alrededor de ella, y arrastra la clave un fotograma a la derecha.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-close-play.webp"><img src="../img/attack-close.webp" width="1280" height="871" loading="lazy" alt="Animaciones en el último fotograma de Attack 2 New: el caballero en su postura con la espada vertical en los dos puños, y en el extremo derecho de la línea de tiempo una clave blanca bajo el cabezal."></a>
+  <figcaption>El último fotograma, <span class="ui">Copiar clave</span>, y la clave movida del 67 al 68.</figcaption>
+</figure>
+<ol start="6">
+  <li>Pulsa <span class="ui">Reproducir</span> y mira desde tres lados. Luego vuelve a activar <span class="ui">T</span> y <span class="ui">S</span>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-look-play.webp"><img src="../img/attack-two-look.webp" width="720" height="391" loading="lazy" alt="Attack 2 New en reproducción, visto desde la derecha del caballero y un poco desde arriba: el caballero en su zancada, con la espada lanzada en horizontal por delante de él."></a>
+  <figcaption>El segundo ataque: desde arriba, desde la izquierda y desde la derecha.</figcaption>
+</figure>
+<div class="note"><p><strong>Lo último que hace la grabación.</strong> Con <span class="ui">T</span> y <span class="ui">R</span> iluminadas y <span class="ui">S</span> apagada, pulsa <span class="ui">Fijar clave</span> una vez más en el último fotograma. Eso añade una clave de posición que repite la del primer fotograma, y el paso 20 la vuelve a quitar. Las claves de rotación de la espada en <code>Attack 2 New</code> están entonces en los fotogramas 0, 10, 15, 20, 25, 30, 35, 40 y 68.</p></div>
+
+<p class="eyebrow">Parte 5 · Ordenar</p>
+<h2 id="again">20. Reduce otra vez</h2>
+<ol>
+  <li>Pulsa <span class="ui">Reducir claves</span> en el grupo <span class="ui">Animación</span> de la cinta de opciones: «Menos claves, sin que nada de lo que dibuja el modelo se mueva más que una tolerancia que eliges: Reducir claves del Taller, con vista previa antes de aplicar.» El programa va al <span class="ui">Taller</span> por sí solo, y la herramienta mide.</li>
+  <li>El resultado: «Claves: 24786 -&gt; 24579 (0.8 % menos)». Pulsa <span class="ui">Aplicar</span>. La grabación lo pulsa una vez más, para pasar de 24579 claves a 24515, y deja la tercera oferta.</li>
+  <li>En la barra lateral, elige otra vez <span class="ui">Animaciones</span>, y mira las claves de la espada en la línea de tiempo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-again-play.webp"><img src="../img/attack-reduce-again.webp" width="1280" height="785" loading="lazy" alt="Reducir claves después de la segunda ronda: el caballero bajo sus anillos blancos, y el panel, en el que se lee Claves: 24515 -&gt; 24497 (0.1 % menos) encima del botón Aplicar."></a>
+  <figcaption><span class="ui">Reducir claves</span> en la cinta de opciones, y <span class="ui">Aplicar</span> dos veces.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-before.webp" width="960" height="76" loading="lazy" alt="La línea de tiempo de Attack 2 New con el hueso de la espada seleccionado, antes de la reducción: claves de rotación en los fotogramas 0, 10, 15, 20, 25, 30, 35 y 40, y dos claves en el último fotograma, una de posición y otra de rotación.">
+  <figcaption>Las claves de la espada, antes.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-after.webp" width="960" height="76" loading="lazy" alt="La misma línea de tiempo después: la clave del 35 ha desaparecido, y en el último fotograma queda una sola clave.">
+  <figcaption>Y después.</figcaption>
+</figure>
+<div class="note"><p><strong>La herramienta trata una clave hecha a mano igual que una horneada.</strong> Todas las claves que sostienen una pose propia siguen ahí. La del 35 ha desaparecido: decía lo que dicen la del 30 y la del 40. También la clave de posición del último fotograma, que decía lo que dice el primer fotograma.</p></div>
+
+<h2 id="sequences">21. <span class="ui">Secuencias</span></h2>
+<p>El modelo tiene ahora cuatro ataques: los dos que se tomaron prestados, y los dos que se hicieron con ellos. Los dos prestados ya han hecho su trabajo.</p>
+<ol>
+  <li>Pulsa <span class="ui">Secuencias</span> en el grupo <span class="ui">Animación</span> de la cinta de opciones. Su ventana lista todas las animaciones con su duración, si se reproducen en bucle, y cuántas claves tienen. Arrastra la esquina de la ventana para hacerla más alta, y gira la rueda del ratón hasta el final de la tabla.</li>
+  <li>Haz clic en la fila <code>Attack 1</code> y pulsa <span class="ui">Eliminar</span> bajo la tabla. Un cuadro pregunta: «¿Eliminar 'Attack 1' y sus 1182 clave(s)?» Pulsa <span class="ui">Eliminar</span> en el cuadro.</li>
+  <li>La selección pasa a la fila que ocupa su lugar, <code>Attack 2</code>. Pulsa <span class="ui">Eliminar</span> otra vez, y acepta otra vez: «¿Eliminar 'Attack 2' y sus 1156 clave(s)?»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-delete-play.webp"><img src="../img/attack-delete.webp" width="900" height="1000" loading="lazy" alt="La ventana Secuencias después de las dos eliminaciones: una tabla de animaciones con las columnas Nombre, Duración, En bucle, Velocidad, Rareza y Claves, que termina en Attack 1 New, seleccionada, y Attack 2 New, y debajo los botones Nueva, Duplicar, Invertir, Reflejar y Eliminar y los campos Nombre, Duración, En bucle, Velocidad de movimiento y Rareza."></a>
+  <figcaption><span class="ui">Secuencias</span>, y los dos ataques prestados eliminados.</figcaption>
+</figure>
+<ol start="4">
+  <li>La selección está ahora en <code>Attack 1 New</code>. En el campo <span class="ui">Nombre</span>, selecciona la última palabra y bórrala, junto con el espacio que la precede, para que en el campo se lea <code>Attack 1</code>. La tabla toma el nombre cuando se hace clic en otra fila.</li>
+  <li>Haz clic en la fila <code>Attack 2 New</code> y haz lo mismo. En el cuadro del extremo izquierdo de la línea de tiempo, que estaba en esa animación, se lee ahora <code>Attack 2</code>. Cierra la ventana.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-rename-play.webp"><img src="../img/attack-rename.webp" width="1280" height="648" loading="lazy" alt="La ventana Secuencias después de cambiar los dos nombres, encima de la línea de tiempo: la tabla termina en Attack 1, seleccionada, y Attack 2, y en el cuadro del extremo izquierdo de la línea de tiempo se lee Attack 2."></a>
+  <figcaption>La última palabra borrada de cada nombre.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-sequences.webp" width="640" height="650" loading="lazy" alt="La ventana Secuencias al final: las últimas filas de su tabla, Stand 3, luego Attack 1 con una duración de 1.167 y 1495 claves, seleccionada, y Attack 2 con 1.133 y 1591 claves y un punto antes de su nombre; la columna En bucle está vacía para las dos.">
+    <figcaption>La tabla cuando está terminada.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>Por qué estos nombres.</strong> La descripción emergente del campo: «Warcraft III lee todo lo que va antes de un &#x27;-&#x27; como el nombre y el resto como un comentario; un número al final es una variante (Stand - 2).» Así que <code>Attack 1</code> y <code>Attack 2</code> son dos variantes de una misma animación, Attack, y el juego reproduce una u otra cuando el caballero golpea. La columna <span class="ui">En bucle</span> está vacía para las dos. El horneado lo tomó de los ataques prestados, que tampoco se reproducen en bucle.</p></div>
+  </div>
+</div>
+
+<h2 id="save">22. Guárdalo</h2>
+<ol>
+  <li>Pulsa <span class="ui">Guardar como</span> en el grupo <span class="ui">Documento</span> de la cinta de opciones (<kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>S</kbd>) y dale al archivo una carpeta y un nombre tuyos. La grabación va a la carpeta <code>samples</code> del programa, elige allí <code>two_handed_obsidian_knight_attack_set.wem</code> y acepta reemplazarlo.</li>
+  <li>La parte superior derecha de la ventana dice «Guardado: two_handed_obsidian_knight_attack_set.wem», y el punto ha desaparecido del nombre de la pestaña. La pestaña sigue mostrando el nombre con el que se abrió el archivo.</li>
+  <li>Para un archivo que lea el juego, pulsa <span class="ui">Exportar</span> y elige <span class="ui">Exportar a MDX</span>. Los dos ataques salen como claves, igual que todas las demás animaciones, y la exportación escribe lo que hace el vínculo como claves en el hueso de la espada, como decía el tutorial anterior.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-save-play.webp"><img src="../img/attack-save.webp" width="1280" height="740" loading="lazy" alt="Animaciones después de guardar: el caballero en su postura, el nombre de la pestaña sin su punto, y las palabras Guardado: two_handed_obsidian_knight_attack_set.wem en la parte superior derecha de la ventana."></a>
+  <figcaption><span class="ui">Guardar como</span>, el archivo, y el aviso de que está guardado.</figcaption>
+</figure>
+
+<h2 id="next">Y después</h2>
+<p>Esta página levanta un pie a lo largo de un ataque. El pie trasero, y los dos pies de <code>Attack 2</code>, se levantan de la misma manera: la vista de lado, la <span class="ui">IK automática</span>, la flecha espinilla arriba, y las claves intermedias borradas donde el pie está quieto.</p>
+<p><span class="ui">Capas de animación</span> tiene más cosas que superponer que una postura. Una capa se puede limitar a un conjunto de pistas, como el <code>LowerBody</code> del ejemplo, para tomar las piernas de una animación y los brazos de otra. Se puede reproducir reflejada, al revés o a otra velocidad, y a su peso se le pueden poner claves en cualquier punto de ella. <a href="workshop.html">Taller</a> tiene una sección para cada una de las tres herramientas de esta página.</p>
+<p><a href="tutorial-sword.html">Una espada en la mano del caballero</a> es donde este caballero recibió su vínculo y su agarre. <a href="tutorial-repose.html">Una pose de reposo para el bruto</a> trata de la pose desde la que una transferencia mide los dos modelos, y <a href="tutorial-soft.html">Un cuerpo blando para el elemental de agua</a> es otra manera de escribir movimiento en claves.</p>
+
+</article>
+    <footer>
+      <p>Las imágenes están tomadas del programa y los nombres de sus controles se leen de sus propios catálogos, así que cada página describe la compilación con la que venía. Las imágenes muestran la interfaz en inglés.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III son marcas comerciales de Blizzard Entertainment, Inc. WhiteoutFlakes+ es un proyecto independiente, que no está afiliado a Blizzard ni cuenta con su respaldo, y solo lee recursos que el usuario ya posee.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

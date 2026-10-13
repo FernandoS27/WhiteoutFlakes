@@ -32,6 +32,13 @@
 
 namespace whiteout::flakes {
 
+namespace {
+
+// Help's invitation to the Whiteout Discord server.
+constexpr const char* kDiscordInvite = "https://discord.gg/b46D5sp6y";
+
+} // namespace
+
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
                  SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
                  HotkeysWindow& hotkeys, InterfaceWindow& interfaceWindow, ThemesWindow& themes, AboutWindow& about)
@@ -114,6 +121,12 @@ void MenuBar::BuildStrip() {
         if (ImGui::MenuItem(i18n::tr("menu.help.guide"), hotkeys::Label(hotkeys::Hotkey::Guide).c_str(), false,
                             !GuidePage(shown).empty()))
             OpenGuide(shown, ctx_.app.Window().Visible());
+        // In the browser, by the platform's shell, as the About window's links.
+        if (ImGui::MenuItem(i18n::tr("menu.help.discord"))) {
+            const ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
+            if (platform.Platform_OpenInShellFn)
+                platform.Platform_OpenInShellFn(ImGui::GetCurrentContext(), kDiscordInvite);
+        }
         if (ImGui::MenuItem(i18n::tr("menu.help.about")))
             about_.Open();
         ImGui::EndMenu();

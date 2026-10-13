@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教學：騎士的攻擊 - WhiteoutFlakes+ 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章節">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>視窗</a>
+<a class="sec" href="index.html#modes">兩種模式</a>
+<a class="sec" href="index.html#file">圖磚與「檔案」選單</a>
+<a class="sec" href="index.html#menus">選單</a>
+<a class="sec" href="index.html#ribbon">功能區</a>
+<a class="sec" href="index.html#rail">側邊欄與工作區</a>
+<a class="sec" href="index.html#tabs">文件分頁</a>
+<a class="sec" href="index.html#panels">面板、視窗與收納匣</a>
+<a class="sec" href="index.html#open">開啟模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在檢視中移動</a>
+<a class="sec" href="navigation.html#mouse">滑鼠</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">框顯</a>
+<a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#menu">檢視列</a>
+<a class="sec" href="navigation.html#cameras">模型攝影機</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編輯模式</a>
+<button class="fold" type="button" aria-label="顯示或隱藏此部分的頁面" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一個工作區</a>
+<a class="sec" href="edit-mode.html#enter">進入、儲存、離開</a>
+<a class="sec" href="edit-mode.html#apply">套用、復原與重做</a>
+<a class="sec" href="edit-mode.html#select">選取</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、旋轉與縮放</a>
+<a class="sec" href="edit-mode.html#wheel">輪盤</a>
+<a class="sec" href="edit-mode.html#tools">先顯示、後變更的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作區共用的按鍵</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>節點</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控制項</a>
+<a class="sec" href="nodes.html#setup">設定方式</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>網格</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控制項</a>
+<a class="sec" href="mesh.html#setup">設定方式</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">最重要的控制項</a>
+<a class="sec" href="uv.html#setup">設定方式</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">最重要的控制項</a>
+<a class="sec" href="normals.html#setup">設定方式</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">最重要的控制項</a>
+<a class="sec" href="skin.html#setup">設定方式</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#controls">最重要的控制項</a>
+<a class="sec" href="physics.html#setup">設定方式</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材質</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">最重要的控制項</a>
+<a class="sec" href="materials.html#setup">設定方式</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">最重要的控制項</a>
+<a class="sec" href="effects.html#setup">設定方式</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>動畫</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">最重要的控制項</a>
+<a class="sec" href="animations.html#setup">設定方式</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>設定檔</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控制項</a>
+<a class="sec" href="profiles.html#setup">設定方式</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#anim-transfer">動畫移轉</a>
+<a class="sec" href="workshop.html#track-sets">軌道集</a>
+<a class="sec" href="workshop.html#pose-stages">姿勢階段</a>
+<a class="sec" href="workshop.html#anim-layers">動畫圖層</a>
+<a class="sec" href="workshop.html#reduce-keys">精簡關鍵影格</a>
+<a class="sec" href="workshop.html#soft-body">軟體</a>
+<a class="sec" href="workshop.html#scene-rescale">場景縮放</a>
+<a class="sec" href="workshop.html#scene-merge">場景合併</a>
+<a class="sec" href="workshop.html#fracture">破碎</a>
+<a class="sec" href="workshop.html#extents">範圍</a>
+<a class="sec" href="workshop.html#portrait">頭像製作</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教學</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>用長方體蓋一棟房子</a>
+<a class="sec" href="tutorial-house.html#tools">這棟房子用到的東西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
+<a class="sec" href="tutorial-house.html#walls">3. 牆</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
+<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>為房子製作 UV 展開圖</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 進入 UV 工作區</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看出展開圖在哪裡斷開</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一條接縫：繞基座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再做三個環</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 拿掉一道切口：山牆</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋頂，以及那些短邊</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 攤平並排布：快速展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 環形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 檢查並儲存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的材質與法線</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#material">4. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">5. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#look">7. 再用另外兩種方式看看它</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線與切線</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看看全貌，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>魔力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 進入編輯模式，再到「材質」</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十個影格帶進來</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一個影格交給身體</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 法線貼圖也照做</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 讓影格播放起來</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法線貼圖的紋理集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 開啟 TVAnim 編輯器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用來設定關鍵影格的全域循環</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 兩個關鍵影格</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 緩入緩出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>獸人步兵的靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 開啟獸人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 進入編輯模式，再到「節點」</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 開啟「擺姿勢」並求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把頭抬起來</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把頭轉向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把雙手往外帶</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它設為靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然後儲存</a>
+<a class="sec" href="tutorial-repose.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>水元素的軟體</a>
+<a class="sec" href="tutorial-soft.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-soft.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 進入編輯模式，再到工具</a>
+<a class="sec" href="tutorial-soft.html#points">3. 選擇要變軟的部分</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. 團塊</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. 波紋，用於所有動畫</a>
+<a class="sec" href="tutorial-soft.html#squash">6. 擠壓與拉伸，用於七個動畫</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. 抖動，用於行走和攻擊</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 給攻擊一個更強的擠壓</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 從水灘中誕生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. 給 Stand 2 一個搖擺</a>
+<a class="sec" href="tutorial-soft.html#blob">11. 給 Stand 3 一個搖晃和一個圓團</a>
+<a class="sec" href="tutorial-soft.html#death">12. 會滴落的死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 播放</a>
+<a class="sec" href="tutorial-soft.html#save">15. 儲存</a>
+<a class="sec" href="tutorial-soft.html#bones">16. 看看骨骼</a>
+<a class="sec" href="tutorial-soft.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>騎士手中的劍</a>
+<a class="sec" href="tutorial-sword.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-sword.html#open">1. 開啟騎士</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 找到劍的骨骼</a>
+<a class="sec" href="tutorial-sword.html#link">3. 把劍連結到雙手</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 看它跟著手走</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 把劍柄放進拳頭裡</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 下一個動畫：複製關鍵影格</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 其餘所有動畫：多重複製關鍵影格</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. 讓連結可以設定關鍵影格</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1 中的雙手</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1：手放開</a>
+<a class="sec" href="tutorial-sword.html#physics">11. 範例的物理裡有什麼</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 模擬死亡</a>
+<a class="sec" href="tutorial-sword.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-sword.html#keys">14. 寫成關鍵影格的死亡動畫</a>
+<a class="sec" href="tutorial-sword.html#save">15. 儲存</a>
+<a class="sec" href="tutorial-sword.html#next">接下來</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>騎士的攻擊</a>
+<a class="sec" href="tutorial-attack.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-attack.html#open">1. 開啟騎士</a>
+<a class="sec" href="tutorial-attack.html#donor">2. 選擇來源模型</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 試看、挑選、移轉</a>
+<a class="sec" href="tutorial-attack.html#main">4. 主動畫</a>
+<a class="sec" href="tutorial-attack.html#layer">5. 把架勢疊上去</a>
+<a class="sec" href="tutorial-attack.html#weight">6. 權重</a>
+<a class="sec" href="tutorial-attack.html#play">7. 播放，從每一面看</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 命名並烘焙</a>
+<a class="sec" href="tutorial-attack.html#second">9. 第二個攻擊動畫</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. 精簡關鍵影格</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 找到劍的骨骼</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 雙手握劍，從頭到尾</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 轉動劍身，讓劍刃在前</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 在開始的地方結束</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 前腳：把它抬起來</a>
+<a class="sec" href="tutorial-attack.html#between">16. 中間的影格</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 落地</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 第二個攻擊動畫：只有旋轉</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 讓劍身順著劈砍</a>
+<a class="sec" href="tutorial-attack.html#again">20. 再精簡一次</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. 序列</a>
+<a class="sec" href="tutorial-attack.html#save">22. 儲存</a>
+<a class="sec" href="tutorial-attack.html#next">接下來</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-attack">
+<p class="eyebrow">教學</p>
+<h1>教學：騎士的攻擊</h1>
+<p class="standfirst">上一篇教學的騎士握著劍，卻沒有可以揮它的動畫：23 個動畫，沒有一個是攻擊。Warcraft III 的劍聖則有兩個攻擊動畫。先用<span class="ui">動畫移轉</span>把它們帶過來，用<span class="ui">動畫圖層</span>把它們混進騎士自己的架勢，再用<span class="ui">精簡關鍵影格</span>刪減關鍵影格；工具做到這裡為止，剩下的就手動修正：雙手的握法、劍身的轉向，還有一隻陷在地面底下的腳。共二十二個步驟，橫跨<span class="ui">工坊</span>和<span class="ui">動畫</span>，每一步都有一段可以播放的短片。</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-before-play.webp"><img src="../img/attack-before.webp" width="540" height="534" loading="lazy" alt="處於「預覽」、從正面看到的騎士，站著，劍橫在胸前。「動畫」清單在它上方展開，捲到了結尾：Cinematic Sitting One、Cinematic Standard One、Cinematic Wave One、Stand 6、Stand Ready 1、Cinematic Walk One、Stand Victory 1 和 Stand 3。"></a>
+    <figcaption>做之前：<span class="ui">動畫</span>清單，捲到了最後一項。二十三個動畫，沒有一個是攻擊。</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-after-play.webp"><img src="../img/attack-after.webp" width="540" height="534" loading="lazy" alt="「動畫」工作區中從正面看到的騎士，身上畫著骨架，揮擊到一半：雙膝彎曲，兩個拳頭都握著劍柄，劍斜向左上方橫過身體。"></a>
+    <figcaption>做之後：<code>Attack 1</code>，劍聖的揮擊，夾在騎士自己架勢的兩個片刻之間。</figcaption>
+  </figure>
+</div>
+<p>動畫是模型裡最費工的部分，也是最容易借用的東西。骨架構造相似的兩個模型可以播放彼此的動畫，而 Warcraft III 的單位多半共用骨架。借來的東西剛落到模型上時，從來不會完全合適。它的開頭和結尾都是另一個模型的架勢。它對這個模型手裡拿著什麼一無所知。它的腳也不一定踩得到這個模型的地面。這一頁借用兩個攻擊動畫，並逐一處理這三個問題。</p>
+<p>這些步驟是跟著一段錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。騎士是程式隨附的 <code>samples</code> 資料夾裡的 <code>two_handed_obsidian_knight_sword_set.wem</code>，也就是<a href="tutorial-sword.html">騎士手中的劍</a>最後得到的那個檔案；同一個資料夾裡的 <code>two_handed_obsidian_knight_attack_set.wem</code>，則是這段錄影最後儲存下來的模型。如果你還不熟悉視窗的各個部分，請先讀<a href="index.html">視窗</a>，以及說明這一頁兩個工作區的<a href="workshop.html">工坊</a>和<a href="animations.html">動畫</a>。</p>
+<div class="note"><p><strong>這一頁需要遊戲。</strong>兩個攻擊動畫取自 Warcraft III Definitive Edition 的劍聖，程式會在步驟 2 從遊戲自己的檔案裡把它讀出來。沒有遊戲的話，步驟 2 另有一個入口可以用你自己的模型檔案，而完成的範例會讓你看到這一頁最後做成什麼樣子。</p></div>
+<div class="note"><p><strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。短片不帶聲音，停頓也已經剪短。</p></div>
+<div class="note warn"><p><strong>琥珀色邊框的方框是提醒。</strong>下面有兩個，在步驟 13 和步驟 17，說的都是錄影做了、而這件工作其實不做更好的事。</p></div>
+
+<h2 id="tools">用到的東西</h2>
+<p>共八樣，都用程式自己的話來說明。下面的步驟會說每一樣在什麼時候按。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>工具</th><th>位置</th><th>程式對它的說明</th><th>按鍵</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">動畫移轉</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>從其他模型引入內容。動畫移轉會在本模型的骨架上播放另一個模型的動畫：選擇模型和要移轉的內容，並在下方檢查哪個節點驅動哪個節點。</td><td></td></tr>
+      <tr><td><span class="ui">動畫圖層</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視區顯示的結果烘焙為新動畫。</td><td></td></tr>
+      <tr><td><span class="ui">精簡關鍵影格</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>刪除那些即使去掉，也不會讓模型所畫的任何東西在任何一格中移動超過容差的關鍵影格。視埠顯示結果；只有按下套用後模型才會改變。</td><td></td></tr>
+      <tr><td><span class="ui">清單</span></td><td><span class="ui">動畫</span>中，功能區的<span class="ui">選取</span>群組</td><td>從模型所有節點的清單中選取：在樹狀結構中挑選列（Ctrl 與 Shift 可加選），再按「選取」。</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">設定關鍵影格</span></td><td><span class="ui">動畫</span>中，檢視下方的時間軸</td><td>在所選節點目前的位置為其設定關鍵影格，作用於篩選器顯示的通道</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">複製關鍵影格</span></td><td><span class="ui">動畫</span>中，檢視下方的時間軸</td><td>把所選節點在另一時間或另一動畫中的姿勢複製為播放頭處的關鍵影格。視窗會以上次複製所用的來源開啟。</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">自動 IK</span></td><td><span class="ui">動畫</span>中，功能區的<span class="ui">變換</span>群組</td><td>自動 IK：移動以手或腳伸及、擺動膝或肘，並在著地的腳保持不動時移動身體；旋轉會轉動身體。其他節點以鏈伸及：PgUp 與 PgDn 設定其長度。</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">序列</span></td><td><span class="ui">動畫</span>中，功能區的<span class="ui">動畫</span>群組</td><td>建立、複製、反轉和刪除模型的動畫與全域循環，並編輯其名稱、長度與選項</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>這一頁全靠五個詞。<strong>來源模型</strong>是提供動畫的那個模型。<strong>圖層</strong>是疊在另一個動畫之上的動畫，它的<strong>權重</strong>說的是圖層顯現多少，從 0 到 1。<strong>關鍵影格</strong>是寫在某個動畫某一刻的一個值。<strong>架勢</strong>是騎士在兩次揮擊之間等待時擺的姿勢，也就是它的 <code>Stand Ready 1</code>。</p>
+<p>這一頁分成五個部分：</p>
+<ul>
+  <li><a href="#open">借用</a>，步驟 1 到 3：從劍聖那裡把兩個攻擊動畫帶過來。</li>
+  <li><a href="#main">混合</a>，步驟 4 到 9：把騎士的架勢疊在每個攻擊動畫的兩端，再把結果寫成新動畫。</li>
+  <li><a href="#reduce">刪減</a>，步驟 10：把用不著的關鍵影格拿掉。</li>
+  <li><a href="#bone">手動</a>，步驟 11 到 19：雙手握劍，劍身轉成劈砍的方向，前腳從地面裡抬出來。</li>
+  <li><a href="#again">整理</a>，步驟 20 到 22：再刪減一次關鍵影格，刪除借來的動畫，為新動畫命名，然後儲存檔案。</li>
+</ul>
+<p>這裡沒有什麼是難以收回的。每按一下，對<span class="ui">復原</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）來說都是一步，而磁碟上的檔案要到步驟 22 才會動到。</p>
+
+<p class="eyebrow">第 1 部分 · 借用</p>
+<h2 id="open">1. 開啟騎士</h2>
+<ol>
+  <li>按功能區裡的<span class="ui">開啟</span>（<kbd>Ctrl</kbd>+<kbd>O</kbd>），選擇 <code>samples</code> 資料夾中的 <code>two_handed_obsidian_knight_sword_set.wem</code>。</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-profile-box.webp" width="560" height="177" loading="lazy" alt="「選擇設定檔開啟」對話方塊：檔案的名稱、要以哪個設定檔開啟模型的問題，以及三個選項，Warcraft III (Classic)、Warcraft III (Reforged) 和 Warcraft III (Definitive Edition)，各自標著「檔案內含」，選的是第三個，下方是「開啟」和「取消」按鈕。">
+    <figcaption>那個問題剛出現時的樣子。</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>一個對話方塊會問要以哪個設定檔開啟它。這個檔案帶有三個設定檔，<span class="ui">Warcraft III (Classic)</span>、<span class="ui">Warcraft III (Reforged)</span> 和 <span class="ui">Warcraft III (Definitive Edition)</span>，各自標著「檔案內含」，而對話方塊開啟時選的是第三個。維持這樣，按<span class="ui">開啟</span>。</li>
+      <li>騎士處於<span class="ui">預覽</span>，播放著 <code>Stand 1</code>，劍橫在胸前、握在左手裡，就是上一篇教學放的位置。視窗右上角寫著「以 Warcraft III (Definitive Edition) 編輯」。</li>
+      <li>開啟功能區裡的<span class="ui">動畫</span>清單，像這一頁最上面的短片那樣，把滑鼠滾輪滾到清單的結尾。裡面有 23 個動畫：幾個站立、一個行走、一個死亡、一排過場姿勢、一個 <code>Stand Ready 1</code> 和一個 <code>Stand Victory 1</code>。沒有攻擊。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-open-play.webp"><img src="../img/attack-open.webp" width="1280" height="740" loading="lazy" alt="剛開啟、處於「預覽」的騎士，從它的左前上方看過去，劍橫在胸前，檢視上方有一個分頁，視窗右上角有「以 Warcraft III (Definitive Edition) 編輯」字樣。"></a>
+  <figcaption><span class="ui">開啟</span>、那個檔案、那個問題，然後是處於<span class="ui">預覽</span>的騎士。</figcaption>
+</figure>
+
+<h2 id="donor">2. 選擇來源模型</h2>
+<p>動畫來自另一個模型，也就是來源模型。這裡用的是劍聖，獸人的英雄。它的骨架和騎士的骨架屬於同一個家族：兩者的骨骼大多同名。</p>
+<ol>
+  <li>在側邊欄上選擇<span class="ui">工坊</span>。它的面板一開啟，顯示的是<span class="ui">工具</span>選擇框裡的第一個工具，<span class="ui">動畫移轉</span>，並寫著：「尚未選擇模型。」如果面板停在另一個工具上，也就是先前用過的那個，就在那個選擇框裡選擇<span class="ui">動畫移轉</span>。</li>
+  <li>按<span class="ui">從儲存中選擇</span>：「開啟儲存瀏覽器，按兩下其中的模型（.mdx、.mdl、.m2 或 .m3）以取得其動畫。其材質和動畫檔案從同一儲存中讀取。」<span class="ui">儲存空間瀏覽器</span>會在檢視上方開啟，面板裡也有一行說明它在等什麼：「在儲存瀏覽器中按兩下一個模型，將其用作來源模型。」</li>
+  <li>找到劍聖的檔案。錄影中，瀏覽器開啟時就在上次使用的位置，也就是這個檔案上。要從頭走到那裡，就在標著「Game」的選擇框裡選擇 Warcraft III，並在寫著「Filter」的輸入框裡輸入 <code>heroblademaster</code>。樹狀結構只留下含有相符項目的資料夾。展開 <code>_de.w3mod</code>，再依序展開 <code>units</code>、<code>orc</code> 和 <code>heroblademaster</code>，然後按一下 <code>heroblademaster.mdx</code>：瀏覽器的右側會顯示路徑和模型。</li>
+</ol>
+<figure class="cut">
+  <img src="../img/attack-explorer.webp" width="870" height="800" loading="lazy" alt="「儲存空間瀏覽器」：「Game」選擇框選的是 Warcraft III，「Models」和「Effects」已勾選，「Filter」輸入框是空的，資料夾樹狀結構中 heroblademaster 已展開，其中的 heroblademaster.mdx 已標示；右側是路徑 _de.w3mod\units\orc\heroblademaster\heroblademaster.mdx，下方是劍聖的一張小圖：一個綠色的獸人，背上插著旗幟，拿著一把長長的彎刀。">
+  <figcaption>停在劍聖檔案上的<span class="ui">儲存空間瀏覽器</span>。</figcaption>
+</figure>
+<ol start="4">
+  <li>在檔案上按兩下。過一兩秒，面板就會寫出來源模型的名稱 <code>heroblademaster</code>，並算出它的內容：「167 個節點，16 個動畫」。用瀏覽器右上角的叉號把它關閉。</li>
+  <li>騎士已經在做新的動作了。工具一開啟，<span class="ui">預覽</span>就是勾選的，所以來源模型清單裡的第一個動畫，它的 <code>Stand 2</code>，正在騎士的骨架上播放。模型本身還沒有任何改變。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-donor-play.webp"><img src="../img/attack-donor.webp" width="1280" height="740" loading="lazy" alt="已選好來源模型的「工坊」：檢視中的騎士擺著不屬於它自己的姿勢，雙腳分開，劍平舉在腰際，右手舉在頭旁；面板寫著 heroblademaster、167 個節點和 16 個動畫，下方是一份全部勾選的動畫清單。"></a>
+  <figcaption><span class="ui">工坊</span>、<span class="ui">從儲存中選擇</span>、按兩下，然後是面板裡的來源模型。</figcaption>
+</figure>
+<div class="note"><p><strong>另外兩個入口。</strong><span class="ui">選擇模型</span>從磁碟取用模型檔案：「從中取得動畫的 .wem、.mdx、.mdl、.m3、.m2、暗黑破壞神 III 的 .acr 或 .app，或 glTF 檔案。」<span class="ui">從已開啟的分頁</span>則取用在程式另一個分頁中開啟的模型。手邊沒有遊戲時，兩者都派得上用場。</p></div>
+
+<h2 id="transfer">3. 試看、挑選、移轉</h2>
+<ol>
+  <li>在<span class="ui">動畫</span>底下選擇<span class="ui">選取的動畫</span>：「只移轉清單中勾選的動畫。」清單裡的勾選全部取消。按了這一下之後，視窗會停住兩秒左右，接下來按的兩下也都一樣。程式正在工作，只是畫面上沒有任何東西這麼說。</li>
+  <li>在清單中按一下 <code>Attack 1</code> 這個名稱。在名稱上按一下，就會在騎士身上播放那個動畫：「在本模型上播放醒目提示的動畫，依這些設定移轉，不修改模型。」騎士蹲低擺出劍聖的架勢，把劍舉過頭頂再往下劈，一遍又一遍。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-preview-play.webp"><img src="../img/attack-preview.webp" width="1280" height="790" loading="lazy" alt="選了「選取的動畫」的「動畫移轉」：檢視中的騎士雙臂高舉，劍平舉在頭盔上方；清單裡 Attack 1 那一列亮著並已勾選，其他各列則沒有。"></a>
+  <figcaption><span class="ui">選取的動畫</span>、在 <code>Attack 1</code> 上按一下，再勾選一次。</figcaption>
+</figure>
+<ol start="3">
+  <li>勾選 <code>Attack 1</code> 前面的核取方塊。在清單上滾動滑鼠滾輪，直到往下幾列的 <code>Attack 2</code> 進入視野，也勾選它的核取方塊。錄影沒有先看就勾選了第二個。先按一下它的名稱，只多花兩秒，就能看到要帶走的是什麼。</li>
+  <li>其餘的維持原樣：<span class="ui">新增</span>，以及<span class="ui">根運動</span>、<span class="ui">匹配綁定姿勢</span>和<span class="ui">縮放關鍵影格</span>上的勾選。</li>
+  <li>按<span class="ui">移轉</span>：「移轉動畫，作為一步復原。」按鈕下方有一行回應，分頁名稱上多了一個圓點，表示有尚未儲存的變更，功能區裡的<span class="ui">復原</span>也亮了起來。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-transfer-play.webp"><img src="../img/attack-transfer.webp" width="1280" height="785" loading="lazy" alt="移轉之後的「工坊」：騎士壓低身子，處於借來的攻擊動畫中，分頁名稱旁有一個圓點，功能區裡的「復原」亮著，面板的清單中 Attack 2 已勾選，「移轉」按鈕下方有兩行灰色的結果。"></a>
+  <figcaption>滾一下滑鼠滾輪、勾選第二個，然後<span class="ui">移轉</span>。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="按下之後的「動畫移轉」面板：heroblademaster，167 個節點，16 個動畫；「選取的動畫」；清單中 Attack 2 已勾選；「新增」；「根運動」、「匹配綁定姿勢」、「縮放關鍵影格」和「預覽」已勾選，「以 Stand 為準」未勾選；「移轉」按鈕；按鈕下方是「已移轉：新增 2 個，取代 0 個，移除 0 個，關鍵影格 2924 個。來源模型已旋轉 2 度以朝向此方向，其位移縮放 x0.83。」那一行。「對應關係」底下：「已匹配 66 / 82」，下方是一張表格，列出這個模型的骨骼，每根旁邊是來源模型的骨骼。">
+    <figcaption>完成之後的面板。</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>「已移轉：新增 2 個，取代 0 個，移除 0 個，關鍵影格 2924 個。」</strong>騎士現在有 25 個動畫，<code>Attack 1</code> 和 <code>Attack 2</code> 在每一份清單裡都是最後兩個。沒有任何東西是逐個關鍵影格照抄的：每個攻擊動畫都先在劍聖身上播放，它的骨骼做了什麼，再寫成騎士骨骼的關鍵影格。</li>
+      <li><strong>「來源模型已旋轉 2 度以朝向此方向，其位移縮放 x0.83。」</strong>兩個模型朝的方向不完全一樣，而騎士是兩者中比較小的那個，所以劍聖邁的步子都依騎士的體型縮短了。這是<span class="ui">根運動</span>在發揮作用：「身體會帶上來源模型的位移，並依兩個角色的身高縮放。」</li>
+      <li><strong>「已匹配 66 / 82」</strong>，在<span class="ui">對應關係</span>表格的上方，說的是騎士有多少根骨骼找到了可以跟隨的來源模型骨骼。表格說明是哪些：配成對的地方是一個綠點和一個名稱，來源模型沒有東西可給的地方則是<span class="ui">（無）</span>，例如頭盔和羽飾的那幾列。錄影就照工具配好的對來用。</li>
+      <li><strong>劍。</strong>移轉不會給劍的骨骼任何來自來源模型的關鍵影格。新動畫裡移轉沒有給關鍵影格的東西，它會用這個模型自己的 <code>Stand 1</code> 來填補：在這裡，就是通往左手的連結和握法的關鍵影格，都是上一篇教學留下的樣子。所以不必按任何東西，劍在兩個攻擊動畫裡都跟著手走。</li>
+    </ul>
+    <div class="note"><p><strong><span class="ui">軌道集</span>，順道一提。</strong>前往下一個工具的途中，錄影開啟了<span class="ui">工具</span>選擇框，進<span class="ui">軌道集</span>看了一眼，什麼都沒按。這個檔案有一個軌道集，<code>LowerBody</code>，下一部分的圖層可以只限於它的軌道。這一頁則是每條軌道都疊。</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">第 2 部分 · 混合</p>
+<h2 id="main">4. 主動畫</h2>
+<p>單位在兩次揮擊之間等待時，Warcraft III 播放的是它的 <code>Stand Ready</code>。借來的攻擊動畫，開頭和結尾都是劍聖站的樣子：身子壓低，單手持劍。接在騎士自己的 <code>Stand Ready 1</code> 後面播放，兩端都會跳一下。</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-starts.webp" width="760" height="780" loading="lazy" alt="從正面看到的騎士，處於借來的攻擊動畫的第一個影格：雙膝彎曲，只有左手握劍，劍斜向上橫過身體，右手離開了劍柄。">
+    <figcaption>借來的 <code>Attack 1</code> 的第一個影格。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-stance.webp" width="760" height="780" loading="lazy" alt="從正面看到的騎士，擺著它自己的架勢：站得筆直，兩個拳頭都握著胸前的劍柄，劍筆直豎立在面前。">
+    <figcaption><code>Stand Ready 1</code>，騎士自己的。</figcaption>
+  </figure>
+</div>
+<p><span class="ui">動畫圖層</span>能補救這一點。它播放一個動畫，也就是主動畫，再把其他動畫疊在上面，各依一個權重：權重為 1 時，顯現的是圖層，底下的東西看不到；為 0 時則相反。這裡以攻擊動畫為主動畫、以架勢為圖層，而不是反過來，因為新動畫會沿用主動畫的設定：是否循環就是其中之一，而攻擊動畫是不循環的。</p>
+<ol>
+  <li>開啟<span class="ui">工具</span>選擇框，選擇<span class="ui">動畫圖層</span>。面板說明這個工具的用途，並提供一個選擇框，<span class="ui">主動畫</span>。檢視下方會開啟一道帶時間尺規的橫條。</li>
+  <li>開啟這個寫著<span class="ui">選擇動畫</span>的選擇框，把滑鼠滾輪滾到清單的結尾，選擇 <code>Attack 1</code>。</li>
+  <li>面板填上了內容：<span class="ui">長度</span>為 1167 ms，一份空的圖層清單，底部的<span class="ui">烘焙</span>底下則是結果將得到的名稱，<code>Attack 1 分層</code>。橫條上有兩道長條，紅色的新動畫在上，紫色的主動畫在下。騎士只播放攻擊動畫，一遍又一遍。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="選好主動畫的「動畫圖層」：騎士在攻擊動畫的結尾壓低著身子，面板寫著 Attack 1、長度 1167 ms 和「還沒有圖層」，檢視下方的橫條上，一道名為 Attack 1 分層的紅色長條位於名為 Attack 1 的紫色長條之上。"></a>
+  <figcaption><span class="ui">動畫圖層</span>，以 <code>Attack 1</code> 作為<span class="ui">主動畫</span>。</figcaption>
+</figure>
+<div class="note"><p><strong>橫條開啟時只顯示十分之一秒。</strong>它的尺規從 0 到 .1，所以兩道長條都從右邊超了出去。步驟 5 會把它們都收進來。</p></div>
+
+<h2 id="layer">5. 把架勢疊上去</h2>
+<ol>
+  <li>開啟<span class="ui">新增圖層</span>，選擇靠近清單結尾的 <code>Stand Ready 1</code>。攻擊不見了，騎士擺著它的架勢站著呼吸。圖層剛新增時權重為 1，疊上每一條軌道，涵蓋它的整個長度：它把主動畫完全蓋住了。</li>
+  <li>按橫條讀數旁邊的方形按鈕，<span class="ui">符合</span>：「將所有條放入條帶。滾輪縮放；Shift+滾輪或滑鼠中鍵平移」。現在尺規延伸到 1.5 s，三道長條都完整顯示。主動畫的那道在 1.167 s 結束。圖層和新動畫的在 1.5 s 結束，也就是 <code>Stand Ready 1</code> 的長度。</li>
+  <li>把圖層長條的右端往左拖，拖到主動畫長條的末端。拖曳時，指標處的標籤會顯示長條的長度。它寫著 1.167 s 時就放開。<span class="ui">長度</span>又寫著 1167 ms 了，面板頂端和圖層自己的那幾列都是。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-layer-play.webp"><img src="../img/attack-layer.webp" width="1280" height="785" loading="lazy" alt="有一個圖層的「動畫圖層」：騎士擺著架勢站得筆直，面板列出圖層 Stand Ready 1 和它的各列，以及一張只有一條水平線的權重圖表，橫條上有紅、紫、橘三道長條，在延伸到 1.5 的尺規上都結束於 1.167。"></a>
+  <figcaption><span class="ui">新增圖層</span>、<span class="ui">符合</span>，再把圖層的長條截到攻擊動畫的長度。</figcaption>
+</figure>
+<ul>
+  <li><strong><span class="ui">動畫</span>和<span class="ui">軌道</span></strong>：圖層播放的動畫，以及它疊上其中哪些軌道。後者維持在<span class="ui">所有軌道</span>。</li>
+  <li><strong><span class="ui">開始</span>、<span class="ui">長度</span>和<span class="ui">速度</span></strong>：橫條上的那道長條，以數字表示。圖層建立時，<span class="ui">重複</span>就是勾選的：「超過一個週期後動畫從頭重新播放；關閉時保持最後一格」。</li>
+  <li><strong><span class="ui">淡入</span>和<span class="ui">淡出</span></strong>：「該圖層在條開始處緩入、結束處緩出所用的時間，疊加在權重之上」。兩者都維持在 0。它們讓圖層在開始處淡入、在結束處淡出，而這個圖層要的正好相反：要它在兩端，而不是在兩端之間。</li>
+  <li><strong><span class="ui">權重</span></strong>：一張圖表，畫出圖層的權重在新動畫整個長度上的變化。圖層剛新增時，它是一條位於 1.0 的水平線，只有開頭的一個關鍵影格。步驟 6 會塑造它的形狀。</li>
+</ul>
+
+<h2 id="weight">6. 權重</h2>
+<p>架勢應該佔有第一個和最後一個影格，中間的揮擊則留給攻擊動畫。也就是兩端的權重為 1、中間為 0，這需要四個關鍵影格。</p>
+<ol>
+  <li>趁讀數在揮擊中段的某處時，按橫條上的<span class="ui">暫停</span>（<kbd>/</kbd>）。錄影停在 0.760 s。這樣檢視顯示的，就是權重在那一刻的作用。</li>
+  <li>在<span class="ui">權重</span>底下寫著<span class="ui">線性</span>的選擇框中，選擇<span class="ui">緩動</span>：「權重從一個關鍵影格到下一個的變化方式：直線、在關鍵影格處平滑緩出緩入，或保持到下一個關鍵影格」。</li>
+  <li>按<span class="ui">新增</span>，它會一直亮著：「按一下所選圖層的權重線以在該處設定關鍵影格，拖曳以放置它」。在那條線上按三次：開頭稍後一點、結尾稍前一點，以及最末端。每按一次，線上就留下一個關鍵影格，和第一個一樣位於 1.0。然後再按一次<span class="ui">新增</span>，把它關掉。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-keys-play.webp"><img src="../img/attack-weight-keys.webp" width="555" height="260" loading="lazy" alt="「權重」區塊：選擇框設為「緩動」，「關鍵影格」、「新增」和「刪除」三顆按鈕中「新增」亮著，圖表上是一條位於 1.0 的水平線，線上有四個關鍵影格，分別在開頭、0.18 s 附近、1 s 附近和結尾。"></a>
+  <figcaption><span class="ui">緩動</span>、<span class="ui">新增</span>，再在線上按三次。</figcaption>
+</figure>
+<ol start="4">
+  <li>從圖表的空白處開始拖曳，拉出一個方框圈住第二個關鍵影格，只選取它一個。然後把這個關鍵影格筆直往下拖到底線，0.0。</li>
+  <li>用同樣的方式選取第三個關鍵影格，也把它往下拖。隨著它往下，騎士從架勢沉下去，變成攻擊動畫在那一刻的低姿勢：圖層放開了。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-pull-play.webp"><img src="../img/attack-weight-pull.webp" width="1280" height="871" loading="lazy" alt="暫停在 0.760 s 的「動畫圖層」：騎士壓低身子，擺著攻擊動畫的姿勢，面板中的權重圖表是一條線，從 1.0 降到 0.0，沿著底部延伸，到結尾又升回 1.0。"></a>
+  <figcaption>兩個關鍵影格拉到 0，攻擊動畫就透了出來。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-curve.webp" width="555" height="235" loading="lazy" alt="完成的權重圖表：一條線從 1.0 開始，以柔和的 S 形在大約 0.18 s 時降到 0.0，貼著 0.0 直到大約 1 s，再以柔和的 S 形在結尾升到 1.0，四個轉折處各有一個關鍵影格。">
+    <figcaption>完成的線。</figcaption>
+  </figure>
+  <div>
+    <p>錄影的四個關鍵影格：開頭為 1，大約 0.18 s 處為 0，大約 1.01 s 處為 0，結尾 1.167 s 處為 1。圖表不印出數字，所以中間那兩個是從圖片上量出來的。兩端各有六分之一秒，騎士歸架勢所有，其餘的時間則歸攻擊動畫。</p>
+    <div class="note"><p><strong>為什麼選<span class="ui">緩動</span>。</strong>緩動的線離開關鍵影格時是水平的，抵達時也是水平的。架勢輕輕放開，又輕輕接手，而這條線在途中絕不會衝過 0 或 1。</p></div>
+  </div>
+</div>
+
+<h2 id="play">7. 播放，從每一面看</h2>
+<ol>
+  <li>按橫條上的<span class="ui">播放</span>。騎士擺著架勢站著，蓄勢，劈砍，動畫結束時又回到架勢：劍聖的攻擊，夾在騎士自己姿勢的兩個片刻之間。</li>
+  <li>在播放時轉動檢視，從側面和上方看一看。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-blend-look-play.webp"><img src="../img/attack-blend-look.webp" width="720" height="538" loading="lazy" alt="正在播放混合後攻擊動畫的「動畫圖層」，從騎士的左前方看：騎士揮擊到一半，檢視下方的橫條上有三道長條，播放頭正橫越它們。"></a>
+  <figcaption>混合的結果，播放並從三面觀看。</figcaption>
+</figure>
+
+<h2 id="bake">8. 命名並烘焙</h2>
+<p>檢視中播放的東西，是在你觀看的當下算出來的。烘焙則把它寫進模型，成為和其他動畫並列的一個新動畫。</p>
+<ol>
+  <li>面板底部的<span class="ui">烘焙</span>底下，有一個欄位放著新動畫將得到的名稱：<code>Attack 1 分層</code>。拖曳選取其中 <code>Attack 1</code> 後面的部分，輸入 <code>New</code>，讓它寫成 <code>Attack 1 New</code>。</li>
+  <li>按<span class="ui">烘焙為新動畫</span>：「將檢視區在整個長度內顯示的內容寫入新動畫，只佔一步復原。各圖層保留，可再次烘焙」。</li>
+  <li>按鈕下方有一行回應：「已烘焙「Attack 1 New」：181 條軌道，6444 個關鍵影格」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bake-play.webp"><img src="../img/attack-bake.webp" width="555" height="180" loading="lazy" alt="烘焙之後「動畫圖層」面板的底部：名稱 Attack 1 New，一行琥珀色的字說另一個動畫使用了這個名稱，「烘焙為新動畫」按鈕，以及「已烘焙「Attack 1 New」：181 條軌道，6444 個關鍵影格」那一行。"></a>
+  <figcaption>名稱、按鈕，還有回應。</figcaption>
+</figure>
+<div class="note"><p><strong>那一行琥珀色的字。</strong>烘焙一完成，按鈕上方就出現一行字：「另一個動畫使用了此名稱；遊戲會依稀有度在它們之間選擇」。欄位裡還是剛才用過的名稱，而現在已經有一個叫這個名稱的動畫了。它說的是用同一個名稱再烘焙一次的情形，並不會阻止任何事。欄位裡一換成沒人用的名稱，它就消失。</p></div>
+<div class="note"><p><strong>圖層會留著。</strong>長條和權重屬於工具，不屬於模型。分頁開著的期間，它們維持原樣，可以修改之後再烘焙一次，而儲存的檔案不會保留它們。步驟 9 就用到了這一點。</p></div>
+
+<h2 id="second">9. 第二個攻擊動畫</h2>
+<ol>
+  <li>開啟<span class="ui">主動畫</span>，選擇 <code>Attack 2</code>。它現在是清單裡的倒數第二個：剛烘焙的動畫排在它後面。</li>
+  <li>圖層維持原來的樣子。清單下方的那幾列現在是主動畫長條自己的，它的<span class="ui">長度</span>寫著 1133 ms：這個攻擊動畫比第一個短兩個影格。在<span class="ui">圖層</span>底下的清單中按一下圖層的那一列，它的各列和權重圖表就回來了。</li>
+  <li>在橫條上，把圖層長條的右端拖回主動畫長條的末端，1.133 s。<span class="ui">長度</span>會自己跟上。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-second-play.webp"><img src="../img/attack-second.webp" width="1280" height="785" loading="lazy" alt="處理第二個攻擊動畫的「動畫圖層」：面板寫著 Attack 2 和長度 1133 ms，下方是圖層 Stand Ready 1，橫條上的三道長條都結束於 1.133。"></a>
+  <figcaption>以 <code>Attack 2</code> 作為主動畫，圖層的長條也截到它的長度。</figcaption>
+</figure>
+<ol start="4">
+  <li>看看權重圖表。關鍵影格保留了各自的時間，所以在 1.167 s 建立的最後一個，現在落在結尾之後，而那條線還差一點才到 1 就被截斷了：在最後一個影格，架勢還沒有完全接手。把那個關鍵影格往左拖到結尾上。</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-key-past.webp" width="560" height="220" loading="lazy" alt="長條截短之後的權重圖表：最後一個關鍵影格落在動畫結尾右側的深色邊緣裡，那條線到達結尾時低於 1.0。">
+    <figcaption>最後一個關鍵影格，留在了結尾之後。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-key-back.webp" width="560" height="220" loading="lazy" alt="同一張圖表，最後一個關鍵影格位於動畫的結尾：那條線正好在那裡到達 1.0。">
+    <figcaption>同一個關鍵影格，拖回到結尾上。</figcaption>
+  </figure>
+</div>
+<ol start="5">
+  <li>播放它。這個攻擊是一記弓步：騎士轉過身去蓄勢，然後深深踏進弓步，劍伸在身前。</li>
+  <li>把名稱設為 <code>Attack 2 New</code>，按<span class="ui">烘焙為新動畫</span>：「已烘焙「Attack 2 New」：187 條軌道，6155 個關鍵影格」。錄影是在更換主動畫之前輸入名稱的，所以上面的短片裡，欄位中已經是這個名稱了。</li>
+</ol>
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-second-look-play.webp"><img src="../img/attack-second-look.webp" width="540" height="427" loading="lazy" alt="從它右側看到的騎士，處於混合後的第二個攻擊動畫中：一記深深的弓步，前膝彎曲，後腿向後伸直，劍向前上方刺出。"></a>
+    <figcaption>兩端帶著架勢的 <code>Attack 2</code>。</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-second-bake-play.webp"><img src="../img/attack-second-bake.webp" width="555" height="180" loading="lazy" alt="第二次烘焙之後面板的底部：名稱 Attack 2 New、那一行琥珀色的字、按鈕，以及「已烘焙「Attack 2 New」：187 條軌道，6155 個關鍵影格」那一行。"></a>
+    <figcaption>第二個名稱，第二次烘焙。</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>把圖層留給另一個主動畫用時，</strong>烘焙之前要檢查兩件事：它的長條結束在新的主動畫長條結束的地方，而且沒有權重關鍵影格留在結尾之後。</p></div>
+
+<p class="eyebrow">第 3 部分 · 刪減</p>
+<h2 id="reduce">10. <span class="ui">精簡關鍵影格</span></h2>
+<p>烘焙寫出的關鍵影格很密：分別是 6444 個和 6155 個，各自只是一秒多一點的動作。這麼多沒辦法手動處理，而且其中大多數說的，旁邊的關鍵影格都已經說過了。</p>
+<ol>
+  <li>開啟<span class="ui">工具</span>選擇框，選擇<span class="ui">精簡關鍵影格</span>。不必按任何東西，它就會開始。面板寫著「正在精簡關鍵影格」，視窗頂端的選單旁邊有一道進度條逐漸填滿，幾秒鐘之後結果就出來了。</li>
+  <li>讀一讀：「關鍵影格: 40186 -&gt; 26202 (減少 34.8%)」，下方是「最大位移 0.5065 單位 (高度的 0.407%)，RMS 0.0490」。算的是模型裡的每一個動畫，而不只是那兩個新動畫，因為<span class="ui">範圍</span>設為<span class="ui">全部動畫</span>。檢視中的騎士是精簡後的，它身上到處都是的小圓圈，標出的是移動超過容差一半的點。</li>
+  <li>按<span class="ui">套用</span>：「將精簡結果作為一步寫入模型，可用復原還原。」按鈕下方有一行寫著：「已將 40186 個關鍵影格精簡為 26202 個；沒有東西移動超過 0.5065 單位。」</li>
+  <li>接著工具會依模型現在的樣子重新測量，並提議再減一點：從 26202 個關鍵影格減到 25170 個。錄影對這個提議也按了<span class="ui">套用</span>，下一個提議也按了，從 25170 減到 24757。第四個，從 24757 減到 24592，它就擱著不動了。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-play.webp"><img src="../img/attack-reduce.webp" width="1280" height="785" loading="lazy" alt="按了三次「套用」之後的「精簡關鍵影格」：騎士弓步到一半，身上佈滿白色的小圓圈，面板上容差為 0.411%，結果是「關鍵影格: 24757 -&gt; 24592 (減少 0.7%)」，還有「套用」按鈕和一張骨骼表格。"></a>
+  <figcaption><span class="ui">精簡關鍵影格</span>、第一個結果，再按三次<span class="ui">套用</span>。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-reduced.webp" width="560" height="935" loading="lazy" alt="顯示第一個結果的「精簡關鍵影格」面板：「容差」0.411% = 0.512 單位；「搜尋」設為「均衡」，「度量」設為「骨架」；「重新擬合曲線切線」已勾選；「範圍」設為「全部動畫」；「關鍵影格: 40186 -&gt; 26202 (減少 34.8%)」；「最大位移 0.5065 單位 (高度的 0.407%)，RMS 0.0490」；「顯示」設為「精簡後」；「套用」按鈕；以及一張表格，列出各骨骼精簡前後的關鍵影格數，髖部的甲片和羽飾排在最前面。">
+    <figcaption>第一個結果。</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>容差。</strong>在錄影中，<span class="ui">容差</span>寫著 0.411%，旁邊是「= 0.512 單位」：對一個大約 125 個單位高的騎士來說，是半個單位。這個數字是程式從先前的工作保留下來的。工具從來沒用過的話，一開啟是 0.1%：「模型所畫的東西允許移動的距離，以其高度的比例表示。預設百分之 0.1：在 Warcraft III 英雄上約為 0.1 個單位。」設為 0.1% 時，拿掉的關鍵影格比較少，從這裡到頁尾的每個數量也都會比較高。把它設為 0.4%，得到的數字就會接近錄影的。</p></div>
+    <div class="note"><p><strong>每按一次<span class="ui">套用</span>，都是從當下的關鍵影格出發。</strong>工具是對照它眼前的模型來測量的。所以按第二次，是在第一次之上再做一次同樣寬度的精簡，而不是做得更細。按一次，得到的就是那個數字所說的。之後每多按一次，都是再犧牲一點精確度，換來幾百個關鍵影格。</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">第 4 部分 · 手動</p>
+<h2 id="bone">11. 找到劍的骨骼</h2>
+<ol>
+  <li>在側邊欄上選擇<span class="ui">動畫</span>。骨架畫在騎士身上，檢視下方也開啟了一條時間軸。</li>
+  <li>開啟時間軸左端的選擇框。兩個烘焙出來的動畫是清單裡的最後兩個。選擇 <code>Attack 1 New</code>。時間軸上方的讀數寫著「0 / 70」：七十個影格，每秒六十個。</li>
+  <li>按功能區<span class="ui">選取</span>群組裡的<span class="ui">清單</span>（<kbd>L</kbd>）。在樹狀結構靠近結尾的地方找到 <code>Wep01_L0_0_jnt</code> 那一列，在上面按一下，再按<span class="ui">選取</span>。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bone-play.webp"><img src="../img/attack-bone.webp" width="1280" height="740" loading="lazy" alt="停在 Attack 1 New 影格 0 的「動畫」工作區：從它右側看到的騎士擺著架勢，身上畫著骨架，移動操控器在劍的護手上，檢視下方的時間軸只在影格 0 有關鍵影格，面板顯示的是 Wep01_L0_0_jnt。"></a>
+  <figcaption><span class="ui">動畫</span>、<code>Attack 1 New</code>，然後從清單選取劍的骨骼。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-bone-panel.webp" width="330" height="640" loading="lazy" alt="顯示劍的骨骼的「動畫」面板：Wep01_L0_0_jnt，「骨骼」；Attack 1 New，0.000 s；「位置」-3.935、-15.618 和 1.773；「旋轉」0.37°、4.54° 和 -4.70°；「縮放」三個都是 1.000；「約束」底下則是「連結 1 · 權重」那一列，為 1.000，以及「連結 1 · arm_L0_en」和「連結 1 · arm_R0_en」兩列，各為 0.500，每一列的右端都有一枝鉛筆。">
+    <figcaption>顯示劍的骨骼的面板。</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>面板顯示的是劍的骨骼。<span class="ui">位置</span>和<span class="ui">旋轉</span>寫的是上一篇教學的握法：-3.935、-15.618 和 1.773，以及 0.37°、4.54° 和 -4.70°。在<span class="ui">約束</span>底下，連結的兩個來源列各寫著 0.500。在這個影格，雙手分擔這把劍，就像在 <code>Stand Ready 1</code> 中一樣。</li>
+    </ol>
+  </div>
+</div>
+
+<h2 id="hands">12. 雙手握劍，從頭到尾</h2>
+<p>那是影格 0。再往後，烘焙留下的是另一回事。連結的份額不會混合。圖層的權重超過一半的地方，烘焙採用圖層的份額，每隻手各一半。低於一半的地方，它採用攻擊動畫的份額，而那就是上一篇教學的勾選項：全部歸左手。所以兩條來源軌道烘焙出來是階梯狀的，在揮擊的中段，右拳雖然握著劍柄，卻什麼都沒承載。</p>
+<ol>
+  <li>在面板中，按 <code>連結 1 · arm_L0_en</code> 那一列右端的鉛筆：「在獨立視窗中開啟此軌跡的曲線」。一個小視窗會開啟，只顯示這一條軌道。那條線位於 0.5，在 0.091 s 跳升到 1.0，又在 1.088 s 跳回 0.5。</li>
+  <li>拖曳出一個方框，圈住 0.091 s 的那個關鍵影格。圖表下方的欄位顯示它的時間和值，0.091 和 1.000。按 <kbd>Del</kbd>。</li>
+  <li>拖曳出一個方框，圈住 1.088 s 的最後一個關鍵影格，再按一次 <kbd>Del</kbd>。只剩下一個關鍵影格，也就是開頭的 0.5，那條線也變平了。關閉這個視窗。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-hands-play.webp"><img src="../img/attack-hands.webp" width="520" height="310" loading="lazy" alt="標題為「連結 1 · arm_L0_end_jnt · 啟用 · Wep01_L0_0_jnt」的曲線視窗，顯示的是 Attack 1 New：一條水平線貼著圖表的底部，只有開頭的一個關鍵影格。"></a>
+  <figcaption>左手的曲線：框住一個關鍵影格、<kbd>Del</kbd>，下一個也照做。</figcaption>
+</figure>
+<ol start="4">
+  <li><code>連結 1 · arm_R0_en</code> 那一列也照做一次。它的曲線是第一條的鏡像：0.5，在 0.091 s 降到 0，又在 1.088 s 升回 0.5。</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-right-before.webp" width="500" height="300" loading="lazy" alt="烘焙留下的右手曲線：開頭為 0.5，在 0.091 s 一階降到 0.0，接近結尾時又一階升回 0.5，每一處各有一個關鍵影格。">
+    <figcaption>右手的份額，烘焙出來的樣子。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-right-after.webp" width="500" height="300" loading="lazy" alt="同一條曲線，只剩一個關鍵影格：一條從頭到尾位於 0.5 的水平線。">
+    <figcaption>同一條，後面的兩個關鍵影格已經拿掉。</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>按鍵在畫面上看不出來。</strong>短片裡，每個關鍵影格都是在指標不動的時候消失的：那就是 <kbd>Del</kbd>。拿掉它們之後，從第一個影格到最後一個影格，每隻手都承載這把劍的一半，兩個拳頭移動時，劍就位於兩者之間。</p></div>
+
+<h2 id="roll">13. 轉動劍身，讓劍刃在前</h2>
+<p>劍自己的骨骼仍然只有上一篇教學的那一個關鍵影格，也就是握法。它適合靜止的劍。在整個劈砍過程中，它卻讓劍身以寬面在前移動，而劍是用刃來砍的。所以要在揮擊開始的地方，讓劍身繞著自身的長度方向滾轉，並在整個劈砍過程中保持這個滾轉。</p>
+<ol>
+  <li>沿著時間軸把播放頭拖到影格 15，也就是蓄勢的頂點。讀數寫著「15 / 70」。</li>
+  <li>按<span class="ui">旋轉</span>（<kbd>E</kbd>）。在功能區的<span class="ui">變換</span>群組中，開啟<span class="ui">座標系</span>選擇框，選擇<span class="ui">區域</span>。現在圓環對齊的是劍自己的軸，藍色的那個繞著劍身的長度方向轉動。</li>
+  <li>拖曳藍色圓環。操控器旁邊的讀數會顯示轉了多少。錄影拖了三次才定下來，「X -58.8°」、「X -77.0°」，然後往回「X +34.6°」：總共 101°，<span class="ui">旋轉</span>最後是 -78.41°、160.94° 和 -155.94°。影格 15 上出現了一個關鍵影格。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-play.webp"><img src="../img/attack-roll.webp" width="1280" height="785" loading="lazy" alt="停在 Attack 1 New 影格 15 的「動畫」工作區：騎士背對檢視，劍舉過肩膀，旋轉圓環圍著劍的護手，功能區裡「旋轉」亮著、「座標系」設為「區域」，時間軸的影格 0 和 15 上有關鍵影格，面板的「旋轉」寫著 -78.41°、160.94° 和 -155.94°。"></a>
+  <figcaption>影格 15、<span class="ui">旋轉</span>、<span class="ui">區域</span>，再拖曳同一個圓環三次。</figcaption>
+</figure>
+<ol start="4">
+  <li>把播放頭拖到影格 25，也就是劈砍落下的地方，按<span class="ui">設定關鍵影格</span>（<kbd>K</kbd>）。什麼都沒有移動。這個關鍵影格把滾轉原樣保持住，這樣接下來做的事就不會往回影響到劈砍。</li>
+  <li>繼續拖到影格 35，也就是劈砍的結尾。把正對攝影機的那個圓環拖動幾度，錄影中是「Y -6.3°」：劍尖朝地面沉下去一點。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-hold-play.webp"><img src="../img/attack-roll-hold.webp" width="1280" height="785" loading="lazy" alt="停在影格 35 的「動畫」工作區：騎士壓低身子成弓步，劍平舉在前，操控器的一個圓環亮著，時間軸的影格 0、15、25 和 35 上有關鍵影格。"></a>
+  <figcaption>在 25 設一個關鍵影格保持滾轉，在 35 再小小轉一下。</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-blade-before.webp" width="960" height="700" loading="lazy" alt="滾轉之前的影格 25，從騎士的右上方看：騎士成弓步，劍伸向圖片的左邊，劍身是一條細細的深色線條，看到的是它的刃。">
+    <figcaption>滾轉之前的影格 25：劍身平躺著，從這一側看是細細的一條。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-blade-after.webp" width="960" height="700" loading="lazy" alt="滾轉之後，同一個影格、同一個攝影機：劍身露出了它的寬面。">
+    <figcaption>滾轉之後：劍身以刃立起，露出寬面。</figcaption>
+  </figure>
+</div>
+<div class="note warn"><p><strong>錄影在影格 15、第一次拖曳之前也按了<span class="ui">設定關鍵影格</span>，而這一步並不需要。</strong>拖曳圓環會寫入它自己的關鍵影格，而且只寫在<span class="ui">旋轉</span>上。<span class="ui">設定關鍵影格</span>則會寫入時間軸上字母亮著的每個通道，而當時三個都亮著：<span class="ui">T</span>、<span class="ui">R</span> 和 <span class="ui">S</span>。所以在影格 15 和 25，劍的骨骼還多了一個重複握法的<span class="ui">位置</span>關鍵影格，以及一條它原本沒有的<span class="ui">縮放</span>軌道。它們不會改變動作的任何地方，只是檔案白白帶著的關鍵影格。解法就在那些字母上：按一下 <span class="ui">T</span> 和 <span class="ui">S</span> 把它們關掉，<span class="ui">設定關鍵影格</span>就只寫入旋轉。錄影到步驟 18 才這麼做。在那之前，它又在三個都亮著的情況下按了三次<span class="ui">設定關鍵影格</span>，每次選取的都是一條腿的骨骼：步驟 16 的影格 34，以及步驟 17 的影格 15 和 25。</p></div>
+<div class="note"><p><strong>憑目測，或靠數字。</strong>這些數字是錄影的，是拖曳出來的。想要同樣的轉動，就把它們輸入面板的<span class="ui">旋轉</span>欄位：影格 15 是 -78.41°、160.94° 和 -155.94°，影格 35 是 -79.20°、-168.19° 和 173.76°。手上拿著<span class="ui">旋轉</span>時，<span class="ui">吸附</span>旁邊的框寫著「15 deg」。那是吸附時會用的步長。它的勾選項是空的，所以這裡的每次轉動都是自由的。</p></div>
+
+<h2 id="copy">14. 在開始的地方結束</h2>
+<p>把播放頭拖到最後一個影格，70。騎士回到了架勢，劍卻沒有：它仍然滾轉了四分之一圈，因為它的旋轉最後一個關鍵影格，就是影格 35 的那一個。每次攻擊結束時，劍都會在拳頭裡猛然轉回去。</p>
+<ol>
+  <li>在時間軸上按右鍵，選擇<span class="ui">複製關鍵影格</span>（<kbd>Shift</kbd>+<kbd>K</kbd>）。</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-copy-box.webp" width="420" height="235" loading="lazy" alt="「複製關鍵影格」視窗：「來源」選擇框裡是 Attack 1 New，以影格計的來源時間為 0，目標為 70，旁邊有一顆「播放頭」按鈕，「位置」和「旋轉」已勾選，「縮放」和「鏡像」未勾選，還有「確定」和「取消」按鈕。">
+    <figcaption>取消了<span class="ui">縮放</span>勾選的視窗。</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>視窗以這個動畫作為它的<span class="ui">來源</span>，來源時間為 0，目標則是播放頭所在的影格，70。要的正是這樣：把第一個影格的姿勢寫到最後一個影格上。如果視窗記得的是另一次複製，就把這三項設成這樣。取消<span class="ui">縮放</span>的勾選，按<span class="ui">確定</span>。</li>
+      <li>劍轉回影格 0 的握法，影格 70 上也出現了一個關鍵影格。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-copy-play.webp"><img src="../img/attack-copy.webp" width="1280" height="665" loading="lazy" alt="複製之後停在 Attack 1 New 影格 70 的「動畫」工作區：騎士擺著架勢，劍豎立在兩個拳頭裡，時間軸的影格 0、15、25、35 和 70 上有關鍵影格。"></a>
+  <figcaption>最後一個影格、時間軸的選單、<span class="ui">複製關鍵影格</span>，然後劍轉了回去。</figcaption>
+</figure>
+<ol start="4">
+  <li>按<span class="ui">播放</span>（<kbd>/</kbd>），並在播放時轉動檢視：從騎士的左側，繞過它的背後，再到它的正右方。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-sword-look-play.webp"><img src="../img/attack-sword-look.webp" width="720" height="396" loading="lazy" alt="正在播放的 Attack 1 New，從騎士的正右方看：騎士深深地弓步，劍平舉在膝蓋的高度，劍身是一條寬寬的帶子，格線則是腳下細細的一條。"></a>
+  <figcaption>劍身滾轉之後的揮擊，從背後和右側看。</figcaption>
+</figure>
+
+<h2 id="foot">15. 前腳：把它抬起來</h2>
+<p>從正側面看，並把檢視壓低到格線在腳下成為一條線，借來的攻擊動畫就露出了還沒解決的問題。整個弓步期間，前腳的靴子都在地面底下。這是移轉留下的，要手動修正。</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-boot-under.webp" width="660" height="490" loading="lazy" alt="影格 25 時從側面看到的騎士前腿：靴子伸到了地面形成的那條白線以下，移動操控器位於腳踝上，其中一個箭頭沿著小腿往上指。">
+    <figcaption>影格 25：靴子陷在地面裡。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-boot-on.webp" width="660" height="490" loading="lazy" alt="拖曳之後的同一條腿：膝蓋彎得多了一點，靴底貼在白線上。">
+    <figcaption>同一個影格，抬起之後。</figcaption>
+  </figure>
+</div>
+<ol>
+  <li>停在影格 25，在前腳上按一下。指標下方的標籤寫出它的骨骼名稱，<code>leg_R0_end_jnt</code>。現在時間軸顯示的是這根骨骼的關鍵影格：整個攻擊動畫裡有二十幾個旋轉關鍵影格，是烘焙和精簡留下來的。</li>
+  <li>按<span class="ui">移動</span>（<kbd>W</kbd>），再按功能區同一個群組裡的<span class="ui">自動 IK</span>（<kbd>T</kbd>）：「自動 IK：移動以手或腳伸及、擺動膝或肘，並在著地的腳保持不動時移動身體；旋轉會轉動身體。其他節點以鏈伸及：PgUp 與 PgDn 設定其長度。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-pick-play.webp"><img src="../img/attack-foot-pick.webp" width="1280" height="785" loading="lazy" alt="停在影格 25 的「動畫」工作區，從騎士的右側看：騎士成弓步，移動操控器在它前腳的腳踝上，功能區裡「移動」和「自動 IK」亮著，時間軸上有一排旋轉關鍵影格，面板顯示的是 leg_R0_end_jnt。"></a>
+  <figcaption>在腳上按一下、<span class="ui">移動</span>，然後<span class="ui">自動 IK</span>。</figcaption>
+</figure>
+<ol start="3">
+  <li>拖曳操控器上沿著小腿往上指的那個箭頭，直到靴底貼在地面線上。操控器旁邊的讀數會跟著變化，錄影停在「Z +4.83」。膝蓋彎曲，讓腳抬上來，身體則留在原處。</li>
+  <li>在影格 26 也照做，「Z +3.51」；影格 34 也是，「Z +3.46」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-lift-play.webp"><img src="../img/attack-foot-lift.webp" width="1280" height="529" loading="lazy" alt="影格 34 時從側面看到的雙腿，下方是時間軸：前腳的靴底貼在地面線上，操控器在腳踝上，播放頭停在 34，位於腳部骨骼的關鍵影格之間。"></a>
+  <figcaption>抬了三次：影格 25、26 和 34。</figcaption>
+</figure>
+<div class="note"><p><strong><span class="ui">自動 IK</span> 在這裡做了什麼。</strong>沒有它的話，<span class="ui">移動</span>會把腳的骨骼從小腿上扯開。有了它，腳就成了用來伸及目標的東西：大腿和小腿會轉動，讓腳踝來到箭頭拖到的位置，腳則保持自己的傾斜角度。設定關鍵影格的是旋轉，在腳的骨骼上，以及它上方腿部的兩根骨骼上。腳部骨骼的<span class="ui">位置</span>維持 0、0 和 0。</p></div>
+
+<h2 id="between">16. 中間的影格</h2>
+<ol>
+  <li>把播放頭拖到兩個抬過的影格之間。到了 29，靴子又在線的下方了。腿上的每根骨骼大約每兩個影格就有一個自己的關鍵影格，在 26 和 34 設定的姿勢，管不住兩者之間的影格。</li>
+  <li>把指標停在操控器的中心，按一下右鍵而不拖曳。輪盤會開啟。選擇<span class="ui">擴充鏈結</span>。選取範圍從腳的骨骼沿著腿往上擴展到髖部，面板寫著「已選取 6 個節點。選取一個以查看其軌跡。」，時間軸現在顯示的是全部六個的關鍵影格。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-chain-play.webp"><img src="../img/attack-chain.webp" width="1280" height="606" loading="lazy" alt="從側面看到的前腿，整條腿都已選取，從腳踝到髖部畫成粉紅色，下方的時間軸上排滿了旋轉關鍵影格。"></a>
+  <figcaption>影格 29、輪盤，然後<span class="ui">擴充鏈結</span>。</figcaption>
+</figure>
+<ol start="3">
+  <li>在時間軸上拖曳出一個方框，圈住 28 和 30 上的關鍵影格，它們位於抬過的影格 26 和 34 之間。它們會變成白色。按 <kbd>Del</kbd>。</li>
+  <li>把播放頭從 26 拖到 31。靴子一直留在線上：中間沒有東西時，兩個姿勢就會帶著其間的影格，從一個過渡到另一個。用同樣的方式清除 32 上的關鍵影格，以及 34 之後 36 和 38 上的那些。途中，錄影在影格 34 按了<span class="ui">設定關鍵影格</span>，而這一步並不需要：那就是步驟 13 的提醒所說的幾次按下之一。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-play.webp"><img src="../img/attack-clear.webp" width="1280" height="529" loading="lazy" alt="時間軸上方的雙腿，腿的關鍵影格在影格 34 的兩側都有空缺，前腳的靴子位於地面線上。"></a>
+  <figcaption>框住抬過的影格之間的關鍵影格，再按 <kbd>Del</kbd>。</figcaption>
+</figure>
+<ol start="5">
+  <li>沿著弓步繼續往後做。到了影格 42，靴子又稍微低於那條線。在檢視的空白處按一下取消選取，在腳上按一下，把它抬起來，「Z +3.34」。開啟輪盤選<span class="ui">擴充鏈結</span>，再清除 44 和 46 上的關鍵影格。影格 50 也一樣：「Z +3.46」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-lunge-play.webp"><img src="../img/attack-lunge.webp" width="1280" height="606" loading="lazy" alt="最後一次抬起之後、影格 50 時的雙腿：前腳的靴子貼在地面線上，操控器在腳踝上，下方是時間軸，播放頭停在 50。"></a>
+  <figcaption>影格 42 和 50：抬起、選取整條腿、清除。</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-gaps.webp" width="960" height="77" loading="lazy" alt="選取了整條腿的時間軸：到 26 為止每一兩個影格就有關鍵影格，接著是 34、42 和 50 上各一個關鍵影格，中間是空白的區間，從 52 起又是每兩個影格一個關鍵影格。">
+  <figcaption>做完之後，腿在整個弓步期間的關鍵影格：26、34、42 和 50，中間什麼都沒有。</figcaption>
+</figure>
+<div class="note"><p><strong><span class="ui">擴充鏈結</span>管的是選取。</strong>它把所選骨骼上方的骨骼沿著肢體往上加進來。這決定了時間軸顯示哪些關鍵影格，以及 <kbd>Del</kbd> 移除哪些。它不會改變拖曳腳時<span class="ui">自動 IK</span> 伸及的範圍。</p></div>
+<div class="note"><p><strong>五個，還是六個。</strong>在影格 42 和 50，錄影的那一下按在了腳部骨骼正上方的那根骨骼上，<code>leg_R0_4_jnt</code>，它的末端也在同一個腳踝。這時<span class="ui">擴充鏈結</span>選取的是五個節點，而先前是六個。抬起和清除的效果都一樣。</p></div>
+
+<h2 id="landing">17. 落地</h2>
+<ol>
+  <li>按<span class="ui">播放</span>，從側面觀看。弓步現在穩住了。它之前的落地卻沒有：大約從影格 13 到影格 23，腳落得太低，到了 24 又一下子往上跳，接上第一個抬過的影格。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-look-play.webp"><img src="../img/attack-landing-look.webp" width="640" height="399" loading="lazy" alt="正在播放的 Attack 1 New，從騎士的正右方看，格線成了一條線：騎士成弓步，前腿畫成粉紅色。"></a>
+  <figcaption>從側面看播放：腳落得太低，然後跳了一下。</figcaption>
+</figure>
+<ol start="2">
+  <li>腿仍然選取著，停在影格 15，按<span class="ui">設定關鍵影格</span>。拖到影格 25，再按一次。落地就要靠這兩個姿勢來帶。</li>
+  <li>拖曳出一個方框，圈住兩者之間的關鍵影格，16 到 24，再按 <kbd>Del</kbd>。</li>
+  <li>把播放頭往回拖過 22、21 和 20。那一跳不見了，但在半途，靴子現在遠遠低於那條線。腿是走最短的路從一個姿勢到另一個姿勢的，而最短的路是從地面裡穿過去的。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-keys-play.webp"><img src="../img/attack-landing-keys.webp" width="1280" height="529" loading="lazy" alt="影格 20 時的雙腿，下方是時間軸，腿在影格 15 和 25 之間的關鍵影格已經清掉：前腳的靴子懸在地面線以下。"></a>
+  <figcaption>在 15 和 25 按<span class="ui">設定關鍵影格</span>，清除兩者之間的關鍵影格，靴子就到了線的下方。</figcaption>
+</figure>
+<ol start="5">
+  <li>在檢視的空白處按一下，再按一下腳。在影格 20，像步驟 15 那樣把它抬起來：「Z +9.91」。</li>
+  <li>影格 21 是「Z +2.04」，影格 19 是「Z +0.52」。</li>
+  <li>在影格 19，錄影還轉動了腳本身。按<span class="ui">旋轉</span>（<kbd>E</kbd>），轉動檢視直到從上方看到腳，再把一個圓環稍微拖一下，「Y -5.5°」，讓腳尖翹起來。然後再播放一次，並把<span class="ui">自動 IK</span> 關掉。這一頁最上面的短片就是這次播放，從正面看。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-lift-play.webp"><img src="../img/attack-landing-lift.webp" width="1280" height="529" loading="lazy" alt="影格 19 時的前腳，從騎士的右上方看：旋轉圓環圍著腳踝，其中一個亮著，下方的時間軸在 19、20 和 21 上有關鍵影格。"></a>
+  <figcaption>在 20、21 和 19 抬起，再轉一下腳。</figcaption>
+</figure>
+<div class="note warn"><p><strong>腳在兩個姿勢之間站著不動的地方，可以放心清除關鍵影格；腳在移動的地方則不行。</strong>在步驟 16 的弓步裡，腳是著地的，相隔幾個影格的兩個姿勢就把該說的都說完了。在落地的過程中，腳正往下、往前移動。清除 16 到 24，就把帶著它走的關鍵影格拿掉了，結果得手動抬三次，一次一個影格，才重新給了它一條路徑。遇到這樣的一段，先抬中間再清除，或者少清除一些。</p></div>
+
+<h2 id="filter">18. 第二個攻擊動畫：只有旋轉</h2>
+<ol>
+  <li>在時間軸的選擇框中選擇 <code>Attack 2 New</code>：「0 / 68」。用<span class="ui">清單</span>再次選取劍的骨骼，並像步驟 12 那樣，把烘焙的關鍵影格從每隻手的曲線裡拿掉，讓兩條曲線從頭到尾都是 0.5。在這個動畫裡，那兩個關鍵影格中的第二個在 1.071 s，而在第一個攻擊動畫裡它在 1.088 s。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-hands-play.webp"><img src="../img/attack-two-hands.webp" width="1280" height="785" loading="lazy" alt="停在 Attack 2 New 影格 0 的「動畫」工作區，劍的骨骼已選取，旋轉圓環在護手上：騎士擺著架勢，面板的兩個來源列各寫著 0.500。"></a>
+  <figcaption><code>Attack 2 New</code>、劍的骨骼，然後把左手的曲線拉平。</figcaption>
+</figure>
+<ol start="2">
+  <li>把檢視轉到騎士的正面，把播放頭從 0 拖到 15。蓄勢時，劍身往上穿過了左肩的紅色肩甲。</li>
+  <li>在設定任何關鍵影格之前，先看看<span class="ui">設定關鍵影格</span>右邊的三個字母：<span class="ui">T</span>、<span class="ui">R</span> 和 <span class="ui">S</span>。按一下 <span class="ui">T</span> 和 <span class="ui">S</span> 把它們關掉。現在時間軸只顯示旋轉關鍵影格，畫成高高的直條，<span class="ui">設定關鍵影格</span>也只寫入旋轉：「在所選節點目前的位置為其設定關鍵影格，作用於篩選器顯示的通道」。</li>
+  <li>在影格 10 按<span class="ui">設定關鍵影格</span>。那裡出現了一道直條，劍的骨骼沒有多出位置關鍵影格，也沒有縮放軌道。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-filter-play.webp"><img src="../img/attack-filter.webp" width="1280" height="795" loading="lazy" alt="Attack 2 New 影格 10 時從正面看到的騎士，下方是時間軸：字母 T 和 S 暗著，R 亮著，時間軸的影格 0 和 10 上有兩道高高的綠色直條。"></a>
+  <figcaption>從正面看蓄勢、關掉 <span class="ui">T</span> 和 <span class="ui">S</span>，再在 10 按<span class="ui">設定關鍵影格</span>。</figcaption>
+</figure>
+<ol start="5">
+  <li>到影格 15，轉動檢視直到從上方看到肩膀。拖曳綠色圓環，直到劍身倒向頭的另一側，避開肩甲：錄影中是「Y +72.6°」。</li>
+  <li>回到影格 10，把同一個圓環拖到一半，「Y +17.8°」。在影格 20，朝同一個方向再多轉一點，「Y +15.9°」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-plate-play.webp"><img src="../img/attack-clear-plate.webp" width="1280" height="654" loading="lazy" alt="停在 Attack 2 New 影格 20 的「動畫」工作區，從騎士的右前上方看：劍高舉過騎士的肩膀，旋轉圓環圍著護手，影格 0、10、15 和 20 上有高高的綠色直條，面板的「旋轉」寫著 4.71°、93.07° 和 0.25°。"></a>
+  <figcaption>15、10 和 20 上的關鍵影格，全都是用綠色圓環設定的。</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-plate-before.webp" width="720" height="720" loading="lazy" alt="轉動之前的影格 15，從騎士的右前上方看：劍身筆直往上，穿過左肩的紅色肩甲。">
+    <figcaption>烘焙留下的影格 15：劍身穿過肩甲。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-plate-after.webp" width="720" height="720" loading="lazy" alt="轉動之後的同一個影格：劍身倒向頭盔的另一側，避開了肩甲。">
+    <figcaption>轉動之後：避開了。</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>字母同時決定兩件事。</strong>時間軸顯示什麼，以及<span class="ui">設定關鍵影格</span>寫入什麼。只有 <span class="ui">R</span> 亮著時，關鍵影格是一道高高的直條，而且只為<span class="ui">旋轉</span>設定關鍵影格。選擇另一個節點或另一個動畫時，字母會維持設定好的樣子，所以工作做完之後要把它們再開起來。</p></div>
+
+<h2 id="cut">19. 讓劍身順著劈砍</h2>
+<p>到了影格 25，手臂已經在劈砍了，劍身卻還從拳頭筆直往上豎著。</p>
+<ol>
+  <li>在影格 25，把綠色圓環往另一個方向拖，直到劍身順著揮擊的方向伸出去，「Y -84.6°」。把檢視轉到騎士的正面，再加一點，「Y -9.6°」。然後拖曳紫色圓環，「Z +24.1°」，讓劍尖朝地面傾下去：一記低位的劈砍。</li>
+  <li>在影格 30 按<span class="ui">設定關鍵影格</span>，再用綠色圓環把劍身多帶一點，「Y +11.5°」。</li>
+  <li>在影格 35 和影格 40 按<span class="ui">設定關鍵影格</span>，讓劍身在騎士壓低身子的期間保持這個轉動。錄影是在 41 設定關鍵影格，然後再移動它：在時間軸上框住它，再拖曳關鍵影格本身，往左一個影格。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-cut-play.webp"><img src="../img/attack-cut.webp" width="1280" height="654" loading="lazy" alt="停在 Attack 2 New 影格 41 的「動畫」工作區，從騎士的左前上方看：騎士壓低身子成弓步，劍伸向右下方，0、10、15、20、25、30 和 35 上有高高的綠色直條，40 上有一道白色的。"></a>
+  <figcaption>影格 25、30、35 和 40。</figcaption>
+</figure>
+<ol start="4">
+  <li>把播放頭拖到最後一個影格，68。騎士擺著架勢，劍卻歪出了拳頭：又是步驟 14 的情形。按<span class="ui">複製關鍵影格</span>。這一次視窗開啟時是 <code>Attack 1 New</code> 的影格 0，也就是上一次複製所取的來源，而這也行得通，因為兩個攻擊動畫都是從同一個握法開始的。取消<span class="ui">位置</span>的勾選，只複製旋轉，再按<span class="ui">確定</span>。</li>
+  <li>劍在拳頭裡豎直了。關鍵影格落在影格 67 上，也就是視窗的<span class="ui">目標（影格）</span>欄位所寫的位置，離結尾還差一個影格。拖曳出一個方框圈住它，再把這個關鍵影格往右拖一個影格。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-close-play.webp"><img src="../img/attack-close.webp" width="1280" height="871" loading="lazy" alt="停在 Attack 2 New 最後一個影格的「動畫」工作區：騎士擺著架勢，劍豎立在兩個拳頭裡，時間軸的右端、播放頭底下有一個白色的關鍵影格。"></a>
+  <figcaption>最後一個影格、<span class="ui">複製關鍵影格</span>，再把關鍵影格從 67 移到 68。</figcaption>
+</figure>
+<ol start="6">
+  <li>按<span class="ui">播放</span>，從三面看一看。然後把 <span class="ui">T</span> 和 <span class="ui">S</span> 再開起來。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-look-play.webp"><img src="../img/attack-two-look.webp" width="720" height="391" loading="lazy" alt="正在播放的 Attack 2 New，從騎士的右側稍微偏上方看：騎士成弓步，劍平平地向前刺出。"></a>
+  <figcaption>第二個攻擊動畫：從上方、從左側、從右側看。</figcaption>
+</figure>
+<div class="note"><p><strong>錄影最後做的事。</strong>在 <span class="ui">T</span> 和 <span class="ui">R</span> 亮著、<span class="ui">S</span> 暗著的情況下，它在最後一個影格又按了一次<span class="ui">設定關鍵影格</span>。這多加了一個位置關鍵影格，重複的是第一個影格的，而步驟 20 會再把它拿掉。這樣一來，<code>Attack 2 New</code> 中劍的旋轉關鍵影格就在影格 0、10、15、20、25、30、35、40 和 68 上。</p></div>
+
+<p class="eyebrow">第 5 部分 · 整理</p>
+<h2 id="again">20. 再精簡一次</h2>
+<ol>
+  <li>按功能區<span class="ui">動畫</span>群組裡的<span class="ui">精簡關鍵影格</span>：「減少關鍵影格，同時模型所畫的東西移動不超過你設定的容差：工坊中的精簡關鍵影格，套用前可預覽。」程式會自己前往<span class="ui">工坊</span>，工具也開始測量。</li>
+  <li>結果是：「關鍵影格: 24786 -&gt; 24579 (減少 0.8%)」。按<span class="ui">套用</span>。錄影又按了一次，從 24579 個關鍵影格減到 24515 個，第三個提議就擱著不動了。</li>
+  <li>在側邊欄上再次選擇<span class="ui">動畫</span>，看看時間軸上劍的關鍵影格。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-again-play.webp"><img src="../img/attack-reduce-again.webp" width="1280" height="785" loading="lazy" alt="第二輪之後的「精簡關鍵影格」：騎士身上蓋著白色的圓圈，面板在「套用」按鈕上方寫著「關鍵影格: 24515 -&gt; 24497 (減少 0.1%)」。"></a>
+  <figcaption>功能區裡的<span class="ui">精簡關鍵影格</span>，再按兩次<span class="ui">套用</span>。</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-before.webp" width="960" height="76" loading="lazy" alt="精簡之前、選取了劍的骨骼時 Attack 2 New 的時間軸：影格 0、10、15、20、25、30、35 和 40 上有旋轉關鍵影格，最後一個影格上有兩個關鍵影格，一個是位置的，一個是旋轉的。">
+  <figcaption>精簡之前劍的關鍵影格。</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-after.webp" width="960" height="76" loading="lazy" alt="精簡之後的同一條時間軸：35 上的關鍵影格不見了，最後一個影格上只剩一個關鍵影格。">
+  <figcaption>精簡之後。</figcaption>
+</figure>
+<div class="note"><p><strong>工具對待手動設定的關鍵影格，和對待烘焙出來的沒有兩樣。</strong>每個保有自己姿勢的關鍵影格都還在。35 上的那個不見了：它說的，30 和 40 已經說了。最後一個影格上的位置關鍵影格也不見了，它說的，第一個影格已經說了。</p></div>
+
+<h2 id="sequences">21. <span class="ui">序列</span></h2>
+<p>模型現在有四個攻擊動畫：借來的兩個，以及用它們做出來的兩個。借來的那兩個已經完成了任務。</p>
+<ol>
+  <li>按功能區<span class="ui">動畫</span>群組裡的<span class="ui">序列</span>。它的視窗列出每個動畫，以及它的長度、是否循環、有多少個關鍵影格。拖曳視窗的角把它拉高，再把滑鼠滾輪滾到表格的結尾。</li>
+  <li>在 <code>Attack 1</code> 那一列上按一下，再按表格下方的<span class="ui">刪除</span>。一個對話方塊會問：「刪除 'Attack 1' 及其 1182 個關鍵影格？」按對話方塊裡的<span class="ui">刪除</span>。</li>
+  <li>選取移到了遞補上來的那一列，<code>Attack 2</code>。再按一次<span class="ui">刪除</span>，並再同意一次：「刪除 'Attack 2' 及其 1156 個關鍵影格？」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-delete-play.webp"><img src="../img/attack-delete.webp" width="900" height="1000" loading="lazy" alt="兩次刪除之後的「序列」視窗：一張動畫表格，有「名稱」、「長度」、「循環」、「移動速度」、「稀有度」和「關鍵影格」幾欄，最後兩列是 Attack 1 New（已選取）和 Attack 2 New；表格下方是「新增」、「複製」、「反轉」、「鏡像」和「刪除」按鈕，以及「名稱」、「長度」、「循環」、「移動速度」和「稀有度」欄位。"></a>
+  <figcaption><span class="ui">序列</span>，然後刪除借來的兩個攻擊動畫。</figcaption>
+</figure>
+<ol start="4">
+  <li>選取現在落在 <code>Attack 1 New</code> 上。在<span class="ui">名稱</span>欄位中，選取最後一個詞並把它刪掉，連同它前面的空格，讓欄位寫成 <code>Attack 1</code>。按一下另一列時，表格就會採用這個名稱。</li>
+  <li>在 <code>Attack 2 New</code> 那一列上按一下，照做一次。時間軸左端的選擇框原本選的就是這個動畫，現在寫著 <code>Attack 2</code>。關閉視窗。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-rename-play.webp"><img src="../img/attack-rename.webp" width="1280" height="648" loading="lazy" alt="兩個名稱都改好之後的「序列」視窗，下方是時間軸：表格的最後兩列是 Attack 1（已選取）和 Attack 2，時間軸左端的選擇框寫著 Attack 2。"></a>
+  <figcaption>每個名稱的最後一個詞都刪掉了。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-sequences.webp" width="640" height="650" loading="lazy" alt="最後的「序列」視窗：表格的最後幾列，先是 Stand 3，然後是已選取的 Attack 1，長度 1.167，1495 個關鍵影格，以及 Attack 2，長度 1.133，1591 個關鍵影格，名稱前面有一個圓點；兩者的「循環」欄都是空的。">
+    <figcaption>完成之後的表格。</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>為什麼取這些名稱。</strong>這個欄位的工具提示是：「Warcraft III 將 &#x27;-&#x27; 之前的內容讀作名稱，其餘讀作註解；結尾的數字表示變體 (Stand - 2)。」所以 <code>Attack 1</code> 和 <code>Attack 2</code> 是同一個動畫 Attack 的兩個變體，騎士出擊時，遊戲會播放其中一個。兩者的<span class="ui">循環</span>欄都是空的。這是烘焙從借來的攻擊動畫沿用過來的，它們同樣不循環。</p></div>
+  </div>
+</div>
+
+<h2 id="save">22. 儲存</h2>
+<ol>
+  <li>按功能區<span class="ui">文件</span>群組裡的<span class="ui">另存為</span>（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>），為檔案選一個你自己的資料夾和名稱。錄影則是到程式的 <code>samples</code> 資料夾，在那裡選了 <code>two_handed_obsidian_knight_attack_set.wem</code>，並同意取代它。</li>
+  <li>視窗右上角寫著「已儲存至 two_handed_obsidian_knight_attack_set.wem」，分頁名稱上的圓點也不見了。分頁仍然顯示檔案開啟時的名稱。</li>
+  <li>要得到遊戲能讀的檔案，按<span class="ui">匯出</span>，選擇<span class="ui">匯出為 MDX</span>。兩個攻擊動畫和其他每個動畫一樣，以關鍵影格的形式匯出，而匯出會把連結所做的事寫成劍的骨骼上的關鍵影格，就像上一篇教學說的那樣。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-save-play.webp"><img src="../img/attack-save.webp" width="1280" height="740" loading="lazy" alt="儲存之後的「動畫」工作區：騎士擺著架勢，分頁名稱上沒有了圓點，視窗右上角有「已儲存至 two_handed_obsidian_knight_attack_set.wem」字樣。"></a>
+  <figcaption><span class="ui">另存為</span>、那個檔案，還有已經儲存的訊息。</figcaption>
+</figure>
+
+<h2 id="next">接下來</h2>
+<p>這一頁只在一個攻擊動畫裡抬了一隻腳。後腳，以及 <code>Attack 2</code> 的兩隻腳，都用同樣的方式抬起來：從側面看的檢視、<span class="ui">自動 IK</span>、沿著小腿往上的箭頭，並在腳站著不動的地方清除中間的關鍵影格。</p>
+<p><span class="ui">動畫圖層</span>能疊的不只是架勢。圖層可以只限於某個軌道集，例如範例的 <code>LowerBody</code>，這樣就能取一個動畫的腿、另一個動畫的手臂。它可以鏡像播放、倒放或以另一種速度播放，它的權重也可以在任何位置設定關鍵影格。<a href="workshop.html">工坊</a>為這一頁的三個工具各寫了一節。</p>
+<p>這個騎士的連結和握法，就是在<a href="tutorial-sword.html">騎士手中的劍</a>裡得到的。<a href="tutorial-repose.html">獸人步兵的靜止姿勢</a>講的是移轉用來量測兩個模型的那個姿勢，<a href="tutorial-soft.html">水元素的軟體</a>則是把動作寫成關鍵影格的另一種方式。</p>
+
+</article>
+    <footer>
+      <p>圖片擷取自程式本身，控制項的名稱讀自程式自己的語言目錄，所以每一頁描述的都是它隨附的那個版本。圖片中的介面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 是 Blizzard Entertainment, Inc. 的商標。WhiteoutFlakes+ 是獨立專案，與 Blizzard 沒有關聯，也未獲其認可，並且只讀取使用者已經擁有的資源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

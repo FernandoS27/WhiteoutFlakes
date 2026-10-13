@@ -36,6 +36,10 @@
   "sword.title": "骑士手中的剑",
   "sword.text": "一个骑士，它的剑却悬在身旁的半空中。一个约束把剑放进手里，一个关键帧把剑柄放进拳头并被复制到每一个动画，另外两个让两只手分担它，还有一个让手松开它，骑士死去时，模型的物理让它落在骑士身旁。",
   "sword.meta": "{{UIT:ribbon.mode.nodes}}、{{UIT:ribbon.mode.animations}}和{{UIT:ribbon.mode.physics}} · 十五步 · 骑士在 samples 文件夹里，做之前和做之后的都有",
+  "attack.alt": "从正面看的骑士，正挥剑挥到一半：双膝弯曲，两只拳头都握在剑柄上，剑斜着向上越过身体，身上用白色绘制着骨架。",
+  "attack.title": "骑士的攻击",
+  "attack.text": "骑士有剑，却没有可以用来挥它的动画。从 Warcraft III 的剑圣那里借来两个攻击，在两端混合进骑士自己的架势，再删减成可以动手处理的关键帧。然后手动让双手都握住剑，把剑身转到能砍的方向，再把一只脚从地面里抬出来。",
+  "attack.meta": "{{UIT:ribbon.mode.workshop}}和{{UIT:ribbon.mode.animations}} · 二十二步 · 需要带有 Definitive Edition 美术资源的 Warcraft III；骑士在 samples 文件夹里，做之前和做之后的都有",
 
   "how.p1": "这些步骤跟随录像，每一步都写明按了什么，以及它为什么管用。如果你对窗口的各个部分还不熟悉，先读<a href=\"index.html\">窗口</a>和<a href=\"navigation.html\">在视图中移动</a>。"
 }

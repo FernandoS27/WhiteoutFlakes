@@ -31,7 +31,7 @@ void AppendReadTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
         t.name = "editor_status";
         t.title = "Editor status";
         t.description =
-            "Snapshot of the WhiteoutFlakes Editor. Call it first, and again whenever a call says the model "
+            "Snapshot of the WhiteoutFlakes+ Editor. Call it first, and again whenever a call says the model "
             "changed under you.\n"
             "Returns: the open documents (title, which one is active, whether it is in Edit Mode or why it "
             "cannot be, unsaved changes); the active workspace and edit profile; the undo journal (entries, "

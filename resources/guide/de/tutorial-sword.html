@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tutorial: ein Schwert in der Hand des Ritters - WhiteoutFlakes-Handbuch</title>
+<title>Tutorial: ein Schwert in der Hand des Ritters - WhiteoutFlakes+-Handbuch</title>
 <link rel="stylesheet" href="../guide.css">
 <script>
 (function () {
@@ -27,7 +27,7 @@
         <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <span class="name">WhiteoutFlakes</span>
+      <span class="name">WhiteoutFlakes+</span>
       <span class="sub">Handbuch</span>
     </a>
     <nav aria-label="Kapitel">
@@ -274,6 +274,33 @@
 <a class="sec" href="tutorial-sword.html#save">15. Speichern</a>
 <a class="sec" href="tutorial-sword.html#next">Wie es weitergeht</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Ein Angriff für den Ritter</a>
+<a class="sec" href="tutorial-attack.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-attack.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Den Spender wählen</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Ausprobieren, wählen, übertragen</a>
+<a class="sec" href="tutorial-attack.html#main">4. Eine Hauptanimation</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Die Kampfstellung darüberlegen</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Das Gewicht</a>
+<a class="sec" href="tutorial-attack.html#play">7. Abspielen, von allen Seiten</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Benennen und backen</a>
+<a class="sec" href="tutorial-attack.html#second">9. Der zweite Angriff</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Keys reduzieren</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Beide Hände, von Anfang bis Ende</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Die Klinge so drehen, dass ihre Schneide vorangeht</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Enden, wo es begann</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Der vordere Fuß: anheben</a>
+<a class="sec" href="tutorial-attack.html#between">16. Die Frames dazwischen</a>
+<a class="sec" href="tutorial-attack.html#landing">17. Die Landung</a>
+<a class="sec" href="tutorial-attack.html#filter">18. Der zweite Angriff: allein die Rotation</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Die Klinge in den Hieb legen</a>
+<a class="sec" href="tutorial-attack.html#again">20. Noch einmal reduzieren</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequenzen</a>
+<a class="sec" href="tutorial-attack.html#save">22. Speichern</a>
+<a class="sec" href="tutorial-attack.html#next">Wie es weitergeht</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -321,7 +348,7 @@
 <h2 id="open">1. Den Ritter öffnen</h2>
 <ol>
   <li>Drücke <span class="ui">Öffnen</span> im Menüband (<kbd>Strg</kbd>+<kbd>O</kbd>) und wähle <code>two_handed_obsidian_knight.wem</code> im Ordner <code>samples</code>.</li>
-  <li>Ein Dialog fragt, als welches Profil die Datei geöffnet werden soll: „Eine WEM-Datei kann pro Profil einen Materialsatz über derselben Geometrie führen. Mit welchem soll dieses Modell geöffnet werden?“ Diese Datei trägt zwei, <span class="ui">Warcraft III (Classic)</span> und <span class="ui">Warcraft III (Reforged)</span>, jedes mit „in der Datei“ markiert. Wähle <span class="ui">Warcraft III (Reforged)</span>, wie es die Aufnahme tut, und drücke <span class="ui">Öffnen</span>.</li>
+  <li>Ein Dialog fragt, als welches Profil die Datei geöffnet werden soll: „Eine WEM-Datei kann pro Profil einen Materialsatz über derselben Geometrie führen. Mit welchem soll dieses Modell geöffnet werden?“ Jedes Profil, das die Datei trägt, ist mit „in der Datei“ markiert. Als die Aufnahme gemacht wurde, trug die Datei zwei, <span class="ui">Warcraft III (Classic)</span> und <span class="ui">Warcraft III (Reforged)</span>. Seitdem ist <span class="ui">Warcraft III (Definitive Edition)</span> hinzugekommen, und dieses ist gewählt, wenn sich der Dialog öffnet. Wähle <span class="ui">Warcraft III (Reforged)</span>, wie es die Aufnahme tut, und drücke <span class="ui">Öffnen</span>.</li>
   <li>Der Ritter steht in der <span class="ui">Vorschau</span> und spielt <code>Stand 1</code>. Eine <code>.wem</code>-Datei ist schon ein Dokument, also stehen ihr die Arbeitsbereiche der Seitenleiste sofort offen, und oben rechts im Fenster steht „Bearbeitung als Warcraft III (Reforged)“.</li>
   <li>Drehe die Ansicht um ihn herum, wie es der Clip oben auf der Seite tut. Der Ritter atmet und verlagert sein Gewicht. Das Schwert hängt neben seiner linken Hand in der Luft und macht nicht mit. Die Liste <span class="ui">Animation</span> im Menüband enthält 23 Animationen, und in jeder von ihnen ist das Schwert dort, wo es ist.</li>
 </ol>
@@ -604,12 +631,12 @@
 <h2 id="next">Wie es weitergeht</h2>
 <p>Die anderen drei Arten in <span class="ui">Constraint hinzufügen</span> ziehen einen Knoten nach Gewicht zu seinen Quellen hin, wo eine Verknüpfung ihn übergibt. <span class="ui">Position</span> und <span class="ui">Ausrichtung</span> setzen einen Knoten dorthin, wo seine Quellen sind, oder drehen ihn, wie sie sich drehen, und jede hat ein Häkchen, <span class="ui">Anfangsversatz beibehalten</span>: „Behält die jetzige Lage des Knotens zu seinen Quellen, statt ihn auf sie springen zu lassen“. <span class="ui">Blick auf</span> dreht einen Knoten so, dass er zu seinen Quellen blickt, wie ein Auge einem Ziel folgt.</p>
 <p>Eine Verknüpfung hat noch eine Quelle anzubieten, die erste in ihrer Liste: <span class="ui">Welt</span>. Ein Knoten, der an einem anderen hängt, kann ihr übergeben werden und bleibt, wo er ist, während sein Elternknoten weiterzieht. So wird etwas abgelegt. Und eine Waffe, die geworfen oder mitten im Schwung von einer Hand in die andere gegeben wird, ist noch einmal Schritt 10, mit anderen Anteilen bei anderen Frames.</p>
-<p><a href="nodes.html">Knoten</a>, <a href="animations.html">Animationen</a> und <a href="physics.html">Physik</a> sind die drei Arbeitsbereiche dieser Seite. <a href="tutorial-soft.html">Ein Weichkörper für den Wasserelementar</a> ist ein anderes Backen, von Weichheit anstelle des Fallens, und <a href="tutorial-repose.html">Eine Ruhehaltung für den Grunzer</a> handelt von der Haltung, die <span class="ui">Knoten</span> zeigt und von der aus jeder Key gezählt wird.</p>
+<p><a href="tutorial-attack.html">Ein Angriff für den Ritter</a> macht mit der Datei weiter, die diese Seite speichert: Der Ritter bekommt zwei Angriffe, und das Schwert wird von Hand durch jeden von ihnen hindurch gedreht. <a href="nodes.html">Knoten</a>, <a href="animations.html">Animationen</a> und <a href="physics.html">Physik</a> sind die drei Arbeitsbereiche dieser Seite. <a href="tutorial-soft.html">Ein Weichkörper für den Wasserelementar</a> ist ein anderes Backen, von Weichheit anstelle des Fallens, und <a href="tutorial-repose.html">Eine Ruhehaltung für den Grunzer</a> handelt von der Haltung, die <span class="ui">Knoten</span> zeigt und von der aus jeder Key gezählt wird.</p>
 
 </article>
     <footer>
       <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
-      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes+ ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
     </footer>
   </main>
 </div>

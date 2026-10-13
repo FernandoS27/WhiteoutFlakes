@@ -32,7 +32,7 @@
 
   "h.open": "1. 騎士を開く",
   "open.1": "リボンの{{UI:ribbon.open}}を押し（{{KEY1:file_open}}）、<code>samples</code> フォルダーの <code>two_handed_obsidian_knight.wem</code> を選びます。",
-  "open.2": "どのプロファイルとして開くかを尋ねるボックスが出ます：「{{UIT:dialog.wem.prompt}}」このファイルが持つプロファイルは、{{UI:profiles.name.wc3_classic}} と {{UI:profiles.name.wc3_reforged}} の 2 つで、どちらにも「{{UIT:dialog.wem.carried}}」と表示されています。録画と同じように {{UI:profiles.name.wc3_reforged}} を選び、{{UI:dialog.wem.open}}を押します。",
+  "open.2": "どのプロファイルとして開くかを尋ねるボックスが出ます：「{{UIT:dialog.wem.prompt}}」ファイルが持つプロファイルには、どれにも「{{UIT:dialog.wem.carried}}」と表示されています。録画の時点でこのファイルが持っていたプロファイルは、{{UI:profiles.name.wc3_classic}} と {{UI:profiles.name.wc3_reforged}} の 2 つでした。その後、{{UI:profiles.name.wc3_definitive}} が加わり、ボックスが開いたときには、これが選ばれています。録画と同じように {{UI:profiles.name.wc3_reforged}} を選び、{{UI:dialog.wem.open}}を押します。",
   "open.3": "騎士は{{UI:ribbon.mode.preview}}に立ち、<code>Stand 1</code> を再生します。<code>.wem</code> ファイルは最初からドキュメントなので、レールのワークスペースはすぐに使え、ウィンドウの右上には「Warcraft III (Reforged) として編集中」と表示されます。",
   "open.4": "ページの最初のクリップと同じように、騎士のまわりでビューを回します。騎士は呼吸し、体重を移します。剣は、左手の横で宙に浮いたまま、何にも加わりません。リボンの{{UI:toolbar.animation}}リストには 23 個のアニメーションがあり、剣は、そのどれでも同じ場所にあります。",
   "alt.open": "プレビューで正面から見た騎士。広いビューの中に小さく映り、その右側の宙に剣があり、ビューの上にタブが 1 つある。",
@@ -198,5 +198,5 @@
   "h.next": "次にすること",
   "next.p1": "{{UI:edit.constraints.add}}にあるほかの 3 種類は、リンクがノードを受け渡すのに対して、ウェイトに応じてノードをソースのほうへ引き寄せます。{{UI:edit.constraints.kind.position}}と{{UI:edit.constraints.kind.orientation}}は、ノードをソースのある場所に置き、あるいはソースが回るとおりに回します。どちらにも、{{UI:edit.constraints.keep_offset}}というチェックがあります：「{{UIT:edit.constraints.keep_offset.tip}}」{{UI:edit.constraints.kind.look_at}}は、目がターゲットを追うように、ノードをソースのほうへ向けます。",
   "next.p2": "リンクには、選べるソースがもう 1 つあります。リストの最初にある{{UI:edit.constraints.world}}です。ほかのノードにぶら下がっているノードは、これに受け渡すことができ、親が先へ動いていっても、その場にとどまります。物を置くには、こうします。そして、投げる武器や、振りの途中で一方の手からもう一方の手へ持ち替える武器は、別のフレームに別の割合を入れた、ステップ 10 の繰り返しです。",
-  "next.p3": "<a href=\"nodes.html\">ノード</a>、<a href=\"animations.html\">アニメーション</a>、<a href=\"physics.html\">物理</a>が、このページの 3 つのワークスペースです。<a href=\"tutorial-soft.html\">ウォーターエレメンタルのソフトボディ</a>は、もう 1 つのベイクで、落下の代わりに柔らかさをベイクします。<a href=\"tutorial-repose.html\">グラントの静止ポーズ</a>は、{{UI:ribbon.mode.nodes}}が表示し、すべてのキーがそこから測られるポーズについてのページです。"
+  "next.p3": "<a href=\"tutorial-attack.html\">騎士の攻撃</a>は、このページが保存するファイルから続きます。騎士に攻撃を 2 つ持たせ、それぞれの攻撃を通して、剣を手作業で回します。<a href=\"nodes.html\">ノード</a>、<a href=\"animations.html\">アニメーション</a>、<a href=\"physics.html\">物理</a>が、このページの 3 つのワークスペースです。<a href=\"tutorial-soft.html\">ウォーターエレメンタルのソフトボディ</a>は、もう 1 つのベイクで、落下の代わりに柔らかさをベイクします。<a href=\"tutorial-repose.html\">グラントの静止ポーズ</a>は、{{UI:ribbon.mode.nodes}}が表示し、すべてのキーがそこから測られるポーズについてのページです。"
 }

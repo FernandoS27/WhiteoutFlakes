@@ -13,7 +13,7 @@
 
   "h.tools": "As ferramentas",
   "th.tool": "Ferramenta",
-  "t.anim_transfer": "Reproduz as animações de outro modelo no esqueleto deste, e traz as que você escolher. Os dois esqueletos não precisam ser iguais: a ferramenta associa os ossos de um aos do outro, e você corrige as associações que ela errou.",
+  "t.anim_transfer": "Reproduz as animações de outro modelo no esqueleto deste, e traz as que você escolher. Os dois esqueletos não precisam ser iguais: a ferramenta associa os ossos de um aos do outro, e você corrige as associações que ela errou. O tutorial <a href=\"tutorial-attack.html\">Um ataque para o cavaleiro</a> percorre esta ferramenta e, depois dela, {{UI:workshop.tool.anim_layers}} e {{UI:workshop.tool.reduce_keys}}.",
   "t.track_sets": "Agrupa trilhas que uma animação reproduz em uma camada própria, por cima do resto da animação, como fazem as animações de corpo dividido do StarCraft II. A exportação para StarCraft II as grava. Os outros formatos reproduzem todas as trilhas juntas.",
   "t.soft_body": "Torna mole uma parte do modelo. A pele dela segue blocos que a ferramenta cria, efeitos como uma ondulação, um balanço, um inchaço ou um derretimento são postos por cima das animações, e um assado grava o que os blocos fazem como chaves em ossos, o que qualquer jogo reproduz. O tutorial <a href=\"tutorial-soft.html\">Um corpo mole para o Elemental da Água</a> percorre tudo isso.",
   "t.fracture": "Quebra as malhas escolhidas em pedaços, ao longo de planos que você posiciona ou em volta de um centro. Cada pedaço ganha um osso próprio, que a física move ou que você anima com chaves, e uma explosão pode ser reproduzida no rascunho antes que qualquer coisa passe a fazer parte do modelo.",

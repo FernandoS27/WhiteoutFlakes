@@ -62,4 +62,12 @@ A knight comes with its sword hanging in the air beside it. A constraint puts th
 
 Nodes, Animations and Physics · fifteen steps · the knight is in the samples folder, before and after
 
+### [An attack for the knight](tutorial-attack.md)
+
+![The knight from the front, in the middle of a swing: knees bent, both fists on the grip and the sword slanting up across its body, with its skeleton drawn over it in white.](../../resources/guide/img/attack-done.webp)
+
+The knight has a sword and nothing to swing it with. Two attacks are borrowed from Warcraft III's Blademaster, blended into the knight's own stance at both ends, and thinned to keys that can be worked on. Then both hands are put on the sword, the blade is turned to cut, and a foot is lifted out of the ground, by hand.
+
+Workshop and Animations · twenty-two steps · needs Warcraft III with its Definitive Edition art; the knight is in the samples folder, before and after
+
 The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read [The window](../../GUIDE.md) and [Moving around the view](navigation.md) first.

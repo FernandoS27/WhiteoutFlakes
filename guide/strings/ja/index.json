@@ -2,9 +2,9 @@
   "_lang": "日本語",
   "eyebrow": "第 0 章",
   "title": "ウィンドウ",
-  "standfirst": "WhiteoutFlakes は、Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III のモデルをそれぞれのゲームが描くとおりに描画し、書き戻せるモデルは編集もできます。この章では、ウィンドウの各部に名前を付けます。以降の章はすべて、ここでの名前を使います。",
+  "standfirst": "WhiteoutFlakes+ は、Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III のモデルをそれぞれのゲームが描くとおりに描画し、書き戻せるモデルは編集もできます。この章では、ウィンドウの各部に名前を付けます。以降の章はすべて、ここでの名前を使います。",
 
-  "alt.preview": "WhiteoutFlakes のウィンドウ。Warcraft III のヒーローがグリッドの上に立ち、その上に 3 つのドキュメントタブがあり、下のリストで名前を挙げる各部に 8 つの番号付きマークが付いている。",
+  "alt.preview": "WhiteoutFlakes+ のウィンドウ。Warcraft III のヒーローがグリッドの上に立ち、その上に 3 つのドキュメントタブがあり、下のリストで名前を挙げる各部に 8 つの番号付きマークが付いている。",
   "fig.preview": "開いた直後のモデル。プレビューモードです。3 つのファイルが開いていて、それぞれがタブになっています。",
   "leg.tile": "<strong>タイル。</strong>クリックすると「ファイル」メニューが開きます。ファイルの読み込み中は、タイルのマークが回転します。",
   "leg.menus": "<strong>メニュー</strong>：{{UI:menu.tools}}、{{UI:menu.preferences}}、{{UI:menu.language}}、{{UI:menu.help}}。",
@@ -54,7 +54,7 @@
   "menus.tools": "ゲームのアーカイブを閲覧してそこからモデルを開く{{UI:menu.tools.storage_explorer}}、{{UI:menu.settings}}、そしてプログラムが出力した内容を表示する{{UI:menu.debug.log_console}}。編集モードではさらに{{UI:menu.tools.sequences}}、{{UI:menu.tools.curve_editor}}、{{UI:menu.tools.tvanim}}があり、それらを使うワークスペースで有効になります。{{UI:menu.tools.mcp_log}}は、エディターに接続した AI エージェントの呼び出しを一覧表示します。",
   "menus.preferences": "{{UI:menu.preferences.hotkeys}}では、どのコマンドのキーも変更できます。{{UI:menu.preferences.interface}}では、パネルとウィンドウを最初の位置に戻し、マウスをどちらの手で持つかを設定します。{{UI:menu.preferences.themes}}では、インターフェイスをダークにするかライトにするかと、モデルの上に描かれる色を選びます。",
   "menus.language": "11 の言語。1 つを選んだ瞬間に、インターフェイス全体が切り替わります。",
-  "menus.help": "{{UI:menu.help.guide}}または {{KEY:guide}} で、このガイドがブラウザーで開きます。編集モードでは、画面に出ているワークスペースの章がガイドにあれば、その章で開きます。{{UI:menu.help.about}}は、バージョンとビルド日時、ライセンス、プログラムが使用しているサードパーティのコンポーネントを表示します。",
+  "menus.help": "{{UI:menu.help.guide}}または {{KEY:guide}} で、このガイドがブラウザーで開きます。編集モードでは、画面に出ているワークスペースの章がガイドにあれば、その章で開きます。{{UI:menu.help.discord}}は、Whiteout の Discord サーバーへの招待をブラウザーで開きます。{{UI:menu.help.about}}は、バージョンとビルド日時、ライセンス、プログラムが使用しているサードパーティのコンポーネントを表示します。",
   "menus.p2": "メニューの右側では、この行はステータス行になっています。バックグラウンドで実行中の処理はそこに進行状況を表示し、エディターに接続した AI エージェントもそこに表示されます。右端には、開いているファイルの名前か、編集モードではモデルがどのゲームのものとして編集されているかが表示されます。",
 
   "h.ribbon": "リボン",

@@ -36,6 +36,10 @@
   "sword.title": "Una espada en la mano del caballero",
   "sword.text": "Un caballero viene con su espada suspendida en el aire a su lado. Una restricción pone la espada en la mano, una clave encaja la empuñadura y se copia a todas las animaciones, dos más la reparten entre las dos manos, otra la suelta, y la física del modelo la deja caer junto a su cuerpo cuando el caballero muere.",
   "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}} y {{UIT:ribbon.mode.physics}} · quince pasos · el caballero está en la carpeta samples, antes y después",
+  "attack.alt": "El caballero de frente, en mitad de un golpe: las rodillas dobladas, los dos puños en la empuñadura y la espada en diagonal, cruzándole el cuerpo hacia arriba, con su esqueleto dibujado encima en blanco.",
+  "attack.title": "Un ataque para el caballero",
+  "attack.text": "El caballero tiene una espada y nada con qué blandirla. Se toman prestados dos ataques del Maestro de espadas de Warcraft III, se mezclan con la postura propia del caballero en los dos extremos, y se aligeran hasta dejar unas claves con las que se puede trabajar. Después se ponen las dos manos en la espada, se gira la hoja para que corte, y se saca un pie del suelo, a mano.",
+  "attack.meta": "{{UIT:ribbon.mode.workshop}} y {{UIT:ribbon.mode.animations}} · veintidós pasos · necesita Warcraft III con su arte de Definitive Edition; el caballero está en la carpeta samples, antes y después",
 
   "how.p1": "Los pasos siguen grabaciones, y cada uno nombra lo que se pulsó y por qué funciona. Si las partes de la ventana son nuevas para ti, lee primero <a href=\"index.html\">La ventana</a> y <a href=\"navigation.html\">Moverse por la vista</a>."
 }

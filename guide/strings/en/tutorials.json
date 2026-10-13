@@ -36,6 +36,10 @@
   "sword.title": "A sword in the knight's hand",
   "sword.text": "A knight comes with its sword hanging in the air beside it. A constraint puts the sword in the hand, a key seats the grip and is copied to every animation, two more share it between both hands, one lets it go, and the model's physics drops it beside the body when the knight dies.",
   "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}} and {{UIT:ribbon.mode.physics}} · fifteen steps · the knight is in the samples folder, before and after",
+  "attack.alt": "The knight from the front, in the middle of a swing: knees bent, both fists on the grip and the sword slanting up across its body, with its skeleton drawn over it in white.",
+  "attack.title": "An attack for the knight",
+  "attack.text": "The knight has a sword and nothing to swing it with. Two attacks are borrowed from Warcraft III's Blademaster, blended into the knight's own stance at both ends, and thinned to keys that can be worked on. Then both hands are put on the sword, the blade is turned to cut, and a foot is lifted out of the ground, by hand.",
+  "attack.meta": "{{UIT:ribbon.mode.workshop}} and {{UIT:ribbon.mode.animations}} · twenty-two steps · needs Warcraft III with its Definitive Edition art; the knight is in the samples folder, before and after",
 
   "how.p1": "The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read <a href=\"index.html\">The window</a> and <a href=\"navigation.html\">Moving around the view</a> first."
 }

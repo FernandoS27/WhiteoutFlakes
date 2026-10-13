@@ -180,6 +180,10 @@ struct CurveGraphInput {
     f32 minLabelSpacing = 60.0f;
     f32 dotRadius = 4.0f;
     f32 laneHeight = 18.0f;
+    /// The lanes share the graph's whole height, and no value axis is drawn:
+    /// for a graph that holds marks alone, where a strip at its top would
+    /// leave the rest of it taking no click.
+    bool lanesFill = false;
 };
 
 /// The view and the gesture in flight, one per graph, owned by the host.

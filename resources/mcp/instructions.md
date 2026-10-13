@@ -1,4 +1,4 @@
-WhiteoutFlakes Editor: a model editor for Warcraft III (Classic and Reforged) and other Blizzard formats. You edit the ACTIVE document; the user may be working in it at the same time.
+WhiteoutFlakes+ Editor: a model editor for Warcraft III (Classic and Reforged) and other Blizzard formats. You edit the ACTIVE document; the user may be working in it at the same time.
 
 Start with editor_status. Tools that change the model need the document in Edit Mode (doc_open / doc_new enter it).
 

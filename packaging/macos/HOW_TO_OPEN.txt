@@ -1,5 +1,5 @@
-First-launch note for WhiteoutFlakes on macOS
-==============================================
+First-launch note for WhiteoutFlakes+ on macOS
+===============================================
 
 If you double-click WhiteoutFlakes and macOS says
 

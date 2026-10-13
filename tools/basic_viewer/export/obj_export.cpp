@@ -75,7 +75,7 @@ ObjExportReport ExportModelAsObj(const ObjExportRequest& request) {
     }
     const wem::ObjExport exported = converted.take();
 
-    const std::string header = "Exported by WhiteoutFlakes from '" + staged.document->name + "'";
+    const std::string header = "Exported by WhiteoutFlakes+ from '" + staged.document->name + "'";
     const std::filesystem::path folder = subject.outPath.parent_path();
     const std::filesystem::path mtlPath = folder / io::FsPathFromUtf8(write.materialLibrary);
     if (!WriteText(subject.outPath, obj::Writer::ToText(exported.asset, header))) {

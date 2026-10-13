@@ -36,6 +36,10 @@
   "sword.title": "騎士手中的劍",
   "sword.text": "一個騎士，它的劍卻懸在身旁的半空中。一個約束把劍放進手裡，一個關鍵影格把劍柄放進拳頭、再複製到每個動畫，另外兩個關鍵影格讓雙手分擔這把劍，還有一個把它放開，而騎士死亡時，模型的物理會讓劍落在屍體旁邊。",
   "sword.meta": "{{UIT:ribbon.mode.nodes}}、{{UIT:ribbon.mode.animations}}與{{UIT:ribbon.mode.physics}} · 十五個步驟 · 騎士就在範例資料夾裡，做之前和做之後的都有",
+  "attack.alt": "從正面看到的騎士，揮擊到一半：雙膝彎曲，兩個拳頭都握著劍柄，劍斜向上橫過身體，身上以白色繪出骨架。",
+  "attack.title": "騎士的攻擊",
+  "attack.text": "騎士有劍，卻沒有可以揮它的動畫。從 Warcraft III 的劍聖那裡借來兩個攻擊動畫，在兩端混進騎士自己的架勢，再刪減成可以動手處理的關鍵影格。然後手動讓雙手都握住劍，把劍身轉成劈砍的方向，再把一隻腳從地面裡抬出來。",
+  "attack.meta": "{{UIT:ribbon.mode.workshop}}與{{UIT:ribbon.mode.animations}} · 二十二個步驟 · 需要帶有 Definitive Edition 美術資源的 Warcraft III；騎士就在範例資料夾裡，做之前和做之後的都有",
 
   "how.p1": "這些步驟是跟著錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。如果你還不熟悉視窗的各個部分，請先讀<a href=\"index.html\">視窗</a>和<a href=\"navigation.html\">在檢視中移動</a>。"
 }

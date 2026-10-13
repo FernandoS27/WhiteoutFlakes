@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>튜토리얼: 기사를 위한 공격 - WhiteoutFlakes+ 가이드</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">가이드</span>
+    </a>
+    <nav aria-label="목차">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>프로그램 창</a>
+<a class="sec" href="index.html#modes">두 가지 모드</a>
+<a class="sec" href="index.html#file">타일과 파일 메뉴</a>
+<a class="sec" href="index.html#menus">메뉴</a>
+<a class="sec" href="index.html#ribbon">리본</a>
+<a class="sec" href="index.html#rail">레일과 작업 공간</a>
+<a class="sec" href="index.html#tabs">문서 탭</a>
+<a class="sec" href="index.html#panels">패널, 창, 트레이</a>
+<a class="sec" href="index.html#open">모델 열기</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>뷰 탐색</a>
+<a class="sec" href="navigation.html#mouse">마우스</a>
+<a class="sec" href="navigation.html#fly">비행</a>
+<a class="sec" href="navigation.html#frame">화면에 맞추기</a>
+<a class="sec" href="navigation.html#cube">뷰 큐브</a>
+<a class="sec" href="navigation.html#menu">뷰 바</a>
+<a class="sec" href="navigation.html#cameras">모델 카메라</a>
+<a class="sec" href="navigation.html#trackpad">Mac의 트랙패드에서</a>
+<a class="sec" href="navigation.html#hand">왼손으로 쓸 때</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>편집 모드</a>
+<button class="fold" type="button" aria-label="이 섹션의 페이지 표시 또는 숨기기" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">열한 개의 작업 공간</a>
+<a class="sec" href="edit-mode.html#enter">들어가기, 저장하기, 나가기</a>
+<a class="sec" href="edit-mode.html#apply">적용, 실행 취소, 다시 실행</a>
+<a class="sec" href="edit-mode.html#select">선택하기</a>
+<a class="sec" href="edit-mode.html#gizmo">이동, 회전, 스케일</a>
+<a class="sec" href="edit-mode.html#wheel">휠</a>
+<a class="sec" href="edit-mode.html#tools">먼저 보여 주고 나중에 바꾸는 도구</a>
+<a class="sec" href="edit-mode.html#keys">작업 공간이 함께 쓰는 키</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>노드</a>
+<a class="sec" href="nodes.html#for">용도</a>
+<a class="sec" href="nodes.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="nodes.html#setup">설정하기</a>
+<a class="sec" href="nodes.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>메시</a>
+<a class="sec" href="mesh.html#for">용도</a>
+<a class="sec" href="mesh.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="mesh.html#setup">설정하기</a>
+<a class="sec" href="mesh.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">용도</a>
+<a class="sec" href="uv.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="uv.html#setup">설정하기</a>
+<a class="sec" href="uv.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>노멀</a>
+<a class="sec" href="normals.html#for">용도</a>
+<a class="sec" href="normals.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="normals.html#setup">설정하기</a>
+<a class="sec" href="normals.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>스킨</a>
+<a class="sec" href="skin.html#for">용도</a>
+<a class="sec" href="skin.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="skin.html#setup">설정하기</a>
+<a class="sec" href="skin.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>물리</a>
+<a class="sec" href="physics.html#for">용도</a>
+<a class="sec" href="physics.html#modes">두 가지 모드</a>
+<a class="sec" href="physics.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="physics.html#setup">설정하기</a>
+<a class="sec" href="physics.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>머티리얼</a>
+<a class="sec" href="materials.html#for">용도</a>
+<a class="sec" href="materials.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="materials.html#setup">설정하기</a>
+<a class="sec" href="materials.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>효과</a>
+<a class="sec" href="effects.html#for">용도</a>
+<a class="sec" href="effects.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="effects.html#setup">설정하기</a>
+<a class="sec" href="effects.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>애니메이션</a>
+<a class="sec" href="animations.html#for">용도</a>
+<a class="sec" href="animations.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="animations.html#setup">설정하기</a>
+<a class="sec" href="animations.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>프로필</a>
+<a class="sec" href="profiles.html#for">용도</a>
+<a class="sec" href="profiles.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="profiles.html#setup">설정하기</a>
+<a class="sec" href="profiles.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>작업장</a>
+<a class="sec" href="workshop.html#for">용도</a>
+<a class="sec" href="workshop.html#tools">도구</a>
+<a class="sec" href="workshop.html#anim-transfer">애니메이션 전송</a>
+<a class="sec" href="workshop.html#track-sets">트랙 세트</a>
+<a class="sec" href="workshop.html#pose-stages">포즈 단계</a>
+<a class="sec" href="workshop.html#anim-layers">애니메이션 레이어</a>
+<a class="sec" href="workshop.html#reduce-keys">키 줄이기</a>
+<a class="sec" href="workshop.html#soft-body">소프트 바디</a>
+<a class="sec" href="workshop.html#scene-rescale">장면 크기 조정</a>
+<a class="sec" href="workshop.html#scene-merge">장면 병합</a>
+<a class="sec" href="workshop.html#fracture">파쇄</a>
+<a class="sec" href="workshop.html#extents">범위</a>
+<a class="sec" href="workshop.html#portrait">초상화 만들기</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>튜토리얼</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>상자로 만드는 집</a>
+<a class="sec" href="tutorial-house.html#tools">집에 쓰는 것</a>
+<a class="sec" href="tutorial-house.html#new">1. 새 모델</a>
+<a class="sec" href="tutorial-house.html#floor">2. 바닥: 상자</a>
+<a class="sec" href="tutorial-house.html#walls">3. 벽</a>
+<a class="sec" href="tutorial-house.html#roof">4. 지붕</a>
+<a class="sec" href="tutorial-house.html#gable">5. 안으로 들어간 박공</a>
+<a class="sec" href="tutorial-house.html#corners">6. 깎은 모퉁이</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 반대쪽 끝은 대칭으로</a>
+<a class="sec" href="tutorial-house.html#slice">8. 구부릴 점 더 만들기</a>
+<a class="sec" href="tutorial-house.html#bend">9. 구부리기</a>
+<a class="sec" href="tutorial-house.html#next">10. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>집의 UV 맵</a>
+<a class="sec" href="tutorial-uv.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-uv.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV 작업 공간으로</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 맵이 끊기는 곳 보기</a>
+<a class="sec" href="tutorial-uv.html#base">4. 첫 번째 심: 기단 둘레</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 루프 세 개 더</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 절단 없애기: 박공</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 지붕, 그리고 짧은 모서리들</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 펼치고 패킹하기: 빠른 펼치기</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 고리</a>
+<a class="sec" href="tutorial-uv.html#save">10. 점검하고 저장하기</a>
+<a class="sec" href="tutorial-uv.html#paint">다음에 할 일: 칠하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>집의 머티리얼과 노멀</a>
+<a class="sec" href="tutorial-materials.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-materials.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged용 프로필</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 그림 들여오기</a>
+<a class="sec" href="tutorial-materials.html#material">4. 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#second">5. Classic용 두 번째 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 메시에 머티리얼 입히기</a>
+<a class="sec" href="tutorial-materials.html#look">7. 두 가지 방식으로 더 보기</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 조금 구부리기</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 노멀과 탄젠트</a>
+<a class="sec" href="tutorial-materials.html#save">10. 전체를 보고 저장하기</a>
+<a class="sec" href="tutorial-materials.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>마나 정령</a>
+<a class="sec" href="tutorial-mana.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-mana.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 편집 모드로, 그리고 머티리얼로</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 프레임 쉰 장 들여오기</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 몸에 첫 프레임 주기</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 노멀 맵에도 똑같이</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 프레임 재생시키기</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 노멀 맵의 세트</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim 편집기 열기</a>
+<a class="sec" href="tutorial-mana.html#global">9. 키를 줄 전역 루프</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 키 두 개</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 부드럽게 떠나고 부드럽게 닿기</a>
+<a class="sec" href="tutorial-mana.html#play">12. 재생하기</a>
+<a class="sec" href="tutorial-mana.html#next">13. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>그런트의 기본 포즈</a>
+<a class="sec" href="tutorial-repose.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-repose.html#open">1. 그런트 열기</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 편집 모드로, 그리고 노드로</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 포즈 잡기를 켜고 풀기</a>
+<a class="sec" href="tutorial-repose.html#head">4. 머리 들기</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 머리를 정면으로 돌리기</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 손을 바깥으로 벌리기</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 기본 포즈로 만들기</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 재생하기</a>
+<a class="sec" href="tutorial-repose.html#save">그런 다음 저장하기</a>
+<a class="sec" href="tutorial-repose.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>물의 정령을 위한 소프트 바디</a>
+<a class="sec" href="tutorial-soft.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-soft.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 편집 모드로, 그리고 도구로</a>
+<a class="sec" href="tutorial-soft.html#points">3. 부드러워질 부분 고르기</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. 덩어리</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. 모든 애니메이션에 물결</a>
+<a class="sec" href="tutorial-soft.html#squash">6. 일곱 애니메이션에 찌그러짐과 늘어남</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. 걷기와 공격에 출렁임</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 공격에는 더 강한 찌그러짐을</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 웅덩이에서 솟아오르는 탄생</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Stand 2에 스웨이</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Stand 3에 흔들림과 둥근 덩이</a>
+<a class="sec" href="tutorial-soft.html#death">12. 흘러내리는 죽음</a>
+<a class="sec" href="tutorial-soft.html#bake">13. 굽기</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 재생하기</a>
+<a class="sec" href="tutorial-soft.html#save">15. 저장하기</a>
+<a class="sec" href="tutorial-soft.html#bones">16. 본 살펴보기</a>
+<a class="sec" href="tutorial-soft.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>기사의 손에 쥔 검</a>
+<a class="sec" href="tutorial-sword.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-sword.html#open">1. 기사 열기</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 검의 본 찾기</a>
+<a class="sec" href="tutorial-sword.html#link">3. 검을 두 손에 링크하기</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 검이 손을 따라가는지 보기</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 손잡이를 주먹 안에 넣기</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 다음 애니메이션: 키 복사</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 나머지 전부: 키 다중 복사</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. 링크에 키를 줄 수 있게 하기</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1에서는 두 손으로</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: 검을 놓는 손</a>
+<a class="sec" href="tutorial-sword.html#physics">11. 샘플의 물리에 들어 있는 것</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 죽음 시뮬레이션하기</a>
+<a class="sec" href="tutorial-sword.html#bake">13. 굽기</a>
+<a class="sec" href="tutorial-sword.html#keys">14. 키가 된 죽음</a>
+<a class="sec" href="tutorial-sword.html#save">15. 저장하기</a>
+<a class="sec" href="tutorial-sword.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>기사를 위한 공격</a>
+<a class="sec" href="tutorial-attack.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-attack.html#open">1. 기사 열기</a>
+<a class="sec" href="tutorial-attack.html#donor">2. 원본 고르기</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 시험하고, 고르고, 전송하기</a>
+<a class="sec" href="tutorial-attack.html#main">4. 메인 애니메이션</a>
+<a class="sec" href="tutorial-attack.html#layer">5. 그 위에 대기 자세 겹치기</a>
+<a class="sec" href="tutorial-attack.html#weight">6. 가중치</a>
+<a class="sec" href="tutorial-attack.html#play">7. 재생하고 사방에서 보기</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 이름을 주고 굽기</a>
+<a class="sec" href="tutorial-attack.html#second">9. 두 번째 공격</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. 키 줄이기</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 검의 본 찾기</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 처음부터 끝까지 두 손으로</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 날이 앞서도록 칼날 돌리기</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 시작한 곳에서 끝내기</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 앞발: 들어 올리기</a>
+<a class="sec" href="tutorial-attack.html#between">16. 사이의 프레임</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 착지</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 두 번째 공격: 회전만</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 베는 방향으로 칼날 눕히기</a>
+<a class="sec" href="tutorial-attack.html#again">20. 다시 줄이기</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. 시퀀스</a>
+<a class="sec" href="tutorial-attack.html#save">22. 저장하기</a>
+<a class="sec" href="tutorial-attack.html#next">다음에 할 일</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-attack">
+<p class="eyebrow">튜토리얼</p>
+<h1>튜토리얼: 기사를 위한 공격</h1>
+<p class="standfirst">지난 튜토리얼의 기사는 검을 쥐고 있지만 그 검을 휘두를 방법이 없습니다. 애니메이션이 23개인데 그 가운데 공격은 없습니다. Warcraft III의 블레이드마스터에게는 둘이 있습니다. 이 둘을 <span class="ui">애니메이션 전송</span>으로 가져오고, <span class="ui">애니메이션 레이어</span>로 기사 자신의 대기 자세에 섞어 넣고, <span class="ui">키 줄이기</span>로 키를 덜어 낸 다음, 도구가 손을 떼는 곳은 손으로 바로잡습니다. 두 손으로 쥐는 것, 칼날을 돌리는 것, 그리고 바닥 아래에 있는 발입니다. 스물두 단계이고, 단계마다 재생할 수 있는 클립이 있으며, <span class="ui">작업장</span>과 <span class="ui">애니메이션</span>을 거칩니다.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-before-play.webp"><img src="../img/attack-before.webp" width="540" height="534" loading="lazy" alt="미리보기에서 정면으로 본 기사. 검을 가슴 앞에 가로질러 들고 서 있습니다. 그 위에 애니메이션 목록이 펼쳐져 있고, 끝까지 넘겨져 있습니다: Cinematic Sitting One, Cinematic Standard One, Cinematic Wave One, Stand 6, Stand Ready 1, Cinematic Walk One, Stand Victory 1, Stand 3."></a>
+    <figcaption>작업 전: 마지막 항목까지 넘긴 <span class="ui">애니메이션</span> 목록. 애니메이션은 스물세 개이고, 그 가운데 공격은 없습니다.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-after-play.webp"><img src="../img/attack-after.webp" width="540" height="534" loading="lazy" alt="애니메이션 작업 공간에서 정면으로 본 기사. 그 위에 스켈레톤이 그려져 있고, 검을 휘두르는 도중입니다: 무릎을 굽히고, 두 주먹으로 손잡이를 쥐었으며, 검은 몸을 가로질러 왼쪽 위로 비스듬히 올라가 있습니다."></a>
+    <figcaption>작업 후: <code>Attack 1</code>. 기사 자신의 대기 자세 두 순간 사이에 블레이드마스터의 휘두르기가 들어 있습니다.</figcaption>
+  </figure>
+</div>
+<p>애니메이션은 모델에서 가장 품이 많이 드는 부분이자 가장 빌리기 쉬운 부분입니다. 스켈레톤이 비슷하게 짜인 두 모델은 서로의 애니메이션을 재생할 수 있고, Warcraft III의 유닛들은 스켈레톤을 공유하는 경우가 그렇지 않은 경우보다 많습니다. 빌려 온 것이 들어온 그대로 꼭 맞는 일은 없습니다. 다른 모델의 대기 자세로 시작하고 끝납니다. 이 모델이 손에 무엇을 들고 있는지 전혀 모릅니다. 그리고 그 발이 언제나 이 모델의 바닥에 닿는 것도 아닙니다. 이 페이지에서는 공격 두 개를 빌려 와 이 세 가지를 차례로 다룹니다.</p>
+<p>단계는 녹화를 따라가며, 단계마다 무엇을 눌렀는지와 그것이 왜 통하는지를 짚습니다. 기사는 프로그램과 함께 제공되는 <code>samples</code> 폴더의 <code>two_handed_obsidian_knight_sword_set.wem</code>으로, <a href="tutorial-sword.html">기사의 손에 쥔 검</a>이 끝나는 파일입니다. 같은 폴더의 <code>two_handed_obsidian_knight_attack_set.wem</code>은 이 녹화가 끝에서 저장한 그대로의 모델입니다. 창의 각 부분이 낯설다면 먼저 <a href="index.html">프로그램 창</a>을 읽고, 이 페이지의 두 작업 공간은 <a href="workshop.html">작업장</a>과 <a href="animations.html">애니메이션</a>에서 읽으세요.</p>
+<div class="note"><p><strong>이 페이지에는 게임이 필요합니다.</strong> 두 공격은 Warcraft III Definitive Edition의 블레이드마스터에서 가져오며, 프로그램이 2단계에서 게임 자체의 파일에서 읽어 냅니다. 게임이 없다면 2단계에 가지고 있는 모델 파일을 쓰는 다른 입구가 있고, 완성된 샘플이 이 페이지가 어디서 끝나는지 보여 줍니다.</p></div>
+<div class="note"><p><strong>재생 표시가 있는 그림은 클립입니다.</strong> 그림은 단계가 끝나는 곳을 보여 줍니다. 클릭하면 그 단계를 볼 수 있고, 다시 클릭하면 정지 그림으로 돌아갑니다. 클립에는 소리가 없으며, 멈춰 있던 부분은 줄였습니다.</p></div>
+<div class="note warn"><p><strong>호박색 테두리를 두른 상자는 경고입니다.</strong> 아래 13단계와 17단계에 하나씩 둘이 있으며, 각각 녹화에서는 하지만 하지 않는 편이 작업에 더 좋은 일에 관한 것입니다.</p></div>
+
+<h2 id="tools">쓰는 것</h2>
+<p>여덟 가지이며, 프로그램 자신의 말로 적었습니다. 각각을 언제 누르는지는 아래 단계에서 알려 줍니다.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>도구</th><th>위치</th><th>프로그램의 설명</th><th>키</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">애니메이션 전송</span></td><td><span class="ui">작업장</span>의 패널 맨 위에 있는 <span class="ui">도구</span> 상자</td><td>다른 모델에서 요소를 가져옵니다. 애니메이션 전송은 다른 모델의 애니메이션을 이 모델의 골격에서 재생합니다. 모델과 가져올 내용을 고르고, 아래에서 어느 노드가 어느 노드를 움직이는지 확인하세요.</td><td></td></tr>
+      <tr><td><span class="ui">애니메이션 레이어</span></td><td><span class="ui">작업장</span>의 패널 맨 위에 있는 <span class="ui">도구</span> 상자</td><td>메인 애니메이션 위에 다른 애니메이션을 겹칩니다. 각각 트랙 일부에, 시간에 따라 키를 준 가중치로 겹친 뒤 뷰포트에 보이는 것을 새 애니메이션으로 굽습니다.</td><td></td></tr>
+      <tr><td><span class="ui">키 줄이기</span></td><td><span class="ui">작업장</span>의 패널 맨 위에 있는 <span class="ui">도구</span> 상자</td><td>어떤 프레임에서도 모델이 그리는 것을 허용 오차보다 멀리 움직이지 않는 키를 제거합니다. 뷰포트에 결과가 표시되며, 모델은 적용할 때만 바뀝니다.</td><td></td></tr>
+      <tr><td><span class="ui">목록</span></td><td><span class="ui">애니메이션</span> 작업 공간의 리본에 있는 <span class="ui">선택</span> 그룹</td><td>모델의 모든 노드 목록에서 선택합니다. 트리에서 행을 고른 뒤 (Ctrl과 Shift로 추가) 선택을 누르세요.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">키 설정</span></td><td><span class="ui">애니메이션</span> 작업 공간의 뷰 아래에 있는 타임라인</td><td>선택한 노드를 현재 위치에서 키로 설정합니다. 필터에 표시된 채널이 대상입니다</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">키 복사</span></td><td><span class="ui">애니메이션</span> 작업 공간의 뷰 아래에 있는 타임라인</td><td>선택한 노드의 포즈를 다른 시간이나 다른 애니메이션에서 재생 헤드 위치의 키로 복사합니다. 창은 마지막으로 복사한 소스로 열립니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">자동 IK</span></td><td><span class="ui">애니메이션</span> 작업 공간의 리본에 있는 <span class="ui">변환</span> 그룹</td><td>자동 IK: 이동은 손이나 발로 뻗고, 무릎이나 팔꿈치를 돌리며, 디딘 발을 그대로 둔 채 몸을 움직입니다. 회전은 몸을 돌립니다. 그 밖의 것은 체인으로 뻗으며, PgUp과 PgDn으로 길이를 정합니다.</td><td class="keys"><kbd>T</kbd></td></tr>
+      <tr><td><span class="ui">시퀀스</span></td><td><span class="ui">애니메이션</span> 작업 공간의 리본에 있는 <span class="ui">애니메이션</span> 그룹</td><td>모델의 애니메이션과 전역 루프를 만들고 복제, 반전, 삭제하며 이름, 길이, 옵션을 편집합니다</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>다섯 낱말이 이 페이지를 떠받칩니다. <strong>원본</strong>은 애니메이션을 가져오는 모델입니다. <strong>레이어</strong>는 다른 애니메이션 위에 겹친 애니메이션이며, 그 <strong>가중치</strong>는 레이어가 얼마나 드러나는지를 0에서 1까지로 나타냅니다. <strong>키</strong>는 한 애니메이션의 한 순간에 적어 둔 값입니다. <strong>대기 자세</strong>는 기사가 휘두르기와 휘두르기 사이에 기다리는 포즈, 곧 기사의 <code>Stand Ready 1</code>입니다.</p>
+<p>이 페이지는 다섯 부로 나뉩니다:</p>
+<ul>
+  <li><a href="#open">빌리기</a>, 1단계부터 3단계까지: 블레이드마스터에서 두 공격을 가져옵니다.</li>
+  <li><a href="#main">섞기</a>, 4단계부터 9단계까지: 각 공격의 양 끝에 기사의 대기 자세를 겹치고, 그 결과를 새 애니메이션으로 기록합니다.</li>
+  <li><a href="#reduce">덜어 내기</a>, 10단계: 아무 데도 필요 없는 키를 빼냅니다.</li>
+  <li><a href="#bone">손작업</a>, 11단계부터 19단계까지: 두 손을 검에 올리고, 칼날을 벨 수 있게 돌리고, 앞발을 바닥에서 들어 올립니다.</li>
+  <li><a href="#again">정리</a>, 20단계부터 22단계까지: 키를 한 번 더 덜어 내고, 빌려 온 애니메이션을 삭제하고, 새 애니메이션에 이름을 주고, 파일을 저장합니다.</li>
+</ul>
+<p>여기서 하는 일 가운데 되돌리기 어려운 것은 없습니다. 누를 때마다 <span class="ui">실행 취소</span>(<kbd>Ctrl</kbd>+<kbd>Z</kbd>)의 한 단계가 되고, 디스크의 파일은 22단계 전까지 건드리지 않습니다.</p>
+
+<p class="eyebrow">1부 · 빌리기</p>
+<h2 id="open">1. 기사 열기</h2>
+<ol>
+  <li>리본에서 <span class="ui">열기</span>를 누르고(<kbd>Ctrl</kbd>+<kbd>O</kbd>) <code>samples</code> 폴더의 <code>two_handed_obsidian_knight_sword_set.wem</code>을 고릅니다.</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-profile-box.webp" width="560" height="177" loading="lazy" alt="프로필을 선택해 열기 상자: 파일의 이름, 모델을 어느 프로필로 열지 묻는 질문, 그리고 선택지 셋인 Warcraft III (Classic), Warcraft III (Reforged), Warcraft III (Definitive Edition). 각각 파일에 있음이라고 표시되어 있고 세 번째가 골라져 있으며, 그 아래에 열기와 취소 버튼이 있습니다.">
+    <figcaption>나온 그대로의 질문.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>어떤 프로필로 열지 묻는 상자가 나옵니다. 이 파일에는 프로필이 셋, <span class="ui">Warcraft III (Classic)</span> 프로필, <span class="ui">Warcraft III (Reforged)</span> 프로필, <span class="ui">Warcraft III (Definitive Edition)</span> 프로필이 있고, 각각 “파일에 있음”이라고 표시되어 있으며, 상자가 열릴 때 세 번째가 골라져 있습니다. 그대로 두고 <span class="ui">열기</span>를 누릅니다.</li>
+      <li>기사가 <span class="ui">미리보기</span>에 서서 <code>Stand 1</code>을 재생합니다. 검은 지난 튜토리얼에서 둔 대로 왼손에 쥔 채 가슴 앞을 가로지릅니다. 창의 오른쪽 위에는 “Warcraft III (Definitive Edition)(으)로 편집 중”이라고 나옵니다.</li>
+      <li>페이지 맨 위의 클립에서처럼, 리본의 <span class="ui">애니메이션</span> 목록을 열고 마우스 휠을 돌려 끝까지 내려갑니다. 애니메이션이 23개 들어 있습니다. 서 있기 여럿, 걷기 하나, 죽음 하나, 시네마틱 포즈 한 줄, <code>Stand Ready 1</code> 하나와 <code>Stand Victory 1</code> 하나입니다. 공격은 없습니다.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-open-play.webp"><img src="../img/attack-open.webp" width="1280" height="740" loading="lazy" alt="방금 미리보기에서 열린 기사. 왼쪽 앞 위에서 본 모습으로, 검을 가슴 앞에 가로질러 들고 있습니다. 뷰 위에 탭이 하나 있고, 창의 오른쪽 위에 Warcraft III (Definitive Edition)(으)로 편집 중이라는 글자가 있습니다."></a>
+  <figcaption><span class="ui">열기</span>, 파일, 질문, 그리고 <span class="ui">미리보기</span>의 기사.</figcaption>
+</figure>
+
+<h2 id="donor">2. 원본 고르기</h2>
+<p>애니메이션은 다른 모델, 곧 원본에서 옵니다. 여기서는 오크 영웅인 블레이드마스터입니다. 그 스켈레톤은 기사의 스켈레톤과 같은 계통이어서, 본 대부분의 이름이 같습니다.</p>
+<ol>
+  <li>레일에서 <span class="ui">작업장</span>을 고릅니다. 패널은 <span class="ui">도구</span> 상자의 첫 번째 도구인 <span class="ui">애니메이션 전송</span>으로 열리고, 이렇게 나옵니다: “선택한 모델이 없습니다.” 패널이 전에 쓰던 다른 도구로 되어 있다면, 그 상자에서 <span class="ui">애니메이션 전송</span>을 고릅니다.</li>
+  <li><span class="ui">저장소에서</span>를 누릅니다: “저장소 탐색기를 열고 모델(.mdx, .mdl, .m2 또는 .m3)을 두 번 클릭해 그 애니메이션을 가져옵니다. 텍스처와 애니메이션 파일은 같은 저장소에서 읽습니다.” 뷰 위에 <span class="ui">스토리지 탐색기</span>가 열리고, 패널의 한 줄이 무엇을 기다리는지 알려 줍니다: “저장소 탐색기에서 모델을 두 번 클릭하면 원본으로 사용합니다.”</li>
+  <li>블레이드마스터의 파일을 찾습니다. 녹화에서는 탐색기가 마지막으로 쓰던 곳, 곧 그 파일에서 바로 열립니다. 맨 위에서부터 찾아가려면 Game이라는 라벨이 붙은 상자에서 Warcraft III를 고르고, Filter라고 적힌 상자에 <code>heroblademaster</code>를 입력합니다. 트리에는 일치하는 것이 들어 있는 폴더만 남습니다. <code>_de.w3mod</code>, 그다음 <code>units</code>, <code>orc</code>, <code>heroblademaster</code>를 펼치고 <code>heroblademaster.mdx</code>를 클릭합니다. 탐색기의 오른쪽에 경로와 모델이 나옵니다.</li>
+</ol>
+<figure class="cut">
+  <img src="../img/attack-explorer.webp" width="870" height="800" loading="lazy" alt="스토리지 탐색기: Game 상자는 Warcraft III로 되어 있고, Models와 Effects에 체크되어 있으며, Filter 상자는 비어 있습니다. 폴더 트리에서는 heroblademaster가 펼쳐져 있고 그 안의 heroblademaster.mdx가 표시되어 있으며, 오른쪽에는 _de.w3mod\units\orc\heroblademaster\heroblademaster.mdx라는 경로가 있고 그 아래에 블레이드마스터의 작은 그림이 있습니다. 등에 깃발을 달고 길고 휜 칼을 든 녹색 오크입니다.">
+  <figcaption>블레이드마스터의 파일을 보여 주는 <span class="ui">스토리지 탐색기</span>.</figcaption>
+</figure>
+<ol start="4">
+  <li>파일을 더블 클릭합니다. 1~2초 뒤 패널에 원본의 이름 <code>heroblademaster</code>와 그 수가 나옵니다: “노드 167개, 애니메이션 16개”. 오른쪽 위의 X로 탐색기를 닫습니다.</li>
+  <li>기사는 벌써 새로운 동작을 하고 있습니다. 도구가 처음 열릴 때부터 <span class="ui">미리 보기</span>에 체크되어 있어서, 원본 목록의 첫 번째 애니메이션인 <code>Stand 2</code>가 기사의 스켈레톤에서 재생됩니다. 모델에서는 아직 아무것도 바뀌지 않았습니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-donor-play.webp"><img src="../img/attack-donor.webp" width="1280" height="740" loading="lazy" alt="원본을 고른 작업장: 뷰의 기사는 자기 것이 아닌 포즈로, 두 발을 벌리고 검을 허리 높이에서 수평으로 내밀었으며 오른손은 머리 옆으로 들어 올렸습니다. 패널에는 heroblademaster, 노드 167개, 애니메이션 16개라고 나오고, 그 아래에 모두 체크된 애니메이션 목록이 있습니다."></a>
+  <figcaption><span class="ui">작업장</span>, <span class="ui">저장소에서</span>, 더블 클릭, 그리고 패널에 나온 원본.</figcaption>
+</figure>
+<div class="note"><p><strong>나머지 두 입구.</strong> <span class="ui">모델 선택</span>은 디스크의 모델 파일을 받습니다: “애니메이션을 가져올 .wem, .mdx, .mdl, .m3, .m2, 디아블로 III .acr 또는 .app, 또는 glTF 파일.” <span class="ui">열린 탭에서</span>는 프로그램의 다른 탭에 열려 있는 모델을 받습니다. 게임이 없을 때는 어느 쪽이든 쓸 수 있습니다.</p></div>
+
+<h2 id="transfer">3. 시험하고, 고르고, 전송하기</h2>
+<ol>
+  <li><span class="ui">애니메이션</span> 아래에서 <span class="ui">선택한 항목</span>을 고릅니다: “목록에서 체크한 애니메이션만 가져옵니다.” 목록의 체크가 모두 꺼집니다. 이것을 누른 뒤에 창이 2초쯤 멈춰 있고, 다음 두 번의 누름 뒤에도 그때마다 그렇습니다. 화면에는 아무 표시가 없지만 프로그램은 일하는 중입니다.</li>
+  <li>목록에서 <code>Attack 1</code>이라는 이름을 클릭합니다. 이름을 클릭하면 그 애니메이션이 기사에서 재생됩니다: “강조한 애니메이션을 이 설정으로 전송해 이 모델에서 재생합니다. 모델은 바뀌지 않습니다.” 기사는 블레이드마스터의 대기 자세로 웅크렸다가, 검을 머리 위로 치켜들고 내리치기를 되풀이합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-preview-play.webp"><img src="../img/attack-preview.webp" width="1280" height="790" loading="lazy" alt="선택한 항목을 고른 애니메이션 전송: 뷰의 기사는 두 팔을 들어 검을 투구 위에 수평으로 들고 있고, 목록에서는 Attack 1 행만 강조되고 체크되어 있으며 나머지 행은 그렇지 않습니다."></a>
+  <figcaption><span class="ui">선택한 항목</span>, <code>Attack 1</code> 클릭, 그리고 체크 하나.</figcaption>
+</figure>
+<ol start="3">
+  <li><code>Attack 1</code> 앞의 상자에 체크합니다. 목록 위에서 마우스 휠을 돌려 몇 행 아래에 있는 <code>Attack 2</code>가 보일 때까지 내려가고, 그 상자에도 체크합니다. 녹화에서는 두 번째 것을 보지 않고 체크합니다. 먼저 그 이름을 클릭하면 2초가 들지만, 무엇을 가져오는지 볼 수 있습니다.</li>
+  <li>나머지는 나온 그대로 둡니다. <span class="ui">추가</span>, 그리고 <span class="ui">루트 모션</span>, <span class="ui">바인드 포즈 맞추기</span>, <span class="ui">크기 키</span>의 체크입니다.</li>
+  <li><span class="ui">전송</span>을 누릅니다: “애니메이션을 가져옵니다(실행 취소 한 단계).” 버튼 아래의 줄이 답하고, 탭의 이름에는 저장하지 않은 변경을 뜻하는 점이 붙으며, 리본의 <span class="ui">실행 취소</span>에 불이 들어옵니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-transfer-play.webp"><img src="../img/attack-transfer.webp" width="1280" height="785" loading="lazy" alt="전송한 뒤의 작업장: 기사는 빌려 온 공격의 낮은 자세를 하고 있고, 탭의 이름 옆에 점이 있으며, 리본의 실행 취소에 불이 들어와 있습니다. 패널의 목록에서는 Attack 2에 체크되어 있고, 전송 버튼 아래에 결과를 알리는 회색 줄이 둘 있습니다."></a>
+  <figcaption>마우스 휠 돌리기, 두 번째 체크, 그리고 <span class="ui">전송</span>.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="누른 뒤의 애니메이션 전송 패널: heroblademaster, 노드 167개, 애니메이션 16개. 선택한 항목. Attack 2에 체크된 목록. 추가. 루트 모션, 바인드 포즈 맞추기, 크기 키, 미리 보기에는 체크되어 있고 Stand 기준에는 체크되어 있지 않습니다. 전송 버튼. 그리고 그 아래에 이런 줄이 있습니다: 전송함: 추가 2개, 교체 0개, 제거 0개, 키 2924개. 원본을 이쪽을 향하도록 2도 돌리고 이동을 x0.83로 조정했습니다. 대응 관계 아래에는 66 / 82개 대응됨이라고 나오고, 그 아래에 이 모델의 본마다 원본의 본이 옆에 있는 표가 있습니다.">
+    <figcaption>전송이 끝났을 때의 패널.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>“전송함: 추가 2개, 교체 0개, 제거 0개, 키 2924개.”</strong> 이제 기사에게는 애니메이션이 25개 있고, <code>Attack 1</code>과 <code>Attack 2</code>는 어느 목록에서나 마지막 둘입니다. 키를 하나하나 복사한 것은 아닙니다. 각 공격을 블레이드마스터에서 재생하고, 그 본이 한 일을 기사의 본의 키로 기록했습니다.</li>
+      <li><strong>“원본을 이쪽을 향하도록 2도 돌리고 이동을 x0.83로 조정했습니다.”</strong> 두 모델은 완전히 같은 쪽을 보고 있지 않고, 둘 가운데 기사가 더 작으므로, 블레이드마스터가 내딛는 걸음을 기사의 크기에 맞춰 줄였습니다. 이것이 <span class="ui">루트 모션</span>이 하는 일입니다: “몸체가 원본의 이동을 두 인물의 키에 맞춰 크기를 조정해 이어받습니다.”</li>
+      <li><strong>“66 / 82개 대응됨”</strong>은 <span class="ui">대응 관계</span> 표 위에 있으며, 기사의 본 가운데 몇 개가 따라갈 원본의 본을 찾았는지를 나타냅니다. 어느 본인지는 표가 알려 줍니다. 짝이 지어진 곳에는 녹색 점과 이름이 있고, 투구와 그 깃 장식의 행처럼 원본에 내줄 것이 없는 곳에는 <span class="ui">(없음)</span>이라고 나옵니다. 녹화에서는 도구가 지은 짝을 그대로 받아들입니다.</li>
+      <li><strong>검.</strong> 전송은 검의 본에 원본의 키를 주지 않습니다. 전송은 새 애니메이션에서 키 없이 남겨 두는 것을 이 모델 자신의 <code>Stand 1</code>에서 채워 넣습니다. 여기서는 왼손에 건 링크와 쥔 자세의 키이며, 지난 튜토리얼이 남긴 그대로입니다. 그래서 아무것도 누르지 않아도 검은 두 공격 내내 손을 따라갑니다.</li>
+    </ul>
+    <div class="note"><p><strong>지나는 길에 본 <span class="ui">트랙 세트</span>.</strong> 다음 도구로 가는 길에 녹화에서는 <span class="ui">도구</span> 상자를 열어 <span class="ui">트랙 세트</span>를 들여다보고, 거기서는 아무것도 누르지 않습니다. 이 파일에는 <code>LowerBody</code>라는 세트가 하나 있으며, 다음 부의 레이어를 그 트랙으로 제한할 수도 있습니다. 이 페이지에서는 모든 트랙을 겹칩니다.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">2부 · 섞기</p>
+<h2 id="main">4. 메인 애니메이션</h2>
+<p>Warcraft III는 유닛이 휘두르기와 휘두르기 사이에 기다리는 동안 그 유닛의 <code>Stand Ready</code>를 재생합니다. 빌려 온 공격은 블레이드마스터가 서는 자세, 곧 몸을 낮추고 한 손에 검을 든 자세에서 시작하고 끝납니다. 기사 자신의 <code>Stand Ready 1</code> 뒤에 재생하면 양 끝에서 튀게 됩니다.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-starts.webp" width="760" height="780" loading="lazy" alt="빌려 온 공격의 첫 프레임에 있는 기사를 정면에서 본 모습: 무릎을 굽히고, 검은 왼손만으로 쥐어 몸을 가로질러 비스듬히 올라가 있으며, 오른손은 손잡이에서 떨어져 있습니다.">
+    <figcaption>빌려 온 <code>Attack 1</code>의 첫 프레임.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-stance.webp" width="760" height="780" loading="lazy" alt="자신의 대기 자세를 한 기사를 정면에서 본 모습: 반듯이 서서 가슴 앞에서 두 주먹으로 손잡이를 쥐고 있고, 검은 얼굴 앞에 곧게 서 있습니다.">
+    <figcaption>기사 자신의 <code>Stand Ready 1</code>.</figcaption>
+  </figure>
+</div>
+<p><span class="ui">애니메이션 레이어</span>가 이것을 고칩니다. 이 도구는 애니메이션 하나, 곧 메인 애니메이션을 재생하고 그 위에 다른 애니메이션들을 저마다의 가중치로 겹칩니다. 가중치가 1이면 레이어가 드러나고 그 아래의 것은 드러나지 않으며, 0이면 그 반대입니다. 여기서는 공격이 메인 애니메이션이고 대기 자세가 레이어이며, 그 반대가 아닙니다. 새 애니메이션이 메인 애니메이션의 설정을 물려받기 때문입니다. 반복 여부가 그 하나인데, 공격은 반복하지 않습니다.</p>
+<ol>
+  <li><span class="ui">도구</span> 상자를 열고 <span class="ui">애니메이션 레이어</span>를 고릅니다. 패널에는 도구의 용도가 나오고 상자가 하나, <span class="ui">메인 애니메이션</span>이 있습니다. 뷰 아래에 시간 눈금자가 있는 스트립이 열립니다.</li>
+  <li><span class="ui">애니메이션 선택</span>이라고 적힌 그 상자를 열고, 마우스 휠을 돌려 목록 끝까지 내려가 <code>Attack 1</code>을 고릅니다.</li>
+  <li>패널이 채워집니다. <span class="ui">길이</span>는 1167 ms이고, 레이어 목록에는 아무것도 없으며, 맨 아래의 <span class="ui">굽기</span> 아래에는 결과가 받을 이름인 <code>Attack 1 레이어</code>가 있습니다. 스트립에는 막대가 둘 있는데, 빨간색의 새 애니메이션이 보라색의 메인 애니메이션 위에 있습니다. 기사는 공격만을 되풀이해 재생합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="메인 애니메이션을 고른 애니메이션 레이어: 기사는 공격의 끝에서 몸을 낮게 숙이고 있고, 패널에는 Attack 1, 길이 1167 ms, 아직 레이어가 없습니다라고 나오며, 뷰 아래의 스트립에는 Attack 1 레이어라는 이름의 빨간 막대가 Attack 1이라는 이름의 보라색 막대 위에 있습니다."></a>
+  <figcaption><span class="ui">애니메이션 레이어</span>, 그리고 <span class="ui">메인 애니메이션</span>으로 고른 <code>Attack 1</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>스트립은 10분의 1초 범위로 열립니다.</strong> 눈금자가 0에서 .1까지여서, 두 막대 모두 오른쪽으로 스트립 밖까지 뻗어 나갑니다. 5단계에서 스트립 안에 맞춥니다.</p></div>
+
+<h2 id="layer">5. 그 위에 대기 자세 겹치기</h2>
+<ol>
+  <li><span class="ui">레이어 추가</span>를 열고 목록 끝 가까이에 있는 <code>Stand Ready 1</code>을 고릅니다. 공격은 사라지고, 기사는 대기 자세로 서서 숨을 쉽니다. 레이어는 가중치 1로, 모든 트랙에, 그 길이 전체에 걸쳐 들어옵니다. 메인 애니메이션을 완전히 가립니다.</li>
+  <li>스트립의 수치 옆에 있는 네모난 버튼, <span class="ui">맞추기</span>를 누릅니다: “모든 막대를 스트립에 맞춥니다. 휠은 확대/축소, Shift+휠 또는 가운데 버튼은 이동”. 이제 눈금자가 1.5초까지 이어지고 세 막대가 온전히 보입니다. 메인 막대는 1.167초에서 끝납니다. 레이어와 새 애니메이션은 1.5초에서 끝나는데, 이것이 <code>Stand Ready 1</code>의 길이입니다.</li>
+  <li>레이어 막대의 오른쪽 끝을 왼쪽으로, 메인 막대의 끝까지 드래그합니다. 드래그하는 동안 포인터 옆의 라벨이 막대의 길이를 셉니다. 1.167초라고 나올 때 놓습니다. <span class="ui">길이</span>는 패널 맨 위에서도, 레이어 자신의 행에서도 다시 1167 ms라고 나옵니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-layer-play.webp"><img src="../img/attack-layer.webp" width="1280" height="785" loading="lazy" alt="레이어가 하나 있는 애니메이션 레이어: 기사는 대기 자세로 반듯이 서 있고, 패널에는 레이어 Stand Ready 1이 그 행들과 함께, 그리고 평평한 선 하나인 가중치 그래프와 함께 나열되어 있으며, 스트립에는 빨강, 보라, 주황 막대 셋이 1.5까지 이어지는 눈금자 위에서 모두 1.167에서 끝납니다."></a>
+  <figcaption><span class="ui">레이어 추가</span>, <span class="ui">맞추기</span>, 그리고 공격의 길이에 맞춰 자른 레이어의 막대.</figcaption>
+</figure>
+<ul>
+  <li><strong><span class="ui">애니메이션</span>과 <span class="ui">트랙</span></strong>: 레이어가 재생하는 애니메이션, 그리고 그 트랙 가운데 어느 것을 겹치는지입니다. 뒤의 것은 <span class="ui">모든 트랙</span>으로 둡니다.</li>
+  <li><strong><span class="ui">시작</span>, <span class="ui">길이</span>, <span class="ui">속도</span></strong>: 스트립의 막대를 숫자로 나타낸 것입니다. <span class="ui">반복</span>은 레이어가 만들어질 때부터 체크되어 있습니다: “한 주기가 지나면 애니메이션이 처음부터 다시 재생됩니다. 끄면 마지막 프레임을 유지합니다”.</li>
+  <li><strong><span class="ui">블렌드 인</span>과 <span class="ui">블렌드 아웃</span></strong>: “레이어가 막대 시작에서 부드럽게 들어오고 끝에서 빠지는 데 걸리는 시간. 가중치에 더해 적용됩니다”. 둘 다 0으로 둡니다. 이 둘은 레이어를 시작하는 곳에서 서서히 들이고 끝나는 곳에서 서서히 빼는데, 이 레이어는 그 반대로 필요합니다. 양 끝에 있고, 그 사이에는 없어야 합니다.</li>
+  <li><strong><span class="ui">가중치</span></strong>: 새 애니메이션의 길이에 걸친 레이어 가중치의 그래프입니다. 레이어가 들어올 때는 1.0의 평평한 선이며, 시작에 키가 하나 있습니다. 6단계에서 이 선의 모양을 잡습니다.</li>
+</ul>
+
+<h2 id="weight">6. 가중치</h2>
+<p>대기 자세가 첫 프레임과 마지막 프레임을 차지하고, 그 사이의 휘두르기는 공격에 맡겨야 합니다. 양 끝에서는 가중치 1, 가운데에서는 0이라는 뜻이며, 키 네 개가 필요합니다.</p>
+<ol>
+  <li>수치가 휘두르기의 한가운데 어딘가에 있을 때 스트립의 <span class="ui">일시 정지</span>를 누릅니다(<kbd>/</kbd>). 녹화에서는 0.760초에서 멈춥니다. 그러면 뷰는 그 순간에 가중치가 하는 일을 보여 줍니다.</li>
+  <li><span class="ui">가중치</span> 아래에 있는, <span class="ui">선형</span>이라고 적힌 상자에서 <span class="ui">완화</span>를 고릅니다: “가중치가 한 키에서 다음 키로 가는 방식: 직선, 키를 벗어나고 들어갈 때 부드럽게, 또는 다음 키까지 유지”.</li>
+  <li><span class="ui">추가</span>를 누르면 불이 들어온 채로 있습니다: “선택한 레이어의 가중치 선을 클릭해 그 위치에 키를 주고, 드래그해 위치를 정합니다”. 선을 세 번 클릭합니다. 시작 조금 뒤, 끝 조금 앞, 그리고 맨 끝입니다. 클릭할 때마다 선 위에 키가 하나씩 남으며, 첫 키와 같이 1.0에 있습니다. 그런 다음 <span class="ui">추가</span>를 다시 눌러 끕니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-keys-play.webp"><img src="../img/attack-weight-keys.webp" width="555" height="260" loading="lazy" alt="가중치 섹션: 상자는 완화로 되어 있고, 키, 추가, 삭제 버튼 가운데 추가에 불이 들어와 있으며, 그래프에는 1.0의 평평한 선과 그 위의 키 네 개가 시작, 0.18초 근처, 1초 근처, 끝에 있습니다."></a>
+  <figcaption><span class="ui">완화</span>, <span class="ui">추가</span>, 그리고 선 위의 클릭 세 번.</figcaption>
+</figure>
+<ol start="4">
+  <li>그래프의 빈 곳에서 시작해 두 번째 키 둘레로 상자를 드래그해 그 키만 고릅니다. 그런 다음 키를 곧장 아래로, 맨 아래 선인 0.0까지 드래그합니다.</li>
+  <li>세 번째 키도 같은 방법으로 골라 아래로 드래그합니다. 키가 내려가는 대로 기사는 대기 자세에서 벗어나, 그 순간 공격이 취하는 낮은 포즈로 가라앉습니다. 레이어가 놓아준 것입니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-weight-pull-play.webp"><img src="../img/attack-weight-pull.webp" width="1280" height="871" loading="lazy" alt="0.760초에서 일시 정지한 애니메이션 레이어: 기사는 공격의 포즈로 몸을 낮게 숙이고 있고, 패널의 가중치 그래프는 1.0에서 0.0으로 떨어져 바닥을 따라가다가 끝에서 다시 1.0으로 올라가는 선입니다."></a>
+  <figcaption>키 두 개를 0까지 끌어내리자 공격이 드러납니다.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-curve.webp" width="555" height="235" loading="lazy" alt="완성된 가중치 그래프: 선은 1.0에서 시작해 완만한 S자를 그리며 0.18초쯤까지 0.0으로 떨어지고, 1초쯤까지 0.0에 머물다가, 완만한 S자를 그리며 끝에서 1.0으로 올라가며, 꺾이는 네 곳마다 키가 하나씩 있습니다.">
+    <figcaption>완성된 선.</figcaption>
+  </figure>
+  <div>
+    <p>녹화의 키 네 개는 이렇습니다. 시작에 1, 약 0.18초에 0, 약 1.01초에 0, 그리고 끝인 1.167초에 1입니다. 그래프에는 수치가 표시되지 않으므로, 가운데 둘은 그림에서 잰 값입니다. 양 끝에서 6분의 1초씩은 대기 자세가 기사를 맡고, 나머지는 공격이 맡습니다.</p>
+    <div class="note"><p><strong><span class="ui">완화</span>인 이유.</strong> 완화된 선은 키를 수평으로 떠나 수평으로 도착합니다. 대기 자세는 부드럽게 놓고 부드럽게 붙잡으며, 선은 가는 길에 0이나 1을 넘어가지 않습니다.</p></div>
+  </div>
+</div>
+
+<h2 id="play">7. 재생하고 사방에서 보기</h2>
+<ol>
+  <li>스트립의 <span class="ui">재생</span>을 누릅니다. 기사는 대기 자세로 서 있다가, 예비 동작을 취하고, 베고, 애니메이션이 끝날 때에는 다시 대기 자세에 있습니다. 기사 자신의 포즈 두 순간 사이에 블레이드마스터의 공격이 들어 있습니다.</li>
+  <li>재생되는 동안 뷰를 돌려 옆에서도, 위에서도 봅니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-blend-look-play.webp"><img src="../img/attack-blend-look.webp" width="720" height="538" loading="lazy" alt="섞은 공격을 재생 중인 애니메이션 레이어를 기사의 왼쪽 앞에서 본 모습: 기사는 검을 휘두르는 도중이고, 뷰 아래의 스트립에는 막대 셋과 그것들을 가로지르는 재생 헤드가 있습니다."></a>
+  <figcaption>섞은 결과를 재생하면서 세 방향에서 본 모습.</figcaption>
+</figure>
+
+<h2 id="bake">8. 이름을 주고 굽기</h2>
+<p>뷰에서 재생되는 것은 보는 동안 그때그때 계산됩니다. 굽기는 그것을 모델에, 다른 애니메이션들 옆의 새 애니메이션으로 기록합니다.</p>
+<ol>
+  <li>패널 맨 아래의 <span class="ui">굽기</span> 아래에 있는 필드에 새 애니메이션이 받을 이름이 들어 있습니다: <code>Attack 1 레이어</code>. 그 안에서 <code>Attack 1</code> 뒤에 오는 부분을 드래그해 선택하고 <code>New</code>를 입력해 <code>Attack 1 New</code>가 되게 합니다.</li>
+  <li><span class="ui">새 애니메이션으로 굽기</span>를 누릅니다: “뷰포트가 전체 길이에 걸쳐 보여 주는 것을 실행 취소 한 번으로 새 애니메이션에 씁니다. 레이어는 남아 다시 구울 수 있습니다”.</li>
+  <li>버튼 아래의 줄이 답합니다: “'Attack 1 New' 구움: 트랙 181개, 키 6444개”.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bake-play.webp"><img src="../img/attack-bake.webp" width="555" height="180" loading="lazy" alt="굽기 뒤의 애니메이션 레이어 패널 맨 아래: Attack 1 New라는 이름, 다른 애니메이션이 이 이름을 쓰고 있다는 호박색 줄, 새 애니메이션으로 굽기 버튼, 그리고 'Attack 1 New' 구움: 트랙 181개, 키 6444개라는 줄."></a>
+  <figcaption>이름, 버튼, 그리고 답.</figcaption>
+</figure>
+<div class="note"><p><strong>호박색 줄.</strong> 굽기가 끝나는 순간 버튼 위에 줄이 하나 나타납니다: “다른 애니메이션이 같은 이름입니다. 게임은 희귀도로 둘 중 하나를 고릅니다”. 필드에는 방금 쓴 이름이 그대로 들어 있고, 이제 그 이름의 애니메이션이 있습니다. 이 줄은 같은 이름으로 한 번 더 굽는 일에 대한 알림이며, 아무것도 막지 않습니다. 필드에 쓰이지 않은 이름이 들어가면 곧바로 사라집니다.</p></div>
+<div class="note"><p><strong>레이어는 남습니다.</strong> 막대와 가중치는 도구의 것이지 모델의 것이 아닙니다. 탭이 열려 있는 동안 그대로 남아 있어 바꾸고 다시 구울 수 있지만, 저장한 파일에는 남지 않습니다. 9단계에서 이 점을 이용합니다.</p></div>
+
+<h2 id="second">9. 두 번째 공격</h2>
+<ol>
+  <li><span class="ui">메인 애니메이션</span>을 열고 <code>Attack 2</code>를 고릅니다. 이제 목록에서 끝에서 두 번째입니다. 방금 구운 애니메이션이 그 뒤에 옵니다.</li>
+  <li>레이어는 그대로 남아 있습니다. 목록 아래의 행들은 이제 메인 막대의 것이고, 그 <span class="ui">길이</span>는 1133 ms라고 나옵니다. 이 공격은 첫 번째보다 두 프레임 짧습니다. <span class="ui">레이어</span> 아래의 목록에서 레이어의 행을 클릭하면 레이어의 행들과 가중치 그래프가 다시 나옵니다.</li>
+  <li>스트립에서 레이어 막대의 오른쪽 끝을 메인 막대의 끝인 1.133초까지 뒤로 드래그합니다. <span class="ui">길이</span>는 저절로 따라옵니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-second-play.webp"><img src="../img/attack-second.webp" width="1280" height="785" loading="lazy" alt="두 번째 공격을 보여 주는 애니메이션 레이어: 패널에는 Attack 2와 길이 1133 ms가 나오고 그 아래에 레이어 Stand Ready 1이 있으며, 스트립의 막대 셋은 모두 1.133에서 끝납니다."></a>
+  <figcaption>메인 애니메이션으로 고른 <code>Attack 2</code>, 그리고 거기에 맞춰 자른 레이어의 막대.</figcaption>
+</figure>
+<ol start="4">
+  <li>가중치 그래프를 봅니다. 키들은 자기 시간을 그대로 지녔으므로, 1.167초에 만든 마지막 키는 이제 끝을 지난 곳에 있고, 선은 1에 조금 못 미친 채 잘립니다. 이대로라면 마지막 프레임에서 대기 자세가 완전히 붙잡지는 못합니다. 그 키를 왼쪽으로, 끝 위로 드래그합니다.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-key-past.webp" width="560" height="220" loading="lazy" alt="막대를 자른 뒤의 가중치 그래프: 마지막 키가 애니메이션의 끝 오른쪽에 있는 어두운 여백에 놓여 있고, 선은 1.0 아래에서 끝에 닿습니다.">
+    <figcaption>끝을 지난 곳에 남은 마지막 키.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-key-back.webp" width="560" height="220" loading="lazy" alt="마지막 키를 애니메이션의 끝에 놓은 같은 그래프: 선이 바로 그곳에서 1.0에 닿습니다.">
+    <figcaption>같은 키를 끝 위로 다시 드래그했습니다.</figcaption>
+  </figure>
+</div>
+<ol start="5">
+  <li>재생합니다. 이 공격은 런지입니다. 기사가 몸을 돌려 예비 동작을 취한 다음, 검을 앞으로 내민 채 깊이 내디딥니다.</li>
+  <li>이름을 <code>Attack 2 New</code>로 정하고 <span class="ui">새 애니메이션으로 굽기</span>를 누릅니다: “'Attack 2 New' 구움: 트랙 187개, 키 6155개”. 녹화에서는 메인 애니메이션을 바꾸기 전에 이름을 입력하는데, 위의 클립에서 그 이름이 이미 필드에 있는 것은 그 때문입니다.</li>
+</ol>
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/attack-second-look-play.webp"><img src="../img/attack-second-look.webp" width="540" height="427" loading="lazy" alt="섞은 두 번째 공격을 하는 기사를 그 오른쪽에서 본 모습: 깊은 런지로, 앞 무릎을 굽히고 뒷다리는 뒤로 쭉 뻗었으며, 검은 앞쪽 위로 찔러 내밀고 있습니다."></a>
+    <figcaption>양 끝에 대기 자세가 들어간 <code>Attack 2</code>.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/attack-second-bake-play.webp"><img src="../img/attack-second-bake.webp" width="555" height="180" loading="lazy" alt="두 번째 굽기 뒤의 패널 맨 아래: Attack 2 New라는 이름, 호박색 줄, 버튼, 그리고 'Attack 2 New' 구움: 트랙 187개, 키 6155개라는 줄."></a>
+    <figcaption>두 번째 이름, 그리고 두 번째 굽기.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>레이어를 다른 메인 애니메이션에 그대로 쓸 때는</strong> 굽기 전에 두 가지를 확인하세요. 레이어의 막대가 새 메인 막대가 끝나는 곳에서 끝나는지, 그리고 끝을 지난 곳에 남은 가중치 키가 없는지입니다.</p></div>
+
+<p class="eyebrow">3부 · 덜어 내기</p>
+<h2 id="reduce">10. <span class="ui">키 줄이기</span></h2>
+<p>굽기는 키를 촘촘하게 씁니다. 각각 1초 남짓한 움직임에 6444개와 6155개입니다. 이만큼 많으면 손으로 작업할 수 없고, 그 대부분은 이웃 키가 말하지 않는 것을 아무것도 말하지 않습니다.</p>
+<ol>
+  <li><span class="ui">도구</span> 상자를 열고 <span class="ui">키 줄이기</span>를 고릅니다. 시작시키려고 누를 것은 없습니다. 패널에 “키를 줄이는 중”이라고 나오고, 창 맨 위의 메뉴 옆에서 막대가 차오르며, 몇 초 뒤에 결과가 나옵니다.</li>
+  <li>결과를 읽습니다: “키: 40186 -&gt; 26202 (34.8% 감소)”, 그 아래에 “최대 이동 0.5065 단위 (높이의 0.407%), RMS 0.0490”. 이 수는 새 애니메이션 둘만이 아니라 모델의 모든 애니메이션을 센 것인데, <span class="ui">범위</span>가 <span class="ui">모든 애니메이션</span>으로 되어 있기 때문입니다. 뷰의 기사는 줄인 쪽이며, 온몸에 찍힌 작은 고리들은 허용 오차의 절반보다 많이 움직이는 지점을 표시합니다.</li>
+  <li><span class="ui">적용</span>을 누릅니다: “줄인 결과를 한 단계로 모델에 기록합니다. 실행 취소로 되돌릴 수 있습니다.” 버튼 아래의 줄에 이렇게 나옵니다: “키 40186개를 26202개로 줄였습니다. 0.5065 단위보다 멀리 움직이는 것은 없습니다.”</li>
+  <li>그러면 도구는 지금 그대로의 모델을 대상으로 다시 측정하고, 조금 더 줄일 수 있다고 제안합니다. 키 26202개에서 25170개입니다. 녹화에서는 이 제안에도, 그다음 제안인 25170개에서 24757개에도 <span class="ui">적용</span>을 누릅니다. 네 번째 제안인 24757개에서 24592개는 그대로 둡니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-play.webp"><img src="../img/attack-reduce.webp" width="1280" height="785" loading="lazy" alt="적용을 세 번 누른 뒤의 키 줄이기: 런지 도중의 기사가 작고 흰 고리로 뒤덮여 있고, 패널에는 0.411%인 허용 오차, 키: 24757 -&gt; 24592 (0.7% 감소)라는 결과, 적용 버튼, 그리고 본의 표가 있습니다."></a>
+  <figcaption><span class="ui">키 줄이기</span>, 첫 결과, 그리고 <span class="ui">적용</span> 세 번.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-reduced.webp" width="560" height="935" loading="lazy" alt="첫 결과가 나온 키 줄이기 패널: 허용 오차 0.411% = 0.512 단위. 탐색은 균형, 측정은 스켈레톤. 곡선 탄젠트 다시 맞추기에 체크. 범위는 모든 애니메이션. 키: 40186 -&gt; 26202 (34.8% 감소). 최대 이동 0.5065 단위 (높이의 0.407%), RMS 0.0490. 표시는 줄인 결과. 적용 버튼. 그리고 본마다 줄이기 전과 후의 키를 보여 주는 표가 있으며, 엉덩이 갑옷 판과 깃 장식이 맨 앞에 있습니다.">
+    <figcaption>첫 결과.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>허용 오차.</strong> 녹화에서 <span class="ui">허용 오차</span>는 0.411%이고 그 옆에 “= 0.512 단위”라고 나옵니다. 높이가 125단위쯤 되는 기사에서 반 단위입니다. 이 수치는 프로그램이 앞선 작업에서 기억해 둔 것입니다. 도구를 쓴 적이 없는 곳에서는 0.1%로 열립니다: “모델이 그리는 것이 움직여도 되는 거리를 높이에 대한 비율로 정합니다. 기본값은 0.1퍼센트로, Warcraft III 영웅에서 약 0.1 단위입니다.” 0.1%에서는 빠지는 키가 더 적고, 여기서부터 페이지 끝까지의 모든 개수가 더 크게 나옵니다. 녹화에 가까운 수치를 얻으려면 0.4%로 설정하세요.</p></div>
+    <div class="note"><p><strong><span class="ui">적용</span>은 누를 때마다 지금 있는 키에서 출발합니다.</strong> 도구는 눈앞의 모델을 기준으로 측정합니다. 그러므로 두 번째 누름은 첫 번째 위에 같은 폭으로 한 번 더 줄이는 것이지, 더 세밀하게 줄이는 것이 아닙니다. 한 번 누르면 수치가 말하는 만큼을 얻습니다. 더 누를 때마다 키 몇백 개를 얻는 대신 정확도를 조금씩 더 내줍니다.</p></div>
+  </div>
+</div>
+
+<p class="eyebrow">4부 · 손작업</p>
+<h2 id="bone">11. 검의 본 찾기</h2>
+<ol>
+  <li>레일에서 <span class="ui">애니메이션</span>을 고릅니다. 기사 위에 스켈레톤이 그려지고, 뷰 아래에 타임라인이 열립니다.</li>
+  <li>타임라인 왼쪽 끝의 상자를 엽니다. 구운 애니메이션 둘이 그 목록의 마지막 둘입니다. <code>Attack 1 New</code>를 고릅니다. 타임라인 위의 수치에 “0 / 70”이라고 나옵니다. 초당 60프레임으로 70프레임입니다.</li>
+  <li>리본의 <span class="ui">선택</span> 그룹에서 <span class="ui">목록</span>을 누릅니다(<kbd>L</kbd>). 트리의 끝 가까이에 있는 <code>Wep01_L0_0_jnt</code> 행을 찾아 클릭하고 <span class="ui">선택</span>을 누릅니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-bone-play.webp"><img src="../img/attack-bone.webp" width="1280" height="740" loading="lazy" alt="Attack 1 New의 프레임 0에 있는 애니메이션 작업 공간: 대기 자세의 기사를 그 오른쪽에서 본 모습으로, 그 위에 스켈레톤이 그려져 있고 검의 가드에 이동 기즈모가 있습니다. 뷰 아래의 타임라인에는 프레임 0에만 키가 있고, 패널은 Wep01_L0_0_jnt를 보여 줍니다."></a>
+  <figcaption><span class="ui">애니메이션</span>, <code>Attack 1 New</code>, 그리고 목록에서 고른 검의 본.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-bone-panel.webp" width="330" height="640" loading="lazy" alt="검의 본을 보여 주는 애니메이션 패널: Wep01_L0_0_jnt, 본. Attack 1 New, 0.000 s. 위치 -3.935, -15.618, 1.773. 회전 0.37°, 4.54°, -4.70°. 스케일은 셋 다 1.000. 그리고 구속 아래에 1.000인 링크 1 · 가중치 행과 각각 0.500인 링크 1 · arm_L0_en, 링크 1 · arm_R0_en 행이 있으며, 행마다 오른쪽 끝에 연필이 있습니다.">
+    <figcaption>검의 본을 보여 주는 패널.</figcaption>
+  </figure>
+  <div>
+    <ol start="4">
+      <li>패널은 검의 본을 보여 줍니다. <span class="ui">위치</span>와 <span class="ui">회전</span>에는 지난 튜토리얼의 쥔 자세가 나옵니다. -3.935, -15.618, 1.773, 그리고 0.37°, 4.54°, -4.70°입니다. <span class="ui">구속</span> 아래에서 링크의 두 소스 행은 각각 0.500이라고 나옵니다. 이 프레임에서는 <code>Stand Ready 1</code>에서와 같이 두 손이 검을 나눠 듭니다.</li>
+    </ol>
+  </div>
+</div>
+
+<h2 id="hands">12. 처음부터 끝까지 두 손으로</h2>
+<p>여기까지는 프레임 0의 이야기입니다. 더 들어가면 굽기가 다른 것을 남겨 놓았습니다. 링크의 몫은 섞이지 않습니다. 레이어의 가중치가 절반을 넘는 곳에서 굽기는 레이어의 몫을, 곧 손마다 절반씩을 취합니다. 절반에 못 미치는 곳에서는 공격의 몫을 취하는데, 그것은 지난 튜토리얼의 체크가 정한 대로 전부 왼손의 것입니다. 그래서 두 소스 트랙은 계단 모양으로 나왔고, 휘두르기의 가운데 동안 오른쪽 주먹은 손잡이를 감싸 쥐고도 아무것도 들지 않습니다.</p>
+<ol>
+  <li>패널에서 <code>링크 1 · arm_L0_en</code> 행의 오른쪽 끝에 있는 연필을 누릅니다: “이 트랙의 커브를 별도 창에서 열기”. 그 트랙 하나만을 보여 주는 작은 창이 열립니다. 선은 0.5에 놓여 있다가, 0.091초에서 1.0으로 계단처럼 올라가고, 1.088초에서 다시 0.5로 내려옵니다.</li>
+  <li>0.091초의 키 둘레로 상자를 드래그합니다. 그래프 아래의 필드에 그 시간과 값인 0.091과 1.000이 나옵니다. <kbd>Del</kbd> 키를 누릅니다.</li>
+  <li>1.088초에 있는 마지막 키 둘레로 상자를 드래그하고 다시 <kbd>Del</kbd> 키를 누릅니다. 시작의 0.5인 키 하나가 남고, 선은 수평입니다. 창을 닫습니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-hands-play.webp"><img src="../img/attack-hands.webp" width="520" height="310" loading="lazy" alt="Attack 1 New를 보여 주는, 제목이 링크 1 · arm_L0_end_jnt · 사용 · Wep01_L0_0_jnt인 커브 창: 그래프 아래쪽을 따라 수평인 선이 있고, 시작에 키가 하나 있습니다."></a>
+  <figcaption>왼손의 커브: 키 둘레의 상자, <kbd>Del</kbd>, 그리고 다음 키에도 똑같이.</figcaption>
+</figure>
+<ol start="4">
+  <li><code>링크 1 · arm_R0_en</code> 행에서도 똑같이 합니다. 그 커브는 첫 번째를 뒤집은 모양입니다. 0.5였다가 0.091초에서 0으로 내려가고, 1.088초에서 다시 0.5로 올라옵니다.</li>
+</ol>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-right-before.webp" width="500" height="300" loading="lazy" alt="굽기가 남긴 그대로의 오른손 커브: 시작은 0.5이고, 0.091초에서 0.0으로 계단처럼 내려가며, 끝 가까이에서 다시 0.5로 올라오고, 그 자리마다 키가 하나씩 있습니다.">
+    <figcaption>구운 그대로의 오른손의 몫.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-right-after.webp" width="500" height="300" loading="lazy" alt="키가 하나만 남은 같은 커브: 시작부터 끝까지 0.5의 수평선입니다.">
+    <figcaption>뒤의 키 둘을 없앤 같은 커브.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>키보드를 누르는 것은 보이지 않습니다.</strong> 클립에서는 포인터가 가만히 있는 동안 키가 하나씩 사라지는데, 그것이 <kbd>Del</kbd> 키입니다. 이 키들이 없어지면 첫 프레임부터 마지막 프레임까지 손마다 검의 절반을 맡고, 검은 움직이는 두 주먹 사이에 놓입니다.</p></div>
+
+<h2 id="roll">13. 날이 앞서도록 칼날 돌리기</h2>
+<p>검 자체의 본에는 여전히 지난 튜토리얼의 키 하나, 곧 쥔 자세만 있습니다. 가만히 들고 있는 검에는 알맞습니다. 하지만 베는 동안에는 칼날이 넓은 면을 앞세워 나아가게 되는데, 검은 날로 벱니다. 그래서 휘두르기가 시작되는 곳에서 칼날을 그 길이 축으로 돌리고, 베는 동안 그 축 회전을 유지합니다.</p>
+<ol>
+  <li>재생 헤드를 타임라인을 따라 예비 동작의 정점인 프레임 15까지 드래그합니다. 수치에 “15 / 70”이라고 나옵니다.</li>
+  <li><span class="ui">회전</span>을 누릅니다(<kbd>E</kbd>). 리본의 <span class="ui">변환</span> 그룹에서 <span class="ui">좌표계</span> 상자를 열고 <span class="ui">로컬</span>을 고릅니다. 이제 고리들이 검 자체의 축에 맞춰 놓이고, 파란 고리는 칼날의 길이 축 둘레로 돕니다.</li>
+  <li>파란 고리를 드래그합니다. 기즈모 옆의 수치가 회전량을 셉니다. 녹화에서는 드래그 세 번 만에 자리를 잡습니다. “X -58.8°”, “X -77.0°”, 그다음 “X +34.6°”만큼 되돌려 모두 101°를 돌린 셈이며, <span class="ui">회전</span>은 -78.41°, 160.94°, -155.94°로 끝납니다. 프레임 15에 키가 표시됩니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-play.webp"><img src="../img/attack-roll.webp" width="1280" height="785" loading="lazy" alt="Attack 1 New의 프레임 15에 있는 애니메이션 작업 공간: 기사는 뷰에 등을 돌린 채 검을 어깨 위로 넘기고 있고, 검의 가드 둘레에 회전 고리가 있으며, 리본에서는 회전에 불이 들어와 있고 좌표계는 로컬입니다. 타임라인에는 프레임 0과 15에 키가 있고, 패널의 회전에는 -78.41°, 160.94°, -155.94°라고 나옵니다."></a>
+  <figcaption>프레임 15, <span class="ui">회전</span>, <span class="ui">로컬</span>, 그리고 고리 하나를 세 번 드래그.</figcaption>
+</figure>
+<ol start="4">
+  <li>재생 헤드를 베기가 내려오는 프레임 25까지 드래그하고 <span class="ui">키 설정</span>을 누릅니다(<kbd>K</kbd>). 아무것도 움직이지 않습니다. 이 키는 축 회전을 지금 그대로 붙들어 두어, 다음에 하는 일이 베기 쪽으로 거슬러 미치지 않게 합니다.</li>
+  <li>베기의 끝인 프레임 35까지 더 드래그합니다. 카메라 쪽을 향한 고리를 몇 도 드래그합니다. 녹화에서는 “Y -6.3°”입니다. 칼끝이 바닥 쪽으로 숙여집니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-roll-hold-play.webp"><img src="../img/attack-roll-hold.webp" width="1280" height="785" loading="lazy" alt="프레임 35에 있는 애니메이션 작업 공간: 기사는 런지로 몸을 낮추고 검을 수평으로 내밀고 있으며, 기즈모의 고리 하나에 불이 들어와 있고, 타임라인에는 프레임 0, 15, 25, 35에 키가 있습니다."></a>
+  <figcaption>축 회전을 붙들어 두는 25의 키, 그리고 35의 작은 회전.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-blade-before.webp" width="960" height="700" loading="lazy" alt="축 회전 전의 프레임 25를 기사의 오른쪽 위에서 본 모습: 런지를 한 기사가 검을 그림의 왼쪽으로 내밀고 있고, 칼날은 날 쪽에서 본 모습이어서 가늘고 어두운 막대로 보입니다.">
+    <figcaption>축 회전 전의 프레임 25: 칼날이 납작하게 누워 있어, 이쪽에서는 가는 막대로 보입니다.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-blade-after.webp" width="960" height="700" loading="lazy" alt="축 회전 뒤의 같은 프레임을 같은 카메라로 본 모습: 칼날이 넓은 면을 보입니다.">
+    <figcaption>그 뒤: 칼날이 날을 세우고 넓은 면을 보입니다.</figcaption>
+  </figure>
+</div>
+<div class="note warn"><p><strong>녹화에서는 프레임 15에서도 첫 드래그 전에 <span class="ui">키 설정</span>을 누르는데, 이 단계에는 필요 없습니다.</strong> 고리를 드래그하면 자기 키를 쓰며, <span class="ui">회전</span>에만 씁니다. <span class="ui">키 설정</span>은 타임라인에서 글자에 불이 들어와 있는 모든 채널에 쓰는데, <span class="ui">T</span>, <span class="ui">R</span>, <span class="ui">S</span> 셋 모두 켜져 있었습니다. 그래서 프레임 15와 25에서 검의 본은 쥔 자세를 되풀이하는 <span class="ui">위치</span> 키와, 원래 없던 <span class="ui">스케일</span> 트랙도 얻었습니다. 이것들은 움직임을 조금도 바꾸지 않으며, 파일이 쓸데없이 지니는 키입니다. 해결책은 글자 자체에 있습니다. <span class="ui">T</span>와 <span class="ui">S</span>를 클릭해 끄면 <span class="ui">키 설정</span>은 회전만 씁니다. 녹화에서는 18단계에 가서야 그렇게 합니다. 그 전에 셋 모두 켜진 채로 <span class="ui">키 설정</span>을 세 번 더 누르는데, 그때마다 다리의 본들이 선택되어 있습니다. 16단계의 프레임 34에서, 그리고 17단계의 프레임 15와 25에서입니다.</p></div>
+<div class="note"><p><strong>눈대중으로, 아니면 숫자로.</strong> 이 수치들은 녹화의 것이며, 드래그해서 찾은 값입니다. 똑같이 돌리려면 패널의 <span class="ui">회전</span> 필드에 직접 입력하세요. 프레임 15에서는 -78.41°, 160.94°, -155.94°이고, 프레임 35에서는 -79.20°, -168.19°, 173.76°입니다. <span class="ui">회전</span> 도구를 들고 있는 동안 <span class="ui">스냅</span> 옆의 상자에는 “15 deg”라고 나옵니다. 스냅이 쓸 간격입니다. 그 체크는 비어 있고, 여기서 하는 회전은 모두 자유 회전입니다.</p></div>
+
+<h2 id="copy">14. 시작한 곳에서 끝내기</h2>
+<p>재생 헤드를 마지막 프레임인 70까지 드래그합니다. 기사는 대기 자세로 돌아와 있는데, 검은 그렇지 않습니다. 검의 회전에 있는 마지막 키가 프레임 35의 키여서, 검은 여전히 4분의 1바퀴 축 회전한 채입니다. 이대로라면 공격이 끝날 때마다 검이 주먹 안에서 홱 돌아가게 됩니다.</p>
+<ol>
+  <li>타임라인을 오른쪽 버튼으로 클릭하고 <span class="ui">키 복사</span>를 고릅니다(<kbd>Shift</kbd>+<kbd>K</kbd>).</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-copy-box.webp" width="420" height="235" loading="lazy" alt="키 복사 창: 원본 상자에는 Attack 1 New, 프레임 단위의 원본 시간은 0, 대상은 70이고 그 옆에 재생 헤드 버튼이 있으며, 위치와 회전에는 체크되어 있고 스케일과 미러에는 체크되어 있지 않습니다. 그리고 확인과 취소 버튼이 있습니다.">
+    <figcaption><span class="ui">스케일</span>의 체크를 해제한 창.</figcaption>
+  </figure>
+  <div>
+    <ol start="2">
+      <li>창에는 <span class="ui">원본</span>으로 이 애니메이션이, 원본 시간으로 0이, 대상으로 재생 헤드의 프레임인 70이 들어 있습니다. 원하는 것이 바로 이것입니다. 첫 프레임의 포즈를 마지막 프레임에 쓰는 것입니다. 창이 다른 복사를 기억하고 있다면 이 셋을 이렇게 맞춥니다. <span class="ui">스케일</span>의 체크를 해제하고 <span class="ui">확인</span>을 누릅니다.</li>
+      <li>검이 프레임 0의 쥔 자세로 되돌아가고, 프레임 70에 키가 표시됩니다.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/attack-copy-play.webp"><img src="../img/attack-copy.webp" width="1280" height="665" loading="lazy" alt="복사 뒤 Attack 1 New의 프레임 70에 있는 애니메이션 작업 공간: 기사는 대기 자세로 두 주먹에 검을 곧게 세워 쥐고 있고, 타임라인에는 프레임 0, 15, 25, 35, 70에 키가 있습니다."></a>
+  <figcaption>마지막 프레임, 타임라인의 메뉴, <span class="ui">키 복사</span>, 그리고 되돌아간 검.</figcaption>
+</figure>
+<ol start="4">
+  <li><span class="ui">재생</span>을 누르고(<kbd>/</kbd>) 재생되는 동안 뷰를 돌려 봅니다. 기사의 왼쪽에서 시작해 등 뒤를 돌아 오른쪽 바로 옆에서 봅니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-sword-look-play.webp"><img src="../img/attack-sword-look.webp" width="720" height="396" loading="lazy" alt="재생 중인 Attack 1 New를 기사의 오른쪽 바로 옆에서 본 모습: 기사는 깊은 런지를 하고 있고, 검은 무릎 높이에서 수평으로 내밀어져 칼날이 넓은 띠로 보이며, 격자는 발 아래의 가는 띠입니다."></a>
+  <figcaption>칼날을 축 회전한 휘두르기를 뒤에서, 그리고 오른쪽에서 본 모습.</figcaption>
+</figure>
+
+<h2 id="foot">15. 앞발: 들어 올리기</h2>
+<p>뷰를 격자가 발 아래의 선으로 보일 때까지 낮추고 바로 옆에서 보면, 빌려 온 공격에 남은 문제가 드러납니다. 런지 내내 앞쪽 부츠가 바닥 아래에 있습니다. 전송이 거기에 남겨 둔 것이며, 손으로 바로잡습니다.</p>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-boot-under.webp" width="660" height="490" loading="lazy" alt="프레임 25에서 기사의 앞다리를 옆에서 본 모습: 부츠가 바닥이 이루는 흰 선 아래까지 내려가 있고, 발목에 이동 기즈모가 있으며 화살표 하나가 정강이를 따라 위를 가리킵니다.">
+    <figcaption>프레임 25: 바닥에 박힌 부츠.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-boot-on.webp" width="660" height="490" loading="lazy" alt="드래그한 뒤의 같은 다리: 무릎이 조금 더 굽었고, 밑창이 흰 선 위에 있습니다.">
+    <figcaption>같은 프레임, 들어 올린 뒤.</figcaption>
+  </figure>
+</div>
+<ol>
+  <li>프레임 25에서 멈추고 앞발을 클릭합니다. 포인터 아래의 라벨에 그 본의 이름 <code>leg_R0_end_jnt</code>가 나옵니다. 이제 타임라인에는 그 본의 키가 나옵니다. 굽기와 줄이기가 남긴 회전 키 스물네 개쯤이 공격 전체에 걸쳐 있습니다.</li>
+  <li><span class="ui">이동</span>을 누르고(<kbd>W</kbd>), 이어서 리본의 같은 그룹에 있는 <span class="ui">자동 IK</span>를 누릅니다(<kbd>T</kbd>): “자동 IK: 이동은 손이나 발로 뻗고, 무릎이나 팔꿈치를 돌리며, 디딘 발을 그대로 둔 채 몸을 움직입니다. 회전은 몸을 돌립니다. 그 밖의 것은 체인으로 뻗으며, PgUp과 PgDn으로 길이를 정합니다.”</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-pick-play.webp"><img src="../img/attack-foot-pick.webp" width="1280" height="785" loading="lazy" alt="프레임 25에 있는 애니메이션 작업 공간을 기사의 오른쪽에서 본 모습: 기사는 런지를 하고 있고, 앞발의 발목에 이동 기즈모가 있으며, 리본에서는 이동과 자동 IK에 불이 들어와 있고, 타임라인을 따라 회전 키가 한 줄로 있으며, 패널은 leg_R0_end_jnt를 보여 줍니다."></a>
+  <figcaption>발 클릭, <span class="ui">이동</span>, 그리고 <span class="ui">자동 IK</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>기즈모의 화살표 가운데 정강이를 따라 위를 가리키는 것을, 밑창이 바닥 선에 올 때까지 드래그합니다. 기즈모 옆의 수치가 이동량을 세며, 녹화에서는 “Z +4.83”에서 멈춥니다. 발이 올라올 수 있게 무릎이 굽고, 몸은 제자리에 머뭅니다.</li>
+  <li>프레임 26에서 “Z +3.51”, 프레임 34에서 “Z +3.46”으로 똑같이 합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-foot-lift-play.webp"><img src="../img/attack-foot-lift.webp" width="1280" height="529" loading="lazy" alt="프레임 34에서 두 다리를 옆에서 본 모습과 그 아래의 타임라인: 앞쪽 부츠의 밑창이 바닥 선 위에 있고, 그 발목에 기즈모가 있으며, 재생 헤드는 발 본의 키들 사이에서 34에 있습니다."></a>
+  <figcaption>들어 올리기 세 번: 프레임 25, 26, 34.</figcaption>
+</figure>
+<div class="note"><p><strong>여기서 <span class="ui">자동 IK</span>가 하는 일.</strong> 이것이 없으면 <span class="ui">이동</span>은 발의 본을 정강이에서 떼어 내게 됩니다. 이것이 있으면 발은 뻗어 가는 끝이 됩니다. 허벅지와 정강이가 돌아 발목이 화살표를 드래그한 곳으로 오고, 발은 자기 기울기를 유지합니다. 키가 들어가는 것은 회전이며, 발의 본과 그 위쪽 다리의 본 둘에 들어갑니다. 발의 본의 <span class="ui">위치</span>는 0, 0, 0으로 남습니다.</p></div>
+
+<h2 id="between">16. 사이의 프레임</h2>
+<ol>
+  <li>들어 올린 프레임 둘 사이로 재생 헤드를 드래그합니다. 29에서는 부츠가 다시 선 아래에 있습니다. 다리의 본마다 두 프레임쯤에 하나씩 자기 키가 있어서, 26과 34에 잡은 포즈가 그 사이의 프레임까지 붙들지는 못합니다.</li>
+  <li>포인터를 기즈모의 가운데에 올려 두고, 드래그하지 않은 채 오른쪽 버튼을 클릭합니다. 휠이 열립니다. <span class="ui">체인 확장</span>을 고릅니다. 선택이 발의 본에서 다리를 따라 엉덩이까지 넓어지고, 패널에는 “노드 6개가 선택되었습니다. 트랙을 보려면 하나를 선택하세요.”라고 나오며, 이제 타임라인에는 여섯 본 모두의 키가 나옵니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-chain-play.webp"><img src="../img/attack-chain.webp" width="1280" height="606" loading="lazy" alt="다리 전체가 선택된 앞다리를 옆에서 본 모습: 발목에서 엉덩이까지 분홍색으로 그려져 있고, 그 아래의 타임라인에는 회전 키가 빽빽합니다."></a>
+  <figcaption>프레임 29, 휠, 그리고 <span class="ui">체인 확장</span>.</figcaption>
+</figure>
+<ol start="3">
+  <li>타임라인에서, 들어 올린 프레임 26과 34 사이에 있는 28과 30의 키 둘레로 상자를 드래그합니다. 키들이 흰색으로 바뀝니다. <kbd>Del</kbd> 키를 누릅니다.</li>
+  <li>재생 헤드를 26에서 31까지 드래그합니다. 부츠가 선 위에 머뭅니다. 사이에 아무것도 없으면 두 포즈가 한쪽에서 다른 쪽까지 프레임들을 이어 줍니다. 32의 키도 같은 방법으로 지우고, 34 너머의 36과 38의 키도 지웁니다. 녹화에서는 그 도중에 프레임 34에서 <span class="ui">키 설정</span>을 누르는데, 이 단계에는 필요 없습니다. 13단계의 경고가 말하는 누름 가운데 하나입니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-play.webp"><img src="../img/attack-clear.webp" width="1280" height="529" loading="lazy" alt="두 다리와 그 아래의 타임라인: 프레임 34의 양쪽으로 다리의 키에 빈 곳이 있고, 앞쪽 부츠는 바닥 선에 있습니다."></a>
+  <figcaption>들어 올린 프레임 사이의 키 둘레로 그린 상자, 그리고 <kbd>Del</kbd>.</figcaption>
+</figure>
+<ol start="5">
+  <li>런지를 따라 계속 갑니다. 프레임 42에서 부츠가 다시 선 조금 아래에 있습니다. 뷰의 빈 곳을 클릭해 선택을 풀고, 발을 클릭한 다음 들어 올립니다. “Z +3.34”입니다. 휠을 열어 <span class="ui">체인 확장</span>을 고르고, 44와 46의 키를 지웁니다. 프레임 50에서도 똑같이 합니다: “Z +3.46”.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-lunge-play.webp"><img src="../img/attack-lunge.webp" width="1280" height="606" loading="lazy" alt="마지막으로 들어 올린 뒤 프레임 50의 두 다리: 앞쪽 부츠는 바닥 선 위에 있고 그 발목에 기즈모가 있으며, 그 아래의 타임라인에서는 재생 헤드가 50에 있습니다."></a>
+  <figcaption>프레임 42와 50: 들어 올리고, 다리를 선택하고, 지우기.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-gaps.webp" width="960" height="77" loading="lazy" alt="다리를 선택한 타임라인: 26까지는 한두 프레임마다 키가 있고, 그다음에는 34, 42, 50에 키가 하나씩 있고 그 사이는 비어 있으며, 52부터는 다시 두 프레임마다 키가 있습니다.">
+  <figcaption>이 작업이 끝났을 때 런지 구간의 다리 키: 26, 34, 42, 50이고, 그 사이에는 아무것도 없습니다.</figcaption>
+</figure>
+<div class="note"><p><strong><span class="ui">체인 확장</span>은 선택에 관한 것입니다.</strong> 선택한 본 위쪽의 본들을 팔다리를 따라 올라가며 선택에 더합니다. 이것은 타임라인이 어느 키를 보여 주고 <kbd>Del</kbd> 키가 어느 키를 없애는지를 정합니다. 발을 드래그할 때 <span class="ui">자동 IK</span>가 어디까지 미치는지는 바꾸지 않습니다.</p></div>
+<div class="note"><p><strong>다섯, 아니면 여섯.</strong> 프레임 42와 50에서는 녹화의 클릭이 발의 본 바로 위의 본인 <code>leg_R0_4_jnt</code>에 떨어지는데, 이 본은 같은 발목에서 끝납니다. 그러면 <span class="ui">체인 확장</span>은 여섯 개를 선택하던 곳에서 노드 다섯 개를 선택합니다. 들어 올리기와 지우기는 똑같이 됩니다.</p></div>
+
+<h2 id="landing">17. 착지</h2>
+<ol>
+  <li><span class="ui">재생</span>을 누르고 옆에서 지켜봅니다. 이제 런지는 버팁니다. 그 앞의 착지는 그렇지 않습니다. 프레임 13쯤부터 프레임 23까지 발이 너무 낮게 내려오고, 24에서 들어 올린 프레임 가운데 첫 번째로 튀어 오릅니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-look-play.webp"><img src="../img/attack-landing-look.webp" width="640" height="399" loading="lazy" alt="재생 중인 Attack 1 New를 기사의 오른쪽 바로 옆에서, 격자가 선으로 보이게 본 모습: 기사는 런지를 하고 있고, 앞다리는 분홍색으로 그려져 있습니다."></a>
+  <figcaption>옆에서 본 재생: 발이 낮게 착지했다가 튀어 오릅니다.</figcaption>
+</figure>
+<ol start="2">
+  <li>다리가 선택된 채로 프레임 15에서 멈추고 <span class="ui">키 설정</span>을 누릅니다. 프레임 25까지 드래그하고 다시 누릅니다. 이 두 포즈가 착지를 맡게 됩니다.</li>
+  <li>그 사이의 키인 16부터 24까지의 둘레로 상자를 드래그하고 <kbd>Del</kbd> 키를 누릅니다.</li>
+  <li>재생 헤드를 22, 21, 20을 거쳐 뒤로 드래그합니다. 튀는 것은 사라졌지만, 이제 중간쯤에서 부츠가 선 아래로 한참 내려가 있습니다. 다리는 한 포즈에서 다른 포즈로 가장 짧은 길로 가는데, 그 가장 짧은 길이 바닥을 뚫고 지나갑니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-keys-play.webp"><img src="../img/attack-landing-keys.webp" width="1280" height="529" loading="lazy" alt="프레임 20의 두 다리와 그 아래의 타임라인: 타임라인에서는 프레임 15와 25 사이의 다리 키가 사라졌고, 앞쪽 부츠는 바닥 선 아래에 걸려 있습니다."></a>
+  <figcaption>15와 25의 <span class="ui">키 설정</span>, 그 사이에서 지운 키, 그리고 선 아래의 부츠.</figcaption>
+</figure>
+<ol start="5">
+  <li>뷰의 빈 곳을 클릭한 다음 발을 클릭합니다. 프레임 20에서 15단계에서처럼 들어 올립니다: “Z +9.91”.</li>
+  <li>프레임 21에서는 “Z +2.04”, 프레임 19에서는 “Z +0.52”입니다.</li>
+  <li>녹화에서는 프레임 19에서 발 자체도 돌립니다. <span class="ui">회전</span>을 누르고(<kbd>E</kbd>), 발이 위에서 보일 때까지 뷰를 돌린 다음, 고리 하나를 “Y -5.5°”만큼 조금 드래그해 발끝을 올립니다. 그런 다음 한 번 더 재생하고 <span class="ui">자동 IK</span>를 끕니다. 페이지 맨 위의 클립이 그 재생을 정면에서 본 것입니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-landing-lift-play.webp"><img src="../img/attack-landing-lift.webp" width="1280" height="529" loading="lazy" alt="프레임 19의 앞발을 기사의 오른쪽 위에서 본 모습: 발목 둘레에 회전 고리가 있고 그 가운데 하나에 불이 들어와 있으며, 그 아래의 타임라인에는 19, 20, 21에 키가 있습니다."></a>
+  <figcaption>20, 21, 19에서 들어 올리기, 그리고 발 돌리기.</figcaption>
+</figure>
+<div class="note warn"><p><strong>키는 발이 두 포즈 사이에서 가만히 서 있는 곳에서는 지워도 안전하지만, 발이 이동하는 곳에서는 그렇지 않습니다.</strong> 16단계의 런지에서는 발이 바닥을 디디고 있어서, 몇 프레임 떨어진 두 포즈가 말할 것을 다 말합니다. 착지에서는 발이 아래로, 앞으로 가는 중입니다. 16부터 24까지를 지우자 발을 실어 가던 키가 빠져 버렸고, 발에 다시 길을 주는 데 한 프레임씩 손으로 세 번 들어 올려야 했습니다. 이런 구간에서는 먼저 가운데를 들어 올린 다음 지우거나, 덜 지우세요.</p></div>
+
+<h2 id="filter">18. 두 번째 공격: 회전만</h2>
+<ol>
+  <li>타임라인의 상자에서 <code>Attack 2 New</code>를 고릅니다: “0 / 68”. <span class="ui">목록</span>으로 검의 본을 다시 선택하고, 12단계에서처럼 각 손의 커브에서 굽기의 키를 빼내어 둘 다 시작부터 끝까지 0.5가 되게 합니다. 이 애니메이션에서는 그 키들 가운데 두 번째가 1.071초에 있습니다. 첫 번째 공격에서는 1.088초에 있었습니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-hands-play.webp"><img src="../img/attack-two-hands.webp" width="1280" height="785" loading="lazy" alt="Attack 2 New의 프레임 0에 있는 애니메이션 작업 공간: 검의 본이 선택되어 가드에 회전 고리가 있고, 기사는 대기 자세이며, 패널의 두 소스 행에는 각각 0.500이라고 나옵니다."></a>
+  <figcaption><code>Attack 2 New</code>, 검의 본, 그리고 수평으로 만든 왼손의 커브.</figcaption>
+</figure>
+<ol start="2">
+  <li>뷰를 기사의 정면으로 돌리고 재생 헤드를 0에서 15까지 드래그합니다. 예비 동작에서 칼날이 왼쪽 어깨의 빨간 갑옷 판을 뚫고 올라옵니다.</li>
+  <li>키를 하나라도 만들기 전에 <span class="ui">키 설정</span> 오른쪽의 글자 세 개, <span class="ui">T</span>, <span class="ui">R</span>, <span class="ui">S</span>를 봅니다. <span class="ui">T</span>와 <span class="ui">S</span>를 클릭해 끕니다. 이제 타임라인은 회전 키만을 세로로 긴 막대로 보여 주고, <span class="ui">키 설정</span>은 회전만 씁니다: “선택한 노드를 현재 위치에서 키로 설정합니다. 필터에 표시된 채널이 대상입니다”.</li>
+  <li>프레임 10에서 <span class="ui">키 설정</span>을 누릅니다. 거기에 막대 하나가 표시되고, 검의 본에는 새 위치 키도 스케일 트랙도 생기지 않습니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-filter-play.webp"><img src="../img/attack-filter.webp" width="1280" height="795" loading="lazy" alt="Attack 2 New의 프레임 10에 있는 기사를 정면에서 본 모습과 그 아래의 타임라인: 글자 T와 S는 꺼져 있고 R에는 불이 들어와 있으며, 타임라인의 프레임 0과 10에 세로로 긴 녹색 막대가 둘 있습니다."></a>
+  <figcaption>정면에서 본 예비 동작, 끈 <span class="ui">T</span>와 <span class="ui">S</span>, 그리고 10의 <span class="ui">키 설정</span>.</figcaption>
+</figure>
+<ol start="5">
+  <li>프레임 15로 가서 어깨가 위에서 보일 때까지 뷰를 돌립니다. 칼날이 머리 반대편으로 넘어가 갑옷 판에서 벗어날 때까지 녹색 고리를 드래그합니다. 녹화에서는 “Y +72.6°”입니다.</li>
+  <li>프레임 10으로 돌아가 같은 고리를 그 일부만큼만 드래그합니다. “Y +17.8°”입니다. 프레임 20에서는 같은 방향으로 조금 더 돌립니다. “Y +15.9°”입니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-clear-plate-play.webp"><img src="../img/attack-clear-plate.webp" width="1280" height="654" loading="lazy" alt="Attack 2 New의 프레임 20에 있는 애니메이션 작업 공간을 기사의 오른쪽 앞 위에서 본 모습: 검은 기사의 어깨 위로 높이 들려 있고 가드 둘레에 회전 고리가 있으며, 프레임 0, 10, 15, 20에 세로로 긴 녹색 막대가 있고, 패널의 회전에는 4.71°, 93.07°, 0.25°라고 나옵니다."></a>
+  <figcaption>15, 10, 20의 키. 모두 녹색 고리로 만들었습니다.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/attack-plate-before.webp" width="720" height="720" loading="lazy" alt="돌리기 전의 프레임 15를 기사의 오른쪽 앞 위에서 본 모습: 칼날이 왼쪽 어깨의 빨간 갑옷 판을 뚫고 곧게 솟아 있습니다.">
+    <figcaption>굽기가 남긴 그대로의 프레임 15: 어깨 갑옷 판을 뚫은 칼날.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/attack-plate-after.webp" width="720" height="720" loading="lazy" alt="돌린 뒤의 같은 프레임: 칼날이 투구 반대편으로 기울어 갑옷 판에서 벗어나 있습니다.">
+    <figcaption>돌린 뒤: 갑옷 판에서 벗어났습니다.</figcaption>
+  </figure>
+</div>
+<div class="note"><p><strong>글자는 두 가지를 한꺼번에 정합니다.</strong> 타임라인이 무엇을 보여 주는지, 그리고 <span class="ui">키 설정</span>이 무엇을 쓰는지입니다. <span class="ui">R</span>만 켜져 있으면 키는 세로로 긴 막대이고, <span class="ui">회전</span> 말고는 아무것에도 키가 들어가지 않습니다. 글자는 다른 노드나 다른 애니메이션을 골라도 설정한 그대로 남으므로, 작업이 끝나면 다시 켜세요.</p></div>
+
+<h2 id="cut">19. 베는 방향으로 칼날 눕히기</h2>
+<p>프레임 25에서 팔은 이미 베고 있는데, 칼날은 여전히 주먹에서 곧게 위로 서 있습니다.</p>
+<ol>
+  <li>프레임 25에서 녹색 고리를 반대쪽으로, 칼날이 휘두르기를 따라 눕혀질 때까지 드래그합니다. “Y -84.6°”입니다. 뷰를 기사의 정면으로 돌리고 조금 더합니다. “Y -9.6°”입니다. 그런 다음 보라색 고리를 “Z +24.1°”만큼 드래그해 칼끝을 바닥 쪽으로 기울입니다. 낮은 베기입니다.</li>
+  <li>프레임 30에서 <span class="ui">키 설정</span>을 누르고 녹색 고리로 칼날을 조금 더 보냅니다. “Y +11.5°”입니다.</li>
+  <li>프레임 35와 프레임 40에서 <span class="ui">키 설정</span>을 눌러, 기사가 몸을 낮추고 있는 동안 칼날이 그 회전을 유지하게 합니다. 녹화에서는 41에 키를 준 다음 그 키를 옮깁니다. 타임라인에서 그 둘레로 상자를 드래그하고, 키 자체를 한 프레임 왼쪽으로 드래그합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-cut-play.webp"><img src="../img/attack-cut.webp" width="1280" height="654" loading="lazy" alt="Attack 2 New의 프레임 41에 있는 애니메이션 작업 공간을 기사의 왼쪽 앞 위에서 본 모습: 기사는 런지로 몸을 낮추고 검을 오른쪽 아래로 내밀고 있으며, 0, 10, 15, 20, 25, 30, 35에 세로로 긴 녹색 막대가 있고 40에 흰 막대가 하나 있습니다."></a>
+  <figcaption>프레임 25, 30, 35, 40.</figcaption>
+</figure>
+<ol start="4">
+  <li>재생 헤드를 마지막 프레임인 68까지 드래그합니다. 기사는 대기 자세인데 검은 주먹에서 비스듬히 기울어 나와 있습니다. 다시 14단계입니다. <span class="ui">키 복사</span>를 누릅니다. 이번에는 창이 마지막으로 복사해 온 원본인 프레임 0의 <code>Attack 1 New</code>로 열리는데, 두 공격이 같은 쥔 자세에서 시작하므로 그대로 쓰면 됩니다. 회전만 복사되도록 <span class="ui">위치</span>의 체크를 해제하고 <span class="ui">확인</span>을 누릅니다.</li>
+  <li>검이 주먹 안에 곧게 섭니다. 키는 창의 <span class="ui">대상 (프레임)</span> 필드에 적혀 있던 대로 프레임 67에, 끝보다 한 프레임 앞에 들어갔습니다. 그 둘레로 상자를 드래그하고, 키를 한 프레임 오른쪽으로 드래그합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-close-play.webp"><img src="../img/attack-close.webp" width="1280" height="871" loading="lazy" alt="Attack 2 New의 마지막 프레임에 있는 애니메이션 작업 공간: 기사는 대기 자세로 두 주먹에 검을 곧게 세워 쥐고 있고, 타임라인의 오른쪽 끝에는 재생 헤드 아래에 흰 키가 하나 있습니다."></a>
+  <figcaption>마지막 프레임, <span class="ui">키 복사</span>, 그리고 67에서 68로 옮긴 키.</figcaption>
+</figure>
+<ol start="6">
+  <li><span class="ui">재생</span>을 누르고 세 방향에서 봅니다. 그런 다음 <span class="ui">T</span>와 <span class="ui">S</span>를 다시 켭니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-two-look-play.webp"><img src="../img/attack-two-look.webp" width="720" height="391" loading="lazy" alt="재생 중인 Attack 2 New를 기사의 오른쪽 조금 위에서 본 모습: 기사는 런지를 하고 있고, 검은 그 앞으로 수평으로 찔러 내밀어져 있습니다."></a>
+  <figcaption>두 번째 공격: 위에서, 왼쪽에서, 그리고 오른쪽에서.</figcaption>
+</figure>
+<div class="note"><p><strong>녹화가 마지막에 하는 일.</strong> <span class="ui">T</span>와 <span class="ui">R</span>은 켜져 있고 <span class="ui">S</span>는 꺼진 채로, 마지막 프레임에서 <span class="ui">키 설정</span>을 한 번 더 누릅니다. 이렇게 하면 첫 프레임의 것을 되풀이하는 위치 키가 하나 더해지는데, 20단계에서 다시 빠집니다. 그러면 <code>Attack 2 New</code>에서 검의 회전 키는 프레임 0, 10, 15, 20, 25, 30, 35, 40, 68에 있습니다.</p></div>
+
+<p class="eyebrow">5부 · 정리</p>
+<h2 id="again">20. 다시 줄이기</h2>
+<ol>
+  <li>리본의 <span class="ui">애니메이션</span> 그룹에서 <span class="ui">키 줄이기</span>를 누릅니다: “키를 줄이되 모델이 그리는 것은 정한 허용 오차보다 멀리 움직이지 않습니다. 작업장의 키 줄이기로, 적용 전에 미리 봅니다.” 프로그램이 스스로 <span class="ui">작업장</span>으로 가고, 도구가 측정합니다.</li>
+  <li>결과는 이렇습니다: “키: 24786 -&gt; 24579 (0.8% 감소)”. <span class="ui">적용</span>을 누릅니다. 녹화에서는 키 24579개를 24515개로 줄이는 제안에 한 번 더 누르고, 세 번째 제안은 그대로 둡니다.</li>
+  <li>레일에서 다시 <span class="ui">애니메이션</span>을 고르고, 타임라인에서 검의 키를 봅니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-reduce-again-play.webp"><img src="../img/attack-reduce-again.webp" width="1280" height="785" loading="lazy" alt="두 번째 차례 뒤의 키 줄이기: 기사는 흰 고리로 덮여 있고, 패널에는 적용 버튼 위에 키: 24515 -&gt; 24497 (0.1% 감소)라고 나옵니다."></a>
+  <figcaption>리본의 <span class="ui">키 줄이기</span>, 그리고 <span class="ui">적용</span> 두 번.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-before.webp" width="960" height="76" loading="lazy" alt="검의 본을 선택한 Attack 2 New의 타임라인, 줄이기 전: 프레임 0, 10, 15, 20, 25, 30, 35, 40에 회전 키가 있고, 마지막 프레임에는 위치 키와 회전 키가 하나씩 둘 있습니다.">
+  <figcaption>줄이기 전의 검의 키.</figcaption>
+</figure>
+<figure class="cut">
+  <img src="../img/attack-keys-after.webp" width="960" height="76" loading="lazy" alt="줄인 뒤의 같은 타임라인: 35의 키가 사라졌고, 마지막 프레임에는 키가 하나 남아 있습니다.">
+  <figcaption>그리고 줄인 뒤.</figcaption>
+</figure>
+<div class="note"><p><strong>도구는 손으로 만든 키를 구운 키와 똑같이 다룹니다.</strong> 자기만의 포즈를 지닌 키는 모두 그대로 있습니다. 35의 키는 사라졌습니다. 30과 40이 말하는 것을 말했기 때문입니다. 마지막 프레임의 위치 키도 사라졌는데, 첫 프레임이 말하는 것을 말했습니다.</p></div>
+
+<h2 id="sequences">21. <span class="ui">시퀀스</span></h2>
+<p>이제 모델에는 공격이 넷 있습니다. 빌려 온 둘, 그리고 그것으로 만든 둘입니다. 빌려 온 둘은 제 할 일을 마쳤습니다.</p>
+<ol>
+  <li>리본의 <span class="ui">애니메이션</span> 그룹에서 <span class="ui">시퀀스</span>를 누릅니다. 그 창은 모든 애니메이션을 길이, 반복 여부, 키 개수와 함께 나열합니다. 창의 귀퉁이를 드래그해 세로로 늘리고, 마우스 휠을 돌려 표 끝까지 내려갑니다.</li>
+  <li><code>Attack 1</code> 행을 클릭하고 표 아래의 <span class="ui">삭제</span>를 누릅니다. 상자가 묻습니다: “'Attack 1'와(과) 키 1182개를 삭제할까요?” 상자에서 <span class="ui">삭제</span>를 누릅니다.</li>
+  <li>선택은 그 자리를 차지한 행인 <code>Attack 2</code>로 옮겨 갑니다. 다시 <span class="ui">삭제</span>를 누르고, 다시 동의합니다: “'Attack 2'와(과) 키 1156개를 삭제할까요?”</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-delete-play.webp"><img src="../img/attack-delete.webp" width="900" height="1000" loading="lazy" alt="두 번 삭제한 뒤의 시퀀스 창: 이름, 길이, 반복, 이동 속도, 희귀도, 키 열이 있는 애니메이션 표가 선택된 Attack 1 New와 Attack 2 New로 끝나고, 그 아래에 새로 만들기, 복제, 반전, 미러, 삭제 버튼과 이름, 길이, 반복, 이동 속도, 희귀도 필드가 있습니다."></a>
+  <figcaption><span class="ui">시퀀스</span>, 그리고 삭제한 빌려 온 두 공격.</figcaption>
+</figure>
+<ol start="4">
+  <li>이제 선택은 <code>Attack 1 New</code>에 있습니다. <span class="ui">이름</span> 필드에서 마지막 낱말을 선택해 지우고 그 앞의 공백도 지워, 필드가 <code>Attack 1</code>이 되게 합니다. 다른 행을 클릭하면 표에 그 이름이 들어갑니다.</li>
+  <li><code>Attack 2 New</code> 행을 클릭하고 똑같이 합니다. 그 애니메이션으로 되어 있던 타임라인 왼쪽 끝의 상자에 이제 <code>Attack 2</code>라고 나옵니다. 창을 닫습니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-rename-play.webp"><img src="../img/attack-rename.webp" width="1280" height="648" loading="lazy" alt="두 이름을 바꾼 뒤의 시퀀스 창과 그 아래의 타임라인: 표는 선택된 Attack 1과 Attack 2로 끝나고, 타임라인 왼쪽 끝의 상자에는 Attack 2라고 나옵니다."></a>
+  <figcaption>이름마다 마지막 낱말을 지웠습니다.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/attack-sequences.webp" width="640" height="650" loading="lazy" alt="끝났을 때의 시퀀스 창: 표의 마지막 행들로, Stand 3, 그다음 길이 1.167에 키 1495개인 선택된 Attack 1, 그리고 길이 1.133에 키 1591개이며 이름 앞에 점이 있는 Attack 2가 있습니다. 반복 열은 둘 다 비어 있습니다.">
+    <figcaption>끝났을 때의 표.</figcaption>
+  </figure>
+  <div>
+    <div class="note"><p><strong>이 이름들인 이유.</strong> 필드의 툴팁은 이렇습니다: “Warcraft III는 &#x27;-&#x27; 앞을 이름으로, 나머지를 주석으로 읽습니다. 끝의 숫자는 변형입니다 (Stand - 2).” 그러니 <code>Attack 1</code>과 <code>Attack 2</code>는 Attack이라는 한 애니메이션의 두 변형이고, 기사가 공격할 때 게임은 둘 가운데 하나를 재생합니다. <span class="ui">반복</span> 열은 둘 다 비어 있습니다. 굽기가 이것을 빌려 온 공격에서 물려받았고, 그 공격들도 반복하지 않습니다.</p></div>
+  </div>
+</div>
+
+<h2 id="save">22. 저장하기</h2>
+<ol>
+  <li>리본의 <span class="ui">문서</span> 그룹에서 <span class="ui">다른 이름으로 저장</span>을 누르고(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>), 폴더와 이름은 원하는 대로 정하세요. 녹화에서는 프로그램의 <code>samples</code> 폴더로 가서 거기 있는 <code>two_handed_obsidian_knight_attack_set.wem</code>을 고르고, 덮어쓰는 데 동의합니다.</li>
+  <li>창의 오른쪽 위에 “two_handed_obsidian_knight_attack_set.wem에 저장했습니다”라고 나오고, 탭의 이름에서 점이 사라집니다. 탭에는 파일을 열었을 때의 이름이 계속 나옵니다.</li>
+  <li>게임이 읽는 파일이 필요하면 <span class="ui">내보내기</span>를 누르고 <span class="ui">MDX로 내보내기</span>를 고릅니다. 두 공격은 다른 모든 애니메이션처럼 키로 나가고, 지난 튜토리얼에서 말한 대로 내보내기는 링크가 하는 일을 검의 본의 키로 기록합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/attack-save-play.webp"><img src="../img/attack-save.webp" width="1280" height="740" loading="lazy" alt="저장한 뒤의 애니메이션 작업 공간: 기사는 대기 자세이고, 탭의 이름에 점이 없으며, 창의 오른쪽 위에 two_handed_obsidian_knight_attack_set.wem에 저장했습니다라는 글자가 있습니다."></a>
+  <figcaption><span class="ui">다른 이름으로 저장</span>, 파일, 그리고 저장했다는 알림.</figcaption>
+</figure>
+
+<h2 id="next">다음에 할 일</h2>
+<p>이 페이지에서는 공격 하나에서 발 하나를 들어 올립니다. 뒷발, 그리고 <code>Attack 2</code>의 두 발도 같은 방법으로 들어 올립니다. 옆에서 본 뷰, <span class="ui">자동 IK</span>, 정강이를 따라 위를 가리키는 화살표, 그리고 발이 가만히 서 있는 곳에서 그 사이의 키를 지우는 것입니다.</p>
+<p><span class="ui">애니메이션 레이어</span>가 겹칠 수 있는 것은 대기 자세만이 아닙니다. 레이어를 샘플의 <code>LowerBody</code> 같은 트랙 세트로 제한하면, 한 애니메이션에서 다리를, 다른 애니메이션에서 팔을 가져올 수 있습니다. 레이어는 미러해서, 거꾸로, 또는 다른 속도로 재생할 수 있고, 그 가중치는 레이어의 어느 곳에서든 키를 줄 수 있습니다. <a href="workshop.html">작업장</a>에는 이 페이지의 세 도구마다 섹션이 하나씩 있습니다.</p>
+<p><a href="tutorial-sword.html">기사의 손에 쥔 검</a>은 이 기사가 링크와 쥔 자세를 얻은 곳입니다. <a href="tutorial-repose.html">그런트의 기본 포즈</a>는 전송이 두 모델을 재는 기준으로 삼는 포즈에 관한 것이고, <a href="tutorial-soft.html">물의 정령을 위한 소프트 바디</a>는 움직임을 키로 적는 또 다른 방법입니다.</p>
+
+</article>
+    <footer>
+      <p>그림은 프로그램에서 직접 찍은 것이고 컨트롤 이름은 프로그램의 카탈로그에서 읽어 온 것이므로, 각 페이지는 함께 제공된 빌드를 설명합니다. 그림 속 인터페이스는 영어로 되어 있습니다.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III는 Blizzard Entertainment, Inc.의 상표입니다. WhiteoutFlakes+는 독립 프로젝트로, Blizzard와 제휴하지 않았고 Blizzard의 보증도 받지 않았으며, 사용자가 이미 소유한 애셋만 읽습니다.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>
