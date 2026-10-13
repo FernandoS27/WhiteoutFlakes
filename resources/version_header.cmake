@@ -1,26 +1,49 @@
 # Writes OUTPUT: a header naming the version this tree builds, for the viewer's
 # About window.
 #
-#   cmake -DGIT=<git> -DSOURCE_DIR=<repo> -DOUTPUT=<header> -P version_header.cmake
+#   cmake -DGIT=<git> -DSOURCE_DIR=<repo> -DBASE=<x.y.z> -DOUTPUT=<header> -P version_header.cmake
 #
-# `git describe` gives the last tag, the commits since it and the commit
-# ("1.4.1-12-gabc1234"), or the bare tag on a release. A shallow clone with no
-# tag in reach gives the commit alone, and a tree with no git gives "dev".
+# BASE is the number CMakeLists.txt names (WDX_VIEWER_VERSION). While the last
+# tag is older than it, or none is in reach (a shallow clone), the version is
+# BASE and the commit ("3.0.0-gabc1234"). From a tag at or past BASE on, it is
+# what `git describe` gives: the bare tag on a release, then the tag, the
+# commits since it and the commit ("3.0.0-12-gabc1234"). A tree with no git
+# gives BASE alone.
 #
 # Run on every build, and the file is left alone while the answer is the same,
 # so nothing recompiles until HEAD moves.
 
-set(version "dev")
+set(version "${BASE}")
 if(GIT)
+    # Version tags alone: `nightly` sits on a commit a release may share.
     execute_process(
-        COMMAND "${GIT}" describe --tags --always
+        COMMAND "${GIT}" describe --tags --always --match "v[0-9]*" --match "[0-9]*"
         WORKING_DIRECTORY "${SOURCE_DIR}"
         OUTPUT_VARIABLE described
         OUTPUT_STRIP_TRAILING_WHITESPACE
         ERROR_QUIET
         RESULT_VARIABLE failed)
     if(NOT failed AND described)
-        string(REGEX REPLACE "^v([0-9])" "\\1" version "${described}")
+        string(REGEX REPLACE "^v([0-9])" "\\1" described "${described}")
+        # The tag it starts from. A dot, so that a commit alone, which can be
+        # all digits, is not read as one.
+        set(tag "")
+        if(described MATCHES "^([0-9]+(\\.[0-9]+)+)(-[0-9]+-g[0-9a-f]+)?$")
+            set(tag "${CMAKE_MATCH_1}")
+        endif()
+        if(NOT tag STREQUAL "" AND NOT tag VERSION_LESS BASE)
+            set(version "${described}")
+        else()
+            execute_process(
+                COMMAND "${GIT}" rev-parse --short HEAD
+                WORKING_DIRECTORY "${SOURCE_DIR}"
+                OUTPUT_VARIABLE commit
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET)
+            if(commit)
+                set(version "${BASE}-g${commit}")
+            endif()
+        endif()
     endif()
 endif()
 
