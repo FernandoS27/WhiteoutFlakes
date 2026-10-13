@@ -950,7 +950,7 @@ std::vector<u32> DeathClips(const wem::Document& document, u32 model) {
     std::vector<u32> out;
     for (u32 c = 0; c < document.clips.size(); ++c)
         if (document.clips[c].model == model &&
-            (wem::IsDeathClipName(document.clips[c].name) || wem::IsDecayClipName(document.clips[c].name)))
+            (wem::IsDeathClipName(document.clips[c].name) || wem::IsCorpseClipName(document.clips[c].name)))
             out.push_back(c);
     return out;
 }

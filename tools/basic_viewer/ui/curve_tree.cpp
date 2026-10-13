@@ -339,8 +339,10 @@ bool CurveTree::Filter(u32 index, bool matchedAbove, bool taken) {
     item.found = named && !needle_.empty();
     if (item.track) {
         const bool events = edit::IsEventsTarget(item.row.target);
-        const bool animated = events ? eventsAnywhere_.count(item.row.target.node) != 0
-                                     : item.row.channel != edit::kNoChannel && controllers_.count(item.row.channel) != 0;
+        // An Events row stays whether it fires yet or not: its lane is where
+        // its first event is added.
+        const bool animated =
+            events || (item.row.channel != edit::kNoChannel && controllers_.count(item.row.channel) != 0);
         const std::map<u32, u32>& counts = events ? eventCounts_ : keyCounts_;
         const auto counted = counts.find(events ? item.row.target.node : item.row.channel);
         const bool keyedHere = counted != counts.end() && counted->second > 0;

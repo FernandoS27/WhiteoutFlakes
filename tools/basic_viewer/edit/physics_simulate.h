@@ -250,8 +250,8 @@ AnimEdit ApplyClipPhysics(wem::Document& document, u32 model, u32 from, std::spa
 /// journal drops the ones it appended on an undo of the bake.
 AnimEdit UnbakeEdit(wem::Document& document, u32 model, u32 clip);
 
-/// The clips *Ragdoll now in every Death clip* keys: @p model's Death and
-/// Decay clips.
+/// The clips *Ragdoll now in every Death clip* keys: @p model's Death, Decay
+/// and Dissipate clips.
 std::vector<u32> DeathClips(const wem::Document& document, u32 model);
 
 /// The blend-out *Follows from here* and *Stop from here* give (§5.3).

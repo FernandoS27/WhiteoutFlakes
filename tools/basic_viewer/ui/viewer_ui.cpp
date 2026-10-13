@@ -2884,7 +2884,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-anim-fold" ||
         panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
         panel == "edit-anim-createkey" || panel == "edit-anim-multicopy" || panel == "edit-anim-new" ||
-        panel == "edit-anim-constraint" ||
+        panel == "edit-anim-constraint" || panel == "edit-anim-event" || panel == "edit-curves-event" ||
         panel == "edit-preview-constraint" || curves) {
         if (!app.Edit().Enter())
             return false;
@@ -2984,6 +2984,37 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                     }
                 }
             }
+        }
+        // `edit-anim-event`: the right panel on the first event object no
+        // animation fires, else on the first there is; `edit-curves-event` its
+        // Events track in a track window, the Add tool armed.
+        if (panel == "edit-anim-event" || panel == "edit-curves-event") {
+            app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
+            const wem::NodeTree* nodes = session->Nodes();
+            u32 event = wem::kInvalidNode;
+            for (u32 n = 0; nodes && n < nodes->size(); ++n) {
+                if (nodes->nodes[n].kind != wem::NodeKind::Event)
+                    continue;
+                bool fires = false;
+                for (u32 c = 0; c < document.clips.size() && !fires; ++c)
+                    fires = document.clips[c].model == model && !edit::EventTimes(document, c, n).empty();
+                if (event == wem::kInvalidNode || !fires)
+                    event = n;
+                if (!fires)
+                    break;
+            }
+            if (event == wem::kInvalidNode)
+                return false;
+            session->Selection().Set(event);
+            if (panel == "edit-curves-event") {
+                const std::optional<edit::TrackRow> row = edit::EventTrack(document, model, event);
+                if (!row)
+                    return false;
+                curveEditor_.OpenTrack(*row);
+                if (CurveWindow* window = curveEditor_.TrackWindow(row->target))
+                    window->AddForShot();
+            }
+            return true;
         }
         // The node with the most transform keys in Stand, so the track bar has
         // columns to show.
@@ -3578,7 +3609,8 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
 // it in Preview, where the model plays by itself. `WDX_SOFT_SIMULATE` shows
 // it in Physics ▸ Simulate, whose strip has the *Soft bodies* rows.
 // `WDX_SOFT_BONES` confirms *Make the lumps real bones* last. `-soft-open` is
-// the tool on the document as its file came, no body made here.
+// the tool on the document as its file came, no body made here: it takes
+// `WDX_SOFT_CLIP`, `WDX_SOFT_MS` and `WDX_SOFT_KICK` alone.
 bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     ViewerApp& app = ctx_.app;
     if (!app.Edit().Enter())
@@ -3660,6 +3692,14 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
                         ws.soft.clip = c;
             if (const char* ms = std::getenv("WDX_SOFT_MS"))
                 ws.soft.ms = static_cast<u32>(std::strtoul(ms, nullptr, 10));
+            // A kick is of a picked body: the first, as the tool opens on.
+            if (std::getenv("WDX_SOFT_KICK") != nullptr && !model.physics.soft.empty()) {
+                const wem::SoftBody& body = model.physics.soft.front();
+                if (const std::vector<edit::SoftKick> kicks = edit::SoftKicksOf(body); !kicks.empty()) {
+                    ws.soft.body = body.id;
+                    ws.soft.kick = kicks.front().id;
+                }
+            }
             return true;
         }
         const char* named = std::getenv("WDX_SOFT_REGION");
@@ -4250,8 +4290,21 @@ bool ViewerUI::OpenPhysicsForShot(std::string_view panel) {
     // none (Kael'thas has none), over the first clip played once, the ragdoll
     // made Always so it runs there.
     if (panel.rfind("edit-physics-simulate", 0) == 0) {
-        physicsRibbon_.Ragdoll();
         const wem::Document& document = session->Document();
+        // WDX_SIM_CLIP names the animation instead, by how its name starts, on
+        // the model as its file holds it: no ragdoll made, nothing picked.
+        if (const char* named = std::getenv("WDX_SIM_CLIP"); named && *named) {
+            for (const u32 c : edit::ListTimelineClips(document, session->ModelIndex()).animations) {
+                if (document.clips[c].name.rfind(named, 0) != 0)
+                    continue;
+                app.Edit().SetPhysicsSimulate(true);
+                app.Edit().SetSimulateClip(c);
+                physicsPanel_.ShowTab(PhysicsPanel::Tab::Clip);
+                return true;
+            }
+            return false;
+        }
+        physicsRibbon_.Ragdoll();
         u32 death = wem::kInvalidIndex, once = wem::kInvalidIndex;
         for (u32 c = 0; c < document.clips.size(); ++c) {
             if (document.clips[c].model != session->ModelIndex())
@@ -5353,7 +5406,8 @@ bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
         return EditSkinAfterSettleForShot(panel);
     if (panel.rfind("edit-uv", 0) == 0)
         return EditUvAfterSettleForShot(panel);
-    // Simulate's recording, finished, and the playhead 40 % into the clip;
+    // Simulate's recording, finished, and the playhead 40 % into the clip, or
+    // at WDX_SIM_MS;
     // -keyed switches the first body there with K, -menu holds its row menu,
     // -chooser picks the ragdoll and opens *Choose animations…* on it.
     if (panel.rfind("edit-physics-simulate", 0) == 0 || panel.rfind("edit-physics-cloth-sim", 0) == 0 ||
@@ -5364,7 +5418,8 @@ bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
         if (!session || !editor.SimulateRecording())
             return false;
         const u32 ms = edit::ClipMs(session->Document().clips[session->Timeline().clip]);
-        editor.SeekSimulate(static_cast<i32>(ms * 2 / 5));
+        const char* at = std::getenv("WDX_SIM_MS");
+        editor.SeekSimulate(at && *at ? std::atoi(at) : static_cast<i32>(ms * 2 / 5));
         if (panel == "edit-physics-simulate-keyed") {
             physicsTimeline_.SwitchSelection();
             editor.WaitSimulateForShot();

@@ -30,6 +30,7 @@
 #include <whiteout/models/cross/m2_wc3_lights.h>
 #include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/anim/crossing.h>
+#include <whiteout/models/wem/anim/key_reduce.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/inline_models.h>
 #include <whiteout/models/wem/nodes/remove.h>
@@ -710,6 +711,62 @@ void DropM2Events(wem::Document& document, wem::Diagnostics& diagnostics) {
     }
 }
 
+/// The tracks that only restate their rest (`wem::DropRestTracks`), which is
+/// what a track is left as once the clips it moved in are deleted.
+void DropRestTracks(wem::Document& document, wem::Diagnostics& diagnostics) {
+    wem::ExactKeyReport report;
+    for (u32 m = 0; m < document.models.size(); ++m) {
+        const wem::ExactKeyReport one = wem::DropRestTracks(document, m);
+        report.subTracksDropped += one.subTracksDropped;
+        report.keysRemoved += one.keysRemoved;
+    }
+    if (report.subTracksDropped != 0) {
+        diagnostics.info(wem::DiagCode::AnimTrackDropped,
+                         std::to_string(report.subTracksDropped) + " track(s) of " +
+                             std::to_string(report.keysRemoved) +
+                             " key(s) left out: they only restate what plays without them",
+                         wem::ElementRef(wem::ElementKind::Document, 0));
+    }
+}
+
+/// Drops the materials of @p model no geoset and no ribbon emitter names, and
+/// renumbers the ones that do. `toMdx` writes one per slot so that a geoset's
+/// id is its slot: a slot nothing draws with, or this profile does not bind,
+/// is a material in the file all the same, and holds on to its textures.
+void PruneUnusedMaterials(::whiteout::mdx::Model& model, wem::Diagnostics& diagnostics) {
+    const usize count = model.materials.size();
+    std::vector<u8> used(count, 0);
+    for (const ::whiteout::mdx::Geoset& geoset : model.geosets)
+        if (geoset.materialId < count)
+            used[geoset.materialId] = 1;
+    for (const ::whiteout::mdx::RibbonEmitter& ribbon : model.ribbonEmitters)
+        if (ribbon.materialId < count)
+            used[ribbon.materialId] = 1;
+    const usize pruned = static_cast<usize>(std::count(used.begin(), used.end(), u8{0}));
+    if (pruned == 0)
+        return;
+
+    std::vector<u32> renumbered(count, 0);
+    std::vector<::whiteout::mdx::Material> kept;
+    kept.reserve(count - pruned);
+    for (usize i = 0; i < count; ++i) {
+        renumbered[i] = static_cast<u32>(kept.size());
+        if (used[i] != 0)
+            kept.push_back(std::move(model.materials[i]));
+    }
+    model.materials = std::move(kept);
+    // An id past the table named nothing before and keeps naming nothing.
+    for (::whiteout::mdx::Geoset& geoset : model.geosets)
+        if (geoset.materialId < count)
+            geoset.materialId = renumbered[geoset.materialId];
+    for (::whiteout::mdx::RibbonEmitter& ribbon : model.ribbonEmitters)
+        if (ribbon.materialId < count)
+            ribbon.materialId = renumbered[ribbon.materialId];
+    diagnostics.info(wem::DiagCode::MaterialSlotUnused,
+                     std::to_string(pruned) + " material(s) nothing draws with left out",
+                     wem::ElementRef(wem::ElementKind::Document, 0));
+}
+
 } // namespace
 
 MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& setting,
@@ -1065,6 +1122,13 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         wem::ExpandClothToBones(writable(), profile, result.diagnostics);
         wem::DropClothForProfile(writable(), profile, result.diagnostics);
     }
+    // What editing leaves behind, before the file is numbered: an event object
+    // whose animations were deleted, and the tracks that moved only in them.
+    // The second before the ladder, which clones a geoset's tracks.
+    if (wem::CarriesUnfiredEvents(*toWrite))
+        wem::DropUnfiredEvents(writable(), result.diagnostics);
+    if (!toWrite->clips.empty())
+        DropRestTracks(writable(), result.diagnostics);
 
     // The ladder, on the staged copy and never on the document
     // (EDIT_MODE_MODELLING_DESIGN.md §8.3).
@@ -1087,6 +1151,9 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         return result;
     }
     result.model = converted.take();
+    // Its textures stay as `toMdx` numbered them, one per document texture: a
+    // host that writes their files joins the two by index, and prunes after.
+    PruneUnusedMaterials(*result.model, result.diagnostics);
     return result;
 }
 

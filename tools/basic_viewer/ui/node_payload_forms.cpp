@@ -1246,11 +1246,9 @@ void EventForm(Fields& f, wem::EventPayload& event, bool warcraft) {
         f.Id("edit.panel.event_id", event.id);
         return;
     }
+    // No global sequence here: as any track's, it is the global loop the
+    // event is keyed in (Animations).
     f.Event(event);
-    // After it: a pick may have replaced the payload `event` is.
-    f.Id("edit.event.global_sequence", std::get<wem::EventPayload>(f.Tree().nodes[f.NodeIndex()].payload).id);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-        ImGui::SetTooltip("%s", T("edit.event.global_sequence.tip"));
 }
 
 void FaceFxForm(Fields& f, wem::Wc3FaceFxPayload& face) {

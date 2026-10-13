@@ -101,6 +101,10 @@ public:
     void DefaultForShot(const edit::EditSession& session, const edit::TrackRow& row, std::string token);
     /// Delete All Keys asked of @p row.
     void ClearForShot(const edit::TrackRow& row);
+    /// The Add tool armed, for a click on a curve, a rest line or a lane.
+    void AddForShot() {
+        addMode_ = true;
+    }
     void SetNormalize(bool on) {
         refitValues_ = refitValues_ || normalize_ != on;
         normalize_ = on;

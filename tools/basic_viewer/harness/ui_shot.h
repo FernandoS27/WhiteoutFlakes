@@ -105,7 +105,10 @@
 // edit-anim-dialog, edit-anim-dialog-multi (Sequences with three rows picked, on
 // Repeat), edit-anim-empty (a model with no animations), edit-anim-panel
 // (the right panel on the first light, or on the busiest bone of a model with
-// none), edit-curves-track (a track window on a rotation, beside Key
+// none), edit-anim-event (the right panel on the first event object no
+// animation fires, else on the first there is), edit-curves-event (its Events
+// track in a track window, the Add tool armed for a --ui-shot-drag/--ui-shot-drop
+// click on its lane), edit-curves-track (a track window on a rotation, beside Key
 // Properties on the same key), edit-curves-rest (a rest line, and a global
 // loop's note), edit-curves (the tool window, keys selected with their
 // handles), edit-curves-normalized (a light's intensity and colour, Normalize
@@ -298,7 +301,9 @@
 // edit-physics-wheel-empty, -bone, -body and -joint (that ragdoll, each ring
 // open over its pick; §9), edit-physics-simulate and -simulate-clip (that
 // ragdoll in Simulate over the first Death clip, 40 % in, its first body
-// picked, the Edit or the Clip tab up; EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3),
+// picked, the Edit or the Clip tab up; EDIT_MODE_PHYSICS_BAKE_DESIGN.md §3;
+// with WDX_SIM_CLIP, the animation it names on the model as its file holds
+// it, at WDX_SIM_MS),
 // -simulate-keyed (that body switched there with K), -simulate-menu (its
 // row menu held open; §5.3), -simulate-chooser (the ragdoll and its last body
 // picked, *Choose animations…* open on its members; §5.3) and -simulate-baked

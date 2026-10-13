@@ -4,6 +4,7 @@
 #include "export/lod_simplify.h"
 
 #include "export/export_common.h"
+#include "export/export_texture_set.h"
 #include "export/texture_codec.h"
 #include "export/texture_io.h"
 #include "io/mdx_model_adapter.h"
@@ -226,6 +227,9 @@ bool SaveDocumentAsMdx(renderer::RenderService* service, const wem::Document& do
         std::printf("[viewer] Save As: levels of detail: %s\n", converted.lods.line.c_str());
     if (converted.keys)
         std::printf("[viewer] Save As: keys: %s\n", io::DescribeKeyReduction(*converted.keys).c_str());
+    // `toMdx` writes an entry per document texture, read or not. This write
+    // names its textures by path, so the unread ones can go before it.
+    PruneMdxTextures(*converted.model, MdxTexturesUsed(*converted.model));
     return WriteMdxModel(service, std::move(*converted.model), outPath, dialect, exportTextures,
                          formatExt);
 }

@@ -644,6 +644,94 @@ TEST_CASE("a World of Warcraft event is left out of an .mdx, and a Warcraft III 
     CHECK(document.models[0].nodes.size() == nodeCount);
 }
 
+TEST_CASE("an .mdx is written without what editing left behind", "[wem]") {
+    // What deleting a model's Death leaves: an event object with no key, ahead
+    // of one that fires, and another a helper hangs from; a material no geoset
+    // names, ahead of the one in use; and a layer alpha and a bone turn keyed
+    // only at what they rest at.
+    mdx::Model model = QuadModel();
+    mdx::EventObject unfired;
+    unfired.node = MakeNode("SPLxHBS0", 3, mdx::Node::NodeType::EventObject, 0);
+    mdx::EventObject fired;
+    fired.node = MakeNode("SNDxDEAT", 4, mdx::Node::NodeType::EventObject, 0);
+    fired.eventTrackTimes = {500};
+    mdx::EventObject holder;
+    holder.node = MakeNode("SPNxHBF0", 5, mdx::Node::NodeType::EventObject, 0);
+    holder.node.flags = mdx::Node::NodeFlag::EventObject;
+    model.eventObjects = {unfired, fired, holder};
+    mdx::Helper held;
+    held.node = MakeNode("held", 6, mdx::Node::NodeType::Helper, 5);
+    model.helpers.push_back(held);
+    for (const f32 z : {3.0f, 4.0f, 5.0f, 6.0f})
+        model.pivotPoints.push_back({0, 0, z});
+
+    mdx::Texture spare;
+    spare.fileName = "textures\\spare.blp";
+    model.textures.push_back(spare);
+    mdx::Material unused = model.materials.front();
+    unused.layers[0].textureId = 1;
+    model.materials.insert(model.materials.begin(), unused);
+    model.geosets[0].materialId = 1;
+
+    auto& alpha = model.materials[1].layers[0].alphaTracks;
+    alpha.isUsed = true;
+    alpha.interpolationType = mdx::InterpolationType::Linear;
+    alpha.keyCount = 2;
+    alpha.timestamps = {0, 1000};
+    alpha.keys_data = {1.0f, 1.0f};
+    auto& turn = model.bones[1].node.rotationTracks;
+    turn.isUsed = true;
+    turn.interpolationType = mdx::InterpolationType::Linear;
+    turn.keyCount = 2;
+    turn.timestamps = {0, 1000};
+    turn.keys_data = {Quaternion{0, 0, 0, 1}, Quaternion{0, 0, 0, 1}};
+
+    MdxModelAdapter adapter(std::move(model));
+    const WemExportResult exported = ExportModelToWem(adapter);
+    REQUIRE(exported.ok());
+    const wem::Document& document = *exported.document;
+    const usize nodeCount = document.models[0].nodes.size();
+    const u64 keys = wem::CountKeys(document, 0);
+
+    MdxExportOptions classic;
+    classic.profile = wem::ProfileId::Wc3Classic;
+    const MdxExportResult written = ConvertWemToMdx(document, classic);
+    INFO(written.error);
+    REQUIRE(written.ok());
+
+    REQUIRE(written.model->eventObjects.size() == 1);
+    CHECK(written.model->eventObjects[0].node.name == "SNDxDEAT");
+    CHECK(written.model->eventObjects[0].eventTrackTimes == std::vector<u32>{500});
+    // The one a helper hangs from is written as its placement, so `held`
+    // keeps its parent; the other is gone, and with it its pivot.
+    REQUIRE(written.model->helpers.size() == 2);
+    const auto helperNamed = [&](const char* name) {
+        const auto& helpers = written.model->helpers;
+        return std::find_if(helpers.begin(), helpers.end(),
+                            [&](const mdx::Helper& helper) { return helper.node.name == name; });
+    };
+    REQUIRE(helperNamed("SPNxHBF0") != written.model->helpers.end());
+    REQUIRE(helperNamed("held") != written.model->helpers.end());
+    CHECK(helperNamed("held")->node.parentId == helperNamed("SPNxHBF0")->node.objectId);
+    CHECK((static_cast<u32>(helperNamed("SPNxHBF0")->node.flags) &
+           static_cast<u32>(mdx::Node::NodeFlag::EventObject)) == 0);
+    CHECK(written.model->pivotPoints.size() == 6);
+
+    REQUIRE(written.model->materials.size() == 1);
+    CHECK(written.model->geosets[0].materialId == 0);
+    CHECK(written.model->materials[0].layers[0].textureId == 0);
+    CHECK_FALSE(written.model->materials[0].layers[0].alphaTracks.isUsed);
+    CHECK(written.model->materials[0].layers[0].alpha == 1.0f);
+
+    // The move the fixture keys stays; the turn that only says "no turn" goes.
+    CHECK(written.model->bones[1].node.translationTracks.keyCount == 2);
+    CHECK_FALSE(written.model->bones[1].node.rotationTracks.isUsed);
+
+    // Out of the export's own copy: the document keeps every node and key.
+    CHECK(document.models[0].nodes.size() == nodeCount);
+    CHECK(wem::CountKeys(document, 0) == keys);
+}
+
 TEST_CASE("a source from no known format is refused rather than written empty", "[wem]") {
     // A host's own IModelSource — the shape the Max plugin has — carries no
     // parsed native model, so there is nothing for a converter to read.

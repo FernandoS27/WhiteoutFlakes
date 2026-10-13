@@ -7,7 +7,8 @@
 // of its spans in that animation (tools/common/imgui_clip_bars.h). A bar is
 // dragged to move it, by an end to resize it, by a top corner to set its ease;
 // a right click places the effect for the whole clip or in every animation, or
-// clears it. Each of those is one undo step.
+// clears it. Each of those is one undo step. More rows than its third of the
+// window holds scroll, by the wheel over the names or the bar at their edge.
 // ============================================================================
 
 #include "imgui_clip_bars.h"
@@ -55,6 +56,12 @@ private:
     tools::ClipBarsState bars_;
     f32 rulerHeight_ = 0.0f;
     f32 rowHeight_ = 0.0f;
+    /// The first row shown, and how many fit under the ruler.
+    i32 firstRow_ = 0;
+    i32 visible_ = 1;
+    /// The effect and the kick the rows were last scrolled for.
+    u32 revealedEffect_ = 0;
+    u32 revealedKick_ = 0;
     ImVec2 popupPadding_{0.0f, 0.0f};
     /// The bars drawn this frame: each one's effect and which of its spans.
     struct Drawn {

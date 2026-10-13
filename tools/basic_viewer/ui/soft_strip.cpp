@@ -17,6 +17,8 @@
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 
+#include <imgui_internal.h> // ScrollbarEx
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -121,6 +123,10 @@ void SoftStrip::Build() {
         const f32 bottom = ImGui::GetWindowPos().y + height;
         BuildBars(*session, ImVec2(width - names, std::max(bottom - top.y, 1.0f)));
         BuildMenu(*session);
+        // A pick made on the strip is in view already: its rows stay put.
+        const WorkshopState::Soft& soft = app.Edit().Workshop().soft;
+        revealedEffect_ = soft.effect;
+        revealedKick_ = soft.kick;
     }
     ImGui::End();
     ImGui::PopStyleVar();
@@ -241,11 +247,56 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
                 ImGui::GetColorU32(ImGuiCol_Border));
     const f32 frame = ImGui::GetFrameHeight();
     const f32 pad = ImGui::GetStyle().ItemSpacing.x;
+    // A row a kick of the body's Jiggle, under the effects': its marks are when
+    // it lands.
+    const std::vector<edit::SoftKick> kicks = edit::SoftKicksOf(body);
+    const wem::SoftEffect* jiggle = edit::SoftJiggleOf(body);
+    const i32 count = static_cast<i32>(body.effects.size() + kicks.size());
+    visible_ = std::max(static_cast<i32>(std::floor((bottom - at.y - rulerHeight_) / std::max(rowHeight_, 1.0f))), 1);
+    // A pick made elsewhere -- the panel's list, the view -- scrolls its row
+    // into view.
+    const auto reveal = [&](usize row) {
+        const i32 line = static_cast<i32>(row);
+        if (line < firstRow_)
+            firstRow_ = line;
+        else if (line >= firstRow_ + visible_)
+            firstRow_ = line - visible_ + 1;
+    };
+    if (soft.effect != revealedEffect_) {
+        revealedEffect_ = soft.effect;
+        for (usize r = 0; r < body.effects.size(); ++r)
+            if (body.effects[r].id == soft.effect)
+                reveal(r);
+    }
+    if (soft.kick != revealedKick_) {
+        revealedKick_ = soft.kick;
+        for (usize k = 0; k < kicks.size(); ++k)
+            if (kicks[k].id == soft.kick)
+                reveal(body.effects.size() + k);
+    }
+    // The wheel here scrolls the rows; over the bars it zooms.
+    if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + width, bottom)) &&
+        ImGui::GetIO().MouseWheel != 0.0f && bars_.drag == tools::ClipBarsState::Drag::None)
+        firstRow_ -= static_cast<i32>(ImGui::GetIO().MouseWheel);
+    firstRow_ = std::clamp(firstRow_, 0, std::max(0, count - visible_));
+    // More rows than fit: a scrollbar down the column's edge.
+    f32 right = at.x + width;
+    if (count > visible_) {
+        const f32 bar = ImGui::GetStyle().ScrollbarSize;
+        right -= bar + 1.0f;
+        ImS64 scroll = firstRow_;
+        ImGui::ScrollbarEx(ImRect(ImVec2(right, at.y + rulerHeight_), ImVec2(right + bar, bottom)),
+                           ImGui::GetID("##softrows"), ImGuiAxis_Y, &scroll, visible_, count);
+        firstRow_ = std::clamp(static_cast<i32>(scroll), 0, count - visible_);
+    }
     for (usize r = 0; r < body.effects.size(); ++r) {
         const wem::SoftEffect& effect = body.effects[r];
-        const f32 y = at.y + rulerHeight_ + static_cast<f32>(r) * rowHeight_;
-        if (y >= bottom)
+        const i32 line = static_cast<i32>(r) - firstRow_;
+        if (line < 0)
+            continue;
+        if (line >= visible_)
             break;
+        const f32 y = at.y + rulerHeight_ + static_cast<f32>(line) * rowHeight_;
         ImGui::SetCursorScreenPos(ImVec2(at.x + pad, y + (rowHeight_ - frame) * 0.5f));
         ImGui::PushID(static_cast<int>(effect.id));
         const f32 side = ImGui::GetTextLineHeight() * 0.6f;
@@ -262,7 +313,7 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
         const char* place = T("soft.strip.place");
         const f32 button = clipped && !placed ? ImGui::CalcTextSize(place).x + ImGui::GetStyle().FramePadding.x * 2.0f + pad
                                               : 0.0f;
-        const f32 w = std::max(at.x + width - pad - button - ImGui::GetCursorScreenPos().x, 10.0f);
+        const f32 w = std::max(right - pad - button - ImGui::GetCursorScreenPos().x, 10.0f);
         if (!effect.enabled)
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         if (ImGui::Selectable((effect.name + "##row").c_str(), soft.effect == effect.id, 0, ImVec2(w, frame)))
@@ -291,14 +342,14 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
         }
         ImGui::PopID();
     }
-    // A row a kick of the body's Jiggle: its marks are when it lands.
-    const std::vector<edit::SoftKick> kicks = edit::SoftKicksOf(body);
-    const wem::SoftEffect* jiggle = edit::SoftJiggleOf(body);
     for (usize k = 0; k < kicks.size() && jiggle != nullptr; ++k) {
         const u32 id = kicks[k].id;
-        const f32 y = at.y + rulerHeight_ + static_cast<f32>(body.effects.size() + k) * rowHeight_;
-        if (y >= bottom)
+        const i32 line = static_cast<i32>(body.effects.size() + k) - firstRow_;
+        if (line < 0)
+            continue;
+        if (line >= visible_)
             break;
+        const f32 y = at.y + rulerHeight_ + static_cast<f32>(line) * rowHeight_;
         ImGui::SetCursorScreenPos(ImVec2(at.x + pad, y + (rowHeight_ - frame) * 0.5f));
         ImGui::PushID(static_cast<int>(id));
         const f32 side = ImGui::GetTextLineHeight() * 0.6f;
@@ -312,7 +363,7 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
         std::snprintf(name, sizeof name, T("soft.kick.name"), static_cast<unsigned>(k + 1));
         const char* here = T("soft.kick.here");
         const f32 button = clipped ? ImGui::CalcTextSize(here).x + ImGui::GetStyle().FramePadding.x * 2.0f + pad : 0.0f;
-        const f32 w = std::max(at.x + width - pad - button - ImGui::GetCursorScreenPos().x, 10.0f);
+        const f32 w = std::max(right - pad - button - ImGui::GetCursorScreenPos().x, 10.0f);
         if (ImGui::Selectable((std::string(name) + "##row").c_str(), soft.kick == id, 0, ImVec2(w, frame))) {
             soft.kick = id;
             soft.effect = jiggle->id;
@@ -361,8 +412,16 @@ void SoftStrip::BuildBars(edit::EditSession& session, ImVec2 size) {
     drawn_.clear();
     labels_.clear();
     std::vector<ClipBar> bars;
+    // The line a row is drawn on, as the names scrolled them; -1 off the strip.
+    const auto lineOf = [&](usize row) {
+        const i32 line = static_cast<i32>(row) - firstRow_;
+        return line >= 0 && line < visible_ ? line : -1;
+    };
     for (usize r = 0; clipped && r < body.effects.size(); ++r) {
         const wem::SoftEffect& effect = body.effects[r];
+        const i32 line = lineOf(r);
+        if (line < 0)
+            continue;
         // A drag shows its own spans until it is let go.
         const std::vector<wem::SoftSpan> spans = dragEffect_ == effect.id
                                                      ? dragSpans_
@@ -375,7 +434,7 @@ void SoftStrip::BuildBars(edit::EditSession& session, ImVec2 size) {
             bar.color = EffectColour(r);
             bar.derived = true;
             bar.movable = bar.startEdge = bar.endEdge = bar.blends = false;
-            bar.row = static_cast<i32>(r);
+            bar.row = line;
             bar.dimmed = !effect.enabled;
             bars.push_back(bar);
             drawn_.push_back({effect.id, 0, true});
@@ -391,7 +450,7 @@ void SoftStrip::BuildBars(edit::EditSession& session, ImVec2 size) {
             bar.color = EffectColour(r);
             bar.selected = soft.effect == effect.id;
             bar.dimmed = !effect.enabled;
-            bar.row = static_cast<i32>(r);
+            bar.row = line;
             bars.push_back(bar);
             drawn_.push_back({effect.id, static_cast<u32>(s), false});
             labels_.push_back(effect.name);
@@ -402,6 +461,9 @@ void SoftStrip::BuildBars(edit::EditSession& session, ImVec2 size) {
     const wem::SoftEffect* jiggle = edit::SoftJiggleOf(body);
     for (usize k = 0; k < kicks.size(); ++k) {
         const u32 id = kicks[k].id;
+        const i32 line = lineOf(body.effects.size() + k);
+        if (line < 0)
+            continue;
         const std::vector<wem::SoftSpan> spans =
             dragEffect_ == id ? dragSpans_ : wem::SoftSpansOf(document, model, soft.clip, body.id, id);
         for (usize s = 0; s < spans.size(); ++s) {
@@ -412,7 +474,7 @@ void SoftStrip::BuildBars(edit::EditSession& session, ImVec2 size) {
             bar.selected = soft.kick == id;
             bar.dimmed = jiggle != nullptr && !jiggle->enabled;
             bar.startEdge = bar.endEdge = bar.blends = false;
-            bar.row = static_cast<i32>(body.effects.size() + k);
+            bar.row = line;
             bars.push_back(bar);
             drawn_.push_back({id, static_cast<u32>(s), false});
             labels_.emplace_back();
@@ -428,10 +490,10 @@ void SoftStrip::BuildBars(edit::EditSession& session, ImVec2 size) {
             soft.effect = id;
         }
     };
-    const auto rowId = [&](i32 row) -> u32 {
-        if (row < 0 || static_cast<usize>(row) >= rowCount)
+    const auto rowId = [&](i32 line) -> u32 {
+        if (line < 0 || static_cast<usize>(line + firstRow_) >= rowCount)
             return 0;
-        const usize r = static_cast<usize>(row);
+        const usize r = static_cast<usize>(line + firstRow_);
         return r < body.effects.size() ? body.effects[r].id : kicks[r - body.effects.size()].id;
     };
     for (usize i = 0; i < bars.size(); ++i)
@@ -446,7 +508,7 @@ void SoftStrip::BuildBars(edit::EditSession& session, ImVec2 size) {
     in.minLabelSpacing = ui::kTimelineLabelSpacing;
     in.editable = clipped;
     in.note = !clipped ? T("soft.strip.rest.note") : body.effects.empty() ? T("soft.strip.none") : nullptr;
-    in.rowCount = static_cast<i32>(std::max<usize>(rowCount, 1));
+    in.rowCount = std::clamp(static_cast<i32>(rowCount) - firstRow_, 1, visible_);
     in.fromZero = true;
     const tools::ClipBarsResult result = tools::ClipBars("##softbars", in, bars_, size);
 

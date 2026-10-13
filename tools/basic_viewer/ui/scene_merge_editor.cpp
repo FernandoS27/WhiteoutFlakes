@@ -194,6 +194,9 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
     const Vector3f pivot = model.nodes.nodes[group.root].pivot;
 
     ImGui::SeparatorText(T("merge.place"));
+    // A scope of their own: Rotate and Scale read as the Turn and Scale
+    // buttons below do, in most languages.
+    ImGui::PushID("tool");
     const auto tool = [&](edit::TransformTool which, const char* key, const char* tip, hotkeys::Hotkey hotkey) {
         if (ImGui::RadioButton(T(key), ws.mergeTool == which))
             ws.mergeTool = which;
@@ -204,6 +207,7 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
     tool(edit::TransformTool::Rotate, "edit.rotate", "merge.tool.rotate.tip", hotkeys::Hotkey::Rotate);
     ImGui::SameLine();
     tool(edit::TransformTool::Scale, "edit.scale", "merge.tool.scale.tip", hotkeys::Hotkey::Scale);
+    ImGui::PopID();
 
     // The helper's pivot is where the group stands; typing it moves the group.
     if (!positionActive_) {
