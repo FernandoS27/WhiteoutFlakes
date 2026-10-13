@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: a sword in the knight&#x27;s hand - WhiteoutFlakes Guide</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view bar</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Edit Mode</a>
+<button class="fold" type="button" aria-label="Show or hide this section&#x27;s pages" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">The eleven workspaces</a>
+<a class="sec" href="edit-mode.html#enter">Getting in, saving, getting out</a>
+<a class="sec" href="edit-mode.html#apply">Apply, Undo and Redo</a>
+<a class="sec" href="edit-mode.html#select">Selecting</a>
+<a class="sec" href="edit-mode.html#gizmo">Move, Rotate and Scale</a>
+<a class="sec" href="edit-mode.html#wheel">The wheel</a>
+<a class="sec" href="edit-mode.html#tools">Tools that show first and change after</a>
+<a class="sec" href="edit-mode.html#keys">Keys the workspaces share</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodes</a>
+<a class="sec" href="nodes.html#for">What it is for</a>
+<a class="sec" href="nodes.html#controls">The controls that matter most</a>
+<a class="sec" href="nodes.html#setup">Setting it up</a>
+<a class="sec" href="nodes.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">What it is for</a>
+<a class="sec" href="mesh.html#controls">The controls that matter most</a>
+<a class="sec" href="mesh.html#setup">Setting it up</a>
+<a class="sec" href="mesh.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">What it is for</a>
+<a class="sec" href="uv.html#controls">The controls that matter most</a>
+<a class="sec" href="uv.html#setup">Setting it up</a>
+<a class="sec" href="uv.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normals</a>
+<a class="sec" href="normals.html#for">What it is for</a>
+<a class="sec" href="normals.html#controls">The controls that matter most</a>
+<a class="sec" href="normals.html#setup">Setting it up</a>
+<a class="sec" href="normals.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">What it is for</a>
+<a class="sec" href="skin.html#controls">The controls that matter most</a>
+<a class="sec" href="skin.html#setup">Setting it up</a>
+<a class="sec" href="skin.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physics</a>
+<a class="sec" href="physics.html#for">What it is for</a>
+<a class="sec" href="physics.html#modes">Two modes</a>
+<a class="sec" href="physics.html#controls">The controls that matter most</a>
+<a class="sec" href="physics.html#setup">Setting it up</a>
+<a class="sec" href="physics.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materials</a>
+<a class="sec" href="materials.html#for">What it is for</a>
+<a class="sec" href="materials.html#controls">The controls that matter most</a>
+<a class="sec" href="materials.html#setup">Setting it up</a>
+<a class="sec" href="materials.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effects</a>
+<a class="sec" href="effects.html#for">What it is for</a>
+<a class="sec" href="effects.html#controls">The controls that matter most</a>
+<a class="sec" href="effects.html#setup">Setting it up</a>
+<a class="sec" href="effects.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">What it is for</a>
+<a class="sec" href="animations.html#controls">The controls that matter most</a>
+<a class="sec" href="animations.html#setup">Setting it up</a>
+<a class="sec" href="animations.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profiles</a>
+<a class="sec" href="profiles.html#for">What it is for</a>
+<a class="sec" href="profiles.html#controls">The controls that matter most</a>
+<a class="sec" href="profiles.html#setup">Setting it up</a>
+<a class="sec" href="profiles.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Workshop</a>
+<a class="sec" href="workshop.html#for">What it is for</a>
+<a class="sec" href="workshop.html#tools">The tools</a>
+<a class="sec" href="workshop.html#anim-transfer">Anim Transfer</a>
+<a class="sec" href="workshop.html#track-sets">Track Sets</a>
+<a class="sec" href="workshop.html#pose-stages">Pose Stages</a>
+<a class="sec" href="workshop.html#anim-layers">Anim Layers</a>
+<a class="sec" href="workshop.html#reduce-keys">Reduce Keys</a>
+<a class="sec" href="workshop.html#soft-body">Soft Body</a>
+<a class="sec" href="workshop.html#scene-rescale">Scene Rescaler</a>
+<a class="sec" href="workshop.html#scene-merge">Scene Merger</a>
+<a class="sec" href="workshop.html#fracture">Fracture</a>
+<a class="sec" href="workshop.html#extents">Extents</a>
+<a class="sec" href="workshop.html#portrait">Portrait Maker</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>A house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>A UV map for the house</a>
+<a class="sec" href="tutorial-uv.html#tools">What it uses</a>
+<a class="sec" href="tutorial-uv.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Into the UV workspace</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. See where the map breaks</a>
+<a class="sec" href="tutorial-uv.html#base">4. The first seam: round the base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Three more loops</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Take a cut out: the gable</a>
+<a class="sec" href="tutorial-uv.html#roof">7. The roof, and the short edges</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Flatten and pack: Quick unwrap</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Rings</a>
+<a class="sec" href="tutorial-uv.html#save">10. Check, and save</a>
+<a class="sec" href="tutorial-uv.html#paint">What next: paint it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materials and normals for the house</a>
+<a class="sec" href="tutorial-materials.html#tools">What it uses</a>
+<a class="sec" href="tutorial-materials.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-materials.html#profile">2. A profile for Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Bring in the painting</a>
+<a class="sec" href="tutorial-materials.html#material">4. The material</a>
+<a class="sec" href="tutorial-materials.html#second">5. A second material, for Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Give the mesh its material</a>
+<a class="sec" href="tutorial-materials.html#look">7. Look at it two more ways</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Bend it a little</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normals and tangents</a>
+<a class="sec" href="tutorial-materials.html#save">10. See it whole, and save</a>
+<a class="sec" href="tutorial-materials.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>A mana elemental</a>
+<a class="sec" href="tutorial-mana.html#tools">What it uses</a>
+<a class="sec" href="tutorial-mana.html#open">1. Open the Water Elemental</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Into Edit Mode, and to Materials</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Bring in the fifty frames</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Give the body the first frame</a>
+<a class="sec" href="tutorial-mana.html#normal">5. The same for the normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Set the frames playing</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. The normal map&#x27;s set</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Open the TVAnim Editor</a>
+<a class="sec" href="tutorial-mana.html#global">9. A global loop to key it on</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Two keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Ease it in and out</a>
+<a class="sec" href="tutorial-mana.html#play">12. Play it</a>
+<a class="sec" href="tutorial-mana.html#next">13. Keep it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>A rest pose for the grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">What it uses</a>
+<a class="sec" href="tutorial-repose.html#open">1. Open the grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Into Edit Mode, and to Nodes</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Turn on Reposing, and solve</a>
+<a class="sec" href="tutorial-repose.html#head">4. Lift the head</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Turn the head to the front</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Bring the hands out</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Make it the rest</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Play it</a>
+<a class="sec" href="tutorial-repose.html#save">Then save it</a>
+<a class="sec" href="tutorial-repose.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>A soft body for the water elemental</a>
+<a class="sec" href="tutorial-soft.html#tools">What it uses</a>
+<a class="sec" href="tutorial-soft.html#open">1. Open the water elemental</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Into Edit Mode, and to the tool</a>
+<a class="sec" href="tutorial-soft.html#points">3. Choose what goes soft</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. The lumps</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. A ripple, in every animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Squash and stretch, in seven animations</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. A jiggle, for the walk and the attack</a>
+<a class="sec" href="tutorial-soft.html#attack">8. A stronger squash for the attack</a>
+<a class="sec" href="tutorial-soft.html#birth">9. A birth out of a puddle</a>
+<a class="sec" href="tutorial-soft.html#sway">10. A sway for Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. A wobble and a blob for Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. A death that drips</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Bake</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Play it</a>
+<a class="sec" href="tutorial-soft.html#save">15. Save it</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Look at the bones</a>
+<a class="sec" href="tutorial-soft.html#next">What next</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>A sword in the knight&#x27;s hand</a>
+<a class="sec" href="tutorial-sword.html#tools">What it uses</a>
+<a class="sec" href="tutorial-sword.html#open">1. Open the knight</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Find the sword&#x27;s bone</a>
+<a class="sec" href="tutorial-sword.html#link">3. Link the sword to the hands</a>
+<a class="sec" href="tutorial-sword.html#rides">4. See it ride the hand</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Seat the grip in the fist</a>
+<a class="sec" href="tutorial-sword.html#copy">6. The next animation: Copy Key</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. All the others: Multicopy Keys</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Let the link be keyed</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Two hands in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: the hand lets go</a>
+<a class="sec" href="tutorial-sword.html#physics">11. What the sample&#x27;s physics holds</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simulate the death</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Bake</a>
+<a class="sec" href="tutorial-sword.html#keys">14. The death, as keys</a>
+<a class="sec" href="tutorial-sword.html#save">15. Save it</a>
+<a class="sec" href="tutorial-sword.html#next">What next</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-sword">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: a sword in the knight's hand</h1>
+<p class="standfirst">This knight comes with a sword it does not hold. The blade hangs in the air beside it, and stays there while the knight stands, walks and dies. A constraint puts the sword in the hand without making it part of the arm. One key seats the grip in the fist, and is copied to every animation. Two more share it between both hands, and one lets it go. Then the model's physics takes it from the hand to the ground, and a bake writes the fall down as keys. Fifteen steps through <span class="ui">Nodes</span>, <span class="ui">Animations</span> and <span class="ui">Physics</span>, each with a clip you can play.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/sword-before-play.webp"><img src="../img/sword-before.webp" width="540" height="387" loading="lazy" alt="The knight in Preview, seen from the front and standing at ease in dark blue armour with red shoulder plates. A two-handed sword hangs in the air beside its left hand, touching nothing."></a>
+    <figcaption>Before: the knight plays <code>Stand 1</code>, and its sword stays where the file left it.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/sword-after-play.webp"><img src="../img/sword-after.webp" width="540" height="387" loading="lazy" alt="The knight lying on its back on the grid at the end of its death, and the sword lying flat on the ground beside it, with a dotted line through the air marking the way it fell."></a>
+    <figcaption>After: in <code>Death 1</code> the hand lets go, and the sword falls and comes to rest.</figcaption>
+  </figure>
+</div>
+<p>A bone has one parent, and it is the same in every animation. That suits an arm and does not suit a sword, which belongs to one hand in one animation, to both in another, and to nobody once its owner is dead. A <strong>constraint</strong> is a second way for one node to drive another, and it can be keyed: the kind used here, a <span class="ui">Link</span>, has the sword ride whichever bones it is told to, by shares that each animation sets for itself. What a link cannot do is make the sword fall. That is the work of a <strong>body</strong>, and this model already has one round its sword.</p>
+<p>The steps follow a recording, and each names what was pressed and why it works. It needs no game. The knight is <code>two_handed_obsidian_knight.wem</code> in the <code>samples</code> folder that comes with the program, with its textures in the folders beside it, and <code>two_handed_obsidian_knight_sword_set.wem</code> in the same folder is the model as the recording saves it at the end. The sample comes with its physics made: a ragdoll for the knight, a body for the sword, and a death that drops both. Making those is not part of this page. If the window's parts are new to you, read <a href="index.html">The window</a> first, and <a href="animations.html">Animations</a> for the workspace most of this happens in.</p>
+<div class="note"><p><strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The clips carry no sound, and pauses have been shortened.</p></div>
+<div class="note warn"><p><strong>A box edged in amber is a warning.</strong> There is one below, in step 10, about a press the recording makes and the step does not need.</p></div>
+
+<h2 id="tools">What it uses</h2>
+<p>Eight things, in the program's own words. The steps below say when each is pressed.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Tool</th><th>Where</th><th>What the program says of it</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Add constraint</span></td><td>The <span class="ui">Node</span> panel's <span class="ui">Edit</span> tab, in <span class="ui">Nodes</span></td><td>A constraint that drives this node from other nodes; add its sources below</td><td></td></tr>
+      <tr><td>The tick beside a source</td><td>A row under <span class="ui">Sources</span>, in the same tab</td><td>The sources carry the node blended by their values, which add up to 1 at most in list order; its own parent carries the rest. Each animation keys Enabled in the Curve Editor</td><td></td></tr>
+      <tr><td><span class="ui">Set Key</span></td><td>The timeline under the view, in <span class="ui">Animations</span></td><td>Key the selected nodes where they are now, on the channels the filter shows</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copy Key</span></td><td>The timeline under the view, in <span class="ui">Animations</span></td><td>Copy the selected nodes&#x27; pose from another time or animation to a key at the playhead. The window opens on the last source it copied from.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Multicopy Keys</span></td><td>The timeline under the view, in <span class="ui">Animations</span></td><td>Copy the selected nodes&#x27; pose from one time to several at once: the start, the end or a time of your choice in each animation you tick.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">List</span></td><td>The ribbon's <span class="ui">Selection</span> group</td><td>Select from a list of every node in the model: pick rows in the tree (Ctrl and Shift add), then Select.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Simulate</span></td><td>The ribbon's <span class="ui">Mode</span> group, in <span class="ui">Physics</span></td><td>Play a clip with its physics, and see which bodies the simulation owns when.</td><td></td></tr>
+      <tr><td><span class="ui">Bake all</span></td><td>The ribbon's <span class="ui">Bake</span> group, in <span class="ui">Simulate</span> mode</td><td>Bakes every clip set up for the bake, each after the clips it comes from and goes to.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Four words carry the page. A <strong>constraint</strong> poses one node from others. A <strong>source</strong> is one of those others: here, a hand. A <strong>key</strong> is a value written at one moment of one animation, and what an animation has no key for, it plays as the model rests. A <strong>body</strong> is a bone given a shape and a mass, which physics can move in place of the animation.</p>
+<p>Nothing here is hard to take back. Every press is one step for <span class="ui">Undo</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), and the file on disk is not touched until step 15.</p>
+
+<h2 id="open">1. Open the knight</h2>
+<ol>
+  <li>Press <span class="ui">Open</span> in the ribbon (<kbd>Ctrl</kbd>+<kbd>O</kbd>) and choose <code>two_handed_obsidian_knight.wem</code> in the <code>samples</code> folder.</li>
+  <li>A box asks which profile to open it as: "A WEM file can carry one material set per profile over the same geometry. Which one should this model be opened as?" This file carries two, <span class="ui">Warcraft III (Classic)</span> and <span class="ui">Warcraft III (Reforged)</span>, each marked "in the file". Choose <span class="ui">Warcraft III (Reforged)</span>, as the recording does, and press <span class="ui">Open</span>.</li>
+  <li>The knight stands in <span class="ui">Preview</span> and plays <code>Stand 1</code>. A <code>.wem</code> file is a document already, so the rail's workspaces are open to it at once, and the top right of the window reads "Editing as Warcraft III (Reforged)".</li>
+  <li>Turn the view round it, as the clip at the top of the page does. The knight breathes and shifts its weight. The sword hangs in the air beside its left hand and takes no part. The <span class="ui">Animation</span> list in the ribbon holds 23 animations, and the sword is where it is in every one of them.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-open-play.webp"><img src="../img/sword-open.webp" width="1280" height="740" loading="lazy" alt="The knight in Preview from the front, small in a wide view, with the sword in the air to the right of it and one tab above the view."></a>
+  <figcaption><span class="ui">Open</span>, the question, and the knight in <span class="ui">Preview</span>.</figcaption>
+</figure>
+
+<h2 id="bone">2. Find the sword's bone</h2>
+<ol>
+  <li>On the rail, choose <span class="ui">Nodes</span>. The model stops playing and stands as it rests, with its arms out and down, and its skeleton is drawn over it.</li>
+  <li>Turn the view to the knight's left, where the sword is, and rest the pointer on the grip. A label names the node under it, <code>Wep01_L0_0_jnt</code>, and under the name says what it hangs from, <span class="ui">(root)</span>, and that it has one child.</li>
+  <li>Click it. The panel opens its <span class="ui">Edit</span> tab on it. Under <span class="ui">Identity</span>, <span class="ui">Kind</span> reads <span class="ui">Bone</span> and <span class="ui">Parent</span> reads <span class="ui">(root)</span>. That is why the sword stays put: its bone hangs from nothing, and no animation has a key for it.</li>
+  <li>Scroll the panel to its foot. The last section is <span class="ui">Constraints</span>, with one box, <span class="ui">Add constraint</span>, and the line "No constraint drives this node."</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bone-play.webp"><img src="../img/sword-bone.webp" width="1280" height="785" loading="lazy" alt="Nodes, with the knight at rest seen from its left and its skeleton drawn in white. The sword's bone is selected and carries the move gizmo, and the panel shows its name, Wep01_L0_0_jnt, its kind, Bone, its parent, (root), and where it rests."></a>
+  <figcaption><span class="ui">Nodes</span>, a click on the sword's grip, and the panel on its bone.</figcaption>
+</figure>
+<div class="note"><p><strong>The pieces on the ground.</strong> The red and white strips lying on the grid beside the knight, and the white card with them, are a small mesh of the model's own, <code>classic_gutz_from_SD</code>. They have nothing to do with these steps.</p></div>
+
+<h2 id="link">3. Link the sword to the hands</h2>
+<p>The constraint goes on the node that is to be moved, and names the nodes that move it.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-link-play.webp"><img src="../img/sword-link.webp" width="524" height="940" loading="lazy" alt="The Node panel scrolled to its Constraints section: the box Add constraint, grey text about constraints, the fold Link 1 with Enabled ticked and a Remove button, and under Sources two rows, arm_L0_end_jnt [10] ticked and arm_R0_end_jnt [34] not, above the box Add source."></a>
+    <figcaption>A <span class="ui">Link</span>, two sources, and one tick.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Open <span class="ui">Add constraint</span>. It offers four kinds: <span class="ui">Position</span>, <span class="ui">Orientation</span>, <span class="ui">Look At</span> and <span class="ui">Link</span>. Choose <span class="ui">Link</span>. A fold named <code>Link 1</code> appears under a few lines of grey text, with a tick, <span class="ui">Enabled</span>, a <span class="ui">Remove</span> button, the word <span class="ui">Sources</span> and a second box, <span class="ui">Add source</span>.</li>
+      <li>Open <span class="ui">Add source</span>. The list starts with <span class="ui">World</span> and goes on with every node the sword could ride, each with its number in the model. Choose <code>arm_L0_end_jnt</code>, the left hand.</li>
+      <li>Open it again and choose <code>arm_R0_end_jnt</code>, the right hand. It is a long way down the list, past the left hand's fingers and thumb.</li>
+      <li>Each source is now a row with its own tick, and both ticks are empty. A source that is not ticked carries nothing, so the link does nothing yet.</li>
+      <li>Tick <code>arm_L0_end_jnt</code>. Nothing moves in the view, and that is right: a link keeps the node where it stands when a source takes it. From here on the sword goes where the left hand goes.</li>
+    </ol>
+  </div>
+</div>
+<ul>
+  <li><strong><span class="ui">Enabled</span> and <span class="ui">Remove</span></strong> are for the whole constraint: the first turns it off without losing it, and the second takes it out.</li>
+  <li><strong>The tick</strong> before a source's name is what it carries where no key says otherwise. Its tooltip: "The sources carry the node blended by their values, which add up to 1 at most in list order; its own parent carries the rest. Each animation keys Enabled in the Curve Editor"</li>
+  <li><strong>The x and the arrow</strong> before the tick. The x: "Stop reading this source, and drop its weight&#x27;s keys" The arrow: "Open this node, selected, in the workspace that edits it"</li>
+</ul>
+<div class="note"><p><strong>Not the ribbon's <span class="ui">Link</span>.</strong> That button, in the ribbon's <span class="ui">Hierarchy</span> group, gives a node a new parent, once and for every animation. The constraint leaves the sword's bone hanging from nothing, as it was, and that is what lets it change hands and be let go later.</p></div>
+<div class="note"><p><strong>Which bone is the hand?</strong> Rest the pointer on a part of the model in the view, and the label names the node under it and that node's parent. Over the knight's left thumb it reads <code>thumb_L0_0_jnt</code> and, under that, <code>arm_L0_end_jnt</code>. The recording checks the hand this way after the link is made, and it is as good a way to find a source before.</p></div>
+
+<h2 id="rides">4. See it ride the hand</h2>
+<ol>
+  <li>On the rail, choose <span class="ui">Animations</span>. A timeline opens under the view on <code>Stand 1</code>, stopped at its first frame: the readout over it says "0 / 90".</li>
+  <li>The knight stands in the animation's first pose, and the sword has come with its hand. It lies across the left shoulder with its grip outside the fist, as far from the hand as it is at rest.</li>
+  <li>Look at the panel, which is now the <span class="ui">Animation</span> panel. Under <span class="ui">Transform</span> it lists the bone's <span class="ui">Position</span>, <span class="ui">Rotation</span> and <span class="ui">Scale</span>, and under <span class="ui">Constraints</span> three rows more: <code>Link 1 · Weight</code>, and one for each source. Those are the link's own tracks, and steps 8 to 10 key them.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rides-play.webp"><img src="../img/sword-rides.webp" width="1280" height="785" loading="lazy" alt="Animations, with the knight in the first pose of Stand 1 seen from the front. The sword lies across its left shoulder, near the hand and outside it, and carries the move gizmo. The panel lists Position, Rotation and Scale, and three rows under Constraints."></a>
+  <figcaption><span class="ui">Animations</span>: the sword rides the hand, from outside it.</figcaption>
+</figure>
+
+<h2 id="seat">5. Seat the grip in the fist</h2>
+<p>In <span class="ui">Nodes</span> a drag of the gizmo moves where a node rests. In <span class="ui">Animations</span> the same drag writes a key at the playhead, and where the node rests stays as it was. The playhead is on frame 0 of <code>Stand 1</code>, so that is where the keys of this step go.</p>
+<ol>
+  <li>With <span class="ui">Move</span> in hand (<kbd>W</kbd>), drag one of the small squares between the gizmo's arrows. A square moves the bone along two axes at once, and two numbers beside the gizmo count the move. The recording stops at "-15.32, +2.58", with the grip over the hand.</li>
+  <li>Turn the view to the knight's back and close in on the fist, where the fit can be judged, and drag again. The panel's <span class="ui">Position</span> reads 0.000, -15.618 and 1.773.</li>
+  <li>From the side, drag the arrow that slides the sword along its own length until the guard sits on the fist. The number beside it reads "X -3.94", and <span class="ui">Position</span> ends at -3.935, -15.618 and 1.773.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-move-play.webp"><img src="../img/sword-move.webp" width="1280" height="785" loading="lazy" alt="A close view from the knight's right side: the sword's grip passes through the left fist with the guard resting on it, and the move gizmo sits on the bone with the readout X -3.94 beside it."></a>
+  <figcaption>Three drags, with the view turned between them.</figcaption>
+</figure>
+<ol start="4">
+  <li>Press <span class="ui">Rotate</span> (<kbd>E</kbd>). The arrows give way to three rings. Drag one a few degrees, then another, until the blade leans over the shoulder and the grip fills the fist. Neither turn in the recording is as much as five degrees.</li>
+  <li>Turn the view all the way round the knight and look at the fist from the back and the front before you go on.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rotate-play.webp"><img src="../img/sword-rotate.webp" width="1280" height="785" loading="lazy" alt="The knight from the front in the first pose of Stand 1: the sword's grip is in the left fist and the blade runs up over the left shoulder, with the rotate rings round the bone."></a>
+  <figcaption><span class="ui">Rotate</span>, two small turns, and a look from every side.</figcaption>
+</figure>
+<div class="note"><p><strong>By eye, or by number.</strong> The figures are the recording's, found by dragging. To have the same grip, type them: double-click a field in the panel and enter the value. They are -3.935, -15.618 and 1.773 for <span class="ui">Position</span>, and 0.37°, 4.54° and -4.70° for <span class="ui">Rotation</span>, which is how the panel gives this key from step 6 on. Straight after the drags it shows 0.34° and 4.17°. The fields key as the gizmo does. Their tooltip: "Changing this value keys the track at the playhead" And one key is enough for a whole animation. A track with a single key holds that value from the first frame to the last, so the sword sits like this through all of <code>Stand 1</code>.</p></div>
+
+<h2 id="copy">6. The next animation: <span class="ui">Copy Key</span></h2>
+<ol>
+  <li>Open the box at the left end of the timeline, which reads <code>Stand 1</code>, and choose <code>Stand 2</code>. The readout says "0 / 148". The sword is outside the fist again, and the panel's <span class="ui">Position</span> is back at 0. The grip of step 5 is a key, and a key belongs to one animation.</li>
+  <li>Press <span class="ui">Copy Key</span>, the first button to the right of <span class="ui">Set Key</span> (<kbd>Shift</kbd>+<kbd>K</kbd>): "Copy the selected nodes&#x27; pose from another time or animation to a key at the playhead. The window opens on the last source it copied from."</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-copy-box.webp" width="408" height="232" loading="lazy" alt="The Copy Key window: Stand 2 in the Source box, 0 as the source time in frames, 0 as the destination with a Playhead button beside it, Position and Rotation ticked, Scale and Mirror not, and the buttons OK and Cancel.">
+    <figcaption>The window as it opens.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>The window opens with the animation you are in as its <span class="ui">Source</span>. Open that box and choose <code>Stand 1</code>. Leave the rest as it comes: the source time 0, the destination 0, which is where the playhead is, and the ticks on <span class="ui">Position</span> and <span class="ui">Rotation</span>.</li>
+      <li>Press <span class="ui">OK</span>. The sword jumps into the fist, the panel reads -3.935, -15.618 and 1.773 again, with 0.37°, 4.54° and -4.70° under them, and a key shows at frame 0 of the timeline.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-copy-play.webp"><img src="../img/sword-copy.webp" width="1280" height="785" loading="lazy" alt="Animations on Stand 2 after the copy: the knight from the front with the sword's grip in its left fist, and the panel reading the same position and rotation as in Stand 1."></a>
+  <figcaption><code>Stand 2</code>, the window, and the grip copied over from <code>Stand 1</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>It copies a pose, and a pose need not be a key.</strong> The source can be any moment of any animation, keyed or not: the window reads where the selected nodes are at that moment and writes it as a key at the destination. <span class="ui">Mirror</span> writes it to the nodes of the other side instead.</p></div>
+
+<h2 id="multicopy">7. All the others: <span class="ui">Multicopy Keys</span></h2>
+<ol>
+  <li>Choose <code>Stand 4</code> in the timeline's box. The sword is out of the fist once more, and there are twenty animations after this one.</li>
+  <li>Press <span class="ui">Multicopy Keys</span>, the next button along (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>): "Copy the selected nodes&#x27; pose from one time to several at once: the start, the end or a time of your choice in each animation you tick."</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="The Multicopy Keys window: Stand 1 as the source at frame 0, and under Destinations a table of animations with the columns Start, End and Time (frame), every row ticked under Start, the line Places: 21, animations: 21, the ticks Position and Rotation, and the buttons OK and Cancel.">
+    <figcaption>The window, ticked and scrolled to the end of its list.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>This window opens on the last source a copy was taken from, so <span class="ui">Source</span> reads <code>Stand 1</code> already, at frame 0. Under <span class="ui">Destinations</span> is a table with a row for each animation and three places a key can go in it: its <span class="ui">Start</span>, its <span class="ui">End</span>, and a time you type.</li>
+      <li>The first row, <span class="ui">All shown</span>, ticks a whole column. Tick its <span class="ui">Start</span>. The line under the table changes from "Tick where the key goes." to "Places: 23, animations: 23".</li>
+      <li>Take the tick off <code>Stand 1</code>, which is the source itself, and off <code>Stand 2</code>, which has its key. The line reads "Places: 21, animations: 21". Press <span class="ui">OK</span>. <code>Stand 4</code> shows the sword in the fist, and so does every animation in the list.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-multicopy-play.webp"><img src="../img/sword-multicopy.webp" width="1280" height="785" loading="lazy" alt="Animations on Stand 4 after the copy: the knight from the front, the sword in its left fist, and the panel reading the grip's position and rotation."></a>
+  <figcaption><code>Stand 4</code>, the table, one tick for a column, and two taken off.</figcaption>
+</figure>
+<div class="note"><p><strong>Or once, at rest.</strong> A grip that is the same in every animation can be set without a key at all. With the link made, a move of the sword's bone in <span class="ui">Nodes</span> changes where it rests, and the link carries that into every animation at once. The recording does not do this. Keys are the way to go when one animation wants a grip of its own, and they are what this page is here to show. Do one or the other: a rest that is moved and a key on top of it add up.</p></div>
+
+<h2 id="tracks">8. Let the link be keyed</h2>
+<p>So far the link is the same in every animation: the left hand has the sword, always. To change that in one animation, its tracks need keys, and a track takes no key until it is told how to go from one key to the next.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-tracks-play.webp"><img src="../img/sword-tracks.webp" width="524" height="700" loading="lazy" alt="The Animation panel on the sword's bone in Stand 1: Position and Rotation with their values, and under Constraints the rows Link 1 · Weight, Link 1 · arm_L0_en and Link 1 · arm_R0_en, each with a box reading Don't Interpolate and the values 1.000, 1.000 and 0.000."></a>
+    <figcaption>Three boxes, from <span class="ui">None</span> to <span class="ui">Don&#x27;t Interpolate</span>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Choose <code>Stand 1</code> in the timeline's box again.</li>
+      <li>In the panel, under <span class="ui">Constraints</span>, the row <code>Link 1 · Weight</code> has a box that reads <span class="ui">None</span> and a dimmed value under it. Open the box and choose <span class="ui">Don&#x27;t Interpolate</span>. The box's tooltip says how far the choice reaches, "Changes this attribute in every animation", and the choice's own says what it does here: "Animates this track: keys this animation at 0 with its current value"</li>
+      <li>Do the same in the two rows under it. They are named for the sources, cut short by the panel's width: <code>Link 1 · arm_L0_en</code> and <code>Link 1 · arm_R0_en</code>. All three values can now be typed in, and they read 1.000, 1.000 and 0.000: the link at full weight, the left hand holding, the right hand not.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Why <span class="ui">Don&#x27;t Interpolate</span>.</strong> It holds a key's value until the next key and then changes at once, which is what a grip does. The other choices would slide a share from one key to the next over the frames between them.</p></div>
+
+<h2 id="ready">9. Two hands in <code>Stand Ready 1</code></h2>
+<ol>
+  <li>Open the timeline's box and choose <code>Stand Ready 1</code>, near the end of the list. The knight stands square, with the sword upright in front of its chest and both fists at the grip. Only the left one is carrying it.</li>
+  <li>Double-click the value under <code>Link 1 · arm_L0_en</code>, type 0.5 and press <kbd>Enter</kbd>. The field's tooltip says what that does: "Changing this value keys the track at the playhead"</li>
+  <li>Do the same under <code>Link 1 · arm_R0_en</code>, which read 0. Both hands now carry half of the sword each.</li>
+  <li>Drag the playhead along the timeline, then press <span class="ui">Play</span> (<kbd>/</kbd>) and turn the view while it plays. The fists move a little against each other as the knight breathes, and the sword stays between them.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-ready-play.webp"><img src="../img/sword-ready.webp" width="1280" height="785" loading="lazy" alt="Animations on Stand Ready 1, playing, seen from above the knight's right shoulder: the sword stands upright between both fists, and the panel's two source rows read 0.500 each."></a>
+  <figcaption><code>Stand Ready 1</code>, 0.5 for each hand, and a look while it plays.</figcaption>
+</figure>
+<div class="note"><p><strong>Shares, and where they count.</strong> The shares are read in the order of the list and may add up to 1 at most. What they leave goes to the node's own parent, which for this sword is nothing: with both at 0, it would stand still. And the two keys are in <code>Stand Ready 1</code> alone. Every other animation has no key on these tracks, and plays what the ticks of step 3 say: the left hand, whole.</p></div>
+
+<h2 id="death">10. <code>Death 1</code>: the hand lets go</h2>
+<p>The recording clicks an empty part of the view on its way, which drops the selection, and a moment later a stray click picks a forearm. So this step starts by picking the sword's bone again, by name.</p>
+<ol>
+  <li>Press <span class="ui">List</span> in the ribbon's <span class="ui">Selection</span> group (<kbd>L</kbd>). The <span class="ui">Select from List</span> window lists the model's 103 nodes as a tree. Click the row <code>Wep01_L0_0_jnt</code> and press <span class="ui">Select</span>.</li>
+  <li>Choose <code>Death 1</code> in the timeline's box and drag the playhead through it. The knight reels, falls forward and ends on its back, and the sword goes with the hand all the way. By frame 170 of 200 it stands on its point beside the body, held up by a dead fist.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-held-play.webp"><img src="../img/sword-held.webp" width="1280" height="785" loading="lazy" alt="Animations on Death 1 at frame 184 of 200: the knight lies on the grid at the lower left, and the sword stands upright on its point beside it."></a>
+  <figcaption><span class="ui">List</span>, <code>Death 1</code>, and the death with the hand still holding.</figcaption>
+</figure>
+<ol start="3">
+  <li>Find the frame where the hand should open. The recording goes back and forth and settles on frame 25: the readout says "25 / 200", the knight is bent forward, and the sword's point is near the ground.</li>
+  <li>Double-click the value under <code>Link 1 · arm_L0_en</code>, type 0 and press <kbd>Enter</kbd>. That is a key at frame 25, and the program puts one at frame 0 beside it that keeps the 1 the track had, so the hand holds for 25 frames and then does not.</li>
+  <li>Drag the playhead on. The knight falls away, and the sword stays exactly where it was at frame 25, hanging in the air with its point on the ground, to the last frame.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-release-play.webp"><img src="../img/sword-release.webp" width="1280" height="785" loading="lazy" alt="Animations on Death 1 at its last frame: the knight lies flat at the lower left, and the sword hangs in the air above the grid with its point down, far from the hand."></a>
+  <figcaption>Frame 25, a 0 for the left hand, and the sword left in the air.</figcaption>
+</figure>
+<div class="note warn"><p><strong>The recording presses <span class="ui">Set Key</span> first, and the step does not need it.</strong> <span class="ui">Set Key</span> keys the selected node on every channel whose letter is lit on the timeline, and all three were: <span class="ui">T</span>, <span class="ui">R</span> and <span class="ui">S</span>. So it wrote the grip again at frame 25, which changes nothing, and gave the sword's bone a <span class="ui">Scale</span> track that it did not have, which is two keys of no use in this animation. Typing the 0 is all it takes: a value typed into the panel keys its own track.</p></div>
+<div class="note"><p><strong>This is as far as a constraint goes.</strong> A link hands a node from one carrier to another, and it keeps the node where it is at the moment of the change, so nothing jumps. With neither hand carrying it, the sword is left to its own parent, and it has none. It stops. Falling is for physics.</p></div>
+
+<h2 id="physics">11. What the sample's physics holds</h2>
+<p>Nothing is made or changed in this step. It is a look at what the next two steps run.</p>
+<ol>
+  <li>On the rail, choose <span class="ui">Physics</span>. It opens in <span class="ui">Set up</span> mode, with the model at rest. The knight wears a capsule on each part of its body, joined at the joints: a ragdoll. The sword has a cage of lines of its own, and the wide dome of thin lines beside it is a force field, <code>Force01</code>.</li>
+  <li>Click the sword's cage, then the panel's <span class="ui">Edit</span> tab. It reads <code>Wep01_L0_0_jnt · body</code>. Its state is <span class="ui">Dynamic</span>, its material is <span class="ui">Metal Heavy</span>, and its one shape is a <span class="ui">Convex hull</span> of 28 points.</li>
+  <li>Click an empty part of the view. The tab says "Nothing picked." and lists what the program finds worth a word about the whole setup: "Problems (77)".</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-physics-play.webp"><img src="../img/sword-physics.webp" width="1280" height="785" loading="lazy" alt="Physics in Set up mode: the knight at rest from the front with a wire capsule round each limb, a wire cage round the sword beside its left hand, a wide wire dome on the ground, and the panel listing problems."></a>
+  <figcaption><span class="ui">Physics</span>, the sword's body, and the list.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/sword-body.webp" width="324" height="560" loading="lazy" alt="The Edit tab on the sword's body: the name Wep01_L0_0_jnt and the word body; under State, Dynamic lit beside Follows animation, Static and Inherit; under Material, Metal Heavy with a density of 4000, friction 0.50 and bounce 0.10; Mass 45.8M; and under Shapes, 1 Convex hull of 28 points.">
+    <figcaption>The sword's body.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/sword-problems.webp" width="324" height="665" loading="lazy" alt="The Edit tab with nothing picked: Problems (77), with the folds Unbalanced masses (3), Pivots outside their bodies (2), Death pose past a limit (5) and Overlapping bodies (3), a line in orange about Wep01_L0_0_jnt being Dynamic in no ragdoll, the fold Baked clips out of date (22), and lines in grey about the sword being moved by a body and driven by a constraint, and about Stand 1.">
+    <figcaption>The list, with nothing picked.</figcaption>
+  </figure>
+</div>
+<ul>
+  <li><strong>In orange:</strong> "Wep01_L0_0_jnt is Dynamic in no ragdoll: it moves only in the Test and where a clip keys it." The sword's body belongs to no ragdoll, so nothing drops it by itself. It falls where an animation switches it on, and step 12 shows the one that does.</li>
+  <li><strong>In grey, and new since step 3:</strong> "Wep01_L0_0_jnt is moved by a body and driven by a constraint: a bake keys the constraint's weight off where the body moves." That is information, and it is the plan: where physics has the sword, the bake will turn the link off.</li>
+  <li><strong><span class="ui">Baked clips out of date</span> (22).</strong> The sample was baked before, and it comes with those bakes out of date. Step 13 bakes them again, with the link in them. The folds above this one are about how the ragdoll is built. They were there when the file was opened, and can stay.</li>
+</ul>
+<div class="note"><p><strong>Making these is another page.</strong> <a href="physics.html">Physics</a> says how a ragdoll is made for a whole figure in one press, how a body is put on a single bone, and what its states mean.</p></div>
+
+<h2 id="simulate">12. Simulate the death</h2>
+<ol>
+  <li>Press <span class="ui">Simulate</span> in the ribbon's <span class="ui">Mode</span> group: "Play a clip with its physics, and see which bodies the simulation owns when." The panel turns to its <span class="ui">Clip</span> tab on <code>Death 1</code>, with the words <span class="ui">Baked, out of date</span> in red, and a set of lanes opens under the view.</li>
+  <li>Read the lanes. Each is a body, named by its bone, and a bar on it is the stretch of the animation in which physics has that body. The limbs' bars start about a quarter of a second in and read <span class="ui">Dropped</span>: "Dynamic: its ragdoll is dropped here (Ragdoll now)." The plume's three are <span class="ui">Dynamic</span> from the first frame. Under <span class="ui">Not in a ragdoll</span> is <code>Wep01_L0_0_jnt</code>, with a bar that starts at the same moment as the limbs'. And under <span class="ui">Force fields</span>, <code>Force01</code> has a short bar a little later: a push.</li>
+  <li>Press the play button under the lanes (<kbd>/</kbd>). The knight crumples, and this time the sword goes down with it and lies flat.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-simulate-play.webp"><img src="../img/sword-simulate.webp" width="1280" height="785" loading="lazy" alt="Physics in Simulate mode on Death 1, from the front: the knight on its knees with its bodies drawn over it, the sword falling beside it, lanes of bars under the view and the panel's Clip tab reading Baked, out of date."></a>
+  <figcaption><span class="ui">Simulate</span>, the lanes, and the first play.</figcaption>
+</figure>
+<ol start="4">
+  <li>Turn the view while it plays, and look from above. The yellow plate beside the play buttons reads <span class="ui">Ready</span>: "The recording the view plays. It is made again once an edit is released."</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-fall-play.webp"><img src="../img/sword-fall.webp" width="640" height="241" loading="lazy" alt="The death from above, playing with its physics: the knight on its back and the sword lying on the ground beside it."></a>
+  <figcaption>The same play, from above.</figcaption>
+</figure>
+<ol start="5">
+  <li>Click the sword's lane. Its bar turns pink. The bar's left end is the moment physics takes the sword, and it can be dragged: a label under the pointer counts the span while you do. The recording drags it to "0.283 - 3.333 s", plays the death again, and drags it back to 0.233, level with the ragdoll.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-switch-play.webp"><img src="../img/sword-switch.webp" width="1120" height="286" loading="lazy" alt="The lanes under the view: rows named for the limbs with bars reading Dropped, the plume's rows with bars reading Dynamic from the start, and the row Wep01_L0_0_jnt selected, its bar drawn in pink and starting level with the limbs' bars."></a>
+  <figcaption>The sword's bar, dragged later and back.</figcaption>
+</figure>
+<div class="note"><p><strong>The body takes the sword before the hand opens.</strong> 0.233 s is frame 14, eleven frames before the key of step 10, and that is how the sample is set up. To have the hand hold on until frame 25, the bar would start at 0.417 s. The ribbon's <span class="ui">Switch</span> group sets the same thing at the playhead, with a button each way. <span class="ui">Dynamic</span>: "The picked bodies move by physics from the playhead on." <span class="ui">Follows</span>: "The picked bodies follow the animation from the playhead on, handed back over a quarter of a second."</p></div>
+
+<h2 id="bake">13. Bake</h2>
+<p>What plays in <span class="ui">Simulate</span> is worked out as you watch. A game that has no physics plays keys, so the last piece of work is a bake: it runs each animation with its bodies and writes down what they did.</p>
+<ol>
+  <li>Press <span class="ui">Bake all</span> in the ribbon's <span class="ui">Bake</span> group, between <span class="ui">Rebake</span> and <span class="ui">Unbake</span>: "Bakes every clip set up for the bake, each after the clips it comes from and goes to."</li>
+  <li>The group dims, and the panel's first row becomes a bar that counts, "Baking 4%", with <span class="ui">Cancel</span> beside it. It takes 17 seconds in the recording. The view can be turned meanwhile.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bake-play.webp"><img src="../img/sword-bake.webp" width="1280" height="785" loading="lazy" alt="Simulate mode after the bake: the knight at the start of Death 1 with the sword in its fist and its bodies drawn over it, the lanes under the view, and the panel reading Baked."></a>
+  <figcaption><span class="ui">Bake all</span>, the count, and the result.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-baked.webp" width="324" height="715" loading="lazy" alt="The Clip tab after the bake: Death 1, 3.33 s; Rebake and the word Baked; Clips baked: 23, nodes 115, keys 7811, max error 0.124; the settings Plays, Match, Accuracy and World as they were; and under Result, 19 nodes, 2831 keys, max error 0.122.">
+    <figcaption>The panel when it is done.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>"Clips baked: 23 · nodes 115 · keys 7811 · max error 0.124".</strong> All 23 animations, and not the death alone. In this model every animation is set up for a bake, because the plume's three bodies are <span class="ui">Dynamic</span> in each of them from start to end.</li>
+      <li><strong><span class="ui">Baked</span></strong>, where the row said <span class="ui">Baked, out of date</span>. The fold <span class="ui">Baked clips out of date</span> is gone from the problems list as well.</li>
+      <li><strong>"19 nodes · 2831 keys · max error 0.122"</strong>, under <span class="ui">Result</span>, is this animation's share: the eighteen bones of the ragdoll and the sword's.</li>
+    </ul>
+    <div class="note"><p><strong>A bake can be taken back and done again.</strong> <span class="ui">Unbake</span>: "Puts back the keys the bake replaced." And a change to the link or to the sword's keys after this puts the animation out of date again, which <span class="ui">Rebake</span> answers: "Puts the keys the last bake replaced back, runs the clip again and bakes it anew."</p></div>
+  </div>
+</div>
+
+<h2 id="keys">14. The death, as keys</h2>
+<ol>
+  <li>On the rail, choose <span class="ui">Animations</span>. The sword's bone is still selected and the timeline is still on <code>Death 1</code>, and where it showed a key at frame 0 and another at frame 25, it is now full of them.</li>
+  <li>Press <span class="ui">Play</span> and watch the panel beside the view. For the first quarter of a second <code>Link 1 · Weight</code> reads 1.000 and the sword is in the hand. Then it reads 0.000 to the end. The bake has keyed the link off at the moment the body took the sword, as the grey row of step 11 said it would.</li>
+  <li>From there on the sword is moved by the keys the bake wrote on its <span class="ui">Position</span> and <span class="ui">Rotation</span>: it tips out of the hand, drops, and lies still beside the knight.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-death-play.webp"><img src="../img/sword-death.webp" width="1280" height="785" loading="lazy" alt="Animations on Death 1 after the bake, stopped at frame 147 of 200: the knight on its back, the sword lying on the grid beside it with the rotate rings round its bone, a dotted line through the air from where the hand was, a timeline full of keys, and the panel's three link rows reading 0.000."></a>
+  <figcaption><span class="ui">Animations</span> again, and the baked death played through.</figcaption>
+</figure>
+<div class="note"><p><strong>What is left of step 10.</strong> In the baked death the key at frame 25 decides nothing: the link is off before the playhead reaches it. It is what the animation falls back on if you <span class="ui">Unbake</span>. The dotted line in the view is the path of the selected bone through the animation, the <span class="ui">Motion Trail</span> of the wheel's <span class="ui">Animate</span> ring, which was on in the recording.</p></div>
+
+<h2 id="save">15. Save it</h2>
+<ol>
+  <li>Press <span class="ui">Save As</span> in the ribbon's <span class="ui">Document</span> group (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) and give the file a folder and a name of your own. The recording goes to the program's <code>samples</code> folder, picks <code>two_handed_obsidian_knight_sword_set.wem</code> there and agrees to replace it.</li>
+  <li>The top right of the window says "Saved two_handed_obsidian_knight_sword_set.wem", and the dot is gone from the tab's name. A <code>.wem</code> keeps all of this as it is: the link with its sources, the keys on its tracks, the bodies, and each animation's bake with the keys it replaced.</li>
+  <li>For a file the game reads, press <span class="ui">Export</span> and choose <span class="ui">Export to MDX</span>. Warcraft III has neither constraints nor physics, and needs neither. The export writes what the link does as keys on the sword's bone, in every animation, and the bake has done the same for the fall.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-save-play.webp"><img src="../img/sword-save.webp" width="1280" height="740" loading="lazy" alt="Animations after the save: the tab's name without its dot, and the words Saved two_handed_obsidian_knight_sword_set.wem at the top right of the window."></a>
+  <figcaption><span class="ui">Save As</span>, the file, and the word that it is saved.</figcaption>
+</figure>
+
+<h2 id="next">What next</h2>
+<p>The other three kinds in <span class="ui">Add constraint</span> pull a node toward its sources by weight where a link hands it over. <span class="ui">Position</span> and <span class="ui">Orientation</span> put a node where its sources are, or turn it as they turn, and each has a tick, <span class="ui">Keep initial offset</span>: "Keep where the node stands relative to its sources now, instead of snapping onto them" <span class="ui">Look At</span> turns a node to face its sources, as an eye follows a target.</p>
+<p>A link has one more source to offer, the first in its list: <span class="ui">World</span>. A node that hangs from another can be handed to it, and stays where it is while its parent moves on. That is how a thing is put down. And a weapon that is thrown, or passed from one hand to the other in the middle of a swing, is step 10 again with other shares at other frames.</p>
+<p><a href="nodes.html">Nodes</a>, <a href="animations.html">Animations</a> and <a href="physics.html">Physics</a> are the three workspaces of this page. <a href="tutorial-soft.html">A soft body for the water elemental</a> is another bake, of softness in place of falling, and <a href="tutorial-repose.html">A rest pose for the grunt</a> is about the pose that <span class="ui">Nodes</span> shows and every key is counted from.</p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

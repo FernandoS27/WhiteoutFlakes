@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Урок: меч в руке рыцаря - Руководство WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#anim-transfer">Перенос анимаций</a>
+<a class="sec" href="workshop.html#track-sets">Наборы дорожек</a>
+<a class="sec" href="workshop.html#pose-stages">Этапы позы</a>
+<a class="sec" href="workshop.html#anim-layers">Слои анимации</a>
+<a class="sec" href="workshop.html#reduce-keys">Сократить ключи</a>
+<a class="sec" href="workshop.html#soft-body">Мягкое тело</a>
+<a class="sec" href="workshop.html#scene-rescale">Масштаб сцены</a>
+<a class="sec" href="workshop.html#scene-merge">Объединение сцены</a>
+<a class="sec" href="workshop.html#fracture">Разрушение</a>
+<a class="sec" href="workshop.html#extents">Габариты</a>
+<a class="sec" href="workshop.html#portrait">Создание портрета</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Материалы и нормали для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#material">4. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">5. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#look">7. Посмотрите на него ещё двумя способами</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Нормали и касательные</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите на него целиком и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Мягкое тело для водного элементаля</a>
+<a class="sec" href="tutorial-soft.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-soft.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-soft.html#edit">2. В режим правки и к инструменту</a>
+<a class="sec" href="tutorial-soft.html#points">3. Выберите, что станет мягким</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Комы</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Рябь, во всех анимациях</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Сжатие и растяжение, в семи анимациях</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Дрожание — для ходьбы и атаки</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Для атаки — сжатие посильнее</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Рождение из лужи</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Покачивание для Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Колыхание и сплав для Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Смерть, которая стекает каплями</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Запекание</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Проиграйте</a>
+<a class="sec" href="tutorial-soft.html#save">15. Сохраните</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Посмотрите на кости</a>
+<a class="sec" href="tutorial-soft.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Меч в руке рыцаря</a>
+<a class="sec" href="tutorial-sword.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-sword.html#open">1. Откройте рыцаря</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Найдите кость меча</a>
+<a class="sec" href="tutorial-sword.html#link">3. Свяжите меч с руками</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Посмотрите, как меч идёт за рукой</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Посадите рукоять в кулак</a>
+<a class="sec" href="tutorial-sword.html#copy">6. Следующая анимация: Копировать ключ</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Все остальные: Мультикопия ключей</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Пусть связь принимает ключи</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Две руки в Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: рука отпускает меч</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Что есть в физике образца</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Симулируйте смерть</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Запекание</a>
+<a class="sec" href="tutorial-sword.html#keys">14. Смерть — ключами</a>
+<a class="sec" href="tutorial-sword.html#save">15. Сохраните</a>
+<a class="sec" href="tutorial-sword.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-sword">
+<p class="eyebrow">Урок</p>
+<h1>Урок: меч в руке рыцаря</h1>
+<p class="standfirst">У этого рыцаря есть меч, которого он не держит. Клинок висит в воздухе рядом с ним и остаётся там, пока рыцарь стоит, идёт и умирает. Ограничение вкладывает меч в ладонь, не делая его частью руки. Один ключ сажает рукоять в кулак и копируется во все анимации. Ещё два делят меч между обеими руками, а один его отпускает. Затем физика модели переносит его из руки на землю, а запекание записывает это падение ключами. Пятнадцать шагов в рабочих областях <span class="ui">Узлы</span>, <span class="ui">Анимации</span> и <span class="ui">Физика</span>, у каждого — ролик, который можно проиграть.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/sword-before-play.webp"><img src="../img/sword-before.webp" width="540" height="387" loading="lazy" alt="Рыцарь в режиме просмотра, вид спереди: стоит вольно, в тёмно-синих доспехах с красными наплечниками. Рядом с его левой рукой в воздухе висит двуручный меч и ничего не касается."></a>
+    <figcaption>До: рыцарь проигрывает <code>Stand 1</code>, а его меч остаётся там, где его оставил файл.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/sword-after-play.webp"><img src="../img/sword-after.webp" width="540" height="387" loading="lazy" alt="Рыцарь в конце своей смерти лежит на спине на сетке, рядом с ним плашмя на земле лежит меч, а пунктирная линия в воздухе отмечает путь, которым он падал."></a>
+    <figcaption>После: в <code>Death 1</code> рука отпускает меч, он падает и замирает.</figcaption>
+  </figure>
+</div>
+<p>У кости один родитель, и он один и тот же во всех анимациях. Руке это подходит, а мечу нет: в одной анимации он принадлежит одной руке, в другой — обеим, а когда его хозяин мёртв — никому. <strong>Ограничение</strong> — это второй способ, которым один узел может вести другой, и на него можно ставить ключи: тот вид, что используется здесь, <span class="ui">Связь</span>, заставляет меч идти за теми костями, какие ему укажут, в долях, которые каждая анимация задаёт сама. Чего связь не может, так это заставить меч упасть. Это работа <strong>тела</strong>, и у этой модели уже есть тело вокруг её меча.</p>
+<p>Шаги следуют записи, и каждый называет, что было нажато и почему это работает. Игра для этого не нужна. Рыцарь — это файл <code>two_handed_obsidian_knight.wem</code> в папке <code>samples</code>, которая поставляется с программой, его текстуры лежат в папках рядом, а <code>two_handed_obsidian_knight_sword_set.wem</code> в той же папке — это модель такой, какой запись сохраняет её в конце. Образец поставляется с готовой физикой: рэгдолл для рыцаря, тело для меча и смерть, которая отпускает и то и другое. Как всё это делается, эта страница не рассказывает. Если части окна вам в новинку, сначала прочитайте главу <a href="index.html">Окно</a>, а о рабочей области, в которой происходит большая часть всего этого, — страницу <a href="animations.html">Анимации</a>.</p>
+<div class="note"><p><strong>Картинка со значком воспроизведения — это ролик.</strong> Она показывает, чем заканчивается шаг. Щёлкните её, чтобы посмотреть шаг, и щёлкните ещё раз, чтобы вернуться к неподвижному кадру. В роликах звука нет, а паузы сокращены.</p></div>
+<div class="note warn"><p><strong>Рамка с янтарной каймой — это предупреждение.</strong> Ниже оно одно, в шаге 10: о нажатии, которое запись делает, хотя шагу оно не нужно.</p></div>
+
+<h2 id="tools">Что для этого нужно</h2>
+<p>Восемь вещей — словами самой программы. Шаги ниже говорят, когда нажимается каждая.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Инструмент</th><th>Где</th><th>Что говорит о нём программа</th><th>Клавиша</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Добавить ограничение</span></td><td>Вкладка <span class="ui">Изменить</span> панели <span class="ui">Узел</span>, в рабочей области <span class="ui">Узлы</span></td><td>Ограничение, которое ведёт этот узел от других узлов; добавьте его источники ниже</td><td></td></tr>
+      <tr><td>Флажок рядом с источником</td><td>Строка под словом <span class="ui">Источники</span>, на той же вкладке</td><td>Источники несут узел, смешиваясь по своим значениям, сумма которых в порядке списка не больше 1; остальное несёт собственный родитель. Каждая анимация ставит ключи «Включено» в редакторе кривых</td><td></td></tr>
+      <tr><td><span class="ui">Задать ключ</span></td><td>Шкала времени под видом, в рабочей области <span class="ui">Анимации</span></td><td>Поставить ключи выбранным узлам в их текущем положении, на каналах, которые показывает фильтр</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Копировать ключ</span></td><td>Шкала времени под видом, в рабочей области <span class="ui">Анимации</span></td><td>Скопировать позу выбранных узлов из другого момента или другой анимации в ключ на курсоре. Окно открывается с последним источником, из которого копировали.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Мультикопия ключей</span></td><td>Шкала времени под видом, в рабочей области <span class="ui">Анимации</span></td><td>Скопировать позу выбранных узлов из одного момента сразу в несколько: в начало, в конец или в выбранный момент каждой отмеченной анимации.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Список</span></td><td>Группа <span class="ui">Выделение</span> на ленте</td><td>Выбрать из списка всех узлов модели: отметьте строки в дереве (Ctrl и Shift добавляют), затем нажмите «Выбрать».</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Симуляция</span></td><td>Группа <span class="ui">Режим</span> на ленте, в рабочей области <span class="ui">Физика</span></td><td>Воспроизвести клип с физикой и увидеть, какими телами и когда управляет симуляция.</td><td></td></tr>
+      <tr><td><span class="ui">Запечь все</span></td><td>Группа <span class="ui">Запекание</span> на ленте, в режиме <span class="ui">Симуляция</span></td><td>Запекает каждый настроенный клип, после клипов, из которых он идёт и в которые переходит.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Вся страница держится на четырёх словах. <strong>Ограничение</strong> ставит один узел в позу по другим узлам. <strong>Источник</strong> — один из этих других: здесь это кисть руки. <strong>Ключ</strong> — это значение, записанное в один момент одной анимации, а то, для чего у анимации нет ключа, она проигрывает так, как модель покоится. <strong>Тело</strong> — это кость, которой даны форма и масса и которую вместо анимации может двигать физика.</p>
+<p>Здесь всё легко вернуть назад. Каждое нажатие — один шаг для команды <span class="ui">Отменить</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), а файл на диске остаётся нетронутым до шага 15.</p>
+
+<h2 id="open">1. Откройте рыцаря</h2>
+<ol>
+  <li>Нажмите <span class="ui">Открыть</span> на ленте (<kbd>Ctrl</kbd>+<kbd>O</kbd>) и выберите <code>two_handed_obsidian_knight.wem</code> в папке <code>samples</code>.</li>
+  <li>Окно спрашивает, в каком профиле его открыть: «Файл WEM может содержать по набору материалов на профиль поверх одной геометрии. С каким открыть эту модель?» Этот файл несёт два профиля, <span class="ui">Warcraft III (Classic)</span> и <span class="ui">Warcraft III (Reforged)</span>, и у каждого стоит пометка «есть в файле». Выберите <span class="ui">Warcraft III (Reforged)</span>, как делает запись, и нажмите <span class="ui">Открыть</span>.</li>
+  <li>Рыцарь стоит в режиме <span class="ui">Просмотр</span> и проигрывает <code>Stand 1</code>. Файл <code>.wem</code> — уже документ, поэтому рабочие области рейки открыты для него сразу, а справа вверху в окне написано «Правка как Warcraft III (Reforged)».</li>
+  <li>Обойдите его видом, как это делает ролик вверху страницы. Рыцарь дышит и переносит вес с ноги на ногу. Меч висит в воздухе рядом с его левой рукой и ни в чём не участвует. В списке <span class="ui">Анимация</span> на ленте 23 анимации, и в каждой из них меч там же, где сейчас.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-open-play.webp"><img src="../img/sword-open.webp" width="1280" height="740" loading="lazy" alt="Рыцарь в режиме просмотра, вид спереди: маленький в широком виде, справа от него в воздухе меч, над видом одна вкладка."></a>
+  <figcaption><span class="ui">Открыть</span>, вопрос и рыцарь в режиме <span class="ui">Просмотр</span>.</figcaption>
+</figure>
+
+<h2 id="bone">2. Найдите кость меча</h2>
+<ol>
+  <li>На рейке выберите <span class="ui">Узлы</span>. Модель перестаёт проигрываться и стоит так, как она покоится, — руки в стороны и вниз, — а поверх неё нарисован её скелет.</li>
+  <li>Поверните вид к левому боку рыцаря, где находится меч, и задержите указатель на рукояти. Надпись называет узел под ним — <code>Wep01_L0_0_jnt</code>, — а под именем говорит, на чём он висит, <span class="ui">(корень)</span>, и что у него один дочерний узел.</li>
+  <li>Щёлкните его. Панель открывает на нём вкладку <span class="ui">Изменить</span>. В разделе <span class="ui">Опознание</span> в поле <span class="ui">Вид</span> стоит <span class="ui">Кость</span>, а в поле <span class="ui">Родитель</span> — <span class="ui">(корень)</span>. Вот почему меч не двигается с места: его кость ни на чём не висит, и ни в одной анимации для неё нет ключа.</li>
+  <li>Прокрутите панель до самого низа. Последний раздел — <span class="ui">Ограничения</span>: в нём один список, <span class="ui">Добавить ограничение</span>, и строка «Этот узел не ведёт ни одно ограничение.»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bone-play.webp"><img src="../img/sword-bone.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Узлы»: рыцарь в покое, вид с его левого бока, скелет нарисован белым. Кость меча выделена, на ней гизмо перемещения, а панель показывает её имя, Wep01_L0_0_jnt, её вид, «Кость», её родителя, «(корень)», и её положение в покое."></a>
+  <figcaption><span class="ui">Узлы</span>, щелчок по рукояти меча и панель на его кости.</figcaption>
+</figure>
+<div class="note"><p><strong>Куски на земле.</strong> Красные и белые лоскуты, которые лежат на сетке рядом с рыцарем, и белая карточка при них — это небольшой собственный меш модели, <code>classic_gutz_from_SD</code>. К этим шагам они отношения не имеют.</p></div>
+
+<h2 id="link">3. Свяжите меч с руками</h2>
+<p>Ограничение ставится на тот узел, который нужно двигать, и называет узлы, которые его двигают.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-link-play.webp"><img src="../img/sword-link.webp" width="524" height="940" loading="lazy" alt="Панель «Узел», прокрученная до раздела «Ограничения»: список «Добавить ограничение», серый текст об ограничениях, сворачиваемый раздел «Связь 1» с отмеченным флажком «Включено» и кнопкой «Удалить», а под словом «Источники» две строки, arm_L0_end_jnt [10] — отмеченная, arm_R0_end_jnt [34] — нет, над списком «Добавить источник»."></a>
+    <figcaption><span class="ui">Связь</span>, два источника и один флажок.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Откройте список <span class="ui">Добавить ограничение</span>. Он предлагает четыре вида: <span class="ui">Положение</span>, <span class="ui">Ориентация</span>, <span class="ui">Взгляд на</span> и <span class="ui">Связь</span>. Выберите <span class="ui">Связь</span>. Под несколькими строками серого текста появляется сворачиваемый раздел с именем <code>Связь 1</code>: в нём флажок <span class="ui">Включено</span>, кнопка <span class="ui">Удалить</span>, слово <span class="ui">Источники</span> и второй список, <span class="ui">Добавить источник</span>.</li>
+      <li>Откройте список <span class="ui">Добавить источник</span>. Он начинается с пункта <span class="ui">Мир</span>, а дальше идут все узлы, за которыми меч мог бы идти, каждый со своим номером в модели. Выберите <code>arm_L0_end_jnt</code>, левую кисть.</li>
+      <li>Откройте его снова и выберите <code>arm_R0_end_jnt</code>, правую кисть. Она далеко внизу списка, за пальцами левой кисти, большим и остальными.</li>
+      <li>Каждый источник теперь — строка с собственным флажком, и оба флажка пусты. Неотмеченный источник ничего не несёт, поэтому связь пока ничего не делает.</li>
+      <li>Отметьте <code>arm_L0_end_jnt</code>. В виде ничего не сдвигается, и так и должно быть: связь оставляет узел там, где он стоит в тот момент, когда его берёт источник. С этого момента меч идёт туда же, куда идёт левая рука.</li>
+    </ol>
+  </div>
+</div>
+<ul>
+  <li><strong><span class="ui">Включено</span> и <span class="ui">Удалить</span></strong> относятся ко всему ограничению: флажок выключает его, не теряя, а кнопка убирает его совсем.</li>
+  <li><strong>Флажок</strong> перед именем источника — это то, что источник несёт там, где ключ не говорит иного. Его подсказка: Источники несут узел, смешиваясь по своим значениям, сумма которых в порядке списка не больше 1; остальное несёт собственный родитель. Каждая анимация ставит ключи «Включено» в редакторе кривых.</li>
+  <li><strong>Крестик и стрелка</strong> перед флажком. Крестик: «Больше не читать этот источник и удалить ключи его веса». Стрелка: «Открыть этот узел, выделенным, в рабочей области, где он редактируется».</li>
+</ul>
+<div class="note"><p><strong>Не кнопка <span class="ui">Связать</span> на ленте.</strong> Эта кнопка, в группе <span class="ui">Иерархия</span> на ленте, даёт узлу нового родителя — один раз и для всех анимаций. Ограничение оставляет кость меча висеть ни на чём, как и было, и именно это позже позволяет мечу переходить из руки в руку и быть отпущенным.</p></div>
+<div class="note"><p><strong>Какая кость — кисть?</strong> Задержите указатель на какой-нибудь части модели в виде, и надпись назовёт узел под ним и родителя этого узла. Над большим пальцем левой руки рыцаря в ней написано <code>thumb_L0_0_jnt</code>, а ниже — <code>arm_L0_end_jnt</code>. Запись проверяет кисть таким способом уже после того, как связь создана, но так же хорошо этим способом искать источник заранее.</p></div>
+
+<h2 id="rides">4. Посмотрите, как меч идёт за рукой</h2>
+<ol>
+  <li>На рейке выберите <span class="ui">Анимации</span>. Под видом открывается шкала времени на анимации <code>Stand 1</code>, остановленная на её первом кадре: показание над ней гласит «0 / 90».</li>
+  <li>Рыцарь стоит в первой позе анимации, и меч пришёл вместе с его рукой. Он лежит поперёк левого плеча, рукоять вне кулака — так же далеко от руки, как и в покое.</li>
+  <li>Посмотрите на панель: теперь это панель <span class="ui">Анимация</span>. В разделе <span class="ui">Трансформация</span> она перечисляет дорожки кости — <span class="ui">Позиция</span>, <span class="ui">Поворот</span> и <span class="ui">Масштаб</span>, — а в разделе <span class="ui">Ограничения</span> ещё три строки: <code>Связь 1 · Вес</code> и по одной на каждый источник. Это собственные дорожки связи, и шаги с 8 по 10 ставят на них ключи.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rides-play.webp"><img src="../img/sword-rides.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации»: рыцарь в первой позе Stand 1, вид спереди. Меч лежит поперёк его левого плеча, рядом с рукой, но вне её, и на нём гизмо перемещения. Панель перечисляет дорожки «Позиция», «Поворот» и «Масштаб», а в разделе «Ограничения» — три строки."></a>
+  <figcaption><span class="ui">Анимации</span>: меч идёт за рукой, оставаясь вне её.</figcaption>
+</figure>
+
+<h2 id="seat">5. Посадите рукоять в кулак</h2>
+<p>В рабочей области <span class="ui">Узлы</span> перетаскивание гизмо сдвигает то место, где узел покоится. В рабочей области <span class="ui">Анимации</span> то же перетаскивание записывает ключ на указателе времени, а то место, где узел покоится, остаётся прежним. Указатель времени стоит на кадре 0 анимации <code>Stand 1</code>, туда и попадают ключи этого шага.</p>
+<ol>
+  <li>С инструментом <span class="ui">Переместить</span> в руке (<kbd>W</kbd>) тяните один из маленьких квадратов между стрелками гизмо. Квадрат двигает кость сразу по двум осям, а два числа рядом с гизмо отсчитывают сдвиг. Запись останавливается на «-15.32, +2.58», когда рукоять оказывается над кистью.</li>
+  <li>Поверните вид к спине рыцаря и приблизьтесь к кулаку — отсюда видно, как сидит рукоять, — и потяните ещё раз. В строке <span class="ui">Позиция</span> на панели стоит 0.000, -15.618 и 1.773.</li>
+  <li>Глядя сбоку, тяните стрелку, которая двигает меч вдоль его собственной длины, пока гарда не сядет на кулак. Число рядом с ней показывает «X -3.94», а в строке <span class="ui">Позиция</span> в итоге стоит -3.935, -15.618 и 1.773.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-move-play.webp"><img src="../img/sword-move.webp" width="1280" height="785" loading="lazy" alt="Крупный план с правого бока рыцаря: рукоять меча проходит сквозь левый кулак, гарда лежит на нём, а на кости стоит гизмо перемещения с показанием X -3.94 рядом."></a>
+  <figcaption>Три перетаскивания, между которыми поворачивают вид.</figcaption>
+</figure>
+<ol start="4">
+  <li>Нажмите <span class="ui">Поворот</span> (<kbd>E</kbd>). Стрелки сменяются тремя кольцами. Потяните одно на несколько градусов, затем другое, пока клинок не склонится над плечом, а рукоять не заполнит кулак. Ни один из двух поворотов в записи не доходит до пяти градусов.</li>
+  <li>Прежде чем идти дальше, обойдите видом рыцаря кругом и посмотрите на кулак сзади и спереди.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rotate-play.webp"><img src="../img/sword-rotate.webp" width="1280" height="785" loading="lazy" alt="Рыцарь спереди в первой позе Stand 1: рукоять меча в левом кулаке, клинок уходит вверх над левым плечом, вокруг кости — кольца поворота."></a>
+  <figcaption><span class="ui">Поворот</span>, два небольших поворота и взгляд со всех сторон.</figcaption>
+</figure>
+<div class="note"><p><strong>На глаз или числами.</strong> Числа взяты из записи, где они найдены перетаскиванием. Чтобы получить тот же хват, введите их: дважды щёлкните поле на панели и введите значение. Это -3.935, -15.618 и 1.773 для дорожки <span class="ui">Позиция</span> и 0.37°, 4.54° и -4.70° для дорожки <span class="ui">Поворот</span>: так панель показывает этот ключ начиная с шага 6. Сразу после перетаскиваний она показывает 0.34° и 4.17°. Поля ставят ключи так же, как гизмо. Их подсказка: «Изменение этого значения ставит ключ на дорожке в позиции воспроизведения». И одного ключа хватает на всю анимацию. Дорожка с единственным ключом держит это значение от первого кадра до последнего, поэтому меч сидит так на протяжении всей <code>Stand 1</code>.</p></div>
+
+<h2 id="copy">6. Следующая анимация: <span class="ui">Копировать ключ</span></h2>
+<ol>
+  <li>Откройте список у левого края шкалы времени, в котором написано <code>Stand 1</code>, и выберите <code>Stand 2</code>. Показание гласит «0 / 148». Меч снова вне кулака, а в строке <span class="ui">Позиция</span> на панели опять стоит 0. Хват из шага 5 — это ключ, а ключ принадлежит одной анимации.</li>
+  <li>Нажмите <span class="ui">Копировать ключ</span> — первую кнопку справа от кнопки <span class="ui">Задать ключ</span> (<kbd>Shift</kbd>+<kbd>K</kbd>): «Скопировать позу выбранных узлов из другого момента или другой анимации в ключ на курсоре. Окно открывается с последним источником, из которого копировали.»</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-copy-box.webp" width="408" height="232" loading="lazy" alt="Окно «Копировать ключ»: в списке «Источник» стоит Stand 2, «Время источника (кадр)» — 0, «Назначение (кадр)» — 0, рядом кнопка «Курсор», флажки «Позиция» и «Поворот» отмечены, «Масштаб» и «Отразить» — нет, и кнопки «ОК» и «Отмена».">
+    <figcaption>Окно таким, каким оно открывается.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>Окно открывается так, что в списке <span class="ui">Источник</span> стоит та анимация, в которой вы находитесь. Откройте этот список и выберите <code>Stand 1</code>. Остальное оставьте как есть: время источника 0, назначение 0 — там и стоит указатель времени — и отмеченные флажки <span class="ui">Позиция</span> и <span class="ui">Поворот</span>.</li>
+      <li>Нажмите <span class="ui">ОК</span>. Меч прыгает в кулак, на панели снова стоит -3.935, -15.618 и 1.773, а под ними 0.37°, 4.54° и -4.70°, и на кадре 0 шкалы времени появляется ключ.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-copy-play.webp"><img src="../img/sword-copy.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на анимации Stand 2 после копирования: рыцарь спереди, рукоять меча в его левом кулаке, а панель показывает те же позицию и поворот, что и в Stand 1."></a>
+  <figcaption><code>Stand 2</code>, окно и хват, скопированный из <code>Stand 1</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>Копируется поза, а поза не обязана быть ключом.</strong> Источником может быть любой момент любой анимации, с ключом или без: окно читает, где в этот момент находятся выделенные узлы, и записывает это ключом в месте назначения. Флажок <span class="ui">Отразить</span> записывает это не им, а узлам другой стороны.</p></div>
+
+<h2 id="multicopy">7. Все остальные: <span class="ui">Мультикопия ключей</span></h2>
+<ol>
+  <li>Выберите <code>Stand 4</code> в списке шкалы времени. Меч опять вне кулака, а после этой анимации идут ещё двадцать.</li>
+  <li>Нажмите <span class="ui">Мультикопия ключей</span> — следующую кнопку в ряду (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>): «Скопировать позу выбранных узлов из одного момента сразу в несколько: в начало, в конец или в выбранный момент каждой отмеченной анимации.»</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="Окно «Мультикопия ключей»: источник — Stand 1 на кадре 0, под заголовком «Назначения» таблица анимаций со столбцами «Начало», «Конец» и «Время (кадр)», в столбце «Начало» отмечена каждая строка, строка «Мест: 21, анимаций: 21», флажки «Позиция» и «Поворот» и кнопки «ОК» и «Отмена».">
+    <figcaption>Окно: флажки отмечены, список прокручен до конца.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>Это окно открывается с последним источником, из которого делалось копирование, поэтому в списке <span class="ui">Источник</span> уже стоит <code>Stand 1</code>, на кадре 0. Под заголовком <span class="ui">Назначения</span> — таблица, где у каждой анимации своя строка и три места, куда в ней можно поставить ключ: <span class="ui">Начало</span>, <span class="ui">Конец</span> и время, которое вы вводите.</li>
+      <li>Первая строка, <span class="ui">Все показанные</span>, отмечает столбец целиком. Отметьте в ней <span class="ui">Начало</span>. Строка под таблицей меняется с «Отметьте, куда поставить ключ.» на «Мест: 23, анимаций: 23».</li>
+      <li>Снимите флажок у <code>Stand 1</code> — это сам источник — и у <code>Stand 2</code>, где ключ уже есть. В строке теперь написано «Мест: 21, анимаций: 21». Нажмите <span class="ui">ОК</span>. В <code>Stand 4</code> меч в кулаке, как и в каждой анимации списка.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-multicopy-play.webp"><img src="../img/sword-multicopy.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на анимации Stand 4 после копирования: рыцарь спереди, меч в его левом кулаке, а панель показывает позицию и поворот хвата."></a>
+  <figcaption><code>Stand 4</code>, таблица, один флажок на весь столбец и два снятых.</figcaption>
+</figure>
+<div class="note"><p><strong>Или один раз, в покое.</strong> Хват, одинаковый во всех анимациях, можно задать вообще без ключа. Когда связь создана, сдвиг кости меча в рабочей области <span class="ui">Узлы</span> меняет то место, где она покоится, и связь переносит это сразу во все анимации. Запись так не делает. Ключи нужны тогда, когда какой-то анимации требуется собственный хват, и именно их эта страница и должна показать. Делайте либо одно, либо другое: сдвинутый покой и ключ поверх него складываются.</p></div>
+
+<h2 id="tracks">8. Пусть связь принимает ключи</h2>
+<p>Пока что связь одинакова во всех анимациях: меч всегда у левой руки. Чтобы изменить это в одной анимации, дорожкам связи нужны ключи, а дорожка не принимает ключей, пока ей не сказано, как идти от одного ключа к следующему.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-tracks-play.webp"><img src="../img/sword-tracks.webp" width="524" height="700" loading="lazy" alt="Панель «Анимация» на кости меча в Stand 1: «Позиция» и «Поворот» со своими значениями, а в разделе «Ограничения» строки «Связь 1 · Вес», «Связь 1 · arm_L0_en» и «Связь 1 · arm_R0_en», у каждой список, в котором написано «Без интерполяции», и значения 1.000, 1.000 и 0.000."></a>
+    <figcaption>Три списка: с пункта <span class="ui">Нет</span> на пункт <span class="ui">Без интерполяции</span>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Снова выберите <code>Stand 1</code> в списке шкалы времени.</li>
+      <li>На панели, в разделе <span class="ui">Ограничения</span>, у строки <code>Связь 1 · Вес</code> есть список, в котором написано <span class="ui">Нет</span>, а под ним приглушённое значение. Откройте список и выберите <span class="ui">Без интерполяции</span>. Подсказка списка говорит, как далеко действует этот выбор: «Меняет этот атрибут во всех анимациях», а подсказка самого пункта — что он делает здесь: «Анимирует эту дорожку: ставит в этой анимации ключ в 0 с её текущим значением».</li>
+      <li>Сделайте то же в двух строках под ней. Они названы по источникам, а ширина панели обрезает имена: <code>Связь 1 · arm_L0_en</code> и <code>Связь 1 · arm_R0_en</code>. Теперь все три значения можно вводить, и в них стоит 1.000, 1.000 и 0.000: связь с полным весом, левая рука держит, правая — нет.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Почему <span class="ui">Без интерполяции</span>.</strong> Этот вариант держит значение ключа до следующего ключа, а затем меняет его разом — так и ведёт себя хват. Остальные варианты плавно вели бы долю от одного ключа к следующему по кадрам между ними.</p></div>
+
+<h2 id="ready">9. Две руки в <code>Stand Ready 1</code></h2>
+<ol>
+  <li>Откройте список шкалы времени и выберите <code>Stand Ready 1</code>, ближе к концу списка. Рыцарь стоит прямо, меч держит вертикально перед грудью, оба кулака на рукояти. Несёт его только левый.</li>
+  <li>Дважды щёлкните значение под строкой <code>Связь 1 · arm_L0_en</code>, введите 0.5 и нажмите <kbd>Enter</kbd>. Подсказка поля говорит, что при этом происходит: «Изменение этого значения ставит ключ на дорожке в позиции воспроизведения».</li>
+  <li>Сделайте то же под строкой <code>Связь 1 · arm_R0_en</code>, где стоял 0. Теперь каждая из двух рук несёт половину меча.</li>
+  <li>Протащите указатель времени по шкале времени, затем нажмите <span class="ui">Воспроизвести</span> (<kbd>/</kbd>) и вращайте вид, пока идёт воспроизведение. Кулаки немного смещаются друг относительно друга, когда рыцарь дышит, а меч остаётся между ними.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-ready-play.webp"><img src="../img/sword-ready.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на анимации Stand Ready 1, идёт воспроизведение, вид сверху из-за правого плеча рыцаря: меч стоит вертикально между обоими кулаками, а в двух строках источников на панели стоит по 0.500."></a>
+  <figcaption><code>Stand Ready 1</code>, по 0.5 на каждую руку и взгляд во время воспроизведения.</figcaption>
+</figure>
+<div class="note"><p><strong>Доли и где они действуют.</strong> Доли читаются в порядке списка, и их сумма может быть не больше 1. Остальное несёт собственный родитель узла, а у этого меча его нет: при обеих долях, равных 0, он стоял бы на месте. И эти два ключа есть только в <code>Stand Ready 1</code>. Во всех остальных анимациях на этих дорожках ключей нет, и они проигрывают то, что говорят флажки из шага 3: левая рука, целиком.</p></div>
+
+<h2 id="death">10. <code>Death 1</code>: рука отпускает меч</h2>
+<p>По пути запись щёлкает пустое место вида, отчего выделение снимается, а мгновение спустя случайный щелчок выбирает предплечье. Поэтому этот шаг начинается с того, что кость меча выбирают заново, по имени.</p>
+<ol>
+  <li>Нажмите <span class="ui">Список</span> в группе <span class="ui">Выделение</span> на ленте (<kbd>L</kbd>). Окно <span class="ui">Выбор из списка</span> перечисляет 103 узла модели деревом. Щёлкните строку <code>Wep01_L0_0_jnt</code> и нажмите <span class="ui">Выбрать</span>.</li>
+  <li>Выберите <code>Death 1</code> в списке шкалы времени и протащите указатель времени через всю анимацию. Рыцарь шатается, падает вперёд и в конце оказывается на спине, а меч всю дорогу идёт вместе с рукой. К кадру 170 из 200 он стоит на острие рядом с лежащим рыцарем, и его удерживает мёртвый кулак.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-held-play.webp"><img src="../img/sword-held.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на анимации Death 1, кадр 184 из 200: рыцарь лежит на сетке слева внизу, а рядом с ним меч стоит вертикально на острие."></a>
+  <figcaption><span class="ui">Список</span>, <code>Death 1</code> и смерть, в которой рука всё ещё держит меч.</figcaption>
+</figure>
+<ol start="3">
+  <li>Найдите кадр, на котором рука должна разжаться. Запись ходит туда и обратно и останавливается на кадре 25: показание гласит «25 / 200», рыцарь согнут вперёд, а остриё меча у самой земли.</li>
+  <li>Дважды щёлкните значение под строкой <code>Связь 1 · arm_L0_en</code>, введите 0 и нажмите <kbd>Enter</kbd>. Это ключ на кадре 25, а программа ставит рядом с ним ещё один, на кадре 0, с тем значением 1, которое было у дорожки, так что рука держит 25 кадров, а потом — нет.</li>
+  <li>Протащите указатель времени дальше. Рыцарь падает, отдаляясь от меча, а меч до последнего кадра остаётся точно там, где был на кадре 25: висит в воздухе, остриём на земле.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-release-play.webp"><img src="../img/sword-release.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на последнем кадре Death 1: рыцарь лежит плашмя слева внизу, а меч висит в воздухе над сеткой остриём вниз, далеко от руки."></a>
+  <figcaption>Кадр 25, 0 для левой руки и меч, оставшийся в воздухе.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Запись сначала нажимает <span class="ui">Задать ключ</span>, а шагу это не нужно.</strong> Кнопка <span class="ui">Задать ключ</span> ставит выделенному узлу ключи на каждом канале, буква которого горит на шкале времени, а горели все три: <span class="ui">T</span>, <span class="ui">R</span> и <span class="ui">S</span>. Поэтому она ещё раз записала хват на кадре 25, что ничего не меняет, и дала кости меча дорожку <span class="ui">Масштаб</span>, которой у неё не было, а это два бесполезных ключа в этой анимации. Достаточно ввести 0: значение, введённое на панели, ставит ключ на собственной дорожке.</p></div>
+<div class="note"><p><strong>Дальше этого ограничение не идёт.</strong> Связь передаёт узел от одного носителя другому и оставляет его там, где он находится в момент смены, поэтому ничто не прыгает. Когда меч не несёт ни одна из рук, он достаётся собственному родителю, а родителя у него нет. Меч останавливается. Падать — дело физики.</p></div>
+
+<h2 id="physics">11. Что есть в физике образца</h2>
+<p>В этом шаге ничего не создаётся и не меняется. Это взгляд на то, что запускают два следующих шага.</p>
+<ol>
+  <li>На рейке выберите <span class="ui">Физика</span>. Она открывается в режиме <span class="ui">Настройка</span>, с моделью в покое. На каждую часть фигуры рыцаря надета капсула, и капсулы соединены в суставах: это рэгдолл. У меча собственная клетка из линий, а широкий купол из тонких линий рядом с ним — силовое поле, <code>Force01</code>.</li>
+  <li>Щёлкните клетку меча, затем вкладку <span class="ui">Изменить</span> панели. На ней написано <code>Wep01_L0_0_jnt · тело</code>. Состояние этого тела — <span class="ui">Динамическое</span>, материал — <span class="ui">Тяжёлый металл</span>, а его единственная форма — <span class="ui">Выпуклая оболочка</span> из 28 точек.</li>
+  <li>Щёлкните пустое место вида. На вкладке написано: «Ничего не выбрано.» Ниже она перечисляет то, что программа считает нужным сказать о настройке в целом: «Проблемы (77)».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-physics-play.webp"><img src="../img/sword-physics.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Физика» в режиме «Настройка»: рыцарь в покое, вид спереди, вокруг каждой конечности проволочная капсула, вокруг меча рядом с его левой рукой проволочная клетка, на земле широкий проволочный купол, а панель перечисляет проблемы."></a>
+  <figcaption><span class="ui">Физика</span>, тело меча и список.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/sword-body.webp" width="324" height="560" loading="lazy" alt="Вкладка «Изменить» на теле меча: имя Wep01_L0_0_jnt и слово «тело»; под заголовком «Состояние» горит «Динамическое», рядом — «Следует анимации», «Статическое» и «Наследует»; под заголовком «Материал» — «Тяжёлый металл» с плотностью 4000, трением 0.50 и отскоком 0.10; «Масса 45.8M»; а под заголовком «Формы» — одна «Выпуклая оболочка» из 28 точек.">
+    <figcaption>Тело меча.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/sword-problems.webp" width="324" height="665" loading="lazy" alt="Вкладка «Изменить», когда ничего не выбрано: «Проблемы (77)» со сворачиваемыми разделами «Несбалансированные массы (3)», «Опорные точки вне своих тел (2)», «Поза смерти за пределами диапазона (5)» и «Пересекающиеся тела (3)», оранжевая строка о том, что Wep01_L0_0_jnt — динамическое вне рэгдолла, раздел «Устаревшие запечённые клипы (22)» и серые строки о том, что меч двигается телом и управляется ограничением, и о Stand 1.">
+    <figcaption>Список, когда ничего не выбрано.</figcaption>
+  </figure>
+</div>
+<ul>
+  <li><strong>Оранжевым:</strong> «Wep01_L0_0_jnt динамическое вне рэгдолла: двигается только в Тесте и там, где его задаёт клип.» Тело меча не входит ни в один рэгдолл, поэтому само по себе его ничто не отпускает. Оно падает там, где его включает анимация, и шаг 12 показывает ту, что это делает.</li>
+  <li><strong>Серым, и появилось после шага 3:</strong> «Wep01_L0_0_jnt двигается телом и управляется ограничением: запекание выключает вес ограничения там, где движется тело.» Это для сведения, и это же план: там, где мечом владеет физика, запекание выключит связь.</li>
+  <li><strong><span class="ui">Устаревшие запечённые клипы</span> (22).</strong> Образец уже запекали раньше, и он поставляется с этими запеканиями устаревшими. Шаг 13 запекает их заново, уже со связью. Разделы над этим — о том, как построен рэгдолл. Они были на месте, когда файл открыли, и могут оставаться.</li>
+</ul>
+<div class="note"><p><strong>Как всё это делается — на другой странице.</strong> Страница <a href="physics.html">Физика</a> рассказывает, как одним нажатием создать рэгдолл для всей фигуры, как поставить тело на отдельную кость и что означают его состояния.</p></div>
+
+<h2 id="simulate">12. Симулируйте смерть</h2>
+<ol>
+  <li>Нажмите <span class="ui">Симуляция</span> в группе <span class="ui">Режим</span> на ленте: «Воспроизвести клип с физикой и увидеть, какими телами и когда управляет симуляция.» Панель переходит на вкладку <span class="ui">Клип</span> с анимацией <code>Death 1</code> и красной надписью <span class="ui">Запечено, устарело</span>, а под видом открывается набор дорожек.</li>
+  <li>Прочитайте дорожки. Каждая — это тело, названное по своей кости, а полоска на ней — тот участок анимации, на котором этим телом владеет физика. Полоски конечностей начинаются примерно через четверть секунды, и на них написано <span class="ui">Отпущено</span>: «Динамическое: его рэгдолл здесь отпущен (Рэгдолл сейчас).» У трёх тел плюмажа с первого кадра стоит <span class="ui">Динамическое</span>. Под заголовком <span class="ui">Вне рэгдолла</span> находится <code>Wep01_L0_0_jnt</code> с полоской, которая начинается в тот же момент, что и полоски конечностей. А под заголовком <span class="ui">Силовые поля</span> у <code>Force01</code> чуть позже есть короткая полоска: толчок.</li>
+  <li>Нажмите кнопку воспроизведения под дорожками (<kbd>/</kbd>). Рыцарь оседает, и на этот раз меч падает вместе с ним и ложится плашмя.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-simulate-play.webp"><img src="../img/sword-simulate.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Физика» в режиме «Симуляция» на анимации Death 1, вид спереди: рыцарь на коленях, поверх него нарисованы его тела, рядом падает меч, под видом дорожки с полосками, а на вкладке «Клип» панели написано «Запечено, устарело»."></a>
+  <figcaption><span class="ui">Симуляция</span>, дорожки и первое воспроизведение.</figcaption>
+</figure>
+<ol start="4">
+  <li>Вращайте вид, пока идёт воспроизведение, и посмотрите сверху. На жёлтой плашке рядом с кнопками воспроизведения написано <span class="ui">Готово</span>: «Запись, которую воспроизводит вид. Она создаётся заново, когда правка отпущена.»</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-fall-play.webp"><img src="../img/sword-fall.webp" width="640" height="241" loading="lazy" alt="Смерть, вид сверху, проигрывается со своей физикой: рыцарь на спине, а рядом с ним на земле лежит меч."></a>
+  <figcaption>То же воспроизведение, вид сверху.</figcaption>
+</figure>
+<ol start="5">
+  <li>Щёлкните дорожку меча. Её полоска становится розовой. Левый край полоски — это момент, когда физика берёт меч, и его можно перетаскивать: пока вы тянете, надпись под указателем отсчитывает отрезок. Запись перетаскивает его до «0.283 - 3.333 s», ещё раз проигрывает смерть и возвращает его на 0.233, вровень с рэгдоллом.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-switch-play.webp"><img src="../img/sword-switch.webp" width="1120" height="286" loading="lazy" alt="Дорожки под видом: строки, названные по конечностям, с полосками, на которых написано «Отпущено», строки плюмажа с полосками, на которых с самого начала написано «Динамическое», и выделенная строка Wep01_L0_0_jnt, полоска которой нарисована розовым и начинается вровень с полосками конечностей."></a>
+  <figcaption>Полоска меча, сдвинутая позже и возвращённая обратно.</figcaption>
+</figure>
+<div class="note"><p><strong>Тело берёт меч раньше, чем разжимается рука.</strong> 0.233 s — это кадр 14, за одиннадцать кадров до ключа из шага 10, и именно так настроен образец. Чтобы рука держала до кадра 25, полоска должна была бы начинаться на 0.417 s. Группа <span class="ui">Переключение</span> на ленте задаёт то же самое на указателе времени, по кнопке в каждую сторону. <span class="ui">Динамическое</span>: «Выбранные тела движутся физикой начиная с указателя.» <span class="ui">Следует</span>: «Выбранные тела следуют анимации начиная с указателя, возврат за четверть секунды.»</p></div>
+
+<h2 id="bake">13. Запекание</h2>
+<p>То, что проигрывается в режиме <span class="ui">Симуляция</span>, вычисляется прямо на ваших глазах. Игра, в которой нет физики, проигрывает ключи, поэтому последняя часть работы — запекание: оно проигрывает каждую анимацию с её телами и записывает то, что они сделали.</p>
+<ol>
+  <li>Нажмите <span class="ui">Запечь все</span> в группе <span class="ui">Запекание</span> на ленте, между кнопками <span class="ui">Перезапечь</span> и <span class="ui">Снять запекание</span>: «Запекает каждый настроенный клип, после клипов, из которых он идёт и в которые переходит.»</li>
+  <li>Группа приглушается, а первая строка панели превращается в индикатор выполнения, который отсчитывает: «Запекание 4%», с кнопкой <span class="ui">Отмена</span> рядом. В записи это занимает 17 секунд. Вид тем временем можно вращать.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bake-play.webp"><img src="../img/sword-bake.webp" width="1280" height="785" loading="lazy" alt="Режим «Симуляция» после запекания: рыцарь в начале Death 1 с мечом в кулаке, поверх него нарисованы его тела, под видом дорожки, а на панели написано «Запечено»."></a>
+  <figcaption><span class="ui">Запечь все</span>, отсчёт и результат.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-baked.webp" width="324" height="715" loading="lazy" alt="Вкладка «Клип» после запекания: Death 1, 3.33 s; кнопка «Перезапечь» и слово «Запечено»; «Запечено клипов: 23; узлов: 115, ключей: 7811, макс. ошибка 0.124»; настройки «Играет», «Стыковка», «Точность» и «Мир» — как были; а под заголовком «Результат» — «узлов: 19 · ключей: 2831 · макс. ошибка 0.122».">
+    <figcaption>Панель, когда всё готово.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>«Запечено клипов: 23; узлов: 115, ключей: 7811, макс. ошибка 0.124».</strong> Все 23 анимации, а не одна только смерть. В этой модели для запекания настроена каждая анимация, потому что у трёх тел плюмажа в каждой из них от начала до конца стоит состояние <span class="ui">Динамическое</span>.</li>
+      <li><strong><span class="ui">Запечено</span></strong> — там, где в строке было написано <span class="ui">Запечено, устарело</span>. Раздел <span class="ui">Устаревшие запечённые клипы</span> исчез и из списка проблем.</li>
+      <li><strong>«узлов: 19 · ключей: 2831 · макс. ошибка 0.122»</strong> под заголовком <span class="ui">Результат</span> — это то, что приходится на эту анимацию: восемнадцать костей рэгдолла и кость меча.</li>
+    </ul>
+    <div class="note"><p><strong>Запекание можно отменить и сделать заново.</strong> <span class="ui">Снять запекание</span>: «Возвращает ключи, заменённые запеканием.» А если после этого изменить связь или ключи меча, анимация снова устареет, и на это отвечает кнопка <span class="ui">Перезапечь</span>: «Возвращает ключи, заменённые прошлым запеканием, заново проигрывает клип и запекает его.»</p></div>
+  </div>
+</div>
+
+<h2 id="keys">14. Смерть — ключами</h2>
+<ol>
+  <li>На рейке выберите <span class="ui">Анимации</span>. Кость меча по-прежнему выделена, шкала времени по-прежнему на <code>Death 1</code>, и там, где она показывала ключ на кадре 0 и ещё один на кадре 25, теперь она полна ключей.</li>
+  <li>Нажмите <span class="ui">Воспроизвести</span> и следите за панелью рядом с видом. Первую четверть секунды в строке <code>Связь 1 · Вес</code> стоит 1.000, и меч в руке. Затем до самого конца в ней стоит 0.000. Запекание ключом выключило связь в тот момент, когда тело взяло меч, — как и обещала серая строка из шага 11.</li>
+  <li>С этого момента меч двигают ключи, которые запекание записало на его дорожки <span class="ui">Позиция</span> и <span class="ui">Поворот</span>: он вываливается из руки, падает и неподвижно лежит рядом с рыцарем.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-death-play.webp"><img src="../img/sword-death.webp" width="1280" height="785" loading="lazy" alt="Рабочая область «Анимации» на анимации Death 1 после запекания, остановлена на кадре 147 из 200: рыцарь на спине, рядом с ним на сетке лежит меч с кольцами поворота вокруг кости, пунктирная линия в воздухе от того места, где была рука, шкала времени, полная ключей, а в трёх строках связи на панели стоит 0.000."></a>
+  <figcaption>Снова <span class="ui">Анимации</span>, и запечённая смерть проиграна до конца.</figcaption>
+</figure>
+<div class="note"><p><strong>Что осталось от шага 10.</strong> В запечённой смерти ключ на кадре 25 ничего не решает: связь выключена раньше, чем указатель времени до него доходит. К нему анимация вернётся, если вы нажмёте <span class="ui">Снять запекание</span>. Пунктирная линия в виде — это путь выделенной кости через анимацию, пункт <span class="ui">Траектория</span> из круга <span class="ui">Анимация</span> кольца, который в записи был включён.</p></div>
+
+<h2 id="save">15. Сохраните</h2>
+<ol>
+  <li>Нажмите <span class="ui">Сохранить как</span> в группе <span class="ui">Документ</span> на ленте (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) и выберите для файла папку и имя по своему усмотрению. Запись переходит в папку <code>samples</code> программы, выбирает там <code>two_handed_obsidian_knight_sword_set.wem</code> и соглашается его заменить.</li>
+  <li>Справа вверху в окне написано «Сохранено: two_handed_obsidian_knight_sword_set.wem», а из имени вкладки исчезла точка. Файл <code>.wem</code> хранит всё это как есть: связь с её источниками, ключи на её дорожках, тела и запекание каждой анимации вместе с ключами, которые оно заменило.</li>
+  <li>Чтобы получить файл, который читает игра, нажмите <span class="ui">Экспорт</span> и выберите <span class="ui">Экспорт в MDX</span>. В Warcraft III нет ни ограничений, ни физики, и ни то ни другое ему не нужно. Экспорт записывает то, что делает связь, ключами на кости меча, в каждой анимации, а запекание уже сделало то же самое для падения.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-save-play.webp"><img src="../img/sword-save.webp" width="1280" height="740" loading="lazy" alt="Рабочая область «Анимации» после сохранения: имя вкладки без точки и слова «Сохранено: two_handed_obsidian_knight_sword_set.wem» справа вверху в окне."></a>
+  <figcaption><span class="ui">Сохранить как</span>, файл и сообщение о том, что он сохранён.</figcaption>
+</figure>
+
+<h2 id="next">Что дальше</h2>
+<p>Остальные три вида в списке <span class="ui">Добавить ограничение</span> тянут узел к его источникам по весу, тогда как связь его передаёт. <span class="ui">Положение</span> и <span class="ui">Ориентация</span> ставят узел туда, где находятся его источники, или поворачивают его так, как поворачиваются они, и у каждого есть флажок <span class="ui">Сохранить начальное смещение</span>: «Сохраняет нынешнее положение узла относительно источников, а не притягивает его к ним». <span class="ui">Взгляд на</span> поворачивает узел лицом к его источникам, как глаз следит за целью.</p>
+<p>У связи есть ещё один источник, первый в её списке: <span class="ui">Мир</span>. Узел, который висит на другом, можно передать этому источнику, и тогда он остаётся на месте, пока его родитель движется дальше. Так вещь и кладут. А оружие, которое бросают или посреди взмаха перекладывают из одной руки в другую, — это снова шаг 10, с другими долями на других кадрах.</p>
+<p><a href="nodes.html">Узлы</a>, <a href="animations.html">Анимации</a> и <a href="physics.html">Физика</a> — три рабочие области этой страницы. Урок <a href="tutorial-soft.html">Мягкое тело для водного элементаля</a> — это ещё одно запекание, только мягкости, а не падения, а урок <a href="tutorial-repose.html">Поза покоя для бугая</a> — о позе, которую показывает рабочая область <span class="ui">Узлы</span> и от которой отсчитывается каждый ключ.</p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

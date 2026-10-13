@@ -9,10 +9,16 @@
 // A layer overrides. On each channel it lays, the value below it moves toward
 // the layer's by the weight: a straight line, the short arc for a rotation,
 // and a switch at one half for what has no half-way (an integer, a
-// visibility). Layers lay bottom first. A channel the layer's clip does not
-// key is left to the ones below, so a layer is the motion it has. This is not
-// the `Animator`'s priority budget: its smoothstep would bend every weight the
-// curve says, and an opaque layer would put the whole body at rest.
+// visibility, a Link source's Enabled). Layers lay bottom first. A channel the
+// layer's clip does not key is left to the ones below, so a layer is the
+// motion it has. This is not the `Animator`'s priority budget: its smoothstep
+// would bend every weight the curve says, and an opaque layer would put the
+// whole body at rest.
+//
+// The model's constraints run on the output as on any animation: what keys
+// them is laid like every other track, and a Link replays its switches along
+// the output from its start, wherever the main or a layer makes one. The view
+// and the baked clip play the same.
 //
 // Session state, as the Anim Transfer's settings are: only the bake is an edit.
 // The layer strip (ui/layer_strip.h) draws each layer as a bar on the output.
@@ -29,6 +35,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -90,6 +97,9 @@ struct AnimLayering {
     /// What a mirrored bar reflects across: the Skin workspace's axis.
     wem::skinning::MirrorAxis mirrorAxis = wem::skinning::MirrorAxis::Y;
 };
+
+/// Whether @p a and @p b lay the same animations the same way.
+bool SameLayering(const AnimLayering& a, const AnimLayering& b);
 
 /// @p index while it still names @p name among @p model's clips, else the
 /// first of them with that name; `kInvalidIndex` when gone.
@@ -183,6 +193,17 @@ f32 LayerWeightAt(const wem::SubTrack& weight, f32 ms);
 
 // ---- The layered pose --------------------------------------------------------------
 
+/// Where the output keys one Link source's Enabled, and which of those keys
+/// read apart from the millisecond before: the switches a Link replays.
+struct LayerSwitch {
+    std::vector<i32> keys;
+    std::vector<i32> changes;
+};
+
+/// What a view keeps of a layering from one pose to the next
+/// (edit/anim_layers_cache.h).
+struct LayerPoseCache;
+
 /**
  * @brief The output's pose at any time: the main's, with each layer laid.
  *
@@ -191,7 +212,10 @@ f32 LayerWeightAt(const wem::SubTrack& weight, f32 ms);
  */
 class LayerMixer {
 public:
-    LayerMixer(const wem::Document& document, u32 model, const AnimLayering& layering);
+    /// With @p cache, what it finds of the Links' switches is found once for
+    /// every mixer made over it.
+    LayerMixer(const wem::Document& document, u32 model, const AnimLayering& layering,
+               LayerPoseCache* cache = nullptr);
 
     /// No main animation.
     bool empty() const {
@@ -211,14 +235,17 @@ public:
     /// out, since they are not its to key.
     void Sample(u32 ms, wem::Pose& out, bool nodesOnly, bool globals) const;
 
-    /// The main alone at @p ms, or no play outside its bar: what the
-    /// constraint stages read their switches from.
-    wem::Mix MainMix(u32 ms, bool globals) const;
-
     /// Each channel the main or a layer keys, by id, and the output times a
     /// key of it is reached, a bar starts, ends or blends, or a weight is
-    /// keyed: where a bake keys it before refining.
+    /// keyed: where a bake keys it before refining. A Link source's Enabled
+    /// also at each millisecond it steps on and the one before, wherever a
+    /// bar's pace puts that.
     std::map<u32, std::set<i32>> Seeds() const;
+
+    /// The output's times up to @p ms, in seconds and ascending, where the
+    /// baked clip keys a change of any of @p channels, by id, each a Link
+    /// source's Enabled: the switches a Link replays (`wem::StageTimeline`).
+    std::vector<f32> SwitchTimes(std::span<const u32> channels, u32 ms) const;
 
 private:
     struct Laid {
@@ -237,6 +264,15 @@ private:
         std::vector<Laid> channels;
     };
 
+    /// The main alone at @p ms, or no play outside its bar.
+    wem::Mix MainMix(u32 ms, bool globals) const;
+    /// `Sample`, of the channels @p only marks alone where it is given.
+    void SampleOnly(u32 ms, wem::Pose& out, bool nodesOnly, bool globals, const std::vector<u8>* only) const;
+    /// `Seeds` before the switches are found, of the channels @p only marks
+    /// alone where it is given.
+    std::map<u32, std::set<i32>> KeySeeds(const std::vector<u8>* only) const;
+    /// Every Link source's Enabled the output keys, by id; found once.
+    const std::map<u32, LayerSwitch>& Switches() const;
     /// @p value of channel @p source as it lands on its mirror.
     std::vector<u8> Reflected(u32 source, const std::vector<u8>& value) const;
 
@@ -251,11 +287,17 @@ private:
     std::vector<u32> mirrorOf_;
     std::vector<u8> reflect_;
     wem::skinning::MirrorAxis axis_ = wem::skinning::MirrorAxis::Y;
+    /// The switches, in the caller's cache or this mixer's own.
+    std::optional<std::map<u32, LayerSwitch>>* switches_ = nullptr;
+    mutable std::optional<std::map<u32, LayerSwitch>> own_;
 };
 
 /// The layered pose at @p ms for the viewport, as `PoseNodes` makes one: the
-/// global loops under it and the model's constraints run on it.
-NodePose PoseLayers(const wem::Document& document, u32 model, const AnimLayering& layering, u32 ms);
+/// global loops under it and the model's constraints run on it, a Link's
+/// switches read along the output. @p cache is what the caller keeps from one
+/// pose of the same layering to the next.
+NodePose PoseLayers(const wem::Document& document, u32 model, const AnimLayering& layering, u32 ms,
+                    LayerPoseCache* cache = nullptr);
 
 /// Why a bake did nothing, as a catalog key; null when it made a clip.
 const char* LayerBakeRefusal(const wem::Document& document, u32 model, const AnimLayering& layering,
@@ -265,8 +307,9 @@ const char* LayerBakeRefusal(const wem::Document& document, u32 model, const Ani
 /// main or a layer keys, keyed where they do and refined until the one track
 /// plays what the layers do; the main's flags, native fields and extent; its
 /// events, and each layer's where it lays at least one half, each where its
-/// bar reaches it. Read by the main profile's rule. One undo entry; empty when
-/// refused.
+/// bar reaches it. A Link source's Enabled is keyed held, one key a change, as
+/// the editor keys one. Read by the main profile's rule. One undo entry; empty
+/// when refused.
 ClipAddEdit BakeLayers(wem::Document& document, u32 model, const AnimLayering& layering, const std::string& name);
 
 } // namespace whiteout::flakes::edit

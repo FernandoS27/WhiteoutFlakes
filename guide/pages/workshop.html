@@ -20,52 +20,502 @@
   <table>
     <thead><tr><th>{{T:th.tool}}</th><th>{{T:part.th.does}}</th></tr></thead>
     <tbody>
-      <tr><td>{{UI:workshop.tool.anim_transfer}}</td><td>{{T:t.anim_transfer}}</td></tr>
-      <tr><td>{{UI:workshop.tool.track_sets}}</td><td>{{T:t.track_sets}}</td></tr>
-      <tr><td>{{UI:workshop.tool.pose_stages}}</td><td>{{UIT:stages.intro}}</td></tr>
-      <tr><td>{{UI:workshop.tool.anim_layers}}</td><td>{{UIT:layers.intro}}</td></tr>
-      <tr><td>{{UI:workshop.tool.reduce_keys}}</td><td>{{UIT:keyreduce.intro}}</td></tr>
-      <tr><td>{{UI:workshop.tool.soft_body}}</td><td>{{T:t.soft_body}}</td></tr>
-      <tr><td>{{UI:workshop.tool.scene_rescale}}</td><td>{{UIT:rescale.intro}}</td></tr>
-      <tr><td>{{UI:workshop.tool.scene_merge}}</td><td>{{UIT:merge.intro}}</td></tr>
-      <tr><td>{{UI:workshop.tool.fracture}}</td><td>{{T:t.fracture}}</td></tr>
-      <tr><td>{{UI:workshop.tool.extents}}</td><td>{{UIT:extents.intro}}</td></tr>
-      <tr><td>{{UI:workshop.tool.portrait}}</td><td>{{UIT:portrait.intro}}</td></tr>
+      <tr><td><a href="#anim-transfer">{{UI:workshop.tool.anim_transfer}}</a></td><td>{{T:t.anim_transfer}}</td></tr>
+      <tr><td><a href="#track-sets">{{UI:workshop.tool.track_sets}}</a></td><td>{{T:t.track_sets}}</td></tr>
+      <tr><td><a href="#pose-stages">{{UI:workshop.tool.pose_stages}}</a></td><td>{{UIT:stages.intro}}</td></tr>
+      <tr><td><a href="#anim-layers">{{UI:workshop.tool.anim_layers}}</a></td><td>{{UIT:layers.intro}}</td></tr>
+      <tr><td><a href="#reduce-keys">{{UI:workshop.tool.reduce_keys}}</a></td><td>{{UIT:keyreduce.intro}}</td></tr>
+      <tr><td><a href="#soft-body">{{UI:workshop.tool.soft_body}}</a></td><td>{{T:t.soft_body}}</td></tr>
+      <tr><td><a href="#scene-rescale">{{UI:workshop.tool.scene_rescale}}</a></td><td>{{UIT:rescale.intro}}</td></tr>
+      <tr><td><a href="#scene-merge">{{UI:workshop.tool.scene_merge}}</a></td><td>{{UIT:merge.intro}}</td></tr>
+      <tr><td><a href="#fracture">{{UI:workshop.tool.fracture}}</a></td><td>{{T:t.fracture}}</td></tr>
+      <tr><td><a href="#extents">{{UI:workshop.tool.extents}}</a></td><td>{{UIT:extents.intro}}</td></tr>
+      <tr><td><a href="#portrait">{{UI:workshop.tool.portrait}}</a></td><td>{{UIT:portrait.intro}}</td></tr>
     </tbody>
   </table>
 </div>
 <p>{{T:tools.p1}}</p>
+<p>{{T:tools.p2}}</p>
+<div class="note"><p>{{T:tools.note}}</p></div>
 
-<h2 id="controls">{{T:h.transfer}}</h2>
-<p>{{T:transfer.p1}}</p>
+<h2 id="anim-transfer">{{UIT:workshop.tool.anim_transfer}}</h2>
+<p>{{T:at.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-anim-transfer}}" alt="{{T:at.alt}}">
+  <figcaption>{{T:at.fig}}</figcaption>
+</figure>
+<p>{{T:at.p2}}</p>
+<h3>{{T:part.h.controls}}</h3>
 <div class="tw">
   <table>
     <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th></tr></thead>
     <tbody>
       <tr><td>{{UI:workshop.donor.pick}}</td><td>{{UIT:workshop.donor.pick.tip}}</td></tr>
       <tr><td>{{UI:workshop.donor.storage}}</td><td>{{UIT:workshop.donor.storage.tip}}</td></tr>
+      <tr><td>{{UI:merge.tab}}</td><td>{{T:at.c.tab}}</td></tr>
+      <tr><td>{{UI:workshop.clips.all}}<br>{{UI:workshop.clips.selected}}</td><td>{{UIT:workshop.clips.all.tip}} {{UIT:workshop.clips.selected.tip}}</td></tr>
       <tr><td>{{UI:workshop.mode.add}}</td><td>{{UIT:workshop.mode.add.tip}}</td></tr>
       <tr><td>{{UI:workshop.mode.union}}</td><td>{{UIT:workshop.mode.union.tip}}</td></tr>
       <tr><td>{{UI:workshop.mode.replace}}</td><td>{{UIT:workshop.mode.replace.tip}}</td></tr>
       <tr><td>{{UI:workshop.root_motion}}</td><td>{{UIT:workshop.root_motion.tip}}</td></tr>
       <tr><td>{{UI:workshop.match_bind}}</td><td>{{UIT:workshop.match_bind.tip}}</td></tr>
+      <tr><td>{{UI:workshop.scale_keys}}</td><td>{{UIT:workshop.scale_keys.tip}}</td></tr>
       <tr><td>{{UI:workshop.from_stand}}</td><td>{{UIT:workshop.from_stand.tip}}</td></tr>
       <tr><td>{{UI:workshop.equivalence}}</td><td>{{UIT:workshop.equivalence.tip}}</td></tr>
       <tr><td>{{UI:workshop.equivalence.auto}}</td><td>{{UIT:workshop.equivalence.auto.tip}}</td></tr>
+      <tr><td>{{UI:workshop.equivalence.all_nodes}}</td><td>{{UIT:workshop.equivalence.all_nodes.tip}}</td></tr>
       <tr><td>{{UI:workshop.preview}}</td><td>{{UIT:workshop.preview.tip}}</td></tr>
       <tr><td>{{UI:workshop.transfer}}</td><td>{{UIT:workshop.transfer.tip}}</td></tr>
     </tbody>
   </table>
 </div>
-
-<h2 id="work">{{T:part.h.work}}</h2>
+<h3>{{T:part.h.work}}</h3>
 <ol>
-  <li>{{T:w.1}}</li>
-  <li>{{T:w.2}}</li>
-  <li>{{T:w.3}}</li>
-  <li>{{T:w.4}}</li>
-  <li>{{T:w.5}}</li>
+  <li>{{T:at.w.1}}</li>
+  <li>{{T:at.w.2}}</li>
+  <li>{{T:at.w.3}}</li>
+  <li>{{T:at.w.4}}</li>
+  <li>{{T:at.w.5}}</li>
 </ol>
-<div class="note"><p>{{T:note}}</p></div>
+<div class="note"><p>{{T:at.note}}</p></div>
+
+<h2 id="track-sets">{{UIT:workshop.tool.track_sets}}</h2>
+<p>{{T:ts.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-track-sets}}" alt="{{T:ts.alt}}">
+  <figcaption>{{T:ts.fig}}</figcaption>
+</figure>
+<p>{{T:ts.p2}}</p>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:trackset.add}}</td><td>{{UIT:trackset.add.tip}}</td></tr>
+      <tr><td>{{UI:trackset.remove}}</td><td>{{UIT:trackset.remove.tip}}</td></tr>
+      <tr><td>{{UI:trackset.name}}</td><td>{{UIT:trackset.name.tip}}</td></tr>
+      <tr><td>{{UI:trackset.used_by}}</td><td>{{UIT:trackset.used_by.tip}}</td></tr>
+      <tr><td>{{UI:trackset.col.priority}}</td><td>{{UIT:trackset.col.priority.tip}}</td></tr>
+      <tr><td>{{UI:trackset.col.default}}</td><td>{{UIT:trackset.col.default.tip}}</td></tr>
+      <tr><td>{{UI:trackset.sc2_priorities}}</td><td>{{UIT:trackset.sc2_priorities.tip}}</td></tr>
+      <tr><td>{{UI:trackset.tracks}}</td><td>{{UIT:trackset.tracks.tip}}</td></tr>
+      <tr><td>{{UI:trackset.add_selection}}<br>{{UI:trackset.remove_selection}}</td><td>{{UIT:trackset.add_selection.tip}} {{UIT:trackset.remove_selection.tip}}</td></tr>
+      <tr><td>{{UI:trackset.members_only}}</td><td>{{UIT:trackset.members_only.tip}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:ts.w.1}}</li>
+  <li>{{T:ts.w.2}}</li>
+  <li>{{T:ts.w.3}}</li>
+  <li>{{T:ts.w.4}}</li>
+</ol>
+
+<h2 id="pose-stages">{{UIT:workshop.tool.pose_stages}}</h2>
+<p>{{T:ps.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-pose-stages}}" alt="{{T:ps.alt}}">
+  <figcaption>{{T:ps.fig}}</figcaption>
+</figure>
+<p>{{T:ps.p2}}</p>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:stages.add}}</td><td>{{UIT:stages.add.tip}}{{T:sep.stop}} {{T:ps.c.kinds}}</td></tr>
+      <tr><td>{{UI:stages.ik_from_rig}}</td><td>{{UIT:stages.ik_from_rig.tip}}</td></tr>
+      <tr><td>{{UI:stages.enabled}}</td><td>{{T:ps.c.enabled}}</td></tr>
+      <tr><td>{{UI:stages.set_driven}}</td><td>{{UIT:stages.set_driven.tip}}</td></tr>
+      <tr><td>{{UI:stages.set_targets}}</td><td>{{UIT:stages.set_targets.tip}}</td></tr>
+      <tr><td>{{UI:stages.stiffness}}<br>{{UI:stages.damping}}<br>{{UI:stages.gravity}}</td><td>{{T:ps.c.spring}}</td></tr>
+      <tr><td>{{UI:stages.remove}}</td><td>{{T:ps.c.remove}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:ps.w.1}}</li>
+  <li>{{T:ps.w.2}}</li>
+  <li>{{T:ps.w.3}}</li>
+  <li>{{T:ps.w.4}}</li>
+</ol>
+<div class="note"><p>{{T:ps.note}}</p></div>
+
+<h2 id="anim-layers">{{UIT:workshop.tool.anim_layers}}</h2>
+<p>{{T:al.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-anim-layers}}" alt="{{T:al.alt}}">
+  <figcaption>{{T:al.fig}}</figcaption>
+</figure>
+<p>{{T:al.p2}}</p>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:layers.main}}</td><td>{{UIT:layers.main.tip}}</td></tr>
+      <tr><td>{{UI:layers.length}}</td><td>{{UIT:layers.length.tip}}</td></tr>
+      <tr><td>{{UI:layers.add}}</td><td>{{UIT:layers.add.tip}}{{T:sep.stop}} {{UIT:layers.list.note}}</td></tr>
+      <tr><td>{{UI:layers.tracks}}</td><td>{{UIT:layers.tracks.tip}}</td></tr>
+      <tr><td>{{UI:layers.bar.start}}</td><td>{{UIT:layers.start.tip}}</td></tr>
+      <tr><td>{{UI:layers.bar.length}}</td><td>{{UIT:layers.bar.length.tip}}</td></tr>
+      <tr><td>{{UI:layers.bar.speed}}</td><td>{{UIT:layers.bar.speed.tip}}</td></tr>
+      <tr><td>{{UI:layers.bar.repeat}}</td><td>{{UIT:layers.bar.repeat.tip}}</td></tr>
+      <tr><td>{{UI:layers.bar.reverse}}</td><td>{{UIT:layers.bar.reverse.tip}}</td></tr>
+      <tr><td>{{UI:layers.bar.mirror}}</td><td>{{UIT:layers.bar.mirror.tip}}</td></tr>
+      <tr><td>{{UI:layers.bar.blend_in}}<br>{{UI:layers.bar.blend_out}}</td><td>{{UIT:layers.bar.blend.tip}}</td></tr>
+      <tr><td>{{UI:layers.weight}}</td><td>{{T:al.c.weight}}</td></tr>
+      <tr><td>{{UI:layers.key}}</td><td>{{UIT:layers.key.tip}}</td></tr>
+      <tr><td>{{UI:layers.add_keys}}</td><td>{{UIT:layers.add_keys.tip}}</td></tr>
+      <tr><td>{{UI:layers.bake.button}}</td><td>{{UIT:layers.bake.tip}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:al.w.1}}</li>
+  <li>{{T:al.w.2}}</li>
+  <li>{{T:al.w.3}}</li>
+  <li>{{T:al.w.4}}</li>
+  <li>{{T:al.w.5}}</li>
+</ol>
+<div class="note"><p>{{T:al.note}}</p></div>
+
+<h2 id="reduce-keys">{{UIT:workshop.tool.reduce_keys}}</h2>
+<p>{{T:rk.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-reduce-keys}}" alt="{{T:rk.alt}}">
+  <figcaption>{{T:rk.fig}}</figcaption>
+</figure>
+<p>{{T:rk.p2}}</p>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:keyreduce.tolerance}}</td><td>{{UIT:keyreduce.tolerance.tip}}</td></tr>
+      <tr><td>{{UI:keyreduce.search}}</td><td>{{UIT:keyreduce.search.tip}}</td></tr>
+      <tr><td>{{UI:keyreduce.measure}}</td><td>{{UIT:keyreduce.measure.tip}}</td></tr>
+      <tr><td>{{UI:keyreduce.align}}</td><td>{{UIT:keyreduce.align.tip}}</td></tr>
+      <tr><td>{{UI:keyreduce.refit}}</td><td>{{UIT:keyreduce.refit.tip}}</td></tr>
+      <tr><td>{{UI:keyreduce.scope.all}}<br>{{UI:keyreduce.scope.picked}}</td><td>{{T:rk.c.scope}}</td></tr>
+      <tr><td>{{T:rk.c.nodes.name}}</td><td>{{UIT:keyreduce.scope.nodes.tip}}</td></tr>
+      <tr><td>{{UI:keyreduce.show.reduced}}<br>{{UI:keyreduce.show.original}}</td><td>{{T:rk.c.show}}</td></tr>
+      <tr><td>{{UI:keyreduce.apply}}</td><td>{{UIT:keyreduce.apply.tip}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:rk.w.1}}</li>
+  <li>{{T:rk.w.2}}</li>
+  <li>{{T:rk.w.3}}</li>
+  <li>{{T:rk.w.4}}</li>
+</ol>
+<div class="note"><p>{{T:rk.note}}</p></div>
+
+<h2 id="soft-body">{{UIT:workshop.tool.soft_body}}</h2>
+<p>{{T:sb.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-soft-body}}" alt="{{T:sb.alt}}">
+  <figcaption>{{T:sb.fig}}</figcaption>
+</figure>
+<p>{{T:sb.p2}}</p>
+<h3>{{T:sb.h.effects}}</h3>
+<p>{{T:sb.fx.p1}}</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:sb.th.effect}}</th><th>{{T:part.th.does}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:soft.kind.inflate}}</td><td>{{T:sb.fx.inflate}}</td></tr>
+      <tr><td>{{UI:soft.kind.bulge}}</td><td>{{T:sb.fx.bulge}}</td></tr>
+      <tr><td>{{UI:soft.kind.jiggle}}</td><td>{{T:sb.fx.jiggle}}</td></tr>
+      <tr><td>{{UI:soft.kind.wobble}}</td><td>{{T:sb.fx.wobble}}</td></tr>
+      <tr><td>{{UI:soft.kind.blobify}}</td><td>{{T:sb.fx.blobify}}</td></tr>
+      <tr><td>{{UI:soft.kind.drip}}</td><td>{{T:sb.fx.drip}}</td></tr>
+      <tr><td>{{UI:soft.kind.squash}}</td><td>{{T:sb.fx.squash}}</td></tr>
+      <tr><td>{{UI:soft.kind.melt}}</td><td>{{T:sb.fx.melt}}</td></tr>
+      <tr><td>{{UI:soft.kind.ripple}}</td><td>{{T:sb.fx.ripple}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th><th>{{T:part.th.key}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:soft.choose}}</td><td>{{UIT:soft.choose.tip}}</td><td class="keys">{{KEY:soft_choose}}</td></tr>
+      <tr><td>{{UI:soft.detail}}</td><td>{{UIT:soft.detail.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.copy_all}}</td><td>{{UIT:soft.copy_all.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.make}}</td><td>{{UIT:soft.make.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.paint}}</td><td>{{UIT:soft.paint.tip}}</td><td class="keys">{{KEY:soft_paint}}</td></tr>
+      <tr><td>{{UI:soft.effect.add}}</td><td>{{UIT:soft.effect.add.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.quick}}</td><td>{{UIT:soft.quick.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.strip.place}}</td><td>{{UIT:soft.strip.place.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.effect.everywhere}}</td><td>{{UIT:soft.effect.everywhere.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.play}}</td><td>{{UIT:soft.play.tip}}</td><td class="keys">{{KEY:play_pause}}</td></tr>
+      <tr><td>{{UI:soft.bake}}</td><td>{{UIT:soft.bake.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.clip.unbake}}</td><td>{{UIT:soft.clip.unbake.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.to_bones}}</td><td>{{UIT:soft.to_bones.tip}}</td><td></td></tr>
+      <tr><td>{{UI:soft.remove}}</td><td>{{UIT:soft.remove.tip}}</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:sb.w.1}}</li>
+  <li>{{T:sb.w.2}}</li>
+  <li>{{T:sb.w.3}}</li>
+  <li>{{T:sb.w.4}}</li>
+  <li>{{T:sb.w.5}}</li>
+  <li>{{T:sb.w.6}}</li>
+</ol>
+<div class="note"><p>{{T:sb.note}}</p></div>
+
+<h2 id="scene-rescale">{{UIT:workshop.tool.scene_rescale}}</h2>
+<p>{{T:sr.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-scene-rescale}}" alt="{{T:sr.alt}}">
+  <figcaption>{{T:sr.fig}}</figcaption>
+</figure>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:rescale.factor.value}}</td><td>{{UIT:rescale.factor.tip}}</td></tr>
+      <tr><td>{{UI:rescale.height}}</td><td>{{UIT:rescale.height.tip}}</td></tr>
+      <tr><td>{{UI:rescale.factor.reset}}</td><td>{{T:sr.c.reset}}</td></tr>
+      <tr><td>{{UI:rescale.preview}}</td><td>{{UIT:rescale.preview.tip}}</td></tr>
+      <tr><td>{{UI:rescale.apply}}</td><td>{{UIT:rescale.apply.tip}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:sr.w.1}}</li>
+  <li>{{T:sr.w.2}}</li>
+  <li>{{T:sr.w.3}}</li>
+</ol>
+
+<h2 id="scene-merge">{{UIT:workshop.tool.scene_merge}}</h2>
+<p>{{T:sm.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-scene-merge}}" alt="{{T:sm.alt}}">
+  <figcaption>{{T:sm.fig}}</figcaption>
+</figure>
+<p>{{T:sm.p2}}</p>
+<h3 id="merge-options">{{T:sm.h.options}}</h3>
+<p>{{T:sm.o.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-merge-options}}" alt="{{T:sm.o.alt}}">
+  <figcaption>{{T:sm.o.fig}}</figcaption>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:sm.th.part}}</th><th>{{T:sm.th.decides}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:merge.options.bring}}</td><td>{{UIT:merge.options.bring.tip}}</td></tr>
+      <tr><td>{{UI:merge.options.attach}}</td><td>{{UIT:merge.options.attach.tip}}</td></tr>
+      <tr><td>{{UI:merge.options.group}}</td><td>{{UIT:merge.options.group.tip}}</td></tr>
+      <tr><td>{{UI:merge.match_units}}</td><td>{{UIT:merge.match_units.tip}}</td></tr>
+      <tr><td>{{UI:merge.options.tab.objects}}</td><td>{{T:sm.o.objects}}</td></tr>
+      <tr><td>{{UI:merge.options.tab.animations}}</td><td>{{T:sm.o.animations}}</td></tr>
+      <tr><td>{{UI:merge.options.tab.visibility}}</td><td>{{T:sm.o.visibility}}</td></tr>
+      <tr><td>{{UI:merge.options.tab.summary}}</td><td>{{T:sm.o.summary}}</td></tr>
+      <tr><td>{{UI:merge.preview.donor}}<br>{{UI:merge.preview.result}}</td><td>{{UIT:merge.preview.donor.tip}}{{T:sep.stop}} {{UIT:merge.preview.result.tip}}</td></tr>
+      <tr><td>{{UI:merge.options.defaults}}</td><td>{{UIT:merge.options.defaults.tip}}</td></tr>
+      <tr><td>{{UI:merge.options.merge}}</td><td>{{UIT:merge.options.merge.tip}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:sm.h.panel}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:merge.pick}}</td><td>{{UIT:merge.pick.tip}}</td></tr>
+      <tr><td>{{UI:merge.storage}}</td><td>{{UIT:merge.storage.tip}}</td></tr>
+      <tr><td>{{UI:merge.tab}}</td><td>{{UIT:merge.tab.tip}}</td></tr>
+      <tr><td>{{UI:merge.reopen}}</td><td>{{UIT:merge.reopen.tip}}</td></tr>
+      <tr><td>{{UI:merge.groups}}</td><td>{{UIT:merge.groups.tip}}</td></tr>
+      <tr><td>{{UI:merge.group.from_node}}</td><td>{{UIT:merge.group.from_node.tip}}</td></tr>
+      <tr><td>{{UI:merge.group.forget}}</td><td>{{UIT:merge.group.forget.tip}}</td></tr>
+      <tr><td>{{UI:edit.move}}<br>{{UI:edit.rotate}}<br>{{UI:edit.scale}}</td><td>{{T:sm.c.gizmo}}</td></tr>
+      <tr><td>{{UI:merge.position}}</td><td>{{UIT:merge.position.tip}}</td></tr>
+      <tr><td>{{UI:merge.turn}}</td><td>{{UIT:merge.turn.tip}}</td></tr>
+      <tr><td>{{UI:merge.scale_by}}</td><td>{{UIT:merge.scale_by.tip}}</td></tr>
+      <tr><td>{{UI:merge.frame}}</td><td>{{UIT:merge.frame.tip}}</td></tr>
+      <tr><td>{{UI:merge.ground}}</td><td>{{UIT:merge.ground.tip}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:sm.w.1}}</li>
+  <li>{{T:sm.w.2}}</li>
+  <li>{{T:sm.w.3}}</li>
+  <li>{{T:sm.w.4}}</li>
+  <li>{{T:sm.w.5}}</li>
+</ol>
+<div class="note"><p>{{T:sm.note}}</p></div>
+
+<h2 id="fracture">{{UIT:workshop.tool.fracture}}</h2>
+<p>{{T:fr.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-fracture}}" alt="{{T:fr.alt}}">
+  <figcaption>{{T:fr.fig}}</figcaption>
+</figure>
+<p>{{T:fr.p2}}</p>
+<h3>{{T:fr.h.sections}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:fr.th.section}}</th><th>{{T:fr.th.holds}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:fracture.meshes}}</td><td>{{T:fr.s.meshes}}</td></tr>
+      <tr><td>{{UI:fracture.break}}</td><td>{{T:fr.s.break}}</td></tr>
+      <tr><td>{{UI:fracture.stays}}</td><td>{{T:fr.s.stays}}</td></tr>
+      <tr><td>{{UI:fracture.start}}</td><td>{{T:fr.s.start}}</td></tr>
+      <tr><td>{{UI:fracture.simulate}}</td><td>{{T:fr.s.simulate}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th><th>{{T:part.th.key}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:fracture.pick}}<br>{{UI:fracture.pick.meshes}}</td><td>{{UIT:fracture.pick.meshes.tip}}</td><td class="keys">{{KEY:fracture_pick_meshes}}</td></tr>
+      <tr><td>{{UI:fracture.pick}}<br>{{UI:fracture.pick.pieces}}</td><td>{{UIT:fracture.pick.pieces.tip}}</td><td class="keys">{{KEY:fracture_pick_pieces}}</td></tr>
+      <tr><td>{{UI:fracture.from_mesh}}</td><td>{{UIT:fracture.from_mesh.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.break}}<br>{{UI:fracture.method.fracture}}</td><td>{{UIT:fracture.method.fracture.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.break}}<br>{{UI:fracture.method.slices}}</td><td>{{UIT:fracture.method.slices.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.pieces}}</td><td>{{UIT:fracture.pieces.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.near_blast}}</td><td>{{UIT:fracture.near_blast.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.grain}}</td><td>{{UIT:fracture.grain.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.seed}}<br>{{UI:fracture.seed.roll}}</td><td>{{UIT:fracture.seed.tip}} {{UIT:fracture.seed.roll.tip}}{{T:sep.stop}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.open_parts}}</td><td>{{UIT:fracture.open_parts.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.filling}}</td><td>{{UIT:fracture.filling.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.exploded}}</td><td>{{UIT:fracture.exploded.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.slices.add}}</td><td>{{UIT:fracture.slices.add.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.cut_skeleton}}</td><td>{{UIT:fracture.cut_skeleton.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.static}}</td><td>{{UIT:fracture.static.tip}}</td><td class="keys">{{KEY:fracture_static}}</td></tr>
+      <tr><td>{{UI:fracture.dynamic}}</td><td>{{UIT:fracture.dynamic.tip}}</td><td class="keys">{{KEY:fracture_dynamic}}</td></tr>
+      <tr><td>{{UI:fracture.rule.below}}</td><td>{{UIT:fracture.rule.below.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.blast.clip}}</td><td>{{UIT:fracture.blast.clip.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.before}}</td><td>{{T:fr.c.before}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.push}}</td><td>{{T:fr.c.push}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.blast.strength}}</td><td>{{UIT:fracture.blast.strength.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.release}}</td><td>{{UIT:fracture.release.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.blast.radius}}</td><td>{{UIT:fracture.blast.radius.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.loosen}}</td><td>{{UIT:fracture.loosen.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.simulate}}</td><td>{{UIT:fracture.simulate.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.keep_whole}}</td><td>{{UIT:fracture.keep_whole.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.create}}</td><td>{{UIT:fracture.create.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.update}}</td><td>{{UIT:fracture.update.tip}}</td><td></td></tr>
+      <tr><td>{{UI:fracture.remove}}</td><td>{{UIT:fracture.remove.tip}}</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:fr.h.quick}}</h3>
+<p>{{T:fr.q.p1}}</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:fr.th.quick}}</th><th>{{T:fr.th.sets}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:fracture.quick.explosion}}</td><td>{{UIT:fracture.quick.explosion.tip}}</td></tr>
+      <tr><td>{{UI:fracture.quick.collapse}}</td><td>{{UIT:fracture.quick.collapse.tip}}</td></tr>
+      <tr><td>{{UI:fracture.quick.implosion}}</td><td>{{UIT:fracture.quick.implosion.tip}}</td></tr>
+      <tr><td>{{UI:fracture.quick.crumble}}</td><td>{{UIT:fracture.quick.crumble.tip}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:fr.w.1}}</li>
+  <li>{{T:fr.w.2}}</li>
+  <li>{{T:fr.w.3}}</li>
+  <li>{{T:fr.w.4}}</li>
+  <li>{{T:fr.w.5}}</li>
+  <li>{{T:fr.w.6}}</li>
+</ol>
+<div class="note"><p>{{T:fr.note}}</p></div>
+
+<h2 id="extents">{{UIT:workshop.tool.extents}}</h2>
+<p>{{T:ex.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-extents}}" alt="{{T:ex.alt}}">
+  <figcaption>{{T:ex.fig}}</figcaption>
+</figure>
+<p>{{T:ex.p2}}</p>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:extents.model}}</td><td>{{UIT:extents.model.tip}}</td></tr>
+      <tr><td>{{UI:extents.animation}}</td><td>{{UIT:extents.animation.tip}}</td></tr>
+      <tr><td>{{UI:extents.geosets}}</td><td>{{UIT:extents.geosets.tip}}</td></tr>
+      <tr><td>{{UI:extents.measured}}</td><td>{{UIT:extents.measured.tip}}</td></tr>
+      <tr><td>{{UI:extents.spheres}}</td><td>{{UIT:extents.spheres.tip}}</td></tr>
+      <tr><td>{{UI:extents.particles}}</td><td>{{UIT:extents.particles.tip}}</td></tr>
+      <tr><td>{{UI:extents.ribbons}}</td><td>{{UIT:extents.ribbons.tip}}</td></tr>
+      <tr><td>{{UI:extents.conservative}}</td><td>{{UIT:extents.conservative.tip}}</td></tr>
+      <tr><td>{{UI:extents.padding}}</td><td>{{UIT:extents.padding.tip}}</td></tr>
+      <tr><td>{{T:ex.c.ignored.name}}</td><td>{{UIT:extents.ignored.tip}}</td></tr>
+      <tr><td>{{UI:extents.col.gap}}</td><td>{{T:ex.c.gap}}</td></tr>
+      <tr><td>{{UI:extents.col.model}}</td><td>{{UIT:extents.col.model.tip}}</td></tr>
+      <tr><td>{{UI:extents.recompute}}</td><td>{{UIT:extents.recompute.tip}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:ex.w.1}}</li>
+  <li>{{T:ex.w.2}}</li>
+  <li>{{T:ex.w.3}}</li>
+  <li>{{T:ex.w.4}}</li>
+</ol>
+<div class="note"><p>{{T:ex.note}}</p></div>
+
+<h2 id="portrait">{{UIT:workshop.tool.portrait}}</h2>
+<p>{{T:pm.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-portrait}}" alt="{{T:pm.alt}}">
+  <figcaption>{{T:pm.fig}}</figcaption>
+</figure>
+<p>{{T:pm.p2}}</p>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th><th>{{T:part.th.key}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:portrait.camera.new}}</td><td>{{UIT:portrait.camera.new.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.camera.make_first}}</td><td>{{UIT:portrait.camera.make_first.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.fov}}</td><td>{{UIT:portrait.fov.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.near}}<br>{{UI:portrait.far}}</td><td>{{UIT:portrait.near.tip}}{{T:sep.stop}} {{UIT:portrait.far.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.eye}}<br>{{UI:portrait.target}}</td><td>{{UIT:portrait.eye.tip}}{{T:sep.stop}} {{UIT:portrait.target.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.frame}}</td><td>{{UIT:portrait.frame.tip}}</td><td class="keys">{{KEY:frame}}</td></tr>
+      <tr><td>{{UI:portrait.face_front}}</td><td>{{UIT:portrait.face_front.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.level}}</td><td>{{UIT:portrait.level.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.sequence}}</td><td>{{UIT:portrait.sequence.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.pose.game}}</td><td>{{UIT:portrait.pose.game.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.pose.talk}}</td><td>{{UIT:portrait.pose.talk.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.lighting}}</td><td>{{UIT:portrait.lighting.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.mask}}</td><td>{{UIT:portrait.mask.tip}}</td><td></td></tr>
+      <tr><td>{{UI:portrait.thirds}}</td><td>{{UIT:portrait.thirds.tip}}</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:pm.w.1}}</li>
+  <li>{{T:pm.w.2}}</li>
+  <li>{{T:pm.w.3}}</li>
+  <li>{{T:pm.w.4}}</li>
+</ol>
+<div class="note"><p>{{T:pm.note}}</p></div>
 
 <p class="next"><a href="tutorial-house.html">{{T:next}}</a></p>

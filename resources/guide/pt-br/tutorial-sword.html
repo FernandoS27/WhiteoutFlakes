@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: uma espada na mão do cavaleiro - Guia do WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guia</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>A janela</a>
+<a class="sec" href="index.html#modes">Dois modos</a>
+<a class="sec" href="index.html#file">O bloco e o menu Arquivo</a>
+<a class="sec" href="index.html#menus">Os menus</a>
+<a class="sec" href="index.html#ribbon">A faixa de opções</a>
+<a class="sec" href="index.html#rail">A barra lateral e os espaços de trabalho</a>
+<a class="sec" href="index.html#tabs">Abas de documento</a>
+<a class="sec" href="index.html#panels">Painéis, janelas e a bandeja</a>
+<a class="sec" href="index.html#open">Abrir um modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Mover-se pela vista</a>
+<a class="sec" href="navigation.html#mouse">O mouse</a>
+<a class="sec" href="navigation.html#fly">Voar</a>
+<a class="sec" href="navigation.html#frame">Enquadrar</a>
+<a class="sec" href="navigation.html#cube">O Cubo de Visão</a>
+<a class="sec" href="navigation.html#menu">A barra da vista</a>
+<a class="sec" href="navigation.html#cameras">Câmeras do modelo</a>
+<a class="sec" href="navigation.html#trackpad">No trackpad de um Mac</a>
+<a class="sec" href="navigation.html#hand">Para a mão esquerda</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edição</a>
+<button class="fold" type="button" aria-label="Mostrar ou ocultar as páginas desta seção" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Os onze espaços de trabalho</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, salvar, sair</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Desfazer e Refazer</a>
+<a class="sec" href="edit-mode.html#select">Selecionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Girar e Escala</a>
+<a class="sec" href="edit-mode.html#wheel">A roda</a>
+<a class="sec" href="edit-mode.html#tools">Ferramentas que mostram primeiro e mudam depois</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que os espaços de trabalho compartilham</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nós</a>
+<a class="sec" href="nodes.html#for">Para que serve</a>
+<a class="sec" href="nodes.html#controls">Os controles mais importantes</a>
+<a class="sec" href="nodes.html#setup">Configuração</a>
+<a class="sec" href="nodes.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malha</a>
+<a class="sec" href="mesh.html#for">Para que serve</a>
+<a class="sec" href="mesh.html#controls">Os controles mais importantes</a>
+<a class="sec" href="mesh.html#setup">Configuração</a>
+<a class="sec" href="mesh.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para que serve</a>
+<a class="sec" href="uv.html#controls">Os controles mais importantes</a>
+<a class="sec" href="uv.html#setup">Configuração</a>
+<a class="sec" href="uv.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normais</a>
+<a class="sec" href="normals.html#for">Para que serve</a>
+<a class="sec" href="normals.html#controls">Os controles mais importantes</a>
+<a class="sec" href="normals.html#setup">Configuração</a>
+<a class="sec" href="normals.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pele</a>
+<a class="sec" href="skin.html#for">Para que serve</a>
+<a class="sec" href="skin.html#controls">Os controles mais importantes</a>
+<a class="sec" href="skin.html#setup">Configuração</a>
+<a class="sec" href="skin.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para que serve</a>
+<a class="sec" href="physics.html#modes">Dois modos</a>
+<a class="sec" href="physics.html#controls">Os controles mais importantes</a>
+<a class="sec" href="physics.html#setup">Configuração</a>
+<a class="sec" href="physics.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiais</a>
+<a class="sec" href="materials.html#for">Para que serve</a>
+<a class="sec" href="materials.html#controls">Os controles mais importantes</a>
+<a class="sec" href="materials.html#setup">Configuração</a>
+<a class="sec" href="materials.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efeitos</a>
+<a class="sec" href="effects.html#for">Para que serve</a>
+<a class="sec" href="effects.html#controls">Os controles mais importantes</a>
+<a class="sec" href="effects.html#setup">Configuração</a>
+<a class="sec" href="effects.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animações</a>
+<a class="sec" href="animations.html#for">Para que serve</a>
+<a class="sec" href="animations.html#controls">Os controles mais importantes</a>
+<a class="sec" href="animations.html#setup">Configuração</a>
+<a class="sec" href="animations.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfis</a>
+<a class="sec" href="profiles.html#for">Para que serve</a>
+<a class="sec" href="profiles.html#controls">Os controles mais importantes</a>
+<a class="sec" href="profiles.html#setup">Configuração</a>
+<a class="sec" href="profiles.html#work">Como se trabalha</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Oficina</a>
+<a class="sec" href="workshop.html#for">Para que serve</a>
+<a class="sec" href="workshop.html#tools">As ferramentas</a>
+<a class="sec" href="workshop.html#anim-transfer">Transferir animações</a>
+<a class="sec" href="workshop.html#track-sets">Conjuntos de trilhas</a>
+<a class="sec" href="workshop.html#pose-stages">Etapas de pose</a>
+<a class="sec" href="workshop.html#anim-layers">Camadas de animação</a>
+<a class="sec" href="workshop.html#reduce-keys">Reduzir chaves</a>
+<a class="sec" href="workshop.html#soft-body">Corpo mole</a>
+<a class="sec" href="workshop.html#scene-rescale">Redimensionar cena</a>
+<a class="sec" href="workshop.html#scene-merge">Mesclar cena</a>
+<a class="sec" href="workshop.html#fracture">Fratura</a>
+<a class="sec" href="workshop.html#extents">Extensão</a>
+<a class="sec" href="workshop.html#portrait">Criador de retratos</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriais</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Uma casa a partir de uma caixa</a>
+<a class="sec" href="tutorial-house.html#tools">O que a casa usa</a>
+<a class="sec" href="tutorial-house.html#new">1. Um modelo novo</a>
+<a class="sec" href="tutorial-house.html#floor">2. O piso: uma caixa</a>
+<a class="sec" href="tutorial-house.html#walls">3. As paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. O telhado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Uma empena recuada</a>
+<a class="sec" href="tutorial-house.html#corners">6. Cantos chanfrados</a>
+<a class="sec" href="tutorial-house.html#mirror">7. A outra ponta, por espelho</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mais pontos para entortar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Entorte a casa</a>
+<a class="sec" href="tutorial-house.html#next">10. Guarde a casa</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Um mapa UV para a casa</a>
+<a class="sec" href="tutorial-uv.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abra a casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Para o espaço de trabalho UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Veja onde o mapa se rompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. A primeira costura: em volta da base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Mais três laços</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Tire um corte: a empena</a>
+<a class="sec" href="tutorial-uv.html#roof">7. O telhado, e as arestas curtas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Planificar e empacotar: Desdobramento rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anéis</a>
+<a class="sec" href="tutorial-uv.html#save">10. Confira e salve</a>
+<a class="sec" href="tutorial-uv.html#paint">E depois: pinte a casa</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materiais e normais para a casa</a>
+<a class="sec" href="tutorial-materials.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abra a casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Um perfil para o Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Traga a pintura</a>
+<a class="sec" href="tutorial-materials.html#material">4. O material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Um segundo material, para o Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dê à malha o material dela</a>
+<a class="sec" href="tutorial-materials.html#look">7. Olhe de mais dois jeitos</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Entorte um pouco</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normais e tangentes</a>
+<a class="sec" href="tutorial-materials.html#save">10. Veja a casa inteira e salve</a>
+<a class="sec" href="tutorial-materials.html#next">E depois</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Um elemental de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abra o Elemental da Água</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Para o modo de edição, e para Materiais</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Traga os cinquenta quadros</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dê ao corpo o primeiro quadro</a>
+<a class="sec" href="tutorial-mana.html#normal">5. O mesmo para o mapa de normais</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Ponha os quadros para rodar</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. O conjunto do mapa de normais</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abra o Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Um loop global para receber as chaves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Duas chaves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suavize a saída e a chegada</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reproduza</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guarde o resultado</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Uma pose de repouso para o Grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abra o Grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Para o modo de edição, e para Nós</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Ligue Posar e resolva</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levante a cabeça</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Vire a cabeça para a frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Afaste as mãos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faça dela o repouso</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reproduza</a>
+<a class="sec" href="tutorial-repose.html#save">Depois, salve</a>
+<a class="sec" href="tutorial-repose.html#next">E depois</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Um corpo mole para o Elemental da Água</a>
+<a class="sec" href="tutorial-soft.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-soft.html#open">1. Abra o Elemental da Água</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Para o modo de edição, e para a ferramenta</a>
+<a class="sec" href="tutorial-soft.html#points">3. Escolha o que fica mole</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Os blocos</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Uma ondulação, em todas as animações</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Achatar e esticar, em sete animações</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Um balanço, para a caminhada e o ataque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Um achatamento mais forte para o ataque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Um nascimento a partir de uma poça</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Um vaivém para Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Uma oscilação e uma bolha para Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Uma morte que goteja</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Asse</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Reproduza</a>
+<a class="sec" href="tutorial-soft.html#save">15. Salve</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Olhe os ossos</a>
+<a class="sec" href="tutorial-soft.html#next">E depois</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Uma espada na mão do cavaleiro</a>
+<a class="sec" href="tutorial-sword.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-sword.html#open">1. Abra o cavaleiro</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Encontre o osso da espada</a>
+<a class="sec" href="tutorial-sword.html#link">3. Vincule a espada às mãos</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Veja a espada acompanhar a mão</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Encaixe o cabo no punho</a>
+<a class="sec" href="tutorial-sword.html#copy">6. A animação seguinte: Copiar chave</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Todas as outras: Multicopiar chaves</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Deixe o vínculo receber chaves</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Duas mãos em Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: a mão solta a espada</a>
+<a class="sec" href="tutorial-sword.html#physics">11. O que a física do exemplo traz</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simule a morte</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Asse</a>
+<a class="sec" href="tutorial-sword.html#keys">14. A morte, em chaves</a>
+<a class="sec" href="tutorial-sword.html#save">15. Salve</a>
+<a class="sec" href="tutorial-sword.html#next">E depois</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-sword">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: uma espada na mão do cavaleiro</h1>
+<p class="standfirst">Este cavaleiro vem com uma espada que ele não segura. A lâmina paira no ar ao lado dele, e continua ali enquanto o cavaleiro fica parado, anda e morre. Uma restrição põe a espada na mão sem torná-la parte do braço. Uma chave encaixa o cabo no punho, e é copiada para todas as animações. Mais duas a dividem entre as duas mãos, e outra a solta. Depois a física do modelo a leva da mão até o chão, e um assado grava a queda como chaves. Quinze passos por <span class="ui">Nós</span>, <span class="ui">Animações</span> e <span class="ui">Física</span>, cada um com um clipe que você pode reproduzir.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/sword-before-play.webp"><img src="../img/sword-before.webp" width="540" height="387" loading="lazy" alt="O cavaleiro em Visualização, visto de frente e de pé, à vontade, com armadura azul-escura e ombreiras vermelhas. Uma espada de duas mãos paira no ar ao lado da mão esquerda dele, sem tocar em nada."></a>
+    <figcaption>Antes: o cavaleiro reproduz <code>Stand 1</code>, e a espada dele fica onde o arquivo a deixou.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/sword-after-play.webp"><img src="../img/sword-after.webp" width="540" height="387" loading="lazy" alt="O cavaleiro deitado de costas sobre a grade no fim da morte, e a espada deitada no chão ao lado dele, com uma linha pontilhada pelo ar marcando o caminho da queda."></a>
+    <figcaption>Depois: em <code>Death 1</code> a mão solta a espada, que cai e fica parada.</figcaption>
+  </figure>
+</div>
+<p>Um osso tem um único pai, e esse pai é o mesmo em todas as animações. Isso serve para um braço e não serve para uma espada, que pertence a uma mão em uma animação, às duas em outra, e a ninguém depois que o dono dela morre. Uma <strong>restrição</strong> é uma segunda maneira de um nó conduzir outro, e pode ser animada com chaves: o tipo usado aqui, um <span class="ui">Vínculo</span>, faz a espada acompanhar os ossos que lhe forem indicados, em parcelas que cada animação define por conta própria. O que um vínculo não consegue é fazer a espada cair. Isso é trabalho de um <strong>corpo</strong>, e este modelo já tem um em volta da espada.</p>
+<p>Os passos seguem uma gravação, e cada um diz o que foi pressionado e por que funciona. Não é preciso jogo nenhum. O cavaleiro é <code>two_handed_obsidian_knight.wem</code>, na pasta <code>samples</code> que vem com o programa, com as texturas dele nas pastas ao lado, e <code>two_handed_obsidian_knight_sword_set.wem</code>, na mesma pasta, é o modelo como a gravação o salva no fim. O exemplo vem com a física pronta: um ragdoll para o cavaleiro, um corpo para a espada, e uma morte que solta os dois. Criar tudo isso não faz parte desta página. Se as partes da janela são novidade para você, leia primeiro <a href="index.html">A janela</a>, e <a href="animations.html">Animações</a> para o espaço de trabalho em que a maior parte disto acontece.</p>
+<div class="note"><p><strong>Uma imagem com uma marca de reprodução é um clipe.</strong> Ela mostra onde o passo termina. Clique nela para assistir ao passo, e clique de novo para voltar à imagem parada. Os clipes não têm som, e as pausas foram encurtadas.</p></div>
+<div class="note warn"><p><strong>Uma caixa com borda âmbar é um aviso.</strong> Há um abaixo, no passo 10, sobre um clique que a gravação dá e de que o passo não precisa.</p></div>
+
+<h2 id="tools">O que o tutorial usa</h2>
+<p>Oito coisas, nas palavras do próprio programa. Os passos abaixo dizem quando cada uma é pressionada.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Ferramenta</th><th>Onde</th><th>O que o programa diz dela</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Adicionar restrição</span></td><td>A aba <span class="ui">Editar</span> do painel <span class="ui">Nó</span>, em <span class="ui">Nós</span></td><td>Uma restrição que conduz este nó a partir de outros nós; adicione suas fontes abaixo</td><td></td></tr>
+      <tr><td>A marca ao lado de uma fonte</td><td>Uma linha em <span class="ui">Fontes</span>, na mesma aba</td><td>As fontes carregam o nó misturadas pelos seus valores, que somam no máximo 1 na ordem da lista; o pai próprio carrega o resto. Cada animação anima Ativado no Editor de curvas</td><td></td></tr>
+      <tr><td><span class="ui">Definir chave</span></td><td>A linha do tempo abaixo da vista, em <span class="ui">Animações</span></td><td>Cria chaves dos nós selecionados onde estão agora, nos canais que o filtro mostra</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copiar chave</span></td><td>A linha do tempo abaixo da vista, em <span class="ui">Animações</span></td><td>Copia a pose dos nós selecionados de outro momento ou de outra animação para uma chave no cursor. A janela abre na última origem de que se copiou.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Multicopiar chaves</span></td><td>A linha do tempo abaixo da vista, em <span class="ui">Animações</span></td><td>Copia a pose dos nós selecionados de um momento para vários de uma vez: o início, o fim ou um momento à sua escolha em cada animação marcada.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Lista</span></td><td>O grupo <span class="ui">Seleção</span> da faixa de opções</td><td>Selecionar de uma lista com todos os nós do modelo: escolha linhas na árvore (Ctrl e Shift adicionam) e depois Selecionar.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Simular</span></td><td>O grupo <span class="ui">Modo</span> da faixa de opções, em <span class="ui">Física</span></td><td>Reproduz um clipe com sua física e mostra quais corpos a simulação controla, e quando.</td><td></td></tr>
+      <tr><td><span class="ui">Assar tudo</span></td><td>O grupo <span class="ui">Assar</span> da faixa de opções, no modo <span class="ui">Simular</span></td><td>Assa cada clipe preparado, cada um depois dos clipes de onde vem e para onde vai.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Quatro palavras carregam a página. Uma <strong>restrição</strong> posiciona um nó a partir de outros. Uma <strong>fonte</strong> é um desses outros: aqui, uma mão. Uma <strong>chave</strong> é um valor gravado em um instante de uma animação, e o que não tem chave em uma animação é reproduzido nela como o modelo repousa. Um <strong>corpo</strong> é um osso que recebeu uma forma e uma massa, e que a física pode mover no lugar da animação.</p>
+<p>Nada aqui é difícil de desfazer. Cada clique é um único passo para <span class="ui">Desfazer</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), e o arquivo em disco não é tocado até o passo 15.</p>
+
+<h2 id="open">1. Abra o cavaleiro</h2>
+<ol>
+  <li>Pressione <span class="ui">Abrir</span> na faixa de opções (<kbd>Ctrl</kbd>+<kbd>O</kbd>) e escolha <code>two_handed_obsidian_knight.wem</code> na pasta <code>samples</code>.</li>
+  <li>Uma caixa pergunta com qual perfil abri-lo: “Um arquivo WEM pode carregar um conjunto de materiais por perfil sobre a mesma geometria. Com qual este modelo deve ser aberto?” Este arquivo carrega dois, <span class="ui">Warcraft III (Classic)</span> e <span class="ui">Warcraft III (Reforged)</span>, cada um marcado com “no arquivo”. Escolha <span class="ui">Warcraft III (Reforged)</span>, como faz a gravação, e pressione <span class="ui">Abrir</span>.</li>
+  <li>O cavaleiro está de pé em <span class="ui">Visualização</span> e reproduz <code>Stand 1</code>. Um arquivo <code>.wem</code> já é um documento, então os espaços de trabalho da barra lateral ficam abertos para ele de imediato, e o canto superior direito da janela diz “Editando como Warcraft III (Reforged)”.</li>
+  <li>Gire a vista em volta dele, como faz o clipe do topo da página. O cavaleiro respira e desloca o peso do corpo. A espada paira no ar ao lado da mão esquerda dele e não participa. A lista <span class="ui">Animação</span> da faixa de opções tem 23 animações, e a espada está onde está em todas elas.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-open-play.webp"><img src="../img/sword-open.webp" width="1280" height="740" loading="lazy" alt="O cavaleiro em Visualização, de frente, pequeno em uma vista ampla, com a espada no ar à direita dele e uma aba acima da vista."></a>
+  <figcaption><span class="ui">Abrir</span>, a pergunta, e o cavaleiro em <span class="ui">Visualização</span>.</figcaption>
+</figure>
+
+<h2 id="bone">2. Encontre o osso da espada</h2>
+<ol>
+  <li>Na barra lateral, escolha <span class="ui">Nós</span>. O modelo para de ser reproduzido e fica como repousa, com os braços abertos e para baixo, e o esqueleto dele é desenhado por cima.</li>
+  <li>Gire a vista para a esquerda do cavaleiro, onde está a espada, e pare o ponteiro sobre o cabo. Um rótulo dá o nome do nó que está sob ele, <code>Wep01_L0_0_jnt</code>, e, abaixo do nome, diz de que ele pende, <span class="ui">(raiz)</span>, e que ele tem um filho.</li>
+  <li>Clique nele. O painel abre a aba <span class="ui">Editar</span> nesse nó. Em <span class="ui">Identidade</span>, <span class="ui">Tipo</span> mostra <span class="ui">Osso</span> e <span class="ui">Pai</span> mostra <span class="ui">(raiz)</span>. É por isso que a espada não sai do lugar: o osso dela não pende de nada, e nenhuma animação tem chave para ele.</li>
+  <li>Role o painel até o pé. A última seção é <span class="ui">Restrições</span>, com uma caixa, <span class="ui">Adicionar restrição</span>, e a linha “Nenhuma restrição conduz este nó.”</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bone-play.webp"><img src="../img/sword-bone.webp" width="1280" height="785" loading="lazy" alt="Nós, com o cavaleiro em repouso visto pela esquerda dele e o esqueleto desenhado em branco. O osso da espada está selecionado e traz o gizmo de mover, e o painel mostra o nome dele, Wep01_L0_0_jnt, o tipo, Osso, o pai, (raiz), e onde ele repousa."></a>
+  <figcaption><span class="ui">Nós</span>, um clique no cabo da espada, e o painel no osso dela.</figcaption>
+</figure>
+<div class="note"><p><strong>Os pedaços no chão.</strong> As tiras vermelhas e brancas caídas sobre a grade ao lado do cavaleiro, e o cartão branco junto delas, são uma pequena malha do próprio modelo, <code>classic_gutz_from_SD</code>. Não têm nada a ver com estes passos.</p></div>
+
+<h2 id="link">3. Vincule a espada às mãos</h2>
+<p>A restrição vai no nó que deve ser movido, e nomeia os nós que o movem.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-link-play.webp"><img src="../img/sword-link.webp" width="524" height="940" loading="lazy" alt="O painel Nó rolado até a seção Restrições: a caixa Adicionar restrição, texto cinza sobre restrições, a seção recolhível Vínculo 1 com Ativada marcada e um botão Remover e, em Fontes, duas linhas, arm_L0_end_jnt [10] marcada e arm_R0_end_jnt [34] não, acima da caixa Adicionar fonte."></a>
+    <figcaption>Um <span class="ui">Vínculo</span>, duas fontes, e uma marca.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Abra a caixa <span class="ui">Adicionar restrição</span>. Ela oferece quatro tipos: <span class="ui">Posição</span>, <span class="ui">Orientação</span>, <span class="ui">Olhar para</span> e <span class="ui">Vínculo</span>. Escolha <span class="ui">Vínculo</span>. Uma seção recolhível chamada <code>Vínculo 1</code> aparece abaixo de algumas linhas de texto cinza, com uma marca, <span class="ui">Ativada</span>, um botão <span class="ui">Remover</span>, a palavra <span class="ui">Fontes</span> e uma segunda caixa, <span class="ui">Adicionar fonte</span>.</li>
+      <li>Abra a caixa <span class="ui">Adicionar fonte</span>. A lista começa com <span class="ui">Mundo</span> e segue com todos os nós que a espada poderia acompanhar, cada um com o número dele no modelo. Escolha <code>arm_L0_end_jnt</code>, a mão esquerda.</li>
+      <li>Abra-a de novo e escolha <code>arm_R0_end_jnt</code>, a mão direita. Ela fica bem mais abaixo na lista, depois dos dedos e do polegar da mão esquerda.</li>
+      <li>Cada fonte agora é uma linha com uma marca própria, e as duas marcas estão vazias. Uma fonte que não está marcada não carrega nada, então o vínculo ainda não faz nada.</li>
+      <li>Marque <code>arm_L0_end_jnt</code>. Nada se move na vista, e é assim mesmo: um vínculo mantém o nó onde ele está quando uma fonte o pega. Daqui em diante a espada vai aonde a mão esquerda for.</li>
+    </ol>
+  </div>
+</div>
+<ul>
+  <li><strong><span class="ui">Ativada</span> e <span class="ui">Remover</span></strong> valem para a restrição inteira: o primeiro a desliga sem perdê-la, e o segundo a retira.</li>
+  <li><strong>A marca</strong> antes do nome de uma fonte é o que ela carrega onde nenhuma chave diz outra coisa. A dica dela: “As fontes carregam o nó misturadas pelos seus valores, que somam no máximo 1 na ordem da lista; o pai próprio carrega o resto. Cada animação anima Ativado no Editor de curvas”.</li>
+  <li><strong>O xis e a seta</strong> antes da marca. O xis: “Parar de ler esta fonte e apagar as chaves do seu peso”. A seta: “Abrir este nó, selecionado, no espaço de trabalho que o edita”.</li>
+</ul>
+<div class="note"><p><strong>Não é o <span class="ui">Vincular</span> da faixa de opções.</strong> Aquele botão, no grupo <span class="ui">Hierarquia</span> da faixa de opções, dá a um nó um novo pai, uma única vez e para todas as animações. A restrição deixa o osso da espada sem pender de nada, como estava, e é isso que permite que a espada troque de mão e seja solta mais tarde.</p></div>
+<div class="note"><p><strong>Qual osso é a mão?</strong> Pare o ponteiro sobre uma parte do modelo na vista, e o rótulo dá o nome do nó que está sob ele e o do pai desse nó. Sobre o polegar esquerdo do cavaleiro ele mostra <code>thumb_L0_0_jnt</code> e, abaixo disso, <code>arm_L0_end_jnt</code>. A gravação confere a mão desse jeito depois de criado o vínculo, e é um jeito igualmente bom de encontrar uma fonte antes.</p></div>
+
+<h2 id="rides">4. Veja a espada acompanhar a mão</h2>
+<ol>
+  <li>Na barra lateral, escolha <span class="ui">Animações</span>. Uma linha do tempo se abre abaixo da vista em <code>Stand 1</code>, parada no primeiro quadro: o contador acima dela diz “0 / 90”.</li>
+  <li>O cavaleiro está na primeira pose da animação, e a espada veio junto com a mão dele. Ela fica atravessada sobre o ombro esquerdo, com o cabo fora do punho, tão longe da mão quanto está em repouso.</li>
+  <li>Olhe o painel, que agora é o painel <span class="ui">Animação</span>. Em <span class="ui">Transformação</span> ele lista a <span class="ui">Posição</span>, a <span class="ui">Rotação</span> e a <span class="ui">Escala</span> do osso, e em <span class="ui">Restrições</span> mais três linhas: <code>Vínculo 1 · Peso</code>, e uma para cada fonte. Essas são as trilhas do próprio vínculo, e os passos 8 a 10 criam chaves nelas.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rides-play.webp"><img src="../img/sword-rides.webp" width="1280" height="785" loading="lazy" alt="Animações, com o cavaleiro na primeira pose de Stand 1, visto de frente. A espada fica atravessada sobre o ombro esquerdo dele, perto da mão e fora dela, e traz o gizmo de mover. O painel lista Posição, Rotação e Escala, e três linhas em Restrições."></a>
+  <figcaption><span class="ui">Animações</span>: a espada acompanha a mão, do lado de fora dela.</figcaption>
+</figure>
+
+<h2 id="seat">5. Encaixe o cabo no punho</h2>
+<p>Em <span class="ui">Nós</span>, um arrasto do gizmo move o lugar em que um nó repousa. Em <span class="ui">Animações</span>, o mesmo arrasto grava uma chave no cursor de reprodução, e o lugar em que o nó repousa fica como estava. O cursor de reprodução está no quadro 0 de <code>Stand 1</code>, então é para lá que vão as chaves deste passo.</p>
+<ol>
+  <li>Com <span class="ui">Mover</span> em uso (<kbd>W</kbd>), arraste um dos quadradinhos entre as setas do gizmo. Um quadrado move o osso ao longo de dois eixos de uma vez, e dois números ao lado do gizmo contam o movimento. A gravação para em “-15.32, +2.58”, com o cabo sobre a mão.</li>
+  <li>Gire a vista para as costas do cavaleiro e aproxime-a do punho, onde dá para avaliar o encaixe, e arraste de novo. A <span class="ui">Posição</span> do painel mostra 0.000, -15.618 e 1.773.</li>
+  <li>De lado, arraste a seta que desliza a espada ao longo do próprio comprimento, até a guarda assentar no punho. O número ao lado dela mostra “X -3.94”, e a <span class="ui">Posição</span> termina em -3.935, -15.618 e 1.773.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-move-play.webp"><img src="../img/sword-move.webp" width="1280" height="785" loading="lazy" alt="Uma vista de perto, do lado direito do cavaleiro: o cabo da espada atravessa o punho esquerdo com a guarda apoiada nele, e o gizmo de mover está no osso, com o valor X -3.94 ao lado."></a>
+  <figcaption>Três arrastos, com a vista girada entre um e outro.</figcaption>
+</figure>
+<ol start="4">
+  <li>Pressione <span class="ui">Girar</span> (<kbd>E</kbd>). As setas dão lugar a três anéis. Arraste um deles alguns graus, depois outro, até a lâmina se inclinar sobre o ombro e o cabo preencher o punho. Nenhum dos dois giros da gravação chega a cinco graus.</li>
+  <li>Gire a vista dando a volta completa no cavaleiro e olhe o punho por trás e pela frente antes de seguir.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rotate-play.webp"><img src="../img/sword-rotate.webp" width="1280" height="785" loading="lazy" alt="O cavaleiro de frente na primeira pose de Stand 1: o cabo da espada está no punho esquerdo e a lâmina sobe por cima do ombro esquerdo, com os anéis de girar em volta do osso."></a>
+  <figcaption><span class="ui">Girar</span>, dois giros pequenos, e uma olhada de todos os lados.</figcaption>
+</figure>
+<div class="note"><p><strong>A olho, ou por número.</strong> Os números são os da gravação, achados arrastando. Para ter a mesma empunhadura, digite-os: clique duas vezes em um campo do painel e insira o valor. São -3.935, -15.618 e 1.773 para <span class="ui">Posição</span>, e 0.37°, 4.54° e -4.70° para <span class="ui">Rotação</span>, que é como o painel dá esta chave do passo 6 em diante. Logo depois dos arrastos ele mostra 0.34° e 4.17°. Os campos criam chaves como o gizmo. A dica deles: “Alterar este valor cria uma chave na trilha no cursor de reprodução”. E uma chave basta para uma animação inteira. Uma trilha com uma única chave mantém esse valor do primeiro ao último quadro, então a espada fica assim durante toda a <code>Stand 1</code>.</p></div>
+
+<h2 id="copy">6. A animação seguinte: <span class="ui">Copiar chave</span></h2>
+<ol>
+  <li>Abra a caixa na ponta esquerda da linha do tempo, que mostra <code>Stand 1</code>, e escolha <code>Stand 2</code>. O contador diz “0 / 148”. A espada está de novo fora do punho, e a <span class="ui">Posição</span> do painel voltou a 0. A empunhadura do passo 5 é uma chave, e uma chave pertence a uma única animação.</li>
+  <li>Pressione <span class="ui">Copiar chave</span>, o primeiro botão à direita de <span class="ui">Definir chave</span> (<kbd>Shift</kbd>+<kbd>K</kbd>): “Copia a pose dos nós selecionados de outro momento ou de outra animação para uma chave no cursor. A janela abre na última origem de que se copiou.”</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-copy-box.webp" width="408" height="232" loading="lazy" alt="A janela Copiar chave: Stand 2 na caixa Origem, 0 como tempo de origem em quadros, 0 como destino, com um botão Cursor ao lado, Posição e Rotação marcadas, Escala e Espelhar não, e os botões OK e Cancelar.">
+    <figcaption>A janela como ela abre.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>A janela abre com a animação em que você está como <span class="ui">Origem</span>. Abra essa caixa e escolha <code>Stand 1</code>. Deixe o resto como vem: o tempo de origem 0, o destino 0, que é onde está o cursor de reprodução, e as marcas em <span class="ui">Posição</span> e <span class="ui">Rotação</span>.</li>
+      <li>Pressione <span class="ui">OK</span>. A espada salta para dentro do punho, o painel volta a mostrar -3.935, -15.618 e 1.773, com 0.37°, 4.54° e -4.70° abaixo deles, e uma chave aparece no quadro 0 da linha do tempo.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-copy-play.webp"><img src="../img/sword-copy.webp" width="1280" height="785" loading="lazy" alt="Animações em Stand 2 depois da cópia: o cavaleiro de frente com o cabo da espada no punho esquerdo, e o painel mostrando a mesma posição e a mesma rotação de Stand 1."></a>
+  <figcaption><code>Stand 2</code>, a janela, e a empunhadura copiada de <code>Stand 1</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>O que se copia é uma pose, e uma pose não precisa ser uma chave.</strong> A origem pode ser qualquer instante de qualquer animação, com chave ou sem: a janela lê onde estão os nós selecionados naquele instante e grava isso como uma chave no destino. <span class="ui">Espelhar</span> grava a pose, em vez disso, nos nós do outro lado.</p></div>
+
+<h2 id="multicopy">7. Todas as outras: <span class="ui">Multicopiar chaves</span></h2>
+<ol>
+  <li>Escolha <code>Stand 4</code> na caixa da linha do tempo. A espada está mais uma vez fora do punho, e há vinte animações depois desta.</li>
+  <li>Pressione <span class="ui">Multicopiar chaves</span>, o botão seguinte (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>): “Copia a pose dos nós selecionados de um momento para vários de uma vez: o início, o fim ou um momento à sua escolha em cada animação marcada.”</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="A janela Multicopiar chaves: Stand 1 como origem no quadro 0 e, em Destinos, uma tabela de animações com as colunas Início, Fim e Tempo (quadro), todas as linhas marcadas em Início, a linha Lugares: 21, animações: 21, as marcas Posição e Rotação, e os botões OK e Cancelar.">
+    <figcaption>A janela, marcada e rolada até o fim da lista.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>Esta janela abre na última origem de que se tirou uma cópia, então <span class="ui">Origem</span> já mostra <code>Stand 1</code>, no quadro 0. Em <span class="ui">Destinos</span> há uma tabela com uma linha para cada animação e três lugares em que uma chave pode entrar nela: o <span class="ui">Início</span>, o <span class="ui">Fim</span>, e um tempo que você digita.</li>
+      <li>A primeira linha, <span class="ui">Todas as mostradas</span>, marca uma coluna inteira. Marque o <span class="ui">Início</span> dela. A linha abaixo da tabela muda de “Marque onde a chave vai.” para “Lugares: 23, animações: 23”.</li>
+      <li>Tire a marca de <code>Stand 1</code>, que é a própria origem, e de <code>Stand 2</code>, que já tem a chave dela. A linha mostra “Lugares: 21, animações: 21”. Pressione <span class="ui">OK</span>. <code>Stand 4</code> mostra a espada no punho, e todas as animações da lista também.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-multicopy-play.webp"><img src="../img/sword-multicopy.webp" width="1280" height="785" loading="lazy" alt="Animações em Stand 4 depois da cópia: o cavaleiro de frente, a espada no punho esquerdo dele, e o painel mostrando a posição e a rotação da empunhadura."></a>
+  <figcaption><code>Stand 4</code>, a tabela, uma marca para uma coluna, e duas retiradas.</figcaption>
+</figure>
+<div class="note"><p><strong>Ou uma única vez, no repouso.</strong> Uma empunhadura que é a mesma em todas as animações pode ser definida sem chave nenhuma. Com o vínculo criado, mover o osso da espada em <span class="ui">Nós</span> muda o lugar em que ele repousa, e o vínculo leva isso para todas as animações de uma vez. A gravação não faz isso. As chaves são o caminho quando uma animação pede uma empunhadura só dela, e são o que esta página existe para mostrar. Faça uma coisa ou a outra: um repouso que foi movido e uma chave por cima dele se somam.</p></div>
+
+<h2 id="tracks">8. Deixe o vínculo receber chaves</h2>
+<p>Até aqui o vínculo é o mesmo em todas as animações: a mão esquerda tem a espada, sempre. Para mudar isso em uma animação, as trilhas dele precisam de chaves, e uma trilha não aceita chave enquanto não lhe disserem como ir de uma chave à seguinte.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-tracks-play.webp"><img src="../img/sword-tracks.webp" width="524" height="700" loading="lazy" alt="O painel Animação no osso da espada em Stand 1: Posição e Rotação com os valores delas e, em Restrições, as linhas Vínculo 1 · Peso, Vínculo 1 · arm_L0_en e Vínculo 1 · arm_R0_en, cada uma com uma caixa que mostra Sem interpolação, e os valores 1.000, 1.000 e 0.000."></a>
+    <figcaption>Três caixas, de <span class="ui">Nenhum</span> para <span class="ui">Sem interpolação</span>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Escolha de novo <code>Stand 1</code> na caixa da linha do tempo.</li>
+      <li>No painel, em <span class="ui">Restrições</span>, a linha <code>Vínculo 1 · Peso</code> tem uma caixa que mostra <span class="ui">Nenhum</span> e, abaixo dela, um valor em cinza. Abra a caixa e escolha <span class="ui">Sem interpolação</span>. A dica da caixa diz até onde a escolha alcança, “Altera este atributo em todas as animações”, e a da própria opção diz o que ela faz aqui: “Anima esta trilha: cria nesta animação uma chave em 0 com seu valor atual”.</li>
+      <li>Faça o mesmo nas duas linhas abaixo dela. Elas levam os nomes das fontes, cortados pela largura do painel: <code>Vínculo 1 · arm_L0_en</code> e <code>Vínculo 1 · arm_R0_en</code>. Os três valores agora podem ser digitados, e mostram 1.000, 1.000 e 0.000: o vínculo com peso total, a mão esquerda segurando, a direita não.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Por que <span class="ui">Sem interpolação</span>.</strong> Essa opção mantém o valor de uma chave até a chave seguinte e então muda de uma vez, que é o que uma empunhadura faz. As outras opções fariam uma parcela deslizar de uma chave à seguinte ao longo dos quadros entre elas.</p></div>
+
+<h2 id="ready">9. Duas mãos em <code>Stand Ready 1</code></h2>
+<ol>
+  <li>Abra a caixa da linha do tempo e escolha <code>Stand Ready 1</code>, perto do fim da lista. O cavaleiro fica firme no lugar, com a espada em pé diante do peito e os dois punhos no cabo. Só o esquerdo a carrega.</li>
+  <li>Clique duas vezes no valor abaixo de <code>Vínculo 1 · arm_L0_en</code>, digite 0.5 e pressione <kbd>Enter</kbd>. A dica do campo diz o que isso faz: “Alterar este valor cria uma chave na trilha no cursor de reprodução”.</li>
+  <li>Faça o mesmo abaixo de <code>Vínculo 1 · arm_R0_en</code>, que mostrava 0. Agora cada mão carrega metade da espada.</li>
+  <li>Arraste o cursor de reprodução pela linha do tempo, depois pressione <span class="ui">Reproduzir</span> (<kbd>/</kbd>) e gire a vista durante a reprodução. Os punhos se movem um pouco um em relação ao outro enquanto o cavaleiro respira, e a espada fica entre eles.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-ready-play.webp"><img src="../img/sword-ready.webp" width="1280" height="785" loading="lazy" alt="Animações em Stand Ready 1, em reprodução, vista por cima do ombro direito do cavaleiro: a espada fica em pé entre os dois punhos, e as duas linhas de fonte do painel mostram 0.500 cada uma."></a>
+  <figcaption><code>Stand Ready 1</code>, 0.5 para cada mão, e uma olhada durante a reprodução.</figcaption>
+</figure>
+<div class="note"><p><strong>As parcelas, e onde elas valem.</strong> As parcelas são lidas na ordem da lista e podem somar no máximo 1. O que elas deixam vai para o próprio pai do nó, e esta espada não tem pai: com as duas em 0, ela ficaria parada. E as duas chaves estão só em <code>Stand Ready 1</code>. Todas as outras animações não têm chave nessas trilhas, e reproduzem o que as marcas do passo 3 dizem: a mão esquerda, por inteiro.</p></div>
+
+<h2 id="death">10. <code>Death 1</code>: a mão solta a espada</h2>
+<p>No caminho, a gravação clica em uma parte vazia da vista, o que solta a seleção, e um instante depois um clique perdido escolhe um antebraço. Por isso este passo começa escolhendo de novo o osso da espada, pelo nome.</p>
+<ol>
+  <li>Pressione <span class="ui">Lista</span> no grupo <span class="ui">Seleção</span> da faixa de opções (<kbd>L</kbd>). A janela <span class="ui">Selecionar da lista</span> mostra os 103 nós do modelo como uma árvore. Clique na linha <code>Wep01_L0_0_jnt</code> e pressione <span class="ui">Selecionar</span>.</li>
+  <li>Escolha <code>Death 1</code> na caixa da linha do tempo e arraste o cursor de reprodução por ela. O cavaleiro cambaleia, cai para a frente e termina de costas, e a espada vai com a mão o tempo todo. No quadro 170 de 200 ela está em pé sobre a ponta ao lado do corpo do cavaleiro, sustentada por um punho morto.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-held-play.webp"><img src="../img/sword-held.webp" width="1280" height="785" loading="lazy" alt="Animações em Death 1, no quadro 184 de 200: o cavaleiro está deitado sobre a grade, embaixo à esquerda, e a espada fica em pé sobre a ponta ao lado dele."></a>
+  <figcaption><span class="ui">Lista</span>, <code>Death 1</code>, e a morte com a mão ainda segurando.</figcaption>
+</figure>
+<ol start="3">
+  <li>Encontre o quadro em que a mão deve se abrir. A gravação vai e volta e fica com o quadro 25: o contador diz “25 / 200”, o cavaleiro está curvado para a frente, e a ponta da espada está perto do chão.</li>
+  <li>Clique duas vezes no valor abaixo de <code>Vínculo 1 · arm_L0_en</code>, digite 0 e pressione <kbd>Enter</kbd>. Isso é uma chave no quadro 25, e o programa põe junto outra no quadro 0, que guarda o 1 que a trilha tinha, de modo que a mão segura por 25 quadros e depois não segura mais.</li>
+  <li>Arraste o cursor de reprodução adiante. O cavaleiro cai e se afasta, e a espada fica exatamente onde estava no quadro 25, suspensa no ar com a ponta no chão, até o último quadro.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-release-play.webp"><img src="../img/sword-release.webp" width="1280" height="785" loading="lazy" alt="Animações em Death 1, no último quadro: o cavaleiro está estendido no chão, embaixo à esquerda, e a espada paira no ar acima da grade com a ponta para baixo, longe da mão."></a>
+  <figcaption>O quadro 25, um 0 para a mão esquerda, e a espada largada no ar.</figcaption>
+</figure>
+<div class="note warn"><p><strong>A gravação pressiona <span class="ui">Definir chave</span> antes, e o passo não precisa disso.</strong> <span class="ui">Definir chave</span> cria chaves do nó selecionado em todos os canais cuja letra está acesa na linha do tempo, e as três estavam: <span class="ui">T</span>, <span class="ui">R</span> e <span class="ui">S</span>. Então esse clique gravou a empunhadura de novo no quadro 25, o que não muda nada, e deu ao osso da espada uma trilha de <span class="ui">Escala</span> que ele não tinha, o que são duas chaves sem utilidade nesta animação. Digitar o 0 é tudo o que é preciso: um valor digitado no painel cria uma chave na própria trilha.</p></div>
+<div class="note"><p><strong>Uma restrição vai só até aqui.</strong> Um vínculo passa um nó de um portador para outro, e mantém o nó onde ele está no momento da troca, de modo que nada salta. Quando nenhuma das duas mãos a carrega, a espada fica por conta do próprio pai, e ela não tem pai. Ela para. Cair é com a física.</p></div>
+
+<h2 id="physics">11. O que a física do exemplo traz</h2>
+<p>Nada é criado nem alterado neste passo. É uma olhada naquilo que os dois passos seguintes rodam.</p>
+<ol>
+  <li>Na barra lateral, escolha <span class="ui">Física</span>. O espaço de trabalho abre no modo <span class="ui">Preparar</span>, com o modelo em repouso. O cavaleiro veste uma cápsula em cada parte do corpo, ligadas nas juntas: um ragdoll. A espada tem uma gaiola de linhas só dela, e a cúpula larga de linhas finas ao lado é um campo de força, <code>Force01</code>.</li>
+  <li>Clique na gaiola da espada, depois na aba <span class="ui">Editar</span> do painel. Ela mostra <code>Wep01_L0_0_jnt · corpo</code>. O estado dele é <span class="ui">Dinâmico</span>, o material é <span class="ui">Metal pesado</span>, e a única forma dele é uma <span class="ui">Envoltória convexa</span> de 28 pontos.</li>
+  <li>Clique em uma parte vazia da vista. A aba diz “Nada escolhido.” e lista o que o programa acha que merece uma palavra sobre a configuração inteira: “Problemas (77)”.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-physics-play.webp"><img src="../img/sword-physics.webp" width="1280" height="785" loading="lazy" alt="Física no modo Preparar: o cavaleiro em repouso, de frente, com uma cápsula em aramado em volta de cada membro, uma gaiola em aramado em volta da espada ao lado da mão esquerda dele, uma cúpula larga em aramado no chão, e o painel listando problemas."></a>
+  <figcaption><span class="ui">Física</span>, o corpo da espada, e a lista.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/sword-body.webp" width="324" height="560" loading="lazy" alt="A aba Editar no corpo da espada: o nome Wep01_L0_0_jnt e a palavra corpo; em Estado, Dinâmico aceso ao lado de Segue a animação, Estático e Herda; em Material, Metal pesado com densidade 4000, atrito 0.50 e quique 0.10; Massa 45.8M; e, em Formas, 1 Envoltória convexa de 28 pontos.">
+    <figcaption>O corpo da espada.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/sword-problems.webp" width="324" height="665" loading="lazy" alt="A aba Editar sem nada escolhido: Problemas (77), com as seções recolhíveis Massas desequilibradas (3), Pivôs fora dos seus corpos (2), Pose de morte fora da amplitude (5) e Corpos sobrepostos (3), uma linha em laranja dizendo que Wep01_L0_0_jnt é Dinâmico fora de um ragdoll, a seção recolhível Clipes assados desatualizados (22), e linhas em cinza dizendo que a espada é movida por um corpo e guiada por uma restrição, e sobre Stand 1.">
+    <figcaption>A lista, sem nada escolhido.</figcaption>
+  </figure>
+</div>
+<ul>
+  <li><strong>Em laranja:</strong> “Wep01_L0_0_jnt é Dinâmico fora de um ragdoll: só se move no Teste e onde um clipe o define.” O corpo da espada não pertence a nenhum ragdoll, então nada o solta por si só. Ele cai onde uma animação o liga, e o passo 12 mostra a que faz isso.</li>
+  <li><strong>Em cinza, e nova desde o passo 3:</strong> “Wep01_L0_0_jnt é movido por um corpo e guiado por uma restrição: um assado zera o peso da restrição onde o corpo se move.” É uma informação, e é o plano: onde a física controla a espada, o assado vai desligar o vínculo.</li>
+  <li><strong><span class="ui">Clipes assados desatualizados</span> (22).</strong> O exemplo já foi assado antes, e vem com esses assados desatualizados. O passo 13 os assa de novo, com o vínculo neles. As seções recolhíveis acima desta tratam de como o ragdoll é construído. Elas já estavam ali quando o arquivo foi aberto, e podem ficar.</li>
+</ul>
+<div class="note"><p><strong>Criar tudo isso é assunto de outra página.</strong> <a href="physics.html">Física</a> diz como se cria um ragdoll para uma figura inteira com um único clique, como se põe um corpo em um único osso, e o que os estados dele significam.</p></div>
+
+<h2 id="simulate">12. Simule a morte</h2>
+<ol>
+  <li>Pressione <span class="ui">Simular</span> no grupo <span class="ui">Modo</span> da faixa de opções: “Reproduz um clipe com sua física e mostra quais corpos a simulação controla, e quando.” O painel passa para a aba <span class="ui">Clipe</span> em <code>Death 1</code>, com as palavras <span class="ui">Assado, desatualizado</span> em vermelho, e um conjunto de raias se abre abaixo da vista.</li>
+  <li>Leia as raias. Cada uma é um corpo, com o nome do osso dele, e uma barra nela é o trecho da animação em que a física controla esse corpo. As barras dos membros começam mais ou menos um quarto de segundo depois do início e mostram <span class="ui">Solto</span>: “Dinâmico: seu ragdoll é solto aqui (Ragdoll agora).” As três do penacho estão em <span class="ui">Dinâmico</span> desde o primeiro quadro. Em <span class="ui">Fora de um ragdoll</span> está <code>Wep01_L0_0_jnt</code>, com uma barra que começa no mesmo instante que as dos membros. E em <span class="ui">Campos de força</span>, <code>Force01</code> tem uma barra curta um pouco mais tarde: um empurrão.</li>
+  <li>Pressione o botão de reprodução abaixo das raias (<kbd>/</kbd>). O cavaleiro desaba, e desta vez a espada vai ao chão com ele e fica deitada.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-simulate-play.webp"><img src="../img/sword-simulate.webp" width="1280" height="785" loading="lazy" alt="Física no modo Simular em Death 1, de frente: o cavaleiro de joelhos com os corpos dele desenhados por cima, a espada caindo ao lado, raias com barras abaixo da vista, e a aba Clipe do painel mostrando Assado, desatualizado."></a>
+  <figcaption><span class="ui">Simular</span>, as raias, e a primeira reprodução.</figcaption>
+</figure>
+<ol start="4">
+  <li>Gire a vista durante a reprodução, e olhe de cima. A placa amarela ao lado dos botões de reprodução mostra <span class="ui">Pronto</span>: “A gravação que a vista reproduz. É refeita quando uma edição é solta.”</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-fall-play.webp"><img src="../img/sword-fall.webp" width="640" height="241" loading="lazy" alt="A morte vista de cima, em reprodução com a física: o cavaleiro de costas e a espada deitada no chão ao lado dele."></a>
+  <figcaption>A mesma reprodução, vista de cima.</figcaption>
+</figure>
+<ol start="5">
+  <li>Clique na raia da espada. A barra dela fica rosa. A ponta esquerda da barra é o instante em que a física pega a espada, e ela pode ser arrastada: um rótulo sob o ponteiro conta o trecho enquanto você arrasta. A gravação a arrasta até “0.283 - 3.333 s”, reproduz a morte de novo, e a arrasta de volta para 0.233, alinhada com o ragdoll.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-switch-play.webp"><img src="../img/sword-switch.webp" width="1120" height="286" loading="lazy" alt="As raias abaixo da vista: linhas com os nomes dos membros e barras que mostram Solto, as linhas do penacho com barras que mostram Dinâmico desde o início, e a linha Wep01_L0_0_jnt selecionada, com a barra desenhada em rosa e começando alinhada com as barras dos membros."></a>
+  <figcaption>A barra da espada, arrastada para mais tarde e de volta.</figcaption>
+</figure>
+<div class="note"><p><strong>O corpo pega a espada antes de a mão se abrir.</strong> 0.233 s é o quadro 14, onze quadros antes da chave do passo 10, e é assim que o exemplo está preparado. Para a mão segurar até o quadro 25, a barra começaria em 0.417 s. O grupo <span class="ui">Troca</span> da faixa de opções define a mesma coisa no cursor de reprodução, com um botão para cada sentido. <span class="ui">Dinâmico</span>: “Os corpos escolhidos se movem por física a partir do cursor.” <span class="ui">Segue</span>: “Os corpos escolhidos seguem a animação a partir do cursor, devolvidos em um quarto de segundo.”</p></div>
+
+<h2 id="bake">13. Asse</h2>
+<p>O que é reproduzido em <span class="ui">Simular</span> é calculado enquanto você assiste. Um jogo que não tem física reproduz chaves, então o último trabalho é um assado: ele roda cada animação com os corpos dela e grava o que eles fizeram.</p>
+<ol>
+  <li>Pressione <span class="ui">Assar tudo</span> no grupo <span class="ui">Assar</span> da faixa de opções, entre <span class="ui">Assar de novo</span> e <span class="ui">Desfazer assado</span>: “Assa cada clipe preparado, cada um depois dos clipes de onde vem e para onde vai.”</li>
+  <li>O grupo fica em cinza, e a primeira linha do painel vira uma barra que vai contando, “Assando 4%”, com <span class="ui">Cancelar</span> ao lado. Leva 17 segundos na gravação. Enquanto isso, a vista pode ser girada.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bake-play.webp"><img src="../img/sword-bake.webp" width="1280" height="785" loading="lazy" alt="O modo Simular depois do assado: o cavaleiro no início de Death 1 com a espada no punho e os corpos dele desenhados por cima, as raias abaixo da vista, e o painel mostrando Assado."></a>
+  <figcaption><span class="ui">Assar tudo</span>, a contagem, e o resultado.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-baked.webp" width="324" height="715" loading="lazy" alt="A aba Clipe depois do assado: Death 1, 3.33 s; Assar de novo e a palavra Assado; Clipes assados: 23, nós 115, chaves 7811, erro máx. 0.124; os ajustes Toca, Emenda, Precisão e Mundo como estavam; e, em Resultado, 19 nós, 2831 chaves, erro máx. 0.122.">
+    <figcaption>O painel quando termina.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>“Clipes assados: 23 · nós 115 · chaves 7811 · erro máx. 0.124”.</strong> Todas as 23 animações, e não só a morte. Neste modelo todas as animações estão preparadas para um assado, porque os três corpos do penacho estão em <span class="ui">Dinâmico</span> em cada uma delas, do início ao fim.</li>
+      <li><strong><span class="ui">Assado</span></strong>, onde a linha dizia <span class="ui">Assado, desatualizado</span>. A seção recolhível <span class="ui">Clipes assados desatualizados</span> também sumiu da lista de problemas.</li>
+      <li><strong>“19 nós · 2831 chaves · erro máx. 0.122”</strong>, em <span class="ui">Resultado</span>, é a parte desta animação: os dezoito ossos do ragdoll e o da espada.</li>
+    </ul>
+    <div class="note"><p><strong>Um assado pode ser desfeito e refeito.</strong> <span class="ui">Desfazer assado</span>: “Devolve as chaves que o assado substituiu.” E uma mudança no vínculo ou nas chaves da espada depois disto deixa a animação desatualizada de novo, e <span class="ui">Assar de novo</span> resolve isso: “Devolve as chaves que o último assado substituiu, roda o clipe de novo e o assa outra vez.”</p></div>
+  </div>
+</div>
+
+<h2 id="keys">14. A morte, em chaves</h2>
+<ol>
+  <li>Na barra lateral, escolha <span class="ui">Animações</span>. O osso da espada continua selecionado e a linha do tempo continua em <code>Death 1</code>, e onde ela mostrava uma chave no quadro 0 e outra no quadro 25, agora está cheia delas.</li>
+  <li>Pressione <span class="ui">Reproduzir</span> e observe o painel ao lado da vista. No primeiro quarto de segundo, <code>Vínculo 1 · Peso</code> mostra 1.000 e a espada está na mão. Depois mostra 0.000 até o fim. O assado desligou o vínculo com chaves no instante em que o corpo pegou a espada, como a linha cinza do passo 11 disse que faria.</li>
+  <li>Daí em diante a espada é movida pelas chaves que o assado gravou na <span class="ui">Posição</span> e na <span class="ui">Rotação</span> dela: ela tomba para fora da mão, cai, e fica imóvel ao lado do cavaleiro.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-death-play.webp"><img src="../img/sword-death.webp" width="1280" height="785" loading="lazy" alt="Animações em Death 1 depois do assado, parada no quadro 147 de 200: o cavaleiro de costas, a espada deitada sobre a grade ao lado dele com os anéis de girar em volta do osso, uma linha pontilhada pelo ar a partir de onde estava a mão, uma linha do tempo cheia de chaves, e as três linhas do vínculo no painel mostrando 0.000."></a>
+  <figcaption><span class="ui">Animações</span> de novo, e a morte assada reproduzida até o fim.</figcaption>
+</figure>
+<div class="note"><p><strong>O que resta do passo 10.</strong> Na morte assada, a chave do quadro 25 não decide nada: o vínculo está desligado antes de o cursor de reprodução chegar a ela. É a ela que a animação volta se você pressionar <span class="ui">Desfazer assado</span>. A linha pontilhada na vista é o caminho do osso selecionado ao longo da animação, a <span class="ui">Trajetória</span> do anel <span class="ui">Animar</span> da roda, que estava ligada na gravação.</p></div>
+
+<h2 id="save">15. Salve</h2>
+<ol>
+  <li>Pressione <span class="ui">Salvar Como</span> no grupo <span class="ui">Documento</span> da faixa de opções (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) e dê ao arquivo uma pasta e um nome seus. A gravação vai até a pasta <code>samples</code> do programa, escolhe ali <code>two_handed_obsidian_knight_sword_set.wem</code> e aceita substituí-lo.</li>
+  <li>O canto superior direito da janela diz “Salvo: two_handed_obsidian_knight_sword_set.wem”, e o ponto some do nome da aba. Um <code>.wem</code> guarda tudo isso como está: o vínculo com as fontes dele, as chaves nas trilhas dele, os corpos, e o assado de cada animação com as chaves que ele substituiu.</li>
+  <li>Para um arquivo que o jogo lê, pressione <span class="ui">Exportar</span> e escolha <span class="ui">Exportar para MDX</span>. O Warcraft III não tem restrições nem física, e não precisa de nenhuma das duas. A exportação grava o que o vínculo faz como chaves no osso da espada, em todas as animações, e o assado já fez o mesmo com a queda.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-save-play.webp"><img src="../img/sword-save.webp" width="1280" height="740" loading="lazy" alt="Animações depois de salvar: o nome da aba sem o ponto, e as palavras Salvo: two_handed_obsidian_knight_sword_set.wem no canto superior direito da janela."></a>
+  <figcaption><span class="ui">Salvar Como</span>, o arquivo, e o aviso de que foi salvo.</figcaption>
+</figure>
+
+<h2 id="next">E depois</h2>
+<p>Os outros três tipos de <span class="ui">Adicionar restrição</span> puxam um nó para as fontes dele conforme um peso, ao passo que um vínculo o entrega a elas. <span class="ui">Posição</span> e <span class="ui">Orientação</span> põem um nó onde as fontes dele estão, ou o giram como elas giram, e cada um tem uma marca, <span class="ui">Manter deslocamento inicial</span>: “Mantém onde o nó está em relação às fontes agora, em vez de encaixá-lo nelas”. <span class="ui">Olhar para</span> gira um nó para que ele fique de frente para as fontes dele, como um olho segue um alvo.</p>
+<p>Um vínculo tem mais uma fonte a oferecer, a primeira da lista dele: <span class="ui">Mundo</span>. Um nó que pende de outro pode ser entregue a essa fonte, e fica onde está enquanto o pai dele segue adiante. É assim que se larga uma coisa. E uma arma que é arremessada, ou passada de uma mão para a outra no meio de um golpe, é o passo 10 de novo, com outras parcelas em outros quadros.</p>
+<p><a href="nodes.html">Nós</a>, <a href="animations.html">Animações</a> e <a href="physics.html">Física</a> são os três espaços de trabalho desta página. <a href="tutorial-soft.html">Um corpo mole para o Elemental da Água</a> é outro assado, de maciez em vez de queda, e <a href="tutorial-repose.html">Uma pose de repouso para o Grunt</a> trata da pose que <span class="ui">Nós</span> mostra e a partir da qual toda chave é contada.</p>
+
+</article>
+    <footer>
+      <p>As imagens são tiradas do programa e os nomes dos controles são lidos dos catálogos dele, então cada página descreve a versão do programa com que veio. As imagens mostram a interface em inglês.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III são marcas comerciais da Blizzard Entertainment, Inc. O WhiteoutFlakes é um projeto independente, sem vínculo com a Blizzard nem endosso dela, e lê apenas os arquivos que o usuário já possui.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

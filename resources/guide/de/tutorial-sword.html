@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: ein Schwert in der Hand des Ritters - WhiteoutFlakes-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Für die linke Hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Zwei Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#anim-transfer">Animationsübertragung</a>
+<a class="sec" href="workshop.html#track-sets">Spursets</a>
+<a class="sec" href="workshop.html#pose-stages">Posenstufen</a>
+<a class="sec" href="workshop.html#anim-layers">Animationsebenen</a>
+<a class="sec" href="workshop.html#reduce-keys">Keys reduzieren</a>
+<a class="sec" href="workshop.html#soft-body">Weichkörper</a>
+<a class="sec" href="workshop.html#scene-rescale">Szene skalieren</a>
+<a class="sec" href="workshop.html#scene-merge">Szene zusammenführen</a>
+<a class="sec" href="workshop.html#fracture">Zerbrechen</a>
+<a class="sec" href="workshop.html#extents">Ausdehnung</a>
+<a class="sec" href="workshop.html#portrait">Porträt gestalten</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materialien und Normalen für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#material">4. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#look">7. Auf zwei weitere Arten ansehen</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normalen und Tangenten</a>
+<a class="sec" href="tutorial-materials.html#save">10. Im Ganzen ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Ein Weichkörper für den Wasserelementar</a>
+<a class="sec" href="tutorial-soft.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-soft.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-soft.html#edit">2. In den Bearbeitungsmodus und zum Werkzeug</a>
+<a class="sec" href="tutorial-soft.html#points">3. Wählen, was weich wird</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Die Klumpen</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Eine Welle, in jeder Animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Stauchen und Strecken, in sieben Animationen</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Ein Wackeln, für die Gehanimation und den Angriff</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Ein stärkeres Stauchen für den Angriff</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Eine Geburt aus einer Pfütze</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Ein Schwanken für Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Ein Schwabbeln und ein Verklumpen für Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Ein Tod, der tropft</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Abspielen</a>
+<a class="sec" href="tutorial-soft.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Die Knochen ansehen</a>
+<a class="sec" href="tutorial-soft.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Ein Schwert in der Hand des Ritters</a>
+<a class="sec" href="tutorial-sword.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-sword.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-sword.html#link">3. Das Schwert mit den Händen verknüpfen</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Sehen, wie es mit der Hand mitgeht</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Den Griff in die Faust setzen</a>
+<a class="sec" href="tutorial-sword.html#copy">6. Die nächste Animation: Key kopieren</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Alle anderen: Keys mehrfach kopieren</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Die Verknüpfung fürs Keyen freigeben</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Zwei Hände in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: Die Hand lässt los</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Was die Physik der Beispieldatei enthält</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Den Tod simulieren</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-sword.html#keys">14. Der Tod, als Keys</a>
+<a class="sec" href="tutorial-sword.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-sword.html#next">Wie es weitergeht</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-sword">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: ein Schwert in der Hand des Ritters</h1>
+<p class="standfirst">Dieser Ritter kommt mit einem Schwert, das er nicht hält. Die Klinge hängt neben ihm in der Luft und bleibt dort, während der Ritter steht, geht und stirbt. Ein Constraint legt ihm das Schwert in die Hand, ohne es zu einem Teil des Arms zu machen. Ein Key setzt den Griff in die Faust und wird in jede Animation kopiert. Zwei weitere verteilen es auf beide Hände, und einer lässt es los. Dann bringt die Physik des Modells das Schwert von der Hand auf den Boden, und ein Backen schreibt den Fall als Keys nieder. Fünfzehn Schritte durch <span class="ui">Knoten</span>, <span class="ui">Animationen</span> und <span class="ui">Physik</span>, jeder mit einem Clip, den du abspielen kannst.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/sword-before-play.webp"><img src="../img/sword-before.webp" width="540" height="387" loading="lazy" alt="Der Ritter in der Vorschau, von vorn gesehen, entspannt stehend in dunkelblauer Rüstung mit roten Schulterplatten. Ein Zweihänder hängt neben seiner linken Hand in der Luft und berührt nichts."></a>
+    <figcaption>Vorher: Der Ritter spielt <code>Stand 1</code>, und sein Schwert bleibt, wo die Datei es gelassen hat.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/sword-after-play.webp"><img src="../img/sword-after.webp" width="540" height="387" loading="lazy" alt="Der Ritter liegt am Ende seines Todes auf dem Rücken auf dem Gitter, das Schwert flach neben ihm am Boden, und eine gepunktete Linie durch die Luft zeichnet den Weg nach, auf dem es gefallen ist."></a>
+    <figcaption>Nachher: In <code>Death 1</code> lässt die Hand los, und das Schwert fällt und bleibt liegen.</figcaption>
+  </figure>
+</div>
+<p>Ein Knochen hat einen Elternknoten, und der ist in jeder Animation derselbe. Das passt zu einem Arm und nicht zu einem Schwert, das in der einen Animation einer Hand gehört, in einer anderen beiden und niemandem mehr, sobald sein Besitzer tot ist. Ein <strong>Constraint</strong> ist ein zweiter Weg, auf dem ein Knoten einen anderen steuert, und er lässt sich keyen: Die Art, die hier verwendet wird, eine <span class="ui">Verknüpfung</span>, lässt das Schwert mit den Knochen mitgehen, die ihr genannt werden, zu Anteilen, die jede Animation für sich festlegt. Was eine Verknüpfung nicht kann: das Schwert fallen lassen. Das ist die Arbeit eines <strong>Körpers</strong>, und dieses Modell hat schon einen um sein Schwert.</p>
+<p>Die Schritte folgen einer Aufnahme, und jeder nennt, was gedrückt wurde und warum es funktioniert. Ein Spiel braucht es dafür nicht. Der Ritter ist <code>two_handed_obsidian_knight.wem</code> im Ordner <code>samples</code>, der mit dem Programm kommt, mit seinen Texturen in den Ordnern daneben, und <code>two_handed_obsidian_knight_sword_set.wem</code> im selben Ordner ist das Modell, wie die Aufnahme es am Ende speichert. Die Beispieldatei kommt mit fertiger Physik: einem Ragdoll für den Ritter, einem Körper für das Schwert und einem Tod, der beide fallen lässt. Sie zu erstellen gehört nicht zu dieser Seite. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href="index.html">Das Fenster</a>, und <a href="animations.html">Animationen</a> für den Arbeitsbereich, in dem das meiste davon geschieht.</p>
+<div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen wurden gekürzt.</p></div>
+<div class="note warn"><p><strong>Ein bernsteinfarben umrandeter Kasten ist eine Warnung.</strong> Unten steht eine, in Schritt 10, über einen Druck, den die Aufnahme macht und den der Schritt nicht braucht.</p></div>
+
+<h2 id="tools">Was dabei verwendet wird</h2>
+<p>Acht Dinge, in den eigenen Worten des Programms. Die Schritte unten sagen, wann jedes gedrückt wird.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Werkzeug</th><th>Wo</th><th>Was das Programm dazu sagt</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Constraint hinzufügen</span></td><td>Der Tab <span class="ui">Bearbeiten</span> des Panels <span class="ui">Knoten</span>, in <span class="ui">Knoten</span></td><td>Ein Constraint, der diesen Knoten von anderen Knoten aus steuert; füge unten seine Quellen hinzu</td><td></td></tr>
+      <tr><td>Das Häkchen neben einer Quelle</td><td>Eine Zeile unter <span class="ui">Quellen</span>, im selben Tab</td><td>Die Quellen tragen den Knoten, gemischt nach ihren Werten, die in Listenreihenfolge höchstens 1 ergeben; den Rest trägt der eigene Elternknoten. Jede Animation keyt Aktiv im Kurveneditor</td><td></td></tr>
+      <tr><td><span class="ui">Key setzen</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die ausgewählten Knoten an ihrer jetzigen Stelle keyen, auf den Kanälen, die der Filter zeigt</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Key kopieren</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet mit der Quelle, von der zuletzt kopiert wurde.</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Keys mehrfach kopieren</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die Pose der ausgewählten Knoten von einer Zeit an mehrere zugleich kopieren: an den Anfang, das Ende oder eine frei gewählte Zeit jeder angehakten Animation.</td><td class="keys"><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Liste</span></td><td>Gruppe <span class="ui">Auswahl</span> des Menübands</td><td>Aus einer Liste aller Knoten des Modells auswählen: Zeilen im Baum anklicken (Strg und Umschalt fügen hinzu), dann Auswählen.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Simulieren</span></td><td>Gruppe <span class="ui">Modus</span> des Menübands, in <span class="ui">Physik</span></td><td>Einen Clip mit seiner Physik abspielen und sehen, wann die Simulation welche Körper führt.</td><td></td></tr>
+      <tr><td><span class="ui">Alle backen</span></td><td>Gruppe <span class="ui">Backen</span> des Menübands, im Modus <span class="ui">Simulieren</span></td><td>Backt jeden eingerichteten Clip, jeden nach den Clips, von denen er kommt und zu denen er geht.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Vier Wörter tragen die Seite. Ein <strong>Constraint</strong> posiert einen Knoten von anderen aus. Eine <strong>Quelle</strong> ist einer dieser anderen: hier eine Hand. Ein <strong>Key</strong> ist ein Wert, der für einen Moment einer Animation geschrieben ist, und wofür eine Animation keinen Key hat, das spielt sie so, wie das Modell ruht. Ein <strong>Körper</strong> ist ein Knochen, der eine Form und eine Masse bekommen hat und den die Physik anstelle der Animation bewegen kann.</p>
+<p>Nichts hier ist schwer zurückzunehmen. Jeder Druck ist ein Schritt für <span class="ui">Rückgängig</span> (<kbd>Strg</kbd>+<kbd>Z</kbd>), und die Datei auf der Festplatte wird bis Schritt 15 nicht angerührt.</p>
+
+<h2 id="open">1. Den Ritter öffnen</h2>
+<ol>
+  <li>Drücke <span class="ui">Öffnen</span> im Menüband (<kbd>Strg</kbd>+<kbd>O</kbd>) und wähle <code>two_handed_obsidian_knight.wem</code> im Ordner <code>samples</code>.</li>
+  <li>Ein Dialog fragt, als welches Profil die Datei geöffnet werden soll: „Eine WEM-Datei kann pro Profil einen Materialsatz über derselben Geometrie führen. Mit welchem soll dieses Modell geöffnet werden?“ Diese Datei trägt zwei, <span class="ui">Warcraft III (Classic)</span> und <span class="ui">Warcraft III (Reforged)</span>, jedes mit „in der Datei“ markiert. Wähle <span class="ui">Warcraft III (Reforged)</span>, wie es die Aufnahme tut, und drücke <span class="ui">Öffnen</span>.</li>
+  <li>Der Ritter steht in der <span class="ui">Vorschau</span> und spielt <code>Stand 1</code>. Eine <code>.wem</code>-Datei ist schon ein Dokument, also stehen ihr die Arbeitsbereiche der Seitenleiste sofort offen, und oben rechts im Fenster steht „Bearbeitung als Warcraft III (Reforged)“.</li>
+  <li>Drehe die Ansicht um ihn herum, wie es der Clip oben auf der Seite tut. Der Ritter atmet und verlagert sein Gewicht. Das Schwert hängt neben seiner linken Hand in der Luft und macht nicht mit. Die Liste <span class="ui">Animation</span> im Menüband enthält 23 Animationen, und in jeder von ihnen ist das Schwert dort, wo es ist.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-open-play.webp"><img src="../img/sword-open.webp" width="1280" height="740" loading="lazy" alt="Der Ritter in der Vorschau von vorn, klein in einer weiten Ansicht, das Schwert rechts von ihm in der Luft, und ein Tab über der Ansicht."></a>
+  <figcaption><span class="ui">Öffnen</span>, die Frage, und der Ritter in der <span class="ui">Vorschau</span>.</figcaption>
+</figure>
+
+<h2 id="bone">2. Den Knochen des Schwerts finden</h2>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Knoten</span>. Das Modell hört auf zu spielen und steht, wie es ruht, die Arme seitlich nach unten gestreckt, und sein Skelett wird darüber gezeichnet.</li>
+  <li>Drehe die Ansicht zur linken Seite des Ritters, wo das Schwert ist, und lass den Zeiger auf dem Griff ruhen. Eine Beschriftung nennt den Knoten darunter, <code>Wep01_L0_0_jnt</code>, und sagt unter dem Namen, woran er hängt, <span class="ui">(Wurzel)</span>, und dass er ein Kind hat.</li>
+  <li>Klicke darauf. Das Panel öffnet für ihn seinen Tab <span class="ui">Bearbeiten</span>. Unter <span class="ui">Identität</span> steht bei <span class="ui">Art</span> <span class="ui">Knochen</span> und bei <span class="ui">Eltern</span> <span class="ui">(Wurzel)</span>. Deshalb bleibt das Schwert, wo es ist: Sein Knochen hängt an nichts, und keine Animation hat einen Key für ihn.</li>
+  <li>Scrolle das Panel bis an seinen Fuß. Der letzte Abschnitt ist <span class="ui">Constraints</span>, mit einem Auswahlfeld, <span class="ui">Constraint hinzufügen</span>, und der Zeile „Kein Constraint steuert diesen Knoten.“</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bone-play.webp"><img src="../img/sword-bone.webp" width="1280" height="785" loading="lazy" alt="Knoten, mit dem Ritter in Ruhe, von seiner linken Seite gesehen, sein Skelett in Weiß gezeichnet. Der Knochen des Schwerts ist ausgewählt und trägt das Gizmo Verschieben, und das Panel zeigt seinen Namen, Wep01_L0_0_jnt, seine Art, Knochen, seinen Elternknoten, (Wurzel), und wo er ruht."></a>
+  <figcaption><span class="ui">Knoten</span>, ein Klick auf den Griff des Schwerts, und das Panel mit seinem Knochen.</figcaption>
+</figure>
+<div class="note"><p><strong>Die Stücke am Boden.</strong> Die roten und weißen Streifen, die neben dem Ritter auf dem Gitter liegen, und das weiße Kärtchen bei ihnen sind ein kleines eigenes Mesh des Modells, <code>classic_gutz_from_SD</code>. Mit diesen Schritten haben sie nichts zu tun.</p></div>
+
+<h2 id="link">3. Das Schwert mit den Händen verknüpfen</h2>
+<p>Der Constraint kommt auf den Knoten, der bewegt werden soll, und nennt die Knoten, die ihn bewegen.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-link-play.webp"><img src="../img/sword-link.webp" width="524" height="940" loading="lazy" alt="Das Knoten-Panel, bis zu seinem Abschnitt Constraints gescrollt: das Auswahlfeld Constraint hinzufügen, grauer Text über Constraints, der aufklappbare Abschnitt Verknüpfung 1 mit angehaktem Aktiv und einer Schaltfläche Entfernen, und unter Quellen zwei Zeilen, arm_L0_end_jnt [10] angehakt und arm_R0_end_jnt [34] nicht, über dem Auswahlfeld Quelle hinzufügen."></a>
+    <figcaption>Eine <span class="ui">Verknüpfung</span>, zwei Quellen und ein Häkchen.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Öffne <span class="ui">Constraint hinzufügen</span>. Es bietet vier Arten an: <span class="ui">Position</span>, <span class="ui">Ausrichtung</span>, <span class="ui">Blick auf</span> und <span class="ui">Verknüpfung</span>. Wähle <span class="ui">Verknüpfung</span>. Unter ein paar Zeilen grauem Text erscheint ein aufklappbarer Abschnitt namens <code>Verknüpfung 1</code>, mit einem Häkchen, <span class="ui">Aktiv</span>, einer Schaltfläche <span class="ui">Entfernen</span>, dem Wort <span class="ui">Quellen</span> und einem zweiten Auswahlfeld, <span class="ui">Quelle hinzufügen</span>.</li>
+      <li>Öffne <span class="ui">Quelle hinzufügen</span>. Die Liste beginnt mit <span class="ui">Welt</span> und geht mit jedem Knoten weiter, mit dem das Schwert mitgehen könnte, jeder mit seiner Nummer im Modell. Wähle <code>arm_L0_end_jnt</code>, die linke Hand.</li>
+      <li>Öffne es noch einmal und wähle <code>arm_R0_end_jnt</code>, die rechte Hand. Sie steht weit unten in der Liste, hinter den Fingern und dem Daumen der linken Hand.</li>
+      <li>Jede Quelle ist nun eine Zeile mit eigenem Kästchen, und beide Kästchen sind leer. Eine Quelle, die nicht angehakt ist, trägt nichts, also tut die Verknüpfung noch nichts.</li>
+      <li>Hake <code>arm_L0_end_jnt</code> an. In der Ansicht bewegt sich nichts, und das ist richtig so: Eine Verknüpfung lässt den Knoten, wo er steht, wenn eine Quelle ihn übernimmt. Von hier an geht das Schwert dorthin, wohin die linke Hand geht.</li>
+    </ol>
+  </div>
+</div>
+<ul>
+  <li><strong><span class="ui">Aktiv</span> und <span class="ui">Entfernen</span></strong> gelten für den ganzen Constraint: Das erste schaltet ihn aus, ohne dass er verloren geht, und das zweite nimmt ihn heraus.</li>
+  <li><strong>Das Häkchen</strong> vor dem Namen einer Quelle ist das, was sie trägt, wo kein Key etwas anderes sagt. Der Tooltip dazu: „Die Quellen tragen den Knoten, gemischt nach ihren Werten, die in Listenreihenfolge höchstens 1 ergeben; den Rest trägt der eigene Elternknoten. Jede Animation keyt Aktiv im Kurveneditor“.</li>
+  <li><strong>Das x und der Pfeil</strong> vor dem Häkchen. Das x: „Diese Quelle nicht mehr lesen und die Keys ihres Gewichts löschen“. Der Pfeil: „Diesen Knoten ausgewählt im Arbeitsbereich öffnen, der ihn bearbeitet“.</li>
+</ul>
+<div class="note"><p><strong>Nicht <span class="ui">Verknüpfen</span> aus dem Menüband.</strong> Diese Schaltfläche, in der Gruppe <span class="ui">Hierarchie</span> des Menübands, gibt einem Knoten einen neuen Elternknoten, einmal und für jede Animation. Der Constraint lässt den Knochen des Schwerts an nichts hängen, wie zuvor, und eben das erlaubt es ihm später, die Hand zu wechseln und losgelassen zu werden.</p></div>
+<div class="note"><p><strong>Welcher Knochen ist die Hand?</strong> Lass den Zeiger in der Ansicht auf einem Teil des Modells ruhen, und die Beschriftung nennt den Knoten darunter und dessen Elternknoten. Über dem linken Daumen des Ritters steht dort <code>thumb_L0_0_jnt</code> und darunter <code>arm_L0_end_jnt</code>. Die Aufnahme prüft die Hand auf diese Weise, nachdem die Verknüpfung erstellt ist, und es ist ein ebenso guter Weg, vorher eine Quelle zu finden.</p></div>
+
+<h2 id="rides">4. Sehen, wie es mit der Hand mitgeht</h2>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Animationen</span>. Unter der Ansicht öffnet sich eine Zeitleiste auf <code>Stand 1</code>, angehalten bei ihrem ersten Frame: Die Anzeige darüber sagt „0 / 90“.</li>
+  <li>Der Ritter steht in der ersten Pose der Animation, und das Schwert ist mit seiner Hand mitgekommen. Es liegt quer über der linken Schulter, der Griff außerhalb der Faust, so weit von der Hand entfernt wie in Ruhe.</li>
+  <li>Sieh auf das Panel, das nun das Panel <span class="ui">Animation</span> ist. Unter <span class="ui">Transformation</span> listet es <span class="ui">Position</span>, <span class="ui">Rotation</span> und <span class="ui">Skalierung</span> des Knochens auf, und unter <span class="ui">Constraints</span> drei weitere Zeilen: <code>Verknüpfung 1 · Gewicht</code> und eine für jede Quelle. Das sind die eigenen Spuren der Verknüpfung, und die Schritte 8 bis 10 keyen sie.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rides-play.webp"><img src="../img/sword-rides.webp" width="1280" height="785" loading="lazy" alt="Animationen, mit dem Ritter in der ersten Pose von Stand 1, von vorn gesehen. Das Schwert liegt quer über seiner linken Schulter, nahe der Hand und außerhalb von ihr, und trägt das Gizmo Verschieben. Das Panel listet Position, Rotation und Skalierung auf, und drei Zeilen unter Constraints."></a>
+  <figcaption><span class="ui">Animationen</span>: Das Schwert geht mit der Hand mit, von außerhalb.</figcaption>
+</figure>
+
+<h2 id="seat">5. Den Griff in die Faust setzen</h2>
+<p>In <span class="ui">Knoten</span> verschiebt ein Ziehen am Gizmo, wo ein Knoten ruht. In <span class="ui">Animationen</span> schreibt dasselbe Ziehen einen Key am Abspielkopf, und wo der Knoten ruht, bleibt, wie es war. Der Abspielkopf steht auf Frame 0 von <code>Stand 1</code>, also kommen die Keys dieses Schritts dorthin.</p>
+<ol>
+  <li>Mit <span class="ui">Verschieben</span> in der Hand (<kbd>W</kbd>) ziehe eines der kleinen Quadrate zwischen den Pfeilen des Gizmos. Ein Quadrat bewegt den Knochen auf zwei Achsen zugleich, und zwei Zahlen neben dem Gizmo zählen die Bewegung mit. Die Aufnahme hört bei „-15.32, +2.58“ auf, mit dem Griff über der Hand.</li>
+  <li>Drehe die Ansicht zum Rücken des Ritters und gehe nah an die Faust heran, wo sich der Sitz beurteilen lässt, und ziehe noch einmal. Bei <span class="ui">Position</span> im Panel steht 0.000, -15.618 und 1.773.</li>
+  <li>Ziehe von der Seite den Pfeil, der das Schwert entlang seiner eigenen Länge schiebt, bis die Parierstange auf der Faust sitzt. Die Zahl daneben zeigt „X -3.94“, und <span class="ui">Position</span> endet bei -3.935, -15.618 und 1.773.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-move-play.webp"><img src="../img/sword-move.webp" width="1280" height="785" loading="lazy" alt="Eine Nahansicht von der rechten Seite des Ritters: Der Griff des Schwerts geht durch die linke Faust, die Parierstange liegt auf ihr auf, und das Gizmo Verschieben sitzt am Knochen, daneben die Anzeige X -3.94."></a>
+  <figcaption>Dreimal Ziehen, mit gedrehter Ansicht dazwischen.</figcaption>
+</figure>
+<ol start="4">
+  <li>Drücke <span class="ui">Drehen</span> (<kbd>E</kbd>). Die Pfeile weichen drei Ringen. Ziehe einen um ein paar Grad, dann einen anderen, bis sich die Klinge über die Schulter neigt und der Griff die Faust ausfüllt. Keine der beiden Drehungen in der Aufnahme beträgt auch nur fünf Grad.</li>
+  <li>Drehe die Ansicht einmal ganz um den Ritter herum und sieh dir die Faust von hinten und von vorn an, bevor du weitermachst.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rotate-play.webp"><img src="../img/sword-rotate.webp" width="1280" height="785" loading="lazy" alt="Der Ritter von vorn in der ersten Pose von Stand 1: Der Griff des Schwerts steckt in der linken Faust, die Klinge läuft über die linke Schulter nach oben, und um den Knochen liegen die Ringe des Gizmos Drehen."></a>
+  <figcaption><span class="ui">Drehen</span>, zwei kleine Drehungen und ein Blick von allen Seiten.</figcaption>
+</figure>
+<div class="note"><p><strong>Nach Augenmaß oder nach Zahlen.</strong> Die Zahlen sind die der Aufnahme, durch Ziehen gefunden. Um denselben Griff zu bekommen, tippe sie ein: Doppelklicke auf ein Feld im Panel und gib den Wert ein. Es sind -3.935, -15.618 und 1.773 für <span class="ui">Position</span> und 0.37°, 4.54° und -4.70° für <span class="ui">Rotation</span>, und so zeigt das Panel diesen Key ab Schritt 6. Gleich nach dem Ziehen zeigt es 0.34° und 4.17°. Die Felder keyen wie das Gizmo. Der Tooltip dazu: „Eine Änderung dieses Werts setzt an der Abspielposition einen Key“. Und ein Key genügt für eine ganze Animation. Eine Spur mit einem einzigen Key hält diesen Wert vom ersten Frame bis zum letzten, also sitzt das Schwert durch ganz <code>Stand 1</code> hindurch so.</p></div>
+
+<h2 id="copy">6. Die nächste Animation: <span class="ui">Key kopieren</span></h2>
+<ol>
+  <li>Öffne das Auswahlfeld links auf der Zeitleiste, in dem <code>Stand 1</code> steht, und wähle <code>Stand 2</code>. Die Anzeige sagt „0 / 148“. Das Schwert ist wieder außerhalb der Faust, und <span class="ui">Position</span> im Panel steht wieder auf 0. Der Griff aus Schritt 5 ist ein Key, und ein Key gehört zu einer Animation.</li>
+  <li>Drücke <span class="ui">Key kopieren</span>, die erste Schaltfläche rechts von <span class="ui">Key setzen</span> (<kbd>Umschalt</kbd>+<kbd>K</kbd>): „Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet mit der Quelle, von der zuletzt kopiert wurde.“</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-copy-box.webp" width="408" height="232" loading="lazy" alt="Das Fenster Key kopieren: Stand 2 im Auswahlfeld Quelle, 0 als Quellzeit in Frames, 0 als Ziel mit einer Schaltfläche Abspielkopf daneben, Position und Rotation angehakt, Skalierung und Spiegeln nicht, und die Schaltflächen OK und Abbrechen.">
+    <figcaption>Das Fenster, wie es sich öffnet.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>Das Fenster öffnet sich mit der Animation, in der du bist, als <span class="ui">Quelle</span>. Öffne dieses Auswahlfeld und wähle <code>Stand 1</code>. Lass den Rest, wie er kommt: die Quellzeit 0, das Ziel 0, also dort, wo der Abspielkopf steht, und die Häkchen bei <span class="ui">Position</span> und <span class="ui">Rotation</span>.</li>
+      <li>Drücke <span class="ui">OK</span>. Das Schwert springt in die Faust, im Panel steht wieder -3.935, -15.618 und 1.773, darunter 0.37°, 4.54° und -4.70°, und auf der Zeitleiste zeigt sich bei Frame 0 ein Key.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-copy-play.webp"><img src="../img/sword-copy.webp" width="1280" height="785" loading="lazy" alt="Animationen auf Stand 2 nach dem Kopieren: der Ritter von vorn mit dem Griff des Schwerts in der linken Faust, und im Panel stehen dieselbe Position und Rotation wie in Stand 1."></a>
+  <figcaption><code>Stand 2</code>, das Fenster, und der Griff, aus <code>Stand 1</code> herüberkopiert.</figcaption>
+</figure>
+<div class="note"><p><strong>Kopiert wird eine Pose, und eine Pose muss kein Key sein.</strong> Die Quelle kann jeder Moment jeder Animation sein, gekeyt oder nicht: Das Fenster liest, wo die ausgewählten Knoten in diesem Moment sind, und schreibt es am Ziel als Key. <span class="ui">Spiegeln</span> schreibt es stattdessen auf die Knoten der anderen Seite.</p></div>
+
+<h2 id="multicopy">7. Alle anderen: <span class="ui">Keys mehrfach kopieren</span></h2>
+<ol>
+  <li>Wähle <code>Stand 4</code> im Auswahlfeld der Zeitleiste. Das Schwert ist wieder einmal außerhalb der Faust, und nach dieser kommen noch zwanzig Animationen.</li>
+  <li>Drücke <span class="ui">Keys mehrfach kopieren</span>, die nächste Schaltfläche in der Reihe (<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>K</kbd>): „Die Pose der ausgewählten Knoten von einer Zeit an mehrere zugleich kopieren: an den Anfang, das Ende oder eine frei gewählte Zeit jeder angehakten Animation.“</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="Das Fenster Keys mehrfach kopieren: Stand 1 als Quelle bei Frame 0, und unter Ziele eine Tabelle der Animationen mit den Spalten Anfang, Ende und Zeit (Frame), jede Zeile unter Anfang angehakt, die Zeile Stellen: 21, Animationen: 21, die Häkchen Position und Rotation, und die Schaltflächen OK und Abbrechen.">
+    <figcaption>Das Fenster, angehakt und bis ans Ende seiner Liste gescrollt.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>Dieses Fenster öffnet sich mit der Quelle, von der zuletzt kopiert wurde, also steht bei <span class="ui">Quelle</span> schon <code>Stand 1</code>, bei Frame 0. Unter <span class="ui">Ziele</span> ist eine Tabelle mit einer Zeile für jede Animation und drei Stellen, an die ein Key in ihr kommen kann: ihr <span class="ui">Anfang</span>, ihr <span class="ui">Ende</span> und eine Zeit, die du eintippst.</li>
+      <li>Die erste Zeile, <span class="ui">Alle gezeigten</span>, hakt eine ganze Spalte an. Hake ihren <span class="ui">Anfang</span> an. Die Zeile unter der Tabelle wechselt von „Hake an, wohin der Key soll.“ zu „Stellen: 23, Animationen: 23“.</li>
+      <li>Entferne das Häkchen bei <code>Stand 1</code>, der Quelle selbst, und bei <code>Stand 2</code>, die ihren Key hat. In der Zeile steht „Stellen: 21, Animationen: 21“. Drücke <span class="ui">OK</span>. <code>Stand 4</code> zeigt das Schwert in der Faust, und jede Animation in der Liste ebenso.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-multicopy-play.webp"><img src="../img/sword-multicopy.webp" width="1280" height="785" loading="lazy" alt="Animationen auf Stand 4 nach dem Kopieren: der Ritter von vorn, das Schwert in der linken Faust, und im Panel stehen Position und Rotation des Griffs."></a>
+  <figcaption><code>Stand 4</code>, die Tabelle, ein Häkchen für eine Spalte, und zwei entfernt.</figcaption>
+</figure>
+<div class="note"><p><strong>Oder einmal, in der Ruhehaltung.</strong> Ein Griff, der in jeder Animation gleich ist, lässt sich ganz ohne Key setzen. Ist die Verknüpfung erstellt, ändert ein Verschieben des Schwertknochens in <span class="ui">Knoten</span>, wo er ruht, und die Verknüpfung trägt das in jede Animation zugleich. Die Aufnahme tut das nicht. Keys sind der richtige Weg, wenn eine Animation einen eigenen Griff will, und sie zu zeigen, dafür ist diese Seite da. Tue das eine oder das andere: Eine verschobene Ruhehaltung und ein Key obendrauf addieren sich.</p></div>
+
+<h2 id="tracks">8. Die Verknüpfung fürs Keyen freigeben</h2>
+<p>Bisher ist die Verknüpfung in jeder Animation gleich: Die linke Hand hat das Schwert, immer. Um das in einer Animation zu ändern, brauchen ihre Spuren Keys, und eine Spur nimmt keinen Key an, bevor man ihr sagt, wie sie von einem Key zum nächsten kommt.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-tracks-play.webp"><img src="../img/sword-tracks.webp" width="524" height="700" loading="lazy" alt="Das Panel Animation mit dem Knochen des Schwerts in Stand 1: Position und Rotation mit ihren Werten, und unter Constraints die Zeilen Verknüpfung 1 · Gewicht, Verknüpfung 1 · arm_L0_en und Verknüpfung 1 · arm_R0_en, jede mit einem Auswahlfeld, in dem Nicht interpolieren steht, und den Werten 1.000, 1.000 und 0.000."></a>
+    <figcaption>Drei Auswahlfelder, von <span class="ui">Keiner</span> auf <span class="ui">Nicht interpolieren</span>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Wähle im Auswahlfeld der Zeitleiste wieder <code>Stand 1</code>.</li>
+      <li>Im Panel, unter <span class="ui">Constraints</span>, hat die Zeile <code>Verknüpfung 1 · Gewicht</code> ein Auswahlfeld, in dem <span class="ui">Keiner</span> steht, und darunter einen abgeblendeten Wert. Öffne das Auswahlfeld und wähle <span class="ui">Nicht interpolieren</span>. Der Tooltip des Auswahlfelds sagt, wie weit die Wahl reicht („Ändert dieses Attribut in jeder Animation“), und der der Wahl selbst sagt, was sie hier tut: „Animiert diese Spur: setzt in dieser Animation bei 0 einen Key mit ihrem aktuellen Wert“.</li>
+      <li>Tue dasselbe in den zwei Zeilen darunter. Sie sind nach den Quellen benannt, von der Breite des Panels abgeschnitten: <code>Verknüpfung 1 · arm_L0_en</code> und <code>Verknüpfung 1 · arm_R0_en</code>. Alle drei Werte lassen sich nun eintippen, und sie lauten 1.000, 1.000 und 0.000: die Verknüpfung mit vollem Gewicht, die linke Hand hält, die rechte nicht.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Warum <span class="ui">Nicht interpolieren</span>.</strong> Es hält den Wert eines Keys bis zum nächsten Key und wechselt dann auf einmal, und genau das tut ein Griff. Die anderen Möglichkeiten würden einen Anteil über die Frames dazwischen von einem Key zum nächsten gleiten lassen.</p></div>
+
+<h2 id="ready">9. Zwei Hände in <code>Stand Ready 1</code></h2>
+<ol>
+  <li>Öffne das Auswahlfeld der Zeitleiste und wähle <code>Stand Ready 1</code>, kurz vor dem Ende der Liste. Der Ritter steht gerade da, das Schwert aufrecht vor der Brust und beide Fäuste am Griff. Nur die linke trägt es.</li>
+  <li>Doppelklicke auf den Wert unter <code>Verknüpfung 1 · arm_L0_en</code>, tippe 0.5 und drücke <kbd>Eingabe</kbd>. Der Tooltip des Felds sagt, was das bewirkt: „Eine Änderung dieses Werts setzt an der Abspielposition einen Key“.</li>
+  <li>Tue dasselbe unter <code>Verknüpfung 1 · arm_R0_en</code>, wo 0 stand. Beide Hände tragen nun je die Hälfte des Schwerts.</li>
+  <li>Ziehe den Abspielkopf die Zeitleiste entlang, drücke dann <span class="ui">Abspielen</span> (<kbd>/</kbd>) und drehe die Ansicht, während es spielt. Die Fäuste bewegen sich ein wenig gegeneinander, während der Ritter atmet, und das Schwert bleibt zwischen ihnen.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-ready-play.webp"><img src="../img/sword-ready.webp" width="1280" height="785" loading="lazy" alt="Animationen auf Stand Ready 1, während es spielt, von oberhalb der rechten Schulter des Ritters gesehen: Das Schwert steht aufrecht zwischen beiden Fäusten, und in den zwei Quellenzeilen des Panels steht je 0.500."></a>
+  <figcaption><code>Stand Ready 1</code>, 0.5 für jede Hand, und ein Blick, während es spielt.</figcaption>
+</figure>
+<div class="note"><p><strong>Anteile, und wo sie gelten.</strong> Die Anteile werden in der Reihenfolge der Liste gelesen und dürfen zusammen höchstens 1 ergeben. Was sie übrig lassen, geht an den eigenen Elternknoten des Knotens, und der ist bei diesem Schwert nichts: Stünden beide auf 0, bliebe es stehen. Und die zwei Keys sind allein in <code>Stand Ready 1</code>. Jede andere Animation hat auf diesen Spuren keinen Key und spielt, was die Häkchen aus Schritt 3 sagen: die linke Hand, ganz.</p></div>
+
+<h2 id="death">10. <code>Death 1</code>: Die Hand lässt los</h2>
+<p>Die Aufnahme klickt unterwegs auf einen leeren Teil der Ansicht, was die Auswahl loslässt, und einen Moment später wählt ein verirrter Klick einen Unterarm aus. Also beginnt dieser Schritt damit, den Knochen des Schwerts noch einmal auszuwählen, über seinen Namen.</p>
+<ol>
+  <li>Drücke <span class="ui">Liste</span> in der Gruppe <span class="ui">Auswahl</span> des Menübands (<kbd>L</kbd>). Das Fenster <span class="ui">Aus Liste auswählen</span> listet die 103 Knoten des Modells als Baum auf. Klicke auf die Zeile <code>Wep01_L0_0_jnt</code> und drücke <span class="ui">Auswählen</span>.</li>
+  <li>Wähle <code>Death 1</code> im Auswahlfeld der Zeitleiste und ziehe den Abspielkopf hindurch. Der Ritter taumelt, fällt nach vorn und endet auf dem Rücken, und das Schwert geht den ganzen Weg mit der Hand mit. Bei Frame 170 von 200 steht es neben dem Toten auf seiner Spitze, aufrecht gehalten von einer toten Faust.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-held-play.webp"><img src="../img/sword-held.webp" width="1280" height="785" loading="lazy" alt="Animationen auf Death 1 bei Frame 184 von 200: Der Ritter liegt unten links auf dem Gitter, und das Schwert steht aufrecht auf seiner Spitze neben ihm."></a>
+  <figcaption><span class="ui">Liste</span>, <code>Death 1</code>, und der Tod mit der Hand, die noch hält.</figcaption>
+</figure>
+<ol start="3">
+  <li>Finde den Frame, bei dem sich die Hand öffnen soll. Die Aufnahme geht vor und zurück und bleibt bei Frame 25: Die Anzeige sagt „25 / 200“, der Ritter ist nach vorn gebeugt, und die Spitze des Schwerts ist nahe am Boden.</li>
+  <li>Doppelklicke auf den Wert unter <code>Verknüpfung 1 · arm_L0_en</code>, tippe 0 und drücke <kbd>Eingabe</kbd>. Das ist ein Key bei Frame 25, und das Programm setzt ihm einen bei Frame 0 zur Seite, der die 1 behält, die die Spur hatte, also hält die Hand 25 Frames lang und dann nicht mehr.</li>
+  <li>Ziehe den Abspielkopf weiter. Der Ritter fällt vom Schwert weg, und das bleibt genau dort, wo es bei Frame 25 war, und hängt mit der Spitze am Boden in der Luft, bis zum letzten Frame.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-release-play.webp"><img src="../img/sword-release.webp" width="1280" height="785" loading="lazy" alt="Animationen auf Death 1 beim letzten Frame: Der Ritter liegt unten links flach am Boden, und das Schwert hängt mit der Spitze nach unten über dem Gitter in der Luft, weit von der Hand entfernt."></a>
+  <figcaption>Frame 25, eine 0 für die linke Hand, und das Schwert, in der Luft zurückgelassen.</figcaption>
+</figure>
+<div class="note warn"><p><strong>Die Aufnahme drückt zuerst <span class="ui">Key setzen</span>, und der Schritt braucht es nicht.</strong> <span class="ui">Key setzen</span> keyt den ausgewählten Knoten auf jedem Kanal, dessen Buchstabe auf der Zeitleiste leuchtet, und das taten alle drei: <span class="ui">T</span>, <span class="ui">R</span> und <span class="ui">S</span>. Also schrieb es den Griff bei Frame 25 noch einmal, was nichts ändert, und gab dem Knochen des Schwerts eine Spur <span class="ui">Skalierung</span>, die er nicht hatte, und das sind zwei Keys ohne Nutzen in dieser Animation. Die 0 zu tippen genügt: Ein Wert, der ins Panel getippt wird, keyt seine eigene Spur.</p></div>
+<div class="note"><p><strong>Weiter reicht ein Constraint nicht.</strong> Eine Verknüpfung gibt einen Knoten von einem Träger an einen anderen weiter und lässt ihn im Moment des Wechsels, wo er ist, also springt nichts. Trägt es keine der beiden Hände, bleibt das Schwert seinem eigenen Elternknoten überlassen, und es hat keinen. Es bleibt stehen. Fallen ist Sache der Physik.</p></div>
+
+<h2 id="physics">11. Was die Physik der Beispieldatei enthält</h2>
+<p>In diesem Schritt wird nichts erstellt oder geändert. Er ist ein Blick auf das, was die nächsten zwei Schritte laufen lassen.</p>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Physik</span>. Der Arbeitsbereich öffnet sich im Modus <span class="ui">Einrichten</span>, mit dem Modell in Ruhe. Der Ritter trägt an jedem Körperteil eine Kapsel, an den Gelenken verbunden: einen Ragdoll. Das Schwert hat einen eigenen Käfig aus Linien, und die weite Kuppel aus dünnen Linien daneben ist ein Kraftfeld, <code>Force01</code>.</li>
+  <li>Klicke auf den Käfig des Schwerts, dann auf den Tab <span class="ui">Bearbeiten</span> des Panels. Dort steht <code>Wep01_L0_0_jnt · Körper</code>. Sein Zustand ist <span class="ui">Dynamisch</span>, sein Material ist <span class="ui">Metall, schwer</span>, und seine einzige Form ist eine <span class="ui">Konvexe Hülle</span> mit 28 Punkten.</li>
+  <li>Klicke auf einen leeren Teil der Ansicht. Der Tab sagt „Nichts gewählt.“ und listet auf, was dem Programm am ganzen Aufbau ein Wort wert ist: „Probleme (77)“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-physics-play.webp"><img src="../img/sword-physics.webp" width="1280" height="785" loading="lazy" alt="Physik im Modus Einrichten: der Ritter in Ruhe von vorn, mit einer Drahtkapsel um jede Gliedmaße, einem Drahtkäfig um das Schwert neben seiner linken Hand, einer weiten Drahtkuppel am Boden, und das Panel listet Probleme auf."></a>
+  <figcaption><span class="ui">Physik</span>, der Körper des Schwerts und die Liste.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/sword-body.webp" width="324" height="560" loading="lazy" alt="Der Tab Bearbeiten mit dem Körper des Schwerts: der Name Wep01_L0_0_jnt und das Wort Körper; unter Zustand leuchtet Dynamisch neben Folgt der Animation, Statisch und Erbt; unter Material steht Metall, schwer, mit einer Dichte von 4000, Reibung 0.50 und Abprall 0.10; Masse 45.8M; und unter Formen 1 Konvexe Hülle mit 28 Punkten.">
+    <figcaption>Der Körper des Schwerts.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/sword-problems.webp" width="324" height="665" loading="lazy" alt="Der Tab Bearbeiten, ohne dass etwas gewählt ist: Probleme (77), mit den aufklappbaren Abschnitten Unausgewogene Massen (3), Drehpunkte außerhalb ihrer Körper (2), Todespose außerhalb des Bereichs (5) und Überlappende Körper (3), einer Zeile in Orange darüber, dass Wep01_L0_0_jnt dynamisch in keinem Ragdoll ist, dem aufklappbaren Abschnitt Veraltete gebackene Clips (22) und Zeilen in Grau darüber, dass das Schwert von einem Körper bewegt und von einem Constraint gesteuert wird, und über Stand 1.">
+    <figcaption>Die Liste, ohne dass etwas gewählt ist.</figcaption>
+  </figure>
+</div>
+<ul>
+  <li><strong>In Orange:</strong> „Wep01_L0_0_jnt ist dynamisch in keinem Ragdoll: er bewegt sich nur im Test und wo ein Clip ihn setzt.“ Der Körper des Schwerts gehört zu keinem Ragdoll, also lässt ihn nichts von selbst fallen. Er fällt dort, wo eine Animation ihn einschaltet, und Schritt 12 zeigt die, die das tut.</li>
+  <li><strong>In Grau, und neu seit Schritt 3:</strong> „Wep01_L0_0_jnt wird von einem Körper bewegt und von einer Beschränkung gesteuert: ein Backen setzt deren Gewicht dort auf aus, wo der Körper sich bewegt.“ Das ist eine Information, und es ist der Plan: Wo die Physik das Schwert hat, wird das Backen die Verknüpfung ausschalten.</li>
+  <li><strong><span class="ui">Veraltete gebackene Clips</span> (22).</strong> Die Beispieldatei wurde schon einmal gebacken, und was damals gebacken wurde, ist in ihr veraltet. Schritt 13 backt es neu, mit der Verknüpfung darin. Die Abschnitte über diesem handeln davon, wie der Ragdoll gebaut ist. Sie waren da, als die Datei geöffnet wurde, und können bleiben.</li>
+</ul>
+<div class="note"><p><strong>Sie zu erstellen ist eine andere Seite.</strong> <a href="physics.html">Physik</a> sagt, wie ein Ragdoll für eine ganze Figur mit einem Druck entsteht, wie ein Körper auf einen einzelnen Knochen kommt und was seine Zustände bedeuten.</p></div>
+
+<h2 id="simulate">12. Den Tod simulieren</h2>
+<ol>
+  <li>Drücke <span class="ui">Simulieren</span> in der Gruppe <span class="ui">Modus</span> des Menübands: „Einen Clip mit seiner Physik abspielen und sehen, wann die Simulation welche Körper führt.“ Das Panel wechselt auf seinen Tab <span class="ui">Clip</span>, auf <code>Death 1</code>, mit den Worten <span class="ui">Gebacken, veraltet</span> in Rot, und unter der Ansicht öffnet sich ein Satz Spuren.</li>
+  <li>Lies die Spuren. Jede ist ein Körper, nach seinem Knochen benannt, und ein Balken darauf ist der Abschnitt der Animation, in dem die Physik diesen Körper hat. Die Balken der Gliedmaßen beginnen etwa nach einer Viertelsekunde, und auf ihnen steht <span class="ui">Fallen gelassen</span>: „Dynamisch: sein Ragdoll wird hier fallen gelassen (Ragdoll jetzt).“ Die drei des Helmbuschs sind vom ersten Frame an <span class="ui">Dynamisch</span>. Unter <span class="ui">In keinem Ragdoll</span> steht <code>Wep01_L0_0_jnt</code>, mit einem Balken, der im selben Moment beginnt wie die der Gliedmaßen. Und unter <span class="ui">Kraftfelder</span> hat <code>Force01</code> etwas später einen kurzen Balken: einen Stoß.</li>
+  <li>Drücke die Abspielschaltfläche unter den Spuren (<kbd>/</kbd>). Der Ritter sackt zusammen, und diesmal geht das Schwert mit ihm zu Boden und liegt flach.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-simulate-play.webp"><img src="../img/sword-simulate.webp" width="1280" height="785" loading="lazy" alt="Physik im Modus Simulieren auf Death 1, von vorn: der Ritter auf den Knien, seine Körper über ihn gezeichnet, das Schwert fällt neben ihm, unter der Ansicht Spuren mit Balken, und im Tab Clip des Panels steht Gebacken, veraltet."></a>
+  <figcaption><span class="ui">Simulieren</span>, die Spuren und das erste Abspielen.</figcaption>
+</figure>
+<ol start="4">
+  <li>Drehe die Ansicht, während es spielt, und sieh von oben hin. Auf der gelben Plakette neben den Abspielschaltflächen steht <span class="ui">Bereit</span>: „Die Aufnahme, die die Ansicht abspielt. Sie wird neu erstellt, sobald eine Bearbeitung losgelassen wird.“</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-fall-play.webp"><img src="../img/sword-fall.webp" width="640" height="241" loading="lazy" alt="Der Tod von oben, mit seiner Physik abgespielt: der Ritter auf dem Rücken und das Schwert neben ihm am Boden."></a>
+  <figcaption>Dasselbe Abspielen, von oben.</figcaption>
+</figure>
+<ol start="5">
+  <li>Klicke auf die Spur des Schwerts. Ihr Balken wird rosa. Das linke Ende des Balkens ist der Moment, in dem die Physik das Schwert übernimmt, und es lässt sich ziehen: Eine Beschriftung unter dem Zeiger zählt dabei den Abschnitt mit. Die Aufnahme zieht es auf „0.283 - 3.333 s“, spielt den Tod noch einmal ab und zieht es zurück auf 0.233, gleichauf mit dem Ragdoll.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-switch-play.webp"><img src="../img/sword-switch.webp" width="1120" height="286" loading="lazy" alt="Die Spuren unter der Ansicht: nach den Gliedmaßen benannte Zeilen mit Balken, auf denen Fallen gelassen steht, die Zeilen des Helmbuschs mit Balken, auf denen von Anfang an Dynamisch steht, und die Zeile Wep01_L0_0_jnt, ausgewählt, ihr Balken in Rosa gezeichnet und gleichauf mit den Balken der Gliedmaßen beginnend."></a>
+  <figcaption>Der Balken des Schwerts, auf später gezogen und zurück.</figcaption>
+</figure>
+<div class="note"><p><strong>Der Körper übernimmt das Schwert, bevor sich die Hand öffnet.</strong> 0.233 s ist Frame 14, elf Frames vor dem Key aus Schritt 10, und so ist die Beispieldatei eingerichtet. Damit die Hand bis Frame 25 festhält, müsste der Balken bei 0.417 s beginnen. Die Gruppe <span class="ui">Wechsel</span> des Menübands stellt dasselbe am Abspielkopf ein, mit einer Schaltfläche für jede Richtung. <span class="ui">Dynamisch</span>: „Die gewählten Körper bewegen sich ab dem Abspielkopf physikalisch.“ <span class="ui">Folgt</span>: „Die gewählten Körper folgen ab dem Abspielkopf der Animation, in einer Viertelsekunde zurückgegeben.“</p></div>
+
+<h2 id="bake">13. Backen</h2>
+<p>Was in <span class="ui">Simulieren</span> spielt, wird ausgerechnet, während du zusiehst. Ein Spiel ohne Physik spielt Keys ab, also ist das letzte Stück Arbeit ein Backen: Es lässt jede Animation mit ihren Körpern laufen und schreibt nieder, was sie getan haben.</p>
+<ol>
+  <li>Drücke <span class="ui">Alle backen</span> in der Gruppe <span class="ui">Backen</span> des Menübands, zwischen <span class="ui">Neu backen</span> und <span class="ui">Backen aufheben</span>: „Backt jeden eingerichteten Clip, jeden nach den Clips, von denen er kommt und zu denen er geht.“</li>
+  <li>Die Gruppe wird abgeblendet, und die erste Zeile des Panels wird zu einem Balken, der mitzählt, „Backt 4%“, mit <span class="ui">Abbrechen</span> daneben. In der Aufnahme dauert es 17 Sekunden. Die Ansicht lässt sich währenddessen drehen.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bake-play.webp"><img src="../img/sword-bake.webp" width="1280" height="785" loading="lazy" alt="Der Modus Simulieren nach dem Backen: der Ritter am Anfang von Death 1 mit dem Schwert in der Faust, seine Körper über ihn gezeichnet, die Spuren unter der Ansicht, und im Panel steht Gebacken."></a>
+  <figcaption><span class="ui">Alle backen</span>, das Abzählen und das Ergebnis.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-baked.webp" width="324" height="715" loading="lazy" alt="Der Tab Clip nach dem Backen: Death 1, 3.33 s; Neu backen und das Wort Gebacken; Gebackene Clips: 23, Knoten 115, Keys 7811, max. Fehler 0.124; die Einstellungen Spielt, Anschluss, Genauigkeit und Welt wie zuvor; und unter Ergebnis 19 Knoten, 2831 Keys, max. Fehler 0.122.">
+    <figcaption>Das Panel, wenn es fertig ist.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>„Gebackene Clips: 23 · Knoten 115 · Keys 7811 · max. Fehler 0.124“.</strong> Alle 23 Animationen, und nicht der Tod allein. In diesem Modell ist jede Animation für ein Backen eingerichtet, weil die drei Körper des Helmbuschs in jeder von ihnen von Anfang bis Ende <span class="ui">Dynamisch</span> sind.</li>
+      <li><strong><span class="ui">Gebacken</span></strong>, wo in der Zeile <span class="ui">Gebacken, veraltet</span> stand. Der Abschnitt <span class="ui">Veraltete gebackene Clips</span> ist auch aus der Problemliste verschwunden.</li>
+      <li><strong>„19 Knoten · 2831 Keys · max. Fehler 0.122“</strong>, unter <span class="ui">Ergebnis</span>, ist der Anteil dieser Animation: die achtzehn Knochen des Ragdolls und der des Schwerts.</li>
+    </ul>
+    <div class="note"><p><strong>Ein Backen lässt sich zurücknehmen und wiederholen.</strong> <span class="ui">Backen aufheben</span>: „Stellt die vom Backen ersetzten Keys wieder her.“ Und eine spätere Änderung an der Verknüpfung oder an den Keys des Schwerts lässt die Animation wieder veralten, worauf <span class="ui">Neu backen</span> antwortet: „Stellt die vom letzten Backen ersetzten Keys wieder her, spielt den Clip erneut und backt ihn neu.“</p></div>
+  </div>
+</div>
+
+<h2 id="keys">14. Der Tod, als Keys</h2>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Animationen</span>. Der Knochen des Schwerts ist noch ausgewählt, und die Zeitleiste steht noch auf <code>Death 1</code>, und wo sie einen Key bei Frame 0 und einen weiteren bei Frame 25 zeigte, ist sie nun voll von ihnen.</li>
+  <li>Drücke <span class="ui">Abspielen</span> und beobachte das Panel neben der Ansicht. Die erste Viertelsekunde lang steht bei <code>Verknüpfung 1 · Gewicht</code> 1.000, und das Schwert ist in der Hand. Dann steht dort bis zum Ende 0.000. Das Backen hat die Verknüpfung in dem Moment per Key ausgeschaltet, in dem der Körper das Schwert übernahm, wie es die graue Zeile aus Schritt 11 angekündigt hat.</li>
+  <li>Von da an wird das Schwert von den Keys bewegt, die das Backen auf seine <span class="ui">Position</span> und <span class="ui">Rotation</span> geschrieben hat: Es kippt aus der Hand, fällt und liegt still neben dem Ritter.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-death-play.webp"><img src="../img/sword-death.webp" width="1280" height="785" loading="lazy" alt="Animationen auf Death 1 nach dem Backen, angehalten bei Frame 147 von 200: der Ritter auf dem Rücken, das Schwert neben ihm auf dem Gitter, die Ringe des Gizmos Drehen um seinen Knochen, eine gepunktete Linie durch die Luft von dort, wo die Hand war, eine Zeitleiste voller Keys, und in den drei Zeilen der Verknüpfung im Panel steht 0.000."></a>
+  <figcaption>Wieder <span class="ui">Animationen</span>, und der gebackene Tod, einmal durchgespielt.</figcaption>
+</figure>
+<div class="note"><p><strong>Was von Schritt 10 bleibt.</strong> Im gebackenen Tod entscheidet der Key bei Frame 25 nichts: Die Verknüpfung ist aus, bevor der Abspielkopf ihn erreicht. Auf ihn fällt die Animation zurück, wenn du <span class="ui">Backen aufheben</span> drückst. Die gepunktete Linie in der Ansicht ist der Weg des ausgewählten Knochens durch die Animation, der <span class="ui">Bewegungspfad</span> aus dem Ring <span class="ui">Animieren</span> des Rads, der in der Aufnahme an war.</p></div>
+
+<h2 id="save">15. Speichern</h2>
+<ol>
+  <li>Drücke <span class="ui">Speichern unter</span> in der Gruppe <span class="ui">Dokument</span> des Menübands (<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>S</kbd>) und gib der Datei einen Ordner und einen Namen deiner Wahl. Die Aufnahme geht in den Ordner <code>samples</code> des Programms, wählt dort <code>two_handed_obsidian_knight_sword_set.wem</code> und stimmt dem Ersetzen zu.</li>
+  <li>Oben rechts im Fenster steht „two_handed_obsidian_knight_sword_set.wem gespeichert“, und der Punkt ist vom Namen des Tabs verschwunden. Eine <code>.wem</code> bewahrt all das, wie es ist: die Verknüpfung mit ihren Quellen, die Keys auf ihren Spuren, die Körper und das Backen jeder Animation mit den Keys, die es ersetzt hat.</li>
+  <li>Für eine Datei, die das Spiel liest, drücke <span class="ui">Exportieren</span> und wähle <span class="ui">Als MDX exportieren</span>. Warcraft III hat weder Constraints noch Physik und braucht keines von beiden. Der Export schreibt das, was die Verknüpfung tut, als Keys auf den Knochen des Schwerts, in jeder Animation, und das Backen hat für den Fall dasselbe getan.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-save-play.webp"><img src="../img/sword-save.webp" width="1280" height="740" loading="lazy" alt="Animationen nach dem Speichern: der Name des Tabs ohne seinen Punkt, und oben rechts im Fenster die Worte two_handed_obsidian_knight_sword_set.wem gespeichert."></a>
+  <figcaption><span class="ui">Speichern unter</span>, die Datei, und die Meldung, dass sie gespeichert ist.</figcaption>
+</figure>
+
+<h2 id="next">Wie es weitergeht</h2>
+<p>Die anderen drei Arten in <span class="ui">Constraint hinzufügen</span> ziehen einen Knoten nach Gewicht zu seinen Quellen hin, wo eine Verknüpfung ihn übergibt. <span class="ui">Position</span> und <span class="ui">Ausrichtung</span> setzen einen Knoten dorthin, wo seine Quellen sind, oder drehen ihn, wie sie sich drehen, und jede hat ein Häkchen, <span class="ui">Anfangsversatz beibehalten</span>: „Behält die jetzige Lage des Knotens zu seinen Quellen, statt ihn auf sie springen zu lassen“. <span class="ui">Blick auf</span> dreht einen Knoten so, dass er zu seinen Quellen blickt, wie ein Auge einem Ziel folgt.</p>
+<p>Eine Verknüpfung hat noch eine Quelle anzubieten, die erste in ihrer Liste: <span class="ui">Welt</span>. Ein Knoten, der an einem anderen hängt, kann ihr übergeben werden und bleibt, wo er ist, während sein Elternknoten weiterzieht. So wird etwas abgelegt. Und eine Waffe, die geworfen oder mitten im Schwung von einer Hand in die andere gegeben wird, ist noch einmal Schritt 10, mit anderen Anteilen bei anderen Frames.</p>
+<p><a href="nodes.html">Knoten</a>, <a href="animations.html">Animationen</a> und <a href="physics.html">Physik</a> sind die drei Arbeitsbereiche dieser Seite. <a href="tutorial-soft.html">Ein Weichkörper für den Wasserelementar</a> ist ein anderes Backen, von Weichheit anstelle des Fallens, und <a href="tutorial-repose.html">Eine Ruhehaltung für den Grunzer</a> handelt von der Haltung, die <span class="ui">Knoten</span> zeigt und von der aus jeder Key gezählt wird.</p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

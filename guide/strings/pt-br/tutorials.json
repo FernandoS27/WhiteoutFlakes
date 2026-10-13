@@ -32,6 +32,10 @@
   "soft.title": "Um corpo mole para o Elemental da Água",
   "soft.text": "O Elemental da Água se move como qualquer criatura de ossos. Aqui ele é tornado mole: uma ondulação percorre a pele dele, o braço estica no soco, ele se ergue de uma poça no nascimento e escorre em fios na morte, e um assado grava tudo isso como chaves que um jogo consegue reproduzir.",
   "soft.meta": "{{UIT:ribbon.mode.workshop}} · dezesseis passos · o elemental está na pasta samples, antes e depois",
+  "sword.alt": "O cavaleiro de frente, com a espada de duas mãos segura em pé diante do peito pelos dois punhos, e o esqueleto desenhado em branco por cima.",
+  "sword.title": "Uma espada na mão do cavaleiro",
+  "sword.text": "Um cavaleiro vem com a espada pairando no ar ao lado dele. Uma restrição põe a espada na mão, uma chave encaixa o cabo e é copiada para todas as animações, mais duas a dividem entre as duas mãos, outra a solta, e a física do modelo a deixa cair ao lado do corpo quando o cavaleiro morre.",
+  "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}} e {{UIT:ribbon.mode.physics}} · quinze passos · o cavaleiro está na pasta samples, antes e depois",
 
   "how.p1": "Os passos seguem gravações, e cada um diz o que foi pressionado e por que funciona. Se as partes da janela são novidade para você, leia primeiro <a href=\"index.html\">A janela</a> e <a href=\"navigation.html\">Mover-se pela vista</a>."
 }

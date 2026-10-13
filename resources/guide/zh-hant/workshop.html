@@ -141,8 +141,17 @@
 <a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
 <a class="sec" href="workshop.html#for">用途</a>
 <a class="sec" href="workshop.html#tools">工具</a>
-<a class="sec" href="workshop.html#controls">「動畫移轉」的控制項</a>
-<a class="sec" href="workshop.html#work">工作流程</a>
+<a class="sec" href="workshop.html#anim-transfer">動畫移轉</a>
+<a class="sec" href="workshop.html#track-sets">軌道集</a>
+<a class="sec" href="workshop.html#pose-stages">姿勢階段</a>
+<a class="sec" href="workshop.html#anim-layers">動畫圖層</a>
+<a class="sec" href="workshop.html#reduce-keys">精簡關鍵影格</a>
+<a class="sec" href="workshop.html#soft-body">軟體</a>
+<a class="sec" href="workshop.html#scene-rescale">場景縮放</a>
+<a class="sec" href="workshop.html#scene-merge">場景合併</a>
+<a class="sec" href="workshop.html#fracture">破碎</a>
+<a class="sec" href="workshop.html#extents">範圍</a>
+<a class="sec" href="workshop.html#portrait">頭像製作</a>
 </div>
 </div>
 <div class="nav-group stay open">
@@ -245,6 +254,26 @@
 <a class="sec" href="tutorial-soft.html#bones">16. 看看骨骼</a>
 <a class="sec" href="tutorial-soft.html#next">接下來</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>騎士手中的劍</a>
+<a class="sec" href="tutorial-sword.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-sword.html#open">1. 開啟騎士</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 找到劍的骨骼</a>
+<a class="sec" href="tutorial-sword.html#link">3. 把劍連結到雙手</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 看它跟著手走</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 把劍柄放進拳頭裡</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 下一個動畫：複製關鍵影格</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 其餘所有動畫：多重複製關鍵影格</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. 讓連結可以設定關鍵影格</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1 中的雙手</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1：手放開</a>
+<a class="sec" href="tutorial-sword.html#physics">11. 範例的物理裡有什麼</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 模擬死亡</a>
+<a class="sec" href="tutorial-sword.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-sword.html#keys">14. 寫成關鍵影格的死亡動畫</a>
+<a class="sec" href="tutorial-sword.html#save">15. 儲存</a>
+<a class="sec" href="tutorial-sword.html#next">接下來</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -272,53 +301,503 @@
   <table>
     <thead><tr><th>工具</th><th>作用</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">動畫移轉</span></td><td>在這個模型的骨架上播放另一個模型的動畫，並把你選的那些帶過來。兩副骨架不必一致：工具會替它們的骨骼配對，配錯的由你來修正。</td></tr>
-      <tr><td><span class="ui">軌道集</span></td><td>把動畫在它自己的圖層上、疊在動畫其餘部分之上播放的軌道編成一組，就像 StarCraft II 的身體分段動畫那樣。StarCraft II 匯出會寫出它們。其他格式則把所有軌道一起播放。</td></tr>
-      <tr><td><span class="ui">姿勢階段</span></td><td>在動畫之後作用於姿勢的約束、IK 和物理，依此順序執行。匯出時會烘焙為關鍵影格。</td></tr>
-      <tr><td><span class="ui">動畫圖層</span></td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視區顯示的結果烘焙為新動畫。</td></tr>
-      <tr><td><span class="ui">精簡關鍵影格</span></td><td>刪除那些即使去掉，也不會讓模型所畫的任何東西在任何一格中移動超過容差的關鍵影格。視埠顯示結果；只有按下套用後模型才會改變。</td></tr>
-      <tr><td><span class="ui">軟體</span></td><td>讓模型的一部分變軟。它的表皮依附工具產生的團塊，波紋、抖動、膨脹或融化之類的效果疊在動畫之上，再由一次烘焙把團塊的動作寫成骨骼上的關鍵影格，任何遊戲都能播放。教學<a href="tutorial-soft.html">水元素的軟體</a>會帶你走一遍。</td></tr>
-      <tr><td><span class="ui">場景縮放</span></td><td>將整個模型放大或縮小：網格、節點和動畫，以及隨之一起的粒子、絲帶和 PopcornFX 發射器。視埠可以預覽；只有按下縮放後模型才會改變。</td></tr>
-      <tr><td><span class="ui">場景合併</span></td><td>將另一個模型併入此模型，置於一個可選取、移動、旋轉和縮放的群組下。選擇模型後會開啟合併選項，可在其中選擇它的哪些部件和動畫以何種方式併入，以及何時顯示什麼；按住 Shift 則立即以預設設定合併。在視埠中按一下群組即可選取它。</td></tr>
-      <tr><td><span class="ui">破碎</span></td><td>把選取的網格打碎成碎塊，沿著你放置的平面，或圍繞一個中心。每個碎塊都有自己的骨骼，由物理驅動或由你設定關鍵影格；在這一切成為模型的一部分之前，還可以先在草稿上播放一次衝擊。</td></tr>
-      <tr><td><span class="ui">範圍</span></td><td>模型為自身、每個動畫和每個幾何體宣告的包圍盒：遊戲據此剔除和選取模型。視埠會在模型播放時將它們繪製在模型周圍，並與重新測量的結果並排顯示。儲存與匯出也會測量它們；在這裡，只有按下重新計算後模型才會改變。</td></tr>
-      <tr><td><span class="ui">頭像製作</span></td><td>依遊戲控制台顯示的方式為單位頭像取景：視埠透過頭像攝影機觀看，頭像以外的區域會被遮暗，模型使用頭像自己的光照。移動視圖即移動攝影機。</td></tr>
+      <tr><td><a href="#anim-transfer"><span class="ui">動畫移轉</span></a></td><td>在這個模型的骨架上播放另一個模型的動畫，並把你選的那些帶過來。兩副骨架不必一致：工具會替它們的骨骼配對，配錯的由你來修正。</td></tr>
+      <tr><td><a href="#track-sets"><span class="ui">軌道集</span></a></td><td>把動畫在它自己的圖層上、疊在動畫其餘部分之上播放的軌道編成一組，就像 StarCraft II 的身體分段動畫那樣。StarCraft II 匯出會寫出它們。其他格式則把所有軌道一起播放。</td></tr>
+      <tr><td><a href="#pose-stages"><span class="ui">姿勢階段</span></a></td><td>在動畫之後作用於姿勢的約束、IK 和物理，依此順序執行。匯出時會烘焙為關鍵影格。</td></tr>
+      <tr><td><a href="#anim-layers"><span class="ui">動畫圖層</span></a></td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視區顯示的結果烘焙為新動畫。</td></tr>
+      <tr><td><a href="#reduce-keys"><span class="ui">精簡關鍵影格</span></a></td><td>刪除那些即使去掉，也不會讓模型所畫的任何東西在任何一格中移動超過容差的關鍵影格。視埠顯示結果；只有按下套用後模型才會改變。</td></tr>
+      <tr><td><a href="#soft-body"><span class="ui">軟體</span></a></td><td>讓模型的一部分變軟。它的表皮依附工具產生的團塊，波紋、抖動、膨脹或融化之類的效果疊在動畫之上，再由一次烘焙把團塊的動作寫成骨骼上的關鍵影格，任何遊戲都能播放。教學<a href="tutorial-soft.html">水元素的軟體</a>會帶你走一遍。</td></tr>
+      <tr><td><a href="#scene-rescale"><span class="ui">場景縮放</span></a></td><td>將整個模型放大或縮小：網格、節點和動畫，以及隨之一起的粒子、絲帶和 PopcornFX 發射器。視埠可以預覽；只有按下縮放後模型才會改變。</td></tr>
+      <tr><td><a href="#scene-merge"><span class="ui">場景合併</span></a></td><td>將另一個模型併入此模型，置於一個可選取、移動、旋轉和縮放的群組下。選擇模型後會開啟合併選項，可在其中選擇它的哪些部件和動畫以何種方式併入，以及何時顯示什麼；按住 Shift 則立即以預設設定合併。在視埠中按一下群組即可選取它。</td></tr>
+      <tr><td><a href="#fracture"><span class="ui">破碎</span></a></td><td>把選取的網格打碎成碎塊，沿著你放置的平面，或圍繞一個中心。每個碎塊都有自己的骨骼，由物理驅動或由你設定關鍵影格；在這一切成為模型的一部分之前，還可以先在草稿上播放一次衝擊。</td></tr>
+      <tr><td><a href="#extents"><span class="ui">範圍</span></a></td><td>模型為自身、每個動畫和每個幾何體宣告的包圍盒：遊戲據此剔除和選取模型。視埠會在模型播放時將它們繪製在模型周圍，並與重新測量的結果並排顯示。儲存與匯出也會測量它們；在這裡，只有按下重新計算後模型才會改變。</td></tr>
+      <tr><td><a href="#portrait"><span class="ui">頭像製作</span></a></td><td>依遊戲控制台顯示的方式為單位頭像取景：視埠透過頭像攝影機觀看，頭像以外的區域會被遮暗，模型使用頭像自己的光照。移動視圖即移動攝影機。</td></tr>
     </tbody>
   </table>
 </div>
 <p>它們大多有一個共同的習慣，各自的說明也一再提到：填寫表單時，檢視會預覽結果，只有按下工具的主要按鈕，模型才會改變。這一按對<span class="ui">復原</span>來說算一步。</p>
+<p>下面每個工具各有一節，依選單的順序排列：它的用途、一張它運作時的圖片、最重要的控制項，以及工作流程。表格裡的名稱會帶你到那裡。</p>
+<div class="note"><p><strong>選取的節點。</strong><span class="ui">軌道集</span>、<span class="ui">姿勢階段</span>、<span class="ui">精簡關鍵影格</span>和<span class="ui">軟體</span>可以作用於選取的節點，而工坊的檢視不會畫出可以按的節點。先到<a href="nodes.html">節點</a>中把它們選好：回來的時候，選取還在。</p></div>
 
-<h2 id="controls">「動畫移轉」的控制項</h2>
-<p><span class="ui">動畫移轉</span>是工坊一開啟就顯示的工具，也是要設定的東西最多的一個。其他工具的表單都很短，裡面每個控制項都有工具提示。</p>
+<h2 id="anim-transfer">動畫移轉</h2>
+<p><span class="ui">動畫移轉</span>從另一個模型，也就是<strong>來源模型</strong>，取得動畫，並在這個模型的骨架上播放。沒有任何東西是逐個關鍵影格照抄的。每個動畫都先在來源模型上播放，它的骨骼做了什麼，再重新寫成這個模型中與之配對的骨骼的關鍵影格。所以，大小不同、骨骼名稱不同，或是以另一種靜止姿勢建模的來源模型，照樣可以使用。</p>
+<figure class="shot">
+  <img src="../img/workshop-anim-transfer.webp" width="1600" height="900" loading="lazy" alt="已選好來源模型的「動畫移轉」。檢視中的英雄擺著取自來源模型的行走姿勢。面板寫出來源模型的名稱，列出它的動畫，每個都已勾選，接著是選項和「移轉」按鈕，它們下方是「對應關係」表格：左邊是這個模型的骨骼，右邊是來源模型的。">
+  <figcaption>選好了來源模型。檢視在這個模型上播放來源模型的 <code>Walk</code>。在<span class="ui">對應關係</span>表格中，這個模型的每根骨骼旁邊，都是驅動它的那根來源模型骨骼；表格上方那一行寫著「已匹配 93 / 163」。</figcaption>
+</figure>
+<p>來源模型可以是磁碟上的檔案、遊戲封存檔裡的模型，或是在另一個分頁中開啟的模型。功能區的<span class="ui">工坊</span>群組裡，也有前兩者和<span class="ui">移轉</span>。</p>
+<h3>最重要的控制項</h3>
 <div class="tw">
   <table>
     <thead><tr><th>控制項</th><th>作用</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">選擇模型</span></td><td>從中取得動畫的 .wem、.mdx、.mdl、.m3、.m2、暗黑破壞神 III 的 .acr 或 .app，或 glTF 檔案。</td></tr>
       <tr><td><span class="ui">從儲存中選擇</span></td><td>開啟儲存瀏覽器，按兩下其中的模型（.mdx、.mdl、.m2 或 .m3）以取得其動畫。其材質和動畫檔案從同一儲存中讀取。</td></tr>
+      <tr><td><span class="ui">從已開啟的分頁</span></td><td>以另一個分頁中開啟的模型作為來源模型。</td></tr>
+      <tr><td><span class="ui">全部動畫</span><br><span class="ui">選取的動畫</span></td><td>移轉來源模型的所有動畫。 只移轉清單中勾選的動畫。</td></tr>
       <tr><td><span class="ui">新增</span></td><td>每個動畫都新增在本模型原有動畫旁邊，即使名稱相同。</td></tr>
       <tr><td><span class="ui">合併</span></td><td>本模型中同名的動畫會在原位置被取代；其餘的會被新增。</td></tr>
       <tr><td><span class="ui">取代</span></td><td>本模型的動畫被移轉來的動畫取代：同名的保留原位置，本模型其餘的動畫被移除。</td></tr>
       <tr><td><span class="ui">根運動</span></td><td>身體會帶上來源模型的位移，並依兩個角色的身高縮放。</td></tr>
       <tr><td><span class="ui">匹配綁定姿勢</span></td><td>先將每根骨骼轉到來源模型骨骼在靜止時所指的方向，這樣 T 姿勢的來源模型不會把 A 姿勢角色的手臂壓進身體。</td></tr>
+      <tr><td><span class="ui">縮放關鍵影格</span></td><td>縮放動畫依來源模型相對其自身靜止姿勢的比例移轉。</td></tr>
       <tr><td><span class="ui">以 Stand 為準</span></td><td>當兩個 Stand 比兩個綁定姿勢更相似時，以兩個模型 Stand 動畫的第一格而非綁定姿勢為基準測量動作。綁定姿勢取決於骨架建模時的姿態，而 Stand 總是站立的。</td></tr>
       <tr><td><span class="ui">對應關係</span></td><td>來源模型的哪個節點驅動本模型的每個節點。點擊來源節點可變更；按右鍵可清除。</td></tr>
       <tr><td><span class="ui">自動匹配</span></td><td>依名稱以及骨架對每根骨骼的辨識重新匹配所有節點，捨棄手動所做的變更。</td></tr>
+      <tr><td><span class="ui">所有節點</span></td><td>同時列出掛點、發射器以及移轉從不驅動的其他節點。</td></tr>
       <tr><td><span class="ui">預覽</span></td><td>在本模型上播放醒目提示的動畫，依這些設定移轉，不修改模型。</td></tr>
       <tr><td><span class="ui">移轉</span></td><td>移轉動畫，作為一步復原。</td></tr>
     </tbody>
   </table>
 </div>
-
-<h2 id="work">工作流程</h2>
+<h3>工作流程</h3>
 <ol>
-  <li>選擇工具，從功能區的選單或面板的選擇框都可以。</li>
-  <li>如果是<span class="ui">動畫移轉</span>：選擇來源模型，從磁碟或從遊戲的封存檔中都可以。</li>
-  <li>勾選要帶過來的動畫，並選擇它們是新增、依名稱合併，還是取代模型原有的動畫。</li>
-  <li>從上到下看一遍<span class="ui">對應關係</span>表格。沒有來源節點的那一列不會得到任何動作。按一下它的來源儲存格，就能給它指定一個。</li>
+  <li>選擇來源模型：檔案用<span class="ui">選擇模型</span>，遊戲封存檔裡的模型用<span class="ui">從儲存中選擇</span>，在另一個分頁中開啟的模型則用<span class="ui">從已開啟的分頁</span>。面板會寫出它的名稱，並算出它的節點數和動畫數。</li>
+  <li>在清單中按一下某個動畫。檢視會依目前的設定移轉它，並在這個模型上播放。模型本身還沒有任何改變。</li>
+  <li>選擇要帶過來的內容：<span class="ui">全部動畫</span>，或是<span class="ui">選取的動畫</span>，再把要的逐一勾選。然後選擇它們怎麼落到這個模型自己的動畫當中：<span class="ui">新增</span>、<span class="ui">合併</span>或<span class="ui">取代</span>。</li>
+  <li>把<span class="ui">對應關係</span>表格從上到下看一遍。它上方那一行算出配對成功的骨骼數。寫著<span class="ui">（無）</span>的列得不到動作：按一下它的來源模型儲存格，給它指定一根來源模型的骨骼；配錯的，就在儲存格上按右鍵清除。<span class="ui">自動匹配</span>會重新開始配對。</li>
   <li>勾選<span class="ui">預覽</span>，播放一個動畫（<kbd>/</kbd>），看起來沒問題之後按<span class="ui">移轉</span>。</li>
 </ol>
+<div class="note"><p><strong>移轉不會帶過來的東西。</strong>它只帶動骨骼和輔助體，別的一概不碰。來源模型的網格、材質、特效和全域序列都留在原處：要把那些帶過來，用的是<a href="#scene-merge">場景合併</a>。工具開啟時，<span class="ui">以 Stand 為準</span>是關閉的。結果歪斜或扭曲，而兩個模型又是以不同的靜止姿勢建模時，就勾選它，再從預覽判斷好壞。</p></div>
+
+<h2 id="track-sets">軌道集</h2>
+<p><strong>軌道集</strong>是一組具名的軌道：也就是你放進去的那些節點的軌道。使用軌道集的動畫，會在專屬的圖層上、以專屬的優先級播放這些軌道，疊在動畫其餘部分之上。StarCraft II 就是靠它讓單位的雙腿繼續行走，身體其餘部分同時攻擊：這就是身體分段動畫。</p>
+<figure class="shot">
+  <img src="../img/workshop-track-sets.webp" width="1600" height="900" loading="lazy" alt="「軌道集」，有一個軌道集 LowerBody，含 30 條軌道，由 1 個動畫使用。它下方是動畫清單，其中 Walk A 已勾選，軌道集的優先級為 1，預設為 0；最底下是節點樹，每一列都有一個核取方塊。">
+  <figcaption>名為 <code>LowerBody</code> 的軌道集，裡面是雙腿的軌道。<code>Walk A</code> 以比自己的預設高一級的優先級播放它，所以行走和另一個動畫同時播放時，雙腿跟著行走。</figcaption>
+</figure>
+<p>只有 StarCraft II 匯出（.m3）會寫出軌道集。其他格式都把動畫的所有軌道一起播放，所以在 Warcraft III 檔案裡，軌道集不會改變任何東西。在程式內部，軌道集還有第二個用途：<a href="#anim-layers">動畫圖層</a>的圖層可以只限於某一個軌道集。</p>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">新增</span></td><td>新增一個新的空軌道集。</td></tr>
+      <tr><td><span class="ui">移除</span></td><td>移除此軌道集，並從所有播放它的動畫中取下。</td></tr>
+      <tr><td><span class="ui">名稱</span></td><td>軌道集的名稱。匯出時其層以動畫和軌道集命名，例如 Walk_LowerBody。</td></tr>
+      <tr><td><span class="ui">使用它的動畫</span></td><td>勾選的動畫會在單獨的一層上以軌道集的優先級播放此集的軌道，並以其預設優先級播放其他所有軌道。兩個動畫同時播放時，每條軌道播放它優先級較高的那一個。</td></tr>
+      <tr><td><span class="ui">集</span></td><td>此動畫播放該集軌道時使用的優先級。</td></tr>
+      <tr><td><span class="ui">預設</span></td><td>此動畫播放其他所有軌道時使用的優先級：即預設軌道集。</td></tr>
+      <tr><td><span class="ui">SC2 優先級</span></td><td>依名稱設定每個動畫的預設優先級，與《星海爭霸 II》美術工具一致：Stand 3、Walk 5、Attack 9、Death 11、GL 循環 12。</td></tr>
+      <tr><td><span class="ui">軌道</span></td><td>勾選此集包含的軌道。節點的勾選框會選取它的所有軌道；展開節點可逐一選擇。</td></tr>
+      <tr><td><span class="ui">新增所選</span><br><span class="ui">移除所選</span></td><td>新增視埠中選取的節點及其軌道。 從此集中移除視埠中選取的節點。</td></tr>
+      <tr><td><span class="ui">僅成員</span></td><td>只列出在此集中有軌道的節點。</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>按<span class="ui">新增</span>，給這個軌道集一個<span class="ui">名稱</span>。</li>
+  <li>在<span class="ui">軌道</span>底下，勾選要把軌道放進這個軌道集的節點。節點的核取方塊會選進它所有的軌道；展開節點則可以逐一勾選。<span class="ui">新增所選</span>會勾選目前選取的節點。</li>
+  <li>在<span class="ui">使用它的動畫</span>底下，勾選每個播放這個軌道集的動畫，並在<span class="ui">集</span>這一欄給它優先級。<span class="ui">預設</span>則是該動畫播放其他所有軌道時用的優先級。</li>
+  <li>要用 StarCraft II 自己的數值，就按<span class="ui">SC2 優先級</span>：它會依名稱設定每個動畫的預設優先級。</li>
+</ol>
+
+<h2 id="pose-stages">姿勢階段</h2>
+<p><strong>姿勢階段</strong>在動畫做出姿勢之後再改變它：把一個節點固定在另一個節點上的約束、把肢體彎到末端碰到目標為止的反向運動學、讓節點落在後面的彈簧、布娃娃、布料。這個工具依執行順序列出模型的階段，新增約束以外的那些，並設定它們。</p>
+<figure class="shot">
+  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="按了「從骨架新增 IK」之後的「姿勢階段」：清單裡有四個階段，兩條腿和兩條手臂各一個，都標著「肢體 IK」。清單下方是第一個階段的表單：它的名稱、「啟用」勾選項、它驅動的三根骨骼、它讀取的目標輔助體，以及「驅動所選」、「讀取所選」和「移除階段」按鈕。">
+  <figcaption><span class="ui">從骨架新增 IK</span>找到了兩條腿和兩條手臂。第一個階段驅動大腿、小腿和腳，並讀取這顆按鈕在腳上建立的目標輔助體。</figcaption>
+</figure>
+<p>階段在程式內部執行，程式每繪製一個影格就執行一次。給遊戲用的檔案只裝關鍵影格，別的一概沒有，所以匯出時會把階段所做的事烘焙成關鍵影格。一個階段套用多少，可以隨時間變化。其權重在曲線編輯器中、它驅動的第一個節點下設定關鍵影格。</p>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">新增階段</span></td><td>一個新階段，依選取順序驅動所選節點。 它提供的種類有<span class="ui">肢體 IK</span>、<span class="ui">鏈 IK</span>、<span class="ui">彈簧</span>、<span class="ui">布娃娃</span>和<span class="ui">布料</span>。</td></tr>
+      <tr><td><span class="ui">從骨架新增 IK</span></td><td>為骨架命名的每條手臂和腿各新增一個肢體 IK 階段，每個在手或腳處帶一個目標輔助節點</td></tr>
+      <tr><td><span class="ui">啟用</span></td><td>關閉時，階段什麼都不做，但保留它的設定。</td></tr>
+      <tr><td><span class="ui">驅動所選</span></td><td>所選節點成為此階段寫入的節點，從根開始</td></tr>
+      <tr><td><span class="ui">讀取所選</span></td><td>所選節點成為其目標：先是瞄準或目標，然後是向上或極點</td></tr>
+      <tr><td><span class="ui">剛度</span><br><span class="ui">阻尼</span><br><span class="ui">重力</span></td><td><span class="ui">彈簧</span>自己的設定：它往動畫帶它去的位置拉回的力道有多大、它的擺動多快平息，以及重力對它的拉力有多大。<span class="ui">布娃娃</span>和<span class="ui">布料</span>只有<span class="ui">重力</span>。</td></tr>
+      <tr><td><span class="ui">移除階段</span></td><td>把這個階段從模型中拿掉，連同它權重的關鍵影格。</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>手臂和腿的話，按<span class="ui">從骨架新增 IK</span>。骨架認出的每條手臂和腿都會得到一個階段，手或腳上還有一個目標輔助體。在<a href="nodes.html">節點</a>或<a href="animations.html">動畫</a>中移動那個輔助體，或為它設定關鍵影格，肢體就會彎過去碰它。</li>
+  <li>其他階段的話，先依驅動的順序，選取它要驅動的節點。然後開啟<span class="ui">新增階段</span>，選擇它的種類。</li>
+  <li>在清單中按一下某個階段，開啟它的表單。<span class="ui">驅動所選</span>和<span class="ui">讀取所選</span>分別用目前的選取，取代它寫入的節點和它讀取的節點。</li>
+  <li>播放一個動畫（<kbd>/</kbd>），看看階段怎麼運作。</li>
+</ol>
+<div class="note"><p><strong>約束是在別處建立的。</strong>約束在其節點上編輯，位於節點工作區的「編輯」分頁中。它們也會列在這裡，排在順序中各自的位置上。布娃娃和布料需要檢視器的物理：沒有它的匯出會回報該階段並將其略去。</p></div>
+
+<h2 id="anim-layers">動畫圖層</h2>
+<p><span class="ui">動畫圖層</span>用模型現有的動畫做出一個新動畫。其中一個是<strong>主</strong>動畫。其餘的是疊在它上面的<strong>圖層</strong>：每個圖層疊上自己的全部軌道，或只疊其中一部分，各佔一段時間，各有一個可以在播放中變化的權重。在行走之上疊一個揮手，在站立之上淡入一個攻擊。檢視顯示的，就是<span class="ui">烘焙為新動畫</span>寫入的內容。</p>
+<figure class="shot">
+  <img src="../img/workshop-anim-layers.webp" width="1600" height="1000" loading="lazy" alt="「動畫圖層」：英雄擺著由兩個動畫混合而成的姿勢。檢視下方是一道橫條，時間尺規上排著幾道長條：最上面是新動畫，接著是主動畫 Stand，再來是兩個圖層，Attack W 和 Custom S Start。面板顯示主動畫、圖層清單、所選圖層的設定、它的權重圖表，以及「烘焙」區塊。">
+  <figcaption><code>Stand</code> 是主動畫，<code>Attack W</code> 疊在它的一部分之上，還有第三個動畫，經過鏡像、倒放，並以兩倍速度播放。每一個都是檢視下方橫條上的一道長條。最上面那道長條是烘焙將寫出的動畫。</figcaption>
+</figure>
+<p>要編排它們，橫條是最快的辦法。拖曳條以移動 · 拖曳端點以重複 · Shift+端點以縮放 · 拖曳上角以混合 · 按右鍵查看更多。面板則以數字列出同樣的設定，對象是選取的那道長條。</p>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">主動畫</span></td><td>各圖層疊加所依據的動畫：條內每條軌道為滿權重，條外為靜止姿勢</td></tr>
+      <tr><td><span class="ui">長度</span></td><td>新動畫的長度；在您變更之前，它在最後一條結束處結束</td></tr>
+      <tr><td><span class="ui">新增圖層</span></td><td>將模型的另一個動畫疊加到主動畫上。 每個圖層都疊加在清單中位於它之前的圖層之上。</td></tr>
+      <tr><td><span class="ui">軌道</span></td><td>該圖層疊加動畫的哪些軌道：全部、某個軌道集的軌道（由軌道集工具建立），或動畫本身的某個子軌道。沒有關鍵影格的軌道交給下方的圖層</td></tr>
+      <tr><td><span class="ui">開始</span></td><td>條在新動畫上的開始位置；在此之前該圖層不疊加任何內容。負值表示從中途開始</td></tr>
+      <tr><td><span class="ui">長度</span></td><td>條播放的時長：超過一個週期後重複，或保持最後一格</td></tr>
+      <tr><td><span class="ui">速度</span></td><td>動畫在其條中播放的速度：百分之 50 即半速、兩倍長度</td></tr>
+      <tr><td><span class="ui">重複</span></td><td>超過一個週期後動畫從頭重新播放；關閉時保持最後一格</td></tr>
+      <tr><td><span class="ui">反轉</span></td><td>倒放動畫</td></tr>
+      <tr><td><span class="ui">鏡像</span></td><td>在鏡像骨骼上播放每根骨骼的運動，並沿蒙皮工作區的鏡像軸反射</td></tr>
+      <tr><td><span class="ui">淡入</span><br><span class="ui">淡出</span></td><td>該圖層在條開始處緩入、結束處緩出所用的時間，疊加在權重之上</td></tr>
+      <tr><td><span class="ui">權重</span></td><td>圖層顯現多少，從 0 到 1，畫成一條橫跨新動畫長度的線。它下方的選擇框決定這條線在兩個關鍵影格之間怎麼走：<span class="ui">線性</span>、<span class="ui">緩動</span>或<span class="ui">階梯</span>。</td></tr>
+      <tr><td><span class="ui">關鍵影格</span></td><td>在播放頭處以目前的值為所選圖層的權重設定關鍵影格</td></tr>
+      <tr><td><span class="ui">新增</span></td><td>按一下所選圖層的權重線以在該處設定關鍵影格，拖曳以放置它</td></tr>
+      <tr><td><span class="ui">烘焙為新動畫</span></td><td>將檢視區在整個長度內顯示的內容寫入新動畫，只佔一步復原。各圖層保留，可再次烘焙</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>選擇<span class="ui">主動畫</span>。</li>
+  <li>開啟<span class="ui">新增圖層</span>，選擇一個要疊在它上面的動畫。結果需要幾個就加幾個：每個圖層都疊在清單中排在它前面的那些之上。</li>
+  <li>在清單或橫條上選一個圖層，並在<span class="ui">軌道</span>底下指定它疊上去的是什麼：它的全部軌道、某個軌道集的軌道，或是一個子軌道。然後擺好它的長條：從哪裡開始、播多久、多快，以及淡入和淡出各花多久。</li>
+  <li>播放（<kbd>/</kbd>）並觀察。要讓圖層的強度隨時間變化，就在播放頭處按<span class="ui">關鍵影格</span>，或開啟<span class="ui">新增</span>，再按一下圖層的權重線。</li>
+  <li>在<span class="ui">烘焙</span>底下為新動畫取個名稱，然後按<span class="ui">烘焙為新動畫</span>。</li>
+</ol>
+<div class="note"><p><strong>圖層屬於工具，烘焙屬於模型。</strong>一次烘焙為模型加上一個動畫，對<span class="ui">復原</span>來說算一步。長條的編排不是模型的一部分。分頁開著的期間，它留在工具裡，可以修改之後再烘焙一次，而儲存的檔案不會保留它。</p></div>
+
+<h2 id="reduce-keys">精簡關鍵影格</h2>
+<p><span class="ui">精簡關鍵影格</span>會從動畫中移除那些少了也沒人看得出差別的關鍵影格。給它一個容差，也就是以模型高度的比例設定的一段距離，它就會把能移除的關鍵影格全部移除，同時讓模型繪製的任何東西，在任何一個影格裡的移動都不超過這段距離。關鍵影格少了，檔案就小，軌道也比較好編輯。</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-keys.webp" width="1600" height="900" loading="lazy" alt="運作中的「精簡關鍵影格」：英雄身上佈滿圓點，面板上「容差」為 0.100 %，有「搜尋」和「度量」選擇框、範圍、寫著「關鍵影格：429024 到 117170，減少 72.7 %」的結果、「精簡後」和「原始」兩個選項、「套用」按鈕，以及一張列出各骨骼精簡前後關鍵影格數的表格。">
+  <figcaption>預設的容差，用在一個英雄身上：429,024 個關鍵影格變成 117,170 個，而任何東西的移動都不超過他身高的千分之一。圓點標出的是移動最多的點。</figcaption>
+</figure>
+<p>工具一開啟就開始運作，每當設定改變又會重來一次。它處理的是一份副本，檢視播放的也是那份副本。移動超過容差一半的每個點都標上一個圓點，<span class="ui">骨骼</span>表格則列出每根骨骼精簡前後的關鍵影格數，以及它移動得最遠的距離。</p>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">容差</span></td><td>模型所畫的東西允許移動的距離，以其高度的比例表示。預設百分之 0.1：在 Warcraft III 英雄上約為 0.1 個單位。</td></tr>
+      <tr><td><span class="ui">搜尋</span></td><td>均衡優先刪除任何位置代價最小的關鍵影格。最少關鍵影格求出每條軌道能保留的最少關鍵影格，耗時較長。</td></tr>
+      <tr><td><span class="ui">度量</span></td><td>骨架對每根骨骼帶動的一切取上界。網格對每根骨骼最外側的頂點做蒙皮：更精確，因此能刪更多關鍵影格，但較慢。</td></tr>
+      <tr><td><span class="ui">讓關鍵影格對齊到共同姿勢</span></td><td>先在同一時刻從所有骨骼一起刪除關鍵影格，使保留的關鍵影格排成姿勢。較易編輯，佔用較大。</td></tr>
+      <tr><td><span class="ui">重新擬合曲線切線</span></td><td>在 Hermite 或 Bezier 軌道上，重新擬合被刪關鍵影格兩側的切線，使曲線保持形狀。</td></tr>
+      <tr><td><span class="ui">全部動畫</span><br><span class="ui">選定的動畫</span></td><td>精簡哪些動畫：全部，或是在展開的清單裡勾選的那些。</td></tr>
+      <tr><td><span class="ui">僅選取的節點</span></td><td>只有選取節點的軌道會刪減關鍵影格；其餘軌道保留全部關鍵影格。</td></tr>
+      <tr><td><span class="ui">精簡後</span><br><span class="ui">原始</span></td><td>檢視播放什麼：精簡後的副本，或是模型原本的樣子，用來比較兩者。</td></tr>
+      <tr><td><span class="ui">套用</span></td><td>將精簡結果作為一步寫入模型，可用復原還原。</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>開啟工具。它立刻在一份副本上進行精簡，<span class="ui">結果</span>區塊也跟著填上內容：精簡前後的關鍵影格數，以及最大的位移。</li>
+  <li>播放一個動畫（<kbd>/</kbd>），並在<span class="ui">精簡後</span>和<span class="ui">原始</span>之間切換。只要你分辨不出兩者，容差就不算太寬。</li>
+  <li>調整<span class="ui">容差</span>，在關鍵影格數量和精確度之間取捨；或是把範圍縮小到某些動畫，或縮小到選取的節點。每次改動都會重新精簡。在<span class="ui">骨骼</span>表格的某一列上按一下，就會選取那根骨骼。</li>
+  <li>按<span class="ui">套用</span>。</li>
+</ol>
 <div class="note"><p><strong>其中一個工具在需要它的地方也找得到。</strong><a href="animations.html">動畫</a>功能區裡的<span class="ui">精簡關鍵影格</span>會直接前往工坊，並選好<span class="ui">精簡關鍵影格</span>。</p></div>
+
+<h2 id="soft-body">軟體</h2>
+<p><span class="ui">軟體</span>工具讓模型的一部分變軟：晃動的肚子、起波紋的水、融化成水灘的身體。遊戲裡的模型只有骨骼，所以這個工具是用骨骼做出柔軟來的。你選的那個部分會得到一組<strong>團塊</strong>，讓表皮依附；你再加上<strong>效果</strong>，把它們放置到動畫裡；然後一次<strong>烘焙</strong>會把每個團塊所做的事寫成關鍵影格。</p>
+<figure class="shot">
+  <img src="../img/workshop-soft-body.webp" width="1600" height="1000" loading="lazy" alt="用在水元素上的「軟體」：身體畫成藍色，每個團塊上都有一個標記。檢視下方是時間條，選的動畫是 Stand 1，放置在其中的每個效果各有一道長條。面板顯示「抖動」效果的設定、帶有「烘焙」按鈕的「片段」區塊、「顯示」的勾選項，以及一份問題清單。">
+  <figcaption>有五個效果的軟體，顯示的是 <code>Stand 1</code>。時間條上的每道長條，都是一個效果在動畫中起作用的那一段。面板顯示的是<span class="ui">抖動</span>；它下方的<span class="ui">片段</span>區塊說，這個動畫還沒有烘焙。</figcaption>
+</figure>
+<p>模型是 <code>samples</code> 資料夾裡的 <code>WaterElementalDE.wem</code>，按了一下<span class="ui">水元素</span>這個快速開始之後的樣子。教學<a href="tutorial-soft.html">水元素的軟體</a>則是親手做出同樣的東西，一次一個效果。這一節是精簡版。</p>
+<h3>效果</h3>
+<p><span class="ui">新增效果</span>提供九種。效果只在它放置的地方起作用：在時間條上，是某個動畫裡的一道長條；勾選了<span class="ui">用於所有動畫</span>，則是每一個動畫。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>效果</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">膨脹</span></td><td>讓身體鼓脹，強度為負時則讓它朝骨骼收縮。它可以像呼吸或心跳那樣搏動。</td></tr>
+      <tr><td><span class="ui">鼓包</span></td><td>身體某個位置上的一個鼓包或凹陷。它可以隆起一段時間，可以像撞擊那樣打一下，也可以沿著骨骼鏈移動：像吞嚥那樣。</td></tr>
+      <tr><td><span class="ui">抖動</span></td><td>身體跟在自己的動作後面擺動，然後靜止下來，像果凍、脂肪或水球。一個軟體只有一個。</td></tr>
+      <tr><td><span class="ui">搖晃</span></td><td>不需要動作來引發的緩慢擺動：果凍那樣的伸縮、頂部在底部之上的搖擺，或是一道沿著身體滾過的波。</td></tr>
+      <tr><td><span class="ui">圓團化</span></td><td>讓身體朝一個圓團變圓，這個圓團由每個團塊上各一顆球構成。</td></tr>
+      <tr><td><span class="ui">滴落</span></td><td>從液體會聚積的地方往下流淌的液絲，末端還能脫落成水滴。一個軟體只有一個。它會為模型加上自己的網格和骨骼。</td></tr>
+      <tr><td><span class="ui">擠壓與拉伸</span></td><td>身體移動得快時把它拉伸，停下或落地時把它擠壓；可以從身體自己的動作讀出來，也可以手動設定關鍵影格。</td></tr>
+      <tr><td><span class="ui">融化</span></td><td>在它的長條期間，把身體融化成一個水灘。倒放時，則讓身體從水灘中升起。</td></tr>
+      <tr><td><span class="ui">波紋</span></td><td>從某個位置出發、在身體上傳開的一道隆起：可以只有一道，也可以一道接一道持續不斷。</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th><th>按鍵</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">選擇點</span></td><td>在檢視中選取要變軟的部分：整個網格，或像網格工作區那樣選取面。所選部分的點即為區域。</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">細節</span></td><td>在最大的幾根骨骼表面分布多少個團塊，每根三個以上。它們補足骨骼所缺的：波浪、傾斜、鼓包。</td><td></td></tr>
+      <tr><td><span class="ui">複製所有骨骼</span></td><td>連可以直接使用的骨骼也一併複製，這樣動畫的關鍵影格永遠不會改變。每根多佔一根骨骼。</td><td></td></tr>
+      <tr><td><span class="ui">建立軟體</span></td><td>把所選的點做成軟體，計為一步復原。在烘焙之前，模型的播放與原來相同。</td><td></td></tr>
+      <tr><td><span class="ui">繪製柔軟度</span></td><td>繪製每個點的柔軟程度。軟體一開始處處柔軟，所以筆刷從「減少」開始：一筆會讓其下方變硬。按住 Ctrl 執行與筆刷相反的操作，按住 Shift 平滑。重新產生會保留已繪製的內容。</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">新增效果</span></td><td>為軟體新增效果：膨脹、鼓包、抖動。</td><td></td></tr>
+      <tr><td><span class="ui">快速開始</span></td><td>一次點擊即可設定軟體的效果及其作用位置。每一項都只是起點。</td><td></td></tr>
+      <tr><td><span class="ui">放置</span></td><td>把效果放置在整個動畫上。</td><td></td></tr>
+      <tr><td><span class="ui">用於所有動畫</span></td><td>在沒有放置其區段的每個動畫中都生效。在某個動畫中放置的區段在該動畫中優先。</td><td></td></tr>
+      <tr><td><span class="ui">播放</span></td><td>在檢視中播放軟體的效果。</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">烘焙</span></td><td>把軟體的運動以關鍵影格寫入動畫。</td><td></td></tr>
+      <tr><td><span class="ui">取消烘焙</span></td><td>將動畫的關鍵影格恢復到烘焙之前的狀態。</td><td></td></tr>
+      <tr><td><span class="ui">將團塊轉為真實骨骼</span></td><td>把副本和表面團塊作為骨骼加入模型：通道變為蒙皮權重，烘焙軌道變為關鍵影格。這是在蒙皮或動畫中手動編輯它們的途徑。之後軟體不復存在。</td><td></td></tr>
+      <tr><td><span class="ui">移除</span></td><td>移除軟體：它的團塊、通道和柔軟度。模型的蒙皮恢復為自身原樣。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>按<span class="ui">選擇點</span>，在檢視中選取要變軟的部分：一開始選的是整個網格，也可以選面。面板會算出點數，並說明它會為這些點建立多少個團塊。</li>
+  <li>按<span class="ui">建立軟體</span>。模型的動作暫時還沒有任何不同。</li>
+  <li>用<span class="ui">新增效果</span>加上效果，或按<span class="ui">快速開始</span>，得到一整組已經放置好的效果。</li>
+  <li>在時間條左側的選擇框中選擇動畫。拖曳效果的長條可以移動它，拖曳一端可以調整長度，拖曳上方的角可以讓它緩入或緩出。效果那一列上的<span class="ui">放置</span>，會把它鋪滿整個動畫。</li>
+  <li>按<span class="ui">播放</span>，調整設定，直到身體動得恰到好處。檢視是預覽：什麼都還沒有寫入。</li>
+  <li>要烘焙時間條上的那個動畫，就按<span class="ui">烘焙</span>；或按它下方的按鈕，把所有需要烘焙的動畫都烘焙。動畫在烘焙之前，檔案播放它時不帶軟體。</li>
+</ol>
+<div class="note"><p><strong>讀一讀面板底部的問題清單。</strong>它指出的事情當中，包括哪些動畫有效果卻還沒有烘焙。另外，按<span class="ui">將團塊轉為真實骨骼</span>之前要三思。這是手動編輯團塊的途徑，而且除了<span class="ui">復原</span>之外沒有別的辦法收回：做完之後，軟體、它的效果和效果的長條都沒有了。</p></div>
+
+<h2 id="scene-rescale">場景縮放</h2>
+<p><span class="ui">場景縮放</span>依同一個係數把整個模型放大或縮小：它的網格、節點和動畫，連同它的發射器。給它係數，或是模型應有的高度。</p>
+<figure class="shot">
+  <img src="../img/workshop-scene-rescale.webp" width="1600" height="900" loading="lazy" alt="「場景縮放」，係數為 2，「預覽」已勾選：英雄畫成原來的兩倍大，檢視裡只裝得下他長袍的下半截。面板上有他目前的尺寸、係數、高度、x0.1、x0.5、x2、x10 和「重設」按鈕、之後的尺寸，以及「縮放」按鈕。">
+  <figcaption>係數為 2 的預覽：英雄已經大到檢視裝不下。面板寫出目前的尺寸和之後的尺寸。按<span class="ui">縮放</span>之前，什麼都不會改變。</figcaption>
+</figure>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">係數</span></td><td>每個長度乘以的值：2 使模型加倍，0.5 使其減半</td></tr>
+      <tr><td><span class="ui">高度</span></td><td>模型應有的高度；係數隨之變化</td></tr>
+      <tr><td><span class="ui">重設</span></td><td>讓係數回到 1。它旁邊的按鈕每按一次，就把係數乘上一次：按兩次 <span class="ui">x2</span> 就是 4。</td></tr>
+      <tr><td><span class="ui">預覽</span></td><td>在縮放之前先在視埠中顯示縮放後的模型</td></tr>
+      <tr><td><span class="ui">縮放</span></td><td>依係數縮放模型，作為可復原的一步</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>輸入<span class="ui">係數</span>，或是模型應有的<span class="ui">高度</span>。設定其中一個，另一個也就跟著定了。</li>
+  <li>勾選<span class="ui">預覽</span>，就能在檢視中看到模型新的大小。</li>
+  <li>按<span class="ui">縮放</span>。係數為 1 時，這顆按鈕呈灰色。</li>
+</ol>
+
+<h2 id="scene-merge">場景合併</h2>
+<p><span class="ui">場景合併</span>把另一個模型帶進這個模型：把武器放到手上，讓騎手騎上坐騎，讓第二隻生物站在第一隻旁邊。它帶進來的東西都掛在一個輔助體節點底下，也就是一個<strong>群組</strong>，之後可以把它當成一個整體來選取、移動、旋轉和縮放。</p>
+<figure class="shot">
+  <img src="../img/workshop-scene-merge.webp" width="1600" height="900" loading="lazy" alt="合併之後的「場景合併」：英雄，以及他旁邊一架畫成粉紅色的小型飛行器，上面有移動操控器。面板列出一個群組 raven，含 59 個節點和 4 個網格，「放置」底下是它的位置、旋轉和縮放。">
+  <figcaption>第二個模型，一架小型飛行器，已合併到英雄裡，立在他旁邊。群組已選取：它以選取的顏色繪製，上面帶著操控器。</figcaption>
+</figure>
+<p>選了模型，並不會立刻合併。這時會開啟<strong>合併選項</strong>，在這個視窗裡，另一個模型的每個部件和每個動畫都可以帶進來、併入這個模型自己的某一個，或是留下不帶。選擇時按住 <kbd>Shift</kbd>，就會略過這個視窗，依預設值合併。</p>
+<h3 id="merge-options">「合併選項」視窗</h3>
+<p>最上面一列說明這次合併整體上帶進什麼。它下方的分頁則深入細節，右側預覽選取的那一列。</p>
+<figure class="shot">
+  <img src="../img/workshop-merge-options.webp" width="1100" height="700" loading="lazy" alt="「合併選項」視窗，標題為「將 raven 合併到 kaelthas」。最上面一列有設為「全部」的「併入內容」、「附加到」、「群組」和「符合遊戲比例」。四個分頁：「物件」有 63 列，「動畫」有 8 列，還有「可見性」和「摘要」。「物件」分頁以樹狀結構列出另一個模型的節點，每個節點各有一項操作，旁邊是那個模型的預覽。底部是這次合併會做什麼的統計，以及「預設」、「取消」和「合併」按鈕。">
+  <figcaption><span class="ui">物件</span>：另一個模型的每個節點和網格，以及各自會怎麼處理。底部那一行，依各分頁目前的設定，統計這次合併會做什麼。</figcaption>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>部分</th><th>決定什麼</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">併入內容</span></td><td>合併整體上併入什麼。全部：部件和動畫。僅動畫：來源模型在本模型骨架上的動作，與動畫移轉相同。僅部件：每個節點和網格及其全域序列，不含任何動畫。你自己做出的選擇會保留。</td></tr>
+      <tr><td><span class="ui">附加到</span></td><td>合併後的群組所掛接的本模型節點：武器掛在手上，騎手掛在鞍上</td></tr>
+      <tr><td><span class="ui">群組</span></td><td>合併模型所掛接的輔助體名稱，也是它新增的每個節點的前綴</td></tr>
+      <tr><td><span class="ui">符合遊戲比例</span></td><td>先將來自其他遊戲的模型換算為此模型的單位，與檢視器並排繪製兩者時一致</td></tr>
+      <tr><td><span class="ui">物件</span></td><td>另一個模型的每個節點和網格，各自在<span class="ui">操作</span>底下有一個選擇：<span class="ui">新增</span>；<span class="ui">併入</span>，也就是把它併入這個模型的某個節點；<span class="ui">略過</span>；或是<span class="ui">作為輔助體新增</span>。併入這個模型某個節點的節點，還要說明它的動作怎麼過來：<span class="ui">移轉</span>、<span class="ui">配對</span>或<span class="ui">保留本模型</span>。</td></tr>
+      <tr><td><span class="ui">動畫</span></td><td>另一個模型的每個動畫，各自在<span class="ui">去向</span>底下有一個選擇：<span class="ui">新動畫</span>、<span class="ui">不併入</span>，或是這個模型自己的某個動畫，把它疊進去，拉伸到那個動畫的長度或維持原樣。清單上方的三顆按鈕一次設定所有的列，而最後按的那一顆，就是下次合併開始時的樣子。</td></tr>
+      <tr><td><span class="ui">可見性</span></td><td>什麼東西在哪個動畫中顯示。有兩條規則替每個部件決定這件事：<span class="ui">本模型動畫期間的來源模型部件</span>和<span class="ui">來源動畫期間的本模型部件</span>；表格中手動設定的儲存格則優先於它們。</td></tr>
+      <tr><td><span class="ui">摘要</span></td><td>這次合併會做什麼，以數量表示，還有它的警告。按<span class="ui">合併</span>之前先讀一讀。</td></tr>
+      <tr><td><span class="ui">來源模型</span><br><span class="ui">結果</span></td><td>來源模型原樣，並標出所選的列。 合併後的模型，播放該列的動畫</td></tr>
+      <tr><td><span class="ui">預設</span></td><td>將每項選擇恢復為合併自行會做的設定</td></tr>
+      <tr><td><span class="ui">合併</span></td><td>依各分頁的設定合併，作為可復原的一步</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>面板的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">合併模型</span></td><td>選擇要併入此模型的模型檔案（MDX、MDL、WEM、M3、M2、glTF、FBX、OBJ...）</td></tr>
+      <tr><td><span class="ui">從儲存中選擇</span></td><td>在儲存瀏覽器中選擇要合併的模型</td></tr>
+      <tr><td><span class="ui">從已開啟的分頁</span></td><td>合併在另一個分頁中開啟的模型，包括其未儲存的編輯。按住 Shift 則立即以預設設定合併。</td></tr>
+      <tr><td><span class="ui">重新開啟選項</span></td><td>復原上一次合併並重新開啟其選項，所有選擇保持原樣</td></tr>
+      <tr><td><span class="ui">群組</span></td><td>在此分頁中合併的模型，每個都在自己的輔助節點下</td></tr>
+      <tr><td><span class="ui">從所選節點建立群組</span></td><td>將在「節點」工作區中選取的節點及其下的一切設為可在此放置的群組</td></tr>
+      <tr><td><span class="ui">移出清單</span></td><td>將該群組從此清單中移除；模型仍保留它</td></tr>
+      <tr><td><span class="ui">移動</span><br><span class="ui">旋轉</span><br><span class="ui">縮放</span></td><td>選取的群組在檢視中帶著的操控器，用來移動、旋轉或縮放它（<kbd>W</kbd>、<kbd>E</kbd>、<kbd>R</kbd>）。群組在每個軸上的縮放都相同。</td></tr>
+      <tr><td><span class="ui">位置</span></td><td>該群組輔助體所在的位置；輸入一個位置即可將該群組移到那裡</td></tr>
+      <tr><td><span class="ui">旋轉</span></td><td>將該群組繞輔助體旋轉這些角度，單位為度，分別繞 X、Y、Z 軸</td></tr>
+      <tr><td><span class="ui">縮放</span></td><td>將該群組繞輔助體依此係數縮放，包括其發射器</td></tr>
+      <tr><td><span class="ui">聚焦</span></td><td>將攝影機移到該群組</td></tr>
+      <tr><td><span class="ui">落到地面</span></td><td>移動該群組，使其最低點落在地面上</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>按<span class="ui">合併模型</span>、<span class="ui">從儲存中選擇</span>或<span class="ui">從已開啟的分頁</span>，然後選擇模型。「合併選項」隨即開啟。</li>
+  <li>在最上面一列，把<span class="ui">併入內容</span>設為要帶進來的東西，把<span class="ui">附加到</span>設為這個模型中群組所掛的節點：以武器來說，就是手。</li>
+  <li>把各個分頁走一遍。選取一列就能在預覽中看到它，並讓預覽在<span class="ui">來源模型</span>和<span class="ui">結果</span>之間切換。</li>
+  <li>讀一讀<span class="ui">摘要</span>裡的警告，然後按<span class="ui">合併</span>。</li>
+  <li>回到面板，群組已列出並選取。用操控器或<span class="ui">放置</span>底下的數字擺放它；<span class="ui">落到地面</span>讓它立在地面上。<span class="ui">重新開啟選項</span>會收回這次合併，並重新開啟視窗，每項選擇都維持原樣。</li>
+</ol>
+<div class="note"><p><strong>合併了，卻哪裡都看不到？</strong>帶來動畫的模型，會在它的動畫落腳的地方顯示，在這個模型其餘的動畫裡隱藏：這是<span class="ui">可見性</span>分頁一開始的規則。沒帶任何動畫的模型則處處顯示。規則或個別的儲存格，都在那個分頁裡修改。另外，<span class="ui">群組</span>清單只在模型保持開啟的期間保留：它不會存進檔案。模型重新開啟之後，<span class="ui">從所選節點建立群組</span>可以讓一個節點和它底下的一切再度成為群組。</p></div>
+
+<h2 id="fracture">破碎</h2>
+<p><span class="ui">破碎</span>把網格打碎成碎塊，並備妥讓它們飛起來所需的一切：每個碎塊一根骨骼，每根骨骼上一個剛體，一次推動它們的衝擊，以及讓這一切發生的動畫。你是在<strong>草稿</strong>上工作。檢視顯示碎塊並播放衝擊，在按<span class="ui">建立破碎</span>之前，模型不會被動到。</p>
+<figure class="shot">
+  <img src="../img/workshop-fracture.webp" width="1600" height="1100" loading="lazy" alt="用在一棟小房子上的「破碎」：房子碎成十六塊，每塊是深淺不同的藍色，位於衝擊的球體之內，碎塊上的箭頭表示它們受到的推力。面板顯示「網格」、「破碎」、「固定」和「起始」幾個區塊。">
+  <figcaption>一棟房子碎成 16 塊的草稿。球體是衝擊的範圍，每個箭頭是一個碎塊受到的推力。功能區的群組裡有<span class="ui">網格</span>、<span class="ui">碎塊</span>、<span class="ui">取景</span>和<span class="ui">模擬</span>。</figcaption>
+</figure>
+<p>這棟房子是 <code>samples</code> 資料夾裡的 <code>SimpleHousePainted.wem</code>。面板很長，它的區塊可以摺疊。區塊依工作進行的順序排列。</p>
+<h3>面板的區塊</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>區塊</th><th>包含什麼</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">網格</span></td><td>哪些網格要打碎，各自碎成幾塊。網格可以保持<span class="ui">完整</span>，也可以單獨指定數量。</td></tr>
+      <tr><td><span class="ui">破碎</span></td><td>它們怎麼碎。<span class="ui">破碎</span>隨機撒下單元，產生碎片。<span class="ui">切片</span>沿著你在檢視中放置的平面切開。它們下方是：斷面用什麼材質，以及帶孔的網格怎麼處理。</td></tr>
+      <tr><td><span class="ui">固定</span></td><td>哪些碎塊飛出去，哪些留在原地，在檢視中選取，或依規則決定。</td></tr>
+      <tr><td><span class="ui">起始</span></td><td>衝擊何時、怎麼發生：哪個動畫的哪個時刻、推力及其強度、碎塊釋放的順序，以及碎塊是什麼做的。</td></tr>
+      <tr><td><span class="ui">模擬</span></td><td>在草稿上播放衝擊，並說明到動畫結束時碎塊是否已經靜止。</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th><th>按鍵</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">點按選取</span><br><span class="ui">網格</span></td><td>在檢視中點按選取要破碎的網格。Shift 加入，Ctrl 移除，拖曳可框選多個。碎塊代表它所屬的網格。</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">點按選取</span><br><span class="ui">碎塊</span></td><td>在檢視中點按選取草稿的碎塊，以設為靜態或動態。</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">來自網格</span></td><td>破碎在網格工作區中選取的網格</td><td></td></tr>
+      <tr><td><span class="ui">破碎</span><br><span class="ui">破碎</span></td><td>沿隨機單元破碎：碎片</td><td></td></tr>
+      <tr><td><span class="ui">破碎</span><br><span class="ui">切片</span></td><td>沿你放置的平面切開：樓層、磚塊，或單獨一條肢體</td><td></td></tr>
+      <tr><td><span class="ui">碎塊數</span></td><td>破碎一共產生多少碎塊。各網格按大小分配，使碎塊大小相近。</td><td></td></tr>
+      <tr><td><span class="ui">中心附近更小</span></td><td>碎塊在中心附近比遠處小多少。為 0 時各處一樣。</td><td></td></tr>
+      <tr><td><span class="ui">紋理方向</span></td><td>碎塊沿之拉長的軸：木板、碎片、冰柱。</td><td></td></tr>
+      <tr><td><span class="ui">種子</span><br><span class="ui">隨機</span></td><td>相同的種子每次碎得一樣。 換一個種子，換一種碎法。</td><td></td></tr>
+      <tr><td><span class="ui">開放部分</span></td><td>帶孔的網格：在圍成體積處破碎，或先加厚成板。加厚適合屋頂、盾牌和披風。</td><td></td></tr>
+      <tr><td><span class="ui">填充</span></td><td>斷面使用的材質</td><td></td></tr>
+      <tr><td><span class="ui">爆炸檢視</span></td><td>把碎塊拉開以檢視破碎。不改變任何內容。</td><td></td></tr>
+      <tr><td><span class="ui">加入平面</span></td><td>在所選平面旁再加一個相同的平面；未選取時，加一個穿過網格中部的平面</td><td></td></tr>
+      <tr><td><span class="ui">切開骨架</span></td><td>每個碎塊保留自己的蒙皮。它自己的骨骼是承載它大部分的那根骨骼的副本，其下骨骼也各有副本：物理帶動整個碎塊，切開後它的肢體繼續隨動畫運動。</td><td></td></tr>
+      <tr><td><span class="ui">靜態</span></td><td>選取的碎塊保持不動：它們在衝擊中跟隨自己的骨骼，碎片會與之碰撞。</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">動態</span></td><td>選取的碎塊在衝擊中飛出。</td><td class="keys"><kbd>D</kbd></td></tr>
+      <tr><td><span class="ui">低於某高度</span></td><td>在檢視中啟用一個平面：最低點在其下方的碎塊保持不動。上下拖曳其控點。</td><td></td></tr>
+      <tr><td><span class="ui">片段</span></td><td>衝擊發生所在的片段</td><td></td></tr>
+      <tr><td><span class="ui">起始之前</span></td><td>衝擊發生之前繪製什麼：<span class="ui">完整網格</span>、<span class="ui">碎塊</span>，或是<span class="ui">自動</span>，後者在有網格蒙皮到多根骨骼時採用完整網格。剛性的碎塊跟不上這種網格的彎曲，會露出裂縫。</td><td></td></tr>
+      <tr><td><span class="ui">推力</span></td><td><span class="ui">衝擊</span>從中心向外推，<span class="ui">內吸</span>朝中心往內拉，<span class="ui">無</span>則讓碎塊只受重力作用。</td><td></td></tr>
+      <tr><td><span class="ui">強度</span></td><td>中心處的推力，以遊戲重力的 g 為單位。到半徑處衰減為零。</td><td></td></tr>
+      <tr><td><span class="ui">釋放</span></td><td>每個碎塊何時釋放。同時，或按順序：最低的先，最高的先，或離中心最近的先。</td><td></td></tr>
+      <tr><td><span class="ui">半徑</span></td><td>衝擊能達到多遠。也可拖曳檢視中球體上的控點。</td><td></td></tr>
+      <tr><td><span class="ui">鬆開</span></td><td>每個碎塊的碰撞外殼比碎塊小多少。為 0 時碎塊相互咬合：沒有推力時，只有無支撐的部分會落下。大於 0 時，堆疊的整體會塌成一堆，碎塊彼此陷入同樣的量。</td><td></td></tr>
+      <tr><td><span class="ui">模擬</span></td><td>從草稿的錄製播放衝擊：播放的就是烘焙的</td><td></td></tr>
+      <tr><td><span class="ui">保留完整網格，用於更新和移除</span></td><td>開啟時，未破碎的網格隱藏保留在檔案中，更新會重新破碎它們，移除會還原它們。關閉時，碎塊攜帶重新合併所需的資訊。</td><td></td></tr>
+      <tr><td><span class="ui">建立破碎</span></td><td>以一個復原步驟把破碎寫入模型</td><td></td></tr>
+      <tr><td><span class="ui">更新</span></td><td>以一個復原步驟把草稿寫到已開啟的破碎上</td><td></td></tr>
+      <tr><td><span class="ui">移除</span></td><td>以一個復原步驟移除破碎：完整網格恢復，其骨骼、剛體、骨架和力場被刪除</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>四個快速開始</h3>
+<p><span class="ui">起始</span>區塊頂端的四顆按鈕，按一下就設定好推力、釋放和<span class="ui">鬆開</span>。每一個都只是起點。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>快速開始</th><th>設定什麼</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">爆炸</span></td><td>一次衝擊，所有碎塊同時釋放</td></tr>
+      <tr><td><span class="ui">坍塌</span></td><td>無推力；碎塊被鬆開，並在 1 秒內自下而上釋放，整體從底部塌落</td></tr>
+      <tr><td><span class="ui">內爆</span></td><td>向中心拉；碎塊在 0.5 秒內由中心向外釋放</td></tr>
+      <tr><td><span class="ui">崩碎</span></td><td>無推力；碎塊被鬆開，並在 2 秒內自上而下釋放</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>開啟<span class="ui">網格</span>（<kbd>1</kbd>）之後，在檢視中按一下要打碎的網格。<kbd>Shift</kbd> 可以加選一個，拖曳則一次框住好幾個。<span class="ui">來自網格</span>則改用在「網格」工作區中選取的那些。</li>
+  <li>設定它們怎麼碎：用<span class="ui">碎塊數</span>設定碎成幾塊，用<span class="ui">中心附近更小</span>設定哪裡碎得比較小，或是用<span class="ui">切片</span>和它的平面。每次改動之後，檢視都會重新畫出草稿。<span class="ui">爆炸檢視</span>把它拉開，讓你看到裡面。</li>
+  <li>決定哪些留下。切換到<span class="ui">碎塊</span>（<kbd>2</kbd>），選取碎塊後按<span class="ui">靜態</span>（<kbd>S</kbd>），或使用<span class="ui">低於某高度</span>之類的規則。</li>
+  <li>在<span class="ui">起始</span>底下按一個快速開始，再選擇衝擊發生的動畫和時刻。模型沒有 Death 動畫時，工具會加入一個三秒長的。</li>
+  <li>按<span class="ui">模擬</span>，看看結果。在檢視中移動中心（<kbd>W</kbd>），拖曳它邊緣上的控點來設定範圍，調整強度，然後再模擬一次。如果結束時還有碎塊在動，面板會提議延長動畫。</li>
+  <li>按<span class="ui">建立破碎</span>。這顆按鈕上方的核取方塊寫著衝擊要烘焙進哪個動畫。它一開始就是勾選的，勾選時會把衝擊以關鍵影格寫入那個動畫，沒有物理的遊戲也就能播放它。</li>
+</ol>
+<div class="note"><p><strong>破碎可以重新開啟。</strong>面板會列出模型中的破碎。按一下其中一個，它的設定就回來了，修改之後按<span class="ui">更新</span>，或用<span class="ui">移除</span>把它拿掉。讓這件事做得精確的是<span class="ui">保留完整網格，用於更新和移除</span>：未打碎的網格隱藏著留在檔案裡。<span class="ui">建立破碎</span>產生的是普通的物理，所以<a href="physics.html">物理</a>工作區會像對待其他物理一樣，顯示它的剛體和烘焙。</p></div>
+
+<h2 id="extents">範圍</h2>
+<p>每個模型都會宣告圍住自己的包圍盒：模型一個，每個動畫一個，每個幾何體一個。遊戲讀取它們，判斷模型是否在畫面上，以及按的那一下有沒有按中它。包圍盒太小，模型會在畫面邊緣消失，或是很難選取；編輯之前留下來的包圍盒則不再合身。<span class="ui">範圍</span>工具在模型播放時，把宣告的包圍盒畫在它周圍，旁邊則是重新測量所得的包圍盒。</p>
+<figure class="shot">
+  <img src="../img/workshop-extents.webp" width="1600" height="900" loading="lazy" alt="「範圍」，用在一個正在播放第二個動畫的英雄身上：人形周圍是彩色的包圍盒和包圍球，藍色的是模型的，綠色的是動畫的，灰色的是幾何體的，橘色的是測量所得的。面板上有「顯示」的勾選項、「測量方式」的選項、模型宣告的尺寸和測量的尺寸、一張動畫表格，其中每個動畫各有尺寸、「偏差」數值和「計入模型」勾選項，以及「重新計算範圍」按鈕。">
+  <figcaption>宣告值對照測量值。模型宣告的包圍盒是藍色的，大小為 162 × 237 × 323 個單位。依所有動畫測量的結果是橘色的，為 534 × 513 × 528。<span class="ui">偏差</span>欄說明每個動畫宣告的包圍盒與測量所得的相差多遠。</figcaption>
+</figure>
+<p>儲存和匯出本來就會自行重新測量包圍盒，所以從這裡儲存的模型不會帶著過時的包圍盒出去。這個工具多給你的，是親眼看到它們，以及決定怎麼測量：發射器拋出的東西算不算、要留多少餘裕、哪些幾何體和哪些動畫不計入。此分頁開啟期間，儲存與匯出也會依此方式測量。</p>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">模型</span></td><td>模型自身的包圍盒：所有動畫的包圍盒合在一起</td></tr>
+      <tr><td><span class="ui">動畫</span></td><td>視埠正在播放的動畫的包圍盒</td></tr>
+      <tr><td><span class="ui">幾何體</span></td><td>每個幾何體的包圍盒，圍繞其靜止時的頂點</td></tr>
+      <tr><td><span class="ui">測量值</span></td><td>重新計算將寫入的內容，繪製在與之不同的每個宣告包圍盒旁邊</td></tr>
+      <tr><td><span class="ui">包圍球</span></td><td>每個包圍盒宣告的球：其半徑，以包圍盒中心為球心</td></tr>
+      <tr><td><span class="ui">粒子</span></td><td>在動畫顯示發射器之處，計入每個粒子發射器拋出的範圍。Warcraft III 發射器依其錐角、速度、重力和壽命計算；其他發射器依其位置計算</td></tr>
+      <tr><td><span class="ui">絲帶</span></td><td>在動畫顯示絲帶之處，計入每條絲帶在其節點上下的跨度。Warcraft III 絲帶完整計入；其他絲帶依其位置計算</td></tr>
+      <tr><td><span class="ui">保守</span></td><td>寧寬勿窄：每個幾何體和發射器在每個動畫中都計入，無論是否顯示，並以四倍頻率取樣姿勢。較慢</td></tr>
+      <tr><td><span class="ui">邊距</span></td><td>將每個動畫的包圍盒（以及模型的包圍盒）在每一側擴大其最長邊的這一比例</td></tr>
+      <tr><td><span class="ui">忽略的幾何體</span></td><td>勾選的幾何體不計入每個動畫的包圍盒和模型的包圍盒：地面、背景、光暈。它保留自己的包圍盒</td></tr>
+      <tr><td><span class="ui">偏差</span></td><td>動畫宣告的包圍盒與測量所得的相差多遠，以單位計。差距大到值得注意時，會用測量包圍盒的顏色來寫。</td></tr>
+      <tr><td><span class="ui">計入模型</span></td><td>取消勾選後，該動畫保留自己的包圍盒，但不計入模型的包圍盒：例如把屍體拋得很遠的死亡動畫</td></tr>
+      <tr><td><span class="ui">重新計算範圍</span></td><td>以測量的包圍盒覆寫宣告的包圍盒，作為可復原的一步</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>開啟工具。它立刻進行測量，凡是宣告的包圍盒與測量所得不同的地方，都會把測量的那個畫在旁邊。</li>
+  <li>按一下某個動畫的那一列來播放它，看看模型在那個動畫的包圍盒裡的樣子。<span class="ui">偏差</span>欄顯示哪些宣告的包圍盒與測量結果差得最遠。</li>
+  <li>在<span class="ui">測量方式</span>底下設定怎麼測量：模型的特效超出網格範圍時，勾選<span class="ui">粒子</span>和<span class="ui">絲帶</span>；加一點<span class="ui">邊距</span>；再到忽略的幾何體清單裡勾選地面或光暈，把它排除在外。</li>
+  <li>按<span class="ui">重新計算範圍</span>。宣告的包圍盒已經精確時，這顆按鈕呈灰色。</li>
+</ol>
+<div class="note"><p><strong>一個動畫就能把模型的包圍盒撐大。</strong>模型的包圍盒是所有動畫的包圍盒合在一起，所以一個把身體拋得老遠的死亡動畫，會讓它對所有動畫來說都變大。取消勾選那個動畫的<span class="ui">計入模型</span>核取方塊：它保留自己的包圍盒，但不計入模型的。</p></div>
+
+<h2 id="portrait">頭像製作</h2>
+<p>Warcraft III 單位的頭像，也就是畫面底部控制台裡的那張臉，是透過模型的第一個攝影機看到的模型。<span class="ui">頭像製作</span>把檢視變成那個攝影機的觀景窗。它依遊戲自己的形狀畫出頭像的外框，把落在框外的部分調暗，並照遊戲為頭像打光的方式照亮模型。移動檢視就是移動攝影機。</p>
+<figure class="shot">
+  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="「頭像製作」：英雄的頭部和肩膀位於一個明亮的外框裡，檢視的其餘部分變暗，外框下方有一行「頭像 0.08 × 0.0856 · 1080p 下 144 × 154 像素」。面板有「攝影機」、「鏡頭」、「擺放」、「姿勢」和「攝影棚」幾個區塊。">
+  <figcaption>英雄身上一個新的頭像攝影機。外框是頭像在遊戲中的形狀，它下方那一行則寫出頭像在 1080p 螢幕上的大小。功能區的群組裡有<span class="ui">新增攝影機</span>和<span class="ui">取景主體</span>。</figcaption>
+</figure>
+<p>滑鼠直接操作攝影機。在視埠中：右鍵拖曳繞目標旋轉攝影機，左鍵或中鍵拖曳平移攝影機，滾輪讓它靠近或遠離，按住 Shift 捲動滾輪可縮放鏡頭。<span class="ui">復原</span>可以收回一次移動。</p>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th><th>按鍵</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">新增攝影機</span></td><td>新增一個對準主體頭部和肩膀的攝影機（與遊戲本身的頭像相同），並透過它觀看。它會排在第一位：遊戲透過第一個攝影機觀看。</td><td></td></tr>
+      <tr><td><span class="ui">設為頭像攝影機</span></td><td>將此攝影機與第一個攝影機交換位置，讓遊戲頭像透過它觀看</td><td></td></tr>
+      <tr><td><span class="ui">視野（°）</span></td><td>模型儲存的視野。遊戲會將其收窄為頭像的形狀，即視埠所顯示的。</td><td></td></tr>
+      <tr><td><span class="ui">近裁切面</span><br><span class="ui">遠裁切面</span></td><td>比這更靠近攝影機的內容不繪製。 比這更遠離攝影機的內容不繪製</td><td></td></tr>
+      <tr><td><span class="ui">位置</span><br><span class="ui">目標</span></td><td>攝影機所在的位置，以模型單位計。 攝影機注視的點，以模型單位計</td><td></td></tr>
+      <tr><td><span class="ui">取景主體</span></td><td>從目前方向將攝影機對準主體頭部，距離夠近，使頭部和肩膀填滿頭像</td><td class="keys"><kbd>Z</kbd></td></tr>
+      <tr><td><span class="ui">正面</span></td><td>將攝影機放在目標正前方，與其等高，距離不變</td><td></td></tr>
+      <tr><td><span class="ui">水平</span></td><td>將攝影機升高或降低到目標的高度，保持距離和方向</td><td></td></tr>
+      <tr><td><span class="ui">序列</span></td><td>主體播放的動畫</td><td></td></tr>
+      <tr><td><span class="ui">遊戲選擇</span></td><td>播放遊戲頭像所播放的動畫：Portrait，模型沒有時為 Stand</td><td></td></tr>
+      <tr><td><span class="ui">說話</span></td><td>播放 Portrait Talk，即單位說話時遊戲播放的動畫</td><td></td></tr>
+      <tr><td><span class="ui">頭像光照</span></td><td>在此工具開啟期間，依遊戲照亮頭像的方式照亮模型：使用 DNC Lordaeron Portrait 光照和頭像環境貼圖</td><td></td></tr>
+      <tr><td><span class="ui">遮罩</span></td><td>頭像以外的視埠有多暗</td><td></td></tr>
+      <tr><td><span class="ui">三分線</span></td><td>將頭像分成三等份，方便擺放主體</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>如果模型沒有攝影機，或者它的第一個攝影機不是為頭像而設的，就按<span class="ui">新增攝影機</span>。新攝影機對準頭部和肩膀，並成為第一個。</li>
+  <li>在<span class="ui">姿勢</span>底下，選擇單位在頭像裡做什麼：<span class="ui">遊戲選擇</span>播放的是遊戲自己會播放的動畫，<span class="ui">說話</span>播放的則是單位說話時遊戲播放的動畫。</li>
+  <li>為畫面取景。用滑鼠環繞、平移和拉近，或使用<span class="ui">取景主體</span>、<span class="ui">正面</span>和<span class="ui">水平</span>。<span class="ui">視野（°）</span>底下的按鈕依焦距設定鏡頭。</li>
+  <li>要透過模型的另一個攝影機觀看，就在<span class="ui">攝影機</span>區塊頂端的選擇框裡選它。標著<span class="ui">（頭像）</span>的那個是遊戲用的。<span class="ui">設為頭像攝影機</span>會把這個位置讓給你正在透過它觀看的攝影機。</li>
+</ol>
+<div class="note"><p><strong>模型旁邊的頭像檔案優先。</strong>模型旁邊若有一個同名、以 <code>_Portrait</code> 結尾的檔案，遊戲就會改在頭像裡顯示那個檔案，算數的也是它的攝影機。面板找到這樣的檔案時會說出來。另外，掛在某個節點底下、或有節點掛在它底下的攝影機，只能在<a href="nodes.html">節點</a>中移動。</p></div>
 
 <p class="next"><a href="tutorial-house.html">接下來：教學，用長方體蓋一棟房子</a></p>
 

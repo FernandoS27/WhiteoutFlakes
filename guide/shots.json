@@ -185,5 +185,31 @@
       {"n": 1, "box": [540, 220, 40, 40]},
       {"n": 2, "box": [1340, 153, 100, 18]}
     ]
-  }
+  },
+
+  "workshop-anim-transfer": {
+    "panel": "edit-workshop-donor", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "env": {"WDX_WORKSHOP_DONOR": "$CORPUS/Conversions/monk.mdx"}
+  },
+  "workshop-track-sets": {"panel": "edit-workshop-tracksets", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "workshop-pose-stages": {"panel": "edit-workshop-stages", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "workshop-anim-layers": {"panel": "edit-workshop-layers", "model": "$CORPUS/Conversions/kaelthas.mdx", "height": 1000},
+  "workshop-reduce-keys": {"panel": "edit-workshop-reduce", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "workshop-soft-body": {
+    "panel": "edit-workshop-soft-fx", "model": "$SAMPLES/WaterElementalDE.wem", "height": 1000,
+    "env": {"WDX_SOFT_RUN": "soft_quick_start {\"start\":\"water_elemental\"}", "WDX_SOFT_CLIP": "Stand 1", "WDX_SOFT_MS": "600"}
+  },
+  "workshop-scene-rescale": {"panel": "edit-workshop-rescale", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "workshop-scene-merge": {
+    "panel": "edit-workshop-merge-placed", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "env": {"WDX_WORKSHOP_DONOR": "$CORPUS/Conversions/raven.mdx"}
+  },
+  "workshop-merge-options-capture": {
+    "panel": "edit-workshop-merge-options", "model": "$CORPUS/Conversions/kaelthas.mdx",
+    "env": {"WDX_WORKSHOP_DONOR": "$CORPUS/Conversions/raven.mdx"}
+  },
+  "workshop-merge-options": {"from": "workshop-merge-options-capture", "crop": {"window": "###mergeoptions"}},
+  "workshop-fracture": {"panel": "edit-workshop-fracture-blast", "model": "$SAMPLES/SimpleHousePainted.wem", "height": 1100},
+  "workshop-extents": {"panel": "edit-workshop-extents", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "workshop-portrait": {"panel": "edit-workshop-portrait-new", "model": "$CORPUS/Conversions/kaelthas.mdx"}
 }

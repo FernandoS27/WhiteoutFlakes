@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel : une épée dans la main du chevalier - Guide de WhiteoutFlakes</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapitres">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La fenêtre</a>
+<a class="sec" href="index.html#modes">Deux modes</a>
+<a class="sec" href="index.html#file">La tuile et le menu Fichier</a>
+<a class="sec" href="index.html#menus">Les menus</a>
+<a class="sec" href="index.html#ribbon">Le ruban</a>
+<a class="sec" href="index.html#rail">Le rail et les espaces de travail</a>
+<a class="sec" href="index.html#tabs">Les onglets de document</a>
+<a class="sec" href="index.html#panels">Les panneaux, les fenêtres et le plateau</a>
+<a class="sec" href="index.html#open">Ouvrir un modèle</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Se déplacer dans la vue</a>
+<a class="sec" href="navigation.html#mouse">La souris</a>
+<a class="sec" href="navigation.html#fly">Voler</a>
+<a class="sec" href="navigation.html#frame">Cadrer</a>
+<a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#menu">La barre de vue</a>
+<a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
+<a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
+<a class="sec" href="navigation.html#hand">Pour la main gauche</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Le mode Édition</a>
+<button class="fold" type="button" aria-label="Afficher ou masquer les pages de cette section" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Les onze espaces de travail</a>
+<a class="sec" href="edit-mode.html#enter">Entrer, enregistrer, sortir</a>
+<a class="sec" href="edit-mode.html#apply">Appliquer, Annuler et Rétablir</a>
+<a class="sec" href="edit-mode.html#select">Sélectionner</a>
+<a class="sec" href="edit-mode.html#gizmo">Déplacer, Pivoter et Échelle</a>
+<a class="sec" href="edit-mode.html#wheel">La roue</a>
+<a class="sec" href="edit-mode.html#tools">Les outils qui montrent d&#x27;abord et modifient ensuite</a>
+<a class="sec" href="edit-mode.html#keys">Les touches que partagent les espaces de travail</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nœuds</a>
+<a class="sec" href="nodes.html#for">À quoi il sert</a>
+<a class="sec" href="nodes.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="nodes.html#setup">Le régler</a>
+<a class="sec" href="nodes.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Maillage</a>
+<a class="sec" href="mesh.html#for">À quoi il sert</a>
+<a class="sec" href="mesh.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="mesh.html#setup">Le régler</a>
+<a class="sec" href="mesh.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">À quoi il sert</a>
+<a class="sec" href="uv.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="uv.html#setup">Le régler</a>
+<a class="sec" href="uv.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">À quoi il sert</a>
+<a class="sec" href="normals.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="normals.html#setup">Le régler</a>
+<a class="sec" href="normals.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Peau</a>
+<a class="sec" href="skin.html#for">À quoi il sert</a>
+<a class="sec" href="skin.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="skin.html#setup">Le régler</a>
+<a class="sec" href="skin.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physique</a>
+<a class="sec" href="physics.html#for">À quoi il sert</a>
+<a class="sec" href="physics.html#modes">Deux modes</a>
+<a class="sec" href="physics.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="physics.html#setup">Le régler</a>
+<a class="sec" href="physics.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Matériaux</a>
+<a class="sec" href="materials.html#for">À quoi il sert</a>
+<a class="sec" href="materials.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="materials.html#setup">Le régler</a>
+<a class="sec" href="materials.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effets</a>
+<a class="sec" href="effects.html#for">À quoi il sert</a>
+<a class="sec" href="effects.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="effects.html#setup">Le régler</a>
+<a class="sec" href="effects.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">À quoi il sert</a>
+<a class="sec" href="animations.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="animations.html#setup">Le régler</a>
+<a class="sec" href="animations.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profils</a>
+<a class="sec" href="profiles.html#for">À quoi il sert</a>
+<a class="sec" href="profiles.html#controls">Les contrôles qui comptent le plus</a>
+<a class="sec" href="profiles.html#setup">Le régler</a>
+<a class="sec" href="profiles.html#work">Comment se déroule le travail</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Atelier</a>
+<a class="sec" href="workshop.html#for">À quoi il sert</a>
+<a class="sec" href="workshop.html#tools">Les outils</a>
+<a class="sec" href="workshop.html#anim-transfer">Transfert d&amp;#x27;animations</a>
+<a class="sec" href="workshop.html#track-sets">Jeux de pistes</a>
+<a class="sec" href="workshop.html#pose-stages">Étapes de pose</a>
+<a class="sec" href="workshop.html#anim-layers">Calques d&amp;#x27;animation</a>
+<a class="sec" href="workshop.html#reduce-keys">Réduire les clés</a>
+<a class="sec" href="workshop.html#soft-body">Corps mou</a>
+<a class="sec" href="workshop.html#scene-rescale">Remise à l&amp;#x27;échelle de la scène</a>
+<a class="sec" href="workshop.html#scene-merge">Fusion de scène</a>
+<a class="sec" href="workshop.html#fracture">Fracture</a>
+<a class="sec" href="workshop.html#extents">Étendue</a>
+<a class="sec" href="workshop.html#portrait">Créateur de portrait</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriels</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Une maison à partir d&#x27;une boîte</a>
+<a class="sec" href="tutorial-house.html#tools">Ce dont la maison se sert</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nouveau modèle</a>
+<a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
+<a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
+<a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
+<a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
+<a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Une carte UV pour la maison</a>
+<a class="sec" href="tutorial-uv.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-uv.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Dans l&#x27;espace de travail UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Voyez où la carte se rompt</a>
+<a class="sec" href="tutorial-uv.html#base">4. La première couture : autour de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Trois boucles de plus</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Retirez une coupe : le pignon</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Le toit, et les arêtes courtes</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplatissez et rangez : Dépliage rapide</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Les anneaux</a>
+<a class="sec" href="tutorial-uv.html#save">10. Vérifiez, et enregistrez</a>
+<a class="sec" href="tutorial-uv.html#paint">Et ensuite : peignez-la</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Des matériaux et des normales pour la maison</a>
+<a class="sec" href="tutorial-materials.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-materials.html#open">1. Ouvrez la maison</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profil pour Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Faites entrer la peinture</a>
+<a class="sec" href="tutorial-materials.html#material">4. Le matériau</a>
+<a class="sec" href="tutorial-materials.html#second">5. Un second matériau, pour Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Donnez son matériau au maillage</a>
+<a class="sec" href="tutorial-materials.html#look">7. Regardez-la de deux autres façons</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Pliez-la un peu</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normales et tangentes</a>
+<a class="sec" href="tutorial-materials.html#save">10. Voyez-la en entier, et enregistrez</a>
+<a class="sec" href="tutorial-materials.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un élémentaire de mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-mana.html#open">1. Ouvrez l&#x27;Élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-mana.html#edit">2. En mode Édition, puis dans Matériaux</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Faites entrer les cinquante images</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Donnez au corps la première image</a>
+<a class="sec" href="tutorial-mana.html#normal">5. La même chose pour la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Mettez les images en lecture</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Le jeu de la normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Ouvrez l&#x27;Éditeur TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Une boucle globale où poser les clés</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Deux clés</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Adoucissez le départ et l&#x27;arrivée</a>
+<a class="sec" href="tutorial-mana.html#play">12. Lisez-la</a>
+<a class="sec" href="tutorial-mana.html#next">13. Gardez-le</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Une pose de repos pour le grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-repose.html#open">1. Ouvrez le grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. En mode Édition, puis dans Nœuds</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activez Poser, et résolvez</a>
+<a class="sec" href="tutorial-repose.html#head">4. Relevez la tête</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Tournez la tête vers l&#x27;avant</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Écartez les mains</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Faites-en le repos</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Lisez-le</a>
+<a class="sec" href="tutorial-repose.html#save">Puis enregistrez-le</a>
+<a class="sec" href="tutorial-repose.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un corps mou pour l&#x27;élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-soft.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-soft.html#open">1. Ouvrez l&#x27;élémentaire d&#x27;eau</a>
+<a class="sec" href="tutorial-soft.html#edit">2. En mode Édition, puis jusqu&#x27;à l&#x27;outil</a>
+<a class="sec" href="tutorial-soft.html#points">3. Choisissez ce qui devient mou</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Les blocs</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Une ondulation, dans toutes les animations</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Écrasement et étirement, dans sept animations</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un tremblement, pour la marche et l&#x27;attaque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Un écrasement plus fort pour l&#x27;attaque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Une naissance hors d&#x27;une flaque</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un balancement pour Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Une oscillation et une goutte pour Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Une mort qui dégouline</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Cuisez</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Lisez-le</a>
+<a class="sec" href="tutorial-soft.html#save">15. Enregistrez-le</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Regardez les os</a>
+<a class="sec" href="tutorial-soft.html#next">Et ensuite</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Une épée dans la main du chevalier</a>
+<a class="sec" href="tutorial-sword.html#tools">Ce dont on se sert</a>
+<a class="sec" href="tutorial-sword.html#open">1. Ouvrez le chevalier</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Trouvez l&#x27;os de l&#x27;épée</a>
+<a class="sec" href="tutorial-sword.html#link">3. Liez l&#x27;épée aux mains</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Voyez-la suivre la main</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Logez la poignée dans le poing</a>
+<a class="sec" href="tutorial-sword.html#copy">6. L&#x27;animation suivante : Copier une clé</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Toutes les autres : Multicopie de clés</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Laissez le lien recevoir des clés</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Deux mains dans Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1 : la main lâche</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Ce que contient la physique de l&#x27;exemple</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simulez la mort</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Pré-calculez</a>
+<a class="sec" href="tutorial-sword.html#keys">14. La mort, en clés</a>
+<a class="sec" href="tutorial-sword.html#save">15. Enregistrez-le</a>
+<a class="sec" href="tutorial-sword.html#next">Et ensuite</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-sword">
+<p class="eyebrow">Tutoriel</p>
+<h1>Tutoriel : une épée dans la main du chevalier</h1>
+<p class="standfirst">Ce chevalier arrive avec une épée qu'il ne tient pas. La lame est suspendue en l'air à côté de lui, et y reste pendant que le chevalier se tient debout, marche et meurt. Une contrainte met l'épée dans la main sans en faire une partie du bras. Une clé loge la poignée dans le poing, et elle est copiée dans toutes les animations. Deux autres partagent l'épée entre les deux mains, et une dernière la lâche. Puis la physique du modèle l'emmène de la main jusqu'au sol, et un pré-calcul écrit la chute sous forme de clés. Quinze étapes à travers <span class="ui">Nœuds</span>, <span class="ui">Animations</span> et <span class="ui">Physique</span>, chacune avec un clip que vous pouvez lire.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/sword-before-play.webp"><img src="../img/sword-before.webp" width="540" height="387" loading="lazy" alt="Le chevalier dans Aperçu, vu de face, debout et détendu, dans une armure bleu foncé aux épaulières rouges. Une épée à deux mains est suspendue en l'air à côté de sa main gauche, sans rien toucher."></a>
+    <figcaption>Avant : le chevalier joue <code>Stand 1</code>, et son épée reste là où le fichier l'a laissée.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/sword-after-play.webp"><img src="../img/sword-after.webp" width="540" height="387" loading="lazy" alt="Le chevalier étendu sur le dos sur la grille à la fin de sa mort, et l'épée posée à plat sur le sol à côté de lui, avec une ligne pointillée dans l'air qui marque le chemin de sa chute."></a>
+    <figcaption>Après : dans <code>Death 1</code>, la main lâche, et l'épée tombe et s'immobilise.</figcaption>
+  </figure>
+</div>
+<p>Un os a un seul parent, et c'est le même dans toutes les animations. Cela convient à un bras et ne convient pas à une épée, qui appartient à une main dans une animation, aux deux dans une autre, et à personne une fois son propriétaire mort. Une <strong>contrainte</strong> est une seconde façon pour un nœud d'en piloter un autre, et elle peut recevoir des clés : le type employé ici, un <span class="ui">Lien</span>, fait suivre à l'épée les os qu'on lui indique, selon des parts que chaque animation fixe pour elle-même. Ce qu'un lien ne sait pas faire, c'est faire tomber l'épée. C'est le travail d'un <strong>corps</strong>, et ce modèle en a déjà un autour de son épée.</p>
+<p>Les étapes suivent un enregistrement, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Aucun jeu n'est nécessaire. Le chevalier est <code>two_handed_obsidian_knight.wem</code>, dans le dossier <code>samples</code> fourni avec le programme, avec ses textures dans les dossiers voisins, et <code>two_handed_obsidian_knight_sword_set.wem</code>, dans le même dossier, est le modèle tel que l'enregistrement le sauvegarde à la fin. L'exemple arrive avec sa physique toute faite : un ragdoll pour le chevalier, un corps pour l'épée, et une mort qui les lâche tous les deux. Les fabriquer ne fait pas partie de cette page. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href="index.html">La fenêtre</a>, et <a href="animations.html">Animations</a> pour l'espace de travail où se passe l'essentiel.</p>
+<div class="note"><p><strong>Une image avec une marque de lecture est un clip.</strong> Elle montre là où l'étape se termine. Cliquez dessus pour regarder l'étape, et cliquez de nouveau pour revenir à l'image fixe. Les clips n'ont pas de son, et les pauses ont été raccourcies.</p></div>
+<div class="note warn"><p><strong>Un encadré bordé d'ambre est un avertissement.</strong> Il y en a un ci-dessous, à l'étape 10, à propos d'un appui que fait l'enregistrement et dont l'étape n'a pas besoin.</p></div>
+
+<h2 id="tools">Ce dont on se sert</h2>
+<p>Huit choses, dans les mots du programme lui-même. Les étapes ci-dessous disent quand chacune est pressée.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Outil</th><th>Où</th><th>Ce que le programme en dit</th><th>Touche</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Ajouter une contrainte</span></td><td>L'onglet <span class="ui">Éditer</span> du panneau <span class="ui">Nœud</span>, dans <span class="ui">Nœuds</span></td><td>Une contrainte qui pilote ce nœud à partir d&#x27;autres nœuds ; ajoutez ses sources ci-dessous</td><td></td></tr>
+      <tr><td>La coche à côté d'une source</td><td>Une ligne sous <span class="ui">Sources</span>, dans le même onglet</td><td>Les sources portent le nœud, mélangées selon leurs valeurs, qui totalisent au plus 1 dans l&#x27;ordre de la liste ; le parent propre porte le reste. Chaque animation crée les clés d&#x27;Activée dans l&#x27;Éditeur de courbes</td><td></td></tr>
+      <tr><td><span class="ui">Définir la clé</span></td><td>La timeline sous la vue, dans <span class="ui">Animations</span></td><td>Poser une clé sur les nœuds sélectionnés là où ils sont, sur les canaux que le filtre affiche</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copier une clé</span></td><td>La timeline sous la vue, dans <span class="ui">Animations</span></td><td>Copier la pose des nœuds sélectionnés depuis un autre instant ou une autre animation vers une clé à la tête de lecture. La fenêtre s&#x27;ouvre sur la dernière source copiée.</td><td class="keys"><kbd>Maj</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Multicopie de clés</span></td><td>La timeline sous la vue, dans <span class="ui">Animations</span></td><td>Copier la pose des nœuds sélectionnés depuis un instant vers plusieurs à la fois : le début, la fin ou un instant de votre choix dans chaque animation cochée.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Liste</span></td><td>Le groupe <span class="ui">Sélection</span> du ruban</td><td>Sélectionner dans la liste de tous les nœuds du modèle : choisissez des lignes dans l&#x27;arbre (Ctrl et Maj ajoutent), puis Sélectionner.</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">Simuler</span></td><td>Le groupe <span class="ui">Mode</span> du ruban, dans <span class="ui">Physique</span></td><td>Lire un clip avec sa physique, et voir quels corps la simulation mène, et quand.</td><td></td></tr>
+      <tr><td><span class="ui">Tout pré-calculer</span></td><td>Le groupe <span class="ui">Pré-calcul</span> du ruban, en mode <span class="ui">Simuler</span></td><td>Pré-calcule chaque clip préparé, chacun après les clips dont il vient et vers lesquels il va.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Quatre mots portent la page. Une <strong>contrainte</strong> pose un nœud à partir d'autres nœuds. Une <strong>source</strong> est l'un de ces autres nœuds : ici, une main. Une <strong>clé</strong> est une valeur écrite à un instant d'une animation, et ce pour quoi une animation n'a pas de clé, elle le joue tel que le modèle repose. Un <strong>corps</strong> est un os auquel on a donné une forme et une masse, et que la physique peut déplacer à la place de l'animation.</p>
+<p>Rien ici n'est difficile à défaire. Chaque appui est une étape pour <span class="ui">Annuler</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), et le fichier sur le disque n'est pas touché avant l'étape 15.</p>
+
+<h2 id="open">1. Ouvrez le chevalier</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Ouvrir</span> dans le ruban (<kbd>Ctrl</kbd>+<kbd>O</kbd>) et choisissez <code>two_handed_obsidian_knight.wem</code> dans le dossier <code>samples</code>.</li>
+  <li>Une boîte demande sous quel profil l'ouvrir : « Un fichier WEM peut porter un jeu de matériaux par profil sur la même géométrie. Avec lequel ce modèle doit-il être ouvert ? » Ce fichier en porte deux, <span class="ui">Warcraft III (Classic)</span> et <span class="ui">Warcraft III (Reforged)</span>, chacun marqué « dans le fichier ». Choisissez <span class="ui">Warcraft III (Reforged)</span>, comme le fait l'enregistrement, et appuyez sur <span class="ui">Ouvrir</span>.</li>
+  <li>Le chevalier se tient debout dans <span class="ui">Aperçu</span> et joue <code>Stand 1</code>. Un fichier <code>.wem</code> est déjà un document : les espaces de travail du rail lui sont donc ouverts d'emblée, et le haut à droite de la fenêtre indique « Édition en tant que Warcraft III (Reforged) ».</li>
+  <li>Tournez la vue autour de lui, comme le fait le clip en haut de la page. Le chevalier respire et change d'appui. L'épée reste suspendue en l'air à côté de sa main gauche et ne prend part à rien. La liste <span class="ui">Animation</span> du ruban contient 23 animations, et l'épée est à cette même place dans chacune d'elles.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-open-play.webp"><img src="../img/sword-open.webp" width="1280" height="740" loading="lazy" alt="Le chevalier dans Aperçu, vu de face, petit dans une vue large, avec l'épée en l'air à droite de lui et un seul onglet au-dessus de la vue."></a>
+  <figcaption><span class="ui">Ouvrir</span>, la question, et le chevalier dans <span class="ui">Aperçu</span>.</figcaption>
+</figure>
+
+<h2 id="bone">2. Trouvez l'os de l'épée</h2>
+<ol>
+  <li>Sur le rail, choisissez <span class="ui">Nœuds</span>. Le modèle cesse de jouer et se tient comme il repose, les bras écartés vers le bas, et son squelette est dessiné par-dessus lui.</li>
+  <li>Tournez la vue vers la gauche du chevalier, là où se trouve l'épée, et laissez le pointeur sur la poignée. Une étiquette nomme le nœud qui se trouve dessous, <code>Wep01_L0_0_jnt</code>, et indique sous le nom ce à quoi il est accroché, <span class="ui">(racine)</span>, et qu'il a un enfant.</li>
+  <li>Cliquez dessus. Le panneau ouvre son onglet <span class="ui">Éditer</span> sur lui. Sous <span class="ui">Identité</span>, <span class="ui">Type</span> indique <span class="ui">Os</span> et <span class="ui">Parent</span> indique <span class="ui">(racine)</span>. Voilà pourquoi l'épée ne bouge pas : son os n'est accroché à rien, et aucune animation n'a de clé pour lui.</li>
+  <li>Faites défiler le panneau jusqu'à son pied. La dernière section est <span class="ui">Contraintes</span>, avec une seule liste déroulante, <span class="ui">Ajouter une contrainte</span>, et la ligne « Aucune contrainte ne pilote ce nœud. »</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bone-play.webp"><img src="../img/sword-bone.webp" width="1280" height="785" loading="lazy" alt="Nœuds, avec le chevalier au repos vu de sa gauche et son squelette dessiné en blanc. L'os de l'épée est sélectionné et porte le gizmo Déplacer, et le panneau montre son nom, Wep01_L0_0_jnt, son type, Os, son parent, (racine), et l'endroit où il repose."></a>
+  <figcaption><span class="ui">Nœuds</span>, un clic sur la poignée de l'épée, et le panneau sur son os.</figcaption>
+</figure>
+<div class="note"><p><strong>Les morceaux au sol.</strong> Les lanières rouges et blanches posées sur la grille à côté du chevalier, avec le rectangle blanc qui les accompagne, sont un petit maillage du modèle lui-même, <code>classic_gutz_from_SD</code>. Ces morceaux n'ont rien à voir avec ces étapes.</p></div>
+
+<h2 id="link">3. Liez l'épée aux mains</h2>
+<p>La contrainte se pose sur le nœud qui doit être déplacé, et nomme les nœuds qui le déplacent.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-link-play.webp"><img src="../img/sword-link.webp" width="524" height="940" loading="lazy" alt="Le panneau Nœud défilé jusqu'à sa section Contraintes : la liste déroulante Ajouter une contrainte, un texte gris sur les contraintes, le volet Lien 1 avec Activée cochée et un bouton Supprimer, et sous Sources deux lignes, arm_L0_end_jnt [10] cochée et arm_R0_end_jnt [34] non, au-dessus de la liste déroulante Ajouter une source."></a>
+    <figcaption>Un <span class="ui">Lien</span>, deux sources, et une coche.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Ouvrez <span class="ui">Ajouter une contrainte</span>. La liste propose quatre types : <span class="ui">Position</span>, <span class="ui">Orientation</span>, <span class="ui">Regarder</span> et <span class="ui">Lien</span>. Choisissez <span class="ui">Lien</span>. Un volet repliable nommé <code>Lien 1</code> apparaît sous quelques lignes de texte gris, avec une coche, <span class="ui">Activée</span>, un bouton <span class="ui">Supprimer</span>, le mot <span class="ui">Sources</span> et une seconde liste déroulante, <span class="ui">Ajouter une source</span>.</li>
+      <li>Ouvrez <span class="ui">Ajouter une source</span>. La liste commence par <span class="ui">Monde</span> et se poursuit avec tous les nœuds que l'épée pourrait suivre, chacun avec son numéro dans le modèle. Choisissez <code>arm_L0_end_jnt</code>, la main gauche.</li>
+      <li>Ouvrez-la de nouveau et choisissez <code>arm_R0_end_jnt</code>, la main droite. Elle est loin vers le bas de la liste, après les doigts et le pouce de la main gauche.</li>
+      <li>Chaque source est maintenant une ligne avec sa propre coche, et aucune des deux n'est cochée. Une source qui n'est pas cochée ne porte rien : le lien ne fait donc encore rien.</li>
+      <li>Cochez <code>arm_L0_end_jnt</code>. Rien ne bouge dans la vue, et c'est normal : un lien garde le nœud là où il se trouve quand une source le prend. À partir d'ici, l'épée va où va la main gauche.</li>
+    </ol>
+  </div>
+</div>
+<ul>
+  <li><strong><span class="ui">Activée</span> et <span class="ui">Supprimer</span></strong> valent pour la contrainte entière : la coche la désactive sans la perdre, et le bouton la retire.</li>
+  <li><strong>La coche</strong> devant le nom d'une source est ce que celle-ci porte là où aucune clé ne dit autre chose. Son infobulle : « Les sources portent le nœud, mélangées selon leurs valeurs, qui totalisent au plus 1 dans l&#x27;ordre de la liste ; le parent propre porte le reste. Chaque animation crée les clés d&#x27;Activée dans l&#x27;Éditeur de courbes ».</li>
+  <li><strong>Le x et la flèche</strong> devant la coche. Le x : « Ne plus lire cette source et supprimer les clés de son poids ». La flèche : « Ouvrir ce nœud, sélectionné, dans l&#x27;espace de travail qui le modifie ».</li>
+</ul>
+<div class="note"><p><strong>Un lien n'est pas le bouton <span class="ui">Lier</span> du ruban.</strong> Ce bouton, dans le groupe <span class="ui">Hiérarchie</span> du ruban, donne à un nœud un nouveau parent, une seule fois et pour toutes les animations. La contrainte laisse l'os de l'épée accroché à rien, comme il l'était, et c'est ce qui permettra plus tard à l'épée de changer de main et d'être lâchée.</p></div>
+<div class="note"><p><strong>Quel os est la main ?</strong> Laissez le pointeur sur une partie du modèle dans la vue, et l'étiquette nomme le nœud qui se trouve dessous et le parent de ce nœud. Sur le pouce gauche du chevalier, elle indique <code>thumb_L0_0_jnt</code> et, en dessous, <code>arm_L0_end_jnt</code>. L'enregistrement vérifie la main de cette façon une fois le lien créé, et c'est un moyen tout aussi bon de trouver une source avant.</p></div>
+
+<h2 id="rides">4. Voyez-la suivre la main</h2>
+<ol>
+  <li>Sur le rail, choisissez <span class="ui">Animations</span>. Une timeline s'ouvre sous la vue sur <code>Stand 1</code>, arrêtée à sa première image : le compteur au-dessus d'elle indique « 0 / 90 ».</li>
+  <li>Le chevalier se tient dans la première pose de l'animation, et l'épée a suivi sa main. Elle est couchée en travers de l'épaule gauche, la poignée hors du poing, aussi loin de la main qu'elle l'est au repos.</li>
+  <li>Regardez le panneau, qui est maintenant le panneau <span class="ui">Animation</span>. Sous <span class="ui">Transformation</span>, il liste la <span class="ui">Position</span>, la <span class="ui">Rotation</span> et l'<span class="ui">Échelle</span> de l'os, et sous <span class="ui">Contraintes</span> trois lignes de plus : <code>Lien 1 · Poids</code>, et une pour chaque source. Ce sont les pistes du lien lui-même, et les étapes 8 à 10 y posent des clés.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rides-play.webp"><img src="../img/sword-rides.webp" width="1280" height="785" loading="lazy" alt="Animations, avec le chevalier dans la première pose de Stand 1, vu de face. L'épée est couchée en travers de son épaule gauche, près de la main et hors d'elle, et porte le gizmo Déplacer. Le panneau liste Position, Rotation et Échelle, et trois lignes sous Contraintes."></a>
+  <figcaption><span class="ui">Animations</span> : l'épée suit la main, de l'extérieur.</figcaption>
+</figure>
+
+<h2 id="seat">5. Logez la poignée dans le poing</h2>
+<p>Dans <span class="ui">Nœuds</span>, un glissement du gizmo déplace l'endroit où un nœud repose. Dans <span class="ui">Animations</span>, le même glissement écrit une clé à la tête de lecture, et l'endroit où le nœud repose reste tel qu'il était. La tête de lecture est sur l'image 0 de <code>Stand 1</code> : c'est donc là que vont les clés de cette étape.</p>
+<ol>
+  <li>Avec <span class="ui">Déplacer</span> en main (<kbd>W</kbd>), faites glisser l'un des petits carrés entre les flèches du gizmo. Un carré déplace l'os le long de deux axes à la fois, et deux nombres à côté du gizmo comptent le déplacement. L'enregistrement s'arrête à « -15.32, +2.58 », la poignée sur la main.</li>
+  <li>Tournez la vue vers le dos du chevalier et approchez-vous du poing, là où l'on peut juger de l'ajustement, puis faites glisser de nouveau. La <span class="ui">Position</span> du panneau indique 0.000, -15.618 et 1.773.</li>
+  <li>De côté, faites glisser la flèche qui fait coulisser l'épée dans le sens de sa longueur, jusqu'à ce que la garde soit posée sur le poing. Le nombre à côté d'elle indique « X -3.94 », et la <span class="ui">Position</span> finit à -3.935, -15.618 et 1.773.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-move-play.webp"><img src="../img/sword-move.webp" width="1280" height="785" loading="lazy" alt="Une vue rapprochée depuis le côté droit du chevalier : la poignée de l'épée traverse le poing gauche, la garde posée dessus, et le gizmo Déplacer est sur l'os, avec la valeur X -3.94 affichée à côté."></a>
+  <figcaption>Trois glissements, la vue étant tournée entre deux.</figcaption>
+</figure>
+<ol start="4">
+  <li>Appuyez sur <span class="ui">Pivoter</span> (<kbd>E</kbd>). Les flèches laissent place à trois anneaux. Faites-en glisser un de quelques degrés, puis un autre, jusqu'à ce que la lame penche au-dessus de l'épaule et que la poignée remplisse le poing. Aucune des deux rotations de l'enregistrement n'atteint cinq degrés.</li>
+  <li>Faites faire à la vue le tour complet du chevalier et regardez le poing de dos et de face avant de continuer.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rotate-play.webp"><img src="../img/sword-rotate.webp" width="1280" height="785" loading="lazy" alt="Le chevalier vu de face dans la première pose de Stand 1 : la poignée de l'épée est dans le poing gauche et la lame monte au-dessus de l'épaule gauche, avec les anneaux de rotation autour de l'os."></a>
+  <figcaption><span class="ui">Pivoter</span>, deux petites rotations, et un coup d'œil de tous les côtés.</figcaption>
+</figure>
+<div class="note"><p><strong>À l'œil, ou par les nombres.</strong> Les chiffres sont ceux de l'enregistrement, trouvés en faisant glisser. Pour avoir la même prise, tapez-les : double-cliquez sur un champ du panneau et entrez la valeur. Ce sont -3.935, -15.618 et 1.773 pour la <span class="ui">Position</span>, et 0.37°, 4.54° et -4.70° pour la <span class="ui">Rotation</span> : c'est ainsi que le panneau donne cette clé à partir de l'étape 6. Juste après les glissements, il affiche 0.34° et 4.17°. Les champs posent des clés comme le fait le gizmo. Leur infobulle : « Modifier cette valeur pose une clé sur la piste à la tête de lecture ». Et une seule clé suffit pour une animation entière. Une piste qui n'a qu'une clé garde cette valeur de la première image à la dernière : l'épée reste donc ainsi tout au long de <code>Stand 1</code>.</p></div>
+
+<h2 id="copy">6. L'animation suivante : <span class="ui">Copier une clé</span></h2>
+<ol>
+  <li>Ouvrez la liste déroulante à gauche de la timeline, qui indique <code>Stand 1</code>, et choisissez <code>Stand 2</code>. Le compteur indique « 0 / 148 ». L'épée est de nouveau hors du poing, et la <span class="ui">Position</span> du panneau est revenue à 0. La prise de l'étape 5 est une clé, et une clé appartient à une seule animation.</li>
+  <li>Appuyez sur <span class="ui">Copier une clé</span>, le premier bouton à droite de <span class="ui">Définir la clé</span> (<kbd>Maj</kbd>+<kbd>K</kbd>) : « Copier la pose des nœuds sélectionnés depuis un autre instant ou une autre animation vers une clé à la tête de lecture. La fenêtre s&#x27;ouvre sur la dernière source copiée. »</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-copy-box.webp" width="408" height="232" loading="lazy" alt="La fenêtre Copier une clé : Stand 2 dans la liste déroulante Source, 0 comme temps source en images, 0 comme destination avec un bouton Tête de lecture à côté, Position et Rotation cochées, Échelle et Miroir non, et les boutons OK et Annuler.">
+    <figcaption>La fenêtre telle qu'elle s'ouvre.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>La fenêtre s'ouvre avec, comme <span class="ui">Source</span>, l'animation dans laquelle vous êtes. Ouvrez cette liste déroulante et choisissez <code>Stand 1</code>. Laissez le reste comme il vient : le temps source 0, la destination 0, qui est l'endroit où se trouve la tête de lecture, et les coches sur <span class="ui">Position</span> et <span class="ui">Rotation</span>.</li>
+      <li>Appuyez sur <span class="ui">OK</span>. L'épée saute dans le poing, le panneau indique de nouveau -3.935, -15.618 et 1.773, avec 0.37°, 4.54° et -4.70° en dessous, et une clé apparaît à l'image 0 de la timeline.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-copy-play.webp"><img src="../img/sword-copy.webp" width="1280" height="785" loading="lazy" alt="Animations sur Stand 2 après la copie : le chevalier vu de face, la poignée de l'épée dans son poing gauche, et le panneau qui indique la même position et la même rotation que dans Stand 1."></a>
+  <figcaption><code>Stand 2</code>, la fenêtre, et la prise copiée depuis <code>Stand 1</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>Elle copie une pose, et une pose n'a pas besoin d'être une clé.</strong> La source peut être n'importe quel instant de n'importe quelle animation, avec ou sans clé : la fenêtre lit où se trouvent les nœuds sélectionnés à cet instant et l'écrit comme une clé à la destination. <span class="ui">Miroir</span> l'écrit à la place sur les nœuds de l'autre côté.</p></div>
+
+<h2 id="multicopy">7. Toutes les autres : <span class="ui">Multicopie de clés</span></h2>
+<ol>
+  <li>Choisissez <code>Stand 4</code> dans la liste déroulante de la timeline. L'épée est encore une fois hors du poing, et il y a vingt animations après celle-ci.</li>
+  <li>Appuyez sur <span class="ui">Multicopie de clés</span>, le bouton suivant (<kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>K</kbd>) : « Copier la pose des nœuds sélectionnés depuis un instant vers plusieurs à la fois : le début, la fin ou un instant de votre choix dans chaque animation cochée. »</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="La fenêtre Multicopie de clés : Stand 1 comme source à l'image 0, et sous Destinations un tableau d'animations avec les colonnes Début, Fin et Temps (image), chaque ligne cochée sous Début, la ligne Emplacements : 21, animations : 21, les coches Position et Rotation, et les boutons OK et Annuler.">
+    <figcaption>La fenêtre, cochée et défilée jusqu'à la fin de sa liste.</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>Cette fenêtre s'ouvre sur la dernière source d'où une copie a été prise : <span class="ui">Source</span> indique donc déjà <code>Stand 1</code>, à l'image 0. Sous <span class="ui">Destinations</span> se trouve un tableau avec une ligne pour chaque animation et, dans celle-ci, trois emplacements où une clé peut aller : son <span class="ui">Début</span>, sa <span class="ui">Fin</span>, et un temps que vous tapez.</li>
+      <li>La première ligne, <span class="ui">Toutes les affichées</span>, coche une colonne entière. Cochez son <span class="ui">Début</span>. La ligne sous le tableau passe de « Cochez où va la clé. » à « Emplacements : 23, animations : 23 ».</li>
+      <li>Décochez <code>Stand 1</code>, qui est la source elle-même, et <code>Stand 2</code>, qui a déjà sa clé. La ligne indique « Emplacements : 21, animations : 21 ». Appuyez sur <span class="ui">OK</span>. <code>Stand 4</code> montre l'épée dans le poing, et toutes les animations de la liste aussi.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-multicopy-play.webp"><img src="../img/sword-multicopy.webp" width="1280" height="785" loading="lazy" alt="Animations sur Stand 4 après la copie : le chevalier vu de face, l'épée dans son poing gauche, et le panneau qui indique la position et la rotation de la prise."></a>
+  <figcaption><code>Stand 4</code>, le tableau, une coche pour toute une colonne, et deux retirées.</figcaption>
+</figure>
+<div class="note"><p><strong>Ou une seule fois, au repos.</strong> Une prise qui est la même dans toutes les animations peut se régler sans aucune clé. Une fois le lien créé, un déplacement de l'os de l'épée dans <span class="ui">Nœuds</span> change l'endroit où il repose, et le lien reporte cela dans toutes les animations à la fois. L'enregistrement ne le fait pas. Les clés sont la voie à suivre quand une animation veut une prise à elle, et ce sont elles que cette page est là pour montrer. Faites l'un ou l'autre : un repos déplacé et une clé par-dessus s'additionnent.</p></div>
+
+<h2 id="tracks">8. Laissez le lien recevoir des clés</h2>
+<p>Jusqu'ici, le lien est le même dans toutes les animations : la main gauche a l'épée, toujours. Pour changer cela dans une animation, ses pistes ont besoin de clés, et une piste n'accepte aucune clé tant qu'on ne lui a pas dit comment passer d'une clé à la suivante.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-tracks-play.webp"><img src="../img/sword-tracks.webp" width="524" height="700" loading="lazy" alt="Le panneau Animation sur l'os de l'épée dans Stand 1 : Position et Rotation avec leurs valeurs, et sous Contraintes les lignes Lien 1 · Poids, Lien 1 · arm_L0_en et Lien 1 · arm_R0_en, chacune avec une liste déroulante qui indique Pas d'interpolation, et les valeurs 1.000, 1.000 et 0.000."></a>
+    <figcaption>Trois listes déroulantes, passées d'<span class="ui">Aucun</span> à <span class="ui">Pas d&#x27;interpolation</span>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Choisissez de nouveau <code>Stand 1</code> dans la liste déroulante de la timeline.</li>
+      <li>Dans le panneau, sous <span class="ui">Contraintes</span>, la ligne <code>Lien 1 · Poids</code> a une liste déroulante qui indique <span class="ui">Aucun</span> et, en dessous, une valeur grisée. Ouvrez la liste et choisissez <span class="ui">Pas d&#x27;interpolation</span>. L'infobulle de la liste dit jusqu'où porte le choix, « Modifie cet attribut dans toutes les animations », et celle du choix lui-même dit ce qu'il fait ici : « Anime cette piste : pose une clé dans cette animation à 0 avec sa valeur actuelle ».</li>
+      <li>Faites de même dans les deux lignes du dessous. Elles portent le nom des sources, coupé par la largeur du panneau : <code>Lien 1 · arm_L0_en</code> et <code>Lien 1 · arm_R0_en</code>. Les trois valeurs peuvent maintenant être saisies, et elles indiquent 1.000, 1.000 et 0.000 : le lien à plein poids, la main gauche qui tient, la main droite non.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Pourquoi <span class="ui">Pas d&#x27;interpolation</span>.</strong> Ce choix garde la valeur d'une clé jusqu'à la clé suivante, puis change d'un coup, comme le fait une prise. Les autres choix feraient glisser une part d'une clé à la suivante, au fil des images qui les séparent.</p></div>
+
+<h2 id="ready">9. Deux mains dans <code>Stand Ready 1</code></h2>
+<ol>
+  <li>Ouvrez la liste déroulante de la timeline et choisissez <code>Stand Ready 1</code>, vers la fin de la liste. Le chevalier se tient bien d'aplomb, l'épée dressée devant la poitrine et les deux poings sur la poignée. Seul le gauche la porte.</li>
+  <li>Double-cliquez sur la valeur sous <code>Lien 1 · arm_L0_en</code>, tapez 0.5 et appuyez sur <kbd>Entrée</kbd>. L'infobulle du champ dit ce que cela fait : « Modifier cette valeur pose une clé sur la piste à la tête de lecture ».</li>
+  <li>Faites de même sous <code>Lien 1 · arm_R0_en</code>, qui indiquait 0. Les deux mains portent maintenant chacune la moitié de l'épée.</li>
+  <li>Faites glisser la tête de lecture le long de la timeline, puis appuyez sur <span class="ui">Lire</span> (<kbd>/</kbd>) et tournez la vue pendant la lecture. Les poings bougent un peu l'un par rapport à l'autre quand le chevalier respire, et l'épée reste entre eux.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-ready-play.webp"><img src="../img/sword-ready.webp" width="1280" height="785" loading="lazy" alt="Animations sur Stand Ready 1, en lecture, vu d'au-dessus de l'épaule droite du chevalier : l'épée est dressée entre les deux poings, et les deux lignes de source du panneau indiquent chacune 0.500."></a>
+  <figcaption><code>Stand Ready 1</code>, 0.5 pour chaque main, et un coup d'œil pendant la lecture.</figcaption>
+</figure>
+<div class="note"><p><strong>Les parts, et là où elles comptent.</strong> Les parts sont lues dans l'ordre de la liste et peuvent totaliser 1 au plus. Ce qu'elles laissent va au parent propre du nœud, qui pour cette épée n'est rien : avec les deux à 0, elle resterait immobile. Et les deux clés sont dans <code>Stand Ready 1</code> seulement. Toutes les autres animations n'ont aucune clé sur ces pistes, et jouent ce que disent les coches de l'étape 3 : la main gauche, en entier.</p></div>
+
+<h2 id="death">10. <code>Death 1</code> : la main lâche</h2>
+<p>En chemin, l'enregistrement clique sur une partie vide de la vue, ce qui lâche la sélection, et un instant plus tard un clic égaré prend un avant-bras. Cette étape commence donc par reprendre l'os de l'épée, par son nom.</p>
+<ol>
+  <li>Appuyez sur <span class="ui">Liste</span> dans le groupe <span class="ui">Sélection</span> du ruban (<kbd>L</kbd>). La fenêtre <span class="ui">Sélectionner dans la liste</span> liste les 103 nœuds du modèle en arbre. Cliquez sur la ligne <code>Wep01_L0_0_jnt</code> et appuyez sur <span class="ui">Sélectionner</span>.</li>
+  <li>Choisissez <code>Death 1</code> dans la liste déroulante de la timeline et faites glisser la tête de lecture d'un bout à l'autre. Le chevalier chancelle, tombe en avant et finit sur le dos, et l'épée suit la main jusqu'au bout. À l'image 170 sur 200, elle est dressée sur sa pointe à côté du cadavre, tenue debout par un poing mort.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-held-play.webp"><img src="../img/sword-held.webp" width="1280" height="785" loading="lazy" alt="Animations sur Death 1 à l'image 184 sur 200 : le chevalier est étendu sur la grille en bas à gauche, et l'épée est dressée sur sa pointe à côté de lui."></a>
+  <figcaption><span class="ui">Liste</span>, <code>Death 1</code>, et la mort avec la main qui tient encore.</figcaption>
+</figure>
+<ol start="3">
+  <li>Trouvez l'image où la main doit s'ouvrir. L'enregistrement va et vient et s'arrête sur l'image 25 : le compteur indique « 25 / 200 », le chevalier est penché en avant, et la pointe de l'épée est près du sol.</li>
+  <li>Double-cliquez sur la valeur sous <code>Lien 1 · arm_L0_en</code>, tapez 0 et appuyez sur <kbd>Entrée</kbd>. C'est une clé à l'image 25, et le programme en pose une autre en plus, à l'image 0, qui garde le 1 qu'avait la piste : la main tient donc pendant 25 images, puis ne tient plus.</li>
+  <li>Continuez de faire glisser la tête de lecture. Le chevalier s'éloigne dans sa chute, et l'épée reste exactement là où elle était à l'image 25, suspendue en l'air, la pointe au sol, jusqu'à la dernière image.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-release-play.webp"><img src="../img/sword-release.webp" width="1280" height="785" loading="lazy" alt="Animations sur Death 1 à sa dernière image : le chevalier est étendu à plat en bas à gauche, et l'épée est suspendue en l'air au-dessus de la grille, la pointe en bas, loin de la main."></a>
+  <figcaption>L'image 25, un 0 pour la main gauche, et l'épée laissée en l'air.</figcaption>
+</figure>
+<div class="note warn"><p><strong>L'enregistrement appuie d'abord sur <span class="ui">Définir la clé</span>, et l'étape n'en a pas besoin.</strong> <span class="ui">Définir la clé</span> pose une clé sur le nœud sélectionné, sur chaque canal dont la lettre est allumée sur la timeline, et les trois l'étaient : <span class="ui">T</span>, <span class="ui">R</span> et <span class="ui">S</span>. Il a donc écrit de nouveau la prise à l'image 25, ce qui ne change rien, et donné à l'os de l'épée une piste d'<span class="ui">Échelle</span> qu'il n'avait pas, soit deux clés sans utilité dans cette animation. Taper le 0 suffit : une valeur tapée dans le panneau pose une clé sur sa propre piste.</p></div>
+<div class="note"><p><strong>Une contrainte ne va pas plus loin.</strong> Un lien fait passer un nœud d'un porteur à un autre, et il garde le nœud là où il est au moment du changement : rien ne saute donc. Quand aucune des deux mains ne la porte, l'épée est laissée à son propre parent, et elle n'en a pas. Elle s'arrête. Tomber, c'est l'affaire de la physique.</p></div>
+
+<h2 id="physics">11. Ce que contient la physique de l'exemple</h2>
+<p>Rien n'est créé ni modifié dans cette étape. C'est un coup d'œil à ce que font tourner les deux étapes suivantes.</p>
+<ol>
+  <li>Sur le rail, choisissez <span class="ui">Physique</span>. Il s'ouvre en mode <span class="ui">Préparer</span>, avec le modèle au repos. Le chevalier porte une capsule sur chaque partie de son corps, reliées aux articulations : un ragdoll. L'épée a sa propre cage de lignes, et le large dôme de lignes fines à côté d'elle est un champ de force, <code>Force01</code>.</li>
+  <li>Cliquez sur la cage de l'épée, puis sur l'onglet <span class="ui">Éditer</span> du panneau. Il indique <code>Wep01_L0_0_jnt · corps</code>. Son état est <span class="ui">Dynamique</span>, son matériau est <span class="ui">Métal lourd</span>, et sa seule forme est une <span class="ui">Enveloppe convexe</span> de 28 points.</li>
+  <li>Cliquez sur une partie vide de la vue. L'onglet dit « Rien de choisi. » et liste ce que le programme juge bon de signaler sur l'ensemble du montage : « Problèmes (77) ».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-physics-play.webp"><img src="../img/sword-physics.webp" width="1280" height="785" loading="lazy" alt="Physique en mode Préparer : le chevalier au repos, vu de face, avec une capsule en fil de fer autour de chaque membre, une cage en fil de fer autour de l'épée à côté de sa main gauche, un large dôme en fil de fer au sol, et le panneau qui liste des problèmes."></a>
+  <figcaption><span class="ui">Physique</span>, le corps de l'épée, et la liste.</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/sword-body.webp" width="324" height="560" loading="lazy" alt="L'onglet Éditer sur le corps de l'épée : le nom Wep01_L0_0_jnt et le mot corps ; sous État, Dynamique allumé à côté de Suit l'animation, Statique et Hérite ; sous Matériau, Métal lourd avec une densité de 4000, un frottement de 0.50 et un rebond de 0.10 ; Masse 45.8M ; et sous Formes, 1 Enveloppe convexe de 28 points.">
+    <figcaption>Le corps de l'épée.</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/sword-problems.webp" width="324" height="665" loading="lazy" alt="L'onglet Éditer sans rien de choisi : Problèmes (77), avec les volets Masses déséquilibrées (3), Pivots hors de leurs corps (2), Pose de mort hors amplitude (5) et Corps qui se chevauchent (3), une ligne en orange disant que Wep01_L0_0_jnt est Dynamique hors d'un ragdoll, le volet Clips pré-calculés périmés (22), et des lignes en gris disant que l'épée est déplacée par un corps et pilotée par une contrainte, et parlant de Stand 1.">
+    <figcaption>La liste, sans rien de choisi.</figcaption>
+  </figure>
+</div>
+<ul>
+  <li><strong>En orange :</strong> « Wep01_L0_0_jnt est Dynamique hors d'un ragdoll : il ne bouge que dans le Test et là où un clip le définit. » Le corps de l'épée n'appartient à aucun ragdoll : rien ne le lâche donc de lui-même. Il tombe là où une animation l'active, et l'étape 12 montre celle qui le fait.</li>
+  <li><strong>En gris, et nouveau depuis l'étape 3 :</strong> « Wep01_L0_0_jnt est déplacé par un corps et piloté par une contrainte : une cuisson coupe le poids de la contrainte là où le corps bouge. » C'est une information, et c'est le plan : là où la physique tient l'épée, le pré-calcul coupera le lien.</li>
+  <li><strong><span class="ui">Clips pré-calculés périmés</span> (22).</strong> L'exemple a déjà été pré-calculé, et il arrive avec ces pré-calculs périmés. L'étape 13 les refait, avec le lien dedans. Les volets au-dessus de celui-ci concernent la façon dont le ragdoll est construit. Ils étaient là à l'ouverture du fichier, et peuvent rester.</li>
+</ul>
+<div class="note"><p><strong>Les fabriquer, c'est une autre page.</strong> <a href="physics.html">Physique</a> dit comment un ragdoll est créé pour toute une silhouette en un seul appui, comment un corps est posé sur un seul os, et ce que signifient ses états.</p></div>
+
+<h2 id="simulate">12. Simulez la mort</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Simuler</span> dans le groupe <span class="ui">Mode</span> du ruban : « Lire un clip avec sa physique, et voir quels corps la simulation mène, et quand. » Le panneau passe à son onglet <span class="ui">Clip</span> sur <code>Death 1</code>, avec les mots <span class="ui">Pré-calculé, périmé</span> en rouge, et une série de couloirs s'ouvre sous la vue.</li>
+  <li>Lisez les couloirs. Chacun est un corps, nommé d'après son os, et une barre dessus est la portion de l'animation pendant laquelle la physique tient ce corps. Les barres des membres commencent environ un quart de seconde après le début et affichent <span class="ui">Lâché</span> : « Dynamique : son ragdoll est lâché ici (Ragdoll maintenant). » Les trois barres du panache affichent <span class="ui">Dynamique</span> dès la première image. Sous <span class="ui">Hors d&#x27;un ragdoll</span> se trouve <code>Wep01_L0_0_jnt</code>, avec une barre qui commence au même moment que celles des membres. Et sous <span class="ui">Champs de force</span>, <code>Force01</code> a une courte barre un peu plus tard : une poussée.</li>
+  <li>Appuyez sur le bouton de lecture sous les couloirs (<kbd>/</kbd>). Le chevalier s'effondre, et cette fois l'épée tombe avec lui et se couche à plat.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-simulate-play.webp"><img src="../img/sword-simulate.webp" width="1280" height="785" loading="lazy" alt="Physique en mode Simuler sur Death 1, vu de face : le chevalier à genoux avec ses corps dessinés par-dessus lui, l'épée qui tombe à côté de lui, des couloirs de barres sous la vue, et l'onglet Clip du panneau qui indique Pré-calculé, périmé."></a>
+  <figcaption><span class="ui">Simuler</span>, les couloirs, et la première lecture.</figcaption>
+</figure>
+<ol start="4">
+  <li>Tournez la vue pendant la lecture, et regardez d'en haut. La plaque jaune à côté des boutons de lecture indique <span class="ui">Prêt</span> : « L&#x27;enregistrement que joue la vue. Il est refait dès qu&#x27;une édition est relâchée. »</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-fall-play.webp"><img src="../img/sword-fall.webp" width="640" height="241" loading="lazy" alt="La mort vue d'en haut, en lecture avec sa physique : le chevalier sur le dos et l'épée posée au sol à côté de lui."></a>
+  <figcaption>La même lecture, vue d'en haut.</figcaption>
+</figure>
+<ol start="5">
+  <li>Cliquez sur le couloir de l'épée. Sa barre devient rose. L'extrémité gauche de la barre est le moment où la physique prend l'épée, et on peut la faire glisser : une étiquette sous le pointeur compte la plage pendant que vous le faites. L'enregistrement la fait glisser jusqu'à « 0.283 - 3.333 s », relit la mort, et la ramène à 0.233, alignée sur le ragdoll.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-switch-play.webp"><img src="../img/sword-switch.webp" width="1120" height="286" loading="lazy" alt="Les couloirs sous la vue : des lignes au nom des membres avec des barres qui affichent Lâché, les lignes du panache avec des barres qui affichent Dynamique dès le début, et la ligne Wep01_L0_0_jnt sélectionnée, sa barre dessinée en rose et commençant au même niveau que celles des membres."></a>
+  <figcaption>La barre de l'épée, glissée plus tard, puis ramenée.</figcaption>
+</figure>
+<div class="note"><p><strong>Le corps prend l'épée avant que la main ne s'ouvre.</strong> 0.233 s, c'est l'image 14, onze images avant la clé de l'étape 10, et c'est ainsi que l'exemple est préparé. Pour que la main tienne jusqu'à l'image 25, la barre devrait commencer à 0.417 s. Le groupe <span class="ui">Bascule</span> du ruban règle la même chose à la tête de lecture, avec un bouton pour chaque sens. <span class="ui">Dynamique</span> : « Les corps choisis bougent par la physique à partir de la tête de lecture. » <span class="ui">Suit</span> : « Les corps choisis suivent l&#x27;animation à partir de la tête de lecture, rendus en un quart de seconde. »</p></div>
+
+<h2 id="bake">13. Pré-calculez</h2>
+<p>Ce qui se joue dans <span class="ui">Simuler</span> est calculé pendant que vous regardez. Un jeu qui n'a pas de physique joue des clés : le dernier travail est donc un pré-calcul, qui fait tourner chaque animation avec ses corps et écrit ce qu'ils ont fait.</p>
+<ol>
+  <li>Appuyez sur <span class="ui">Tout pré-calculer</span> dans le groupe <span class="ui">Pré-calcul</span> du ruban, entre <span class="ui">Recalculer</span> et <span class="ui">Annuler le pré-calcul</span> : « Pré-calcule chaque clip préparé, chacun après les clips dont il vient et vers lesquels il va. »</li>
+  <li>Le groupe se grise, et la première ligne du panneau devient une barre qui compte, « Pré-calcul 4% », avec <span class="ui">Annuler</span> à côté. Cela prend 17 secondes dans l'enregistrement. La vue peut être tournée pendant ce temps.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bake-play.webp"><img src="../img/sword-bake.webp" width="1280" height="785" loading="lazy" alt="Le mode Simuler après le pré-calcul : le chevalier au début de Death 1, l'épée dans son poing et ses corps dessinés par-dessus lui, les couloirs sous la vue, et le panneau qui indique Pré-calculé."></a>
+  <figcaption><span class="ui">Tout pré-calculer</span>, le décompte, et le résultat.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-baked.webp" width="324" height="715" loading="lazy" alt="L'onglet Clip après le pré-calcul : Death 1, 3.33 s ; Recalculer et le mot Pré-calculé ; Clips pré-calculés : 23, nœuds 115, clés 7811, erreur max. 0.124 ; les réglages Se joue, Raccord, Précision et Monde tels qu'ils étaient ; et sous Résultat, 19 nœuds, 2831 clés, erreur max. 0.122.">
+    <figcaption>Le panneau quand c'est terminé.</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>« Clips pré-calculés : 23 · nœuds 115 · clés 7811 · erreur max. 0.124 ».</strong> Les 23 animations, et pas la mort seule. Dans ce modèle, chaque animation est préparée pour un pré-calcul, parce que les trois corps du panache sont à l'état <span class="ui">Dynamique</span> dans chacune d'elles, du début à la fin.</li>
+      <li><strong><span class="ui">Pré-calculé</span></strong>, là où la ligne disait <span class="ui">Pré-calculé, périmé</span>. Le volet <span class="ui">Clips pré-calculés périmés</span> a aussi disparu de la liste des problèmes.</li>
+      <li><strong>« 19 nœuds · 2831 clés · erreur max. 0.122 »</strong>, sous <span class="ui">Résultat</span>, est la part de cette animation : les dix-huit os du ragdoll et celui de l'épée.</li>
+    </ul>
+    <div class="note"><p><strong>Un pré-calcul peut être défait et refait.</strong> <span class="ui">Annuler le pré-calcul</span> : « Remet les clés que le pré-calcul a remplacées. » Et une modification du lien ou des clés de l'épée après cela rend de nouveau l'animation périmée, ce à quoi répond <span class="ui">Recalculer</span> : « Remet les clés remplacées par le dernier pré-calcul, relit le clip et le pré-calcule à nouveau. »</p></div>
+  </div>
+</div>
+
+<h2 id="keys">14. La mort, en clés</h2>
+<ol>
+  <li>Sur le rail, choisissez <span class="ui">Animations</span>. L'os de l'épée est toujours sélectionné et la timeline est toujours sur <code>Death 1</code>, et là où elle montrait une clé à l'image 0 et une autre à l'image 25, elle en est maintenant pleine.</li>
+  <li>Appuyez sur <span class="ui">Lire</span> et regardez le panneau à côté de la vue. Pendant le premier quart de seconde, <code>Lien 1 · Poids</code> indique 1.000 et l'épée est dans la main. Puis il indique 0.000 jusqu'à la fin. Le pré-calcul a coupé le lien par des clés au moment où le corps a pris l'épée, comme l'annonçait la ligne grise de l'étape 11.</li>
+  <li>À partir de là, l'épée est déplacée par les clés que le pré-calcul a écrites sur sa <span class="ui">Position</span> et sa <span class="ui">Rotation</span> : elle bascule hors de la main, tombe, et reste immobile à côté du chevalier.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-death-play.webp"><img src="../img/sword-death.webp" width="1280" height="785" loading="lazy" alt="Animations sur Death 1 après le pré-calcul, à l'arrêt sur l'image 147 sur 200 : le chevalier sur le dos, l'épée posée sur la grille à côté de lui avec les anneaux de rotation autour de son os, une ligne pointillée dans l'air depuis l'endroit où était la main, une timeline pleine de clés, et les trois lignes du lien dans le panneau qui indiquent 0.000."></a>
+  <figcaption>De nouveau <span class="ui">Animations</span>, et la mort pré-calculée lue d'un bout à l'autre.</figcaption>
+</figure>
+<div class="note"><p><strong>Ce qui reste de l'étape 10.</strong> Dans la mort pré-calculée, la clé de l'image 25 ne décide de rien : le lien est coupé avant que la tête de lecture ne l'atteigne. C'est sur elle que retombe l'animation si vous appuyez sur <span class="ui">Annuler le pré-calcul</span>. La ligne pointillée dans la vue est le chemin de l'os sélectionné à travers l'animation, la <span class="ui">Trajectoire</span> de l'anneau <span class="ui">Animer</span> de la roue, qui était activée dans l'enregistrement.</p></div>
+
+<h2 id="save">15. Enregistrez-le</h2>
+<ol>
+  <li>Appuyez sur <span class="ui">Enregistrer sous</span> dans le groupe <span class="ui">Document</span> du ruban (<kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>S</kbd>) et donnez au fichier un dossier et un nom à vous. L'enregistrement va dans le dossier <code>samples</code> du programme, y choisit <code>two_handed_obsidian_knight_sword_set.wem</code> et accepte de le remplacer.</li>
+  <li>Le haut à droite de la fenêtre dit « Enregistré : two_handed_obsidian_knight_sword_set.wem », et le point a disparu du nom de l'onglet. Un <code>.wem</code> garde tout cela tel quel : le lien avec ses sources, les clés sur ses pistes, les corps, et le pré-calcul de chaque animation avec les clés qu'il a remplacées.</li>
+  <li>Pour un fichier que le jeu lit, appuyez sur <span class="ui">Exporter</span> et choisissez <span class="ui">Exporter en MDX</span>. Warcraft III n'a ni contraintes ni physique, et n'a besoin ni des unes ni de l'autre. L'export écrit ce que fait le lien sous forme de clés sur l'os de l'épée, dans toutes les animations, et le pré-calcul a fait de même pour la chute.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-save-play.webp"><img src="../img/sword-save.webp" width="1280" height="740" loading="lazy" alt="Animations après l'enregistrement : le nom de l'onglet sans son point, et les mots Enregistré : two_handed_obsidian_knight_sword_set.wem en haut à droite de la fenêtre."></a>
+  <figcaption><span class="ui">Enregistrer sous</span>, le fichier, et le mot qui dit qu'il est enregistré.</figcaption>
+</figure>
+
+<h2 id="next">Et ensuite</h2>
+<p>Les trois autres types de la liste <span class="ui">Ajouter une contrainte</span> tirent un nœud vers ses sources selon un poids, là où un lien le fait changer de porteur. <span class="ui">Position</span> et <span class="ui">Orientation</span> mettent un nœud là où sont ses sources, ou le font tourner comme elles tournent, et chacun a une coche, <span class="ui">Garder le décalage initial</span> : « Garde la place actuelle du nœud par rapport à ses sources au lieu de le caler sur elles ». <span class="ui">Regarder</span> tourne un nœud face à ses sources, comme un œil suit une cible.</p>
+<p>Un lien a une source de plus à offrir, la première de sa liste : <span class="ui">Monde</span>. Un nœud accroché à un autre peut être confié à cette source, et il reste où il est pendant que son parent continue sa route. C'est ainsi qu'on pose une chose. Et une arme qu'on lance, ou qu'on passe d'une main à l'autre au milieu d'un coup, c'est encore l'étape 10, avec d'autres parts à d'autres images.</p>
+<p><a href="nodes.html">Nœuds</a>, <a href="animations.html">Animations</a> et <a href="physics.html">Physique</a> sont les trois espaces de travail de cette page. <a href="tutorial-soft.html">Un corps mou pour l'élémentaire d'eau</a> est un autre pré-calcul, celui d'une mollesse et non d'une chute, et <a href="tutorial-repose.html">Une pose de repos pour le grunt</a> porte sur la pose que montre <span class="ui">Nœuds</span> et à partir de laquelle chaque clé est comptée.</p>
+
+</article>
+    <footer>
+      <p>Les images sont prises dans le programme et les noms de ses contrôles sont lus dans ses propres catalogues : une page décrit donc la version avec laquelle elle a été livrée. Les images montrent l'interface en anglais.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm et Diablo III sont des marques de Blizzard Entertainment, Inc. WhiteoutFlakes est un projet indépendant, qui n'est ni affilié à Blizzard ni approuvé par Blizzard, et ne lit que des ressources que l'utilisateur possède déjà.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

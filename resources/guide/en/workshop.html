@@ -141,8 +141,17 @@
 <a class="ch" href="workshop.html"><span class="n"></span>Workshop</a>
 <a class="sec" href="workshop.html#for">What it is for</a>
 <a class="sec" href="workshop.html#tools">The tools</a>
-<a class="sec" href="workshop.html#controls">The controls of Anim Transfer</a>
-<a class="sec" href="workshop.html#work">How the work goes</a>
+<a class="sec" href="workshop.html#anim-transfer">Anim Transfer</a>
+<a class="sec" href="workshop.html#track-sets">Track Sets</a>
+<a class="sec" href="workshop.html#pose-stages">Pose Stages</a>
+<a class="sec" href="workshop.html#anim-layers">Anim Layers</a>
+<a class="sec" href="workshop.html#reduce-keys">Reduce Keys</a>
+<a class="sec" href="workshop.html#soft-body">Soft Body</a>
+<a class="sec" href="workshop.html#scene-rescale">Scene Rescaler</a>
+<a class="sec" href="workshop.html#scene-merge">Scene Merger</a>
+<a class="sec" href="workshop.html#fracture">Fracture</a>
+<a class="sec" href="workshop.html#extents">Extents</a>
+<a class="sec" href="workshop.html#portrait">Portrait Maker</a>
 </div>
 </div>
 <div class="nav-group stay open">
@@ -245,6 +254,26 @@
 <a class="sec" href="tutorial-soft.html#bones">16. Look at the bones</a>
 <a class="sec" href="tutorial-soft.html#next">What next</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>A sword in the knight&#x27;s hand</a>
+<a class="sec" href="tutorial-sword.html#tools">What it uses</a>
+<a class="sec" href="tutorial-sword.html#open">1. Open the knight</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Find the sword&#x27;s bone</a>
+<a class="sec" href="tutorial-sword.html#link">3. Link the sword to the hands</a>
+<a class="sec" href="tutorial-sword.html#rides">4. See it ride the hand</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Seat the grip in the fist</a>
+<a class="sec" href="tutorial-sword.html#copy">6. The next animation: Copy Key</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. All the others: Multicopy Keys</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Let the link be keyed</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Two hands in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: the hand lets go</a>
+<a class="sec" href="tutorial-sword.html#physics">11. What the sample&#x27;s physics holds</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simulate the death</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Bake</a>
+<a class="sec" href="tutorial-sword.html#keys">14. The death, as keys</a>
+<a class="sec" href="tutorial-sword.html#save">15. Save it</a>
+<a class="sec" href="tutorial-sword.html#next">What next</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -272,53 +301,503 @@
   <table>
     <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Anim Transfer</span></td><td>Plays another model's animations on this model's skeleton, and brings over the ones you choose. The two skeletons do not have to match: the tool pairs their bones, and you correct the pairs it got wrong.</td></tr>
-      <tr><td><span class="ui">Track Sets</span></td><td>Groups tracks that an animation plays on a layer of its own, over the rest of the animation, as StarCraft II's split-body animations do. The StarCraft II export writes them. Other formats play every track together.</td></tr>
-      <tr><td><span class="ui">Pose Stages</span></td><td>Constraints, IK and physics that run on the pose after the animation, in this order. An export bakes them into keys.</td></tr>
-      <tr><td><span class="ui">Anim Layers</span></td><td>Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation.</td></tr>
-      <tr><td><span class="ui">Reduce Keys</span></td><td>Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply.</td></tr>
-      <tr><td><span class="ui">Soft Body</span></td><td>Makes a part of the model soft. Its skin rides lumps the tool makes, effects such as a ripple, a jiggle, a swell or a melt are laid over the animations, and a bake writes what the lumps do as keys on bones, which any game plays. The tutorial <a href="tutorial-soft.html">A soft body for the water elemental</a> goes through it.</td></tr>
-      <tr><td><span class="ui">Scene Rescaler</span></td><td>Makes the whole model bigger or smaller: its meshes, nodes and animations, and its particle, ribbon and PopcornFX emitters with them. The viewport can preview it; the model changes only on Rescale.</td></tr>
-      <tr><td><span class="ui">Scene Merger</span></td><td>Brings another model into this one under a group you can select, move, turn and scale. Picking one opens Merge Options, where you choose which of its parts and animations come and how, and what shows when; Shift merges it at once on the defaults. Click a group in the viewport to select it.</td></tr>
-      <tr><td><span class="ui">Fracture</span></td><td>Breaks the picked meshes into pieces, along planes you place or around a centre. Each piece gets a bone of its own, which physics moves or you key, and a blast can be played on the draft before any of it is made part of the model.</td></tr>
-      <tr><td><span class="ui">Extents</span></td><td>The boxes a model states around itself, each animation and each geoset: what a game culls and picks it by. The viewport draws them around the model as it plays, beside what measuring it again gives. Saving and exporting measure them too; here the model changes only on Recompute.</td></tr>
-      <tr><td><span class="ui">Portrait Maker</span></td><td>Frames the unit&#x27;s portrait as the game&#x27;s console shows it: the viewport looks through the portrait camera, what is outside the portrait is masked, and the model is lit by the portrait&#x27;s own lighting. Moving the view moves the camera.</td></tr>
+      <tr><td><a href="#anim-transfer"><span class="ui">Anim Transfer</span></a></td><td>Plays another model's animations on this model's skeleton, and brings over the ones you choose. The two skeletons do not have to match: the tool pairs their bones, and you correct the pairs it got wrong.</td></tr>
+      <tr><td><a href="#track-sets"><span class="ui">Track Sets</span></a></td><td>Groups tracks that an animation plays on a layer of its own, over the rest of the animation, as StarCraft II's split-body animations do. The StarCraft II export writes them. Other formats play every track together.</td></tr>
+      <tr><td><a href="#pose-stages"><span class="ui">Pose Stages</span></a></td><td>Constraints, IK and physics that run on the pose after the animation, in this order. An export bakes them into keys.</td></tr>
+      <tr><td><a href="#anim-layers"><span class="ui">Anim Layers</span></a></td><td>Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation.</td></tr>
+      <tr><td><a href="#reduce-keys"><span class="ui">Reduce Keys</span></a></td><td>Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply.</td></tr>
+      <tr><td><a href="#soft-body"><span class="ui">Soft Body</span></a></td><td>Makes a part of the model soft. Its skin rides lumps the tool makes, effects such as a ripple, a jiggle, a swell or a melt are laid over the animations, and a bake writes what the lumps do as keys on bones, which any game plays. The tutorial <a href="tutorial-soft.html">A soft body for the water elemental</a> goes through it.</td></tr>
+      <tr><td><a href="#scene-rescale"><span class="ui">Scene Rescaler</span></a></td><td>Makes the whole model bigger or smaller: its meshes, nodes and animations, and its particle, ribbon and PopcornFX emitters with them. The viewport can preview it; the model changes only on Rescale.</td></tr>
+      <tr><td><a href="#scene-merge"><span class="ui">Scene Merger</span></a></td><td>Brings another model into this one under a group you can select, move, turn and scale. Picking one opens Merge Options, where you choose which of its parts and animations come and how, and what shows when; Shift merges it at once on the defaults. Click a group in the viewport to select it.</td></tr>
+      <tr><td><a href="#fracture"><span class="ui">Fracture</span></a></td><td>Breaks the picked meshes into pieces, along planes you place or around a centre. Each piece gets a bone of its own, which physics moves or you key, and a blast can be played on the draft before any of it is made part of the model.</td></tr>
+      <tr><td><a href="#extents"><span class="ui">Extents</span></a></td><td>The boxes a model states around itself, each animation and each geoset: what a game culls and picks it by. The viewport draws them around the model as it plays, beside what measuring it again gives. Saving and exporting measure them too; here the model changes only on Recompute.</td></tr>
+      <tr><td><a href="#portrait"><span class="ui">Portrait Maker</span></a></td><td>Frames the unit&#x27;s portrait as the game&#x27;s console shows it: the viewport looks through the portrait camera, what is outside the portrait is masked, and the model is lit by the portrait&#x27;s own lighting. Moving the view moves the camera.</td></tr>
     </tbody>
   </table>
 </div>
 <p>Most of them share one habit, which their own descriptions repeat: the view previews the result while the form is being filled in, and the model changes only when the tool's main button is pressed. That press is one step for <span class="ui">Undo</span>.</p>
+<p>Each tool has a section of its own below, in the menu's order: what it is for, a picture of it at work, the controls that matter most, and how the work goes. The names in the table lead there.</p>
+<div class="note"><p><strong>Selected nodes.</strong> <span class="ui">Track Sets</span>, <span class="ui">Pose Stages</span>, <span class="ui">Reduce Keys</span> and <span class="ui">Soft Body</span> can act on the nodes that are selected, and the Workshop's view draws no nodes to click. Select them in <a href="nodes.html">Nodes</a> first: the selection is still there when you come back.</p></div>
 
-<h2 id="controls">The controls of Anim Transfer</h2>
-<p><span class="ui">Anim Transfer</span> is the tool the Workshop opens on, and the one with the most to set. The other tools' forms are short, and every control in them has a tooltip.</p>
+<h2 id="anim-transfer">Anim Transfer</h2>
+<p><span class="ui">Anim Transfer</span> takes animations from another model, the <strong>donor</strong>, and plays them on this model's skeleton. Nothing is copied key for key. Each animation is played on the donor, and what its bones do is written again as keys for the bones of this model they are paired with. So a donor of another size, with other bone names, or modelled in another rest pose can still be used.</p>
+<figure class="shot">
+  <img src="../img/workshop-anim-transfer.webp" width="1600" height="900" loading="lazy" alt="Anim Transfer with a donor picked. In the view the hero is in a walking pose taken from the donor. The panel names the donor and lists its animations with a tick on each, then the options and the Transfer button, and under them the Equivalence table: this model's bones on the left, the donor's on the right.">
+  <figcaption>A donor picked. The view plays the donor's <code>Walk</code> on this model. In the <span class="ui">Equivalence</span> table each bone of this model has the donor bone that drives it beside it; the line above the table reads 93 of 163 matched.</figcaption>
+</figure>
+<p>The donor can be a file on disk, a model out of a game's archives, or a model open in another tab. The ribbon's <span class="ui">Workshop</span> group repeats the first two and <span class="ui">Transfer</span>.</p>
+<h3>The controls that matter most</h3>
 <div class="tw">
   <table>
     <thead><tr><th>Control</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Pick model</span></td><td>A .wem, .mdx, .mdl, .m3, .m2, Diablo III .acr or .app, or glTF file to take animations from.</td></tr>
       <tr><td><span class="ui">From storage</span></td><td>Open the Storage Explorer and double-click a model there (.mdx, .mdl, .m2 or .m3) to take its animations. Its textures and animation files are read from the same storage.</td></tr>
+      <tr><td><span class="ui">From open tab</span></td><td>A model open in another tab is the donor.</td></tr>
+      <tr><td><span class="ui">All anims</span><br><span class="ui">Selected anims</span></td><td>Every animation of the donor comes over. Only the animations checked in the list come over.</td></tr>
       <tr><td><span class="ui">Add</span></td><td>Every animation is added beside this model&#x27;s own, even where one has the same name.</td></tr>
       <tr><td><span class="ui">Union</span></td><td>An animation of this model with the same name is replaced where it stands; the others are added.</td></tr>
       <tr><td><span class="ui">Replace</span></td><td>This model&#x27;s animations are replaced by the ones brought: one with the same name keeps its place, and the rest of this model&#x27;s are removed.</td></tr>
       <tr><td><span class="ui">Root motion</span></td><td>The body carries the donor&#x27;s travel, scaled by the two figures&#x27; heights.</td></tr>
       <tr><td><span class="ui">Match bind pose</span></td><td>Each bone is first turned to point where the donor&#x27;s bone points at rest, so a T-pose donor does not push an A-pose figure&#x27;s arms into its body.</td></tr>
+      <tr><td><span class="ui">Scale keys</span></td><td>Scale animation comes over as the donor&#x27;s ratio to its own rest.</td></tr>
       <tr><td><span class="ui">From Stand</span></td><td>Measure the motion from both models&#x27; Stand at its first frame instead of from their bind poses, when the two Stands are more alike than the two binds. A bind is whatever the rig was modelled in; a Stand always stands.</td></tr>
       <tr><td><span class="ui">Equivalence</span></td><td>Which of the donor&#x27;s nodes drives each node of this model. Click a donor to change it; right-click it to clear it.</td></tr>
       <tr><td><span class="ui">Auto match</span></td><td>Match every node again by name and by what the rig says each bone is, dropping the changes made by hand.</td></tr>
+      <tr><td><span class="ui">All nodes</span></td><td>Also list attachments, emitters and the other nodes a transfer never drives.</td></tr>
       <tr><td><span class="ui">Preview</span></td><td>Play the highlighted animation on this model, transferred with these settings, without changing the model.</td></tr>
       <tr><td><span class="ui">Transfer</span></td><td>Bring the animations over, as one step of undo.</td></tr>
     </tbody>
   </table>
 </div>
-
-<h2 id="work">How the work goes</h2>
+<h3>How the work goes</h3>
 <ol>
-  <li>Pick the tool, from the ribbon's menu or the panel's box.</li>
-  <li>For <span class="ui">Anim Transfer</span>: pick the donor model, from disk or out of a game's archives.</li>
-  <li>Tick the animations to bring, and choose whether they are added, merged by name, or replace the model's own.</li>
-  <li>Look down the <span class="ui">Equivalence</span> table. A row with no donor gets no motion. Click its donor cell to give it one.</li>
+  <li>Pick the donor: a file with <span class="ui">Pick model</span>, a model out of a game's archives with <span class="ui">From storage</span>, or a model open in another tab with <span class="ui">From open tab</span>. The panel names it and counts its nodes and its animations.</li>
+  <li>Click an animation in the list. The view plays it on this model, transferred with the settings as they stand. Nothing in the model has changed yet.</li>
+  <li>Choose what comes: <span class="ui">All anims</span>, or <span class="ui">Selected anims</span> and a tick on each one that is wanted. Then choose how they land among this model's own: <span class="ui">Add</span>, <span class="ui">Union</span> or <span class="ui">Replace</span>.</li>
+  <li>Look down the <span class="ui">Equivalence</span> table. The line above it counts the bones that were paired. A row that reads <span class="ui">(none)</span> gets no motion: click its donor cell to give it a donor, and right-click a cell to clear a pair that is wrong. <span class="ui">Auto match</span> starts the pairing again.</li>
   <li>Tick <span class="ui">Preview</span>, play an animation (<kbd>/</kbd>), and when it looks right press <span class="ui">Transfer</span>.</li>
 </ol>
+<div class="note"><p><strong>What a transfer leaves behind.</strong> It moves bones and helpers and nothing else. The donor's meshes, materials, effects and global sequences stay where they are: the <a href="#scene-merge">Scene Merger</a> is the tool that brings those. <span class="ui">From Stand</span> is off as the tool opens. Tick it when the result leans or twists and the two models were modelled in different rest poses, and judge it in the preview.</p></div>
+
+<h2 id="track-sets">Track Sets</h2>
+<p>A <strong>track set</strong> is a named group of tracks: the tracks of the nodes you put in it. An animation that uses a set plays those tracks on a layer of their own, at a priority of their own, over the rest of the animation. It is how StarCraft II lets a unit's legs go on walking while the rest of it attacks: split-body animation.</p>
+<figure class="shot">
+  <img src="../img/workshop-track-sets.webp" width="1600" height="900" loading="lazy" alt="Track Sets with one set, LowerBody, of 30 tracks used by 1 animation. Under it the list of animations, with Walk A ticked at a set priority of 1 over a default of 0, and at the bottom the tree of nodes with a box on each row.">
+  <figcaption>A set named <code>LowerBody</code>, holding the tracks of the legs. <code>Walk A</code> plays it one priority above its own default, so where the walk and another animation play at once, the legs follow the walk.</figcaption>
+</figure>
+<p>Only the StarCraft II export (.m3) writes track sets. Every other format plays all of an animation's tracks together, so a set changes nothing in a Warcraft III file. Inside the program a set has a second use: a layer of <a href="#anim-layers">Anim Layers</a> can be limited to one.</p>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Add</span></td><td>Add a new, empty track set.</td></tr>
+      <tr><td><span class="ui">Remove</span></td><td>Remove this track set, and take it off every animation that plays it.</td></tr>
+      <tr><td><span class="ui">Name</span></td><td>The set&#x27;s name. The export names its layer after the animation and the set, as in Walk_LowerBody.</td></tr>
+      <tr><td><span class="ui">Used by animations</span></td><td>A checked animation plays this set&#x27;s tracks on a layer of its own at the set&#x27;s priority, and every other track at its default priority. Where two animations play at once, each track plays the one it has the higher priority in.</td></tr>
+      <tr><td><span class="ui">Set</span></td><td>The priority this animation plays the set&#x27;s tracks at.</td></tr>
+      <tr><td><span class="ui">Default</span></td><td>The priority this animation plays every other track at: the default track set.</td></tr>
+      <tr><td><span class="ui">SC2 priorities</span></td><td>Set every animation&#x27;s default priority from its name, as the StarCraft II Art Tools do: Stand 3, Walk 5, Attack 9, Death 11, GL loops 12.</td></tr>
+      <tr><td><span class="ui">Tracks</span></td><td>Check the tracks this set holds. A node&#x27;s box takes all of its tracks; open a node to pick them one by one.</td></tr>
+      <tr><td><span class="ui">Add selection</span><br><span class="ui">Remove selection</span></td><td>Add the nodes selected in the viewport, with their tracks. Take the nodes selected in the viewport out of this set.</td></tr>
+      <tr><td><span class="ui">Members only</span></td><td>List only the nodes with a track in this set.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>Press <span class="ui">Add</span> and give the set a <span class="ui">Name</span>.</li>
+  <li>Under <span class="ui">Tracks</span>, tick the nodes whose tracks belong to it. A node's box takes all of its tracks; open the node to tick them one by one. <span class="ui">Add selection</span> ticks the nodes that are selected.</li>
+  <li>Under <span class="ui">Used by animations</span>, tick each animation that plays the set, and give it its priority in the <span class="ui">Set</span> column. <span class="ui">Default</span> is the priority that animation plays every other track at.</li>
+  <li>For StarCraft II's own numbers, press <span class="ui">SC2 priorities</span>: it sets every animation's default from its name.</li>
+</ol>
+
+<h2 id="pose-stages">Pose Stages</h2>
+<p>A <strong>pose stage</strong> changes the pose after the animation has made it: a constraint that holds one node to another, inverse kinematics that bends a limb until its end reaches a goal, a spring that lets nodes lag behind, a ragdoll, a cloth. This tool lists a model's stages in the order they run, adds the ones that are not constraints, and sets them up.</p>
+<figure class="shot">
+  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="Pose Stages after Add IK from rig: four stages in the list, one for each leg and each arm, all marked Limb IK. Under the list the first stage's form: its name, an Enabled tick, the three bones it drives, the goal helper it reads, and the buttons Drive the selection, Read the selection and Remove stage.">
+  <figcaption><span class="ui">Add IK from rig</span> found two legs and two arms. The first stage drives a thigh, a calf and a foot, and reads the goal helper the button made at the foot.</figcaption>
+</figure>
+<p>The stages run inside the program, on every frame it draws. A file for a game holds keys and nothing else, so an export bakes what the stages do into keys. How much of a stage is applied can change over time. Its weight is keyed in the Curve Editor, under the first node it drives.</p>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Add stage</span></td><td>A new stage driving the selected nodes, in the order they were picked. The kinds it offers are <span class="ui">Limb IK</span>, <span class="ui">Chain IK</span>, <span class="ui">Spring</span>, <span class="ui">Ragdoll</span> and <span class="ui">Cloth</span>.</td></tr>
+      <tr><td><span class="ui">Add IK from rig</span></td><td>A limb IK stage for every arm and leg the rig names, each with a goal helper at its hand or foot</td></tr>
+      <tr><td><span class="ui">Enabled</span></td><td>Off, the stage does nothing and keeps its settings.</td></tr>
+      <tr><td><span class="ui">Drive the selection</span></td><td>The selected nodes become the ones this stage writes, root first</td></tr>
+      <tr><td><span class="ui">Read the selection</span></td><td>The selected nodes become its targets: the aim or goal first, then the up or pole</td></tr>
+      <tr><td><span class="ui">Stiffness</span><br><span class="ui">Damping</span><br><span class="ui">Gravity</span></td><td>A <span class="ui">Spring</span>'s own settings: how hard it pulls back to where the animation carries it, how soon its swing dies down, and how much gravity pulls on it. A <span class="ui">Ragdoll</span> and a <span class="ui">Cloth</span> have <span class="ui">Gravity</span> alone.</td></tr>
+      <tr><td><span class="ui">Remove stage</span></td><td>Takes the stage out of the model, with the keys of its weight.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>For arms and legs, press <span class="ui">Add IK from rig</span>. Each arm and leg the rig identifies gets a stage, and a goal helper at its hand or foot. Move or key that helper, in <a href="nodes.html">Nodes</a> or <a href="animations.html">Animations</a>, and the limb bends to reach it.</li>
+  <li>For any other stage, first select the nodes it drives, in the order they should be driven. Then open <span class="ui">Add stage</span> and choose its kind.</li>
+  <li>Click a stage in the list to open its form. <span class="ui">Drive the selection</span> and <span class="ui">Read the selection</span> put the selection in place of what it writes and of what it reads.</li>
+  <li>Play an animation (<kbd>/</kbd>) and watch the stage at work.</li>
+</ol>
+<div class="note"><p><strong>Constraints are made somewhere else.</strong> A constraint is edited on its node, in the Nodes workspace&#x27;s Edit tab. They are listed here too, in their place in the order. Ragdoll and cloth need the viewer&#x27;s physics: an export without it reports the stage and leaves it out.</p></div>
+
+<h2 id="anim-layers">Anim Layers</h2>
+<p><span class="ui">Anim Layers</span> makes a new animation out of the ones a model has. One of them is the <strong>main</strong> animation. The others are <strong>layers</strong> laid over it: each lays all of its own tracks or only some of them, each for a stretch of time, and each at a weight that can change as it plays. A wave of the hand laid over a walk, an attack that fades in over a stand. What the view shows is what <span class="ui">Bake as new animation</span> writes.</p>
+<figure class="shot">
+  <img src="../img/workshop-anim-layers.webp" width="1600" height="1000" loading="lazy" alt="Anim Layers: the hero in a pose mixed from two animations. Under the view, a strip of bars on a time ruler: the new animation at the top, then the main animation, Stand, then two layers, Attack W and Custom S Start. The panel shows the main animation, the list of layers, the picked layer's settings, the graph of its weight and the Bake section.">
+  <figcaption><code>Stand</code> as the main animation, with <code>Attack W</code> laid over a part of it, and a third animation mirrored, reversed and at double speed. Each is a bar on the strip under the view. The top bar is the animation the bake will write.</figcaption>
+</figure>
+<p>The strip is the quickest way to arrange them. Drag a bar to move it · an end to repeat it · Shift+end to rescale it · a top corner to blend it · right-click for more. The panel holds the same settings as numbers, for the bar that is picked.</p>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Main animation</span></td><td>The animation the layers are laid over: every track at full weight inside its bar, the rest pose outside it</td></tr>
+      <tr><td><span class="ui">Length</span></td><td>How long the new animation is; until you change it, it ends where the last bar ends</td></tr>
+      <tr><td><span class="ui">Add layer</span></td><td>Lay another of the model&#x27;s animations over the main one. Each layer is laid over the ones listed before it.</td></tr>
+      <tr><td><span class="ui">Tracks</span></td><td>Which of the animation&#x27;s tracks the layer lays: all of them, a track set&#x27;s (made with the Track Sets tool), or one of the animation&#x27;s own sub-tracks. A track it does not key is left to the layers below</td></tr>
+      <tr><td><span class="ui">Start</span></td><td>Where the bar starts on the new animation; before it the layer lays nothing. A negative start begins it part way in</td></tr>
+      <tr><td><span class="ui">Length</span></td><td>How long the bar plays: past one cycle it repeats, or holds its last frame</td></tr>
+      <tr><td><span class="ui">Speed</span></td><td>How fast the animation plays in its bar: 50 percent is half speed and twice as long</td></tr>
+      <tr><td><span class="ui">Repeat</span></td><td>Past one cycle the animation starts again; off, it holds its last frame</td></tr>
+      <tr><td><span class="ui">Reverse</span></td><td>Play the animation backwards</td></tr>
+      <tr><td><span class="ui">Mirror</span></td><td>Play each bone&#x27;s motion on its mirror bone, reflected across the Skin workspace&#x27;s mirror axis</td></tr>
+      <tr><td><span class="ui">Blend in</span><br><span class="ui">Blend out</span></td><td>How long the layer takes to ease in at its bar&#x27;s start and out at its end, on top of its weight</td></tr>
+      <tr><td><span class="ui">Weight</span></td><td>How much of the layer shows, from 0 to 1, as a line over the length of the new animation. The box under it says how the line runs between two keys: <span class="ui">Linear</span>, <span class="ui">Ease</span> or <span class="ui">Step</span>.</td></tr>
+      <tr><td><span class="ui">Key</span></td><td>Key the selected layer&#x27;s weight at the playhead, at the value it has there</td></tr>
+      <tr><td><span class="ui">Add</span></td><td>Click the selected layer&#x27;s weight line to key it there, and drag to place the key</td></tr>
+      <tr><td><span class="ui">Bake as new animation</span></td><td>Write what the viewport shows over the whole length into a new animation, as one undo step. The layers stay, to bake again</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>Choose the <span class="ui">Main animation</span>.</li>
+  <li>Open <span class="ui">Add layer</span> and choose an animation to lay over it. Add as many as the result needs: each is laid over the ones listed before it.</li>
+  <li>Pick a layer, in the list or on the strip, and say what it lays under <span class="ui">Tracks</span>: all of its tracks, a track set's, or one sub-track. Then place its bar: where it starts, how long it runs, how fast, and how long it takes to blend in and out.</li>
+  <li>Play (<kbd>/</kbd>) and watch. To change a layer's strength over time, press <span class="ui">Key</span> at the playhead, or switch <span class="ui">Add</span> on and click the layer's weight line.</li>
+  <li>Give the new animation a name under <span class="ui">Bake</span> and press <span class="ui">Bake as new animation</span>.</li>
+</ol>
+<div class="note"><p><strong>The layers are the tool's; the bake is the model's.</strong> A bake adds one animation to the model, as one step for <span class="ui">Undo</span>. The arrangement of bars is not part of the model. It stays in the tool while the tab is open, to change and bake again, and a saved file does not keep it.</p></div>
+
+<h2 id="reduce-keys">Reduce Keys</h2>
+<p><span class="ui">Reduce Keys</span> takes keys out of the animations where nobody would see the difference. Give it a tolerance, a distance set as a share of the model's height, and it removes every key it can while nothing the model draws moves further than that, in any frame. Fewer keys make a smaller file and tracks that are easier to edit.</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-keys.webp" width="1600" height="900" loading="lazy" alt="Reduce Keys at work: the hero covered in dots, and the panel with the tolerance at 0.100 %, the Search and Measure boxes, the scope, the result reading Keys: 429024 to 117170, 72.7 % fewer, the Reduced and Original choices, the Apply button, and a table of bones with their keys before and after.">
+  <figcaption>The tolerance as it comes, on a hero: 429,024 keys become 117,170, and nothing moves further than a tenth of a percent of his height. The dots are the points that move the most.</figcaption>
+</figure>
+<p>The tool starts as soon as it opens, and again whenever a setting changes. It works on a copy, and the view plays that copy. A dot marks each point that moves by more than half the tolerance, and the <span class="ui">Bones</span> table lists every bone with its keys before and after and the furthest it moves.</p>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Tolerance</span></td><td>How far anything the model draws may move, as a share of its height. 0.1 percent is the default: about a tenth of a unit on a Warcraft III hero.</td></tr>
+      <tr><td><span class="ui">Search</span></td><td>Balanced removes the cheapest key anywhere first. Fewest keys finds the fewest keys each track can keep, and takes longer.</td></tr>
+      <tr><td><span class="ui">Measure</span></td><td>Skeleton bounds everything each bone carries. Mesh skins each bone&#x27;s outermost vertices: tighter, so more keys go, and slower.</td></tr>
+      <tr><td><span class="ui">Keep keys on shared poses</span></td><td>First removes a time from every bone at once, so the keys that stay line up as poses. Easier to edit, larger to store.</td></tr>
+      <tr><td><span class="ui">Refit curve tangents</span></td><td>On a Hermite or Bezier track, refits the tangents facing a removed key so the curve keeps its shape.</td></tr>
+      <tr><td><span class="ui">All animations</span><br><span class="ui">Chosen animations</span></td><td>Which animations are reduced: all of them, or the ones ticked in the list that opens.</td></tr>
+      <tr><td><span class="ui">Only the selected nodes</span></td><td>Only the selected nodes&#x27; tracks lose keys; every other track keeps all of its keys.</td></tr>
+      <tr><td><span class="ui">Reduced</span><br><span class="ui">Original</span></td><td>What the view plays: the reduced copy, or the model as it is, to compare the two.</td></tr>
+      <tr><td><span class="ui">Apply</span></td><td>Writes the reduction into the model as one step, which Undo takes back.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>Open the tool. It reduces at once, on a copy, and the <span class="ui">Result</span> section fills in: the keys before and after, and the largest move.</li>
+  <li>Play an animation (<kbd>/</kbd>) and switch between <span class="ui">Reduced</span> and <span class="ui">Original</span>. While you cannot tell them apart, the tolerance is not too wide.</li>
+  <li>Move the <span class="ui">Tolerance</span> to trade keys against exactness, or narrow the scope to some animations or to the selected nodes. Every change reduces again. A click on a row of the <span class="ui">Bones</span> table selects that bone.</li>
+  <li>Press <span class="ui">Apply</span>.</li>
+</ol>
 <div class="note"><p><strong>One of these tools is also reachable from where it is needed.</strong> <span class="ui">Reduce Keys</span> in the <a href="animations.html">Animations</a> ribbon goes straight to the Workshop with <span class="ui">Reduce Keys</span> picked.</p></div>
+
+<h2 id="soft-body">Soft Body</h2>
+<p><span class="ui">Soft Body</span> makes a part of a model soft: a belly that swings, water that ripples, a body that melts into a puddle. A model in a game has only bones, so the tool makes softness out of bones. The part you choose gets <strong>lumps</strong> for its skin to ride, you add <strong>effects</strong> and place them in the animations, and a <strong>bake</strong> writes what each lump does as keys.</p>
+<figure class="shot">
+  <img src="../img/workshop-soft-body.webp" width="1600" height="1000" loading="lazy" alt="Soft Body on the water elemental: the body drawn blue with a mark at every lump. Under the view, a strip with the animation Stand 1 chosen and a bar for each effect placed in it. The panel shows the Jiggle effect's settings, the Clip section with its Bake button, the Show ticks and a list of problems.">
+  <figcaption>A soft body with five effects, shown in <code>Stand 1</code>. Each bar on the strip is the stretch of the animation an effect acts in. The panel is on the <span class="ui">Jiggle</span>; under it, the <span class="ui">Clip</span> section says this animation is not baked yet.</figcaption>
+</figure>
+<p>The model is <code>WaterElementalDE.wem</code> from the <code>samples</code> folder, after one press of the <span class="ui">Water elemental</span> quick start. The tutorial <a href="tutorial-soft.html">A soft body for the water elemental</a> builds the same thing by hand, one effect at a time. This section is the short form.</p>
+<h3>The effects</h3>
+<p><span class="ui">Add effect</span> offers nine. An effect acts only where it is placed: as a bar in an animation on the strip, or in every animation, with <span class="ui">In every animation</span> ticked.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Effect</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Inflate</span></td><td>Swells the body, or with a negative amount shrinks it toward its bones. It can pulse like a breath or a heartbeat.</td></tr>
+      <tr><td><span class="ui">Bulge</span></td><td>A bump or a dent at a place on the body. It can rise for a while, strike as an impact, or travel along a chain of bones: a swallow.</td></tr>
+      <tr><td><span class="ui">Jiggle</span></td><td>The body swings after its own motion and settles, like jelly, fat or a water balloon. One to a body.</td></tr>
+      <tr><td><span class="ui">Wobble</span></td><td>A slow swing that needs no motion to start it: a jelly's stretch, a sway of the top over the base, or a wave rolling along the body.</td></tr>
+      <tr><td><span class="ui">Blobify</span></td><td>Rounds the body toward a blob built from a ball at each lump.</td></tr>
+      <tr><td><span class="ui">Drip</span></td><td>Strands that run down from where a liquid would gather, and can let their tips go as droplets. One to a body. It adds a mesh and bones of its own to the model.</td></tr>
+      <tr><td><span class="ui">Squash &amp; stretch</span></td><td>Stretches the body at speed and squashes it on a stop or a landing, read from its own motion or keyed by hand.</td></tr>
+      <tr><td><span class="ui">Melt</span></td><td>Melts the body down into a puddle over its bar. Run backward, it raises the body out of one.</td></tr>
+      <tr><td><span class="ui">Ripple</span></td><td>A swell that travels over the body from a place: a single one, or one after another in a steady succession.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Choose points</span></td><td>Pick in the view what goes soft: whole meshes, or faces as in Mesh. The points of what is picked are the region.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Detail</span></td><td>How many lumps are spread over the surface of the largest bones, three or more each. They add what the bones lack: a wave, a lean, a bump.</td><td></td></tr>
+      <tr><td><span class="ui">Copy every bone</span></td><td>Copies the bones that could be used as they are too, so no key of the animation ever changes. It costs a bone each.</td><td></td></tr>
+      <tr><td><span class="ui">Make soft body</span></td><td>Makes the chosen points a soft body, as one undo step. Until something is baked, the model plays as it did.</td><td></td></tr>
+      <tr><td><span class="ui">Paint softness</span></td><td>Paints how soft each point is. A body starts soft all over, so the brush starts on Subtract: a stroke makes what is under it stiff. Held, Ctrl does the opposite of the brush and Shift smooths. A remake keeps what was painted.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Add effect</span></td><td>Adds an effect to the soft body: a swell, a bulge, a jiggle.</td><td></td></tr>
+      <tr><td><span class="ui">Quick start</span></td><td>One click sets the body&#x27;s effects and where they act. Each is only a starting point.</td><td></td></tr>
+      <tr><td><span class="ui">Place</span></td><td>Places the effect over the whole of this animation.</td><td></td></tr>
+      <tr><td><span class="ui">In every animation</span></td><td>On in every animation that places no span of it. A span placed in an animation takes over there.</td><td></td></tr>
+      <tr><td><span class="ui">Play</span></td><td>Plays the soft body&#x27;s effects in the view.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">Bake</span></td><td>Writes the soft body&#x27;s motion into the animation as keys.</td><td></td></tr>
+      <tr><td><span class="ui">Unbake</span></td><td>Puts the animation&#x27;s keys back as they were before the bake.</td><td></td></tr>
+      <tr><td><span class="ui">Make the lumps real bones</span></td><td>Adds the copies and the surface lumps to the model as bones: the lanes become skin weights and the baked tracks become keys. It is the way to edit them by hand in Skin or Animations. The soft body is gone afterwards.</td><td></td></tr>
+      <tr><td><span class="ui">Remove</span></td><td>Removes the soft body: its lumps, its lanes and its softness. The model&#x27;s skin is its own again.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>Press <span class="ui">Choose points</span> and pick in the view what goes soft: whole meshes, as it comes, or faces. The panel counts the points and says how many lumps it would make for them.</li>
+  <li>Press <span class="ui">Make soft body</span>. The model does not move differently yet.</li>
+  <li>Add effects with <span class="ui">Add effect</span>, or press <span class="ui">Quick start</span> for a set of them, already placed.</li>
+  <li>Choose an animation in the box at the left of the strip. Drag an effect's bar to move it, an end to resize it, a top corner to ease it in or out. <span class="ui">Place</span>, on an effect's row, lays it over the whole animation.</li>
+  <li>Press <span class="ui">Play</span> and change the settings until the body moves as it should. The view is a preview: nothing is written yet.</li>
+  <li>Press <span class="ui">Bake</span> for the animation on the strip, or the button under it that bakes every animation that needs it. Until an animation is baked, a file plays it without its soft body.</li>
+</ol>
+<div class="note"><p><strong>Read the list of problems at the foot of the panel.</strong> It says, among other things, which animations have effects and no bake yet. And think twice before <span class="ui">Make the lumps real bones</span>. It is the way to edit the lumps by hand, and nothing but <span class="ui">Undo</span> takes it back: the soft body, its effects and their bars are gone afterwards.</p></div>
+
+<h2 id="scene-rescale">Scene Rescaler</h2>
+<p>The <span class="ui">Scene Rescaler</span> makes the whole model bigger or smaller by one factor: its meshes, its nodes and its animations, and its emitters with them. Give it the factor, or the height the model should have.</p>
+<figure class="shot">
+  <img src="../img/workshop-scene-rescale.webp" width="1600" height="900" loading="lazy" alt="The Scene Rescaler with a factor of 2 and Preview ticked: the hero drawn at twice his size, so that only the lower half of his robe fits in the view. The panel reads his size now, the factor, the height, the buttons x0.1, x0.5, x2, x10 and Reset, the size after, and the Rescale button.">
+  <figcaption>A factor of 2, previewed: the hero has outgrown the view. The panel reads the size now and the size after. Nothing changes until <span class="ui">Rescale</span>.</figcaption>
+</figure>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Factor</span></td><td>What every length is multiplied by: 2 doubles the model, 0.5 halves it</td></tr>
+      <tr><td><span class="ui">Height</span></td><td>The height the model should have; the factor follows it</td></tr>
+      <tr><td><span class="ui">Reset</span></td><td>The factor back to 1. The buttons beside it multiply the factor each time they are pressed: <span class="ui">x2</span> twice is 4.</td></tr>
+      <tr><td><span class="ui">Preview</span></td><td>Show the rescaled model in the viewport before rescaling it</td></tr>
+      <tr><td><span class="ui">Rescale</span></td><td>Rescale the model by the factor, as one step Undo takes back</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>Type a <span class="ui">Factor</span>, or the <span class="ui">Height</span> the model should have. Either one sets the other.</li>
+  <li>Tick <span class="ui">Preview</span> to see the model at its new size in the view.</li>
+  <li>Press <span class="ui">Rescale</span>. The button is dimmed while the factor is 1.</li>
+</ol>
+
+<h2 id="scene-merge">Scene Merger</h2>
+<p>The <span class="ui">Scene Merger</span> brings another model into this one: a weapon into a hand, a rider onto a mount, a second creature beside the first. What it brings hangs under one helper node, a <strong>group</strong>, which can afterwards be selected, moved, turned and scaled as one thing.</p>
+<figure class="shot">
+  <img src="../img/workshop-scene-merge.webp" width="1600" height="900" loading="lazy" alt="The Scene Merger after a merge: the hero, and beside him a small flying machine drawn pink, with a move gizmo on it. The panel lists one group, raven, of 59 nodes and 4 meshes, and under Place its position, its turn and its scale.">
+  <figcaption>A second model, a small flying machine, merged into the hero and stood beside him. The group is selected: it is drawn in the selection's colour and wears the gizmo.</figcaption>
+</figure>
+<p>Picking a model does not merge it at once. It opens <strong>Merge Options</strong>, a window in which every part and every animation of the other model can be brought, merged into one of this model's own, or left behind. Hold <kbd>Shift</kbd> while picking to pass the window by and merge on its defaults.</p>
+<h3 id="merge-options">The Merge Options window</h3>
+<p>The top row says what the merge brings as a whole. The tabs under it go into detail, and the right side previews the row that is selected.</p>
+<figure class="shot">
+  <img src="../img/workshop-merge-options.webp" width="1100" height="700" loading="lazy" alt="The Merge Options window, titled Merge raven into kaelthas. A top row with Bring set to Everything, Attach to, Group, and Match the game's scale. Four tabs: Objects with 63 rows, Animations with 8, Visibility, and Summary. The Objects tab lists the other model's nodes as a tree, each with an action, beside a preview of that model. At the bottom, the counts of what the merge will do, and the buttons Defaults, Cancel and Merge.">
+  <figcaption><span class="ui">Objects</span>: every node and mesh of the other model, and what happens to each. The line at the bottom counts what the merge will do as the tabs stand.</figcaption>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>Part</th><th>What it decides</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Bring</span></td><td>What the merge brings as a whole. Everything: parts and animations. Animations only: the donor&#x27;s motion on our skeleton, as Anim Transfer does. Parts only: every node and mesh, its global sequences and none of its animations. A choice you made yourself stays.</td></tr>
+      <tr><td><span class="ui">Attach to</span></td><td>The node of ours the merged group hangs from: a hand for a weapon, a saddle for a rider</td></tr>
+      <tr><td><span class="ui">Group</span></td><td>The name of the helper the merged model hangs from, and the prefix of every node it adds</td></tr>
+      <tr><td><span class="ui">Match the game&#x27;s scale</span></td><td>Restate a model from another game in this one&#x27;s units first, the way the viewer draws the two side by side</td></tr>
+      <tr><td><span class="ui">Objects</span></td><td>Every node and mesh of the other model, each with a choice under <span class="ui">Action</span>: <span class="ui">Add</span>; <span class="ui">Into</span>, which merges it into one of this model's nodes; <span class="ui">Skip</span>; or <span class="ui">Add as helper</span>. A node merged into one of ours also says how its motion comes: <span class="ui">Transfer</span>, <span class="ui">Pair</span> or <span class="ui">Keep ours</span>.</td></tr>
+      <tr><td><span class="ui">Animations</span></td><td>Each animation of the other model, with a choice under <span class="ui">Becomes</span>: <span class="ui">New animation</span>, <span class="ui">Left behind</span>, or one of this model's own animations to lay it into, stretched to that one's length or as it is. Three buttons above the list set every row at once, and the one pressed last is how the next merge starts.</td></tr>
+      <tr><td><span class="ui">Visibility</span></td><td>What shows in which animation. Two rules decide it for every part, <span class="ui">Donor parts during our animations</span> and <span class="ui">Our parts during donor animations</span>, and a cell of the grid set by hand overrules them.</td></tr>
+      <tr><td><span class="ui">Summary</span></td><td>What the merge will do, in counts, and its warnings. Read them before pressing <span class="ui">Merge</span>.</td></tr>
+      <tr><td><span class="ui">Donor</span><br><span class="ui">Result</span></td><td>The donor as it is, the row selected marked. The model as the merge would leave it, playing the row&#x27;s animation</td></tr>
+      <tr><td><span class="ui">Defaults</span></td><td>Every choice back to what the merge would do on its own</td></tr>
+      <tr><td><span class="ui">Merge</span></td><td>Merge as the tabs say, as one step Undo takes back</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>The panel's controls</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Merge Model</span></td><td>Choose a model file (MDX, MDL, WEM, M3, M2, glTF, FBX, OBJ...) to merge into this one</td></tr>
+      <tr><td><span class="ui">From storage</span></td><td>Pick the model to merge in the Storage Explorer</td></tr>
+      <tr><td><span class="ui">From open tab</span></td><td>Merge a model open in another tab, its unsaved edits included. Shift merges it at once, on the defaults.</td></tr>
+      <tr><td><span class="ui">Reopen Options</span></td><td>Undo the last merge and open its options again, every choice as it was</td></tr>
+      <tr><td><span class="ui">Groups</span></td><td>The models merged in this tab, each under its own helper node</td></tr>
+      <tr><td><span class="ui">Group from Selected Node</span></td><td>Make the node selected in the Nodes workspace, and everything under it, a group you can place here</td></tr>
+      <tr><td><span class="ui">Forget</span></td><td>Take the group off this list; the model keeps it</td></tr>
+      <tr><td><span class="ui">Move</span><br><span class="ui">Rotate</span><br><span class="ui">Scale</span></td><td>The gizmo the selected group wears in the view, to move it, turn it or scale it (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>). A group is scaled the same on every axis.</td></tr>
+      <tr><td><span class="ui">Position</span></td><td>Where the group&#x27;s helper stands; type a place to move the group there</td></tr>
+      <tr><td><span class="ui">Turn</span></td><td>Turn the group about its helper by these angles, in degrees about X, Y and Z</td></tr>
+      <tr><td><span class="ui">Scale</span></td><td>Scale the group about its helper by this factor, its emitters included</td></tr>
+      <tr><td><span class="ui">Frame</span></td><td>Bring the camera to the group</td></tr>
+      <tr><td><span class="ui">Drop to Ground</span></td><td>Move the group so its lowest point stands on the ground</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>Press <span class="ui">Merge Model</span>, <span class="ui">From storage</span> or <span class="ui">From open tab</span> and choose the model. Merge Options opens.</li>
+  <li>In the top row, set <span class="ui">Bring</span> to what should come, and <span class="ui">Attach to</span> to the node of this model the group hangs from: a hand for a weapon.</li>
+  <li>Go through the tabs. Select a row to see it in the preview, and switch the preview between <span class="ui">Donor</span> and <span class="ui">Result</span>.</li>
+  <li>Read the warnings in <span class="ui">Summary</span> and press <span class="ui">Merge</span>.</li>
+  <li>Back in the panel, the group is listed and selected. Place it with the gizmo or with the numbers under <span class="ui">Place</span>; <span class="ui">Drop to Ground</span> stands it on the ground. <span class="ui">Reopen Options</span> takes the merge back and opens the window again with every choice as it was.</li>
+</ol>
+<div class="note"><p><strong>Merged, and nowhere to be seen?</strong> A model that brings animations is shown where its animations land and hidden in the rest of this model's: that is the rule of the <span class="ui">Visibility</span> tab as it comes. A model that brings none is shown everywhere. Change the rule, or single cells, in that tab. And the <span class="ui">Groups</span> list is kept only while the model stays open: it is not saved in the file. After a model is opened again, <span class="ui">Group from Selected Node</span> makes a node and everything under it a group once more.</p></div>
+
+<h2 id="fracture">Fracture</h2>
+<p><span class="ui">Fracture</span> breaks meshes into pieces and sets up everything that makes them fly: a bone for each piece, a body on each bone, a blast to push them, and an animation for it to happen in. You work on a <strong>draft</strong>. The view shows the pieces and plays the blast, and the model is not touched until <span class="ui">Create fracture</span>.</p>
+<figure class="shot">
+  <img src="../img/workshop-fracture.webp" width="1600" height="1100" loading="lazy" alt="Fracture on a small house: the house in sixteen pieces, each a shade of blue, inside the sphere of the blast, with arrows on the pieces for the push they get. The panel shows the sections Meshes, Break, Stays and Start.">
+  <figcaption>The draft of a house in 16 pieces. The sphere is the blast's reach, and each arrow the push a piece gets. The ribbon's group holds <span class="ui">Meshes</span>, <span class="ui">Pieces</span>, <span class="ui">Frame</span> and <span class="ui">Simulate</span>.</figcaption>
+</figure>
+<p>The house is <code>SimpleHousePainted.wem</code> from the <code>samples</code> folder. The panel is long, and its sections fold. They stand in the order the work goes.</p>
+<h3>The panel's sections</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Section</th><th>What it holds</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Meshes</span></td><td>Which meshes break, and into how many pieces each. A mesh can be kept <span class="ui">Whole</span>, or given a count of its own.</td></tr>
+      <tr><td><span class="ui">Break</span></td><td>How they break. <span class="ui">Fracture</span> scatters cells at random, for shards. <span class="ui">Slices</span> cuts along planes you place in the view. Under them: what the broken faces wear, and what is done with a mesh that has holes.</td></tr>
+      <tr><td><span class="ui">Stays</span></td><td>Which pieces fly and which stay standing, picked in the view or by a rule.</td></tr>
+      <tr><td><span class="ui">Start</span></td><td>When and how the blast goes off: the animation and the moment, the push and its strength, the order the pieces let go in, and what the pieces are made of.</td></tr>
+      <tr><td><span class="ui">Simulate</span></td><td>Plays the blast on the draft, and says whether the pieces have come to rest by the animation's end.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Click picks</span><br><span class="ui">Meshes</span></td><td>A click in the view picks the meshes to break. Shift adds, Ctrl removes, a drag catches several. A piece stands for its mesh.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Click picks</span><br><span class="ui">Pieces</span></td><td>A click in the view picks the draft&#x27;s pieces, to make them static or dynamic.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">From Mesh</span></td><td>Break the meshes picked in the Mesh workspace</td><td></td></tr>
+      <tr><td><span class="ui">Break</span><br><span class="ui">Fracture</span></td><td>Break along cells drawn at random: shards</td><td></td></tr>
+      <tr><td><span class="ui">Break</span><br><span class="ui">Slices</span></td><td>Cut along planes you place: floors, bricks, or one limb</td><td></td></tr>
+      <tr><td><span class="ui">Pieces</span></td><td>How many pieces the fracture makes in all. The meshes share them by size, so the pieces come out about one size.</td><td></td></tr>
+      <tr><td><span class="ui">Smaller near the centre</span></td><td>How much smaller the pieces are near the centre than far from it. At 0 they are even everywhere.</td><td></td></tr>
+      <tr><td><span class="ui">Grain</span></td><td>An axis the pieces come out long along: planks, splinters, icicles.</td><td></td></tr>
+      <tr><td><span class="ui">Seed</span><br><span class="ui">Roll</span></td><td>The same seed breaks the same way every time. Another seed, for another break.</td><td></td></tr>
+      <tr><td><span class="ui">Open parts</span></td><td>A mesh with holes: broken where it encloses a volume, or first thickened into a slab. Thicken suits roofs, shields and capes.</td><td></td></tr>
+      <tr><td><span class="ui">Filling</span></td><td>The material the broken faces wear</td><td></td></tr>
+      <tr><td><span class="ui">Exploded view</span></td><td>Pulls the pieces apart to look at the break. It changes nothing.</td><td></td></tr>
+      <tr><td><span class="ui">Add plane</span></td><td>Another plane like the picked one, beside it; with none picked, one across the middle of the meshes</td><td></td></tr>
+      <tr><td><span class="ui">Cut the skeleton</span></td><td>Each piece keeps its skin. Its own bone is a copy of the bone that carries most of it, with copies of the bones under that one: the physics moves the piece, and its limbs play on with the animation after the cut.</td><td></td></tr>
+      <tr><td><span class="ui">Static</span></td><td>The picked pieces stay: they ride their bone through the blast, and the debris collides with them.</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Dynamic</span></td><td>The picked pieces fly in the blast.</td><td class="keys"><kbd>D</kbd></td></tr>
+      <tr><td><span class="ui">Below a height</span></td><td>Arms a plane in the view: pieces whose lowest point is under it stay. Drag its handle up and down.</td><td></td></tr>
+      <tr><td><span class="ui">Clip</span></td><td>The clip the blast goes off in</td><td></td></tr>
+      <tr><td><span class="ui">Before the start</span></td><td>What is drawn before the blast goes off: <span class="ui">Whole mesh</span>, <span class="ui">Pieces</span>, or <span class="ui">Auto</span>, which takes the whole mesh when a mesh is skinned to several bones. Rigid pieces cannot follow such a mesh as it bends, and would show cracks.</td><td></td></tr>
+      <tr><td><span class="ui">Push</span></td><td><span class="ui">Blast</span> pushes out from the centre, <span class="ui">Implode</span> pulls in toward it, and <span class="ui">None</span> leaves the pieces to gravity alone.</td><td></td></tr>
+      <tr><td><span class="ui">Strength</span></td><td>The push at the centre, in g of the game&#x27;s gravity. It fades to nothing at the radius.</td><td></td></tr>
+      <tr><td><span class="ui">Release</span></td><td>When each piece lets go. All at once, or in order: the lowest first, the highest first, or the nearest to the centre first.</td><td></td></tr>
+      <tr><td><span class="ui">Radius</span></td><td>How far the blast reaches. The handle on its sphere in the view drags it too.</td><td></td></tr>
+      <tr><td><span class="ui">Loosen</span></td><td>How much smaller each piece&#x27;s collision hull is than the piece. At 0 the pieces lock together: with no push, only what nothing holds up falls. Above it a stacked mass slumps into a heap, and the pieces sink into one another by as much.</td><td></td></tr>
+      <tr><td><span class="ui">Simulate</span></td><td>Play the blast from a recording of the draft: what plays is what bakes</td><td></td></tr>
+      <tr><td><span class="ui">Keep the whole meshes, for Update and Remove</span></td><td>On, the unbroken meshes stay hidden in the file, so Update breaks them again and Remove restores them. Off, the pieces carry what rejoins them.</td><td></td></tr>
+      <tr><td><span class="ui">Create fracture</span></td><td>Write the fracture into the model as one undo step</td><td></td></tr>
+      <tr><td><span class="ui">Update</span></td><td>Write the draft over the opened fracture, as one undo step</td><td></td></tr>
+      <tr><td><span class="ui">Remove</span></td><td>Take the fracture out as one undo step: the whole meshes come back, and its bones, bodies, rig and field go</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Four quick starts</h3>
+<p>The four buttons at the top of <span class="ui">Start</span> set the push, the release and <span class="ui">Loosen</span> in one press. Each is a place to start from.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Quick start</th><th>What it sets up</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Explosion</span></td><td>A blast, and every piece let go at once</td></tr>
+      <tr><td><span class="ui">Collapse</span></td><td>No push; the pieces are loosened and let go from the bottom up over 1 s, so the mass slumps from its base</td></tr>
+      <tr><td><span class="ui">Implosion</span></td><td>A pull toward the centre, the pieces let go from the centre outward over 0.5 s</td></tr>
+      <tr><td><span class="ui">Crumble</span></td><td>No push; the pieces are loosened and let go from the top down over 2 s</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>With <span class="ui">Meshes</span> on (<kbd>1</kbd>), click the meshes to break in the view. <kbd>Shift</kbd> adds one, and a drag catches several. <span class="ui">From Mesh</span> takes the ones picked in the Mesh workspace instead.</li>
+  <li>Set how they break: <span class="ui">Pieces</span> for how many and <span class="ui">Smaller near the centre</span> for where they are smaller, or <span class="ui">Slices</span> and its planes. The view draws the draft again after each change. <span class="ui">Exploded view</span> pulls it apart to look inside.</li>
+  <li>Decide what stays. Switch to <span class="ui">Pieces</span> (<kbd>2</kbd>), pick pieces and press <span class="ui">Static</span> (<kbd>S</kbd>), or use a rule such as <span class="ui">Below a height</span>.</li>
+  <li>Under <span class="ui">Start</span>, press a quick start, then choose the animation and the moment it goes off in. If the model has no Death animation, the tool adds one of three seconds.</li>
+  <li>Press <span class="ui">Simulate</span> and watch. Move the centre in the view (<kbd>W</kbd>), drag the handle on its rim to set its reach, change the strength, and simulate again. If pieces are still moving at the end, the panel offers to lengthen the animation.</li>
+  <li>Press <span class="ui">Create fracture</span>. The box above that button names the animation the blast is baked into. Ticked, as it comes, it has the blast written into that animation as keys, so that a game with no physics plays it.</li>
+</ol>
+<div class="note"><p><strong>A fracture can be opened again.</strong> The panel lists the fractures in the model. Click one to get its settings back, change them and press <span class="ui">Update</span>, or take it out with <span class="ui">Remove</span>. <span class="ui">Keep the whole meshes, for Update and Remove</span> is what makes that exact: the unbroken meshes stay in the file, hidden. What <span class="ui">Create fracture</span> makes is ordinary physics, so the <a href="physics.html">Physics</a> workspace shows its bodies and its bake like any other.</p></div>
+
+<h2 id="extents">Extents</h2>
+<p>Every model states boxes around itself: one for the model, one for each animation, one for each geoset. A game reads them to decide whether the model is on screen and whether a click has hit it. A box that is too small makes a model vanish at the edge of the screen or hard to select, and a box left from before an edit no longer fits. <span class="ui">Extents</span> draws the stated boxes around the model as it plays, beside the ones that measuring it again gives.</p>
+<figure class="shot">
+  <img src="../img/workshop-extents.webp" width="1600" height="900" loading="lazy" alt="Extents on a hero playing his second animation: coloured boxes and spheres around the figure, blue for the model, green for the animation, grey for the geosets and orange for the measured ones. The panel has the Show ticks, the Measurement options, the model's stated and measured sizes, a table of animations with a size, an Off by figure and an In model tick for each, and the Recompute Extents button.">
+  <figcaption>Stated against measured. The model's stated box, in blue, is 162 by 237 by 323 units. Measured over every animation, in orange, it comes to 534 by 513 by 528. The <span class="ui">Off by</span> column says how far each animation's stated box is from its measured one.</figcaption>
+</figure>
+<p>Saving and exporting measure the boxes again by themselves, so a model saved from here does not go out with stale ones. What the tool adds is the sight of them and a say in how they are measured: whether what the emitters throw counts, how much room to leave, which geosets and which animations to leave out. While this tab is open, saving and exporting measure this way too.</p>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Model</span></td><td>The model&#x27;s own box: every animation&#x27;s together</td></tr>
+      <tr><td><span class="ui">Animation</span></td><td>The box of the animation the viewport plays</td></tr>
+      <tr><td><span class="ui">Geosets</span></td><td>Each geoset&#x27;s box, around its vertices at rest</td></tr>
+      <tr><td><span class="ui">Measured</span></td><td>What Recompute would write, drawn beside each stated box it differs from</td></tr>
+      <tr><td><span class="ui">Bound spheres</span></td><td>The sphere each box states: its radius, about the box&#x27;s centre</td></tr>
+      <tr><td><span class="ui">Particles</span></td><td>Count what each particle emitter throws, where the animation shows it. A Warcraft III emitter by its cone, speed, gravity and lifespan; any other by where it stands</td></tr>
+      <tr><td><span class="ui">Ribbons</span></td><td>Count each ribbon&#x27;s span above and below its node, where the animation shows it. A Warcraft III ribbon whole; any other by where it stands</td></tr>
+      <tr><td><span class="ui">Conservative</span></td><td>Err wide: every geoset and emitter counts in every animation, shown there or not, and the pose is sampled four times as often. Slower</td></tr>
+      <tr><td><span class="ui">Padding</span></td><td>Grow each animation&#x27;s box, and so the model&#x27;s, on every side by this share of its longest side</td></tr>
+      <tr><td><span class="ui">Ignored geosets</span></td><td>A ticked geoset is left out of every animation&#x27;s box and the model&#x27;s: a floor, a backdrop, a glow. It keeps its own box</td></tr>
+      <tr><td><span class="ui">Off by</span></td><td>How far the animation's stated box is from its measured one, in units. It is written in the measured boxes' colour where the gap is wide enough to matter.</td></tr>
+      <tr><td><span class="ui">In model</span></td><td>Unticked, the animation keeps its own box and is left out of the model&#x27;s: a death that throws the body far</td></tr>
+      <tr><td><span class="ui">Recompute Extents</span></td><td>Write the measured boxes over the stated ones, as one step Undo takes back</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>Open the tool. It measures at once, and wherever a stated box differs from its measured one, the measured one is drawn beside it.</li>
+  <li>Click an animation's row to play it, and see the model inside that animation's box. The <span class="ui">Off by</span> column shows which stated boxes are furthest from what was measured.</li>
+  <li>Set how to measure, under <span class="ui">Measurement</span>: tick <span class="ui">Particles</span> and <span class="ui">Ribbons</span> for a model whose effects reach past its meshes, add some <span class="ui">Padding</span>, and tick a floor or a glow in the list of ignored geosets to leave it out.</li>
+  <li>Press <span class="ui">Recompute Extents</span>. When the stated boxes are already exact, the button is dimmed.</li>
+</ol>
+<div class="note"><p><strong>One animation can stretch the model's box.</strong> The model's box is every animation's together, so a death that throws the body far makes it large for all of them. Untick that animation's <span class="ui">In model</span> box: it keeps its own box and is left out of the model's.</p></div>
+
+<h2 id="portrait">Portrait Maker</h2>
+<p>The portrait of a Warcraft III unit, the face in the console at the bottom of the screen, is the model seen through its first camera. The <span class="ui">Portrait Maker</span> turns the view into that camera's viewfinder. It draws the portrait's frame in the game's own shape, darkens what falls outside it, and lights the model as the game lights a portrait. Moving the view moves the camera.</p>
+<figure class="shot">
+  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="The Portrait Maker: the hero's head and shoulders inside a bright frame, the rest of the view darkened, and under the frame the line Portrait 0.08 by 0.0856, 144 by 154 px at 1080p. The panel has the sections Camera, Lens, Placement, Pose and Studio.">
+  <figcaption>A new portrait camera on the hero. The frame is the portrait's shape in the game, and the line under it gives its size on a 1080p screen. The ribbon's group has <span class="ui">New Camera</span> and <span class="ui">Frame Subject</span>.</figcaption>
+</figure>
+<p>The mouse works the camera directly. In the viewport: right-drag orbits the camera, left- or middle-drag slides it, the wheel moves it closer or further, and Shift with the wheel zooms the lens. <span class="ui">Undo</span> takes a move back.</p>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">New Camera</span></td><td>Add a camera aimed at the subject&#x27;s head and shoulders, as the game&#x27;s own portraits are, and look through it. It goes first: the game looks through the first camera.</td><td></td></tr>
+      <tr><td><span class="ui">Make Portrait Camera</span></td><td>Swap this camera into the first camera&#x27;s place, so the game&#x27;s portrait looks through it</td><td></td></tr>
+      <tr><td><span class="ui">Field of view (°)</span></td><td>The field of view the model stores. The game narrows it to the portrait&#x27;s shape, which the viewport shows.</td><td></td></tr>
+      <tr><td><span class="ui">Near clip</span><br><span class="ui">Far clip</span></td><td>Nothing nearer the camera than this is drawn. Nothing further from the camera than this is drawn</td><td></td></tr>
+      <tr><td><span class="ui">Position</span><br><span class="ui">Target</span></td><td>Where the camera stands, in model units. The point the camera looks at, in model units</td><td></td></tr>
+      <tr><td><span class="ui">Frame Subject</span></td><td>Aim the camera at the subject&#x27;s head from where it looks now, close enough for head and shoulders to fill the portrait</td><td class="keys"><kbd>Z</kbd></td></tr>
+      <tr><td><span class="ui">Face Front</span></td><td>Put the camera straight in front of the target, level with it, as far away as it is</td><td></td></tr>
+      <tr><td><span class="ui">Level</span></td><td>Raise or lower the camera to the target&#x27;s height, keeping its distance and direction</td><td></td></tr>
+      <tr><td><span class="ui">Sequence</span></td><td>The animation the subject plays</td><td></td></tr>
+      <tr><td><span class="ui">Game&#x27;s Pick</span></td><td>Play what the game&#x27;s portrait plays: Portrait, or Stand when the model has none</td><td></td></tr>
+      <tr><td><span class="ui">Talk</span></td><td>Play Portrait Talk, which the game plays while the unit speaks</td><td></td></tr>
+      <tr><td><span class="ui">Portrait lighting</span></td><td>Light the model as the game lights its portrait, with the DNC Lordaeron Portrait rig and the portrait environment map, while this tool is open</td><td></td></tr>
+      <tr><td><span class="ui">Mask</span></td><td>How dark the viewport is outside the portrait</td><td></td></tr>
+      <tr><td><span class="ui">Thirds</span></td><td>Divide the portrait into thirds, to help place the subject</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>If the model has no camera, or its first camera was not made for a portrait, press <span class="ui">New Camera</span>. The new camera aims at the head and shoulders and becomes the first one.</li>
+  <li>Under <span class="ui">Pose</span>, choose what the unit does in its portrait: <span class="ui">Game&#x27;s Pick</span> plays what the game plays, and <span class="ui">Talk</span> what it plays while the unit speaks.</li>
+  <li>Frame the shot. Orbit, slide and move closer with the mouse, or use <span class="ui">Frame Subject</span>, <span class="ui">Face Front</span> and <span class="ui">Level</span>. The buttons under <span class="ui">Field of view (°)</span> set the lens by its focal length.</li>
+  <li>To look through another of the model's cameras, pick it in the box at the top of <span class="ui">Camera</span>. The one marked <span class="ui">(portrait)</span> is the game's. <span class="ui">Make Portrait Camera</span> gives that place to the camera you are looking through.</li>
+</ol>
+<div class="note"><p><strong>A portrait file beside the model wins.</strong> When a file of the same name ending in <code>_Portrait</code> stands beside the model, the game shows that file in the portrait instead, and its camera is the one that counts. The panel says so when it finds one. And a camera that hangs from a node, or has nodes hanging from it, can be moved only in <a href="nodes.html">Nodes</a>.</p></div>
 
 <p class="next"><a href="tutorial-house.html">Next: the tutorial, a house from a box</a></p>
 

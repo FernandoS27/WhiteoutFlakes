@@ -32,6 +32,10 @@
   "soft.title": "Un corpo morbido per l'elementale dell'acqua",
   "soft.text": "L'Elementale dell'Acqua si muove come qualsiasi creatura fatta di ossa. Qui viene reso morbido: un'onda corre sulla sua pelle, il braccio si allunga mentre sferra il pugno, il corpo si alza da una pozza alla nascita e cola giù in fili alla morte, e una cottura scrive tutto questo come chiavi che un gioco sa riprodurre.",
   "soft.meta": "{{UIT:ribbon.mode.workshop}} · sedici passi · l'elementale è nella cartella samples, prima e dopo",
+  "sword.alt": "Il cavaliere visto di fronte con la spada a due mani tenuta dritta davanti al petto in entrambi i pugni, e lo scheletro disegnato sopra in bianco.",
+  "sword.title": "Una spada in mano al cavaliere",
+  "sword.text": "Un cavaliere arriva con la spada sospesa in aria al suo fianco. Un vincolo mette la spada nella mano, una chiave ne sistema l'impugnatura e viene copiata in ogni animazione, altre due la dividono tra le due mani, una la lascia andare, e la fisica del modello la lascia cadere accanto al corpo quando il cavaliere muore.",
+  "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}} e {{UIT:ribbon.mode.physics}} · quindici passi · il cavaliere è nella cartella samples, prima e dopo",
 
   "how.p1": "I passi seguono delle registrazioni, e ognuno nomina che cosa è stato premuto e perché funziona. Se le parti della finestra ti sono nuove, leggi prima <a href=\"index.html\">La finestra</a> e <a href=\"navigation.html\">Muoversi nella vista</a>."
 }

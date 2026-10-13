@@ -141,8 +141,17 @@
 <a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
 <a class="sec" href="workshop.html#for">它的用途</a>
 <a class="sec" href="workshop.html#tools">工具</a>
-<a class="sec" href="workshop.html#controls">动画迁移的控件</a>
-<a class="sec" href="workshop.html#work">工作流程</a>
+<a class="sec" href="workshop.html#anim-transfer">动画迁移</a>
+<a class="sec" href="workshop.html#track-sets">轨道集</a>
+<a class="sec" href="workshop.html#pose-stages">姿势阶段</a>
+<a class="sec" href="workshop.html#anim-layers">动画层</a>
+<a class="sec" href="workshop.html#reduce-keys">精简关键帧</a>
+<a class="sec" href="workshop.html#soft-body">软体</a>
+<a class="sec" href="workshop.html#scene-rescale">场景缩放</a>
+<a class="sec" href="workshop.html#scene-merge">场景合并</a>
+<a class="sec" href="workshop.html#fracture">破碎</a>
+<a class="sec" href="workshop.html#extents">范围</a>
+<a class="sec" href="workshop.html#portrait">头像制作</a>
 </div>
 </div>
 <div class="nav-group stay open">
@@ -245,6 +254,26 @@
 <a class="sec" href="tutorial-soft.html#bones">16. 看看骨骼</a>
 <a class="sec" href="tutorial-soft.html#next">接下来</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>骑士手中的剑</a>
+<a class="sec" href="tutorial-sword.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-sword.html#open">1. 打开骑士</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 找到剑的骨骼</a>
+<a class="sec" href="tutorial-sword.html#link">3. 把剑链接到双手上</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 看它跟着手走</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 把剑柄放进拳头里</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 下一个动画：复制关键帧</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 其余所有动画：多重复制关键帧</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. 让链接可以设置关键帧</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1 里的两只手</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1：手松开</a>
+<a class="sec" href="tutorial-sword.html#physics">11. 示例的物理里有什么</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 模拟死亡</a>
+<a class="sec" href="tutorial-sword.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-sword.html#keys">14. 写成关键帧的死亡</a>
+<a class="sec" href="tutorial-sword.html#save">15. 保存</a>
+<a class="sec" href="tutorial-sword.html#next">接下来</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -290,6 +319,12 @@
     <span class="card-title">水元素的软体</span>
     <span class="card-text">水元素动起来和任何一个靠骨骼驱动的生物一样。在这里它变软了：一道波涌过它的表皮，手臂随着出拳拉长，它在诞生时从一片水滩里升起，在死亡时化成一条条液丝流淌下来，烘焙再把这一切写成游戏能播放的关键帧。</span>
     <span class="card-meta">工坊 · 十六步 · 水元素在 samples 文件夹里，做之前和做之后的都有</span>
+  </a>
+  <a class="card" href="tutorial-sword.html">
+    <img src="../img/sword-done.webp" width="740" height="840" loading="lazy" alt="从正面看的骑士，双拳把双手剑竖握在胸前，身上用白色绘制着骨架。">
+    <span class="card-title">骑士手中的剑</span>
+    <span class="card-text">一个骑士，它的剑却悬在身旁的半空中。一个约束把剑放进手里，一个关键帧把剑柄放进拳头并被复制到每一个动画，另外两个让两只手分担它，还有一个让手松开它，骑士死去时，模型的物理让它落在骑士身旁。</span>
+    <span class="card-meta">节点、动画和物理 · 十五步 · 骑士在 samples 文件夹里，做之前和做之后的都有</span>
   </a>
 </div>
 

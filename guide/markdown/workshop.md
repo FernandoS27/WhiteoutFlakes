@@ -25,49 +25,502 @@ There are eleven, in three groups: *Animation*, *Scene* and *Camera*.
 
 | Tool | What it does |
 |---|---|
-| *Anim Transfer* | Plays another model's animations on this model's skeleton, and brings over the ones you choose. The two skeletons do not have to match: the tool pairs their bones, and you correct the pairs it got wrong. |
-| *Track Sets* | Groups tracks that an animation plays on a layer of its own, over the rest of the animation, as StarCraft II's split-body animations do. The StarCraft II export writes them. Other formats play every track together. |
-| *Pose Stages* | Constraints, IK and physics that run on the pose after the animation, in this order. An export bakes them into keys. |
-| *Anim Layers* | Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation. |
-| *Reduce Keys* | Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply. |
-| *Soft Body* | Makes a part of the model soft. Its skin rides lumps the tool makes, effects such as a ripple, a jiggle, a swell or a melt are laid over the animations, and a bake writes what the lumps do as keys on bones, which any game plays. The tutorial [A soft body for the water elemental](tutorial-soft.md) goes through it. |
-| *Scene Rescaler* | Makes the whole model bigger or smaller: its meshes, nodes and animations, and its particle, ribbon and PopcornFX emitters with them. The viewport can preview it; the model changes only on Rescale. |
-| *Scene Merger* | Brings another model into this one under a group you can select, move, turn and scale. Picking one opens Merge Options, where you choose which of its parts and animations come and how, and what shows when; Shift merges it at once on the defaults. Click a group in the viewport to select it. |
-| *Fracture* | Breaks the picked meshes into pieces, along planes you place or around a centre. Each piece gets a bone of its own, which physics moves or you key, and a blast can be played on the draft before any of it is made part of the model. |
-| *Extents* | The boxes a model states around itself, each animation and each geoset: what a game culls and picks it by. The viewport draws them around the model as it plays, beside what measuring it again gives. Saving and exporting measure them too; here the model changes only on Recompute. |
-| *Portrait Maker* | Frames the unit's portrait as the game's console shows it: the viewport looks through the portrait camera, what is outside the portrait is masked, and the model is lit by the portrait's own lighting. Moving the view moves the camera. |
+| [*Anim Transfer*](#anim-transfer) | Plays another model's animations on this model's skeleton, and brings over the ones you choose. The two skeletons do not have to match: the tool pairs their bones, and you correct the pairs it got wrong. |
+| [*Track Sets*](#track-sets) | Groups tracks that an animation plays on a layer of its own, over the rest of the animation, as StarCraft II's split-body animations do. The StarCraft II export writes them. Other formats play every track together. |
+| [*Pose Stages*](#pose-stages) | Constraints, IK and physics that run on the pose after the animation, in this order. An export bakes them into keys. |
+| [*Anim Layers*](#anim-layers) | Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation. |
+| [*Reduce Keys*](#reduce-keys) | Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply. |
+| [*Soft Body*](#soft-body) | Makes a part of the model soft. Its skin rides lumps the tool makes, effects such as a ripple, a jiggle, a swell or a melt are laid over the animations, and a bake writes what the lumps do as keys on bones, which any game plays. The tutorial [A soft body for the water elemental](tutorial-soft.md) goes through it. |
+| [*Scene Rescaler*](#scene-rescale) | Makes the whole model bigger or smaller: its meshes, nodes and animations, and its particle, ribbon and PopcornFX emitters with them. The viewport can preview it; the model changes only on Rescale. |
+| [*Scene Merger*](#scene-merge) | Brings another model into this one under a group you can select, move, turn and scale. Picking one opens Merge Options, where you choose which of its parts and animations come and how, and what shows when; Shift merges it at once on the defaults. Click a group in the viewport to select it. |
+| [*Fracture*](#fracture) | Breaks the picked meshes into pieces, along planes you place or around a centre. Each piece gets a bone of its own, which physics moves or you key, and a blast can be played on the draft before any of it is made part of the model. |
+| [*Extents*](#extents) | The boxes a model states around itself, each animation and each geoset: what a game culls and picks it by. The viewport draws them around the model as it plays, beside what measuring it again gives. Saving and exporting measure them too; here the model changes only on Recompute. |
+| [*Portrait Maker*](#portrait) | Frames the unit's portrait as the game's console shows it: the viewport looks through the portrait camera, what is outside the portrait is masked, and the model is lit by the portrait's own lighting. Moving the view moves the camera. |
 
 Most of them share one habit, which their own descriptions repeat: the view previews the result while the form is being filled in, and the model changes only when the tool's main button is pressed. That press is one step for *Undo*.
 
-<a id="controls"></a>
-## The controls of Anim Transfer
+Each tool has a section of its own below, in the menu's order: what it is for, a picture of it at work, the controls that matter most, and how the work goes. The names in the table lead there.
 
-*Anim Transfer* is the tool the Workshop opens on, and the one with the most to set. The other tools' forms are short, and every control in them has a tooltip.
+> **Selected nodes.** *Track Sets*, *Pose Stages*, *Reduce Keys* and *Soft Body* can act on the nodes that are selected, and the Workshop's view draws no nodes to click. Select them in [Nodes](nodes.md) first: the selection is still there when you come back.
+
+<a id="anim-transfer"></a>
+## Anim Transfer
+
+*Anim Transfer* takes animations from another model, the **donor**, and plays them on this model's skeleton. Nothing is copied key for key. Each animation is played on the donor, and what its bones do is written again as keys for the bones of this model they are paired with. So a donor of another size, with other bone names, or modelled in another rest pose can still be used.
+
+![Anim Transfer with a donor picked. In the view the hero is in a walking pose taken from the donor. The panel names the donor and lists its animations with a tick on each, then the options and the Transfer button, and under them the Equivalence table: this model's bones on the left, the donor's on the right.](../../resources/guide/img/workshop-anim-transfer.webp)
+
+A donor picked. The view plays the donor's `Walk` on this model. In the *Equivalence* table each bone of this model has the donor bone that drives it beside it; the line above the table reads 93 of 163 matched.
+
+The donor can be a file on disk, a model out of a game's archives, or a model open in another tab. The ribbon's *Workshop* group repeats the first two and *Transfer*.
+
+### The controls that matter most
 
 | Control | What it does |
 |---|---|
 | *Pick model* | A .wem, .mdx, .mdl, .m3, .m2, Diablo III .acr or .app, or glTF file to take animations from. |
 | *From storage* | Open the Storage Explorer and double-click a model there (.mdx, .mdl, .m2 or .m3) to take its animations. Its textures and animation files are read from the same storage. |
+| *From open tab* | A model open in another tab is the donor. |
+| *All anims* *Selected anims* | Every animation of the donor comes over. Only the animations checked in the list come over. |
 | *Add* | Every animation is added beside this model's own, even where one has the same name. |
 | *Union* | An animation of this model with the same name is replaced where it stands; the others are added. |
 | *Replace* | This model's animations are replaced by the ones brought: one with the same name keeps its place, and the rest of this model's are removed. |
 | *Root motion* | The body carries the donor's travel, scaled by the two figures' heights. |
 | *Match bind pose* | Each bone is first turned to point where the donor's bone points at rest, so a T-pose donor does not push an A-pose figure's arms into its body. |
+| *Scale keys* | Scale animation comes over as the donor's ratio to its own rest. |
 | *From Stand* | Measure the motion from both models' Stand at its first frame instead of from their bind poses, when the two Stands are more alike than the two binds. A bind is whatever the rig was modelled in; a Stand always stands. |
 | *Equivalence* | Which of the donor's nodes drives each node of this model. Click a donor to change it; right-click it to clear it. |
 | *Auto match* | Match every node again by name and by what the rig says each bone is, dropping the changes made by hand. |
+| *All nodes* | Also list attachments, emitters and the other nodes a transfer never drives. |
 | *Preview* | Play the highlighted animation on this model, transferred with these settings, without changing the model. |
 | *Transfer* | Bring the animations over, as one step of undo. |
 
-<a id="work"></a>
-## How the work goes
+### How the work goes
 
-1. Pick the tool, from the ribbon's menu or the panel's box.
-2. For *Anim Transfer*: pick the donor model, from disk or out of a game's archives.
-3. Tick the animations to bring, and choose whether they are added, merged by name, or replace the model's own.
-4. Look down the *Equivalence* table. A row with no donor gets no motion. Click its donor cell to give it one.
+1. Pick the donor: a file with *Pick model*, a model out of a game's archives with *From storage*, or a model open in another tab with *From open tab*. The panel names it and counts its nodes and its animations.
+2. Click an animation in the list. The view plays it on this model, transferred with the settings as they stand. Nothing in the model has changed yet.
+3. Choose what comes: *All anims*, or *Selected anims* and a tick on each one that is wanted. Then choose how they land among this model's own: *Add*, *Union* or *Replace*.
+4. Look down the *Equivalence* table. The line above it counts the bones that were paired. A row that reads *(none)* gets no motion: click its donor cell to give it a donor, and right-click a cell to clear a pair that is wrong. *Auto match* starts the pairing again.
 5. Tick *Preview*, play an animation (<kbd>/</kbd>), and when it looks right press *Transfer*.
 
+> **What a transfer leaves behind.** It moves bones and helpers and nothing else. The donor's meshes, materials, effects and global sequences stay where they are: the [Scene Merger](#scene-merge) is the tool that brings those. *From Stand* is off as the tool opens. Tick it when the result leans or twists and the two models were modelled in different rest poses, and judge it in the preview.
+
+<a id="track-sets"></a>
+## Track Sets
+
+A **track set** is a named group of tracks: the tracks of the nodes you put in it. An animation that uses a set plays those tracks on a layer of their own, at a priority of their own, over the rest of the animation. It is how StarCraft II lets a unit's legs go on walking while the rest of it attacks: split-body animation.
+
+![Track Sets with one set, LowerBody, of 30 tracks used by 1 animation. Under it the list of animations, with Walk A ticked at a set priority of 1 over a default of 0, and at the bottom the tree of nodes with a box on each row.](../../resources/guide/img/workshop-track-sets.webp)
+
+A set named `LowerBody`, holding the tracks of the legs. `Walk A` plays it one priority above its own default, so where the walk and another animation play at once, the legs follow the walk.
+
+Only the StarCraft II export (.m3) writes track sets. Every other format plays all of an animation's tracks together, so a set changes nothing in a Warcraft III file. Inside the program a set has a second use: a layer of [Anim Layers](#anim-layers) can be limited to one.
+
+### The controls that matter most
+
+| Control | What it does |
+|---|---|
+| *Add* | Add a new, empty track set. |
+| *Remove* | Remove this track set, and take it off every animation that plays it. |
+| *Name* | The set's name. The export names its layer after the animation and the set, as in Walk_LowerBody. |
+| *Used by animations* | A checked animation plays this set's tracks on a layer of its own at the set's priority, and every other track at its default priority. Where two animations play at once, each track plays the one it has the higher priority in. |
+| *Set* | The priority this animation plays the set's tracks at. |
+| *Default* | The priority this animation plays every other track at: the default track set. |
+| *SC2 priorities* | Set every animation's default priority from its name, as the StarCraft II Art Tools do: Stand 3, Walk 5, Attack 9, Death 11, GL loops 12. |
+| *Tracks* | Check the tracks this set holds. A node's box takes all of its tracks; open a node to pick them one by one. |
+| *Add selection* *Remove selection* | Add the nodes selected in the viewport, with their tracks. Take the nodes selected in the viewport out of this set. |
+| *Members only* | List only the nodes with a track in this set. |
+
+### How the work goes
+
+1. Press *Add* and give the set a *Name*.
+2. Under *Tracks*, tick the nodes whose tracks belong to it. A node's box takes all of its tracks; open the node to tick them one by one. *Add selection* ticks the nodes that are selected.
+3. Under *Used by animations*, tick each animation that plays the set, and give it its priority in the *Set* column. *Default* is the priority that animation plays every other track at.
+4. For StarCraft II's own numbers, press *SC2 priorities*: it sets every animation's default from its name.
+
+<a id="pose-stages"></a>
+## Pose Stages
+
+A **pose stage** changes the pose after the animation has made it: a constraint that holds one node to another, inverse kinematics that bends a limb until its end reaches a goal, a spring that lets nodes lag behind, a ragdoll, a cloth. This tool lists a model's stages in the order they run, adds the ones that are not constraints, and sets them up.
+
+![Pose Stages after Add IK from rig: four stages in the list, one for each leg and each arm, all marked Limb IK. Under the list the first stage's form: its name, an Enabled tick, the three bones it drives, the goal helper it reads, and the buttons Drive the selection, Read the selection and Remove stage.](../../resources/guide/img/workshop-pose-stages.webp)
+
+*Add IK from rig* found two legs and two arms. The first stage drives a thigh, a calf and a foot, and reads the goal helper the button made at the foot.
+
+The stages run inside the program, on every frame it draws. A file for a game holds keys and nothing else, so an export bakes what the stages do into keys. How much of a stage is applied can change over time. Its weight is keyed in the Curve Editor, under the first node it drives.
+
+### The controls that matter most
+
+| Control | What it does |
+|---|---|
+| *Add stage* | A new stage driving the selected nodes, in the order they were picked. The kinds it offers are *Limb IK*, *Chain IK*, *Spring*, *Ragdoll* and *Cloth*. |
+| *Add IK from rig* | A limb IK stage for every arm and leg the rig names, each with a goal helper at its hand or foot |
+| *Enabled* | Off, the stage does nothing and keeps its settings. |
+| *Drive the selection* | The selected nodes become the ones this stage writes, root first |
+| *Read the selection* | The selected nodes become its targets: the aim or goal first, then the up or pole |
+| *Stiffness* *Damping* *Gravity* | A *Spring*'s own settings: how hard it pulls back to where the animation carries it, how soon its swing dies down, and how much gravity pulls on it. A *Ragdoll* and a *Cloth* have *Gravity* alone. |
+| *Remove stage* | Takes the stage out of the model, with the keys of its weight. |
+
+### How the work goes
+
+1. For arms and legs, press *Add IK from rig*. Each arm and leg the rig identifies gets a stage, and a goal helper at its hand or foot. Move or key that helper, in [Nodes](nodes.md) or [Animations](animations.md), and the limb bends to reach it.
+2. For any other stage, first select the nodes it drives, in the order they should be driven. Then open *Add stage* and choose its kind.
+3. Click a stage in the list to open its form. *Drive the selection* and *Read the selection* put the selection in place of what it writes and of what it reads.
+4. Play an animation (<kbd>/</kbd>) and watch the stage at work.
+
+> **Constraints are made somewhere else.** A constraint is edited on its node, in the Nodes workspace's Edit tab. They are listed here too, in their place in the order. Ragdoll and cloth need the viewer's physics: an export without it reports the stage and leaves it out.
+
+<a id="anim-layers"></a>
+## Anim Layers
+
+*Anim Layers* makes a new animation out of the ones a model has. One of them is the **main** animation. The others are **layers** laid over it: each lays all of its own tracks or only some of them, each for a stretch of time, and each at a weight that can change as it plays. A wave of the hand laid over a walk, an attack that fades in over a stand. What the view shows is what *Bake as new animation* writes.
+
+![Anim Layers: the hero in a pose mixed from two animations. Under the view, a strip of bars on a time ruler: the new animation at the top, then the main animation, Stand, then two layers, Attack W and Custom S Start. The panel shows the main animation, the list of layers, the picked layer's settings, the graph of its weight and the Bake section.](../../resources/guide/img/workshop-anim-layers.webp)
+
+`Stand` as the main animation, with `Attack W` laid over a part of it, and a third animation mirrored, reversed and at double speed. Each is a bar on the strip under the view. The top bar is the animation the bake will write.
+
+The strip is the quickest way to arrange them. Drag a bar to move it · an end to repeat it · Shift+end to rescale it · a top corner to blend it · right-click for more. The panel holds the same settings as numbers, for the bar that is picked.
+
+### The controls that matter most
+
+| Control | What it does |
+|---|---|
+| *Main animation* | The animation the layers are laid over: every track at full weight inside its bar, the rest pose outside it |
+| *Length* | How long the new animation is; until you change it, it ends where the last bar ends |
+| *Add layer* | Lay another of the model's animations over the main one. Each layer is laid over the ones listed before it. |
+| *Tracks* | Which of the animation's tracks the layer lays: all of them, a track set's (made with the Track Sets tool), or one of the animation's own sub-tracks. A track it does not key is left to the layers below |
+| *Start* | Where the bar starts on the new animation; before it the layer lays nothing. A negative start begins it part way in |
+| *Length* | How long the bar plays: past one cycle it repeats, or holds its last frame |
+| *Speed* | How fast the animation plays in its bar: 50 percent is half speed and twice as long |
+| *Repeat* | Past one cycle the animation starts again; off, it holds its last frame |
+| *Reverse* | Play the animation backwards |
+| *Mirror* | Play each bone's motion on its mirror bone, reflected across the Skin workspace's mirror axis |
+| *Blend in* *Blend out* | How long the layer takes to ease in at its bar's start and out at its end, on top of its weight |
+| *Weight* | How much of the layer shows, from 0 to 1, as a line over the length of the new animation. The box under it says how the line runs between two keys: *Linear*, *Ease* or *Step*. |
+| *Key* | Key the selected layer's weight at the playhead, at the value it has there |
+| *Add* | Click the selected layer's weight line to key it there, and drag to place the key |
+| *Bake as new animation* | Write what the viewport shows over the whole length into a new animation, as one undo step. The layers stay, to bake again |
+
+### How the work goes
+
+1. Choose the *Main animation*.
+2. Open *Add layer* and choose an animation to lay over it. Add as many as the result needs: each is laid over the ones listed before it.
+3. Pick a layer, in the list or on the strip, and say what it lays under *Tracks*: all of its tracks, a track set's, or one sub-track. Then place its bar: where it starts, how long it runs, how fast, and how long it takes to blend in and out.
+4. Play (<kbd>/</kbd>) and watch. To change a layer's strength over time, press *Key* at the playhead, or switch *Add* on and click the layer's weight line.
+5. Give the new animation a name under *Bake* and press *Bake as new animation*.
+
+> **The layers are the tool's; the bake is the model's.** A bake adds one animation to the model, as one step for *Undo*. The arrangement of bars is not part of the model. It stays in the tool while the tab is open, to change and bake again, and a saved file does not keep it.
+
+<a id="reduce-keys"></a>
+## Reduce Keys
+
+*Reduce Keys* takes keys out of the animations where nobody would see the difference. Give it a tolerance, a distance set as a share of the model's height, and it removes every key it can while nothing the model draws moves further than that, in any frame. Fewer keys make a smaller file and tracks that are easier to edit.
+
+![Reduce Keys at work: the hero covered in dots, and the panel with the tolerance at 0.100 %, the Search and Measure boxes, the scope, the result reading Keys: 429024 to 117170, 72.7 % fewer, the Reduced and Original choices, the Apply button, and a table of bones with their keys before and after.](../../resources/guide/img/workshop-reduce-keys.webp)
+
+The tolerance as it comes, on a hero: 429,024 keys become 117,170, and nothing moves further than a tenth of a percent of his height. The dots are the points that move the most.
+
+The tool starts as soon as it opens, and again whenever a setting changes. It works on a copy, and the view plays that copy. A dot marks each point that moves by more than half the tolerance, and the *Bones* table lists every bone with its keys before and after and the furthest it moves.
+
+### The controls that matter most
+
+| Control | What it does |
+|---|---|
+| *Tolerance* | How far anything the model draws may move, as a share of its height. 0.1 percent is the default: about a tenth of a unit on a Warcraft III hero. |
+| *Search* | Balanced removes the cheapest key anywhere first. Fewest keys finds the fewest keys each track can keep, and takes longer. |
+| *Measure* | Skeleton bounds everything each bone carries. Mesh skins each bone's outermost vertices: tighter, so more keys go, and slower. |
+| *Keep keys on shared poses* | First removes a time from every bone at once, so the keys that stay line up as poses. Easier to edit, larger to store. |
+| *Refit curve tangents* | On a Hermite or Bezier track, refits the tangents facing a removed key so the curve keeps its shape. |
+| *All animations* *Chosen animations* | Which animations are reduced: all of them, or the ones ticked in the list that opens. |
+| *Only the selected nodes* | Only the selected nodes' tracks lose keys; every other track keeps all of its keys. |
+| *Reduced* *Original* | What the view plays: the reduced copy, or the model as it is, to compare the two. |
+| *Apply* | Writes the reduction into the model as one step, which Undo takes back. |
+
+### How the work goes
+
+1. Open the tool. It reduces at once, on a copy, and the *Result* section fills in: the keys before and after, and the largest move.
+2. Play an animation (<kbd>/</kbd>) and switch between *Reduced* and *Original*. While you cannot tell them apart, the tolerance is not too wide.
+3. Move the *Tolerance* to trade keys against exactness, or narrow the scope to some animations or to the selected nodes. Every change reduces again. A click on a row of the *Bones* table selects that bone.
+4. Press *Apply*.
+
 > **One of these tools is also reachable from where it is needed.** *Reduce Keys* in the [Animations](animations.md) ribbon goes straight to the Workshop with *Reduce Keys* picked.
+
+<a id="soft-body"></a>
+## Soft Body
+
+*Soft Body* makes a part of a model soft: a belly that swings, water that ripples, a body that melts into a puddle. A model in a game has only bones, so the tool makes softness out of bones. The part you choose gets **lumps** for its skin to ride, you add **effects** and place them in the animations, and a **bake** writes what each lump does as keys.
+
+![Soft Body on the water elemental: the body drawn blue with a mark at every lump. Under the view, a strip with the animation Stand 1 chosen and a bar for each effect placed in it. The panel shows the Jiggle effect's settings, the Clip section with its Bake button, the Show ticks and a list of problems.](../../resources/guide/img/workshop-soft-body.webp)
+
+A soft body with five effects, shown in `Stand 1`. Each bar on the strip is the stretch of the animation an effect acts in. The panel is on the *Jiggle*; under it, the *Clip* section says this animation is not baked yet.
+
+The model is `WaterElementalDE.wem` from the `samples` folder, after one press of the *Water elemental* quick start. The tutorial [A soft body for the water elemental](tutorial-soft.md) builds the same thing by hand, one effect at a time. This section is the short form.
+
+### The effects
+
+*Add effect* offers nine. An effect acts only where it is placed: as a bar in an animation on the strip, or in every animation, with *In every animation* ticked.
+
+| Effect | What it does |
+|---|---|
+| *Inflate* | Swells the body, or with a negative amount shrinks it toward its bones. It can pulse like a breath or a heartbeat. |
+| *Bulge* | A bump or a dent at a place on the body. It can rise for a while, strike as an impact, or travel along a chain of bones: a swallow. |
+| *Jiggle* | The body swings after its own motion and settles, like jelly, fat or a water balloon. One to a body. |
+| *Wobble* | A slow swing that needs no motion to start it: a jelly's stretch, a sway of the top over the base, or a wave rolling along the body. |
+| *Blobify* | Rounds the body toward a blob built from a ball at each lump. |
+| *Drip* | Strands that run down from where a liquid would gather, and can let their tips go as droplets. One to a body. It adds a mesh and bones of its own to the model. |
+| *Squash & stretch* | Stretches the body at speed and squashes it on a stop or a landing, read from its own motion or keyed by hand. |
+| *Melt* | Melts the body down into a puddle over its bar. Run backward, it raises the body out of one. |
+| *Ripple* | A swell that travels over the body from a place: a single one, or one after another in a steady succession. |
+
+### The controls that matter most
+
+| Control | What it does | Key |
+|---|---|---|
+| *Choose points* | Pick in the view what goes soft: whole meshes, or faces as in Mesh. The points of what is picked are the region. | <kbd>C</kbd> |
+| *Detail* | How many lumps are spread over the surface of the largest bones, three or more each. They add what the bones lack: a wave, a lean, a bump. |  |
+| *Copy every bone* | Copies the bones that could be used as they are too, so no key of the animation ever changes. It costs a bone each. |  |
+| *Make soft body* | Makes the chosen points a soft body, as one undo step. Until something is baked, the model plays as it did. |  |
+| *Paint softness* | Paints how soft each point is. A body starts soft all over, so the brush starts on Subtract: a stroke makes what is under it stiff. Held, Ctrl does the opposite of the brush and Shift smooths. A remake keeps what was painted. | <kbd>B</kbd> |
+| *Add effect* | Adds an effect to the soft body: a swell, a bulge, a jiggle. |  |
+| *Quick start* | One click sets the body's effects and where they act. Each is only a starting point. |  |
+| *Place* | Places the effect over the whole of this animation. |  |
+| *In every animation* | On in every animation that places no span of it. A span placed in an animation takes over there. |  |
+| *Play* | Plays the soft body's effects in the view. | <kbd>/</kbd> |
+| *Bake* | Writes the soft body's motion into the animation as keys. |  |
+| *Unbake* | Puts the animation's keys back as they were before the bake. |  |
+| *Make the lumps real bones* | Adds the copies and the surface lumps to the model as bones: the lanes become skin weights and the baked tracks become keys. It is the way to edit them by hand in Skin or Animations. The soft body is gone afterwards. |  |
+| *Remove* | Removes the soft body: its lumps, its lanes and its softness. The model's skin is its own again. |  |
+
+### How the work goes
+
+1. Press *Choose points* and pick in the view what goes soft: whole meshes, as it comes, or faces. The panel counts the points and says how many lumps it would make for them.
+2. Press *Make soft body*. The model does not move differently yet.
+3. Add effects with *Add effect*, or press *Quick start* for a set of them, already placed.
+4. Choose an animation in the box at the left of the strip. Drag an effect's bar to move it, an end to resize it, a top corner to ease it in or out. *Place*, on an effect's row, lays it over the whole animation.
+5. Press *Play* and change the settings until the body moves as it should. The view is a preview: nothing is written yet.
+6. Press *Bake* for the animation on the strip, or the button under it that bakes every animation that needs it. Until an animation is baked, a file plays it without its soft body.
+
+> **Read the list of problems at the foot of the panel.** It says, among other things, which animations have effects and no bake yet. And think twice before *Make the lumps real bones*. It is the way to edit the lumps by hand, and nothing but *Undo* takes it back: the soft body, its effects and their bars are gone afterwards.
+
+<a id="scene-rescale"></a>
+## Scene Rescaler
+
+The *Scene Rescaler* makes the whole model bigger or smaller by one factor: its meshes, its nodes and its animations, and its emitters with them. Give it the factor, or the height the model should have.
+
+![The Scene Rescaler with a factor of 2 and Preview ticked: the hero drawn at twice his size, so that only the lower half of his robe fits in the view. The panel reads his size now, the factor, the height, the buttons x0.1, x0.5, x2, x10 and Reset, the size after, and the Rescale button.](../../resources/guide/img/workshop-scene-rescale.webp)
+
+A factor of 2, previewed: the hero has outgrown the view. The panel reads the size now and the size after. Nothing changes until *Rescale*.
+
+### The controls that matter most
+
+| Control | What it does |
+|---|---|
+| *Factor* | What every length is multiplied by: 2 doubles the model, 0.5 halves it |
+| *Height* | The height the model should have; the factor follows it |
+| *Reset* | The factor back to 1. The buttons beside it multiply the factor each time they are pressed: *x2* twice is 4. |
+| *Preview* | Show the rescaled model in the viewport before rescaling it |
+| *Rescale* | Rescale the model by the factor, as one step Undo takes back |
+
+### How the work goes
+
+1. Type a *Factor*, or the *Height* the model should have. Either one sets the other.
+2. Tick *Preview* to see the model at its new size in the view.
+3. Press *Rescale*. The button is dimmed while the factor is 1.
+
+<a id="scene-merge"></a>
+## Scene Merger
+
+The *Scene Merger* brings another model into this one: a weapon into a hand, a rider onto a mount, a second creature beside the first. What it brings hangs under one helper node, a **group**, which can afterwards be selected, moved, turned and scaled as one thing.
+
+![The Scene Merger after a merge: the hero, and beside him a small flying machine drawn pink, with a move gizmo on it. The panel lists one group, raven, of 59 nodes and 4 meshes, and under Place its position, its turn and its scale.](../../resources/guide/img/workshop-scene-merge.webp)
+
+A second model, a small flying machine, merged into the hero and stood beside him. The group is selected: it is drawn in the selection's colour and wears the gizmo.
+
+Picking a model does not merge it at once. It opens **Merge Options**, a window in which every part and every animation of the other model can be brought, merged into one of this model's own, or left behind. Hold <kbd>Shift</kbd> while picking to pass the window by and merge on its defaults.
+
+<a id="merge-options"></a>
+### The Merge Options window
+
+The top row says what the merge brings as a whole. The tabs under it go into detail, and the right side previews the row that is selected.
+
+![The Merge Options window, titled Merge raven into kaelthas. A top row with Bring set to Everything, Attach to, Group, and Match the game's scale. Four tabs: Objects with 63 rows, Animations with 8, Visibility, and Summary. The Objects tab lists the other model's nodes as a tree, each with an action, beside a preview of that model. At the bottom, the counts of what the merge will do, and the buttons Defaults, Cancel and Merge.](../../resources/guide/img/workshop-merge-options.webp)
+
+*Objects*: every node and mesh of the other model, and what happens to each. The line at the bottom counts what the merge will do as the tabs stand.
+
+| Part | What it decides |
+|---|---|
+| *Bring* | What the merge brings as a whole. Everything: parts and animations. Animations only: the donor's motion on our skeleton, as Anim Transfer does. Parts only: every node and mesh, its global sequences and none of its animations. A choice you made yourself stays. |
+| *Attach to* | The node of ours the merged group hangs from: a hand for a weapon, a saddle for a rider |
+| *Group* | The name of the helper the merged model hangs from, and the prefix of every node it adds |
+| *Match the game's scale* | Restate a model from another game in this one's units first, the way the viewer draws the two side by side |
+| *Objects* | Every node and mesh of the other model, each with a choice under *Action*: *Add*; *Into*, which merges it into one of this model's nodes; *Skip*; or *Add as helper*. A node merged into one of ours also says how its motion comes: *Transfer*, *Pair* or *Keep ours*. |
+| *Animations* | Each animation of the other model, with a choice under *Becomes*: *New animation*, *Left behind*, or one of this model's own animations to lay it into, stretched to that one's length or as it is. Three buttons above the list set every row at once, and the one pressed last is how the next merge starts. |
+| *Visibility* | What shows in which animation. Two rules decide it for every part, *Donor parts during our animations* and *Our parts during donor animations*, and a cell of the grid set by hand overrules them. |
+| *Summary* | What the merge will do, in counts, and its warnings. Read them before pressing *Merge*. |
+| *Donor* *Result* | The donor as it is, the row selected marked. The model as the merge would leave it, playing the row's animation |
+| *Defaults* | Every choice back to what the merge would do on its own |
+| *Merge* | Merge as the tabs say, as one step Undo takes back |
+
+### The panel's controls
+
+| Control | What it does |
+|---|---|
+| *Merge Model* | Choose a model file (MDX, MDL, WEM, M3, M2, glTF, FBX, OBJ...) to merge into this one |
+| *From storage* | Pick the model to merge in the Storage Explorer |
+| *From open tab* | Merge a model open in another tab, its unsaved edits included. Shift merges it at once, on the defaults. |
+| *Reopen Options* | Undo the last merge and open its options again, every choice as it was |
+| *Groups* | The models merged in this tab, each under its own helper node |
+| *Group from Selected Node* | Make the node selected in the Nodes workspace, and everything under it, a group you can place here |
+| *Forget* | Take the group off this list; the model keeps it |
+| *Move* *Rotate* *Scale* | The gizmo the selected group wears in the view, to move it, turn it or scale it (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>). A group is scaled the same on every axis. |
+| *Position* | Where the group's helper stands; type a place to move the group there |
+| *Turn* | Turn the group about its helper by these angles, in degrees about X, Y and Z |
+| *Scale* | Scale the group about its helper by this factor, its emitters included |
+| *Frame* | Bring the camera to the group |
+| *Drop to Ground* | Move the group so its lowest point stands on the ground |
+
+### How the work goes
+
+1. Press *Merge Model*, *From storage* or *From open tab* and choose the model. Merge Options opens.
+2. In the top row, set *Bring* to what should come, and *Attach to* to the node of this model the group hangs from: a hand for a weapon.
+3. Go through the tabs. Select a row to see it in the preview, and switch the preview between *Donor* and *Result*.
+4. Read the warnings in *Summary* and press *Merge*.
+5. Back in the panel, the group is listed and selected. Place it with the gizmo or with the numbers under *Place*; *Drop to Ground* stands it on the ground. *Reopen Options* takes the merge back and opens the window again with every choice as it was.
+
+> **Merged, and nowhere to be seen?** A model that brings animations is shown where its animations land and hidden in the rest of this model's: that is the rule of the *Visibility* tab as it comes. A model that brings none is shown everywhere. Change the rule, or single cells, in that tab. And the *Groups* list is kept only while the model stays open: it is not saved in the file. After a model is opened again, *Group from Selected Node* makes a node and everything under it a group once more.
+
+<a id="fracture"></a>
+## Fracture
+
+*Fracture* breaks meshes into pieces and sets up everything that makes them fly: a bone for each piece, a body on each bone, a blast to push them, and an animation for it to happen in. You work on a **draft**. The view shows the pieces and plays the blast, and the model is not touched until *Create fracture*.
+
+![Fracture on a small house: the house in sixteen pieces, each a shade of blue, inside the sphere of the blast, with arrows on the pieces for the push they get. The panel shows the sections Meshes, Break, Stays and Start.](../../resources/guide/img/workshop-fracture.webp)
+
+The draft of a house in 16 pieces. The sphere is the blast's reach, and each arrow the push a piece gets. The ribbon's group holds *Meshes*, *Pieces*, *Frame* and *Simulate*.
+
+The house is `SimpleHousePainted.wem` from the `samples` folder. The panel is long, and its sections fold. They stand in the order the work goes.
+
+### The panel's sections
+
+| Section | What it holds |
+|---|---|
+| *Meshes* | Which meshes break, and into how many pieces each. A mesh can be kept *Whole*, or given a count of its own. |
+| *Break* | How they break. *Fracture* scatters cells at random, for shards. *Slices* cuts along planes you place in the view. Under them: what the broken faces wear, and what is done with a mesh that has holes. |
+| *Stays* | Which pieces fly and which stay standing, picked in the view or by a rule. |
+| *Start* | When and how the blast goes off: the animation and the moment, the push and its strength, the order the pieces let go in, and what the pieces are made of. |
+| *Simulate* | Plays the blast on the draft, and says whether the pieces have come to rest by the animation's end. |
+
+### The controls that matter most
+
+| Control | What it does | Key |
+|---|---|---|
+| *Click picks* *Meshes* | A click in the view picks the meshes to break. Shift adds, Ctrl removes, a drag catches several. A piece stands for its mesh. | <kbd>1</kbd> |
+| *Click picks* *Pieces* | A click in the view picks the draft's pieces, to make them static or dynamic. | <kbd>2</kbd> |
+| *From Mesh* | Break the meshes picked in the Mesh workspace |  |
+| *Break* *Fracture* | Break along cells drawn at random: shards |  |
+| *Break* *Slices* | Cut along planes you place: floors, bricks, or one limb |  |
+| *Pieces* | How many pieces the fracture makes in all. The meshes share them by size, so the pieces come out about one size. |  |
+| *Smaller near the centre* | How much smaller the pieces are near the centre than far from it. At 0 they are even everywhere. |  |
+| *Grain* | An axis the pieces come out long along: planks, splinters, icicles. |  |
+| *Seed* *Roll* | The same seed breaks the same way every time. Another seed, for another break. |  |
+| *Open parts* | A mesh with holes: broken where it encloses a volume, or first thickened into a slab. Thicken suits roofs, shields and capes. |  |
+| *Filling* | The material the broken faces wear |  |
+| *Exploded view* | Pulls the pieces apart to look at the break. It changes nothing. |  |
+| *Add plane* | Another plane like the picked one, beside it; with none picked, one across the middle of the meshes |  |
+| *Cut the skeleton* | Each piece keeps its skin. Its own bone is a copy of the bone that carries most of it, with copies of the bones under that one: the physics moves the piece, and its limbs play on with the animation after the cut. |  |
+| *Static* | The picked pieces stay: they ride their bone through the blast, and the debris collides with them. | <kbd>S</kbd> |
+| *Dynamic* | The picked pieces fly in the blast. | <kbd>D</kbd> |
+| *Below a height* | Arms a plane in the view: pieces whose lowest point is under it stay. Drag its handle up and down. |  |
+| *Clip* | The clip the blast goes off in |  |
+| *Before the start* | What is drawn before the blast goes off: *Whole mesh*, *Pieces*, or *Auto*, which takes the whole mesh when a mesh is skinned to several bones. Rigid pieces cannot follow such a mesh as it bends, and would show cracks. |  |
+| *Push* | *Blast* pushes out from the centre, *Implode* pulls in toward it, and *None* leaves the pieces to gravity alone. |  |
+| *Strength* | The push at the centre, in g of the game's gravity. It fades to nothing at the radius. |  |
+| *Release* | When each piece lets go. All at once, or in order: the lowest first, the highest first, or the nearest to the centre first. |  |
+| *Radius* | How far the blast reaches. The handle on its sphere in the view drags it too. |  |
+| *Loosen* | How much smaller each piece's collision hull is than the piece. At 0 the pieces lock together: with no push, only what nothing holds up falls. Above it a stacked mass slumps into a heap, and the pieces sink into one another by as much. |  |
+| *Simulate* | Play the blast from a recording of the draft: what plays is what bakes |  |
+| *Keep the whole meshes, for Update and Remove* | On, the unbroken meshes stay hidden in the file, so Update breaks them again and Remove restores them. Off, the pieces carry what rejoins them. |  |
+| *Create fracture* | Write the fracture into the model as one undo step |  |
+| *Update* | Write the draft over the opened fracture, as one undo step |  |
+| *Remove* | Take the fracture out as one undo step: the whole meshes come back, and its bones, bodies, rig and field go |  |
+
+### Four quick starts
+
+The four buttons at the top of *Start* set the push, the release and *Loosen* in one press. Each is a place to start from.
+
+| Quick start | What it sets up |
+|---|---|
+| *Explosion* | A blast, and every piece let go at once |
+| *Collapse* | No push; the pieces are loosened and let go from the bottom up over 1 s, so the mass slumps from its base |
+| *Implosion* | A pull toward the centre, the pieces let go from the centre outward over 0.5 s |
+| *Crumble* | No push; the pieces are loosened and let go from the top down over 2 s |
+
+### How the work goes
+
+1. With *Meshes* on (<kbd>1</kbd>), click the meshes to break in the view. <kbd>Shift</kbd> adds one, and a drag catches several. *From Mesh* takes the ones picked in the Mesh workspace instead.
+2. Set how they break: *Pieces* for how many and *Smaller near the centre* for where they are smaller, or *Slices* and its planes. The view draws the draft again after each change. *Exploded view* pulls it apart to look inside.
+3. Decide what stays. Switch to *Pieces* (<kbd>2</kbd>), pick pieces and press *Static* (<kbd>S</kbd>), or use a rule such as *Below a height*.
+4. Under *Start*, press a quick start, then choose the animation and the moment it goes off in. If the model has no Death animation, the tool adds one of three seconds.
+5. Press *Simulate* and watch. Move the centre in the view (<kbd>W</kbd>), drag the handle on its rim to set its reach, change the strength, and simulate again. If pieces are still moving at the end, the panel offers to lengthen the animation.
+6. Press *Create fracture*. The box above that button names the animation the blast is baked into. Ticked, as it comes, it has the blast written into that animation as keys, so that a game with no physics plays it.
+
+> **A fracture can be opened again.** The panel lists the fractures in the model. Click one to get its settings back, change them and press *Update*, or take it out with *Remove*. *Keep the whole meshes, for Update and Remove* is what makes that exact: the unbroken meshes stay in the file, hidden. What *Create fracture* makes is ordinary physics, so the [Physics](physics.md) workspace shows its bodies and its bake like any other.
+
+<a id="extents"></a>
+## Extents
+
+Every model states boxes around itself: one for the model, one for each animation, one for each geoset. A game reads them to decide whether the model is on screen and whether a click has hit it. A box that is too small makes a model vanish at the edge of the screen or hard to select, and a box left from before an edit no longer fits. *Extents* draws the stated boxes around the model as it plays, beside the ones that measuring it again gives.
+
+![Extents on a hero playing his second animation: coloured boxes and spheres around the figure, blue for the model, green for the animation, grey for the geosets and orange for the measured ones. The panel has the Show ticks, the Measurement options, the model's stated and measured sizes, a table of animations with a size, an Off by figure and an In model tick for each, and the Recompute Extents button.](../../resources/guide/img/workshop-extents.webp)
+
+Stated against measured. The model's stated box, in blue, is 162 by 237 by 323 units. Measured over every animation, in orange, it comes to 534 by 513 by 528. The *Off by* column says how far each animation's stated box is from its measured one.
+
+Saving and exporting measure the boxes again by themselves, so a model saved from here does not go out with stale ones. What the tool adds is the sight of them and a say in how they are measured: whether what the emitters throw counts, how much room to leave, which geosets and which animations to leave out. While this tab is open, saving and exporting measure this way too.
+
+### The controls that matter most
+
+| Control | What it does |
+|---|---|
+| *Model* | The model's own box: every animation's together |
+| *Animation* | The box of the animation the viewport plays |
+| *Geosets* | Each geoset's box, around its vertices at rest |
+| *Measured* | What Recompute would write, drawn beside each stated box it differs from |
+| *Bound spheres* | The sphere each box states: its radius, about the box's centre |
+| *Particles* | Count what each particle emitter throws, where the animation shows it. A Warcraft III emitter by its cone, speed, gravity and lifespan; any other by where it stands |
+| *Ribbons* | Count each ribbon's span above and below its node, where the animation shows it. A Warcraft III ribbon whole; any other by where it stands |
+| *Conservative* | Err wide: every geoset and emitter counts in every animation, shown there or not, and the pose is sampled four times as often. Slower |
+| *Padding* | Grow each animation's box, and so the model's, on every side by this share of its longest side |
+| *Ignored geosets* | A ticked geoset is left out of every animation's box and the model's: a floor, a backdrop, a glow. It keeps its own box |
+| *Off by* | How far the animation's stated box is from its measured one, in units. It is written in the measured boxes' colour where the gap is wide enough to matter. |
+| *In model* | Unticked, the animation keeps its own box and is left out of the model's: a death that throws the body far |
+| *Recompute Extents* | Write the measured boxes over the stated ones, as one step Undo takes back |
+
+### How the work goes
+
+1. Open the tool. It measures at once, and wherever a stated box differs from its measured one, the measured one is drawn beside it.
+2. Click an animation's row to play it, and see the model inside that animation's box. The *Off by* column shows which stated boxes are furthest from what was measured.
+3. Set how to measure, under *Measurement*: tick *Particles* and *Ribbons* for a model whose effects reach past its meshes, add some *Padding*, and tick a floor or a glow in the list of ignored geosets to leave it out.
+4. Press *Recompute Extents*. When the stated boxes are already exact, the button is dimmed.
+
+> **One animation can stretch the model's box.** The model's box is every animation's together, so a death that throws the body far makes it large for all of them. Untick that animation's *In model* box: it keeps its own box and is left out of the model's.
+
+<a id="portrait"></a>
+## Portrait Maker
+
+The portrait of a Warcraft III unit, the face in the console at the bottom of the screen, is the model seen through its first camera. The *Portrait Maker* turns the view into that camera's viewfinder. It draws the portrait's frame in the game's own shape, darkens what falls outside it, and lights the model as the game lights a portrait. Moving the view moves the camera.
+
+![The Portrait Maker: the hero's head and shoulders inside a bright frame, the rest of the view darkened, and under the frame the line Portrait 0.08 by 0.0856, 144 by 154 px at 1080p. The panel has the sections Camera, Lens, Placement, Pose and Studio.](../../resources/guide/img/workshop-portrait.webp)
+
+A new portrait camera on the hero. The frame is the portrait's shape in the game, and the line under it gives its size on a 1080p screen. The ribbon's group has *New Camera* and *Frame Subject*.
+
+The mouse works the camera directly. In the viewport: right-drag orbits the camera, left- or middle-drag slides it, the wheel moves it closer or further, and Shift with the wheel zooms the lens. *Undo* takes a move back.
+
+### The controls that matter most
+
+| Control | What it does | Key |
+|---|---|---|
+| *New Camera* | Add a camera aimed at the subject's head and shoulders, as the game's own portraits are, and look through it. It goes first: the game looks through the first camera. |  |
+| *Make Portrait Camera* | Swap this camera into the first camera's place, so the game's portrait looks through it |  |
+| *Field of view (°)* | The field of view the model stores. The game narrows it to the portrait's shape, which the viewport shows. |  |
+| *Near clip* *Far clip* | Nothing nearer the camera than this is drawn. Nothing further from the camera than this is drawn |  |
+| *Position* *Target* | Where the camera stands, in model units. The point the camera looks at, in model units |  |
+| *Frame Subject* | Aim the camera at the subject's head from where it looks now, close enough for head and shoulders to fill the portrait | <kbd>Z</kbd> |
+| *Face Front* | Put the camera straight in front of the target, level with it, as far away as it is |  |
+| *Level* | Raise or lower the camera to the target's height, keeping its distance and direction |  |
+| *Sequence* | The animation the subject plays |  |
+| *Game's Pick* | Play what the game's portrait plays: Portrait, or Stand when the model has none |  |
+| *Talk* | Play Portrait Talk, which the game plays while the unit speaks |  |
+| *Portrait lighting* | Light the model as the game lights its portrait, with the DNC Lordaeron Portrait rig and the portrait environment map, while this tool is open |  |
+| *Mask* | How dark the viewport is outside the portrait |  |
+| *Thirds* | Divide the portrait into thirds, to help place the subject |  |
+
+### How the work goes
+
+1. If the model has no camera, or its first camera was not made for a portrait, press *New Camera*. The new camera aims at the head and shoulders and becomes the first one.
+2. Under *Pose*, choose what the unit does in its portrait: *Game's Pick* plays what the game plays, and *Talk* what it plays while the unit speaks.
+3. Frame the shot. Orbit, slide and move closer with the mouse, or use *Frame Subject*, *Face Front* and *Level*. The buttons under *Field of view (°)* set the lens by its focal length.
+4. To look through another of the model's cameras, pick it in the box at the top of *Camera*. The one marked *(portrait)* is the game's. *Make Portrait Camera* gives that place to the camera you are looking through.
+
+> **A portrait file beside the model wins.** When a file of the same name ending in `_Portrait` stands beside the model, the game shows that file in the portrait instead, and its camera is the one that counts. The panel says so when it finds one. And a camera that hangs from a node, or has nodes hanging from it, can be moved only in [Nodes](nodes.md).
 
 [Next: the tutorial, a house from a box](tutorial-house.md)

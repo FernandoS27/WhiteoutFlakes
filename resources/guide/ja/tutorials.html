@@ -141,8 +141,17 @@
 <a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
 <a class="sec" href="workshop.html#for">用途</a>
 <a class="sec" href="workshop.html#tools">ツール</a>
-<a class="sec" href="workshop.html#controls">アニメーション転送のコントロール</a>
-<a class="sec" href="workshop.html#work">作業の流れ</a>
+<a class="sec" href="workshop.html#anim-transfer">アニメーション転送</a>
+<a class="sec" href="workshop.html#track-sets">トラックセット</a>
+<a class="sec" href="workshop.html#pose-stages">ポーズステージ</a>
+<a class="sec" href="workshop.html#anim-layers">アニメーションレイヤー</a>
+<a class="sec" href="workshop.html#reduce-keys">キーを削減</a>
+<a class="sec" href="workshop.html#soft-body">ソフトボディ</a>
+<a class="sec" href="workshop.html#scene-rescale">シーンのスケール変更</a>
+<a class="sec" href="workshop.html#scene-merge">シーンの結合</a>
+<a class="sec" href="workshop.html#fracture">破砕</a>
+<a class="sec" href="workshop.html#extents">範囲</a>
+<a class="sec" href="workshop.html#portrait">ポートレート作成</a>
 </div>
 </div>
 <div class="nav-group stay open">
@@ -245,6 +254,26 @@
 <a class="sec" href="tutorial-soft.html#bones">16. ボーンを見る</a>
 <a class="sec" href="tutorial-soft.html#next">次にすること</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>騎士の手に持たせる剣</a>
+<a class="sec" href="tutorial-sword.html#tools">使うもの</a>
+<a class="sec" href="tutorial-sword.html#open">1. 騎士を開く</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 剣のボーンを見つける</a>
+<a class="sec" href="tutorial-sword.html#link">3. 剣を両手にリンクする</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 剣が手についていくのを見る</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 柄をこぶしに収める</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 次のアニメーション：キーをコピー</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 残りのすべて：キーをマルチコピー</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. リンクにキーを打てるようにする</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1 では両手で</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1：手が剣を放す</a>
+<a class="sec" href="tutorial-sword.html#physics">11. サンプルの物理にあるもの</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 死亡をシミュレートする</a>
+<a class="sec" href="tutorial-sword.html#bake">13. ベイクする</a>
+<a class="sec" href="tutorial-sword.html#keys">14. キーになった死亡</a>
+<a class="sec" href="tutorial-sword.html#save">15. 保存する</a>
+<a class="sec" href="tutorial-sword.html#next">次にすること</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -290,6 +319,12 @@
     <span class="card-title">ウォーターエレメンタルのソフトボディ</span>
     <span class="card-text">ウォーターエレメンタルは、ボーンでできたほかのクリーチャーと同じように動きます。ここでは、それを柔らかくします。うねりがスキンの上を走り、腕がパンチに向かって伸び、誕生のときには水たまりから立ち上がり、死亡のときにはストランドになって流れ落ち、ベイクが、そのすべてを、ゲームが再生できるキーとして書き込みます。</span>
     <span class="card-meta">ワークショップ · 16 ステップ · エレメンタルは、作業前と作業後のものがサンプルフォルダーにあります</span>
+  </a>
+  <a class="card" href="tutorial-sword.html">
+    <img src="../img/sword-done.webp" width="740" height="840" loading="lazy" alt="正面から見た騎士。両手剣を両方のこぶしで胸の前にまっすぐ立てて持ち、その上に、スケルトンが白で描かれている。">
+    <span class="card-title">騎士の手に持たせる剣</span>
+    <span class="card-text">騎士の剣は、最初は騎士の横で宙に浮いています。コンストレイントが剣を手に持たせ、1 つのキーが柄（つか）を収めて、すべてのアニメーションにコピーされます。さらに 2 つのキーが、剣を両手に分け持たせ、もう 1 つのキーが剣を放させます。騎士が死ぬときには、モデルの物理が、剣を体の横に落とします。</span>
+    <span class="card-meta">ノード、アニメーション、物理 · 15 ステップ · 騎士は、作業前と作業後のものがサンプルフォルダーにあります</span>
   </a>
 </div>
 

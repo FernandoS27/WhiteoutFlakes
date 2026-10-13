@@ -3,7 +3,8 @@
 // laid over the main on the tracks it lays and nowhere else, its bar — where
 // it starts, past a cycle, rescaled, reversed, blended and mirrored — a
 // rotation and a visibility at a part weight, the bake against the pose it
-// bakes, and the strip's arithmetic (imgui_clip_bars.h).
+// bakes, a constrained node in the view against the baked clip playing, and
+// the strip's arithmetic (imgui_clip_bars.h).
 //
 // Walk moves the hips and chest from 0 to 10 over a second and Attack from 0
 // to 20; the LowerBody set is the hips. The chest also turns and the hips have
@@ -11,18 +12,22 @@
 // ============================================================================
 
 #include "edit/anim_layers.h"
+#include "edit/anim_layers_cache.h"
 #include "edit/anim_mirror.h"
 #include "imgui_clip_bars.h"
 
 #include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/pose_stage.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 using namespace whiteout;
@@ -524,6 +529,216 @@ TEST_CASE("the bake plays a rescaled reversed repeated bar", "[workshop][layers]
         CHECK(std::fabs(X(want, b.chestT) - X(have, b.chestT)) < 0.02f);
         CHECK(ValueOf<f32>(want, b.hipsV) == ValueOf<f32>(have, b.hipsV));
     }
+}
+
+// ---- Constraints -------------------------------------------------------------------
+
+namespace {
+
+/// A hand, a spear a Link hands to it, and a charm a Position keeps on it; all
+/// roots. The Link is off until a clip keys it on. Walk moves the hand along X
+/// and keys no Link; Throw moves it along Y and turns the Link on at 0.4 s.
+struct Thrower {
+    wem::Document document;
+    u32 hand = 0, spear = 1, charm = 2;
+    u32 walk = 0, throwing = 0;
+};
+
+Thrower MakeThrower() {
+    Thrower t;
+    t.document.declare(wem::ProfileId::Wc3Reforged);
+    t.document.defaultProfile = wem::ProfileId::Wc3Reforged;
+    wem::Model& model = t.document.models.emplace_back();
+    const std::pair<const char*, Vector3f> bones[] = {{"hand", {3, 0, 0}}, {"spear", {0, 0, 5}}, {"charm", {0, 0, 9}}};
+    for (const auto& [name, pivot] : bones) {
+        wem::Node node;
+        node.name = name;
+        node.kind = wem::NodeKind::Bone;
+        node.pivot = pivot;
+        model.nodes.add(node);
+    }
+    const auto channel = [&](u32 node, wem::Channel which, wem::geom::AttrType type, u32 sub) {
+        wem::AnimChannel made;
+        made.id = model.animChannels.nextFreeId();
+        made.target.kind = wem::TrackTarget::Kind::Node;
+        made.target.node = node;
+        made.target.channel = which;
+        made.target.sub = sub;
+        made.valueType = type;
+        return model.animChannels.add(made);
+    };
+    const u32 handT = channel(t.hand, wem::Channel::Translation, wem::geom::AttrType::F32x3, 0);
+    const u32 enabled =
+        channel(t.spear, wem::Channel::StageSourceEnabled, wem::geom::AttrType::F32, wem::StageSub(1, 1));
+
+    wem::PoseStage link;
+    link.id = 1;
+    link.name = "spear in hand";
+    link.kind = wem::StageKind::Link;
+    link.driven = {t.spear};
+    link.sources = {wem::StageSource{1, t.hand, 0.0f}};
+    model.poseStages.push_back(link);
+    wem::PoseStage position;
+    position.id = 2;
+    position.name = "charm on hand";
+    position.kind = wem::StageKind::Position;
+    position.driven = {t.charm};
+    position.sources = {wem::StageSource{1, t.hand, 1.0f}};
+    model.poseStages.push_back(position);
+
+    const auto clip = [&](const char* name, const Vector3f& to) {
+        wem::Clip made;
+        made.name = name;
+        made.model = 0;
+        made.duration = 1.0f;
+        made.looping = true;
+        wem::SubTrack hand;
+        hand.channel = handT;
+        hand.times = {0.0f, 1.0f};
+        Append(hand.values, Vector3f{0, 0, 0});
+        Append(hand.values, to);
+        made.containers.emplace_back().subTracks.push_back(hand);
+        t.document.clips.push_back(made);
+        return static_cast<u32>(t.document.clips.size() - 1);
+    };
+    t.walk = clip("Walk", Vector3f{10, 0, 0});
+    t.throwing = clip("Throw", Vector3f{0, 20, 0});
+    wem::SubTrack on;
+    on.channel = enabled;
+    on.interp = wem::Interpolation::Step;
+    on.times = {0.0f, 0.4f};
+    Append(on.values, 0.0f);
+    Append(on.values, 1.0f);
+    t.document.clips[t.throwing].containers[0].subTracks.push_back(on);
+    return t;
+}
+
+Vector3f At(const edit::NodePose& pose, u32 node) {
+    const Matrix44f& frame = pose.frame[node];
+    return Vector3f{frame.data[3][0], frame.data[3][1], frame.data[3][2]};
+}
+
+/// The farthest @p node ever stands in the tool's view from where the baked
+/// animation plays it, every 10 ms of the output. The view is posed frame by
+/// frame with what it keeps between frames, and again with nothing kept, back
+/// from the end: both show the same.
+f32 ShownOffBaked(Thrower& t, const edit::AnimLayering& layering, u32 node) {
+    const u32 length = edit::LayeringMs(t.document, layering);
+    std::vector<Vector3f> shown;
+    edit::LayerPoseCache kept;
+    kept.Match(1, 0, layering);
+    for (u32 ms = 0; ms <= length; ms += 10)
+        shown.push_back(At(edit::PoseLayers(t.document, 0, layering, ms, &kept), node));
+    f32 parted = 0.0f;
+    for (u32 ms = length - length % 10;; ms -= 10) {
+        parted = std::max(parted, (At(edit::PoseLayers(t.document, 0, layering, ms), node) - shown[ms / 10]).length());
+        if (ms == 0)
+            break;
+    }
+    CHECK(parted < 1e-4f);
+    REQUIRE_FALSE(edit::BakeLayers(t.document, 0, layering, "Baked").empty());
+    const u32 baked = static_cast<u32>(t.document.clips.size() - 1);
+    f32 worst = 0.0f;
+    for (u32 ms = 0; ms <= length; ms += 10) {
+        const edit::NodePose played = edit::PoseNodes(t.document, 0, edit::PoseTime{baked, ms, static_cast<i32>(ms)});
+        worst = std::max(worst, (At(played, node) - shown[ms / 10]).length());
+    }
+    t.document.clips.pop_back();
+    return worst;
+}
+
+} // namespace
+
+TEST_CASE("a Link a layer turns on leaves its node where the layers have it", "[workshop][layers]") {
+    Thrower t = MakeThrower();
+    edit::AnimLayering layering;
+    layering.main = edit::NewLayer(t.document, t.walk);
+    layering.main.bar.lengthMs = 2000;
+    edit::AnimLayer thrown = edit::NewLayer(t.document, t.throwing);
+    thrown.bar.startMs = 200;
+    layering.layers.push_back(thrown);
+    // Throw turns the Link on 0.4 s into it, 0.6 s into the output: the spear
+    // stays where it stood and rides the hand from there, not from its rest.
+    const auto spear = [&](u32 ms) { return At(edit::PoseLayers(t.document, 0, layering, ms), t.spear); };
+    CHECK((spear(500) - Vector3f{0, 0, 5}).length() < 1e-3f);
+    CHECK((spear(600) - Vector3f{0, 0, 5}).length() < 1e-3f);
+    CHECK((spear(900) - Vector3f{0, 6, 5}).length() < 1e-3f);
+    CHECK(ShownOffBaked(t, layering, t.spear) < 0.05f);
+    CHECK(ShownOffBaked(t, layering, t.charm) < 0.05f);
+}
+
+TEST_CASE("a Link the main turns on reads its carriers where the layers have them", "[workshop][layers]") {
+    Thrower t = MakeThrower();
+    edit::AnimLayering layering;
+    layering.main = edit::NewLayer(t.document, t.throwing);
+    layering.layers.push_back(edit::NewLayer(t.document, t.walk));
+    // The switch is Throw's, at 0.4 s, and the hand is Walk's: 4 along X then.
+    const edit::NodePose pose = edit::PoseLayers(t.document, 0, layering, 900);
+    CHECK((At(pose, t.spear) - Vector3f{5, 0, 5}).length() < 1e-3f);
+    CHECK(ShownOffBaked(t, layering, t.spear) < 0.05f);
+}
+
+TEST_CASE("a Link plays as it bakes under a bar that blends, rescales, reverses and repeats", "[workshop][layers]") {
+    Thrower t = MakeThrower();
+    edit::AnimLayering layering;
+    layering.main = edit::NewLayer(t.document, t.walk);
+    layering.main.bar.lengthMs = 3000;
+    edit::AnimLayer thrown = edit::NewLayer(t.document, t.throwing);
+    thrown.bar.startMs = 150;
+    thrown.bar.blendInMs = 300;
+    thrown.bar.blendOutMs = 250;
+    edit::SetWeightKeys(thrown.weight, {{0, 1.0f}, {900, 1.0f}, {1100, 0.2f}}, edit::WeightCurve::Ease);
+    layering.layers.push_back(thrown);
+    SECTION("blended in and faded") {
+    }
+    SECTION("rescaled") {
+        layering.layers[0].bar.scale = 1.7f;
+    }
+    SECTION("reversed") {
+        layering.layers[0].bar.reversed = true;
+    }
+    SECTION("repeated") {
+        layering.layers[0].bar.lengthMs = 2600;
+        layering.layers[0].bar.scale = 0.6f;
+        edit::SetWeightKeys(layering.layers[0].weight, {{0, 1.0f}}, edit::WeightCurve::Linear);
+    }
+    SECTION("the main's own switch, repeated") {
+        layering.main = edit::NewLayer(t.document, t.throwing);
+        layering.main.bar.lengthMs = 2500;
+        layering.layers[0] = edit::NewLayer(t.document, t.walk);
+        layering.layers[0].bar.startMs = 300;
+        layering.layers[0].bar.blendInMs = 200;
+    }
+    CHECK(ShownOffBaked(t, layering, t.spear) < 0.05f);
+    CHECK(ShownOffBaked(t, layering, t.charm) < 0.05f);
+}
+
+TEST_CASE("what a view keeps of a layering goes when the layering or the document changes", "[workshop][layers]") {
+    const Thrower t = MakeThrower();
+    edit::AnimLayering layering;
+    layering.main = edit::NewLayer(t.document, t.walk);
+    layering.layers.push_back(edit::NewLayer(t.document, t.throwing));
+    edit::LayerPoseCache kept;
+    const auto posed = [&](u64 written) {
+        kept.Match(written, 0, layering);
+        edit::PoseLayers(t.document, 0, layering, 900, &kept);
+        return !kept.carries.offsets.empty() && kept.switches.has_value();
+    };
+    REQUIRE(posed(1));
+    // The same again keeps it; a moved bar, a weight key or a write empties it.
+    kept.Match(1, 0, layering);
+    CHECK_FALSE(kept.carries.offsets.empty());
+    layering.layers[0].bar.startMs = 100;
+    kept.Match(1, 0, layering);
+    CHECK(kept.carries.offsets.empty());
+    CHECK_FALSE(kept.switches.has_value());
+    REQUIRE(posed(1));
+    edit::SetWeightKeys(layering.layers[0].weight, {{0, 0.75f}}, edit::WeightCurve::Linear);
+    kept.Match(1, 0, layering);
+    CHECK(kept.carries.offsets.empty());
+    REQUIRE(posed(1));
+    kept.Match(2, 0, layering);
+    CHECK(kept.carries.offsets.empty());
 }
 
 TEST_CASE("the layer strip maps time to the screen and snaps to edges", "[workshop][layers]") {

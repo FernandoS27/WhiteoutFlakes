@@ -141,8 +141,17 @@
 <a class="ch" href="workshop.html"><span class="n"></span>Oficina</a>
 <a class="sec" href="workshop.html#for">Para que serve</a>
 <a class="sec" href="workshop.html#tools">As ferramentas</a>
-<a class="sec" href="workshop.html#controls">Os controles de Transferir animações</a>
-<a class="sec" href="workshop.html#work">Como se trabalha</a>
+<a class="sec" href="workshop.html#anim-transfer">Transferir animações</a>
+<a class="sec" href="workshop.html#track-sets">Conjuntos de trilhas</a>
+<a class="sec" href="workshop.html#pose-stages">Etapas de pose</a>
+<a class="sec" href="workshop.html#anim-layers">Camadas de animação</a>
+<a class="sec" href="workshop.html#reduce-keys">Reduzir chaves</a>
+<a class="sec" href="workshop.html#soft-body">Corpo mole</a>
+<a class="sec" href="workshop.html#scene-rescale">Redimensionar cena</a>
+<a class="sec" href="workshop.html#scene-merge">Mesclar cena</a>
+<a class="sec" href="workshop.html#fracture">Fratura</a>
+<a class="sec" href="workshop.html#extents">Extensão</a>
+<a class="sec" href="workshop.html#portrait">Criador de retratos</a>
 </div>
 </div>
 <div class="nav-group stay open">
@@ -245,6 +254,26 @@
 <a class="sec" href="tutorial-soft.html#bones">16. Olhe os ossos</a>
 <a class="sec" href="tutorial-soft.html#next">E depois</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Uma espada na mão do cavaleiro</a>
+<a class="sec" href="tutorial-sword.html#tools">O que o tutorial usa</a>
+<a class="sec" href="tutorial-sword.html#open">1. Abra o cavaleiro</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Encontre o osso da espada</a>
+<a class="sec" href="tutorial-sword.html#link">3. Vincule a espada às mãos</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Veja a espada acompanhar a mão</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Encaixe o cabo no punho</a>
+<a class="sec" href="tutorial-sword.html#copy">6. A animação seguinte: Copiar chave</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Todas as outras: Multicopiar chaves</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Deixe o vínculo receber chaves</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Duas mãos em Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: a mão solta a espada</a>
+<a class="sec" href="tutorial-sword.html#physics">11. O que a física do exemplo traz</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simule a morte</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Asse</a>
+<a class="sec" href="tutorial-sword.html#keys">14. A morte, em chaves</a>
+<a class="sec" href="tutorial-sword.html#save">15. Salve</a>
+<a class="sec" href="tutorial-sword.html#next">E depois</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -272,53 +301,503 @@
   <table>
     <thead><tr><th>Ferramenta</th><th>O que faz</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Transferir animações</span></td><td>Reproduz as animações de outro modelo no esqueleto deste, e traz as que você escolher. Os dois esqueletos não precisam ser iguais: a ferramenta associa os ossos de um aos do outro, e você corrige as associações que ela errou.</td></tr>
-      <tr><td><span class="ui">Conjuntos de trilhas</span></td><td>Agrupa trilhas que uma animação reproduz em uma camada própria, por cima do resto da animação, como fazem as animações de corpo dividido do StarCraft II. A exportação para StarCraft II as grava. Os outros formatos reproduzem todas as trilhas juntas.</td></tr>
-      <tr><td><span class="ui">Etapas de pose</span></td><td>Restrições, IK e física que agem sobre a pose depois da animação, nesta ordem. Uma exportação as cozinha em chaves.</td></tr>
-      <tr><td><span class="ui">Camadas de animação</span></td><td>Sobreponha outras animações a uma principal, cada uma sobre parte de suas trilhas e com um peso animado por chaves ao longo do tempo, e depois cozinhe o que a vista mostra em uma nova animação.</td></tr>
-      <tr><td><span class="ui">Reduzir chaves</span></td><td>Remove as chaves cuja ausência não move nada do que o modelo desenha além da tolerância, em nenhum quadro. A janela mostra o resultado; o modelo só muda ao Aplicar.</td></tr>
-      <tr><td><span class="ui">Corpo mole</span></td><td>Torna mole uma parte do modelo. A pele dela segue blocos que a ferramenta cria, efeitos como uma ondulação, um balanço, um inchaço ou um derretimento são postos por cima das animações, e um assado grava o que os blocos fazem como chaves em ossos, o que qualquer jogo reproduz. O tutorial <a href="tutorial-soft.html">Um corpo mole para o Elemental da Água</a> percorre tudo isso.</td></tr>
-      <tr><td><span class="ui">Redimensionar cena</span></td><td>Deixa o modelo inteiro maior ou menor: suas malhas, nós e animações e, com eles, seus emissores de partículas, fitas e PopcornFX. A janela pode mostrar uma prévia; o modelo só muda ao Redimensionar.</td></tr>
-      <tr><td><span class="ui">Mesclar cena</span></td><td>Traz outro modelo para este sob um grupo que você pode selecionar, mover, girar e escalar. Escolher um abre as Opções de mesclagem, onde você escolhe quais partes e animações dele vêm e como, e o que aparece e quando; com Shift ele é mesclado na hora com os padrões. Clique em um grupo na vista para selecioná-lo.</td></tr>
-      <tr><td><span class="ui">Fratura</span></td><td>Quebra as malhas escolhidas em pedaços, ao longo de planos que você posiciona ou em volta de um centro. Cada pedaço ganha um osso próprio, que a física move ou que você anima com chaves, e uma explosão pode ser reproduzida no rascunho antes que qualquer coisa passe a fazer parte do modelo.</td></tr>
-      <tr><td><span class="ui">Extensão</span></td><td>As caixas que um modelo declara ao redor de si, de cada animação e de cada geoset: é por elas que um jogo o descarta da tela e o seleciona. A janela as desenha ao redor do modelo enquanto ele é reproduzido, ao lado do que uma nova medição dá. Salvar e exportar também as medem; aqui o modelo só muda ao Recalcular.</td></tr>
-      <tr><td><span class="ui">Criador de retratos</span></td><td>Enquadra o retrato da unidade como o console do jogo o mostra: a vista olha pela câmera do retrato, o que fica fora do retrato é escurecido e o modelo é iluminado pela iluminação própria do retrato. Mover a vista move a câmera.</td></tr>
+      <tr><td><a href="#anim-transfer"><span class="ui">Transferir animações</span></a></td><td>Reproduz as animações de outro modelo no esqueleto deste, e traz as que você escolher. Os dois esqueletos não precisam ser iguais: a ferramenta associa os ossos de um aos do outro, e você corrige as associações que ela errou.</td></tr>
+      <tr><td><a href="#track-sets"><span class="ui">Conjuntos de trilhas</span></a></td><td>Agrupa trilhas que uma animação reproduz em uma camada própria, por cima do resto da animação, como fazem as animações de corpo dividido do StarCraft II. A exportação para StarCraft II as grava. Os outros formatos reproduzem todas as trilhas juntas.</td></tr>
+      <tr><td><a href="#pose-stages"><span class="ui">Etapas de pose</span></a></td><td>Restrições, IK e física que agem sobre a pose depois da animação, nesta ordem. Uma exportação as cozinha em chaves.</td></tr>
+      <tr><td><a href="#anim-layers"><span class="ui">Camadas de animação</span></a></td><td>Sobreponha outras animações a uma principal, cada uma sobre parte de suas trilhas e com um peso animado por chaves ao longo do tempo, e depois cozinhe o que a vista mostra em uma nova animação.</td></tr>
+      <tr><td><a href="#reduce-keys"><span class="ui">Reduzir chaves</span></a></td><td>Remove as chaves cuja ausência não move nada do que o modelo desenha além da tolerância, em nenhum quadro. A janela mostra o resultado; o modelo só muda ao Aplicar.</td></tr>
+      <tr><td><a href="#soft-body"><span class="ui">Corpo mole</span></a></td><td>Torna mole uma parte do modelo. A pele dela segue blocos que a ferramenta cria, efeitos como uma ondulação, um balanço, um inchaço ou um derretimento são postos por cima das animações, e um assado grava o que os blocos fazem como chaves em ossos, o que qualquer jogo reproduz. O tutorial <a href="tutorial-soft.html">Um corpo mole para o Elemental da Água</a> percorre tudo isso.</td></tr>
+      <tr><td><a href="#scene-rescale"><span class="ui">Redimensionar cena</span></a></td><td>Deixa o modelo inteiro maior ou menor: suas malhas, nós e animações e, com eles, seus emissores de partículas, fitas e PopcornFX. A janela pode mostrar uma prévia; o modelo só muda ao Redimensionar.</td></tr>
+      <tr><td><a href="#scene-merge"><span class="ui">Mesclar cena</span></a></td><td>Traz outro modelo para este sob um grupo que você pode selecionar, mover, girar e escalar. Escolher um abre as Opções de mesclagem, onde você escolhe quais partes e animações dele vêm e como, e o que aparece e quando; com Shift ele é mesclado na hora com os padrões. Clique em um grupo na vista para selecioná-lo.</td></tr>
+      <tr><td><a href="#fracture"><span class="ui">Fratura</span></a></td><td>Quebra as malhas escolhidas em pedaços, ao longo de planos que você posiciona ou em volta de um centro. Cada pedaço ganha um osso próprio, que a física move ou que você anima com chaves, e uma explosão pode ser reproduzida no rascunho antes que qualquer coisa passe a fazer parte do modelo.</td></tr>
+      <tr><td><a href="#extents"><span class="ui">Extensão</span></a></td><td>As caixas que um modelo declara ao redor de si, de cada animação e de cada geoset: é por elas que um jogo o descarta da tela e o seleciona. A janela as desenha ao redor do modelo enquanto ele é reproduzido, ao lado do que uma nova medição dá. Salvar e exportar também as medem; aqui o modelo só muda ao Recalcular.</td></tr>
+      <tr><td><a href="#portrait"><span class="ui">Criador de retratos</span></a></td><td>Enquadra o retrato da unidade como o console do jogo o mostra: a vista olha pela câmera do retrato, o que fica fora do retrato é escurecido e o modelo é iluminado pela iluminação própria do retrato. Mover a vista move a câmera.</td></tr>
     </tbody>
   </table>
 </div>
 <p>A maioria delas tem um mesmo hábito, que as próprias descrições repetem: a vista mostra uma prévia do resultado enquanto o formulário é preenchido, e o modelo só muda quando o botão principal da ferramenta é pressionado. Esse clique é um único passo para <span class="ui">Desfazer</span>.</p>
+<p>Cada ferramenta tem uma seção própria abaixo, na ordem do menu: para que serve, uma imagem dela em uso, os controles mais importantes e como se trabalha. Os nomes na tabela levam até lá.</p>
+<div class="note"><p><strong>Nós selecionados.</strong> <span class="ui">Conjuntos de trilhas</span>, <span class="ui">Etapas de pose</span>, <span class="ui">Reduzir chaves</span> e <span class="ui">Corpo mole</span> podem atuar sobre os nós que estão selecionados, e a vista da Oficina não desenha nós em que clicar. Selecione-os antes em <a href="nodes.html">Nós</a>: a seleção continua lá quando você volta.</p></div>
 
-<h2 id="controls">Os controles de Transferir animações</h2>
-<p><span class="ui">Transferir animações</span> é a ferramenta em que a Oficina abre, e a que tem mais coisas para ajustar. Os formulários das outras ferramentas são curtos, e cada controle neles tem uma dica.</p>
+<h2 id="anim-transfer">Transferir animações</h2>
+<p><span class="ui">Transferir animações</span> pega animações de outro modelo, o <strong>doador</strong>, e as reproduz no esqueleto deste modelo. Nada é copiado chave por chave. Cada animação é reproduzida no doador, e o que os ossos dele fazem é gravado de novo como chaves para os ossos deste modelo aos quais estão associados. Assim, um doador de outro tamanho, com outros nomes de ossos ou modelado em outra pose de repouso ainda pode ser usado.</p>
+<figure class="shot">
+  <img src="../img/workshop-anim-transfer.webp" width="1600" height="900" loading="lazy" alt="Transferir animações com um doador escolhido. Na vista, o herói está em uma pose de caminhada tirada do doador. O painel dá o nome do doador e lista as animações dele com uma marca em cada uma, depois as opções e o botão Transferir, e abaixo deles a tabela Equivalência: os ossos deste modelo à esquerda, os do doador à direita.">
+  <figcaption>Um doador escolhido. A vista reproduz a <code>Walk</code> do doador neste modelo. Na tabela <span class="ui">Equivalência</span>, cada osso deste modelo tem ao lado o osso do doador que o move; a linha acima da tabela diz 93 de 163 associados.</figcaption>
+</figure>
+<p>O doador pode ser um arquivo em disco, um modelo tirado dos arquivos de pacote de um jogo ou um modelo aberto em outra aba. O grupo <span class="ui">Oficina</span> da faixa de opções repete os dois primeiros e <span class="ui">Transferir</span>.</p>
+<h3>Os controles mais importantes</h3>
 <div class="tw">
   <table>
     <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Escolher modelo</span></td><td>Um arquivo .wem, .mdx, .mdl, .m3, .m2, .acr ou .app de Diablo III, ou glTF de onde tirar animações.</td></tr>
       <tr><td><span class="ui">Do armazenamento</span></td><td>Abre o Explorador de armazenamento; clique duas vezes em um modelo (.mdx, .mdl, .m2 ou .m3) para usar suas animações. Texturas e arquivos de animação são lidos do mesmo armazenamento.</td></tr>
+      <tr><td><span class="ui">De aba aberta</span></td><td>Um modelo aberto em outra aba é o doador.</td></tr>
+      <tr><td><span class="ui">Todas</span><br><span class="ui">Selecionadas</span></td><td>Todas as animações do doador vêm. Só vêm as animações marcadas na lista.</td></tr>
       <tr><td><span class="ui">Adicionar</span></td><td>Cada animação é adicionada ao lado das deste modelo, mesmo que uma tenha o mesmo nome.</td></tr>
       <tr><td><span class="ui">União</span></td><td>Uma animação deste modelo com o mesmo nome é substituída onde está; as outras são adicionadas.</td></tr>
       <tr><td><span class="ui">Substituir</span></td><td>As animações deste modelo são substituídas pelas trazidas: uma com o mesmo nome mantém seu lugar, e as demais deste modelo são removidas.</td></tr>
       <tr><td><span class="ui">Movimento de raiz</span></td><td>O corpo leva o deslocamento do doador, escalado pela altura das duas figuras.</td></tr>
       <tr><td><span class="ui">Igualar pose de bind</span></td><td>Cada osso é primeiro girado para apontar para onde o osso do doador aponta em repouso, para que um doador em pose T não enfie os braços de uma figura em pose A no corpo.</td></tr>
+      <tr><td><span class="ui">Chaves de escala</span></td><td>A animação de escala vem como a proporção do doador em relação ao próprio repouso.</td></tr>
       <tr><td><span class="ui">A partir do Stand</span></td><td>Mede o movimento a partir do primeiro quadro da animação Stand dos dois modelos em vez das poses de bind, quando os dois Stand são mais parecidos entre si do que as duas poses de bind. A pose de bind é aquela em que o rig foi modelado; um Stand está sempre de pé.</td></tr>
       <tr><td><span class="ui">Equivalência</span></td><td>Qual nó do doador move cada nó deste modelo. Clique em um doador para trocá-lo; clique direito para removê-lo.</td></tr>
       <tr><td><span class="ui">Associar auto.</span></td><td>Associa de novo cada nó pelo nome e pelo que o rig diz de cada osso, descartando as mudanças feitas à mão.</td></tr>
+      <tr><td><span class="ui">Todos os nós</span></td><td>Lista também anexos, emissores e os outros nós que uma transferência nunca move.</td></tr>
       <tr><td><span class="ui">Prévia</span></td><td>Reproduz a animação destacada neste modelo, transferida com estes ajustes, sem alterar o modelo.</td></tr>
       <tr><td><span class="ui">Transferir</span></td><td>Traz as animações, como um único passo de desfazer.</td></tr>
     </tbody>
   </table>
 </div>
-
-<h2 id="work">Como se trabalha</h2>
+<h3>Como se trabalha</h3>
 <ol>
-  <li>Escolha a ferramenta, pelo menu da faixa de opções ou pela caixa do painel.</li>
-  <li>Para <span class="ui">Transferir animações</span>: escolha o modelo doador, do disco ou de dentro dos arquivos de pacote de um jogo.</li>
-  <li>Marque as animações a trazer e escolha se elas são adicionadas, mescladas pelo nome ou substituem as do próprio modelo.</li>
-  <li>Percorra a tabela <span class="ui">Equivalência</span>. Uma linha sem doador não recebe movimento. Clique na célula de doador dela para dar um.</li>
+  <li>Escolha o doador: um arquivo com <span class="ui">Escolher modelo</span>, um modelo tirado dos arquivos de pacote de um jogo com <span class="ui">Do armazenamento</span>, ou um modelo aberto em outra aba com <span class="ui">De aba aberta</span>. O painel dá o nome dele e conta os nós e as animações dele.</li>
+  <li>Clique em uma animação na lista. A vista a reproduz neste modelo, transferida com os ajustes como estão. Nada no modelo mudou ainda.</li>
+  <li>Escolha o que vem: <span class="ui">Todas</span>, ou <span class="ui">Selecionadas</span> e uma marca em cada uma que você quer. Depois escolha como elas entram entre as deste modelo: <span class="ui">Adicionar</span>, <span class="ui">União</span> ou <span class="ui">Substituir</span>.</li>
+  <li>Percorra a tabela <span class="ui">Equivalência</span>. A linha acima dela conta os ossos que foram associados. Uma linha que diz <span class="ui">(nenhum)</span> não recebe movimento: clique na célula de doador dela para dar um doador a ela, e clique com o botão direito em uma célula para remover uma associação errada. O botão <span class="ui">Associar auto.</span> recomeça a associação.</li>
   <li>Marque <span class="ui">Prévia</span>, reproduza uma animação (<kbd>/</kbd>) e, quando parecer certo, pressione <span class="ui">Transferir</span>.</li>
 </ol>
+<div class="note"><p><strong>O que uma transferência deixa para trás.</strong> Ela move ossos e auxiliares, e mais nada. As malhas, os materiais, os efeitos e as sequências globais do doador ficam onde estão: <a href="#scene-merge">Mesclar cena</a> é a ferramenta que traz essas coisas. <span class="ui">A partir do Stand</span> vem desmarcado quando a ferramenta abre. Marque-o quando o resultado ficar inclinado ou torcido e os dois modelos tiverem sido modelados em poses de repouso diferentes, e avalie-o na prévia.</p></div>
+
+<h2 id="track-sets">Conjuntos de trilhas</h2>
+<p>Um <strong>conjunto de trilhas</strong> é um grupo de trilhas com nome: as trilhas dos nós que você põe nele. Uma animação que usa um conjunto reproduz essas trilhas em uma camada própria, com uma prioridade própria, por cima do resto da animação. É assim que o StarCraft II deixa as pernas de uma unidade continuarem andando enquanto o resto dela ataca: a animação de corpo dividido.</p>
+<figure class="shot">
+  <img src="../img/workshop-track-sets.webp" width="1600" height="900" loading="lazy" alt="Conjuntos de trilhas com um conjunto, LowerBody, de 30 trilhas, usado por 1 animação. Abaixo dele, a lista de animações, com Walk A marcada, com prioridade 1 em Conjunto, acima de 0 em Padrão, e embaixo a árvore de nós, com uma caixa em cada linha.">
+  <figcaption>Um conjunto chamado <code>LowerBody</code>, com as trilhas das pernas. <code>Walk A</code> o reproduz uma prioridade acima do próprio padrão, de modo que, onde a caminhada e outra animação são reproduzidas ao mesmo tempo, as pernas seguem a caminhada.</figcaption>
+</figure>
+<p>Só a exportação para StarCraft II (.m3) grava conjuntos de trilhas. Todos os outros formatos reproduzem juntas todas as trilhas de uma animação, então um conjunto não muda nada em um arquivo de Warcraft III. Dentro do programa, um conjunto tem um segundo uso: uma camada de <a href="#anim-layers">Camadas de animação</a> pode ser limitada a um deles.</p>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Adicionar</span></td><td>Adiciona um conjunto de trilhas novo e vazio.</td></tr>
+      <tr><td><span class="ui">Remover</span></td><td>Remove este conjunto de trilhas e o tira de todas as animações que o tocam.</td></tr>
+      <tr><td><span class="ui">Nome</span></td><td>O nome do conjunto. A exportação nomeia a camada pela animação e pelo conjunto, como Walk_LowerBody.</td></tr>
+      <tr><td><span class="ui">Usado por animações</span></td><td>Uma animação marcada toca as trilhas deste conjunto numa camada própria com a prioridade do conjunto, e as demais trilhas com a sua prioridade padrão. Quando duas animações tocam ao mesmo tempo, cada trilha toca aquela em que tem a prioridade mais alta.</td></tr>
+      <tr><td><span class="ui">Conjunto</span></td><td>A prioridade com que esta animação toca as trilhas do conjunto.</td></tr>
+      <tr><td><span class="ui">Padrão</span></td><td>A prioridade com que esta animação toca as demais trilhas: o conjunto de trilhas padrão.</td></tr>
+      <tr><td><span class="ui">Prioridades SC2</span></td><td>Define a prioridade padrão de cada animação pelo nome, como fazem as Art Tools do StarCraft II: Stand 3, Walk 5, Attack 9, Death 11, loops GL 12.</td></tr>
+      <tr><td><span class="ui">Trilhas</span></td><td>Marque as trilhas que este conjunto contém. A caixa de um nó pega todas as trilhas dele; abra um nó para escolhê-las uma a uma.</td></tr>
+      <tr><td><span class="ui">Adicionar seleção</span><br><span class="ui">Remover seleção</span></td><td>Adiciona os nós selecionados na janela de visualização, com as trilhas deles. Tira deste conjunto os nós selecionados na janela de visualização.</td></tr>
+      <tr><td><span class="ui">Só membros</span></td><td>Lista só os nós com alguma trilha neste conjunto.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Pressione <span class="ui">Adicionar</span> e dê um <span class="ui">Nome</span> ao conjunto.</li>
+  <li>Em <span class="ui">Trilhas</span>, marque os nós cujas trilhas pertencem a ele. A caixa de um nó pega todas as trilhas dele; abra o nó para marcá-las uma a uma. <span class="ui">Adicionar seleção</span> marca os nós que estão selecionados.</li>
+  <li>Em <span class="ui">Usado por animações</span>, marque cada animação que reproduz o conjunto e dê a ela a prioridade na coluna <span class="ui">Conjunto</span>. <span class="ui">Padrão</span> é a prioridade com que essa animação reproduz todas as outras trilhas.</li>
+  <li>Para os números do próprio StarCraft II, pressione <span class="ui">Prioridades SC2</span>: isso define o padrão de cada animação pelo nome dela.</li>
+</ol>
+
+<h2 id="pose-stages">Etapas de pose</h2>
+<p>Uma <strong>etapa de pose</strong> muda a pose depois que a animação a fez: uma restrição que prende um nó a outro, cinemática inversa que dobra um membro até a ponta dele alcançar um objetivo, uma mola que deixa nós ficarem para trás, um ragdoll, um tecido. Esta ferramenta lista as etapas de um modelo na ordem em que são executadas, adiciona as que não são restrições e as configura.</p>
+<figure class="shot">
+  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="Etapas de pose depois de Adicionar IK do rig: quatro etapas na lista, uma para cada perna e cada braço, todas marcadas como IK de membro. Abaixo da lista, o formulário da primeira etapa: o nome dela, uma marca Ativa, os três ossos que ela controla, o auxiliar de objetivo que ela lê e os botões Controlar a seleção, Ler a seleção e Remover etapa.">
+  <figcaption><span class="ui">Adicionar IK do rig</span> encontrou duas pernas e dois braços. A primeira etapa controla uma coxa, uma panturrilha e um pé, e lê o auxiliar de objetivo que o botão criou no pé.</figcaption>
+</figure>
+<p>As etapas são executadas dentro do programa, a cada quadro que ele desenha. Um arquivo para um jogo guarda chaves e mais nada, então uma exportação assa em chaves o que as etapas fazem. O quanto de uma etapa é aplicado pode mudar ao longo do tempo. O peso dela é animado no Editor de curvas, sob o primeiro nó que ela controla.</p>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Adicionar etapa</span></td><td>Uma nova etapa controlando os nós selecionados, na ordem em que foram escolhidos. Os tipos oferecidos são <span class="ui">IK de membro</span>, <span class="ui">IK de cadeia</span>, <span class="ui">Mola</span>, <span class="ui">Ragdoll</span> e <span class="ui">Tecido</span>.</td></tr>
+      <tr><td><span class="ui">Adicionar IK do rig</span></td><td>Uma etapa de IK de membro para cada braço e perna que o rig nomeia, cada uma com um auxiliar de objetivo na mão ou no pé</td></tr>
+      <tr><td><span class="ui">Ativa</span></td><td>Desligada, a etapa não faz nada e mantém os ajustes dela.</td></tr>
+      <tr><td><span class="ui">Controlar a seleção</span></td><td>Os nós selecionados passam a ser os que esta etapa escreve, a partir da raiz</td></tr>
+      <tr><td><span class="ui">Ler a seleção</span></td><td>Os nós selecionados passam a ser seus alvos: primeiro a mira ou objetivo, depois o de cima ou polo</td></tr>
+      <tr><td><span class="ui">Rigidez</span><br><span class="ui">Amortecimento</span><br><span class="ui">Gravidade</span></td><td>Os ajustes próprios de uma <span class="ui">Mola</span>: com que força ela puxa de volta para onde a animação a leva, em quanto tempo a oscilação dela se extingue e o quanto a gravidade a puxa. Um <span class="ui">Ragdoll</span> e um <span class="ui">Tecido</span> têm só <span class="ui">Gravidade</span>.</td></tr>
+      <tr><td><span class="ui">Remover etapa</span></td><td>Tira a etapa do modelo, com as chaves do peso dela.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Para braços e pernas, pressione <span class="ui">Adicionar IK do rig</span>. Cada braço e cada perna que o rig identifica ganha uma etapa, e um auxiliar de objetivo na mão ou no pé. Mova esse auxiliar ou ponha chaves nele, em <a href="nodes.html">Nós</a> ou em <a href="animations.html">Animações</a>, e o membro se dobra para alcançá-lo.</li>
+  <li>Para qualquer outra etapa, selecione primeiro os nós que ela controla, na ordem em que devem ser controlados. Depois abra <span class="ui">Adicionar etapa</span> e escolha o tipo dela.</li>
+  <li>Clique em uma etapa na lista para abrir o formulário dela. <span class="ui">Controlar a seleção</span> e <span class="ui">Ler a seleção</span> põem a seleção no lugar do que ela escreve e do que ela lê.</li>
+  <li>Reproduza uma animação (<kbd>/</kbd>) e veja a etapa em ação.</li>
+</ol>
+<div class="note"><p><strong>As restrições são criadas em outro lugar.</strong> Uma restrição é editada no seu nó, na aba Editar do espaço de trabalho Nós. Elas também são listadas aqui, no lugar delas na ordem. Ragdoll e tecido precisam da física do visualizador: uma exportação sem ela informa a etapa e a deixa de fora.</p></div>
+
+<h2 id="anim-layers">Camadas de animação</h2>
+<p><span class="ui">Camadas de animação</span> faz uma nova animação a partir das que um modelo tem. Uma delas é a animação <strong>principal</strong>. As outras são <strong>camadas</strong> aplicadas sobre ela: cada uma aplica todas as próprias trilhas ou só algumas delas, cada uma por um trecho de tempo, e cada uma com um peso que pode mudar enquanto ela é reproduzida. Um aceno de mão aplicado sobre uma caminhada, um ataque que entra aos poucos sobre uma animação Stand. O que a vista mostra é o que <span class="ui">Cozinhar como nova animação</span> grava.</p>
+<figure class="shot">
+  <img src="../img/workshop-anim-layers.webp" width="1600" height="1000" loading="lazy" alt="Camadas de animação: o herói em uma pose misturada de duas animações. Abaixo da vista, uma faixa de barras sobre uma régua de tempo: a nova animação no topo, depois a animação principal, Stand, depois duas camadas, Attack W e Custom S Start. O painel mostra a animação principal, a lista de camadas, os ajustes da camada escolhida, o gráfico do peso dela e a seção Cozinhar.">
+  <figcaption><code>Stand</code> como animação principal, com <code>Attack W</code> aplicada sobre uma parte dela, e uma terceira animação espelhada, invertida e com o dobro da velocidade. Cada uma é uma barra na faixa abaixo da vista. A barra de cima é a animação que o assado vai gravar.</figcaption>
+</figure>
+<p>A faixa é o jeito mais rápido de organizá-las. Arraste uma barra para movê-la · uma ponta para repeti-la · Shift+ponta para redimensioná-la · um canto superior para mesclá-la · clique direito para mais. O painel tem os mesmos ajustes em números, para a barra que está escolhida.</p>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Animação principal</span></td><td>A animação sobre a qual as camadas são aplicadas: todas as trilhas com peso total dentro da barra, a pose de repouso fora dela</td></tr>
+      <tr><td><span class="ui">Duração</span></td><td>Quanto dura a nova animação; até você mudá-la, ela termina onde a última barra termina</td></tr>
+      <tr><td><span class="ui">Adicionar camada</span></td><td>Sobrepor outra animação do modelo à principal. Cada camada é aplicada sobre as listadas antes dela.</td></tr>
+      <tr><td><span class="ui">Trilhas</span></td><td>Quais trilhas da animação a camada aplica: todas, as de um conjunto de trilhas (criado com a ferramenta Conjuntos de trilhas) ou uma das subtrilhas da própria animação. Uma trilha sem chaves fica para as camadas de baixo</td></tr>
+      <tr><td><span class="ui">Início</span></td><td>Onde a barra começa na nova animação; antes disso, a camada não aplica nada. Um início negativo a começa pelo meio</td></tr>
+      <tr><td><span class="ui">Duração</span></td><td>Quanto tempo a barra toca: após um ciclo ela se repete ou mantém o último quadro</td></tr>
+      <tr><td><span class="ui">Velocidade</span></td><td>A velocidade da animação em sua barra: 50 por cento é metade da velocidade e o dobro da duração</td></tr>
+      <tr><td><span class="ui">Repetir</span></td><td>Após um ciclo a animação recomeça; desligado, mantém o último quadro</td></tr>
+      <tr><td><span class="ui">Inverter</span></td><td>Reproduzir a animação de trás para frente</td></tr>
+      <tr><td><span class="ui">Espelhar</span></td><td>Reproduzir o movimento de cada osso no seu osso espelhado, refletido no eixo de espelho do espaço de trabalho Pele</td></tr>
+      <tr><td><span class="ui">Mesclar na entrada</span><br><span class="ui">Mesclar na saída</span></td><td>Quanto tempo a camada leva para entrar suavemente no início da barra e sair no fim, além do seu peso</td></tr>
+      <tr><td><span class="ui">Peso</span></td><td>O quanto da camada aparece, de 0 a 1, como uma linha ao longo da duração da nova animação. A caixa abaixo dela diz como a linha corre entre duas chaves: <span class="ui">Linear</span>, <span class="ui">Suave</span> ou <span class="ui">Degrau</span>.</td></tr>
+      <tr><td><span class="ui">Chave</span></td><td>Criar uma chave de peso da camada selecionada no cursor de reprodução, com o valor que ela tem ali</td></tr>
+      <tr><td><span class="ui">Adicionar</span></td><td>Clique na linha de peso da camada selecionada para criar uma chave ali, e arraste para posicioná-la</td></tr>
+      <tr><td><span class="ui">Cozinhar como nova animação</span></td><td>Gravar o que a vista mostra em toda a duração em uma nova animação, como um único passo de desfazer. As camadas continuam, para cozinhar de novo</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Escolha a <span class="ui">Animação principal</span>.</li>
+  <li>Abra <span class="ui">Adicionar camada</span> e escolha uma animação para aplicar sobre ela. Adicione quantas o resultado precisar: cada uma é aplicada sobre as listadas antes dela.</li>
+  <li>Escolha uma camada, na lista ou na faixa, e diga em <span class="ui">Trilhas</span> o que ela aplica: todas as trilhas dela, as de um conjunto de trilhas ou uma subtrilha. Depois posicione a barra dela: onde começa, quanto dura, com que velocidade, e quanto tempo leva para se mesclar na entrada e na saída.</li>
+  <li>Reproduza (<kbd>/</kbd>) e observe. Para mudar a força de uma camada ao longo do tempo, pressione <span class="ui">Chave</span> no cursor de reprodução, ou ligue <span class="ui">Adicionar</span> e clique na linha de peso da camada.</li>
+  <li>Dê um nome à nova animação em <span class="ui">Cozinhar</span> e pressione <span class="ui">Cozinhar como nova animação</span>.</li>
+</ol>
+<div class="note"><p><strong>As camadas são da ferramenta; o assado é do modelo.</strong> Um assado adiciona uma animação ao modelo, como um único passo para <span class="ui">Desfazer</span>. O arranjo das barras não faz parte do modelo. Ele fica na ferramenta enquanto a aba está aberta, para ser alterado e assado de novo, e um arquivo salvo não o guarda.</p></div>
+
+<h2 id="reduce-keys">Reduzir chaves</h2>
+<p><span class="ui">Reduzir chaves</span> tira chaves das animações onde ninguém veria a diferença. Dê à ferramenta uma tolerância, uma distância definida como fração da altura do modelo, e ela remove todas as chaves que puder, desde que nada do que o modelo desenha se mova além disso, em nenhum quadro. Menos chaves dão um arquivo menor e trilhas mais fáceis de editar.</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-keys.webp" width="1600" height="900" loading="lazy" alt="Reduzir chaves em ação: o herói coberto de pequenos pontos, e o painel com a tolerância em 0.100 %, as caixas Busca e Medida, o escopo, o resultado dizendo Chaves: 429024 para 117170, 72.7 % a menos, as opções Reduzido e Original, o botão Aplicar e uma tabela de ossos com as chaves deles antes e depois.">
+  <figcaption>A tolerância como vem, em um herói: 429.024 chaves viram 117.170, e nada se move mais do que um décimo de um por cento da altura dele. Os pontos marcados são os que mais se movem.</figcaption>
+</figure>
+<p>A ferramenta começa assim que abre, e de novo sempre que um ajuste muda. Ela trabalha em uma cópia, e a vista reproduz essa cópia. Um pequeno ponto marca cada ponto que se move mais do que metade da tolerância, e a tabela <span class="ui">Ossos</span> lista cada osso com as chaves dele antes e depois e o máximo que ele se move.</p>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Tolerância</span></td><td>Quanto o que o modelo desenha pode se mover, como fração da sua altura. 0,1 por cento é o padrão: cerca de um décimo de unidade num herói de Warcraft III.</td></tr>
+      <tr><td><span class="ui">Busca</span></td><td>Equilibrada remove primeiro a chave mais barata, onde quer que esteja. Menos chaves encontra o mínimo de chaves que cada trilha pode manter, e demora mais.</td></tr>
+      <tr><td><span class="ui">Medida</span></td><td>Esqueleto limita tudo o que cada osso carrega. Malha deforma os vértices mais externos de cada osso: mais justa, então mais chaves saem, e mais lenta.</td></tr>
+      <tr><td><span class="ui">Manter chaves em poses comuns</span></td><td>Primeiro remove um instante de todos os ossos de uma vez, para que as chaves que ficam se alinhem como poses. Mais fácil de editar, maior para guardar.</td></tr>
+      <tr><td><span class="ui">Reajustar tangentes das curvas</span></td><td>Numa trilha Hermite ou Bezier, reajusta as tangentes junto a uma chave removida para que a curva mantenha a forma.</td></tr>
+      <tr><td><span class="ui">Todas as animações</span><br><span class="ui">Animações escolhidas</span></td><td>Quais animações são reduzidas: todas, ou as marcadas na lista que se abre.</td></tr>
+      <tr><td><span class="ui">Só os nós selecionados</span></td><td>Só as trilhas dos nós selecionados perdem chaves; todas as outras mantêm todas.</td></tr>
+      <tr><td><span class="ui">Reduzido</span><br><span class="ui">Original</span></td><td>O que a vista reproduz: a cópia reduzida, ou o modelo como está, para comparar os dois.</td></tr>
+      <tr><td><span class="ui">Aplicar</span></td><td>Grava a redução no modelo como um único passo, que Desfazer reverte.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Abra a ferramenta. Ela reduz na hora, em uma cópia, e a seção <span class="ui">Resultado</span> é preenchida: as chaves antes e depois, e o maior movimento.</li>
+  <li>Reproduza uma animação (<kbd>/</kbd>) e alterne entre <span class="ui">Reduzido</span> e <span class="ui">Original</span>. Enquanto você não conseguir distinguir um do outro, a tolerância não está larga demais.</li>
+  <li>Mova a <span class="ui">Tolerância</span> para trocar chaves por exatidão, ou restrinja o escopo a algumas animações ou aos nós selecionados. Cada mudança reduz de novo. Um clique em uma linha da tabela <span class="ui">Ossos</span> seleciona aquele osso.</li>
+  <li>Pressione <span class="ui">Aplicar</span>.</li>
+</ol>
 <div class="note"><p><strong>Uma dessas ferramentas também pode ser alcançada de onde ela é necessária.</strong> <span class="ui">Reduzir chaves</span>, na faixa de opções de <a href="animations.html">Animações</a>, vai direto para a Oficina com <span class="ui">Reduzir chaves</span> escolhida.</p></div>
+
+<h2 id="soft-body">Corpo mole</h2>
+<p><span class="ui">Corpo mole</span> torna mole uma parte de um modelo: uma barriga que balança, água que ondula, um corpo que derrete até virar uma poça. Um modelo em um jogo só tem ossos, então a ferramenta faz a maciez com ossos. A parte que você escolhe ganha <strong>blocos</strong> para a pele dela seguir, você adiciona <strong>efeitos</strong> e os coloca nas animações, e um <strong>assado</strong> grava como chaves o que cada bloco faz.</p>
+<figure class="shot">
+  <img src="../img/workshop-soft-body.webp" width="1600" height="1000" loading="lazy" alt="Corpo mole no Elemental da Água: o corpo desenhado em azul, com um marcador em cada bloco. Abaixo da vista, uma faixa com a animação Stand 1 escolhida e uma barra para cada efeito colocado nela. O painel mostra os ajustes do efeito Balanço, a seção Clipe com o botão Assar, as marcas de Mostrar e uma lista de problemas.">
+  <figcaption>Um corpo mole com cinco efeitos, mostrado em <code>Stand 1</code>. Cada barra na faixa é o trecho da animação em que um efeito atua. O painel está no <span class="ui">Balanço</span>; abaixo dele, a seção <span class="ui">Clipe</span> diz que esta animação ainda não foi assada.</figcaption>
+</figure>
+<p>O modelo é <code>WaterElementalDE.wem</code>, da pasta <code>samples</code>, depois de um clique no início rápido <span class="ui">Elemental da Água</span>. O tutorial <a href="tutorial-soft.html">Um corpo mole para o Elemental da Água</a> constrói a mesma coisa à mão, um efeito de cada vez. Esta seção é a versão curta.</p>
+<h3>Os efeitos</h3>
+<p><span class="ui">Adicionar efeito</span> oferece nove. Um efeito só atua onde é colocado: como uma barra em uma animação, na faixa, ou em todas as animações, com <span class="ui">Em todas as animações</span> marcado.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Efeito</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Inflar</span></td><td>Incha o corpo ou, com uma quantidade negativa, o encolhe em direção aos ossos dele. Pode pulsar como uma respiração ou um batimento cardíaco.</td></tr>
+      <tr><td><span class="ui">Saliência</span></td><td>Uma saliência ou um amassado em um local do corpo. Pode subir por um tempo, bater como um impacto ou percorrer uma cadeia de ossos: um gole.</td></tr>
+      <tr><td><span class="ui">Balanço</span></td><td>O corpo oscila seguindo o próprio movimento e se aquieta, como gelatina, gordura ou um balão de água. Um só por corpo.</td></tr>
+      <tr><td><span class="ui">Oscilação</span></td><td>Uma oscilação lenta que não precisa de movimento para começar: o esticar de uma gelatina, um vaivém do topo sobre a base, ou uma onda correndo pelo corpo.</td></tr>
+      <tr><td><span class="ui">Arredondar em bolha</span></td><td>Arredonda o corpo em direção a uma bolha feita de uma bola em cada bloco.</td></tr>
+      <tr><td><span class="ui">Gotejamento</span></td><td>Fios que escorrem de onde um líquido se acumularia, e que podem soltar as pontas como gotas. Um só por corpo. Ele adiciona ao modelo uma malha e ossos próprios.</td></tr>
+      <tr><td><span class="ui">Achatar e esticar</span></td><td>Estica o corpo em velocidade e o achata em uma parada ou em um pouso, a partir do próprio movimento dele ou com chaves postas à mão.</td></tr>
+      <tr><td><span class="ui">Derreter</span></td><td>Derrete o corpo até virar uma poça ao longo da barra dele. Rodando ao contrário, ergue o corpo de dentro de uma.</td></tr>
+      <tr><td><span class="ui">Ondulação</span></td><td>Uma ondulação que percorre o corpo a partir de um local: uma só, ou uma depois da outra em uma sucessão contínua.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Escolher pontos</span></td><td>Escolha na vista o que fica mole: malhas inteiras, ou faces como em Malha. Os pontos do que foi escolhido são a região.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Detalhe</span></td><td>Quantos blocos são espalhados pela superfície dos maiores ossos, três ou mais cada. Eles acrescentam o que falta aos ossos: uma onda, uma inclinação, uma saliência.</td><td></td></tr>
+      <tr><td><span class="ui">Copiar todos os ossos</span></td><td>Copia também os ossos que poderiam ser usados como estão, para que nenhuma chave da animação mude. Custa um osso cada.</td><td></td></tr>
+      <tr><td><span class="ui">Criar corpo mole</span></td><td>Transforma os pontos escolhidos em um corpo mole, em um único passo de desfazer. Até que algo seja assado, o modelo é reproduzido como antes.</td><td></td></tr>
+      <tr><td><span class="ui">Pintar maciez</span></td><td>Pinta o quão mole é cada ponto. Um corpo começa mole por inteiro, por isso o pincel começa em Subtrair: um traço deixa rígido o que está sob ele. Segurando, Ctrl faz o oposto do pincel e Shift suaviza. Refazer mantém o que foi pintado.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Adicionar efeito</span></td><td>Adiciona um efeito ao corpo mole: um inchaço, uma saliência, um balanço.</td><td></td></tr>
+      <tr><td><span class="ui">Início rápido</span></td><td>Um clique define os efeitos do corpo e onde atuam. Cada um é só um ponto de partida.</td><td></td></tr>
+      <tr><td><span class="ui">Colocar</span></td><td>Coloca o efeito sobre toda esta animação.</td><td></td></tr>
+      <tr><td><span class="ui">Em todas as animações</span></td><td>Ativo em toda animação que não tenha um trecho dele. Um trecho colocado em uma animação prevalece nela.</td><td></td></tr>
+      <tr><td><span class="ui">Reproduzir</span></td><td>Reproduz os efeitos do corpo mole na vista.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">Assar</span></td><td>Grava o movimento do corpo mole na animação como chaves.</td><td></td></tr>
+      <tr><td><span class="ui">Desfazer assado</span></td><td>Devolve as chaves da animação a como eram antes do assado.</td><td></td></tr>
+      <tr><td><span class="ui">Transformar os blocos em ossos reais</span></td><td>Adiciona as cópias e os blocos de superfície ao modelo como ossos: as raias viram pesos de pele e as trilhas assadas viram chaves. É o caminho para editá-los à mão em Pele ou Animações. Depois, o corpo mole deixa de existir.</td><td></td></tr>
+      <tr><td><span class="ui">Remover</span></td><td>Remove o corpo mole: seus blocos, suas faixas e sua maciez. A pele do modelo volta a ser a dele.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Pressione <span class="ui">Escolher pontos</span> e escolha na vista o que fica mole: malhas inteiras, como vem, ou faces. O painel conta os pontos e diz quantos blocos criaria para eles.</li>
+  <li>Pressione <span class="ui">Criar corpo mole</span>. O modelo ainda não se move de outro jeito.</li>
+  <li>Adicione efeitos com <span class="ui">Adicionar efeito</span>, ou pressione <span class="ui">Início rápido</span> para ter um conjunto deles, já colocados.</li>
+  <li>Escolha uma animação na caixa à esquerda da faixa. Arraste a barra de um efeito para movê-la, uma ponta para redimensioná-la, um canto superior para suavizar a entrada ou a saída dela. <span class="ui">Colocar</span>, na linha de um efeito, o coloca sobre a animação inteira.</li>
+  <li>Pressione <span class="ui">Reproduzir</span> e mude os ajustes até que o corpo se mova como deve. A vista é uma prévia: nada foi gravado ainda.</li>
+  <li>Pressione <span class="ui">Assar</span> para a animação que está na faixa, ou o botão abaixo dele, que assa todas as animações que precisam. Enquanto uma animação não é assada, um arquivo a reproduz sem o corpo mole.</li>
+</ol>
+<div class="note"><p><strong>Leia a lista de problemas no pé do painel.</strong> Ela diz, entre outras coisas, quais animações têm efeitos e ainda não têm assado. E pense duas vezes antes de <span class="ui">Transformar os blocos em ossos reais</span>. É o caminho para editar os blocos à mão, e nada além de <span class="ui">Desfazer</span> o reverte: depois, o corpo mole, os efeitos dele e as barras deles deixam de existir.</p></div>
+
+<h2 id="scene-rescale">Redimensionar cena</h2>
+<p><span class="ui">Redimensionar cena</span> deixa o modelo inteiro maior ou menor por um único fator: as malhas, os nós e as animações dele e, com eles, os emissores. Dê à ferramenta o fator, ou a altura que o modelo deve ter.</p>
+<figure class="shot">
+  <img src="../img/workshop-scene-rescale.webp" width="1600" height="900" loading="lazy" alt="Redimensionar cena com fator 2 e Prévia marcada: o herói desenhado com o dobro do tamanho, de modo que só a metade de baixo do manto dele cabe na vista. O painel mostra o tamanho dele agora, o fator, a altura, os botões x0.1, x0.5, x2, x10 e Redefinir, o tamanho depois e o botão Redimensionar.">
+  <figcaption>Um fator de 2, em prévia: o herói não cabe mais na vista. O painel mostra o tamanho agora e o tamanho depois. Nada muda até <span class="ui">Redimensionar</span>.</figcaption>
+</figure>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Fator</span></td><td>Por quanto cada comprimento é multiplicado: 2 dobra o modelo, 0,5 o reduz à metade</td></tr>
+      <tr><td><span class="ui">Altura</span></td><td>A altura que o modelo deve ter; o fator a acompanha</td></tr>
+      <tr><td><span class="ui">Redefinir</span></td><td>O fator de volta a 1. Os botões ao lado dele multiplicam o fator a cada vez que são pressionados: <span class="ui">x2</span> duas vezes dá 4.</td></tr>
+      <tr><td><span class="ui">Prévia</span></td><td>Mostrar o modelo redimensionado na janela antes de redimensioná-lo</td></tr>
+      <tr><td><span class="ui">Redimensionar</span></td><td>Redimensionar o modelo pelo fator, em um só passo que Desfazer reverte</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Digite um <span class="ui">Fator</span>, ou a <span class="ui">Altura</span> que o modelo deve ter. Qualquer um dos dois define o outro.</li>
+  <li>Marque <span class="ui">Prévia</span> para ver o modelo no novo tamanho na vista.</li>
+  <li>Pressione <span class="ui">Redimensionar</span>. O botão fica em cinza enquanto o fator é 1.</li>
+</ol>
+
+<h2 id="scene-merge">Mesclar cena</h2>
+<p><span class="ui">Mesclar cena</span> traz outro modelo para dentro deste: uma arma para uma mão, um cavaleiro para uma montaria, uma segunda criatura ao lado da primeira. O que a ferramenta traz fica pendurado sob um único nó auxiliar, um <strong>grupo</strong>, que depois pode ser selecionado, movido, girado e escalado como uma coisa só.</p>
+<figure class="shot">
+  <img src="../img/workshop-scene-merge.webp" width="1600" height="900" loading="lazy" alt="Mesclar cena depois de uma mesclagem: o herói e, ao lado dele, uma pequena máquina voadora desenhada em rosa, com um gizmo de mover sobre ela. O painel lista um grupo, raven, de 59 nós e 4 malhas, e em Posicionar a posição, o giro e a escala dele.">
+  <figcaption>Um segundo modelo, uma pequena máquina voadora, mesclado no herói e posto ao lado dele. O grupo está selecionado: é desenhado na cor da seleção e leva o gizmo.</figcaption>
+</figure>
+<p>Escolher um modelo não o mescla na hora. Isso abre as <strong>Opções de mesclagem</strong>, uma janela em que cada parte e cada animação do outro modelo pode ser trazida, mesclada em uma das deste modelo ou deixada para trás. Segure <kbd>Shift</kbd> ao escolher para pular a janela e mesclar com os padrões dela.</p>
+<h3 id="merge-options">A janela Opções de mesclagem</h3>
+<p>A linha de cima diz o que a mesclagem traz como um todo. As abas abaixo dela entram nos detalhes, e o lado direito mostra uma prévia da linha que está selecionada.</p>
+<figure class="shot">
+  <img src="../img/workshop-merge-options.webp" width="1100" height="700" loading="lazy" alt="A janela Opções de mesclagem, com o título Mesclar raven em kaelthas. Uma linha no topo com Trazer em Tudo, Prender a, Grupo e Ajustar à escala do jogo. Quatro abas: Objetos com 63 linhas, Animações com 8, Visibilidade e Resumo. A aba Objetos lista os nós do outro modelo como uma árvore, cada um com uma ação, ao lado de uma prévia desse modelo. Embaixo, as contagens do que a mesclagem vai fazer, e os botões Padrões, Cancelar e Mesclar.">
+  <figcaption><span class="ui">Objetos</span>: cada nó e cada malha do outro modelo, e o que acontece com cada um. A linha de baixo conta o que a mesclagem vai fazer com as abas como estão.</figcaption>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>Parte</th><th>O que decide</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Trazer</span></td><td>O que a mesclagem traz como um todo. Tudo: partes e animações. Só animações: o movimento do doador no nosso esqueleto, como faz Transferir animações. Só partes: cada nó e malha, suas sequências globais e nenhuma das suas animações. Uma escolha que você mesmo fez permanece.</td></tr>
+      <tr><td><span class="ui">Prender a</span></td><td>O nosso nó do qual o grupo mesclado pende: uma mão para uma arma, uma sela para um cavaleiro</td></tr>
+      <tr><td><span class="ui">Grupo</span></td><td>O nome do auxiliar do qual o modelo mesclado pende, e o prefixo de cada nó que ele adiciona</td></tr>
+      <tr><td><span class="ui">Ajustar à escala do jogo</span></td><td>Converter primeiro um modelo de outro jogo para as unidades deste, como o visualizador os desenha lado a lado</td></tr>
+      <tr><td><span class="ui">Objetos</span></td><td>Cada nó e cada malha do outro modelo, cada um com uma escolha em <span class="ui">Ação</span>: <span class="ui">Adicionar</span>; <span class="ui">Mesclar em</span>, que o mescla em um dos nós deste modelo; <span class="ui">Pular</span>; ou <span class="ui">Adicionar como auxiliar</span>. Um nó mesclado em um dos nossos também diz como o movimento dele vem: <span class="ui">Transferir</span>, <span class="ui">Parear</span> ou <span class="ui">Manter o nosso</span>.</td></tr>
+      <tr><td><span class="ui">Animações</span></td><td>Cada animação do outro modelo, com uma escolha em <span class="ui">Vira</span>: <span class="ui">Animação nova</span>, <span class="ui">Fica para trás</span>, ou uma das animações deste modelo na qual colocá-la, esticada até a duração daquela ou como está. Três botões acima da lista definem todas as linhas de uma vez, e o último pressionado é como a próxima mesclagem começa.</td></tr>
+      <tr><td><span class="ui">Visibilidade</span></td><td>O que aparece em qual animação. Duas regras decidem isso para cada parte, <span class="ui">Partes do doador durante nossas animações</span> e <span class="ui">Nossas partes durante animações do doador</span>, e uma célula da grade definida à mão prevalece sobre elas.</td></tr>
+      <tr><td><span class="ui">Resumo</span></td><td>O que a mesclagem vai fazer, em contagens, e os avisos dela. Leia-os antes de pressionar <span class="ui">Mesclar</span>.</td></tr>
+      <tr><td><span class="ui">Doador</span><br><span class="ui">Resultado</span></td><td>O doador como está, com a linha selecionada marcada. O modelo como a mesclagem o deixaria, reproduzindo a animação da linha</td></tr>
+      <tr><td><span class="ui">Padrões</span></td><td>Voltar cada escolha ao que a mesclagem faria por conta própria</td></tr>
+      <tr><td><span class="ui">Mesclar</span></td><td>Mesclar como as abas indicam, em um só passo que Desfazer reverte</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Os controles do painel</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Mesclar modelo</span></td><td>Escolher um arquivo de modelo (MDX, MDL, WEM, M3, M2, glTF, FBX, OBJ...) para mesclar neste</td></tr>
+      <tr><td><span class="ui">Do armazenamento</span></td><td>Escolher no Explorador de armazenamento o modelo a mesclar</td></tr>
+      <tr><td><span class="ui">De aba aberta</span></td><td>Mesclar um modelo aberto em outra aba, incluindo as edições não salvas. Com Shift ele é mesclado na hora, com os padrões.</td></tr>
+      <tr><td><span class="ui">Reabrir opções</span></td><td>Desfazer a última mesclagem e reabrir as opções dela, com cada escolha como estava</td></tr>
+      <tr><td><span class="ui">Grupos</span></td><td>Os modelos mesclados nesta aba, cada um sob seu próprio nó auxiliar</td></tr>
+      <tr><td><span class="ui">Grupo a partir do nó selecionado</span></td><td>Transformar o nó selecionado no espaço Nós, e tudo abaixo dele, em um grupo que você pode posicionar aqui</td></tr>
+      <tr><td><span class="ui">Esquecer</span></td><td>Tirar o grupo desta lista; o modelo o mantém</td></tr>
+      <tr><td><span class="ui">Mover</span><br><span class="ui">Girar</span><br><span class="ui">Escala</span></td><td>O gizmo que o grupo selecionado leva na vista, para movê-lo, girá-lo ou escalá-lo (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>). Um grupo é escalado por igual em todos os eixos.</td></tr>
+      <tr><td><span class="ui">Posição</span></td><td>Onde fica o auxiliar do grupo; digite um local para mover o grupo para lá</td></tr>
+      <tr><td><span class="ui">Girar</span></td><td>Girar o grupo em torno do seu auxiliar por estes ângulos, em graus em torno de X, Y e Z</td></tr>
+      <tr><td><span class="ui">Escalar</span></td><td>Escalar o grupo em torno do seu auxiliar por este fator, incluindo seus emissores</td></tr>
+      <tr><td><span class="ui">Enquadrar</span></td><td>Levar a câmera até o grupo</td></tr>
+      <tr><td><span class="ui">Colocar no chão</span></td><td>Mover o grupo para que seu ponto mais baixo fique no chão</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Pressione <span class="ui">Mesclar modelo</span>, <span class="ui">Do armazenamento</span> ou <span class="ui">De aba aberta</span> e escolha o modelo. As Opções de mesclagem se abrem.</li>
+  <li>Na linha de cima, defina em <span class="ui">Trazer</span> o que deve vir e, em <span class="ui">Prender a</span>, o nó deste modelo do qual o grupo pende: uma mão para uma arma.</li>
+  <li>Percorra as abas. Selecione uma linha para vê-la na prévia, e alterne a prévia entre <span class="ui">Doador</span> e <span class="ui">Resultado</span>.</li>
+  <li>Leia os avisos em <span class="ui">Resumo</span> e pressione <span class="ui">Mesclar</span>.</li>
+  <li>De volta ao painel, o grupo está listado e selecionado. Posicione-o com o gizmo ou com os números em <span class="ui">Posicionar</span>; <span class="ui">Colocar no chão</span> o apoia no chão. <span class="ui">Reabrir opções</span> desfaz a mesclagem e abre a janela de novo, com cada escolha como estava.</li>
+</ol>
+<div class="note"><p><strong>Mesclado, e não aparece em lugar nenhum?</strong> Um modelo que traz animações aparece onde as animações dele caem e fica oculto no resto das deste modelo: essa é a regra da aba <span class="ui">Visibilidade</span> como ela vem. Um modelo que não traz nenhuma aparece em todo lugar. Mude a regra, ou células isoladas, nessa aba. E a lista <span class="ui">Grupos</span> só é mantida enquanto o modelo fica aberto: ela não é salva no arquivo. Depois que um modelo é aberto de novo, <span class="ui">Grupo a partir do nó selecionado</span> volta a fazer de um nó, e de tudo o que está abaixo dele, um grupo.</p></div>
+
+<h2 id="fracture">Fratura</h2>
+<p><span class="ui">Fratura</span> quebra malhas em pedaços e prepara tudo o que os faz voar: um osso para cada pedaço, um corpo em cada osso, uma explosão para empurrá-los e uma animação em que isso acontece. Você trabalha em um <strong>rascunho</strong>. A vista mostra os pedaços e reproduz a explosão, e o modelo não é tocado até <span class="ui">Criar fratura</span>.</p>
+<figure class="shot">
+  <img src="../img/workshop-fracture.webp" width="1600" height="1100" loading="lazy" alt="Fratura em uma casa pequena: a casa em dezesseis pedaços, cada um em um tom de azul, dentro da esfera da explosão, com setas nos pedaços indicando o empurrão que recebem. O painel mostra as seções Malhas, Quebra, Fixos e Início.">
+  <figcaption>O rascunho de uma casa em 16 pedaços. A esfera é o alcance da explosão, e cada seta, o empurrão que um pedaço recebe. O grupo da faixa de opções tem <span class="ui">Malhas</span>, <span class="ui">Pedaços</span>, <span class="ui">Enquadrar</span> e <span class="ui">Simular</span>.</figcaption>
+</figure>
+<p>A casa é <code>SimpleHousePainted.wem</code>, da pasta <code>samples</code>. O painel é longo, e as seções dele se recolhem. Elas ficam na ordem em que o trabalho segue.</p>
+<h3>As seções do painel</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Seção</th><th>O que contém</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Malhas</span></td><td>Quais malhas se quebram, e em quantos pedaços cada uma. Uma malha pode ser mantida <span class="ui">Inteira</span> ou receber uma contagem própria.</td></tr>
+      <tr><td><span class="ui">Quebra</span></td><td>Como elas se quebram. <span class="ui">Fratura</span> espalha células ao acaso, para estilhaços. <span class="ui">Fatias</span> corta ao longo de planos que você posiciona na vista. Abaixo deles: o que as faces quebradas vestem, e o que é feito com uma malha que tem furos.</td></tr>
+      <tr><td><span class="ui">Fixos</span></td><td>Quais pedaços voam e quais ficam de pé, escolhidos na vista ou por uma regra.</td></tr>
+      <tr><td><span class="ui">Início</span></td><td>Quando e como a explosão acontece: a animação e o instante, o empurrão e a força dele, a ordem em que os pedaços se soltam e de que os pedaços são feitos.</td></tr>
+      <tr><td><span class="ui">Simular</span></td><td>Reproduz a explosão no rascunho, e diz se os pedaços chegaram ao repouso até o fim da animação.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">O clique escolhe</span><br><span class="ui">Malhas</span></td><td>Um clique na vista escolhe as malhas a quebrar. Shift adiciona, Ctrl remove, arrastar pega várias. Um pedaço vale por sua malha.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">O clique escolhe</span><br><span class="ui">Pedaços</span></td><td>Um clique na vista escolhe os pedaços do rascunho, para torná-los fixos ou dinâmicos.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Da Malha</span></td><td>Quebrar as malhas escolhidas no espaço de trabalho Malha</td><td></td></tr>
+      <tr><td><span class="ui">Quebra</span><br><span class="ui">Fratura</span></td><td>Quebrar por células aleatórias: estilhaços</td><td></td></tr>
+      <tr><td><span class="ui">Quebra</span><br><span class="ui">Fatias</span></td><td>Cortar por planos que você posiciona: andares, tijolos ou um só membro</td><td></td></tr>
+      <tr><td><span class="ui">Pedaços</span></td><td>Quantos pedaços a fratura faz ao todo. As malhas os dividem por tamanho, então os pedaços saem mais ou menos iguais.</td><td></td></tr>
+      <tr><td><span class="ui">Menores perto do centro</span></td><td>Quanto menores são os pedaços perto do centro do que longe dele. Em 0 são iguais em toda parte.</td><td></td></tr>
+      <tr><td><span class="ui">Veio</span></td><td>Um eixo ao longo do qual os pedaços saem alongados: tábuas, lascas, pingentes de gelo.</td><td></td></tr>
+      <tr><td><span class="ui">Semente</span><br><span class="ui">Sortear</span></td><td>A mesma semente quebra do mesmo jeito sempre. Outra semente, para outra quebra.</td><td></td></tr>
+      <tr><td><span class="ui">Partes abertas</span></td><td>Uma malha com furos: quebrada onde envolve um volume, ou antes engrossada em uma placa. Engrossar serve para telhados, escudos e capas.</td><td></td></tr>
+      <tr><td><span class="ui">Preenchimento</span></td><td>O material das faces quebradas</td><td></td></tr>
+      <tr><td><span class="ui">Vista explodida</span></td><td>Afasta os pedaços para ver a quebra. Não muda nada.</td><td></td></tr>
+      <tr><td><span class="ui">Adicionar plano</span></td><td>Outro plano como o escolhido, ao lado dele; sem nenhum escolhido, um pelo meio das malhas</td><td></td></tr>
+      <tr><td><span class="ui">Cortar o esqueleto</span></td><td>Cada pedaço mantém sua pele. Seu osso próprio é uma cópia do osso que leva a maior parte dele, com cópias dos ossos abaixo desse: a física move o pedaço, e seus membros continuam com a animação depois do corte.</td><td></td></tr>
+      <tr><td><span class="ui">Fixo</span></td><td>Os pedaços escolhidos ficam: seguem seu osso durante a explosão, e os destroços colidem com eles.</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Dinâmico</span></td><td>Os pedaços escolhidos voam na explosão.</td><td class="keys"><kbd>D</kbd></td></tr>
+      <tr><td><span class="ui">Abaixo de uma altura</span></td><td>Arma um plano na vista: os pedaços cujo ponto mais baixo fica abaixo dele ficam. Arraste sua alça para cima e para baixo.</td><td></td></tr>
+      <tr><td><span class="ui">Clipe</span></td><td>O clipe em que a explosão acontece</td><td></td></tr>
+      <tr><td><span class="ui">Antes do início</span></td><td>O que é desenhado antes de a explosão acontecer: <span class="ui">Malha inteira</span>, <span class="ui">Pedaços</span> ou <span class="ui">Auto</span>, que usa a malha inteira quando uma malha tem pele sobre vários ossos. Pedaços rígidos não conseguem acompanhar uma malha assim quando ela dobra, e mostrariam rachaduras.</td><td></td></tr>
+      <tr><td><span class="ui">Empurrão</span></td><td><span class="ui">Explosão</span> empurra do centro para fora, <span class="ui">Implosão</span> puxa para dentro, em direção a ele, e <span class="ui">Nenhum</span> deixa os pedaços só com a gravidade.</td><td></td></tr>
+      <tr><td><span class="ui">Força</span></td><td>O empurrão no centro, em g da gravidade do jogo. Some até zero no raio.</td><td></td></tr>
+      <tr><td><span class="ui">Soltura</span></td><td>Quando cada pedaço se solta. Todos de uma vez, ou em ordem: os mais baixos primeiro, os mais altos primeiro, ou os mais próximos do centro primeiro.</td><td></td></tr>
+      <tr><td><span class="ui">Raio</span></td><td>Até onde a explosão alcança. A alça na esfera na vista também o arrasta.</td><td></td></tr>
+      <tr><td><span class="ui">Afrouxar</span></td><td>Quanto o casco de colisão de cada pedaço é menor que o pedaço. Em 0 os pedaços se encaixam: sem empurrão, só cai o que nada sustenta. Acima disso, uma massa empilhada desaba num monte, e os pedaços afundam uns nos outros na mesma medida.</td><td></td></tr>
+      <tr><td><span class="ui">Simular</span></td><td>Reproduz a explosão a partir de uma gravação do rascunho: o que toca é o que é assado</td><td></td></tr>
+      <tr><td><span class="ui">Manter as malhas inteiras, para Atualizar e Remover</span></td><td>Ligado, as malhas inteiras ficam ocultas no arquivo, assim Atualizar as quebra de novo e Remover as restaura. Desligado, os pedaços levam o que os reúne.</td><td></td></tr>
+      <tr><td><span class="ui">Criar fratura</span></td><td>Gravar a fratura no modelo como um passo de desfazer</td><td></td></tr>
+      <tr><td><span class="ui">Atualizar</span></td><td>Gravar o rascunho sobre a fratura aberta, como um passo de desfazer</td><td></td></tr>
+      <tr><td><span class="ui">Remover</span></td><td>Remover a fratura como um passo de desfazer: as malhas inteiras voltam, e seus ossos, corpos, rig e campo somem</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Quatro inícios rápidos</h3>
+<p>Os quatro botões no topo de <span class="ui">Início</span> definem o empurrão, a soltura e <span class="ui">Afrouxar</span> com um único clique. Cada um é um ponto de partida.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Início rápido</th><th>O que prepara</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Explosão</span></td><td>Uma explosão, e todos os pedaços soltos de uma vez</td></tr>
+      <tr><td><span class="ui">Desabamento</span></td><td>Sem empurrão; os pedaços são afrouxados e se soltam de baixo para cima em 1 s, então a massa cede pela base</td></tr>
+      <tr><td><span class="ui">Implosão</span></td><td>Um puxão para o centro; os pedaços se soltam do centro para fora em 0,5 s</td></tr>
+      <tr><td><span class="ui">Esfarelar</span></td><td>Sem empurrão; os pedaços são afrouxados e se soltam de cima para baixo em 2 s</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Com <span class="ui">Malhas</span> ligado (<kbd>1</kbd>), clique, na vista, nas malhas a quebrar. <kbd>Shift</kbd> adiciona uma, e um arrasto pega várias. <span class="ui">Da Malha</span> usa, em vez disso, as escolhidas no espaço de trabalho Malha.</li>
+  <li>Defina como elas se quebram: <span class="ui">Pedaços</span> para quantos são e <span class="ui">Menores perto do centro</span> para onde são menores, ou <span class="ui">Fatias</span> e seus planos. A vista desenha o rascunho de novo depois de cada mudança. <span class="ui">Vista explodida</span> afasta os pedaços dele para olhar por dentro.</li>
+  <li>Decida o que fica. Mude para <span class="ui">Pedaços</span> (<kbd>2</kbd>), escolha pedaços e pressione <span class="ui">Fixo</span> (<kbd>S</kbd>), ou use uma regra como <span class="ui">Abaixo de uma altura</span>.</li>
+  <li>Em <span class="ui">Início</span>, pressione um início rápido e depois escolha a animação e o instante em que a explosão acontece. Se o modelo não tiver uma animação Death, a ferramenta adiciona uma de três segundos.</li>
+  <li>Pressione <span class="ui">Simular</span> e observe. Mova o centro na vista (<kbd>W</kbd>), arraste a alça na borda dele para definir o alcance, mude a força e simule de novo. Se ainda houver pedaços em movimento no fim, o painel oferece alongar a animação.</li>
+  <li>Pressione <span class="ui">Criar fratura</span>. A caixa acima desse botão dá o nome da animação em que a explosão é assada. Marcada, como vem, ela faz a explosão ser gravada nessa animação como chaves, para que um jogo sem física a reproduza.</li>
+</ol>
+<div class="note"><p><strong>Uma fratura pode ser aberta de novo.</strong> O painel lista as fraturas do modelo. Clique em uma para ter os ajustes dela de volta, mude-os e pressione <span class="ui">Atualizar</span>, ou tire-a com <span class="ui">Remover</span>. <span class="ui">Manter as malhas inteiras, para Atualizar e Remover</span> é o que torna isso exato: as malhas inteiras ficam no arquivo, ocultas. O que <span class="ui">Criar fratura</span> cria é física comum, então o espaço de trabalho <a href="physics.html">Física</a> mostra os corpos e o assado dela como quaisquer outros.</p></div>
+
+<h2 id="extents">Extensão</h2>
+<p>Todo modelo declara caixas ao redor de si: uma para o modelo, uma para cada animação, uma para cada geoset. Um jogo as lê para decidir se o modelo está na tela e se um clique o acertou. Uma caixa pequena demais faz um modelo sumir na borda da tela ou ficar difícil de selecionar, e uma caixa que sobrou de antes de uma edição já não serve. <span class="ui">Extensão</span> desenha as caixas declaradas ao redor do modelo enquanto ele é reproduzido, ao lado das que uma nova medição dá.</p>
+<figure class="shot">
+  <img src="../img/workshop-extents.webp" width="1600" height="900" loading="lazy" alt="Extensão em um herói reproduzindo a segunda animação dele: caixas e esferas coloridas ao redor da figura, azul para o modelo, verde para a animação, cinza para os geosets e laranja para as medidas. O painel tem as marcas de Mostrar, as opções de Medição, os tamanhos declarado e medido do modelo, uma tabela de animações com um tamanho, um valor de Desvio e uma marca No modelo para cada uma, e o botão Recalcular extensão.">
+  <figcaption>Declarada contra medida. A caixa declarada do modelo, em azul, tem 162 por 237 por 323 unidades. Medida ao longo de todas as animações, em laranja, ela chega a 534 por 513 por 528. A coluna <span class="ui">Desvio</span> diz o quanto a caixa declarada de cada animação está longe da medida.</figcaption>
+</figure>
+<p>Salvar e exportar medem as caixas de novo por conta própria, então um modelo salvo daqui não sai com caixas desatualizadas. O que a ferramenta acrescenta é poder vê-las e decidir como são medidas: se o que os emissores lançam conta, quanta folga deixar, quais geosets e quais animações deixar de fora. Enquanto esta aba estiver aberta, salvar e exportar também medem assim.</p>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Modelo</span></td><td>A caixa do próprio modelo: as de todas as animações juntas</td></tr>
+      <tr><td><span class="ui">Animação</span></td><td>A caixa da animação que a janela reproduz</td></tr>
+      <tr><td><span class="ui">Geosets</span></td><td>A caixa de cada geoset, ao redor de seus vértices em repouso</td></tr>
+      <tr><td><span class="ui">Medida</span></td><td>O que Recalcular escreveria, desenhado ao lado de cada caixa declarada da qual difere</td></tr>
+      <tr><td><span class="ui">Esferas envolventes</span></td><td>A esfera que cada caixa declara: seu raio, em torno do centro da caixa</td></tr>
+      <tr><td><span class="ui">Partículas</span></td><td>Conta o que cada emissor de partículas lança, onde a animação o mostra. Um emissor de Warcraft III pelo cone, velocidade, gravidade e tempo de vida; qualquer outro pela posição</td></tr>
+      <tr><td><span class="ui">Fitas</span></td><td>Conta a extensão de cada fita acima e abaixo do seu nó, onde a animação a mostra. Uma fita de Warcraft III inteira; qualquer outra pela posição</td></tr>
+      <tr><td><span class="ui">Conservadora</span></td><td>Peca pelo excesso: cada geoset e emissor conta em todas as animações, mostrado nelas ou não, e a pose é amostrada quatro vezes mais. Mais lenta</td></tr>
+      <tr><td><span class="ui">Margem</span></td><td>Aumenta a caixa de cada animação, e com ela a do modelo, em todos os lados nesta fração do seu lado mais longo</td></tr>
+      <tr><td><span class="ui">Geosets ignorados</span></td><td>Um geoset marcado fica fora da caixa de cada animação e da do modelo: um chão, um fundo, um brilho. Ele mantém a própria caixa</td></tr>
+      <tr><td><span class="ui">Desvio</span></td><td>O quanto a caixa declarada da animação está longe da medida, em unidades. É escrito na cor das caixas medidas onde a diferença é grande o bastante para importar.</td></tr>
+      <tr><td><span class="ui">No modelo</span></td><td>Desmarcada, a animação mantém a própria caixa e fica fora da do modelo: uma morte que arremessa o corpo para longe</td></tr>
+      <tr><td><span class="ui">Recalcular extensão</span></td><td>Escreve as caixas medidas sobre as declaradas, em um só passo que Desfazer reverte</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Abra a ferramenta. Ela mede na hora, e onde quer que uma caixa declarada difira da medida, a medida é desenhada ao lado dela.</li>
+  <li>Clique na linha de uma animação para reproduzi-la, e veja o modelo dentro da caixa dessa animação. A coluna <span class="ui">Desvio</span> mostra quais caixas declaradas estão mais longe do que foi medido.</li>
+  <li>Defina como medir, em <span class="ui">Medição</span>: marque <span class="ui">Partículas</span> e <span class="ui">Fitas</span> para um modelo cujos efeitos vão além das malhas dele, adicione um pouco de <span class="ui">Margem</span> e marque um chão ou um brilho na lista de geosets ignorados para deixá-lo de fora.</li>
+  <li>Pressione <span class="ui">Recalcular extensão</span>. Quando as caixas declaradas já estão exatas, o botão fica em cinza.</li>
+</ol>
+<div class="note"><p><strong>Uma única animação pode esticar a caixa do modelo.</strong> A caixa do modelo é a de todas as animações juntas, então uma morte que arremessa o corpo para longe a deixa grande para todas elas. Desmarque <span class="ui">No modelo</span> nessa animação: ela mantém a própria caixa e fica fora da do modelo.</p></div>
+
+<h2 id="portrait">Criador de retratos</h2>
+<p>O retrato de uma unidade do Warcraft III, o rosto no console na parte de baixo da tela, é o modelo visto pela primeira câmera dele. O <span class="ui">Criador de retratos</span> transforma a vista no visor dessa câmera. Ele desenha a moldura do retrato no formato do próprio jogo, escurece o que fica fora dela e ilumina o modelo como o jogo ilumina um retrato. Mover a vista move a câmera.</p>
+<figure class="shot">
+  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="O Criador de retratos: a cabeça e os ombros do herói dentro de uma moldura clara, o resto da vista escurecido e, abaixo da moldura, a linha Retrato 0.08 por 0.0856, 144 por 154 px em 1080p. O painel tem as seções Câmera, Lente, Posicionamento, Pose e Estúdio.">
+  <figcaption>Uma nova câmera de retrato no herói. A moldura é o formato do retrato no jogo, e a linha abaixo dela dá o tamanho dele em uma tela de 1080p. O grupo da faixa de opções tem <span class="ui">Nova câmera</span> e <span class="ui">Enquadrar sujeito</span>.</figcaption>
+</figure>
+<p>O mouse opera a câmera diretamente. Na vista: arrastar com o botão direito orbita a câmera, com o esquerdo ou o do meio a desliza, a roda a aproxima ou afasta, e Shift com a roda dá zoom na lente. <span class="ui">Desfazer</span> reverte um movimento.</p>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th><th>Tecla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Nova câmera</span></td><td>Adiciona uma câmera apontada para a cabeça e os ombros do sujeito, como os retratos do próprio jogo, e olha através dela. Ela passa a ser a primeira: o jogo olha através da primeira câmera.</td><td></td></tr>
+      <tr><td><span class="ui">Tornar câmera do retrato</span></td><td>Troca esta câmera com a primeira, para que o retrato do jogo olhe através dela</td><td></td></tr>
+      <tr><td><span class="ui">Campo de visão (°)</span></td><td>O campo de visão que o modelo guarda. O jogo o estreita para o formato do retrato, como a vista mostra.</td><td></td></tr>
+      <tr><td><span class="ui">Corte próximo</span><br><span class="ui">Corte distante</span></td><td>Nada mais perto da câmera que isto é desenhado. Nada mais longe da câmera que isto é desenhado</td><td></td></tr>
+      <tr><td><span class="ui">Posição</span><br><span class="ui">Alvo</span></td><td>Onde a câmera está, em unidades do modelo. O ponto para o qual a câmera olha, em unidades do modelo</td><td></td></tr>
+      <tr><td><span class="ui">Enquadrar sujeito</span></td><td>Aponta a câmera para a cabeça do sujeito a partir da direção atual, perto o bastante para que a cabeça e os ombros preencham o retrato</td><td class="keys"><kbd>Z</kbd></td></tr>
+      <tr><td><span class="ui">De frente</span></td><td>Coloca a câmera bem à frente do alvo, na altura dele, à mesma distância</td><td></td></tr>
+      <tr><td><span class="ui">Nivelar</span></td><td>Sobe ou desce a câmera até a altura do alvo, mantendo a distância e a direção</td><td></td></tr>
+      <tr><td><span class="ui">Sequência</span></td><td>A animação que o sujeito reproduz</td><td></td></tr>
+      <tr><td><span class="ui">Escolha do jogo</span></td><td>Reproduz o que o retrato do jogo reproduz: Portrait, ou Stand quando o modelo não tem</td><td></td></tr>
+      <tr><td><span class="ui">Falar</span></td><td>Reproduz Portrait Talk, que o jogo reproduz enquanto a unidade fala</td><td></td></tr>
+      <tr><td><span class="ui">Iluminação do retrato</span></td><td>Ilumina o modelo como o jogo ilumina seu retrato, com o rig DNC Lordaeron Portrait e o mapa de ambiente do retrato, enquanto esta ferramenta está aberta</td><td></td></tr>
+      <tr><td><span class="ui">Máscara</span></td><td>Quão escura a vista fica fora do retrato</td><td></td></tr>
+      <tr><td><span class="ui">Terços</span></td><td>Divide o retrato em terços, para ajudar a posicionar o sujeito</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Se o modelo não tiver câmera, ou se a primeira câmera dele não tiver sido feita para um retrato, pressione <span class="ui">Nova câmera</span>. A nova câmera aponta para a cabeça e os ombros e passa a ser a primeira.</li>
+  <li>Em <span class="ui">Pose</span>, escolha o que a unidade faz no retrato dela: <span class="ui">Escolha do jogo</span> reproduz o que o jogo reproduz, e <span class="ui">Falar</span>, o que ele reproduz enquanto a unidade fala.</li>
+  <li>Enquadre a imagem. Orbite, deslize e aproxime com o mouse, ou use <span class="ui">Enquadrar sujeito</span>, <span class="ui">De frente</span> e <span class="ui">Nivelar</span>. Os botões abaixo de <span class="ui">Campo de visão (°)</span> ajustam a lente pela distância focal dela.</li>
+  <li>Para olhar por outra câmera do modelo, escolha-a na caixa no topo de <span class="ui">Câmera</span>. A que está marcada com <span class="ui">(retrato)</span> é a do jogo. <span class="ui">Tornar câmera do retrato</span> dá esse lugar à câmera pela qual você está olhando.</li>
+</ol>
+<div class="note"><p><strong>Um arquivo de retrato ao lado do modelo prevalece.</strong> Quando um arquivo de mesmo nome terminado em <code>_Portrait</code> fica ao lado do modelo, o jogo mostra esse arquivo no retrato no lugar dele, e é a câmera dele que vale. O painel avisa quando encontra um. E uma câmera que está presa a um nó, ou que tem nós presos a ela, só pode ser movida em <a href="nodes.html">Nós</a>.</p></div>
 
 <p class="next"><a href="tutorial-house.html">A seguir: o tutorial, uma casa a partir de uma caixa</a></p>
 

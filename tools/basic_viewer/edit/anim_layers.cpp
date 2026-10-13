@@ -1,5 +1,6 @@
 #include "edit/anim_layers.h"
 
+#include "edit/anim_layers_cache.h"
 #include "edit/anim_mirror.h"
 #include "edit/node_edits.h"
 
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 #include <tuple>
+#include <unordered_map>
 
 namespace whiteout::flakes::edit {
 
@@ -21,8 +23,17 @@ namespace {
 constexpr f32 kMinScale = 0.05f;
 constexpr f32 kMaxScale = 20.0f;
 
+/// A Link source's Enabled: held from key to key, and every key of it a
+/// moment the Link reads.
+bool IsSwitch(const wem::AnimChannel& channel) {
+    return channel.target.kind == wem::TrackTarget::Kind::Node &&
+           channel.target.channel == wem::Channel::StageSourceEnabled &&
+           channel.valueType == wem::geom::AttrType::F32;
+}
+
 bool Discrete(const wem::AnimChannel& channel) {
-    return channel.valueType == wem::geom::AttrType::U32 || channel.target.channel == wem::Channel::Visibility;
+    return channel.valueType == wem::geom::AttrType::U32 || channel.target.channel == wem::Channel::Visibility ||
+           IsSwitch(channel);
 }
 
 f32 Ease(f64 u) {
@@ -88,6 +99,25 @@ u32 ClipMsOf(const wem::Document& document, u32 clip) {
     return clip < document.clips.size() ? ClipMs(document.clips[clip]) : 0;
 }
 
+/// A switch as the bake keys it, two keys a millisecond apart at every step,
+/// made the held track the editor keys: one key a change, since a Link replays
+/// every key it finds. One that slopes is left as it is.
+void HoldSwitch(wem::SubTrack& track) {
+    const std::vector<CurveKey<f32>> keys = DecodeKeys<f32>(track);
+    std::vector<CurveKey<f32>> held;
+    for (usize k = 0; k < keys.size(); ++k) {
+        if (k > 0 && keys[k].value != keys[k - 1].value &&
+            Milliseconds(keys[k].time) > Milliseconds(keys[k - 1].time) + 1)
+            return;
+        if (held.empty() || keys[k].value != held.back().value)
+            held.push_back(keys[k]);
+    }
+    if (held.empty())
+        return;
+    track.interp = wem::Interpolation::Step;
+    EncodeKeys(track, held);
+}
+
 } // namespace
 
 u32 LayerClipOf(const wem::Document& document, u32 model, u32 index, const std::string& name) {
@@ -97,6 +127,37 @@ u32 LayerClipOf(const wem::Document& document, u32 model, u32 index, const std::
         if (document.clips[c].model == model && document.clips[c].name == name)
             return c;
     return wem::kInvalidIndex;
+}
+
+namespace {
+
+bool SameBar(const LayerBar& a, const LayerBar& b) {
+    return a.startMs == b.startMs && a.lengthMs == b.lengthMs && a.scale == b.scale && a.repeat == b.repeat &&
+           a.reversed == b.reversed && a.mirrored == b.mirrored && a.blendInMs == b.blendInMs &&
+           a.blendOutMs == b.blendOutMs;
+}
+
+bool SameLayer(const AnimLayer& a, const AnimLayer& b) {
+    return a.clip == b.clip && a.name == b.name && SameBar(a.bar, b.bar) && a.tracks == b.tracks &&
+           a.enabled == b.enabled && a.weight.interp == b.weight.interp && a.weight.times == b.weight.times &&
+           a.weight.values == b.weight.values;
+}
+
+} // namespace
+
+bool SameLayering(const AnimLayering& a, const AnimLayering& b) {
+    return SameLayer(a.main, b.main) && a.lengthMs == b.lengthMs && a.mirrorAxis == b.mirrorAxis &&
+           std::equal(a.layers.begin(), a.layers.end(), b.layers.begin(), b.layers.end(), SameLayer);
+}
+
+void LayerPoseCache::Match(u64 written, u32 model, const AnimLayering& layering) {
+    if (layering_ && written_ == written && model_ == model && SameLayering(*layering_, layering))
+        return;
+    switches.reset();
+    carries.offsets.clear();
+    written_ = written;
+    model_ = model;
+    layering_ = layering;
 }
 
 void ResolveLayering(const wem::Document& document, u32 model, AnimLayering& layering) {
@@ -339,8 +400,10 @@ f32 LayerWeightAt(const wem::SubTrack& weight, f32 ms) {
 
 // ---- The layered pose --------------------------------------------------------------
 
-LayerMixer::LayerMixer(const wem::Document& document, u32 model, const AnimLayering& layering)
-    : document_(document), model_(model), animator_(document, model) {
+LayerMixer::LayerMixer(const wem::Document& document, u32 model, const AnimLayering& layering,
+                       LayerPoseCache* cache)
+    : document_(document), model_(model), animator_(document, model),
+      switches_(cache ? &cache->switches : &own_) {
     if (animator_.empty() || !IsLayerSource(document, model, layering.main.clip))
         return;
     axis_ = layering.mirrorAxis;
@@ -385,8 +448,18 @@ wem::Mix LayerMixer::MainMix(u32 ms, bool globals) const {
 }
 
 void LayerMixer::Sample(u32 ms, wem::Pose& out, bool nodesOnly, bool globals) const {
+    SampleOnly(ms, out, nodesOnly, globals, nullptr);
+}
+
+void LayerMixer::SampleOnly(u32 ms, wem::Pose& out, bool nodesOnly, bool globals, const std::vector<u8>* only) const {
+    const auto sample = [&](const wem::Mix& of, wem::Pose& into) {
+        if (only)
+            animator_.sample(of, into, std::span<const u8>(*only));
+        else
+            animator_.sample(of, into, nodesOnly);
+    };
     const wem::Mix mix = MainMix(ms, globals);
-    animator_.sample(mix, out, nodesOnly);
+    sample(mix, out);
     if (empty())
         return;
     const std::vector<wem::AnimChannel>& channels = document_.models[model_].animChannels.channels;
@@ -404,13 +477,17 @@ void LayerMixer::Sample(u32 ms, wem::Pose& out, bool nodesOnly, bool globals) co
         const std::optional<f64> at = BarClipMs(bar, layer.clipMs, ms);
         if (!at)
             continue;
+        if (only && std::none_of(layer.channels.begin(), layer.channels.end(),
+                                 [&](const Laid& c) { return (*only)[c.channel] != 0; }))
+            continue;
         const f32 strength =
             LayerWeightAt(layer.source->weight, static_cast<f32>(ms)) * BarBlendAt(bar, layer.clipMs, ms);
         if (strength <= 0.0f)
             continue;
         const wem::Clip& clip = document_.clips[layer.clip];
+        // A channel the sample leaves out takes nothing.
         const auto land = [&](const Laid& c, const std::vector<u8>& value) {
-            if (nodesOnly && out.channelValues[c.channel].empty())
+            if (out.channelValues[c.channel].empty())
                 return;
             Lay(channels[c.channel], out.channelValues[c.channel], bar.mirrored ? Reflected(c.source, value) : value,
                 strength);
@@ -420,16 +497,19 @@ void LayerMixer::Sample(u32 ms, wem::Pose& out, bool nodesOnly, bool globals) co
             // reads a layer, the clock already placed here.
             wem::SampleWindow window = wem::ClipWindow(clip, static_cast<u32>(std::llround(*at)), -1);
             window.loop = false;
-            for (const Laid& c : layer.channels)
+            for (const Laid& c : layer.channels) {
+                if (out.channelValues[c.channel].empty())
+                    continue;
                 if (const std::optional<std::vector<u8>> read =
                         wem::ReadTrack(clip, *c.track, channels[c.source].valueType, window, c.held))
                     land(c, *read);
+            }
             continue;
         }
         wem::Mix alone;
         alone.globals = false;
         alone.plays.push_back(wem::Play{layer.clip, static_cast<f32>(*at / 1000.0), 1.0f, false});
-        animator_.sample(alone, laid, nodesOnly);
+        sample(alone, laid);
         for (const Laid& c : layer.channels)
             land(c, laid.channelValues[c.source]);
     }
@@ -437,11 +517,111 @@ void LayerMixer::Sample(u32 ms, wem::Pose& out, bool nodesOnly, bool globals) co
 }
 
 std::map<u32, std::set<i32>> LayerMixer::Seeds() const {
+    std::map<u32, std::set<i32>> seeds = KeySeeds(nullptr);
+    for (const auto& [id, found] : Switches())
+        seeds[id].insert(found.keys.begin(), found.keys.end());
+    return seeds;
+}
+
+std::vector<f32> LayerMixer::SwitchTimes(std::span<const u32> channels, u32 ms) const {
+    std::set<i32> times;
+    const std::map<u32, LayerSwitch>& switches = Switches();
+    for (const u32 id : channels)
+        if (const auto found = switches.find(id); found != switches.end())
+            for (const i32 at : found->second.changes)
+                if (at <= static_cast<i64>(ms))
+                    times.insert(at);
+    std::vector<f32> out;
+    for (const i32 at : times)
+        out.push_back(static_cast<f32>(at) / 1000.0f);
+    return out;
+}
+
+const std::map<u32, LayerSwitch>& LayerMixer::Switches() const {
+    if (*switches_)
+        return **switches_;
+    std::map<u32, LayerSwitch>& table = switches_->emplace();
+    if (empty())
+        return table;
+    const std::vector<wem::AnimChannel>& channels = document_.models[model_].animChannels.channels;
+    std::vector<u8> wanted(channels.size(), 0);
+    for (u32 c = 0; c < channels.size(); ++c)
+        wanted[c] = IsSwitch(channels[c]) ? 1 : 0;
+    std::map<u32, std::set<i32>> seeds = KeySeeds(&wanted);
+    if (seeds.empty())
+        return table;
+    // Under a mirrored bar what lands on one is read from its mirror.
+    std::vector<u8> read = wanted;
+    for (u32 c = 0; c < mirrorOf_.size(); ++c)
+        if (wanted[mirrorOf_[c]])
+            read[c] = 1;
+    // Each one's value at a millisecond, sampled once: what the bake keys,
+    // with no global loop under it.
+    std::vector<u32> slot(channels.size(), 0);
+    u32 slots = 0;
+    for (u32 c = 0; c < channels.size(); ++c)
+        if (wanted[c])
+            slot[c] = slots++;
+    std::map<i32, std::vector<f32>> sampled;
+    wem::Pose pose;
+    const auto valuesAt = [&](i32 ms) -> const std::vector<f32>& {
+        auto found = sampled.find(ms);
+        if (found == sampled.end()) {
+            SampleOnly(static_cast<u32>(ms), pose, false, false, &read);
+            std::vector<f32> values(slots, 0.0f);
+            for (u32 c = 0; c < channels.size(); ++c)
+                if (wanted[c] && pose.channelValues[c].size() == sizeof(f32))
+                    std::memcpy(&values[slot[c]], pose.channelValues[c].data(), sizeof(f32));
+            found = sampled.emplace(ms, std::move(values)).first;
+        }
+        return found->second;
+    };
+    for (auto& [id, seed] : seeds) {
+        const u32 c = document_.models[model_].animChannels.indexOf(id);
+        const auto value = [&](i32 ms) { return valuesAt(ms)[slot[c]]; };
+        // Both ends, as the bake keys every track.
+        seed.insert(0);
+        seed.insert(static_cast<i32>(lengthMs_));
+        const std::vector<i32> keys(seed.begin(), seed.end());
+        // Between two keys that read apart, the millisecond it steps on: a
+        // rescaled bar, or a cycle's end, puts it on no key's own. A step
+        // holds what it steps to; a slope is keyed where its own keys are.
+        for (usize k = 0; k + 1 < keys.size(); ++k) {
+            i32 from = keys[k];
+            const i32 to = keys[k + 1];
+            while (to - from > 1 && value(from) != value(to)) {
+                i32 same = from, apart = to;
+                while (apart - same > 1) {
+                    const i32 middle = same + (apart - same) / 2;
+                    (value(middle) == value(from) ? same : apart) = middle;
+                }
+                if (apart < to && value(apart + 1) != value(apart))
+                    break;
+                seed.insert(apart - 1);
+                seed.insert(apart);
+                from = apart;
+            }
+        }
+        LayerSwitch keyed;
+        keyed.keys.assign(seed.begin(), seed.end());
+        for (const i32 ms : keyed.keys)
+            if (ms == 0 || value(ms) != value(ms - 1))
+                keyed.changes.push_back(ms);
+        table.emplace(id, std::move(keyed));
+    }
+    return table;
+}
+
+std::map<u32, std::set<i32>> LayerMixer::KeySeeds(const std::vector<u8>* only) const {
     std::map<u32, std::set<i32>> seeds;
     if (empty())
         return seeds;
     const wem::Model& owner = document_.models[model_];
     const std::vector<wem::AnimChannel>& channels = owner.animChannels.channels;
+    const auto wanted = [&](u32 channel) { return !only || (*only)[channel] != 0; };
+    std::unordered_map<u32, u32> indexOf;
+    for (u32 c = 0; c < channels.size(); ++c)
+        indexOf.emplace(channels[c].id, c);
     const f64 length = static_cast<f64>(lengthMs_);
     const auto place = [&](std::set<i32>& seed, f64 at) {
         if (at >= 0.0 && at <= length)
@@ -465,18 +645,24 @@ std::map<u32, std::set<i32>> LayerMixer::Seeds() const {
     const LayerBar& mainBar = main_.source->bar;
     for (const wem::SubTrackContainer& container : main.containers)
         for (const wem::SubTrack& track : container.subTracks) {
-            const u32 c = owner.animChannels.indexOf(track.channel);
-            if (track.times.empty() || c == wem::kInvalidIndex)
+            const auto indexed = indexOf.find(track.channel);
+            if (track.times.empty() || indexed == indexOf.end())
+                continue;
+            const u32 c = indexed->second;
+            const u32 onto = mainBar.mirrored && c < mirrorOf_.size() ? mirrorOf_[c] : c;
+            if (!wanted(onto))
                 continue;
             std::set<i32> keys;
             KeyTimes(main, track, keys);
-            const u32 onto = mainBar.mirrored && c < mirrorOf_.size() ? mirrorOf_[c] : c;
             std::set<i32>& seed = seeds[channels[onto].id];
             reach(seed, mainBar, main_.clipMs, keys);
             edges(seed, mainBar, main_.clipMs);
         }
 
     for (const Layer& layer : layers_) {
+        if (std::none_of(layer.channels.begin(), layer.channels.end(),
+                         [&](const Laid& c) { return wanted(c.channel); }))
+            continue;
         const wem::Clip& clip = document_.clips[layer.clip];
         const LayerBar& bar = layer.source->bar;
         std::set<i32> weights;
@@ -490,7 +676,7 @@ std::map<u32, std::set<i32>> LayerMixer::Seeds() const {
         // refinement looks only between keys.
         std::set<i32> halves;
         if (std::any_of(layer.channels.begin(), layer.channels.end(),
-                        [&](const Laid& c) { return Discrete(channels[c.channel]); })) {
+                        [&](const Laid& c) { return wanted(c.channel) && Discrete(channels[c.channel]); })) {
             const std::vector<CurveKey<f32>> curve = DecodeKeys<f32>(layer.source->weight);
             const i32 from = std::max(bar.startMs - 1, 0);
             const i32 to = static_cast<i32>(std::min<i64>(BarEndMs(bar, layer.clipMs) + 1, lengthMs_));
@@ -510,6 +696,8 @@ std::map<u32, std::set<i32>> LayerMixer::Seeds() const {
             }
         }
         for (const Laid& c : layer.channels) {
+            if (!wanted(c.channel))
+                continue;
             std::set<i32> keys;
             if (c.track) {
                 KeyTimes(clip, *c.track, keys);
@@ -529,9 +717,10 @@ std::map<u32, std::set<i32>> LayerMixer::Seeds() const {
     return seeds;
 }
 
-NodePose PoseLayers(const wem::Document& document, u32 model, const AnimLayering& layering, u32 ms) {
+NodePose PoseLayers(const wem::Document& document, u32 model, const AnimLayering& layering, u32 ms,
+                    LayerPoseCache* cache) {
     NodePose pose;
-    const LayerMixer mixer(document, model, layering);
+    const LayerMixer mixer(document, model, layering, cache);
     if (model >= document.models.size() || mixer.empty())
         return pose;
     wem::Pose sampled;
@@ -547,9 +736,20 @@ NodePose PoseLayers(const wem::Document& document, u32 model, const AnimLayering
         pose.r[n] = sampled.local[n].rotation;
         pose.s[n] = sampled.local[n].scale;
     }
-    // As `PoseNodes` runs them: the constraints on the tracks' pose.
-    if (!document.models[model].poseStages.empty())
-        wem::StageRunner(document, model).constrain(animator, mixer.MainMix(ms, true), sampled);
+    // As `PoseNodes` runs them: the constraints on the tracks' pose, with the
+    // output for the timeline a Link replays its switches along.
+    if (!document.models[model].poseStages.empty()) {
+        const auto whole = [](f32 seconds) {
+            return static_cast<u32>(std::max<i64>(std::llround(static_cast<f64>(seconds) * 1000.0), 0));
+        };
+        wem::StageTimeline timeline;
+        timeline.carries = cache ? &cache->carries : nullptr;
+        timeline.sample = [&](f32 seconds, wem::Pose& out) { mixer.Sample(whole(seconds), out, true, true); };
+        timeline.keys = [&](std::span<const u32> channels, f32 seconds) {
+            return mixer.SwitchTimes(channels, whole(seconds));
+        };
+        wem::StageRunner(document, model).constrain(animator, timeline, static_cast<f32>(ms) / 1000.0f, sampled);
+    }
     pose.skin = std::move(sampled.skinning);
     pose.frame = std::move(sampled.frame);
     return pose;
@@ -593,6 +793,11 @@ ClipAddEdit BakeLayers(wem::Document& document, u32 model, const AnimLayering& l
                 mixer.Sample(static_cast<u32>(ms), pose, false, false);
                 return std::move(pose.channelValues);
             });
+        for (wem::SubTrack& track : baked.subTracks) {
+            const u32 c = document.models[model].animChannels.indexOf(track.channel);
+            if (c != wem::kInvalidIndex && IsSwitch(document.models[model].animChannels.channels[c]))
+                HoldSwitch(track);
+        }
         if (!main.containers.empty()) {
             baked.name = main.containers.front().name;
             baked.priority = main.containers.front().priority;

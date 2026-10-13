@@ -32,6 +32,10 @@
   "soft.title": "A soft body for the water elemental",
   "soft.text": "The Water Elemental moves like any creature of bones. Here it is made soft: a swell runs over its skin, its arm stretches into the punch, it rises out of a puddle at its birth and runs down in strands at its death, and a bake writes all of it down as keys a game can play.",
   "soft.meta": "{{UIT:ribbon.mode.workshop}} · sixteen steps · the elemental is in the samples folder, before and after",
+  "sword.alt": "The knight from the front with its two-handed sword held upright before its chest in both fists, and its skeleton drawn over it in white.",
+  "sword.title": "A sword in the knight's hand",
+  "sword.text": "A knight comes with its sword hanging in the air beside it. A constraint puts the sword in the hand, a key seats the grip and is copied to every animation, two more share it between both hands, one lets it go, and the model's physics drops it beside the body when the knight dies.",
+  "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}} and {{UIT:ribbon.mode.physics}} · fifteen steps · the knight is in the samples folder, before and after",
 
   "how.p1": "The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read <a href=\"index.html\">The window</a> and <a href=\"navigation.html\">Moving around the view</a> first."
 }

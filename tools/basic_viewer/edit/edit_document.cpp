@@ -13,6 +13,7 @@
 #include "edit/extent_edits.h"
 #include "edit/extents_tool.h"
 #include "edit/anim_layers.h"
+#include "edit/anim_layers_cache.h"
 #include "edit/anim_mix.h"
 #include "edit/mesh_edits.h"
 #include "edit/portrait.h"
@@ -1295,8 +1296,12 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
         } else if (state.workspace == Workspace::Workshop &&
                    state.workshop->tool == WorkshopState::Tool::AnimLayers) {
             // Anim Layers' output at its playhead, before it is baked.
-            if (edit::IsLayerSource(document, model, state.workshop->layering.main.clip))
-                pose = edit::PoseLayers(document, model, state.workshop->layering, state.workshop->layersMs);
+            if (edit::IsLayerSource(document, model, state.workshop->layering.main.clip)) {
+                const WorkshopState& ws = *state.workshop;
+                edit::LayerPoseCache& kept = session.State<edit::LayerPoseCache>();
+                kept.Match((session.Serial() << 32) ^ session.Generation(), model, ws.layering);
+                pose = edit::PoseLayers(document, model, ws.layering, ws.layersMs, &kept);
+            }
         } else if (SoftToolUp(state)) {
             pose = edit::PoseNodes(document, model, SoftToolTime(state));
         } else if (state.workspace == Workspace::Physics && !impl_->preview.pose.frame.empty()) {

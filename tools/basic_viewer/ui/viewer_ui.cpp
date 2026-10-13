@@ -3532,6 +3532,8 @@ bool ViewerUI::EditUvAfterSettleForShot(std::string_view panel) {
 // `-storage-transfer` brings every animation of it over.
 // `-tracksets` is the Track Sets tool with a LowerBody set made of the legs,
 // played by Walk (or the first animation) one above its default.
+// `-stages` is Pose Stages with the rig's limb IK stages added, and `-reduce`
+// Reduce Keys with its first reduction done.
 // `-layers` is Anim Layers with Stand (or the first animation) as the main,
 // Attack (or another) laid over it from a fifth of the way in and blended in
 // and out, and a third animation mirrored, reversed, at double speed and
@@ -3626,6 +3628,23 @@ bool ViewerUI::OpenWorkshopForShot(std::string_view panel) {
     if (panel == "edit-workshop-tools") {
         app.Edit().Workshop().tool = WorkshopState::Tool::SceneRescale;
         ribbon_.HoldPopupOpen("##workshoptools");
+        return true;
+    }
+    // Pose Stages after *Add IK from rig*, the first stage's form under the
+    // list: no shot of a rig that names no arm or leg.
+    if (panel == "edit-workshop-stages") {
+        edit::EditSession* session = app.Edit().Session();
+        if (!session)
+            return false;
+        app.Edit().Workshop().tool = WorkshopState::Tool::PoseStages;
+        const u32 model = session->ModelIndex();
+        session->Commit(edit::AddIkFromRig(session->Document(), model, i18n::tr("stages.goal")));
+        return !session->Document().models[model].poseStages.empty();
+    }
+    // Reduce Keys as it opens: the panel starts the reduction itself, and the
+    // shot's settle waits for the task.
+    if (panel == "edit-workshop-reduce") {
+        app.Edit().Workshop().tool = WorkshopState::Tool::ReduceKeys;
         return true;
     }
     if (panel.rfind("edit-workshop-soft", 0) == 0) {

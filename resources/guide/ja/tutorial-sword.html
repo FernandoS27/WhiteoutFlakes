@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チュートリアル：騎士の手に持たせる剣 - WhiteoutFlakes ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#anim-transfer">アニメーション転送</a>
+<a class="sec" href="workshop.html#track-sets">トラックセット</a>
+<a class="sec" href="workshop.html#pose-stages">ポーズステージ</a>
+<a class="sec" href="workshop.html#anim-layers">アニメーションレイヤー</a>
+<a class="sec" href="workshop.html#reduce-keys">キーを削減</a>
+<a class="sec" href="workshop.html#soft-body">ソフトボディ</a>
+<a class="sec" href="workshop.html#scene-rescale">シーンのスケール変更</a>
+<a class="sec" href="workshop.html#scene-merge">シーンの結合</a>
+<a class="sec" href="workshop.html#fracture">破砕</a>
+<a class="sec" href="workshop.html#extents">範囲</a>
+<a class="sec" href="workshop.html#portrait">ポートレート作成</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のマテリアルと法線</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#material">4. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">5. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">6. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#look">7. 別の 2 通りの表示で見る</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線とタンジェント</a>
+<a class="sec" href="tutorial-materials.html#save">10. 全体を見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>ウォーターエレメンタルのソフトボディ</a>
+<a class="sec" href="tutorial-soft.html#tools">使うもの</a>
+<a class="sec" href="tutorial-soft.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 編集モードに入り、ツールへ</a>
+<a class="sec" href="tutorial-soft.html#points">3. 柔らかくする部分を選ぶ</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. ランプ</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. リップルを、すべてのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#squash">6. スクワッシュとストレッチを、7 つのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. ジグルを、歩行と攻撃に</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 攻撃には、もっと強いスクワッシュとストレッチを</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 水たまりからの誕生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. スウェイを、Stand 2 に</a>
+<a class="sec" href="tutorial-soft.html#blob">11. ウォブルとブロブを、Stand 3 に</a>
+<a class="sec" href="tutorial-soft.html#death">12. 滴り落ちる死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. ベイクする</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 再生する</a>
+<a class="sec" href="tutorial-soft.html#save">15. 保存する</a>
+<a class="sec" href="tutorial-soft.html#bones">16. ボーンを見る</a>
+<a class="sec" href="tutorial-soft.html#next">次にすること</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>騎士の手に持たせる剣</a>
+<a class="sec" href="tutorial-sword.html#tools">使うもの</a>
+<a class="sec" href="tutorial-sword.html#open">1. 騎士を開く</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 剣のボーンを見つける</a>
+<a class="sec" href="tutorial-sword.html#link">3. 剣を両手にリンクする</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 剣が手についていくのを見る</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 柄をこぶしに収める</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 次のアニメーション：キーをコピー</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 残りのすべて：キーをマルチコピー</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. リンクにキーを打てるようにする</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1 では両手で</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1：手が剣を放す</a>
+<a class="sec" href="tutorial-sword.html#physics">11. サンプルの物理にあるもの</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 死亡をシミュレートする</a>
+<a class="sec" href="tutorial-sword.html#bake">13. ベイクする</a>
+<a class="sec" href="tutorial-sword.html#keys">14. キーになった死亡</a>
+<a class="sec" href="tutorial-sword.html#save">15. 保存する</a>
+<a class="sec" href="tutorial-sword.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-sword">
+<p class="eyebrow">チュートリアル</p>
+<h1>チュートリアル：騎士の手に持たせる剣</h1>
+<p class="standfirst">この騎士には剣が付属していますが、騎士はそれを手にしていません。刀身は騎士の横で宙に浮いていて、騎士が立っていても、歩いても、死んでも、そこにとどまります。コンストレイントは、剣を腕の一部にすることなく、手に持たせます。1 つのキーが柄（つか）をこぶしに収め、そのキーは、すべてのアニメーションにコピーされます。さらに 2 つのキーが剣を両手に分け持たせ、もう 1 つのキーが剣を放させます。そのあとは、モデルの物理が剣を手から地面へ落とし、ベイクが、その落下をキーとして書き留めます。<span class="ui">ノード</span>、<span class="ui">アニメーション</span>、<span class="ui">物理</span>を通る 15 のステップがあり、それぞれに再生できるクリップが付いています。</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/sword-before-play.webp"><img src="../img/sword-before.webp" width="540" height="387" loading="lazy" alt="プレビューで正面から見た騎士。赤い肩当ての付いた濃い青の鎧を着て、楽な姿勢で立っている。両手剣が、何にも触れずに、左手の横で宙に浮いている。"></a>
+    <figcaption>作業前：騎士は <code>Stand 1</code> を再生し、剣は、ファイルが置いた場所にとどまっています。</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/sword-after-play.webp"><img src="../img/sword-after.webp" width="540" height="387" loading="lazy" alt="死亡の終わりに、グリッドの上で仰向けに横たわる騎士。その横の地面に剣が平らに横たわり、宙を通る点線が、剣の落ちた道筋を示している。"></a>
+    <figcaption>作業後：<code>Death 1</code> で手が剣を放し、剣は落ちて止まります。</figcaption>
+  </figure>
+</div>
+<p>ボーンの親は 1 つで、それはどのアニメーションでも同じです。腕にはそれで合っていますが、剣には合いません。剣は、あるアニメーションでは片手のもの、別のアニメーションでは両手のもので、持ち主が死んだあとは、誰のものでもなくなります。<strong>コンストレイント</strong>は、あるノードが別のノードを動かすための 2 つ目の方法で、キーを打つことができます。ここで使う種類である<span class="ui">リンク</span>は、各アニメーションが自分で決める割合に応じて、指定したボーンに剣をついていかせます。リンクにできないのは、剣を落とすことです。それは<strong>ボディ</strong>の仕事で、このモデルの剣のまわりには、すでにボディが 1 つあります。</p>
+<p>各ステップは録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。ゲームは必要ありません。騎士は、プログラムに付属する <code>samples</code> フォルダーの <code>two_handed_obsidian_knight.wem</code> で、テクスチャは、その隣のフォルダーにあります。同じフォルダーの <code>two_handed_obsidian_knight_sword_set.wem</code> は、録画が最後に保存したとおりのモデルです。サンプルは、物理がすでに作られた状態になっています。騎士のラグドール、剣のボディ、そしてその両方を落とす死亡です。それらを作ることは、このページでは扱いません。ウィンドウの各部になじみがなければ、先に<a href="index.html">ウィンドウ</a>を読んでください。この作業の大部分を行うワークスペースについては、<a href="animations.html">アニメーション</a>を読んでください。</p>
+<div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。クリップに音声はなく、間は短くしてあります。</p></div>
+<div class="note warn"><p><strong>琥珀色の縁取りのボックスは、注意書きです。</strong>下に 1 つ、ステップ 10 にあります。録画では押しているものの、そのステップには必要のない操作についてのものです。</p></div>
+
+<h2 id="tools">使うもの</h2>
+<p>8 個あり、プログラム自身の言葉で示します。それぞれをいつ押すかは、下のステップで説明します。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>ツール</th><th>場所</th><th>プログラムの説明</th><th>キー</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">コンストレイントを追加</span></td><td><span class="ui">ノード</span>の、<span class="ui">ノード</span>パネルの<span class="ui">編集</span>タブ</td><td>他のノードからこのノードを動かすコンストレイント。下でソースを追加します</td><td></td></tr>
+      <tr><td>ソースの横のチェック</td><td>同じタブの、<span class="ui">ソース</span>の下の行</td><td>ソースは値に応じてブレンドしてノードを運びます。値はリストの順に合計 1 までです。残りは自分の親が運びます。各アニメーションはカーブエディターで［有効］をキーにします</td><td></td></tr>
+      <tr><td><span class="ui">キーを設定</span></td><td><span class="ui">アニメーション</span>の、ビューの下のタイムライン</td><td>選択したノードを現在の位置でキーにします。フィルターで表示中のチャンネルが対象です</td><td class="keys"><kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">キーをコピー</span></td><td><span class="ui">アニメーション</span>の、ビューの下のタイムライン</td><td>選択したノードのポーズを、別の時刻や別のアニメーションから再生ヘッド位置のキーとしてコピーします。ウィンドウは前回コピーしたソースで開きます。</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">キーをマルチコピー</span></td><td><span class="ui">アニメーション</span>の、ビューの下のタイムライン</td><td>選択したノードのポーズを、ある時刻から複数の場所へ一度にコピーします。チェックした各アニメーションの先頭、末尾、または任意の時刻です。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">リスト</span></td><td>リボンの<span class="ui">選択</span>グループ</td><td>モデルの全ノードの一覧から選択します。ツリーで行を選び (Ctrl と Shift で追加)、「選択」を押します。</td><td class="keys"><kbd>L</kbd></td></tr>
+      <tr><td><span class="ui">シミュレート</span></td><td><span class="ui">物理</span>での、リボンの<span class="ui">モード</span>グループ</td><td>クリップを物理付きで再生し、シミュレーションがいつどのボディを動かすかを確認します。</td><td></td></tr>
+      <tr><td><span class="ui">すべてベイク</span></td><td><span class="ui">シミュレート</span>モードでの、リボンの<span class="ui">ベイク</span>グループ</td><td>設定済みのクリップをすべてベイクします。直前・直後のクリップの後に処理します。</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<p>このページは、4 つの言葉で成り立っています。<strong>コンストレイント</strong>は、ほかのノードから 1 つのノードにポーズを付けます。<strong>ソース</strong>は、その「ほかのノード」の 1 つで、ここでは手です。<strong>キー</strong>は、1 つのアニメーションのある瞬間に書き込まれた値です。アニメーションにキーのないものは、モデルの静止ポーズのとおりに再生されます。<strong>ボディ</strong>は、形状と質量を与えられたボーンで、物理が、アニメーションの代わりに動かせます。</p>
+<p>ここで行うことに、取り消しにくいものはありません。どの操作も<span class="ui">元に戻す</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）の 1 ステップで、ディスク上のファイルには、ステップ 15 まで手が付きません。</p>
+
+<h2 id="open">1. 騎士を開く</h2>
+<ol>
+  <li>リボンの<span class="ui">開く</span>を押し（<kbd>Ctrl</kbd>+<kbd>O</kbd>）、<code>samples</code> フォルダーの <code>two_handed_obsidian_knight.wem</code> を選びます。</li>
+  <li>どのプロファイルとして開くかを尋ねるボックスが出ます：「WEM ファイルは同じジオメトリの上にプロファイルごとのマテリアルセットを持てます。どれとして開きますか?」このファイルが持つプロファイルは、<span class="ui">Warcraft III (Classic)</span> と <span class="ui">Warcraft III (Reforged)</span> の 2 つで、どちらにも「ファイルにあり」と表示されています。録画と同じように <span class="ui">Warcraft III (Reforged)</span> を選び、<span class="ui">開く</span>を押します。</li>
+  <li>騎士は<span class="ui">プレビュー</span>に立ち、<code>Stand 1</code> を再生します。<code>.wem</code> ファイルは最初からドキュメントなので、レールのワークスペースはすぐに使え、ウィンドウの右上には「Warcraft III (Reforged) として編集中」と表示されます。</li>
+  <li>ページの最初のクリップと同じように、騎士のまわりでビューを回します。騎士は呼吸し、体重を移します。剣は、左手の横で宙に浮いたまま、何にも加わりません。リボンの<span class="ui">アニメーション</span>リストには 23 個のアニメーションがあり、剣は、そのどれでも同じ場所にあります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-open-play.webp"><img src="../img/sword-open.webp" width="1280" height="740" loading="lazy" alt="プレビューで正面から見た騎士。広いビューの中に小さく映り、その右側の宙に剣があり、ビューの上にタブが 1 つある。"></a>
+  <figcaption><span class="ui">開く</span>、質問、そして<span class="ui">プレビュー</span>の騎士。</figcaption>
+</figure>
+
+<h2 id="bone">2. 剣のボーンを見つける</h2>
+<ol>
+  <li>レールで<span class="ui">ノード</span>を選びます。モデルは再生をやめ、両腕を外側へ下げた静止ポーズで立ち、その上にスケルトンが描かれます。</li>
+  <li>ビューを、剣のある騎士の左側へ回し、柄の上にポインターを置きます。ラベルに、その下にあるノードの名前 <code>Wep01_L0_0_jnt</code> が表示され、名前の下には、それがぶら下がっている先の<span class="ui">（ルート）</span>と、子が 1 つあることが表示されます。</li>
+  <li>それをクリックします。パネルは、そのノードを表示した<span class="ui">編集</span>タブを開きます。<span class="ui">識別</span>の下で、<span class="ui">種別</span>は<span class="ui">ボーン</span>、<span class="ui">親</span>は<span class="ui">（ルート）</span>と表示されています。剣が動かないのは、そのためです。そのボーンは何にもぶら下がっておらず、どのアニメーションにも、そのキーがありません。</li>
+  <li>パネルを最下部までスクロールします。最後のセクションは<span class="ui">コンストレイント</span>で、<span class="ui">コンストレイントを追加</span>というボックスが 1 つと、次の行があります：「このノードを動かすコンストレイントはありません。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bone-play.webp"><img src="../img/sword-bone.webp" width="1280" height="785" loading="lazy" alt="「ノード」ワークスペース。静止ポーズの騎士を左側から見たところで、スケルトンが白で描かれている。剣のボーンが選択されて「移動」ギズモが付き、パネルには、その名前 Wep01_L0_0_jnt、種別「ボーン」、親「（ルート）」、静止時の位置が表示されている。"></a>
+  <figcaption><span class="ui">ノード</span>、剣の柄のクリック、そしてそのボーンを表示したパネル。</figcaption>
+</figure>
+<div class="note"><p><strong>地面の上の破片。</strong>騎士の横でグリッドの上に横たわっている赤と白の帯と、それと一緒にある白いカードは、モデル自身の小さなメッシュ <code>classic_gutz_from_SD</code> です。このページのステップとは、何の関係もありません。</p></div>
+
+<h2 id="link">3. 剣を両手にリンクする</h2>
+<p>コンストレイントは、動かされる側のノードに付け、それを動かすノードを指定します。</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-link-play.webp"><img src="../img/sword-link.webp" width="524" height="940" loading="lazy" alt="「コンストレイント」セクションまでスクロールした「ノード」パネル。「コンストレイントを追加」のボックス、コンストレイントについてのグレーの文字、「有効」にチェックが入り「削除」ボタンのある折りたたみ項目「リンク 1」があり、「ソース」の下には、チェックの入った arm_L0_end_jnt [10] と、入っていない arm_R0_end_jnt [34] の 2 行が、「ソースを追加」のボックスの上にある。"></a>
+    <figcaption><span class="ui">リンク</span>が 1 つ、ソースが 2 つ、チェックが 1 つ。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li><span class="ui">コンストレイントを追加</span>を開きます。<span class="ui">位置</span>、<span class="ui">方向</span>、<span class="ui">注視</span>、<span class="ui">リンク</span>の 4 種類が並びます。<span class="ui">リンク</span>を選びます。数行のグレーの文字の下に、<code>リンク 1</code> という名前の折りたたみ項目が現れます。そこには、<span class="ui">有効</span>というチェック、<span class="ui">削除</span>ボタン、<span class="ui">ソース</span>という文字、そして 2 つ目のボックスである<span class="ui">ソースを追加</span>があります。</li>
+      <li><span class="ui">ソースを追加</span>を開きます。リストは<span class="ui">ワールド</span>で始まり、剣がついていけるすべてのノードが、モデル内での番号とともに続きます。左手である <code>arm_L0_end_jnt</code> を選びます。</li>
+      <li>もう一度開き、右手である <code>arm_R0_end_jnt</code> を選びます。リストのずっと下のほう、左手の指と親指を過ぎたところにあります。</li>
+      <li>これで、各ソースが、専用のチェックを持つ 1 行になりました。チェックは、どちらも入っていません。チェックの入っていないソースは何も運ばないので、リンクは、まだ何もしません。</li>
+      <li><code>arm_L0_end_jnt</code> にチェックを入れます。ビューでは何も動きませんが、それで正しいのです。リンクは、ソースがノードを引き受けるとき、ノードを今ある場所に保ちます。ここからは、左手が行くところへ剣も行きます。</li>
+    </ol>
+  </div>
+</div>
+<ul>
+  <li><strong><span class="ui">有効</span>と<span class="ui">削除</span></strong>は、コンストレイント全体に対するものです。前者は、コンストレイントを残したままオフにし、後者は、コンストレイントを取り除きます。</li>
+  <li><strong>チェック</strong>は、ソースの名前の前にあり、キーによる別の指定がないところで、そのソースが運ぶ分を表します。そのツールチップ：「ソースは値に応じてブレンドしてノードを運びます。値はリストの順に合計 1 までです。残りは自分の親が運びます。各アニメーションはカーブエディターで［有効］をキーにします」</li>
+  <li><strong>× 印と矢印</strong>は、チェックの前にあります。× 印：「このソースを読むのをやめ、そのウェイトのキーを削除します」矢印：「このノードを選択した状態で、それを編集するワークスペースで開きます」</li>
+</ul>
+<div class="note"><p><strong>リボンの<span class="ui">リンク</span>とは別のものです。</strong>名前は同じですが、リボンの<span class="ui">階層</span>グループにあるそのボタンは、ノードに新しい親を与えます。一度きりで、すべてのアニメーションに対してです。コンストレイントのほうは、剣のボーンを、元のとおり、何にもぶら下がっていないままにします。あとで持つ手を替えたり、放したりできるのは、そのおかげです。</p></div>
+<div class="note"><p><strong>どのボーンが手なのか。</strong>ビューでモデルの一部にポインターを置くと、ラベルに、その下にあるノードと、そのノードの親の名前が表示されます。騎士の左手の親指の上では、<code>thumb_L0_0_jnt</code> と表示され、その下に <code>arm_L0_end_jnt</code> と表示されます。録画では、リンクを作ったあとで、この方法で手を確かめています。作る前にソースを探すのにも、同じように役立つ方法です。</p></div>
+
+<h2 id="rides">4. 剣が手についていくのを見る</h2>
+<ol>
+  <li>レールで<span class="ui">アニメーション</span>を選びます。ビューの下に、<code>Stand 1</code> のタイムラインが開き、最初のフレームで止まっています。その上の数値表示は「0 / 90」です。</li>
+  <li>騎士は、アニメーションの最初のポーズで立っていて、剣は、手と一緒に来ています。剣は左肩にかかるように横たわり、柄はこぶしの外にあって、静止時と同じだけ手から離れています。</li>
+  <li>パネルを見ます。今は、<span class="ui">アニメーション</span>パネルになっています。<span class="ui">トランスフォーム</span>の下に、ボーンの<span class="ui">位置</span>、<span class="ui">回転</span>、<span class="ui">スケール</span>が並び、<span class="ui">コンストレイント</span>の下に、さらに 3 つの行があります。<code>リンク 1 · ウェイト</code> と、ソースごとの 1 行ずつです。これらはリンク自身のトラックで、ステップ 8 から 10 で、これらにキーを打ちます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rides-play.webp"><img src="../img/sword-rides.webp" width="1280" height="785" loading="lazy" alt="「アニメーション」ワークスペース。Stand 1 の最初のポーズの騎士を、正面から見たところ。剣は左肩にかかるように横たわり、手の近くの、手の外にあって、「移動」ギズモが付いている。パネルには「位置」、「回転」、「スケール」が並び、「コンストレイント」の下に 3 つの行がある。"></a>
+  <figcaption><span class="ui">アニメーション</span>：剣は、手の外にあるまま、手についていきます。</figcaption>
+</figure>
+
+<h2 id="seat">5. 柄をこぶしに収める</h2>
+<p><span class="ui">ノード</span>では、ギズモのドラッグは、ノードの静止時の位置を動かします。<span class="ui">アニメーション</span>では、同じドラッグが、再生ヘッドの位置にキーを書き込み、ノードの静止時の位置は元のままです。再生ヘッドは <code>Stand 1</code> のフレーム 0 にあるので、このステップのキーは、そこに入ります。</p>
+<ol>
+  <li><span class="ui">移動</span>を手にした状態で（<kbd>W</kbd>）、ギズモの矢印の間にある小さな四角の 1 つをドラッグします。四角は、ボーンを 2 つの軸に沿って同時に動かし、ギズモの横の 2 つの数値が、移動量を数えます。録画では、柄が手の上に来た「-15.32, +2.58」で止めています。</li>
+  <li>ビューを騎士の背中側へ回し、収まり具合を見極められるように、こぶしに寄って、もう一度ドラッグします。パネルの<span class="ui">位置</span>は、0.000、-15.618、1.773 と表示されます。</li>
+  <li>横から見て、剣をそれ自身の長さの方向に滑らせる矢印を、鍔（つば）がこぶしの上に載るまでドラッグします。その横の数値は「X -3.94」と表示され、<span class="ui">位置</span>は、最終的に -3.935、-15.618、1.773 になります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-move-play.webp"><img src="../img/sword-move.webp" width="1280" height="785" loading="lazy" alt="騎士の右側から寄って見たところ。剣の柄が左のこぶしを通り、鍔がこぶしの上に載っている。ボーンには「移動」ギズモがあり、その横に X -3.94 という数値表示がある。"></a>
+  <figcaption>3 回のドラッグ。その合間に、ビューを回しています。</figcaption>
+</figure>
+<ol start="4">
+  <li><span class="ui">回転</span>を押します（<kbd>E</kbd>）。矢印が、3 つのリングに替わります。1 つを数度ドラッグし、次に別の 1 つをドラッグして、刀身が肩の上に傾き、柄がこぶしいっぱいに収まるようにします。録画では、どちらの回転も 5 度に届きません。</li>
+  <li>先へ進む前に、騎士のまわりでビューをひと回りさせ、こぶしを後ろと前から見ます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-rotate-play.webp"><img src="../img/sword-rotate.webp" width="1280" height="785" loading="lazy" alt="Stand 1 の最初のポーズの騎士を、正面から見たところ。剣の柄は左のこぶしの中にあり、刀身は左肩の上へ伸びていて、ボーンのまわりに「回転」のリングがある。"></a>
+  <figcaption><span class="ui">回転</span>、2 回の小さな回転、そしてあらゆる側からの確認。</figcaption>
+</figure>
+<div class="note"><p><strong>目分量で、または数値で。</strong>ここの数値は録画のもので、ドラッグして見つけた値です。同じ握りにするには、数値を入力します。パネルのフィールドをダブルクリックして、値を入れます。<span class="ui">位置</span>は -3.935、-15.618、1.773、<span class="ui">回転</span>は 0.37°、4.54°、-4.70° です。この回転の値は、ステップ 6 以降でパネルがこのキーを表示するときのものです。ドラッグの直後には、0.34° と 4.17° と表示されます。フィールドは、ギズモと同じようにキーを打ちます。そのツールチップ：「この値を変更すると再生ヘッドの位置にキーが設定されます」そして、アニメーション全体に、キーは 1 つで足ります。キーが 1 つだけのトラックは、最初のフレームから最後のフレームまでその値を保つので、剣は、<code>Stand 1</code> の間ずっと、このとおりに収まっています。</p></div>
+
+<h2 id="copy">6. 次のアニメーション：<span class="ui">キーをコピー</span></h2>
+<ol>
+  <li>タイムラインの左端にある、<code>Stand 1</code> と表示されているボックスを開き、<code>Stand 2</code> を選びます。数値表示は「0 / 148」になります。剣は再びこぶしの外にあり、パネルの<span class="ui">位置</span>は 0 に戻っています。ステップ 5 の握りはキーであり、キーは 1 つのアニメーションに属するものです。</li>
+  <li><span class="ui">キーを設定</span>のすぐ右にあるボタン、<span class="ui">キーをコピー</span>を押します（<kbd>Shift</kbd>+<kbd>K</kbd>）：「選択したノードのポーズを、別の時刻や別のアニメーションから再生ヘッド位置のキーとしてコピーします。ウィンドウは前回コピーしたソースで開きます。」</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-copy-box.webp" width="408" height="232" loading="lazy" alt="「キーをコピー」ウィンドウ。「ソース」のボックスは Stand 2、フレーム単位のソース時間は 0、書き込み先は 0 で、その横に「再生ヘッド」ボタンがある。「位置」と「回転」にはチェックが入り、「スケール」と「ミラー」には入っておらず、「OK」と「キャンセル」のボタンがある。">
+    <figcaption>開いたときのウィンドウ。</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>ウィンドウは、今いるアニメーションを<span class="ui">ソース</span>にして開きます。そのボックスを開き、<code>Stand 1</code> を選びます。残りは、最初のままにします。ソース時間は 0、書き込み先は再生ヘッドのある 0 で、<span class="ui">位置</span>と<span class="ui">回転</span>にチェックが入っています。</li>
+      <li><span class="ui">OK</span> を押します。剣はこぶしの中へ飛び込み、パネルの表示は再び -3.935、-15.618、1.773 になって、その下に 0.37°、4.54°、-4.70° が並び、タイムラインのフレーム 0 にキーが表示されます。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-copy-play.webp"><img src="../img/sword-copy.webp" width="1280" height="785" loading="lazy" alt="コピーのあと、Stand 2 を表示した「アニメーション」ワークスペース。正面から見た騎士の左のこぶしに剣の柄があり、パネルには、Stand 1 と同じ位置と回転が表示されている。"></a>
+  <figcaption><code>Stand 2</code>、ウィンドウ、そして <code>Stand 1</code> からコピーされた握り。</figcaption>
+</figure>
+<div class="note"><p><strong>コピーするのはポーズで、ポーズはキーでなくてもかまいません。</strong>ソースは、キーがあってもなくても、どのアニメーションのどの瞬間でもかまいません。ウィンドウは、選択したノードがその瞬間にある位置を読み取り、それを書き込み先にキーとして書き込みます。<span class="ui">ミラー</span>は、代わりに反対側のノードへ書き込みます。</p></div>
+
+<h2 id="multicopy">7. 残りのすべて：<span class="ui">キーをマルチコピー</span></h2>
+<ol>
+  <li>タイムラインのボックスで <code>Stand 4</code> を選びます。剣はまたこぶしの外にあり、このあとに、まだ 20 個のアニメーションがあります。</li>
+  <li>その隣のボタン、<span class="ui">キーをマルチコピー</span>を押します（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>）：「選択したノードのポーズを、ある時刻から複数の場所へ一度にコピーします。チェックした各アニメーションの先頭、末尾、または任意の時刻です。」</li>
+</ol>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="「キーをマルチコピー」ウィンドウ。ソースは Stand 1 のフレーム 0 で、「書き込み先」の下に、「先頭」、「末尾」、「時間 (フレーム)」の列を持つアニメーションの表があり、すべての行の「先頭」にチェックが入っている。「場所: 21、アニメーション: 21」という行、「位置」と「回転」のチェック、「OK」と「キャンセル」のボタンがある。">
+    <figcaption>チェックを入れ、リストの最後までスクロールしたウィンドウ。</figcaption>
+  </figure>
+  <div>
+    <ol start="3">
+      <li>このウィンドウは、前回コピー元にしたソースで開くので、<span class="ui">ソース</span>は、最初から <code>Stand 1</code> のフレーム 0 になっています。<span class="ui">書き込み先</span>の下には表があり、アニメーションごとに 1 行と、その中でキーを置ける 3 つの場所があります。<span class="ui">先頭</span>、<span class="ui">末尾</span>、そして自分で入力する時間です。</li>
+      <li>最初の行の<span class="ui">表示中のすべて</span>は、列全体にチェックを入れます。その<span class="ui">先頭</span>にチェックを入れます。表の下の行が、「キーの書き込み先にチェックを入れてください。」から「場所: 23、アニメーション: 23」に変わります。</li>
+      <li>ソースそのものである <code>Stand 1</code> と、すでにキーのある <code>Stand 2</code> のチェックを外します。行の表示は「場所: 21、アニメーション: 21」になります。<span class="ui">OK</span> を押します。<code>Stand 4</code> では剣がこぶしの中にあり、リストのどのアニメーションでも同じです。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/sword-multicopy-play.webp"><img src="../img/sword-multicopy.webp" width="1280" height="785" loading="lazy" alt="コピーのあと、Stand 4 を表示した「アニメーション」ワークスペース。正面から見た騎士の左のこぶしに剣があり、パネルには、握りの位置と回転が表示されている。"></a>
+  <figcaption><code>Stand 4</code>、表、列に入れる 1 つのチェック、そして外した 2 つのチェック。</figcaption>
+</figure>
+<div class="note"><p><strong>あるいは、静止ポーズで一度だけ。</strong>すべてのアニメーションで同じ握りなら、キーをまったく使わずに設定できます。リンクを作ったあとで、<span class="ui">ノード</span>で剣のボーンを動かすと、その静止時の位置が変わり、リンクが、それをすべてのアニメーションに一度に持ち込みます。録画では、これを行っていません。キーは、あるアニメーションに専用の握りが必要なときの方法で、このページが見せようとしているのも、キーです。どちらか一方だけを行ってください。動かした静止ポーズと、その上のキーは、足し合わされます。</p></div>
+
+<h2 id="tracks">8. リンクにキーを打てるようにする</h2>
+<p>ここまでのリンクは、どのアニメーションでも同じです。剣を持つのは、常に左手です。あるアニメーションでそれを変えるには、リンクのトラックにキーが必要です。そして、トラックは、キーから次のキーへどう進むかを指定するまで、キーを受け付けません。</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/sword-tracks-play.webp"><img src="../img/sword-tracks.webp" width="524" height="700" loading="lazy" alt="Stand 1 で剣のボーンを表示した「アニメーション」パネル。「位置」と「回転」がその値とともに並び、「コンストレイント」の下に「リンク 1 · ウェイト」、「リンク 1 · arm_L0_en」、「リンク 1 · arm_R0_en」の行がある。それぞれに「補間しない」と表示されたボックスがあり、値は 1.000、1.000、0.000 である。"></a>
+    <figcaption>3 つのボックスを、<span class="ui">なし</span>から<span class="ui">補間しない</span>へ。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>タイムラインのボックスで、もう一度 <code>Stand 1</code> を選びます。</li>
+      <li>パネルの<span class="ui">コンストレイント</span>の下で、<code>リンク 1 · ウェイト</code> の行には、<span class="ui">なし</span>と表示されたボックスがあり、その下に、薄く表示された値があります。ボックスを開き、<span class="ui">補間しない</span>を選びます。ボックスのツールチップは、この選択がどこまで及ぶかを知らせています：「すべてのアニメーションでこの属性を変更します」。選択肢自身のツールチップは、それがここで何をするかを知らせています：「このトラックをアニメーションします: このアニメーションの 0 に現在の値でキーを設定します」</li>
+      <li>その下の 2 つの行でも、同じようにします。行にはソースの名前が付いていて、パネルの幅で途中まで切れています。<code>リンク 1 · arm_L0_en</code> と <code>リンク 1 · arm_R0_en</code> です。これで、3 つの値はどれも入力できるようになり、1.000、1.000、0.000 と表示されます。リンクは最大のウェイトで、左手は持っていて、右手は持っていない、という意味です。</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>なぜ<span class="ui">補間しない</span>なのか。</strong>これは、キーの値を次のキーまで保ち、そこで一度に切り替えます。握りとは、そういうものです。ほかの選択肢では、割合が、キーとキーの間のフレームをかけて、一方のキーから次のキーへ滑らかに移っていきます。</p></div>
+
+<h2 id="ready">9. <code>Stand Ready 1</code> では両手で</h2>
+<ol>
+  <li>タイムラインのボックスを開き、リストの終わり近くにある <code>Stand Ready 1</code> を選びます。騎士は正面を向いてまっすぐ立ち、剣を胸の前に立てて、両方のこぶしを柄に添えています。剣を運んでいるのは、左のこぶしだけです。</li>
+  <li><code>リンク 1 · arm_L0_en</code> の下の値をダブルクリックし、0.5 と入力して <kbd>Enter</kbd> を押します。フィールドのツールチップに、それで何が起こるかが書かれています：「この値を変更すると再生ヘッドの位置にキーが設定されます」</li>
+  <li>0 と表示されていた <code>リンク 1 · arm_R0_en</code> の下でも、同じようにします。これで、両手が剣を半分ずつ運びます。</li>
+  <li>再生ヘッドをタイムラインに沿ってドラッグし、次に<span class="ui">再生</span>を押して（<kbd>/</kbd>）、再生中にビューを回します。騎士が呼吸するにつれて、両方のこぶしは互いに少しずれて動き、剣は、その間にとどまります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-ready-play.webp"><img src="../img/sword-ready.webp" width="1280" height="785" loading="lazy" alt="Stand Ready 1 を再生中の「アニメーション」ワークスペースを、騎士の右肩の上から見たところ。剣は両方のこぶしの間にまっすぐ立ち、パネルの 2 つのソースの行は、どちらも 0.500 と表示されている。"></a>
+  <figcaption><code>Stand Ready 1</code>、それぞれの手に 0.5、そして再生しながらの確認。</figcaption>
+</figure>
+<div class="note"><p><strong>割合と、それが効く場所。</strong>割合は、リストの順に読まれ、合計は 1 までです。残った分は、ノード自身の親に回ります。この剣の場合、親はありません。両方が 0 なら、剣はその場で止まったままになります。そして、2 つのキーがあるのは、<code>Stand Ready 1</code> だけです。ほかのアニメーションには、これらのトラックにキーがなく、ステップ 3 のチェックのとおりに再生されます。左手が、全部です。</p></div>
+
+<h2 id="death">10. <code>Death 1</code>：手が剣を放す</h2>
+<p>録画では、途中でビューの何もない部分をクリックして選択が外れ、その少しあとに、うっかりクリックして前腕を選んでいます。そのため、このステップは、剣のボーンを名前でもう一度選ぶところから始まります。</p>
+<ol>
+  <li>リボンの<span class="ui">選択</span>グループの<span class="ui">リスト</span>を押します（<kbd>L</kbd>）。<span class="ui">リストから選択</span>ウィンドウに、モデルの 103 個のノードがツリーで並びます。<code>Wep01_L0_0_jnt</code> の行をクリックし、<span class="ui">選択</span>を押します。</li>
+  <li>タイムラインのボックスで <code>Death 1</code> を選び、再生ヘッドを端から端までドラッグします。騎士はよろめき、前へ倒れ、最後には仰向けになります。剣は、最後まで手についていきます。200 フレームのうちのフレーム 170 では、剣は、死んだこぶしに支えられて、体の横で切っ先を下にして立っています。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-held-play.webp"><img src="../img/sword-held.webp" width="1280" height="785" loading="lazy" alt="Death 1 の 200 フレームのうちのフレーム 184 を表示した「アニメーション」ワークスペース。騎士は左下でグリッドの上に横たわり、その横に、剣が切っ先を下にしてまっすぐ立っている。"></a>
+  <figcaption><span class="ui">リスト</span>、<code>Death 1</code>、そして手が剣を持ったままの死亡。</figcaption>
+</figure>
+<ol start="3">
+  <li>手が開くべきフレームを探します。録画では、行ったり来たりして、フレーム 25 に落ち着いています。数値表示は「25 / 200」で、騎士は前かがみになり、剣の切っ先は地面の近くにあります。</li>
+  <li><code>リンク 1 · arm_L0_en</code> の下の値をダブルクリックし、0 と入力して <kbd>Enter</kbd> を押します。これが、フレーム 25 のキーです。プログラムは、それと併せてフレーム 0 にもキーを 1 つ置き、トラックが持っていた 1 を保ちます。そのため、手は 25 フレームの間は剣を持ち、そのあとは持ちません。</li>
+  <li>再生ヘッドを、さらに先へドラッグします。騎士は倒れて離れていき、剣は、フレーム 25 のときとまったく同じ場所にとどまります。切っ先を地面に付けたまま宙に浮いていて、最後のフレームまでそのままです。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-release-play.webp"><img src="../img/sword-release.webp" width="1280" height="785" loading="lazy" alt="Death 1 の最後のフレームを表示した「アニメーション」ワークスペース。騎士は左下で平らに横たわり、剣は、切っ先を下にしてグリッドの上の宙に浮いていて、手から遠く離れている。"></a>
+  <figcaption>フレーム 25、左手に 0、そして宙に取り残された剣。</figcaption>
+</figure>
+<div class="note warn"><p><strong>録画では、先に<span class="ui">キーを設定</span>を押していますが、このステップには必要ありません。</strong><span class="ui">キーを設定</span>は、タイムラインで文字が点灯しているすべてのチャンネルで、選択したノードにキーを打ちます。このときは、<span class="ui">T</span>、<span class="ui">R</span>、<span class="ui">S</span> の 3 つすべてが点灯していました。そのため、フレーム 25 に握りをもう一度書き込みましたが、これは何も変えません。さらに、剣のボーンに、それまでなかった<span class="ui">スケール</span>のトラックを与えました。これは、このアニメーションでは役に立たない 2 つのキーです。必要なのは、0 を入力することだけです。パネルに入力した値は、それ自身のトラックにキーを打ちます。</p></div>
+<div class="note"><p><strong>コンストレイントにできるのは、ここまでです。</strong>リンクは、ノードをある運び手から別の運び手へ受け渡し、切り替わる瞬間にノードをその場に保つので、何も飛びません。どちらの手も剣を運んでいなければ、剣は自分の親に任されますが、剣に親はありません。剣は、止まります。落ちるのは、物理の仕事です。</p></div>
+
+<h2 id="physics">11. サンプルの物理にあるもの</h2>
+<p>このステップでは、何も作らず、何も変えません。次の 2 つのステップで動かすものを、見ておくだけです。</p>
+<ol>
+  <li>レールで<span class="ui">物理</span>を選びます。<span class="ui">セットアップ</span>モードで開き、モデルは静止ポーズになります。騎士は、体の各部にカプセルをまとっていて、カプセルは関節でつながっています。ラグドールです。剣には、線でできた専用のケージがあります。その横にある、細い線でできた幅の広いドームは、フォースフィールドの <code>Force01</code> です。</li>
+  <li>剣のケージをクリックし、次にパネルの<span class="ui">編集</span>タブをクリックします。タブには <code>Wep01_L0_0_jnt · ボディ</code> と表示されます。その状態は<span class="ui">ダイナミック</span>、マテリアルは<span class="ui">重金属</span>で、1 つだけある形状は、28 点の<span class="ui">凸包</span>です。</li>
+  <li>ビューの何もない部分をクリックします。タブには「何も選択されていません。」と表示され、設定全体について、プログラムがひとこと言っておくべきだと判断したことが並びます：「問題 (77)」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-physics-play.webp"><img src="../img/sword-physics.webp" width="1280" height="785" loading="lazy" alt="「セットアップ」モードの「物理」ワークスペース。静止ポーズの騎士を正面から見たところで、手足のそれぞれをワイヤーのカプセルが囲み、左手の横の剣をワイヤーのケージが囲み、地面には幅の広いワイヤーのドームがあり、パネルには問題が並んでいる。"></a>
+  <figcaption><span class="ui">物理</span>、剣のボディ、そしてリスト。</figcaption>
+</figure>
+<div class="pair">
+  <figure class="cut">
+    <img src="../img/sword-body.webp" width="324" height="560" loading="lazy" alt="剣のボディを表示した「編集」タブ。名前の Wep01_L0_0_jnt と「ボディ」という文字がある。「状態」の下では、「アニメーションに従う」、「スタティック」、「継承」の横で「ダイナミック」が点灯している。「マテリアル」の下は「重金属」で、密度 4000、摩擦 0.50、反発 0.10 である。「質量 45.8M」とあり、「形状」の下には、28 点の「凸包」が 1 つある。">
+    <figcaption>剣のボディ。</figcaption>
+  </figure>
+  <figure class="cut">
+    <img src="../img/sword-problems.webp" width="324" height="665" loading="lazy" alt="何も選択していないときの「編集」タブ。「問題 (77)」とあり、「質量のアンバランス (3)」、「ボディ外のピボット (2)」、「範囲外の死亡ポーズ (5)」、「重なり合うボディ (3)」の折りたたみ項目、Wep01_L0_0_jnt がラグドール外のダイナミックであることを知らせるオレンジ色の行、「古くなったベイク済みクリップ (22)」の折りたたみ項目、そして、剣をボディが動かし、コンストレイントも駆動していることを知らせるグレーの行と、Stand 1 についてのグレーの行がある。">
+    <figcaption>何も選択していないときのリスト。</figcaption>
+  </figure>
+</div>
+<ul>
+  <li><strong>オレンジ色：</strong>「Wep01_L0_0_jnt はラグドール外のダイナミックです。テストとクリップのキー箇所でのみ動きます。」剣のボディはどのラグドールにも属していないので、ひとりでに解放されることはありません。落ちるのは、アニメーションがそれをオンに切り替えるところで、ステップ 12 で、そうするアニメーションを見ます。</li>
+  <li><strong>グレーで、ステップ 3 から新しく加わったもの：</strong>「Wep01_L0_0_jnt はボディが動かし、拘束も駆動しています。ベイクはボディが動く所で拘束のウェイトをオフにします。」これは情報で、そのまま計画でもあります。剣が物理に委ねられるところでは、ベイクがリンクをオフにします。</li>
+  <li><strong><span class="ui">古くなったベイク済みクリップ</span> (22)。</strong>サンプルは以前にベイクされていて、そのベイクが古くなった状態で付属しています。ステップ 13 で、リンクを含めて、もう一度ベイクします。これより上の折りたたみ項目は、ラグドールの作りについてのものです。ファイルを開いたときからあったもので、そのままでかまいません。</li>
+</ul>
+<div class="note"><p><strong>これらの作り方は、別のページにあります。</strong><a href="physics.html">物理</a>に、フィギュア全体のラグドールを 1 回押すだけで作る方法、1 本のボーンにボディを付ける方法、そしてボディの状態の意味が書かれています。</p></div>
+
+<h2 id="simulate">12. 死亡をシミュレートする</h2>
+<ol>
+  <li>リボンの<span class="ui">モード</span>グループの<span class="ui">シミュレート</span>を押します：「クリップを物理付きで再生し、シミュレーションがいつどのボディを動かすかを確認します。」パネルは、<code>Death 1</code> を表示した<span class="ui">クリップ</span>タブに切り替わり、赤い文字で<span class="ui">ベイク済み・古い</span>と表示されます。ビューの下には、レーンの並びが開きます。</li>
+  <li>レーンを読みます。レーンは、1 本が 1 つのボディで、そのボーンの名前が付いています。レーンの上のバーは、アニメーションのうち、そのボディが物理に委ねられる区間です。手足のバーは、アニメーションが始まって 4 分の 1 秒ほどのところから始まり、<span class="ui">解放中</span>と表示されています：「ダイナミック：ここでラグドールが解放される（今すぐラグドール）。」羽根飾りの 3 本は、最初のフレームから<span class="ui">ダイナミック</span>です。<span class="ui">ラグドール外</span>の下には <code>Wep01_L0_0_jnt</code> があり、そのバーは、手足のバーと同じ瞬間に始まります。そして、<span class="ui">力場</span>の下では、<code>Force01</code> に、少し遅れて短いバーがあります。ひと押しです。</li>
+  <li>レーンの下にある再生ボタンを押します（<kbd>/</kbd>）。騎士は崩れ落ち、今度は、剣も一緒に倒れて、平らに横たわります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-simulate-play.webp"><img src="../img/sword-simulate.webp" width="1280" height="785" loading="lazy" alt="Death 1 を表示した「シミュレート」モードの「物理」ワークスペースを、正面から見たところ。騎士は膝をつき、その上にボディが描かれ、横では剣が倒れかけている。ビューの下にはバーの並ぶレーンがあり、パネルの「クリップ」タブには「ベイク済み・古い」と表示されている。"></a>
+  <figcaption><span class="ui">シミュレート</span>、レーン、そして最初の再生。</figcaption>
+</figure>
+<ol start="4">
+  <li>再生中にビューを回し、上からも見ます。再生ボタンの横の黄色いプレートには、<span class="ui">準備完了</span>と表示されています：「ビューが再生する記録。編集を離すと作り直されます。」</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-fall-play.webp"><img src="../img/sword-fall.webp" width="640" height="241" loading="lazy" alt="物理付きで再生中の死亡を、上から見たところ。騎士は仰向けになり、その横の地面に剣が横たわっている。"></a>
+  <figcaption>同じ再生を、上から。</figcaption>
+</figure>
+<ol start="5">
+  <li>剣のレーンをクリックします。そのバーが、ピンク色になります。バーの左端は、物理が剣を引き受ける瞬間で、ドラッグできます。ドラッグしている間、ポインターの下のラベルが、そのスパンを数えます。録画では、「0.283 - 3.333 s」までドラッグし、死亡をもう一度再生してから、ラグドールと揃う 0.233 までドラッグして戻しています。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-switch-play.webp"><img src="../img/sword-switch.webp" width="1120" height="286" loading="lazy" alt="ビューの下のレーン。手足の名前が付いた行には「解放中」と表示されたバーがあり、羽根飾りの行には、最初から「ダイナミック」と表示されたバーがある。Wep01_L0_0_jnt の行は選択されていて、そのバーはピンク色で描かれ、手足のバーと揃った位置から始まっている。"></a>
+  <figcaption>剣のバーを、遅いほうへドラッグし、元に戻したところ。</figcaption>
+</figure>
+<div class="note"><p><strong>手が開く前に、ボディが剣を引き受けます。</strong>0.233 秒はフレーム 14 で、ステップ 10 のキーより 11 フレーム前です。サンプルは、そのように設定されています。手にフレーム 25 まで持たせておくには、バーを 0.417 秒から始めることになります。リボンの<span class="ui">切り替え</span>グループは、同じことを再生ヘッドの位置で設定するもので、それぞれの向きにボタンが 1 つずつあります。<span class="ui">ダイナミック</span>：「選んだボディを再生位置から物理で動かします。」<span class="ui">追従</span>：「選んだボディを再生位置からアニメーションに従わせます（0.25 秒で戻す）。」</p></div>
+
+<h2 id="bake">13. ベイクする</h2>
+<p><span class="ui">シミュレート</span>で再生されるものは、見ているその場で計算されています。物理のないゲームが再生するのはキーなので、最後の作業はベイクです。ベイクは、各アニメーションをそのボディとともに実行し、ボディが行ったことを書き留めます。</p>
+<ol>
+  <li>リボンの<span class="ui">ベイク</span>グループで、<span class="ui">再ベイク</span>と<span class="ui">ベイク解除</span>の間にある<span class="ui">すべてベイク</span>を押します：「設定済みのクリップをすべてベイクします。直前・直後のクリップの後に処理します。」</li>
+  <li>グループが薄く表示され、パネルの最初の行は、「ベイク中 4%」と数えていくバーになり、その横に<span class="ui">キャンセル</span>があります。録画では、17 秒かかっています。その間も、ビューは回せます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-bake-play.webp"><img src="../img/sword-bake.webp" width="1280" height="785" loading="lazy" alt="ベイクのあとの「シミュレート」モード。Death 1 の最初の騎士が、こぶしに剣を持ち、その上にボディが描かれている。ビューの下にはレーンがあり、パネルには「ベイク済み」と表示されている。"></a>
+  <figcaption><span class="ui">すべてベイク</span>、カウント、そして結果。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/sword-baked.webp" width="324" height="715" loading="lazy" alt="ベイクのあとの「クリップ」タブ。Death 1、3.33 s とあり、「再ベイク」と「ベイク済み」という文字、「23 クリップをベイク：ノード 115、キー 7811、最大誤差 0.124」がある。「再生」、「つなぎ」、「精度」、「ワールド」の設定は元のままで、「結果」の下に「ノード 19 · キー 2831 · 最大誤差 0.122」とある。">
+    <figcaption>終わったときのパネル。</figcaption>
+  </figure>
+  <div>
+    <ul>
+      <li><strong>「23 クリップをベイク：ノード 115、キー 7811、最大誤差 0.124」。</strong>死亡だけでなく、23 個のアニメーションすべてです。このモデルでは、どのアニメーションもベイク用に設定されています。羽根飾りの 3 つのボディが、どのアニメーションでも、最初から最後まで<span class="ui">ダイナミック</span>だからです。</li>
+      <li><strong><span class="ui">ベイク済み</span></strong>。行に<span class="ui">ベイク済み・古い</span>と表示されていたところです。問題のリストからも、折りたたみ項目の<span class="ui">古くなったベイク済みクリップ</span>が消えています。</li>
+      <li><strong>「ノード 19 · キー 2831 · 最大誤差 0.122」</strong>は、<span class="ui">結果</span>の下にあり、このアニメーションの分です。ラグドールの 18 本のボーンと、剣のボーンです。</li>
+    </ul>
+    <div class="note"><p><strong>ベイクは、取り消すことも、やり直すこともできます。</strong><span class="ui">ベイク解除</span>：「ベイクが置き換えたキーを戻します。」また、このあとでリンクや剣のキーを変えると、そのアニメーションは再び古くなります。それには、<span class="ui">再ベイク</span>が応えます：「前回のベイクが置き換えたキーを戻し、クリップを再実行して改めてベイクします。」</p></div>
+  </div>
+</div>
+
+<h2 id="keys">14. キーになった死亡</h2>
+<ol>
+  <li>レールで<span class="ui">アニメーション</span>を選びます。剣のボーンは選択されたままで、タイムラインも <code>Death 1</code> のままです。フレーム 0 とフレーム 25 にキーが 1 つずつ表示されていたタイムラインは、今ではキーでいっぱいです。</li>
+  <li><span class="ui">再生</span>を押し、ビューの横のパネルを見ます。最初の 4 分の 1 秒の間、<code>リンク 1 · ウェイト</code> は 1.000 と表示され、剣は手の中にあります。そのあとは、最後まで 0.000 です。ステップ 11 のグレーの行が知らせていたとおり、ベイクが、ボディが剣を引き受けた瞬間に、キーでリンクをオフにしたのです。</li>
+  <li>そこから先、剣を動かすのは、ベイクが剣の<span class="ui">位置</span>と<span class="ui">回転</span>に書き込んだキーです。剣は、手から傾いて外れ、落ち、騎士の横で動かなくなります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-death-play.webp"><img src="../img/sword-death.webp" width="1280" height="785" loading="lazy" alt="ベイクのあとの Death 1 を、200 フレームのうちのフレーム 147 で止めた「アニメーション」ワークスペース。騎士は仰向けになり、その横のグリッドの上に剣が横たわっていて、ボーンのまわりに「回転」のリングがある。手のあった場所から宙を通る点線と、キーでいっぱいのタイムラインがあり、パネルのリンクの 3 つの行は 0.000 と表示されている。"></a>
+  <figcaption>再び<span class="ui">アニメーション</span>。ベイクした死亡を、最後まで再生したところ。</figcaption>
+</figure>
+<div class="note"><p><strong>ステップ 10 から残るもの。</strong>ベイクした死亡では、フレーム 25 のキーは何も決めません。再生ヘッドがそこに届く前に、リンクがオフになっているからです。このキーは、<span class="ui">ベイク解除</span>を行ったときに、アニメーションが戻る先です。ビューの点線は、選択したボーンがアニメーションを通してたどる経路です。ホイールの<span class="ui">アニメート</span>リングにある<span class="ui">モーション軌跡</span>で、録画ではオンになっていました。</p></div>
+
+<h2 id="save">15. 保存する</h2>
+<ol>
+  <li>リボンの<span class="ui">ドキュメント</span>グループの<span class="ui">名前を付けて保存</span>を押し（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>）、ファイルに、自分のフォルダーと名前を指定します。録画では、プログラムの <code>samples</code> フォルダーへ行き、そこにある <code>two_handed_obsidian_knight_sword_set.wem</code> を選んで、置き換えに同意しています。</li>
+  <li>ウィンドウの右上に「two_handed_obsidian_knight_sword_set.wem を保存しました」と表示され、タブの名前から点が消えます。このすべては、そのまま <code>.wem</code> に保持されます。リンクとそのソース、そのトラックのキー、ボディ、そして各アニメーションのベイクと、それが置き換えたキーです。</li>
+  <li>ゲームが読めるファイルにするには、<span class="ui">書き出し</span>を押し、<span class="ui">MDX に書き出し</span>を選びます。Warcraft III には、コンストレイントも物理もなく、どちらも必要ありません。書き出しは、リンクが行うことを、すべてのアニメーションで、剣のボーンのキーとして書き込みます。落下については、ベイクが同じことを済ませています。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/sword-save-play.webp"><img src="../img/sword-save.webp" width="1280" height="740" loading="lazy" alt="保存のあとの「アニメーション」ワークスペース。タブの名前から点が消え、ウィンドウの右上に「two_handed_obsidian_knight_sword_set.wem を保存しました」という文字がある。"></a>
+  <figcaption><span class="ui">名前を付けて保存</span>、ファイル、そして保存されたという知らせ。</figcaption>
+</figure>
+
+<h2 id="next">次にすること</h2>
+<p><span class="ui">コンストレイントを追加</span>にあるほかの 3 種類は、リンクがノードを受け渡すのに対して、ウェイトに応じてノードをソースのほうへ引き寄せます。<span class="ui">位置</span>と<span class="ui">方向</span>は、ノードをソースのある場所に置き、あるいはソースが回るとおりに回します。どちらにも、<span class="ui">初期オフセットを保持</span>というチェックがあります：「ソースに吸着させず、ノードの現在のソースとの位置関係を保持します」<span class="ui">注視</span>は、目がターゲットを追うように、ノードをソースのほうへ向けます。</p>
+<p>リンクには、選べるソースがもう 1 つあります。リストの最初にある<span class="ui">ワールド</span>です。ほかのノードにぶら下がっているノードは、これに受け渡すことができ、親が先へ動いていっても、その場にとどまります。物を置くには、こうします。そして、投げる武器や、振りの途中で一方の手からもう一方の手へ持ち替える武器は、別のフレームに別の割合を入れた、ステップ 10 の繰り返しです。</p>
+<p><a href="nodes.html">ノード</a>、<a href="animations.html">アニメーション</a>、<a href="physics.html">物理</a>が、このページの 3 つのワークスペースです。<a href="tutorial-soft.html">ウォーターエレメンタルのソフトボディ</a>は、もう 1 つのベイクで、落下の代わりに柔らかさをベイクします。<a href="tutorial-repose.html">グラントの静止ポーズ</a>は、<span class="ui">ノード</span>が表示し、すべてのキーがそこから測られるポーズについてのページです。</p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

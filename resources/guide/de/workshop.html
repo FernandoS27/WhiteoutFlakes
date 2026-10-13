@@ -141,8 +141,17 @@
 <a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
 <a class="sec" href="workshop.html#for">Wofür er da ist</a>
 <a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
-<a class="sec" href="workshop.html#controls">Die Bedienelemente der Animationsübertragung</a>
-<a class="sec" href="workshop.html#work">So läuft die Arbeit</a>
+<a class="sec" href="workshop.html#anim-transfer">Animationsübertragung</a>
+<a class="sec" href="workshop.html#track-sets">Spursets</a>
+<a class="sec" href="workshop.html#pose-stages">Posenstufen</a>
+<a class="sec" href="workshop.html#anim-layers">Animationsebenen</a>
+<a class="sec" href="workshop.html#reduce-keys">Keys reduzieren</a>
+<a class="sec" href="workshop.html#soft-body">Weichkörper</a>
+<a class="sec" href="workshop.html#scene-rescale">Szene skalieren</a>
+<a class="sec" href="workshop.html#scene-merge">Szene zusammenführen</a>
+<a class="sec" href="workshop.html#fracture">Zerbrechen</a>
+<a class="sec" href="workshop.html#extents">Ausdehnung</a>
+<a class="sec" href="workshop.html#portrait">Porträt gestalten</a>
 </div>
 </div>
 <div class="nav-group stay open">
@@ -245,6 +254,26 @@
 <a class="sec" href="tutorial-soft.html#bones">16. Die Knochen ansehen</a>
 <a class="sec" href="tutorial-soft.html#next">Wie es weitergeht</a>
 </div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Ein Schwert in der Hand des Ritters</a>
+<a class="sec" href="tutorial-sword.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-sword.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-sword.html#link">3. Das Schwert mit den Händen verknüpfen</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Sehen, wie es mit der Hand mitgeht</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Den Griff in die Faust setzen</a>
+<a class="sec" href="tutorial-sword.html#copy">6. Die nächste Animation: Key kopieren</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Alle anderen: Keys mehrfach kopieren</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Die Verknüpfung fürs Keyen freigeben</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Zwei Hände in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: Die Hand lässt los</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Was die Physik der Beispieldatei enthält</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Den Tod simulieren</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-sword.html#keys">14. Der Tod, als Keys</a>
+<a class="sec" href="tutorial-sword.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-sword.html#next">Wie es weitergeht</a>
+</div>
 </div>
     </nav>
   </aside>
@@ -272,53 +301,503 @@
   <table>
     <thead><tr><th>Werkzeug</th><th>Was es tut</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Animationsübertragung</span></td><td>Spielt die Animationen eines anderen Modells auf dem Skelett dieses Modells ab und holt die herüber, die du auswählst. Die beiden Skelette müssen nicht zusammenpassen: Das Werkzeug paart ihre Knochen, und du korrigierst die Paare, bei denen es falsch lag.</td></tr>
-      <tr><td><span class="ui">Spursets</span></td><td>Gruppiert Spuren, die eine Animation auf einer eigenen Ebene abspielt, über dem Rest der Animation, wie es die geteilten Körperanimationen von StarCraft II tun. Der StarCraft-II-Export schreibt sie. Andere Formate spielen alle Spuren zusammen ab.</td></tr>
-      <tr><td><span class="ui">Posenstufen</span></td><td>Constraints, IK und Physik, die nach der Animation auf die Pose wirken, in dieser Reihenfolge. Ein Export backt sie in Schlüssel.</td></tr>
-      <tr><td><span class="ui">Animationsebenen</span></td><td>Andere Animationen über eine Hauptanimation legen, jede über einen Teil ihrer Spuren und mit einem Gewicht, das über die Zeit gekeyt wird, und dann das, was das Ansichtsfenster zeigt, in eine neue Animation backen.</td></tr>
-      <tr><td><span class="ui">Keys reduzieren</span></td><td>Entfernt die Keys, ohne die sich nichts, was das Modell zeichnet, in irgendeinem Frame weiter als die Toleranz bewegt. Das Ansichtsfenster zeigt das Ergebnis; das Modell ändert sich erst mit Übernehmen.</td></tr>
-      <tr><td><span class="ui">Weichkörper</span></td><td>Macht einen Teil des Modells weich. Seine Haut hängt an Klumpen, die das Werkzeug erstellt, Effekte wie eine Welle, ein Wackeln, ein Schwellen oder ein Schmelzen werden über die Animationen gelegt, und ein Backen schreibt das, was die Klumpen tun, als Keys auf Knochen, und die spielt jedes Spiel ab. Das Tutorial <a href="tutorial-soft.html">Ein Weichkörper für den Wasserelementar</a> geht es durch.</td></tr>
-      <tr><td><span class="ui">Szene skalieren</span></td><td>Macht das ganze Modell größer oder kleiner: seine Meshes, Knoten und Animationen und mit ihnen seine Partikel-, Band- und PopcornFX-Emitter. Das Ansichtsfenster kann es vorab zeigen; das Modell ändert sich erst mit Skalieren.</td></tr>
-      <tr><td><span class="ui">Szene zusammenführen</span></td><td>Holt ein anderes Modell unter einer Gruppe in dieses, die du auswählen, verschieben, drehen und skalieren kannst. Die Wahl eines Modells öffnet die Zusammenführungsoptionen, in denen du festlegst, welche seiner Teile und Animationen wie übernommen werden und was wann sichtbar ist; mit Umschalt wird es sofort mit den Standardwerten zusammengeführt. Klicke im Ansichtsfenster auf eine Gruppe, um sie auszuwählen.</td></tr>
-      <tr><td><span class="ui">Zerbrechen</span></td><td>Zerbricht die gewählten Meshes in Stücke, entlang von Ebenen, die du setzt, oder um ein Zentrum herum. Jedes Stück bekommt einen eigenen Knochen, den die Physik bewegt oder den du keyst, und am Entwurf lässt sich eine Druckwelle abspielen, bevor irgendetwas davon Teil des Modells wird.</td></tr>
-      <tr><td><span class="ui">Ausdehnung</span></td><td>Die Boxen, die ein Modell um sich selbst, um jede Animation und um jedes Geoset angibt: Nach ihnen blendet ein Spiel es aus und wählt es aus. Das Ansichtsfenster zeichnet sie um das Modell, während es abspielt, neben dem, was erneutes Messen ergibt. Speichern und Exportieren messen sie ebenfalls; hier ändert sich das Modell erst mit Neu berechnen.</td></tr>
-      <tr><td><span class="ui">Porträt gestalten</span></td><td>Gestaltet das Porträt der Einheit so, wie die Konsole des Spiels es zeigt: Das Ansichtsfenster blickt durch die Porträtkamera, alles außerhalb des Porträts wird abgedunkelt, und das Modell wird mit der eigenen Beleuchtung des Porträts beleuchtet. Wenn du die Ansicht bewegst, bewegst du die Kamera.</td></tr>
+      <tr><td><a href="#anim-transfer"><span class="ui">Animationsübertragung</span></a></td><td>Spielt die Animationen eines anderen Modells auf dem Skelett dieses Modells ab und holt die herüber, die du auswählst. Die beiden Skelette müssen nicht zusammenpassen: Das Werkzeug paart ihre Knochen, und du korrigierst die Paare, bei denen es falsch lag.</td></tr>
+      <tr><td><a href="#track-sets"><span class="ui">Spursets</span></a></td><td>Gruppiert Spuren, die eine Animation auf einer eigenen Ebene abspielt, über dem Rest der Animation, wie es die geteilten Körperanimationen von StarCraft II tun. Der StarCraft-II-Export schreibt sie. Andere Formate spielen alle Spuren zusammen ab.</td></tr>
+      <tr><td><a href="#pose-stages"><span class="ui">Posenstufen</span></a></td><td>Constraints, IK und Physik, die nach der Animation auf die Pose wirken, in dieser Reihenfolge. Ein Export backt sie in Schlüssel.</td></tr>
+      <tr><td><a href="#anim-layers"><span class="ui">Animationsebenen</span></a></td><td>Andere Animationen über eine Hauptanimation legen, jede über einen Teil ihrer Spuren und mit einem Gewicht, das über die Zeit gekeyt wird, und dann das, was das Ansichtsfenster zeigt, in eine neue Animation backen.</td></tr>
+      <tr><td><a href="#reduce-keys"><span class="ui">Keys reduzieren</span></a></td><td>Entfernt die Keys, ohne die sich nichts, was das Modell zeichnet, in irgendeinem Frame weiter als die Toleranz bewegt. Das Ansichtsfenster zeigt das Ergebnis; das Modell ändert sich erst mit Übernehmen.</td></tr>
+      <tr><td><a href="#soft-body"><span class="ui">Weichkörper</span></a></td><td>Macht einen Teil des Modells weich. Seine Haut hängt an Klumpen, die das Werkzeug erstellt, Effekte wie eine Welle, ein Wackeln, ein Schwellen oder ein Schmelzen werden über die Animationen gelegt, und ein Backen schreibt das, was die Klumpen tun, als Keys auf Knochen, und die spielt jedes Spiel ab. Das Tutorial <a href="tutorial-soft.html">Ein Weichkörper für den Wasserelementar</a> geht es durch.</td></tr>
+      <tr><td><a href="#scene-rescale"><span class="ui">Szene skalieren</span></a></td><td>Macht das ganze Modell größer oder kleiner: seine Meshes, Knoten und Animationen und mit ihnen seine Partikel-, Band- und PopcornFX-Emitter. Das Ansichtsfenster kann es vorab zeigen; das Modell ändert sich erst mit Skalieren.</td></tr>
+      <tr><td><a href="#scene-merge"><span class="ui">Szene zusammenführen</span></a></td><td>Holt ein anderes Modell unter einer Gruppe in dieses, die du auswählen, verschieben, drehen und skalieren kannst. Die Wahl eines Modells öffnet die Zusammenführungsoptionen, in denen du festlegst, welche seiner Teile und Animationen wie übernommen werden und was wann sichtbar ist; mit Umschalt wird es sofort mit den Standardwerten zusammengeführt. Klicke im Ansichtsfenster auf eine Gruppe, um sie auszuwählen.</td></tr>
+      <tr><td><a href="#fracture"><span class="ui">Zerbrechen</span></a></td><td>Zerbricht die gewählten Meshes in Stücke, entlang von Ebenen, die du setzt, oder um ein Zentrum herum. Jedes Stück bekommt einen eigenen Knochen, den die Physik bewegt oder den du keyst, und am Entwurf lässt sich eine Druckwelle abspielen, bevor irgendetwas davon Teil des Modells wird.</td></tr>
+      <tr><td><a href="#extents"><span class="ui">Ausdehnung</span></a></td><td>Die Boxen, die ein Modell um sich selbst, um jede Animation und um jedes Geoset angibt: Nach ihnen blendet ein Spiel es aus und wählt es aus. Das Ansichtsfenster zeichnet sie um das Modell, während es abspielt, neben dem, was erneutes Messen ergibt. Speichern und Exportieren messen sie ebenfalls; hier ändert sich das Modell erst mit Neu berechnen.</td></tr>
+      <tr><td><a href="#portrait"><span class="ui">Porträt gestalten</span></a></td><td>Gestaltet das Porträt der Einheit so, wie die Konsole des Spiels es zeigt: Das Ansichtsfenster blickt durch die Porträtkamera, alles außerhalb des Porträts wird abgedunkelt, und das Modell wird mit der eigenen Beleuchtung des Porträts beleuchtet. Wenn du die Ansicht bewegst, bewegst du die Kamera.</td></tr>
     </tbody>
   </table>
 </div>
 <p>Die meisten teilen eine Gewohnheit, die ihre eigenen Beschreibungen wiederholen: Die Ansicht zeigt das Ergebnis als Vorschau, während das Formular ausgefüllt wird, und das Modell ändert sich erst, wenn die Hauptschaltfläche des Werkzeugs gedrückt wird. Dieser Druck ist ein Schritt für <span class="ui">Rückgängig</span>.</p>
+<p>Jedes Werkzeug hat unten einen eigenen Abschnitt, in der Reihenfolge des Menüs: wofür es da ist, ein Bild von ihm bei der Arbeit, die wichtigsten Bedienelemente und wie die Arbeit läuft. Die Namen in der Tabelle führen dorthin.</p>
+<div class="note"><p><strong>Ausgewählte Knoten.</strong> <span class="ui">Spursets</span>, <span class="ui">Posenstufen</span>, <span class="ui">Keys reduzieren</span> und <span class="ui">Weichkörper</span> können auf die ausgewählten Knoten wirken, und die Ansicht der Werkstatt zeichnet keine Knoten zum Anklicken. Wähle sie zuerst in <a href="nodes.html">Knoten</a> aus: Die Auswahl ist noch da, wenn du zurückkommst.</p></div>
 
-<h2 id="controls">Die Bedienelemente der Animationsübertragung</h2>
-<p><span class="ui">Animationsübertragung</span> ist das Werkzeug, mit dem sich die Werkstatt öffnet, und das mit den meisten Einstellungen. Die Formulare der anderen Werkzeuge sind kurz, und jedes Bedienelement darin hat einen Tooltip.</p>
+<h2 id="anim-transfer">Animationsübertragung</h2>
+<p>Die <span class="ui">Animationsübertragung</span> nimmt Animationen aus einem anderen Modell, dem <strong>Spender</strong>, und spielt sie auf dem Skelett dieses Modells ab. Nichts wird Key für Key kopiert. Jede Animation wird auf dem Spender abgespielt, und was seine Knochen tun, wird als Keys für die Knochen dieses Modells neu geschrieben, mit denen sie gepaart sind. So lässt sich auch ein Spender verwenden, der eine andere Größe oder andere Knochennamen hat oder in einer anderen Ruhehaltung modelliert wurde.</p>
+<figure class="shot">
+  <img src="../img/workshop-anim-transfer.webp" width="1600" height="900" loading="lazy" alt="Die Animationsübertragung mit einem gewählten Spender. In der Ansicht steht der Held in einer vom Spender übernommenen Gehpose. Das Panel nennt den Spender und listet seine Animationen auf, jede mit einem Häkchen, dann die Optionen und die Schaltfläche Übertragen und darunter die Tabelle Entsprechung: links die Knochen dieses Modells, rechts die des Spenders.">
+  <figcaption>Ein Spender ist gewählt. Die Ansicht spielt <code>Walk</code> des Spenders auf diesem Modell ab. In der Tabelle <span class="ui">Entsprechung</span> steht neben jedem Knochen dieses Modells der Spenderknochen, der ihn bewegt; die Zeile über der Tabelle meldet 93 von 163 zugeordnet.</figcaption>
+</figure>
+<p>Der Spender kann eine Datei auf der Festplatte sein, ein Modell aus den Archiven eines Spiels oder ein Modell, das in einem anderen Tab geöffnet ist. Die Gruppe <span class="ui">Werkstatt</span> des Menübands wiederholt die ersten beiden und <span class="ui">Übertragen</span>.</p>
+<h3>Die wichtigsten Bedienelemente</h3>
 <div class="tw">
   <table>
     <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Modell wählen</span></td><td>Eine .wem-, .mdx-, .mdl-, .m3-, .m2-, Diablo-III-.acr- oder -.app- oder glTF-Datei, aus der Animationen übernommen werden.</td></tr>
       <tr><td><span class="ui">Aus dem Speicher</span></td><td>Öffnet den Speicher-Explorer; ein Doppelklick auf ein Modell (.mdx, .mdl, .m2 oder .m3) übernimmt dessen Animationen. Texturen und Animationsdateien werden aus demselben Speicher gelesen.</td></tr>
+      <tr><td><span class="ui">Aus offenem Tab</span></td><td>Ein in einem anderen Tab geöffnetes Modell ist der Spender.</td></tr>
+      <tr><td><span class="ui">Alle</span><br><span class="ui">Ausgewählte</span></td><td>Jede Animation des Spenders wird übernommen. Nur die in der Liste angehakten Animationen werden übernommen.</td></tr>
       <tr><td><span class="ui">Hinzufügen</span></td><td>Jede Animation wird neben die eigenen gestellt, auch wenn eine denselben Namen hat.</td></tr>
       <tr><td><span class="ui">Vereinigen</span></td><td>Eine Animation dieses Modells mit demselben Namen wird an ihrer Stelle ersetzt; die übrigen werden hinzugefügt.</td></tr>
       <tr><td><span class="ui">Ersetzen</span></td><td>Die Animationen dieses Modells werden durch die übertragenen ersetzt: eine mit demselben Namen behält ihren Platz, die übrigen dieses Modells werden entfernt.</td></tr>
       <tr><td><span class="ui">Wurzelbewegung</span></td><td>Der Körper übernimmt die Fortbewegung des Spenders, skaliert mit den Höhen der beiden Figuren.</td></tr>
       <tr><td><span class="ui">Bindepose angleichen</span></td><td>Jeder Knochen wird zuerst so gedreht, dass er in Ruhe dorthin zeigt, wohin der Knochen des Spenders zeigt, damit ein Spender in T-Pose die Arme einer Figur in A-Pose nicht in den Körper drückt.</td></tr>
+      <tr><td><span class="ui">Skalierungsschlüssel</span></td><td>Skalierungsanimation wird als Verhältnis des Spenders zu seiner eigenen Ruhe übernommen.</td></tr>
       <tr><td><span class="ui">Ab Stand</span></td><td>Misst die Bewegung ab dem ersten Frame der Stand-Animation beider Modelle statt ab ihren Bindungsposen, wenn sich die beiden Stands ähnlicher sind als die beiden Bindungsposen. Eine Bindungspose ist die, in der das Rig modelliert wurde; ein Stand steht immer.</td></tr>
       <tr><td><span class="ui">Entsprechung</span></td><td>Welcher Knoten des Spenders jeden Knoten dieses Modells bewegt. Klicke auf einen Spender, um ihn zu ändern; Rechtsklick entfernt ihn.</td></tr>
       <tr><td><span class="ui">Automatisch zuordnen</span></td><td>Ordnet jeden Knoten erneut nach Namen und danach zu, was das Rig über jeden Knochen sagt, und verwirft Änderungen von Hand.</td></tr>
+      <tr><td><span class="ui">Alle Knoten</span></td><td>Listet auch Anhänge, Emitter und die anderen Knoten, die eine Übertragung nie bewegt.</td></tr>
       <tr><td><span class="ui">Vorschau</span></td><td>Spielt die markierte Animation auf diesem Modell ab, mit diesen Einstellungen übertragen, ohne das Modell zu ändern.</td></tr>
       <tr><td><span class="ui">Übertragen</span></td><td>Übernimmt die Animationen als ein Rückgängig-Schritt.</td></tr>
     </tbody>
   </table>
 </div>
-
-<h2 id="work">So läuft die Arbeit</h2>
+<h3>So läuft die Arbeit</h3>
 <ol>
-  <li>Wähle das Werkzeug, aus dem Menü des Menübands oder aus dem Auswahlfeld des Panels.</li>
-  <li>Für <span class="ui">Animationsübertragung</span>: Wähle das Spendermodell, von der Festplatte oder aus den Archiven eines Spiels.</li>
-  <li>Hake die Animationen an, die herüberkommen sollen, und wähle, ob sie hinzugefügt werden, nach Namen zusammengeführt werden oder die eigenen des Modells ersetzen.</li>
-  <li>Sieh die Tabelle <span class="ui">Entsprechung</span> durch. Eine Zeile ohne Spender bekommt keine Bewegung. Klicke auf ihre Spenderzelle, um ihr einen zu geben.</li>
+  <li>Wähle den Spender: eine Datei mit <span class="ui">Modell wählen</span>, ein Modell aus den Archiven eines Spiels mit <span class="ui">Aus dem Speicher</span> oder ein in einem anderen Tab geöffnetes Modell mit <span class="ui">Aus offenem Tab</span>. Das Panel nennt ihn und zählt seine Knoten und seine Animationen.</li>
+  <li>Klicke in der Liste auf eine Animation. Die Ansicht spielt sie auf diesem Modell ab, übertragen mit den Einstellungen, wie sie gerade stehen. Am Modell hat sich noch nichts geändert.</li>
+  <li>Wähle, was herüberkommt: <span class="ui">Alle</span>, oder <span class="ui">Ausgewählte</span> und ein Häkchen an jeder, die gewünscht ist. Wähle dann, wie sie unter den eigenen Animationen dieses Modells landen: <span class="ui">Hinzufügen</span>, <span class="ui">Vereinigen</span> oder <span class="ui">Ersetzen</span>.</li>
+  <li>Sieh die Tabelle <span class="ui">Entsprechung</span> durch. Die Zeile darüber zählt die Knochen, die gepaart wurden. Eine Zeile, in der <span class="ui">(keiner)</span> steht, bekommt keine Bewegung: Klicke auf ihre Spenderzelle, um ihr einen Spender zu geben, und rechtsklicke auf eine Zelle, um ein falsches Paar aufzuheben. <span class="ui">Automatisch zuordnen</span> beginnt die Paarung von vorn.</li>
   <li>Hake <span class="ui">Vorschau</span> an, spiele eine Animation ab (<kbd>/</kbd>), und wenn sie richtig aussieht, drücke <span class="ui">Übertragen</span>.</li>
 </ol>
+<div class="note"><p><strong>Was eine Übertragung zurücklässt.</strong> Sie bewegt Knochen und Hilfsobjekte und sonst nichts. Die Meshes, Materialien, Effekte und globalen Sequenzen des Spenders bleiben, wo sie sind: <a href="#scene-merge">Szene zusammenführen</a> ist das Werkzeug, das sie herüberholt. <span class="ui">Ab Stand</span> ist aus, wenn sich das Werkzeug öffnet. Hake es an, wenn das Ergebnis sich neigt oder verdreht und die beiden Modelle in verschiedenen Ruhehaltungen modelliert wurden, und beurteile es in der Vorschau.</p></div>
+
+<h2 id="track-sets">Spursets</h2>
+<p>Ein <strong>Spurset</strong> ist eine benannte Gruppe von Spuren: die Spuren der Knoten, die du hineinlegst. Eine Animation, die ein Set verwendet, spielt diese Spuren auf einer eigenen Ebene ab, mit einer eigenen Priorität, über dem Rest der Animation. So lässt StarCraft II die Beine einer Einheit weitergehen, während der Rest von ihr angreift: die geteilte Körperanimation.</p>
+<figure class="shot">
+  <img src="../img/workshop-track-sets.webp" width="1600" height="900" loading="lazy" alt="Spursets mit einem Set, LowerBody, mit 30 Spuren, von 1 Animation verwendet. Darunter die Liste der Animationen, in der Walk A angehakt ist, mit einer Set-Priorität von 1 über einem Standard von 0, und ganz unten der Baum der Knoten mit einem Kästchen in jeder Zeile.">
+  <figcaption>Ein Set namens <code>LowerBody</code>, das die Spuren der Beine enthält. <code>Walk A</code> spielt es eine Priorität über dem eigenen Standard ab, sodass die Beine der Gehanimation folgen, wo sie und eine andere Animation zugleich spielen.</figcaption>
+</figure>
+<p>Nur der StarCraft-II-Export (.m3) schreibt Spursets. Jedes andere Format spielt alle Spuren einer Animation zusammen ab, ein Set ändert in einer Warcraft-III-Datei also nichts. Im Programm selbst hat ein Set einen zweiten Nutzen: Eine Ebene der <a href="#anim-layers">Animationsebenen</a> lässt sich auf eines beschränken.</p>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Hinzufügen</span></td><td>Ein neues, leeres Spurset hinzufügen.</td></tr>
+      <tr><td><span class="ui">Entfernen</span></td><td>Dieses Spurset entfernen und von jeder Animation lösen, die es abspielt.</td></tr>
+      <tr><td><span class="ui">Name</span></td><td>Der Name des Sets. Der Export benennt seine Ebene nach Animation und Set, etwa Walk_LowerBody.</td></tr>
+      <tr><td><span class="ui">Von Animationen verwendet</span></td><td>Eine markierte Animation spielt die Spuren dieses Sets auf einer eigenen Ebene mit der Priorität des Sets ab und alle anderen Spuren mit ihrer Standardpriorität. Laufen zwei Animationen gleichzeitig, spielt jede Spur die, in der sie die höhere Priorität hat.</td></tr>
+      <tr><td><span class="ui">Set</span></td><td>Die Priorität, mit der diese Animation die Spuren des Sets abspielt.</td></tr>
+      <tr><td><span class="ui">Standard</span></td><td>Die Priorität, mit der diese Animation alle anderen Spuren abspielt: das Standard-Spurset.</td></tr>
+      <tr><td><span class="ui">SC2-Prioritäten</span></td><td>Die Standardpriorität jeder Animation aus ihrem Namen setzen, wie es die StarCraft II Art Tools tun: Stand 3, Walk 5, Attack 9, Death 11, GL-Schleifen 12.</td></tr>
+      <tr><td><span class="ui">Spuren</span></td><td>Die Spuren ankreuzen, die dieses Set enthält. Das Kästchen eines Knotens nimmt alle seine Spuren; einen Knoten öffnen, um sie einzeln zu wählen.</td></tr>
+      <tr><td><span class="ui">Auswahl hinzufügen</span><br><span class="ui">Auswahl entfernen</span></td><td>Die im Viewport ausgewählten Knoten mit ihren Spuren hinzufügen. Die im Viewport ausgewählten Knoten aus diesem Set nehmen.</td></tr>
+      <tr><td><span class="ui">Nur Mitglieder</span></td><td>Nur Knoten mit einer Spur in diesem Set auflisten.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Drücke <span class="ui">Hinzufügen</span> und gib dem Set unter <span class="ui">Name</span> einen Namen.</li>
+  <li>Hake unter <span class="ui">Spuren</span> die Knoten an, deren Spuren dazugehören. Das Kästchen eines Knotens nimmt alle seine Spuren; öffne den Knoten, um sie einzeln anzuhaken. <span class="ui">Auswahl hinzufügen</span> hakt die ausgewählten Knoten an.</li>
+  <li>Hake unter <span class="ui">Von Animationen verwendet</span> jede Animation an, die das Set abspielt, und gib ihr in der Spalte <span class="ui">Set</span> ihre Priorität. <span class="ui">Standard</span> ist die Priorität, mit der diese Animation alle anderen Spuren abspielt.</li>
+  <li>Für die eigenen Zahlen von StarCraft II drücke <span class="ui">SC2-Prioritäten</span>: Das setzt den Standard jeder Animation aus ihrem Namen.</li>
+</ol>
+
+<h2 id="pose-stages">Posenstufen</h2>
+<p>Eine <strong>Posenstufe</strong> ändert die Pose, nachdem die Animation sie erzeugt hat: ein Constraint, der einen Knoten an einem anderen hält, inverse Kinematik, die eine Gliedmaße beugt, bis ihr Ende ein Ziel erreicht, eine Feder, die Knoten nachhängen lässt, ein Ragdoll, ein Stoff. Dieses Werkzeug listet die Stufen eines Modells in der Reihenfolge auf, in der sie laufen, fügt die hinzu, die keine Constraints sind, und richtet sie ein.</p>
+<figure class="shot">
+  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="Posenstufen nach IK aus dem Rig hinzufügen: vier Stufen in der Liste, eine für jedes Bein und jeden Arm, alle mit Gliedmaßen-IK gekennzeichnet. Unter der Liste das Formular der ersten Stufe: ihr Name, ein Häkchen Aktiv, die drei Knochen, die sie steuert, das Ziel-Hilfsobjekt, das sie liest, und die Schaltflächen Auswahl steuern, Auswahl lesen und Stufe entfernen.">
+  <figcaption><span class="ui">IK aus dem Rig hinzufügen</span> hat zwei Beine und zwei Arme gefunden. Die erste Stufe steuert einen Oberschenkel, einen Unterschenkel und einen Fuß und liest das Ziel-Hilfsobjekt, das die Schaltfläche am Fuß erstellt hat.</figcaption>
+</figure>
+<p>Die Stufen laufen im Programm, bei jedem Frame, den es zeichnet. Eine Datei für ein Spiel enthält Keys und sonst nichts, also backt ein Export das, was die Stufen tun, in Keys. Wie stark eine Stufe angewendet wird, kann sich über die Zeit ändern. Ihr Gewicht wird im Kurveneditor unter dem ersten gesteuerten Knoten verschlüsselt.</p>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Stufe hinzufügen</span></td><td>Eine neue Stufe, die die ausgewählten Knoten in der gewählten Reihenfolge steuert. Zur Wahl stehen die Arten <span class="ui">Gliedmaßen-IK</span>, <span class="ui">Ketten-IK</span>, <span class="ui">Feder</span>, <span class="ui">Ragdoll</span> und <span class="ui">Stoff</span>.</td></tr>
+      <tr><td><span class="ui">IK aus dem Rig hinzufügen</span></td><td>Eine Gliedmaßen-IK-Stufe für jeden Arm und jedes Bein, das das Rig benennt, jede mit einem Ziel-Helfer an Hand oder Fuß</td></tr>
+      <tr><td><span class="ui">Aktiv</span></td><td>Aus: Die Stufe tut nichts und behält ihre Einstellungen.</td></tr>
+      <tr><td><span class="ui">Auswahl steuern</span></td><td>Die ausgewählten Knoten werden die, die diese Stufe schreibt, von der Wurzel an</td></tr>
+      <tr><td><span class="ui">Auswahl lesen</span></td><td>Die ausgewählten Knoten werden ihre Ziele: zuerst Richtung oder Ziel, dann Oben oder Pol</td></tr>
+      <tr><td><span class="ui">Steifigkeit</span><br><span class="ui">Dämpfung</span><br><span class="ui">Schwerkraft</span></td><td>Die eigenen Einstellungen einer <span class="ui">Feder</span>: wie stark sie dorthin zurückzieht, wohin die Animation sie trägt, wie bald ihr Schwingen abklingt und wie stark die Schwerkraft an ihr zieht. Ein <span class="ui">Ragdoll</span> und ein <span class="ui">Stoff</span> haben nur <span class="ui">Schwerkraft</span>.</td></tr>
+      <tr><td><span class="ui">Stufe entfernen</span></td><td>Nimmt die Stufe aus dem Modell, samt den Keys ihres Gewichts.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Für Arme und Beine drücke <span class="ui">IK aus dem Rig hinzufügen</span>. Jeder Arm und jedes Bein, das das Rig erkennt, bekommt eine Stufe und ein Ziel-Hilfsobjekt an Hand oder Fuß. Verschiebe oder keye dieses Hilfsobjekt, in <a href="nodes.html">Knoten</a> oder <a href="animations.html">Animationen</a>, und die Gliedmaße beugt sich, um es zu erreichen.</li>
+  <li>Für jede andere Stufe wähle zuerst die Knoten aus, die sie steuert, in der Reihenfolge, in der sie gesteuert werden sollen. Öffne dann <span class="ui">Stufe hinzufügen</span> und wähle ihre Art.</li>
+  <li>Klicke in der Liste auf eine Stufe, um ihr Formular zu öffnen. <span class="ui">Auswahl steuern</span> und <span class="ui">Auswahl lesen</span> setzen die Auswahl an die Stelle dessen, was sie schreibt, und dessen, was sie liest.</li>
+  <li>Spiele eine Animation ab (<kbd>/</kbd>) und sieh der Stufe bei der Arbeit zu.</li>
+</ol>
+<div class="note"><p><strong>Constraints werden anderswo erstellt.</strong> Ein Constraint wird an seinem Knoten bearbeitet, im Tab Bearbeiten des Arbeitsbereichs Knoten. Auch hier sind sie aufgelistet, an ihrem Platz in der Reihenfolge. Ragdoll und Stoff brauchen die Physik des Viewers: Ein Export ohne sie meldet die Stufe und lässt sie aus.</p></div>
+
+<h2 id="anim-layers">Animationsebenen</h2>
+<p>Das Werkzeug <span class="ui">Animationsebenen</span> macht aus den Animationen, die ein Modell hat, eine neue. Eine von ihnen ist die <strong>Hauptanimation</strong>. Die anderen sind <strong>Ebenen</strong>, die darübergelegt werden: Jede legt alle ihre eigenen Spuren oder nur einige davon, jede für eine Zeitspanne und jede mit einem Gewicht, das sich im Lauf des Abspielens ändern kann. Ein Winken mit der Hand, über eine Gehanimation gelegt, ein Angriff, der über einer Stand-Animation eingeblendet wird. Was die Ansicht zeigt, ist das, was <span class="ui">Als neue Animation backen</span> schreibt.</p>
+<figure class="shot">
+  <img src="../img/workshop-anim-layers.webp" width="1600" height="1000" loading="lazy" alt="Animationsebenen: der Held in einer Pose, die aus zwei Animationen gemischt ist. Unter der Ansicht eine Leiste mit Balken an einem Zeitlineal: oben die neue Animation, dann die Hauptanimation, Stand, dann zwei Ebenen, Attack W und Custom S Start. Das Panel zeigt die Hauptanimation, die Liste der Ebenen, die Einstellungen der gewählten Ebene, den Graphen ihres Gewichts und die Rubrik Backen.">
+  <figcaption><code>Stand</code> als Hauptanimation, <code>Attack W</code> über einen Teil davon gelegt, und eine dritte Animation, gespiegelt, umgekehrt und mit doppeltem Tempo. Jede ist ein Balken auf der Leiste unter der Ansicht. Der oberste Balken ist die Animation, die das Backen schreiben wird.</figcaption>
+</figure>
+<p>Die Leiste ist der schnellste Weg, sie anzuordnen. Balken ziehen: verschieben · Ende: wiederholen · Umschalt+Ende: skalieren · obere Ecke: überblenden · Rechtsklick: mehr. Das Panel enthält dieselben Einstellungen als Zahlen, für den gewählten Balken.</p>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Hauptanimation</span></td><td>Die Animation, über die die Ebenen gelegt werden: jede Spur mit vollem Gewicht innerhalb ihres Balkens, außerhalb die Ruhepose</td></tr>
+      <tr><td><span class="ui">Länge</span></td><td>Wie lang die neue Animation ist; bis sie geändert wird, endet sie mit dem letzten Balken</td></tr>
+      <tr><td><span class="ui">Ebene hinzufügen</span></td><td>Eine weitere Animation des Modells über die Hauptanimation legen. Jede Ebene liegt über den davor aufgeführten.</td></tr>
+      <tr><td><span class="ui">Spuren</span></td><td>Welche Spuren der Animation die Ebene legt: alle, die eines Spursets (im Werkzeug Spursets angelegt) oder eine der eigenen Teilspuren der Animation. Eine Spur, die sie nicht keyt, bleibt den Ebenen darunter</td></tr>
+      <tr><td><span class="ui">Start</span></td><td>Wo der Balken auf der neuen Animation beginnt; davor legt die Ebene nichts. Ein negativer Start beginnt sie mittendrin</td></tr>
+      <tr><td><span class="ui">Länge</span></td><td>Wie lange der Balken spielt: nach einem Zyklus wiederholt er sich oder hält sein letztes Bild</td></tr>
+      <tr><td><span class="ui">Tempo</span></td><td>Wie schnell die Animation in ihrem Balken spielt: 50 Prozent ist halbes Tempo und doppelt so lang</td></tr>
+      <tr><td><span class="ui">Wiederholen</span></td><td>Nach einem Zyklus beginnt die Animation von vorn; aus, hält sie ihr letztes Bild</td></tr>
+      <tr><td><span class="ui">Umkehren</span></td><td>Die Animation rückwärts abspielen</td></tr>
+      <tr><td><span class="ui">Spiegeln</span></td><td>Die Bewegung jedes Knochens auf seinem Spiegelknochen abspielen, gespiegelt an der Spiegelachse des Skin-Arbeitsbereichs</td></tr>
+      <tr><td><span class="ui">Einblenden</span><br><span class="ui">Ausblenden</span></td><td>Wie lange die Ebene am Anfang ihres Balkens ein- und am Ende ausblendet, zusätzlich zu ihrem Gewicht</td></tr>
+      <tr><td><span class="ui">Gewicht</span></td><td>Wie viel von der Ebene zu sehen ist, von 0 bis 1, als Linie über die Länge der neuen Animation. Das Auswahlfeld darunter sagt, wie die Linie zwischen zwei Keys verläuft: <span class="ui">Linear</span>, <span class="ui">Weich</span> oder <span class="ui">Stufe</span>.</td></tr>
+      <tr><td><span class="ui">Key</span></td><td>Das Gewicht der gewählten Ebene am Abspielkopf keyen, mit dem Wert, den es dort hat</td></tr>
+      <tr><td><span class="ui">Hinzufügen</span></td><td>Auf die Gewichtslinie der gewählten Ebene klicken, um sie dort zu keyen, und ziehen, um den Key zu setzen</td></tr>
+      <tr><td><span class="ui">Als neue Animation backen</span></td><td>Das, was das Ansichtsfenster über die ganze Länge zeigt, in eine neue Animation schreiben, als ein Rückgängig-Schritt. Die Ebenen bleiben, um erneut zu backen</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Wähle die <span class="ui">Hauptanimation</span>.</li>
+  <li>Öffne <span class="ui">Ebene hinzufügen</span> und wähle eine Animation, die darübergelegt wird. Füge so viele hinzu, wie das Ergebnis braucht: Jede wird über die gelegt, die vor ihr aufgelistet sind.</li>
+  <li>Wähle eine Ebene, in der Liste oder auf der Leiste, und sage unter <span class="ui">Spuren</span>, was sie legt: alle ihre Spuren, die eines Spursets oder eine einzelne Teilspur. Platziere dann ihren Balken: wo er beginnt, wie lange er läuft, wie schnell, und wie lange das Ein- und Ausblenden dauert.</li>
+  <li>Spiele ab (<kbd>/</kbd>) und sieh zu. Um die Stärke einer Ebene über die Zeit zu ändern, drücke am Abspielkopf <span class="ui">Key</span>, oder schalte <span class="ui">Hinzufügen</span> ein und klicke auf die Gewichtslinie der Ebene.</li>
+  <li>Gib der neuen Animation unter <span class="ui">Backen</span> einen Namen und drücke <span class="ui">Als neue Animation backen</span>.</li>
+</ol>
+<div class="note"><p><strong>Die Ebenen gehören dem Werkzeug; das Backen gehört dem Modell.</strong> Ein Backen fügt dem Modell eine Animation hinzu, als ein Schritt für <span class="ui">Rückgängig</span>. Die Anordnung der Balken ist nicht Teil des Modells. Sie bleibt im Werkzeug, solange der Tab offen ist, zum Ändern und erneuten Backen, und eine gespeicherte Datei behält sie nicht.</p></div>
+
+<h2 id="reduce-keys">Keys reduzieren</h2>
+<p>Das Werkzeug <span class="ui">Keys reduzieren</span> nimmt Keys aus den Animationen, wo niemand den Unterschied sähe. Gib ihm eine Toleranz, eine Strecke, angegeben als Anteil der Höhe des Modells, und es entfernt jeden Key, den es kann, solange sich nichts, was das Modell zeichnet, in irgendeinem Frame weiter als das bewegt. Weniger Keys ergeben eine kleinere Datei und Spuren, die sich leichter bearbeiten lassen.</p>
+<figure class="shot">
+  <img src="../img/workshop-reduce-keys.webp" width="1600" height="900" loading="lazy" alt="Keys reduzieren bei der Arbeit: der Held mit Punkten übersät, und das Panel mit der Toleranz bei 0.100 %, den Auswahlfeldern Suche und Maß, dem Umfang, dem Ergebnis mit Keys: 429024 auf 117170, 72.7 % weniger, der Wahl zwischen Reduziert und Original, der Schaltfläche Übernehmen und einer Tabelle der Knochen mit ihren Keys vorher und nachher.">
+  <figcaption>Die Toleranz, wie sie kommt, an einem Helden: Aus 429024 Keys werden 117170, und nichts bewegt sich weiter als ein Zehntelprozent seiner Höhe. Die Punkte sind die Stellen, die sich am meisten bewegen.</figcaption>
+</figure>
+<p>Das Werkzeug beginnt, sobald es sich öffnet, und erneut, wann immer sich eine Einstellung ändert. Es arbeitet an einer Kopie, und die Ansicht spielt diese Kopie ab. Ein Punkt markiert jede Stelle, die sich um mehr als die halbe Toleranz bewegt, und die Tabelle <span class="ui">Knochen</span> listet jeden Knochen mit seinen Keys vorher und nachher und seiner weitesten Bewegung auf.</p>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Toleranz</span></td><td>Wie weit sich etwas, das das Modell zeichnet, bewegen darf, als Anteil seiner Höhe. 0,1 Prozent sind der Standard: etwa ein Zehntel Einheit bei einem Warcraft-III-Helden.</td></tr>
+      <tr><td><span class="ui">Suche</span></td><td>Ausgewogen entfernt zuerst den günstigsten Key, wo immer er liegt. Wenigste Keys findet die wenigsten Keys, die jede Spur behalten kann, und braucht länger.</td></tr>
+      <tr><td><span class="ui">Maß</span></td><td>Skelett schätzt alles ab, was jeder Knochen trägt. Mesh skinnt die äußersten Vertices jedes Knochens: enger, also fallen mehr Keys weg, und langsamer.</td></tr>
+      <tr><td><span class="ui">Keys auf gemeinsamen Posen halten</span></td><td>Entfernt zuerst einen Zeitpunkt aus allen Knochen zugleich, damit die bleibenden Keys als Posen übereinanderliegen. Leichter zu bearbeiten, größer zu speichern.</td></tr>
+      <tr><td><span class="ui">Kurventangenten neu anpassen</span></td><td>Passt auf einer Hermite- oder Bezier-Spur die Tangenten an einem entfernten Key neu an, damit die Kurve ihre Form behält.</td></tr>
+      <tr><td><span class="ui">Alle Animationen</span><br><span class="ui">Gewählte Animationen</span></td><td>Welche Animationen reduziert werden: alle, oder die, die in der sich öffnenden Liste angehakt sind.</td></tr>
+      <tr><td><span class="ui">Nur die ausgewählten Knoten</span></td><td>Nur die Spuren der ausgewählten Knoten verlieren Keys; jede andere Spur behält alle.</td></tr>
+      <tr><td><span class="ui">Reduziert</span><br><span class="ui">Original</span></td><td>Was die Ansicht abspielt: die reduzierte Kopie oder das Modell, wie es ist, um beide zu vergleichen.</td></tr>
+      <tr><td><span class="ui">Übernehmen</span></td><td>Schreibt die Reduktion als einen Schritt ins Modell, den Rückgängig zurücknimmt.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Öffne das Werkzeug. Es reduziert sofort, an einer Kopie, und die Rubrik <span class="ui">Ergebnis</span> füllt sich: die Keys vorher und nachher und die größte Bewegung.</li>
+  <li>Spiele eine Animation ab (<kbd>/</kbd>) und wechsle zwischen <span class="ui">Reduziert</span> und <span class="ui">Original</span>. Solange du sie nicht unterscheiden kannst, ist die Toleranz nicht zu weit.</li>
+  <li>Verschiebe die <span class="ui">Toleranz</span>, um Keys gegen Genauigkeit zu tauschen, oder enge den Umfang auf einige Animationen oder auf die ausgewählten Knoten ein. Jede Änderung reduziert erneut. Ein Klick auf eine Zeile der Tabelle <span class="ui">Knochen</span> wählt diesen Knochen aus.</li>
+  <li>Drücke <span class="ui">Übernehmen</span>.</li>
+</ol>
 <div class="note"><p><strong>Eines dieser Werkzeuge ist auch von dort aus erreichbar, wo es gebraucht wird.</strong> <span class="ui">Keys reduzieren</span> im Menüband von <a href="animations.html">Animationen</a> führt direkt in die Werkstatt, mit dem gewählten Werkzeug <span class="ui">Keys reduzieren</span>.</p></div>
+
+<h2 id="soft-body">Weichkörper</h2>
+<p>Das Werkzeug <span class="ui">Weichkörper</span> macht einen Teil eines Modells weich: einen Bauch, der schwingt, Wasser, das Wellen schlägt, einen Körper, der zu einer Pfütze schmilzt. Ein Modell in einem Spiel hat nur Knochen, also macht das Werkzeug Weichheit aus Knochen. Der Teil, den du wählst, bekommt <strong>Klumpen</strong>, an denen seine Haut hängt, du fügst <strong>Effekte</strong> hinzu und platzierst sie in den Animationen, und ein <strong>Backen</strong> schreibt das, was jeder Klumpen tut, als Keys.</p>
+<figure class="shot">
+  <img src="../img/workshop-soft-body.webp" width="1600" height="1000" loading="lazy" alt="Weichkörper am Wasserelementar: der Körper blau gezeichnet, mit einer Markierung an jedem Klumpen. Unter der Ansicht eine Leiste, auf der die Animation Stand 1 gewählt ist, mit einem Balken für jeden darin platzierten Effekt. Das Panel zeigt die Einstellungen des Effekts Wackeln, die Rubrik Clip mit ihrer Schaltfläche Backen, die Häkchen unter Anzeigen und eine Liste von Problemen.">
+  <figcaption>Ein Weichkörper mit fünf Effekten, in <code>Stand 1</code> gezeigt. Jeder Balken auf der Leiste ist das Stück der Animation, in dem ein Effekt wirkt. Das Panel zeigt das <span class="ui">Wackeln</span>; darunter sagt die Rubrik <span class="ui">Clip</span>, dass diese Animation noch nicht gebacken ist.</figcaption>
+</figure>
+<p>Das Modell ist <code>WaterElementalDE.wem</code> aus dem Ordner <code>samples</code>, nach einem Druck auf den Schnellstart <span class="ui">Wasserelementar</span>. Das Tutorial <a href="tutorial-soft.html">Ein Weichkörper für den Wasserelementar</a> baut dasselbe von Hand, einen Effekt nach dem anderen. Dieser Abschnitt ist die Kurzfassung.</p>
+<h3>Die Effekte</h3>
+<p><span class="ui">Effekt hinzufügen</span> bietet neun an. Ein Effekt wirkt nur dort, wo er platziert ist: als Balken in einer Animation auf der Leiste oder in jeder Animation, wenn <span class="ui">In jeder Animation</span> angehakt ist.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Effekt</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Aufblasen</span></td><td>Lässt den Körper anschwellen oder, mit negativer Stärke, zu seinen Knochen hin schrumpfen. Es kann pulsieren wie ein Atemzug oder ein Herzschlag.</td></tr>
+      <tr><td><span class="ui">Beule</span></td><td>Eine Erhebung oder eine Delle an einer Stelle des Körpers. Sie kann sich eine Weile heben, als Aufprall treffen oder eine Knochenkette entlangwandern: ein Schluck.</td></tr>
+      <tr><td><span class="ui">Wackeln</span></td><td>Der Körper schwingt seiner eigenen Bewegung nach und kommt zur Ruhe, wie Gelee, Fett oder ein Wasserballon. Nur eines je Körper.</td></tr>
+      <tr><td><span class="ui">Schwabbeln</span></td><td>Ein langsames Schwingen, das keine Bewegung als Anstoß braucht: das Strecken eines Gelees, ein Schwanken der Spitze über der Basis oder eine Welle, die den Körper entlangrollt.</td></tr>
+      <tr><td><span class="ui">Verklumpen</span></td><td>Rundet den Körper zu einem Blob hin, der aus einer Kugel an jedem Klumpen gebaut ist.</td></tr>
+      <tr><td><span class="ui">Tropfen</span></td><td>Stränge, die von dort herabrinnen, wo sich eine Flüssigkeit sammeln würde, und ihre Spitzen als Tropfen loslassen können. Nur eines je Körper. Es fügt dem Modell ein eigenes Mesh und eigene Knochen hinzu.</td></tr>
+      <tr><td><span class="ui">Stauchen &amp; Strecken</span></td><td>Streckt den Körper bei hohem Tempo und staucht ihn bei einem Halt oder einer Landung, aus seiner eigenen Bewegung gelesen oder von Hand gekeyt.</td></tr>
+      <tr><td><span class="ui">Schmelzen</span></td><td>Lässt den Körper über seinen Balken hinweg zu einer Pfütze schmelzen. Läuft es rückwärts, lässt es den Körper aus einer steigen.</td></tr>
+      <tr><td><span class="ui">Welle</span></td><td>Eine Schwellung, die von einer Stelle aus über den Körper läuft: eine einzelne, oder eine nach der anderen in stetiger Folge.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Punkte wählen</span></td><td>In der Ansicht wählen, was weich wird: ganze Meshes oder Flächen wie in Mesh. Die Punkte der Auswahl sind der Bereich.</td><td class="keys"><kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">Detail</span></td><td>Wie viele Klumpen über die Oberfläche der größten Knochen verteilt werden, je drei oder mehr. Sie ergänzen, was den Knochen fehlt: eine Welle, eine Neigung, eine Beule.</td><td></td></tr>
+      <tr><td><span class="ui">Jeden Knochen kopieren</span></td><td>Kopiert auch die Knochen, die unverändert benutzt werden könnten, sodass sich kein Key der Animation je ändert. Kostet je einen Knochen.</td><td></td></tr>
+      <tr><td><span class="ui">Weichkörper erstellen</span></td><td>Macht die gewählten Punkte zu einem Weichkörper, als ein Rückgängig-Schritt. Solange nichts gebacken ist, spielt das Modell wie zuvor.</td><td></td></tr>
+      <tr><td><span class="ui">Weichheit malen</span></td><td>Malt, wie weich jeder Punkt ist. Ein Körper beginnt überall weich, darum beginnt der Pinsel auf Subtrahieren: Ein Strich macht steif, was unter ihm liegt. Gehalten macht Strg das Gegenteil des Pinsels, Umschalt glättet. Ein Neuerstellen behält das Gemalte.</td><td class="keys"><kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Effekt hinzufügen</span></td><td>Fügt dem Weichkörper einen Effekt hinzu: ein Schwellen, eine Beule, ein Wackeln.</td><td></td></tr>
+      <tr><td><span class="ui">Schnellstart</span></td><td>Ein Klick setzt die Effekte des Körpers und wo sie wirken. Jeder ist nur ein Ausgangspunkt.</td><td></td></tr>
+      <tr><td><span class="ui">Platzieren</span></td><td>Platziert den Effekt über diese ganze Animation.</td><td></td></tr>
+      <tr><td><span class="ui">In jeder Animation</span></td><td>An in jeder Animation, die keinen Abschnitt davon enthält. Ein in einer Animation platzierter Abschnitt hat dort Vorrang.</td><td></td></tr>
+      <tr><td><span class="ui">Abspielen</span></td><td>Spielt die Effekte des Weichkörpers in der Ansicht ab.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">Backen</span></td><td>Schreibt die Bewegung des Weichkörpers als Keys in die Animation.</td><td></td></tr>
+      <tr><td><span class="ui">Backen aufheben</span></td><td>Stellt die Keys der Animation wieder her, wie sie vor dem Backen waren.</td><td></td></tr>
+      <tr><td><span class="ui">Klumpen zu echten Knochen machen</span></td><td>Fügt die Kopien und die Oberflächenklumpen dem Modell als Knochen hinzu: Die Bahnen werden Skin-Gewichte und die gebackenen Spuren Keys. So lassen sie sich in Skin oder Animationen von Hand bearbeiten. Der Weichkörper ist danach fort.</td><td></td></tr>
+      <tr><td><span class="ui">Entfernen</span></td><td>Entfernt den Weichkörper: seine Klumpen, Bahnen und Weichheit. Die Haut des Modells ist wieder seine eigene.</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Drücke <span class="ui">Punkte wählen</span> und wähle in der Ansicht, was weich wird: ganze Meshes, wie es kommt, oder Flächen. Das Panel zählt die Punkte und sagt, wie viele Klumpen es für sie erstellen würde.</li>
+  <li>Drücke <span class="ui">Weichkörper erstellen</span>. Das Modell bewegt sich noch nicht anders.</li>
+  <li>Füge mit <span class="ui">Effekt hinzufügen</span> Effekte hinzu, oder drücke <span class="ui">Schnellstart</span> für einen Satz davon, schon platziert.</li>
+  <li>Wähle im Auswahlfeld links auf der Leiste eine Animation. Ziehe den Balken eines Effekts, um ihn zu verschieben, ein Ende, um seine Länge zu ändern, eine obere Ecke, um ihn ein- oder auszublenden. <span class="ui">Platzieren</span>, in der Zeile eines Effekts, legt ihn über die ganze Animation.</li>
+  <li>Drücke <span class="ui">Abspielen</span> und ändere die Einstellungen, bis sich der Körper bewegt, wie er soll. Die Ansicht ist eine Vorschau: Noch ist nichts geschrieben.</li>
+  <li>Drücke <span class="ui">Backen</span> für die Animation auf der Leiste, oder die Schaltfläche darunter, die jede Animation backt, die es braucht. Solange eine Animation nicht gebacken ist, spielt eine Datei sie ohne ihren Weichkörper ab.</li>
+</ol>
+<div class="note"><p><strong>Lies die Liste der Probleme am Fuß des Panels.</strong> Sie sagt unter anderem, welche Animationen Effekte und noch kein Backen haben. Und überlege es dir zweimal, bevor du <span class="ui">Klumpen zu echten Knochen machen</span> drückst. Es ist der Weg, die Klumpen von Hand zu bearbeiten, und nichts außer <span class="ui">Rückgängig</span> nimmt es zurück: Der Weichkörper, seine Effekte und ihre Balken sind danach fort.</p></div>
+
+<h2 id="scene-rescale">Szene skalieren</h2>
+<p>Das Werkzeug <span class="ui">Szene skalieren</span> macht das ganze Modell um einen Faktor größer oder kleiner: seine Meshes, seine Knoten und seine Animationen, und mit ihnen seine Emitter. Gib ihm den Faktor oder die Höhe, die das Modell haben soll.</p>
+<figure class="shot">
+  <img src="../img/workshop-scene-rescale.webp" width="1600" height="900" loading="lazy" alt="Szene skalieren mit einem Faktor von 2 und angehakter Vorschau: der Held in doppelter Größe gezeichnet, sodass nur die untere Hälfte seiner Robe in die Ansicht passt. Das Panel zeigt seine Größe jetzt, den Faktor, die Höhe, die Schaltflächen x0.1, x0.5, x2, x10 und Zurücksetzen, die Größe danach und die Schaltfläche Skalieren.">
+  <figcaption>Ein Faktor von 2 in der Vorschau: Der Held ist aus der Ansicht herausgewachsen. Das Panel zeigt die Größe jetzt und die Größe danach. Bis <span class="ui">Skalieren</span> ändert sich nichts.</figcaption>
+</figure>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Faktor</span></td><td>Womit jede Länge multipliziert wird: 2 verdoppelt das Modell, 0,5 halbiert es</td></tr>
+      <tr><td><span class="ui">Höhe</span></td><td>Die Höhe, die das Modell haben soll; der Faktor folgt ihr</td></tr>
+      <tr><td><span class="ui">Zurücksetzen</span></td><td>Der Faktor zurück auf 1. Die Schaltflächen daneben multiplizieren den Faktor bei jedem Druck: zweimal <span class="ui">x2</span> ergibt 4.</td></tr>
+      <tr><td><span class="ui">Vorschau</span></td><td>Das skalierte Modell im Ansichtsfenster zeigen, bevor es skaliert wird</td></tr>
+      <tr><td><span class="ui">Skalieren</span></td><td>Das Modell um den Faktor skalieren, als ein Schritt, den Rückgängig zurücknimmt</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Gib einen <span class="ui">Faktor</span> ein oder die <span class="ui">Höhe</span>, die das Modell haben soll. Jedes von beiden setzt das andere.</li>
+  <li>Hake <span class="ui">Vorschau</span> an, um das Modell in der Ansicht in seiner neuen Größe zu sehen.</li>
+  <li>Drücke <span class="ui">Skalieren</span>. Die Schaltfläche ist abgeblendet, solange der Faktor 1 ist.</li>
+</ol>
+
+<h2 id="scene-merge">Szene zusammenführen</h2>
+<p>Das Werkzeug <span class="ui">Szene zusammenführen</span> holt ein anderes Modell in dieses: eine Waffe in eine Hand, einen Reiter auf ein Reittier, eine zweite Kreatur neben die erste. Was es mitbringt, hängt unter einem einzigen Hilfsobjekt, einer <strong>Gruppe</strong>, die sich danach als Ganzes auswählen, verschieben, drehen und skalieren lässt.</p>
+<figure class="shot">
+  <img src="../img/workshop-scene-merge.webp" width="1600" height="900" loading="lazy" alt="Szene zusammenführen nach einer Zusammenführung: der Held und neben ihm eine kleine Flugmaschine, rosa gezeichnet, mit einem Verschiebe-Gizmo daran. Das Panel listet eine Gruppe auf, raven, mit 59 Knoten und 4 Meshes, und unter Platzieren ihre Position, ihre Drehung und ihre Skalierung.">
+  <figcaption>Ein zweites Modell, eine kleine Flugmaschine, in den Helden zusammengeführt und neben ihn gestellt. Die Gruppe ist ausgewählt: Sie wird in der Farbe der Auswahl gezeichnet und trägt das Gizmo.</figcaption>
+</figure>
+<p>Die Wahl eines Modells führt es nicht sofort zusammen. Sie öffnet die <strong>Zusammenführungsoptionen</strong>, ein Fenster, in dem sich jedes Teil und jede Animation des anderen Modells übernehmen, in ein eigenes Teil oder eine eigene Animation dieses Modells zusammenführen oder zurücklassen lässt. Halte beim Wählen <kbd>Umschalt</kbd> gedrückt, um das Fenster zu übergehen und mit seinen Standardwerten zusammenzuführen.</p>
+<h3 id="merge-options">Das Fenster Zusammenführungsoptionen</h3>
+<p>Die oberste Zeile sagt, was die Zusammenführung insgesamt übernimmt. Die Tabs darunter gehen ins Einzelne, und die rechte Seite zeigt die ausgewählte Zeile als Vorschau.</p>
+<figure class="shot">
+  <img src="../img/workshop-merge-options.webp" width="1100" height="700" loading="lazy" alt="Das Fenster Zusammenführungsoptionen mit dem Titel raven in kaelthas zusammenführen. Eine oberste Zeile mit Übernehmen auf Alles, Anhängen an, Gruppe und An den Maßstab des Spiels anpassen. Vier Tabs: Objekte mit 63 Zeilen, Animationen mit 8, Sichtbarkeit und Übersicht. Der Tab Objekte listet die Knoten des anderen Modells als Baum auf, jeden mit einer Aktion, neben einer Vorschau dieses Modells. Unten die Zahlen dessen, was die Zusammenführung tun wird, und die Schaltflächen Standardwerte, Abbrechen und Zusammenführen.">
+  <figcaption><span class="ui">Objekte</span>: jeder Knoten und jedes Mesh des anderen Modells, und was mit jedem geschieht. Die Zeile unten zählt, was die Zusammenführung tun wird, so wie die Tabs gerade stehen.</figcaption>
+</figure>
+<div class="tw">
+  <table>
+    <thead><tr><th>Teil</th><th>Was er entscheidet</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Übernehmen</span></td><td>Was die Zusammenführung insgesamt übernimmt. Alles: Teile und Animationen. Nur Animationen: die Bewegung des Spenders auf unserem Skelett, wie bei der Animationsübertragung. Nur Teile: jeder Knoten und jedes Mesh, seine globalen Sequenzen und keine seiner Animationen. Eine Wahl, die du selbst getroffen hast, bleibt bestehen.</td></tr>
+      <tr><td><span class="ui">Anhängen an</span></td><td>Unser Knoten, an dem die zusammengeführte Gruppe hängt: eine Hand für eine Waffe, ein Sattel für einen Reiter</td></tr>
+      <tr><td><span class="ui">Gruppe</span></td><td>Der Name des Hilfsobjekts, an dem das zusammengeführte Modell hängt, und das Präfix jedes Knotens, den es hinzufügt</td></tr>
+      <tr><td><span class="ui">An den Maßstab des Spiels anpassen</span></td><td>Ein Modell aus einem anderen Spiel zuerst in die Einheiten dieses Modells umrechnen, so wie der Viewer beide nebeneinander zeichnet</td></tr>
+      <tr><td><span class="ui">Objekte</span></td><td>Jeder Knoten und jedes Mesh des anderen Modells, jeweils mit einer Wahl unter <span class="ui">Aktion</span>: <span class="ui">Hinzufügen</span>; <span class="ui">In unseren</span>, was ihn in einen Knoten dieses Modells zusammenführt; <span class="ui">Auslassen</span>; oder <span class="ui">Als Hilfsobjekt hinzufügen</span>. Ein Knoten, der in einen unserer Knoten zusammengeführt wird, sagt außerdem, wie seine Bewegung kommt: <span class="ui">Übertragen</span>, <span class="ui">Paaren</span> oder <span class="ui">Unsere behalten</span>.</td></tr>
+      <tr><td><span class="ui">Animationen</span></td><td>Jede Animation des anderen Modells, mit einer Wahl unter <span class="ui">Wird zu</span>: <span class="ui">Neue Animation</span>, <span class="ui">Zurückgelassen</span> oder eine der eigenen Animationen dieses Modells, in die sie gelegt wird, auf deren Länge gestreckt oder unverändert. Drei Schaltflächen über der Liste setzen alle Zeilen auf einmal, und die zuletzt gedrückte bestimmt, wie die nächste Zusammenführung beginnt.</td></tr>
+      <tr><td><span class="ui">Sichtbarkeit</span></td><td>Was in welcher Animation zu sehen ist. Zwei Regeln entscheiden es für jedes Teil, <span class="ui">Spenderteile während unserer Animationen</span> und <span class="ui">Unsere Teile während Spenderanimationen</span>, und eine von Hand gesetzte Zelle des Rasters hat Vorrang vor ihnen.</td></tr>
+      <tr><td><span class="ui">Übersicht</span></td><td>Was die Zusammenführung tun wird, in Zahlen, und ihre Warnungen. Lies sie, bevor du <span class="ui">Zusammenführen</span> drückst.</td></tr>
+      <tr><td><span class="ui">Spender</span><br><span class="ui">Ergebnis</span></td><td>Der Spender, wie er ist, die gewählte Zeile markiert. Das Modell, wie die Zusammenführung es hinterlassen würde, mit der Animation der Zeile</td></tr>
+      <tr><td><span class="ui">Standardwerte</span></td><td>Jede Wahl zurück auf das, was die Zusammenführung von sich aus täte</td></tr>
+      <tr><td><span class="ui">Zusammenführen</span></td><td>So zusammenführen, wie die Tabs es angeben, als ein Schritt, den Rückgängig zurücknimmt</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Die Bedienelemente des Panels</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Modell zusammenführen</span></td><td>Eine Modelldatei (MDX, MDL, WEM, M3, M2, glTF, FBX, OBJ...) wählen, die in dieses Modell übernommen wird</td></tr>
+      <tr><td><span class="ui">Aus dem Speicher</span></td><td>Das Modell zum Zusammenführen im Speicher-Explorer wählen</td></tr>
+      <tr><td><span class="ui">Aus offenem Tab</span></td><td>Ein in einem anderen Tab geöffnetes Modell zusammenführen, samt ungespeicherter Änderungen. Mit Umschalt wird es sofort mit den Standardwerten zusammengeführt.</td></tr>
+      <tr><td><span class="ui">Optionen erneut öffnen</span></td><td>Die letzte Zusammenführung rückgängig machen und ihre Optionen erneut öffnen, jede Wahl wie zuvor</td></tr>
+      <tr><td><span class="ui">Gruppen</span></td><td>Die in diesem Tab zusammengeführten Modelle, jedes unter einem eigenen Hilfsknoten</td></tr>
+      <tr><td><span class="ui">Gruppe aus gewähltem Knoten</span></td><td>Den im Knoten-Arbeitsbereich gewählten Knoten samt allem darunter zu einer Gruppe machen, die du hier platzieren kannst</td></tr>
+      <tr><td><span class="ui">Vergessen</span></td><td>Die Gruppe aus dieser Liste nehmen; das Modell behält sie</td></tr>
+      <tr><td><span class="ui">Verschieben</span><br><span class="ui">Drehen</span><br><span class="ui">Skalieren</span></td><td>Das Gizmo, das die ausgewählte Gruppe in der Ansicht trägt, um sie zu verschieben, zu drehen oder zu skalieren (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>). Eine Gruppe wird auf jeder Achse gleich skaliert.</td></tr>
+      <tr><td><span class="ui">Position</span></td><td>Wo das Hilfsobjekt der Gruppe steht; gib einen Ort ein, um die Gruppe dorthin zu verschieben</td></tr>
+      <tr><td><span class="ui">Drehen</span></td><td>Die Gruppe um diese Winkel um ihr Hilfsobjekt drehen, in Grad um X, Y und Z</td></tr>
+      <tr><td><span class="ui">Skalieren</span></td><td>Die Gruppe um diesen Faktor um ihr Hilfsobjekt skalieren, ihre Emitter eingeschlossen</td></tr>
+      <tr><td><span class="ui">Einpassen</span></td><td>Die Kamera auf die Gruppe richten</td></tr>
+      <tr><td><span class="ui">Auf den Boden setzen</span></td><td>Die Gruppe so verschieben, dass ihr tiefster Punkt auf dem Boden steht</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Drücke <span class="ui">Modell zusammenführen</span>, <span class="ui">Aus dem Speicher</span> oder <span class="ui">Aus offenem Tab</span> und wähle das Modell. Die Zusammenführungsoptionen öffnen sich.</li>
+  <li>Stelle in der obersten Zeile <span class="ui">Übernehmen</span> auf das, was herüberkommen soll, und <span class="ui">Anhängen an</span> auf den Knoten dieses Modells, an dem die Gruppe hängt: eine Hand für eine Waffe.</li>
+  <li>Gehe die Tabs durch. Wähle eine Zeile aus, um sie in der Vorschau zu sehen, und schalte die Vorschau zwischen <span class="ui">Spender</span> und <span class="ui">Ergebnis</span> um.</li>
+  <li>Lies die Warnungen in der <span class="ui">Übersicht</span> und drücke <span class="ui">Zusammenführen</span>.</li>
+  <li>Zurück im Panel ist die Gruppe aufgelistet und ausgewählt. Platziere sie mit dem Gizmo oder mit den Zahlen unter <span class="ui">Platzieren</span>; <span class="ui">Auf den Boden setzen</span> stellt sie auf den Boden. <span class="ui">Optionen erneut öffnen</span> nimmt die Zusammenführung zurück und öffnet das Fenster erneut, mit jeder Wahl, wie sie war.</li>
+</ol>
+<div class="note"><p><strong>Zusammengeführt und nirgends zu sehen?</strong> Ein Modell, das Animationen mitbringt, wird dort gezeigt, wo seine Animationen landen, und im Rest der Animationen dieses Modells ausgeblendet: Das ist die Regel des Tabs <span class="ui">Sichtbarkeit</span>, wie sie kommt. Ein Modell, das keine mitbringt, wird überall gezeigt. Ändere die Regel oder einzelne Zellen in diesem Tab. Und die Liste <span class="ui">Gruppen</span> bleibt nur erhalten, solange das Modell geöffnet bleibt: Sie wird nicht in der Datei gespeichert. Nachdem ein Modell erneut geöffnet wurde, macht <span class="ui">Gruppe aus gewähltem Knoten</span> einen Knoten und alles darunter wieder zu einer Gruppe.</p></div>
+
+<h2 id="fracture">Zerbrechen</h2>
+<p>Das Werkzeug <span class="ui">Zerbrechen</span> zerbricht Meshes in Stücke und richtet alles ein, was sie fliegen lässt: einen Knochen für jedes Stück, einen Körper auf jedem Knochen, eine Druckwelle, die sie stößt, und eine Animation, in der es geschieht. Du arbeitest an einem <strong>Entwurf</strong>. Die Ansicht zeigt die Stücke und spielt die Druckwelle ab, und bis <span class="ui">Bruch erstellen</span> bleibt das Modell unberührt.</p>
+<figure class="shot">
+  <img src="../img/workshop-fracture.webp" width="1600" height="1100" loading="lazy" alt="Zerbrechen an einem kleinen Haus: das Haus in sechzehn Stücken, jedes in einem Blauton, innerhalb der Kugel der Druckwelle, mit Pfeilen auf den Stücken für den Stoß, den sie erhalten. Das Panel zeigt die Rubriken Meshes, Bruch, Bleibt und Start.">
+  <figcaption>Der Entwurf eines Hauses in 16 Stücken. Die Kugel ist die Reichweite der Druckwelle und jeder Pfeil der Stoß, den ein Stück erhält. Die Gruppe des Menübands enthält <span class="ui">Meshes</span>, <span class="ui">Stücke</span>, <span class="ui">Einrahmen</span> und <span class="ui">Simulieren</span>.</figcaption>
+</figure>
+<p>Das Haus ist <code>SimpleHousePainted.wem</code> aus dem Ordner <code>samples</code>. Das Panel ist lang, und seine Rubriken lassen sich einklappen. Sie stehen in der Reihenfolge, in der die Arbeit läuft.</p>
+<h3>Die Rubriken des Panels</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Rubrik</th><th>Was sie enthält</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Meshes</span></td><td>Welche Meshes zerbrechen, und jedes in wie viele Stücke. Ein Mesh kann <span class="ui">Ganz</span> bleiben oder eine eigene Zahl bekommen.</td></tr>
+      <tr><td><span class="ui">Bruch</span></td><td>Wie sie zerbrechen. <span class="ui">Bruch</span> verstreut Zellen zufällig, für Scherben. Bei <span class="ui">Schnitte</span> wird entlang von Ebenen geschnitten, die du in der Ansicht setzt. Darunter: was die Bruchflächen tragen, und was mit einem Mesh geschieht, das Löcher hat.</td></tr>
+      <tr><td><span class="ui">Bleibt</span></td><td>Welche Stücke fliegen und welche stehen bleiben, in der Ansicht gewählt oder durch eine Regel.</td></tr>
+      <tr><td><span class="ui">Start</span></td><td>Wann und wie die Druckwelle losgeht: die Animation und der Moment, der Stoß und seine Stärke, die Reihenfolge, in der sich die Stücke lösen, und woraus die Stücke bestehen.</td></tr>
+      <tr><td><span class="ui">Simulieren</span></td><td>Spielt die Druckwelle am Entwurf ab und sagt, ob die Stücke bis zum Ende der Animation zur Ruhe gekommen sind.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Klick wählt</span><br><span class="ui">Meshes</span></td><td>Ein Klick in der Ansicht wählt die Meshes zum Zerbrechen. Umschalt fügt hinzu, Strg entfernt, Ziehen erfasst mehrere. Ein Stück steht für sein Mesh.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Klick wählt</span><br><span class="ui">Stücke</span></td><td>Ein Klick in der Ansicht wählt die Stücke des Entwurfs, um sie statisch oder dynamisch zu machen.</td><td class="keys"><kbd>2</kbd></td></tr>
+      <tr><td><span class="ui">Aus Mesh</span></td><td>Die im Mesh-Arbeitsbereich gewählten Meshes zerbrechen</td><td></td></tr>
+      <tr><td><span class="ui">Bruch</span><br><span class="ui">Bruch</span></td><td>Entlang zufälliger Zellen brechen: Scherben</td><td></td></tr>
+      <tr><td><span class="ui">Bruch</span><br><span class="ui">Schnitte</span></td><td>Entlang von Ebenen schneiden, die du setzt: Etagen, Ziegel oder ein einzelnes Glied</td><td></td></tr>
+      <tr><td><span class="ui">Stücke</span></td><td>Wie viele Stücke der Bruch insgesamt ergibt. Die Meshes teilen sie nach Größe, sodass die Stücke etwa gleich groß werden.</td><td></td></tr>
+      <tr><td><span class="ui">Kleiner nahe der Mitte</span></td><td>Wie viel kleiner die Stücke nahe der Mitte sind als fern von ihr. Bei 0 sind sie überall gleich.</td><td></td></tr>
+      <tr><td><span class="ui">Maserung</span></td><td>Eine Achse, entlang der die Stücke lang werden: Bretter, Splitter, Eiszapfen.</td><td></td></tr>
+      <tr><td><span class="ui">Seed</span><br><span class="ui">Würfeln</span></td><td>Derselbe Seed zerbricht jedes Mal gleich. Ein anderer Seed, für einen anderen Bruch.</td><td></td></tr>
+      <tr><td><span class="ui">Offene Teile</span></td><td>Ein Mesh mit Löchern: zerbrochen, wo es ein Volumen umschließt, oder zuerst zu einer Platte verdickt. Verdicken passt zu Dächern, Schilden und Umhängen.</td><td></td></tr>
+      <tr><td><span class="ui">Füllung</span></td><td>Das Material der Bruchflächen</td><td></td></tr>
+      <tr><td><span class="ui">Explosionsansicht</span></td><td>Zieht die Stücke auseinander, um den Bruch zu betrachten. Sie ändert nichts.</td><td></td></tr>
+      <tr><td><span class="ui">Ebene hinzufügen</span></td><td>Eine weitere Ebene wie die gewählte, neben ihr; ist keine gewählt, eine durch die Mitte der Meshes</td><td></td></tr>
+      <tr><td><span class="ui">Skelett durchtrennen</span></td><td>Jedes Stück behält seinen Skin. Sein eigener Knochen ist eine Kopie des Knochens, der das meiste von ihm trägt, mit Kopien der Knochen darunter: Die Physik bewegt das Stück, und seine Glieder spielen nach dem Schnitt mit der Animation weiter.</td><td></td></tr>
+      <tr><td><span class="ui">Statisch</span></td><td>Die gewählten Stücke bleiben: Sie folgen ihrem Knochen durch die Druckwelle, und die Trümmer stoßen an sie.</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Dynamisch</span></td><td>Die gewählten Stücke fliegen in der Druckwelle.</td><td class="keys"><kbd>D</kbd></td></tr>
+      <tr><td><span class="ui">Unter einer Höhe</span></td><td>Schaltet eine Ebene in der Ansicht scharf: Stücke, deren tiefster Punkt darunter liegt, bleiben. Ziehe ihren Griff auf und ab.</td><td></td></tr>
+      <tr><td><span class="ui">Clip</span></td><td>Der Clip, in dem die Druckwelle losgeht</td><td></td></tr>
+      <tr><td><span class="ui">Vor dem Start</span></td><td>Was gezeichnet wird, bevor die Druckwelle losgeht: <span class="ui">Ganzes Mesh</span>, <span class="ui">Stücke</span> oder <span class="ui">Auto</span>, das das ganze Mesh nimmt, wenn ein Mesh an mehrere Knochen geskinnt ist. Starre Stücke können einem solchen Mesh nicht folgen, wenn es sich biegt, und würden Risse zeigen.</td><td></td></tr>
+      <tr><td><span class="ui">Stoß</span></td><td><span class="ui">Druckwelle</span> stößt von der Mitte nach außen, <span class="ui">Implosion</span> zieht nach innen zu ihr hin, und <span class="ui">Keiner</span> überlässt die Stücke allein der Schwerkraft.</td><td></td></tr>
+      <tr><td><span class="ui">Stärke</span></td><td>Der Stoß in der Mitte, in g der Schwerkraft des Spiels. Zum Radius hin klingt er auf null ab.</td><td></td></tr>
+      <tr><td><span class="ui">Lösen</span></td><td>Wann sich jedes Stück löst. Alle zugleich oder der Reihe nach: die untersten zuerst, die obersten zuerst oder die der Mitte nächsten zuerst.</td><td></td></tr>
+      <tr><td><span class="ui">Radius</span></td><td>Wie weit die Druckwelle reicht. Der Griff an ihrer Kugel in der Ansicht zieht ihn ebenfalls.</td><td></td></tr>
+      <tr><td><span class="ui">Lockern</span></td><td>Wie viel kleiner die Kollisionshülle jedes Stücks ist als das Stück. Bei 0 verkeilen sich die Stücke: ohne Stoß fällt nur, was nichts hält. Darüber sackt eine gestapelte Masse zu einem Haufen zusammen, und die Stücke sinken um so viel ineinander.</td><td></td></tr>
+      <tr><td><span class="ui">Simulieren</span></td><td>Die Druckwelle aus einer Aufnahme des Entwurfs abspielen: Was spielt, wird gebacken</td><td></td></tr>
+      <tr><td><span class="ui">Die ganzen Meshes behalten, für Aktualisieren und Entfernen</span></td><td>An: Die unzerbrochenen Meshes bleiben verborgen in der Datei, sodass Aktualisieren sie neu zerbricht und Entfernen sie wiederherstellt. Aus: Die Stücke tragen, was sie wieder zusammenfügt.</td><td></td></tr>
+      <tr><td><span class="ui">Bruch erstellen</span></td><td>Den Bruch als ein Rückgängig-Schritt ins Modell schreiben</td><td></td></tr>
+      <tr><td><span class="ui">Aktualisieren</span></td><td>Den Entwurf als ein Rückgängig-Schritt über den geöffneten Bruch schreiben</td><td></td></tr>
+      <tr><td><span class="ui">Entfernen</span></td><td>Den Bruch als ein Rückgängig-Schritt herausnehmen: Die ganzen Meshes kehren zurück, seine Knochen, Körper, sein Rig und Feld verschwinden</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Vier Schnellstarts</h3>
+<p>Die vier Schaltflächen oben in der Rubrik <span class="ui">Start</span> setzen den Stoß, das Lösen und <span class="ui">Lockern</span> mit einem Druck. Jede ist ein Ausgangspunkt.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Schnellstart</th><th>Was er einrichtet</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Explosion</span></td><td>Eine Druckwelle, und alle Stücke lösen sich zugleich</td></tr>
+      <tr><td><span class="ui">Einsturz</span></td><td>Kein Stoß; die Stücke werden gelockert und lösen sich von unten nach oben über 1 s, sodass die Masse von ihrer Basis her absackt</td></tr>
+      <tr><td><span class="ui">Implosion</span></td><td>Ein Zug zur Mitte, die Stücke lösen sich von der Mitte nach außen über 0,5 s</td></tr>
+      <tr><td><span class="ui">Zerbröckeln</span></td><td>Kein Stoß; die Stücke werden gelockert und lösen sich von oben nach unten über 2 s</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Ist <span class="ui">Meshes</span> eingeschaltet (<kbd>1</kbd>), klicke in der Ansicht auf die Meshes, die zerbrechen sollen. <kbd>Umschalt</kbd> fügt eines hinzu, und ein Ziehen erfasst mehrere. <span class="ui">Aus Mesh</span> nimmt stattdessen die im Arbeitsbereich Mesh gewählten.</li>
+  <li>Lege fest, wie sie zerbrechen: <span class="ui">Stücke</span> dafür, wie viele es sind, und <span class="ui">Kleiner nahe der Mitte</span> dafür, wo sie kleiner sind, oder <span class="ui">Schnitte</span> und ihre Ebenen. Die Ansicht zeichnet den Entwurf nach jeder Änderung neu. Die <span class="ui">Explosionsansicht</span> zieht ihn auseinander, um hineinzusehen.</li>
+  <li>Entscheide, was bleibt. Wechsle zu <span class="ui">Stücke</span> (<kbd>2</kbd>), wähle Stücke und drücke <span class="ui">Statisch</span> (<kbd>S</kbd>), oder verwende eine Regel wie <span class="ui">Unter einer Höhe</span>.</li>
+  <li>Drücke unter <span class="ui">Start</span> einen Schnellstart und wähle dann die Animation und den Moment, in dem es losgeht. Hat das Modell keine Death-Animation, fügt das Werkzeug eine von drei Sekunden hinzu.</li>
+  <li>Drücke <span class="ui">Simulieren</span> und sieh zu. Verschiebe die Mitte in der Ansicht (<kbd>W</kbd>), ziehe den Griff an ihrem Rand, um ihre Reichweite festzulegen, ändere die Stärke und simuliere erneut. Wenn sich am Ende noch Stücke bewegen, bietet das Panel an, die Animation zu verlängern.</li>
+  <li>Drücke <span class="ui">Bruch erstellen</span>. Das Kästchen über dieser Schaltfläche nennt die Animation, in die die Druckwelle gebacken wird. Ist es angehakt, wie es kommt, lässt es die Druckwelle als Keys in diese Animation schreiben, sodass ein Spiel ohne Physik sie abspielt.</li>
+</ol>
+<div class="note"><p><strong>Ein Bruch lässt sich wieder öffnen.</strong> Das Panel listet die Brüche im Modell auf. Klicke auf einen, um seine Einstellungen zurückzubekommen, ändere sie und drücke <span class="ui">Aktualisieren</span>, oder nimm ihn mit <span class="ui">Entfernen</span> heraus. <span class="ui">Die ganzen Meshes behalten, für Aktualisieren und Entfernen</span> macht das exakt: Die unzerbrochenen Meshes bleiben in der Datei, verborgen. Was <span class="ui">Bruch erstellen</span> anlegt, ist gewöhnliche Physik, also zeigt der Arbeitsbereich <a href="physics.html">Physik</a> seine Körper und sein Backen wie alle anderen.</p></div>
+
+<h2 id="extents">Ausdehnung</h2>
+<p>Jedes Modell gibt Boxen um sich selbst an: eine für das Modell, eine für jede Animation, eine für jedes Geoset. Ein Spiel liest sie, um zu entscheiden, ob das Modell auf dem Bildschirm ist und ob ein Klick es getroffen hat. Eine zu kleine Box lässt ein Modell am Bildschirmrand verschwinden oder macht es schwer auszuwählen, und eine Box, die aus der Zeit vor einer Bearbeitung stammt, passt nicht mehr. Das Werkzeug <span class="ui">Ausdehnung</span> zeichnet die angegebenen Boxen um das Modell, während es abspielt, neben denen, die erneutes Messen ergibt.</p>
+<figure class="shot">
+  <img src="../img/workshop-extents.webp" width="1600" height="900" loading="lazy" alt="Ausdehnung an einem Helden, der seine zweite Animation abspielt: farbige Boxen und Kugeln um die Figur, blau für das Modell, grün für die Animation, grau für die Geosets und orange für die gemessenen. Das Panel hat die Häkchen unter Zeigen, die Optionen unter Messung, die angegebene und die gemessene Größe des Modells, eine Tabelle der Animationen mit je einer Größe, einem Wert für Abweichung und einem Häkchen Im Modell, und die Schaltfläche Ausdehnung neu berechnen.">
+  <figcaption>Angegeben gegen gemessen. Die angegebene Box des Modells, in Blau, misst 162 mal 237 mal 323 Einheiten. Über alle Animationen gemessen, in Orange, kommt sie auf 534 mal 513 mal 528. Die Spalte <span class="ui">Abweichung</span> sagt, wie weit die angegebene Box jeder Animation von ihrer gemessenen entfernt ist.</figcaption>
+</figure>
+<p>Speichern und Exportieren messen die Boxen von sich aus neu, ein von hier gespeichertes Modell geht also nicht mit veralteten hinaus. Was das Werkzeug hinzufügt, ist ihr Anblick und ein Mitspracherecht dabei, wie sie gemessen werden: ob zählt, was die Emitter werfen, wie viel Raum zu lassen ist, welche Geosets und welche Animationen wegzulassen sind. Solange dieser Tab offen ist, messen Speichern und Exportieren ebenso.</p>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Modell</span></td><td>Die Box des Modells selbst: die aller Animationen zusammen</td></tr>
+      <tr><td><span class="ui">Animation</span></td><td>Die Box der Animation, die das Ansichtsfenster abspielt</td></tr>
+      <tr><td><span class="ui">Geosets</span></td><td>Die Box jedes Geosets, um seine Vertices in Ruhe</td></tr>
+      <tr><td><span class="ui">Gemessen</span></td><td>Was Neu berechnen schreiben würde, neben jeder angegebenen Box gezeichnet, von der es abweicht</td></tr>
+      <tr><td><span class="ui">Hüllkugeln</span></td><td>Die Kugel, die jede Box angibt: ihr Radius, um die Mitte der Box</td></tr>
+      <tr><td><span class="ui">Partikel</span></td><td>Zählt mit, was jeder Partikel-Emitter wirft, wo die Animation ihn zeigt. Ein Warcraft-III-Emitter nach Kegel, Geschwindigkeit, Schwerkraft und Lebensdauer; jeder andere nach seinem Standort</td></tr>
+      <tr><td><span class="ui">Bänder</span></td><td>Zählt die Spanne jedes Bands über und unter seinem Knoten mit, wo die Animation es zeigt. Ein Warcraft-III-Band ganz; jedes andere nach seinem Standort</td></tr>
+      <tr><td><span class="ui">Konservativ</span></td><td>Lieber zu weit: Jedes Geoset und jeder Emitter zählt in jeder Animation, ob dort gezeigt oder nicht, und die Pose wird viermal so oft abgetastet. Langsamer</td></tr>
+      <tr><td><span class="ui">Rand</span></td><td>Die Box jeder Animation, und damit die des Modells, auf jeder Seite um diesen Anteil ihrer längsten Seite vergrößern</td></tr>
+      <tr><td><span class="ui">Ignorierte Geosets</span></td><td>Ein angehaktes Geoset bleibt aus der Box jeder Animation und der des Modells heraus: ein Boden, ein Hintergrund, ein Leuchten. Es behält seine eigene Box</td></tr>
+      <tr><td><span class="ui">Abweichung</span></td><td>Wie weit die angegebene Box der Animation von ihrer gemessenen entfernt ist, in Einheiten. Sie steht in der Farbe der gemessenen Boxen, wo die Abweichung groß genug ist, um ins Gewicht zu fallen.</td></tr>
+      <tr><td><span class="ui">Im Modell</span></td><td>Ohne Haken behält die Animation ihre eigene Box und bleibt aus der des Modells heraus: ein Tod, der den Körper weit wegschleudert</td></tr>
+      <tr><td><span class="ui">Ausdehnung neu berechnen</span></td><td>Die gemessenen Boxen über die angegebenen schreiben, als ein Schritt, den Rückgängig zurücknimmt</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Öffne das Werkzeug. Es misst sofort, und überall, wo eine angegebene Box von ihrer gemessenen abweicht, wird die gemessene daneben gezeichnet.</li>
+  <li>Klicke auf die Zeile einer Animation, um sie abzuspielen, und sieh das Modell in der Box dieser Animation. Die Spalte <span class="ui">Abweichung</span> zeigt, welche angegebenen Boxen am weitesten vom Gemessenen entfernt sind.</li>
+  <li>Lege unter <span class="ui">Messung</span> fest, wie gemessen wird: Hake <span class="ui">Partikel</span> und <span class="ui">Bänder</span> an für ein Modell, dessen Effekte über seine Meshes hinausreichen, gib etwas <span class="ui">Rand</span> dazu und hake einen Boden oder ein Leuchten in der Liste der ignorierten Geosets an, um es wegzulassen.</li>
+  <li>Drücke <span class="ui">Ausdehnung neu berechnen</span>. Wenn die angegebenen Boxen schon exakt sind, ist die Schaltfläche abgeblendet.</li>
+</ol>
+<div class="note"><p><strong>Eine einzige Animation kann die Box des Modells dehnen.</strong> Die Box des Modells ist die aller Animationen zusammen, also macht ein Tod, der den Körper weit wegschleudert, sie für alle groß. Entferne bei dieser Animation das Häkchen <span class="ui">Im Modell</span>: Sie behält ihre eigene Box und bleibt aus der des Modells heraus.</p></div>
+
+<h2 id="portrait">Porträt gestalten</h2>
+<p>Das Porträt einer Warcraft-III-Einheit, das Gesicht in der Konsole am unteren Bildschirmrand, ist das Modell, durch seine erste Kamera gesehen. Das Werkzeug <span class="ui">Porträt gestalten</span> macht die Ansicht zum Sucher dieser Kamera. Es zeichnet den Rahmen des Porträts in der eigenen Form des Spiels, dunkelt ab, was außerhalb davon liegt, und beleuchtet das Modell so, wie das Spiel ein Porträt beleuchtet. Wenn du die Ansicht bewegst, bewegst du die Kamera.</p>
+<figure class="shot">
+  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="Porträt gestalten: Kopf und Schultern des Helden in einem hellen Rahmen, der Rest der Ansicht abgedunkelt, und unter dem Rahmen die Zeile Porträt 0.08 mal 0.0856, 144 mal 154 px bei 1080p. Das Panel hat die Rubriken Kamera, Objektiv, Platzierung, Pose und Studio.">
+  <figcaption>Eine neue Porträtkamera, auf den Helden gerichtet. Der Rahmen ist die Form des Porträts im Spiel, und die Zeile darunter gibt seine Größe auf einem 1080p-Bildschirm an. Die Gruppe des Menübands enthält <span class="ui">Neue Kamera</span> und <span class="ui">Motiv einrahmen</span>.</figcaption>
+</figure>
+<p>Die Maus bedient die Kamera direkt. Im Ansichtsfenster: Ziehen mit der rechten Maustaste kreist die Kamera um das Ziel, mit der linken oder mittleren verschiebt sie sie, das Mausrad bringt sie näher heran oder weiter weg, und Umschalt mit dem Mausrad zoomt das Objektiv. <span class="ui">Rückgängig</span> nimmt eine Bewegung zurück.</p>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th><th>Taste</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Neue Kamera</span></td><td>Eine Kamera hinzufügen, die wie bei den Porträts des Spiels auf Kopf und Schultern des Motivs gerichtet ist, und durch sie blicken. Sie wird die erste: Das Spiel blickt durch die erste Kamera.</td><td></td></tr>
+      <tr><td><span class="ui">Zur Porträtkamera machen</span></td><td>Diese Kamera mit der ersten tauschen, damit das Porträt im Spiel durch sie blickt</td><td></td></tr>
+      <tr><td><span class="ui">Sichtfeld (°)</span></td><td>Das Sichtfeld, das das Modell speichert. Das Spiel verengt es auf die Form des Porträts, wie das Ansichtsfenster zeigt.</td><td></td></tr>
+      <tr><td><span class="ui">Nahe Schnittebene</span><br><span class="ui">Ferne Schnittebene</span></td><td>Nichts, was näher an der Kamera liegt, wird gezeichnet. Nichts, was weiter von der Kamera entfernt ist, wird gezeichnet</td><td></td></tr>
+      <tr><td><span class="ui">Position</span><br><span class="ui">Ziel</span></td><td>Wo die Kamera steht, in Modelleinheiten. Der Punkt, auf den die Kamera blickt, in Modelleinheiten</td><td></td></tr>
+      <tr><td><span class="ui">Motiv einrahmen</span></td><td>Die Kamera aus ihrer jetzigen Richtung auf den Kopf des Motivs richten, nah genug, dass Kopf und Schultern das Porträt füllen</td><td class="keys"><kbd>Z</kbd></td></tr>
+      <tr><td><span class="ui">Von vorn</span></td><td>Die Kamera direkt vor das Ziel setzen, auf gleicher Höhe und im gleichen Abstand</td><td></td></tr>
+      <tr><td><span class="ui">Waagerecht</span></td><td>Die Kamera auf die Höhe des Ziels heben oder senken; Abstand und Richtung bleiben</td><td></td></tr>
+      <tr><td><span class="ui">Sequenz</span></td><td>Die Animation, die das Motiv abspielt</td><td></td></tr>
+      <tr><td><span class="ui">Wahl des Spiels</span></td><td>Abspielen, was das Porträt im Spiel abspielt: Portrait, oder Stand, wenn das Modell keine hat</td><td></td></tr>
+      <tr><td><span class="ui">Sprechen</span></td><td>Portrait Talk abspielen, das das Spiel abspielt, während die Einheit spricht</td><td></td></tr>
+      <tr><td><span class="ui">Porträtbeleuchtung</span></td><td>Das Modell so beleuchten, wie das Spiel sein Porträt beleuchtet, mit dem Rig DNC Lordaeron Portrait und der Umgebungskarte des Porträts, solange dieses Werkzeug offen ist</td><td></td></tr>
+      <tr><td><span class="ui">Maske</span></td><td>Wie dunkel das Ansichtsfenster außerhalb des Porträts ist</td><td></td></tr>
+      <tr><td><span class="ui">Drittel</span></td><td>Das Porträt in Drittel teilen, um das Motiv leichter zu platzieren</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Hat das Modell keine Kamera oder wurde seine erste Kamera nicht für ein Porträt gemacht, drücke <span class="ui">Neue Kamera</span>. Die neue Kamera richtet sich auf Kopf und Schultern und wird die erste.</li>
+  <li>Wähle unter <span class="ui">Pose</span>, was die Einheit in ihrem Porträt tut: <span class="ui">Wahl des Spiels</span> spielt ab, was das Spiel abspielt, und <span class="ui">Sprechen</span>, was es abspielt, während die Einheit spricht.</li>
+  <li>Wähle den Bildausschnitt. Kreise, verschiebe und gehe mit der Maus näher heran, oder verwende <span class="ui">Motiv einrahmen</span>, <span class="ui">Von vorn</span> und <span class="ui">Waagerecht</span>. Die Schaltflächen unter <span class="ui">Sichtfeld (°)</span> stellen das Objektiv nach seiner Brennweite ein.</li>
+  <li>Um durch eine andere Kamera des Modells zu blicken, wähle sie im Auswahlfeld oben in der Rubrik <span class="ui">Kamera</span>. Die mit <span class="ui">(Porträt)</span> markierte ist die des Spiels. <span class="ui">Zur Porträtkamera machen</span> gibt diesen Platz der Kamera, durch die du gerade blickst.</li>
+</ol>
+<div class="note"><p><strong>Eine Porträtdatei neben dem Modell gewinnt.</strong> Liegt neben dem Modell eine Datei gleichen Namens, die auf <code>_Portrait</code> endet, zeigt das Spiel stattdessen diese Datei im Porträt, und ihre Kamera ist die, die zählt. Das Panel sagt es, wenn es eine findet. Und eine Kamera, die an einem Knoten hängt oder an der Knoten hängen, lässt sich nur in <a href="nodes.html">Knoten</a> bewegen.</p></div>
 
 <p class="next"><a href="tutorial-house.html">Weiter: das Tutorial, ein Haus aus einem Quader</a></p>
 

@@ -32,6 +32,10 @@
   "soft.title": "Un corps mou pour l'élémentaire d'eau",
   "soft.text": "L'Élémentaire d'eau bouge comme n'importe quelle créature faite d'os. Ici, il est rendu mou : une ondulation court sur sa peau, son bras s'étire dans le coup de poing, il s'élève hors d'une flaque à sa naissance et coule en filets à sa mort, et une cuisson écrit tout cela sous forme de clés qu'un jeu sait jouer.",
   "soft.meta": "{{UIT:ribbon.mode.workshop}} · seize étapes · l'élémentaire est dans le dossier samples, avant et après",
+  "sword.alt": "Le chevalier vu de face, son épée à deux mains tenue dressée devant la poitrine dans ses deux poings, et son squelette dessiné par-dessus lui en blanc.",
+  "sword.title": "Une épée dans la main du chevalier",
+  "sword.text": "Un chevalier arrive avec son épée suspendue en l'air à côté de lui. Une contrainte met l'épée dans la main, une clé met la poignée en place et est copiée dans toutes les animations, deux autres partagent l'épée entre les deux mains, une dernière la lâche, et la physique du modèle la fait tomber à côté du corps quand le chevalier meurt.",
+  "sword.meta": "{{UIT:ribbon.mode.nodes}}, {{UIT:ribbon.mode.animations}} et {{UIT:ribbon.mode.physics}} · quinze étapes · le chevalier est dans le dossier samples, avant et après",
 
   "how.p1": "Les étapes suivent des enregistrements, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href=\"index.html\">La fenêtre</a> et <a href=\"navigation.html\">Se déplacer dans la vue</a>."
 }

@@ -54,4 +54,12 @@ The Water Elemental moves like any creature of bones. Here it is made soft: a sw
 
 Workshop · sixteen steps · the elemental is in the samples folder, before and after
 
+### [A sword in the knight's hand](tutorial-sword.md)
+
+![The knight from the front with its two-handed sword held upright before its chest in both fists, and its skeleton drawn over it in white.](../../resources/guide/img/sword-done.webp)
+
+A knight comes with its sword hanging in the air beside it. A constraint puts the sword in the hand, a key seats the grip and is copied to every animation, two more share it between both hands, one lets it go, and the model's physics drops it beside the body when the knight dies.
+
+Nodes, Animations and Physics · fifteen steps · the knight is in the samples folder, before and after
+
 The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read [The window](../../GUIDE.md) and [Moving around the view](navigation.md) first.
