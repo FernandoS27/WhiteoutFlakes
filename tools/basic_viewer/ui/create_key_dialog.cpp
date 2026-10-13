@@ -16,11 +16,18 @@
 #include "ui/widgets.h"
 
 #include <imgui.h>
+// The mixed state of a column's checkbox over the rows shown:
+// ImGuiItemFlags_MixedValue lives here.
+#include <imgui_internal.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <map>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -43,18 +50,215 @@ struct CopyKeySource {
     i32 ms = 0;
 };
 
+/// The places Multicopy Keys last had ticked in a document, kept as the source
+/// is: each clip's by its name.
+struct MulticopyPicks {
+    struct Times {
+        bool start = false;
+        bool end = false;
+        bool at = false;
+        /// The time of its own, or -1 until one is given: the playhead's.
+        i32 atMs = -1;
+    };
+    std::map<std::string, Times> clips;
+};
+
+bool Contains(std::string_view text, std::string_view needle) {
+    if (needle.empty())
+        return true;
+    const auto lower = [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); };
+    return std::search(text.begin(), text.end(), needle.begin(), needle.end(),
+                       [&](char a, char b) { return lower(a) == lower(b); }) != text.end();
+}
+
+/// @p ms as the timeline's scale holds it within a clip @p endMs long: itself,
+/// or the millisecond its nearest whole frame lands on.
+i32 OnScale(i32 ms, i32 endMs, u32 fps) {
+    if (fps == 0)
+        return std::clamp(ms, 0, endMs);
+    const i32 lastFrame = static_cast<i32>(static_cast<i64>(endMs) * fps / 1000);
+    const i32 frame = std::clamp(static_cast<i32>(std::llround(static_cast<f64>(ms) * fps / 1000.0)), 0, lastFrame);
+    return static_cast<i32>(std::llround(static_cast<f64>(frame) * 1000.0 / fps));
+}
+
+/// A time's field in the timeline's scale: milliseconds, or whole frames of
+/// it. @p steps gives it its two buttons.
+bool TimeInput(const char* label, i32& ms, i32 endMs, u32 fps, bool steps = true) {
+    if (fps == 0) {
+        const bool changed = ImGui::InputInt(label, &ms, steps ? 1 : 0, steps ? 33 : 0);
+        ms = std::clamp(ms, 0, endMs);
+        return changed;
+    }
+    const i32 lastFrame = static_cast<i32>(static_cast<i64>(endMs) * fps / 1000);
+    i32 frame = std::clamp(static_cast<i32>(std::llround(static_cast<f64>(ms) * fps / 1000.0)), 0, lastFrame);
+    const bool changed = ImGui::InputInt(label, &frame, steps ? 1 : 0, steps ? 10 : 0);
+    frame = std::clamp(frame, 0, lastFrame);
+    ms = static_cast<i32>(std::llround(static_cast<f64>(frame) * 1000.0 / fps));
+    return changed;
+}
+
+/// Multicopy Keys' destinations: each of @p rows with its start, its end and a
+/// time of its own to tick, under a row that ticks a column for every clip
+/// @p filter shows. Returns the places ticked, shown or not, each once.
+std::vector<edit::KeyPlace> BuildPlaces(edit::EditSession& session, std::span<const u32> rows, char* filter,
+                                        usize filterSize) {
+    const wem::Document& document = session.Document();
+    const u32 fps = edit::FramesPerSecond(session.Timeline().scale);
+    const i32 playhead = static_cast<i32>(session.Timeline().ms);
+    MulticopyPicks& picks = session.State<MulticopyPicks>();
+    using Times = MulticopyPicks::Times;
+    const auto endOf = [&](u32 clip) { return static_cast<i32>(edit::ClipMs(document.clips[clip])); };
+    const auto timesOf = [&](u32 clip) {
+        const auto found = picks.clips.find(document.clips[clip].name);
+        return found != picks.clips.end() ? found->second : Times{};
+    };
+    const auto atOf = [&](u32 clip, const Times& times) {
+        return OnScale(times.atMs < 0 ? playhead : times.atMs, endOf(clip), fps);
+    };
+
+    ImGui::SeparatorText(i18n::tr("multicopy.destinations"));
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    ImGui::InputTextWithHint("##multicopyfilter", i18n::tr("multicopy.filter"), filter, filterSize);
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("multicopy.clear")))
+        picks.clips.clear();
+    std::vector<u32> shown;
+    for (const u32 clip : rows)
+        if (Contains(document.clips[clip].name, filter))
+            shown.push_back(clip);
+
+    const f32 inner = ImGui::GetStyle().ItemInnerSpacing.x;
+    const ImVec2 size(ui::kMulticopyListWidth, ImGui::GetFrameHeightWithSpacing() * (ui::kMulticopyListRows + 2.0f));
+    if (ImGui::BeginTable("##multicopyplaces", 4,
+                          ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter, size)) {
+        ImGui::TableSetupScrollFreeze(0, 2);
+        ImGui::TableSetupColumn(i18n::tr("multicopy.animation"), ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn(i18n::tr("multicopy.start"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(i18n::tr("multicopy.end"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(i18n::tr(fps == 0 ? "multicopy.at" : "multicopy.at.frames"),
+                                ImGuiTableColumnFlags_WidthFixed,
+                                ImGui::GetFrameHeight() + inner + ui::kMulticopyTimeWidth);
+        ImGui::TableHeadersRow();
+
+        // The row over them: a column of every clip shown, at one press.
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", i18n::tr("multicopy.all_shown"));
+        ImGui::BeginDisabled(shown.empty());
+        const auto every = [&](const char* id, bool Times::* field) {
+            ImGui::TableNextColumn();
+            usize on = 0;
+            for (const u32 clip : shown)
+                on += timesOf(clip).*field ? 1 : 0;
+            bool all = !shown.empty() && on == shown.size();
+            ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, on != 0 && !all);
+            if (ImGui::Checkbox(id, &all))
+                for (const u32 clip : shown)
+                    picks.clips[document.clips[clip].name].*field = all;
+            ImGui::PopItemFlag();
+        };
+        every("##allstart", &Times::start);
+        every("##allend", &Times::end);
+        every("##allat", &Times::at);
+        // And one time for them all, each clip keeping it within its length.
+        i32 allMs = shown.empty() ? 0 : atOf(shown.front(), timesOf(shown.front()));
+        i32 longest = 0;
+        for (const u32 clip : shown)
+            longest = std::max(longest, endOf(clip));
+        ImGui::SameLine(0.0f, inner);
+        ImGui::SetNextItemWidth(ui::kMulticopyTimeWidth);
+        if (TimeInput("##allatms", allMs, longest, fps, false))
+            for (const u32 clip : shown) {
+                Times& times = picks.clips[document.clips[clip].name];
+                times.at = true;
+                times.atMs = allMs;
+            }
+        ImGui::EndDisabled();
+
+        for (const u32 clip : shown) {
+            Times times = timesOf(clip);
+            bool changed = false;
+            ImGui::PushID(static_cast<int>(clip));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(document.clips[clip].name.c_str());
+            ImGui::TableNextColumn();
+            changed |= ImGui::Checkbox("##start", &times.start);
+            ImGui::TableNextColumn();
+            changed |= ImGui::Checkbox("##end", &times.end);
+            ImGui::TableNextColumn();
+            changed |= ImGui::Checkbox("##at", &times.at);
+            ImGui::SameLine(0.0f, inner);
+            ImGui::SetNextItemWidth(ui::kMulticopyTimeWidth);
+            // A time typed is a time wanted: it ticks its box.
+            i32 ms = atOf(clip, times);
+            if (TimeInput("##atms", ms, endOf(clip), fps, false)) {
+                times.at = true;
+                times.atMs = ms;
+                changed = true;
+            }
+            if (changed)
+                picks.clips[document.clips[clip].name] = times;
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+
+    std::vector<edit::KeyPlace> places;
+    std::vector<u32> keyed;
+    for (const u32 clip : rows) {
+        const Times times = timesOf(clip);
+        if (times.start)
+            places.push_back({clip, 0});
+        if (times.end)
+            places.push_back({clip, static_cast<u32>(endOf(clip))});
+        if (times.at)
+            places.push_back({clip, static_cast<u32>(atOf(clip, times))});
+        if (times.start || times.end || times.at)
+            keyed.push_back(clip);
+    }
+    std::sort(places.begin(), places.end());
+    places.erase(std::unique(places.begin(), places.end()), places.end());
+    if (places.empty()) {
+        ui::Warn(ui::kWarnAmber, i18n::tr("multicopy.none"));
+    } else {
+        char line[160];
+        std::snprintf(line, sizeof(line), i18n::tr("multicopy.summary"), static_cast<int>(places.size()),
+                      static_cast<int>(keyed.size()));
+        ImGui::TextDisabled("%s", line);
+    }
+    return places;
+}
+
 } // namespace
 
 CreateKeyDialog::CreateKeyDialog(UiContext& ctx, NodeOverlay& overlay)
     : ctx_(ctx), overlay_(overlay) {}
 
-void CreateKeyDialog::Open() {
+void CreateKeyDialog::Open(bool many) {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
     TakeSource(*session);
     destinationMs_ = static_cast<i32>(session->Timeline().ms);
+    many_ = many;
     open_ = true;
+}
+
+void CreateKeyDialog::OpenManyForShot() {
+    Open(true);
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const wem::Document& document = session->Document();
+    MulticopyPicks& picks = session->State<MulticopyPicks>();
+    for (const u32 clip : edit::ListTimelineClips(document, session->ModelIndex()).animations) {
+        MulticopyPicks::Times& times = picks.clips[document.clips[clip].name];
+        times.start = true;
+        times.end = clip == session->Timeline().clip;
+    }
 }
 
 void CreateKeyDialog::TakeSource(edit::EditSession& session) {
@@ -108,8 +312,10 @@ void CreateKeyDialog::Build() {
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    // Two windows to the layout, each where it was left: one is far the taller.
     char title[128];
-    std::snprintf(title, sizeof(title), "%s###createkey", i18n::tr("createkey.title"));
+    std::snprintf(title, sizeof(title), "%s###%s", i18n::tr(many_ ? "multicopy.title" : "createkey.title"),
+                  many_ ? "multicopykeys" : "createkey");
     if (!ui::BeginToolWindow(title, &open_, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -148,16 +354,7 @@ void CreateKeyDialog::Build() {
     const u32 fps = edit::FramesPerSecond(timeline.scale);
     const auto timeField = [&](const char* msKey, const char* framesKey, i32& ms, i32 endMs) {
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-        if (fps == 0) {
-            ImGui::InputInt(i18n::tr(msKey), &ms, 1, 33);
-            ms = std::clamp(ms, 0, endMs);
-            return;
-        }
-        const i32 lastFrame = static_cast<i32>(static_cast<i64>(endMs) * fps / 1000);
-        i32 frame = std::clamp(static_cast<i32>(std::llround(static_cast<f64>(ms) * fps / 1000.0)), 0, lastFrame);
-        ImGui::InputInt(i18n::tr(framesKey), &frame, 1, 10);
-        frame = std::clamp(frame, 0, lastFrame);
-        ms = static_cast<i32>(std::llround(static_cast<f64>(frame) * 1000.0 / fps));
+        TimeInput(i18n::tr(fps == 0 ? msKey : framesKey), ms, endMs, fps);
     };
     timeField("createkey.source_time", "createkey.source_time.frames", sourceMs_,
               static_cast<i32>(edit::ClipMs(document.clips[source_])));
@@ -166,13 +363,26 @@ void CreateKeyDialog::Build() {
     const edit::PoseTime sourceTime = edit::SourceTime(document, model, source_, static_cast<u32>(sourceMs_),
                                                        app.Edit().PlayheadTime());
 
-    const bool destinationOk = edit::IsModelClip(document, model, timeline.clip);
-    const i32 destinationEnd =
-        destinationOk ? static_cast<i32>(edit::ClipMs(document.clips[timeline.clip])) : 0;
-    timeField("createkey.destination", "createkey.destination.frames", destinationMs_, destinationEnd);
-    ImGui::SameLine();
-    if (ImGui::SmallButton(i18n::tr("createkey.playhead")))
-        destinationMs_ = static_cast<i32>(timeline.ms);
+    bool destinationOk = edit::IsModelClip(document, model, timeline.clip);
+    // The clip the refusals below are asked of. Multicopy Keys lists the clips
+    // on the source's clock, the only ones that can take its keys: every
+    // animation, or the global loop itself. Each refuses what the first does.
+    u32 asked = timeline.clip;
+    std::vector<edit::KeyPlace> places;
+    if (many_) {
+        const std::vector<u32> rows =
+            wem::IsGlobalLoop(document.clips[source_]) ? std::vector<u32>{source_} : clips.animations;
+        places = BuildPlaces(*session, rows, filter_, sizeof(filter_));
+        asked = rows.front();
+        destinationOk = !places.empty();
+    } else {
+        const i32 destinationEnd =
+            destinationOk ? static_cast<i32>(edit::ClipMs(document.clips[timeline.clip])) : 0;
+        timeField("createkey.destination", "createkey.destination.frames", destinationMs_, destinationEnd);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(i18n::tr("createkey.playhead")))
+            destinationMs_ = static_cast<i32>(timeline.ms);
+    }
 
     // ---- What is written ----
     ImGui::Checkbox(i18n::tr("timeline.channel.translation"), &translation_);
@@ -227,7 +437,7 @@ void CreateKeyDialog::Build() {
                 if (!(filter & kind) || !edit::PosesChannel(document, model, source_, from, kind))
                     continue;
                 posed = true;
-                const std::string why = overlay_.KeyRefusalFor(*session, onto, kind);
+                const std::string why = overlay_.KeyRefusalFor(*session, asked, onto, kind);
                 if (why.empty()) {
                     anything = true;
                     continue;
@@ -247,13 +457,16 @@ void CreateKeyDialog::Build() {
     if (ImGui::Button(i18n::tr("createkey.ok"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
         const u32 at = static_cast<u32>(destinationMs_);
         const edit::NodePose source = edit::PoseNodes(document, model, sourceTime);
-        const edit::NodePose now =
-            edit::PoseNodes(document, model, edit::PoseTime{timeline.clip, at, static_cast<i32>(at)});
-        session->Commit(edit::CreateKeys(document, model, timeline.clip, selected, filter, at,
-                                         source, now,
-                                         mirror_ ? std::optional<edit::MirrorAxis>(axis)
-                                                 : std::nullopt,
-                                         source_));
+        const std::optional<edit::MirrorAxis> mirrored =
+            mirror_ ? std::optional<edit::MirrorAxis>(axis) : std::nullopt;
+        if (many_) {
+            session->Commit(edit::CopyKeysTo(document, model, places, selected, filter, source, mirrored, source_));
+        } else {
+            const edit::NodePose now =
+                edit::PoseNodes(document, model, edit::PoseTime{timeline.clip, at, static_cast<i32>(at)});
+            session->Commit(
+                edit::CreateKeys(document, model, timeline.clip, selected, filter, at, source, now, mirrored, source_));
+        }
         open_ = false;
     }
     ImGui::EndDisabled();

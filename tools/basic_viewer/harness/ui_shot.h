@@ -92,7 +92,8 @@
 // the Rotate gizmo; WDX_ANIM_CLIP names its animation by how the name starts
 // and WDX_ANIM_MS its playhead, as they do edit-anim-trail's), edit-anim-new (Sequences' New, on "Start from pose
 // of"), edit-anim-createkey (Create Key over the busiest node,
-// Mirror on), edit-anim-auto-ik-reach, -swivel and -body (Auto IK under Move
+// Mirror on), edit-anim-multicopy (Multicopy Keys, every animation ticked at
+// its start), edit-anim-auto-ik-reach, -swivel and -body (Auto IK under Move
 // on the first leg's End, its knee, or the Body, for --ui-shot-drag from its
 // marker and --ui-shot-pointer over it), edit-anim-wheel-pose (the wheel's Pose submenu, in the
 // slot Copy takes in Nodes), edit-anim-trail (Attack or Walk, its busiest node and

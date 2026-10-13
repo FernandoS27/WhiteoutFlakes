@@ -167,6 +167,14 @@ TEST_CASE("Clips from poses, a pose copied and mirrored, a clip mirrored, keys r
     Ok(session, "key_set", R"({"clip":"Blink","node":"head","ms":0,"scale":[2,2,2]})");
     Ok(session, "key_set", R"({"clip":"Blink","node":"head","ms":500,"scale":[1,1,1]})");
     UndoesWhole(session, "clip_copy_pose", R"({"from_clip":"Blink","from_ms":0,"clip":"Blink","ms":1000,"nodes":["head"]})");
+    // Several places at once, in two clips, are one step too.
+    const commands::CommandResult many = UndoesWhole(
+        session, "clip_copy_pose",
+        R"({"from_clip":"Attack","from_ms":400,"nodes":["upperarm_R"],
+            "to":[{"clip":"Stand","ms":0},{"clip":"Stand","ms":600},{"clip":"Walk","ms":0}]})");
+    CHECK(many.text.find("3 places") != std::string::npos);
+    CHECK_FALSE(Call(session, "clip_copy_pose", R"({"from_clip":"Attack","from_ms":400,"to":[{"clip":"Swim","ms":0}]})").ok);
+    CHECK_FALSE(Call(session, "clip_copy_pose", R"({"from_clip":"Attack","from_ms":400})").ok);
     UndoesWhole(session, "clip_mirror", R"({"clip":"Attack"})");
     // A straight line keyed every tenth of a second: all but its ends go.
     for (u32 ms = 0; ms <= 1000; ms += 100)

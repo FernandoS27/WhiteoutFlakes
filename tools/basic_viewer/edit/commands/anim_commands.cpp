@@ -888,8 +888,19 @@ CommandResult ClipCopyPose(CommandContext& context, const json::Value& json) {
     Args args(json, session);
     const u32 from = OtherClip(args, session, "from_clip");
     const u32 fromMs = static_cast<u32>(args.Number("from_ms", 0.0f));
-    const u32 clip = ModelClip(args, session);
-    const u32 ms = static_cast<u32>(args.Number("ms", 0.0f));
+    // One place, `clip` at `ms`, or each of `to`'s.
+    const json::Value* list = args.Raw("to");
+    const bool many = list && list->isArray();
+    std::vector<KeyPlace> places;
+    for (usize i = 0; many && i < list->size(); ++i) {
+        Args place(list->at(i), session);
+        const u32 clip = ModelClip(place, session);
+        if (!place.Ok())
+            args.Fail("to: " + place.Error());
+        places.push_back({clip, static_cast<u32>(place.Number("ms", 0.0f))});
+    }
+    if (!many)
+        places.push_back({ModelClip(args, session), static_cast<u32>(args.Number("ms", 0.0f))});
     const wem::Model& owner = session.Document().models[session.ModelIndex()];
     std::vector<u32> nodes;
     if (args.Has("nodes")) {
@@ -915,13 +926,16 @@ CommandResult ClipCopyPose(CommandContext& context, const json::Value& json) {
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const NodePose source = PoseNodes(document, model, SourceTime(document, model, from, fromMs));
+    const std::optional<MirrorAxis> mirrored = mirror ? std::optional<MirrorAxis>(axis) : std::nullopt;
+    const std::string done = std::string(mirror ? "Mirrored" : "Copied") + " the pose at " + std::to_string(fromMs) + " ms onto ";
+    const char* why = "Nothing changed: no named node is animated in from_clip, or the pose is there already.";
+    if (many)
+        return Committed(session, CopyKeysTo(document, model, places, nodes, filter, source, mirrored, from),
+                         done + std::to_string(places.size()) + " places.", why);
+    const auto [clip, ms] = places.front();
     const NodePose now = PoseNodes(document, model, PoseTime{clip, ms, static_cast<i32>(ms)});
-    return Committed(session,
-                     CreateKeys(document, model, clip, nodes, filter, ms, source, now,
-                                mirror ? std::optional<MirrorAxis>(axis) : std::nullopt, from),
-                     std::string(mirror ? "Mirrored" : "Copied") + " the pose at " + std::to_string(fromMs) + " ms onto " +
-                         std::to_string(ms) + " ms.",
-                     "Nothing changed: no named node is animated in from_clip, or the pose is there already.");
+    return Committed(session, CreateKeys(document, model, clip, nodes, filter, ms, source, now, mirrored, from),
+                     done + std::to_string(ms) + " ms.", why);
 }
 
 CommandResult ClipMirror(CommandContext& context, const json::Value& json) {
@@ -1181,12 +1195,17 @@ void RegisterAnimCommands(CommandRegistry& r) {
           {}, ClipFromPose);
     r.Add("clip_copy_pose",
           "Key a clip at ms with the pose another (or the same) clip has at from_ms: all nodes or the named ones, "
-          "mirrored onto the other side when asked. A global loop gives the channels it runs, an animation the rest.",
+          "mirrored onto the other side when asked. A global loop gives the channels it runs, an animation the rest. "
+          "`to` keys several places at once, in any number of clips, as one undo step.",
           R"({"type":"object","properties":{"from_clip":{"type":"string"},"from_ms":{"type":"integer","minimum":0},
-            "clip":{"type":"string"},"ms":{"type":"integer","minimum":0},"nodes":{"description":"Node handles; all when absent."},
+            "clip":{"type":"string"},"ms":{"type":"integer","minimum":0},
+            "to":{"type":"array","minItems":1,"maxItems":4096,"items":{"type":"object","properties":{
+              "clip":{"type":"string"},"ms":{"type":"integer","minimum":0}},"required":["clip","ms"],
+              "additionalProperties":false},"description":"In place of clip and ms. A time past a clip's end is its end."},
+            "nodes":{"description":"Node handles; all when absent."},
             "channels":{"type":"array","items":{"type":"string","enum":["translate","rotate","scale"]}},
             "mirror":{"type":"boolean","default":false},"axis":{"type":"string","enum":["x","y","z"],"default":"y"}},
-            "required":["from_clip","from_ms","clip","ms"],"additionalProperties":false})",
+            "required":["from_clip","from_ms"],"additionalProperties":false})",
           {}, ClipCopyPose);
     r.Add("clip_mirror", "Mirror a whole clip across an axis: each side plays what the other did.",
           R"({"type":"object","properties":{"clip":{"type":"string"},"axis":{"type":"string","enum":["x","y","z"],"default":"y"}},

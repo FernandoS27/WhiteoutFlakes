@@ -2,6 +2,7 @@
 
 #include <whiteout/models/wem/skinning/mirror.h>
 
+#include <algorithm>
 #include <cstring>
 
 namespace whiteout::flakes::edit {
@@ -58,17 +59,14 @@ PoseTime SourceTime(const wem::Document& document, u32 model, u32 clip, u32 ms, 
     return playhead;
 }
 
-AnimEdit CreateKeys(wem::Document& document, u32 model, u32 dstClip, std::span<const u32> nodes,
-                    u8 filter, u32 dstMs, const NodePose& source, const NodePose& destinationNow,
-                    std::optional<MirrorAxis> mirror, u32 sourceClip) {
-    if (!IsModelClip(document, model, dstClip) || model >= document.models.size())
-        return {};
-    const wem::Model& shape = document.models[model];
-    std::vector<wem::skinning::BoneMirror> pairs;
-    if (mirror)
-        pairs = wem::skinning::BuildBoneMirror(shape.nodes, *mirror);
+namespace {
 
-    const AnimCapture capture = CaptureClips(document, model, {dstClip});
+/// `CreateKeys`' writes, between a caller's capture and its diff. @p pairs is
+/// the model's mirror table under @p mirror.
+void PasteKeys(wem::Document& document, u32 model, u32 dstClip, std::span<const u32> nodes, u8 filter, u32 dstMs,
+               const NodePose& source, const NodePose& destinationNow, std::optional<MirrorAxis> mirror,
+               std::span<const wem::skinning::BoneMirror> pairs, u32 sourceClip) {
+    const wem::Model& shape = document.models[model];
     for (const u32 from : nodes) {
         if (from >= source.t.size())
             continue;
@@ -92,6 +90,46 @@ AnimEdit CreateKeys(wem::Document& document, u32 model, u32 dstClip, std::span<c
             WriteKey(document, model, dstClip, onto, kind, dstMs, KindBytes(kind, value),
                      KindBytes(kind, before));
         }
+    }
+}
+
+std::vector<wem::skinning::BoneMirror> MirrorPairs(const wem::Model& shape, std::optional<MirrorAxis> mirror) {
+    return mirror ? wem::skinning::BuildBoneMirror(shape.nodes, *mirror) : std::vector<wem::skinning::BoneMirror>{};
+}
+
+} // namespace
+
+AnimEdit CreateKeys(wem::Document& document, u32 model, u32 dstClip, std::span<const u32> nodes,
+                    u8 filter, u32 dstMs, const NodePose& source, const NodePose& destinationNow,
+                    std::optional<MirrorAxis> mirror, u32 sourceClip) {
+    if (!IsModelClip(document, model, dstClip) || model >= document.models.size())
+        return {};
+    const std::vector<wem::skinning::BoneMirror> pairs = MirrorPairs(document.models[model], mirror);
+    const AnimCapture capture = CaptureClips(document, model, {dstClip});
+    PasteKeys(document, model, dstClip, nodes, filter, dstMs, source, destinationNow, mirror, pairs, sourceClip);
+    return DiffClips(document, model, capture);
+}
+
+AnimEdit CopyKeysTo(wem::Document& document, u32 model, std::span<const KeyPlace> places,
+                    std::span<const u32> nodes, u8 filter, const NodePose& source,
+                    std::optional<MirrorAxis> mirror, u32 sourceClip) {
+    if (model >= document.models.size())
+        return {};
+    // Each place once, within its clip.
+    std::vector<KeyPlace> order;
+    for (const KeyPlace& place : places)
+        if (IsModelClip(document, model, place.clip))
+            order.push_back({place.clip, std::min(place.ms, ClipMs(document.clips[place.clip]))});
+    std::sort(order.begin(), order.end());
+    order.erase(std::unique(order.begin(), order.end()), order.end());
+    std::vector<u32> clips;
+    for (const KeyPlace& place : order)
+        clips.push_back(place.clip);
+    const std::vector<wem::skinning::BoneMirror> pairs = MirrorPairs(document.models[model], mirror);
+    const AnimCapture capture = CaptureClips(document, model, clips);
+    for (const KeyPlace& place : order) {
+        const NodePose now = PoseNodes(document, model, PoseTime{place.clip, place.ms, static_cast<i32>(place.ms)});
+        PasteKeys(document, model, place.clip, nodes, filter, place.ms, source, now, mirror, pairs, sourceClip);
     }
     return DiffClips(document, model, capture);
 }

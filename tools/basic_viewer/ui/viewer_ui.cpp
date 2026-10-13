@@ -323,9 +323,10 @@ void ViewerUI::BuildFrame() {
     nodeWheel_.Build();
     // Copy Key, asked for by the timeline, its menu or the wheel's Pose this
     // frame; its source ghost is drawn by the overlay the frame after.
-    if (ctx_.createKeyRequested) {
+    if (ctx_.createKeyRequested || ctx_.multicopyKeysRequested) {
+        createKey_.Open(ctx_.multicopyKeysRequested);
         ctx_.createKeyRequested = false;
-        createKey_.Open();
+        ctx_.multicopyKeysRequested = false;
     }
     createKey_.Build();
     // After the node overlay, which clears the scene overlay whatever the
@@ -950,6 +951,8 @@ void ViewerUI::HandleShortcuts() {
         // Where the timeline's button is lit: with nodes selected.
         if (Pressed(Hotkey::CopyKey) && !session->Selection().Empty())
             ctx_.createKeyRequested = true;
+        if (Pressed(Hotkey::MulticopyKeys) && !session->Selection().Empty())
+            ctx_.multicopyKeysRequested = true;
         if (Pressed(Hotkey::GoToStart))
             animationTimeline_.GoToStart();
         else if (Pressed(Hotkey::GoToEnd))
@@ -2880,7 +2883,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-anim-panel" || panel == "edit-anim-trail" || panel == "edit-anim-frames" ||
         panel == "edit-anim-fold" ||
         panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
-        panel == "edit-anim-createkey" || panel == "edit-anim-new" || panel == "edit-anim-constraint" ||
+        panel == "edit-anim-createkey" || panel == "edit-anim-multicopy" || panel == "edit-anim-new" ||
+        panel == "edit-anim-constraint" ||
         panel == "edit-preview-constraint" || curves) {
         if (!app.Edit().Enter())
             return false;
@@ -3039,6 +3043,13 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             if (best == wem::kInvalidNode)
                 return false;
             createKey_.OpenForShot();
+            return true;
+        }
+        // And Multicopy Keys, its list ticked.
+        if (panel == "edit-anim-multicopy") {
+            if (best == wem::kInvalidNode)
+                return false;
+            createKey_.OpenManyForShot();
             return true;
         }
         // §11.2: Ring A in this workspace, with the slot Copy holds in Nodes

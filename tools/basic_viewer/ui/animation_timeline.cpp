@@ -610,7 +610,7 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     f32 clipWidth = ui::kTimelineClipComboWidth;
     f32 timeWidth = ui::kTimelineTimeFieldWidth;
     f32 over = inset * 3.0f + clipWidth + gap * 2.0f + TransportWidth() + timeWidth + KeyButtonWidth(setKey) +
-               inner + frame - ImGui::GetWindowWidth();
+               (inner + frame) * 2.0f - ImGui::GetWindowWidth();
     for (i32 p = 0; p < PartCount; ++p)
         if (partWidth[p] > 0.0f)
             over += partGap[p] + partWidth[p];
@@ -683,6 +683,11 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     if (IconButton("##timelinecopykey", ui::Icon::CopyKey, ground, !session.Selection().Empty()))
         ctx_.createKeyRequested = true;
     NamedTip("createkey.title", "timeline.create_key.tip", hotkeys::Hotkey::CopyKey);
+    // And Multicopy Keys: the same key to any number of times and animations.
+    ImGui::SameLine(0.0f, inner);
+    if (IconButton("##timelinemulticopy", ui::Icon::MulticopyKeys, ground, !session.Selection().Empty()))
+        ctx_.multicopyKeysRequested = true;
+    NamedTip("multicopy.title", "timeline.multicopy.tip", hotkeys::Hotkey::MulticopyKeys);
 
     // One section, on the row or, folded, in the More button's list: there a
     // toggle that wears no word on the row is a checkbox that says its name.
@@ -1177,6 +1182,9 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
     if (ImGui::MenuItem(i18n::tr("timeline.create_key"), hotkeys::Label(hotkeys::Hotkey::CopyKey).c_str(), false,
                         !session.Selection().Empty()))
         ctx_.createKeyRequested = true;
+    if (ImGui::MenuItem(i18n::tr("timeline.multicopy"), hotkeys::Label(hotkeys::Hotkey::MulticopyKeys).c_str(), false,
+                        !session.Selection().Empty()))
+        ctx_.multicopyKeysRequested = true;
     if (menuOnColumn_) {
         const std::vector<edit::KeyRef> keys = KeysIn(session, std::span<const u32>(&menuMs_, 1));
         // One entry per key in the column, each opening that key (§6.7).

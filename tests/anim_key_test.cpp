@@ -1999,6 +1999,76 @@ TEST_CASE("a pasted pose is the copied one at the new time, in one entry", "[ani
     CHECK(wem::SameReflected(session.Document(), before));
 }
 
+TEST_CASE("Multicopy Keys keys every place as Create Key would and undoes in one step", "[anim][a6]") {
+    // Walk's pose at 600 onto Stand's two ends, a third animation's start and a
+    // later time of Walk itself. Each place holds what Create Key writes there
+    // alone, and the four are one entry.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 plain = NodeNamed(document, "plain");
+    REQUIRE(session.Commit(edit::AddClip(document, 0, {"Stand 2", 0.5f, false, true})));
+    const u32 second = static_cast<u32>(document.clips.size() - 1);
+    const std::vector<u32> nodes = {plain};
+    const edit::NodePose source = edit::PoseNodes(document, 0, edit::SourceTime(document, 0, walk, 600));
+    const std::vector<edit::KeyPlace> places = {{stand, 0}, {stand, 1000}, {second, 0}, {walk, 800}};
+    const wem::Document before = document;
+
+    wem::Document single = document;
+    for (const edit::KeyPlace& place : places)
+        edit::CreateKeys(single, 0, place.clip, nodes, edit::kTrsAll, place.ms, source,
+                         edit::PoseNodes(single, 0, edit::PoseTime{place.clip, place.ms, static_cast<i32>(place.ms)}),
+                         std::nullopt, walk);
+
+    edit::AnimEdit edit = edit::CopyKeysTo(document, 0, places, nodes, edit::kTrsAll, source, std::nullopt, walk);
+    REQUIRE_FALSE(edit.empty());
+    CHECK(edit.clips.size() == 3u);
+    CHECK(edit.appended.empty());
+    CHECK(wem::SameReflected(document, single));
+    for (const edit::KeyPlace& place : places) {
+        const edit::NodePose there =
+            edit::PoseNodes(document, 0, edit::PoseTime{place.clip, place.ms, static_cast<i32>(place.ms)});
+        INFO(document.clips[place.clip].name << " at " << place.ms);
+        CHECK((there.t[plain] - source.t[plain]).length() < 1e-4f);
+    }
+
+    REQUIRE(session.Commit(std::move(edit)));
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+}
+
+TEST_CASE("Multicopy Keys keeps a place within its clip and writes it once", "[anim][a6]") {
+    // A time past the end is the end, so the end named twice is one key; a
+    // clip that is not the model's is no place at all.
+    edit::EditSession session = Session();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    const u32 stand = ClipNamed(document, "Stand");
+    const u32 plain = NodeNamed(document, "plain");
+    const std::vector<u32> nodes = {plain};
+    const edit::NodePose source = edit::PoseNodes(document, 0, edit::SourceTime(document, 0, walk, 600));
+    const edit::NodePose shown = edit::PoseNodes(document, 0, edit::PoseTime{stand, 1000, 1000});
+    REQUIRE((source.t[plain] - shown.t[plain]).length() > 1e-3f);
+
+    const std::vector<edit::KeyPlace> nowhere = {{wem::kInvalidIndex, 0}};
+    CHECK(edit::CopyKeysTo(document, 0, nowhere, nodes, edit::kTrsAll, source, std::nullopt, walk).empty());
+    CHECK(edit::CopyKeysTo(document, 0, {}, nodes, edit::kTrsAll, source, std::nullopt, walk).empty());
+
+    const std::vector<edit::KeyPlace> places = {{stand, 5000}, {stand, 1000}, {wem::kInvalidIndex, 0}};
+    REQUIRE_FALSE(
+        edit::CopyKeysTo(document, 0, places, nodes, edit::kTrsTranslation, source, std::nullopt, walk).empty());
+    const wem::SubTrack* track = TrackOf(document, stand, plain, edit::kTrsTranslation);
+    REQUIRE(track != nullptr);
+    // The end, and the key at 0 a first key away from it brings: what Stand
+    // showed there before.
+    REQUIRE(TimesOf(*track) == std::vector<u32>{0, 1000});
+    const Vector3f held = ValueAt<Vector3f>(*track, 0);
+    const Vector3f pasted = ValueAt<Vector3f>(*track, 1);
+    CHECK(std::memcmp(&held, &shown.t[plain], sizeof(Vector3f)) == 0);
+    CHECK(std::memcmp(&pasted, &source.t[plain], sizeof(Vector3f)) == 0);
+}
+
 TEST_CASE("a trail dot's drag keys the dot's millisecond and not the playhead's",
           "[anim][a3]") {
     // G-A3, EDIT_MODE_READABILITY_DESIGN.md §10.3: the existing key drag with the

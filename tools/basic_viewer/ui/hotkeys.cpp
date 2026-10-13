@@ -284,6 +284,7 @@ constexpr Command kCommands[] = {
 
     // Beside Set Key's K.
     {H::CopyKey, "copy_key", G::Animation, kAnimations, {K(kShift | ImGuiKey_K)}},
+    {H::MulticopyKeys, "multicopy_keys", G::Animation, kAnimations, {K(kCtrl | kShift | ImGuiKey_K)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

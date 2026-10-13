@@ -131,6 +131,11 @@ inline constexpr f32 kTimelineScaleComboWidth = 80.0f;
 inline constexpr f32 kTimelineSnapComboWidth = 80.0f;
 /// Space between labels the ruler leaves at least (§6.2).
 inline constexpr f32 kTimelineLabelSpacing = 60.0f;
+/// Multicopy Keys' list of places: room for an animation's name beside its
+/// three columns, this many rows before it scrolls, and a row's time field.
+inline constexpr f32 kMulticopyListWidth = 440.0f;
+inline constexpr f32 kMulticopyListRows = 10.0f;
+inline constexpr f32 kMulticopyTimeWidth = 64.0f;
 /// The Curve Editor (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3.3, §4.2): a one-number
 /// curve's amber (X, Y and Z wear the theme's key colours, ui/color_theme.h), a
 /// track window's first size, and the tool window's tree before the divider

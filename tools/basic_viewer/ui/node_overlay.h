@@ -143,6 +143,8 @@ public:
     /// Why @p node's @p kind cannot be keyed now, or empty — the one place the
     /// refusal is worded: the gizmo's roots, a trail dot (§10.3), Create Key.
     std::string KeyRefusalFor(const edit::EditSession& session, u32 node, u8 kind) const;
+    /// The same in @p clip, for a key that goes to another clip than the timeline's.
+    std::string KeyRefusalFor(const edit::EditSession& session, u32 clip, u32 node, u8 kind) const;
 
 private:
     /// One node, projected. Built fresh each frame: the tree is small and a

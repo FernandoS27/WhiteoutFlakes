@@ -3,9 +3,10 @@
 // ============================================================================
 // Create Key (EDIT_MODE_READABILITY_DESIGN.md §10.7): the pose the selection has
 // at some other time — in this clip or another, animation or global loop —
-// keyed here, optionally onto each node's mirror. And its quick path, Copy Pose
-// / Paste Pose, which is the same write with a clipboard standing in for the
-// source.
+// keyed here, optionally onto each node's mirror. Multicopy Keys, which is that
+// at any number of times of any number of clips at once. And its quick path,
+// Copy Pose / Paste Pose, which is the same write with a clipboard standing in
+// for the source.
 //
 // Its own file rather than a corner of anim_edits because the mirror is
 // node_edits' reflection and WhiteoutLib's pairing, and neither belongs in
@@ -16,6 +17,7 @@
 #include "edit/anim_sample.h"
 #include "edit/node_edits.h"
 
+#include <compare>
 #include <optional>
 #include <span>
 #include <utility>
@@ -60,6 +62,21 @@ PoseTime SourceTime(const wem::Document& document, u32 model, u32 clip, u32 ms, 
 /// playhead has both clocks in it.
 AnimEdit CreateKeys(wem::Document& document, u32 model, u32 dstClip, std::span<const u32> nodes,
                     u8 filter, u32 dstMs, const NodePose& source, const NodePose& destinationNow,
+                    std::optional<MirrorAxis> mirror = std::nullopt, u32 sourceClip = wem::kInvalidIndex);
+
+/// A time of a clip a key is copied to.
+struct KeyPlace {
+    u32 clip = wem::kInvalidIndex;
+    u32 ms = 0;
+    friend auto operator<=>(const KeyPlace&, const KeyPlace&) = default;
+};
+
+/// Multicopy Keys (§10.7): `CreateKeys` at every one of @p places, of any
+/// number of clips, in one entry. A place past its clip's end is the end, and
+/// one named twice is written once. What a place shows before its write is
+/// read as its turn comes.
+AnimEdit CopyKeysTo(wem::Document& document, u32 model, std::span<const KeyPlace> places,
+                    std::span<const u32> nodes, u8 filter, const NodePose& source,
                     std::optional<MirrorAxis> mirror = std::nullopt, u32 sourceClip = wem::kInvalidIndex);
 
 /// What a mirrored Create Key will do, said before it is done: each node and

@@ -1117,9 +1117,12 @@ std::string NodeOverlay::KeyRefusalText(const edit::EditSession& session, edit::
 }
 
 std::string NodeOverlay::KeyRefusalFor(const edit::EditSession& session, u32 node, u8 kind) const {
+    return KeyRefusalFor(session, session.Timeline().clip, node, kind);
+}
+
+std::string NodeOverlay::KeyRefusalFor(const edit::EditSession& session, u32 clip, u32 node, u8 kind) const {
     const wem::Document& document = session.Document();
-    const edit::KeyGate gate =
-        edit::CanKey(document, session.ModelIndex(), session.Timeline().clip, node, kind);
+    const edit::KeyGate gate = edit::CanKey(document, session.ModelIndex(), clip, node, kind);
     char line[320];
     switch (gate.refusal) {
     case edit::KeyRefusal::None:

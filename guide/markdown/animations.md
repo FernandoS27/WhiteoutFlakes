@@ -32,6 +32,7 @@ More than nodes can move: a material's alpha, a layer's texture, a mesh's colour
 |---|---|---|
 | *Set Key* | Key the selected nodes where they are now, on the channels the filter shows | <kbd>K</kbd> |
 | *Copy Key* | Copy the selected nodes' pose from another time or animation to a key at the playhead. The window opens on the last source it copied from. | <kbd>Shift</kbd>+<kbd>K</kbd> |
+| *Multicopy Keys* | Copy the selected nodes' pose from one time to several at once: the start, the end or a time of your choice in each animation you tick. | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> |
 | *Auto IK* | Auto IK: Move reaches with a hand or a foot, swings a knee or an elbow, and moves the body while planted feet hold; Rotate turns the body. Anything else reaches with a chain: PgUp and PgDn set its length. | <kbd>T</kbd> |
 | *Blend* | Blend ± ms: a key drag fades across the keys this far either side of the playhead. 0 keys the playhead alone. |  |
 | *Play* | Plays the animation, and stops it. | <kbd>/</kbd> |

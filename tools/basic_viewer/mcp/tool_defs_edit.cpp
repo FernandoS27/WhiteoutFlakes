@@ -110,9 +110,9 @@ constexpr Router kRouters[] = {
      "- key_erase / keys_smooth {clip, node, ms?, channels?}; key_interpolation {node, channel, interpolation}.\n"
      "- seamless {clip, blend_ms?}: the last pose made the first; mirror_pose {clip, ms, nodes?}: the pose onto "
      "the other side; offset_half {clip, side}: one side half a cycle later (a walk from one leg's step).\n"
-     "- from_pose {name, from_clip, ms}; copy_pose {from_clip, from_ms, clip, ms, nodes?, mirror?}; mirror {clip, "
-     "axis?}: the whole clip played by the other side; reduce {clips?, percent?}: the fewest keys within percent "
-     "of the height.\n"
+     "- from_pose {name, from_clip, ms}; copy_pose {from_clip, from_ms, clip, ms, nodes?, mirror?}, or to: [{clip, "
+     "ms}] in place of clip and ms for several places at once; mirror {clip, axis?}: the whole clip played by the "
+     "other side; reduce {clips?, percent?}: the fewest keys within percent of the height.\n"
      "- event_add {clip, node, ms}; event_move {clip, node, ms?, by_ms}; event_remove {clip, node, ms?}.\n"
      "- set {record: {clip}, fields}: a clip's fields as record_get reads them (moveSpeed, rarity, ...).\n"
      "For whole poses use pose_key; to plant a hand or foot, ik_reach.",

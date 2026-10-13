@@ -248,7 +248,8 @@ constexpr const char* kShippedDefaults =
     "view_overlays=\n"
     "soft_choose=C\n"
     "soft_paint=B\n"
-    "copy_key=Shift+K\n";
+    "copy_key=Shift+K\n"
+    "multicopy_keys=Ctrl+Shift+K\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

@@ -51,6 +51,8 @@ struct UiContext {
     /// by the timeline's context menu and by the wheel's `Pose ▸`, consumed by
     /// ViewerUI, so neither has to hold the dialog.
     bool createKeyRequested = false;
+    /// The same window wanted open as Multicopy Keys, by the timeline or its menu.
+    bool multicopyKeysRequested = false;
     /// The MCP indicator was clicked: ViewerUI opens the MCP log.
     bool mcpLogRequested = false;
     /// While Create Key is up, the pose it would paste. The node overlay draws

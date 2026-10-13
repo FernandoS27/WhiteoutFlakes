@@ -279,6 +279,8 @@ enum class Icon {
     SoftBody, ///< A rounded blob with a highlight.
     // The Animations timeline's Copy Key, after the rest so no value moves.
     CopyKey, ///< A key's outline, and the key copied from it in front.
+    // Its Multicopy Keys, likewise.
+    MulticopyKeys, ///< A key's outline, and two keys copied from it in a row.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.
