@@ -276,7 +276,7 @@ A second *Squash & stretch*, for one animation, and three sliders.
 
 *Place* for the Jiggle, and *Keep in place*.
 
-5. Add a *Blobify*. As it comes, with *Amount* at 100 % and *Roundness* at 80 %, it makes the elemental one smooth sack with its arms drawn in. The amount's tooltip counts from 0 to 1 where the slider reads 0 % to 100 %: "0 is the model and 1 is the blob: a rounded shape built from a ball at each lump."
+5. Add a *Blobify*. As it comes, with *Amount* at 100 % and *Roundness* at 80 %, it makes the elemental one smooth sack with its arms drawn in. The amount's tooltip: "At 0 percent it is the model and at 100 percent the blob: a rounded shape built from a ball at each lump."
 6. Fit its bar to the wobble's. Drag its left end to where Wobble 2's begins, and its right end to the left until it catches on the end of Wobble 2's bar: a dotted line shows when it has.
 7. With the playhead inside the bar, turn the effect down until the figure is rounded and still reads as the elemental: *Amount* to 40 %, *Swell* from 5 % up to 23 %, "A little more volume as it rounds.", and *Roundness* from 80 % down to 13 %: "How far the balls reach. Low, the blob hugs the body and only fills its creases. Half way, it rounds the body as a whole. At full, it is a ball."
 

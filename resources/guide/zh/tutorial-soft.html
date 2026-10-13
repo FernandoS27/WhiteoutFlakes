@@ -381,7 +381,7 @@
 <h2 id="ripple">5. 波纹，用于所有动画</h2>
 <p>第一个效果最不起眼：一道缓慢的波，不管水元素在做什么，都一直在表皮上涌过。</p>
 <ol>
-  <li>按面板或功能区里的<span class="ui">添加效果</span>：“为软体添加效果：膨胀、鼓包、抖动。”它列出九种：<span class="ui">膨胀</span>、<span class="ui">鼓包</span>、<span class="ui">抖动</span>、<span class="ui">摇晃</span>、<span class="ui">团块化</span>、<span class="ui">滴落</span>、<span class="ui">挤压与拉伸</span>、<span class="ui">融化</span>和<span class="ui">波纹</span>。选<span class="ui">波纹</span>。</li>
+  <li>按面板或功能区里的<span class="ui">添加效果</span>：“为软体添加效果：膨胀、鼓包、抖动。”它列出九种：<span class="ui">膨胀</span>、<span class="ui">鼓包</span>、<span class="ui">抖动</span>、<span class="ui">摇晃</span>、<span class="ui">圆团化</span>、<span class="ui">滴落</span>、<span class="ui">挤压与拉伸</span>、<span class="ui">融化</span>和<span class="ui">波纹</span>。选<span class="ui">波纹</span>。</li>
   <li>有三处作出回应。时间条从<span class="ui">静止</span>换到 <code>Stand 1</code>，显示出名为“波纹”的一行，上面有一个横贯整个动画的条，并开始播放。面板打开这个效果的表单。效果列表的上方还出现了一行灰字：“跟随效果的误差平均在其最大位移的 21 % 以内，最差的点为 146 %”。</li>
   <li>把<span class="ui">速度</span>从 1.50 /s 向下拖到 0.48 /s：“传播的快慢，单位为每秒区域数。”</li>
   <li>把<span class="ui">波长</span>从 x0.50 向上拖到 x0.61：“波的长度，以区域为单位。团块无法表现短于半个区域的波。”其余的都保持原样，其中<span class="ui">沿</span>设的是<span class="ui">表面</span>。</li>
@@ -456,7 +456,7 @@
   <li>留在 <code>Attack 1</code> 里。“波纹”凭它的勾选项在这里，“抖动”凭它的条在这里。<span class="ui">挤压与拉伸</span>则不在：它那一行显示的是<span class="ui">放置</span>，没有条。</li>
   <li>按<span class="ui">添加效果</span>，再选一次<span class="ui">挤压与拉伸</span>。新效果名叫“挤压与拉伸 2”，得到一个横贯整个攻击动画的绿色的条。</li>
   <li>在它的表单里，把<span class="ui">拉伸</span>从 60 % 拖到 100 %：“高速运动时拉伸的幅度。”再把<span class="ui">挤压</span>从 60 % 拖到 100 %：“停止、落地或折返时挤压的幅度。”</li>
-  <li>把<span class="ui">强度</span>从 100 % 向上拖到 126 %：“运动获得下方拉伸与挤压的比例。”</li>
+  <li>把<span class="ui">强度</span>从 100 % 向上拖到 126 %：“下面的“拉伸”和“挤压”有多少作用到运动上。”</li>
 </ol>
 <figure class="clip">
   <a href="../img/soft-attack-play.webp"><img src="../img/soft-attack.webp" width="1280" height="785" loading="lazy" alt="停在 Attack 1 上的工具，有四个效果，第四个是名为“挤压与拉伸 2”的绿色的条，面板里是它的表单，强度为 126 %，拉伸和挤压都是 100 %。"></a>
@@ -479,7 +479,7 @@
 <p><code>Birth</code> 是水元素被召唤出来时游戏播放的动画，它只播放一次。一个倒放的<span class="ui">融化</span>让软体在这个动画里从一片水滩中升起。</p>
 <ol>
   <li>在时间条的下拉框里选 <code>Birth</code>，按<span class="ui">添加效果</span>，选<span class="ui">融化</span>。一个洋红色的条盖住了整个动画。</li>
-  <li>表单说明了这个效果怎样读它的条：“融化把区间当作进度：区间开始时软体立着，结束时化为一滩。”所以按它自带的样子，对诞生来说方向正好反了：水元素在开头站着，到末尾成了一片水滩。</li>
+  <li>表单说明了这个效果怎样读它的条：“融化把区段当作进度：区段开始时软体立着，结束时化为一滩。”所以按它自带的样子，对诞生来说方向正好反了：水元素在开头站着，到末尾成了一片水滩。</li>
   <li>把<span class="ui">顺序</span>设为<span class="ui">从底部</span>：“哪一部分先融化。”</li>
   <li>勾选<span class="ui">倒放</span>：“软体从水滩中升起：召唤生物的诞生。”现在到了动画末尾，水元素是站着的。</li>
   <li>把<span class="ui">水滩大小</span>从 x1.50 向上拖到 x1.82：“它最多铺开多宽，以占地范围的倍数计。深度由软体的体积得出。”它下面的那行灰字跟着变：“结束时深度为其高度的 24 %”。录像里试了好几个大小，最后才定在这一个上。</li>
@@ -499,7 +499,7 @@
     </ol>
   </div>
 </div>
-<div class="note"><p><strong>表单里其余的东西。</strong><span class="ui">固态程度</span>：“外侧流淌时中间能立多久。为 0 时如果冻：中间先塌。最大时如冰：核心立到最后。”<span class="ui">不均匀</span>：“各部分的融化速度略有不同，由种子决定。”还有<span class="ui">在 Decay 动画中保持融化</span>：“名为 Decay 且未放置自身区间的动画会保持水滩。”这三项录像里都保持原样。</p></div>
+<div class="note"><p><strong>表单里其余的东西。</strong><span class="ui">固态程度</span>：“外侧流淌时中间能立多久。为 0 时如果冻：中间先塌。最大时如冰：核心立到最后。”<span class="ui">不均匀</span>：“各部分的融化速度略有不同，由种子决定。”还有<span class="ui">在 Decay 动画中保持融化</span>：“名为 Decay 且未放置自身区段的动画会保持水滩。”这三项录像里都保持原样。</p></div>
 
 <h2 id="sway">10. 给 Stand 2 一个摇摆</h2>
 <p><code>Stand 1</code> 只保留波纹和挤压这两样。另外两个站立动画各得到一种自己的动作，只放置在那个动画里，别处没有，而且只占它的一部分。</p>
@@ -546,13 +546,13 @@
   <figcaption>给“抖动”按<span class="ui">放置</span>，然后是<span class="ui">保持原位</span>。</figcaption>
 </figure>
 <ol start="5">
-  <li>添加一个<span class="ui">团块化</span>。按它自带的设置，<span class="ui">强度</span>为 100 %、<span class="ui">圆度</span>为 80 %，它把水元素变成一个光滑的囊袋，手臂都缩了进去。强度的工具提示按 0 到 1 来数，滑块上显示的则是 0 % 到 100 %：“0 是模型本身，1 是团块：由每个团块处的一个球构成的圆润形状。”</li>
+  <li>添加一个<span class="ui">圆团化</span>。按它自带的设置，<span class="ui">强度</span>为 100 %、<span class="ui">圆度</span>为 80 %，它把水元素变成一个光滑的囊袋，手臂都缩了进去。强度的工具提示：“百分之 0 是模型本身，百分之 100 是圆团：由每个团块处的一个球构成的圆润形状。”</li>
   <li>让它的条与摇晃的条对齐。把它的左端拖到“摇晃 2”的条开始的地方，再把它的右端向左拖，直到它吸附到“摇晃 2”的条的末端：吸附上时会出现一条虚线。</li>
-  <li>让播放头停在条的范围里，把效果调低，直到人形变得圆润而看上去仍然是水元素：<span class="ui">强度</span>调到 40 %；<span class="ui">膨胀</span>从 5 % 向上调到 23 %：“变圆时略微增加体积。”再把<span class="ui">圆度</span>从 80 % 向下调到 13 %：“球的作用范围。低时团块贴合软体，只填平褶皱；一半时把整个软体变圆；最大时就是一个球。”</li>
+  <li>让播放头停在条的范围里，把效果调低，直到人形变得圆润而看上去仍然是水元素：<span class="ui">强度</span>调到 40 %；<span class="ui">鼓胀</span>从 5 % 向上调到 23 %：“变圆时略微增加体积。”再把<span class="ui">圆度</span>从 80 % 向下调到 13 %：“球的作用范围。低时圆团贴合软体，只填平褶皱；一半时把整个软体变圆；最大时就是一个球。”</li>
 </ol>
 <figure class="clip">
-  <a href="../img/soft-blob-play.webp"><img src="../img/soft-blob.webp" width="1280" height="785" loading="lazy" alt="停在 Stand 3 上的工具，有八个效果，“摇晃 2”和“团块化”的条一上一下，都在动画的中段，面板里是“团块化”的表单：强度 40 %，圆度 13 %，膨胀 23 %。"></a>
-  <figcaption>添加了<span class="ui">团块化</span>，对齐了它的条，以及三个滑块。</figcaption>
+  <a href="../img/soft-blob-play.webp"><img src="../img/soft-blob.webp" width="1280" height="785" loading="lazy" alt="停在 Stand 3 上的工具，有八个效果，“摇晃 2”和“圆团化”的条一上一下，都在动画的中段，面板里是“圆团化”的表单：强度 40 %，圆度 13 %，鼓胀 23 %。"></a>
+  <figcaption>添加了<span class="ui">圆团化</span>，对齐了它的条，以及三个滑块。</figcaption>
 </figure>
 <div class="cols">
   <figure class="clip">
@@ -592,7 +592,7 @@
   </figure>
   <div>
     <ol start="7">
-      <li>把死亡动画播放几遍，并绕着它转动视图。表单说明了液丝在这样的动画里是怎样表现的：“只播放一次时，液丝从区间开始处生长并保持。在循环动画中，它们始终以其长度悬挂。”</li>
+      <li>把死亡动画播放几遍，并绕着它转动视图。表单说明了液丝在这样的动画里是怎样表现的：“只播放一次时，液丝从区段开始处生长并保持。在循环动画中，它们始终以其长度悬挂。”</li>
     </ol>
   </div>
 </div>
@@ -611,7 +611,7 @@
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/soft-baked.webp" width="313" height="536" loading="lazy" alt="烘焙之后的“片段”一节：“已烘焙：90 个团块，18417 个关键帧，误差 0.066 以内，跟随误差 2 % 以内”；重新烘焙和取消烘焙按钮；“上次烘焙，8 个动画：90 个团块，93027 个关键帧，误差 0.103 以内，跟随误差 19 % 以内”；“烘焙会直接在 8 根骨骼上写入关键帧。”它下面是“问题 (3)”：两行是灰色的，其中第一行带有一个按钮“复制所有骨骼”，第三行是橙色的。">
+    <img src="../img/soft-baked.webp" width="313" height="536" loading="lazy" alt="烘焙之后的“片段”一节：“已烘焙：90 个团块，18417 个关键帧，误差 0.066 以内，跟随误差 2 % 以内”；重新烘焙和取消烘焙按钮；“上次烘焙，8 个动画：90 个团块，93027 个关键帧，误差 0.103 以内，跟随误差 19 % 以内”；“烘焙会直接在 8 根骨骼上写入关键帧。”它下面是“问题（3）”：两行是灰色的，其中第一行带有一个按钮“复制所有骨骼”，第三行是橙色的。">
     <figcaption>录像里的烘焙。</figcaption>
   </figure>
   <div>
@@ -622,7 +622,7 @@
       <li><strong>跟随误差……以内。</strong>就是第 5 步那行灰字里的第一个数字：各点最终的位置与效果要求的位置平均相差多远，以效果最大位移的比例表示。</li>
       <li><strong><span class="ui">重新烘焙</span>和<span class="ui">取消烘焙</span>。</strong>烘焙并不是一锤定音。改动一个效果，它的那些动画就会过期，然后再烘焙一次。<span class="ui">取消烘焙</span>：“将动画的关键帧恢复到烘焙之前的状态。”</li>
     </ul>
-    <div class="note"><p><strong>问题 (3)。</strong>三个里有两个是灰色的，只是信息。第一个说的还是第 4 步的那些骨骼，现在是八根，带着一个按钮<span class="ui">复制所有骨骼</span>，按它就会用这些骨骼的副本重新生成软体。第二个说的是有三个已烘焙的动画对软体的推力超出了“抖动”的<span class="ui">限度</span>所允许的范围，那里的推力已被削弱：攻击、死亡和 <code>Stand 3</code>。这两个都没有什么不对。</p></div>
+    <div class="note"><p><strong>问题（3）。</strong>三个里有两个是灰色的，只是信息。第一个说的还是第 4 步的那些骨骼，现在是八根，带着一个按钮<span class="ui">复制所有骨骼</span>，按它就会用这些骨骼的副本重新生成软体。第二个说的是有三个已烘焙的动画对软体的推力超出了“抖动”的<span class="ui">限度</span>所允许的范围，那里的推力已被削弱：攻击、死亡和 <code>Stand 3</code>。这两个都没有什么不对。</p></div>
   </div>
 </div>
 <div class="note warn"><p><strong>第三个是橙色的，录像里就这样放着没管。</strong>“Soft, 2 个只播放一次的动画在结束时软体仍在摆动。请延长抖动的缓出，或降低弹性。”它们是 <code>Attack 1</code> 和 <code>Death 1</code>。只播放一次的动画放完之后，游戏接着播放别的动画，所以最后一帧时偏离了姿势的软体会跳一下。解决办法就在时间条上。选 <code>Attack 1</code>，把“抖动”的条的右上角向左拖，大约三分之一秒：这就是它的缓出，摆动在这段时间里逐渐消失。在 <code>Death 1</code> 里也这样做。两个动画都会过期，所以再按一次那个长按钮，它上面现在数的是 2。那一行从列表里消失了，在这两个动画的最后一帧，软体都回到了它的动画上。</p></div>
@@ -671,8 +671,8 @@
 <div class="note warn"><p><strong>这一步之后，效果就没有了。</strong>波纹的速度、融化的水滩和时间条上的每一个条都已经变成关键帧，能编辑的也只剩关键帧了。按一次<span class="ui">撤销</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）可以把软体连同它原有的一切都找回来，第 15 步的文件里也还留着它。如果在这一步之后再保存，就换一个名称保存。</p></div>
 
 <h2 id="next">接下来</h2>
-<p>这个工具里有一个效果是录像没有用到的：<span class="ui">鼓包</span>在软体的某一处隆起一个包，还能让它顺着肢体一路移动。正着放的<span class="ui">融化</span>很适合死亡动画，示例文件的死亡动画就是以这样一个融化收尾的。<span class="ui">绘制柔软度</span>可以让软体的一部分变硬：绘制每个点的柔软程度。物体一开始处处柔软，所以笔刷从“减少”开始：一笔会让其下方变硬。按住 Ctrl 执行与笔刷相反的操作，按住 Shift 平滑。重新生成会保留已绘制的内容。</p>
-<p><span class="ui">刚性跟随</span>是给手镯这样的部件用的：“勾选后，部件作为一个整体随主体移动和转动，从不拉伸：手镯、鞍具、盔甲。取消勾选后，为跟随而加入主体的部件会离开；原本属于主体的部件则恢复柔软。”而<span class="ui">添加效果</span>旁边的<span class="ui">快速开始</span>按一下就能把整个软体设置好：“一次点击即可设置软体的效果及其作用位置。每一项都只是起点。”它的选项之一就是<span class="ui">水元素</span>。</p>
+<p>这个工具里有一个效果是录像没有用到的：<span class="ui">鼓包</span>在软体的某一处隆起一个包，还能让它顺着肢体一路移动。正着放的<span class="ui">融化</span>很适合死亡动画，示例文件的死亡动画就是以这样一个融化收尾的。<span class="ui">绘制柔软度</span>可以让软体的一部分变硬：绘制每个点的柔软程度。软体一开始处处柔软，所以笔刷从“减少”开始：一笔会让其下方变硬。按住 Ctrl 执行与笔刷相反的操作，按住 Shift 平滑。重新生成会保留已绘制的内容。</p>
+<p><span class="ui">刚性跟随</span>是给手镯这样的部件用的：“勾选后，部件作为一个整体随软体移动和转动，从不拉伸：手镯、鞍具、盔甲。取消勾选后，为跟随而加入软体的部件会离开；原本属于软体的部件则恢复柔软。”而<span class="ui">添加效果</span>旁边的<span class="ui">快速开始</span>按一下就能把整个软体设置好：“一次点击即可设置软体的效果及其作用位置。每一项都只是起点。”它的选项之一就是<span class="ui">水元素</span>。</p>
 <p><a href="workshop.html">工坊</a>列出了这个工作区的其他工具。在<a href="animations.html">动画</a>里可以手动修改这些生成的骨骼的关键帧。<a href="tutorial-mana.html">法力元素</a>给水元素的 Reforged 模型重新上色，<a href="tutorial-repose.html">兽人步兵的静止姿势</a>则让 Definitive Edition 的另一个模型站起来。</p>
 
 </article>

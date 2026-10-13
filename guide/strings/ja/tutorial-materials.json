@@ -163,10 +163,10 @@
   "save.1": "{{UI:ribbon.mode.normals}}のまま、ビューバーの 2 つ目のプレートを開きます。ここでは{{UI:viewport.shading.clay}}と表示されているプレートです。そこで{{UI:viewport.shading.shaded}}を選びます。絵が戻り、その上に、このワークスペースが印を付けるハードエッジが白で描かれます。",
   "save.2": "レールで{{UI:ribbon.mode.preview}}を選びます。エディターのものが何も上に描かれていない家です。家を回して、見てみます。そのあと、録画と同じように{{UI:ribbon.mode.normals}}に戻るか、ほかのどのワークスペースにでも移ります。",
   "save.3": "リボンの{{UI:ribbon.group.document}}グループの{{UI:ribbon.save}}を押します（{{KEY1:file_save_as}}）。録画では、<code>samples</code> フォルダーに移り、そこにある <code>SimpleHousePainted.wem</code> を選んで、置き換えに同意しています。",
-  "save.4": "ウィンドウの右上に「SimpleHousePainted.wem に保存しました」と表示され、タブの点が消えます。",
+  "save.4": "ウィンドウの右上に「SimpleHousePainted.wem を保存しました」と表示され、タブの点が消えます。",
   "alt.preview": "プレビューの、絵の付いた家。正面の角から見ていて、青い屋根、ドアの両側の明かりのともった窓、石の土台がある。",
   "fig.preview": "{{UI:ribbon.mode.normals}}での{{UI:viewport.shading.shaded}}、次に{{UI:ribbon.mode.preview}}。途中でビューを回したところは、クリップからカットしてあります。",
-  "alt.save": "「法線」ワークスペースの、絵の付いた家。ウィンドウの右上に「SimpleHousePainted.wem に保存しました」という文字がある。",
+  "alt.save": "「法線」ワークスペースの、絵の付いた家。ウィンドウの右上に「SimpleHousePainted.wem を保存しました」という文字がある。",
   "fig.save": "{{UI:ribbon.save}}と、保存された家。ファイルのボックスは、クリップでは省いてあります。",
   "save.warn": "<strong>テクスチャの隣に、自分で決めた名前で保存してください。</strong><code>.wem</code> は、単独で保存されます。テクスチャは一緒にコピーされず、そのパスはモデルのフォルダーを起点にしています（<code>House/House_Albedo.dds</code>）。別のフォルダーに保存すると、家はそこで画像を探し、見つけられません。ですから、<code>samples</code> フォルダーに保存するか、<code>House</code> フォルダーも一緒にコピーしてください。そして、新しい名前を選んでください。録画では <code>SimpleHousePainted.wem</code> を上書きしていますが、これは、自分の家と比べるためのサンプルです。",
 

@@ -334,7 +334,7 @@
   <a href="../img/soft-edit-play.webp"><img src="../img/soft-edit.webp" width="1280" height="740" loading="lazy" alt="Die Werkstatt mit dem gewählten Werkzeug Weichkörper: der Elementar in der Ansicht, im Menüband stehen Weichkörper, Punkte wählen, Weichheit malen, Effekt hinzufügen, Abspielen und Backen, und das Panel listet zwei Meshes auf."></a>
   <figcaption><span class="ui">Modell bearbeiten</span>, <span class="ui">Bearbeiten</span>, <span class="ui">Werkstatt</span> in der Seitenleiste und <span class="ui">Weichkörper</span> aus dem Auswahlfeld des Panels.</figcaption>
 </figure>
-<div class="note"><p><strong>Die Zahlen auf dieser Seite folgen aus diesen Häkchen.</strong> <span class="ui">Wirkungslose Knochen und Hilfsobjekte entfernen</span> ist dasjenige, das die elf Knoten herausgenommen hat: „Ein nicht animierter Knochen oder ein Hilfsobjekt wird durch sein Elternelement ersetzt, und eines, das nichts trägt, entfällt. Nur Warcraft-III-Modelle; Knochen, die das Spiel über den Namen findet (bone_head, bone_chest, ...), bleiben.“ Ein Modell, das ohne dieses Häkchen umgewandelt wird, behält sie, und das Werkzeug zählt dann mehr Knochen als die Schritte unten.</p></div>
+<div class="note"><p><strong>Die Zahlen auf dieser Seite folgen aus diesen Häkchen.</strong> <span class="ui">Wirkungslose Knochen und Hilfsobjekte entfernen</span> ist dasjenige, das die elf Knoten herausgenommen hat: „Ein nicht animierter Knochen oder ein nicht animiertes Hilfsobjekt wird durch sein Elternelement ersetzt, und eines, das nichts trägt, entfällt. Nur Warcraft-III-Modelle; Knochen, die das Spiel über den Namen findet (bone_head, bone_chest, ...), bleiben.“ Ein Modell, das ohne dieses Häkchen umgewandelt wird, behält sie, und das Werkzeug zählt dann mehr Knochen als die Schritte unten.</p></div>
 
 <h2 id="points">3. Wählen, was weich wird</h2>
 <ol>
@@ -430,12 +430,12 @@
 <p>Die Effekte bisher sind Formen, die über die Bewegung gelegt werden. Ein <span class="ui">Wackeln</span> ist anders: Es gibt dem Körper Gewicht, sodass er zurückbleibt, wenn die Animation ihn wirft, und danach zurückschwingt.</p>
 <ol>
   <li>Wähle <code>Walk 1</code> im Auswahlfeld der Leiste, drücke <span class="ui">Effekt hinzufügen</span> und wähle <span class="ui">Wackeln</span>. Es kommt mit <span class="ui">Voreinstellung</span> auf <span class="ui">Gelee</span> und mit <span class="ui">In jeder Animation</span> schon angehakt, also steht auf seinem violetten Balken „jede Animation“.</li>
-  <li>Lies die grauen Zeilen unter den Schiebereglern. Die erste sagt, wie sich die Voreinstellung verhält: „Schwingt 1.6-mal pro Sekunde und ruht 4.7 s nach einem Stoß“. Die zweite handelt von der gezeigten Animation: „In dieser Animation schwingt er etwa 3.2% der Körpergröße.“</li>
+  <li>Lies die grauen Zeilen unter den Schiebereglern. Die erste sagt, wie sich die Voreinstellung verhält: „Schwingt 1.6-mal pro Sekunde und kommt 4.7 s nach einem Stoß zur Ruhe“. Die zweite handelt von der gezeigten Animation: „In dieser Animation schwingt er um etwa 3.2 % der Körpergröße.“</li>
   <li>Entferne das Häkchen bei <span class="ui">In jeder Animation</span>. In der Zeile der Liste steht „in keiner Animation“, sein Balken verschwindet von der Leiste, und das Formular sagt: „Er wirkt noch in keiner Animation: Platziere ihn auf der Leiste unter der Ansicht oder aktiviere In jeder Animation.“</li>
   <li>Drücke <span class="ui">Platzieren</span> in der Zeile des Wackelns auf der Leiste: „Platziert den Effekt über diese ganze Animation.“ Ein violetter Balken bedeckt die Gehanimation.</li>
   <li>Drehe die Ansicht zur Seite und sieh der Gehanimation zu. Der Körper wiegt sich auf seinem Weg, ein wenig hinter seinen Knochen.</li>
   <li>Wähle <code>Attack 1</code> im Auswahlfeld der Leiste und drücke auch dort <span class="ui">Platzieren</span>. Die Zeile zählt „2 Animationen“.</li>
-  <li>Im Angriff hat das Formular mehr zu sagen. „In dieser Animation schwingt er etwa 8.0% der Körpergröße.“ Dann „In dieser Animation wird der Körper stärker geworfen, als seine Grenze erlaubt: Der Stoß wurde zurückgehalten.“ Und „Diese Animation endet, während der Körper noch schwingt.“ Die 8.0% der ersten Zeile sind die <span class="ui">Grenze</span> selbst, und die zweite Zeile sagt, dass sie erreicht wurde: „Wie weit ein Teil höchstens von der Stelle wegschwingen darf, an der die Animation ihn hat, als Anteil der Bereichsgröße.“ Sie kommt mit 8 %, und die Aufnahme lässt sie dort. Die dritte Zeile wird in Schritt 13 behoben.</li>
+  <li>Im Angriff hat das Formular mehr zu sagen. „In dieser Animation schwingt er um etwa 8.0 % der Körpergröße.“ Dann „In dieser Animation wird der Körper stärker geworfen, als seine Grenze erlaubt: Der Stoß wurde zurückgehalten.“ Und „Diese Animation endet, während der Körper noch schwingt.“ Die 8.0% der ersten Zeile sind die <span class="ui">Grenze</span> selbst, und die zweite Zeile sagt, dass sie erreicht wurde: „Wie weit ein Teil höchstens von der Stelle wegschwingen darf, an der die Animation ihn hat, als Anteil der Bereichsgröße.“ Sie kommt mit 8 %, und die Aufnahme lässt sie dort. Die dritte Zeile wird in Schritt 13 behoben.</li>
 </ol>
 <figure class="clip">
   <a href="../img/soft-jiggle-play.webp"><img src="../img/soft-jiggle.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Attack 1 mit drei Effekten: ein Balken mit der Aufschrift jede Animation für Welle, eine Schaltfläche Platzieren und kein Balken für Stauchen &amp; Strecken, und ein violetter Balken für Wackeln; im Panel das Formular des Wackelns, auf der Voreinstellung Gelee."></a>
@@ -455,8 +455,8 @@
 <ol>
   <li>Bleibe in <code>Attack 1</code>. Die Welle ist durch ihr Häkchen hier und das Wackeln durch seinen Balken. <span class="ui">Stauchen &amp; Strecken</span> ist es nicht: Seine Zeile zeigt <span class="ui">Platzieren</span> und keinen Balken.</li>
   <li>Drücke <span class="ui">Effekt hinzufügen</span> und wähle noch einmal <span class="ui">Stauchen &amp; Strecken</span>. Der neue Effekt heißt Stauchen &amp; Strecken 2 und bekommt einen grünen Balken über den ganzen Angriff.</li>
-  <li>Ziehe in seinem Formular <span class="ui">Strecken</span> von 60 % auf 100 % („Wie weit es sich bei Tempo streckt.“) und <span class="ui">Stauchen</span> von 60 % auf 100 %: „Wie weit es bei einem Halt, einer Landung oder einer Umkehr gestaucht wird.“</li>
-  <li>Ziehe <span class="ui">Stärke</span> von 100 % auf 126 % hinauf: „Wie viel von Streckung und Stauchung unten die Bewegung erhält.“</li>
+  <li>Ziehe in seinem Formular <span class="ui">Strecken</span> von 60 % auf 100 % („Wie weit er sich bei hoher Geschwindigkeit streckt.“) und <span class="ui">Stauchen</span> von 60 % auf 100 %: „Wie weit er bei einem Halt, einer Landung oder einer Umkehr gestaucht wird.“</li>
+  <li>Ziehe <span class="ui">Stärke</span> von 100 % auf 126 % hinauf: „Wie viel von Strecken und Stauchen darunter die Bewegung erhält.“</li>
 </ol>
 <figure class="clip">
   <a href="../img/soft-attack-play.webp"><img src="../img/soft-attack.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Attack 1 mit vier Effekten, der vierte ein grüner Balken namens Stauchen &amp; Strecken 2, und im Panel sein Formular mit Stärke bei 126 % und Strecken und Stauchen bei 100 %."></a>
@@ -482,7 +482,7 @@
   <li>Das Formular sagt, wie dieser Effekt seinen Balken liest: „Schmelzen liest seinen Abschnitt als Fortschritt: Wo der Abschnitt beginnt, steht der Körper, und wo er endet, ist er eine Pfütze.“ So, wie er kommt, ist er für eine Geburt also verkehrt herum: Der Elementar steht am Anfang und ist am Ende eine Pfütze.</li>
   <li>Stelle <span class="ui">Reihenfolge</span> auf <span class="ui">Von unten</span>: „Welcher Teil zuerst geht.“</li>
   <li>Hake <span class="ui">Läuft rückwärts</span> an: „Der Körper steigt aus seiner Pfütze: die Geburt einer beschworenen Kreatur.“ Am Ende der Animation steht der Elementar nun.</li>
-  <li>Ziehe <span class="ui">Pfützengröße</span> von x1.50 auf x1.82 hinauf: „Wie weit sie sich höchstens ausbreitet, in Standflächen. Ihre Tiefe ergibt sich aus dem Volumen des Körpers.“ Die graue Zeile darunter folgt: „Endet 24 % seiner Höhe tief“. Die Aufnahme probiert mehrere Größen, bevor sie bei dieser bleibt.</li>
+  <li>Ziehe <span class="ui">Pfützengröße</span> von x1.50 auf x1.82 hinauf: „Wie weit sie sich höchstens ausbreitet, in Standflächen. Ihre Tiefe ergibt sich aus dem Volumen des Körpers.“ Die graue Zeile darunter folgt: „Endet mit einer Tiefe von 24 % seiner Höhe“. Die Aufnahme probiert mehrere Größen, bevor sie bei dieser bleibt.</li>
 </ol>
 <figure class="clip">
   <a href="../img/soft-melt-play.webp"><img src="../img/soft-melt.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Birth mit fünf Effekten, der fünfte ein magentafarbener Balken namens Schmelzen, und im Panel sein Formular: Reihenfolge Von unten, Pfützengröße x1.82, und Läuft rückwärts angehakt."></a>
@@ -523,7 +523,7 @@
     <ol start="6">
       <li>Drücke die Abspielschaltfläche der Leiste. Die ganze Gestalt neigt sich weit zu einer Seite und kommt zurück, und für den Rest der Animation steht sie so, wie das Spiel sie hat.</li>
     </ol>
-    <div class="note"><p><strong>Ein Balken ist dort, wo der Effekt wirkt.</strong> Gekürzt lässt er den Rest der Animation, wie er war: Hier nimmt das Schwanken die erste Hälfte der Stand-Animation ein, und die zweite Hälfte ist die des Spiels. Die Leiste sagt, wie ein Balken bearbeitet wird: „Ziehe einen Balken zum Verschieben, ein Ende zum Skalieren, eine obere Ecke für das Ein- oder Ausblenden. Rechtsklick für mehr.“</p></div>
+    <div class="note"><p><strong>Ein Balken ist dort, wo der Effekt wirkt.</strong> Gekürzt lässt er den Rest der Animation, wie er war: Hier nimmt das Schwanken die erste Hälfte der Stand-Animation ein, und die zweite Hälfte ist die des Spiels. Die Leiste sagt, wie ein Balken bearbeitet wird: „Ziehe einen Balken zum Verschieben, ein Ende, um seine Länge zu ändern, eine obere Ecke für das Ein- oder Ausblenden. Rechtsklick für mehr.“</p></div>
   </div>
 </div>
 <div class="note"><p><strong>Dreißig Prozent sind sehr viel.</strong> Eine Stärke ist ein Anteil der Bereichsgröße, und der Bereich ist hier die ganze Gestalt, mitsamt den Armen: 8 % sind schon breiter als ein Handgelenk. Bei 30 % beugt sich der Elementar hinüber, bis sein Kopf auf Höhe seiner Fäuste ist. Das ist es, was die Aufnahme gewählt hat. Für ein Schwanken, das noch als Stand-Animation zu erkennen ist, bleibe nahe bei den 8 %, mit denen es kommt.</p></div>
@@ -546,9 +546,9 @@
   <figcaption><span class="ui">Platzieren</span> für das Wackeln, und <span class="ui">An Ort halten</span>.</figcaption>
 </figure>
 <ol start="5">
-  <li>Füge ein <span class="ui">Verklumpen</span> hinzu. So, wie es kommt, mit <span class="ui">Stärke</span> bei 100 % und <span class="ui">Rundheit</span> bei 80 %, macht es aus dem Elementar einen einzigen glatten Sack mit eingezogenen Armen. Der Tooltip der Stärke zählt von 0 bis 1, wo der Schieberegler 0 % bis 100 % anzeigt: „0 ist das Modell und 1 der Klumpen: eine gerundete Form aus einer Kugel an jedem Klumpen.“</li>
+  <li>Füge ein <span class="ui">Verklumpen</span> hinzu. So, wie es kommt, mit <span class="ui">Stärke</span> bei 100 % und <span class="ui">Rundheit</span> bei 80 %, macht es aus dem Elementar einen einzigen glatten Sack mit eingezogenen Armen. Der Tooltip der Stärke: „Bei 0 Prozent ist es das Modell und bei 100 Prozent der Blob: eine gerundete Form aus einer Kugel an jedem Klumpen.“</li>
   <li>Passe seinen Balken dem des Schwabbelns an. Ziehe sein linkes Ende dorthin, wo der von Schwabbeln 2 beginnt, und sein rechtes Ende nach links, bis es am Ende des Balkens von Schwabbeln 2 einrastet: Eine gepunktete Linie zeigt, wann es so weit ist.</li>
-  <li>Mit dem Abspielkopf innerhalb des Balkens nimm den Effekt zurück, bis die Gestalt gerundet und noch als der Elementar zu erkennen ist: <span class="ui">Stärke</span> auf 40 %, <span class="ui">Schwellung</span> von 5 % auf 23 % hinauf („Etwas mehr Volumen beim Runden.“) und <span class="ui">Rundheit</span> von 80 % auf 13 % herunter: „Wie weit die Kugeln reichen. Niedrig schmiegt sich der Klumpen an den Körper und füllt nur seine Falten. In der Mitte rundet er den Körper als Ganzes. Voll ist er eine Kugel.“</li>
+  <li>Mit dem Abspielkopf innerhalb des Balkens nimm den Effekt zurück, bis die Gestalt gerundet und noch als der Elementar zu erkennen ist: <span class="ui">Stärke</span> auf 40 %, <span class="ui">Schwellung</span> von 5 % auf 23 % hinauf („Etwas mehr Volumen beim Runden.“) und <span class="ui">Rundheit</span> von 80 % auf 13 % herunter: „Wie weit die Kugeln reichen. Niedrig schmiegt sich der Blob an den Körper und füllt nur seine Falten. In der Mitte rundet er den Körper als Ganzes. Voll ist er eine Kugel.“</li>
 </ol>
 <figure class="clip">
   <a href="../img/soft-blob-play.webp"><img src="../img/soft-blob.webp" width="1280" height="785" loading="lazy" alt="Das Werkzeug auf Stand 3 mit acht Effekten, die Balken von Schwabbeln 2 und Verklumpen übereinander über der Mitte der Animation, und im Panel das Formular des Verklumpens: Stärke 40 %, Rundheit 13 %, Schwellung 23 %."></a>
@@ -560,7 +560,7 @@
     <figcaption><code>Stand 3</code> mit alledem.</figcaption>
   </figure>
   <div>
-    <div class="note"><p><strong>Was verschmilzt.</strong> Eine graue Zeile im Formular, „Teile, die näher als 16 % seiner Größe beieinanderliegen, verschmelzen hier.“, sagt, wie nah zwei Teile des Körpers beieinanderliegen müssen, damit das Verklumpen sie verbindet: ein Arm und die Brust, oder die zwei Fäuste. Sie wird dort gelesen, wo der Abspielkopf steht, und sie fällt mit der <span class="ui">Rundheit</span>.</p></div>
+    <div class="note"><p><strong>Was verschmilzt.</strong> Eine graue Zeile im Formular, „Teile, die näher als 16 % seiner Größe beieinanderliegen, verschmelzen hier.“, sagt, wie nah zwei Teile des Körpers beieinanderliegen müssen, damit der Blob sie verbindet: ein Arm und die Brust, oder die zwei Fäuste. Sie wird dort gelesen, wo der Abspielkopf steht, und sie fällt mit der <span class="ui">Rundheit</span>.</p></div>
   </div>
 </div>
 <div class="note"><p><strong>Die Grenze des Wackelns zeigt sich auch hier.</strong> In dieser Animation fügt sein Formular hinzu: „In dieser Animation wird der Körper stärker geworfen, als seine Grenze erlaubt: Der Stoß wurde zurückgehalten.“ Ein Schwabbeln von 30 % wirft den Körper weiter, als ein Schwingen von 8 % folgen kann. Das ist die <span class="ui">Grenze</span> bei der Arbeit, und die Aufnahme lässt es so.</p></div>
