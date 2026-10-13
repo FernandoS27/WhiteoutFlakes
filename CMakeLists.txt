@@ -3069,6 +3069,13 @@ add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/guide"
         "${WDX_ASSET_STAGE_DIR}/guide"
+    # The models the guide's tutorials open, and the templates.
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/samples"
+        "${WDX_ASSET_STAGE_DIR}/samples"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates"
+        "${WDX_ASSET_STAGE_DIR}/templates"
     VERBATIM)
 
 # ---- MCP server (viewer only) ----
@@ -3350,6 +3357,7 @@ endif()
 #   Contents/Resources/WhiteoutFlakes.icns
 #   Contents/Resources/shaders/...        ← prebuilt BLS bundle
 #   Contents/Resources/pso_trace.bin
+#   Contents/Resources/samples/, templates/
 #   Contents/Frameworks/                  ← MoltenVK + libvulkan + ICD
 #   Contents/Info.plist
 # Dylib + ICD bundling lives in the GitHub Actions YAML (dylibbundler /
@@ -3427,6 +3435,10 @@ if(APPLE)
             DESTINATION WhiteoutFlakes.app/Contents/Resources/fonts)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/guide/"
             DESTINATION WhiteoutFlakes.app/Contents/Resources/guide)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/samples/"
+            DESTINATION WhiteoutFlakes.app/Contents/Resources/samples)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates/"
+            DESTINATION WhiteoutFlakes.app/Contents/Resources/templates)
     if(WDX_ENABLE_MCP)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/mcp/"
                 DESTINATION WhiteoutFlakes.app/Contents/Resources/mcp)

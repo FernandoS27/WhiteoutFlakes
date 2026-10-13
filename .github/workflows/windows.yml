@@ -128,6 +128,10 @@ jobs:
           # The guide Help > Guide opens (guide/<lang>/*.html), staged the same way.
           Copy-Item "$rt/guide" "$stage/guide" -Recurse
 
+          # The sample models the guide's tutorials open, and the templates.
+          Copy-Item "$rt/samples"   "$stage/samples"   -Recurse
+          Copy-Item "$rt/templates" "$stage/templates" -Recurse
+
           # PSO-trace seed (committed): the viewer copies pso_trace.bin from the
           # exe dir on first run to pre-warm the pipeline cache. Optional — the
           # app rebuilds PSOs if it's absent.

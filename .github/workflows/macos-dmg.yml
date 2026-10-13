@@ -180,6 +180,10 @@ jobs:
           for f in LICENSE LICENSE-AI.md THIRD-PARTY.md; do
             test -f "$APP/Contents/Resources/$f" || { echo "::error::$f missing from the bundle"; exit 1; }
           done
+          # So do the sample models and the templates.
+          for d in samples templates; do
+            test -d "$APP/Contents/Resources/$d" || { echo "::error::$d missing from the bundle"; exit 1; }
+          done
           # Universal: every Mach-O in the bundle must carry both slices, or
           # the app dies at launch on whichever Mac is missing one.
           for f in "$APP/Contents/MacOS/WhiteoutFlakes" "$APP"/Contents/MacOS/*.dylib "$APP"/Contents/Frameworks/*.dylib; do
