@@ -40,6 +40,10 @@
   "attack.title": "Un ataque para el caballero",
   "attack.text": "El caballero tiene una espada y nada con qué blandirla. Se toman prestados dos ataques del Maestro de espadas de Warcraft III, se mezclan con la postura propia del caballero en los dos extremos, y se aligeran hasta dejar unas claves con las que se puede trabajar. Después se ponen las dos manos en la espada, se gira la hoja para que corte, y se saca un pie del suelo, a mano.",
   "attack.meta": "{{UIT:ribbon.mode.workshop}} y {{UIT:ribbon.mode.animations}} · veintidós pasos · necesita Warcraft III con su arte de Definitive Edition; el caballero está en la carpeta samples, antes y después",
+  "tracksets.alt": "El marine de Warcraft III visto desde su derecha, disparando hacia la izquierda con un fogonazo en la boca del rifle, con las piernas separadas en mitad de una zancada.",
+  "tracksets.title": "Un conjunto de pistas para el marine",
+  "tracksets.text": "El marine de Warcraft III dispara sin moverse del sitio, y camina sin disparar. Aquí las pistas de sus piernas reciben un nombre propio, un conjunto de pistas, la marcha se superpone al ataque solo en esas pistas, y un horneado escribe el resultado como una animación nueva: un marine que dispara mientras camina.",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · doce pasos · necesita Warcraft III",
 
   "how.p1": "Los pasos siguen grabaciones, y cada uno nombra lo que se pulsó y por qué funciona. Si las partes de la ventana son nuevas para ti, lee primero <a href=\"index.html\">La ventana</a> y <a href=\"navigation.html\">Moverse por la vista</a>."
 }

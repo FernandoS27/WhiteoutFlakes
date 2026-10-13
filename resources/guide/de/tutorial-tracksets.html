@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: ein Spurset für den Marine - WhiteoutFlakes+-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Für die linke Hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Zwei Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#anim-transfer">Animationsübertragung</a>
+<a class="sec" href="workshop.html#track-sets">Spursets</a>
+<a class="sec" href="workshop.html#pose-stages">Posenstufen</a>
+<a class="sec" href="workshop.html#anim-layers">Animationsebenen</a>
+<a class="sec" href="workshop.html#reduce-keys">Keys reduzieren</a>
+<a class="sec" href="workshop.html#soft-body">Weichkörper</a>
+<a class="sec" href="workshop.html#scene-rescale">Szene skalieren</a>
+<a class="sec" href="workshop.html#scene-merge">Szene zusammenführen</a>
+<a class="sec" href="workshop.html#fracture">Zerbrechen</a>
+<a class="sec" href="workshop.html#extents">Ausdehnung</a>
+<a class="sec" href="workshop.html#portrait">Porträt gestalten</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materialien und Normalen für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#material">4. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#look">7. Auf zwei weitere Arten ansehen</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normalen und Tangenten</a>
+<a class="sec" href="tutorial-materials.html#save">10. Im Ganzen ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Ein Weichkörper für den Wasserelementar</a>
+<a class="sec" href="tutorial-soft.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-soft.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-soft.html#edit">2. In den Bearbeitungsmodus und zum Werkzeug</a>
+<a class="sec" href="tutorial-soft.html#points">3. Wählen, was weich wird</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Die Klumpen</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Eine Welle, in jeder Animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Stauchen und Strecken, in sieben Animationen</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Ein Wackeln, für die Gehanimation und den Angriff</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Ein stärkeres Stauchen für den Angriff</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Eine Geburt aus einer Pfütze</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Ein Schwanken für Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Ein Schwabbeln und ein Verklumpen für Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Ein Tod, der tropft</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Abspielen</a>
+<a class="sec" href="tutorial-soft.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Die Knochen ansehen</a>
+<a class="sec" href="tutorial-soft.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Ein Schwert in der Hand des Ritters</a>
+<a class="sec" href="tutorial-sword.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-sword.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-sword.html#link">3. Das Schwert mit den Händen verknüpfen</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Sehen, wie es mit der Hand mitgeht</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Den Griff in die Faust setzen</a>
+<a class="sec" href="tutorial-sword.html#copy">6. Die nächste Animation: Key kopieren</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Alle anderen: Keys mehrfach kopieren</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Die Verknüpfung fürs Keyen freigeben</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Zwei Hände in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: Die Hand lässt los</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Was die Physik der Beispieldatei enthält</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Den Tod simulieren</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-sword.html#keys">14. Der Tod, als Keys</a>
+<a class="sec" href="tutorial-sword.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-sword.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Ein Angriff für den Ritter</a>
+<a class="sec" href="tutorial-attack.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-attack.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Den Spender wählen</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Ausprobieren, wählen, übertragen</a>
+<a class="sec" href="tutorial-attack.html#main">4. Eine Hauptanimation</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Die Kampfstellung darüberlegen</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Das Gewicht</a>
+<a class="sec" href="tutorial-attack.html#play">7. Abspielen, von allen Seiten</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Benennen und backen</a>
+<a class="sec" href="tutorial-attack.html#second">9. Der zweite Angriff</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Keys reduzieren</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Beide Hände, von Anfang bis Ende</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Die Klinge so drehen, dass ihre Schneide vorangeht</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Enden, wo es begann</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Der vordere Fuß: anheben</a>
+<a class="sec" href="tutorial-attack.html#between">16. Die Frames dazwischen</a>
+<a class="sec" href="tutorial-attack.html#landing">17. Die Landung</a>
+<a class="sec" href="tutorial-attack.html#filter">18. Der zweite Angriff: allein die Rotation</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Die Klinge in den Hieb legen</a>
+<a class="sec" href="tutorial-attack.html#again">20. Noch einmal reduzieren</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequenzen</a>
+<a class="sec" href="tutorial-attack.html#save">22. Speichern</a>
+<a class="sec" href="tutorial-attack.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>Ein Spurset für den Marine</a>
+<a class="sec" href="tutorial-tracksets.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. Den Marine öffnen</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. In den Bearbeitungsmodus</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. Das Werkzeug Spursets, und ein Set</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. Die Spuren der Beine</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. Die Animationen, die es abspielen</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. Das Set benennen</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. Animationsebenen, und eine Hauptanimation</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. Die Gehanimation darüberlegen</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. Der Ebene das Set geben</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. Die Gehanimation bis zum Ende des Angriffs laufen lassen</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. Benennen und backen</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. Abspielen</a>
+<a class="sec" href="tutorial-tracksets.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-tracksets.html#next">Wie es weitergeht</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-tracksets">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: ein Spurset für den Marine</h1>
+<p class="standfirst">Der Marine aus Warcraft III hat eine Animation, in der er feuert, und eine andere, in der er geht. Diese Seite macht ihm eine dritte, in der er beides zugleich tut. Ein Spurset gibt den Spuren seiner Beine einen Namen, das Werkzeug <span class="ui">Animationsebenen</span> legt die Gehanimation allein auf diesen Spuren über den Angriff, und ein Backen schreibt, was dabei herauskommt, als neue Animation. Zwölf Schritte, die meisten davon in der <span class="ui">Werkstatt</span>, jeder mit einem Clip, den du abspielen kannst.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/tracksets-before-play.webp"><img src="../img/tracksets-before.webp" width="540" height="432" loading="lazy" alt="Der Marine von vorn, ein Soldat in schwerer roter Rüstung, den Kopf in einer Stoffkapuze mit zwei runden Lampen darüber: Er steht, beide Füße aufgesetzt, und feuert ein Gewehr ab, das er waagerecht an der Hüfte hält."></a>
+    <figcaption>Vorher: <code>Attack</code>. Der Marine feuert im Stehen.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/tracksets-after-play.webp"><img src="../img/tracksets-after.webp" width="540" height="432" loading="lazy" alt="Der Marine von seiner rechten Seite, nach links feuernd, mit Mündungsfeuer, die Beine mitten im Schritt auseinander."></a>
+    <figcaption>Nachher: <code>Walk Attack</code>. Der Körper gehört dem Angriff und die Beine der Gehanimation.</figcaption>
+  </figure>
+</div>
+<p>Eine Animation besteht aus <strong>Spuren</strong>. Eine Spur ist eine einzelne Sache, die sich über die Zeit ändert: wo ein Knochen ist oder wie er gedreht ist. Eine Gehanimation hat eine Spur für alles, was sie bewegt, ein Angriff ebenso, und in der Regel wird eine Animation als Ganzes abgespielt: alle ihre Spuren oder keine davon.</p>
+<p>Ein <strong>Spurset</strong> ist eine benannte Gruppe von Spuren, aus allen herausgegriffen, die das Modell hat. Hier sind es die Beine: die Position und die Rotation des Beckens, beider Oberschenkel, beider Unterschenkel und beider Füße, vierzehn Spuren insgesamt. Haben die Beine erst einen eigenen Namen, lassen sie sich einer Animation geben, während der Rest des Körpers mit einer anderen weitermacht.</p>
+<p>StarCraft II tut das beim Abspielen, und der StarCraft-II-Export des Programms schreibt Spursets, damit dieses Spiel sie lesen kann. Warcraft III spielt immer nur eine Animation ab, mit jeder ihrer Spuren, und ein Set in einer Warcraft-III-Datei würde nichts bewirken. Also verwendet diese Seite das Set im Programm selbst. Das Werkzeug <span class="ui">Animationsebenen</span> nimmt es, um die Gehanimation des Marines allein auf den Beinen über seinen Angriff zu legen, und das Ergebnis wird in eine gewöhnliche Animation gebacken, die jedes Spiel abspielen kann.</p>
+<p>Die Schritte folgen einer Aufnahme, und jeder nennt, was gedrückt wurde und warum es funktioniert. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href="index.html">Das Fenster</a>, und <a href="workshop.html">Werkstatt</a> für den Arbeitsbereich, in dem all das geschieht.</p>
+<div class="note"><p><strong>Diese Seite braucht das Spiel.</strong> Der Marine wird in Schritt 1 aus den eigenen Dateien von Warcraft III gelesen, das Spiel muss also dort installiert sein, wo das Programm es finden kann. Nichts wird ins Spiel zurückgeschrieben. Jedes andere Modell mit einer Gehanimation und einem Angriff tut es an seiner Stelle auch: Die Namen der Knoten in Schritt 4 sind dann andere, und der Rest ist gleich.</p></div>
+<div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen wurden gekürzt.</p></div>
+<div class="note warn"><p><strong>Ein bernsteinfarben umrandeter Kasten ist eine Warnung.</strong> Unten steht eine, am Ende: Die Aufnahme hört auf, ohne zu speichern.</p></div>
+
+<h2 id="tools">Was dabei verwendet wird</h2>
+<p>Zwei Werkzeuge der <span class="ui">Werkstatt</span> und sechs ihrer Bedienelemente, in den eigenen Worten des Programms. Die Schritte unten sagen, wann jedes gedrückt wird.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Werkzeug</th><th>Wo</th><th>Was das Programm dazu sagt</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Spursets</span></td><td>Das Auswahlfeld <span class="ui">Werkzeug</span> oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Noch keine Spursets. Ein Spurset fasst Spuren zusammen, die eine Animation auf einer eigenen Ebene über dem Rest der Animation abspielt: die Split-Body-Animation von StarCraft II. Der StarCraft-II-Export (.m3) schreibt sie; andere Formate spielen alle Spuren zusammen ab.</td></tr>
+      <tr><td><span class="ui">Hinzufügen</span></td><td>Das Panel <span class="ui">Spursets</span></td><td>Ein neues, leeres Spurset hinzufügen.</td></tr>
+      <tr><td><span class="ui">Spuren</span></td><td>Das Panel <span class="ui">Spursets</span></td><td>Die Spuren anhaken, die dieses Set enthält. Das Kästchen eines Knotens nimmt alle seine Spuren; einen Knoten öffnen, um sie einzeln zu wählen.</td></tr>
+      <tr><td><span class="ui">Von Animationen verwendet</span></td><td>Das Panel <span class="ui">Spursets</span></td><td>Eine angehakte Animation spielt die Spuren dieses Sets auf einer eigenen Ebene mit der Priorität des Sets ab und alle anderen Spuren mit ihrer Standardpriorität. Laufen zwei Animationen gleichzeitig, spielt jede Spur die, in der sie die höhere Priorität hat.</td></tr>
+      <tr><td><span class="ui">Name</span></td><td>Das Panel <span class="ui">Spursets</span></td><td>Der Name des Sets. Der Export benennt seine Ebene nach Animation und Set, etwa Walk_LowerBody.</td></tr>
+      <tr><td><span class="ui">Animationsebenen</span></td><td>Das Auswahlfeld <span class="ui">Werkzeug</span> oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Andere Animationen über eine Hauptanimation legen, jede über einen Teil ihrer Spuren und mit einem Gewicht, das über die Zeit gekeyt wird, und dann das, was das Ansichtsfenster zeigt, in eine neue Animation backen.</td></tr>
+      <tr><td><span class="ui">Spuren</span></td><td>Das Panel <span class="ui">Animationsebenen</span>, in den Zeilen einer Ebene</td><td>Welche Spuren der Animation die Ebene legt: alle, die eines Spursets (im Werkzeug Spursets angelegt) oder eine der eigenen Teilspuren der Animation. Eine Spur, die sie nicht keyt, bleibt den Ebenen darunter</td></tr>
+      <tr><td><span class="ui">Als neue Animation backen</span></td><td>Der Fuß des Panels <span class="ui">Animationsebenen</span></td><td>Das, was das Ansichtsfenster über die ganze Länge zeigt, in eine neue Animation schreiben, in einem Rückgängig-Schritt. Die Ebenen bleiben, um erneut zu backen</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Vier Wörter tragen die Seite. Eine <strong>Spur</strong> ist eine einzelne Sache, die eine Animation über die Zeit ändert, etwa die Rotation eines Knochens. Ein <strong>Spurset</strong> ist eine benannte Gruppe von Spuren. Eine <strong>Ebene</strong> ist eine Animation, die über eine andere gelegt wird. Ein <strong>Backen</strong> schreibt das, was die Ansicht abspielt, ins Modell, als neue Animation.</p>
+<p>Nichts hier ist schwer zurückzunehmen. Das Set, jedes Häkchen darin und das Backen sind Schritte für <span class="ui">Rückgängig</span> (<kbd>Strg</kbd>+<kbd>Z</kbd>), und in die eigenen Dateien des Spiels wird nie geschrieben.</p>
+
+<h2 id="open">1. Den Marine öffnen</h2>
+<p>Die Datei des Marines ist <code>units\critters\marine\marine.mdx</code>. Das Spiel legt sie im Ordner seiner Critters ab, der neutralen Kreaturen einer Karte, und sie gehört zu den ursprünglichen Grafiken des Spiels, denen, die das Programm Classic nennt.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-explorer.webp" width="560" height="522" loading="lazy" alt="Der Speicher-Explorer: das Auswahlfeld „Game“ auf Warcraft III, Häkchen bei „Models“ und „Effects“, ein leeres Feld „Filter“, ein Baum von Ordnern, in dem marine aufgeklappt ist und marine.mdx darunter steht, und rechts der Pfad units\critters\marine\marine.mdx über einem kleinen Bild des Marines.">
+    <figcaption>Der <span class="ui">Speicher-Explorer</span> auf der Datei des Marines.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Drücke <span class="ui">Speicher</span> in der Gruppe <span class="ui">Werkzeuge</span> des Menübands. Der <span class="ui">Speicher-Explorer</span> öffnet sich über der Ansicht.</li>
+      <li>Ist im Auswahlfeld mit der Beschriftung „Game“ Warcraft III gewählt, gehe durch <code>units</code> und <code>critters</code> hinunter zu <code>marine</code>. Der Explorer der Aufnahme listet die Dateien als Baum auf und öffnet sich auf diesem Ordner, von einem früheren Besuch. Schneller kommst du hin, wenn du <code>marine</code> in das Feld tippst, in dem „Filter“ steht: Der Baum behält nur die Ordner, die einen Treffer enthalten.</li>
+      <li>Klicke auf <code>marine.mdx</code>: Die rechte Seite des Explorers zeigt den Pfad und das Modell. Doppelklicke dann darauf. Der Marine öffnet sich in einem eigenen Tab und spielt sein <code>Stand</code>, und die Zeile oben rechts im Fenster sagt, woher er kam: <code>war3.w3mod:units\critters\marine\marine.mdx</code>.</li>
+      <li>Schließe den Explorer mit dem Kreuz oben rechts.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/tracksets-open-play.webp"><img src="../img/tracksets-open.webp" width="1280" height="740" loading="lazy" alt="Der eben geöffnete Marine in der Vorschau, von links vorn oben gesehen: ein Soldat in roter Rüstung, der ein breites Gewehr an der Hüfte hält, und ein Tab über der Ansicht."></a>
+  <figcaption><span class="ui">Speicher</span>, ein Doppelklick auf die Datei, und das Kreuz.</figcaption>
+</figure>
+
+<h2 id="edit">2. In den Bearbeitungsmodus</h2>
+<ol>
+  <li>Drücke <span class="ui">Modell bearbeiten</span>: „Dieses Modell in ein bearbeitbares Dokument umwandeln“. Darunter klappt eine Liste dessen auf, was die Umwandlung aufräumen darf. Lass ihre Häkchen, wie sie sind, und drücke <span class="ui">Bearbeiten</span>.</li>
+  <li>Am linken Rand des Fensters erscheint die Seitenleiste der Arbeitsbereiche, auf der <span class="ui">Vorschau</span> leuchtet, und der Marine spielt weiter. Oben rechts im Fenster steht nun „Bearbeitung als Warcraft III (Classic)“, gefolgt von dem, was die Umwandlung aufgeräumt hat: in der Aufnahme 12 Knoten, die nichts taten, und 653 Keys, die in keinem Frame einen Unterschied machten.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-edit-play.webp"><img src="../img/tracksets-edit.webp" width="1280" height="740" loading="lazy" alt="Das Fenster im Bearbeitungsmodus: am linken Rand die Seitenleiste der Arbeitsbereiche, in der Vorschau leuchtet, der Marine in der Ansicht, und oben rechts die Worte Bearbeitung als Warcraft III (Classic) und eine Zeile mit Zahlen."></a>
+  <figcaption><span class="ui">Modell bearbeiten</span>, dann <span class="ui">Bearbeiten</span>.</figcaption>
+</figure>
+
+<h2 id="set">3. Das Werkzeug Spursets, und ein Set</h2>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Werkstatt</span>. Ihr Panel öffnet sich mit dem ersten Werkzeug seines Auswahlfelds <span class="ui">Werkzeug</span>, <span class="ui">Animationsübertragung</span>.</li>
+  <li>Öffne das Auswahlfeld <span class="ui">Werkzeug</span> und wähle <span class="ui">Spursets</span>. Das Panel zeigt drei Schaltflächen und einen Hinweis in Grau: „Noch keine Spursets. Ein Spurset fasst Spuren zusammen, die eine Animation auf einer eigenen Ebene über dem Rest der Animation abspielt: die Split-Body-Animation von StarCraft II. Der StarCraft-II-Export (.m3) schreibt sie; andere Formate spielen alle Spuren zusammen ab.“</li>
+  <li>Drücke <span class="ui">Hinzufügen</span>: „Ein neues, leeres Spurset hinzufügen.“ Ein Set namens <code>TrackSet</code> wird aufgelistet, mit „0 Spuren, 0 Anims“ daneben, und der Rest des Panels füllt sich. Der Name des Tabs bekommt einen Punkt: Ein Set ist Teil des Modells, und das Modell hat sich geändert.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-tool-play.webp"><img src="../img/tracksets-tool.webp" width="1280" height="740" loading="lazy" alt="Die Werkstatt auf Spursets, mit dem Marine in der Ansicht, von links vorn gesehen. Das Panel listet ein Set auf, TrackSet, über einer Tabelle von Animationen und einem Baum von Knoten."></a>
+  <figcaption><span class="ui">Werkstatt</span>, <span class="ui">Spursets</span>, <span class="ui">Hinzufügen</span>. Der Clip beginnt in <span class="ui">Animationen</span>: Die Aufnahme kommt unterwegs durch diesen Arbeitsbereich und sieht sich das Skelett an. Sie ändert dort nichts.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-panel.webp" width="414" height="928" loading="lazy" alt="Das Panel Spursets mit einem neuen Set: die Schaltflächen Hinzufügen, Entfernen und SC2-Prioritäten; eine Liste mit der einen Zeile TrackSet, 0 Spuren, 0 Anims; ein Feld Name, in dem TrackSet steht; eine Tabelle mit den Spaltenköpfen Animation, Set und Standard, mit einem Kästchen vor jeder Animation und einer 0 in der letzten Spalte; und unter Spuren zwei Schaltflächen, ein Kästchen namens Nur Mitglieder, ein Filter und ein Baum, der mit Rifle01bone, Omni01, Bone_Root beginnt.">
+    <figcaption>Das Panel, mit einem leeren Set.</figcaption>
+  </figure>
+  <div>
+    <p>Das Panel hat drei Teile, einen unter dem anderen.</p>
+    <ul>
+      <li><strong><span class="ui">Spursets</span></strong> listet die Sets des Modells auf, jedes mit der Zahl der Spuren, die es enthält, und der Zahl der Animationen, die es abspielen. Ein Klick wählt ein Set, und die zwei Teile darunter handeln von dem Set, das gewählt ist. <span class="ui">Name</span>, unter der Liste, ist sein Name.</li>
+      <li><strong><span class="ui">Von Animationen verwendet</span></strong> listet jede Animation des Modells auf, jede mit einem Kästchen zum Anhaken und zwei Zahlen. Das ist Schritt 5.</li>
+      <li><strong><span class="ui">Spuren</span></strong> sind die Knoten des Modells als Baum, mit einem Kästchen vor jedem. Das ist Schritt 4.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="tracks">4. Die Spuren der Beine</h2>
+<p>Die Beine des Marines sind sieben Knoten: <code>Bone_Pelvis</code>, darunter auf der einen Seite <code>Bone_Leg1_L</code>, <code>Bone_Leg2_L</code> und <code>Bone_Foot_L</code> und auf der anderen <code>Bone_Leg1_R</code>, <code>Bone_Leg2_R</code> und <code>Bone_Foot_R</code>. Das Becken liegt unter <code>Bone_Root</code>, der dritten Zeile des Baums. Der Tooltip von <span class="ui">Spuren</span> sagt, wie sie ins Set kommen: „Die Spuren anhaken, die dieses Set enthält. Das Kästchen eines Knotens nimmt alle seine Spuren; einen Knoten öffnen, um sie einzeln zu wählen.“</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-tracks-play.webp"><img src="../img/tracksets-tracks.webp" width="414" height="928" loading="lazy" alt="Das Panel Spursets nach dem letzten Häkchen: das Set TrackSet bei 14 Spuren, 0 Anims, und im Baum der Knoten des rechten Fußes, bei dem Position und Rotation angehakt sind und Skalierung nicht."></a>
+    <figcaption>Sieben Knoten, je zwei Häkchen. Der Baum ist schmal und schneidet die Namen der zwei Füße ab.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Klicke auf den Pfeil vor <code>Bone_Root</code>. Darunter öffnen sich drei Zeilen, <span class="ui">Position</span>, <span class="ui">Rotation</span> und <span class="ui">Skalierung</span>. Das sind die eigenen Spuren des Knotens, und jede sagt, wie viele Animationen sie keyen, etwa „in 9 gekeyt“. Hake sie nicht an. Nach ihnen kommen die Kinder des Knotens, <code>Bone_Pelvis</code> und <code>Bone_Chest</code>.</li>
+      <li>Klicke auf den Pfeil vor <code>Bone_Pelvis</code> und hake seine <span class="ui">Position</span> und seine <span class="ui">Rotation</span> an. Lass seine <span class="ui">Skalierung</span>, bei der <span class="ui">nicht gekeyt</span> steht, aus. Das Kästchen vor dem Namen des Knotens bekommt ebenfalls ein Häkchen, und in der Zeile des Sets oben im Panel steht „2 Spuren, 0 Anims“.</li>
+      <li>Tue dasselbe für die anderen sechs. <code>Bone_Leg1_L</code> und <code>Bone_Leg1_R</code> liegen unter dem Becken, jedes <code>Bone_Leg2</code> unter seinem <code>Bone_Leg1</code> und jeder Fuß unter seinem <code>Bone_Leg2</code>. Der Baum zeigt etwa zehn Zeilen auf einmal, drehe also unterwegs das Mausrad darüber.</li>
+      <li>Sind alle sieben erledigt, steht in der Zeile des Sets „14 Spuren, 0 Anims“. Die Aufnahme dreht das Mausrad dann bis ans Ende des Baums und zurück an seinen Anfang.</li>
+    </ol>
+    <div class="note"><p><strong>Die zwei Zahlen neben dem Namen eines Knotens</strong> zählen die Spuren des Knotens: zuerst die, die im Set sind, dann alle, die das Modell für den Knoten hat. Eine Spur, die keine Animation keyt, ist nicht darunter, bis sie angehakt wird, und das Häkchen macht sie zu einer der Spuren des Modells. Also steht beim Becken vor diesem Schritt 0/1 und danach 2/2. Bei seiner <span class="ui">Position</span>, die keine Animation keyt, steht dann „in 0 gekeyt“, während bei seiner <span class="ui">Skalierung</span>, die ohne Häkchen bleibt, weiter <span class="ui">nicht gekeyt</span> steht.</p></div>
+    <div class="note"><p><strong>Das Kästchen vor dem Namen eines Knotens</strong> nimmt mit einem Druck alle Spuren des Knotens, und die <span class="ui">Skalierung</span> ist eine davon. Die Aufnahme will von jedem Knoten zwei Spuren und hakt sie einzeln an.</p></div>
+  </div>
+</div>
+
+<h2 id="uses">5. Die Animationen, die es abspielen</h2>
+<p><span class="ui">Von Animationen verwendet</span> listet die zehn Animationen des Marines auf. Der Tooltip dazu: „Eine angehakte Animation spielt die Spuren dieses Sets auf einer eigenen Ebene mit der Priorität des Sets ab und alle anderen Spuren mit ihrer Standardpriorität. Laufen zwei Animationen gleichzeitig, spielt jede Spur die, in der sie die höhere Priorität hat.“</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-uses-play.webp"><img src="../img/tracksets-uses.webp" width="414" height="928" loading="lazy" alt="Das Panel Spursets, die Tabelle der Animationen an ihren Anfang zurückgescrollt: Stand, Stand - 2, Attack, Death, Decay Flesh, Walk und Stand Ready, jede angehakt, mit einer 1 unter Set und einer 0 unter Standard, und in der Zeile des Sets steht 14 Spuren, 10 Anims."></a>
+    <figcaption>Zehn Häkchen, jedes mit einer Priorität von 1 für das Set und einem Standard von 0.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Hake <code>Stand</code> an. In seiner Zeile erscheint in der Spalte <span class="ui">Set</span> eine 1, neben der 0 in der Spalte <span class="ui">Standard</span>. Ein Häkchen gibt dem Set eine Priorität, die um eins über dem Standard der Animation liegt.</li>
+      <li>Die zwei Spalten, in ihren eigenen Tooltips. <span class="ui">Set</span>: „Die Priorität, mit der diese Animation die Spuren des Sets abspielt.“ <span class="ui">Standard</span>: „Die Priorität, mit der diese Animation alle anderen Spuren abspielt: das Standard-Spurset.“</li>
+      <li>Hake die anderen neun an: <code>Stand - 2</code>, <code>Attack</code>, <code>Death</code>, <code>Decay Flesh</code>, <code>Walk</code> und <code>Stand Ready</code>, und dann, nach einem Dreh am Mausrad über der Tabelle, <code>Spell</code>, <code>Portrait</code> und <code>Decay</code>. In der Zeile des Sets steht „14 Spuren, 10 Anims“.</li>
+    </ol>
+    <div class="note"><p><strong>Wer diese Häkchen liest.</strong> Der StarCraft-II-Export. Für jede angehakte Animation schreibt er die Spuren des Sets als eigene Ebene, mit der Priorität aus der Spalte <span class="ui">Set</span>, und das Spiel spielt dann jede Spur aus der Animation ab, die für sie die höhere Priorität hat. Eine Warcraft-III-Datei hat nichts dergleichen. Das Werkzeug <span class="ui">Animationsebenen</span> liest in den folgenden Schritten, welche Spuren das Set enthält, und sieht nicht auf diese Häkchen.</p></div>
+  </div>
+</div>
+
+<h2 id="name">6. Das Set benennen</h2>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-name-play.webp"><img src="../img/tracksets-name.webp" width="414" height="345" loading="lazy" alt="Der obere Teil des Panels Spursets: das Set, aufgelistet als LowerBody, 14 Spuren, 10 Anims, das Feld Name, in dem LowerBody steht, und die ersten zwei Animationen der Tabelle, beide angehakt."></a>
+    <figcaption><code>LowerBody</code>, über <code>TrackSet</code> getippt.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Klicke in das Feld neben <span class="ui">Name</span>, unter der Liste der Sets. Markiere, was darin steht, und tippe <code>LowerBody</code>.</li>
+      <li>Drücke <kbd>Eingabe</kbd> oder klicke irgendwo außerhalb des Felds: Der Name wird übernommen, wenn das Feld verlassen wird. Die Zeile des Sets in der Liste beginnt nun mit <code>LowerBody</code>.</li>
+    </ol>
+    <p>Der Tooltip des Felds sagt, wozu der Name in einer Datei dient: „Der Name des Sets. Der Export benennt seine Ebene nach Animation und Set, etwa Walk_LowerBody.“ Auf dieser Seite ist es der Name, unter dem das Set im nächsten Werkzeug erscheint.</p>
+  </div>
+</div>
+
+<h2 id="main">7. Animationsebenen, und eine Hauptanimation</h2>
+<p>Das Set ist fertig. <span class="ui">Animationsebenen</span> ist das Werkzeug, das es verwendet: „Andere Animationen über eine Hauptanimation legen, jede über einen Teil ihrer Spuren und mit einem Gewicht, das über die Zeit gekeyt wird, und dann das, was das Ansichtsfenster zeigt, in eine neue Animation backen.“</p>
+<ol>
+  <li>Öffne das Auswahlfeld <span class="ui">Werkzeug</span> und wähle <span class="ui">Animationsebenen</span>. Das Panel bietet ein Auswahlfeld an, <span class="ui">Hauptanimation</span>, und unter der Ansicht öffnet sich eine Leiste mit einem Zeitlineal.</li>
+  <li>Öffne dieses Auswahlfeld, in dem <span class="ui">Animation wählen</span> steht, und wähle <code>Attack</code>. Der Tooltip des Auswahlfelds: „Die Animation, über die die Ebenen gelegt werden: jede Spur mit vollem Gewicht innerhalb ihres Balkens, außerhalb die Ruhehaltung“.</li>
+  <li>Das Panel füllt sich: eine <span class="ui">Länge</span> von 867 ms, eine Liste von Ebenen, in der nichts steht, und am Fuß, unter <span class="ui">Backen</span>, der Name, den das Ergebnis bekommen wird, <code>Attack Überlagert</code>. Die Leiste hat zwei Balken, die neue Animation in Rot über der Hauptanimation in Violett. Der Marine feuert im Stehen, immer wieder.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-main-play.webp"><img src="../img/tracksets-main.webp" width="1280" height="785" loading="lazy" alt="Animationsebenen mit einer Hauptanimation: der Marine von vorn, feuernd, beide Füße aufgesetzt, im Panel stehen Attack, eine Länge von 867 ms und Noch keine Ebenen, und unter der Ansicht eine Leiste mit einem roten Balken namens Attack Überlagert über einem violetten namens Attack."></a>
+  <figcaption><span class="ui">Animationsebenen</span>, und <code>Attack</code> als <span class="ui">Hauptanimation</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Warum der Angriff die Hauptanimation ist.</strong> Die neue Animation übernimmt ihre Einstellungen von der Hauptanimation, und ob sie in einer Schleife spielt, ist eine davon. Ein Angriff spielt einmal und eine Gehanimation in einer Schleife, also wird die Animation, die hier entsteht, einmal spielen, wie es ein Angriff tut.</p></div>
+
+<h2 id="walk">8. Die Gehanimation darüberlegen</h2>
+<ol>
+  <li>Öffne <span class="ui">Ebene hinzufügen</span> und wähle <code>Walk</code>: „Eine weitere Animation des Modells über die Hauptanimation legen“.</li>
+  <li>Der Marine geht nun auf der Stelle. Eine Ebene kommt mit vollem Gewicht, über jeder Spur, also hat die Gehanimation den ganzen Körper, samt Armen und Gewehr. Ab und zu zeigt sich noch ein Mündungsfeuer. In der Zeile der Ebene in der Liste der Ebenen steht <code>Walk</code> · <span class="ui">Alle Spuren</span>.</li>
+  <li>Unter der Liste öffnen sich die eigenen Zeilen der Ebene, und die Leiste bekommt einen dritten Balken, in Orange. Bei <span class="ui">Länge</span> steht 833 ms, ein Zyklus der Gehanimation, gegenüber den 867 des Angriffs. <span class="ui">Wiederholen</span> kommt angehakt, weil <code>Walk</code> eine Animation ist, die in einer Schleife spielt: „Nach einem Zyklus beginnt die Animation von vorn; aus, hält sie ihren letzten Frame“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-walk-play.webp"><img src="../img/tracksets-walk.webp" width="1280" height="785" loading="lazy" alt="Animationsebenen mit einer Ebene: der Marine mitten im Schritt, mit Mündungsfeuer an seinem Gewehr, das Panel listet die Ebene Walk über Alle Spuren auf, mit ihren Zeilen und einer flachen Gewichtslinie, und auf der Leiste drei Balken, rot, violett und orange."></a>
+  <figcaption><span class="ui">Ebene hinzufügen</span>, <code>Walk</code>. Der ganze Körper geht.</figcaption>
+</figure>
+
+<h2 id="layer">9. Der Ebene das Set geben</h2>
+<ol>
+  <li>Suche unter den Zeilen der Ebene die Zeile <span class="ui">Spuren</span>, in der <span class="ui">Alle Spuren</span> steht. Der Tooltip dazu: „Welche Spuren der Animation die Ebene legt: alle, die eines Spursets (im Werkzeug Spursets angelegt) oder eine der eigenen Teilspuren der Animation. Eine Spur, die sie nicht keyt, bleibt den Ebenen darunter“.</li>
+  <li>Öffne das Auswahlfeld. Es bietet zweierlei an: <span class="ui">Alle Spuren</span> und „Spurset: LowerBody“, das Set aus Schritt 6. Wähle das Set.</li>
+  <li>Der Oberkörper kehrt zum Angriff zurück, und der Marine geht, während er feuert. Die Ebene legt nun die vierzehn Spuren des Sets und keine anderen. Die Beine gehören der Gehanimation, und jede andere Spur bleibt dem überlassen, was unter der Ebene liegt: dem Angriff.</li>
+  <li>Die Zeile der Ebene in der Liste endet nun mit „Spurset: LowerBody“, und ihr Balken auf der Leiste heißt <code>Walk (LowerBody)</code>. Drehe die Ansicht zur Seite, während es spielt, wie es die Aufnahme tut.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-layer-play.webp"><img src="../img/tracksets-layer.webp" width="1280" height="785" loading="lazy" alt="Animationsebenen mit der Ebene auf dem Spurset: der Marine von seiner linken Seite gesehen, das Gewehr waagerecht gehalten und die Beine im Schritt auseinander, im Panel die Zeile Walk, Spurset: LowerBody, und der orangefarbene Balken auf der Leiste heißt Walk (LowerBody)."></a>
+  <figcaption><span class="ui">Spuren</span>, das Set, und ein Blick von der Seite.</figcaption>
+</figure>
+
+<h2 id="fill">10. Die Gehanimation bis zum Ende des Angriffs laufen lassen</h2>
+<p>Die Gehanimation ist 833 ms lang und der Angriff 867. Hinter dem Ende ihres Balkens legt eine Ebene nichts, also würden die Beine für die letzten 34 ms wieder dem Angriff gehören.</p>
+<ol>
+  <li>Drücke die quadratische Schaltfläche neben der Anzeige der Leiste, <span class="ui">Einpassen</span>: „Alle Balken in die Leiste einpassen. Das Mausrad zoomt; Umschalt+Mausrad oder die mittlere Taste schwenkt“. Das Lineal läuft nun von 0 bis .85, und die drei Balken sind ganz zu sehen. Der orangefarbene endet ein wenig vor den anderen zwei.</li>
+  <li>Ziehe das rechte Ende des orangefarbenen Balkens nach rechts. Eine Beschriftung am Zeiger nennt Start, Länge und Tempo des Balkens, während du ziehst, und der Name des Balkens zählt seine Zyklen mit. Lass los, wo die anderen zwei Balken enden, wenn in der Beschriftung bei <span class="ui">Länge</span> 0.867 s steht. Ziehst du darüber hinaus, folgt der rote Balken, weil die neue Animation dort endet, wo der letzte Balken endet: Die Aufnahme kommt bis 0.874 s und geht zurück.</li>
+  <li>Der Balken heißt nun <code>Walk (LowerBody) ×1.04</code>, und in den Zeilen der Ebene steht bei <span class="ui">Länge</span> 867 ms, während bei <span class="ui">Tempo</span> weiter 100 % steht. Die Gehanimation ist nicht langsamer. Sie läuft bis zu ihrem Ende und beginnt, weil <span class="ui">Wiederholen</span> angehakt ist, für die letzten 34 ms von vorn.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-fill-play.webp"><img src="../img/tracksets-fill.webp" width="1280" height="410" loading="lazy" alt="Die untere Hälfte des Fensters nach dem Ziehen: die Beine des Marines im Schritt, die Leiste mit ihrem roten, ihrem violetten und ihrem orangefarbenen Balken, die alle an derselben Stelle enden, der orangefarbene namens Walk (LowerBody) ×1.04, und daneben die Zeilen der Ebene mit einer Länge von 867 ms und einem Tempo von 100 %."></a>
+  <figcaption><span class="ui">Einpassen</span>, und der Balken der Gehanimation, auf die Länge des Angriffs ausgezogen.</figcaption>
+</figure>
+<div class="note"><p><strong>Zwei Wege, einen Balken länger zu machen.</strong> Der Hinweis über der Leiste nennt beide: „Balken ziehen: verschieben · Ende: wiederholen · Umschalt+Ende: skalieren · obere Ecke: überblenden · Rechtsklick: mehr“. Das Ziehen an einem Ende wiederholt die Animation, wie hier. Dasselbe Ziehen bei gedrücktem <kbd>Umschalt</kbd> streckt sie, bis sie passt, und <span class="ui">Tempo</span> ändert sich mit.</p></div>
+
+<h2 id="bake">11. Benennen und backen</h2>
+<p>Was in der Ansicht spielt, wird ausgerechnet, während du zusiehst. Ein Backen schreibt es ins Modell, als neue Animation neben den anderen zehn.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-bake-play.webp"><img src="../img/tracksets-bake.webp" width="414" height="190" loading="lazy" alt="Der Fuß des Panels der Animationsebenen nach dem Backen: der Name Walk Attack, eine bernsteinfarbene Zeile darüber, dass eine andere Animation diesen Namen hat, die Schaltfläche Als neue Animation backen und die Zeile 'Walk Attack' gebacken: 39 Spuren, 1266 Keys."></a>
+    <figcaption>Der Name, die Schaltfläche und die Antwort. Der Clip lässt das meiste Tippen weg.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Unter <span class="ui">Backen</span>, am Fuß des Panels, enthält ein Feld den Namen, den die neue Animation bekommen wird: <code>Attack Überlagert</code>. Klicke hinein, markiere den Namen und tippe <code>Walk Attack</code>. Der rote Balken auf der Leiste übernimmt den Namen, während du tippst.</li>
+      <li>Drücke <span class="ui">Als neue Animation backen</span>: „Das, was das Ansichtsfenster über die ganze Länge zeigt, in eine neue Animation schreiben, in einem Rückgängig-Schritt. Die Ebenen bleiben, um erneut zu backen“.</li>
+      <li>Eine Zeile unter der Schaltfläche antwortet: „'Walk Attack' gebacken: 39 Spuren, 1266 Keys“.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Die bernsteinfarbene Zeile.</strong> In dem Moment, in dem das Backen fertig ist, erscheint über der Schaltfläche eine Zeile: „Eine andere Animation hat diesen Namen; das Spiel wählt nach Seltenheit zwischen ihnen“. Das Feld enthält noch den Namen, der eben verwendet wurde, und eine Animation dieses Namens gibt es nun. Es ist eine Bemerkung über ein zweites Backen unter demselben Namen, und sie hält nichts auf. Dieselbe Zeile erscheint einen Moment lang beim Tippen, solange im Feld <code>Walk</code> steht.</p></div>
+<div class="note"><p><strong>Was wem gehört.</strong> <code>Walk Attack</code> ist eine gewöhnliche Animation: Keys auf 39 Spuren, und nichts darin braucht ein Set oder eine Ebene, um zu spielen. Das Set gehört dem Modell und wird mit ihm gespeichert. Die Ebenen gehören dem Werkzeug: Sie bleiben, wie sie sind, solange der Tab offen ist, zum Ändern und erneuten Backen, und eine gespeicherte Datei behält sie nicht.</p></div>
+
+<h2 id="preview">12. Abspielen</h2>
+<ol>
+  <li>Wähle in der Seitenleiste <span class="ui">Vorschau</span>.</li>
+  <li>Öffne die Liste <span class="ui">Animation</span> im Menüband und drehe das Mausrad bis an ihr Ende. <code>Walk Attack</code> ist der letzte Eintrag, nach <code>Decay</code>. Wähle ihn.</li>
+  <li>Der Marine geht und feuert, und hinter ihm zeigen sich Fußabdrücke auf dem Boden. Drehe die Ansicht um ihn herum, während es spielt.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-preview-play.webp"><img src="../img/tracksets-preview.webp" width="1280" height="740" loading="lazy" alt="Die Vorschau beim Abspielen von Walk Attack, aus der Ferne gesehen: der Marine mitten im Schritt, nach links feuernd, mit Mündungsfeuer, und eine Reihe von Fußabdrücken auf dem Boden hinter ihm."></a>
+  <figcaption><span class="ui">Vorschau</span>, die Liste <span class="ui">Animation</span>, und <code>Walk Attack</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>Die Fußabdrücke gehören der Gehanimation.</strong> Ein Backen nimmt die Ereignisse der Hauptanimation und jeder Ebene in die neue Animation mit. Die Gehanimation des Marines markiert jeden Schritt mit einem Fußabdruck, also tut <code>Walk Attack</code> es auch.</p></div>
+
+<h2 id="save">Dann speichern</h2>
+<div class="note warn"><p><strong>Die Aufnahme hört hier auf, ohne zu speichern.</strong> Der Punkt ist noch am Namen des Tabs, und den Tab zu schließen würde das Set und die neue Animation verlieren.</p></div>
+<ol>
+  <li>Drücke <span class="ui">Speichern</span> im Menüband (<kbd>Strg</kbd>+<kbd>S</kbd>). Das Modell kam aus dem Spiel und hat noch keine eigene Datei, also fragt das erste Speichern nach einem Namen. Der Tooltip dazu: „Das Modell als WEM-Datei (.wem) speichern; spätere Speichervorgänge schreiben ohne Nachfrage dorthin“. Eine <code>.wem</code> behält das Set, mit seinen Spuren, seinen Häkchen und seinen Zahlen.</li>
+  <li>Für eine Datei, die das Spiel liest, drücke <span class="ui">Exportieren</span> und wähle <span class="ui">Als MDX exportieren</span>. Eine <code>.mdx</code> hat keinen Platz für ein Spurset, und dadurch geht nichts verloren: <code>Walk Attack</code> wird als eine weitere Animation geschrieben.</li>
+</ol>
+<p>So oder so bleiben die eigenen Dateien des Spiels, wie sie waren. Das Modell wurde aus seinen Archiven gelesen, und was du speicherst, ist eine Datei von dir.</p>
+
+<h2 id="next">Wie es weitergeht</h2>
+<p>Ein Modell kann mehrere Sets enthalten, und eine Ebene nimmt ein beliebiges davon: einen Oberkörper, der winkt, während die Beine gehen, einen Kopf, der sich dreht, während irgendeine andere Animation spielt. Eine Ebene hat außerdem ein Gewicht, das sich über die Zeit ändern kann. <a href="tutorial-attack.html">Ein Angriff für den Ritter</a> nutzt das, um einen geliehenen Angriff in die eigene Kampfstellung des Ritters zu überblenden.</p>
+<p>Für ein Modell, das nach StarCraft II geht, sind die Schritte 3 bis 6 alles. <span class="ui">Als M3 exportieren</span> schreibt die Sets, und das Spiel legt beim Abspielen eine Animation über eine andere, ohne Backen. <span class="ui">SC2-Prioritäten</span> gibt jeder Animation den Standard, den die eigenen Werkzeuge dieses Spiels ihr geben würden: „Die Standardpriorität jeder Animation aus ihrem Namen setzen, wie es die StarCraft II Art Tools tun: Stand 3, Walk 5, Attack 9, Death 11, GL-Schleifen 12.“ Die Seite Werkstatt listet jedes Bedienelement der zwei Werkzeuge auf, unter <a href="workshop.html#track-sets">Spursets</a> und <a href="workshop.html#anim-layers">Animationsebenen</a>.</p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm und Diablo III sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes+ ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

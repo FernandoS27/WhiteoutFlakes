@@ -248,8 +248,9 @@ struct ConvertOptions {
     std::filesystem::path saveMdxPath;
     /// Hiveworkshop MDL rather than the engine-faithful dialect; `.mdl` only.
     bool saveMdxHive = false;
-    /// Write the referenced textures beside the model, keeping each one's
-    /// format (Save As's own default; the dialog can convert them).
+    /// Write the referenced textures that are not the game's own beside the
+    /// model, keeping each one's format (Save As's own default; the dialog can
+    /// convert them).
     bool saveMdxTextures = false;
     /// The World of Warcraft skin profile a held document writes.
     u32 saveMdxSkinProfile = 0;

@@ -40,6 +40,10 @@
   "attack.title": "騎士的攻擊",
   "attack.text": "騎士有劍，卻沒有可以揮它的動畫。從 Warcraft III 的劍聖那裡借來兩個攻擊動畫，在兩端混進騎士自己的架勢，再刪減成可以動手處理的關鍵影格。然後手動讓雙手都握住劍，把劍身轉成劈砍的方向，再把一隻腳從地面裡抬出來。",
   "attack.meta": "{{UIT:ribbon.mode.workshop}}與{{UIT:ribbon.mode.animations}} · 二十二個步驟 · 需要帶有 Definitive Edition 美術資源的 Warcraft III；騎士就在範例資料夾裡，做之前和做之後的都有",
+  "tracksets.alt": "從它右側看到的 Warcraft III 陸戰隊員，朝左開火，槍口閃著火光，雙腿分開，正跨步到一半。",
+  "tracksets.title": "陸戰隊員的軌道集",
+  "tracksets.text": "Warcraft III 的陸戰隊員開火時站在原地，行走時則不開火。這裡要給它雙腿的軌道一個自己的名稱，也就是一個軌道集，只在這些軌道上把行走疊在攻擊之上，再由一次烘焙把結果寫成新動畫：一個邊走邊開火的陸戰隊員。",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · 十二個步驟 · 需要 Warcraft III",
 
   "how.p1": "這些步驟是跟著錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。如果你還不熟悉視窗的各個部分，請先讀<a href=\"index.html\">視窗</a>和<a href=\"navigation.html\">在檢視中移動</a>。"
 }

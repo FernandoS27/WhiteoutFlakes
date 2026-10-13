@@ -411,9 +411,9 @@ ExportOutcome ModelExportService::ExportMdx(const std::filesystem::path& outPath
                                      io::MdxVersionForWemProfile(options.profile), report.formatId.c_str(),
                                      static_cast<double>(report.scale), io::PathToUtf8(outPath).c_str()));
     if (options.textures)
-        outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused",
+        outcome.summary.push_back(Format("Textures: %d exported, %d skipped, %d failed, %d unused, %d the game's own",
                                          report.textures.exported, report.textures.skipped, report.textures.failed,
-                                         report.textures.unused));
+                                         report.textures.unused, report.textures.inGame));
     if (!report.lods.empty())
         outcome.summary.push_back(Format("Levels of detail: %s", report.lods.c_str()));
     if (!report.keys.empty())

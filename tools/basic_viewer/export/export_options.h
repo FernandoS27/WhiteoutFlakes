@@ -56,9 +56,10 @@ struct MdxExportOptions {
     ::whiteout::models::wem::ProfileId profile = ::whiteout::models::wem::ProfileId::Wc3Reforged;
     /// Convert the textures to the container the profile reads and write them beside it.
     bool textures = true;
-    /// A folder put in front of every texture path the export writes (UTF-8,
-    /// either slash), e.g. `war3mapImported\` to match the World Editor's
-    /// import folder. The files land under it beside the model too.
+    /// A folder put in front of the path of every texture the export writes
+    /// (UTF-8, either slash), e.g. `war3mapImported\` to match the World
+    /// Editor's import folder. The files land under it beside the model too.
+    /// The game's own textures are not written, and keep their names.
     std::string texturePrefix;
     EffectCardBake effectCards = EffectCardBake::Flipbook;
     FlipbookRate flipbookRate = FlipbookRate::Medium;

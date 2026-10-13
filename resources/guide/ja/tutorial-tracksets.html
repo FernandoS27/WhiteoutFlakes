@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チュートリアル：マリーンのトラックセット - WhiteoutFlakes+ ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">左手で使う場合</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">2 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#anim-transfer">アニメーション転送</a>
+<a class="sec" href="workshop.html#track-sets">トラックセット</a>
+<a class="sec" href="workshop.html#pose-stages">ポーズステージ</a>
+<a class="sec" href="workshop.html#anim-layers">アニメーションレイヤー</a>
+<a class="sec" href="workshop.html#reduce-keys">キーを削減</a>
+<a class="sec" href="workshop.html#soft-body">ソフトボディ</a>
+<a class="sec" href="workshop.html#scene-rescale">シーンのスケール変更</a>
+<a class="sec" href="workshop.html#scene-merge">シーンの結合</a>
+<a class="sec" href="workshop.html#fracture">破砕</a>
+<a class="sec" href="workshop.html#extents">範囲</a>
+<a class="sec" href="workshop.html#portrait">ポートレート作成</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のマテリアルと法線</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#material">4. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">5. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">6. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#look">7. 別の 2 通りの表示で見る</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線とタンジェント</a>
+<a class="sec" href="tutorial-materials.html#save">10. 全体を見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>ウォーターエレメンタルのソフトボディ</a>
+<a class="sec" href="tutorial-soft.html#tools">使うもの</a>
+<a class="sec" href="tutorial-soft.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 編集モードに入り、ツールへ</a>
+<a class="sec" href="tutorial-soft.html#points">3. 柔らかくする部分を選ぶ</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. ランプ</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. リップルを、すべてのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#squash">6. スクワッシュとストレッチを、7 つのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. ジグルを、歩行と攻撃に</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 攻撃には、もっと強いスクワッシュとストレッチを</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 水たまりからの誕生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. スウェイを、Stand 2 に</a>
+<a class="sec" href="tutorial-soft.html#blob">11. ウォブルとブロブを、Stand 3 に</a>
+<a class="sec" href="tutorial-soft.html#death">12. 滴り落ちる死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. ベイクする</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 再生する</a>
+<a class="sec" href="tutorial-soft.html#save">15. 保存する</a>
+<a class="sec" href="tutorial-soft.html#bones">16. ボーンを見る</a>
+<a class="sec" href="tutorial-soft.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>騎士の手に持たせる剣</a>
+<a class="sec" href="tutorial-sword.html#tools">使うもの</a>
+<a class="sec" href="tutorial-sword.html#open">1. 騎士を開く</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 剣のボーンを見つける</a>
+<a class="sec" href="tutorial-sword.html#link">3. 剣を両手にリンクする</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 剣が手についていくのを見る</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 柄をこぶしに収める</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 次のアニメーション：キーをコピー</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 残りのすべて：キーをマルチコピー</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. リンクにキーを打てるようにする</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1 では両手で</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1：手が剣を放す</a>
+<a class="sec" href="tutorial-sword.html#physics">11. サンプルの物理にあるもの</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 死亡をシミュレートする</a>
+<a class="sec" href="tutorial-sword.html#bake">13. ベイクする</a>
+<a class="sec" href="tutorial-sword.html#keys">14. キーになった死亡</a>
+<a class="sec" href="tutorial-sword.html#save">15. 保存する</a>
+<a class="sec" href="tutorial-sword.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>騎士の攻撃</a>
+<a class="sec" href="tutorial-attack.html#tools">使うもの</a>
+<a class="sec" href="tutorial-attack.html#open">1. 騎士を開く</a>
+<a class="sec" href="tutorial-attack.html#donor">2. ドナーを選ぶ</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 試す、選ぶ、転送する</a>
+<a class="sec" href="tutorial-attack.html#main">4. メインアニメーション</a>
+<a class="sec" href="tutorial-attack.html#layer">5. その上に構えを重ねる</a>
+<a class="sec" href="tutorial-attack.html#weight">6. ウェイト</a>
+<a class="sec" href="tutorial-attack.html#play">7. 再生して、あらゆる側から見る</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 名前を付けて、ベイクする</a>
+<a class="sec" href="tutorial-attack.html#second">9. 2 つ目の攻撃</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. キーを削減</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 剣のボーンを見つける</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 最初から最後まで、両手で</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 刃が先に進むように、刀身を回す</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 始まったところで終わらせる</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 前の足：持ち上げる</a>
+<a class="sec" href="tutorial-attack.html#between">16. 間のフレーム</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 着地</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 2 つ目の攻撃：回転だけ</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 刀身を斬撃に沿わせる</a>
+<a class="sec" href="tutorial-attack.html#again">20. もう一度削減する</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. シーケンス</a>
+<a class="sec" href="tutorial-attack.html#save">22. 保存する</a>
+<a class="sec" href="tutorial-attack.html#next">次にすること</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>マリーンのトラックセット</a>
+<a class="sec" href="tutorial-tracksets.html#tools">使うもの</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. マリーンを開く</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. 編集モードに入る</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. 「トラックセット」ツールと、セット 1 つ</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. 脚のトラック</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. セットを再生するアニメーション</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. セットに名前を付ける</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. 「アニメーションレイヤー」と、メインアニメーション</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. その上に歩行を重ねる</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. レイヤーにセットを与える</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. 歩行を攻撃の終わりまで延ばす</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. 名前を付けて、ベイクする</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. 再生する</a>
+<a class="sec" href="tutorial-tracksets.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-tracksets.html#next">次にすること</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-tracksets">
+<p class="eyebrow">チュートリアル</p>
+<h1>チュートリアル：マリーンのトラックセット</h1>
+<p class="standfirst">Warcraft III のマリーンには、撃つアニメーションと、歩くアニメーションがあります。このページでは、その両方を同時に行う 3 つ目を作ります。トラックセットが脚のトラックに名前を付け、<span class="ui">アニメーションレイヤー</span>がそれらのトラックだけで攻撃の上に歩行を重ね、ベイクがその結果を新しいアニメーションとして書き込みます。12 のステップがあり、そのほとんどは<span class="ui">ワークショップ</span>で行います。それぞれに再生できるクリップが付いています。</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/tracksets-before-play.webp"><img src="../img/tracksets-before.webp" width="540" height="432" loading="lazy" alt="正面から見たマリーン。赤い重装甲の兵士で、頭を布のフードで覆い、その上に丸いランプが 2 つある。両足を接地させて立ったまま、腰の位置で水平に構えたライフルを撃っている。"></a>
+    <figcaption>作業前：<code>Attack</code>。マリーンは、その場に立ったまま撃ちます。</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/tracksets-after-play.webp"><img src="../img/tracksets-after.webp" width="540" height="432" loading="lazy" alt="右側から見たマリーン。左へ向けて撃っていて、銃口に閃光があり、一歩を踏み出す途中で両脚を前後に開いている。"></a>
+    <figcaption>作業後：<code>Walk Attack</code>。体は攻撃のもので、脚は歩行のものです。</figcaption>
+  </figure>
+</div>
+<p>アニメーションは、<strong>トラック</strong>でできています。トラックは、時間とともに変わる 1 つのものです。ボーンがどこにあるか、あるいはどう回転しているか、です。歩行には、それが動かすものすべてにトラックがあり、攻撃も同じです。そして、原則として、アニメーションは丸ごと再生されます。そのすべてのトラックか、1 本もなしか、です。</p>
+<p><strong>トラックセット</strong>は、モデルが持つすべてのトラックの中から選び出して、名前を付けたトラックのグループです。ここでは、脚がそれにあたります。骨盤、両方の太もも、両方のすね、両足それぞれの位置と回転で、合わせて 14 本のトラックです。脚に専用の名前があれば、体の残りの部分が別のアニメーションを続けている間に、脚を 1 つのアニメーションに任せられます。</p>
+<p>StarCraft II は、再生しながらそれを行い、プログラムの StarCraft II への書き出しは、そのゲームが読めるようにトラックセットを書き込みます。Warcraft III は、一度に 1 つのアニメーションを、そのすべてのトラックで再生するので、Warcraft III のファイルにセットがあっても、何も起こりません。そこで、このページでは、セットをプログラムの中で使います。<span class="ui">アニメーションレイヤー</span>がセットを受け取って、マリーンの歩行を、脚だけで攻撃の上に重ねます。その結果は、どのゲームでも再生できる普通のアニメーション 1 つにベイクされます。</p>
+<p>各ステップは録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。ウィンドウの各部になじみがなければ、先に<a href="index.html">ウィンドウ</a>を読んでください。このすべてを行うワークスペースについては、<a href="workshop.html">ワークショップ</a>を読んでください。</p>
+<div class="note"><p><strong>このページには、ゲームが必要です。</strong>マリーンは、ステップ 1 で Warcraft III 自身のファイルから読み出すので、ゲームが、プログラムが見つけられる場所にインストールされている必要があります。ゲームに書き戻すものは、何もありません。歩行と攻撃のあるモデルなら、ほかのどれでも代わりになります。ステップ 4 のノードの名前が違うだけで、あとは同じです。</p></div>
+<div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。クリップに音声はなく、間は短くしてあります。</p></div>
+<div class="note warn"><p><strong>琥珀色の縁取りのボックスは、注意書きです。</strong>下に 1 つ、最後にあります。録画は、保存せずに終わっています。</p></div>
+
+<h2 id="tools">使うもの</h2>
+<p><span class="ui">ワークショップ</span>のツール 2 つと、そのコントロール 6 つを、プログラム自身の言葉で示します。それぞれをいつ押すかは、下のステップで説明します。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>ツール</th><th>場所</th><th>プログラムの説明</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">トラックセット</span></td><td><span class="ui">ワークショップ</span>の、パネル上部にある<span class="ui">ツール</span>ボックス</td><td>トラックセットはまだありません。トラックセットは、アニメーションが残りの部分の上に独自のレイヤーで再生するトラックをまとめたもので、StarCraft II の分割ボディ アニメーションです。StarCraft II (.m3) への書き出しが書き込み、他の形式はすべてのトラックをまとめて再生します。</td></tr>
+      <tr><td><span class="ui">追加</span></td><td><span class="ui">トラックセット</span>パネル</td><td>新しい空のトラックセットを追加します。</td></tr>
+      <tr><td><span class="ui">トラック</span></td><td><span class="ui">トラックセット</span>パネル</td><td>このセットに含めるトラックをチェックします。ノードのボックスはそのすべてのトラックを取ります。ノードを開くと 1 つずつ選べます。</td></tr>
+      <tr><td><span class="ui">使用するアニメーション</span></td><td><span class="ui">トラックセット</span>パネル</td><td>チェックしたアニメーションは、このセットのトラックを独自のレイヤーでセットの優先度で再生し、その他のトラックは既定の優先度で再生します。2 つのアニメーションが同時に再生されるとき、各トラックは優先度の高い方を再生します。</td></tr>
+      <tr><td><span class="ui">名前</span></td><td><span class="ui">トラックセット</span>パネル</td><td>セットの名前。書き出しではレイヤーにアニメーション名とセット名を付けます (例: Walk_LowerBody)。</td></tr>
+      <tr><td><span class="ui">アニメーションレイヤー</span></td><td><span class="ui">ワークショップ</span>の、パネル上部にある<span class="ui">ツール</span>ボックス</td><td>メインのアニメーションに他のアニメーションを重ねます。それぞれトラックの一部に、時間でキーを打つウェイトで重ね、ビューポートの表示を新しいアニメーションにベイクします。</td></tr>
+      <tr><td><span class="ui">トラック</span></td><td><span class="ui">アニメーションレイヤー</span>パネルの、レイヤーの設定の行の中</td><td>レイヤーが重ねるアニメーションのトラック：すべて、トラックセット（トラックセットツールで作成）のもの、またはアニメーション自身のサブトラックのひとつ。キーのないトラックは下のレイヤーに任されます</td></tr>
+      <tr><td><span class="ui">新しいアニメーションとしてベイク</span></td><td><span class="ui">アニメーションレイヤー</span>パネルの最下部</td><td>ビューポートが全体の長さにわたって表示するものを、新しいアニメーションに書き込みます。元に戻す 1 ステップです。レイヤーは残るので再びベイクできます</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>このページは、4 つの言葉で成り立っています。<strong>トラック</strong>は、アニメーションが時間とともに変える 1 つのものです。たとえば、ボーンの回転です。<strong>トラックセット</strong>は、名前を付けたトラックのグループです。<strong>レイヤー</strong>は、別のアニメーションの上に重ねるアニメーションです。<strong>ベイク</strong>は、ビューが再生しているものを、新しいアニメーションとしてモデルに書き込みます。</p>
+<p>ここで行うことに、取り消しにくいものはありません。セット、その中のチェックの 1 つ 1 つ、そしてベイクは、どれも<span class="ui">元に戻す</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）のステップで、ゲーム自身のファイルには、決して書き込みません。</p>
+
+<h2 id="open">1. マリーンを開く</h2>
+<p>マリーンのファイルは、<code>units\critters\marine\marine.mdx</code> です。ゲームは、これを、マップの中立のクリーチャーであるクリッターのフォルダーに置いています。ゲームのオリジナルのアート、つまりプログラムが Classic と呼ぶものの一部です。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-explorer.webp" width="560" height="522" loading="lazy" alt="ストレージエクスプローラー。「Game」のボックスは Warcraft III で、「Models」と「Effects」にチェックが入り、「Filter」のボックスは空である。フォルダーのツリーでは marine が開かれ、その下に marine.mdx がある。右側には、units\critters\marine\marine.mdx というパスがあり、その下にマリーンの小さな画像がある。">
+    <figcaption>マリーンのファイルを表示した<span class="ui">ストレージエクスプローラー</span>。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>リボンの<span class="ui">ツール</span>グループの<span class="ui">ストレージ</span>を押します。ビューの上に、<span class="ui">ストレージエクスプローラー</span>が開きます。</li>
+      <li>「Game」というラベルのボックスで Warcraft III を選んだ状態で、<code>units</code>、<code>critters</code> と下りていき、<code>marine</code> まで進みます。録画のエクスプローラーは、ファイルをツリーで表示していて、以前に開いたときのまま、最初からそのフォルダーを表示して開きます。「Filter」と表示されているボックスに <code>marine</code> と入力すると、もっと早くそこへ行けます。ツリーには、一致するものを含むフォルダーだけが残ります。</li>
+      <li><code>marine.mdx</code> をクリックします。エクスプローラーの右側に、そのパスとモデルが表示されます。次に、それをダブルクリックします。マリーンは専用のタブで開いて <code>Stand</code> を再生し、ウィンドウの右上の行に、それがどこから来たかが表示されます：<code>war3.w3mod:units\critters\marine\marine.mdx</code>。</li>
+      <li>右上の × 印で、エクスプローラーを閉じます。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/tracksets-open-play.webp"><img src="../img/tracksets-open.webp" width="1280" height="740" loading="lazy" alt="開いたばかりのマリーンをプレビューで、左前の上から見たところ。赤い装甲の兵士で、幅の広いライフルを腰の位置に持っている。ビューの上にタブが 1 つある。"></a>
+  <figcaption><span class="ui">ストレージ</span>、ファイルのダブルクリック、そして × 印。</figcaption>
+</figure>
+
+<h2 id="edit">2. 編集モードに入る</h2>
+<ol>
+  <li><span class="ui">モデルを編集</span>を押します：「このモデルを編集可能なドキュメントに変換します」。その下に、変換で整理できるもののリストが開きます。そのチェックは今のままにして、<span class="ui">編集</span>を押します。</li>
+  <li>ウィンドウの左端に、<span class="ui">プレビュー</span>が点灯した状態でワークスペースのレールが現れ、マリーンは再生を続けます。ウィンドウの右上には「Warcraft III (Classic) として編集中」と表示され、そのあとに、変換が何を整理したかが続きます。録画では、何もしていなかったノード 12 個と、どのフレームでも違いを生んでいなかったキー 653 個です。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-edit-play.webp"><img src="../img/tracksets-edit.webp" width="1280" height="740" loading="lazy" alt="編集モードのウィンドウ。左端にワークスペースのレールがあり、「プレビュー」が点灯している。ビューにはマリーンがいて、右上には「Warcraft III (Classic) として編集中」という文字と、数を並べた 1 行がある。"></a>
+  <figcaption><span class="ui">モデルを編集</span>、次に<span class="ui">編集</span>。</figcaption>
+</figure>
+
+<h2 id="set">3. 「トラックセット」ツールと、セット 1 つ</h2>
+<ol>
+  <li>レールで<span class="ui">ワークショップ</span>を選びます。そのパネルは、<span class="ui">ツール</span>ボックスの最初のツールである<span class="ui">アニメーション転送</span>を選んだ状態で開きます。</li>
+  <li><span class="ui">ツール</span>ボックスを開き、<span class="ui">トラックセット</span>を選びます。パネルには、3 つのボタンと、グレーの説明文が表示されます：「トラックセットはまだありません。トラックセットは、アニメーションが残りの部分の上に独自のレイヤーで再生するトラックをまとめたもので、StarCraft II の分割ボディ アニメーションです。StarCraft II (.m3) への書き出しが書き込み、他の形式はすべてのトラックをまとめて再生します。」</li>
+  <li><span class="ui">追加</span>を押します：「新しい空のトラックセットを追加します。」<code>TrackSet</code> という名前のセットがリストに入り、その横に「0 トラック、0 アニメ」と表示され、パネルの残りの部分にも内容が入ります。タブの名前に点が付きます。セットはモデルの一部で、そのモデルが変わったからです。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-tool-play.webp"><img src="../img/tracksets-tool.webp" width="1280" height="740" loading="lazy" alt="「トラックセット」を選んだワークショップ。ビューには、左前から見たマリーンがいる。パネルには TrackSet というセットが 1 つ並び、その下に、アニメーションの表とノードのツリーがある。"></a>
+  <figcaption><span class="ui">ワークショップ</span>、<span class="ui">トラックセット</span>、<span class="ui">追加</span>。クリップは<span class="ui">アニメーション</span>から始まります。録画は、途中でこのワークスペースを通り、スケルトンを見ています。そこでは、何も変えていません。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-panel.webp" width="414" height="928" loading="lazy" alt="新しいセットが 1 つある「トラックセット」パネル。「追加」、「削除」、「SC2 優先度」のボタンがある。リストにある行は 1 つだけで、TrackSet、「0 トラック、0 アニメ」と表示されている。「名前」フィールドには TrackSet と表示されている。「アニメーション」、「セット」、「既定」という見出しの表があり、各アニメーションの前にボックスが、最後の列には 0 がある。「トラック」の下には、2 つのボタン、「メンバーのみ」という名前のボックス、フィルター、そして Rifle01bone、Omni01、Bone_Root で始まるツリーがある。">
+    <figcaption>空のセットが 1 つあるパネル。</figcaption>
+  </figure>
+  <div>
+    <p>パネルは、上から順に並ぶ 3 つの部分でできています。</p>
+    <ul>
+      <li><strong><span class="ui">トラックセット</span></strong>には、モデルのセットが並び、それぞれに、含まれているトラックの数と、それを再生するアニメーションの数が表示されます。クリックするとセットが選ばれ、下の 2 つの部分は、選ばれているセットについてのものになります。リストの下の<span class="ui">名前</span>は、そのセットの名前です。</li>
+      <li><strong><span class="ui">使用するアニメーション</span></strong>には、モデルのすべてのアニメーションが並び、それぞれに、チェックを入れるボックスと 2 つの数値があります。これは、ステップ 5 で扱います。</li>
+      <li><strong><span class="ui">トラック</span></strong>は、モデルのノードをツリーにしたもので、それぞれの前にボックスがあります。これは、ステップ 4 で扱います。</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="tracks">4. 脚のトラック</h2>
+<p>マリーンの脚は、7 個のノードです。<code>Bone_Pelvis</code> と、その下の片側にある <code>Bone_Leg1_L</code>、<code>Bone_Leg2_L</code>、<code>Bone_Foot_L</code>、そして反対側にある <code>Bone_Leg1_R</code>、<code>Bone_Leg2_R</code>、<code>Bone_Foot_R</code> です。骨盤は、ツリーの 3 行目にある <code>Bone_Root</code> の下にあります。それらをセットに入れる方法は、<span class="ui">トラック</span>のツールチップにあります：「このセットに含めるトラックをチェックします。ノードのボックスはそのすべてのトラックを取ります。ノードを開くと 1 つずつ選べます。」</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-tracks-play.webp"><img src="../img/tracksets-tracks.webp" width="414" height="928" loading="lazy" alt="最後のチェックを入れたあとの「トラックセット」パネル。セット TrackSet は「14 トラック、0 アニメ」で、ツリーでは、右足のノードの「位置」と「回転」にチェックが入り、「スケール」には入っていない。"></a>
+    <figcaption>7 個のノードに、チェックを 2 つずつ。ツリーは幅が狭く、両足の名前は途中で切れています。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li><code>Bone_Root</code> の前の矢印をクリックします。その下に、<span class="ui">位置</span>、<span class="ui">回転</span>、<span class="ui">スケール</span>の 3 行が開きます。これらはノード自身のトラックで、それぞれに、いくつのアニメーションがそのトラックにキーを打っているかが、「9 個でキーあり」のように表示されます。これらには、チェックを入れないでおきます。そのあとに、このノードの子である <code>Bone_Pelvis</code> と <code>Bone_Chest</code> が続きます。</li>
+      <li><code>Bone_Pelvis</code> の前の矢印をクリックし、その<span class="ui">位置</span>と<span class="ui">回転</span>にチェックを入れます。<span class="ui">キーなし</span>と表示されている<span class="ui">スケール</span>は、そのままにします。ノードの名前の前のボックスにもチェックが入り、パネルの上部にあるセットの行は「2 トラック、0 アニメ」という表示になります。</li>
+      <li>残りの 6 個にも、同じようにします。<code>Bone_Leg1_L</code> と <code>Bone_Leg1_R</code> は骨盤の下にあり、それぞれの <code>Bone_Leg2</code> はその <code>Bone_Leg1</code> の下に、それぞれの足はその <code>Bone_Leg2</code> の下にあります。ツリーに一度に表示されるのは 10 行ほどなので、進めながら、その上でマウスホイールを回します。</li>
+      <li>7 個すべてが済むと、セットの行は「14 トラック、0 アニメ」という表示になります。録画では、そのあと、ホイールを回してツリーの最後まで行き、先頭に戻っています。</li>
+    </ol>
+    <div class="note"><p><strong>ノードの名前の横にある 2 つの数値</strong>は、そのノードのトラックの数です。1 つ目はセットに入っているトラックの数、2 つ目はモデルがそのノードに持つすべてのトラックの数です。どのアニメーションもキーを打っていないトラックは、チェックを入れるまでその中に入らず、チェックを入れると、モデルのトラックの 1 つになります。そのため、骨盤は、このステップの前は 0/1、あとは 2/2 と表示されます。どのアニメーションもキーを打っていないその<span class="ui">位置</span>は、そのとき「0 個でキーあり」と表示され、チェックを入れずに残したその<span class="ui">スケール</span>は、<span class="ui">キーなし</span>という表示のままです。</p></div>
+    <div class="note"><p><strong>ノードの名前の前のボックス</strong>は、1 回押すだけでそのノードのトラックをすべて取り、<span class="ui">スケール</span>もその 1 つです。録画で必要なのは各ノードのトラック 2 本なので、1 つずつチェックを入れています。</p></div>
+  </div>
+</div>
+
+<h2 id="uses">5. セットを再生するアニメーション</h2>
+<p><span class="ui">使用するアニメーション</span>には、マリーンの 10 個のアニメーションが並びます。そのツールチップ：「チェックしたアニメーションは、このセットのトラックを独自のレイヤーでセットの優先度で再生し、その他のトラックは既定の優先度で再生します。2 つのアニメーションが同時に再生されるとき、各トラックは優先度の高い方を再生します。」</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-uses-play.webp"><img src="../img/tracksets-uses.webp" width="414" height="928" loading="lazy" alt="アニメーションの表を先頭まで戻した「トラックセット」パネル。Stand、Stand - 2、Attack、Death、Decay Flesh、Walk、Stand Ready が並び、どれにもチェックが入っていて、「セット」の下は 1、「既定」の下は 0 である。セットの行は「14 トラック、10 アニメ」と表示されている。"></a>
+    <figcaption>チェック 10 個。どれも、セットの優先度が 1、既定が 0 です。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li><code>Stand</code> にチェックを入れます。その<span class="ui">セット</span>の列に 1 が現れ、<span class="ui">既定</span>の列の 0 と並びます。チェックを入れると、セットには、アニメーションの既定より 1 つ高い優先度が与えられます。</li>
+      <li>2 つの列を、それぞれのツールチップの言葉で示します。<span class="ui">セット</span>：「このアニメーションがセットのトラックを再生する優先度。」<span class="ui">既定</span>：「このアニメーションがその他のトラックを再生する優先度 (既定のトラックセット)。」</li>
+      <li>残りの 9 個にもチェックを入れます。<code>Stand - 2</code>、<code>Attack</code>、<code>Death</code>、<code>Decay Flesh</code>、<code>Walk</code>、<code>Stand Ready</code>、そして、表の上でマウスホイールを回してから、<code>Spell</code>、<code>Portrait</code>、<code>Decay</code> です。セットの行は「14 トラック、10 アニメ」という表示になります。</li>
+    </ol>
+    <div class="note"><p><strong>このチェックを読むもの。</strong>読むのは、StarCraft II への書き出しです。チェックを入れたアニメーションごとに、セットのトラックを、<span class="ui">セット</span>の列の優先度で、専用のレイヤーとして書き込みます。そしてゲームは、各トラックを、そのトラックについての優先度が高いほうのアニメーションから再生します。Warcraft III のファイルには、そのようなものは何もありません。このあとのステップの<span class="ui">アニメーションレイヤー</span>は、セットにどのトラックが入っているかを読み、このチェックは見ません。</p></div>
+  </div>
+</div>
+
+<h2 id="name">6. セットに名前を付ける</h2>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-name-play.webp"><img src="../img/tracksets-name.webp" width="414" height="345" loading="lazy" alt="「トラックセット」パネルの上部。リストのセットは LowerBody、「14 トラック、10 アニメ」で、「名前」フィールドには LowerBody と表示され、表の最初の 2 つのアニメーションには、どちらもチェックが入っている。"></a>
+    <figcaption><code>TrackSet</code> の上から入力した <code>LowerBody</code>。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>セットのリストの下で、<span class="ui">名前</span>の横にあるフィールドの中をクリックします。入っている文字を選択し、<code>LowerBody</code> と入力します。</li>
+      <li><kbd>Enter</kbd> を押すか、フィールドの外のどこかをクリックします。名前は、フィールドを離れたときに確定します。リストにあるセットの行は、<code>LowerBody</code> で始まるようになります。</li>
+    </ol>
+    <p>この名前がファイルの中で何に使われるかは、フィールドのツールチップにあります：「セットの名前。書き出しではレイヤーにアニメーション名とセット名を付けます (例: Walk_LowerBody)。」このページでは、次のツールがセットをこの名前で呼びます。</p>
+  </div>
+</div>
+
+<h2 id="main">7. 「アニメーションレイヤー」と、メインアニメーション</h2>
+<p>セットができました。それを使うツールが、<span class="ui">アニメーションレイヤー</span>です：「メインのアニメーションに他のアニメーションを重ねます。それぞれトラックの一部に、時間でキーを打つウェイトで重ね、ビューポートの表示を新しいアニメーションにベイクします。」</p>
+<ol>
+  <li><span class="ui">ツール</span>ボックスを開き、<span class="ui">アニメーションレイヤー</span>を選びます。パネルには、<span class="ui">メインアニメーション</span>というボックスが 1 つあり、ビューの下には、時間のルーラーが付いたストリップが開きます。</li>
+  <li><span class="ui">アニメーションを選択</span>と表示されているそのボックスを開き、<code>Attack</code> を選びます。このボックスのツールチップ：「レイヤーを重ねる土台のアニメーション。バー内ではすべてのトラックがフルウェイト、バー外は静止ポーズです」。</li>
+  <li>パネルに、内容が入ります。<span class="ui">長さ</span>は 867 ms で、レイヤーのリストには何もなく、最下部の<span class="ui">ベイク</span>の下には、結果に付けられる名前 <code>Attack レイヤー合成</code> があります。ストリップには、バーが 2 本あります。赤い新しいアニメーションが上で、紫のメインアニメーションが下です。マリーンは、その場に立ったまま、何度も繰り返し撃ちます。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-main-play.webp"><img src="../img/tracksets-main.webp" width="1280" height="785" loading="lazy" alt="メインアニメーションを選んだ「アニメーションレイヤー」。正面から見たマリーンは、両足を接地させたまま撃っている。パネルには Attack、867 ms の長さ、「レイヤーはまだありません」と表示され、ビューの下のストリップには、Attack レイヤー合成という名前の赤いバーが、Attack という名前の紫のバーの上にある。"></a>
+  <figcaption><span class="ui">アニメーションレイヤー</span>と、<span class="ui">メインアニメーション</span>にした <code>Attack</code>。</figcaption>
+</figure>
+<div class="note"><p><strong>なぜ、攻撃がメインアニメーションなのか。</strong>新しいアニメーションは、メインアニメーションから設定を受け継ぎ、ループするかどうかも、その 1 つです。攻撃は 1 回だけ再生され、歩行はループします。そのため、ここで作るアニメーションは、攻撃と同じように、1 回だけ再生されます。</p></div>
+
+<h2 id="walk">8. その上に歩行を重ねる</h2>
+<ol>
+  <li><span class="ui">レイヤーを追加</span>を開き、<code>Walk</code> を選びます：「モデルの別のアニメーションをメインに重ねます」。</li>
+  <li>マリーンは、今度はその場で歩きます。レイヤーは、最初はフルウェイトで、すべてのトラックに重なるので、腕もライフルも含めて、全身が歩行のものになります。それでも、銃口にはときどき閃光が出ます。レイヤーのリストにあるこのレイヤーの行には、<code>Walk</code> · <span class="ui">すべてのトラック</span>と表示されます。</li>
+  <li>リストの下に、レイヤー自身の設定の行が開き、ストリップには、オレンジ色の 3 本目のバーが加わります。<span class="ui">長さ</span>は 833 ms と表示されます。歩行の 1 サイクルの長さで、攻撃のほうは 867 です。<span class="ui">繰り返し</span>には、最初からチェックが入っています。<code>Walk</code> が、ループするアニメーションだからです：「1 サイクルを過ぎるとアニメーションは最初から再生します。オフでは最後のフレームを保持します」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-walk-play.webp"><img src="../img/tracksets-walk.webp" width="1280" height="785" loading="lazy" alt="レイヤーが 1 つある「アニメーションレイヤー」。マリーンは一歩を踏み出す途中で、ライフルの銃口に閃光がある。パネルには、「すべてのトラック」に重ねたレイヤー Walk が、その設定の行とともに並び、ウェイトは 1 本の平らな線である。ストリップには、赤、紫、オレンジの 3 本のバーがある。"></a>
+  <figcaption><span class="ui">レイヤーを追加</span>、<code>Walk</code>。全身が歩きます。</figcaption>
+</figure>
+
+<h2 id="layer">9. レイヤーにセットを与える</h2>
+<ol>
+  <li>レイヤーの設定の行の中から、<span class="ui">すべてのトラック</span>と表示されている<span class="ui">トラック</span>を探します。そのツールチップ：「レイヤーが重ねるアニメーションのトラック：すべて、トラックセット（トラックセットツールで作成）のもの、またはアニメーション自身のサブトラックのひとつ。キーのないトラックは下のレイヤーに任されます」。</li>
+  <li>そのボックスを開きます。選べるものは、2 つあります。<span class="ui">すべてのトラック</span>と、ステップ 6 のセットである「トラックセット: LowerBody」です。セットのほうを選びます。</li>
+  <li>上半身は攻撃に戻り、マリーンは、撃ちながら歩きます。レイヤーが重ねるのは、セットの 14 本のトラックだけになりました。脚は歩行のもので、ほかのトラックはすべて、レイヤーの下にあるもの、つまり攻撃に任されます。</li>
+  <li>リストにあるレイヤーの行は、終わりが「トラックセット: LowerBody」になり、ストリップのそのバーには、<code>Walk (LowerBody)</code> という名前が付きます。録画と同じように、再生中にビューを横へ回します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-layer-play.webp"><img src="../img/tracksets-layer.webp" width="1280" height="785" loading="lazy" alt="レイヤーをトラックセットに限定した「アニメーションレイヤー」。左側から見たマリーンは、ライフルを水平に構え、一歩を踏み出して両脚を前後に開いている。パネルには Walk、「トラックセット: LowerBody」という行があり、ストリップのオレンジのバーには Walk (LowerBody) という名前が付いている。"></a>
+  <figcaption><span class="ui">トラック</span>、セット、そして横からの眺め。</figcaption>
+</figure>
+
+<h2 id="fill">10. 歩行を攻撃の終わりまで延ばす</h2>
+<p>歩行の長さは 833 ms で、攻撃は 867 です。レイヤーは、自身のバーの終わりより先では何も重ねないので、このままでは、最後の 34 ms の間、脚がまた攻撃のものになってしまいます。</p>
+<ol>
+  <li>ストリップの数値表示の横にある四角いボタン、<span class="ui">フレーム</span>を押します：「すべてのバーをストリップに収めます。ホイールでズーム、Shift+ホイールまたは中ボタンでパン」。ルーラーは 0 から .85 までになり、3 本のバーが全体を見せます。オレンジのバーは、ほかの 2 本より少し手前で終わっています。</li>
+  <li>オレンジのバーの右端を、右へドラッグします。ドラッグしている間、ポインターのところのラベルが、バーの開始、長さ、速度を示し、バーの名前が、そのサイクルを数えます。ほかの 2 本のバーが終わるところ、ラベルの<span class="ui">長さ</span>が「0.867 s」と表示されたところで放します。そこを行きすぎると、赤いバーがついてきます。新しいアニメーションは、最後のバーが終わるところで終わるからです。録画では、0.874 s まで行って、戻っています。</li>
+  <li>バーの名前は <code>Walk (LowerBody) ×1.04</code> になり、レイヤーの設定の行では、<span class="ui">長さ</span>が 867 ms と表示され、<span class="ui">速度</span>は 100 % のままです。歩行が遅くなったわけではありません。歩行は終わりまで進み、<span class="ui">繰り返し</span>にチェックが入っているので、最後の 34 ms の間、もう一度最初から始まります。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-fill-play.webp"><img src="../img/tracksets-fill.webp" width="1280" height="410" loading="lazy" alt="ドラッグのあとの、ウィンドウの下半分。一歩を踏み出したマリーンの両脚が見え、ストリップでは、赤、紫、オレンジのバーがどれも同じ位置で終わっていて、オレンジのバーには Walk (LowerBody) ×1.04 という名前が付いている。その横にはレイヤーの設定の行があり、「長さ」は 867 ms、「速度」は 100 % である。"></a>
+  <figcaption><span class="ui">フレーム</span>と、攻撃の長さまで延ばした歩行のバー。</figcaption>
+</figure>
+<div class="note"><p><strong>バーを長くする 2 つの方法。</strong>ストリップの上のヒント行に、どちらも書かれています：「バーをドラッグで移動 · 端で繰り返し · Shift+端でスケール · 上の角でブレンド · 右クリックでその他」。端をドラッグすると、ここで行ったように、アニメーションが繰り返されます。同じドラッグを <kbd>Shift</kbd> を押したまま行うと、アニメーションがバーの長さに合うように引き伸ばされ、それに合わせて<span class="ui">速度</span>が変わります。</p></div>
+
+<h2 id="bake">11. 名前を付けて、ベイクする</h2>
+<p>ビューで再生されるものは、見ているその場で計算されています。ベイクは、それを、ほかの 10 個と並ぶ新しいアニメーションとして、モデルに書き込みます。</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-bake-play.webp"><img src="../img/tracksets-bake.webp" width="414" height="190" loading="lazy" alt="ベイクのあとの「アニメーションレイヤー」パネルの最下部。Walk Attack という名前、別のアニメーションが同じ名前であることを知らせる琥珀色の行、「新しいアニメーションとしてベイク」ボタン、そして「'Walk Attack' をベイクしました: トラック 39、キー 1266」という行がある。"></a>
+    <figcaption>名前、ボタン、そして結果の知らせ。クリップでは、入力のほとんどを省いています。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>パネルの最下部の<span class="ui">ベイク</span>の下に、新しいアニメーションに付けられる名前の入ったフィールドがあります。<code>Attack レイヤー合成</code> です。その中をクリックし、名前を選択して、<code>Walk Attack</code> と入力します。入力するにつれて、ストリップの赤いバーがその名前になります。</li>
+      <li><span class="ui">新しいアニメーションとしてベイク</span>を押します：「ビューポートが全体の長さにわたって表示するものを、新しいアニメーションに書き込みます。元に戻す 1 ステップです。レイヤーは残るので再びベイクできます」。</li>
+      <li>ボタンの下の行が、結果を知らせます：「'Walk Attack' をベイクしました: トラック 39、キー 1266」。</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>琥珀色の行。</strong>ベイクが終わった瞬間に、ボタンの上に 1 行が表示されます：「別のアニメーションが同じ名前です。ゲームはレア度でどちらかを選びます」。フィールドには、今使ったばかりの名前がまだ入っていて、その名前のアニメーションが、今では存在するからです。これは、同じ名前でもう一度ベイクすることについての注意で、何かを止めるものではありません。同じ行は、入力の途中で、フィールドの表示が <code>Walk</code> になっている間にも、一瞬表示されます。</p></div>
+<div class="note"><p><strong>何が何のものか。</strong><code>Walk Attack</code> は、ごく普通のアニメーションです。39 本のトラックにキーがあるだけで、再生するのにセットやレイヤーを必要とするものは、何も入っていません。セットはモデルのもので、モデルと一緒に保存されます。レイヤーはツールのものです。タブを開いている間はそのまま残るので、変更してもう一度ベイクできますが、保存したファイルには保持されません。</p></div>
+
+<h2 id="preview">12. 再生する</h2>
+<ol>
+  <li>レールで<span class="ui">プレビュー</span>を選びます。</li>
+  <li>リボンの<span class="ui">アニメーション</span>リストを開き、マウスホイールを回して最後までスクロールします。<code>Walk Attack</code> は、<code>Decay</code> のあとの、最後の項目です。これを選びます。</li>
+  <li>マリーンは歩きながら撃ち、その後ろの地面に足跡が現れます。再生中に、マリーンの周りでビューを回します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-preview-play.webp"><img src="../img/tracksets-preview.webp" width="1280" height="740" loading="lazy" alt="Walk Attack を再生中のプレビューを、遠くから見たところ。マリーンは一歩を踏み出す途中で、左へ向けて撃っていて、銃口に閃光があり、その後ろの地面には足跡が一列に並んでいる。"></a>
+  <figcaption><span class="ui">プレビュー</span>、<span class="ui">アニメーション</span>リスト、そして <code>Walk Attack</code>。</figcaption>
+</figure>
+<div class="note"><p><strong>足跡は、歩行のものです。</strong>ベイクは、メインアニメーションと各レイヤーのイベントを、新しいアニメーションに引き継ぎます。マリーンの歩行は、一歩ごとに足跡を付けるので、<code>Walk Attack</code> もそうします。</p></div>
+
+<h2 id="save">そのあと、保存する</h2>
+<div class="note warn"><p><strong>録画は、保存せずにここで終わっています。</strong>タブの名前には、まだ点が付いたままで、このタブを閉じると、セットと新しいアニメーションは失われます。</p></div>
+<ol>
+  <li>リボンの<span class="ui">保存</span>を押します（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。モデルはゲームから取り出したもので、まだ専用のファイルがないので、最初の保存では名前を尋ねられます。そのツールチップ：「モデルを WEM ファイル (.wem) として保存します。以降の保存は確認なしでそのファイルに書き込みます」。セットは、そのトラック、チェック、数値とともに <code>.wem</code> に保持されます。</li>
+  <li>ゲームが読めるファイルにするには、<span class="ui">書き出し</span>を押し、<span class="ui">MDX に書き出し</span>を選びます。トラックセットを入れる場所は <code>.mdx</code> にはありませんが、それで失われるものは何もありません。<code>Walk Attack</code> は、もう 1 つのアニメーションとして書き込まれます。</li>
+</ol>
+<p>どちらの場合も、ゲーム自身のファイルは元のままです。モデルはゲームのアーカイブから読み出したもので、保存するのは自分のファイルです。</p>
+
+<h2 id="next">次にすること</h2>
+<p>モデルはセットをいくつも持つことができ、レイヤーには、そのどれでも 1 つを与えられます。脚が歩いている間に手を振る上半身、ほかのどのアニメーションが再生されている間にも向きを変える頭、といったセットです。レイヤーには、時間とともに変えられるウェイトもあります。<a href="tutorial-attack.html">騎士の攻撃</a>では、それを使って、借りた攻撃を騎士自身の構えにブレンドします。</p>
+<p>StarCraft II へ持っていくモデルなら、ステップ 3 から 6 がすべてです。<span class="ui">M3 に書き出し</span>がセットを書き込み、ゲームは、ベイクなしで、再生しながらアニメーションを別のアニメーションの上に重ねます。<span class="ui">SC2 優先度</span>は、すべてのアニメーションに、そのゲーム自身のツールが与えるはずの既定を与えます：「StarCraft II Art Tools と同じく、名前から各アニメーションの既定の優先度を設定します: Stand 3、Walk 5、Attack 9、Death 11、GL ループ 12。」ワークショップのページには、この 2 つのツールのすべてのコントロールが、<a href="workshop.html#track-sets">トラックセット</a>と<a href="workshop.html#anim-layers">アニメーションレイヤー</a>の下に並んでいます。</p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes+ は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

@@ -40,6 +40,10 @@
   "attack.title": "기사를 위한 공격",
   "attack.text": "기사에게는 검이 있지만 그 검을 휘두를 방법이 없습니다. Warcraft III의 블레이드마스터에서 공격 두 개를 빌려 와, 양 끝에서 기사 자신의 대기 자세에 섞어 넣고, 손으로 작업할 수 있는 만큼의 키로 덜어 냅니다. 그런 다음 두 손을 검에 올리고, 칼날을 벨 수 있게 돌리고, 발을 바닥에서 들어 올리는 일은 손으로 합니다.",
   "attack.meta": "{{UIT:ribbon.mode.workshop}}, {{UIT:ribbon.mode.animations}} · 스물두 단계 · Definitive Edition 아트가 있는 Warcraft III 필요, 기사는 작업 전과 후 모두 샘플 폴더에 있음",
+  "tracksets.alt": "오른쪽 옆에서 본 Warcraft III의 해병. 총구에서 섬광을 뿜으며 왼쪽으로 총을 쏘고 있고, 걸음을 내딛는 도중이라 두 다리가 벌어져 있습니다.",
+  "tracksets.title": "해병을 위한 트랙 세트",
+  "tracksets.text": "Warcraft III의 해병은 제자리에 서서 총을 쏘고, 걸을 때는 쏘지 않습니다. 여기서는 다리의 트랙에 트랙 세트라는 자기 이름을 붙이고, 그 트랙에서만 공격 위에 걷기를 겹치고, 굽기가 그 결과를 새 애니메이션으로 기록합니다. 걸으면서 총을 쏘는 해병입니다.",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · 열두 단계 · Warcraft III 필요",
 
   "how.p1": "단계는 녹화를 따라가며, 단계마다 무엇을 눌렀는지와 그것이 왜 통하는지를 짚습니다. 창의 각 부분이 낯설다면 먼저 <a href=\"index.html\">프로그램 창</a>과 <a href=\"navigation.html\">뷰 탐색</a>을 읽으세요."
 }

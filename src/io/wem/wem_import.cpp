@@ -453,7 +453,7 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         // soft body's (EDIT_MODE_SOFTBODY_DESIGN.md §10).
         if (!source->models.empty() &&
             (!source->models.front().physics.cloths.empty() || !source->models.front().physics.soft.empty())) {
-            const wem::MdxExportMap map = wem::MdxExportMapOf(*source, 0, profile);
+            const wem::MdxExportMap map = wem::MdxExportMapOf(*source, 0, profile, mdx.secondUvSet);
             const wem::Model& front = source->models.front();
             const std::vector<std::vector<u8>> soft = wem::SoftSections(front);
             std::vector<i32> deformable;

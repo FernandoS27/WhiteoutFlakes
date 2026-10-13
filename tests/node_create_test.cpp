@@ -705,18 +705,20 @@ TEST_CASE("each step measures what its type sizes", "[edit][create][tool]") {
         CheckClose(shape.sphere.center, Vector3f{10, 10, 40});
         CHECK(shape.sphere.radius == Catch::Approx(5.0f));
     }
-    SECTION("a cylinder stands on the plane and grows along its normal") {
+    SECTION("a cylinder stands on Z, whatever the view") {
         const u32 top = CreateBy(tree, edit::CreateTool::Cylinder, root,
                                  {FromAbove(0, 0), FromAbove(3, 4), FromAbove(0, 12)});
         CHECK(ShapeOf(tree, top).sphere.radius == Catch::Approx(5.0f));
         CheckClose(ShapeOf(tree, top).box.minimum, Vector3f{0, 0, 0});
         CheckClose(ShapeOf(tree, top).box.maximum, Vector3f{0, 0, 8});
-        // From the front the plane is the front's, and the axis points at the
-        // viewer — 3ds Max's own answer for a cylinder drawn there.
+        // From the front too: a Warcraft III file holds a base, a height and a
+        // radius, so a cylinder drawn towards the viewer could not be written.
+        // Its base is edge on there, and the radius is how far the pointer is
+        // from the axis across the view.
         const u32 front = CreateBy(tree, edit::CreateTool::Cylinder, root,
-                                   {FromFront(0, 0), FromFront(0, 2), FromFront(0, 9)});
+                                   {FromFront(0, 0), FromFront(2, 5), FromFront(2, 12)});
         CHECK(ShapeOf(tree, front).sphere.radius == Catch::Approx(2.0f));
-        CheckClose(ShapeOf(tree, front).box.maximum, Vector3f{0, 7, 0});
+        CheckClose(ShapeOf(tree, front).box.maximum, Vector3f{0, 0, 7});
     }
     SECTION("a cylinder has its axis before its height") {
         // While only the radius is measured it is a disc, but a disc square to
@@ -725,9 +727,9 @@ TEST_CASE("each step measures what its type sizes", "[edit][create][tool]") {
         REQUIRE(edit::AimDraft(draft, tree, FromFront(0, 0), 0.0f));
         CHECK_FALSE(edit::AdvanceDraft(draft, FromFront(0, 0)));
         const auto& shape = std::get<wem::CollisionPayload>(draft.node.payload).shape;
-        CHECK(shape.box.maximum.y > 0.0f);
+        CHECK(shape.box.maximum.z > 0.0f);
         CHECK(shape.box.maximum.x == 0.0f);
-        CHECK(shape.box.maximum.z == 0.0f);
+        CHECK(shape.box.maximum.y == 0.0f);
     }
     SECTION("a PRE2's plane is its own, whatever the view") {
         const u32 pe2 = CreateBy(tree, edit::CreateTool::Particle2, root,

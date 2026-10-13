@@ -671,6 +671,22 @@ std::string FileContentProvider::PathForFileId(u32 fileId) const {
     return storage ? storage->PathForFileId(fileId) : std::string{};
 }
 
+bool FileContentProvider::IsGameFile(ProductId game, const std::string& path) const {
+    if (path.empty() || game != impl_->active.load(std::memory_order_acquire))
+        return false;
+    impl_->EnsureStorage();
+    std::shared_lock sg(impl_->storageMu);
+    RequestResult shipped;
+    impl_->ReadStorage(path, shipped);
+    if (!shipped.ok)
+        return false;
+    // A loose file is read before the storage's (see ReadDisk), so the path is
+    // the game's only while that file is a copy of it.
+    RequestResult loose;
+    impl_->ReadDisk(path, loose);
+    return !loose.ok || loose.data == shipped.data;
+}
+
 // ---- Storage observers / configuration --------------------------------------
 
 bool FileContentProvider::HasCasc() const {

@@ -17,6 +17,7 @@ TextureExportCounters& TextureExportCounters::operator+=(const TextureExportCoun
     failed += other.failed;
     unused += other.unused;
     inWar3Mod += other.inWar3Mod;
+    inGame += other.inGame;
     return *this;
 }
 

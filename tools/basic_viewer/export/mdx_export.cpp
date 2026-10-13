@@ -161,8 +161,8 @@ public:
         return it->second;
     }
 
-    /// Write every file-backed texture of @p model beside it and repoint the
-    /// model at what was written.
+    /// Write every file-backed texture of @p model that is not the game's own
+    /// beside it and repoint the model at what was written.
     ///
     /// `replaceableId != 0` is skipped: those name a runtime team colour, glow
     /// or tileset that no file backs, in either game.
@@ -181,22 +181,29 @@ public:
             // Past the document's own textures are the ones the CONVERSION
             // named: Warcraft III's stock neutral maps, one per HD slot a
             // material had nothing of its own for. Those ship with the game —
-            // there is no file here to write, and rewriting the reference to
-            // `Textures/Black32.dds` beside the model would point it at nothing.
+            // there is no file here to write, and a prefix in front of
+            // `Textures/Black32.dds` would point it at nothing.
             if (i >= refs_.size())
                 continue;
 
             // `toMdx` writes one MDX texture per document texture in order, so
-            // the index is the join — the same one `NameIdTextures` makes. An id
-            // key is the only thing the model itself cannot state.
-            std::string key = texture.fileName;
-            if (key.empty()) {
-                key = TextureIdKey(refs_[i]);
-                if (key.empty())
-                    key = refs_[i].path;
-            }
+            // the index is the join — the same one `NameIdTextures` makes. The
+            // key is the document's: its source's own spelling, which is what
+            // the file is read by, where `toMdx` names a stock neutral its HD
+            // way; and an id, which the model cannot state.
+            std::string key = KeyOf(static_cast<u32>(i));
+            if (key.empty())
+                key = texture.fileName;
             if (key.empty())
                 continue;
+            // Warcraft III's own texture is in the game already: it keeps the
+            // name the model gives it, with no prefix, and no copy is written
+            // to stand in front of it. A bake is a new picture, whatever name
+            // its source left it.
+            if (!baked_.contains(static_cast<u32>(i)) && InGame(key)) {
+                ++report_.textures.inGame;
+                continue;
+            }
 
             const fs::path relative = RelativePath(static_cast<u32>(i), key);
             // Named before the write, so a texture that cannot be resolved
@@ -227,6 +234,13 @@ public:
     static constexpr u32 kForeignTexture = 0xFFFFFFFFu;
 
 private:
+    /// Whether @p key names a file Warcraft III ships. An id never does: it is
+    /// another game's.
+    bool InGame(const std::string& key) const {
+        const io::IContentProvider* provider = request_.subject.provider;
+        return provider != nullptr && key[0] != '#' && provider->IsGameFile(ProductId::Wc3, key);
+    }
+
     bool WriteOnce(u32 index, const std::string& key, const fs::path& relative) {
         const ExportSubject& subject = request_.subject;
         TextureExportCounters& counters = report_.textures;
@@ -616,6 +630,12 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         writer.write(path, model,
                      options.hiveMdl ? ::whiteout::mdx::MdlFormat::Hiveworkshop
                                      : ::whiteout::mdx::MdlFormat::WarcraftIII);
+        // The conversion left the model loadable and said what that took. The
+        // writer checks again, so this is only what a step after it broke.
+        for (const ::whiteout::mdx::LoadFinding& finding : writer.lastReport().findings)
+            if (finding.repaired)
+                report.diagnostics.warn(wem::DiagCode::Unspecified, ::whiteout::mdx::describe(finding),
+                                        wem::ElementRef(wem::ElementKind::Document, 0));
     });
     if (!report.error.empty())
         return report;

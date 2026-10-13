@@ -245,6 +245,50 @@ TEST_CASE("A read served from disk opens no storage", "[provider]") {
     fs::remove_all(dir, ec);
 }
 
+TEST_CASE("A game's own file is told from a loose one", "[provider]") {
+    namespace fs = std::filesystem;
+    FileContentProvider p;
+    if (p.GamePath(ProductId::Wc3).empty())
+        SKIP("no Warcraft III install found");
+    p.SetGame(ProductId::Wc3);
+    if (!p.HasCasc())
+        SKIP("Warcraft III install has no CASC storage (pre-Reforged?)");
+    p.SetArtTier(Wc3ArtTier::Reforged);
+
+    // The neutrals an HD material names where it has no map of its own, as the
+    // export spells them (`mdx_core::StockTextureFor`).
+    for (const char* stock : {"Textures/white.dds", "Textures/normal.dds", "Textures/ORM.dds",
+                              "Textures/Black32.dds", "ReplaceableTextures/EnvironmentMap.dds"}) {
+        INFO(stock);
+        CHECK(p.IsGameFile(ProductId::Wc3, stock));
+    }
+    // By the name a shipped model gives it, whatever container answers.
+    CHECK(p.IsGameFile(ProductId::Wc3, "Units\\Human\\Footman\\Human_Footman_Main_Diffuse.tif"));
+    CHECK_FALSE(p.IsGameFile(ProductId::Wc3, "war3mapImported\\NotInTheGame.dds"));
+    // Another game's storage is not this provider's to answer for.
+    CHECK_FALSE(p.IsGameFile(ProductId::Sc2, "Textures/Black32.dds"));
+
+    // A loose file in front of the game's is the user's, unless it is a copy.
+    const fs::path dir = fs::temp_directory_path() / "wdx_provider_game_file";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir / "Textures", ec);
+    const auto shipped = p.ReadFile("Textures/Black32.dds");
+    REQUIRE(shipped);
+    const auto write = [&](const std::vector<whiteout::flakes::u8>& bytes) {
+        std::ofstream f(dir / "Textures" / "Black32.dds", std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
+    p.SetBasePath(dir);
+    write(*shipped);
+    CHECK(p.IsGameFile(ProductId::Wc3, "Textures/Black32.dds"));
+    std::vector<whiteout::flakes::u8> repainted = *shipped;
+    repainted.back() ^= 0xFF;
+    write(repainted);
+    CHECK_FALSE(p.IsGameFile(ProductId::Wc3, "Textures/Black32.dds"));
+    fs::remove_all(dir, ec);
+}
+
 TEST_CASE("A fresh provider is Warcraft III", "[provider]") {
     // The default has to stay WC3: every host that never calls SetGame is
     // relying on it, and the WC3 render gates would not catch a change here

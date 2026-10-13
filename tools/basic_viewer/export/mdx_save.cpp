@@ -37,12 +37,14 @@ namespace wem = ::whiteout::models::wem;
 namespace {
 
 // Writes the model's file-backed textures into `targetDir`, preserving each
-// texture's relative path. A non-empty `formatExt` converts each texture to that
-// format and rewrites the model's texture path to match (so the saved model
-// references the exported files); "" keeps the referenced format (verbatim copy
-// when the source bytes already match, else re-encoded to it — e.g. Reforged
-// serves .dds for a .blp path). Textures already present at the target are left
-// untouched. `model` is mutated (path rewrites); the caller writes it after.
+// texture's relative path. Warcraft III's own are left out, and keep the name
+// the model gives them: the game has them already. A non-empty `formatExt`
+// converts each texture to that format and rewrites the model's texture path
+// to match (so the saved model references the exported files); "" keeps the
+// referenced format (verbatim copy when the source bytes already match, else
+// re-encoded to it — e.g. Reforged serves .dds for a .blp path). Textures
+// already present at the target are left untouched. `model` is mutated (path
+// rewrites); the caller writes it after.
 TextureExportCounters ExportModelTextures(renderer::RenderService& service, whiteout::mdx::Model& model,
                                           const std::filesystem::path& targetDir,
                                           const std::string& formatExt) {
@@ -54,6 +56,10 @@ TextureExportCounters ExportModelTextures(renderer::RenderService& service, whit
         // replaceableId != 0 → runtime team-color/glow/tileset, no source file.
         if (tex.replaceableId != 0 || tex.fileName.empty())
             continue;
+        if (provider && provider->IsGameFile(ProductId::Wc3, tex.fileName)) {
+            st.inGame++;
+            continue;
+        }
 
         const std::string origName = tex.fileName; // capture before any rewrite
 
@@ -132,12 +138,19 @@ bool WriteMdxModel(renderer::RenderService* service, whiteout::mdx::Model model,
     if (exportTextures && service != nullptr) {
         const TextureExportCounters st = ExportModelTextures(
             *service, model, io::FsPathFromUtf8(outPath).parent_path(), formatExt);
-        std::printf("[viewer] Textures: %d exported, %d skipped, %d failed\n", st.exported,
-                    st.skipped, st.failed);
+        std::printf("[viewer] Textures: %d exported, %d skipped, %d failed, %d the game's own\n",
+                    st.exported, st.skipped, st.failed, st.inGame);
     }
     try {
+        // The writer makes the model one Warcraft III loads before it writes
+        // it. For a conversion that is done and said already; for a model
+        // saved as it was read, this is where a file another tool wrote with
+        // a keyless event or ids out of order is repaired, and where it says.
         whiteout::mdx::Writer writer;
         writer.write(outPath, model, dialect);
+        for (const whiteout::mdx::LoadFinding& finding : writer.lastReport().findings)
+            std::printf("[viewer] %s: %s\n", finding.repaired ? "Repaired" : "Warning",
+                        whiteout::mdx::describe(finding).c_str());
     } catch (const std::exception& e) {
         std::fprintf(stderr, "[viewer] Save As FAILED '%s': %s\n", outPath.c_str(), e.what());
         return false;

@@ -40,6 +40,10 @@
   "attack.title": "Um ataque para o cavaleiro",
   "attack.text": "O cavaleiro tem uma espada e não tem com que golpear. Dois ataques são tomados emprestados do Blademaster do Warcraft III, mesclados à postura do próprio cavaleiro nas duas pontas, e desbastados até sobrarem chaves com que se pode trabalhar. Depois as duas mãos são postas na espada, a lâmina é girada para cortar, e um pé é erguido para fora do chão, à mão.",
   "attack.meta": "{{UIT:ribbon.mode.workshop}} e {{UIT:ribbon.mode.animations}} · vinte e dois passos · precisa do Warcraft III com a arte da Definitive Edition; o cavaleiro está na pasta samples, antes e depois",
+  "tracksets.alt": "O Marine do Warcraft III visto pela direita dele, atirando para a esquerda com um clarão na boca do cano, as pernas afastadas no meio de uma passada.",
+  "tracksets.title": "Um conjunto de trilhas para o Marine",
+  "tracksets.text": "O Marine do Warcraft III atira parado, e caminha sem atirar. Aqui as trilhas das pernas dele ganham um nome próprio, um conjunto de trilhas, a caminhada é aplicada sobre o ataque só nessas trilhas, e um assado grava o resultado como uma nova animação: um Marine que atira enquanto caminha.",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · doze passos · precisa do Warcraft III",
 
   "how.p1": "Os passos seguem gravações, e cada um diz o que foi pressionado e por que funciona. Se as partes da janela são novidade para você, leia primeiro <a href=\"index.html\">A janela</a> e <a href=\"navigation.html\">Mover-se pela vista</a>."
 }

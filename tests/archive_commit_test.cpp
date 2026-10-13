@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -87,6 +88,12 @@ ImportList OneImport(u8 flag, const std::string& path) {
 class MemoryProvider final : public io::IContentProvider {
 public:
     std::map<std::string, std::vector<u8>> files;
+    /// The ones Warcraft III ships.
+    std::set<std::string> gameFiles;
+
+    bool IsGameFile(ProductId game, const std::string& path) const override {
+        return game == ProductId::Wc3 && gameFiles.contains(path);
+    }
 
     io::RequestId Request(const io::ContentRef& ref, io::CompletionCallback done) override {
         io::RequestResult result;
@@ -433,4 +440,45 @@ TEST_CASE("An exported model lands in the map beside the files it names", "[comm
     REQUIRE(list->entries.size() == 3);
     CHECK(list->entries[1].path == "war3mapImported\\Units\\Quad.mdx");
     CHECK(list->entries[2].path == named);
+}
+
+TEST_CASE("An export leaves the game's own textures in the game", "[commit][export]") {
+    TempDir dir("whiteout_commit_game_textures");
+    whiteout::textures::Texture white = whiteout::textures::Texture::create2D(whiteout::textures::PixelFormat::RGBA8, 4, 4, 1);
+    std::fill(white.mipData(0).begin(), white.mipData(0).end(), u8{255});
+    MemoryProvider provider;
+    provider.files["textures\\white.blp"] = whiteout::textures::png::Writer().write(white);
+    provider.files["Textures\\Footman.blp"] = provider.files["textures\\white.blp"];
+    provider.gameFiles.insert("Textures\\Footman.blp");
+
+    // The quad over two layers: the user's texture, then Warcraft III's.
+    whiteout::mdx::Model quad = QuadModel();
+    whiteout::mdx::Texture shipped;
+    shipped.fileName = "Textures\\Footman.blp";
+    quad.textures.push_back(shipped);
+    whiteout::mdx::Layer over = quad.materials[0].layers[0];
+    over.textureId = 1;
+    quad.materials[0].layers.push_back(over);
+
+    const fs::path staging = dir.path / "stage";
+    fs::create_directories(staging);
+    io::MdxModelAdapter adapter(std::move(quad));
+    MdxExportRequest request;
+    request.subject = {&adapter, &provider, staging / "Quad.mdx", "Quad"};
+    request.options.texturePrefix = "war3mapImported\\";
+    const MdxExportReport exported = ExportModelAsMdx(request);
+    INFO(exported.error);
+    REQUIRE(exported.ok);
+    CHECK(exported.textures.exported == 1);
+    CHECK(exported.textures.inGame == 1);
+
+    // The prefix is on the user's texture alone, and so is the file: a commit
+    // stages what the export wrote, so the game's texture never reaches the map.
+    whiteout::mdx::Parser parser(whiteout::mdx::Parser::UpgradeMode::PreserveOriginal);
+    const whiteout::mdx::Model back = parser.parse(io::PathToUtf8(staging / "Quad.mdx"));
+    REQUIRE(back.textures.size() == 2);
+    CHECK(back.textures[0].fileName == "war3mapImported\\textures\\white.dds");
+    CHECK(back.textures[1].fileName == "Textures\\Footman.blp");
+    const std::vector<StagedFile> staged = CollectStagedFiles(staging, staging / "Quad.mdx", "Units\\Quad.mdx");
+    CHECK(staged.size() == 2);
 }

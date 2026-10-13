@@ -40,6 +40,10 @@
   "attack.title": "An attack for the knight",
   "attack.text": "The knight has a sword and nothing to swing it with. Two attacks are borrowed from Warcraft III's Blademaster, blended into the knight's own stance at both ends, and thinned to keys that can be worked on. Then both hands are put on the sword, the blade is turned to cut, and a foot is lifted out of the ground, by hand.",
   "attack.meta": "{{UIT:ribbon.mode.workshop}} and {{UIT:ribbon.mode.animations}} · twenty-two steps · needs Warcraft III with its Definitive Edition art; the knight is in the samples folder, before and after",
+  "tracksets.alt": "Warcraft III's marine from its right side, firing to the left with a flash at the muzzle, its legs apart in the middle of a stride.",
+  "tracksets.title": "A track set for the marine",
+  "tracksets.text": "Warcraft III's marine fires where it stands, and walks without firing. Here the tracks of its legs are given a name of their own, a track set, the walk is laid over the attack on those tracks alone, and a bake writes the result as a new animation: a marine that fires as it walks.",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · twelve steps · needs Warcraft III",
 
   "how.p1": "The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read <a href=\"index.html\">The window</a> and <a href=\"navigation.html\">Moving around the view</a> first."
 }

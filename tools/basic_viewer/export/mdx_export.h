@@ -43,7 +43,8 @@ struct MdxExportRequest {
 
 /// @brief What one export did.
 struct MdxExportReport : ConversionReport {
-    /// `inWar3Mod` stays zero: War3 (Mod) is StarCraft II's.
+    /// `inWar3Mod` stays zero: War3 (Mod) is StarCraft II's. `inGame` counts
+    /// Warcraft III's own.
     TextureExportCounters textures;
     /// The levels of detail written, or why none were (`io::MdxLodResult::line`).
     std::string lods;

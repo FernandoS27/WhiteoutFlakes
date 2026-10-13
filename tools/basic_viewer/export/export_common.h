@@ -51,6 +51,7 @@ struct TextureExportCounters {
     int failed = 0;    ///< Unresolvable, undecodable or unwritable.
     int unused = 0;    ///< Nothing the written model reads names them; not written.
     int inWar3Mod = 0; ///< Named at War3 (Mod)'s own copy instead of written.
+    int inGame = 0;    ///< The target game's own: not written, and named as they were.
 
     TextureExportCounters& operator+=(const TextureExportCounters& other);
 };

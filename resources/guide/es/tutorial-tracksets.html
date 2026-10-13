@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: un conjunto de pistas para el marine - Guía de WhiteoutFlakes+</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Guía</span>
+    </a>
+    <nav aria-label="Capítulos">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La ventana</a>
+<a class="sec" href="index.html#modes">Dos modos</a>
+<a class="sec" href="index.html#file">El recuadro y el menú Archivo</a>
+<a class="sec" href="index.html#menus">Los menús</a>
+<a class="sec" href="index.html#ribbon">La cinta de opciones</a>
+<a class="sec" href="index.html#rail">La barra lateral y los espacios de trabajo</a>
+<a class="sec" href="index.html#tabs">Pestañas de documento</a>
+<a class="sec" href="index.html#panels">Paneles, ventanas y la bandeja</a>
+<a class="sec" href="index.html#open">Abrir un modelo</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moverse por la vista</a>
+<a class="sec" href="navigation.html#mouse">El ratón</a>
+<a class="sec" href="navigation.html#fly">Volar</a>
+<a class="sec" href="navigation.html#frame">Encuadrar</a>
+<a class="sec" href="navigation.html#cube">El Cubo de vista</a>
+<a class="sec" href="navigation.html#menu">La barra de la vista</a>
+<a class="sec" href="navigation.html#cameras">Cámaras del modelo</a>
+<a class="sec" href="navigation.html#trackpad">En el trackpad de un Mac</a>
+<a class="sec" href="navigation.html#hand">Para la mano izquierda</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modo de edición</a>
+<button class="fold" type="button" aria-label="Mostrar u ocultar las páginas de esta sección" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Los once espacios de trabajo</a>
+<a class="sec" href="edit-mode.html#enter">Entrar, guardar, salir</a>
+<a class="sec" href="edit-mode.html#apply">Aplicar, Deshacer y Rehacer</a>
+<a class="sec" href="edit-mode.html#select">Seleccionar</a>
+<a class="sec" href="edit-mode.html#gizmo">Mover, Rotar y Escalar</a>
+<a class="sec" href="edit-mode.html#wheel">La rueda</a>
+<a class="sec" href="edit-mode.html#tools">Herramientas que primero muestran y después cambian</a>
+<a class="sec" href="edit-mode.html#keys">Teclas que comparten los espacios de trabajo</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodos</a>
+<a class="sec" href="nodes.html#for">Para qué sirve</a>
+<a class="sec" href="nodes.html#controls">Los controles más importantes</a>
+<a class="sec" href="nodes.html#setup">Cómo se configura</a>
+<a class="sec" href="nodes.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Malla</a>
+<a class="sec" href="mesh.html#for">Para qué sirve</a>
+<a class="sec" href="mesh.html#controls">Los controles más importantes</a>
+<a class="sec" href="mesh.html#setup">Cómo se configura</a>
+<a class="sec" href="mesh.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Para qué sirve</a>
+<a class="sec" href="uv.html#controls">Los controles más importantes</a>
+<a class="sec" href="uv.html#setup">Cómo se configura</a>
+<a class="sec" href="uv.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normales</a>
+<a class="sec" href="normals.html#for">Para qué sirve</a>
+<a class="sec" href="normals.html#controls">Los controles más importantes</a>
+<a class="sec" href="normals.html#setup">Cómo se configura</a>
+<a class="sec" href="normals.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Piel</a>
+<a class="sec" href="skin.html#for">Para qué sirve</a>
+<a class="sec" href="skin.html#controls">Los controles más importantes</a>
+<a class="sec" href="skin.html#setup">Cómo se configura</a>
+<a class="sec" href="skin.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Física</a>
+<a class="sec" href="physics.html#for">Para qué sirve</a>
+<a class="sec" href="physics.html#modes">Dos modos</a>
+<a class="sec" href="physics.html#controls">Los controles más importantes</a>
+<a class="sec" href="physics.html#setup">Cómo se configura</a>
+<a class="sec" href="physics.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiales</a>
+<a class="sec" href="materials.html#for">Para qué sirve</a>
+<a class="sec" href="materials.html#controls">Los controles más importantes</a>
+<a class="sec" href="materials.html#setup">Cómo se configura</a>
+<a class="sec" href="materials.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Efectos</a>
+<a class="sec" href="effects.html#for">Para qué sirve</a>
+<a class="sec" href="effects.html#controls">Los controles más importantes</a>
+<a class="sec" href="effects.html#setup">Cómo se configura</a>
+<a class="sec" href="effects.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animaciones</a>
+<a class="sec" href="animations.html#for">Para qué sirve</a>
+<a class="sec" href="animations.html#controls">Los controles más importantes</a>
+<a class="sec" href="animations.html#setup">Cómo se configura</a>
+<a class="sec" href="animations.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Perfiles</a>
+<a class="sec" href="profiles.html#for">Para qué sirve</a>
+<a class="sec" href="profiles.html#controls">Los controles más importantes</a>
+<a class="sec" href="profiles.html#setup">Cómo se configura</a>
+<a class="sec" href="profiles.html#work">Cómo se trabaja</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Taller</a>
+<a class="sec" href="workshop.html#for">Para qué sirve</a>
+<a class="sec" href="workshop.html#tools">Las herramientas</a>
+<a class="sec" href="workshop.html#anim-transfer">Transferir animaciones</a>
+<a class="sec" href="workshop.html#track-sets">Conjuntos de pistas</a>
+<a class="sec" href="workshop.html#pose-stages">Etapas de pose</a>
+<a class="sec" href="workshop.html#anim-layers">Capas de animación</a>
+<a class="sec" href="workshop.html#reduce-keys">Reducir claves</a>
+<a class="sec" href="workshop.html#soft-body">Cuerpo blando</a>
+<a class="sec" href="workshop.html#scene-rescale">Reescalar escena</a>
+<a class="sec" href="workshop.html#scene-merge">Fusionar escena</a>
+<a class="sec" href="workshop.html#fracture">Fractura</a>
+<a class="sec" href="workshop.html#extents">Extensión</a>
+<a class="sec" href="workshop.html#portrait">Creador de retratos</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutoriales</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa a partir de una caja</a>
+<a class="sec" href="tutorial-house.html#tools">Lo que usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un modelo nuevo</a>
+<a class="sec" href="tutorial-house.html#floor">2. El suelo: una caja</a>
+<a class="sec" href="tutorial-house.html#walls">3. Las paredes</a>
+<a class="sec" href="tutorial-house.html#roof">4. El tejado</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un hastial rehundido</a>
+<a class="sec" href="tutorial-house.html#corners">6. Esquinas achaflanadas</a>
+<a class="sec" href="tutorial-house.html#mirror">7. El otro extremo, por reflejo</a>
+<a class="sec" href="tutorial-house.html#slice">8. Más puntos para doblar</a>
+<a class="sec" href="tutorial-house.html#bend">9. Dóblala</a>
+<a class="sec" href="tutorial-house.html#next">10. Guárdala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Un mapa UV para la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Al espacio de trabajo UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Mira dónde se rompe el mapa</a>
+<a class="sec" href="tutorial-uv.html#base">4. La primera costura: alrededor de la base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Tres bucles más</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Quita un corte: el hastial</a>
+<a class="sec" href="tutorial-uv.html#roof">7. El tejado, y las aristas cortas</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Aplanar y empaquetar: Despliegue rápido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anillos</a>
+<a class="sec" href="tutorial-uv.html#save">10. Comprueba y guarda</a>
+<a class="sec" href="tutorial-uv.html#paint">Y después: píntala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materiales y normales para la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Abre la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un perfil para Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Trae la pintura</a>
+<a class="sec" href="tutorial-materials.html#material">4. El material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Un segundo material, para Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dale a la malla su material</a>
+<a class="sec" href="tutorial-materials.html#look">7. Mírala de otras dos maneras</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Dóblala un poco</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normales y tangentes</a>
+<a class="sec" href="tutorial-materials.html#save">10. Mírala entera y guarda</a>
+<a class="sec" href="tutorial-materials.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elemental de maná</a>
+<a class="sec" href="tutorial-mana.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Abre el Elemental de agua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Al modo de edición, y a Materiales</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Trae los cincuenta fotogramas</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dale al cuerpo el primer fotograma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo mismo para el mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Pon los fotogramas en reproducción</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. El conjunto del mapa de normales</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Abre el Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un bucle global en el que poner las claves</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Dos claves</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Suaviza la entrada y la salida</a>
+<a class="sec" href="tutorial-mana.html#play">12. Reprodúcelo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Guárdalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una pose de reposo para el bruto</a>
+<a class="sec" href="tutorial-repose.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Abre el bruto</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Al modo de edición, y a Nodos</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Activa Posar y calcula</a>
+<a class="sec" href="tutorial-repose.html#head">4. Levanta la cabeza</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la cabeza hacia el frente</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Separa las manos</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Conviértela en el reposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Reprodúcelo</a>
+<a class="sec" href="tutorial-repose.html#save">Luego, guárdalo</a>
+<a class="sec" href="tutorial-repose.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un cuerpo blando para el elemental de agua</a>
+<a class="sec" href="tutorial-soft.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-soft.html#open">1. Abre el elemental de agua</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Al modo de edición, y a la herramienta</a>
+<a class="sec" href="tutorial-soft.html#points">3. Elige lo que se vuelve blando</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Los bultos</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Una onda, en todas las animaciones</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Aplastar y estirar, en siete animaciones</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un temblor, para la marcha y el ataque</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Un aplastamiento más fuerte para el ataque</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Un nacimiento desde un charco</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un vaivén para Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Un bamboleo y una masa para Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Una muerte que gotea</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Hornea</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Reprodúcelo</a>
+<a class="sec" href="tutorial-soft.html#save">15. Guárdalo</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Mira los huesos</a>
+<a class="sec" href="tutorial-soft.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Una espada en la mano del caballero</a>
+<a class="sec" href="tutorial-sword.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-sword.html#open">1. Abre el caballero</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Encuentra el hueso de la espada</a>
+<a class="sec" href="tutorial-sword.html#link">3. Vincula la espada a las manos</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Mira cómo sigue a la mano</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Encaja la empuñadura en el puño</a>
+<a class="sec" href="tutorial-sword.html#copy">6. La animación siguiente: Copiar clave</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Todas las demás: Multicopiar claves</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Deja que el vínculo admita claves</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Dos manos en Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: la mano suelta la espada</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Lo que contiene la física del ejemplo</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simula la muerte</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Hornea</a>
+<a class="sec" href="tutorial-sword.html#keys">14. La muerte, en claves</a>
+<a class="sec" href="tutorial-sword.html#save">15. Guárdalo</a>
+<a class="sec" href="tutorial-sword.html#next">Y después</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Un ataque para el caballero</a>
+<a class="sec" href="tutorial-attack.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-attack.html#open">1. Abre el caballero</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Elige el donante</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Prueba, elige, transfiere</a>
+<a class="sec" href="tutorial-attack.html#main">4. Una animación principal</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Superponle la postura</a>
+<a class="sec" href="tutorial-attack.html#weight">6. El peso</a>
+<a class="sec" href="tutorial-attack.html#play">7. Reprodúcelo, desde todos los lados</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Ponle nombre y hornea</a>
+<a class="sec" href="tutorial-attack.html#second">9. El segundo ataque</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Reducir claves</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Encuentra el hueso de la espada</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Las dos manos, de principio a fin</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Gira la hoja para que el filo vaya por delante</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Termina donde empezó</a>
+<a class="sec" href="tutorial-attack.html#foot">15. El pie delantero: levántalo</a>
+<a class="sec" href="tutorial-attack.html#between">16. Los fotogramas intermedios</a>
+<a class="sec" href="tutorial-attack.html#landing">17. El aterrizaje</a>
+<a class="sec" href="tutorial-attack.html#filter">18. El segundo ataque: solo rotación</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Tiende la hoja en el tajo</a>
+<a class="sec" href="tutorial-attack.html#again">20. Reduce otra vez</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Secuencias</a>
+<a class="sec" href="tutorial-attack.html#save">22. Guárdalo</a>
+<a class="sec" href="tutorial-attack.html#next">Y después</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>Un conjunto de pistas para el marine</a>
+<a class="sec" href="tutorial-tracksets.html#tools">Lo que usa</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. Abre el marine</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. Al modo de edición</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. La herramienta Conjuntos de pistas, y un conjunto</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. Las pistas de las piernas</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. Las animaciones que lo reproducen</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. Ponle nombre al conjunto</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. Capas de animación, y una animación principal</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. Superponle la marcha</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. Dale el conjunto a la capa</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. Lleva la marcha hasta el final del ataque</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. Ponle nombre y hornea</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. Reprodúcela</a>
+<a class="sec" href="tutorial-tracksets.html#save">Luego, guárdalo</a>
+<a class="sec" href="tutorial-tracksets.html#next">Y después</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-tracksets">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: un conjunto de pistas para el marine</h1>
+<p class="standfirst">El marine de Warcraft III tiene una animación en la que dispara y otra en la que camina. Esta página le crea una tercera, en la que hace las dos cosas a la vez. Un conjunto de pistas da nombre a las pistas de sus piernas, <span class="ui">Capas de animación</span> superpone la marcha al ataque solo en esas pistas, y un horneado escribe lo que resulta como una animación nueva. Doce pasos, la mayoría en el <span class="ui">Taller</span>, cada uno con un clip que puedes reproducir.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/tracksets-before-play.webp"><img src="../img/tracksets-before.webp" width="540" height="432" loading="lazy" alt="El marine de frente, un soldado con una pesada armadura roja, con la cabeza cubierta por una capucha de tela y dos focos redondos encima de ella, de pie con los dos pies apoyados en el suelo, disparando un rifle que sostiene en horizontal a la altura de la cadera."></a>
+    <figcaption>Antes: <code>Attack</code>. El marine dispara sin moverse del sitio.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/tracksets-after-play.webp"><img src="../img/tracksets-after.webp" width="540" height="432" loading="lazy" alt="El marine visto desde su derecha, disparando hacia la izquierda con un fogonazo en la boca del rifle, con las piernas separadas en mitad de una zancada."></a>
+    <figcaption>Después: <code>Walk Attack</code>. El cuerpo es del ataque y las piernas son de la marcha.</figcaption>
+  </figure>
+</div>
+<p>Una animación está hecha de <strong>pistas</strong>. Una pista es una sola cosa que cambia con el tiempo: dónde está un hueso, o cómo está girado. Una marcha tiene una pista para cada cosa que mueve, y un ataque también, y por regla general una animación se reproduce entera: todas sus pistas, o ninguna.</p>
+<p>Un <strong>conjunto de pistas</strong> es un grupo de pistas con nombre, escogidas entre todas las que tiene el modelo. Aquí son las piernas: la posición y la rotación de la pelvis, los dos muslos, las dos espinillas y los dos pies, catorce pistas en total. Una vez que las piernas tienen un nombre propio, se le pueden dar a una animación mientras el resto del cuerpo sigue con otra.</p>
+<p>StarCraft II hace eso mientras reproduce las animaciones, y la exportación a StarCraft II del programa escribe conjuntos de pistas para que ese juego los lea. Warcraft III reproduce una sola animación cada vez, con todas sus pistas, y un conjunto en un archivo de Warcraft III no haría nada. Así que esta página usa el conjunto dentro del programa. <span class="ui">Capas de animación</span> lo toma para superponer la marcha del marine a su ataque solo en las piernas, y el resultado se hornea en una sola animación corriente que cualquier juego puede reproducir.</p>
+<p>Los pasos siguen una grabación, y cada uno nombra lo que se pulsó y por qué funciona. Si las partes de la ventana son nuevas para ti, lee primero <a href="index.html">La ventana</a>, y <a href="workshop.html">Taller</a> para el espacio de trabajo en el que ocurre todo esto.</p>
+<div class="note"><p><strong>Esta página necesita el juego.</strong> El marine se lee de los archivos del propio Warcraft III en el paso 1, así que el juego tiene que estar instalado donde el programa pueda encontrarlo. No se vuelve a escribir nada en el juego. Cualquier otro modelo con una marcha y un ataque sirve en su lugar: los nombres de los nodos del paso 4 serán distintos, y lo demás es igual.</p></div>
+<div class="note"><p><strong>Una imagen con una marca de reproducción es un clip.</strong> Muestra dónde termina el paso. Haz clic en ella para ver el paso, y vuelve a hacer clic para regresar a la imagen fija. Los clips no llevan sonido, y las pausas se han acortado.</p></div>
+<div class="note warn"><p><strong>Un recuadro con el borde ámbar es un aviso.</strong> Abajo hay uno, al final: la grabación se detiene sin guardar.</p></div>
+
+<h2 id="tools">Lo que usa</h2>
+<p>Dos herramientas del <span class="ui">Taller</span> y seis de sus controles, con las palabras del propio programa. Los pasos de abajo dicen cuándo se pulsa cada uno.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Herramienta</th><th>Dónde</th><th>Qué dice de ella el programa</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Conjuntos de pistas</span></td><td>El cuadro <span class="ui">Herramienta</span> de lo alto del panel, en el <span class="ui">Taller</span></td><td>Aún no hay conjuntos de pistas. Un conjunto agrupa pistas que una animación reproduce en una capa propia, sobre el resto de la animación: la animación de cuerpo dividido de StarCraft II. La exportación de StarCraft II (.m3) los escribe; los demás formatos reproducen todas las pistas juntas.</td></tr>
+      <tr><td><span class="ui">Añadir</span></td><td>El panel de <span class="ui">Conjuntos de pistas</span></td><td>Añade un conjunto de pistas nuevo y vacío.</td></tr>
+      <tr><td><span class="ui">Pistas</span></td><td>El panel de <span class="ui">Conjuntos de pistas</span></td><td>Marca las pistas que contiene este conjunto. La casilla de un nodo toma todas sus pistas; abre un nodo para elegirlas una a una.</td></tr>
+      <tr><td><span class="ui">Usado por animaciones</span></td><td>El panel de <span class="ui">Conjuntos de pistas</span></td><td>Una animación marcada reproduce las pistas de este conjunto en una capa propia con la prioridad del conjunto, y las demás pistas con su prioridad por defecto. Cuando dos animaciones se reproducen a la vez, cada pista reproduce aquella en la que tiene más prioridad.</td></tr>
+      <tr><td><span class="ui">Nombre</span></td><td>El panel de <span class="ui">Conjuntos de pistas</span></td><td>El nombre del conjunto. La exportación nombra su capa por la animación y el conjunto, como Walk_LowerBody.</td></tr>
+      <tr><td><span class="ui">Capas de animación</span></td><td>El cuadro <span class="ui">Herramienta</span> de lo alto del panel, en el <span class="ui">Taller</span></td><td>Superpón otras animaciones sobre una principal, cada una sobre parte de sus pistas y con un peso que se anima con claves en el tiempo, y hornea lo que muestra la vista en una animación nueva.</td></tr>
+      <tr><td><span class="ui">Pistas</span></td><td>El panel de <span class="ui">Capas de animación</span>, entre las filas de una capa</td><td>Qué pistas de la animación aplica la capa: todas, las de un conjunto de pistas (creado con la herramienta Conjuntos de pistas) o una de las subpistas propias de la animación. Una pista que no tiene claves queda para las capas de debajo</td></tr>
+      <tr><td><span class="ui">Hornear como animación nueva</span></td><td>El pie del panel de <span class="ui">Capas de animación</span></td><td>Escribir lo que muestra la vista en toda la duración en una animación nueva, como un solo paso de deshacer. Las capas se conservan para volver a hornear</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Cuatro palabras sostienen la página. Una <strong>pista</strong> es una sola cosa que una animación cambia con el tiempo, como la rotación de un hueso. Un <strong>conjunto de pistas</strong> es un grupo de pistas con nombre. Una <strong>capa</strong> es una animación superpuesta a otra. Un <strong>horneado</strong> escribe en el modelo lo que reproduce la vista, como una animación nueva.</p>
+<p>Nada de esto es difícil de deshacer. El conjunto, cada una de sus marcas y el horneado son pasos para <span class="ui">Deshacer</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), y en los archivos del propio juego no se escribe nunca.</p>
+
+<h2 id="open">1. Abre el marine</h2>
+<p>El archivo del marine es <code>units\critters\marine\marine.mdx</code>. El juego lo guarda en la carpeta de sus alimañas, las criaturas neutrales de un mapa, y forma parte del arte original del juego, el que el programa llama Classic.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-explorer.webp" width="560" height="522" loading="lazy" alt="El Explorador de almacenamiento: el cuadro Game en Warcraft III, marcas en Models y Effects, un cuadro Filter vacío, un árbol de carpetas con marine desplegada y marine.mdx debajo, y a la derecha la ruta units\critters\marine\marine.mdx sobre una pequeña imagen del marine.">
+    <figcaption>El <span class="ui">Explorador de almacenamiento</span> con el archivo del marine.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Pulsa <span class="ui">Almacenamiento</span> en el grupo <span class="ui">Herramientas</span> de la cinta de opciones. El <span class="ui">Explorador de almacenamiento</span> se abre sobre la vista.</li>
+      <li>Con Warcraft III elegido en el cuadro rotulado «Game», baja por <code>units</code> y <code>critters</code> hasta <code>marine</code>. El explorador de la grabación lista los archivos como un árbol y se abre en esa carpeta, de una visita anterior. Escribir <code>marine</code> en el cuadro en el que se lee «Filter» lleva hasta allí más deprisa: el árbol conserva solo las carpetas que contienen una coincidencia.</li>
+      <li>Haz clic en <code>marine.mdx</code>: el lado derecho del explorador muestra su ruta y el modelo. Después haz doble clic en él. El marine se abre en una pestaña propia y reproduce su <code>Stand</code>, y la línea de la parte superior derecha de la ventana dice de dónde salió: <code>war3.w3mod:units\critters\marine\marine.mdx</code>.</li>
+      <li>Cierra el explorador con el aspa de su esquina superior derecha.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/tracksets-open-play.webp"><img src="../img/tracksets-open.webp" width="1280" height="740" loading="lazy" alt="El marine recién abierto en Vista previa, visto desde arriba, por delante y a su izquierda: un soldado con armadura roja que sostiene un rifle ancho a la altura de la cadera, con una sola pestaña sobre la vista."></a>
+  <figcaption><span class="ui">Almacenamiento</span>, un doble clic en el archivo, y el aspa.</figcaption>
+</figure>
+
+<h2 id="edit">2. Al modo de edición</h2>
+<ol>
+  <li>Pulsa <span class="ui">Editar modelo</span>: «Convierte este modelo en un documento editable». Debajo se despliega una lista de lo que la conversión puede limpiar. Deja sus casillas como están y pulsa <span class="ui">Editar</span>.</li>
+  <li>La barra lateral de espacios de trabajo aparece en el lado izquierdo de la ventana, con <span class="ui">Vista previa</span> iluminada en ella, y el marine sigue reproduciéndose. En la parte superior derecha de la ventana se lee ahora «Editando como Warcraft III (Classic)», seguido de lo que limpió la conversión: en la grabación, 12 nodos que no hacían nada y 653 claves que no cambiaban nada en ningún fotograma.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-edit-play.webp"><img src="../img/tracksets-edit.webp" width="1280" height="740" loading="lazy" alt="La ventana en el modo de edición: una barra lateral de espacios de trabajo a la izquierda con Vista previa iluminada, el marine en la vista, y en la parte superior derecha las palabras Editando como Warcraft III (Classic) y una línea de recuentos."></a>
+  <figcaption><span class="ui">Editar modelo</span>, y luego <span class="ui">Editar</span>.</figcaption>
+</figure>
+
+<h2 id="set">3. La herramienta Conjuntos de pistas, y un conjunto</h2>
+<ol>
+  <li>En la barra lateral, elige <span class="ui">Taller</span>. Su panel se abre con la primera herramienta de su cuadro <span class="ui">Herramienta</span>, <span class="ui">Transferir animaciones</span>.</li>
+  <li>Abre el cuadro <span class="ui">Herramienta</span> y elige <span class="ui">Conjuntos de pistas</span>. El panel muestra tres botones y una nota en gris: «Aún no hay conjuntos de pistas. Un conjunto agrupa pistas que una animación reproduce en una capa propia, sobre el resto de la animación: la animación de cuerpo dividido de StarCraft II. La exportación de StarCraft II (.m3) los escribe; los demás formatos reproducen todas las pistas juntas.»</li>
+  <li>Pulsa <span class="ui">Añadir</span>: «Añade un conjunto de pistas nuevo y vacío.» En la lista aparece un conjunto llamado <code>TrackSet</code>, con «0 pistas, 0 anims» al lado, y el resto del panel se rellena. El nombre de la pestaña gana un punto: un conjunto forma parte del modelo, y el modelo ha cambiado.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-tool-play.webp"><img src="../img/tracksets-tool.webp" width="1280" height="740" loading="lazy" alt="El Taller en Conjuntos de pistas, con el marine en la vista, visto por delante y a su izquierda. El panel lista un conjunto, TrackSet, encima de una tabla de animaciones y de un árbol de nodos."></a>
+  <figcaption><span class="ui">Taller</span>, <span class="ui">Conjuntos de pistas</span>, <span class="ui">Añadir</span>. El clip empieza en <span class="ui">Animaciones</span>: la grabación pasa por ese espacio de trabajo de camino y mira el esqueleto. Allí no cambia nada.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-panel.webp" width="414" height="928" loading="lazy" alt="El panel de Conjuntos de pistas con un conjunto nuevo: los botones Añadir, Quitar y Prioridades SC2; una lista con la única fila TrackSet, 0 pistas, 0 anims; un campo Nombre en el que se lee TrackSet; una tabla con los encabezados Animación, Conjunto y Por defecto, con una casilla antes de cada animación y un 0 en la última columna; y bajo Pistas dos botones, una casilla llamada Solo miembros, un filtro y un árbol que empieza por Rifle01bone, Omni01, Bone_Root.">
+    <figcaption>El panel, con un conjunto vacío.</figcaption>
+  </figure>
+  <div>
+    <p>El panel tiene tres partes, una debajo de otra.</p>
+    <ul>
+      <li><strong><span class="ui">Conjuntos de pistas</span></strong> lista los conjuntos del modelo, cada uno con el número de pistas que contiene y el número de animaciones que lo reproducen. Un clic elige un conjunto, y las dos partes de abajo tratan del conjunto que está elegido. <span class="ui">Nombre</span>, bajo la lista, es su nombre.</li>
+      <li><strong><span class="ui">Usado por animaciones</span></strong> lista todas las animaciones del modelo, cada una con una casilla que marcar y dos números. Eso es el paso 5.</li>
+      <li><strong><span class="ui">Pistas</span></strong> son los nodos del modelo en forma de árbol, con una casilla antes de cada uno. Eso es el paso 4.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="tracks">4. Las pistas de las piernas</h2>
+<p>Las piernas del marine son siete nodos: <code>Bone_Pelvis</code>, con <code>Bone_Leg1_L</code>, <code>Bone_Leg2_L</code> y <code>Bone_Foot_L</code> debajo a un lado, y <code>Bone_Leg1_R</code>, <code>Bone_Leg2_R</code> y <code>Bone_Foot_R</code> al otro. La pelvis está bajo <code>Bone_Root</code>, la tercera fila del árbol. La descripción emergente de <span class="ui">Pistas</span> dice cómo se ponen en el conjunto: «Marca las pistas que contiene este conjunto. La casilla de un nodo toma todas sus pistas; abre un nodo para elegirlas una a una.»</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-tracks-play.webp"><img src="../img/tracksets-tracks.webp" width="414" height="928" loading="lazy" alt="El panel de Conjuntos de pistas después de la última marca: el conjunto TrackSet con 14 pistas, 0 anims, y en el árbol el nodo del pie derecho con Posición y Rotación marcadas y Escala sin marcar."></a>
+    <figcaption>Siete nodos, dos marcas en cada uno. El árbol es estrecho, y corta los nombres de los dos pies.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Haz clic en la flecha que hay antes de <code>Bone_Root</code>. Debajo se abren tres filas, <span class="ui">Posición</span>, <span class="ui">Rotación</span> y <span class="ui">Escala</span>. Son las pistas propias del nodo, y cada una dice cuántas animaciones le ponen claves, como en «con claves en 9». Déjalas sin marcar. Después de ellas vienen los hijos del nodo, <code>Bone_Pelvis</code> y <code>Bone_Chest</code>.</li>
+      <li>Haz clic en la flecha que hay antes de <code>Bone_Pelvis</code>, y marca su <span class="ui">Posición</span> y su <span class="ui">Rotación</span>. Deja su <span class="ui">Escala</span>, en la que se lee <span class="ui">sin claves</span>. La casilla que hay antes del nombre del nodo recibe también una marca, y en la fila del conjunto, en lo alto del panel, se lee «2 pistas, 0 anims».</li>
+      <li>Haz lo mismo con los otros seis. <code>Bone_Leg1_L</code> y <code>Bone_Leg1_R</code> están bajo la pelvis, cada <code>Bone_Leg2</code> está bajo su <code>Bone_Leg1</code>, y cada pie está bajo su <code>Bone_Leg2</code>. El árbol muestra unas diez filas a la vez, así que gira la rueda del ratón sobre él a medida que avanzas.</li>
+      <li>Con los siete hechos, en la fila del conjunto se lee «14 pistas, 0 anims». La grabación gira después la rueda hasta el final del árbol y de vuelta hasta arriba.</li>
+    </ol>
+    <div class="note"><p><strong>Las dos cifras que hay junto al nombre de un nodo</strong> son recuentos de las pistas del nodo: primero las que están en el conjunto, y luego todas las que tiene el modelo para ese nodo. Una pista a la que ninguna animación pone claves no está entre ellas hasta que se marca, y la marca la convierte en una de las pistas del modelo. Así que en la pelvis se lee 0/1 antes de este paso y 2/2 después. En su <span class="ui">Posición</span>, a la que ninguna animación pone claves, se lee entonces «con claves en 0», mientras que en su <span class="ui">Escala</span>, que se dejó sin marcar, se sigue leyendo <span class="ui">sin claves</span>.</p></div>
+    <div class="note"><p><strong>La casilla que hay antes del nombre de un nodo</strong> toma todas las pistas del nodo de una sola pulsación, y <span class="ui">Escala</span> es una de ellas. La grabación quiere dos pistas de cada nodo, y las marca una a una.</p></div>
+  </div>
+</div>
+
+<h2 id="uses">5. Las animaciones que lo reproducen</h2>
+<p><span class="ui">Usado por animaciones</span> lista las diez animaciones del marine. Su descripción emergente: «Una animación marcada reproduce las pistas de este conjunto en una capa propia con la prioridad del conjunto, y las demás pistas con su prioridad por defecto. Cuando dos animaciones se reproducen a la vez, cada pista reproduce aquella en la que tiene más prioridad.»</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-uses-play.webp"><img src="../img/tracksets-uses.webp" width="414" height="928" loading="lazy" alt="El panel de Conjuntos de pistas con la tabla de animaciones de vuelta en su principio: Stand, Stand - 2, Attack, Death, Decay Flesh, Walk y Stand Ready, todas marcadas, con un 1 bajo Conjunto y un 0 bajo Por defecto, y la fila del conjunto, en la que se lee 14 pistas, 10 anims."></a>
+    <figcaption>Diez marcas, cada una con una prioridad de 1 para el conjunto y una por defecto de 0.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Marca <code>Stand</code>. Aparece un 1 en su columna <span class="ui">Conjunto</span>, junto al 0 de su columna <span class="ui">Por defecto</span>. Una marca le da al conjunto una prioridad de uno más que la prioridad por defecto de la animación.</li>
+      <li>Las dos columnas, según sus propias descripciones emergentes. <span class="ui">Conjunto</span>: «La prioridad con la que esta animación reproduce las pistas del conjunto.» <span class="ui">Por defecto</span>: «La prioridad con la que esta animación reproduce las demás pistas: el conjunto de pistas por defecto.»</li>
+      <li>Marca las otras nueve: <code>Stand - 2</code>, <code>Attack</code>, <code>Death</code>, <code>Decay Flesh</code>, <code>Walk</code> y <code>Stand Ready</code>, y después, con un giro de la rueda del ratón sobre la tabla, <code>Spell</code>, <code>Portrait</code> y <code>Decay</code>. En la fila del conjunto se lee «14 pistas, 10 anims».</li>
+    </ol>
+    <div class="note"><p><strong>Qué lee estas marcas.</strong> Las lee la exportación a StarCraft II. Para cada animación marcada escribe las pistas del conjunto como una capa propia, con la prioridad de la columna <span class="ui">Conjunto</span>, y el juego reproduce después cada pista tomándola de la animación que tenga para ella la prioridad más alta. Un archivo de Warcraft III no tiene nada parecido. <span class="ui">Capas de animación</span>, en los pasos que siguen, lee qué pistas contiene el conjunto y no mira estas marcas.</p></div>
+  </div>
+</div>
+
+<h2 id="name">6. Ponle nombre al conjunto</h2>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-name-play.webp"><img src="../img/tracksets-name.webp" width="414" height="345" loading="lazy" alt="Lo alto del panel de Conjuntos de pistas: el conjunto, que aparece en la lista como LowerBody, 14 pistas, 10 anims, el campo Nombre, en el que se lee LowerBody, y las dos primeras animaciones de la tabla, las dos marcadas."></a>
+    <figcaption><code>LowerBody</code>, escrito encima de <code>TrackSet</code>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Haz clic en el campo que hay junto a <span class="ui">Nombre</span>, bajo la lista de conjuntos. Selecciona lo que contiene y escribe <code>LowerBody</code>.</li>
+      <li>Pulsa <kbd>Intro</kbd>, o haz clic en cualquier sitio fuera del campo: el nombre se toma cuando se sale del campo. La fila del conjunto en la lista empieza ahora por <code>LowerBody</code>.</li>
+    </ol>
+    <p>La descripción emergente del campo dice para qué sirve el nombre en un archivo: «El nombre del conjunto. La exportación nombra su capa por la animación y el conjunto, como Walk_LowerBody.» En esta página es como se llama el conjunto en la herramienta siguiente.</p>
+  </div>
+</div>
+
+<h2 id="main">7. Capas de animación, y una animación principal</h2>
+<p>El conjunto está hecho. <span class="ui">Capas de animación</span> es la herramienta que lo usa: «Superpón otras animaciones sobre una principal, cada una sobre parte de sus pistas y con un peso que se anima con claves en el tiempo, y hornea lo que muestra la vista en una animación nueva.»</p>
+<ol>
+  <li>Abre el cuadro <span class="ui">Herramienta</span> y elige <span class="ui">Capas de animación</span>. El panel ofrece un solo cuadro, <span class="ui">Animación principal</span>, y bajo la vista se abre una tira con una regla de tiempo.</li>
+  <li>Abre ese cuadro, en el que se lee <span class="ui">Elige una animación</span>, y elige <code>Attack</code>. La descripción emergente del cuadro: «La animación sobre la que se superponen las capas: todas las pistas con peso completo dentro de su barra y la pose de reposo fuera de ella».</li>
+  <li>El panel se rellena: una <span class="ui">Duración</span> de 867 ms, una lista de capas sin nada dentro, y al pie, bajo <span class="ui">Hornear</span>, el nombre que recibirá el resultado, <code>Attack En capas</code>. La tira tiene dos barras, la animación nueva en rojo sobre la principal en morado. El marine dispara sin moverse del sitio, una y otra vez.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-main-play.webp"><img src="../img/tracksets-main.webp" width="1280" height="785" loading="lazy" alt="Capas de animación con una animación principal: el marine de frente, disparando con los dos pies apoyados en el suelo, el panel, en el que se lee Attack, una duración de 867 ms y Aún no hay capas, y bajo la vista una tira con una barra roja llamada Attack En capas sobre una morada llamada Attack."></a>
+  <figcaption><span class="ui">Capas de animación</span>, y <code>Attack</code> como <span class="ui">Animación principal</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Por qué el ataque es la animación principal.</strong> La animación nueva toma sus ajustes de la principal, y si se reproduce en bucle es uno de ellos. Un ataque se reproduce una vez y una marcha se reproduce en bucle, así que la animación que se hace aquí se reproducirá una vez, como un ataque.</p></div>
+
+<h2 id="walk">8. Superponle la marcha</h2>
+<ol>
+  <li>Abre <span class="ui">Añadir capa</span> y elige <code>Walk</code>: «Superponer otra animación del modelo a la principal».</li>
+  <li>El marine camina ahora en el sitio. Una capa viene con peso completo, sobre todas las pistas, así que la marcha tiene el cuerpo entero, brazos y rifle incluidos. De vez en cuando se sigue viendo un fogonazo en la boca del rifle. En la fila de la capa, en la lista de capas, se lee <code>Walk</code> · <span class="ui">Todas las pistas</span>.</li>
+  <li>Las filas propias de la capa se abren bajo la lista, y la tira recibe una tercera barra, en naranja. En <span class="ui">Duración</span> se lee 833 ms, un ciclo de la marcha, frente a los 867 del ataque. <span class="ui">Repetir</span> viene marcada, porque <code>Walk</code> es una animación que se reproduce en bucle: «Pasado un ciclo, la animación vuelve a empezar; desactivado, mantiene su último fotograma».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-walk-play.webp"><img src="../img/tracksets-walk.webp" width="1280" height="785" loading="lazy" alt="Capas de animación con una capa: el marine en plena zancada con un fogonazo en la boca del rifle, el panel, que lista la capa Walk sobre Todas las pistas, con sus filas y una línea de peso plana, y tres barras en la tira, roja, morada y naranja."></a>
+  <figcaption><span class="ui">Añadir capa</span>, <code>Walk</code>. Camina el cuerpo entero.</figcaption>
+</figure>
+
+<h2 id="layer">9. Dale el conjunto a la capa</h2>
+<ol>
+  <li>Entre las filas de la capa, busca <span class="ui">Pistas</span>, en la que se lee <span class="ui">Todas las pistas</span>. Su descripción emergente: «Qué pistas de la animación aplica la capa: todas, las de un conjunto de pistas (creado con la herramienta Conjuntos de pistas) o una de las subpistas propias de la animación. Una pista que no tiene claves queda para las capas de debajo».</li>
+  <li>Abre el cuadro. Ofrece dos cosas: <span class="ui">Todas las pistas</span>, y «Conjunto de pistas: LowerBody», el conjunto del paso 6. Elige el conjunto.</li>
+  <li>La parte superior del cuerpo vuelve al ataque, y el marine camina mientras dispara. La capa aplica ahora las catorce pistas del conjunto y ninguna más. Las piernas son de la marcha, y todas las demás pistas quedan para lo que hay debajo de la capa: el ataque.</li>
+  <li>La fila de la capa en la lista termina ahora con «Conjunto de pistas: LowerBody», y su barra de la tira se llama <code>Walk (LowerBody)</code>. Gira la vista hacia un lado mientras se reproduce, como hace la grabación.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-layer-play.webp"><img src="../img/tracksets-layer.webp" width="1280" height="785" loading="lazy" alt="Capas de animación con la capa en el conjunto de pistas: el marine visto desde su izquierda, con el rifle en horizontal y las piernas separadas en una zancada, la fila Walk, Conjunto de pistas: LowerBody en el panel, y la barra naranja de la tira, llamada Walk (LowerBody)."></a>
+  <figcaption><span class="ui">Pistas</span>, el conjunto, y una mirada desde un lado.</figcaption>
+</figure>
+
+<h2 id="fill">10. Lleva la marcha hasta el final del ataque</h2>
+<p>La marcha dura 833 ms y el ataque 867. Pasado el final de su barra una capa no aplica nada, así que durante los últimos 34 ms las piernas volverían a ser del ataque.</p>
+<ol>
+  <li>Pulsa el botón cuadrado que hay junto a la lectura de la tira, <span class="ui">Encuadrar</span>: «Encaja todas las barras en la tira. La rueda hace zoom; Mayús+rueda o el botón central desplazan». La regla va ahora de 0 a .85 y las tres barras se ven enteras. La naranja se queda un poco más corta que las otras dos.</li>
+  <li>Arrastra el extremo derecho de la barra naranja hacia la derecha. Una etiqueta junto al puntero da el inicio, la duración y la velocidad de la barra mientras arrastras, y el nombre de la barra cuenta sus ciclos. Suelta donde terminan las otras dos barras, cuando en la <span class="ui">Duración</span> de la etiqueta se lea 0.867 s. Si te pasas, la barra roja te sigue, porque la animación nueva termina donde termina la última barra: la grabación llega a 0.874 s y vuelve atrás.</li>
+  <li>La barra se llama ahora <code>Walk (LowerBody) ×1.04</code> y, entre las filas de la capa, en <span class="ui">Duración</span> se lee 867 ms, mientras que en <span class="ui">Velocidad</span> se sigue leyendo 100 %. La marcha no es más lenta. Llega hasta su final y, como <span class="ui">Repetir</span> está marcada, vuelve a empezar durante los últimos 34 ms.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-fill-play.webp"><img src="../img/tracksets-fill.webp" width="1280" height="410" loading="lazy" alt="La mitad inferior de la ventana después del arrastre: las piernas del marine en una zancada, la tira con sus barras roja, morada y naranja, que terminan todas en el mismo sitio, la naranja llamada Walk (LowerBody) ×1.04, y al lado las filas de la capa, con una Duración de 867 ms y una Velocidad de 100 %."></a>
+  <figcaption><span class="ui">Encuadrar</span>, y la barra de la marcha alargada hasta la duración del ataque.</figcaption>
+</figure>
+<div class="note"><p><strong>Dos maneras de alargar una barra.</strong> La línea de ayuda que hay sobre la tira nombra las dos: «Arrastra una barra para moverla · un extremo para repetirla · Mayús+extremo para escalarla · una esquina superior para fundirla · clic derecho para más». Un arrastre de un extremo repite la animación, como aquí. El mismo arrastre con <kbd>Mayús</kbd> pulsada la estira para que encaje, y con ello cambia <span class="ui">Velocidad</span>.</p></div>
+
+<h2 id="bake">11. Ponle nombre y hornea</h2>
+<p>Lo que se reproduce en la vista se calcula mientras miras. Un horneado lo escribe en el modelo, como una animación nueva junto a las otras diez.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-bake-play.webp"><img src="../img/tracksets-bake.webp" width="414" height="190" loading="lazy" alt="El pie del panel de Capas de animación después del horneado: el nombre Walk Attack, una línea en ámbar que dice que otra animación tiene este nombre, el botón Hornear como animación nueva, y la línea 'Walk Attack' horneada: 39 pistas, 1266 claves."></a>
+    <figcaption>El nombre, el botón, y la respuesta. El clip omite casi todo lo que se teclea.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Bajo <span class="ui">Hornear</span>, al pie del panel, un campo contiene el nombre que recibirá la animación nueva: <code>Attack En capas</code>. Haz clic en él, selecciona el nombre y escribe <code>Walk Attack</code>. La barra roja de la tira toma el nombre a medida que escribes.</li>
+      <li>Pulsa <span class="ui">Hornear como animación nueva</span>: «Escribir lo que muestra la vista en toda la duración en una animación nueva, como un solo paso de deshacer. Las capas se conservan para volver a hornear».</li>
+      <li>Una línea bajo el botón responde: «'Walk Attack' horneada: 39 pistas, 1266 claves».</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>La línea en ámbar.</strong> En el momento en que el horneado termina, aparece una línea encima del botón: «Otra animación tiene este nombre; el juego elige entre ellas por rareza». El campo sigue conteniendo el nombre que se acaba de usar, y ahora existe una animación con ese nombre. Es una observación sobre hornear por segunda vez con el mismo nombre, y no impide nada. La misma línea aparece un momento mientras se escribe, cuando en el campo se lee <code>Walk</code>.</p></div>
+<div class="note"><p><strong>Qué pertenece a qué.</strong> <code>Walk Attack</code> es una animación corriente: claves en 39 pistas, y nada en ella que necesite un conjunto o una capa para reproducirse. El conjunto es del modelo y se guarda con él. Las capas son de la herramienta: se quedan como están mientras la pestaña esté abierta, para cambiarlas y volver a hornear, y un archivo guardado no las conserva.</p></div>
+
+<h2 id="preview">12. Reprodúcela</h2>
+<ol>
+  <li>En la barra lateral, elige <span class="ui">Vista previa</span>.</li>
+  <li>Abre la lista <span class="ui">Animación</span> de la cinta de opciones y gira la rueda del ratón hasta el final. <code>Walk Attack</code> es la última entrada, después de <code>Decay</code>. Elígela.</li>
+  <li>El marine camina y dispara, y en el suelo, detrás de él, aparecen huellas. Gira la vista a su alrededor mientras se reproduce.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-preview-play.webp"><img src="../img/tracksets-preview.webp" width="1280" height="740" loading="lazy" alt="Vista previa reproduciendo Walk Attack, desde lejos: el marine en plena zancada, disparando hacia la izquierda con un fogonazo en la boca del rifle, y una hilera de huellas en el suelo detrás de él."></a>
+  <figcaption><span class="ui">Vista previa</span>, la lista <span class="ui">Animación</span>, y <code>Walk Attack</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>Las huellas son de la marcha.</strong> Un horneado lleva a la animación nueva los eventos de la animación principal y de cada capa. La marcha del marine marca cada pisada con una huella, así que <code>Walk Attack</code> también.</p></div>
+
+<h2 id="save">Luego, guárdalo</h2>
+<div class="note warn"><p><strong>La grabación se detiene aquí sin guardar.</strong> El punto sigue en el nombre de la pestaña, y cerrar la pestaña perdería el conjunto y la animación nueva.</p></div>
+<ol>
+  <li>Pulsa <span class="ui">Guardar</span> en la cinta de opciones (<kbd>Ctrl</kbd>+<kbd>S</kbd>). El modelo salió del juego y todavía no tiene un archivo propio, así que el primer guardado pide un nombre. Su descripción emergente: «Guardar el modelo como archivo WEM (.wem); los siguientes guardados escriben en él sin preguntar». Un <code>.wem</code> conserva el conjunto, con sus pistas, sus marcas y sus números.</li>
+  <li>Para un archivo que lea el juego, pulsa <span class="ui">Exportar</span> y elige <span class="ui">Exportar a MDX</span>. Un <code>.mdx</code> no tiene sitio para un conjunto de pistas, y con eso no se pierde nada: <code>Walk Attack</code> se escribe como una animación más.</li>
+</ol>
+<p>En cualquier caso, los archivos del propio juego se quedan como estaban. El modelo se leyó de sus archivos de datos, y lo que guardas es un archivo tuyo.</p>
+
+<h2 id="next">Y después</h2>
+<p>Un modelo puede contener varios conjuntos, y una capa toma uno cualquiera de ellos: una parte superior del cuerpo que saluda mientras las piernas caminan, una cabeza que gira mientras se reproduce cualquier otra animación. Una capa tiene además un peso que puede cambiar con el tiempo. <a href="tutorial-attack.html">Un ataque para el caballero</a> lo usa para mezclar un ataque prestado con la postura propia del caballero.</p>
+<p>Para un modelo que va a StarCraft II, los pasos 3 a 6 son todo lo que hay que hacer. <span class="ui">Exportar a M3</span> escribe los conjuntos, y el juego superpone una animación a otra mientras las reproduce, sin horneado. <span class="ui">Prioridades SC2</span> da a cada animación el valor por defecto que le darían las herramientas propias de ese juego: «Ajusta la prioridad por defecto de cada animación según su nombre, como hacen las Art Tools de StarCraft II: Stand 3, Walk 5, Attack 9, Death 11, bucles GL 12.» La página del Taller lista todos los controles de las dos herramientas, bajo <a href="workshop.html#track-sets">Conjuntos de pistas</a> y <a href="workshop.html#anim-layers">Capas de animación</a>.</p>
+
+</article>
+    <footer>
+      <p>Las imágenes están tomadas del programa y los nombres de sus controles se leen de sus propios catálogos, así que cada página describe la compilación con la que venía. Las imágenes muestran la interfaz en inglés.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm y Diablo III son marcas comerciales de Blizzard Entertainment, Inc. WhiteoutFlakes+ es un proyecto independiente, que no está afiliado a Blizzard ni cuenta con su respaldo, y solo lee recursos que el usuario ya posee.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

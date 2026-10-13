@@ -40,6 +40,10 @@
   "attack.title": "騎士の攻撃",
   "attack.text": "騎士には剣がありますが、それを振るためのものがありません。Warcraft III のブレードマスターから 2 つの攻撃を借り、両端で騎士自身の構えにブレンドし、手で扱える数のキーまで間引きます。そのあと、手作業で、両手で剣を持たせ、刀身を斬る向きに回し、足を地面の中から持ち上げます。",
   "attack.meta": "{{UIT:ribbon.mode.workshop}}と{{UIT:ribbon.mode.animations}} · 22 ステップ · Definitive Edition のアートを含む Warcraft III が必要で、騎士は、作業前と作業後のものがサンプルフォルダーにあります",
+  "tracksets.alt": "右側から見た Warcraft III のマリーン。左へ向けて撃っていて、銃口に閃光があり、一歩を踏み出す途中で両脚を前後に開いている。",
+  "tracksets.title": "マリーンのトラックセット",
+  "tracksets.text": "Warcraft III のマリーンは、その場に立ったまま撃ち、歩くときには撃ちません。ここでは、脚のトラックに専用の名前、つまりトラックセットを与え、それらのトラックだけで攻撃の上に歩行を重ね、ベイクがその結果を新しいアニメーションとして書き込みます。歩きながら撃つマリーンです。",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · 12 ステップ · Warcraft III が必要",
 
   "how.p1": "各ステップは録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。ウィンドウの各部になじみがなければ、先に<a href=\"index.html\">ウィンドウ</a>と<a href=\"navigation.html\">ビューを動かす</a>を読んでください。"
 }

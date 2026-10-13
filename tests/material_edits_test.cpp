@@ -763,11 +763,11 @@ TEST_CASE("Stock puts back a slot's neutral in one entry, interning it when new"
     edit::MaterialValueEdit stock =
         edit::SetSlotToStock(f.Doc(), 0, wem::ProfileId::Wc3Reforged, material, 0, 1);
     REQUIRE_FALSE(stock.empty());
-    CHECK(stock.textures.size() == 1u); // normal.blp was not in the document
+    CHECK(stock.textures.size() == 1u); // normal.dds was not in the document
     REQUIRE(f.session.Commit(std::move(stock)));
     const wem::native::MdxMaterial& block = std::get<wem::native::MdxMaterial>(
         f.Set(wem::ProfileId::Wc3Reforged).materials[material].Native());
-    CHECK(f.Doc().textures[block.layers[0].subTextures[1].textureId].path == "Textures/normal.blp");
+    CHECK(f.Doc().textures[block.layers[0].subTextures[1].textureId].path == "Textures/normal.dds");
     REQUIRE(f.session.Undo());
     CHECK(wem::SameReflected(f.Doc(), original));
 }
@@ -810,7 +810,7 @@ TEST_CASE("Shader: a Reforged layer takes all four, reshaped where it is read; a
         CHECK(block.layers[0].isHd);
         REQUIRE(block.layers[0].subTextures.size() == 6u);
         CHECK(block.layers[0].subTextures[0].textureId == 0u);
-        CHECK(s.Doc().textures[block.layers[0].subTextures[1].textureId].path == "Textures/normal.blp");
+        CHECK(s.Doc().textures[block.layers[0].subTextures[1].textureId].path == "Textures/normal.dds");
         CHECK(s.Doc().textures.size() == textures + 5u);
         CHECK(ErrorsOf(s.Doc()) == 0u);
     }

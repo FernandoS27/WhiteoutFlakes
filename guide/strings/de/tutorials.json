@@ -40,6 +40,10 @@
   "attack.title": "Ein Angriff für den Ritter",
   "attack.text": "Der Ritter hat ein Schwert und nichts, womit er es schwingen könnte. Zwei Angriffe werden vom Klingenmeister aus Warcraft III geliehen, an beiden Enden in die eigene Kampfstellung des Ritters überblendet und auf Keys ausgedünnt, an denen sich arbeiten lässt. Dann werden beide Hände ans Schwert gelegt, die Klinge wird so gedreht, dass sie schneidet, und ein Fuß wird aus dem Boden gehoben, von Hand.",
   "attack.meta": "{{UIT:ribbon.mode.workshop}} und {{UIT:ribbon.mode.animations}} · zweiundzwanzig Schritte · braucht Warcraft III mit den Grafiken der Definitive Edition; der Ritter liegt im Ordner samples, vorher und nachher",
+  "tracksets.alt": "Der Marine aus Warcraft III von seiner rechten Seite, nach links feuernd, mit Mündungsfeuer, die Beine mitten im Schritt auseinander.",
+  "tracksets.title": "Ein Spurset für den Marine",
+  "tracksets.text": "Der Marine aus Warcraft III feuert im Stehen und geht, ohne zu feuern. Hier bekommen die Spuren seiner Beine einen eigenen Namen, ein Spurset, die Gehanimation wird allein auf diesen Spuren über den Angriff gelegt, und ein Backen schreibt das Ergebnis als neue Animation: ein Marine, der im Gehen feuert.",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · zwölf Schritte · braucht Warcraft III",
 
   "how.p1": "Die Schritte folgen Aufnahmen, und jeder nennt, was gedrückt wurde und warum es funktioniert. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href=\"index.html\">Das Fenster</a> und <a href=\"navigation.html\">In der Ansicht navigieren</a>."
 }

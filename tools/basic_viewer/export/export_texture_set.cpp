@@ -107,13 +107,21 @@ void ForEachKeyValue(TrackT& track, Visit&& visit) {
 }
 
 /// Every texture id @p model's records read, handed to @p visit.
+///
+/// Which of a layer's two places is read is its file's version: from v1100
+/// Warcraft III takes a layer's textures off its list alone (`ReadBinLayer`),
+/// and below it the list does not exist. So a v1100 layer with an empty list
+/// reads NO texture, whatever its legacy field says.
 template <typename ModelT, typename Visit>
 void ForEachTextureId(ModelT& model, Visit&& visit) {
+    const bool listed = model.version >= 1100;
     for (auto& material : model.materials) {
         for (auto& layer : material.layers) {
-            if (layer.subTextures.empty()) // otherwise the legacy field is dead (the parser zeroes it)
+            if (!listed) {
                 visit(layer.textureId);
-            ForEachKeyValue(layer.textureIdTracks, visit);
+                ForEachKeyValue(layer.textureIdTracks, visit);
+                continue;
+            }
             for (auto& sub : layer.subTextures) {
                 visit(sub.textureId);
                 ForEachKeyValue(sub.tracks, visit);

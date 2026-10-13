@@ -120,17 +120,17 @@ TEST_CASE("an mdx texture nothing reads is dropped and the rest renumbered",
     for (const char* name : {"Specular.dds", "Unused.dds", "Diffuse.dds", "Spare.dds", "Frame.dds"})
         model.textures.push_back(Named(name));
 
+    // Below v1100 a layer's texture is its own field and its flipbook; the
+    // sub-texture list is not in the file.
+    model.version = 800;
     mdx::Material material;
     mdx::Layer flipbook;
     flipbook.textureId = 2;
     flipbook.textureIdTracks = Keys({2, 4});
+    mdx::Layer::SubTexture unread;
+    unread.textureId = 0;
+    flipbook.subTextures.push_back(unread);
     material.layers.push_back(flipbook);
-    mdx::Layer reforged;
-    reforged.textureId = 2;
-    mdx::Layer::SubTexture sub;
-    sub.textureId = 4;
-    reforged.subTextures.push_back(sub);
-    material.layers.push_back(reforged);
     model.materials.push_back(material);
     mdx::ParticleEmitter2 emitter;
     emitter.textureId = 99; // names nothing, before and after
@@ -147,11 +147,41 @@ TEST_CASE("an mdx texture nothing reads is dropped and the rest renumbered",
     CHECK(a.textureId == 0);
     CHECK(std::vector<u32>(a.textureIdTracks.keys().begin(), a.textureIdTracks.keys().end()) ==
           std::vector<u32>{0, 1});
-    const mdx::Layer& b = model.materials[0].layers[1];
-    CHECK(b.textureId == 0);
-    CHECK(b.subTextures[0].textureId == 1);
     CHECK(model.particleEmitters2[0].textureId == 99);
     CHECK(MdxTexturesUsed(model) == std::vector<bool>{true, true});
+}
+
+TEST_CASE("from v1100 an mdx layer's textures are its list alone", "[export][textures]") {
+    // Warcraft III reads the legacy field only below v1100 (`ReadBinLayer`),
+    // so a layer with an empty list reads no texture, whatever the field
+    // says: counted as read, the texture it named stayed in the file for
+    // nothing.
+    mdx::Model model;
+    model.version = 1800;
+    for (const char* name : {"Legacy.dds", "Diffuse.dds", "Frame.dds"})
+        model.textures.push_back(Named(name));
+    mdx::Material material;
+    mdx::Layer listed;
+    listed.textureId = 0; // dead beside a list
+    mdx::Layer::SubTexture sub;
+    sub.textureId = 1;
+    sub.tracks = Keys({1, 2});
+    listed.subTextures.push_back(sub);
+    material.layers.push_back(listed);
+    mdx::Layer bare;
+    bare.textureId = 0; // and dead without one
+    material.layers.push_back(bare);
+    model.materials.push_back(material);
+
+    const std::vector<bool> used = MdxTexturesUsed(model);
+    CHECK(used == std::vector<bool>{false, true, true});
+    PruneMdxTextures(model, used);
+    REQUIRE(model.textures.size() == 2);
+    CHECK(model.textures[0].fileName == "Diffuse.dds");
+    const mdx::Layer::SubTexture& kept = model.materials[0].layers[0].subTextures[0];
+    CHECK(kept.textureId == 0);
+    CHECK(std::vector<u32>(kept.tracks.keys().begin(), kept.tracks.keys().end()) ==
+          std::vector<u32>{0, 1});
 }
 
 TEST_CASE("War3 (Mod) names a texture war3_ and its stem", "[export][textures]") {

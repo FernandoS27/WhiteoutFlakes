@@ -258,7 +258,7 @@ constexpr std::array kOptions = {
     Option{"--export-mdx-no-textures", "", "", Group::Conversion, "",
         "do not write the textures beside it", ROW_CLEAR(convert.mdx.textures)},
     Option{"--export-mdx-texture-prefix", "", "s", Group::Conversion, "<folder>",
-        "put this folder in front of every texture path, e.g. war3mapImported\\",
+        "put this folder in front of every custom texture path, e.g. war3mapImported\\",
         ROW_STRING(convert.mdx.texturePrefix)},
     Option{"--export-mdx-effect-cards", "", "s", Group::Conversion, "<mode>",
         "WoW effect cards and multi-texture particles no layer or PRE2 can draw: flipbook "
@@ -459,7 +459,7 @@ constexpr std::array kOptions = {
     Option{"--save-mdx-hive", "", "", Group::Conversion, "",
         "MDL only: the Hiveworkshop dialect", ROW_FLAG(convert.saveMdxHive)},
     Option{"--save-mdx-textures", "", "", Group::Conversion, "",
-        "write the referenced textures beside it", ROW_FLAG(convert.saveMdxTextures)},
+        "write the custom textures it names beside it", ROW_FLAG(convert.saveMdxTextures)},
     Option{"--save-mdx-skin-profile", "", "i", Group::Conversion, "<n>",
         "a held World of Warcraft document: the skin profile written (0)",
         [](CliOptions& o, Values v, std::vector<std::string>&) {

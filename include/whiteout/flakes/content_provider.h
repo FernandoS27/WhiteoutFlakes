@@ -8,7 +8,7 @@
 ///        calls Pump(). Wait() and Cancel() act on a RequestId.
 
 #include "content_ref.h"
-#include "enums.h" // Wc3ArtTier
+#include "enums.h" // Wc3ArtTier, ProductId
 #include "types.h"
 
 #include <functional>
@@ -145,6 +145,22 @@ public:
     virtual std::string PathForFileId(u32 fileId) const {
         (void)fileId;
         return {};
+    }
+
+    /// @brief Whether @p path is one of @p game's own files as this provider
+    ///        reads it: the game's storage holds it, and a read of the path
+    ///        returns that file.
+    ///
+    /// What an export asks before it writes a texture beside a model: a file
+    /// the game ships is there already, under the name the model gives it. A
+    /// loose file in front of the storage's makes the path the user's, unless
+    /// it is the same bytes. Synchronous, and safe from any thread.
+    /// @return False from a provider that reads no storage of @p game. Never a
+    ///         guess.
+    virtual bool IsGameFile(ProductId game, const std::string& path) const {
+        (void)game;
+        (void)path;
+        return false;
     }
 
     /// @brief Which Warcraft III art tier subsequent reads resolve through.

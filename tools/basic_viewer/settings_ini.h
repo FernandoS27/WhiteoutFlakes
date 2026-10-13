@@ -117,7 +117,7 @@ std::string LoadCornSyrupPath();
 void SaveCornSyrupPath(const std::string& path);
 
 // `[Export] MdxTexturePrefix=`: the folder the Export to MDX dialog last put in
-// front of every texture path (`war3mapImported\`). The command line reads
+// front of every custom texture path (`war3mapImported\`). The command line reads
 // only `--export-mdx-texture-prefix`.
 std::string LoadMdxTexturePrefix();
 void SaveMdxTexturePrefix(const std::string& prefix);

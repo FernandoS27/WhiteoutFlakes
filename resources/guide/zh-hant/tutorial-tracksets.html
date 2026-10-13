@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教學：陸戰隊員的軌道集 - WhiteoutFlakes+ 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章節">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>視窗</a>
+<a class="sec" href="index.html#modes">兩種模式</a>
+<a class="sec" href="index.html#file">圖磚與「檔案」選單</a>
+<a class="sec" href="index.html#menus">選單</a>
+<a class="sec" href="index.html#ribbon">功能區</a>
+<a class="sec" href="index.html#rail">側邊欄與工作區</a>
+<a class="sec" href="index.html#tabs">文件分頁</a>
+<a class="sec" href="index.html#panels">面板、視窗與收納匣</a>
+<a class="sec" href="index.html#open">開啟模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在檢視中移動</a>
+<a class="sec" href="navigation.html#mouse">滑鼠</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">框顯</a>
+<a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#menu">檢視列</a>
+<a class="sec" href="navigation.html#cameras">模型攝影機</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
+<a class="sec" href="navigation.html#hand">左手使用</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編輯模式</a>
+<button class="fold" type="button" aria-label="顯示或隱藏此部分的頁面" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一個工作區</a>
+<a class="sec" href="edit-mode.html#enter">進入、儲存、離開</a>
+<a class="sec" href="edit-mode.html#apply">套用、復原與重做</a>
+<a class="sec" href="edit-mode.html#select">選取</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、旋轉與縮放</a>
+<a class="sec" href="edit-mode.html#wheel">輪盤</a>
+<a class="sec" href="edit-mode.html#tools">先顯示、後變更的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作區共用的按鍵</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>節點</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控制項</a>
+<a class="sec" href="nodes.html#setup">設定方式</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>網格</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控制項</a>
+<a class="sec" href="mesh.html#setup">設定方式</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">最重要的控制項</a>
+<a class="sec" href="uv.html#setup">設定方式</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">最重要的控制項</a>
+<a class="sec" href="normals.html#setup">設定方式</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">最重要的控制項</a>
+<a class="sec" href="skin.html#setup">設定方式</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">兩種模式</a>
+<a class="sec" href="physics.html#controls">最重要的控制項</a>
+<a class="sec" href="physics.html#setup">設定方式</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材質</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">最重要的控制項</a>
+<a class="sec" href="materials.html#setup">設定方式</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">最重要的控制項</a>
+<a class="sec" href="effects.html#setup">設定方式</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>動畫</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">最重要的控制項</a>
+<a class="sec" href="animations.html#setup">設定方式</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>設定檔</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控制項</a>
+<a class="sec" href="profiles.html#setup">設定方式</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#anim-transfer">動畫移轉</a>
+<a class="sec" href="workshop.html#track-sets">軌道集</a>
+<a class="sec" href="workshop.html#pose-stages">姿勢階段</a>
+<a class="sec" href="workshop.html#anim-layers">動畫圖層</a>
+<a class="sec" href="workshop.html#reduce-keys">精簡關鍵影格</a>
+<a class="sec" href="workshop.html#soft-body">軟體</a>
+<a class="sec" href="workshop.html#scene-rescale">場景縮放</a>
+<a class="sec" href="workshop.html#scene-merge">場景合併</a>
+<a class="sec" href="workshop.html#fracture">破碎</a>
+<a class="sec" href="workshop.html#extents">範圍</a>
+<a class="sec" href="workshop.html#portrait">頭像製作</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教學</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>用長方體蓋一棟房子</a>
+<a class="sec" href="tutorial-house.html#tools">這棟房子用到的東西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
+<a class="sec" href="tutorial-house.html#walls">3. 牆</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
+<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>為房子製作 UV 展開圖</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 進入 UV 工作區</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看出展開圖在哪裡斷開</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一條接縫：繞基座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再做三個環</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 拿掉一道切口：山牆</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋頂，以及那些短邊</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 攤平並排布：快速展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 環形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 檢查並儲存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下來：為它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的材質與法線</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 開啟房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 給 Reforged 的設定檔</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 把彩繪帶進來</a>
+<a class="sec" href="tutorial-materials.html#material">4. 材質</a>
+<a class="sec" href="tutorial-materials.html#second">5. 給 Classic 的第二個材質</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 把材質交給網格</a>
+<a class="sec" href="tutorial-materials.html#look">7. 再用另外兩種方式看看它</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 把它稍微彎一下</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線與切線</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看看全貌，然後儲存</a>
+<a class="sec" href="tutorial-materials.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>魔力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 進入編輯模式，再到「材質」</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十個影格帶進來</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一個影格交給身體</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 法線貼圖也照做</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 讓影格播放起來</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法線貼圖的紋理集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 開啟 TVAnim 編輯器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用來設定關鍵影格的全域循環</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 兩個關鍵影格</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 緩入緩出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它留下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>獸人步兵的靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 開啟獸人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 進入編輯模式，再到「節點」</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 開啟「擺姿勢」並求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把頭抬起來</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把頭轉向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把雙手往外帶</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它設為靜止姿勢</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然後儲存</a>
+<a class="sec" href="tutorial-repose.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>水元素的軟體</a>
+<a class="sec" href="tutorial-soft.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-soft.html#open">1. 開啟水元素</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 進入編輯模式，再到工具</a>
+<a class="sec" href="tutorial-soft.html#points">3. 選擇要變軟的部分</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. 團塊</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. 波紋，用於所有動畫</a>
+<a class="sec" href="tutorial-soft.html#squash">6. 擠壓與拉伸，用於七個動畫</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. 抖動，用於行走和攻擊</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 給攻擊一個更強的擠壓</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 從水灘中誕生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. 給 Stand 2 一個搖擺</a>
+<a class="sec" href="tutorial-soft.html#blob">11. 給 Stand 3 一個搖晃和一個圓團</a>
+<a class="sec" href="tutorial-soft.html#death">12. 會滴落的死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 播放</a>
+<a class="sec" href="tutorial-soft.html#save">15. 儲存</a>
+<a class="sec" href="tutorial-soft.html#bones">16. 看看骨骼</a>
+<a class="sec" href="tutorial-soft.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>騎士手中的劍</a>
+<a class="sec" href="tutorial-sword.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-sword.html#open">1. 開啟騎士</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 找到劍的骨骼</a>
+<a class="sec" href="tutorial-sword.html#link">3. 把劍連結到雙手</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 看它跟著手走</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 把劍柄放進拳頭裡</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 下一個動畫：複製關鍵影格</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 其餘所有動畫：多重複製關鍵影格</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. 讓連結可以設定關鍵影格</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1 中的雙手</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1：手放開</a>
+<a class="sec" href="tutorial-sword.html#physics">11. 範例的物理裡有什麼</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 模擬死亡</a>
+<a class="sec" href="tutorial-sword.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-sword.html#keys">14. 寫成關鍵影格的死亡動畫</a>
+<a class="sec" href="tutorial-sword.html#save">15. 儲存</a>
+<a class="sec" href="tutorial-sword.html#next">接下來</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>騎士的攻擊</a>
+<a class="sec" href="tutorial-attack.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-attack.html#open">1. 開啟騎士</a>
+<a class="sec" href="tutorial-attack.html#donor">2. 選擇來源模型</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 試看、挑選、移轉</a>
+<a class="sec" href="tutorial-attack.html#main">4. 主動畫</a>
+<a class="sec" href="tutorial-attack.html#layer">5. 把架勢疊上去</a>
+<a class="sec" href="tutorial-attack.html#weight">6. 權重</a>
+<a class="sec" href="tutorial-attack.html#play">7. 播放，從每一面看</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 命名並烘焙</a>
+<a class="sec" href="tutorial-attack.html#second">9. 第二個攻擊動畫</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. 精簡關鍵影格</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 找到劍的骨骼</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 雙手握劍，從頭到尾</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 轉動劍身，讓劍刃在前</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 在開始的地方結束</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 前腳：把它抬起來</a>
+<a class="sec" href="tutorial-attack.html#between">16. 中間的影格</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 落地</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 第二個攻擊動畫：只有旋轉</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 讓劍身順著劈砍</a>
+<a class="sec" href="tutorial-attack.html#again">20. 再精簡一次</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. 序列</a>
+<a class="sec" href="tutorial-attack.html#save">22. 儲存</a>
+<a class="sec" href="tutorial-attack.html#next">接下來</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>陸戰隊員的軌道集</a>
+<a class="sec" href="tutorial-tracksets.html#tools">用到的東西</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. 開啟陸戰隊員</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. 進入編輯模式</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. 「軌道集」工具，以及一個軌道集</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. 雙腿的軌道</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. 播放它的動畫</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. 為軌道集命名</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. 「動畫圖層」，以及一個主動畫</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. 把行走疊上去</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. 把軌道集交給圖層</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. 讓行走延續到攻擊的結尾</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. 命名並烘焙</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. 播放</a>
+<a class="sec" href="tutorial-tracksets.html#save">然後儲存</a>
+<a class="sec" href="tutorial-tracksets.html#next">接下來</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-tracksets">
+<p class="eyebrow">教學</p>
+<h1>教學：陸戰隊員的軌道集</h1>
+<p class="standfirst">Warcraft III 的陸戰隊員有一個開火的動畫，也有一個行走的動畫。這一頁要為它做出第三個，讓它同時做這兩件事。軌道集為它雙腿的軌道取一個名稱，<span class="ui">動畫圖層</span>只在這些軌道上把行走疊在攻擊之上，再由一次烘焙把得到的結果寫成一個新動畫。共十二個步驟，大多在<span class="ui">工坊</span>中完成，每一步都有一段可以播放的短片。</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/tracksets-before-play.webp"><img src="../img/tracksets-before.webp" width="540" height="432" loading="lazy" alt="從正面看到的陸戰隊員：一名身穿厚重紅色裝甲的士兵，頭上罩著布質兜帽，兜帽上方有兩盞圓燈，雙腳著地站著，把步槍平端在腰際開火。"></a>
+    <figcaption>做之前：<code>Attack</code>。陸戰隊員站在原地開火。</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/tracksets-after-play.webp"><img src="../img/tracksets-after.webp" width="540" height="432" loading="lazy" alt="從它右側看到的陸戰隊員，朝左開火，槍口閃著火光，雙腿分開，正跨步到一半。"></a>
+    <figcaption>做之後：<code>Walk Attack</code>。身體是攻擊的，雙腿是行走的。</figcaption>
+  </figure>
+</div>
+<p>動畫是由<strong>軌道</strong>組成的。一條軌道就是一樣隨時間變化的東西：一根骨骼在哪裡，或是它轉成什麼方向。行走動畫為它帶動的每樣東西各有一條軌道，攻擊動畫也一樣；而動畫照例是整個播放的：它的軌道不是全部播放，就是一條都不播。</p>
+<p><strong>軌道集</strong>是一組具名的軌道，是從模型所有的軌道當中挑出來的。在這裡，它就是雙腿：骨盆、兩條大腿、兩條小腿和兩隻腳的位置與旋轉，一共十四條軌道。雙腿一旦有了自己的名稱，就可以把它們交給一個動畫，而身體其餘部分繼續做另一個動畫。</p>
+<p>StarCraft II 在播放時就是這麼做的，程式的 StarCraft II 匯出也會寫出軌道集，供那個遊戲讀取。Warcraft III 則一次只播放一個動畫，連同它的每一條軌道，所以軌道集放在 Warcraft III 的檔案裡不會起任何作用。因此這一頁是在程式內部使用軌道集。<span class="ui">動畫圖層</span>會用它，只在雙腿上把陸戰隊員的行走疊在攻擊之上，結果再烘焙成一個任何遊戲都能播放的普通動畫。</p>
+<p>這些步驟是跟著一段錄影寫的，每一步都說明按了什麼，以及為什麼這樣做行得通。如果你還不熟悉視窗的各個部分，請先讀<a href="index.html">視窗</a>，以及說明這一切所在工作區的<a href="workshop.html">工坊</a>。</p>
+<div class="note"><p><strong>這一頁需要遊戲。</strong>陸戰隊員是在步驟 1 從 Warcraft III 自己的檔案裡讀出來的，所以遊戲必須安裝在程式找得到的地方。不會有任何東西寫回遊戲。任何一個有行走動畫和攻擊動畫的模型都可以代替它：步驟 4 裡節點的名稱會不一樣，其餘都相同。</p></div>
+<div class="note"><p><strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。短片不帶聲音，停頓也已經剪短。</p></div>
+<div class="note warn"><p><strong>琥珀色邊框的方框是提醒。</strong>下面有一個，在最後：錄影沒有儲存就停了。</p></div>
+
+<h2 id="tools">用到的東西</h2>
+<p><span class="ui">工坊</span>的兩個工具，加上它們的六個控制項，都用程式自己的話來說明。下面的步驟會說每一樣在什麼時候按。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>工具</th><th>位置</th><th>程式對它的說明</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">軌道集</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>還沒有軌道集。軌道集把一些軌道歸為一組，動畫在單獨的圖層上播放它們，覆蓋在動畫的其餘部分之上：即 StarCraft II 的分身體動畫。StarCraft II (.m3) 匯出會寫入它們；其他格式會一起播放所有軌道。</td></tr>
+      <tr><td><span class="ui">新增</span></td><td><span class="ui">軌道集</span>面板</td><td>新增一個新的空軌道集。</td></tr>
+      <tr><td><span class="ui">軌道</span></td><td><span class="ui">軌道集</span>面板</td><td>勾選此集包含的軌道。節點的勾選框會選取它的所有軌道；展開節點可逐一選擇。</td></tr>
+      <tr><td><span class="ui">使用它的動畫</span></td><td><span class="ui">軌道集</span>面板</td><td>勾選的動畫會在單獨的圖層上以軌道集的優先級播放此集的軌道，並以其預設優先級播放其他所有軌道。兩個動畫同時播放時，每條軌道播放它優先級較高的那一個。</td></tr>
+      <tr><td><span class="ui">名稱</span></td><td><span class="ui">軌道集</span>面板</td><td>軌道集的名稱。匯出時其圖層以動畫和軌道集命名，例如 Walk_LowerBody。</td></tr>
+      <tr><td><span class="ui">動畫圖層</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視顯示的結果烘焙為新動畫。</td></tr>
+      <tr><td><span class="ui">軌道</span></td><td><span class="ui">動畫圖層</span>面板，圖層的那幾列當中</td><td>該圖層疊加動畫的哪些軌道：全部、某個軌道集的軌道（由軌道集工具建立），或動畫本身的某個子軌道。沒有關鍵影格的軌道交給下方的圖層</td></tr>
+      <tr><td><span class="ui">烘焙為新動畫</span></td><td><span class="ui">動畫圖層</span>面板的底部</td><td>將檢視在整個長度內顯示的內容寫入新動畫，只佔一步復原。各圖層保留，可再次烘焙</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>這一頁全靠四個詞。<strong>軌道</strong>是動畫隨時間改變的一樣東西，例如一根骨骼的旋轉。<strong>軌道集</strong>是一組具名的軌道。<strong>圖層</strong>是疊在另一個動畫之上的動畫。<strong>烘焙</strong>把檢視播放的東西寫進模型，成為一個新動畫。</p>
+<p>這裡沒有什麼是難以收回的。軌道集、裡面的每一次勾選，還有烘焙，對<span class="ui">復原</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）來說各是一步，而遊戲自己的檔案從頭到尾都不會被寫入。</p>
+
+<h2 id="open">1. 開啟陸戰隊員</h2>
+<p>陸戰隊員的檔案是 <code>units\critters\marine\marine.mdx</code>。遊戲把它放在「小動物」（critter）的資料夾裡，也就是地圖上那些中立生物的資料夾，而它屬於遊戲原版的美術資源，也就是程式稱為 Classic 的那一套。</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-explorer.webp" width="560" height="522" loading="lazy" alt="「儲存空間瀏覽器」：「Game」選擇框選的是 Warcraft III，「Models」和「Effects」已勾選，「Filter」輸入框是空的，資料夾樹狀結構中 marine 已展開，底下是 marine.mdx；右側是路徑 units\critters\marine\marine.mdx，下方是陸戰隊員的一張小圖。">
+    <figcaption>停在陸戰隊員檔案上的<span class="ui">儲存空間瀏覽器</span>。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>按功能區<span class="ui">工具</span>群組裡的<span class="ui">儲存空間</span>。<span class="ui">儲存空間瀏覽器</span>會在檢視上方開啟。</li>
+      <li>在標著「Game」的選擇框裡選定 Warcraft III 之後，依序進入 <code>units</code> 和 <code>critters</code>，一路到 <code>marine</code>。錄影中的瀏覽器以樹狀結構列出檔案，而且因為先前來過，一開啟就在那個資料夾上。在寫著「Filter」的輸入框裡輸入 <code>marine</code>，可以更快到那裡：樹狀結構只留下含有相符項目的資料夾。</li>
+      <li>按一下 <code>marine.mdx</code>：瀏覽器的右側會顯示它的路徑和模型。然後在它上面按兩下。陸戰隊員會在它自己的分頁中開啟，並播放它的 <code>Stand</code>，視窗右上角的那一行則寫出它是從哪裡來的：<code>war3.w3mod:units\critters\marine\marine.mdx</code>。</li>
+      <li>用瀏覽器右上角的叉號把它關閉。</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/tracksets-open-play.webp"><img src="../img/tracksets-open.webp" width="1280" height="740" loading="lazy" alt="剛開啟、處於「預覽」的陸戰隊員，從它的左前上方看過去：一名身穿紅色裝甲的士兵，把一把寬大的步槍端在腰際，檢視上方有一個分頁。"></a>
+  <figcaption><span class="ui">儲存空間</span>、在檔案上按兩下，然後是叉號。</figcaption>
+</figure>
+
+<h2 id="edit">2. 進入編輯模式</h2>
+<ol>
+  <li>按<span class="ui">編輯模型</span>：「將此模型轉換為可編輯文件」。它的下方會落下一份清單，列出轉換時可以整理的項目。讓清單裡的勾選維持原樣，按<span class="ui">編輯</span>。</li>
+  <li>列著各個工作區的側邊欄出現在視窗的左側，上面的<span class="ui">預覽</span>亮著，陸戰隊員則繼續播放。視窗右上角現在寫著「以 Warcraft III (Classic) 編輯」，後面是轉換時整理掉的東西：在錄影中，是 12 個不起作用的節點，以及 653 個在任何影格裡都沒有造成差別的關鍵影格。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-edit-play.webp"><img src="../img/tracksets-edit.webp" width="1280" height="740" loading="lazy" alt="處於編輯模式的視窗：左側是列著各個工作區的側邊欄，其中「預覽」亮著，檢視中是陸戰隊員，右上角有「以 Warcraft III (Classic) 編輯」字樣和一行統計數字。"></a>
+  <figcaption><span class="ui">編輯模型</span>，然後<span class="ui">編輯</span>。</figcaption>
+</figure>
+
+<h2 id="set">3. 「軌道集」工具，以及一個軌道集</h2>
+<ol>
+  <li>在側邊欄上選擇<span class="ui">工坊</span>。它的面板一開啟，顯示的是<span class="ui">工具</span>選擇框裡的第一個工具，<span class="ui">動畫移轉</span>。</li>
+  <li>開啟<span class="ui">工具</span>選擇框，選擇<span class="ui">軌道集</span>。面板顯示三顆按鈕和一段灰色的字：「還沒有軌道集。軌道集把一些軌道歸為一組，動畫在單獨的圖層上播放它們，覆蓋在動畫的其餘部分之上：即 StarCraft II 的分身體動畫。StarCraft II (.m3) 匯出會寫入它們；其他格式會一起播放所有軌道。」</li>
+  <li>按<span class="ui">新增</span>：「新增一個新的空軌道集。」清單裡列出了一個名為 <code>TrackSet</code> 的軌道集，旁邊寫著「0 條軌道，0 個動畫」，面板的其餘部分也填上了內容。分頁名稱上多了一個圓點：軌道集是模型的一部分，而模型已經改變了。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-tool-play.webp"><img src="../img/tracksets-tool.webp" width="1280" height="740" loading="lazy" alt="停在「軌道集」上的「工坊」，檢視中是從左前方看到的陸戰隊員。面板列出一個軌道集 TrackSet，下方是一張動畫表格和一棵節點樹。"></a>
+  <figcaption><span class="ui">工坊</span>、<span class="ui">軌道集</span>、<span class="ui">新增</span>。短片是從<span class="ui">動畫</span>開始的：錄影在途中經過那個工作區，看了看骨架。它在那裡什麼都沒改。</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-panel.webp" width="414" height="928" loading="lazy" alt="有一個新軌道集的「軌道集」面板：「新增」、「移除」和「SC2 優先級」三顆按鈕；一份只有一列的清單，TrackSet，「0 條軌道，0 個動畫」；寫著 TrackSet 的「名稱」欄位；一張表頭為「動畫」、「集」和「預設」的表格，每個動畫前面有一個核取方塊，最後一欄是 0；「軌道」底下則是兩顆按鈕、一個名為「僅成員」的核取方塊、一個篩選框，以及一棵以 Rifle01bone、Omni01、Bone_Root 開頭的樹。">
+    <figcaption>面板，裡面有一個空的軌道集。</figcaption>
+  </figure>
+  <div>
+    <p>面板有三個部分，由上而下排列。</p>
+    <ul>
+      <li><strong><span class="ui">軌道集</span></strong>列出模型的軌道集，每個都附上它含有的軌道數，以及播放它的動畫數。按一下就選定一個軌道集，下面的兩個部分說的都是選定的那個軌道集。清單下方的<span class="ui">名稱</span>是它的名稱。</li>
+      <li><strong><span class="ui">使用它的動畫</span></strong>列出模型的每一個動畫，每個都有一個可以勾選的核取方塊和兩個數字。這是步驟 5 的事。</li>
+      <li><strong><span class="ui">軌道</span></strong>是排成樹狀結構的模型節點，每個節點前面有一個核取方塊。這是步驟 4 的事。</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="tracks">4. 雙腿的軌道</h2>
+<p>陸戰隊員的雙腿是七個節點：<code>Bone_Pelvis</code>，它底下一邊是 <code>Bone_Leg1_L</code>、<code>Bone_Leg2_L</code> 和 <code>Bone_Foot_L</code>，另一邊是 <code>Bone_Leg1_R</code>、<code>Bone_Leg2_R</code> 和 <code>Bone_Foot_R</code>。骨盆在 <code>Bone_Root</code> 底下，也就是樹狀結構的第三列。<span class="ui">軌道</span>的工具提示說明了怎麼把它們放進軌道集：「勾選此集包含的軌道。節點的勾選框會選取它的所有軌道；展開節點可逐一選擇。」</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-tracks-play.webp"><img src="../img/tracksets-tracks.webp" width="414" height="928" loading="lazy" alt="勾完最後一項之後的「軌道集」面板：軌道集 TrackSet 寫著「14 條軌道，0 個動畫」，樹狀結構中是右腳的節點，「位置」和「旋轉」已勾選，「縮放」未勾選。"></a>
+    <figcaption>七個節點，各勾選兩項。樹狀結構很窄，把兩隻腳的名稱截短了。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>按一下 <code>Bone_Root</code> 前面的箭頭。它底下展開三列，<span class="ui">位置</span>、<span class="ui">旋轉</span>和<span class="ui">縮放</span>。它們是這個節點自己的軌道，每一條都寫著有多少個動畫為它設定了關鍵影格，例如「在 9 個中有關鍵影格」。這三條都不要勾選。排在它們後面的是這個節點的子級，<code>Bone_Pelvis</code> 和 <code>Bone_Chest</code>。</li>
+      <li>按一下 <code>Bone_Pelvis</code> 前面的箭頭，勾選它的<span class="ui">位置</span>和<span class="ui">旋轉</span>。它的<span class="ui">縮放</span>寫著<span class="ui">無關鍵影格</span>，不要動它。節點名稱前面的核取方塊也跟著勾上了，面板頂端軌道集的那一列則寫著「2 條軌道，0 個動畫」。</li>
+      <li>其餘六個也照做。<code>Bone_Leg1_L</code> 和 <code>Bone_Leg1_R</code> 在骨盆底下，每個 <code>Bone_Leg2</code> 在它的 <code>Bone_Leg1</code> 底下，每隻腳則在它的 <code>Bone_Leg2</code> 底下。樹狀結構一次大約只顯示十列，所以一邊做，一邊在它上面滾動滑鼠滾輪。</li>
+      <li>七個都做完之後，軌道集的那一列寫著「14 條軌道，0 個動畫」。接著錄影把滾輪滾到樹狀結構的結尾，又滾回頂端。</li>
+    </ol>
+    <div class="note"><p><strong>節點名稱旁邊的兩個數字</strong>數的是這個節點的軌道：前一個是軌道集裡的，後一個是模型為這個節點備有的全部。沒有任何動畫為它設定關鍵影格的軌道，在勾選之前不算在內，而一勾選，它就成了模型的軌道之一。所以骨盆在這一步之前寫著 0/1，之後寫著 2/2。它的<span class="ui">位置</span>沒有任何動畫為它設定關鍵影格，這時寫的是「在 0 個中有關鍵影格」，而它的<span class="ui">縮放</span>沒有勾選，仍然寫著<span class="ui">無關鍵影格</span>。</p></div>
+    <div class="note"><p><strong>節點名稱前面的核取方塊</strong>按一下就選進這個節點的所有軌道，<span class="ui">縮放</span>也是其中之一。錄影每個節點只要兩條軌道，所以是一條一條勾選的。</p></div>
+  </div>
+</div>
+
+<h2 id="uses">5. 播放它的動畫</h2>
+<p><span class="ui">使用它的動畫</span>列出陸戰隊員的十個動畫。它的工具提示是：「勾選的動畫會在單獨的圖層上以軌道集的優先級播放此集的軌道，並以其預設優先級播放其他所有軌道。兩個動畫同時播放時，每條軌道播放它優先級較高的那一個。」</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-uses-play.webp"><img src="../img/tracksets-uses.webp" width="414" height="928" loading="lazy" alt="「軌道集」面板，動畫表格已經滾回頂端：Stand、Stand - 2、Attack、Death、Decay Flesh、Walk 和 Stand Ready，每個都已勾選，「集」底下是 1，「預設」底下是 0，軌道集的那一列寫著「14 條軌道，10 個動畫」。"></a>
+    <figcaption>十個勾選，每個的軌道集優先級都是 1，預設都是 0。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>勾選 <code>Stand</code>。它在<span class="ui">集</span>這一欄出現了一個 1，旁邊<span class="ui">預設</span>這一欄則是 0。一勾選，軌道集得到的優先級就比這個動畫的預設高一級。</li>
+      <li>這兩欄，各用自己的工具提示來說明。<span class="ui">集</span>：「此動畫播放該集軌道時使用的優先級。」<span class="ui">預設</span>：「此動畫播放其他所有軌道時使用的優先級：即預設軌道集。」</li>
+      <li>勾選其餘九個：<code>Stand - 2</code>、<code>Attack</code>、<code>Death</code>、<code>Decay Flesh</code>、<code>Walk</code> 和 <code>Stand Ready</code>，然後在表格上滾一下滑鼠滾輪，再勾選 <code>Spell</code>、<code>Portrait</code> 和 <code>Decay</code>。軌道集的那一列寫著「14 條軌道，10 個動畫」。</li>
+    </ol>
+    <div class="note"><p><strong>誰會讀這些勾選。</strong>是 StarCraft II 匯出。對每個勾選的動畫，它把軌道集的軌道寫成一個單獨的圖層，用的是<span class="ui">集</span>這一欄裡的優先級；之後遊戲播放每條軌道時，哪個動畫給它的優先級比較高，就播放哪個動畫的。Warcraft III 的檔案裡沒有這類東西。接下來幾個步驟裡的<span class="ui">動畫圖層</span>，讀的是軌道集含有哪些軌道，並不看這些勾選。</p></div>
+  </div>
+</div>
+
+<h2 id="name">6. 為軌道集命名</h2>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-name-play.webp"><img src="../img/tracksets-name.webp" width="414" height="345" loading="lazy" alt="「軌道集」面板的頂端：清單中的軌道集是 LowerBody，「14 條軌道，10 個動畫」，「名稱」欄位寫著 LowerBody，還有表格的頭兩個動畫，都已勾選。"></a>
+    <figcaption><code>LowerBody</code>，輸入之後取代了 <code>TrackSet</code>。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>在軌道集清單下方、<span class="ui">名稱</span>旁邊的欄位裡按一下。選取裡面的內容，輸入 <code>LowerBody</code>。</li>
+      <li>按 <kbd>Enter</kbd>，或在欄位外的任何地方按一下：離開欄位時，名稱才會被採用。現在清單中軌道集的那一列以 <code>LowerBody</code> 開頭。</li>
+    </ol>
+    <p>這個欄位的工具提示說明了名稱在檔案裡的用途：「軌道集的名稱。匯出時其圖層以動畫和軌道集命名，例如 Walk_LowerBody。」在這一頁，它則是下一個工具用來稱呼這個軌道集的名稱。</p>
+  </div>
+</div>
+
+<h2 id="main">7. 「動畫圖層」，以及一個主動畫</h2>
+<p>軌道集做好了。要用到它的工具是<span class="ui">動畫圖層</span>：「將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視顯示的結果烘焙為新動畫。」</p>
+<ol>
+  <li>開啟<span class="ui">工具</span>選擇框，選擇<span class="ui">動畫圖層</span>。面板提供一個選擇框，<span class="ui">主動畫</span>，檢視下方也開啟了一道帶時間尺規的橫條。</li>
+  <li>開啟這個寫著<span class="ui">選擇動畫</span>的選擇框，選擇 <code>Attack</code>。這個選擇框的工具提示是：「各圖層疊加所依據的動畫：長條內每條軌道為滿權重，長條外為靜止姿勢」。</li>
+  <li>面板填上了內容：<span class="ui">長度</span>為 867 ms，一份空的圖層清單，底部的<span class="ui">烘焙</span>底下則是結果將得到的名稱，<code>Attack 分層</code>。橫條上有兩道長條，紅色的新動畫在上，紫色的主動畫在下。陸戰隊員站在原地開火，一遍又一遍。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-main-play.webp"><img src="../img/tracksets-main.webp" width="1280" height="785" loading="lazy" alt="選好主動畫的「動畫圖層」：從正面看到的陸戰隊員，雙腳著地開著火，面板寫著 Attack、長度 867 ms 和「還沒有圖層」，檢視下方的橫條上，一道名為 Attack 分層的紅色長條位於名為 Attack 的紫色長條之上。"></a>
+  <figcaption><span class="ui">動畫圖層</span>，以 <code>Attack</code> 作為<span class="ui">主動畫</span>。</figcaption>
+</figure>
+<div class="note"><p><strong>為什麼以攻擊作為主動畫。</strong>新動畫會沿用主動畫的設定，是否循環就是其中之一。攻擊只播放一次，行走則會循環，所以這裡做出來的動畫會像攻擊那樣只播放一次。</p></div>
+
+<h2 id="walk">8. 把行走疊上去</h2>
+<ol>
+  <li>開啟<span class="ui">新增圖層</span>，選擇 <code>Walk</code>：「將模型的另一個動畫疊加到主動畫上」。</li>
+  <li>現在，陸戰隊員在原地行走。圖層剛新增時是滿權重，疊上每一條軌道，所以整個身體都歸行走所有，手臂和步槍也不例外。槍口偶爾還是會閃出火光。圖層清單中，這個圖層的那一列寫著 <code>Walk</code> · <span class="ui">所有軌道</span>。</li>
+  <li>清單下方展開了圖層自己的那幾列，橫條上也多了第三道長條，是橘色的。<span class="ui">長度</span>寫著 833 ms，是行走的一個週期，而攻擊是 867。<span class="ui">重複</span>一開始就是勾選的，因為 <code>Walk</code> 是會循環的動畫：「超過一個週期後動畫從頭重新播放；關閉時保持最後一格」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-walk-play.webp"><img src="../img/tracksets-walk.webp" width="1280" height="785" loading="lazy" alt="有一個圖層的「動畫圖層」：陸戰隊員跨步到一半，步槍的槍口閃著火光，面板列出疊在「所有軌道」上的圖層 Walk、它的各列，以及一條水平的權重線，橫條上有紅、紫、橘三道長條。"></a>
+  <figcaption><span class="ui">新增圖層</span>、<code>Walk</code>。整個身體都在行走。</figcaption>
+</figure>
+
+<h2 id="layer">9. 把軌道集交給圖層</h2>
+<ol>
+  <li>在圖層的那幾列當中找到<span class="ui">軌道</span>，它寫著<span class="ui">所有軌道</span>。它的工具提示是：「該圖層疊加動畫的哪些軌道：全部、某個軌道集的軌道（由軌道集工具建立），或動畫本身的某個子軌道。沒有關鍵影格的軌道交給下方的圖層」。</li>
+  <li>開啟這個選擇框。它提供兩個選項：<span class="ui">所有軌道</span>，以及「軌道集：LowerBody」，也就是步驟 6 的那個軌道集。選擇這個軌道集。</li>
+  <li>上半身回到了攻擊，陸戰隊員一邊開火一邊行走。現在圖層疊的是軌道集的那十四條軌道，別的一條都不疊。雙腿歸行走所有，其他每一條軌道則交給圖層底下的東西：攻擊。</li>
+  <li>清單中圖層的那一列，現在以「軌道集：LowerBody」結尾，橫條上它的長條則名為 <code>Walk (LowerBody)</code>。像錄影那樣，在播放時把檢視轉到側面。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-layer-play.webp"><img src="../img/tracksets-layer.webp" width="1280" height="785" loading="lazy" alt="圖層限於軌道集的「動畫圖層」：從它左側看到的陸戰隊員，步槍平舉，雙腿跨步分開，面板裡那一列寫著 Walk 和「軌道集：LowerBody」，橫條上的橘色長條名為 Walk (LowerBody)。"></a>
+  <figcaption><span class="ui">軌道</span>、那個軌道集，再從側面看一看。</figcaption>
+</figure>
+
+<h2 id="fill">10. 讓行走延續到攻擊的結尾</h2>
+<p>行走長 833 ms，攻擊長 867。過了長條的末端，圖層什麼都不疊，所以在最後的 34 ms，雙腿又會歸攻擊所有。</p>
+<ol>
+  <li>按橫條讀數旁邊的方形按鈕，<span class="ui">框顯</span>：「將所有長條放入橫條。滾輪縮放；Shift+滾輪或滑鼠中鍵平移」。現在尺規從 0 延伸到 .85，三道長條都完整顯示。橘色的那道比另外兩道短了一點。</li>
+  <li>把橘色長條的右端往右拖。拖曳時，指標處的標籤會顯示長條的開始、長度和速度，長條的名稱則數著它的週期數。在另外兩道長條結束的地方放開，也就是標籤上的<span class="ui">長度</span>寫著 0.867 s 的時候。如果拖過了頭，紅色長條會跟著走，因為新動畫結束在最後一道長條結束的地方：錄影拖到了 0.874 s，又拖了回來。</li>
+  <li>現在長條名為 <code>Walk (LowerBody) ×1.04</code>，圖層的那幾列當中，<span class="ui">長度</span>寫著 867 ms，<span class="ui">速度</span>則仍然寫著 100 %。行走並沒有變慢。它播到自己的結尾，然後因為<span class="ui">重複</span>是勾選的，在最後的 34 ms 又從頭開始。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-fill-play.webp"><img src="../img/tracksets-fill.webp" width="1280" height="410" loading="lazy" alt="拖曳之後視窗的下半部：陸戰隊員跨著步的雙腿，橫條上紅、紫、橘三道長條都結束在同一個位置，橘色的那道名為 Walk (LowerBody) ×1.04，旁邊是圖層的各列，「長度」為 867 ms，「速度」為 100 %。"></a>
+  <figcaption><span class="ui">框顯</span>，再把行走的長條拉長到攻擊的長度。</figcaption>
+</figure>
+<div class="note"><p><strong>把長條拉長的兩種方式。</strong>橫條上方的提示兩種都提到了：「拖曳長條以移動 · 拖曳端點以重複 · Shift+端點以縮放 · 拖曳上角以混合 · 按右鍵查看更多」。拖曳端點會讓動畫重複，就像這裡做的。按住 <kbd>Shift</kbd> 做同樣的拖曳，則是把動畫拉伸到與長條等長，<span class="ui">速度</span>也跟著改變。</p></div>
+
+<h2 id="bake">11. 命名並烘焙</h2>
+<p>檢視中播放的東西，是在你觀看的當下算出來的。烘焙則把它寫進模型，成為和其他十個動畫並列的一個新動畫。</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-bake-play.webp"><img src="../img/tracksets-bake.webp" width="414" height="190" loading="lazy" alt="烘焙之後「動畫圖層」面板的底部：名稱 Walk Attack，一行琥珀色的字說另一個動畫使用了這個名稱，「烘焙為新動畫」按鈕，以及「已烘焙「Walk Attack」：39 條軌道，1266 個關鍵影格」那一行。"></a>
+    <figcaption>名稱、按鈕，還有回應。短片略去了大部分的輸入過程。</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>面板底部的<span class="ui">烘焙</span>底下，有一個欄位放著新動畫將得到的名稱：<code>Attack 分層</code>。在裡面按一下，選取這個名稱，輸入 <code>Walk Attack</code>。你一邊輸入，橫條上的紅色長條就一邊換上這個名稱。</li>
+      <li>按<span class="ui">烘焙為新動畫</span>：「將檢視在整個長度內顯示的內容寫入新動畫，只佔一步復原。各圖層保留，可再次烘焙」。</li>
+      <li>按鈕下方有一行回應：「已烘焙「Walk Attack」：39 條軌道，1266 個關鍵影格」。</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>那一行琥珀色的字。</strong>烘焙一完成，按鈕上方就出現一行字：「另一個動畫使用了此名稱；遊戲會依稀有度在它們之間選擇」。欄位裡還是剛才用過的名稱，而現在已經有一個叫這個名稱的動畫了。它說的是用同一個名稱再烘焙一次的情形，並不會阻止任何事。輸入的過程中，欄位寫著 <code>Walk</code> 的那一刻，同樣的一行字也出現過一下。</p></div>
+<div class="note"><p><strong>什麼屬於什麼。</strong><code>Walk Attack</code> 是一個普通的動畫：39 條軌道上的關鍵影格，裡面沒有任何東西需要軌道集或圖層才能播放。軌道集屬於模型，會跟著模型一起儲存。圖層則屬於工具：分頁開著的期間，它們維持原樣，可以修改之後再烘焙一次，而儲存的檔案不會保留它們。</p></div>
+
+<h2 id="preview">12. 播放</h2>
+<ol>
+  <li>在側邊欄上選擇<span class="ui">預覽</span>。</li>
+  <li>開啟功能區裡的<span class="ui">動畫</span>清單，把滑鼠滾輪滾到清單的結尾。<code>Walk Attack</code> 是最後一項，排在 <code>Decay</code> 後面。選擇它。</li>
+  <li>陸戰隊員邊走邊開火，身後的地面上出現了腳印。在播放時繞著它轉動檢視。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-preview-play.webp"><img src="../img/tracksets-preview.webp" width="1280" height="740" loading="lazy" alt="正在播放 Walk Attack 的「預覽」，從遠處看：陸戰隊員跨步到一半，朝左開火，槍口閃著火光，身後的地面上留著一排腳印。"></a>
+  <figcaption><span class="ui">預覽</span>、<span class="ui">動畫</span>清單，然後是 <code>Walk Attack</code>。</figcaption>
+</figure>
+<div class="note"><p><strong>腳印是行走的。</strong>烘焙會把主動畫和每個圖層的事件都帶進新動畫。陸戰隊員的行走每走一步就留下一個腳印，所以 <code>Walk Attack</code> 也一樣。</p></div>
+
+<h2 id="save">然後儲存</h2>
+<div class="note warn"><p><strong>錄影到這裡就停了，沒有儲存。</strong>分頁名稱上的圓點還在，這時關閉分頁，軌道集和新動畫就都沒了。</p></div>
+<ol>
+  <li>按功能區裡的<span class="ui">儲存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。模型來自遊戲，還沒有自己的檔案，所以第一次儲存會詢問名稱。它的工具提示是：「將模型儲存為 WEM 檔案（.wem）；之後的儲存會直接寫入該檔案」。存成 <code>.wem</code> 的檔案會保留軌道集，連同它的軌道、它的勾選和它的數字。</li>
+  <li>要得到遊戲能讀的檔案，按<span class="ui">匯出</span>，選擇<span class="ui">匯出為 MDX</span>。在 <code>.mdx</code> 檔案裡，軌道集沒有地方可放，但並不會因此少了什麼：<code>Walk Attack</code> 會當成多出來的一個動畫寫進去。</li>
+</ol>
+<p>不管哪一種，遊戲自己的檔案都保持原樣。模型是從它的封存檔裡讀出來的，而你儲存的是屬於你自己的檔案。</p>
+
+<h2 id="next">接下來</h2>
+<p>一個模型可以有好幾個軌道集，圖層可以取用其中任何一個：一個在雙腿行走時揮手的上半身，一顆在其他任何動畫播放時轉動的頭。圖層還有一個可以隨時間變化的權重。<a href="tutorial-attack.html">騎士的攻擊</a>就用它把借來的攻擊混進騎士自己的架勢。</p>
+<p>對要送往 StarCraft II 的模型來說，步驟 3 到 6 就是全部了。<span class="ui">匯出為 M3</span> 會寫出軌道集，遊戲則在播放時自己把一個動畫疊在另一個之上，不需要烘焙。<span class="ui">SC2 優先級</span>給每個動畫的預設，就是那個遊戲自己的工具會給它的：「依名稱設定每個動畫的預設優先級，與 StarCraft II 美術工具一致：Stand 3、Walk 5、Attack 9、Death 11、GL 循環 12。」這兩個工具的每一個控制項，都列在「工坊」那一頁的<a href="workshop.html#track-sets">軌道集</a>和<a href="workshop.html#anim-layers">動畫圖層</a>底下。</p>
+
+</article>
+    <footer>
+      <p>圖片擷取自程式本身，控制項的名稱讀自程式自己的語言目錄，所以每一頁描述的都是它隨附的那個版本。圖片中的介面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm 與 Diablo III 是 Blizzard Entertainment, Inc. 的商標。WhiteoutFlakes+ 是獨立專案，與 Blizzard 沒有關聯，也未獲其認可，並且只讀取使用者已經擁有的資源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

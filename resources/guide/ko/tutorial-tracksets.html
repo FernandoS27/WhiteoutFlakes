@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>튜토리얼: 해병을 위한 트랙 세트 - WhiteoutFlakes+ 가이드</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">가이드</span>
+    </a>
+    <nav aria-label="목차">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>프로그램 창</a>
+<a class="sec" href="index.html#modes">두 가지 모드</a>
+<a class="sec" href="index.html#file">타일과 파일 메뉴</a>
+<a class="sec" href="index.html#menus">메뉴</a>
+<a class="sec" href="index.html#ribbon">리본</a>
+<a class="sec" href="index.html#rail">레일과 작업 공간</a>
+<a class="sec" href="index.html#tabs">문서 탭</a>
+<a class="sec" href="index.html#panels">패널, 창, 트레이</a>
+<a class="sec" href="index.html#open">모델 열기</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>뷰 탐색</a>
+<a class="sec" href="navigation.html#mouse">마우스</a>
+<a class="sec" href="navigation.html#fly">비행</a>
+<a class="sec" href="navigation.html#frame">화면에 맞추기</a>
+<a class="sec" href="navigation.html#cube">뷰 큐브</a>
+<a class="sec" href="navigation.html#menu">뷰 바</a>
+<a class="sec" href="navigation.html#cameras">모델 카메라</a>
+<a class="sec" href="navigation.html#trackpad">Mac의 트랙패드에서</a>
+<a class="sec" href="navigation.html#hand">왼손으로 쓸 때</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>편집 모드</a>
+<button class="fold" type="button" aria-label="이 섹션의 페이지 표시 또는 숨기기" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">열한 개의 작업 공간</a>
+<a class="sec" href="edit-mode.html#enter">들어가기, 저장하기, 나가기</a>
+<a class="sec" href="edit-mode.html#apply">적용, 실행 취소, 다시 실행</a>
+<a class="sec" href="edit-mode.html#select">선택하기</a>
+<a class="sec" href="edit-mode.html#gizmo">이동, 회전, 스케일</a>
+<a class="sec" href="edit-mode.html#wheel">휠</a>
+<a class="sec" href="edit-mode.html#tools">먼저 보여 주고 나중에 바꾸는 도구</a>
+<a class="sec" href="edit-mode.html#keys">작업 공간이 함께 쓰는 키</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>노드</a>
+<a class="sec" href="nodes.html#for">용도</a>
+<a class="sec" href="nodes.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="nodes.html#setup">설정하기</a>
+<a class="sec" href="nodes.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>메시</a>
+<a class="sec" href="mesh.html#for">용도</a>
+<a class="sec" href="mesh.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="mesh.html#setup">설정하기</a>
+<a class="sec" href="mesh.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">용도</a>
+<a class="sec" href="uv.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="uv.html#setup">설정하기</a>
+<a class="sec" href="uv.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>노멀</a>
+<a class="sec" href="normals.html#for">용도</a>
+<a class="sec" href="normals.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="normals.html#setup">설정하기</a>
+<a class="sec" href="normals.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>스킨</a>
+<a class="sec" href="skin.html#for">용도</a>
+<a class="sec" href="skin.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="skin.html#setup">설정하기</a>
+<a class="sec" href="skin.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>물리</a>
+<a class="sec" href="physics.html#for">용도</a>
+<a class="sec" href="physics.html#modes">두 가지 모드</a>
+<a class="sec" href="physics.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="physics.html#setup">설정하기</a>
+<a class="sec" href="physics.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>머티리얼</a>
+<a class="sec" href="materials.html#for">용도</a>
+<a class="sec" href="materials.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="materials.html#setup">설정하기</a>
+<a class="sec" href="materials.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>효과</a>
+<a class="sec" href="effects.html#for">용도</a>
+<a class="sec" href="effects.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="effects.html#setup">설정하기</a>
+<a class="sec" href="effects.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>애니메이션</a>
+<a class="sec" href="animations.html#for">용도</a>
+<a class="sec" href="animations.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="animations.html#setup">설정하기</a>
+<a class="sec" href="animations.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>프로필</a>
+<a class="sec" href="profiles.html#for">용도</a>
+<a class="sec" href="profiles.html#controls">가장 중요한 컨트롤</a>
+<a class="sec" href="profiles.html#setup">설정하기</a>
+<a class="sec" href="profiles.html#work">작업 순서</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>작업장</a>
+<a class="sec" href="workshop.html#for">용도</a>
+<a class="sec" href="workshop.html#tools">도구</a>
+<a class="sec" href="workshop.html#anim-transfer">애니메이션 전송</a>
+<a class="sec" href="workshop.html#track-sets">트랙 세트</a>
+<a class="sec" href="workshop.html#pose-stages">포즈 단계</a>
+<a class="sec" href="workshop.html#anim-layers">애니메이션 레이어</a>
+<a class="sec" href="workshop.html#reduce-keys">키 줄이기</a>
+<a class="sec" href="workshop.html#soft-body">소프트 바디</a>
+<a class="sec" href="workshop.html#scene-rescale">장면 크기 조정</a>
+<a class="sec" href="workshop.html#scene-merge">장면 병합</a>
+<a class="sec" href="workshop.html#fracture">파쇄</a>
+<a class="sec" href="workshop.html#extents">범위</a>
+<a class="sec" href="workshop.html#portrait">초상화 만들기</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>튜토리얼</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>상자로 만드는 집</a>
+<a class="sec" href="tutorial-house.html#tools">집에 쓰는 것</a>
+<a class="sec" href="tutorial-house.html#new">1. 새 모델</a>
+<a class="sec" href="tutorial-house.html#floor">2. 바닥: 상자</a>
+<a class="sec" href="tutorial-house.html#walls">3. 벽</a>
+<a class="sec" href="tutorial-house.html#roof">4. 지붕</a>
+<a class="sec" href="tutorial-house.html#gable">5. 안으로 들어간 박공</a>
+<a class="sec" href="tutorial-house.html#corners">6. 깎은 모퉁이</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 반대쪽 끝은 대칭으로</a>
+<a class="sec" href="tutorial-house.html#slice">8. 구부릴 점 더 만들기</a>
+<a class="sec" href="tutorial-house.html#bend">9. 구부리기</a>
+<a class="sec" href="tutorial-house.html#next">10. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>집의 UV 맵</a>
+<a class="sec" href="tutorial-uv.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-uv.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV 작업 공간으로</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 맵이 끊기는 곳 보기</a>
+<a class="sec" href="tutorial-uv.html#base">4. 첫 번째 심: 기단 둘레</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 루프 세 개 더</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 절단 없애기: 박공</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 지붕, 그리고 짧은 모서리들</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 펼치고 패킹하기: 빠른 펼치기</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 고리</a>
+<a class="sec" href="tutorial-uv.html#save">10. 점검하고 저장하기</a>
+<a class="sec" href="tutorial-uv.html#paint">다음에 할 일: 칠하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>집의 머티리얼과 노멀</a>
+<a class="sec" href="tutorial-materials.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-materials.html#open">1. 집 열기</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged용 프로필</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 그림 들여오기</a>
+<a class="sec" href="tutorial-materials.html#material">4. 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#second">5. Classic용 두 번째 머티리얼</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 메시에 머티리얼 입히기</a>
+<a class="sec" href="tutorial-materials.html#look">7. 두 가지 방식으로 더 보기</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 조금 구부리기</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 노멀과 탄젠트</a>
+<a class="sec" href="tutorial-materials.html#save">10. 전체를 보고 저장하기</a>
+<a class="sec" href="tutorial-materials.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>마나 정령</a>
+<a class="sec" href="tutorial-mana.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-mana.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 편집 모드로, 그리고 머티리얼로</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 프레임 쉰 장 들여오기</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 몸에 첫 프레임 주기</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 노멀 맵에도 똑같이</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 프레임 재생시키기</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 노멀 맵의 세트</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim 편집기 열기</a>
+<a class="sec" href="tutorial-mana.html#global">9. 키를 줄 전역 루프</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 키 두 개</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 부드럽게 떠나고 부드럽게 닿기</a>
+<a class="sec" href="tutorial-mana.html#play">12. 재생하기</a>
+<a class="sec" href="tutorial-mana.html#next">13. 보관하기</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>그런트의 기본 포즈</a>
+<a class="sec" href="tutorial-repose.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-repose.html#open">1. 그런트 열기</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 편집 모드로, 그리고 노드로</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 포즈 잡기를 켜고 풀기</a>
+<a class="sec" href="tutorial-repose.html#head">4. 머리 들기</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 머리를 정면으로 돌리기</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 손을 바깥으로 벌리기</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 기본 포즈로 만들기</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 재생하기</a>
+<a class="sec" href="tutorial-repose.html#save">그런 다음 저장하기</a>
+<a class="sec" href="tutorial-repose.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>물의 정령을 위한 소프트 바디</a>
+<a class="sec" href="tutorial-soft.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-soft.html#open">1. 물의 정령 열기</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 편집 모드로, 그리고 도구로</a>
+<a class="sec" href="tutorial-soft.html#points">3. 부드러워질 부분 고르기</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. 덩어리</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. 모든 애니메이션에 물결</a>
+<a class="sec" href="tutorial-soft.html#squash">6. 일곱 애니메이션에 찌그러짐과 늘어남</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. 걷기와 공격에 출렁임</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 공격에는 더 강한 찌그러짐을</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 웅덩이에서 솟아오르는 탄생</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Stand 2에 스웨이</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Stand 3에 흔들림과 둥근 덩이</a>
+<a class="sec" href="tutorial-soft.html#death">12. 흘러내리는 죽음</a>
+<a class="sec" href="tutorial-soft.html#bake">13. 굽기</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 재생하기</a>
+<a class="sec" href="tutorial-soft.html#save">15. 저장하기</a>
+<a class="sec" href="tutorial-soft.html#bones">16. 본 살펴보기</a>
+<a class="sec" href="tutorial-soft.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>기사의 손에 쥔 검</a>
+<a class="sec" href="tutorial-sword.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-sword.html#open">1. 기사 열기</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 검의 본 찾기</a>
+<a class="sec" href="tutorial-sword.html#link">3. 검을 두 손에 링크하기</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 검이 손을 따라가는지 보기</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 손잡이를 주먹 안에 넣기</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 다음 애니메이션: 키 복사</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 나머지 전부: 키 다중 복사</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. 링크에 키를 줄 수 있게 하기</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1에서는 두 손으로</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: 검을 놓는 손</a>
+<a class="sec" href="tutorial-sword.html#physics">11. 샘플의 물리에 들어 있는 것</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 죽음 시뮬레이션하기</a>
+<a class="sec" href="tutorial-sword.html#bake">13. 굽기</a>
+<a class="sec" href="tutorial-sword.html#keys">14. 키가 된 죽음</a>
+<a class="sec" href="tutorial-sword.html#save">15. 저장하기</a>
+<a class="sec" href="tutorial-sword.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>기사를 위한 공격</a>
+<a class="sec" href="tutorial-attack.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-attack.html#open">1. 기사 열기</a>
+<a class="sec" href="tutorial-attack.html#donor">2. 원본 고르기</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 시험하고, 고르고, 전송하기</a>
+<a class="sec" href="tutorial-attack.html#main">4. 메인 애니메이션</a>
+<a class="sec" href="tutorial-attack.html#layer">5. 그 위에 대기 자세 겹치기</a>
+<a class="sec" href="tutorial-attack.html#weight">6. 가중치</a>
+<a class="sec" href="tutorial-attack.html#play">7. 재생하고 사방에서 보기</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 이름을 주고 굽기</a>
+<a class="sec" href="tutorial-attack.html#second">9. 두 번째 공격</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. 키 줄이기</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 검의 본 찾기</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 처음부터 끝까지 두 손으로</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 날이 앞서도록 칼날 돌리기</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 시작한 곳에서 끝내기</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 앞발: 들어 올리기</a>
+<a class="sec" href="tutorial-attack.html#between">16. 사이의 프레임</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 착지</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 두 번째 공격: 회전만</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 베는 방향으로 칼날 눕히기</a>
+<a class="sec" href="tutorial-attack.html#again">20. 다시 줄이기</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. 시퀀스</a>
+<a class="sec" href="tutorial-attack.html#save">22. 저장하기</a>
+<a class="sec" href="tutorial-attack.html#next">다음에 할 일</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>해병을 위한 트랙 세트</a>
+<a class="sec" href="tutorial-tracksets.html#tools">쓰는 것</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. 해병 열기</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. 편집 모드로</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. 트랙 세트 도구, 그리고 세트 하나</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. 다리의 트랙</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. 세트를 재생하는 애니메이션</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. 세트에 이름 주기</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. 애니메이션 레이어, 그리고 메인 애니메이션</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. 그 위에 걷기 겹치기</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. 레이어에 세트 주기</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. 걷기를 공격의 끝까지 이어 가기</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. 이름을 주고 굽기</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. 재생하기</a>
+<a class="sec" href="tutorial-tracksets.html#save">그런 다음 저장하기</a>
+<a class="sec" href="tutorial-tracksets.html#next">다음에 할 일</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-tracksets">
+<p class="eyebrow">튜토리얼</p>
+<h1>튜토리얼: 해병을 위한 트랙 세트</h1>
+<p class="standfirst">Warcraft III의 해병에게는 총을 쏘는 애니메이션이 하나, 걷는 애니메이션이 하나 있습니다. 이 페이지에서는 세 번째 애니메이션, 곧 두 가지를 한꺼번에 하는 애니메이션을 만들어 줍니다. 트랙 세트가 다리의 트랙에 이름을 붙이고, <span class="ui">애니메이션 레이어</span>가 그 트랙에서만 공격 위에 걷기를 겹치며, 굽기가 거기서 나온 것을 새 애니메이션으로 기록합니다. 열두 단계이고, 단계마다 재생할 수 있는 클립이 있으며, 대부분 <span class="ui">작업장</span>에서 합니다.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/tracksets-before-play.webp"><img src="../img/tracksets-before.webp" width="540" height="432" loading="lazy" alt="정면에서 본 해병. 육중한 빨간 갑옷을 입은 병사로, 머리에는 천 후드를 썼고 그 위에 둥근 램프 두 개가 있으며, 두 발로 바닥을 디디고 서서 허리께에서 수평으로 든 소총을 쏘고 있습니다."></a>
+    <figcaption>작업 전: <code>Attack</code>. 해병이 제자리에 서서 총을 쏩니다.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/tracksets-after-play.webp"><img src="../img/tracksets-after.webp" width="540" height="432" loading="lazy" alt="오른쪽 옆에서 본 해병. 총구에서 섬광을 뿜으며 왼쪽으로 총을 쏘고 있고, 걸음을 내딛는 도중이라 두 다리가 벌어져 있습니다."></a>
+    <figcaption>작업 후: <code>Walk Attack</code>. 몸은 공격의 것이고 다리는 걷기의 것입니다.</figcaption>
+  </figure>
+</div>
+<p>애니메이션은 <strong>트랙</strong>으로 이루어져 있습니다. 트랙은 시간에 따라 변하는 한 가지입니다. 본이 어디에 있는지, 또는 어떻게 돌아가 있는지입니다. 걷기에는 그 걷기가 움직이는 것마다 트랙이 하나씩 있고 공격도 마찬가지이며, 애니메이션은 보통 통째로 재생됩니다. 트랙을 전부 재생하거나, 하나도 재생하지 않거나입니다.</p>
+<p><strong>트랙 세트</strong>는 모델이 가진 모든 트랙 가운데서 골라낸, 이름이 붙은 트랙 묶음입니다. 여기서는 다리입니다. 골반, 두 허벅지, 두 정강이, 두 발의 위치와 회전으로, 모두 열네 트랙입니다. 다리에 자기 이름이 생기면, 몸의 나머지가 다른 애니메이션을 계속하는 동안 다리를 한 애니메이션에 맡길 수 있습니다.</p>
+<p>StarCraft II는 재생하면서 그렇게 하고, 프로그램의 StarCraft II 내보내기는 그 게임이 읽을 수 있도록 트랙 세트를 기록합니다. Warcraft III는 한 번에 애니메이션 하나를, 그 트랙 전부와 함께 재생하며, Warcraft III 파일에 든 세트는 아무 일도 하지 않습니다. 그래서 이 페이지에서는 세트를 프로그램 안에서 씁니다. <span class="ui">애니메이션 레이어</span>가 이 세트를 받아 해병의 걷기를 다리에서만 공격 위에 겹치고, 그 결과는 어느 게임이든 재생할 수 있는 평범한 애니메이션 하나로 구워집니다.</p>
+<p>단계는 녹화를 따라가며, 단계마다 무엇을 눌렀는지와 그것이 왜 통하는지를 짚습니다. 창의 각 부분이 낯설다면 먼저 <a href="index.html">프로그램 창</a>을 읽고, 이 모든 일이 일어나는 작업 공간은 <a href="workshop.html">작업장</a>에서 읽으세요.</p>
+<div class="note"><p><strong>이 페이지에는 게임이 필요합니다.</strong> 해병은 1단계에서 Warcraft III 자체의 파일에서 읽어 오므로, 프로그램이 찾을 수 있는 곳에 게임이 설치되어 있어야 합니다. 게임에는 아무것도 다시 기록되지 않습니다. 걷기와 공격이 있는 모델이라면 다른 어떤 것으로도 대신할 수 있습니다. 4단계의 노드 이름이 달라지고, 나머지는 같습니다.</p></div>
+<div class="note"><p><strong>재생 표시가 있는 그림은 클립입니다.</strong> 그림은 단계가 끝나는 곳을 보여 줍니다. 클릭하면 그 단계를 볼 수 있고, 다시 클릭하면 정지 그림으로 돌아갑니다. 클립에는 소리가 없으며, 멈춰 있던 부분은 줄였습니다.</p></div>
+<div class="note warn"><p><strong>호박색 테두리를 두른 상자는 경고입니다.</strong> 아래 맨 끝에 하나 있습니다. 녹화가 저장하지 않은 채 멈춘다는 것입니다.</p></div>
+
+<h2 id="tools">쓰는 것</h2>
+<p><span class="ui">작업장</span>의 도구 둘과 그 컨트롤 여섯 가지이며, 프로그램 자신의 말로 적었습니다. 각각을 언제 누르는지는 아래 단계에서 알려 줍니다.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>도구</th><th>위치</th><th>프로그램의 설명</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">트랙 세트</span></td><td><span class="ui">작업장</span>의 패널 맨 위에 있는 <span class="ui">도구</span> 상자</td><td>아직 트랙 세트가 없습니다. 트랙 세트는 애니메이션이 나머지 부분 위에 별도의 레이어로 재생하는 트랙을 묶은 것으로, StarCraft II의 분할 신체 애니메이션입니다. StarCraft II(.m3) 내보내기가 이를 기록하며, 다른 형식은 모든 트랙을 함께 재생합니다.</td></tr>
+      <tr><td><span class="ui">추가</span></td><td><span class="ui">트랙 세트</span> 패널</td><td>비어 있는 새 트랙 세트를 추가합니다.</td></tr>
+      <tr><td><span class="ui">트랙</span></td><td><span class="ui">트랙 세트</span> 패널</td><td>이 세트에 포함할 트랙을 체크합니다. 노드의 상자는 해당 노드의 모든 트랙을 가져오며, 노드를 펼치면 하나씩 고를 수 있습니다.</td></tr>
+      <tr><td><span class="ui">사용하는 애니메이션</span></td><td><span class="ui">트랙 세트</span> 패널</td><td>체크한 애니메이션은 이 세트의 트랙을 별도 레이어에서 세트의 우선순위로 재생하고, 나머지 트랙은 기본 우선순위로 재생합니다. 두 애니메이션이 동시에 재생되면 각 트랙은 우선순위가 더 높은 쪽을 재생합니다.</td></tr>
+      <tr><td><span class="ui">이름</span></td><td><span class="ui">트랙 세트</span> 패널</td><td>세트의 이름입니다. 내보내기는 레이어 이름을 애니메이션과 세트로 짓습니다(예: Walk_LowerBody).</td></tr>
+      <tr><td><span class="ui">애니메이션 레이어</span></td><td><span class="ui">작업장</span>의 패널 맨 위에 있는 <span class="ui">도구</span> 상자</td><td>메인 애니메이션 위에 다른 애니메이션을 겹칩니다. 각각 트랙 일부에, 시간에 따라 키를 준 가중치로 겹친 뒤 뷰포트에 보이는 것을 새 애니메이션으로 굽습니다.</td></tr>
+      <tr><td><span class="ui">트랙</span></td><td><span class="ui">애니메이션 레이어</span> 패널, 레이어의 행들 가운데</td><td>레이어가 겹칠 애니메이션의 트랙: 전부, 트랙 세트(트랙 세트 도구로 만듦)의 트랙, 또는 애니메이션 자체의 하위 트랙 하나. 키가 없는 트랙은 아래 레이어에 맡깁니다</td></tr>
+      <tr><td><span class="ui">새 애니메이션으로 굽기</span></td><td><span class="ui">애니메이션 레이어</span> 패널의 맨 아래</td><td>뷰포트가 전체 길이에 걸쳐 보여 주는 것을 실행 취소 한 번으로 새 애니메이션에 씁니다. 레이어는 남아 다시 구울 수 있습니다</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>네 낱말이 이 페이지를 떠받칩니다. <strong>트랙</strong>은 본의 회전처럼 애니메이션이 시간에 따라 바꾸는 한 가지입니다. <strong>트랙 세트</strong>는 이름이 붙은 트랙 묶음입니다. <strong>레이어</strong>는 다른 애니메이션 위에 겹친 애니메이션입니다. <strong>굽기</strong>는 뷰에서 재생되는 것을 모델에 새 애니메이션으로 기록합니다.</p>
+<p>여기서 하는 일 가운데 되돌리기 어려운 것은 없습니다. 세트, 그 안의 체크 하나하나, 그리고 굽기는 저마다 <span class="ui">실행 취소</span>(<kbd>Ctrl</kbd>+<kbd>Z</kbd>)의 한 단계이고, 게임 자체의 파일에는 결코 기록하지 않습니다.</p>
+
+<h2 id="open">1. 해병 열기</h2>
+<p>해병의 파일은 <code>units\critters\marine\marine.mdx</code>입니다. 게임은 이 파일을 크리터(critter), 곧 맵의 중립 생물을 모아 둔 폴더에 두며, 이 파일은 게임의 원래 아트, 곧 프로그램이 Classic이라고 부르는 아트의 일부입니다.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-explorer.webp" width="560" height="522" loading="lazy" alt="스토리지 탐색기: Game 상자는 Warcraft III로 되어 있고, Models와 Effects에 체크되어 있으며, Filter 상자는 비어 있습니다. 폴더 트리에서는 marine이 펼쳐져 있고 그 아래에 marine.mdx가 있으며, 오른쪽에는 units\critters\marine\marine.mdx라는 경로가 있고 그 아래에 해병의 작은 그림이 있습니다.">
+    <figcaption>해병의 파일을 보여 주는 <span class="ui">스토리지 탐색기</span>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>리본의 <span class="ui">도구</span> 그룹에서 <span class="ui">스토리지</span>를 누릅니다. 뷰 위에 <span class="ui">스토리지 탐색기</span>가 열립니다.</li>
+      <li>Game이라는 라벨이 붙은 상자에 Warcraft III를 골라 둔 채로 <code>units</code>, <code>critters</code>를 거쳐 <code>marine</code>까지 내려갑니다. 녹화의 탐색기는 파일을 트리로 나열하며, 앞서 들렀던 덕분에 그 폴더에서 열립니다. Filter라고 적힌 상자에 <code>marine</code>을 입력하면 더 빨리 갈 수 있습니다. 트리에는 일치하는 것이 들어 있는 폴더만 남습니다.</li>
+      <li><code>marine.mdx</code>를 클릭합니다. 탐색기의 오른쪽에 그 경로와 모델이 나옵니다. 그런 다음 그 파일을 더블 클릭합니다. 해병이 별도의 탭에서 열려 <code>Stand</code>를 재생하고, 창 오른쪽 위의 줄에 어디서 왔는지가 나옵니다: <code>war3.w3mod:units\critters\marine\marine.mdx</code>.</li>
+      <li>오른쪽 위의 X로 탐색기를 닫습니다.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/tracksets-open-play.webp"><img src="../img/tracksets-open.webp" width="1280" height="740" loading="lazy" alt="방금 미리보기에서 열린 해병. 왼쪽 앞 위에서 본 모습으로, 빨간 갑옷을 입은 병사가 허리께에 폭이 넓은 소총을 들고 있습니다. 뷰 위에 탭이 하나 있습니다."></a>
+  <figcaption><span class="ui">스토리지</span>, 파일 더블 클릭, 그리고 X.</figcaption>
+</figure>
+
+<h2 id="edit">2. 편집 모드로</h2>
+<ol>
+  <li><span class="ui">모델 편집</span>을 누릅니다: “이 모델을 편집 가능한 문서로 변환합니다”. 변환하면서 정리할 수 있는 것들의 목록이 그 아래로 펼쳐집니다. 체크는 그대로 두고 <span class="ui">편집</span>을 누릅니다.</li>
+  <li>창의 왼쪽을 따라 작업 공간이 늘어선 레일이 나타나는데 그 가운데 <span class="ui">미리보기</span>에 불이 들어와 있고, 해병은 계속 재생됩니다. 이제 창의 오른쪽 위에는 “Warcraft III (Classic)(으)로 편집 중”이라고 나오고, 그 뒤에 변환이 정리한 것이 이어집니다. 녹화에서는 아무 일도 하지 않던 노드 12개와, 어느 프레임에서도 차이를 만들지 않던 키 653개입니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-edit-play.webp"><img src="../img/tracksets-edit.webp" width="1280" height="740" loading="lazy" alt="편집 모드의 창: 왼쪽을 따라 작업 공간이 늘어선 레일이 있고 그 가운데 미리보기에 불이 들어와 있으며, 뷰에는 해병이 있고, 오른쪽 위에는 Warcraft III (Classic)(으)로 편집 중이라는 글자와 개수를 적은 줄이 있습니다."></a>
+  <figcaption><span class="ui">모델 편집</span>, 그다음 <span class="ui">편집</span>.</figcaption>
+</figure>
+
+<h2 id="set">3. 트랙 세트 도구, 그리고 세트 하나</h2>
+<ol>
+  <li>레일에서 <span class="ui">작업장</span>을 고릅니다. 패널은 <span class="ui">도구</span> 상자의 첫 번째 도구인 <span class="ui">애니메이션 전송</span>으로 열립니다.</li>
+  <li><span class="ui">도구</span> 상자를 열고 <span class="ui">트랙 세트</span>를 고릅니다. 패널에는 버튼 셋과 회색 글이 나옵니다: “아직 트랙 세트가 없습니다. 트랙 세트는 애니메이션이 나머지 부분 위에 별도의 레이어로 재생하는 트랙을 묶은 것으로, StarCraft II의 분할 신체 애니메이션입니다. StarCraft II(.m3) 내보내기가 이를 기록하며, 다른 형식은 모든 트랙을 함께 재생합니다.”</li>
+  <li><span class="ui">추가</span>를 누릅니다: “비어 있는 새 트랙 세트를 추가합니다.” <code>TrackSet</code>이라는 이름의 세트가 목록에 나오고 그 옆에 “트랙 0개, 애니메이션 0개”라고 적혀 있으며, 패널의 나머지가 채워집니다. 탭의 이름에 점이 붙습니다. 세트는 모델의 일부이고, 모델이 바뀌었기 때문입니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-tool-play.webp"><img src="../img/tracksets-tool.webp" width="1280" height="740" loading="lazy" alt="트랙 세트 도구로 되어 있는 작업장: 뷰에는 왼쪽 앞에서 본 해병이 있습니다. 패널에는 세트 하나, TrackSet이 나열되어 있고 그 아래에 애니메이션 표와 노드 트리가 있습니다."></a>
+  <figcaption><span class="ui">작업장</span>, <span class="ui">트랙 세트</span>, <span class="ui">추가</span>. 클립은 <span class="ui">애니메이션</span> 작업 공간에서 시작합니다. 녹화가 가는 길에 그 작업 공간을 거치면서 스켈레톤을 살펴봅니다. 거기서는 아무것도 바꾸지 않습니다.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-panel.webp" width="414" height="928" loading="lazy" alt="새 세트가 있는 트랙 세트 패널: 추가, 제거, SC2 우선순위 버튼. TrackSet, 트랙 0개, 애니메이션 0개라는 행 하나가 있는 목록. TrackSet이라고 적힌 이름 필드. 애니메이션, 세트, 기본 열이 있는 표로, 애니메이션마다 앞에 상자가 있고 마지막 열에는 0이 있습니다. 그리고 트랙 아래에는 버튼 둘, 멤버만이라는 이름의 상자, 필터, 그리고 Rifle01bone, Omni01, Bone_Root로 시작하는 트리가 있습니다.">
+    <figcaption>빈 세트가 하나 있는 패널.</figcaption>
+  </figure>
+  <div>
+    <p>패널에는 세 부분이 위에서 아래로 차례로 놓여 있습니다.</p>
+    <ul>
+      <li><strong><span class="ui">트랙 세트</span></strong>는 모델의 세트를 나열하며, 세트마다 거기에 든 트랙의 수와 그 세트를 재생하는 애니메이션의 수가 함께 나옵니다. 클릭하면 세트가 골라지고, 아래의 두 부분은 골라진 세트에 관한 것입니다. 목록 아래의 <span class="ui">이름</span>은 그 세트의 이름입니다.</li>
+      <li><strong><span class="ui">사용하는 애니메이션</span></strong>은 모델의 모든 애니메이션을 나열하며, 애니메이션마다 체크할 상자 하나와 숫자 둘이 있습니다. 5단계에서 다룹니다.</li>
+      <li><strong><span class="ui">트랙</span></strong>은 모델의 노드를 트리로 보여 주며, 노드마다 앞에 상자가 있습니다. 4단계에서 다룹니다.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="tracks">4. 다리의 트랙</h2>
+<p>해병의 다리는 노드 일곱 개입니다. <code>Bone_Pelvis</code>가 있고, 그 아래 한쪽에 <code>Bone_Leg1_L</code>, <code>Bone_Leg2_L</code>, <code>Bone_Foot_L</code>이, 다른 쪽에 <code>Bone_Leg1_R</code>, <code>Bone_Leg2_R</code>, <code>Bone_Foot_R</code>이 있습니다. 골반은 트리의 세 번째 행인 <code>Bone_Root</code> 아래에 있습니다. 이 노드들을 세트에 어떻게 넣는지는 <span class="ui">트랙</span>의 툴팁이 알려 줍니다: “이 세트에 포함할 트랙을 체크합니다. 노드의 상자는 해당 노드의 모든 트랙을 가져오며, 노드를 펼치면 하나씩 고를 수 있습니다.”</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-tracks-play.webp"><img src="../img/tracksets-tracks.webp" width="414" height="928" loading="lazy" alt="마지막 체크 뒤의 트랙 세트 패널: 세트 TrackSet은 트랙 14개, 애니메이션 0개이고, 트리에서는 오른발의 노드가 위치와 회전에는 체크되어 있고 스케일에는 체크되어 있지 않습니다."></a>
+    <figcaption>노드 일곱 개에 체크 둘씩. 트리가 좁아서 두 발의 이름이 잘려 보입니다.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li><code>Bone_Root</code> 앞의 화살표를 클릭합니다. 그 아래에 행 셋, <span class="ui">위치</span>, <span class="ui">회전</span>, <span class="ui">스케일</span>이 열립니다. 이 노드 자신의 트랙이며, 각각 “9개에 키 있음”처럼 몇 개의 애니메이션이 그 트랙에 키를 주는지 알려 줍니다. 체크하지 않고 둡니다. 그 뒤에 노드의 자식인 <code>Bone_Pelvis</code>와 <code>Bone_Chest</code>가 옵니다.</li>
+      <li><code>Bone_Pelvis</code> 앞의 화살표를 클릭하고, 그 <span class="ui">위치</span>와 <span class="ui">회전</span>에 체크합니다. <span class="ui">키 없음</span>이라고 나오는 <span class="ui">스케일</span>은 그대로 둡니다. 노드 이름 앞의 상자에도 체크가 들어가고, 패널 맨 위에 있는 세트의 행에 “트랙 2개, 애니메이션 0개”라고 나옵니다.</li>
+      <li>나머지 여섯 개에도 똑같이 합니다. <code>Bone_Leg1_L</code>과 <code>Bone_Leg1_R</code>은 골반 아래에 있고, <code>Bone_Leg2</code>는 저마다 자기 <code>Bone_Leg1</code> 아래에, 발은 저마다 자기 <code>Bone_Leg2</code> 아래에 있습니다. 트리는 한 번에 열 행쯤만 보여 주므로, 내려가면서 그 위에서 마우스 휠을 돌립니다.</li>
+      <li>일곱 개를 모두 마치면 세트의 행에 “트랙 14개, 애니메이션 0개”라고 나옵니다. 그런 다음 녹화에서는 휠을 돌려 트리 끝까지 내려갔다가 다시 맨 위로 돌아옵니다.</li>
+    </ol>
+    <div class="note"><p><strong>노드 이름 옆의 두 숫자</strong>는 그 노드의 트랙을 센 것입니다. 앞의 것은 세트에 든 트랙의 수이고, 뒤의 것은 모델이 그 노드에 가진 트랙 전체의 수입니다. 어떤 애니메이션도 키를 주지 않는 트랙은 체크하기 전에는 여기에 들지 않으며, 체크하면 모델의 트랙 가운데 하나가 됩니다. 그래서 골반은 이 단계 전에는 0/1, 이 단계 뒤에는 2/2라고 나옵니다. 어떤 애니메이션도 키를 주지 않는 그 <span class="ui">위치</span>에는 그 뒤로 “0개에 키 있음”이라고 나오지만, 체크하지 않고 둔 <span class="ui">스케일</span>에는 여전히 <span class="ui">키 없음</span>이라고 나옵니다.</p></div>
+    <div class="note"><p><strong>노드 이름 앞의 상자</strong>는 한 번 누르면 그 노드의 트랙을 모두 넣는데, <span class="ui">스케일</span>도 그 가운데 하나입니다. 녹화에서는 노드마다 트랙 둘만 필요하므로 하나씩 체크합니다.</p></div>
+  </div>
+</div>
+
+<h2 id="uses">5. 세트를 재생하는 애니메이션</h2>
+<p><span class="ui">사용하는 애니메이션</span>에는 해병의 애니메이션 열 개가 나열되어 있습니다. 툴팁은 이렇습니다: “체크한 애니메이션은 이 세트의 트랙을 별도 레이어에서 세트의 우선순위로 재생하고, 나머지 트랙은 기본 우선순위로 재생합니다. 두 애니메이션이 동시에 재생되면 각 트랙은 우선순위가 더 높은 쪽을 재생합니다.”</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-uses-play.webp"><img src="../img/tracksets-uses.webp" width="414" height="928" loading="lazy" alt="애니메이션 표를 다시 맨 위로 돌린 트랙 세트 패널: Stand, Stand - 2, Attack, Death, Decay Flesh, Walk, Stand Ready에 모두 체크되어 있고, 각각 세트 아래에 1, 기본 아래에 0이 있으며, 세트의 행에는 트랙 14개, 애니메이션 10개라고 나옵니다."></a>
+    <figcaption>체크 열 개. 저마다 세트의 우선순위는 1, 기본은 0입니다.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li><code>Stand</code>에 체크합니다. 그 <span class="ui">세트</span> 열에 1이 나타나고, 그 옆의 <span class="ui">기본</span> 열에는 0이 있습니다. 체크하면 세트는 그 애니메이션의 기본보다 하나 높은 우선순위를 받습니다.</li>
+      <li>두 열을 각자의 툴팁으로 보면 이렇습니다. <span class="ui">세트</span>: “이 애니메이션이 세트의 트랙을 재생하는 우선순위입니다.” <span class="ui">기본</span>: “이 애니메이션이 나머지 트랙을 재생하는 우선순위(기본 트랙 세트)입니다.”</li>
+      <li>나머지 아홉 개에도 체크합니다. <code>Stand - 2</code>, <code>Attack</code>, <code>Death</code>, <code>Decay Flesh</code>, <code>Walk</code>, <code>Stand Ready</code>에 체크하고, 이어서 표 위에서 마우스 휠을 돌려 <code>Spell</code>, <code>Portrait</code>, <code>Decay</code>에도 체크합니다. 세트의 행에 “트랙 14개, 애니메이션 10개”라고 나옵니다.</li>
+    </ol>
+    <div class="note"><p><strong>이 체크를 읽는 것.</strong> StarCraft II 내보내기입니다. 내보내기는 체크한 애니메이션마다 세트의 트랙을 별도의 레이어로, <span class="ui">세트</span> 열의 우선순위로 기록하고, 그러면 게임은 트랙마다, 그 트랙에 대해 우선순위가 더 높은 애니메이션의 것을 재생합니다. Warcraft III 파일에는 그런 것이 없습니다. 이어지는 단계의 <span class="ui">애니메이션 레이어</span>는 세트에 어느 트랙이 들어 있는지를 읽을 뿐, 이 체크는 보지 않습니다.</p></div>
+  </div>
+</div>
+
+<h2 id="name">6. 세트에 이름 주기</h2>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-name-play.webp"><img src="../img/tracksets-name.webp" width="414" height="345" loading="lazy" alt="트랙 세트 패널의 맨 위: LowerBody, 트랙 14개, 애니메이션 10개로 나열된 세트, LowerBody라고 적힌 이름 필드, 그리고 표의 처음 두 애니메이션으로, 둘 다 체크되어 있습니다."></a>
+    <figcaption><code>TrackSet</code> 위에 덮어 입력한 <code>LowerBody</code>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>세트 목록 아래, <span class="ui">이름</span> 옆의 필드 안을 클릭합니다. 들어 있는 것을 선택하고 <code>LowerBody</code>를 입력합니다.</li>
+      <li><kbd>Enter</kbd> 키를 누르거나 필드 바깥의 아무 곳이나 클릭합니다. 이름은 필드를 벗어날 때 받아들여집니다. 이제 목록에서 세트의 행은 <code>LowerBody</code>로 시작합니다.</li>
+    </ol>
+    <p>필드의 툴팁은 이 이름이 파일에서 어디에 쓰이는지 알려 줍니다: “세트의 이름입니다. 내보내기는 레이어 이름을 애니메이션과 세트로 짓습니다(예: Walk_LowerBody).” 이 페이지에서는 다음 도구에서 세트를 부르는 이름입니다.</p>
+  </div>
+</div>
+
+<h2 id="main">7. 애니메이션 레이어, 그리고 메인 애니메이션</h2>
+<p>세트가 만들어졌습니다. 이 세트를 쓰는 도구가 <span class="ui">애니메이션 레이어</span>입니다: “메인 애니메이션 위에 다른 애니메이션을 겹칩니다. 각각 트랙 일부에, 시간에 따라 키를 준 가중치로 겹친 뒤 뷰포트에 보이는 것을 새 애니메이션으로 굽습니다.”</p>
+<ol>
+  <li><span class="ui">도구</span> 상자를 열고 <span class="ui">애니메이션 레이어</span>를 고릅니다. 패널에는 상자가 하나, <span class="ui">메인 애니메이션</span>이 있고, 뷰 아래에 시간 눈금자가 있는 스트립이 열립니다.</li>
+  <li><span class="ui">애니메이션 선택</span>이라고 적힌 그 상자를 열고 <code>Attack</code>을 고릅니다. 상자의 툴팁은 이렇습니다: “레이어를 겹칠 바탕 애니메이션: 막대 안에서는 모든 트랙이 전체 가중치, 밖에서는 기본 포즈입니다”.</li>
+  <li>패널이 채워집니다. <span class="ui">길이</span>는 867 ms이고, 레이어 목록에는 아무것도 없으며, 맨 아래의 <span class="ui">굽기</span> 아래에는 결과가 받을 이름인 <code>Attack 레이어드</code>가 있습니다. 스트립에는 막대가 둘 있는데, 빨간색의 새 애니메이션이 보라색의 메인 애니메이션 위에 있습니다. 해병은 제자리에 서서 총을 쏘기를 되풀이합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-main-play.webp"><img src="../img/tracksets-main.webp" width="1280" height="785" loading="lazy" alt="메인 애니메이션을 고른 애니메이션 레이어: 정면에서 본 해병은 두 발로 바닥을 디딘 채 총을 쏘고 있고, 패널에는 Attack, 길이 867 ms, 아직 레이어가 없습니다라고 나오며, 뷰 아래의 스트립에는 Attack 레이어드라는 이름의 빨간 막대가 Attack이라는 이름의 보라색 막대 위에 있습니다."></a>
+  <figcaption><span class="ui">애니메이션 레이어</span>, 그리고 <span class="ui">메인 애니메이션</span>으로 고른 <code>Attack</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>공격이 메인 애니메이션인 이유.</strong> 새 애니메이션은 메인 애니메이션의 설정을 물려받는데, 반복 여부가 그 하나입니다. 공격은 한 번 재생되고 걷기는 반복하므로, 여기서 만드는 애니메이션은 공격처럼 한 번 재생됩니다.</p></div>
+
+<h2 id="walk">8. 그 위에 걷기 겹치기</h2>
+<ol>
+  <li><span class="ui">레이어 추가</span>를 열고 <code>Walk</code>를 고릅니다: “모델의 다른 애니메이션을 메인 위에 겹칩니다”.</li>
+  <li>이제 해병은 제자리에서 걷습니다. 레이어는 전체 가중치로, 모든 트랙에 들어오므로, 걷기가 팔과 소총까지 온몸을 차지합니다. 총구에서는 여전히 이따금 섬광이 보입니다. 레이어 목록에서 이 레이어의 행에는 <code>Walk</code> · <span class="ui">모든 트랙</span>이라고 나옵니다.</li>
+  <li>목록 아래에 레이어 자신의 행들이 열리고, 스트립에는 세 번째 막대가 주황색으로 생깁니다. <span class="ui">길이</span>는 걷기의 한 주기인 833 ms라고 나오는데, 공격은 867입니다. <code>Walk</code>가 반복하는 애니메이션이어서 <span class="ui">반복</span>은 처음부터 체크되어 있습니다: “한 주기가 지나면 애니메이션이 처음부터 다시 재생됩니다. 끄면 마지막 프레임을 유지합니다”.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-walk-play.webp"><img src="../img/tracksets-walk.webp" width="1280" height="785" loading="lazy" alt="레이어가 하나 있는 애니메이션 레이어: 해병은 걸음을 내딛는 도중이고 소총의 총구에 섬광이 있으며, 패널에는 모든 트랙에 겹친 레이어 Walk가 그 행들과 평평한 가중치 선과 함께 나열되어 있고, 스트립에는 빨강, 보라, 주황 막대 셋이 있습니다."></a>
+  <figcaption><span class="ui">레이어 추가</span>, <code>Walk</code>. 온몸이 걷습니다.</figcaption>
+</figure>
+
+<h2 id="layer">9. 레이어에 세트 주기</h2>
+<ol>
+  <li>레이어의 행들 가운데서 <span class="ui">모든 트랙</span>이라고 적힌 <span class="ui">트랙</span>을 찾습니다. 툴팁은 이렇습니다: “레이어가 겹칠 애니메이션의 트랙: 전부, 트랙 세트(트랙 세트 도구로 만듦)의 트랙, 또는 애니메이션 자체의 하위 트랙 하나. 키가 없는 트랙은 아래 레이어에 맡깁니다”.</li>
+  <li>상자를 엽니다. 두 가지가 나옵니다. <span class="ui">모든 트랙</span>, 그리고 6단계의 세트인 “트랙 세트: LowerBody”입니다. 세트를 고릅니다.</li>
+  <li>상체는 공격으로 돌아가고, 해병은 총을 쏘면서 걷습니다. 이제 레이어는 세트의 열네 트랙만 겹치고 다른 트랙은 겹치지 않습니다. 다리는 걷기의 것이고, 나머지 트랙은 모두 레이어 아래에 있는 것, 곧 공격에 맡겨집니다.</li>
+  <li>이제 목록에서 레이어의 행은 “트랙 세트: LowerBody”로 끝나고, 스트립에 있는 그 막대의 이름은 <code>Walk (LowerBody)</code>입니다. 녹화에서처럼, 재생되는 동안 뷰를 옆으로 돌려 봅니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-layer-play.webp"><img src="../img/tracksets-layer.webp" width="1280" height="785" loading="lazy" alt="레이어를 트랙 세트로 제한한 애니메이션 레이어: 왼쪽 옆에서 본 해병은 소총을 수평으로 겨누고 걸음을 내디뎌 두 다리가 벌어져 있으며, 패널에는 Walk, 트랙 세트: LowerBody라는 행이 있고, 스트립의 주황색 막대에는 Walk (LowerBody)라는 이름이 붙어 있습니다."></a>
+  <figcaption><span class="ui">트랙</span>, 세트, 그리고 옆에서 본 모습.</figcaption>
+</figure>
+
+<h2 id="fill">10. 걷기를 공격의 끝까지 이어 가기</h2>
+<p>걷기의 길이는 833 ms이고 공격은 867입니다. 레이어는 자기 막대의 끝을 지나서는 아무것도 겹치지 않으므로, 이대로라면 마지막 34 ms 동안 다리는 다시 공격의 것이 됩니다.</p>
+<ol>
+  <li>스트립의 수치 옆에 있는 네모난 버튼, <span class="ui">맞추기</span>를 누릅니다: “모든 막대를 스트립에 맞춥니다. 휠은 확대/축소, Shift+휠 또는 가운데 버튼은 이동”. 이제 눈금자가 0에서 .85까지 이어지고 세 막대가 온전히 보입니다. 주황색 막대는 다른 둘에 조금 못 미친 곳에서 멈춥니다.</li>
+  <li>주황색 막대의 오른쪽 끝을 오른쪽으로 드래그합니다. 드래그하는 동안 포인터 옆의 라벨이 막대의 시작, 길이, 속도를 알려 주고, 막대의 이름은 주기를 셉니다. 다른 두 막대가 끝나는 곳에서, 라벨의 <span class="ui">길이</span>가 0.867초라고 나올 때 놓습니다. 그곳을 지나치면 빨간 막대가 따라옵니다. 새 애니메이션은 마지막 막대가 끝나는 곳에서 끝나기 때문입니다. 녹화에서는 0.874초까지 갔다가 돌아옵니다.</li>
+  <li>이제 막대의 이름은 <code>Walk (LowerBody) ×1.04</code>이고, 레이어의 행들 가운데 <span class="ui">길이</span>는 867 ms라고 나오지만 <span class="ui">속도</span>는 여전히 100 %라고 나옵니다. 걷기가 느려진 것은 아닙니다. 끝까지 재생된 다음, <span class="ui">반복</span>에 체크되어 있으므로 마지막 34 ms 동안 처음부터 다시 시작합니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-fill-play.webp"><img src="../img/tracksets-fill.webp" width="1280" height="410" loading="lazy" alt="드래그한 뒤 창의 아래쪽 절반: 걸음을 내디딘 해병의 다리가 있고, 스트립에서는 빨강, 보라, 주황 막대가 모두 같은 곳에서 끝나며, 주황색 막대의 이름은 Walk (LowerBody) ×1.04이고, 그 옆에는 길이 867 ms, 속도 100 %인 레이어의 행들이 있습니다."></a>
+  <figcaption><span class="ui">맞추기</span>, 그리고 공격의 길이까지 늘인 걷기의 막대.</figcaption>
+</figure>
+<div class="note"><p><strong>막대를 늘이는 두 가지 방법.</strong> 스트립 위의 힌트가 둘 다 알려 줍니다: “막대를 끌어 이동 · 끝을 끌어 반복 · Shift+끝으로 배율 조정 · 위쪽 귀퉁이로 블렌드 · 우클릭으로 더 보기”. 끝을 드래그하면 여기서처럼 애니메이션이 반복됩니다. <kbd>Shift</kbd> 키를 누른 채 똑같이 드래그하면 애니메이션이 막대에 맞게 늘어나고, <span class="ui">속도</span>도 함께 바뀝니다.</p></div>
+
+<h2 id="bake">11. 이름을 주고 굽기</h2>
+<p>뷰에서 재생되는 것은 보는 동안 그때그때 계산됩니다. 굽기는 그것을 모델에, 다른 애니메이션 열 개 옆의 새 애니메이션으로 기록합니다.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-bake-play.webp"><img src="../img/tracksets-bake.webp" width="414" height="190" loading="lazy" alt="굽기 뒤의 애니메이션 레이어 패널 맨 아래: Walk Attack이라는 이름, 다른 애니메이션이 이 이름을 쓰고 있다는 호박색 줄, 새 애니메이션으로 굽기 버튼, 그리고 'Walk Attack' 구움: 트랙 39개, 키 1266개라는 줄."></a>
+    <figcaption>이름, 버튼, 그리고 답. 클립에서는 입력하는 부분을 대부분 뺐습니다.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>패널 맨 아래의 <span class="ui">굽기</span> 아래에 있는 필드에 새 애니메이션이 받을 이름이 들어 있습니다: <code>Attack 레이어드</code>. 그 안을 클릭하고, 이름을 선택한 다음 <code>Walk Attack</code>을 입력합니다. 입력하는 대로 스트립의 빨간 막대에 그 이름이 들어갑니다.</li>
+      <li><span class="ui">새 애니메이션으로 굽기</span>를 누릅니다: “뷰포트가 전체 길이에 걸쳐 보여 주는 것을 실행 취소 한 번으로 새 애니메이션에 씁니다. 레이어는 남아 다시 구울 수 있습니다”.</li>
+      <li>버튼 아래의 줄이 답합니다: “'Walk Attack' 구움: 트랙 39개, 키 1266개”.</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>호박색 줄.</strong> 굽기가 끝나는 순간 버튼 위에 줄이 하나 나타납니다: “다른 애니메이션이 같은 이름입니다. 게임은 희귀도로 둘 중 하나를 고릅니다”. 필드에는 방금 쓴 이름이 그대로 들어 있고, 이제 그 이름의 애니메이션이 있습니다. 이 줄은 같은 이름으로 한 번 더 굽는 일에 대한 알림이며, 아무것도 막지 않습니다. 입력하는 도중, 필드에 <code>Walk</code>라고 적혀 있는 동안에도 같은 줄이 잠깐 나타납니다.</p></div>
+<div class="note"><p><strong>무엇이 무엇의 것인가.</strong> <code>Walk Attack</code>은 평범한 애니메이션입니다. 트랙 39개에 있는 키이며, 재생하는 데 세트나 레이어가 필요한 것은 그 안에 아무것도 없습니다. 세트는 모델의 것이고 모델과 함께 저장됩니다. 레이어는 도구의 것입니다. 탭이 열려 있는 동안 그대로 남아 있어 바꾸고 다시 구울 수 있지만, 저장한 파일에는 남지 않습니다.</p></div>
+
+<h2 id="preview">12. 재생하기</h2>
+<ol>
+  <li>레일에서 <span class="ui">미리보기</span>를 고릅니다.</li>
+  <li>리본의 <span class="ui">애니메이션</span> 목록을 열고 마우스 휠을 돌려 끝까지 내려갑니다. <code>Walk Attack</code>은 <code>Decay</code> 다음에 오는 마지막 항목입니다. 그것을 고릅니다.</li>
+  <li>해병이 걸으면서 총을 쏘고, 그 뒤의 바닥에 발자국이 나타납니다. 재생되는 동안 해병 둘레로 뷰를 돌려 봅니다.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-preview-play.webp"><img src="../img/tracksets-preview.webp" width="1280" height="740" loading="lazy" alt="Walk Attack을 재생 중인 미리보기를 멀리서 본 모습: 해병은 걸음을 내딛는 도중에 총구에서 섬광을 뿜으며 왼쪽으로 총을 쏘고 있고, 그 뒤의 바닥에 발자국이 한 줄로 나 있습니다."></a>
+  <figcaption><span class="ui">미리보기</span>, <span class="ui">애니메이션</span> 목록, 그리고 <code>Walk Attack</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>발자국은 걷기의 것입니다.</strong> 굽기는 메인 애니메이션과 각 레이어의 이벤트를 새 애니메이션으로 옮깁니다. 해병의 걷기는 걸음마다 발자국을 찍으므로, <code>Walk Attack</code>도 그렇게 합니다.</p></div>
+
+<h2 id="save">그런 다음 저장하기</h2>
+<div class="note warn"><p><strong>녹화는 여기서 저장하지 않고 멈춥니다.</strong> 탭의 이름에는 아직 점이 있고, 탭을 닫으면 세트와 새 애니메이션을 잃게 됩니다.</p></div>
+<ol>
+  <li>리본에서 <span class="ui">저장</span>을 누릅니다(<kbd>Ctrl</kbd>+<kbd>S</kbd>). 모델은 게임에서 나온 것이라 아직 자기 파일이 없으므로, 처음 저장할 때 이름을 묻습니다. 툴팁은 이렇습니다: “모델을 WEM 파일(.wem)로 저장합니다. 이후 저장은 묻지 않고 그 파일에 씁니다”. <code>.wem</code>에는 세트가 그 트랙, 체크, 숫자와 함께 남습니다.</li>
+  <li>게임이 읽는 파일이 필요하면 <span class="ui">내보내기</span>를 누르고 <span class="ui">MDX로 내보내기</span>를 고릅니다. <code>.mdx</code>에는 트랙 세트가 들어갈 자리가 없지만, 그 때문에 잃는 것은 없습니다. <code>Walk Attack</code>은 또 하나의 애니메이션으로 기록됩니다.</li>
+</ol>
+<p>어느 쪽이든 게임 자체의 파일은 그대로 남습니다. 모델은 게임의 아카이브에서 읽어 온 것이고, 저장하는 것은 내 파일입니다.</p>
+
+<h2 id="next">다음에 할 일</h2>
+<p>모델에는 세트를 여럿 둘 수 있고, 레이어는 그 가운데 어느 것이든 하나를 받습니다. 다리가 걷는 동안 손을 흔드는 상체, 다른 어떤 애니메이션이 재생되는 동안에도 돌아가는 머리 같은 것입니다. 레이어에는 시간에 따라 달라질 수 있는 가중치도 있습니다. <a href="tutorial-attack.html">기사를 위한 공격</a>에서는 이것으로 빌려 온 공격을 기사 자신의 대기 자세에 섞어 넣습니다.</p>
+<p>StarCraft II로 가는 모델이라면 3단계부터 6단계까지가 전부입니다. <span class="ui">M3로 내보내기</span>가 세트를 기록하고, 게임은 굽기 없이 재생하면서 한 애니메이션을 다른 애니메이션 위에 겹칩니다. <span class="ui">SC2 우선순위</span>는 모든 애니메이션에, 그 게임 자체의 도구가 주었을 기본을 줍니다: “StarCraft II Art Tools처럼 이름에 따라 각 애니메이션의 기본 우선순위를 설정합니다: Stand 3, Walk 5, Attack 9, Death 11, GL 루프 12.” 작업장 페이지에는 두 도구의 컨트롤이 모두 <a href="workshop.html#track-sets">트랙 세트</a>와 <a href="workshop.html#anim-layers">애니메이션 레이어</a> 아래에 나열되어 있습니다.</p>
+
+</article>
+    <footer>
+      <p>그림은 프로그램에서 직접 찍은 것이고 컨트롤 이름은 프로그램의 카탈로그에서 읽어 온 것이므로, 각 페이지는 함께 제공된 빌드를 설명합니다. 그림 속 인터페이스는 영어로 되어 있습니다.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III는 Blizzard Entertainment, Inc.의 상표입니다. WhiteoutFlakes+는 독립 프로젝트로, Blizzard와 제휴하지 않았고 Blizzard의 보증도 받지 않았으며, 사용자가 이미 소유한 애셋만 읽습니다.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

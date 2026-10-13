@@ -70,4 +70,12 @@ The knight has a sword and nothing to swing it with. Two attacks are borrowed fr
 
 Workshop and Animations · twenty-two steps · needs Warcraft III with its Definitive Edition art; the knight is in the samples folder, before and after
 
+### [A track set for the marine](tutorial-tracksets.md)
+
+![Warcraft III's marine from its right side, firing to the left with a flash at the muzzle, its legs apart in the middle of a stride.](../../resources/guide/img/tracksets-done.webp)
+
+Warcraft III's marine fires where it stands, and walks without firing. Here the tracks of its legs are given a name of their own, a track set, the walk is laid over the attack on those tracks alone, and a bake writes the result as a new animation: a marine that fires as it walks.
+
+Workshop · twelve steps · needs Warcraft III
+
 The steps follow recordings, and each names what was pressed and why it works. If the window's parts are new to you, read [The window](../../GUIDE.md) and [Moving around the view](navigation.md) first.

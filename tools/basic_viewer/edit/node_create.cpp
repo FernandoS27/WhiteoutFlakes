@@ -71,6 +71,11 @@ constexpr f32 kGroundPitch = 0.34f;
 /// give it an axis, so its ring is drawn square to the one it will grow along.
 constexpr f32 kDiscHeight = 1e-3f;
 
+/// The axis a collision cylinder stands on, whatever the view it is drawn in:
+/// a Warcraft III file holds its base, its height and its radius, and the game
+/// builds the top straight above the base.
+constexpr u32 kCylinderAxis = 2;
+
 Vector3f Axis(u32 axis) {
     Vector3f v{0, 0, 0};
     v.data[axis] = 1.0f;
@@ -328,24 +333,30 @@ bool AimDraft(NodeDraft& draft, const wem::NodeTree& tree, const CreateRay& ray,
     case CreateStep::Radius: {
         if (!shape)
             return false;
-        // A sphere is sized where it is seen, a cylinder in its own base.
+        // A sphere is sized where it is seen, a cylinder in its own base --
+        // which a view from the side sees edge on, so there it is sized across
+        // the view, by how far the pointer is from its axis.
         const bool sphere = shape->kind == wem::CollisionShapeKind::Sphere;
-        if (!Hit(ray, draft.anchor, sphere ? ray.forward : Axis(n), &hit))
+        const bool inBase = !sphere && n == kCylinderAxis;
+        if (!Hit(ray, draft.anchor, inBase ? Axis(kCylinderAxis) : ray.forward, &hit))
             return false;
-        shape->sphere.radius = Snapped((hit - draft.anchor).length(), snap);
+        Vector3f reach = hit - draft.anchor;
+        if (!sphere)
+            reach.data[kCylinderAxis] = 0.0f;
+        shape->sphere.radius = Snapped(reach.length(), snap);
         return true;
     }
     case CreateStep::Height: {
         // As 3ds Max measures one: moving the pointer UP, on the plane facing
-        // the camera through the node. The axis it grows along is the one the
-        // view looks down the most, so where it lands under the pointer is no
-        // measure at all.
+        // the camera through the node. A box grows along the axis the view
+        // looks down the most, so where it lands under the pointer is no
+        // measure at all; a cylinder grows along its own (`kCylinderAxis`).
         if (!shape || !Hit(ray, draft.anchor, ray.forward, &hit))
             return false;
         const f32 h = Snapped((hit - draft.grab).dot(ray.up), snap);
         if (shape->kind == wem::CollisionShapeKind::Cylinder) {
             shape->box.minimum = Vector3f{0, 0, 0};
-            shape->box.maximum = Axis(n) * h;
+            shape->box.maximum = Axis(kCylinderAxis) * h;
         } else {
             shape->box.minimum.data[n] = std::min(h, 0.0f);
             shape->box.maximum.data[n] = std::max(h, 0.0f);
@@ -378,7 +389,7 @@ bool AdvanceDraft(NodeDraft& draft, const CreateRay& ray) {
     case CreateStep::Radius:
         if (shape && shape->kind == wem::CollisionShapeKind::Cylinder) {
             shape->box.minimum = Vector3f{0, 0, 0};
-            shape->box.maximum = Axis(draft.plane.axis) * kDiscHeight;
+            shape->box.maximum = Axis(kCylinderAxis) * kDiscHeight;
         }
         break;
     default:

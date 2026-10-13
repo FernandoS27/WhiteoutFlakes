@@ -40,6 +40,10 @@
   "attack.title": "骑士的攻击",
   "attack.text": "骑士有剑，却没有可以用来挥它的动画。从 Warcraft III 的剑圣那里借来两个攻击，在两端混合进骑士自己的架势，再删减成可以动手处理的关键帧。然后手动让双手都握住剑，把剑身转到能砍的方向，再把一只脚从地面里抬出来。",
   "attack.meta": "{{UIT:ribbon.mode.workshop}}和{{UIT:ribbon.mode.animations}} · 二十二步 · 需要带有 Definitive Edition 美术资源的 Warcraft III；骑士在 samples 文件夹里，做之前和做之后的都有",
+  "tracksets.alt": "从右侧看的 Warcraft III 的陆战队员，正朝左开火，枪口闪着火光，两腿分开，迈步迈到一半。",
+  "tracksets.title": "陆战队员的轨道集",
+  "tracksets.text": "Warcraft III 的陆战队员站在原地开火，行走时却不开火。在这里，它双腿的轨道得到一个自己的名称，也就是一个轨道集，行走只在这些轨道上叠加到攻击之上，烘焙再把结果写成一个新动画：一个边走边开火的陆战队员。",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · 十二步 · 需要 Warcraft III",
 
   "how.p1": "这些步骤跟随录像，每一步都写明按了什么，以及它为什么管用。如果你对窗口的各个部分还不熟悉，先读<a href=\"index.html\">窗口</a>和<a href=\"navigation.html\">在视图中移动</a>。"
 }

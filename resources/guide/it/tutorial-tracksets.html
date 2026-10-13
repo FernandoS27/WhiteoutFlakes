@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: un set di tracce per il marine - Guida di WhiteoutFlakes+</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Guida</span>
+    </a>
+    <nav aria-label="Capitoli">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>La finestra</a>
+<a class="sec" href="index.html#modes">Due modalità</a>
+<a class="sec" href="index.html#file">La tessera e il menu File</a>
+<a class="sec" href="index.html#menus">I menu</a>
+<a class="sec" href="index.html#ribbon">La barra multifunzione</a>
+<a class="sec" href="index.html#rail">La barra laterale e le aree di lavoro</a>
+<a class="sec" href="index.html#tabs">Schede dei documenti</a>
+<a class="sec" href="index.html#panels">Pannelli, finestre e vassoio</a>
+<a class="sec" href="index.html#open">Aprire un modello</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Muoversi nella vista</a>
+<a class="sec" href="navigation.html#mouse">Il mouse</a>
+<a class="sec" href="navigation.html#fly">Volare</a>
+<a class="sec" href="navigation.html#frame">Inquadrare</a>
+<a class="sec" href="navigation.html#cube">Il Cubo di vista</a>
+<a class="sec" href="navigation.html#menu">La barra della vista</a>
+<a class="sec" href="navigation.html#cameras">Camere del modello</a>
+<a class="sec" href="navigation.html#trackpad">Sul trackpad di un Mac</a>
+<a class="sec" href="navigation.html#hand">Per la mano sinistra</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Modalità Modifica</a>
+<button class="fold" type="button" aria-label="Mostra o nascondi le pagine di questa sezione" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Le undici aree di lavoro</a>
+<a class="sec" href="edit-mode.html#enter">Entrare, salvare, uscire</a>
+<a class="sec" href="edit-mode.html#apply">Applica, Annulla e Ripeti</a>
+<a class="sec" href="edit-mode.html#select">Selezionare</a>
+<a class="sec" href="edit-mode.html#gizmo">Sposta, Ruota e Scala</a>
+<a class="sec" href="edit-mode.html#wheel">La ruota</a>
+<a class="sec" href="edit-mode.html#tools">Strumenti che prima mostrano e poi cambiano</a>
+<a class="sec" href="edit-mode.html#keys">Tasti che le aree di lavoro condividono</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodi</a>
+<a class="sec" href="nodes.html#for">A cosa serve</a>
+<a class="sec" href="nodes.html#controls">I controlli che contano di più</a>
+<a class="sec" href="nodes.html#setup">Come impostarla</a>
+<a class="sec" href="nodes.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">A cosa serve</a>
+<a class="sec" href="mesh.html#controls">I controlli che contano di più</a>
+<a class="sec" href="mesh.html#setup">Come impostarla</a>
+<a class="sec" href="mesh.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">A cosa serve</a>
+<a class="sec" href="uv.html#controls">I controlli che contano di più</a>
+<a class="sec" href="uv.html#setup">Come impostarla</a>
+<a class="sec" href="uv.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normali</a>
+<a class="sec" href="normals.html#for">A cosa serve</a>
+<a class="sec" href="normals.html#controls">I controlli che contano di più</a>
+<a class="sec" href="normals.html#setup">Come impostarla</a>
+<a class="sec" href="normals.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Pelle</a>
+<a class="sec" href="skin.html#for">A cosa serve</a>
+<a class="sec" href="skin.html#controls">I controlli che contano di più</a>
+<a class="sec" href="skin.html#setup">Come impostarla</a>
+<a class="sec" href="skin.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Fisica</a>
+<a class="sec" href="physics.html#for">A cosa serve</a>
+<a class="sec" href="physics.html#modes">Due modalità</a>
+<a class="sec" href="physics.html#controls">I controlli che contano di più</a>
+<a class="sec" href="physics.html#setup">Come impostarla</a>
+<a class="sec" href="physics.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materiali</a>
+<a class="sec" href="materials.html#for">A cosa serve</a>
+<a class="sec" href="materials.html#controls">I controlli che contano di più</a>
+<a class="sec" href="materials.html#setup">Come impostarla</a>
+<a class="sec" href="materials.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effetti</a>
+<a class="sec" href="effects.html#for">A cosa serve</a>
+<a class="sec" href="effects.html#controls">I controlli che contano di più</a>
+<a class="sec" href="effects.html#setup">Come impostarla</a>
+<a class="sec" href="effects.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animazioni</a>
+<a class="sec" href="animations.html#for">A cosa serve</a>
+<a class="sec" href="animations.html#controls">I controlli che contano di più</a>
+<a class="sec" href="animations.html#setup">Come impostarla</a>
+<a class="sec" href="animations.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profili</a>
+<a class="sec" href="profiles.html#for">A cosa serve</a>
+<a class="sec" href="profiles.html#controls">I controlli che contano di più</a>
+<a class="sec" href="profiles.html#setup">Come impostarla</a>
+<a class="sec" href="profiles.html#work">Come procede il lavoro</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Officina</a>
+<a class="sec" href="workshop.html#for">A cosa serve</a>
+<a class="sec" href="workshop.html#tools">Gli strumenti</a>
+<a class="sec" href="workshop.html#anim-transfer">Trasferimento animazioni</a>
+<a class="sec" href="workshop.html#track-sets">Set di tracce</a>
+<a class="sec" href="workshop.html#pose-stages">Fasi di posa</a>
+<a class="sec" href="workshop.html#anim-layers">Livelli di animazione</a>
+<a class="sec" href="workshop.html#reduce-keys">Riduci chiavi</a>
+<a class="sec" href="workshop.html#soft-body">Corpo morbido</a>
+<a class="sec" href="workshop.html#scene-rescale">Riscala scena</a>
+<a class="sec" href="workshop.html#scene-merge">Unisci scena</a>
+<a class="sec" href="workshop.html#fracture">Frattura</a>
+<a class="sec" href="workshop.html#extents">Estensione</a>
+<a class="sec" href="workshop.html#portrait">Creatore di ritratti</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorial</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Una casa da un cubo</a>
+<a class="sec" href="tutorial-house.html#tools">Che cosa usa la casa</a>
+<a class="sec" href="tutorial-house.html#new">1. Un nuovo modello</a>
+<a class="sec" href="tutorial-house.html#floor">2. Il pavimento: un cubo</a>
+<a class="sec" href="tutorial-house.html#walls">3. Le pareti</a>
+<a class="sec" href="tutorial-house.html#roof">4. Il tetto</a>
+<a class="sec" href="tutorial-house.html#gable">5. Un timpano rientrato</a>
+<a class="sec" href="tutorial-house.html#corners">6. Angoli smussati</a>
+<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;altra estremità, per specchiatura</a>
+<a class="sec" href="tutorial-house.html#slice">8. Più punti da piegare</a>
+<a class="sec" href="tutorial-house.html#bend">9. Piegala</a>
+<a class="sec" href="tutorial-house.html#next">10. Conservala</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Una mappa UV per la casa</a>
+<a class="sec" href="tutorial-uv.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-uv.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Nell&#x27;area di lavoro UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Guarda dove la mappa si interrompe</a>
+<a class="sec" href="tutorial-uv.html#base">4. La prima cucitura: attorno alla base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Altri tre anelli di spigoli</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Togli un taglio: il timpano</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Il tetto, e gli spigoli corti</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Appiattisci e impacchetta: Scarto rapido</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Anelli</a>
+<a class="sec" href="tutorial-uv.html#save">10. Controlla, e salva</a>
+<a class="sec" href="tutorial-uv.html#paint">E poi: dipingila</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materiali e normali per la casa</a>
+<a class="sec" href="tutorial-materials.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-materials.html#open">1. Apri la casa</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Un profilo per Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Porta dentro la pittura</a>
+<a class="sec" href="tutorial-materials.html#material">4. Il materiale</a>
+<a class="sec" href="tutorial-materials.html#second">5. Un secondo materiale, per Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dai alla mesh il suo materiale</a>
+<a class="sec" href="tutorial-materials.html#look">7. Guardala in altri due modi</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Piegala un po&#x27;</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normali e tangenti</a>
+<a class="sec" href="tutorial-materials.html#save">10. Guardala intera, e salva</a>
+<a class="sec" href="tutorial-materials.html#next">E poi</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Un elementale del mana</a>
+<a class="sec" href="tutorial-mana.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-mana.html#open">1. Apri l&#x27;Elementale dell&#x27;Acqua</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In modalità Modifica, e a Materiali</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Porta dentro i cinquanta fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dai al corpo il primo fotogramma</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Lo stesso per la normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Metti in riproduzione i fotogrammi</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Il set della normal map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Apri l&#x27;Editor TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Un ciclo globale su cui mettere le chiavi</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Due chiavi</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Addolcisci partenza e arrivo</a>
+<a class="sec" href="tutorial-mana.html#play">12. Riproducilo</a>
+<a class="sec" href="tutorial-mana.html#next">13. Conservalo</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Una posa di riposo per il grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-repose.html#open">1. Apri il grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In modalità Modifica, e a Nodi</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Attiva Posare, e risolvi</a>
+<a class="sec" href="tutorial-repose.html#head">4. Solleva la testa</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Gira la testa in avanti</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Porta in fuori le mani</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Rendila il riposo</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Riproducilo</a>
+<a class="sec" href="tutorial-repose.html#save">Poi salvalo</a>
+<a class="sec" href="tutorial-repose.html#next">E poi</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Un corpo morbido per l&#x27;elementale dell&#x27;acqua</a>
+<a class="sec" href="tutorial-soft.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-soft.html#open">1. Apri l&#x27;elementale dell&#x27;acqua</a>
+<a class="sec" href="tutorial-soft.html#edit">2. In modalità Modifica, e allo strumento</a>
+<a class="sec" href="tutorial-soft.html#points">3. Scegli ciò che diventa morbido</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. I blocchi</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Un&#x27;increspatura, in ogni animazione</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Schiaccia e allunga, in sette animazioni</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Un tremolio, per la camminata e l&#x27;attacco</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Uno schiacciamento più forte per l&#x27;attacco</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Una nascita da una pozza</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Un&#x27;oscillazione per Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Un ondeggiamento e una massa per Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Una morte che gocciola</a>
+<a class="sec" href="tutorial-soft.html#bake">13. La cottura</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Riproducilo</a>
+<a class="sec" href="tutorial-soft.html#save">15. Salvalo</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Guarda le ossa</a>
+<a class="sec" href="tutorial-soft.html#next">E poi</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Una spada in mano al cavaliere</a>
+<a class="sec" href="tutorial-sword.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-sword.html#open">1. Apri il cavaliere</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Trova l&#x27;osso della spada</a>
+<a class="sec" href="tutorial-sword.html#link">3. Collega la spada alle mani</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Guardala seguire la mano</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Sistema l&#x27;impugnatura nel pugno</a>
+<a class="sec" href="tutorial-sword.html#copy">6. L&#x27;animazione successiva: Copia chiave</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Tutte le altre: Multicopia chiavi</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Prepara il collegamento a ricevere chiavi</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Due mani in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: la mano lascia la presa</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Che cosa contiene la fisica dell&#x27;esempio</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simula la morte</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Il bake</a>
+<a class="sec" href="tutorial-sword.html#keys">14. La morte, come chiavi</a>
+<a class="sec" href="tutorial-sword.html#save">15. Salvalo</a>
+<a class="sec" href="tutorial-sword.html#next">E poi</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Un attacco per il cavaliere</a>
+<a class="sec" href="tutorial-attack.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-attack.html#open">1. Apri il cavaliere</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Scegli il donatore</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Prova, scegli, trasferisci</a>
+<a class="sec" href="tutorial-attack.html#main">4. Un&#x27;animazione principale</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Sovrapponile la postura</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Il peso</a>
+<a class="sec" href="tutorial-attack.html#play">7. Riproducilo, da ogni lato</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Dagli un nome e cuoci</a>
+<a class="sec" href="tutorial-attack.html#second">9. Il secondo attacco</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Riduci chiavi</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Trova l&#x27;osso della spada</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Entrambe le mani, dall&#x27;inizio alla fine</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Gira la lama perché il filo vada per primo</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Fallo finire dove è cominciato</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Il piede anteriore: sollevalo</a>
+<a class="sec" href="tutorial-attack.html#between">16. I fotogrammi in mezzo</a>
+<a class="sec" href="tutorial-attack.html#landing">17. L&#x27;atterraggio</a>
+<a class="sec" href="tutorial-attack.html#filter">18. Il secondo attacco: solo la rotazione</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Distendi la lama nel taglio</a>
+<a class="sec" href="tutorial-attack.html#again">20. Riduci di nuovo</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequenze</a>
+<a class="sec" href="tutorial-attack.html#save">22. Salvalo</a>
+<a class="sec" href="tutorial-attack.html#next">E poi</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>Un set di tracce per il marine</a>
+<a class="sec" href="tutorial-tracksets.html#tools">Che cosa usa</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. Apri il marine</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. In modalità Modifica</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. Lo strumento Set di tracce, e un set</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. Le tracce delle gambe</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. Le animazioni che lo riproducono</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. Dai un nome al set</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. Livelli di animazione, e un&#x27;animazione principale</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. Sovrapponile la camminata</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. Dai il set al livello</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. Fai arrivare la camminata alla fine dell&#x27;attacco</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. Dagli un nome e cuoci</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. Riproducilo</a>
+<a class="sec" href="tutorial-tracksets.html#save">Poi salvalo</a>
+<a class="sec" href="tutorial-tracksets.html#next">E poi</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-tracksets">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: un set di tracce per il marine</h1>
+<p class="standfirst">Il marine di Warcraft III ha un'animazione in cui spara e un'altra in cui cammina. Questa pagina gliene crea una terza, in cui fa le due cose insieme. Un set di tracce dà un nome alle tracce delle sue gambe, lo strumento <span class="ui">Livelli di animazione</span> sovrappone la camminata all'attacco su quelle sole tracce, e una cottura scrive ciò che ne risulta come una nuova animazione. Dodici passi, la maggior parte nell'<span class="ui">Officina</span>, ognuno con una clip che puoi riprodurre.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/tracksets-before-play.webp"><img src="../img/tracksets-before.webp" width="540" height="432" loading="lazy" alt="Il marine visto di fronte, un soldato in una pesante armatura rossa, la testa in un cappuccio di stoffa con due lampade rotonde sopra, fermo, con entrambi i piedi appoggiati al suolo, mentre spara con un fucile tenuto in orizzontale all'altezza del fianco."></a>
+    <figcaption>Prima: <code>Attack</code>. Il marine spara da fermo.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/tracksets-after-play.webp"><img src="../img/tracksets-after.webp" width="540" height="432" loading="lazy" alt="Il marine visto dalla sua destra, mentre spara verso sinistra con una vampata alla bocca del fucile, le gambe divaricate nel mezzo di una falcata."></a>
+    <figcaption>Dopo: <code>Walk Attack</code>. Il corpo è quello dell'attacco e le gambe sono quelle della camminata.</figcaption>
+  </figure>
+</div>
+<p>Un'animazione è fatta di <strong>tracce</strong>. Una traccia è una sola cosa che cambia nel tempo: dove si trova un osso, o come è ruotato. Una camminata ha una traccia per ogni cosa che muove, e così un attacco, e di regola un'animazione viene riprodotta intera: tutte le sue tracce, o nessuna.</p>
+<p>Un <strong>set di tracce</strong> è un gruppo di tracce con un nome, scelte tra tutte quelle che il modello ha. Qui sono le gambe: la posizione e la rotazione del bacino, di entrambe le cosce, di entrambi gli stinchi e di entrambi i piedi, quattordici tracce in tutto. Una volta che le gambe hanno un nome proprio, si possono dare a un'animazione mentre il resto del corpo prosegue con un'altra.</p>
+<p>StarCraft II lo fa durante la riproduzione, e l'esportazione per StarCraft II del programma scrive i set di tracce perché quel gioco li legga. Warcraft III riproduce un'animazione alla volta, con tutte le sue tracce, e un set in un file di Warcraft III non farebbe nulla. Quindi questa pagina usa il set all'interno del programma. Lo strumento <span class="ui">Livelli di animazione</span> lo prende per sovrapporre la camminata del marine al suo attacco sulle sole gambe, e il risultato viene cotto in un'unica animazione normale, che qualsiasi gioco sa riprodurre.</p>
+<p>I passi seguono una registrazione, e ognuno nomina che cosa è stato premuto e perché funziona. Se le parti della finestra ti sono nuove, leggi prima <a href="index.html">La finestra</a>, e <a href="workshop.html">Officina</a> per l'area di lavoro in cui tutto questo avviene.</p>
+<div class="note"><p><strong>Questa pagina richiede il gioco.</strong> Nel passo 1 il marine viene letto dai file stessi di Warcraft III, quindi il gioco deve essere installato dove il programma può trovarlo. Nulla viene riscritto nel gioco. Al suo posto va bene qualsiasi altro modello con una camminata e un attacco: i nomi dei nodi nel passo 4 saranno diversi, e il resto è uguale.</p></div>
+<div class="note"><p><strong>Un'immagine con un segno di riproduzione è una clip.</strong> Mostra dove finisce il passo. Fai clic su di essa per guardare il passo, e fai di nuovo clic per tornare all'immagine fissa. Le clip non hanno audio, e le pause sono state accorciate.</p></div>
+<div class="note warn"><p><strong>Un riquadro bordato d'ambra è un avvertimento.</strong> Qui sotto ce n'è uno, alla fine: la registrazione si ferma senza salvare.</p></div>
+
+<h2 id="tools">Che cosa usa</h2>
+<p>Due strumenti dell'<span class="ui">Officina</span> e sei dei loro controlli, con le parole del programma stesso. I passi qui sotto dicono quando si preme ciascuno.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Strumento</th><th>Dove</th><th>Che cosa ne dice il programma</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Set di tracce</span></td><td>La casella <span class="ui">Strumento</span> in cima al pannello, nell'<span class="ui">Officina</span></td><td>Nessun set di tracce. Un set raggruppa tracce che un&#x27;animazione riproduce su un livello proprio, sopra il resto dell&#x27;animazione: l&#x27;animazione a corpo diviso di StarCraft II. L&#x27;esportazione StarCraft II (.m3) li scrive; gli altri formati riproducono tutte le tracce insieme.</td></tr>
+      <tr><td><span class="ui">Aggiungi</span></td><td>Il pannello <span class="ui">Set di tracce</span></td><td>Aggiunge un nuovo set di tracce vuoto.</td></tr>
+      <tr><td><span class="ui">Tracce</span></td><td>Il pannello <span class="ui">Set di tracce</span></td><td>Spunta le tracce che questo set contiene. La casella di un nodo prende tutte le sue tracce; apri un nodo per sceglierle una a una.</td></tr>
+      <tr><td><span class="ui">Usato dalle animazioni</span></td><td>Il pannello <span class="ui">Set di tracce</span></td><td>Un&#x27;animazione spuntata riproduce le tracce di questo set su un livello proprio con la priorità del set, e tutte le altre tracce con la sua priorità predefinita. Quando due animazioni sono in riproduzione insieme, ogni traccia riproduce quella in cui ha la priorità più alta.</td></tr>
+      <tr><td><span class="ui">Nome</span></td><td>Il pannello <span class="ui">Set di tracce</span></td><td>Il nome del set. L&#x27;esportazione chiama il suo livello come l&#x27;animazione e il set, ad esempio Walk_LowerBody.</td></tr>
+      <tr><td><span class="ui">Livelli di animazione</span></td><td>La casella <span class="ui">Strumento</span> in cima al pannello, nell'<span class="ui">Officina</span></td><td>Sovrapponi altre animazioni a una principale, ciascuna su alcune delle sue tracce e con un peso animato a chiavi nel tempo, poi cuoci ciò che mostra la vista in una nuova animazione.</td></tr>
+      <tr><td><span class="ui">Tracce</span></td><td>Il pannello <span class="ui">Livelli di animazione</span>, tra le righe di un livello</td><td>Quali tracce dell&#x27;animazione applica il livello: tutte, quelle di un set di tracce (creato con lo strumento Set di tracce) o una delle sottotracce dell&#x27;animazione. Una traccia senza chiavi resta ai livelli sottostanti</td></tr>
+      <tr><td><span class="ui">Cuoci come nuova animazione</span></td><td>In fondo al pannello <span class="ui">Livelli di animazione</span></td><td>Scrivi ciò che mostra la vista per tutta la durata in una nuova animazione, come un solo passo di annullamento. I livelli restano, per cuocere di nuovo</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Quattro parole reggono la pagina. Una <strong>traccia</strong> è una sola cosa che un'animazione cambia nel tempo, come la rotazione di un osso. Un <strong>set di tracce</strong> è un gruppo di tracce con un nome. Un <strong>livello</strong> è un'animazione sovrapposta a un'altra. Una <strong>cottura</strong> scrive nel modello ciò che la vista riproduce, come una nuova animazione.</p>
+<p>Qui niente è difficile da disfare. Il set, ogni sua spunta e la cottura sono passi per <span class="ui">Annulla</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), e nei file propri del gioco non viene mai scritto nulla.</p>
+
+<h2 id="open">1. Apri il marine</h2>
+<p>Il file del marine è <code>units\critters\marine\marine.mdx</code>. Il gioco lo tiene nella cartella dei suoi critter, le creature neutrali di una mappa, e fa parte della grafica originale del gioco, quella che il programma chiama Classic.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-explorer.webp" width="560" height="522" loading="lazy" alt="Esplora archivio: la casella «Game» su Warcraft III, spunte su «Models» ed «Effects», una casella «Filter» vuota, un albero di cartelle con marine aperta e marine.mdx al suo interno, e a destra il percorso units\critters\marine\marine.mdx sopra una piccola immagine del marine.">
+    <figcaption>La finestra <span class="ui">Esplora archivio</span> sul file del marine.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Premi <span class="ui">Archivio</span> nel gruppo <span class="ui">Strumenti</span> della barra multifunzione. Sopra la vista si apre <span class="ui">Esplora archivio</span>.</li>
+      <li>Con Warcraft III scelto nella casella con l'etichetta «Game», scendi attraverso <code>units</code> e <code>critters</code> fino a <code>marine</code>. L'esploratore della registrazione elenca i file come un albero e si apre su quella cartella, da una visita precedente. Digitando <code>marine</code> nella casella che dice «Filter» ci si arriva prima: l'albero conserva solo le cartelle che contengono una corrispondenza.</li>
+      <li>Fai clic su <code>marine.mdx</code>: il lato destro dell'esploratore ne mostra il percorso e il modello. Poi fai doppio clic su di esso. Il marine si apre in una scheda propria e riproduce la sua <code>Stand</code>, e la riga in alto a destra nella finestra dice da dove viene: <code>war3.w3mod:units\critters\marine\marine.mdx</code>.</li>
+      <li>Chiudi l'esploratore con la crocetta nel suo angolo in alto a destra.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/tracksets-open-play.webp"><img src="../img/tracksets-open.webp" width="1280" height="740" loading="lazy" alt="Il marine appena aperto in Anteprima, visto dall'alto, dal suo lato anteriore sinistro: un soldato in armatura rossa che tiene un fucile largo all'altezza del fianco, con una sola scheda sopra la vista."></a>
+  <figcaption><span class="ui">Archivio</span>, un doppio clic sul file, e la crocetta.</figcaption>
+</figure>
+
+<h2 id="edit">2. In modalità Modifica</h2>
+<ol>
+  <li>Premi <span class="ui">Modifica modello</span>: «Converte questo modello in un documento modificabile». Sotto di esso scende un elenco di ciò che la conversione può ripulire. Lascia le sue spunte come sono e premi <span class="ui">Modifica</span>.</li>
+  <li>La barra laterale delle aree di lavoro compare lungo il lato sinistro della finestra, con <span class="ui">Anteprima</span> accesa su di essa, e il marine resta in riproduzione. In alto a destra la finestra ora dice «Modifica come Warcraft III (Classic)», seguito da ciò che la conversione ha ripulito: nella registrazione, 12 nodi che non facevano nulla e 653 chiavi che non facevano differenza in nessun fotogramma.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-edit-play.webp"><img src="../img/tracksets-edit.webp" width="1280" height="740" loading="lazy" alt="La finestra in modalità Modifica: una barra laterale di aree di lavoro lungo il lato sinistro con Anteprima accesa, il marine nella vista, e in alto a destra le parole Modifica come Warcraft III (Classic) e una riga di conteggi."></a>
+  <figcaption><span class="ui">Modifica modello</span>, poi <span class="ui">Modifica</span>.</figcaption>
+</figure>
+
+<h2 id="set">3. Lo strumento Set di tracce, e un set</h2>
+<ol>
+  <li>Sulla barra laterale, scegli <span class="ui">Officina</span>. Il suo pannello si apre sul primo strumento della sua casella <span class="ui">Strumento</span>, <span class="ui">Trasferimento animazioni</span>.</li>
+  <li>Apri la casella <span class="ui">Strumento</span> e scegli <span class="ui">Set di tracce</span>. Il pannello mostra tre pulsanti e una nota in grigio: «Nessun set di tracce. Un set raggruppa tracce che un&#x27;animazione riproduce su un livello proprio, sopra il resto dell&#x27;animazione: l&#x27;animazione a corpo diviso di StarCraft II. L&#x27;esportazione StarCraft II (.m3) li scrive; gli altri formati riproducono tutte le tracce insieme.»</li>
+  <li>Premi <span class="ui">Aggiungi</span>: «Aggiunge un nuovo set di tracce vuoto.» Nell'elenco compare un set chiamato <code>TrackSet</code>, con accanto «0 tracce, 0 anim», e il resto del pannello si riempie. Il nome della scheda acquista un punto: un set fa parte del modello, e il modello è cambiato.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-tool-play.webp"><img src="../img/tracksets-tool.webp" width="1280" height="740" loading="lazy" alt="L'Officina su Set di tracce, con il marine nella vista, visto dal suo lato anteriore sinistro. Il pannello elenca un solo set, TrackSet, sopra una tabella di animazioni e un albero di nodi."></a>
+  <figcaption><span class="ui">Officina</span>, <span class="ui">Set di tracce</span>, <span class="ui">Aggiungi</span>. La clip comincia in <span class="ui">Animazioni</span>: strada facendo la registrazione passa per quell'area di lavoro e guarda lo scheletro. Lì non cambia nulla.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-panel.webp" width="414" height="928" loading="lazy" alt="Il pannello Set di tracce con un nuovo set: i pulsanti Aggiungi, Rimuovi e Priorità SC2; un elenco con la sola riga TrackSet, 0 tracce, 0 anim; un campo Nome che dice TrackSet; una tabella con le intestazioni Animazione, Set e Predefinita, con una casella prima di ogni animazione e uno 0 nell'ultima colonna; e sotto Tracce due pulsanti, una casella chiamata Solo membri, un filtro e un albero che comincia con Rifle01bone, Omni01, Bone_Root.">
+    <figcaption>Il pannello, con un solo set vuoto.</figcaption>
+  </figure>
+  <div>
+    <p>Il pannello ha tre parti, una sotto l'altra.</p>
+    <ul>
+      <li><strong><span class="ui">Set di tracce</span></strong> elenca i set del modello, ognuno con il numero di tracce che contiene e il numero di animazioni che lo riproducono. Un clic sceglie un set, e le due parti sottostanti riguardano il set scelto. <span class="ui">Nome</span>, sotto l'elenco, è il suo nome.</li>
+      <li><strong><span class="ui">Usato dalle animazioni</span></strong> elenca tutte le animazioni del modello, ognuna con una casella da spuntare e due numeri. È il passo 5.</li>
+      <li><strong><span class="ui">Tracce</span></strong> sono i nodi del modello sotto forma di albero, con una casella prima di ciascuno. È il passo 4.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="tracks">4. Le tracce delle gambe</h2>
+<p>Le gambe del marine sono sette nodi: <code>Bone_Pelvis</code>, con sotto di esso <code>Bone_Leg1_L</code>, <code>Bone_Leg2_L</code> e <code>Bone_Foot_L</code> da un lato, e <code>Bone_Leg1_R</code>, <code>Bone_Leg2_R</code> e <code>Bone_Foot_R</code> dall'altro. Il bacino sta sotto <code>Bone_Root</code>, la terza riga dell'albero. Il suggerimento di <span class="ui">Tracce</span> dice come si mettono nel set: «Spunta le tracce che questo set contiene. La casella di un nodo prende tutte le sue tracce; apri un nodo per sceglierle una a una.»</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-tracks-play.webp"><img src="../img/tracksets-tracks.webp" width="414" height="928" loading="lazy" alt="Il pannello Set di tracce dopo l'ultima spunta: il set TrackSet a 14 tracce, 0 anim, e nell'albero il nodo del piede destro con Posizione e Rotazione spuntate e Scala no."></a>
+    <figcaption>Sette nodi, due spunte ciascuno. L'albero è stretto, e tronca i nomi dei due piedi.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Fai clic sulla freccia prima di <code>Bone_Root</code>. Sotto di esso si aprono tre righe, <span class="ui">Posizione</span>, <span class="ui">Rotazione</span> e <span class="ui">Scala</span>. Sono le tracce proprie del nodo, e ognuna dice quante animazioni le danno chiavi, come in «chiavi in 9». Lasciale senza spunta. Dopo di esse vengono i figli del nodo, <code>Bone_Pelvis</code> e <code>Bone_Chest</code>.</li>
+      <li>Fai clic sulla freccia prima di <code>Bone_Pelvis</code>, e spunta la sua <span class="ui">Posizione</span> e la sua <span class="ui">Rotazione</span>. Lascia stare la sua <span class="ui">Scala</span>, che dice <span class="ui">senza chiavi</span>. Anche la casella prima del nome del nodo riceve una spunta, e la riga del set in cima al pannello dice «2 tracce, 0 anim».</li>
+      <li>Fai lo stesso per gli altri sei. <code>Bone_Leg1_L</code> e <code>Bone_Leg1_R</code> stanno sotto il bacino, ogni <code>Bone_Leg2</code> sta sotto il suo <code>Bone_Leg1</code>, e ogni piede sta sotto il suo <code>Bone_Leg2</code>. L'albero mostra una decina di righe alla volta, quindi gira la rotellina del mouse sopra di esso man mano che procedi.</li>
+      <li>Fatti tutti e sette, la riga del set dice «14 tracce, 0 anim». La registrazione gira poi la rotellina fino alla fine dell'albero e di nuovo fino in cima.</li>
+    </ol>
+    <div class="note"><p><strong>Le due cifre accanto al nome di un nodo</strong> sono conteggi delle tracce del nodo: prima quelle che sono nel set, poi tutte quelle che il modello ha per il nodo. Una traccia a cui nessuna animazione dà chiavi non è tra queste finché non viene spuntata, e la spunta la rende una delle tracce del modello. Così il bacino dice 0/1 prima di questo passo e 2/2 dopo. La sua <span class="ui">Posizione</span>, a cui nessuna animazione dà chiavi, dice allora «chiavi in 0», mentre la sua <span class="ui">Scala</span>, lasciata senza spunta, dice ancora <span class="ui">senza chiavi</span>.</p></div>
+    <div class="note"><p><strong>La casella prima del nome di un nodo</strong> prende tutte le tracce del nodo con una sola pressione, e <span class="ui">Scala</span> è una di esse. La registrazione vuole due tracce di ogni nodo, e le spunta una a una.</p></div>
+  </div>
+</div>
+
+<h2 id="uses">5. Le animazioni che lo riproducono</h2>
+<p><span class="ui">Usato dalle animazioni</span> elenca le dieci animazioni del marine. Il suo suggerimento: «Un&#x27;animazione spuntata riproduce le tracce di questo set su un livello proprio con la priorità del set, e tutte le altre tracce con la sua priorità predefinita. Quando due animazioni sono in riproduzione insieme, ogni traccia riproduce quella in cui ha la priorità più alta.»</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-uses-play.webp"><img src="../img/tracksets-uses.webp" width="414" height="928" loading="lazy" alt="Il pannello Set di tracce con la tabella delle animazioni riportata in cima: Stand, Stand - 2, Attack, Death, Decay Flesh, Walk e Stand Ready, tutte spuntate, con un 1 sotto Set e uno 0 sotto Predefinita, e la riga del set che dice 14 tracce, 10 anim."></a>
+    <figcaption>Dieci spunte, ognuna con una priorità di 1 per il set e una predefinita di 0.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Spunta <code>Stand</code>. Nella sua colonna <span class="ui">Set</span> compare un 1, accanto allo 0 della sua colonna <span class="ui">Predefinita</span>. Una spunta dà al set una priorità più alta di uno rispetto alla predefinita dell'animazione.</li>
+      <li>Le due colonne, con le parole dei loro suggerimenti. <span class="ui">Set</span>: «La priorità con cui questa animazione riproduce le tracce del set.» <span class="ui">Predefinita</span>: «La priorità con cui questa animazione riproduce tutte le altre tracce: il set di tracce predefinito.»</li>
+      <li>Spunta le altre nove: <code>Stand - 2</code>, <code>Attack</code>, <code>Death</code>, <code>Decay Flesh</code>, <code>Walk</code> e <code>Stand Ready</code>, e poi, con un giro della rotellina del mouse sopra la tabella, <code>Spell</code>, <code>Portrait</code> e <code>Decay</code>. La riga del set dice «14 tracce, 10 anim».</li>
+    </ol>
+    <div class="note"><p><strong>Che cosa legge queste spunte.</strong> Le legge l'esportazione per StarCraft II. Per ogni animazione spuntata scrive le tracce del set come un livello proprio, con la priorità della colonna <span class="ui">Set</span>, e il gioco riproduce poi ogni traccia dall'animazione che per quella traccia ha la priorità più alta. Un file di Warcraft III non ha nulla del genere. Lo strumento <span class="ui">Livelli di animazione</span>, nei passi che seguono, legge quali tracce contiene il set e non guarda queste spunte.</p></div>
+  </div>
+</div>
+
+<h2 id="name">6. Dai un nome al set</h2>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-name-play.webp"><img src="../img/tracksets-name.webp" width="414" height="345" loading="lazy" alt="La parte alta del pannello Set di tracce: il set elencato come LowerBody, 14 tracce, 10 anim, il campo Nome che dice LowerBody, e le prime due animazioni della tabella, entrambe spuntate."></a>
+    <figcaption><code>LowerBody</code>, digitato sopra <code>TrackSet</code>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Fai clic nel campo accanto a <span class="ui">Nome</span>, sotto l'elenco dei set. Seleziona ciò che contiene e digita <code>LowerBody</code>.</li>
+      <li>Premi <kbd>Invio</kbd>, oppure fai clic in un punto qualsiasi fuori dal campo: il nome viene preso quando si lascia il campo. La riga del set nell'elenco ora comincia con <code>LowerBody</code>.</li>
+    </ol>
+    <p>Il suggerimento del campo dice a che cosa serve il nome in un file: «Il nome del set. L&#x27;esportazione chiama il suo livello come l&#x27;animazione e il set, ad esempio Walk_LowerBody.» In questa pagina è il nome con cui il set viene chiamato nello strumento successivo.</p>
+  </div>
+</div>
+
+<h2 id="main">7. Livelli di animazione, e un'animazione principale</h2>
+<p>Il set è fatto. <span class="ui">Livelli di animazione</span> è lo strumento che lo usa: «Sovrapponi altre animazioni a una principale, ciascuna su alcune delle sue tracce e con un peso animato a chiavi nel tempo, poi cuoci ciò che mostra la vista in una nuova animazione.»</p>
+<ol>
+  <li>Apri la casella <span class="ui">Strumento</span> e scegli <span class="ui">Livelli di animazione</span>. Il pannello offre una sola casella, <span class="ui">Animazione principale</span>, e sotto la vista si apre una striscia con un righello del tempo.</li>
+  <li>Apri quella casella, che dice <span class="ui">Scegli un&#x27;animazione</span>, e scegli <code>Attack</code>. Il suggerimento della casella: «L&#x27;animazione su cui si sovrappongono i livelli: ogni traccia a peso pieno dentro la sua barra, la posa di riposo fuori».</li>
+  <li>Il pannello si riempie: una <span class="ui">Durata</span> di 867 ms, un elenco di livelli senza nulla dentro, e in fondo, sotto <span class="ui">Cuoci</span>, il nome che avrà il risultato, <code>Attack a livelli</code>. La striscia ha due barre, la nuova animazione in rosso sopra la principale in viola. Il marine spara da fermo, a ripetizione.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-main-play.webp"><img src="../img/tracksets-main.webp" width="1280" height="785" loading="lazy" alt="Livelli di animazione con un'animazione principale: il marine visto di fronte, mentre spara con entrambi i piedi appoggiati al suolo, il pannello che indica Attack, una durata di 867 ms e Ancora nessun livello, e sotto la vista una striscia con una barra rossa chiamata Attack a livelli sopra una viola chiamata Attack."></a>
+  <figcaption><span class="ui">Livelli di animazione</span>, e <code>Attack</code> come <span class="ui">Animazione principale</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Perché l'attacco è l'animazione principale.</strong> La nuova animazione prende le sue impostazioni dalla principale, e se è ciclica o no è una di esse. Un attacco viene riprodotto una volta e una camminata è ciclica, quindi l'animazione creata qui verrà riprodotta una volta, come un attacco.</p></div>
+
+<h2 id="walk">8. Sovrapponile la camminata</h2>
+<ol>
+  <li>Apri <span class="ui">Aggiungi livello</span> e scegli <code>Walk</code>: «Sovrapponi un&#x27;altra animazione del modello alla principale».</li>
+  <li>Ora il marine cammina sul posto. Un livello arriva a peso pieno, su tutte le tracce, quindi la camminata ha il corpo intero, braccia e fucile compresi. Ogni tanto alla bocca del fucile si vede ancora una vampata. La riga del livello nell'elenco dei livelli dice <code>Walk</code> · <span class="ui">Tutte le tracce</span>.</li>
+  <li>Sotto l'elenco si aprono le righe proprie del livello, e la striscia riceve una terza barra, in arancione. <span class="ui">Durata</span> dice 833 ms, un ciclo della camminata, contro gli 867 dell'attacco. <span class="ui">Ripeti</span> arriva spuntato, perché <code>Walk</code> è un'animazione ciclica: «Dopo un ciclo l&#x27;animazione ricomincia; disattivato, resta sul suo ultimo fotogramma».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-walk-play.webp"><img src="../img/tracksets-walk.webp" width="1280" height="785" loading="lazy" alt="Livelli di animazione con un solo livello: il marine a metà falcata con una vampata alla bocca del fucile, il pannello che elenca il livello Walk su Tutte le tracce con le sue righe e una linea del peso piatta, e tre barre sulla striscia, rossa, viola e arancione."></a>
+  <figcaption><span class="ui">Aggiungi livello</span>, <code>Walk</code>. Cammina tutto il corpo.</figcaption>
+</figure>
+
+<h2 id="layer">9. Dai il set al livello</h2>
+<ol>
+  <li>Tra le righe del livello, trova <span class="ui">Tracce</span>, che dice <span class="ui">Tutte le tracce</span>. Il suo suggerimento: «Quali tracce dell&#x27;animazione applica il livello: tutte, quelle di un set di tracce (creato con lo strumento Set di tracce) o una delle sottotracce dell&#x27;animazione. Una traccia senza chiavi resta ai livelli sottostanti».</li>
+  <li>Apri la casella. Offre due cose: <span class="ui">Tutte le tracce</span>, e «Set di tracce: LowerBody», il set del passo 6. Scegli il set.</li>
+  <li>La parte superiore del corpo torna all'attacco, e il marine cammina mentre spara. Ora il livello applica le quattordici tracce del set e nessun'altra. Le gambe sono della camminata, e ogni altra traccia è lasciata a ciò che sta sotto il livello: l'attacco.</li>
+  <li>La riga del livello nell'elenco ora finisce con «Set di tracce: LowerBody», e la sua barra sulla striscia si chiama <code>Walk (LowerBody)</code>. Gira la vista di lato durante la riproduzione, come fa la registrazione.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-layer-play.webp"><img src="../img/tracksets-layer.webp" width="1280" height="785" loading="lazy" alt="Livelli di animazione con il livello sul set di tracce: il marine visto dalla sua sinistra con il fucile spianato e le gambe divaricate in una falcata, la riga Walk, Set di tracce: LowerBody nel pannello, e la barra arancione sulla striscia chiamata Walk (LowerBody)."></a>
+  <figcaption><span class="ui">Tracce</span>, il set, e uno sguardo di lato.</figcaption>
+</figure>
+
+<h2 id="fill">10. Fai arrivare la camminata alla fine dell'attacco</h2>
+<p>La camminata dura 833 ms e l'attacco 867. Oltre la fine della sua barra un livello non applica nulla, quindi per gli ultimi 34 ms le gambe sarebbero di nuovo quelle dell'attacco.</p>
+<ol>
+  <li>Premi il pulsante quadrato accanto al contatore della striscia, <span class="ui">Inquadra</span>: «Adatta tutte le barre alla striscia. La rotellina ingrandisce; Maiusc+rotellina o il tasto centrale scorrono». Il righello ora va da 0 a .85 e le tre barre si vedono per intero. Quella arancione si ferma un po' prima delle altre due.</li>
+  <li>Trascina l'estremità destra della barra arancione verso destra. Un'etichetta al puntatore dà l'inizio, la durata e la velocità della barra mentre trascini, e il nome della barra ne conta i cicli. Rilascia dove finiscono le altre due barre, quando la <span class="ui">Durata</span> dell'etichetta dice 0.867 s. Se vai oltre, la barra rossa ti segue, perché la nuova animazione finisce dove finisce l'ultima barra: la registrazione arriva a 0.874 s e torna indietro.</li>
+  <li>La barra ora si chiama <code>Walk (LowerBody) ×1.04</code>, e tra le righe del livello <span class="ui">Durata</span> dice 867 ms mentre <span class="ui">Velocità</span> dice ancora 100 %. La camminata non è più lenta. Arriva alla sua fine e, poiché <span class="ui">Ripeti</span> è spuntato, ricomincia per gli ultimi 34 ms.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-fill-play.webp"><img src="../img/tracksets-fill.webp" width="1280" height="410" loading="lazy" alt="La metà inferiore della finestra dopo il trascinamento: le gambe del marine in una falcata, la striscia con le sue barre rossa, viola e arancione che finiscono tutte nello stesso punto, quella arancione chiamata Walk (LowerBody) ×1.04, e accanto a esse le righe del livello con una Durata di 867 ms e una Velocità di 100 %."></a>
+  <figcaption><span class="ui">Inquadra</span>, e la barra della camminata allungata fino alla durata dell'attacco.</figcaption>
+</figure>
+<div class="note"><p><strong>Due modi per allungare una barra.</strong> La riga di aiuto sopra la striscia li nomina entrambi: «Trascina una barra per spostarla · un estremo per ripeterla · Maiusc+estremo per scalarla · un angolo in alto per sfumarla · clic destro per altro». Trascinare un'estremità ripete l'animazione, come qui. Lo stesso trascinamento con <kbd>Maiusc</kbd> premuto la allunga fino ad adattarla alla barra, e <span class="ui">Velocità</span> cambia di conseguenza.</p></div>
+
+<h2 id="bake">11. Dagli un nome e cuoci</h2>
+<p>Ciò che viene riprodotto nella vista è calcolato mentre guardi. Una cottura lo scrive nel modello, come una nuova animazione accanto alle altre dieci.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-bake-play.webp"><img src="../img/tracksets-bake.webp" width="414" height="190" loading="lazy" alt="Il fondo del pannello Livelli di animazione dopo la cottura: il nome Walk Attack, una riga in ambra che dice che un'altra animazione ha questo nome, il pulsante Cuoci come nuova animazione, e la riga 'Walk Attack' cotta: 39 tracce, 1266 chiavi."></a>
+    <figcaption>Il nome, il pulsante, e la risposta. La clip tralascia la maggior parte della digitazione.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Sotto <span class="ui">Cuoci</span>, in fondo al pannello, un campo contiene il nome che avrà la nuova animazione: <code>Attack a livelli</code>. Fai clic al suo interno, seleziona il nome e digita <code>Walk Attack</code>. La barra rossa sulla striscia prende il nome mentre digiti.</li>
+      <li>Premi <span class="ui">Cuoci come nuova animazione</span>: «Scrivi ciò che mostra la vista per tutta la durata in una nuova animazione, come un solo passo di annullamento. I livelli restano, per cuocere di nuovo».</li>
+      <li>Una riga sotto il pulsante risponde: «'Walk Attack' cotta: 39 tracce, 1266 chiavi».</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>La riga in ambra.</strong> Nel momento in cui la cottura è fatta, sopra il pulsante compare una riga: «Un&#x27;altra animazione ha questo nome; il gioco sceglie tra loro in base alla rarità». Il campo contiene ancora il nome appena usato, e ora esiste un'animazione con quel nome. È un'osservazione sul cuocere una seconda volta con lo stesso nome, e non impedisce nulla. La stessa riga compare per un momento durante la digitazione, mentre il campo dice <code>Walk</code>.</p></div>
+<div class="note"><p><strong>Che cosa appartiene a che cosa.</strong> <code>Walk Attack</code> è una normale animazione: chiavi su 39 tracce, e nulla al suo interno che abbia bisogno di un set o di un livello per essere riprodotto. Il set appartiene al modello e viene salvato con esso. I livelli appartengono allo strumento: restano come sono finché la scheda è aperta, per cambiarli e cuocere di nuovo, e un file salvato non li conserva.</p></div>
+
+<h2 id="preview">12. Riproducilo</h2>
+<ol>
+  <li>Sulla barra laterale, scegli <span class="ui">Anteprima</span>.</li>
+  <li>Apri l'elenco <span class="ui">Animazione</span> della barra multifunzione e gira la rotellina del mouse fino alla fine. <code>Walk Attack</code> è l'ultima voce, dopo <code>Decay</code>. Sceglila.</li>
+  <li>Il marine cammina e spara, e sul suolo dietro di lui compaiono delle impronte. Gira la vista attorno a lui durante la riproduzione.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-preview-play.webp"><img src="../img/tracksets-preview.webp" width="1280" height="740" loading="lazy" alt="Anteprima mentre riproduce Walk Attack, vista da lontano: il marine a metà falcata, mentre spara verso sinistra con una vampata alla bocca del fucile, e una fila di impronte sul suolo dietro di lui."></a>
+  <figcaption><span class="ui">Anteprima</span>, l'elenco <span class="ui">Animazione</span>, e <code>Walk Attack</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>Le impronte sono della camminata.</strong> Una cottura porta nella nuova animazione gli eventi dell'animazione principale e di ogni livello. La camminata del marine segna ogni passo con un'impronta, quindi lo fa anche <code>Walk Attack</code>.</p></div>
+
+<h2 id="save">Poi salvalo</h2>
+<div class="note warn"><p><strong>La registrazione si ferma qui senza salvare.</strong> Il punto è ancora sul nome della scheda, e chiudere la scheda farebbe perdere il set e la nuova animazione.</p></div>
+<ol>
+  <li>Premi <span class="ui">Salva</span> sulla barra multifunzione (<kbd>Ctrl</kbd>+<kbd>S</kbd>). Il modello è uscito dal gioco e non ha ancora un file proprio, quindi il primo salvataggio chiede un nome. Il suo suggerimento: «Salva il modello come file WEM (.wem); i salvataggi successivi vi scrivono senza chiedere». Un <code>.wem</code> conserva il set, con le sue tracce, le sue spunte e i suoi numeri.</li>
+  <li>Per un file che il gioco legge, premi <span class="ui">Esporta</span> e scegli <span class="ui">Esporta in MDX</span>. Un <code>.mdx</code> non ha posto per un set di tracce, e con questo non si perde nulla: <code>Walk Attack</code> viene scritta come un'animazione in più.</li>
+</ol>
+<p>In entrambi i casi i file propri del gioco restano com'erano. Il modello è stato letto dai suoi archivi, e ciò che salvi è un file tuo.</p>
+
+<h2 id="next">E poi</h2>
+<p>Un modello può contenere più set, e un livello ne prende uno qualsiasi: una parte superiore del corpo che saluta con la mano mentre le gambe camminano, una testa che si gira mentre è in riproduzione qualsiasi altra animazione. Un livello ha anche un peso che può cambiare nel tempo. <a href="tutorial-attack.html">Un attacco per il cavaliere</a> se ne serve per mescolare un attacco preso in prestito alla postura propria del cavaliere.</p>
+<p>Per un modello destinato a StarCraft II, i passi da 3 a 6 sono tutto. <span class="ui">Esporta in M3</span> scrive i set, e il gioco sovrappone un'animazione all'altra durante la riproduzione, senza alcuna cottura. <span class="ui">Priorità SC2</span> dà a ogni animazione la predefinita che le darebbero gli strumenti propri di quel gioco: «Imposta la priorità predefinita di ogni animazione in base al nome, come fanno gli Art Tools di StarCraft II: Stand 3, Walk 5, Attack 9, Death 11, loop GL 12.» La pagina dell'Officina elenca tutti i controlli dei due strumenti, sotto <a href="workshop.html#track-sets">Set di tracce</a> e <a href="workshop.html#anim-layers">Livelli di animazione</a>.</p>
+
+</article>
+    <footer>
+      <p>Le immagini sono prese dal programma e i nomi dei suoi controlli sono letti dai suoi stessi cataloghi, quindi una pagina descrive la build con cui è arrivata. Le immagini mostrano l'interfaccia in inglese.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm e Diablo III sono marchi di Blizzard Entertainment, Inc. WhiteoutFlakes+ è un progetto indipendente, non affiliato a Blizzard né da essa approvato, e legge solo risorse che l'utente possiede già.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

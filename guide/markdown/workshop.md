@@ -26,7 +26,7 @@ There are eleven, in three groups: *Animation*, *Scene* and *Camera*.
 | Tool | What it does |
 |---|---|
 | [*Anim Transfer*](#anim-transfer) | Plays another model's animations on this model's skeleton, and brings over the ones you choose. The two skeletons do not have to match: the tool pairs their bones, and you correct the pairs it got wrong. The tutorial [An attack for the knight](tutorial-attack.md) goes through it, and through *Anim Layers* and *Reduce Keys* after it. |
-| [*Track Sets*](#track-sets) | Groups tracks that an animation plays on a layer of its own, over the rest of the animation, as StarCraft II's split-body animations do. The StarCraft II export writes them. Other formats play every track together. |
+| [*Track Sets*](#track-sets) | Groups tracks that an animation plays on a layer of its own, over the rest of the animation, as StarCraft II's split-body animations do. The StarCraft II export writes them. Other formats play every track together. The tutorial [A track set for the marine](tutorial-tracksets.md) goes through it, and through *Anim Layers* after it. |
 | [*Pose Stages*](#pose-stages) | Constraints, IK and physics that run on the pose after the animation, in this order. An export bakes them into keys. |
 | [*Anim Layers*](#anim-layers) | Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation. |
 | [*Reduce Keys*](#reduce-keys) | Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply. |

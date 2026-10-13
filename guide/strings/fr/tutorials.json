@@ -40,6 +40,10 @@
   "attack.title": "Une attaque pour le chevalier",
   "attack.text": "Le chevalier a une épée et pas de quoi s'en servir. Deux attaques sont empruntées au Maître-lame de Warcraft III, fondues dans la posture du chevalier lui-même aux deux extrémités, et allégées jusqu'à des clés sur lesquelles on peut travailler. Puis les deux mains sont mises sur l'épée, la lame est tournée pour couper, et un pied est relevé hors du sol, à la main.",
   "attack.meta": "{{UIT:ribbon.mode.workshop}} et {{UIT:ribbon.mode.animations}} · vingt-deux étapes · demande Warcraft III avec ses graphismes Definitive Edition ; le chevalier est dans le dossier samples, avant et après",
+  "tracksets.alt": "Le marine de Warcraft III vu de son côté droit, qui tire vers la gauche avec un éclair à la bouche du canon, les jambes écartées en pleine foulée.",
+  "tracksets.title": "Un jeu de pistes pour le marine",
+  "tracksets.text": "Le marine de Warcraft III tire sans bouger de place, et marche sans tirer. Ici, les pistes de ses jambes reçoivent un nom à elles, un jeu de pistes, la marche est posée par-dessus l'attaque sur ces seules pistes, et une cuisson écrit le résultat comme une nouvelle animation : un marine qui tire en marchant.",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · douze étapes · demande Warcraft III",
 
   "how.p1": "Les étapes suivent des enregistrements, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href=\"index.html\">La fenêtre</a> et <a href=\"navigation.html\">Se déplacer dans la vue</a>."
 }

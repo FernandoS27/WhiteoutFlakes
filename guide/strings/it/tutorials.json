@@ -40,6 +40,10 @@
   "attack.title": "Un attacco per il cavaliere",
   "attack.text": "Il cavaliere ha una spada e nulla con cui sferrare un colpo. Due attacchi vengono presi in prestito dal Blademaster di Warcraft III, mescolati alla postura propria del cavaliere a entrambe le estremità, e sfoltiti fino ad avere chiavi su cui si può lavorare. Poi entrambe le mani vengono messe sulla spada, la lama viene girata per tagliare, e un piede viene sollevato fuori dal suolo, a mano.",
   "attack.meta": "{{UIT:ribbon.mode.workshop}} e {{UIT:ribbon.mode.animations}} · ventidue passi · richiede Warcraft III con la grafica Definitive Edition; il cavaliere è nella cartella samples, prima e dopo",
+  "tracksets.alt": "Il marine di Warcraft III visto dalla sua destra, mentre spara verso sinistra con una vampata alla bocca del fucile, le gambe divaricate nel mezzo di una falcata.",
+  "tracksets.title": "Un set di tracce per il marine",
+  "tracksets.text": "Il marine di Warcraft III spara da fermo, e cammina senza sparare. Qui le tracce delle sue gambe ricevono un nome proprio, un set di tracce, la camminata viene sovrapposta all'attacco su quelle sole tracce, e una cottura scrive il risultato come una nuova animazione: un marine che spara mentre cammina.",
+  "tracksets.meta": "{{UIT:ribbon.mode.workshop}} · dodici passi · richiede Warcraft III",
 
   "how.p1": "I passi seguono delle registrazioni, e ognuno nomina che cosa è stato premuto e perché funziona. Se le parti della finestra ti sono nuove, leggi prima <a href=\"index.html\">La finestra</a> e <a href=\"navigation.html\">Muoversi nella vista</a>."
 }

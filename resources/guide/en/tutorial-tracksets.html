@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial: a track set for the marine - WhiteoutFlakes+ Guide</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Guide</span>
+    </a>
+    <nav aria-label="Chapters">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>The window</a>
+<a class="sec" href="index.html#modes">Two modes</a>
+<a class="sec" href="index.html#file">The tile and the File menu</a>
+<a class="sec" href="index.html#menus">The menus</a>
+<a class="sec" href="index.html#ribbon">The ribbon</a>
+<a class="sec" href="index.html#rail">The rail and the workspaces</a>
+<a class="sec" href="index.html#tabs">Document tabs</a>
+<a class="sec" href="index.html#panels">Panels, windows and the tray</a>
+<a class="sec" href="index.html#open">Opening a model</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Moving around the view</a>
+<a class="sec" href="navigation.html#mouse">The mouse</a>
+<a class="sec" href="navigation.html#fly">Flying</a>
+<a class="sec" href="navigation.html#frame">Framing</a>
+<a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#menu">The view bar</a>
+<a class="sec" href="navigation.html#cameras">Model cameras</a>
+<a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
+<a class="sec" href="navigation.html#hand">For the left hand</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Edit Mode</a>
+<button class="fold" type="button" aria-label="Show or hide this section&#x27;s pages" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">The eleven workspaces</a>
+<a class="sec" href="edit-mode.html#enter">Getting in, saving, getting out</a>
+<a class="sec" href="edit-mode.html#apply">Apply, Undo and Redo</a>
+<a class="sec" href="edit-mode.html#select">Selecting</a>
+<a class="sec" href="edit-mode.html#gizmo">Move, Rotate and Scale</a>
+<a class="sec" href="edit-mode.html#wheel">The wheel</a>
+<a class="sec" href="edit-mode.html#tools">Tools that show first and change after</a>
+<a class="sec" href="edit-mode.html#keys">Keys the workspaces share</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Nodes</a>
+<a class="sec" href="nodes.html#for">What it is for</a>
+<a class="sec" href="nodes.html#controls">The controls that matter most</a>
+<a class="sec" href="nodes.html#setup">Setting it up</a>
+<a class="sec" href="nodes.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">What it is for</a>
+<a class="sec" href="mesh.html#controls">The controls that matter most</a>
+<a class="sec" href="mesh.html#setup">Setting it up</a>
+<a class="sec" href="mesh.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">What it is for</a>
+<a class="sec" href="uv.html#controls">The controls that matter most</a>
+<a class="sec" href="uv.html#setup">Setting it up</a>
+<a class="sec" href="uv.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normals</a>
+<a class="sec" href="normals.html#for">What it is for</a>
+<a class="sec" href="normals.html#controls">The controls that matter most</a>
+<a class="sec" href="normals.html#setup">Setting it up</a>
+<a class="sec" href="normals.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">What it is for</a>
+<a class="sec" href="skin.html#controls">The controls that matter most</a>
+<a class="sec" href="skin.html#setup">Setting it up</a>
+<a class="sec" href="skin.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physics</a>
+<a class="sec" href="physics.html#for">What it is for</a>
+<a class="sec" href="physics.html#modes">Two modes</a>
+<a class="sec" href="physics.html#controls">The controls that matter most</a>
+<a class="sec" href="physics.html#setup">Setting it up</a>
+<a class="sec" href="physics.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materials</a>
+<a class="sec" href="materials.html#for">What it is for</a>
+<a class="sec" href="materials.html#controls">The controls that matter most</a>
+<a class="sec" href="materials.html#setup">Setting it up</a>
+<a class="sec" href="materials.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effects</a>
+<a class="sec" href="effects.html#for">What it is for</a>
+<a class="sec" href="effects.html#controls">The controls that matter most</a>
+<a class="sec" href="effects.html#setup">Setting it up</a>
+<a class="sec" href="effects.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animations</a>
+<a class="sec" href="animations.html#for">What it is for</a>
+<a class="sec" href="animations.html#controls">The controls that matter most</a>
+<a class="sec" href="animations.html#setup">Setting it up</a>
+<a class="sec" href="animations.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profiles</a>
+<a class="sec" href="profiles.html#for">What it is for</a>
+<a class="sec" href="profiles.html#controls">The controls that matter most</a>
+<a class="sec" href="profiles.html#setup">Setting it up</a>
+<a class="sec" href="profiles.html#work">How the work goes</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Workshop</a>
+<a class="sec" href="workshop.html#for">What it is for</a>
+<a class="sec" href="workshop.html#tools">The tools</a>
+<a class="sec" href="workshop.html#anim-transfer">Anim Transfer</a>
+<a class="sec" href="workshop.html#track-sets">Track Sets</a>
+<a class="sec" href="workshop.html#pose-stages">Pose Stages</a>
+<a class="sec" href="workshop.html#anim-layers">Anim Layers</a>
+<a class="sec" href="workshop.html#reduce-keys">Reduce Keys</a>
+<a class="sec" href="workshop.html#soft-body">Soft Body</a>
+<a class="sec" href="workshop.html#scene-rescale">Scene Rescaler</a>
+<a class="sec" href="workshop.html#scene-merge">Scene Merger</a>
+<a class="sec" href="workshop.html#fracture">Fracture</a>
+<a class="sec" href="workshop.html#extents">Extents</a>
+<a class="sec" href="workshop.html#portrait">Portrait Maker</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>A house from a box</a>
+<a class="sec" href="tutorial-house.html#tools">What the house uses</a>
+<a class="sec" href="tutorial-house.html#new">1. A new model</a>
+<a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
+<a class="sec" href="tutorial-house.html#walls">3. The walls</a>
+<a class="sec" href="tutorial-house.html#roof">4. The roof</a>
+<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
+<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
+<a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
+<a class="sec" href="tutorial-house.html#next">10. Keep it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>A UV map for the house</a>
+<a class="sec" href="tutorial-uv.html#tools">What it uses</a>
+<a class="sec" href="tutorial-uv.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-uv.html#enter">2. Into the UV workspace</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. See where the map breaks</a>
+<a class="sec" href="tutorial-uv.html#base">4. The first seam: round the base</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Three more loops</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Take a cut out: the gable</a>
+<a class="sec" href="tutorial-uv.html#roof">7. The roof, and the short edges</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Flatten and pack: Quick unwrap</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Rings</a>
+<a class="sec" href="tutorial-uv.html#save">10. Check, and save</a>
+<a class="sec" href="tutorial-uv.html#paint">What next: paint it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materials and normals for the house</a>
+<a class="sec" href="tutorial-materials.html#tools">What it uses</a>
+<a class="sec" href="tutorial-materials.html#open">1. Open the house</a>
+<a class="sec" href="tutorial-materials.html#profile">2. A profile for Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Bring in the painting</a>
+<a class="sec" href="tutorial-materials.html#material">4. The material</a>
+<a class="sec" href="tutorial-materials.html#second">5. A second material, for Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Give the mesh its material</a>
+<a class="sec" href="tutorial-materials.html#look">7. Look at it two more ways</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Bend it a little</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normals and tangents</a>
+<a class="sec" href="tutorial-materials.html#save">10. See it whole, and save</a>
+<a class="sec" href="tutorial-materials.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>A mana elemental</a>
+<a class="sec" href="tutorial-mana.html#tools">What it uses</a>
+<a class="sec" href="tutorial-mana.html#open">1. Open the Water Elemental</a>
+<a class="sec" href="tutorial-mana.html#edit">2. Into Edit Mode, and to Materials</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Bring in the fifty frames</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Give the body the first frame</a>
+<a class="sec" href="tutorial-mana.html#normal">5. The same for the normal map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Set the frames playing</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. The normal map&#x27;s set</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Open the TVAnim Editor</a>
+<a class="sec" href="tutorial-mana.html#global">9. A global loop to key it on</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Two keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Ease it in and out</a>
+<a class="sec" href="tutorial-mana.html#play">12. Play it</a>
+<a class="sec" href="tutorial-mana.html#next">13. Keep it</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>A rest pose for the grunt</a>
+<a class="sec" href="tutorial-repose.html#tools">What it uses</a>
+<a class="sec" href="tutorial-repose.html#open">1. Open the grunt</a>
+<a class="sec" href="tutorial-repose.html#edit">2. Into Edit Mode, and to Nodes</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Turn on Reposing, and solve</a>
+<a class="sec" href="tutorial-repose.html#head">4. Lift the head</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Turn the head to the front</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Bring the hands out</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Make it the rest</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Play it</a>
+<a class="sec" href="tutorial-repose.html#save">Then save it</a>
+<a class="sec" href="tutorial-repose.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>A soft body for the water elemental</a>
+<a class="sec" href="tutorial-soft.html#tools">What it uses</a>
+<a class="sec" href="tutorial-soft.html#open">1. Open the water elemental</a>
+<a class="sec" href="tutorial-soft.html#edit">2. Into Edit Mode, and to the tool</a>
+<a class="sec" href="tutorial-soft.html#points">3. Choose what goes soft</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. The lumps</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. A ripple, in every animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Squash and stretch, in seven animations</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. A jiggle, for the walk and the attack</a>
+<a class="sec" href="tutorial-soft.html#attack">8. A stronger squash for the attack</a>
+<a class="sec" href="tutorial-soft.html#birth">9. A birth out of a puddle</a>
+<a class="sec" href="tutorial-soft.html#sway">10. A sway for Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. A wobble and a blob for Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. A death that drips</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Bake</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Play it</a>
+<a class="sec" href="tutorial-soft.html#save">15. Save it</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Look at the bones</a>
+<a class="sec" href="tutorial-soft.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>A sword in the knight&#x27;s hand</a>
+<a class="sec" href="tutorial-sword.html#tools">What it uses</a>
+<a class="sec" href="tutorial-sword.html#open">1. Open the knight</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Find the sword&#x27;s bone</a>
+<a class="sec" href="tutorial-sword.html#link">3. Link the sword to the hands</a>
+<a class="sec" href="tutorial-sword.html#rides">4. See it ride the hand</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Seat the grip in the fist</a>
+<a class="sec" href="tutorial-sword.html#copy">6. The next animation: Copy Key</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. All the others: Multicopy Keys</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Let the link be keyed</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Two hands in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: the hand lets go</a>
+<a class="sec" href="tutorial-sword.html#physics">11. What the sample&#x27;s physics holds</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Simulate the death</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Bake</a>
+<a class="sec" href="tutorial-sword.html#keys">14. The death, as keys</a>
+<a class="sec" href="tutorial-sword.html#save">15. Save it</a>
+<a class="sec" href="tutorial-sword.html#next">What next</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>An attack for the knight</a>
+<a class="sec" href="tutorial-attack.html#tools">What it uses</a>
+<a class="sec" href="tutorial-attack.html#open">1. Open the knight</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Pick the donor</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Try, choose, transfer</a>
+<a class="sec" href="tutorial-attack.html#main">4. A main animation</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Lay the stance over it</a>
+<a class="sec" href="tutorial-attack.html#weight">6. The weight</a>
+<a class="sec" href="tutorial-attack.html#play">7. Play it, from every side</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Name it and bake</a>
+<a class="sec" href="tutorial-attack.html#second">9. The second attack</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Reduce Keys</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Find the sword&#x27;s bone</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Both hands, all the way through</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Turn the blade so that its edge leads</a>
+<a class="sec" href="tutorial-attack.html#copy">14. End where it began</a>
+<a class="sec" href="tutorial-attack.html#foot">15. The front foot: lift it</a>
+<a class="sec" href="tutorial-attack.html#between">16. The frames between</a>
+<a class="sec" href="tutorial-attack.html#landing">17. The landing</a>
+<a class="sec" href="tutorial-attack.html#filter">18. The second attack: rotation alone</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Lay the blade into the cut</a>
+<a class="sec" href="tutorial-attack.html#again">20. Reduce again</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequences</a>
+<a class="sec" href="tutorial-attack.html#save">22. Save it</a>
+<a class="sec" href="tutorial-attack.html#next">What next</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>A track set for the marine</a>
+<a class="sec" href="tutorial-tracksets.html#tools">What it uses</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. Open the marine</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. Into Edit Mode</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. The Track Sets tool, and a set</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. The tracks of the legs</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. The animations that play it</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. Name the set</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. Anim Layers, and a main animation</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. Lay the walk over it</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. Give the layer the set</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. Run the walk to the end of the attack</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. Name it and bake</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. Play it</a>
+<a class="sec" href="tutorial-tracksets.html#save">Then save it</a>
+<a class="sec" href="tutorial-tracksets.html#next">What next</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-tracksets">
+<p class="eyebrow">Tutorial</p>
+<h1>Tutorial: a track set for the marine</h1>
+<p class="standfirst">Warcraft III's marine has an animation in which it fires and another in which it walks. This page makes it a third, in which it does both at once. A track set names the tracks of its legs, <span class="ui">Anim Layers</span> lays the walk over the attack on those tracks alone, and a bake writes what comes of it as a new animation. Twelve steps, most of them in the <span class="ui">Workshop</span>, each with a clip you can play.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/tracksets-before-play.webp"><img src="../img/tracksets-before.webp" width="540" height="432" loading="lazy" alt="The marine from the front, a soldier in heavy red armour, its head in a cloth hood with two round lamps above it, standing with both feet planted and firing a rifle held level at its hip."></a>
+    <figcaption>Before: <code>Attack</code>. The marine fires where it stands.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/tracksets-after-play.webp"><img src="../img/tracksets-after.webp" width="540" height="432" loading="lazy" alt="The marine from its right side, firing to the left with a flash at the muzzle, its legs apart in the middle of a stride."></a>
+    <figcaption>After: <code>Walk Attack</code>. The body is the attack's and the legs are the walk's.</figcaption>
+  </figure>
+</div>
+<p>An animation is made of <strong>tracks</strong>. A track is one thing that changes over time: where a bone is, or how it is turned. A walk has a track for everything it moves, and so has an attack, and as a rule an animation is played whole: all of its tracks, or none of them.</p>
+<p>A <strong>track set</strong> is a named group of tracks, picked out of all that the model has. Here it is the legs: the position and the rotation of the pelvis, both thighs, both shins and both feet, fourteen tracks in all. Once the legs have a name of their own, they can be given to one animation while the rest of the body goes on with another.</p>
+<p>StarCraft II does that as it plays, and the program's StarCraft II export writes track sets for that game to read. Warcraft III plays one animation at a time, with every track of it, and a set in a Warcraft III file would do nothing. So this page uses the set inside the program. <span class="ui">Anim Layers</span> takes it to lay the marine's walk over its attack on the legs alone, and the result is baked into one ordinary animation that any game can play.</p>
+<p>The steps follow a recording, and each names what was pressed and why it works. If the window's parts are new to you, read <a href="index.html">The window</a> first, and <a href="workshop.html">Workshop</a> for the workspace all of this happens in.</p>
+<div class="note"><p><strong>This page needs the game.</strong> The marine is read out of Warcraft III's own files in step 1, so the game has to be installed where the program can find it. Nothing is written back to the game. Any other model with a walk and an attack will do in its place: the names of the nodes in step 4 will be different, and the rest is the same.</p></div>
+<div class="note"><p><strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The clips carry no sound, and pauses have been shortened.</p></div>
+<div class="note warn"><p><strong>A box edged in amber is a warning.</strong> There is one below, at the end: the recording stops without saving.</p></div>
+
+<h2 id="tools">What it uses</h2>
+<p>Two tools of the <span class="ui">Workshop</span> and six of their controls, in the program's own words. The steps below say when each is pressed.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Tool</th><th>Where</th><th>What the program says of it</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Track Sets</span></td><td>The <span class="ui">Tool</span> box at the top of the panel, in the <span class="ui">Workshop</span></td><td>No track sets yet. A track set groups tracks that an animation plays on a layer of its own, over the rest of the animation: StarCraft II&#x27;s split-body animation. The StarCraft II (.m3) export writes them; other formats play every track together.</td></tr>
+      <tr><td><span class="ui">Add</span></td><td>The <span class="ui">Track Sets</span> panel</td><td>Add a new, empty track set.</td></tr>
+      <tr><td><span class="ui">Tracks</span></td><td>The <span class="ui">Track Sets</span> panel</td><td>Check the tracks this set holds. A node&#x27;s box takes all of its tracks; open a node to pick them one by one.</td></tr>
+      <tr><td><span class="ui">Used by animations</span></td><td>The <span class="ui">Track Sets</span> panel</td><td>A checked animation plays this set&#x27;s tracks on a layer of its own at the set&#x27;s priority, and every other track at its default priority. Where two animations play at once, each track plays the one it has the higher priority in.</td></tr>
+      <tr><td><span class="ui">Name</span></td><td>The <span class="ui">Track Sets</span> panel</td><td>The set&#x27;s name. The export names its layer after the animation and the set, as in Walk_LowerBody.</td></tr>
+      <tr><td><span class="ui">Anim Layers</span></td><td>The <span class="ui">Tool</span> box at the top of the panel, in the <span class="ui">Workshop</span></td><td>Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation.</td></tr>
+      <tr><td><span class="ui">Tracks</span></td><td>The <span class="ui">Anim Layers</span> panel, among the rows of a layer</td><td>Which of the animation&#x27;s tracks the layer lays: all of them, a track set&#x27;s (made with the Track Sets tool), or one of the animation&#x27;s own sub-tracks. A track it does not key is left to the layers below</td></tr>
+      <tr><td><span class="ui">Bake as new animation</span></td><td>The foot of the <span class="ui">Anim Layers</span> panel</td><td>Write what the viewport shows over the whole length into a new animation, as one undo step. The layers stay, to bake again</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Four words carry the page. A <strong>track</strong> is one thing an animation changes over time, such as the rotation of a bone. A <strong>track set</strong> is a named group of tracks. A <strong>layer</strong> is an animation laid over another. A <strong>bake</strong> writes what the view plays into the model, as a new animation.</p>
+<p>Nothing here is hard to take back. The set, each tick in it and the bake are steps for <span class="ui">Undo</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), and the game's own files are never written to.</p>
+
+<h2 id="open">1. Open the marine</h2>
+<p>The marine's file is <code>units\critters\marine\marine.mdx</code>. The game keeps it in the folder of its critters, the neutral creatures of a map, and it is part of the game's original art, the one the program calls Classic.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-explorer.webp" width="560" height="522" loading="lazy" alt="The Storage Explorer: the Game box on Warcraft III, ticks on Models and Effects, an empty Filter box, a tree of folders with marine unfolded and marine.mdx under it, and on the right the path units\critters\marine\marine.mdx over a small picture of the marine.">
+    <figcaption>The <span class="ui">Storage Explorer</span> on the marine's file.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Press <span class="ui">Storage</span> in the ribbon's <span class="ui">Tools</span> group. The <span class="ui">Storage Explorer</span> opens over the view.</li>
+      <li>With Warcraft III chosen in the box labelled Game, go down through <code>units</code> and <code>critters</code> to <code>marine</code>. The recording's explorer lists the files as a tree and opens on that folder, from an earlier visit. Typing <code>marine</code> in the box that reads Filter gets there faster: the tree keeps only the folders that hold a match.</li>
+      <li>Click <code>marine.mdx</code>: the right side of the explorer shows its path and the model. Then double-click it. The marine opens in a tab of its own and plays its <code>Stand</code>, and the line at the window's top right says where it came from: <code>war3.w3mod:units\critters\marine\marine.mdx</code>.</li>
+      <li>Close the explorer with the cross at its top right.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/tracksets-open-play.webp"><img src="../img/tracksets-open.webp" width="1280" height="740" loading="lazy" alt="The marine just opened in Preview, seen from above its front left: a soldier in red armour holding a wide rifle at its hip, with one tab above the view."></a>
+  <figcaption><span class="ui">Storage</span>, a double-click on the file, and the cross.</figcaption>
+</figure>
+
+<h2 id="edit">2. Into Edit Mode</h2>
+<ol>
+  <li>Press <span class="ui">Edit Model</span>: "Convert this model to an editable document". A list of what the conversion may tidy drops under it. Leave its ticks as they are and press <span class="ui">Edit</span>.</li>
+  <li>The rail of workspaces appears down the left of the window, with <span class="ui">Preview</span> lit on it, and the marine goes on playing. The top right of the window now reads "Editing as Warcraft III (Classic)", followed by what the conversion tidied: in the recording, 12 nodes that did nothing and 653 keys that made no difference in any frame.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-edit-play.webp"><img src="../img/tracksets-edit.webp" width="1280" height="740" loading="lazy" alt="The window in Edit Mode: a rail of workspaces down the left with Preview lit, the marine in the view, and at the top right the words Editing as Warcraft III (Classic) and a line of counts."></a>
+  <figcaption><span class="ui">Edit Model</span>, then <span class="ui">Edit</span>.</figcaption>
+</figure>
+
+<h2 id="set">3. The Track Sets tool, and a set</h2>
+<ol>
+  <li>On the rail, choose <span class="ui">Workshop</span>. Its panel opens on the first tool of its <span class="ui">Tool</span> box, <span class="ui">Anim Transfer</span>.</li>
+  <li>Open the <span class="ui">Tool</span> box and choose <span class="ui">Track Sets</span>. The panel shows three buttons and a note in grey: "No track sets yet. A track set groups tracks that an animation plays on a layer of its own, over the rest of the animation: StarCraft II&#x27;s split-body animation. The StarCraft II (.m3) export writes them; other formats play every track together."</li>
+  <li>Press <span class="ui">Add</span>: "Add a new, empty track set." A set named <code>TrackSet</code> is listed, with "0 tracks, 0 anims" beside it, and the rest of the panel fills in. The tab's name gains a dot: a set is part of the model, and the model has changed.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-tool-play.webp"><img src="../img/tracksets-tool.webp" width="1280" height="740" loading="lazy" alt="The Workshop on Track Sets, with the marine in the view from its front left. The panel lists one set, TrackSet, over a table of animations and a tree of nodes."></a>
+  <figcaption><span class="ui">Workshop</span>, <span class="ui">Track Sets</span>, <span class="ui">Add</span>. The clip starts in <span class="ui">Animations</span>: the recording passes through that workspace on its way and looks at the skeleton. It changes nothing there.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-panel.webp" width="414" height="928" loading="lazy" alt="The Track Sets panel with a new set: the buttons Add, Remove and SC2 priorities; a list with the one row TrackSet, 0 tracks, 0 anims; a Name field reading TrackSet; a table headed Animation, Set and Default, with a box before each animation and a 0 in the last column; and under Tracks two buttons, a box named Members only, a filter and a tree that begins Rifle01bone, Omni01, Bone_Root.">
+    <figcaption>The panel, with one empty set.</figcaption>
+  </figure>
+  <div>
+    <p>The panel has three parts, one under the other.</p>
+    <ul>
+      <li><strong><span class="ui">Track sets</span></strong> lists the model's sets, each with the number of tracks it holds and the number of animations that play it. A click picks a set, and the two parts below are about the set that is picked. <span class="ui">Name</span>, under the list, is its name.</li>
+      <li><strong><span class="ui">Used by animations</span></strong> lists every animation of the model, each with a box to tick and two numbers. That is step 5.</li>
+      <li><strong><span class="ui">Tracks</span></strong> is the model's nodes as a tree, with a box before each. That is step 4.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="tracks">4. The tracks of the legs</h2>
+<p>The marine's legs are seven nodes: <code>Bone_Pelvis</code>, with <code>Bone_Leg1_L</code>, <code>Bone_Leg2_L</code> and <code>Bone_Foot_L</code> under it on one side, and <code>Bone_Leg1_R</code>, <code>Bone_Leg2_R</code> and <code>Bone_Foot_R</code> on the other. The pelvis is under <code>Bone_Root</code>, the third row of the tree. The tooltip of <span class="ui">Tracks</span> says how they are put in the set: "Check the tracks this set holds. A node&#x27;s box takes all of its tracks; open a node to pick them one by one."</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-tracks-play.webp"><img src="../img/tracksets-tracks.webp" width="414" height="928" loading="lazy" alt="The Track Sets panel after the last tick: the set TrackSet at 14 tracks, 0 anims, and in the tree the right foot's node with Position and Rotation ticked and Scale not."></a>
+    <figcaption>Seven nodes, two ticks each. The tree is narrow, and cuts the names of the two feet short.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Click the arrow before <code>Bone_Root</code>. Three rows open under it, <span class="ui">Position</span>, <span class="ui">Rotation</span> and <span class="ui">Scale</span>. They are the node's own tracks, and each says how many animations key it, as in "keyed in 9". Leave them unticked. After them come the node's children, <code>Bone_Pelvis</code> and <code>Bone_Chest</code>.</li>
+      <li>Click the arrow before <code>Bone_Pelvis</code>, and tick its <span class="ui">Position</span> and its <span class="ui">Rotation</span>. Leave its <span class="ui">Scale</span>, which reads <span class="ui">not keyed</span>. The box before the node's name gets a tick as well, and the set's row at the top of the panel reads "2 tracks, 0 anims".</li>
+      <li>Do the same for the other six. <code>Bone_Leg1_L</code> and <code>Bone_Leg1_R</code> are under the pelvis, each <code>Bone_Leg2</code> is under its <code>Bone_Leg1</code>, and each foot is under its <code>Bone_Leg2</code>. The tree shows about ten rows at a time, so turn the mouse wheel over it as you go.</li>
+      <li>With all seven done, the set's row reads "14 tracks, 0 anims". The recording then turns the wheel to the end of the tree and back to its top.</li>
+    </ol>
+    <div class="note"><p><strong>The two figures beside a node's name</strong> are counts of the node's tracks: first those that are in the set, then all that the model has for the node. A track that no animation keys is not among them until it is ticked, and the tick makes it one of the model's tracks. So the pelvis reads 0/1 before this step and 2/2 after it. Its <span class="ui">Position</span>, which no animation keys, then reads "keyed in 0", where its <span class="ui">Scale</span>, left unticked, still reads <span class="ui">not keyed</span>.</p></div>
+    <div class="note"><p><strong>The box before a node's name</strong> takes all of the node's tracks in one press, and <span class="ui">Scale</span> is one of them. The recording wants two tracks of each node, and ticks them one by one.</p></div>
+  </div>
+</div>
+
+<h2 id="uses">5. The animations that play it</h2>
+<p><span class="ui">Used by animations</span> lists the marine's ten animations. Its tooltip: "A checked animation plays this set&#x27;s tracks on a layer of its own at the set&#x27;s priority, and every other track at its default priority. Where two animations play at once, each track plays the one it has the higher priority in."</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-uses-play.webp"><img src="../img/tracksets-uses.webp" width="414" height="928" loading="lazy" alt="The Track Sets panel with the table of animations turned back to its top: Stand, Stand - 2, Attack, Death, Decay Flesh, Walk and Stand Ready, each ticked, with a 1 under Set and a 0 under Default, and the set's row reading 14 tracks, 10 anims."></a>
+    <figcaption>Ten ticks, each with a priority of 1 for the set and a default of 0.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Tick <code>Stand</code>. A 1 appears in its <span class="ui">Set</span> column, beside the 0 in its <span class="ui">Default</span> column. A tick gives the set a priority of one more than the animation's default.</li>
+      <li>The two columns, in their own tooltips. <span class="ui">Set</span>: "The priority this animation plays the set&#x27;s tracks at." <span class="ui">Default</span>: "The priority this animation plays every other track at: the default track set."</li>
+      <li>Tick the other nine: <code>Stand - 2</code>, <code>Attack</code>, <code>Death</code>, <code>Decay Flesh</code>, <code>Walk</code> and <code>Stand Ready</code>, and then, with a turn of the mouse wheel over the table, <code>Spell</code>, <code>Portrait</code> and <code>Decay</code>. The set's row reads "14 tracks, 10 anims".</li>
+    </ol>
+    <div class="note"><p><strong>What reads these ticks.</strong> The StarCraft II export does. For each ticked animation it writes the set's tracks as a layer of their own, at the priority in the <span class="ui">Set</span> column, and the game then plays each track from whichever animation has the higher priority for it. A Warcraft III file has nothing of the kind. <span class="ui">Anim Layers</span>, in the steps that follow, reads which tracks the set holds and does not look at these ticks.</p></div>
+  </div>
+</div>
+
+<h2 id="name">6. Name the set</h2>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-name-play.webp"><img src="../img/tracksets-name.webp" width="414" height="345" loading="lazy" alt="The top of the Track Sets panel: the set listed as LowerBody, 14 tracks, 10 anims, the Name field reading LowerBody, and the first two animations of the table, both ticked."></a>
+    <figcaption><code>LowerBody</code>, typed over <code>TrackSet</code>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Click in the field beside <span class="ui">Name</span>, under the list of sets. Select what it holds and type <code>LowerBody</code>.</li>
+      <li>Press <kbd>Enter</kbd>, or click anywhere outside the field: the name is taken when the field is left. The set's row in the list now starts with <code>LowerBody</code>.</li>
+    </ol>
+    <p>The field's tooltip says what the name is for in a file: "The set&#x27;s name. The export names its layer after the animation and the set, as in Walk_LowerBody." On this page it is how the set is called in the next tool.</p>
+  </div>
+</div>
+
+<h2 id="main">7. Anim Layers, and a main animation</h2>
+<p>The set is made. <span class="ui">Anim Layers</span> is the tool that uses it: "Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation."</p>
+<ol>
+  <li>Open the <span class="ui">Tool</span> box and choose <span class="ui">Anim Layers</span>. The panel offers one box, <span class="ui">Main animation</span>, and a strip with a time ruler opens under the view.</li>
+  <li>Open that box, which reads <span class="ui">Pick an animation</span>, and choose <code>Attack</code>. The box's tooltip: "The animation the layers are laid over: every track at full weight inside its bar, the rest pose outside it"</li>
+  <li>The panel fills in: a <span class="ui">Length</span> of 867 ms, a list of layers with nothing in it, and at the foot, under <span class="ui">Bake</span>, the name the result will get, <code>Attack Layered</code>. The strip has two bars, the new animation in red over the main one in purple. The marine fires where it stands, over and over.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-main-play.webp"><img src="../img/tracksets-main.webp" width="1280" height="785" loading="lazy" alt="Anim Layers with a main animation: the marine from the front, firing with both feet planted, the panel reading Attack, a length of 867 ms and No layers yet, and under the view a strip with a red bar named Attack Layered over a purple one named Attack."></a>
+  <figcaption><span class="ui">Anim Layers</span>, and <code>Attack</code> as the <span class="ui">Main animation</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Why the attack is the main animation.</strong> The new animation takes its settings from the main one, and whether it loops is one of them. An attack plays once and a walk loops, so the animation made here will play once, as an attack does.</p></div>
+
+<h2 id="walk">8. Lay the walk over it</h2>
+<ol>
+  <li>Open <span class="ui">Add layer</span> and choose <code>Walk</code>: "Lay another of the model&#x27;s animations over the main one"</li>
+  <li>The marine now walks on the spot. A layer comes at full weight, over every track, so the walk has the whole body, arms and rifle with it. A flash still shows at the muzzle now and then. The layer's row in the list of layers reads <code>Walk</code> · <span class="ui">All tracks</span>.</li>
+  <li>The layer's own rows open under the list, and the strip gets a third bar, in orange. <span class="ui">Length</span> reads 833 ms, one cycle of the walk, against the attack's 867. <span class="ui">Repeat</span> comes ticked, because <code>Walk</code> is an animation that loops: "Past one cycle the animation starts again; off, it holds its last frame"</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-walk-play.webp"><img src="../img/tracksets-walk.webp" width="1280" height="785" loading="lazy" alt="Anim Layers with one layer: the marine in mid stride with a flash at the muzzle of its rifle, the panel listing the layer Walk over All tracks with its rows and a flat weight line, and three bars on the strip, red, purple and orange."></a>
+  <figcaption><span class="ui">Add layer</span>, <code>Walk</code>. The whole body walks.</figcaption>
+</figure>
+
+<h2 id="layer">9. Give the layer the set</h2>
+<ol>
+  <li>Among the layer's rows, find <span class="ui">Tracks</span>, which reads <span class="ui">All tracks</span>. Its tooltip: "Which of the animation&#x27;s tracks the layer lays: all of them, a track set&#x27;s (made with the Track Sets tool), or one of the animation&#x27;s own sub-tracks. A track it does not key is left to the layers below"</li>
+  <li>Open the box. It offers two things: <span class="ui">All tracks</span>, and "Track set: LowerBody", the set of step 6. Choose the set.</li>
+  <li>The upper body goes back to the attack, and the marine walks as it fires. The layer now lays the fourteen tracks of the set and no others. The legs are the walk's, and every other track is left to what lies under the layer: the attack.</li>
+  <li>The layer's row in the list now ends with "Track set: LowerBody", and its bar on the strip is named <code>Walk (LowerBody)</code>. Turn the view to the side while it plays, as the recording does.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-layer-play.webp"><img src="../img/tracksets-layer.webp" width="1280" height="785" loading="lazy" alt="Anim Layers with the layer on the track set: the marine seen from its left side with its rifle levelled and its legs apart in a stride, the row Walk, Track set: LowerBody in the panel, and the orange bar on the strip named Walk (LowerBody)."></a>
+  <figcaption><span class="ui">Tracks</span>, the set, and a look from the side.</figcaption>
+</figure>
+
+<h2 id="fill">10. Run the walk to the end of the attack</h2>
+<p>The walk is 833 ms long and the attack 867. Past the end of its bar a layer lays nothing, so for the last 34 ms the legs would be the attack's again.</p>
+<ol>
+  <li>Press the square button beside the strip's read-out, <span class="ui">Frame</span>: "Fit every bar into the strip. The wheel zooms; Shift+wheel or the middle button pans". The ruler now runs from 0 to .85 and the three bars show whole. The orange one stops a little short of the other two.</li>
+  <li>Drag the right end of the orange bar to the right. A label at the pointer gives the bar's start, length and speed while you drag, and the bar's name counts its cycles. Let go where the other two bars end, when the label's <span class="ui">Length</span> reads 0.867 s. If you go past it the red bar follows, because the new animation ends where the last bar ends: the recording reaches 0.874 s and comes back.</li>
+  <li>The bar is now named <code>Walk (LowerBody) ×1.04</code>, and among the layer's rows <span class="ui">Length</span> reads 867 ms while <span class="ui">Speed</span> still reads 100 %. The walk is no slower. It runs to its end and, because <span class="ui">Repeat</span> is ticked, starts again for the last 34 ms.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-fill-play.webp"><img src="../img/tracksets-fill.webp" width="1280" height="410" loading="lazy" alt="The lower half of the window after the drag: the marine's legs in a stride, the strip with its red, purple and orange bars all ending at the same place, the orange one named Walk (LowerBody) ×1.04, and beside them the layer's rows with a Length of 867 ms and a Speed of 100 %."></a>
+  <figcaption><span class="ui">Frame</span>, and the walk's bar drawn out to the length of the attack.</figcaption>
+</figure>
+<div class="note"><p><strong>Two ways to make a bar longer.</strong> The hint over the strip names both: "Drag a bar to move it · an end to repeat it · Shift+end to rescale it · a top corner to blend it · right-click for more". A drag of an end repeats the animation, as here. The same drag with <kbd>Shift</kbd> held stretches it to fit, and <span class="ui">Speed</span> changes with it.</p></div>
+
+<h2 id="bake">11. Name it and bake</h2>
+<p>What plays in the view is worked out as you watch. A bake writes it into the model, as a new animation beside the other ten.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-bake-play.webp"><img src="../img/tracksets-bake.webp" width="414" height="190" loading="lazy" alt="The foot of the Anim Layers panel after the bake: the name Walk Attack, a line in amber about another animation having this name, the button Bake as new animation, and the line Baked 'Walk Attack': 39 tracks, 1266 keys."></a>
+    <figcaption>The name, the button, and the answer. The clip leaves out most of the typing.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Under <span class="ui">Bake</span>, at the foot of the panel, a field holds the name the new animation will get: <code>Attack Layered</code>. Click in it, select the name and type <code>Walk Attack</code>. The red bar on the strip takes the name as you type.</li>
+      <li>Press <span class="ui">Bake as new animation</span>: "Write what the viewport shows over the whole length into a new animation, as one undo step. The layers stay, to bake again"</li>
+      <li>A line under the button answers: "Baked 'Walk Attack': 39 tracks, 1266 keys".</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>The line in amber.</strong> The moment the bake is done, a line shows over the button: "Another animation has this name; the game chooses between them by rarity". The field still holds the name that was just used, and an animation of that name now exists. It is a remark about baking a second time under the same name, and it stops nothing. The same line shows for a moment during the typing, while the field reads <code>Walk</code>.</p></div>
+<div class="note"><p><strong>What belongs to what.</strong> <code>Walk Attack</code> is a plain animation: keys on 39 tracks, and nothing in it that needs a set or a layer to play. The set belongs to the model and is saved with it. The layers belong to the tool: they stay as they are while the tab is open, to be changed and baked again, and a saved file does not keep them.</p></div>
+
+<h2 id="preview">12. Play it</h2>
+<ol>
+  <li>On the rail, choose <span class="ui">Preview</span>.</li>
+  <li>Open the <span class="ui">Animation</span> list in the ribbon and turn the mouse wheel to its end. <code>Walk Attack</code> is the last entry, after <code>Decay</code>. Choose it.</li>
+  <li>The marine walks and fires, and footprints show on the ground behind it. Turn the view round it while it plays.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-preview-play.webp"><img src="../img/tracksets-preview.webp" width="1280" height="740" loading="lazy" alt="Preview playing Walk Attack, seen from far off: the marine in mid stride, firing to the left with a flash at the muzzle, and a line of footprints on the ground behind it."></a>
+  <figcaption><span class="ui">Preview</span>, the <span class="ui">Animation</span> list, and <code>Walk Attack</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>The footprints are the walk's.</strong> A bake carries the events of the main animation and of each layer into the new one. The marine's walk marks each step with a footprint, so <code>Walk Attack</code> does too.</p></div>
+
+<h2 id="save">Then save it</h2>
+<div class="note warn"><p><strong>The recording stops here without saving.</strong> The dot is still on the tab's name, and closing the tab would lose the set and the new animation.</p></div>
+<ol>
+  <li>Press <span class="ui">Save</span> in the ribbon (<kbd>Ctrl</kbd>+<kbd>S</kbd>). The model came out of the game and has no file of its own yet, so the first save asks for a name. Its tooltip: "Save the model as a WEM file (.wem); later saves write to it without asking". A <code>.wem</code> keeps the set, with its tracks, its ticks and its numbers.</li>
+  <li>For a file the game reads, press <span class="ui">Export</span> and choose <span class="ui">Export to MDX</span>. An <code>.mdx</code> has no place for a track set, and nothing is lost by that: <code>Walk Attack</code> is written as one more animation.</li>
+</ol>
+<p>Either way the game's own files stay as they were. The model was read out of its archives, and what you save is a file of yours.</p>
+
+<h2 id="next">What next</h2>
+<p>A model can hold several sets, and a layer takes any one of them: an upper body that waves while the legs walk, a head that turns while any other animation plays. A layer also has a weight that can change over time. <a href="tutorial-attack.html">An attack for the knight</a> uses that to blend a borrowed attack into the knight's own stance.</p>
+<p>For a model that goes to StarCraft II, steps 3 to 6 are all of it. <span class="ui">Export to M3</span> writes the sets, and the game lays one animation over another as it plays, with no bake. <span class="ui">SC2 priorities</span> gives every animation the default that game's own tools would give it: "Set every animation&#x27;s default priority from its name, as the StarCraft II Art Tools do: Stand 3, Walk 5, Attack 9, Death 11, GL loops 12." The Workshop page lists every control of the two tools, under <a href="workshop.html#track-sets">Track Sets</a> and <a href="workshop.html#anim-layers">Anim Layers</a>.</p>
+
+</article>
+    <footer>
+      <p>The pictures are taken from the program and the names of its controls are read from its own catalogs, so a page describes the build it came with.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes+ is an independent project, not affiliated with or endorsed by Blizzard, and reads only assets the user already owns.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>

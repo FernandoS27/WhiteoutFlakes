@@ -729,44 +729,6 @@ void DropRestTracks(wem::Document& document, wem::Diagnostics& diagnostics) {
     }
 }
 
-/// Drops the materials of @p model no geoset and no ribbon emitter names, and
-/// renumbers the ones that do. `toMdx` writes one per slot so that a geoset's
-/// id is its slot: a slot nothing draws with, or this profile does not bind,
-/// is a material in the file all the same, and holds on to its textures.
-void PruneUnusedMaterials(::whiteout::mdx::Model& model, wem::Diagnostics& diagnostics) {
-    const usize count = model.materials.size();
-    std::vector<u8> used(count, 0);
-    for (const ::whiteout::mdx::Geoset& geoset : model.geosets)
-        if (geoset.materialId < count)
-            used[geoset.materialId] = 1;
-    for (const ::whiteout::mdx::RibbonEmitter& ribbon : model.ribbonEmitters)
-        if (ribbon.materialId < count)
-            used[ribbon.materialId] = 1;
-    const usize pruned = static_cast<usize>(std::count(used.begin(), used.end(), u8{0}));
-    if (pruned == 0)
-        return;
-
-    std::vector<u32> renumbered(count, 0);
-    std::vector<::whiteout::mdx::Material> kept;
-    kept.reserve(count - pruned);
-    for (usize i = 0; i < count; ++i) {
-        renumbered[i] = static_cast<u32>(kept.size());
-        if (used[i] != 0)
-            kept.push_back(std::move(model.materials[i]));
-    }
-    model.materials = std::move(kept);
-    // An id past the table named nothing before and keeps naming nothing.
-    for (::whiteout::mdx::Geoset& geoset : model.geosets)
-        if (geoset.materialId < count)
-            geoset.materialId = renumbered[geoset.materialId];
-    for (::whiteout::mdx::RibbonEmitter& ribbon : model.ribbonEmitters)
-        if (ribbon.materialId < count)
-            ribbon.materialId = renumbered[ribbon.materialId];
-    diagnostics.info(wem::DiagCode::MaterialSlotUnused,
-                     std::to_string(pruned) + " material(s) nothing draws with left out",
-                     wem::ElementRef(wem::ElementKind::Document, 0));
-}
-
 } // namespace
 
 MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& setting,
@@ -1151,9 +1113,13 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         return result;
     }
     result.model = converted.take();
+    // What the written model need not hold goes, and what Warcraft III's loader
+    // refuses is repaired, each said. Here and not in `toMdx`, which the view
+    // draws a document through by the numbers these would move. `toMdx` writes
+    // a material a slot, so one nothing draws with is among them.
     // Its textures stay as `toMdx` numbered them, one per document texture: a
     // host that writes their files joins the two by index, and prunes after.
-    PruneUnusedMaterials(*result.model, result.diagnostics);
+    wem::FinishMdxExport(*result.model, result.diagnostics);
     return result;
 }
 

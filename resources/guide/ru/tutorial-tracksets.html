@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Урок: набор дорожек для морпеха - Руководство WhiteoutFlakes+</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Руководство</span>
+    </a>
+    <nav aria-label="Главы">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Окно</a>
+<a class="sec" href="index.html#modes">Два режима</a>
+<a class="sec" href="index.html#file">Плитка и меню «Файл»</a>
+<a class="sec" href="index.html#menus">Меню</a>
+<a class="sec" href="index.html#ribbon">Лента</a>
+<a class="sec" href="index.html#rail">Рейка и рабочие области</a>
+<a class="sec" href="index.html#tabs">Вкладки документов</a>
+<a class="sec" href="index.html#panels">Панели, окна и трей</a>
+<a class="sec" href="index.html#open">Открытие модели</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>Перемещение по виду</a>
+<a class="sec" href="navigation.html#mouse">Мышь</a>
+<a class="sec" href="navigation.html#fly">Полёт</a>
+<a class="sec" href="navigation.html#frame">Вписывание в кадр</a>
+<a class="sec" href="navigation.html#cube">Куб вида</a>
+<a class="sec" href="navigation.html#menu">Панель вида</a>
+<a class="sec" href="navigation.html#cameras">Камеры модели</a>
+<a class="sec" href="navigation.html#trackpad">На трекпаде Mac</a>
+<a class="sec" href="navigation.html#hand">Для левой руки</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Режим правки</a>
+<button class="fold" type="button" aria-label="Показать или скрыть страницы этого раздела" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Одиннадцать рабочих областей</a>
+<a class="sec" href="edit-mode.html#enter">Вход, сохранение, выход</a>
+<a class="sec" href="edit-mode.html#apply">«Применить», «Отменить» и «Вернуть»</a>
+<a class="sec" href="edit-mode.html#select">Выделение</a>
+<a class="sec" href="edit-mode.html#gizmo">«Переместить», «Поворот» и «Масштаб»</a>
+<a class="sec" href="edit-mode.html#wheel">Кольцо</a>
+<a class="sec" href="edit-mode.html#tools">Инструменты, которые сначала показывают, а потом меняют</a>
+<a class="sec" href="edit-mode.html#keys">Клавиши, общие для рабочих областей</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Узлы</a>
+<a class="sec" href="nodes.html#for">Для чего она нужна</a>
+<a class="sec" href="nodes.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="nodes.html#setup">Настройка</a>
+<a class="sec" href="nodes.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Меш</a>
+<a class="sec" href="mesh.html#for">Для чего она нужна</a>
+<a class="sec" href="mesh.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="mesh.html#setup">Настройка</a>
+<a class="sec" href="mesh.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Для чего она нужна</a>
+<a class="sec" href="uv.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="uv.html#setup">Настройка</a>
+<a class="sec" href="uv.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Нормали</a>
+<a class="sec" href="normals.html#for">Для чего она нужна</a>
+<a class="sec" href="normals.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="normals.html#setup">Настройка</a>
+<a class="sec" href="normals.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Скин</a>
+<a class="sec" href="skin.html#for">Для чего она нужна</a>
+<a class="sec" href="skin.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="skin.html#setup">Настройка</a>
+<a class="sec" href="skin.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Физика</a>
+<a class="sec" href="physics.html#for">Для чего она нужна</a>
+<a class="sec" href="physics.html#modes">Два режима</a>
+<a class="sec" href="physics.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="physics.html#setup">Настройка</a>
+<a class="sec" href="physics.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Материалы</a>
+<a class="sec" href="materials.html#for">Для чего она нужна</a>
+<a class="sec" href="materials.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="materials.html#setup">Настройка</a>
+<a class="sec" href="materials.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Эффекты</a>
+<a class="sec" href="effects.html#for">Для чего она нужна</a>
+<a class="sec" href="effects.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="effects.html#setup">Настройка</a>
+<a class="sec" href="effects.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Анимации</a>
+<a class="sec" href="animations.html#for">Для чего она нужна</a>
+<a class="sec" href="animations.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="animations.html#setup">Настройка</a>
+<a class="sec" href="animations.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Профили</a>
+<a class="sec" href="profiles.html#for">Для чего она нужна</a>
+<a class="sec" href="profiles.html#controls">Самые важные элементы управления</a>
+<a class="sec" href="profiles.html#setup">Настройка</a>
+<a class="sec" href="profiles.html#work">Как идёт работа</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Мастерская</a>
+<a class="sec" href="workshop.html#for">Для чего она нужна</a>
+<a class="sec" href="workshop.html#tools">Инструменты</a>
+<a class="sec" href="workshop.html#anim-transfer">Перенос анимаций</a>
+<a class="sec" href="workshop.html#track-sets">Наборы дорожек</a>
+<a class="sec" href="workshop.html#pose-stages">Этапы позы</a>
+<a class="sec" href="workshop.html#anim-layers">Слои анимации</a>
+<a class="sec" href="workshop.html#reduce-keys">Сократить ключи</a>
+<a class="sec" href="workshop.html#soft-body">Мягкое тело</a>
+<a class="sec" href="workshop.html#scene-rescale">Масштаб сцены</a>
+<a class="sec" href="workshop.html#scene-merge">Объединение сцены</a>
+<a class="sec" href="workshop.html#fracture">Разрушение</a>
+<a class="sec" href="workshop.html#extents">Габариты</a>
+<a class="sec" href="workshop.html#portrait">Создание портрета</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Уроки</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Дом из коробки</a>
+<a class="sec" href="tutorial-house.html#tools">Что нужно для дома</a>
+<a class="sec" href="tutorial-house.html#new">1. Новая модель</a>
+<a class="sec" href="tutorial-house.html#floor">2. Пол: коробка</a>
+<a class="sec" href="tutorial-house.html#walls">3. Стены</a>
+<a class="sec" href="tutorial-house.html#roof">4. Крыша</a>
+<a class="sec" href="tutorial-house.html#gable">5. Утопленный фронтон</a>
+<a class="sec" href="tutorial-house.html#corners">6. Скошенные углы</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Другой торец — отражением</a>
+<a class="sec" href="tutorial-house.html#slice">8. Больше точек для изгиба</a>
+<a class="sec" href="tutorial-house.html#bend">9. Изгиб</a>
+<a class="sec" href="tutorial-house.html#next">10. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>UV-развёртка для дома</a>
+<a class="sec" href="tutorial-uv.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-uv.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-uv.html#enter">2. В рабочую область UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Посмотрите, где развёртка разрывается</a>
+<a class="sec" href="tutorial-uv.html#base">4. Первый шов: вокруг основания</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Ещё три петли</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Уберите разрез: фронтон</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Крыша и короткие рёбра</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Развернуть и упаковать: «Быстрая развёртка»</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Кольца</a>
+<a class="sec" href="tutorial-uv.html#save">10. Проверьте и сохраните</a>
+<a class="sec" href="tutorial-uv.html#paint">Что дальше: раскрасьте его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Материалы и нормали для дома</a>
+<a class="sec" href="tutorial-materials.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-materials.html#open">1. Откройте дом</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Профиль для Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Внесите рисунок</a>
+<a class="sec" href="tutorial-materials.html#material">4. Материал</a>
+<a class="sec" href="tutorial-materials.html#second">5. Второй материал, для Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Дайте мешу его материал</a>
+<a class="sec" href="tutorial-materials.html#look">7. Посмотрите на него ещё двумя способами</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Немного изогните его</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Нормали и касательные</a>
+<a class="sec" href="tutorial-materials.html#save">10. Посмотрите на него целиком и сохраните</a>
+<a class="sec" href="tutorial-materials.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Элементаль маны</a>
+<a class="sec" href="tutorial-mana.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-mana.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-mana.html#edit">2. В режим правки и в «Материалы»</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Внесите пятьдесят кадров</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Дайте телу первый кадр</a>
+<a class="sec" href="tutorial-mana.html#normal">5. То же для карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Запустите кадры</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Набор карты нормалей</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Откройте редактор TVAnim</a>
+<a class="sec" href="tutorial-mana.html#global">9. Глобальный цикл для ключей</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Два ключа</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Плавный разгон и торможение</a>
+<a class="sec" href="tutorial-mana.html#play">12. Проиграйте</a>
+<a class="sec" href="tutorial-mana.html#next">13. Сохраните его</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Поза покоя для бугая</a>
+<a class="sec" href="tutorial-repose.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-repose.html#open">1. Откройте бугая</a>
+<a class="sec" href="tutorial-repose.html#edit">2. В режим правки и в «Узлы»</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Включите «Позирование» и вычислите позу</a>
+<a class="sec" href="tutorial-repose.html#head">4. Поднимите голову</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Поверните голову вперёд</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Отведите кисти в стороны</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Сделайте позу покоем</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Проиграйте</a>
+<a class="sec" href="tutorial-repose.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-repose.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Мягкое тело для водного элементаля</a>
+<a class="sec" href="tutorial-soft.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-soft.html#open">1. Откройте водного элементаля</a>
+<a class="sec" href="tutorial-soft.html#edit">2. В режим правки и к инструменту</a>
+<a class="sec" href="tutorial-soft.html#points">3. Выберите, что станет мягким</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Комы</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Рябь, во всех анимациях</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Сжатие и растяжение, в семи анимациях</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Дрожание — для ходьбы и атаки</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Для атаки — сжатие посильнее</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Рождение из лужи</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Покачивание для Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Колыхание и сплав для Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Смерть, которая стекает каплями</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Запекание</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Проиграйте</a>
+<a class="sec" href="tutorial-soft.html#save">15. Сохраните</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Посмотрите на кости</a>
+<a class="sec" href="tutorial-soft.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Меч в руке рыцаря</a>
+<a class="sec" href="tutorial-sword.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-sword.html#open">1. Откройте рыцаря</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Найдите кость меча</a>
+<a class="sec" href="tutorial-sword.html#link">3. Свяжите меч с руками</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Посмотрите, как меч идёт за рукой</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Посадите рукоять в кулак</a>
+<a class="sec" href="tutorial-sword.html#copy">6. Следующая анимация: Копировать ключ</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Все остальные: Мультикопия ключей</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Пусть связь принимает ключи</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Две руки в Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: рука отпускает меч</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Что есть в физике образца</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Симулируйте смерть</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Запекание</a>
+<a class="sec" href="tutorial-sword.html#keys">14. Смерть — ключами</a>
+<a class="sec" href="tutorial-sword.html#save">15. Сохраните</a>
+<a class="sec" href="tutorial-sword.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Атака для рыцаря</a>
+<a class="sec" href="tutorial-attack.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-attack.html#open">1. Откройте рыцаря</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Выберите донора</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Попробуйте, выберите, перенесите</a>
+<a class="sec" href="tutorial-attack.html#main">4. Основная анимация</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Наложите на неё стойку</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Вес</a>
+<a class="sec" href="tutorial-attack.html#play">7. Проиграйте её со всех сторон</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Дайте имя и запеките</a>
+<a class="sec" href="tutorial-attack.html#second">9. Вторая атака</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Сократить ключи</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Найдите кость меча</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Обе руки — от начала до конца</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Разверните клинок лезвием вперёд</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Закончите там, где начали</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Передняя стопа: поднимите её</a>
+<a class="sec" href="tutorial-attack.html#between">16. Кадры в промежутках</a>
+<a class="sec" href="tutorial-attack.html#landing">17. Постановка стопы</a>
+<a class="sec" href="tutorial-attack.html#filter">18. Вторая атака: только поворот</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Уложите клинок в удар</a>
+<a class="sec" href="tutorial-attack.html#again">20. Сократите ещё раз</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Последовательности</a>
+<a class="sec" href="tutorial-attack.html#save">22. Сохраните</a>
+<a class="sec" href="tutorial-attack.html#next">Что дальше</a>
+</div>
+<div class="nav-ch part current" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>Набор дорожек для морпеха</a>
+<a class="sec" href="tutorial-tracksets.html#tools">Что для этого нужно</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. Откройте морпеха</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. В режим правки</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. Инструмент «Наборы дорожек» и набор</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. Дорожки ног</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. Анимации, которые его проигрывают</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. Дайте набору имя</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. «Слои анимации» и основная анимация</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. Наложите на неё ходьбу</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. Дайте слою набор</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. Доведите ходьбу до конца атаки</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. Дайте имя и запеките</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. Проиграйте её</a>
+<a class="sec" href="tutorial-tracksets.html#save">Затем сохраните</a>
+<a class="sec" href="tutorial-tracksets.html#next">Что дальше</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="tutorial-tracksets">
+<p class="eyebrow">Урок</p>
+<h1>Урок: набор дорожек для морпеха</h1>
+<p class="standfirst">У морпеха из Warcraft III есть анимация, в которой он стреляет, и другая, в которой он идёт. Эта страница создаёт ему третью, где он делает и то и другое сразу. Набор дорожек даёт имя дорожкам его ног, инструмент <span class="ui">Слои анимации</span> накладывает ходьбу на атаку на одних только этих дорожках, а запекание записывает то, что из этого выходит, новой анимацией. Двенадцать шагов, большинство — в рабочей области <span class="ui">Мастерская</span>, у каждого — ролик, который можно проиграть.</p>
+
+<div class="pair">
+  <figure class="clip">
+    <a href="../img/tracksets-before-play.webp"><img src="../img/tracksets-before.webp" width="540" height="432" loading="lazy" alt="Морпех спереди — солдат в тяжёлой красной броне, голова в тканевом капюшоне, над которым два круглых фонаря: обе его стопы стоят на земле, и он стреляет из винтовки, которую держит горизонтально у бедра."></a>
+    <figcaption>До: <code>Attack</code>. Морпех стреляет, стоя на месте.</figcaption>
+  </figure>
+  <figure class="clip">
+    <a href="../img/tracksets-after-play.webp"><img src="../img/tracksets-after.webp" width="540" height="432" loading="lazy" alt="Морпех с правого бока: стреляет влево, у дула вспышка, ноги расставлены посреди шага."></a>
+    <figcaption>После: <code>Walk Attack</code>. Тело — от атаки, а ноги — от ходьбы.</figcaption>
+  </figure>
+</div>
+<p>Анимация состоит из <strong>дорожек</strong>. Дорожка — это что-то одно, что меняется со временем: где находится кость или как она повёрнута. У ходьбы есть дорожка для всего, что она двигает, у атаки тоже, и, как правило, анимация проигрывается целиком: все её дорожки или ни одной.</p>
+<p><strong>Набор дорожек</strong> — это именованная группа дорожек, выбранных из всех, что есть у модели. Здесь это ноги: позиция и поворот таза, обоих бёдер, обеих голеней и обеих стоп, всего четырнадцать дорожек. Когда у ног есть собственное имя, их можно отдать одной анимации, пока остальное тело продолжает другую.</p>
+<p>StarCraft II делает это по ходу воспроизведения, и экспорт программы в StarCraft II записывает наборы дорожек, чтобы эта игра их читала. Warcraft III проигрывает по одной анимации за раз, со всеми её дорожками, и в файле Warcraft III набор ничего бы не делал. Поэтому эта страница использует набор внутри программы. Инструмент <span class="ui">Слои анимации</span> берёт его, чтобы наложить ходьбу морпеха на его атаку на одних только ногах, а результат запекается в одну обычную анимацию, которую может проиграть любая игра.</p>
+<p>Шаги следуют записи, и каждый называет, что было нажато и почему это работает. Если части окна вам в новинку, сначала прочитайте главу <a href="index.html">Окно</a>, а о рабочей области, в которой всё это происходит, — страницу <a href="workshop.html">Мастерская</a>.</p>
+<div class="note"><p><strong>Для этой страницы нужна игра.</strong> В шаге 1 морпех читается из собственных файлов Warcraft III, поэтому игра должна быть установлена там, где программа может её найти. В игру ничего не записывается обратно. Вместо морпеха подойдёт любая другая модель с ходьбой и атакой: имена узлов в шаге 4 будут другими, а остальное — то же самое.</p></div>
+<div class="note"><p><strong>Картинка со значком воспроизведения — это ролик.</strong> Она показывает, чем заканчивается шаг. Щёлкните её, чтобы посмотреть шаг, и щёлкните ещё раз, чтобы вернуться к неподвижному кадру. В роликах звука нет, а паузы сокращены.</p></div>
+<div class="note warn"><p><strong>Рамка с янтарной каймой — это предупреждение.</strong> Ниже оно одно, в конце: запись останавливается, не сохранив.</p></div>
+
+<h2 id="tools">Что для этого нужно</h2>
+<p>Два инструмента рабочей области <span class="ui">Мастерская</span> и шесть их элементов управления — словами самой программы. Шаги ниже говорят, когда нажимается каждый.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Инструмент</th><th>Где</th><th>Что говорит о нём программа</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Наборы дорожек</span></td><td>Список <span class="ui">Инструмент</span> вверху панели, в рабочей области <span class="ui">Мастерская</span></td><td>Наборов дорожек пока нет. Набор объединяет дорожки, которые анимация проигрывает на отдельном слое поверх остальной анимации: раздельная анимация тела StarCraft II. Их записывает экспорт StarCraft II (.m3); другие форматы проигрывают все дорожки вместе.</td></tr>
+      <tr><td><span class="ui">Добавить</span></td><td>Панель инструмента <span class="ui">Наборы дорожек</span></td><td>Добавить новый пустой набор дорожек.</td></tr>
+      <tr><td><span class="ui">Дорожки</span></td><td>Панель инструмента <span class="ui">Наборы дорожек</span></td><td>Отметьте дорожки, входящие в набор. Флажок узла берёт все его дорожки; раскройте узел, чтобы выбрать их по одной.</td></tr>
+      <tr><td><span class="ui">Используется анимациями</span></td><td>Панель инструмента <span class="ui">Наборы дорожек</span></td><td>Отмеченная анимация проигрывает дорожки этого набора на отдельном слое с приоритетом набора, а все остальные дорожки — со своим приоритетом по умолчанию. Когда две анимации играют одновременно, каждая дорожка берёт ту, где у неё выше приоритет.</td></tr>
+      <tr><td><span class="ui">Имя</span></td><td>Панель инструмента <span class="ui">Наборы дорожек</span></td><td>Имя набора. Экспорт называет его слой по анимации и набору, например Walk_LowerBody.</td></tr>
+      <tr><td><span class="ui">Слои анимации</span></td><td>Список <span class="ui">Инструмент</span> вверху панели, в рабочей области <span class="ui">Мастерская</span></td><td>Наложите другие анимации на основную, каждую на часть её дорожек и с весом, заданным ключами во времени, а затем запеките то, что показывает окно просмотра, в новую анимацию.</td></tr>
+      <tr><td><span class="ui">Дорожки</span></td><td>Панель инструмента <span class="ui">Слои анимации</span>, среди строк слоя</td><td>Какие дорожки анимации накладывает слой: все, дорожки набора (созданного инструментом «Наборы дорожек») или одну из собственных поддорожек анимации. Дорожка без ключей остаётся нижним слоям</td></tr>
+      <tr><td><span class="ui">Запечь как новую анимацию</span></td><td>Низ панели инструмента <span class="ui">Слои анимации</span></td><td>Записать то, что окно просмотра показывает на всей длине, в новую анимацию одним шагом отмены. Слои остаются, чтобы запечь снова</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Вся страница держится на четырёх словах. <strong>Дорожка</strong> — это что-то одно, что анимация меняет со временем, например поворот кости. <strong>Набор дорожек</strong> — это именованная группа дорожек. <strong>Слой</strong> — это анимация, наложенная на другую. <strong>Запекание</strong> записывает в модель то, что проигрывает вид, — новой анимацией.</p>
+<p>Здесь всё легко вернуть назад. Набор, каждый флажок в нём и запекание — это шаги для команды <span class="ui">Отменить</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), а в собственные файлы игры никогда ничего не записывается.</p>
+
+<h2 id="open">1. Откройте морпеха</h2>
+<p>Файл морпеха — <code>units\critters\marine\marine.mdx</code>. Игра держит его в папке своих critters, нейтральных существ карты, и он входит в исходную графику игры, ту, которую программа называет Classic.</p>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-explorer.webp" width="560" height="522" loading="lazy" alt="Обозреватель хранилища: в списке «Game» стоит Warcraft III, отмечены флажки «Models» и «Effects», поле «Filter» пусто, дерево папок, в котором раскрыта marine и под ней виден marine.mdx, а справа путь units\critters\marine\marine.mdx над небольшим изображением морпеха.">
+    <figcaption>Окно <span class="ui">Обозреватель хранилища</span> на файле морпеха.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Нажмите <span class="ui">Хранилище</span> в группе <span class="ui">Инструменты</span> на ленте. Поверх вида открывается <span class="ui">Обозреватель хранилища</span>.</li>
+      <li>Выбрав Warcraft III в списке с подписью «Game», спуститесь через <code>units</code> и <code>critters</code> к <code>marine</code>. В записи обозреватель показывает файлы деревом и открывается на этой папке, с прошлого посещения. Попасть туда быстрее можно, введя <code>marine</code> в поле, в котором написано «Filter»: в дереве остаются только папки, в которых есть совпадение.</li>
+      <li>Щёлкните <code>marine.mdx</code>: правая часть обозревателя показывает его путь и модель. Затем дважды щёлкните его. Морпех открывается в собственной вкладке и проигрывает свою <code>Stand</code>, а строка справа вверху в окне говорит, откуда он взят: <code>war3.w3mod:units\critters\marine\marine.mdx</code>.</li>
+      <li>Закройте обозреватель крестиком в его правом верхнем углу.</li>
+    </ol>
+  </div>
+</div>
+<figure class="clip">
+  <a href="../img/tracksets-open-play.webp"><img src="../img/tracksets-open.webp" width="1280" height="740" loading="lazy" alt="Только что открытый морпех в режиме просмотра, вид сверху спереди слева: солдат в красной броне держит у бедра широкую винтовку, над видом одна вкладка."></a>
+  <figcaption><span class="ui">Хранилище</span>, двойной щелчок по файлу и крестик.</figcaption>
+</figure>
+
+<h2 id="edit">2. В режим правки</h2>
+<ol>
+  <li>Нажмите <span class="ui">Править модель</span>: «Преобразовать модель в редактируемый документ». Под кнопкой раскрывается список того, что преобразование может привести в порядок. Оставьте его флажки как есть и нажмите <span class="ui">Править</span>.</li>
+  <li>Вдоль левого края окна появляется рейка рабочих областей, на ней подсвечена вкладка <span class="ui">Просмотр</span>, а морпех продолжает проигрываться. Справа вверху в окне теперь написано «Правка как Warcraft III (Classic)», а следом — что привело в порядок преобразование: в записи это 12 узлов, которые ничего не делали, и 653 ключа, которые ни в одном кадре ничего не меняли.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-edit-play.webp"><img src="../img/tracksets-edit.webp" width="1280" height="740" loading="lazy" alt="Окно в режиме правки: вдоль левого края рейка рабочих областей с подсвеченной вкладкой «Просмотр», в виде морпех, а справа вверху слова «Правка как Warcraft III (Classic)» и строка с подсчётами."></a>
+  <figcaption><span class="ui">Править модель</span>, затем <span class="ui">Править</span>.</figcaption>
+</figure>
+
+<h2 id="set">3. Инструмент «Наборы дорожек» и набор</h2>
+<ol>
+  <li>На рейке выберите <span class="ui">Мастерская</span>. Её панель открывается на первом инструменте списка <span class="ui">Инструмент</span>, <span class="ui">Перенос анимаций</span>.</li>
+  <li>Откройте список <span class="ui">Инструмент</span> и выберите <span class="ui">Наборы дорожек</span>. Панель показывает три кнопки и серое примечание: «Наборов дорожек пока нет. Набор объединяет дорожки, которые анимация проигрывает на отдельном слое поверх остальной анимации: раздельная анимация тела StarCraft II. Их записывает экспорт StarCraft II (.m3); другие форматы проигрывают все дорожки вместе.»</li>
+  <li>Нажмите <span class="ui">Добавить</span>: «Добавить новый пустой набор дорожек.» В списке появляется набор с именем <code>TrackSet</code>, рядом с ним написано «дорожек: 0, анимаций: 0», и заполняется остальная часть панели. В имени вкладки появляется точка: набор — часть модели, а модель изменилась.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-tool-play.webp"><img src="../img/tracksets-tool.webp" width="1280" height="740" loading="lazy" alt="«Мастерская» на инструменте «Наборы дорожек», в виде морпех спереди слева. На панели в списке один набор, TrackSet, над таблицей анимаций и деревом узлов."></a>
+  <figcaption><span class="ui">Мастерская</span>, <span class="ui">Наборы дорожек</span>, <span class="ui">Добавить</span>. Ролик начинается в рабочей области <span class="ui">Анимации</span>: запись по пути проходит через неё и смотрит на скелет. Она ничего там не меняет.</figcaption>
+</figure>
+<div class="cols">
+  <figure class="cut">
+    <img src="../img/tracksets-panel.webp" width="414" height="928" loading="lazy" alt="Панель «Наборы дорожек» с новым набором: кнопки «Добавить», «Удалить» и «Приоритеты SC2»; список с единственной строкой: TrackSet, «дорожек: 0, анимаций: 0»; поле «Имя», в котором написано TrackSet; таблица со столбцами «Анимация», «Набор» и «По умолч.», с флажком перед каждой анимацией и нулём в последнем столбце; а под заголовком «Дорожки» — две кнопки, флажок «Только участники», фильтр и дерево, которое начинается с Rifle01bone, Omni01, Bone_Root.">
+    <figcaption>Панель с одним пустым набором.</figcaption>
+  </figure>
+  <div>
+    <p>У панели три части, одна под другой.</p>
+    <ul>
+      <li><strong><span class="ui">Наборы дорожек</span></strong> — список наборов модели: у каждого указано, сколько в нём дорожек и сколько анимаций его проигрывают. Щелчок выбирает набор, и две части ниже относятся к тому набору, который выбран. Поле <span class="ui">Имя</span> под списком — его имя.</li>
+      <li><strong><span class="ui">Используется анимациями</span></strong> — список всех анимаций модели, у каждой — флажок, который можно отметить, и два числа. Это шаг 5.</li>
+      <li><strong><span class="ui">Дорожки</span></strong> — узлы модели деревом, с флажком перед каждым. Это шаг 4.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="tracks">4. Дорожки ног</h2>
+<p>Ноги морпеха — это семь узлов: <code>Bone_Pelvis</code>, а под ним <code>Bone_Leg1_L</code>, <code>Bone_Leg2_L</code> и <code>Bone_Foot_L</code> с одной стороны и <code>Bone_Leg1_R</code>, <code>Bone_Leg2_R</code> и <code>Bone_Foot_R</code> с другой. Таз находится под <code>Bone_Root</code>, третьей строкой дерева. Подсказка раздела <span class="ui">Дорожки</span> говорит, как их помещают в набор: «Отметьте дорожки, входящие в набор. Флажок узла берёт все его дорожки; раскройте узел, чтобы выбрать их по одной.»</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-tracks-play.webp"><img src="../img/tracksets-tracks.webp" width="414" height="928" loading="lazy" alt="Панель «Наборы дорожек» после последнего флажка: у набора TrackSet написано «дорожек: 14, анимаций: 0», а в дереве у узла правой стопы отмечены «Позиция» и «Поворот», а «Масштаб» — нет."></a>
+    <figcaption>Семь узлов, по два флажка на каждом. Дерево узкое и обрезает имена обеих стоп.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Щёлкните стрелку перед <code>Bone_Root</code>. Под ним раскрываются три строки: <span class="ui">Позиция</span>, <span class="ui">Поворот</span> и <span class="ui">Масштаб</span>. Это собственные дорожки узла, и каждая говорит, в скольких анимациях на ней есть ключи, например «ключи в 9». Оставьте их неотмеченными. За ними идут дочерние узлы, <code>Bone_Pelvis</code> и <code>Bone_Chest</code>.</li>
+      <li>Щёлкните стрелку перед <code>Bone_Pelvis</code> и отметьте его дорожки <span class="ui">Позиция</span> и <span class="ui">Поворот</span>. Дорожку <span class="ui">Масштаб</span>, в строке которой написано <span class="ui">без ключей</span>, оставьте как есть. Флажок перед именем узла тоже становится отмеченным, а в строке набора вверху панели написано «дорожек: 2, анимаций: 0».</li>
+      <li>Сделайте то же для остальных шести. <code>Bone_Leg1_L</code> и <code>Bone_Leg1_R</code> находятся под тазом, каждый <code>Bone_Leg2</code> — под своим <code>Bone_Leg1</code>, а каждая стопа — под своим <code>Bone_Leg2</code>. Дерево показывает около десяти строк за раз, поэтому по ходу дела крутите над ним колесо мыши.</li>
+      <li>Когда готовы все семь, в строке набора написано «дорожек: 14, анимаций: 0». После этого запись прокручивает дерево колесом до конца и обратно к началу.</li>
+    </ol>
+    <div class="note"><p><strong>Два числа рядом с именем узла</strong> — это подсчёт дорожек узла: сначала тех, что входят в набор, затем всех, что есть для этого узла у модели. Дорожки, для которой ни в одной анимации нет ключей, среди них нет, пока её не отметят, а флажок делает её одной из дорожек модели. Поэтому у таза до этого шага написано 0/1, а после него — 2/2. У его дорожки <span class="ui">Позиция</span>, для которой ключей нет ни в одной анимации, после этого написано «ключи в 0», а у его дорожки <span class="ui">Масштаб</span>, оставленной без флажка, по-прежнему написано <span class="ui">без ключей</span>.</p></div>
+    <div class="note"><p><strong>Флажок перед именем узла</strong> берёт все дорожки узла одним нажатием, а дорожка <span class="ui">Масштаб</span> — одна из них. Записи нужны две дорожки каждого узла, и она отмечает их по одной.</p></div>
+  </div>
+</div>
+
+<h2 id="uses">5. Анимации, которые его проигрывают</h2>
+<p>Раздел <span class="ui">Используется анимациями</span> перечисляет десять анимаций морпеха. Его подсказка: «Отмеченная анимация проигрывает дорожки этого набора на отдельном слое с приоритетом набора, а все остальные дорожки — со своим приоритетом по умолчанию. Когда две анимации играют одновременно, каждая дорожка берёт ту, где у неё выше приоритет.»</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-uses-play.webp"><img src="../img/tracksets-uses.webp" width="414" height="928" loading="lazy" alt="Панель «Наборы дорожек», таблица анимаций прокручена обратно к началу: Stand, Stand - 2, Attack, Death, Decay Flesh, Walk и Stand Ready, все отмечены, у каждой 1 в столбце «Набор» и 0 в столбце «По умолч.», а в строке набора написано «дорожек: 14, анимаций: 10»."></a>
+    <figcaption>Десять флажков, у каждого приоритет 1 для набора и 0 по умолчанию.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Отметьте <code>Stand</code>. В её строке в столбце <span class="ui">Набор</span> появляется 1, рядом с 0 в столбце <span class="ui">По умолч.</span>. Флажок даёт набору приоритет на единицу больше, чем приоритет анимации по умолчанию.</li>
+      <li>Два столбца — словами их собственных подсказок. <span class="ui">Набор</span>: «Приоритет, с которым эта анимация проигрывает дорожки набора.» <span class="ui">По умолч.</span>: «Приоритет, с которым эта анимация проигрывает все остальные дорожки: набор дорожек по умолчанию.»</li>
+      <li>Отметьте остальные девять: <code>Stand - 2</code>, <code>Attack</code>, <code>Death</code>, <code>Decay Flesh</code>, <code>Walk</code> и <code>Stand Ready</code>, а затем, прокрутив таблицу колесом мыши, — <code>Spell</code>, <code>Portrait</code> и <code>Decay</code>. В строке набора написано «дорожек: 14, анимаций: 10».</li>
+    </ol>
+    <div class="note"><p><strong>Что читает эти флажки.</strong> Их читает экспорт в StarCraft II. Для каждой отмеченной анимации он записывает дорожки набора отдельным слоем, с приоритетом из столбца <span class="ui">Набор</span>, а игра затем проигрывает каждую дорожку из той анимации, у которой для неё приоритет выше. В файле Warcraft III ничего подобного нет. Инструмент <span class="ui">Слои анимации</span> в следующих шагах читает, какие дорожки входят в набор, а на эти флажки не смотрит.</p></div>
+  </div>
+</div>
+
+<h2 id="name">6. Дайте набору имя</h2>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-name-play.webp"><img src="../img/tracksets-name.webp" width="414" height="345" loading="lazy" alt="Верх панели «Наборы дорожек»: набор значится в списке как LowerBody, «дорожек: 14, анимаций: 10», в поле «Имя» написано LowerBody, и первые две анимации таблицы, обе отмечены."></a>
+    <figcaption><code>LowerBody</code>, введённое поверх <code>TrackSet</code>.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>Щёлкните в поле рядом с надписью <span class="ui">Имя</span>, под списком наборов. Выделите то, что в нём стоит, и введите <code>LowerBody</code>.</li>
+      <li>Нажмите <kbd>Enter</kbd> или щёлкните где угодно вне поля: имя принимается, когда вы покидаете поле. Строка набора в списке теперь начинается с <code>LowerBody</code>.</li>
+    </ol>
+    <p>Подсказка поля говорит, для чего имя нужно в файле: «Имя набора. Экспорт называет его слой по анимации и набору, например Walk_LowerBody.» На этой странице под этим именем набор значится в следующем инструменте.</p>
+  </div>
+</div>
+
+<h2 id="main">7. «Слои анимации» и основная анимация</h2>
+<p>Набор готов. Инструмент, который им пользуется, — <span class="ui">Слои анимации</span>: «Наложите другие анимации на основную, каждую на часть её дорожек и с весом, заданным ключами во времени, а затем запеките то, что показывает окно просмотра, в новую анимацию.»</p>
+<ol>
+  <li>Откройте список <span class="ui">Инструмент</span> и выберите <span class="ui">Слои анимации</span>. Панель предлагает один список, <span class="ui">Основная анимация</span>, а под видом открывается полоса с линейкой времени.</li>
+  <li>Откройте этот список, в котором написано <span class="ui">Выберите анимацию</span>, и выберите <code>Attack</code>. Подсказка списка: «Анимация, на которую накладываются слои: каждая дорожка с полным весом внутри своей полоски, поза покоя вне её».</li>
+  <li>Панель заполняется: <span class="ui">Длина</span> — 867 ms, пустой список слоёв, а внизу, в разделе <span class="ui">Запечь</span>, имя, которое получит результат, — <code>Attack со слоями</code>. На полосе две полоски: новая анимация, красная, над основной, фиолетовой. Морпех стреляет, стоя на месте, раз за разом.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-main-play.webp"><img src="../img/tracksets-main.webp" width="1280" height="785" loading="lazy" alt="«Слои анимации» с основной анимацией: морпех спереди, стреляет, обе стопы стоят на земле, на панели написано Attack, длина 867 ms и «Слоёв пока нет», а под видом полоса с красной полоской, названной Attack со слоями, над фиолетовой, названной Attack."></a>
+  <figcaption><span class="ui">Слои анимации</span>, и <code>Attack</code> в списке <span class="ui">Основная анимация</span>.</figcaption>
+</figure>
+<div class="note"><p><strong>Почему основная анимация — атака.</strong> Новая анимация берёт настройки у основной, и одна из них — зациклена ли она. Атака проигрывается один раз, а ходьба зациклена, поэтому анимация, сделанная здесь, будет проигрываться один раз, как атака.</p></div>
+
+<h2 id="walk">8. Наложите на неё ходьбу</h2>
+<ol>
+  <li>Откройте список <span class="ui">Добавить слой</span> и выберите <code>Walk</code>: «Наложить на основную ещё одну анимацию модели».</li>
+  <li>Теперь морпех шагает на месте. Слой появляется с полным весом, на всех дорожках, поэтому ходьба владеет всем телом, вместе с руками и винтовкой. У дула время от времени по-прежнему видна вспышка. В строке слоя в списке слоёв написано <code>Walk</code> · <span class="ui">Все дорожки</span>.</li>
+  <li>Под списком раскрываются собственные строки слоя, а на полосе появляется третья полоска, оранжевая. В поле <span class="ui">Длина</span> стоит 833 ms, один цикл ходьбы, против 867 у атаки. Флажок <span class="ui">Повтор</span> появляется уже отмеченным, потому что <code>Walk</code> — зацикленная анимация: «После одного цикла анимация начинается снова; если выключено, держит последний кадр».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-walk-play.webp"><img src="../img/tracksets-walk.webp" width="1280" height="785" loading="lazy" alt="«Слои анимации» с одним слоем: морпех посреди шага, у дула его винтовки вспышка, на панели в списке слой Walk, «Все дорожки», с его строками и ровной линией веса, а на полосе три полоски: красная, фиолетовая и оранжевая."></a>
+  <figcaption><span class="ui">Добавить слой</span>, <code>Walk</code>. Шагает всё тело.</figcaption>
+</figure>
+
+<h2 id="layer">9. Дайте слою набор</h2>
+<ol>
+  <li>Среди строк слоя найдите список <span class="ui">Дорожки</span>, в котором написано <span class="ui">Все дорожки</span>. Его подсказка: «Какие дорожки анимации накладывает слой: все, дорожки набора (созданного инструментом «Наборы дорожек») или одну из собственных поддорожек анимации. Дорожка без ключей остаётся нижним слоям».</li>
+  <li>Откройте список. В нём два варианта: <span class="ui">Все дорожки</span> и «Набор дорожек: LowerBody», набор из шага 6. Выберите набор.</li>
+  <li>Верхняя часть тела возвращается к атаке, и морпех стреляет на ходу. Теперь слой накладывает четырнадцать дорожек набора и никаких других. Ноги — от ходьбы, а все остальные дорожки оставлены тому, что лежит под слоем: атаке.</li>
+  <li>Строка слоя в списке теперь кончается словами «Набор дорожек: LowerBody», а его полоска на полосе называется <code>Walk (LowerBody)</code>. Пока идёт воспроизведение, поверните вид так, чтобы смотреть сбоку, как это делает запись.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-layer-play.webp"><img src="../img/tracksets-layer.webp" width="1280" height="785" loading="lazy" alt="«Слои анимации» со слоем на наборе дорожек: морпех с левого бока, с винтовкой наперевес, ноги расставлены в шаге, на панели строка «Walk, Набор дорожек: LowerBody», а оранжевая полоска на полосе названа Walk (LowerBody)."></a>
+  <figcaption><span class="ui">Дорожки</span>, набор и взгляд сбоку.</figcaption>
+</figure>
+
+<h2 id="fill">10. Доведите ходьбу до конца атаки</h2>
+<p>Ходьба длится 833 ms, а атака — 867. За концом своей полоски слой ничего не накладывает, поэтому последние 34 ms ноги снова были бы от атаки.</p>
+<ol>
+  <li>Нажмите квадратную кнопку рядом с показанием полосы, <span class="ui">Вписать</span>: «Вписать все полоски в полосу. Колесо масштабирует; Shift+колесо или средняя кнопка прокручивают». Линейка теперь идёт от 0 до .85, и три полоски видны целиком. Оранжевая кончается чуть раньше двух других.</li>
+  <li>Перетащите правый край оранжевой полоски вправо. Пока вы тянете, надпись у указателя показывает начало, длину и скорость полоски, а имя полоски отсчитывает её циклы. Отпустите там, где кончаются две другие полоски, когда <span class="ui">Длина</span> в надписи покажет 0.867 s. Если зайти дальше, красная полоска идёт следом, потому что новая анимация кончается там, где кончается последняя полоска: запись доходит до 0.874 s и возвращается.</li>
+  <li>Теперь полоска называется <code>Walk (LowerBody) ×1.04</code>, а среди строк слоя в поле <span class="ui">Длина</span> стоит 867 ms, тогда как в поле <span class="ui">Скорость</span> по-прежнему 100 %. Ходьба не стала медленнее. Она доходит до своего конца и, поскольку флажок <span class="ui">Повтор</span> отмечен, начинается снова на последние 34 ms.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-fill-play.webp"><img src="../img/tracksets-fill.webp" width="1280" height="410" loading="lazy" alt="Нижняя половина окна после перетаскивания: ноги морпеха в шаге, полоса, на которой красная, фиолетовая и оранжевая полоски кончаются в одном месте, оранжевая названа Walk (LowerBody) ×1.04, а рядом строки слоя: «Длина» — 867 ms, «Скорость» — 100 %."></a>
+  <figcaption><span class="ui">Вписать</span>, и полоска ходьбы, вытянутая на длину атаки.</figcaption>
+</figure>
+<div class="note"><p><strong>Два способа удлинить полоску.</strong> Строка подсказки над полосой называет оба: «Перетащите полоску, чтобы сдвинуть · край, чтобы повторить · Shift+край, чтобы масштабировать · верхний угол, чтобы смешать · правый щелчок: ещё». Перетаскивание края повторяет анимацию, как здесь. То же перетаскивание при нажатой клавише <kbd>Shift</kbd> растягивает её на новую длину, и вместе с этим меняется <span class="ui">Скорость</span>.</p></div>
+
+<h2 id="bake">11. Дайте имя и запеките</h2>
+<p>То, что проигрывается в виде, вычисляется прямо на ваших глазах. Запекание записывает это в модель — новой анимацией рядом с десятью остальными.</p>
+<div class="cols">
+  <figure class="clip">
+    <a href="../img/tracksets-bake-play.webp"><img src="../img/tracksets-bake.webp" width="414" height="190" loading="lazy" alt="Низ панели «Слои анимации» после запекания: имя Walk Attack, янтарная строка о том, что это имя носит другая анимация, кнопка «Запечь как новую анимацию» и строка «„Walk Attack“ запечена: дорожек 39, ключей 1266»."></a>
+    <figcaption>Имя, кнопка и ответ. Большую часть ввода ролик пропускает.</figcaption>
+  </figure>
+  <div>
+    <ol>
+      <li>В разделе <span class="ui">Запечь</span>, внизу панели, в поле стоит имя, которое получит новая анимация: <code>Attack со слоями</code>. Щёлкните в нём, выделите имя и введите <code>Walk Attack</code>. Красная полоска на полосе принимает это имя, пока вы его вводите.</li>
+      <li>Нажмите <span class="ui">Запечь как новую анимацию</span>: «Записать то, что окно просмотра показывает на всей длине, в новую анимацию одним шагом отмены. Слои остаются, чтобы запечь снова».</li>
+      <li>Строка под кнопкой отвечает: «„Walk Attack“ запечена: дорожек 39, ключей 1266».</li>
+    </ol>
+  </div>
+</div>
+<div class="note"><p><strong>Янтарная строка.</strong> Как только запекание выполнено, над кнопкой появляется строка: «Другая анимация носит это имя; игра выбирает между ними по редкости». В поле всё ещё стоит только что использованное имя, а анимация с таким именем теперь существует. Это замечание о втором запекании под тем же именем, и оно ничему не мешает. Та же строка на мгновение появляется и во время ввода, пока в поле стоит <code>Walk</code>.</p></div>
+<div class="note"><p><strong>Что чему принадлежит.</strong> <code>Walk Attack</code> — обычная анимация: ключи на 39 дорожках, и в ней нет ничего, чему для воспроизведения нужен набор или слой. Набор принадлежит модели и сохраняется вместе с ней. Слои принадлежат инструменту: они остаются как есть, пока открыта вкладка, чтобы их можно было изменить и запечь снова, а сохранённый файл их не хранит.</p></div>
+
+<h2 id="preview">12. Проиграйте её</h2>
+<ol>
+  <li>На рейке выберите <span class="ui">Просмотр</span>.</li>
+  <li>Откройте список <span class="ui">Анимация</span> на ленте и прокрутите его колесом мыши до конца. <code>Walk Attack</code> — последняя строка, после <code>Decay</code>. Выберите её.</li>
+  <li>Морпех идёт и стреляет, а на земле за ним появляются следы. Вращайте вид вокруг него, пока идёт воспроизведение.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/tracksets-preview-play.webp"><img src="../img/tracksets-preview.webp" width="1280" height="740" loading="lazy" alt="В режиме просмотра проигрывается Walk Attack, вид издалека: морпех посреди шага стреляет влево, у дула вспышка, а на земле за ним цепочка следов."></a>
+  <figcaption><span class="ui">Просмотр</span>, список <span class="ui">Анимация</span> и <code>Walk Attack</code>.</figcaption>
+</figure>
+<div class="note"><p><strong>Следы — от ходьбы.</strong> Запекание переносит в новую анимацию события основной анимации и каждого слоя. Ходьба морпеха отмечает каждый шаг следом, поэтому и <code>Walk Attack</code> тоже.</p></div>
+
+<h2 id="save">Затем сохраните</h2>
+<div class="note warn"><p><strong>Запись останавливается здесь, не сохранив.</strong> Точка у имени вкладки всё ещё на месте, и закрытие вкладки потеряло бы набор и новую анимацию.</p></div>
+<ol>
+  <li>Нажмите <span class="ui">Сохранить</span> на ленте (<kbd>Ctrl</kbd>+<kbd>S</kbd>). Модель взята из игры, и собственного файла у неё пока нет, поэтому первое сохранение спрашивает имя. Подсказка кнопки: «Сохранить модель как файл WEM (.wem); последующие сохранения записываются в него без вопроса». Файл <code>.wem</code> хранит набор — с его дорожками, флажками и числами.</li>
+  <li>Чтобы получить файл, который читает игра, нажмите <span class="ui">Экспорт</span> и выберите <span class="ui">Экспорт в MDX</span>. В файле <code>.mdx</code> для набора дорожек нет места, и от этого ничего не теряется: <code>Walk Attack</code> записывается как ещё одна анимация.</li>
+</ol>
+<p>В любом случае собственные файлы игры остаются прежними. Модель была прочитана из её архивов, а то, что вы сохраняете, — ваш файл.</p>
+
+<h2 id="next">Что дальше</h2>
+<p>В модели может быть несколько наборов, и слой берёт любой из них: верхнюю часть тела, которая машет рукой, пока ноги идут, голову, которая поворачивается, пока проигрывается любая другая анимация. У слоя есть ещё и вес, который может меняться со временем. Урок <a href="tutorial-attack.html">Атака для рыцаря</a> пользуется этим, чтобы смешать заимствованную атаку с собственной стойкой рыцаря.</p>
+<p>Для модели, которая идёт в StarCraft II, шаги с 3 по 6 — это вся работа. Команда <span class="ui">Экспорт в M3</span> записывает наборы, а игра сама накладывает одну анимацию на другую по ходу воспроизведения, без запекания. Кнопка <span class="ui">Приоритеты SC2</span> задаёт каждой анимации тот приоритет по умолчанию, какой дали бы ей собственные инструменты этой игры: «Задать приоритет по умолчанию каждой анимации по её имени, как это делают Art Tools StarCraft II: Stand 3, Walk 5, Attack 9, Death 11, циклы GL 12.» Страница «Мастерская» перечисляет все элементы управления обоих инструментов, в разделах <a href="workshop.html#track-sets">Наборы дорожек</a> и <a href="workshop.html#anim-layers">Слои анимации</a>.</p>
+
+</article>
+    <footer>
+      <p>Снимки сделаны в самой программе, а названия её элементов управления взяты из её собственных каталогов, поэтому страница описывает ту сборку, с которой она поставляется. На снимках интерфейс показан на английском языке.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm и Diablo III — товарные знаки Blizzard Entertainment, Inc. WhiteoutFlakes+ — независимый проект: он не связан с Blizzard и не одобрен ею и читает только те ресурсы, которые уже принадлежат пользователю.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+<script>
+document.addEventListener('click', function (event) {
+  var link = event.target.closest ? event.target.closest('figure.clip a') : null;
+  var picture = link ? link.querySelector('img') : null;
+  if (!picture) { return; }
+  event.preventDefault();
+  if (link.classList.toggle('playing')) {
+    picture.setAttribute('data-still', picture.getAttribute('src'));
+    picture.setAttribute('src', link.getAttribute('href'));
+  } else {
+    picture.setAttribute('src', picture.getAttribute('data-still'));
+  }
+});
+</script>
+</body>
+</html>
