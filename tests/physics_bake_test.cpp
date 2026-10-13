@@ -1360,3 +1360,372 @@ TEST_CASE("a bake over a constrained node plays as recorded, the constraint on, 
         CHECK(ReflectBytes(document.models[0].animChannels) == ReflectBytes(original.models[0].animChannels));
     }
 }
+
+// ---- A constraint reads what the run simulates ----------------------------------
+
+namespace {
+
+/// A capsule body on the warrior's sword: one no ragdoll holds, or a member of
+/// the warrior's that follows until the drop.
+u32 SwordBody(Warrior& warrior, bool loose) {
+    Model& model = warrior.model();
+    // Whatever the ragdoll made of the sword goes first.
+    for (const PhysicsBody& was : std::vector<PhysicsBody>(model.physics.bodies)) {
+        if (was.node != kSword)
+            continue;
+        for (PhysicsRig& rig : model.physics.rigs)
+            std::erase(rig.bodies, was.id);
+        std::erase_if(model.physics.joints,
+                      [&](const PhysicsJoint& joint) { return joint.bodyA == was.id || joint.bodyB == was.id; });
+        std::erase_if(model.physics.bodies, [&](const PhysicsBody& body) { return body.id == was.id; });
+    }
+    PhysicsShape shape;
+    shape.kind = PhysicsShapeKind::Capsule;
+    shape.radius = 1.5f;
+    shape.points = {Vector3f{0, 0, 0}, Vector3f{40, 0, 0}};
+    shape.material.density = 400.0f;
+    PhysicsBody body;
+    body.id = model.physics.allocateId();
+    body.node = kSword;
+    body.motion = loose ? BodyMotion::Dynamic : BodyMotion::Kinematic;
+    body.shapes = {shape};
+    model.physics.bodies.push_back(body);
+    if (!loose)
+        model.physics.rigs.front().bodies.push_back(body.id);
+    return body.id;
+}
+
+/// The sword linked to the right hand, on in every clip.
+void LinkSword(Warrior& warrior) {
+    PoseStage stage;
+    stage.id = 1;
+    stage.name = "sword in hand";
+    stage.kind = StageKind::Link;
+    stage.driven = {kSword};
+    stage.sources = {StageSource{1, kHandR, 1.0f}};
+    warrior.model().poseStages.push_back(stage);
+}
+
+/// Whether a body on @p node is the simulation's at @p step of @p run.
+bool SimulatedAt(const Model& model, const BakeRun& run, u32 step, u32 node) {
+    const BodySwitch* switches = run.switchesAt(step);
+    for (u32 b = 0; switches != nullptr && b < run.bodies; ++b)
+        if (model.physics.bodies[b].node == node && switches[b].active)
+            return true;
+    return false;
+}
+
+/// The farthest @p node plays, half-way between two of @p run's steps from
+/// @p first to @p last, from the middle of where it plays on them, over how
+/// far it goes between them: under 1 unless something throws it mid-step.
+/// @p where gets the step it is worst after.
+f32 MidStepFlick(const Document& document, const BakeRun& run, u32 node, u32 first, u32 last, u32* where = nullptr) {
+    f32 worst = 0.0f;
+    for (u32 i = first; i < last && i < run.steps; ++i) {
+        const f32 t = static_cast<f32>(i) * run.dt;
+        const Vector3f a = OriginOf(PlayedPose(document, run.clip, t).frame[node]);
+        const Vector3f b = OriginOf(PlayedPose(document, run.clip, t + run.dt).frame[node]);
+        const Vector3f mid = OriginOf(PlayedPose(document, run.clip, t + run.dt * 0.5f).frame[node]);
+        const f32 flick = (mid - (a + b) * 0.5f).length() / ((b - a).length() + 0.05f);
+        if (flick > worst) {
+            worst = flick;
+            if (where != nullptr)
+                *where = i;
+        }
+    }
+    return worst;
+}
+
+} // namespace
+
+TEST_CASE("a linked node stays with the hand the ragdoll takes, and its own body leaves from there",
+          "[physics][bake]") {
+    // The sword rides the right hand by a Link. Death drops the ragdoll at 0.6
+    // and hands the sword to its own body at 0.9. In between the hand is the
+    // simulation's: the sword goes down with it, in the run and in the keys
+    // alike, and at 0.9 it carries on from the hand rather than from where the
+    // animation would have held it.
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    Model& model = warrior.model();
+    Clip& death = document.clips[kDeath];
+    death.physics->tolerance = 0.0f;
+    const u32 body = SwordBody(warrior, true);
+    LinkSword(warrior);
+    KeyStepped(death, PhysicsSwitchChannel(model, body, Channel::PhysicsDynamic), {{0.0f, 0.0f}, {0.9f, 1.0f}});
+    const Document original = document;
+
+    const BakeRun run = RunOn(document, kDeath);
+    REQUIRE(run.complete);
+    REQUIRE(BakeClip(document, run).ok);
+    u32 drop = run.steps, own = run.steps;
+    for (u32 i = run.steps; i-- > 0;) {
+        if (SimulatedAt(model, run, run.first + i, kForearmR))
+            drop = i;
+        if (SimulatedAt(model, run, run.first + i, kSword))
+            own = i;
+    }
+    REQUIRE(drop + 4 < own);
+    REQUIRE(own + 4 < run.steps);
+
+    const auto apart = [&](const Pose& pose) { return (OriginOf(pose.frame[kSword]) - OriginOf(pose.frame[kHandR])).length(); };
+    const f32 held = apart(RecordedAt(original, run, run.first + drop - 1));
+    f32 slipped = 0.0f, fell = 0.0f, moved = 0.0f, turned = 0.0f;
+    for (u32 i = drop; i <= run.steps; ++i) {
+        const Pose recorded = RecordedAt(original, run, run.first + i);
+        const Pose played = PlayedPose(document, kDeath, static_cast<f32>(i) * run.dt);
+        if (i < own) {
+            slipped = std::max(slipped, std::abs(apart(recorded) - held));
+            const Pose animated = PlayedPose(original, kDeath, static_cast<f32>(i) * run.dt);
+            fell = std::max(fell, (OriginOf(recorded.frame[kHandR]) - OriginOf(animated.frame[kHandR])).length());
+        }
+        moved = std::max(moved, (OriginOf(played.frame[kSword]) - OriginOf(recorded.frame[kSword])).length());
+        turned = std::max(turned, TurnDegrees(FromMatrix(played.frame[kSword]).rotation,
+                                              FromMatrix(recorded.frame[kSword]).rotation));
+    }
+    // Where its own body starts: no farther in that step than in the steps beside it.
+    const auto at = [&](u32 i) { return OriginOf(PlayedPose(document, kDeath, static_cast<f32>(i) * run.dt).frame[kSword]); };
+    const f32 jump = (at(own) - at(own - 1)).length();
+    const f32 beside = std::max((at(own - 1) - at(own - 2)).length(), (at(own + 1) - at(own)).length());
+    const f32 flick = MidStepFlick(document, run, kSword, drop - 2, own + 2);
+    std::printf("[bake] the hand falls %.1f units off its animation; the sword slips %.2e from it, plays %.2e units and "
+                "%.3f deg off the recording, moves %.2f where its body starts (%.2f beside), mid-step %.2f\n",
+                static_cast<double>(fell), static_cast<double>(slipped), static_cast<double>(moved),
+                static_cast<double>(turned), static_cast<double>(jump), static_cast<double>(beside),
+                static_cast<double>(flick));
+    CHECK(fell > 3.0f);
+    CHECK(slipped < 0.05f);
+    CHECK(moved < 0.05f);
+    CHECK(turned < 0.5f);
+    CHECK(jump < 2.0f * beside + 0.5f);
+    CHECK(flick < 1.0f);
+}
+
+TEST_CASE("a bake leaves a constrained node it never simulates to its constraint", "[physics][bake]") {
+    // The sword follows the hand and has keys of its own over the Link. Its
+    // body follows too in Stand and in Attack, where only the chains swing:
+    // the loop's match and the cross-fade into Stand are for what the run
+    // moved, so the sword's keys, its Link and how it plays stay as they were.
+    for (const u32 baked : {static_cast<u32>(kStand), static_cast<u32>(kAttack)}) {
+        INFO(baked);
+        Warrior warrior = MakeWarrior();
+        Document& document = warrior.document;
+        Model& model = warrior.model();
+        SwordBody(warrior, false);
+        LinkSword(warrior);
+        using warrior_detail::About;
+        const Vector3f x{1, 0, 0}, z{0, 0, 1};
+        const u32 turn = warrior_detail::NodeChannel(model, kSword, Channel::Rotation);
+        const u32 move = warrior_detail::NodeChannel(model, kSword, Channel::Translation);
+        for (const u32 c : {static_cast<u32>(kStand), static_cast<u32>(kAttack)}) {
+            Clip& clip = document.clips[c];
+            const f32 length = clip.duration;
+            warrior_detail::Key<Quaternion>(clip, warrior_detail::NodeChannel(model, kForearmR, Channel::Rotation),
+                                            Interpolation::Slerp, {0.0f, length * 0.5f, length},
+                                            {About(z, 0.0f), About(z, 0.9f), About(z, 0.0f)});
+            warrior_detail::Key<Quaternion>(clip, turn, Interpolation::Slerp, {0.0f, length * 0.3f, length * 0.6f, length},
+                                            {About(x, 0.0f), About(x, 0.8f), About(x, -0.5f), About(x, 0.0f)});
+            warrior_detail::Key<Vector3f>(clip, move, Interpolation::Linear, {0.0f, length * 0.3f, length},
+                                          {{0, 0, 0}, {0, 0, 6}, {0, 0, 0}});
+        }
+        const Document original = document;
+        // Stand first where the clip goes to it, as Bake all orders them.
+        if (baked == kAttack) {
+            const BakeRun stand = RunOn(document, kStand);
+            REQUIRE(stand.complete);
+            REQUIRE(BakeClip(document, stand).ok);
+        }
+        const BakeRun run = RunOn(document, baked);
+        REQUIRE(run.complete);
+        const BakeReport report = BakeClip(document, run);
+        REQUIRE(report.ok);
+        CHECK(report.nodes > 0);
+        const PhysicsBake& record = *document.clips[baked].physics->baked;
+        CHECK(std::find(record.channels.begin(), record.channels.end(), turn) == record.channels.end());
+        CHECK(std::find(record.channels.begin(), record.channels.end(), move) == record.channels.end());
+        const AnimChannel* weight = StageWeightChannel(model, model.poseStages.front());
+        CHECK((weight == nullptr || FindSubTrack(document.clips[baked], weight->id) == nullptr));
+        f32 moved = 0.0f, turned = 0.0f;
+        for (f32 t = 0.0f; t <= document.clips[baked].duration; t += 0.001f) {
+            const Pose before = PlayedPose(original, baked, t);
+            const Pose after = PlayedPose(document, baked, t);
+            moved = std::max(moved, (OriginOf(after.frame[kSword]) - OriginOf(before.frame[kSword])).length());
+            turned = std::max(turned, TurnDegrees(FromMatrix(after.frame[kSword]).rotation,
+                                                  FromMatrix(before.frame[kSword]).rotation));
+        }
+        std::printf("[bake] clip %u: the sword plays %.2e units, %.3f deg off what it played before the bake\n", baked,
+                    static_cast<double>(moved), static_cast<double>(turned));
+        CHECK(moved < 0.01f);
+        CHECK(turned < 0.05f);
+    }
+}
+
+TEST_CASE("a limb's IK is written whole where the bake takes one of its bones", "[physics][bake]") {
+    // The right arm reaches by IK, and the hand's body alone is handed to the
+    // simulation for a stretch of Stand. The stage goes off there, so the
+    // bones it still placed are written with the hand, as the run had them.
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    Model& model = warrior.model();
+    Clip& stand = document.clips[kStand];
+    stand.physics->tolerance = 0.0f;
+    stand.physics->match = LoopMatch::Off;
+    PoseStage stage;
+    stage.id = 1;
+    stage.name = "arm";
+    stage.kind = StageKind::LimbIk;
+    stage.driven = {kUpperArmR, kForearmR, kHandR};
+    stage.targets = {kMarker};
+    model.poseStages.push_back(stage);
+    // The elbow a little bent, so the limb has a plane to bend in.
+    using warrior_detail::About;
+    warrior_detail::Key<Quaternion>(stand, warrior_detail::NodeChannel(model, kForearmR, Channel::Rotation),
+                                    Interpolation::Slerp, {0.0f, stand.duration},
+                                    {About(Vector3f{0, 0, 1}, 0.6f), About(Vector3f{0, 0, 1}, 0.6f)});
+    u32 hand = 0;
+    for (const PhysicsBody& body : model.physics.bodies)
+        if (body.node == kHandR)
+            hand = body.id;
+    REQUIRE(hand != 0);
+    KeyStepped(stand, PhysicsSwitchChannel(model, hand, Channel::PhysicsDynamic),
+               {{0.0f, 0.0f}, {0.3f, 1.0f}, {0.6f, 0.0f}});
+    const Document original = document;
+
+    const BakeRun run = RunOn(document, kStand);
+    REQUIRE(run.complete);
+    REQUIRE(BakeClip(document, run).ok);
+    f32 moved = 0.0f, turned = 0.0f, reach = 0.0f;
+    bool simulated = false;
+    for (u32 i = 0; i <= run.steps; ++i) {
+        const Pose recorded = RecordedAt(original, run, run.first + i);
+        const Pose played = PlayedPose(document, kStand, static_cast<f32>(i) * run.dt);
+        const Pose keyed = KeyedPose(original, kStand, static_cast<f32>(i) * run.dt);
+        simulated = simulated || SimulatedAt(model, run, run.first + i, kHandR);
+        CHECK_FALSE(SimulatedAt(model, run, run.first + i, kForearmR));
+        // What the stage does to the forearm: it is not at rest under its keys.
+        reach = std::max(reach, TurnDegrees(FromMatrix(recorded.frame[kForearmR]).rotation,
+                                            FromMatrix(keyed.frame[kForearmR]).rotation));
+        for (const u32 n : {static_cast<u32>(kUpperArmR), static_cast<u32>(kForearmR), static_cast<u32>(kHandR)}) {
+            moved = std::max(moved, (OriginOf(played.frame[n]) - OriginOf(recorded.frame[n])).length());
+            turned = std::max(turned, TurnDegrees(FromMatrix(played.frame[n]).rotation,
+                                                  FromMatrix(recorded.frame[n]).rotation));
+        }
+    }
+    u32 where = 0;
+    const f32 flick = MidStepFlick(document, run, kForearmR, 0, run.steps, &where);
+    std::printf("[bake] the IK turns the forearm %.1f deg; the arm plays %.2e units, %.3f deg off the recording, "
+                "mid-step %.2f (after step %u)\n",
+                static_cast<double>(reach), static_cast<double>(moved), static_cast<double>(turned),
+                static_cast<double>(flick), where);
+    CHECK(simulated);
+    CHECK(reach > 5.0f);
+    CHECK(moved < 0.05f);
+    CHECK(turned < 0.5f);
+    CHECK(flick < 1.0f);
+}
+
+TEST_CASE("a Link switches on the millisecond its key is read", "[physics][bake]") {
+    // The sword leaves the hand at 0.517 s. A 60 Hz step at 31/60 s reads that
+    // key, the tracks being read by the millisecond: the Link has switched
+    // there too, so the sword stays where the hand left it.
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    Model& model = warrior.model();
+    LinkSword(warrior);
+    KeyStepped(document.clips[kAttack], StageChannel(model, kSword, Channel::StageSourceEnabled, StageSub(1, 1)),
+               {{0.0f, 1.0f}, {0.517f, 0.0f}});
+    const auto at = [&](f32 seconds) { return OriginOf(PlayedPose(document, kAttack, seconds).frame[kSword]); };
+    const Vector3f rest{0, -44, 76};
+    const Vector3f before = at(0.516f);
+    CHECK((before - rest).length() > 5.0f);
+    CHECK((at(31.0f / 60.0f) - before).length() < 0.5f);
+    CHECK((at(0.6f) - before).length() < 0.5f);
+}
+
+// ---- A key set on a baked clip is the clip's own ---------------------------------
+
+TEST_CASE("a key set on a baked clip stays through the next bake, and holds until the simulation takes its bone",
+          "[physics][bake]") {
+    // The sword rides the right hand by a Link, on keys of its own: the pose it
+    // starts in and, at the clip's end, where another animation left it lying.
+    // Death drops the ragdoll at 0.6 and hands the sword to its own body at
+    // 0.9, so the bake keys the sword from there and that last key is under
+    // its keys. Then, in Animations and on the baked clip, the sword is posed
+    // again at frame 0.
+    Warrior warrior = MakeWarrior();
+    Document& document = warrior.document;
+    Model& model = warrior.model();
+    Clip& death = document.clips[kDeath];
+    death.physics->tolerance = 0.0f;
+    const u32 body = SwordBody(warrior, true);
+    LinkSword(warrior);
+    KeyStepped(death, PhysicsSwitchChannel(model, body, Channel::PhysicsDynamic), {{0.0f, 0.0f}, {0.9f, 1.0f}});
+    using warrior_detail::About;
+    const Vector3f x{1, 0, 0};
+    const u32 turn = warrior_detail::NodeChannel(model, kSword, Channel::Rotation);
+    const u32 move = warrior_detail::NodeChannel(model, kSword, Channel::Translation);
+    warrior_detail::Key<Quaternion>(death, turn, Interpolation::Slerp, {0.0f, death.duration},
+                                    {About(x, 0.0f), About(x, 1.2f)});
+    warrior_detail::Key<Vector3f>(death, move, Interpolation::Linear, {0.0f, death.duration}, {{0, 0, 0}, {30, 0, -20}});
+    const auto bake = [&] {
+        const BakeRun run = RunOn(document, kDeath);
+        REQUIRE(run.complete);
+        REQUIRE(BakeClip(document, run).ok);
+        return run;
+    };
+    bake();
+    const auto track = [&](u32 channel) -> SubTrack* {
+        for (SubTrackContainer& container : document.clips[kDeath].containers)
+            for (SubTrack& each : container.subTracks)
+                if (each.channel == channel)
+                    return &each;
+        return nullptr;
+    };
+    const Vector3f grip{0, 0, 4};
+    const Quaternion held = About(x, 0.4f);
+    REQUIRE(track(move) != nullptr);
+    REQUIRE(track(turn) != nullptr);
+    REQUIRE(track(move)->times.front() == 0.0f);
+    REQUIRE(track(turn)->times.front() == 0.0f);
+    std::memcpy(track(move)->values.data(), &grip, sizeof grip);
+    std::memcpy(track(turn)->values.data(), &held, sizeof held);
+    // The clip's own keys: none of the bake's was edited, and it is out of date.
+    CHECK_FALSE(BakedKeysEdited(document, kDeath));
+    CHECK_FALSE(BakeInDate(document, kDeath));
+
+    const BakeRun run = bake();
+    CHECK(BakeInDate(document, kDeath));
+    CHECK(std::memcmp(track(move)->values.data(), &grip, sizeof grip) == 0);
+    CHECK(std::memcmp(track(turn)->values.data(), &held, sizeof held) == 0);
+    u32 own = run.steps;
+    for (u32 i = run.steps; i-- > 0;)
+        if (SimulatedAt(model, run, run.first + i, kSword))
+            own = i;
+    REQUIRE(own > 8);
+    REQUIRE(own + 4 < run.steps);
+    // Up to where its body takes it the sword is as it was posed: the key the
+    // bake's keys cover, which the baked clip does not show, pulls it nowhere.
+    const Animator animator(document, 0);
+    f32 slid = 0.0f, rolled = 0.0f;
+    for (u32 i = 0; i < own; ++i) {
+        Mix mix;
+        mix.plays.push_back(Play{kDeath, static_cast<f32>(i) * run.dt, 1.0f, false});
+        Pose pose;
+        animator.sample(mix, pose, true);
+        slid = std::max(slid, (pose.local[kSword].translation - grip).length());
+        rolled = std::max(rolled, TurnDegrees(pose.local[kSword].rotation, held));
+    }
+    std::printf("[bake] keyed on the baked clip, the sword's own keys slide %.2e units and turn %.3f deg before its "
+                "body takes it at step %u\n",
+                static_cast<double>(slid), static_cast<double>(rolled), own);
+    CHECK(slid < 1e-3f);
+    CHECK(rolled < 0.05f);
+    // Unbaked: the pose, held to where the body took the sword, then the key that was under the bake's.
+    UnbakeClip(document, kDeath);
+    REQUIRE(track(move) != nullptr);
+    REQUIRE(track(move)->times.size() == 3u);
+    CHECK(std::memcmp(track(move)->values.data(), &grip, sizeof grip) == 0);
+    CHECK(std::memcmp(track(move)->values.data() + sizeof grip, &grip, sizeof grip) == 0);
+    CHECK(std::abs(track(move)->times[1] - static_cast<f32>(own) * run.dt) < 1e-4f);
+    CHECK(track(move)->times[2] == death.duration);
+}

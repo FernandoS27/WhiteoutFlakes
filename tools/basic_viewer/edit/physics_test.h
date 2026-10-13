@@ -15,6 +15,8 @@
 #include "export/pose_stage_physics.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/anim/stages.h>
+
 #include <memory>
 #include <optional>
 #include <span>
@@ -48,6 +50,8 @@ struct PhysicsTestRun {
     /// Every body's state last step: what an Inherit body reads of an
     /// ancestor listed after it (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §4.5).
     std::vector<wem::BodySwitch> switches;
+    /// What the constraints read of the steps before (`wem::SimulatedStages`).
+    wem::SimulatedSteps staged;
     /// The cloths, built at the run's first step, and whether each draws now.
     std::unique_ptr<ClothHost> cloth;
     bool clothBuilt = false;

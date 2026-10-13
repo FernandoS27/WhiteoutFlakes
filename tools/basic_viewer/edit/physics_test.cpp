@@ -35,6 +35,7 @@ void PhysicsTestRun::Reset() {
     blastAt.reset();
     world.clear();
     switches.clear();
+    staged.clear();
     cloth.reset();
     clothBuilt = false;
     ++runs;
@@ -55,8 +56,6 @@ bool PhysicsTestRun::Step(const wem::Document& document, u32 model, const Physic
     // From a clip, it plays on: what follows the animation keeps animating.
     const wem::Mix mix = TestMix(document, model, test, time);
     animator.evaluate(mix, posed);
-    // Constrained before the bodies step, as a bake's run is.
-    wem::StageRunner(document, model).constrain(animator, mix, posed);
     // Which bodies move, by the rule every clip is baked by: a clip's own
     // switches and Ragdoll now keys, on top of the Test running every rig.
     const u32 playing = mix.plays.empty() ? wem::kInvalidIndex : mix.plays.front().clip;
@@ -64,6 +63,20 @@ bool PhysicsTestRun::Step(const wem::Document& document, u32 model, const Physic
     std::vector<wem::BodySwitch> next;
     wem::SwitchReader(document, model, playing, wem::SwitchScope::Test).read(at, switches, next);
     switches = next;
+    // Constrained before the bodies step and again after it, as a bake's run
+    // is: a constraint reads the bodies where the simulation has them.
+    wem::SimulatedStages around(document, model, staged);
+    std::vector<u8> simulated(owner.nodes.size(), 0);
+    std::vector<u8> wrote(owner.nodes.size(), 0);
+    for (usize b = 0; b < owner.physics.bodies.size() && b < switches.size(); ++b) {
+        const u32 node = owner.physics.bodies[b].node;
+        if (node < wrote.size() && switches[b].active) {
+            wrote[node] = 1;
+            simulated[node] = simulated[node] | static_cast<u8>(switches[b].dynamic() ? 1 : 0);
+        }
+    }
+    const f32 began = time;
+    around.before(animator, mix, began, posed, simulated);
     const f32 gravity = wem::DefaultGravity(wem::GameOf(document.defaultProfile));
     const f32 step = TestStep(dt, test);
     time += step;
@@ -102,6 +115,7 @@ bool PhysicsTestRun::Step(const wem::Document& document, u32 model, const Physic
     if (stepped) {
         animator.compose(posed);
         KeepFieldsAnimated(owner, animated, posed.frame);
+        around.after(animator, mix, began, posed, wrote);
     }
     // The cloths after the bodies, on the pose they wrote back, so a cape
     // follows its ragdoll down (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.1).

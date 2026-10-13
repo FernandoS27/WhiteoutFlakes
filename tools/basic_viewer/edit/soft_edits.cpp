@@ -1603,7 +1603,7 @@ SceneImageEdit SoftToBones(wem::Document& document, u32 model, wem::ProfileId pr
             continue;
         wem::PhysicsBake& record = *document.clips[c].physics->baked;
         if (at->second.second)
-            record.written = wem::BakeWrittenNow(document, c);
+            wem::StampBakeWritten(document, c);
         if (at->second.first)
             record.inputs = wem::BakeInputs(document, c);
     }
