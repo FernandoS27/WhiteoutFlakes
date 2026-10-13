@@ -91,8 +91,8 @@
   "main.p2": "{{UI:workshop.tool.anim_layers}} vi pone rimedio. Riproduce un'animazione, la principale, e ve ne sovrappone altre, ognuna secondo un peso: a 1 si vede il livello e non ciò che sta sotto, a 0 è il contrario. Qui l'attacco è l'animazione principale e la postura è il livello, e non viceversa, perché la nuova animazione riceve le impostazioni della principale: se è ciclica, per esempio, e un attacco non lo è.",
   "main.1": "Apri la casella {{UI:workshop.tool}} e scegli {{UI:workshop.tool.anim_layers}}. Il pannello dice a che cosa serve lo strumento e offre una sola casella, {{UI:layers.main}}. Sotto la vista si apre una striscia con un righello del tempo.",
   "main.2": "Apri la casella, che dice {{UI:layers.main.none}}, gira la rotellina del mouse fino alla fine del suo elenco, e scegli <code>Attack 1</code>.",
-  "main.3": "Il pannello si riempie: una {{UI:layers.length}} di 1167 ms, un elenco di livelli senza nulla dentro, e in fondo, sotto {{UI:layers.bake}}, il nome che avrà il risultato, <code>Attack 1 Livelli</code>. La striscia ha due barre, la nuova animazione in rosso sopra la principale in viola. Il cavaliere riproduce il solo attacco, a ripetizione.",
-  "alt.main": "Livelli di animazione con un'animazione principale: il cavaliere piegato in basso alla fine dell'attacco, il pannello che indica Attack 1, una durata di 1167 ms e Ancora nessun livello, e sotto la vista una striscia con una barra rossa chiamata Attack 1 Livelli sopra una viola chiamata Attack 1.",
+  "main.3": "Il pannello si riempie: una {{UI:layers.length}} di 1167 ms, un elenco di livelli senza nulla dentro, e in fondo, sotto {{UI:layers.bake}}, il nome che avrà il risultato, <code>Attack 1 a livelli</code>. La striscia ha due barre, la nuova animazione in rosso sopra la principale in viola. Il cavaliere riproduce il solo attacco, a ripetizione.",
+  "alt.main": "Livelli di animazione con un'animazione principale: il cavaliere piegato in basso alla fine dell'attacco, il pannello che indica Attack 1, una durata di 1167 ms e Ancora nessun livello, e sotto la vista una striscia con una barra rossa chiamata Attack 1 a livelli sopra una viola chiamata Attack 1.",
   "fig.main": "{{UI:workshop.tool.anim_layers}}, e <code>Attack 1</code> come {{UI:layers.main}}.",
   "main.note": "<strong>La striscia si apre su un decimo di secondo.</strong> Il suo righello va da 0 a .1, quindi entrambe le barre ne escono sulla destra. Il passo 5 le fa entrare per intero.",
 
@@ -131,7 +131,7 @@
 
   "h.bake": "8. Dagli un nome e cuoci",
   "bake.p1": "Ciò che viene riprodotto nella vista è calcolato mentre guardi. Una cottura lo scrive nel modello, come una nuova animazione accanto alle altre.",
-  "bake.1": "Sotto {{UI:layers.bake}}, in fondo al pannello, un campo contiene il nome che avrà la nuova animazione: <code>Attack 1 Livelli</code>. Trascina sopra ciò che vi segue <code>Attack 1</code> e digita <code>New</code>, in modo che dica <code>Attack 1 New</code>.",
+  "bake.1": "Sotto {{UI:layers.bake}}, in fondo al pannello, un campo contiene il nome che avrà la nuova animazione: <code>Attack 1 a livelli</code>. Trascina sopra ciò che vi segue <code>Attack 1</code> e digita <code>New</code>, in modo che dica <code>Attack 1 New</code>.",
   "bake.2": "Premi {{UI:layers.bake.button}}: «{{UIT:layers.bake.tip}}».",
   "bake.3": "Una riga sotto il pulsante risponde: «'Attack 1 New' cotta: 181 tracce, 6444 chiavi».",
   "alt.bake": "Il fondo del pannello Livelli di animazione dopo la cottura: il nome Attack 1 New, una riga in ambra che dice che un'altra animazione ha questo nome, il pulsante Cuoci come nuova animazione, e la riga 'Attack 1 New' cotta: 181 tracce, 6444 chiavi.",

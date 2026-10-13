@@ -463,7 +463,7 @@
   <div>
     <ol start="3">
       <li>Cette fenêtre s'ouvre sur la dernière source d'où une copie a été prise : <span class="ui">Source</span> indique donc déjà <code>Stand 1</code>, à l'image 0. Sous <span class="ui">Destinations</span> se trouve un tableau avec une ligne pour chaque animation et, dans celle-ci, trois emplacements où une clé peut aller : son <span class="ui">Début</span>, sa <span class="ui">Fin</span>, et un temps que vous tapez.</li>
-      <li>La première ligne, <span class="ui">Toutes les affichées</span>, coche une colonne entière. Cochez son <span class="ui">Début</span>. La ligne sous le tableau passe de « Cochez où va la clé. » à « Emplacements : 23, animations : 23 ».</li>
+      <li>La première ligne, <span class="ui">Toutes celles affichées</span>, coche une colonne entière. Cochez son <span class="ui">Début</span>. La ligne sous le tableau passe de « Cochez où va la clé. » à « Emplacements : 23, animations : 23 ».</li>
       <li>Décochez <code>Stand 1</code>, qui est la source elle-même, et <code>Stand 2</code>, qui a déjà sa clé. La ligne indique « Emplacements : 21, animations : 21 ». Appuyez sur <span class="ui">OK</span>. <code>Stand 4</code> montre l'épée dans le poing, et toutes les animations de la liste aussi.</li>
     </ol>
   </div>
@@ -548,8 +548,8 @@
   </figure>
 </div>
 <ul>
-  <li><strong>En orange :</strong> « Wep01_L0_0_jnt est Dynamique hors d'un ragdoll : il ne bouge que dans le Test et là où un clip le définit. » Le corps de l'épée n'appartient à aucun ragdoll : rien ne le lâche donc de lui-même. Il tombe là où une animation l'active, et l'étape 12 montre celle qui le fait.</li>
-  <li><strong>En gris, et nouveau depuis l'étape 3 :</strong> « Wep01_L0_0_jnt est déplacé par un corps et piloté par une contrainte : une cuisson coupe le poids de la contrainte là où le corps bouge. » C'est une information, et c'est le plan : là où la physique tient l'épée, le pré-calcul coupera le lien.</li>
+  <li><strong>En orange :</strong> « Wep01_L0_0_jnt est Dynamique hors d'un ragdoll : il ne bouge que dans le Test et là où un clip le définit par clés par clés. » Le corps de l'épée n'appartient à aucun ragdoll : rien ne le lâche donc de lui-même. Il tombe là où une animation l'active, et l'étape 12 montre celle qui le fait.</li>
+  <li><strong>En gris, et nouveau depuis l'étape 3 :</strong> « Wep01_L0_0_jnt est déplacé par un corps et piloté par une contrainte : un pré-calcul coupe le poids de la contrainte là où le corps bouge. » C'est une information, et c'est le plan : là où la physique tient l'épée, le pré-calcul coupera le lien.</li>
   <li><strong><span class="ui">Clips pré-calculés périmés</span> (22).</strong> L'exemple a déjà été pré-calculé, et il arrive avec ces pré-calculs périmés. L'étape 13 les refait, avec le lien dedans. Les volets au-dessus de celui-ci concernent la façon dont le ragdoll est construit. Ils étaient là à l'ouverture du fichier, et peuvent rester.</li>
 </ul>
 <div class="note"><p><strong>Les fabriquer, c'est une autre page.</strong> <a href="physics.html">Physique</a> dit comment un ragdoll est créé pour toute une silhouette en un seul appui, comment un corps est posé sur un seul os, et ce que signifient ses états.</p></div>

@@ -311,7 +311,7 @@
 <p class="standfirst">L'Officina contiene gli strumenti che lavorano sull'intero modello, o che vi portano qualcosa da un altro. Ognuno è una piccola area di lavoro a sé: sceglierne uno cambia il gruppo <span class="ui">Officina</span> della barra multifunzione, il pannello e ciò che la vista mostra.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Officina: il suo menu degli strumenti aperto sotto la barra multifunzione, che elenca sei strumenti sotto Animazione, quattro sotto Scena e uno sotto Telecamera, con Riscala scena spuntato, e il modulo di quello strumento nel pannello a destra. Due segni numerati.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Officina: il suo menu degli strumenti aperto sotto la barra multifunzione, che elenca sei strumenti sotto Animazione, quattro sotto Scena e uno sotto Camera, con Riscala scena spuntato, e il modulo di quello strumento nel pannello a destra. Due segni numerati.">
   <figcaption>L'<span class="ui">Officina</span>, con il suo menu degli strumenti aperto e <span class="ui">Riscala scena</span> scelto.</figcaption>
 </figure>
 <ol class="legend">
@@ -321,7 +321,7 @@
 
 <h2 id="for">A cosa serve</h2>
 <p>Le altre aree di lavoro modificano ciascuna una parte di un modello, una cosa alla volta. Uno strumento dell'Officina è un lavoro intero: cambiare le dimensioni del modello, portare qui le animazioni di un altro modello, rompere un muro in macerie. Chiede poche scelte, mostra che cosa accadrebbe e lo fa con una sola pressione.</p>
-<p>Sono undici, in tre gruppi: <span class="ui">Animazione</span>, <span class="ui">Scena</span> e <span class="ui">Telecamera</span>.</p>
+<p>Sono undici, in tre gruppi: <span class="ui">Animazione</span>, <span class="ui">Scena</span> e <span class="ui">Camera</span>.</p>
 
 <h2 id="tools">Gli strumenti</h2>
 <div class="tw">
@@ -338,7 +338,7 @@
       <tr><td><a href="#scene-merge"><span class="ui">Unisci scena</span></a></td><td>Porta un altro modello in questo sotto un gruppo che puoi selezionare, spostare, ruotare e scalare. Sceglierne uno apre le Opzioni di unione, dove scegli quali sue parti e animazioni arrivano e come, e cosa si vede e quando; con Maiusc lo unisce subito con i valori predefiniti. Fai clic su un gruppo nella vista per selezionarlo.</td></tr>
       <tr><td><a href="#fracture"><span class="ui">Frattura</span></a></td><td>Rompe le mesh scelte in pezzi, lungo piani che posizioni tu o attorno a un centro. Ogni pezzo riceve un osso proprio, che la fisica muove o che animi tu con le chiavi, e un'esplosione può essere riprodotta sulla bozza prima che qualcosa di tutto ciò diventi parte del modello.</td></tr>
       <tr><td><a href="#extents"><span class="ui">Estensione</span></a></td><td>I riquadri che un modello dichiara attorno a sé, a ogni animazione e a ogni geoset: è con questi che un gioco lo scarta dalla vista e lo seleziona. La vista li disegna attorno al modello mentre viene riprodotto, accanto a ciò che dà una nuova misura. Anche il salvataggio e l&#x27;esportazione li misurano; qui il modello cambia solo con Ricalcola.</td></tr>
-      <tr><td><a href="#portrait"><span class="ui">Creatore di ritratti</span></a></td><td>Inquadra il ritratto dell&#x27;unità come lo mostra la console del gioco: la vista guarda attraverso la telecamera del ritratto, l&#x27;esterno del ritratto viene oscurato e il modello è illuminato dall&#x27;illuminazione propria del ritratto. Muovere la vista muove la telecamera.</td></tr>
+      <tr><td><a href="#portrait"><span class="ui">Creatore di ritratti</span></a></td><td>Inquadra il ritratto dell&#x27;unità come lo mostra la console del gioco: la vista guarda attraverso la camera del ritratto, l&#x27;esterno del ritratto viene oscurato e il modello è illuminato dall&#x27;illuminazione propria del ritratto. Muovere la vista muove la camera.</td></tr>
     </tbody>
   </table>
 </div>
@@ -359,7 +359,7 @@
     <thead><tr><th>Controllo</th><th>Cosa fa</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Scegli modello</span></td><td>Un file .wem, .mdx, .mdl, .m3, .m2, .acr o .app di Diablo III, o glTF da cui prendere le animazioni.</td></tr>
-      <tr><td><span class="ui">Dall&#x27;archivio</span></td><td>Apre l&#x27;esploratore dell&#x27;archivio; fai doppio clic su un modello (.mdx, .mdl, .m2 o .m3) per prenderne le animazioni. Le sue texture e i file di animazione vengono letti dallo stesso archivio.</td></tr>
+      <tr><td><span class="ui">Dall&#x27;archivio</span></td><td>Apre Esplora archivio; fai doppio clic su un modello (.mdx, .mdl, .m2 o .m3) per prenderne le animazioni. Le sue texture e i file di animazione vengono letti dallo stesso archivio.</td></tr>
       <tr><td><span class="ui">Da scheda aperta</span></td><td>Il donatore è un modello aperto in un'altra scheda.</td></tr>
       <tr><td><span class="ui">Tutte</span><br><span class="ui">Selezionate</span></td><td>Ogni animazione del donatore viene trasferita. Vengono trasferite solo le animazioni spuntate nell&#x27;elenco.</td></tr>
       <tr><td><span class="ui">Aggiungi</span></td><td>Ogni animazione viene aggiunta accanto a quelle di questo modello, anche se una ha lo stesso nome.</td></tr>
@@ -370,7 +370,7 @@
       <tr><td><span class="ui">Chiavi di scala</span></td><td>L&#x27;animazione di scala viene trasferita come rapporto del donatore rispetto al proprio riposo.</td></tr>
       <tr><td><span class="ui">Da Stand</span></td><td>Misura il movimento dal primo fotogramma dell&#x27;animazione Stand di entrambi i modelli invece che dalle loro pose di bind, quando i due Stand si somigliano più delle due pose di bind. Una posa di bind è quella in cui è stato modellato il rig; uno Stand sta sempre in piedi.</td></tr>
       <tr><td><span class="ui">Equivalenza</span></td><td>Quale nodo del donatore muove ogni nodo di questo modello. Fai clic su un donatore per cambiarlo; clic destro per rimuoverlo.</td></tr>
-      <tr><td><span class="ui">Abbina auto.</span></td><td>Abbina di nuovo ogni nodo per nome e per ciò che il rig dice di ogni osso, scartando le modifiche fatte a mano.</td></tr>
+      <tr><td><span class="ui">Abbina auto</span></td><td>Abbina di nuovo ogni nodo per nome e per ciò che il rig dice di ogni osso, scartando le modifiche fatte a mano.</td></tr>
       <tr><td><span class="ui">Tutti i nodi</span></td><td>Elenca anche agganci, emettitori e gli altri nodi che un trasferimento non muove mai.</td></tr>
       <tr><td><span class="ui">Anteprima</span></td><td>Riproduce l&#x27;animazione evidenziata su questo modello, trasferita con queste impostazioni, senza modificarlo.</td></tr>
       <tr><td><span class="ui">Trasferisci</span></td><td>Porta le animazioni, come un solo passo di annullamento.</td></tr>
@@ -382,7 +382,7 @@
   <li>Scegli il donatore: un file con <span class="ui">Scegli modello</span>, un modello dagli archivi di un gioco con <span class="ui">Dall&#x27;archivio</span>, o un modello aperto in un'altra scheda con <span class="ui">Da scheda aperta</span>. Il pannello lo nomina e ne conta i nodi e le animazioni.</li>
   <li>Fai clic su un'animazione nell'elenco. La vista la riproduce su questo modello, trasferita con le impostazioni così come sono. Nel modello non è ancora cambiato nulla.</li>
   <li>Scegli che cosa arriva: <span class="ui">Tutte</span>, oppure <span class="ui">Selezionate</span> e una spunta su ognuna di quelle che vuoi. Poi scegli come si inseriscono tra quelle di questo modello: <span class="ui">Aggiungi</span>, <span class="ui">Unione</span> o <span class="ui">Sostituisci</span>.</li>
-  <li>Scorri la tabella <span class="ui">Equivalenza</span>. La riga sopra di essa conta le ossa che sono state accoppiate. Una riga che dice <span class="ui">(nessuno)</span> non riceve alcun movimento: fai clic sulla sua cella del donatore per assegnarle un donatore, e fai clic destro su una cella per cancellare una coppia sbagliata. <span class="ui">Abbina auto.</span> fa ripartire l'accoppiamento.</li>
+  <li>Scorri la tabella <span class="ui">Equivalenza</span>. La riga sopra di essa conta le ossa che sono state accoppiate. Una riga che dice <span class="ui">(nessuno)</span> non riceve alcun movimento: fai clic sulla sua cella del donatore per assegnarle un donatore, e fai clic destro su una cella per cancellare una coppia sbagliata. <span class="ui">Abbina auto</span> fa ripartire l'accoppiamento.</li>
   <li>Spunta <span class="ui">Anteprima</span>, riproduci un'animazione (<kbd>/</kbd>) e, quando ha l'aspetto giusto, premi <span class="ui">Trasferisci</span>.</li>
 </ol>
 <div class="note"><p><strong>Che cosa lascia indietro un trasferimento.</strong> Muove ossa e ausiliari e nient'altro. Le mesh, i materiali, gli effetti e le sequenze globali del donatore restano dove sono: lo strumento che li porta è <a href="#scene-merge">Unisci scena</a>. <span class="ui">Da Stand</span> è disattivato quando lo strumento si apre. Spuntalo quando il risultato pende o si torce e i due modelli sono stati modellati in pose di riposo diverse, e giudicalo nell'anteprima.</p></div>
@@ -433,7 +433,7 @@
     <thead><tr><th>Controllo</th><th>Cosa fa</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Aggiungi fase</span></td><td>Una nuova fase che controlla i nodi selezionati, nell&#x27;ordine in cui sono stati scelti. I tipi che offre sono <span class="ui">IK di arto</span>, <span class="ui">IK di catena</span>, <span class="ui">Molla</span>, <span class="ui">Ragdoll</span> e <span class="ui">Stoffa</span>.</td></tr>
-      <tr><td><span class="ui">Aggiungi IK dal rig</span></td><td>Una fase di IK per ogni braccio e gamba che il rig nomina, ognuna con un aiutante obiettivo alla mano o al piede</td></tr>
+      <tr><td><span class="ui">Aggiungi IK dal rig</span></td><td>Una fase di IK per ogni braccio e gamba che il rig nomina, ognuna con un ausiliario obiettivo alla mano o al piede</td></tr>
       <tr><td><span class="ui">Attiva</span></td><td>Disattivata, la fase non fa nulla e conserva le sue impostazioni.</td></tr>
       <tr><td><span class="ui">Controlla la selezione</span></td><td>I nodi selezionati diventano quelli che questa fase scrive, dalla radice</td></tr>
       <tr><td><span class="ui">Leggi la selezione</span></td><td>I nodi selezionati diventano i suoi obiettivi: prima la mira o l&#x27;obiettivo, poi l&#x27;alto o il polo</td></tr>
@@ -469,7 +469,7 @@
       <tr><td><span class="ui">Tracce</span></td><td>Quali tracce dell&#x27;animazione applica il livello: tutte, quelle di un set di tracce (creato con lo strumento Set di tracce) o una delle sottotracce dell&#x27;animazione. Una traccia senza chiavi resta ai livelli sottostanti</td></tr>
       <tr><td><span class="ui">Inizio</span></td><td>Dove inizia la barra nella nuova animazione; prima, il livello non applica nulla. Un inizio negativo la fa partire a metà</td></tr>
       <tr><td><span class="ui">Durata</span></td><td>Quanto dura la barra: dopo un ciclo si ripete o resta sul suo ultimo fotogramma</td></tr>
-      <tr><td><span class="ui">Velocità</span></td><td>A che velocità l&#x27;animazione suona nella sua barra: 50 per cento è metà velocità e il doppio della durata</td></tr>
+      <tr><td><span class="ui">Velocità</span></td><td>A che velocità l&#x27;animazione viene riprodotta nella sua barra: 50 per cento è metà velocità e il doppio della durata</td></tr>
       <tr><td><span class="ui">Ripeti</span></td><td>Dopo un ciclo l&#x27;animazione ricomincia; disattivato, resta sul suo ultimo fotogramma</td></tr>
       <tr><td><span class="ui">Inverti</span></td><td>Riproduci l&#x27;animazione al contrario</td></tr>
       <tr><td><span class="ui">Specchia</span></td><td>Riproduci il movimento di ogni osso sul suo osso speculare, riflesso sull&#x27;asse di specchiatura dell&#x27;area di lavoro Pelle</td></tr>
@@ -503,9 +503,9 @@
   <table>
     <thead><tr><th>Controllo</th><th>Cosa fa</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Tolleranza</span></td><td>Quanto può muoversi ciò che il modello disegna, come quota della sua altezza. 0,1 per cento è il valore predefinito: circa un decimo di unità su un eroe di Warcraft III.</td></tr>
+      <tr><td><span class="ui">Tolleranza</span></td><td>Quanto può muoversi ciò che il modello disegna, come quota della sua altezza. 0.1 per cento è il valore predefinito: circa un decimo di unità su un eroe di Warcraft III.</td></tr>
       <tr><td><span class="ui">Ricerca</span></td><td>Bilanciata rimuove prima la chiave più economica, ovunque sia. Meno chiavi trova il minimo di chiavi che ogni traccia può tenere, e richiede più tempo.</td></tr>
-      <tr><td><span class="ui">Misura</span></td><td>Scheletro limita tutto ciò che ogni osso porta. Mesh deforma i vertici più esterni di ogni osso: più stretta, quindi cadono più chiavi, e più lenta.</td></tr>
+      <tr><td><span class="ui">Misura</span></td><td>Scheletro racchiude tutto ciò che ogni osso porta. Mesh deforma i vertici più esterni di ogni osso: più stretta, quindi cadono più chiavi, e più lenta.</td></tr>
       <tr><td><span class="ui">Tieni le chiavi su pose comuni</span></td><td>Rimuove prima un istante da tutte le ossa insieme, così le chiavi rimaste si allineano in pose. Più facile da modificare, più grande da salvare.</td></tr>
       <tr><td><span class="ui">Riadatta le tangenti delle curve</span></td><td>Su una traccia Hermite o Bezier, riadatta le tangenti accanto a una chiave rimossa perché la curva mantenga la sua forma.</td></tr>
       <tr><td><span class="ui">Tutte le animazioni</span><br><span class="ui">Animazioni scelte</span></td><td>Quali animazioni vengono ridotte: tutte, o quelle spuntate nell'elenco che si apre.</td></tr>
@@ -645,7 +645,7 @@
     <thead><tr><th>Controllo</th><th>Cosa fa</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Unisci modello</span></td><td>Scegli un file di modello (MDX, MDL, WEM, M3, M2, glTF, FBX, OBJ...) da unire a questo</td></tr>
-      <tr><td><span class="ui">Dall&#x27;archivio</span></td><td>Scegli nell&#x27;esploratore dell&#x27;archivio il modello da unire</td></tr>
+      <tr><td><span class="ui">Dall&#x27;archivio</span></td><td>Scegli in Esplora archivio il modello da unire</td></tr>
       <tr><td><span class="ui">Da scheda aperta</span></td><td>Unisci un modello aperto in un&#x27;altra scheda, modifiche non salvate incluse. Con Maiusc lo unisce subito, con i valori predefiniti.</td></tr>
       <tr><td><span class="ui">Riapri opzioni</span></td><td>Annulla l&#x27;ultima unione e riapri le sue opzioni, ogni scelta com&#x27;era</td></tr>
       <tr><td><span class="ui">Gruppi</span></td><td>I modelli uniti in questa scheda, ognuno sotto il proprio nodo ausiliario</td></tr>
@@ -655,7 +655,7 @@
       <tr><td><span class="ui">Posizione</span></td><td>Dove si trova l&#x27;ausiliario del gruppo; digita una posizione per spostarvi il gruppo</td></tr>
       <tr><td><span class="ui">Ruota</span></td><td>Ruota il gruppo attorno al suo ausiliario di questi angoli, in gradi attorno a X, Y e Z</td></tr>
       <tr><td><span class="ui">Scala</span></td><td>Scala il gruppo attorno al suo ausiliario di questo fattore, emettitori inclusi</td></tr>
-      <tr><td><span class="ui">Inquadra</span></td><td>Porta la telecamera sul gruppo</td></tr>
+      <tr><td><span class="ui">Inquadra</span></td><td>Porta la camera sul gruppo</td></tr>
       <tr><td><span class="ui">Appoggia a terra</span></td><td>Sposta il gruppo in modo che il suo punto più basso poggi a terra</td></tr>
     </tbody>
   </table>
@@ -708,7 +708,7 @@
       <tr><td><span class="ui">Riempimento</span></td><td>Il materiale delle facce rotte</td><td></td></tr>
       <tr><td><span class="ui">Vista esplosa</span></td><td>Allontana i pezzi per osservare la rottura. Non cambia nulla.</td><td></td></tr>
       <tr><td><span class="ui">Aggiungi piano</span></td><td>Un altro piano come quello scelto, accanto a esso; se nessuno è scelto, uno attraverso il centro delle mesh</td><td></td></tr>
-      <tr><td><span class="ui">Taglia lo scheletro</span></td><td>Ogni pezzo conserva la sua skin. Il suo osso è una copia dell’osso che ne porta la maggior parte, con copie delle ossa sotto di esso: la fisica muove il pezzo, e dopo il taglio i suoi arti continuano con l’animazione.</td><td></td></tr>
+      <tr><td><span class="ui">Taglia lo scheletro</span></td><td>Ogni pezzo conserva la sua skin. Il suo osso è una copia dell&#x27;osso che ne porta la maggior parte, con copie delle ossa sotto di esso: la fisica muove il pezzo, e dopo il taglio i suoi arti continuano con l&#x27;animazione.</td><td></td></tr>
       <tr><td><span class="ui">Fisso</span></td><td>I pezzi scelti restano: seguono il loro osso durante l&#x27;esplosione e i detriti urtano contro di loro.</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Dinamico</span></td><td>I pezzi scelti volano nell&#x27;esplosione.</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">Sotto un&#x27;altezza</span></td><td>Attiva un piano nella vista: i pezzi il cui punto più basso è sotto restano. Trascina la sua maniglia su e giù.</td><td></td></tr>
@@ -718,8 +718,8 @@
       <tr><td><span class="ui">Forza</span></td><td>La spinta al centro, in g della gravità del gioco. Svanisce fino a zero al raggio.</td><td></td></tr>
       <tr><td><span class="ui">Rilascio</span></td><td>Quando si stacca ogni pezzo. Tutti insieme, o in ordine: prima i più bassi, prima i più alti, o prima i più vicini al centro.</td><td></td></tr>
       <tr><td><span class="ui">Raggio</span></td><td>Fin dove arriva l&#x27;esplosione. Anche la maniglia sulla sua sfera nella vista lo trascina.</td><td></td></tr>
-      <tr><td><span class="ui">Allenta</span></td><td>Quanto l’involucro di collisione di ogni pezzo è più piccolo del pezzo. A 0 i pezzi si incastrano: senza spinta cade solo ciò che nulla sostiene. Oltre, una massa impilata cede in un mucchio, e i pezzi affondano l’uno nell’altro di altrettanto.</td><td></td></tr>
-      <tr><td><span class="ui">Simula</span></td><td>Riproduce l&#x27;esplosione da una registrazione della bozza: ciò che si riproduce è ciò che si fa il bake</td><td></td></tr>
+      <tr><td><span class="ui">Allenta</span></td><td>Quanto l&#x27;involucro di collisione di ogni pezzo è più piccolo del pezzo. A 0 i pezzi si incastrano: senza spinta cade solo ciò che nulla sostiene. Oltre, una massa impilata cede in un mucchio, e i pezzi affondano l&#x27;uno nell&#x27;altro di altrettanto.</td><td></td></tr>
+      <tr><td><span class="ui">Simula</span></td><td>Riproduce l&#x27;esplosione da una registrazione della bozza: ciò che viene riprodotto è ciò che finisce nel bake</td><td></td></tr>
       <tr><td><span class="ui">Conserva le mesh intere, per Aggiorna e Rimuovi</span></td><td>Attivo, le mesh intatte restano nascoste nel file, così Aggiorna le rompe di nuovo e Rimuovi le ripristina. Disattivo, i pezzi portano ciò che li riunisce.</td><td></td></tr>
       <tr><td><span class="ui">Crea frattura</span></td><td>Scrive la frattura nel modello come un unico passo di annullamento</td><td></td></tr>
       <tr><td><span class="ui">Aggiorna</span></td><td>Scrive la bozza sulla frattura aperta, come un unico passo di annullamento</td><td></td></tr>
@@ -733,10 +733,10 @@
   <table>
     <thead><tr><th>Avvio rapido</th><th>Cosa imposta</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Esplosione</span></td><td>Un’esplosione, e tutti i pezzi rilasciati insieme</td></tr>
-      <tr><td><span class="ui">Crollo</span></td><td>Nessuna spinta; i pezzi vengono allentati e si staccano dal basso verso l’alto in 1 s, così la massa cede dalla base</td></tr>
-      <tr><td><span class="ui">Implosione</span></td><td>Una trazione verso il centro; i pezzi si staccano dal centro verso l’esterno in 0,5 s</td></tr>
-      <tr><td><span class="ui">Sgretolamento</span></td><td>Nessuna spinta; i pezzi vengono allentati e si staccano dall’alto verso il basso in 2 s</td></tr>
+      <tr><td><span class="ui">Esplosione</span></td><td>Un&#x27;esplosione, e tutti i pezzi rilasciati insieme</td></tr>
+      <tr><td><span class="ui">Crollo</span></td><td>Nessuna spinta; i pezzi vengono allentati e si staccano dal basso verso l&#x27;alto in 1 s, così la massa cede dalla base</td></tr>
+      <tr><td><span class="ui">Implosione</span></td><td>Una trazione verso il centro; i pezzi si staccano dal centro verso l&#x27;esterno in 0,5 s</td></tr>
+      <tr><td><span class="ui">Sgretolamento</span></td><td>Nessuna spinta; i pezzi vengono allentati e si staccano dall&#x27;alto verso il basso in 2 s</td></tr>
     </tbody>
   </table>
 </div>
@@ -791,23 +791,23 @@
 <h2 id="portrait">Creatore di ritratti</h2>
 <p>Il ritratto di un'unità di Warcraft III, il volto nella console in fondo allo schermo, è il modello visto attraverso la sua prima camera. Il <span class="ui">Creatore di ritratti</span> trasforma la vista nel mirino di quella camera. Disegna la cornice del ritratto nella forma propria del gioco, oscura ciò che ne resta fuori, e illumina il modello come il gioco illumina un ritratto. Muovere la vista muove la camera.</p>
 <figure class="shot">
-  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="Il Creatore di ritratti: la testa e le spalle dell'eroe dentro una cornice luminosa, il resto della vista oscurato, e sotto la cornice la riga Ritratto 0.08 per 0.0856, 144 per 154 px a 1080p. Il pannello ha le sezioni Telecamera, Obiettivo, Posizionamento, Posa e Studio.">
-  <figcaption>Una nuova camera del ritratto sull'eroe. La cornice è la forma del ritratto nel gioco, e la riga sotto di essa ne dà le dimensioni su uno schermo a 1080p. Il gruppo della barra multifunzione ha <span class="ui">Nuova telecamera</span> e <span class="ui">Inquadra soggetto</span>.</figcaption>
+  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="Il Creatore di ritratti: la testa e le spalle dell'eroe dentro una cornice luminosa, il resto della vista oscurato, e sotto la cornice la riga Ritratto 0.08 per 0.0856, 144 per 154 px a 1080p. Il pannello ha le sezioni Camera, Obiettivo, Posizionamento, Posa e Studio.">
+  <figcaption>Una nuova camera del ritratto sull'eroe. La cornice è la forma del ritratto nel gioco, e la riga sotto di essa ne dà le dimensioni su uno schermo a 1080p. Il gruppo della barra multifunzione ha <span class="ui">Nuova camera</span> e <span class="ui">Inquadra soggetto</span>.</figcaption>
 </figure>
-<p>Il mouse manovra direttamente la camera. Nella vista: trascinare con il tasto destro fa ruotare la telecamera attorno al bersaglio, con il sinistro o il centrale la fa scorrere, la rotella la avvicina o la allontana, e Maiusc con la rotella zooma l&#x27;obiettivo. <span class="ui">Annulla</span> riporta indietro uno spostamento.</p>
+<p>Il mouse manovra direttamente la camera. Nella vista: trascinare con il tasto destro fa ruotare la camera attorno al bersaglio, con il sinistro o il centrale la fa scorrere, la rotellina la avvicina o la allontana, e Maiusc con la rotellina zooma l&#x27;obiettivo. <span class="ui">Annulla</span> riporta indietro uno spostamento.</p>
 <h3>I controlli che contano di più</h3>
 <div class="tw">
   <table>
     <thead><tr><th>Controllo</th><th>Cosa fa</th><th>Tasto</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Nuova telecamera</span></td><td>Aggiunge una telecamera puntata su testa e spalle del soggetto, come i ritratti del gioco, e guarda attraverso di essa. Diventa la prima: il gioco guarda attraverso la prima telecamera.</td><td></td></tr>
-      <tr><td><span class="ui">Rendi telecamera del ritratto</span></td><td>Scambia questa telecamera con la prima, così il ritratto del gioco guarda attraverso di essa</td><td></td></tr>
+      <tr><td><span class="ui">Nuova camera</span></td><td>Aggiunge una camera puntata su testa e spalle del soggetto, come i ritratti del gioco, e guarda attraverso di essa. Diventa la prima: il gioco guarda attraverso la prima camera.</td><td></td></tr>
+      <tr><td><span class="ui">Rendi camera del ritratto</span></td><td>Scambia questa camera con la prima, così il ritratto del gioco guarda attraverso di essa</td><td></td></tr>
       <tr><td><span class="ui">Campo visivo (°)</span></td><td>Il campo visivo che il modello memorizza. Il gioco lo restringe alla forma del ritratto, come mostra la vista.</td><td></td></tr>
-      <tr><td><span class="ui">Piano vicino</span><br><span class="ui">Piano lontano</span></td><td>Niente di più vicino alla telecamera viene disegnato. Niente di più lontano dalla telecamera viene disegnato</td><td></td></tr>
-      <tr><td><span class="ui">Posizione</span><br><span class="ui">Bersaglio</span></td><td>Dove si trova la telecamera, in unità del modello. Il punto che la telecamera guarda, in unità del modello</td><td></td></tr>
-      <tr><td><span class="ui">Inquadra soggetto</span></td><td>Punta la telecamera sulla testa del soggetto dalla direzione attuale, abbastanza vicino perché testa e spalle riempiano il ritratto</td><td class="keys"><kbd>Z</kbd></td></tr>
-      <tr><td><span class="ui">Di fronte</span></td><td>Mette la telecamera proprio davanti al bersaglio, alla sua altezza e alla stessa distanza</td><td></td></tr>
-      <tr><td><span class="ui">In piano</span></td><td>Alza o abbassa la telecamera all&#x27;altezza del bersaglio, mantenendo distanza e direzione</td><td></td></tr>
+      <tr><td><span class="ui">Piano vicino</span><br><span class="ui">Piano lontano</span></td><td>Niente di più vicino alla camera viene disegnato. Niente di più lontano dalla camera viene disegnato</td><td></td></tr>
+      <tr><td><span class="ui">Posizione</span><br><span class="ui">Bersaglio</span></td><td>Dove si trova la camera, in unità del modello. Il punto che la camera guarda, in unità del modello</td><td></td></tr>
+      <tr><td><span class="ui">Inquadra soggetto</span></td><td>Punta la camera sulla testa del soggetto dalla direzione attuale, abbastanza vicino perché testa e spalle riempiano il ritratto</td><td class="keys"><kbd>Z</kbd></td></tr>
+      <tr><td><span class="ui">Di fronte</span></td><td>Mette la camera proprio davanti al bersaglio, alla sua altezza e alla stessa distanza</td><td></td></tr>
+      <tr><td><span class="ui">In piano</span></td><td>Alza o abbassa la camera all&#x27;altezza del bersaglio, mantenendo distanza e direzione</td><td></td></tr>
       <tr><td><span class="ui">Sequenza</span></td><td>L&#x27;animazione che il soggetto riproduce</td><td></td></tr>
       <tr><td><span class="ui">Scelta del gioco</span></td><td>Riproduce ciò che riproduce il ritratto del gioco: Portrait, o Stand se il modello non ne ha</td><td></td></tr>
       <tr><td><span class="ui">Parla</span></td><td>Riproduce Portrait Talk, che il gioco riproduce mentre l&#x27;unità parla</td><td></td></tr>
@@ -819,10 +819,10 @@
 </div>
 <h3>Come procede il lavoro</h3>
 <ol>
-  <li>Se il modello non ha camere, o la sua prima camera non è stata fatta per un ritratto, premi <span class="ui">Nuova telecamera</span>. La nuova camera punta su testa e spalle e diventa la prima.</li>
+  <li>Se il modello non ha camere, o la sua prima camera non è stata fatta per un ritratto, premi <span class="ui">Nuova camera</span>. La nuova camera punta su testa e spalle e diventa la prima.</li>
   <li>Sotto <span class="ui">Posa</span>, scegli che cosa fa l'unità nel suo ritratto: <span class="ui">Scelta del gioco</span> riproduce ciò che riproduce il gioco, e <span class="ui">Parla</span> ciò che riproduce mentre l'unità parla.</li>
   <li>Componi l'inquadratura. Orbita, scorri e avvicinati con il mouse, oppure usa <span class="ui">Inquadra soggetto</span>, <span class="ui">Di fronte</span> e <span class="ui">In piano</span>. I pulsanti sotto <span class="ui">Campo visivo (°)</span> impostano l'obiettivo in base alla sua lunghezza focale.</li>
-  <li>Per guardare attraverso un'altra delle camere del modello, sceglila nella casella in cima a <span class="ui">Telecamera</span>. Quella segnata <span class="ui">(ritratto)</span> è quella del gioco. <span class="ui">Rendi telecamera del ritratto</span> dà quel posto alla camera attraverso cui stai guardando.</li>
+  <li>Per guardare attraverso un'altra delle camere del modello, sceglila nella casella in cima a <span class="ui">Camera</span>. Quella segnata <span class="ui">(ritratto)</span> è quella del gioco. <span class="ui">Rendi camera del ritratto</span> dà quel posto alla camera attraverso cui stai guardando.</li>
 </ol>
 <div class="note"><p><strong>Un file di ritratto accanto al modello vince.</strong> Quando accanto al modello c'è un file con lo stesso nome che termina in <code>_Portrait</code>, il gioco mostra invece quel file nel ritratto, ed è la sua camera quella che conta. Il pannello lo dice quando ne trova uno. E una camera appesa a un nodo, o con dei nodi appesi a essa, si può spostare solo in <a href="nodes.html">Nodi</a>.</p></div>
 

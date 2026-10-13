@@ -334,7 +334,7 @@
       <tr><td><span class="ui">Aggiungi vincolo</span></td><td>La scheda <span class="ui">Modifica</span> del pannello <span class="ui">Nodo</span>, in <span class="ui">Nodi</span></td><td>Un vincolo che guida questo nodo a partire da altri nodi; aggiungi sotto le sue sorgenti</td><td></td></tr>
       <tr><td>La spunta accanto a una sorgente</td><td>Una riga sotto <span class="ui">Sorgenti</span>, nella stessa scheda</td><td>Le sorgenti portano il nodo miscelate secondo i loro valori, che sommano al massimo 1 nell&#x27;ordine della lista; il genitore proprio porta il resto. Ogni animazione anima Attivo nell&#x27;Editor curve</td><td></td></tr>
       <tr><td><span class="ui">Imposta chiave</span></td><td>La timeline sotto la vista, in <span class="ui">Animazioni</span></td><td>Crea chiavi per i nodi selezionati dove si trovano ora, sui canali mostrati dal filtro</td><td class="keys"><kbd>K</kbd></td></tr>
-      <tr><td><span class="ui">Copia chiave</span></td><td>La timeline sotto la vista, in <span class="ui">Animazioni</span></td><td>Copia la posa dei nodi selezionati da un altro istante o da un&#x27;altra animazione in una chiave alla testina. La finestra si apre sull&#x27;ultima sorgente da cui si è copiato.</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Copia chiave</span></td><td>La timeline sotto la vista, in <span class="ui">Animazioni</span></td><td>Copia la posa dei nodi selezionati da un altro istante o da un&#x27;altra animazione in una chiave alla testina. La finestra si apre sull&#x27;ultima origine da cui si è copiato.</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Multicopia chiavi</span></td><td>La timeline sotto la vista, in <span class="ui">Animazioni</span></td><td>Copia la posa dei nodi selezionati da un istante a più istanti in una volta: l&#x27;inizio, la fine o un istante a scelta in ogni animazione spuntata.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Maiusc</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Elenco</span></td><td>Il gruppo <span class="ui">Selezione</span> della barra multifunzione</td><td>Seleziona da un elenco di tutti i nodi del modello: scegli le righe nell&#x27;albero (Ctrl e Maiusc aggiungono), poi Seleziona.</td><td class="keys"><kbd>L</kbd></td></tr>
       <tr><td><span class="ui">Simula</span></td><td>Il gruppo <span class="ui">Modalità</span> della barra multifunzione, in <span class="ui">Fisica</span></td><td>Riproduce una clip con la sua fisica e mostra quali corpi guida la simulazione, e quando.</td><td></td></tr>
@@ -430,7 +430,7 @@
 <h2 id="copy">6. L'animazione successiva: <span class="ui">Copia chiave</span></h2>
 <ol>
   <li>Apri la casella all'estremità sinistra della timeline, che dice <code>Stand 1</code>, e scegli <code>Stand 2</code>. Il contatore dice «0 / 148». La spada è di nuovo fuori dal pugno, e nel pannello <span class="ui">Posizione</span> è tornata a 0. La presa del passo 5 è una chiave, e una chiave appartiene a una sola animazione.</li>
-  <li>Premi <span class="ui">Copia chiave</span>, il primo pulsante a destra di <span class="ui">Imposta chiave</span> (<kbd>Maiusc</kbd>+<kbd>K</kbd>): «Copia la posa dei nodi selezionati da un altro istante o da un&#x27;altra animazione in una chiave alla testina. La finestra si apre sull&#x27;ultima sorgente da cui si è copiato.»</li>
+  <li>Premi <span class="ui">Copia chiave</span>, il primo pulsante a destra di <span class="ui">Imposta chiave</span> (<kbd>Maiusc</kbd>+<kbd>K</kbd>): «Copia la posa dei nodi selezionati da un altro istante o da un&#x27;altra animazione in una chiave alla testina. La finestra si apre sull&#x27;ultima origine da cui si è copiato.»</li>
 </ol>
 <div class="cols">
   <figure class="cut">
@@ -457,14 +457,14 @@
 </ol>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="La finestra Multicopia chiavi: Stand 1 come origine al fotogramma 0, e sotto Destinazioni una tabella di animazioni con le colonne Inizio, Fine e Tempo (fotogramma), ogni riga spuntata sotto Inizio, la scritta Posizioni: 21, animazioni: 21, le spunte Posizione e Rotazione, e i pulsanti OK e Annulla.">
+    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="La finestra Multicopia chiavi: Stand 1 come origine al fotogramma 0, e sotto Destinazioni una tabella di animazioni con le colonne Inizio, Fine e Tempo (fotogramma), ogni riga spuntata sotto Inizio, la scritta Punti: 21, animazioni: 21, le spunte Posizione e Rotazione, e i pulsanti OK e Annulla.">
     <figcaption>La finestra, con le spunte messe e fatta scorrere fino alla fine del suo elenco.</figcaption>
   </figure>
   <div>
     <ol start="3">
       <li>Questa finestra si apre sull'ultima origine da cui è stata presa una copia, quindi <span class="ui">Origine</span> dice già <code>Stand 1</code>, al fotogramma 0. Sotto <span class="ui">Destinazioni</span> c'è una tabella con una riga per ogni animazione e tre posizioni in cui vi può andare una chiave: il suo <span class="ui">Inizio</span>, la sua <span class="ui">Fine</span>, e un tempo che digiti tu.</li>
-      <li>La prima riga, <span class="ui">Tutte le mostrate</span>, spunta un'intera colonna. Spunta il suo <span class="ui">Inizio</span>. La scritta sotto la tabella passa da «Spunta dove va la chiave.» a «Posizioni: 23, animazioni: 23».</li>
-      <li>Togli la spunta a <code>Stand 1</code>, che è l'origine stessa, e a <code>Stand 2</code>, che ha già la sua chiave. La scritta dice «Posizioni: 21, animazioni: 21». Premi <span class="ui">OK</span>. <code>Stand 4</code> mostra la spada nel pugno, e così ogni animazione dell'elenco.</li>
+      <li>La prima riga, <span class="ui">Tutte le mostrate</span>, spunta un'intera colonna. Spunta il suo <span class="ui">Inizio</span>. La scritta sotto la tabella passa da «Spunta dove va la chiave.» a «Punti: 23, animazioni: 23».</li>
+      <li>Togli la spunta a <code>Stand 1</code>, che è l'origine stessa, e a <code>Stand 2</code>, che ha già la sua chiave. La scritta dice «Punti: 21, animazioni: 21». Premi <span class="ui">OK</span>. <code>Stand 4</code> mostra la spada nel pugno, e così ogni animazione dell'elenco.</li>
     </ol>
   </div>
 </div>
@@ -549,7 +549,7 @@
 </div>
 <ul>
   <li><strong>In arancione:</strong> «Wep01_L0_0_jnt è Dinamico fuori da un ragdoll: si muove solo nella Prova e dove una clip lo imposta.» Il corpo della spada non appartiene ad alcun ragdoll, quindi nulla lo lascia cadere da sé. Cade dove un'animazione lo accende, e il passo 12 mostra quella che lo fa.</li>
-  <li><strong>In grigio, e nuova dal passo 3:</strong> «Wep01_L0_0_jnt è mosso da un corpo e guidato da un vincolo: una cottura azzera il peso del vincolo dove il corpo si muove.» È un'informazione, ed è il piano: dove la spada ce l'ha la fisica, il bake spegnerà il collegamento.</li>
+  <li><strong>In grigio, e nuova dal passo 3:</strong> «Wep01_L0_0_jnt è mosso da un corpo e guidato da un vincolo: un bake azzera il peso del vincolo dove il corpo si muove.» È un'informazione, ed è il piano: dove la spada ce l'ha la fisica, il bake spegnerà il collegamento.</li>
   <li><strong><span class="ui">Clip con bake non aggiornate</span> (22).</strong> L'esempio aveva già ricevuto un bake, e arriva con quei bake non aggiornati. Il passo 13 li rifà, con dentro il collegamento. Le sezioni ripiegabili sopra questa riguardano com'è costruito il ragdoll. C'erano già quando il file è stato aperto, e possono restare.</li>
 </ul>
 <div class="note"><p><strong>Crearli è un'altra pagina.</strong> <a href="physics.html">Fisica</a> dice come si crea un ragdoll per un'intera figura con una sola pressione, come si mette un corpo su un singolo osso, e che cosa significano i suoi stati.</p></div>
@@ -601,7 +601,7 @@
       <li><strong><span class="ui">Con bake</span></strong>, dove la riga diceva <span class="ui">Con bake, non aggiornato</span>. Anche la sezione ripiegabile <span class="ui">Clip con bake non aggiornate</span> è sparita dall'elenco dei problemi.</li>
       <li><strong>«19 nodi · 2831 chiavi · errore max 0.122»</strong>, sotto <span class="ui">Risultato</span>, è la parte di questa animazione: le diciotto ossa del ragdoll e quello della spada.</li>
     </ul>
-    <div class="note"><p><strong>Un bake si può annullare e rifare.</strong> <span class="ui">Annulla bake</span>: «Ripristina le chiavi sostituite dal bake.» E una modifica al collegamento o alle chiavi della spada fatta dopo rende di nuovo l'animazione non aggiornata, e a questo risponde <span class="ui">Rifai bake</span>: «Ripristina le chiavi sostituite dall&#x27;ultimo bake, riesegue la clip e la bake di nuovo.»</p></div>
+    <div class="note"><p><strong>Un bake si può annullare e rifare.</strong> <span class="ui">Annulla bake</span>: «Ripristina le chiavi sostituite dal bake.» E una modifica al collegamento o alle chiavi della spada fatta dopo rende di nuovo l'animazione non aggiornata, e a questo risponde <span class="ui">Rifai bake</span>: «Ripristina le chiavi sostituite dall&#x27;ultimo bake, riesegue la clip e ne rifà il bake.»</p></div>
   </div>
 </div>
 

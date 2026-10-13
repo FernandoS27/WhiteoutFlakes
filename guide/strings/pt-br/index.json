@@ -67,7 +67,7 @@
   "ribbon.playback": "{{UI:toolbar.play}} ou {{UI:toolbar.pause}}, e {{UI:toolbar.restart}}.",
   "ribbon.scene": "{{UI:toolbar.animation}}: qual das animações do modelo é reproduzida. O grupo não aparece para um modelo que não tem nenhuma.",
   "ribbon.look": "{{UI:toolbar.team}}, a cor que vestem as partes do modelo com cor do time, e {{UI:toolbar.lighting}}. Um modelo do Warcraft III, do World of Warcraft ou do Diablo III acrescenta aqui os seus próprios controles.",
-  "ribbon.tools": "{{UI:ribbon.explorer}} abre o Explorador de armazenamento, e {{UI:menu.settings}}, as configurações.",
+  "ribbon.tools": "{{UI:ribbon.explorer}} abre o Explorador de Armazenamento, e {{UI:menu.settings}}, as configurações.",
   "h.tooltips": "Dicas de ferramenta",
   "ribbon.tip": "Pare o ponteiro sobre um controle e uma dica diz o que ele faz. Quando o comando tem uma tecla, a última linha da dica a nomeia, como ela está atribuída agora. Muitos botões dos espaços de trabalho de edição são um ícone sem nenhuma palavra, e é na dica que estão os nomes deles.",
   "alt.tooltip": "A faixa de opções do espaço de trabalho Malha com o ponteiro sobre um botão de ícone; uma dica abaixo dele traz Extrudar, uma frase sobre o que ele faz e Atalho: Shift+E.",
@@ -105,7 +105,7 @@
   "panels.p3": "As janelas que um espaço de trabalho abre têm a mesma barra de título: Minimizar, Maximizar, que ocupa a vista inteira, e Fechar. Um clique duplo no título maximiza uma janela e a restaura. Duas janelas se encaixam na borda esquerda da vista em vez de flutuar: o Editor UV e o Editor TVAnim. O programa lembra como tudo foi deixado. {{UI:menu.preferences}} ▸ {{UI:menu.preferences.interface}} devolve um painel, todas as janelas ou o layout inteiro ao estado inicial.",
 
   "h.open": "Abrir um modelo",
-  "open.p1": "{{UI:menu.file.open}} no menu Arquivo, {{UI:ribbon.open}} na faixa de opções e {{KEY:file_open}} pedem, todos, um arquivo. O Explorador de armazenamento abre um modelo direto dos arquivos de pacote de um jogo. Iniciado sem nenhum arquivo, o programa pede um.",
+  "open.p1": "{{UI:menu.file.open}} no menu Arquivo, {{UI:ribbon.open}} na faixa de opções e {{KEY:file_open}} pedem, todos, um arquivo. O Explorador de Armazenamento abre um modelo direto dos arquivos de pacote de um jogo. Iniciado sem nenhum arquivo, o programa pede um.",
   "th.files": "Arquivos",
   "th.what": "O que são",
   "open.wc3": "Modelos do Warcraft III, clássicos e Reforged.",

@@ -333,8 +333,8 @@
     <thead><tr><th>工具</th><th>位置</th><th>程式對它的說明</th><th>按鍵</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">動畫移轉</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>從其他模型引入內容。動畫移轉會在本模型的骨架上播放另一個模型的動畫：選擇模型和要移轉的內容，並在下方檢查哪個節點驅動哪個節點。</td><td></td></tr>
-      <tr><td><span class="ui">動畫圖層</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視區顯示的結果烘焙為新動畫。</td><td></td></tr>
-      <tr><td><span class="ui">精簡關鍵影格</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>刪除那些即使去掉，也不會讓模型所畫的任何東西在任何一格中移動超過容差的關鍵影格。視埠顯示結果；只有按下套用後模型才會改變。</td><td></td></tr>
+      <tr><td><span class="ui">動畫圖層</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視顯示的結果烘焙為新動畫。</td><td></td></tr>
+      <tr><td><span class="ui">精簡關鍵影格</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>刪除那些即使去掉，也不會讓模型所畫的任何東西在任何一格中移動超過容差的關鍵影格。檢視顯示結果；只有按下套用後模型才會改變。</td><td></td></tr>
       <tr><td><span class="ui">清單</span></td><td><span class="ui">動畫</span>中，功能區的<span class="ui">選取</span>群組</td><td>從模型所有節點的清單中選取：在樹狀結構中挑選列（Ctrl 與 Shift 可加選），再按「選取」。</td><td class="keys"><kbd>L</kbd></td></tr>
       <tr><td><span class="ui">設定關鍵影格</span></td><td><span class="ui">動畫</span>中，檢視下方的時間軸</td><td>在所選節點目前的位置為其設定關鍵影格，作用於篩選器顯示的通道</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">複製關鍵影格</span></td><td><span class="ui">動畫</span>中，檢視下方的時間軸</td><td>把所選節點在另一時間或另一動畫中的姿勢複製為播放頭處的關鍵影格。視窗會以上次複製所用的來源開啟。</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
@@ -381,7 +381,7 @@
 <p>動畫來自另一個模型，也就是來源模型。這裡用的是劍聖，獸人的英雄。它的骨架和騎士的骨架屬於同一個家族：兩者的骨骼大多同名。</p>
 <ol>
   <li>在側邊欄上選擇<span class="ui">工坊</span>。它的面板一開啟，顯示的是<span class="ui">工具</span>選擇框裡的第一個工具，<span class="ui">動畫移轉</span>，並寫著：「尚未選擇模型。」如果面板停在另一個工具上，也就是先前用過的那個，就在那個選擇框裡選擇<span class="ui">動畫移轉</span>。</li>
-  <li>按<span class="ui">從儲存中選擇</span>：「開啟儲存瀏覽器，按兩下其中的模型（.mdx、.mdl、.m2 或 .m3）以取得其動畫。其材質和動畫檔案從同一儲存中讀取。」<span class="ui">儲存空間瀏覽器</span>會在檢視上方開啟，面板裡也有一行說明它在等什麼：「在儲存瀏覽器中按兩下一個模型，將其用作來源模型。」</li>
+  <li>按<span class="ui">從儲存空間選擇</span>：「開啟儲存空間瀏覽器，按兩下其中的模型（.mdx、.mdl、.m2 或 .m3）以取得其動畫。其貼圖和動畫檔案從同一儲存空間讀取。」<span class="ui">儲存空間瀏覽器</span>會在檢視上方開啟，面板裡也有一行說明它在等什麼：「在儲存空間瀏覽器中按兩下一個模型，將其用作來源模型。」</li>
   <li>找到劍聖的檔案。錄影中，瀏覽器開啟時就在上次使用的位置，也就是這個檔案上。要從頭走到那裡，就在標著「Game」的選擇框裡選擇 Warcraft III，並在寫著「Filter」的輸入框裡輸入 <code>heroblademaster</code>。樹狀結構只留下含有相符項目的資料夾。展開 <code>_de.w3mod</code>，再依序展開 <code>units</code>、<code>orc</code> 和 <code>heroblademaster</code>，然後按一下 <code>heroblademaster.mdx</code>：瀏覽器的右側會顯示路徑和模型。</li>
 </ol>
 <figure class="cut">
@@ -394,9 +394,9 @@
 </ol>
 <figure class="clip">
   <a href="../img/attack-donor-play.webp"><img src="../img/attack-donor.webp" width="1280" height="740" loading="lazy" alt="已選好來源模型的「工坊」：檢視中的騎士擺著不屬於它自己的姿勢，雙腳分開，劍平舉在腰際，右手舉在頭旁；面板寫著 heroblademaster、167 個節點和 16 個動畫，下方是一份全部勾選的動畫清單。"></a>
-  <figcaption><span class="ui">工坊</span>、<span class="ui">從儲存中選擇</span>、按兩下，然後是面板裡的來源模型。</figcaption>
+  <figcaption><span class="ui">工坊</span>、<span class="ui">從儲存空間選擇</span>、按兩下，然後是面板裡的來源模型。</figcaption>
 </figure>
-<div class="note"><p><strong>另外兩個入口。</strong><span class="ui">選擇模型</span>從磁碟取用模型檔案：「從中取得動畫的 .wem、.mdx、.mdl、.m3、.m2、暗黑破壞神 III 的 .acr 或 .app，或 glTF 檔案。」<span class="ui">從已開啟的分頁</span>則取用在程式另一個分頁中開啟的模型。手邊沒有遊戲時，兩者都派得上用場。</p></div>
+<div class="note"><p><strong>另外兩個入口。</strong><span class="ui">選擇模型</span>從磁碟取用模型檔案：「從中取得動畫的 .wem、.mdx、.mdl、.m3、.m2、Diablo III 的 .acr 或 .app，或 glTF 檔案。」<span class="ui">從已開啟的分頁</span>則取用在程式另一個分頁中開啟的模型。手邊沒有遊戲時，兩者都派得上用場。</p></div>
 
 <h2 id="transfer">3. 試看、挑選、移轉</h2>
 <ol>
@@ -410,7 +410,7 @@
 <ol start="3">
   <li>勾選 <code>Attack 1</code> 前面的核取方塊。在清單上滾動滑鼠滾輪，直到往下幾列的 <code>Attack 2</code> 進入視野，也勾選它的核取方塊。錄影沒有先看就勾選了第二個。先按一下它的名稱，只多花兩秒，就能看到要帶走的是什麼。</li>
   <li>其餘的維持原樣：<span class="ui">新增</span>，以及<span class="ui">根運動</span>、<span class="ui">匹配綁定姿勢</span>和<span class="ui">縮放關鍵影格</span>上的勾選。</li>
-  <li>按<span class="ui">移轉</span>：「移轉動畫，作為一步復原。」按鈕下方有一行回應，分頁名稱上多了一個圓點，表示有尚未儲存的變更，功能區裡的<span class="ui">復原</span>也亮了起來。</li>
+  <li>按<span class="ui">移轉</span>：「移轉動畫，只佔一步復原。」按鈕下方有一行回應，分頁名稱上多了一個圓點，表示有尚未儲存的變更，功能區裡的<span class="ui">復原</span>也亮了起來。</li>
 </ol>
 <figure class="clip">
   <a href="../img/attack-transfer-play.webp"><img src="../img/attack-transfer.webp" width="1280" height="785" loading="lazy" alt="移轉之後的「工坊」：騎士壓低身子，處於借來的攻擊動畫中，分頁名稱旁有一個圓點，功能區裡的「復原」亮著，面板的清單中 Attack 2 已勾選，「移轉」按鈕下方有兩行灰色的結果。"></a>
@@ -460,17 +460,17 @@
 <h2 id="layer">5. 把架勢疊上去</h2>
 <ol>
   <li>開啟<span class="ui">新增圖層</span>，選擇靠近清單結尾的 <code>Stand Ready 1</code>。攻擊不見了，騎士擺著它的架勢站著呼吸。圖層剛新增時權重為 1，疊上每一條軌道，涵蓋它的整個長度：它把主動畫完全蓋住了。</li>
-  <li>按橫條讀數旁邊的方形按鈕，<span class="ui">符合</span>：「將所有條放入條帶。滾輪縮放；Shift+滾輪或滑鼠中鍵平移」。現在尺規延伸到 1.5 s，三道長條都完整顯示。主動畫的那道在 1.167 s 結束。圖層和新動畫的在 1.5 s 結束，也就是 <code>Stand Ready 1</code> 的長度。</li>
+  <li>按橫條讀數旁邊的方形按鈕，<span class="ui">框顯</span>：「將所有長條放入橫條。滾輪縮放；Shift+滾輪或滑鼠中鍵平移」。現在尺規延伸到 1.5 s，三道長條都完整顯示。主動畫的那道在 1.167 s 結束。圖層和新動畫的在 1.5 s 結束，也就是 <code>Stand Ready 1</code> 的長度。</li>
   <li>把圖層長條的右端往左拖，拖到主動畫長條的末端。拖曳時，指標處的標籤會顯示長條的長度。它寫著 1.167 s 時就放開。<span class="ui">長度</span>又寫著 1167 ms 了，面板頂端和圖層自己的那幾列都是。</li>
 </ol>
 <figure class="clip">
   <a href="../img/attack-layer-play.webp"><img src="../img/attack-layer.webp" width="1280" height="785" loading="lazy" alt="有一個圖層的「動畫圖層」：騎士擺著架勢站得筆直，面板列出圖層 Stand Ready 1 和它的各列，以及一張只有一條水平線的權重圖表，橫條上有紅、紫、橘三道長條，在延伸到 1.5 的尺規上都結束於 1.167。"></a>
-  <figcaption><span class="ui">新增圖層</span>、<span class="ui">符合</span>，再把圖層的長條截到攻擊動畫的長度。</figcaption>
+  <figcaption><span class="ui">新增圖層</span>、<span class="ui">框顯</span>，再把圖層的長條截到攻擊動畫的長度。</figcaption>
 </figure>
 <ul>
   <li><strong><span class="ui">動畫</span>和<span class="ui">軌道</span></strong>：圖層播放的動畫，以及它疊上其中哪些軌道。後者維持在<span class="ui">所有軌道</span>。</li>
   <li><strong><span class="ui">開始</span>、<span class="ui">長度</span>和<span class="ui">速度</span></strong>：橫條上的那道長條，以數字表示。圖層建立時，<span class="ui">重複</span>就是勾選的：「超過一個週期後動畫從頭重新播放；關閉時保持最後一格」。</li>
-  <li><strong><span class="ui">淡入</span>和<span class="ui">淡出</span></strong>：「該圖層在條開始處緩入、結束處緩出所用的時間，疊加在權重之上」。兩者都維持在 0。它們讓圖層在開始處淡入、在結束處淡出，而這個圖層要的正好相反：要它在兩端，而不是在兩端之間。</li>
+  <li><strong><span class="ui">淡入</span>和<span class="ui">淡出</span></strong>：「該圖層在長條開始處緩入、結束處緩出所用的時間，疊加在權重之上」。兩者都維持在 0。它們讓圖層在開始處淡入、在結束處淡出，而這個圖層要的正好相反：要它在兩端，而不是在兩端之間。</li>
   <li><strong><span class="ui">權重</span></strong>：一張圖表，畫出圖層的權重在新動畫整個長度上的變化。圖層剛新增時，它是一條位於 1.0 的水平線，只有開頭的一個關鍵影格。步驟 6 會塑造它的形狀。</li>
 </ul>
 
@@ -518,7 +518,7 @@
 <p>檢視中播放的東西，是在你觀看的當下算出來的。烘焙則把它寫進模型，成為和其他動畫並列的一個新動畫。</p>
 <ol>
   <li>面板底部的<span class="ui">烘焙</span>底下，有一個欄位放著新動畫將得到的名稱：<code>Attack 1 分層</code>。拖曳選取其中 <code>Attack 1</code> 後面的部分，輸入 <code>New</code>，讓它寫成 <code>Attack 1 New</code>。</li>
-  <li>按<span class="ui">烘焙為新動畫</span>：「將檢視區在整個長度內顯示的內容寫入新動畫，只佔一步復原。各圖層保留，可再次烘焙」。</li>
+  <li>按<span class="ui">烘焙為新動畫</span>：「將檢視在整個長度內顯示的內容寫入新動畫，只佔一步復原。各圖層保留，可再次烘焙」。</li>
   <li>按鈕下方有一行回應：「已烘焙「Attack 1 New」：181 條軌道，6444 個關鍵影格」。</li>
 </ol>
 <figure class="clip">
@@ -572,7 +572,7 @@
 <p>烘焙寫出的關鍵影格很密：分別是 6444 個和 6155 個，各自只是一秒多一點的動作。這麼多沒辦法手動處理，而且其中大多數說的，旁邊的關鍵影格都已經說過了。</p>
 <ol>
   <li>開啟<span class="ui">工具</span>選擇框，選擇<span class="ui">精簡關鍵影格</span>。不必按任何東西，它就會開始。面板寫著「正在精簡關鍵影格」，視窗頂端的選單旁邊有一道進度條逐漸填滿，幾秒鐘之後結果就出來了。</li>
-  <li>讀一讀：「關鍵影格: 40186 -&gt; 26202 (減少 34.8%)」，下方是「最大位移 0.5065 單位 (高度的 0.407%)，RMS 0.0490」。算的是模型裡的每一個動畫，而不只是那兩個新動畫，因為<span class="ui">範圍</span>設為<span class="ui">全部動畫</span>。檢視中的騎士是精簡後的，它身上到處都是的小圓圈，標出的是移動超過容差一半的點。</li>
+  <li>讀一讀：「關鍵影格: 40186 -&gt; 26202 (減少 34.8%)」，下方是「最大位移 0.5065 單位（高度的 0.407%），RMS 0.0490」。算的是模型裡的每一個動畫，而不只是那兩個新動畫，因為<span class="ui">範圍</span>設為<span class="ui">全部動畫</span>。檢視中的騎士是精簡後的，它身上到處都是的小圓圈，標出的是移動超過容差一半的點。</li>
   <li>按<span class="ui">套用</span>：「將精簡結果作為一步寫入模型，可用復原還原。」按鈕下方有一行寫著：「已將 40186 個關鍵影格精簡為 26202 個；沒有東西移動超過 0.5065 單位。」</li>
   <li>接著工具會依模型現在的樣子重新測量，並提議再減一點：從 26202 個關鍵影格減到 25170 個。錄影對這個提議也按了<span class="ui">套用</span>，下一個提議也按了，從 25170 減到 24757。第四個，從 24757 減到 24592，它就擱著不動了。</li>
 </ol>
@@ -582,7 +582,7 @@
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/attack-reduced.webp" width="560" height="935" loading="lazy" alt="顯示第一個結果的「精簡關鍵影格」面板：「容差」0.411% = 0.512 單位；「搜尋」設為「均衡」，「度量」設為「骨架」；「重新擬合曲線切線」已勾選；「範圍」設為「全部動畫」；「關鍵影格: 40186 -&gt; 26202 (減少 34.8%)」；「最大位移 0.5065 單位 (高度的 0.407%)，RMS 0.0490」；「顯示」設為「精簡後」；「套用」按鈕；以及一張表格，列出各骨骼精簡前後的關鍵影格數，髖部的甲片和羽飾排在最前面。">
+    <img src="../img/attack-reduced.webp" width="560" height="935" loading="lazy" alt="顯示第一個結果的「精簡關鍵影格」面板：「容差」0.411% = 0.512 單位；「搜尋」設為「均衡」，「度量」設為「骨架」；「重新擬合曲線切線」已勾選；「範圍」設為「全部動畫」；「關鍵影格: 40186 -&gt; 26202 (減少 34.8%)」；「最大位移 0.5065 單位（高度的 0.407%），RMS 0.0490」；「顯示」設為「精簡後」；「套用」按鈕；以及一張表格，列出各骨骼精簡前後的關鍵影格數，髖部的甲片和羽飾排在最前面。">
     <figcaption>第一個結果。</figcaption>
   </figure>
   <div>
@@ -617,7 +617,7 @@
 <h2 id="hands">12. 雙手握劍，從頭到尾</h2>
 <p>那是影格 0。再往後，烘焙留下的是另一回事。連結的份額不會混合。圖層的權重超過一半的地方，烘焙採用圖層的份額，每隻手各一半。低於一半的地方，它採用攻擊動畫的份額，而那就是上一篇教學的勾選項：全部歸左手。所以兩條來源軌道烘焙出來是階梯狀的，在揮擊的中段，右拳雖然握著劍柄，卻什麼都沒承載。</p>
 <ol>
-  <li>在面板中，按 <code>連結 1 · arm_L0_en</code> 那一列右端的鉛筆：「在獨立視窗中開啟此軌跡的曲線」。一個小視窗會開啟，只顯示這一條軌道。那條線位於 0.5，在 0.091 s 跳升到 1.0，又在 1.088 s 跳回 0.5。</li>
+  <li>在面板中，按 <code>連結 1 · arm_L0_en</code> 那一列右端的鉛筆：「在獨立視窗中開啟此軌道的曲線」。一個小視窗會開啟，只顯示這一條軌道。那條線位於 0.5，在 0.091 s 跳升到 1.0，又在 1.088 s 跳回 0.5。</li>
   <li>拖曳出一個方框，圈住 0.091 s 的那個關鍵影格。圖表下方的欄位顯示它的時間和值，0.091 和 1.000。按 <kbd>Del</kbd>。</li>
   <li>拖曳出一個方框，圈住 1.088 s 的最後一個關鍵影格，再按一次 <kbd>Del</kbd>。只剩下一個關鍵影格，也就是開頭的 0.5，那條線也變平了。關閉這個視窗。</li>
 </ol>
@@ -734,11 +734,11 @@
 <h2 id="between">16. 中間的影格</h2>
 <ol>
   <li>把播放頭拖到兩個抬過的影格之間。到了 29，靴子又在線的下方了。腿上的每根骨骼大約每兩個影格就有一個自己的關鍵影格，在 26 和 34 設定的姿勢，管不住兩者之間的影格。</li>
-  <li>把指標停在操控器的中心，按一下右鍵而不拖曳。輪盤會開啟。選擇<span class="ui">擴充鏈結</span>。選取範圍從腳的骨骼沿著腿往上擴展到髖部，面板寫著「已選取 6 個節點。選取一個以查看其軌跡。」，時間軸現在顯示的是全部六個的關鍵影格。</li>
+  <li>把指標停在操控器的中心，按一下右鍵而不拖曳。輪盤會開啟。選擇<span class="ui">擴展骨骼鏈</span>。選取範圍從腳的骨骼沿著腿往上擴展到髖部，面板寫著「已選取 6 個節點。選取一個以查看其軌道。」，時間軸現在顯示的是全部六個的關鍵影格。</li>
 </ol>
 <figure class="clip">
   <a href="../img/attack-chain-play.webp"><img src="../img/attack-chain.webp" width="1280" height="606" loading="lazy" alt="從側面看到的前腿，整條腿都已選取，從腳踝到髖部畫成粉紅色，下方的時間軸上排滿了旋轉關鍵影格。"></a>
-  <figcaption>影格 29、輪盤，然後<span class="ui">擴充鏈結</span>。</figcaption>
+  <figcaption>影格 29、輪盤，然後<span class="ui">擴展骨骼鏈</span>。</figcaption>
 </figure>
 <ol start="3">
   <li>在時間軸上拖曳出一個方框，圈住 28 和 30 上的關鍵影格，它們位於抬過的影格 26 和 34 之間。它們會變成白色。按 <kbd>Del</kbd>。</li>
@@ -749,7 +749,7 @@
   <figcaption>框住抬過的影格之間的關鍵影格，再按 <kbd>Del</kbd>。</figcaption>
 </figure>
 <ol start="5">
-  <li>沿著弓步繼續往後做。到了影格 42，靴子又稍微低於那條線。在檢視的空白處按一下取消選取，在腳上按一下，把它抬起來，「Z +3.34」。開啟輪盤選<span class="ui">擴充鏈結</span>，再清除 44 和 46 上的關鍵影格。影格 50 也一樣：「Z +3.46」。</li>
+  <li>沿著弓步繼續往後做。到了影格 42，靴子又稍微低於那條線。在檢視的空白處按一下取消選取，在腳上按一下，把它抬起來，「Z +3.34」。開啟輪盤選<span class="ui">擴展骨骼鏈</span>，再清除 44 和 46 上的關鍵影格。影格 50 也一樣：「Z +3.46」。</li>
 </ol>
 <figure class="clip">
   <a href="../img/attack-lunge-play.webp"><img src="../img/attack-lunge.webp" width="1280" height="606" loading="lazy" alt="最後一次抬起之後、影格 50 時的雙腿：前腳的靴子貼在地面線上，操控器在腳踝上，下方是時間軸，播放頭停在 50。"></a>
@@ -759,8 +759,8 @@
   <img src="../img/attack-gaps.webp" width="960" height="77" loading="lazy" alt="選取了整條腿的時間軸：到 26 為止每一兩個影格就有關鍵影格，接著是 34、42 和 50 上各一個關鍵影格，中間是空白的區間，從 52 起又是每兩個影格一個關鍵影格。">
   <figcaption>做完之後，腿在整個弓步期間的關鍵影格：26、34、42 和 50，中間什麼都沒有。</figcaption>
 </figure>
-<div class="note"><p><strong><span class="ui">擴充鏈結</span>管的是選取。</strong>它把所選骨骼上方的骨骼沿著肢體往上加進來。這決定了時間軸顯示哪些關鍵影格，以及 <kbd>Del</kbd> 移除哪些。它不會改變拖曳腳時<span class="ui">自動 IK</span> 伸及的範圍。</p></div>
-<div class="note"><p><strong>五個，還是六個。</strong>在影格 42 和 50，錄影的那一下按在了腳部骨骼正上方的那根骨骼上，<code>leg_R0_4_jnt</code>，它的末端也在同一個腳踝。這時<span class="ui">擴充鏈結</span>選取的是五個節點，而先前是六個。抬起和清除的效果都一樣。</p></div>
+<div class="note"><p><strong><span class="ui">擴展骨骼鏈</span>管的是選取。</strong>它把所選骨骼上方的骨骼沿著肢體往上加進來。這決定了時間軸顯示哪些關鍵影格，以及 <kbd>Del</kbd> 移除哪些。它不會改變拖曳腳時<span class="ui">自動 IK</span> 伸及的範圍。</p></div>
+<div class="note"><p><strong>五個，還是六個。</strong>在影格 42 和 50，錄影的那一下按在了腳部骨骼正上方的那根骨骼上，<code>leg_R0_4_jnt</code>，它的末端也在同一個腳踝。這時<span class="ui">擴展骨骼鏈</span>選取的是五個節點，而先前是六個。抬起和清除的效果都一樣。</p></div>
 
 <h2 id="landing">17. 落地</h2>
 <ol>
@@ -880,8 +880,8 @@
 <p>模型現在有四個攻擊動畫：借來的兩個，以及用它們做出來的兩個。借來的那兩個已經完成了任務。</p>
 <ol>
   <li>按功能區<span class="ui">動畫</span>群組裡的<span class="ui">序列</span>。它的視窗列出每個動畫，以及它的長度、是否循環、有多少個關鍵影格。拖曳視窗的角把它拉高，再把滑鼠滾輪滾到表格的結尾。</li>
-  <li>在 <code>Attack 1</code> 那一列上按一下，再按表格下方的<span class="ui">刪除</span>。一個對話方塊會問：「刪除 'Attack 1' 及其 1182 個關鍵影格？」按對話方塊裡的<span class="ui">刪除</span>。</li>
-  <li>選取移到了遞補上來的那一列，<code>Attack 2</code>。再按一次<span class="ui">刪除</span>，並再同意一次：「刪除 'Attack 2' 及其 1156 個關鍵影格？」</li>
+  <li>在 <code>Attack 1</code> 那一列上按一下，再按表格下方的<span class="ui">刪除</span>。一個對話方塊會問：「刪除「Attack 1」及其 1182 個關鍵影格？」按對話方塊裡的<span class="ui">刪除</span>。</li>
+  <li>選取移到了遞補上來的那一列，<code>Attack 2</code>。再按一次<span class="ui">刪除</span>，並再同意一次：「刪除「Attack 2」及其 1156 個關鍵影格？」</li>
 </ol>
 <figure class="clip">
   <a href="../img/attack-delete-play.webp"><img src="../img/attack-delete.webp" width="900" height="1000" loading="lazy" alt="兩次刪除之後的「序列」視窗：一張動畫表格，有「名稱」、「長度」、「循環」、「移動速度」、「稀有度」和「關鍵影格」幾欄，最後兩列是 Attack 1 New（已選取）和 Attack 2 New；表格下方是「新增」、「複製」、「反轉」、「鏡像」和「刪除」按鈕，以及「名稱」、「長度」、「循環」、「移動速度」和「稀有度」欄位。"></a>

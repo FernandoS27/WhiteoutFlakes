@@ -91,8 +91,8 @@
   "main.p2": "{{UI:workshop.tool.anim_layers}} arregla eso. Reproduce una animación, la principal, y le superpone otras, cada una según un peso: con 1 se ve la capa y no lo que hay debajo, con 0 es al revés. Aquí el ataque es la animación principal y la postura es la capa, y no al contrario, porque la animación nueva recibe los ajustes de la principal: si se reproduce en bucle, por ejemplo, y un ataque no lo hace.",
   "main.1": "Abre el cuadro {{UI:workshop.tool}} y elige {{UI:workshop.tool.anim_layers}}. El panel dice para qué sirve la herramienta y ofrece un solo cuadro, {{UI:layers.main}}. Bajo la vista se abre una tira con una regla de tiempo.",
   "main.2": "Abre el cuadro, en el que se lee {{UI:layers.main.none}}, gira la rueda del ratón hasta el final de su lista, y elige <code>Attack 1</code>.",
-  "main.3": "El panel se rellena: una {{UI:layers.length}} de 1167 ms, una lista de capas sin nada dentro, y al pie, bajo {{UI:layers.bake}}, el nombre que recibirá el resultado, <code>Attack 1 Capas</code>. La tira tiene dos barras, la animación nueva en rojo sobre la principal en morado. El caballero reproduce el ataque solo, una y otra vez.",
-  "alt.main": "Capas de animación con una animación principal: el caballero muy agachado al final del ataque, el panel, en el que se lee Attack 1, una duración de 1167 ms y Aún no hay capas, y bajo la vista una tira con una barra roja llamada Attack 1 Capas sobre una morada llamada Attack 1.",
+  "main.3": "El panel se rellena: una {{UI:layers.length}} de 1167 ms, una lista de capas sin nada dentro, y al pie, bajo {{UI:layers.bake}}, el nombre que recibirá el resultado, <code>Attack 1 En capas</code>. La tira tiene dos barras, la animación nueva en rojo sobre la principal en morado. El caballero reproduce el ataque solo, una y otra vez.",
+  "alt.main": "Capas de animación con una animación principal: el caballero muy agachado al final del ataque, el panel, en el que se lee Attack 1, una duración de 1167 ms y Aún no hay capas, y bajo la vista una tira con una barra roja llamada Attack 1 En capas sobre una morada llamada Attack 1.",
   "fig.main": "{{UI:workshop.tool.anim_layers}}, y <code>Attack 1</code> como {{UI:layers.main}}.",
   "main.note": "<strong>La tira se abre mostrando una décima de segundo.</strong> Su regla va de 0 a .1, así que las dos barras se salen de ella por la derecha. El paso 5 las encaja.",
 
@@ -131,7 +131,7 @@
 
   "h.bake": "8. Ponle nombre y hornea",
   "bake.p1": "Lo que se reproduce en la vista se calcula mientras miras. Un horneado lo escribe en el modelo, como una animación nueva junto a las demás.",
-  "bake.1": "Bajo {{UI:layers.bake}}, al pie del panel, un campo contiene el nombre que recibirá la animación nueva: <code>Attack 1 Capas</code>. Arrastra sobre lo que sigue a <code>Attack 1</code> en él y escribe <code>New</code>, para que se lea <code>Attack 1 New</code>.",
+  "bake.1": "Bajo {{UI:layers.bake}}, al pie del panel, un campo contiene el nombre que recibirá la animación nueva: <code>Attack 1 En capas</code>. Arrastra sobre lo que sigue a <code>Attack 1</code> en él y escribe <code>New</code>, para que se lea <code>Attack 1 New</code>.",
   "bake.2": "Pulsa {{UI:layers.bake.button}}: «{{UIT:layers.bake.tip}}».",
   "bake.3": "Una línea bajo el botón responde: «'Attack 1 New' horneada: 181 pistas, 6444 claves».",
   "alt.bake": "El pie del panel de Capas de animación después del horneado: el nombre Attack 1 New, una línea en ámbar que dice que otra animación tiene este nombre, el botón Hornear como animación nueva, y la línea 'Attack 1 New' horneada: 181 pistas, 6444 claves.",

@@ -3,7 +3,7 @@
   "title": "Officina",
   "standfirst": "L'Officina contiene gli strumenti che lavorano sull'intero modello, o che vi portano qualcosa da un altro. Ognuno è una piccola area di lavoro a sé: sceglierne uno cambia il gruppo {{UI:ribbon.group.workshop}} della barra multifunzione, il pannello e ciò che la vista mostra.",
 
-  "alt.shot": "L'Officina: il suo menu degli strumenti aperto sotto la barra multifunzione, che elenca sei strumenti sotto Animazione, quattro sotto Scena e uno sotto Telecamera, con Riscala scena spuntato, e il modulo di quello strumento nel pannello a destra. Due segni numerati.",
+  "alt.shot": "L'Officina: il suo menu degli strumenti aperto sotto la barra multifunzione, che elenca sei strumenti sotto Animazione, quattro sotto Scena e uno sotto Camera, con Riscala scena spuntato, e il modulo di quello strumento nel pannello a destra. Due segni numerati.",
   "fig.shot": "L'{{UI:ribbon.mode.workshop}}, con il suo menu degli strumenti aperto e {{UI:workshop.tool.scene_rescale}} scelto.",
   "leg.tool": "<strong>Il pulsante dello strumento</strong>, il primo del gruppo {{UI:ribbon.group.workshop}}, con il suo menu aperto. Il suo suggerimento: «{{UIT:workshop.tool.tip}}». Tutto il resto del gruppo appartiene allo strumento scelto.",
   "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.workshop}}.</strong> La stessa scelta in una casella sotto {{UI:workshop.tool}}, poi il modulo dello strumento.",
@@ -175,7 +175,7 @@
   "ex.note": "<strong>Una sola animazione può allargare il riquadro del modello.</strong> Il riquadro del modello è quello di tutte le animazioni insieme, quindi una morte che scaglia il corpo lontano lo rende grande per tutte. Togli la spunta alla casella {{UI:extents.col.model}} di quell'animazione: mantiene il proprio riquadro e resta fuori da quello del modello.",
 
   "pm.p1": "Il ritratto di un'unità di Warcraft III, il volto nella console in fondo allo schermo, è il modello visto attraverso la sua prima camera. Il {{UI:workshop.tool.portrait}} trasforma la vista nel mirino di quella camera. Disegna la cornice del ritratto nella forma propria del gioco, oscura ciò che ne resta fuori, e illumina il modello come il gioco illumina un ritratto. Muovere la vista muove la camera.",
-  "pm.alt": "Il Creatore di ritratti: la testa e le spalle dell'eroe dentro una cornice luminosa, il resto della vista oscurato, e sotto la cornice la riga Ritratto 0.08 per 0.0856, 144 per 154 px a 1080p. Il pannello ha le sezioni Telecamera, Obiettivo, Posizionamento, Posa e Studio.",
+  "pm.alt": "Il Creatore di ritratti: la testa e le spalle dell'eroe dentro una cornice luminosa, il resto della vista oscurato, e sotto la cornice la riga Ritratto 0.08 per 0.0856, 144 per 154 px a 1080p. Il pannello ha le sezioni Camera, Obiettivo, Posizionamento, Posa e Studio.",
   "pm.fig": "Una nuova camera del ritratto sull'eroe. La cornice è la forma del ritratto nel gioco, e la riga sotto di essa ne dà le dimensioni su uno schermo a 1080p. Il gruppo della barra multifunzione ha {{UI:portrait.camera.new}} e {{UI:portrait.frame}}.",
   "pm.p2": "Il mouse manovra direttamente la camera. {{UIT:portrait.navigate}} {{UI:edit.undo}} riporta indietro uno spostamento.",
   "pm.w.1": "Se il modello non ha camere, o la sua prima camera non è stata fatta per un ritratto, premi {{UI:portrait.camera.new}}. La nuova camera punta su testa e spalle e diventa la prima.",

@@ -332,7 +332,7 @@
     <thead><tr><th>工具</th><th>位置</th><th>程式對它的說明</th><th>按鍵</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">新增約束</span></td><td><span class="ui">節點</span>中，<span class="ui">節點</span>面板的<span class="ui">編輯</span>分頁</td><td>由其他節點驅動此節點的約束；在下方新增其來源</td><td></td></tr>
-      <tr><td>來源旁邊的勾選項</td><td>同一個分頁中，<span class="ui">來源</span>底下的一列</td><td>來源依其數值混合承載節點，數值依清單順序合計最多為 1；其餘由節點自身的父層承載。每個動畫在曲線編輯器中為「啟用」設定關鍵影格</td><td></td></tr>
+      <tr><td>來源旁邊的勾選項</td><td>同一個分頁中，<span class="ui">來源</span>底下的一列</td><td>來源依其數值混合承載節點，數值依清單順序合計最多為 1；其餘由節點自身的父級承載。每個動畫在曲線編輯器中為「啟用」設定關鍵影格</td><td></td></tr>
       <tr><td><span class="ui">設定關鍵影格</span></td><td><span class="ui">動畫</span>中，檢視下方的時間軸</td><td>在所選節點目前的位置為其設定關鍵影格，作用於篩選器顯示的通道</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">複製關鍵影格</span></td><td><span class="ui">動畫</span>中，檢視下方的時間軸</td><td>把所選節點在另一時間或另一動畫中的姿勢複製為播放頭處的關鍵影格。視窗會以上次複製所用的來源開啟。</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">多重複製關鍵影格</span></td><td><span class="ui">動畫</span>中，檢視下方的時間軸</td><td>把所選節點在某一時間的姿勢一次複製到多處：每個勾選動畫的開頭、結尾或自選的時間。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
@@ -348,7 +348,7 @@
 <h2 id="open">1. 開啟騎士</h2>
 <ol>
   <li>按功能區裡的<span class="ui">開啟</span>（<kbd>Ctrl</kbd>+<kbd>O</kbd>），選擇 <code>samples</code> 資料夾中的 <code>two_handed_obsidian_knight.wem</code>。</li>
-  <li>一個對話方塊會問要以哪個設定檔開啟它：「WEM 檔案可在同一份幾何上帶有每個設定檔的材質集。要以哪一個開啟這個模型?」檔案帶有的每個設定檔都標著「檔案內含」。錄影製作時，這個檔案帶有兩個設定檔，<span class="ui">Warcraft III (Classic)</span> 和 <span class="ui">Warcraft III (Reforged)</span>。後來它又多了 <span class="ui">Warcraft III (Definitive Edition)</span>，對話方塊開啟時選的就是這一個。像錄影那樣選擇 <span class="ui">Warcraft III (Reforged)</span>，再按<span class="ui">開啟</span>。</li>
+  <li>一個對話方塊會問要以哪個設定檔開啟它：「WEM 檔案可在同一份幾何上帶有每個設定檔的材質集。要以哪一個開啟這個模型？」檔案帶有的每個設定檔都標著「檔案內含」。錄影製作時，這個檔案帶有兩個設定檔，<span class="ui">Warcraft III (Classic)</span> 和 <span class="ui">Warcraft III (Reforged)</span>。後來它又多了 <span class="ui">Warcraft III (Definitive Edition)</span>，對話方塊開啟時選的就是這一個。像錄影那樣選擇 <span class="ui">Warcraft III (Reforged)</span>，再按<span class="ui">開啟</span>。</li>
   <li>騎士處於<span class="ui">預覽</span>，播放著 <code>Stand 1</code>。因為 <code>.wem</code> 檔案本來就是文件，側邊欄的工作區立刻就能使用，視窗右上角也寫著「以 Warcraft III (Reforged) 編輯」。</li>
   <li>像這一頁最上面的短片那樣，繞著它轉動檢視。騎士在呼吸，重心也在挪動。劍懸在它左手旁的半空中，完全不參與。功能區裡的<span class="ui">動畫</span>清單有 23 個動畫，而在每一個動畫裡，劍都在同一個地方。</li>
 </ol>
@@ -389,7 +389,7 @@
 </div>
 <ul>
   <li><strong><span class="ui">啟用</span>和<span class="ui">移除</span></strong>管的是整個約束：前者把它關掉而不失去它，後者則把它拿掉。</li>
-  <li><strong>勾選項</strong>位於來源名稱的前面，說的是在沒有關鍵影格另作設定的地方，這個來源承載多少。它的工具提示是：來源依其數值混合承載節點，數值依清單順序合計最多為 1；其餘由節點自身的父層承載。每個動畫在曲線編輯器中為「啟用」設定關鍵影格。</li>
+  <li><strong>勾選項</strong>位於來源名稱的前面，說的是在沒有關鍵影格另作設定的地方，這個來源承載多少。它的工具提示是：來源依其數值混合承載節點，數值依清單順序合計最多為 1；其餘由節點自身的父級承載。每個動畫在曲線編輯器中為「啟用」設定關鍵影格。</li>
   <li><strong>叉號和箭頭</strong>在勾選項的前面。叉號：「不再讀取此來源，並刪除其權重的關鍵影格」。箭頭：「在編輯此節點的工作區中開啟並選取它」。</li>
 </ul>
 <div class="note"><p><strong>不是功能區的<span class="ui">連結</span>。</strong>那顆按鈕和這種約束同名，位於功能區的<span class="ui">階層</span>群組，它是給節點一個新的父級，只做一次，而且對每個動畫都生效。約束則讓劍的骨骼照舊不掛在任何東西底下，正因為如此，它之後才能換手，也才能被放開。</p></div>
@@ -425,7 +425,7 @@
   <a href="../img/sword-rotate-play.webp"><img src="../img/sword-rotate.webp" width="1280" height="785" loading="lazy" alt="從正面看到的騎士，處於 Stand 1 的第一個姿勢：劍柄在左拳裡，劍身向上越過左肩，骨骼周圍是旋轉圓環。"></a>
   <figcaption><span class="ui">旋轉</span>、兩次小小的轉動，再從每一面看一看。</figcaption>
 </figure>
-<div class="note"><p><strong>憑目測，或靠數字。</strong>這些數字是錄影的，是拖曳出來的。想要同樣的握法，就把它們輸入進去：在面板的欄位上按兩下，再輸入數值。<span class="ui">位置</span>是 -3.935、-15.618 和 1.773，<span class="ui">旋轉</span>是 0.37°、4.54° 和 -4.70°，從步驟 6 起，面板顯示這個關鍵影格時就是這些數字。剛拖曳完的時候，它顯示的是 0.34° 和 4.17°。欄位設定關鍵影格的方式和操控器一樣。它們的工具提示是：「變更此值會在播放頭處為軌跡設定關鍵影格」。而且一整個動畫只要一個關鍵影格就夠了。只有一個關鍵影格的軌道，會從第一個影格到最後一個影格都保持那個值，所以在整個 <code>Stand 1</code> 裡，劍都是這樣握著的。</p></div>
+<div class="note"><p><strong>憑目測，或靠數字。</strong>這些數字是錄影的，是拖曳出來的。想要同樣的握法，就把它們輸入進去：在面板的欄位上按兩下，再輸入數值。<span class="ui">位置</span>是 -3.935、-15.618 和 1.773，<span class="ui">旋轉</span>是 0.37°、4.54° 和 -4.70°，從步驟 6 起，面板顯示這個關鍵影格時就是這些數字。剛拖曳完的時候，它顯示的是 0.34° 和 4.17°。欄位設定關鍵影格的方式和操控器一樣。它們的工具提示是：「變更此值會在播放頭處為軌道設定關鍵影格」。而且一整個動畫只要一個關鍵影格就夠了。只有一個關鍵影格的軌道，會從第一個影格到最後一個影格都保持那個值，所以在整個 <code>Stand 1</code> 裡，劍都是這樣握著的。</p></div>
 
 <h2 id="copy">6. 下一個動畫：<span class="ui">複製關鍵影格</span></h2>
 <ol>
@@ -457,14 +457,14 @@
 </ol>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="「多重複製關鍵影格」視窗：來源為 Stand 1 的影格 0；「目標」底下是一張動畫表格，有「開頭」、「結尾」和「時間（影格）」三欄，每一列的「開頭」都已勾選；還有「位置：21，動畫：21」那一行、「位置」和「旋轉」兩個勾選項，以及「確定」和「取消」按鈕。">
+    <img src="../img/sword-multicopy-box.webp" width="460" height="650" loading="lazy" alt="「多重複製關鍵影格」視窗：來源為 Stand 1 的影格 0；「目標」底下是一張動畫表格，有「開頭」、「結尾」和「時間（影格）」三欄，每一列的「開頭」都已勾選；還有「寫入處：21，動畫：21」那一行、「位置」和「旋轉」兩個勾選項，以及「確定」和「取消」按鈕。">
     <figcaption>勾選好、並捲到清單結尾的視窗。</figcaption>
   </figure>
   <div>
     <ol start="3">
       <li>這個視窗開啟時，用的是上一次複製所取的來源，所以<span class="ui">來源</span>已經寫著 <code>Stand 1</code>，位於影格 0。<span class="ui">目標</span>底下是一張表格，每個動畫一列，每一列有三個可以放關鍵影格的地方：它的<span class="ui">開頭</span>、它的<span class="ui">結尾</span>，以及一個由你輸入的時間。</li>
-      <li>第一列是<span class="ui">所有顯示的</span>，它可以一次勾選一整欄。勾選它的<span class="ui">開頭</span>。表格下方的那一行從「請勾選關鍵影格要去的位置。」變成「位置：23，動畫：23」。</li>
-      <li>取消勾選 <code>Stand 1</code>，因為它就是來源本身；也取消勾選 <code>Stand 2</code>，因為它已經有關鍵影格了。那一行寫著「位置：21，動畫：21」。按<span class="ui">確定</span>。<code>Stand 4</code> 中劍已經在拳頭裡，清單中的每個動畫也都一樣。</li>
+      <li>第一列是<span class="ui">所有顯示的</span>，它可以一次勾選一整欄。勾選它的<span class="ui">開頭</span>。表格下方的那一行從「請勾選關鍵影格要去的位置。」變成「寫入處：23，動畫：23」。</li>
+      <li>取消勾選 <code>Stand 1</code>，因為它就是來源本身；也取消勾選 <code>Stand 2</code>，因為它已經有關鍵影格了。那一行寫著「寫入處：21，動畫：21」。按<span class="ui">確定</span>。<code>Stand 4</code> 中劍已經在拳頭裡，清單中的每個動畫也都一樣。</li>
     </ol>
   </div>
 </div>
@@ -484,7 +484,7 @@
   <div>
     <ol>
       <li>在時間軸的選擇框中再次選擇 <code>Stand 1</code>。</li>
-      <li>在面板的<span class="ui">約束</span>底下，<code>連結 1 · 權重</code> 那一列有一個寫著<span class="ui">無</span>的選擇框，下方是一個呈灰色的值。開啟選擇框，選擇<span class="ui">不插值</span>。選擇框的工具提示說明這個選擇影響的範圍：「在所有動畫中變更此屬性」；選項自己的工具提示則說明它在這裡的作用：「為此軌跡製作動畫：在此動畫的 0 處以目前的值設定關鍵影格」。</li>
+      <li>在面板的<span class="ui">約束</span>底下，<code>連結 1 · 權重</code> 那一列有一個寫著<span class="ui">無</span>的選擇框，下方是一個呈灰色的值。開啟選擇框，選擇<span class="ui">不插值</span>。選擇框的工具提示說明這個選擇影響的範圍：「在所有動畫中變更此屬性」；選項自己的工具提示則說明它在這裡的作用：「為此軌道設定動畫：在此動畫的 0 處以目前的值設定關鍵影格」。</li>
       <li>在它下面的兩列也照做一次。這兩列以來源命名，因為面板的寬度而被截短：<code>連結 1 · arm_L0_en</code> 和 <code>連結 1 · arm_R0_en</code>。三個值現在都可以輸入了，寫的是 1.000、1.000 和 0.000：連結的權重全滿，左手握著，右手沒有。</li>
     </ol>
   </div>
@@ -494,7 +494,7 @@
 <h2 id="ready">9. <code>Stand Ready 1</code> 中的雙手</h2>
 <ol>
   <li>開啟時間軸的選擇框，選擇靠近清單結尾的 <code>Stand Ready 1</code>。騎士站得端端正正，劍豎立在胸前，兩個拳頭都在劍柄上。不過承載它的只有左手。</li>
-  <li>在 <code>連結 1 · arm_L0_en</code> 下方的值上按兩下，輸入 0.5，再按 <kbd>Enter</kbd>。欄位的工具提示說明了這樣做的作用：「變更此值會在播放頭處為軌跡設定關鍵影格」。</li>
+  <li>在 <code>連結 1 · arm_L0_en</code> 下方的值上按兩下，輸入 0.5，再按 <kbd>Enter</kbd>。欄位的工具提示說明了這樣做的作用：「變更此值會在播放頭處為軌道設定關鍵影格」。</li>
   <li>在原本是 0 的 <code>連結 1 · arm_R0_en</code> 下方也照做一次。現在兩隻手各承載這把劍的一半。</li>
   <li>沿著時間軸拖曳播放頭，然後按<span class="ui">播放</span>（<kbd>/</kbd>），並在播放時轉動檢視。騎士呼吸時，兩個拳頭彼此之間會稍微錯動，而劍一直留在兩者之間。</li>
 </ol>
@@ -548,7 +548,7 @@
   </figure>
 </div>
 <ul>
-  <li><strong>橘色的：</strong>「Wep01_L0_0_jnt 為動態但不在布娃娃中：只在測試中及片段設定處移動。」劍的剛體不屬於任何布娃娃，所以沒有什麼會自動把它鬆開。只有在動畫把它開啟的地方，它才會落下，而步驟 12 會顯示這樣做的那個動畫。</li>
+  <li><strong>橘色的：</strong>「Wep01_L0_0_jnt 為動態但不在布娃娃中：只在測試中，以及片段為它設定關鍵影格之處移動。」劍的剛體不屬於任何布娃娃，所以沒有什麼會自動把它鬆開。只有在動畫把它開啟的地方，它才會落下，而步驟 12 會顯示這樣做的那個動畫。</li>
   <li><strong>灰色的，而且是步驟 3 之後才出現的：</strong>「Wep01_L0_0_jnt 由剛體移動，同時受約束驅動：烘焙會在剛體移動處把約束權重關閉。」這是資訊，也正是計畫：物理掌管劍的地方，烘焙會把連結關掉。</li>
   <li><strong><span class="ui">已過期的烘焙片段</span> (22)。</strong>這個範例先前烘焙過，隨附的這些烘焙已經過期。步驟 13 會把它們重新烘焙，並把連結算進去。這一項上方的那些摺疊項說的是布娃娃的建構方式。檔案開啟時它們就在了，可以留著。</li>
 </ul>
@@ -565,7 +565,7 @@
   <figcaption><span class="ui">模擬</span>、那些軌道，還有第一次播放。</figcaption>
 </figure>
 <ol start="4">
-  <li>在播放時轉動檢視，從上方看一看。播放按鈕旁邊的黃色標牌寫著<span class="ui">就緒</span>：「視圖播放的錄製。放開編輯後會重新產生。」</li>
+  <li>在播放時轉動檢視，從上方看一看。播放按鈕旁邊的黃色標牌寫著<span class="ui">就緒</span>：「檢視所播放的錄製。放開編輯後會重新產生。」</li>
 </ol>
 <figure class="clip">
   <a href="../img/sword-fall-play.webp"><img src="../img/sword-fall.webp" width="640" height="241" loading="lazy" alt="從上方看到的死亡動畫，正帶著物理播放：騎士仰躺著，劍躺在它身旁的地上。"></a>

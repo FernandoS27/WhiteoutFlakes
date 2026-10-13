@@ -330,7 +330,7 @@
     <tbody>
       <tr><td><a href="#anim-transfer"><span class="ui">Transfert d&#x27;animations</span></a></td><td>Joue les animations d'un autre modèle sur le squelette de ce modèle, et fait venir celles que vous choisissez. Les deux squelettes n'ont pas à correspondre : l'outil apparie leurs os, et vous corrigez les paires qu'il a mal faites. Le tutoriel <a href="tutorial-attack.html">Une attaque pour le chevalier</a> le parcourt pas à pas, puis parcourt <span class="ui">Calques d&#x27;animation</span> et <span class="ui">Réduire les clés</span> à sa suite.</td></tr>
       <tr><td><a href="#track-sets"><span class="ui">Jeux de pistes</span></a></td><td>Regroupe des pistes qu'une animation joue sur un calque à part, par-dessus le reste de l'animation, comme le font les animations à corps scindé de StarCraft II. L'export StarCraft II les écrit. Les autres formats jouent toutes les pistes ensemble.</td></tr>
-      <tr><td><a href="#pose-stages"><span class="ui">Étapes de pose</span></a></td><td>Contraintes, IK et physique qui agissent sur la pose après l’animation, dans cet ordre. Un export les cuit en clés.</td></tr>
+      <tr><td><a href="#pose-stages"><span class="ui">Étapes de pose</span></a></td><td>Contraintes, IK et physique qui agissent sur la pose après l&#x27;animation, dans cet ordre. Un export les cuit en clés.</td></tr>
       <tr><td><a href="#anim-layers"><span class="ui">Calques d&#x27;animation</span></a></td><td>Superposez d&#x27;autres animations à une animation principale, chacune sur une partie de ses pistes et avec un poids animé par clés dans le temps, puis cuisez ce que montre la vue en une nouvelle animation.</td></tr>
       <tr><td><a href="#reduce-keys"><span class="ui">Réduire les clés</span></a></td><td>Supprime les clés dont l&#x27;absence ne déplace rien de ce que dessine le modèle au-delà de la tolérance, dans aucune image. La vue montre le résultat ; le modèle ne change qu&#x27;avec Appliquer.</td></tr>
       <tr><td><a href="#soft-body"><span class="ui">Corps mou</span></a></td><td>Rend molle une partie du modèle. Sa peau suit des blocs que l'outil crée, des effets comme une ondulation, un tremblement, un gonflement ou une fonte sont posés par-dessus les animations, et une cuisson écrit ce que font les blocs sous forme de clés sur des os, ce que n'importe quel jeu sait jouer. Le tutoriel <a href="tutorial-soft.html">Un corps mou pour l'élémentaire d'eau</a> le parcourt pas à pas.</td></tr>
@@ -370,7 +370,7 @@
       <tr><td><span class="ui">Clés d&#x27;échelle</span></td><td>L&#x27;animation d&#x27;échelle est reprise comme le rapport du donneur à son propre repos.</td></tr>
       <tr><td><span class="ui">Depuis Stand</span></td><td>Mesure le mouvement depuis la première image de l&#x27;animation Stand des deux modèles plutôt que depuis leurs poses de liaison, quand les deux Stand se ressemblent plus que les deux poses de liaison. Une pose de liaison est celle où le squelette a été modélisé ; un Stand est toujours debout.</td></tr>
       <tr><td><span class="ui">Équivalence</span></td><td>Quel nœud du donneur anime chaque nœud de ce modèle. Cliquez sur un donneur pour le changer ; clic droit pour le retirer.</td></tr>
-      <tr><td><span class="ui">Associer auto.</span></td><td>Associe à nouveau chaque nœud par son nom et par ce que le rig dit de chaque os, en abandonnant les changements faits à la main.</td></tr>
+      <tr><td><span class="ui">Associer auto</span></td><td>Associe à nouveau chaque nœud par son nom et par ce que le rig dit de chaque os, en abandonnant les changements faits à la main.</td></tr>
       <tr><td><span class="ui">Tous les nœuds</span></td><td>Liste aussi les attaches, émetteurs et autres nœuds qu&#x27;un transfert n&#x27;anime jamais.</td></tr>
       <tr><td><span class="ui">Aperçu</span></td><td>Joue l&#x27;animation en surbrillance sur ce modèle, transférée avec ces réglages, sans modifier le modèle.</td></tr>
       <tr><td><span class="ui">Transférer</span></td><td>Reprend les animations, en une seule étape d&#x27;annulation.</td></tr>
@@ -382,7 +382,7 @@
   <li>Choisissez le donneur : un fichier avec <span class="ui">Choisir un modèle</span>, un modèle sorti des archives d'un jeu avec <span class="ui">Depuis le stockage</span>, ou un modèle ouvert dans un autre onglet avec <span class="ui">Depuis un onglet ouvert</span>. Le panneau le nomme et compte ses nœuds et ses animations.</li>
   <li>Cliquez sur une animation dans la liste. La vue la joue sur ce modèle, transférée avec les réglages tels qu'ils sont. Rien n'a encore changé dans le modèle.</li>
   <li>Choisissez ce qui vient : <span class="ui">Toutes</span>, ou <span class="ui">Sélectionnées</span> et une coche sur chacune de celles que vous voulez. Choisissez ensuite comment elles arrivent parmi celles de ce modèle : <span class="ui">Ajouter</span>, <span class="ui">Union</span> ou <span class="ui">Remplacer</span>.</li>
-  <li>Parcourez le tableau <span class="ui">Équivalence</span>. La ligne au-dessus compte les os qui ont été appariés. Une ligne qui affiche <span class="ui">(aucun)</span> ne reçoit aucun mouvement : cliquez sur sa cellule du donneur pour lui donner un donneur, et faites un clic droit sur une cellule pour défaire une paire qui est fausse. <span class="ui">Associer auto.</span> recommence l'appariement.</li>
+  <li>Parcourez le tableau <span class="ui">Équivalence</span>. La ligne au-dessus compte les os qui ont été appariés. Une ligne qui affiche <span class="ui">(aucun)</span> ne reçoit aucun mouvement : cliquez sur sa cellule du donneur pour lui donner un donneur, et faites un clic droit sur une cellule pour défaire une paire qui est fausse. <span class="ui">Associer auto</span> recommence l'appariement.</li>
   <li>Cochez <span class="ui">Aperçu</span>, lisez une animation (<kbd>/</kbd>), et quand le résultat paraît bon appuyez sur <span class="ui">Transférer</span>.</li>
 </ol>
 <div class="note"><p><strong>Ce qu'un transfert laisse de côté.</strong> Il fait bouger des os et des auxiliaires, et rien d'autre. Les maillages, les matériaux, les effets et les séquences globales du donneur restent où ils sont : c'est l'outil <a href="#scene-merge">Fusion de scène</a> qui les apporte. <span class="ui">Depuis Stand</span> est décoché à l'ouverture de l'outil. Cochez-le quand le résultat penche ou se tord et que les deux modèles ont été modélisés dans des poses de repos différentes, et jugez-en dans l'aperçu.</p></div>
@@ -423,33 +423,33 @@
 <h2 id="pose-stages">Étapes de pose</h2>
 <p>Une <strong>étape de pose</strong> change la pose après que l'animation l'a faite : une contrainte qui tient un nœud à un autre, une cinématique inverse qui plie un membre jusqu'à ce que son extrémité atteigne une cible, un ressort qui laisse des nœuds traîner en arrière, un ragdoll, un tissu. Cet outil liste les étapes d'un modèle dans l'ordre où elles s'exécutent, ajoute celles qui ne sont pas des contraintes, et les règle.</p>
 <figure class="shot">
-  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="Étapes de pose après Ajouter l’IK depuis le rig : quatre étapes dans la liste, une pour chaque jambe et chaque bras, toutes marquées IK de membre. Sous la liste, le formulaire de la première étape : son nom, une coche Activée, les trois os qu'elle pilote, l'auxiliaire cible qu'elle lit, et les boutons Piloter la sélection, Lire la sélection et Retirer l’étape.">
-  <figcaption><span class="ui">Ajouter l’IK depuis le rig</span> a trouvé deux jambes et deux bras. La première étape pilote une cuisse, un mollet et un pied, et lit l'auxiliaire cible que le bouton a créé au pied.</figcaption>
+  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="Étapes de pose après Ajouter l'IK depuis le rig : quatre étapes dans la liste, une pour chaque jambe et chaque bras, toutes marquées IK de membre. Sous la liste, le formulaire de la première étape : son nom, une coche Activée, les trois os qu'elle pilote, l'auxiliaire cible qu'elle lit, et les boutons Piloter la sélection, Lire la sélection et Retirer l'étape.">
+  <figcaption><span class="ui">Ajouter l&#x27;IK depuis le rig</span> a trouvé deux jambes et deux bras. La première étape pilote une cuisse, un mollet et un pied, et lit l'auxiliaire cible que le bouton a créé au pied.</figcaption>
 </figure>
-<p>Les étapes s'exécutent dans le programme, à chaque image qu'il dessine. Un fichier pour un jeu contient des clés et rien d'autre : un export cuit donc en clés ce que font les étapes. La part d'une étape qui est appliquée peut changer au fil du temps. Son poids se clé dans l’Éditeur de courbes, sous le premier nœud qu’elle pilote.</p>
+<p>Les étapes s'exécutent dans le programme, à chaque image qu'il dessine. Un fichier pour un jeu contient des clés et rien d'autre : un export cuit donc en clés ce que font les étapes. La part d'une étape qui est appliquée peut changer au fil du temps. Son poids s&#x27;anime par clés dans l&#x27;Éditeur de courbes, sous le premier nœud qu&#x27;elle pilote.</p>
 <h3>Les contrôles qui comptent le plus</h3>
 <div class="tw">
   <table>
     <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Ajouter une étape</span></td><td>Une nouvelle étape pilotant les nœuds sélectionnés, dans l’ordre où ils ont été choisis. Les types qu'il propose sont <span class="ui">IK de membre</span>, <span class="ui">IK de chaîne</span>, <span class="ui">Ressort</span>, <span class="ui">Ragdoll</span> et <span class="ui">Tissu</span>.</td></tr>
-      <tr><td><span class="ui">Ajouter l’IK depuis le rig</span></td><td>Une étape d’IK de membre pour chaque bras et jambe que le rig nomme, chacune avec un assistant cible à sa main ou son pied</td></tr>
+      <tr><td><span class="ui">Ajouter une étape</span></td><td>Une nouvelle étape pilotant les nœuds sélectionnés, dans l&#x27;ordre où ils ont été choisis. Les types qu'il propose sont <span class="ui">IK de membre</span>, <span class="ui">IK de chaîne</span>, <span class="ui">Ressort</span>, <span class="ui">Ragdoll</span> et <span class="ui">Tissu</span>.</td></tr>
+      <tr><td><span class="ui">Ajouter l&#x27;IK depuis le rig</span></td><td>Une étape d&#x27;IK de membre pour chaque bras et jambe que le rig nomme, chacune avec un auxiliaire cible à sa main ou son pied</td></tr>
       <tr><td><span class="ui">Activée</span></td><td>Désactivée, l'étape ne fait rien et garde ses réglages.</td></tr>
-      <tr><td><span class="ui">Piloter la sélection</span></td><td>Les nœuds sélectionnés deviennent ceux que cette étape écrit, racine d’abord</td></tr>
-      <tr><td><span class="ui">Lire la sélection</span></td><td>Les nœuds sélectionnés deviennent ses cibles : la visée ou le but d’abord, puis le haut ou le pôle</td></tr>
+      <tr><td><span class="ui">Piloter la sélection</span></td><td>Les nœuds sélectionnés deviennent ceux que cette étape écrit, racine d&#x27;abord</td></tr>
+      <tr><td><span class="ui">Lire la sélection</span></td><td>Les nœuds sélectionnés deviennent ses cibles : la visée ou la cible d&#x27;abord, puis le haut ou le pôle</td></tr>
       <tr><td><span class="ui">Raideur</span><br><span class="ui">Amortissement</span><br><span class="ui">Gravité</span></td><td>Les réglages propres à un <span class="ui">Ressort</span> : avec quelle force il revient vers l'endroit où l'animation le porte, en combien de temps son balancement s'éteint, et à quel point la gravité tire sur lui. Un <span class="ui">Ragdoll</span> et un <span class="ui">Tissu</span> n'ont que la <span class="ui">Gravité</span>.</td></tr>
-      <tr><td><span class="ui">Retirer l’étape</span></td><td>Retire l'étape du modèle, avec les clés de son poids.</td></tr>
+      <tr><td><span class="ui">Retirer l&#x27;étape</span></td><td>Retire l'étape du modèle, avec les clés de son poids.</td></tr>
     </tbody>
   </table>
 </div>
 <h3>Comment se déroule le travail</h3>
 <ol>
-  <li>Pour les bras et les jambes, appuyez sur <span class="ui">Ajouter l’IK depuis le rig</span>. Chaque bras et chaque jambe que le rig identifie reçoit une étape, et un auxiliaire cible à sa main ou à son pied. Déplacez cet auxiliaire ou posez-y des clés, dans <a href="nodes.html">Nœuds</a> ou <a href="animations.html">Animations</a>, et le membre se plie pour l'atteindre.</li>
+  <li>Pour les bras et les jambes, appuyez sur <span class="ui">Ajouter l&#x27;IK depuis le rig</span>. Chaque bras et chaque jambe que le rig identifie reçoit une étape, et un auxiliaire cible à sa main ou à son pied. Déplacez cet auxiliaire ou posez-y des clés, dans <a href="nodes.html">Nœuds</a> ou <a href="animations.html">Animations</a>, et le membre se plie pour l'atteindre.</li>
   <li>Pour toute autre étape, sélectionnez d'abord les nœuds qu'elle pilote, dans l'ordre où ils doivent être pilotés. Ouvrez ensuite <span class="ui">Ajouter une étape</span> et choisissez son type.</li>
   <li>Cliquez sur une étape dans la liste pour ouvrir son formulaire. <span class="ui">Piloter la sélection</span> et <span class="ui">Lire la sélection</span> mettent la sélection à la place de ce qu'elle écrit et de ce qu'elle lit.</li>
   <li>Lisez une animation (<kbd>/</kbd>) et regardez l'étape au travail.</li>
 </ol>
-<div class="note"><p><strong>Les contraintes se créent ailleurs.</strong> Une contrainte se modifie sur son nœud, dans l&#x27;onglet Modifier de l&#x27;espace de travail Nœuds. Les contraintes sont listées ici aussi, à leur place dans l'ordre. Ragdoll et tissu ont besoin de la physique du visualiseur : un export sans elle signale l’étape et l’omet.</p></div>
+<div class="note"><p><strong>Les contraintes se créent ailleurs.</strong> Une contrainte se modifie sur son nœud, dans l&#x27;onglet Éditer de l&#x27;espace de travail Nœuds. Les contraintes sont listées ici aussi, à leur place dans l'ordre. Ragdoll et tissu ont besoin de la physique de la visionneuse : un export sans elle signale l&#x27;étape et l&#x27;omet.</p></div>
 
 <h2 id="anim-layers">Calques d&#x27;animation</h2>
 <p><span class="ui">Calques d&#x27;animation</span> crée une nouvelle animation à partir de celles qu'a un modèle. L'une d'elles est l'animation <strong>principale</strong>. Les autres sont des <strong>calques</strong> posés par-dessus : chacun pose toutes ses propres pistes ou seulement certaines, chacun sur un intervalle de temps, et chacun à un poids qui peut changer pendant qu'il joue. Un salut de la main posé sur une marche, une attaque qui apparaît en fondu sur une Stand. Ce que montre la vue est ce qu'écrit <span class="ui">Cuire en nouvelle animation</span>.</p>
@@ -503,7 +503,7 @@
   <table>
     <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Tolérance</span></td><td>Jusqu&#x27;où ce que dessine le modèle peut bouger, en part de sa hauteur. 0,1 pour cent par défaut : environ un dixième d&#x27;unité sur un héros de Warcraft III.</td></tr>
+      <tr><td><span class="ui">Tolérance</span></td><td>Jusqu&#x27;où ce que dessine le modèle peut bouger, en part de sa hauteur. 0.1 pour cent par défaut : environ un dixième d&#x27;unité sur un héros de Warcraft III.</td></tr>
       <tr><td><span class="ui">Recherche</span></td><td>Équilibrée retire d&#x27;abord la clé la moins coûteuse, où qu&#x27;elle soit. Le moins de clés trouve le minimum de clés que chaque piste peut garder, et prend plus de temps.</td></tr>
       <tr><td><span class="ui">Mesure</span></td><td>Squelette borne tout ce que porte chaque os. Maillage déforme les sommets les plus éloignés de chaque os : plus juste, donc plus de clés partent, et plus lent.</td></tr>
       <tr><td><span class="ui">Garder les clés sur des poses communes</span></td><td>Retire d&#x27;abord un instant de tous les os à la fois, pour que les clés restantes s&#x27;alignent en poses. Plus simple à éditer, plus lourd à stocker.</td></tr>
@@ -707,8 +707,8 @@
       <tr><td><span class="ui">Parties ouvertes</span></td><td>Un maillage troué : brisé là où il enferme un volume, ou d&#x27;abord épaissi en dalle. Épaissir convient aux toits, boucliers et capes.</td><td></td></tr>
       <tr><td><span class="ui">Remplissage</span></td><td>Le matériau des faces brisées</td><td></td></tr>
       <tr><td><span class="ui">Vue éclatée</span></td><td>Écarte les morceaux pour regarder le bris. Elle ne change rien.</td><td></td></tr>
-      <tr><td><span class="ui">Ajouter un plan</span></td><td>Un autre plan comme celui choisi, à côté de lui ; si aucun n’est choisi, un plan au milieu des maillages</td><td></td></tr>
-      <tr><td><span class="ui">Couper le squelette</span></td><td>Chaque morceau garde son skin. Son os propre est une copie de l’os qui en porte la plus grande part, avec des copies des os qui en dépendent : la physique déplace le morceau, et ses membres continuent avec l’animation après la coupe.</td><td></td></tr>
+      <tr><td><span class="ui">Ajouter un plan</span></td><td>Un autre plan comme celui choisi, à côté de lui ; si aucun n&#x27;est choisi, un plan au milieu des maillages</td><td></td></tr>
+      <tr><td><span class="ui">Couper le squelette</span></td><td>Chaque morceau garde sa peau. Son os propre est une copie de l&#x27;os qui en porte la plus grande part, avec des copies des os qui en dépendent : la physique déplace le morceau, et ses membres continuent avec l&#x27;animation après la coupe.</td><td></td></tr>
       <tr><td><span class="ui">Fixe</span></td><td>Les morceaux choisis restent : ils suivent leur os pendant le souffle, et les débris les heurtent.</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Dynamique</span></td><td>Les morceaux choisis volent dans le souffle.</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">Sous une hauteur</span></td><td>Arme un plan dans la vue : les morceaux dont le point le plus bas est dessous restent. Faites glisser sa poignée de haut en bas.</td><td></td></tr>
@@ -716,9 +716,9 @@
       <tr><td><span class="ui">Avant le départ</span></td><td>Ce qui est dessiné avant que le souffle parte : <span class="ui">Maillage entier</span>, <span class="ui">Morceaux</span>, ou <span class="ui">Auto</span>, qui prend le maillage entier quand un maillage est lié à plusieurs os. Des morceaux rigides ne peuvent pas suivre un tel maillage quand il plie, et montreraient des fissures.</td><td></td></tr>
       <tr><td><span class="ui">Poussée</span></td><td><span class="ui">Souffle</span> pousse vers l'extérieur depuis le centre, <span class="ui">Implosion</span> tire vers lui, et <span class="ui">Aucune</span> laisse les morceaux à la seule gravité.</td><td></td></tr>
       <tr><td><span class="ui">Force</span></td><td>La poussée au centre, en g de la gravité du jeu. Elle s&#x27;éteint jusqu&#x27;à rien au rayon.</td><td></td></tr>
-      <tr><td><span class="ui">Lâcher</span></td><td>Quand chaque morceau lâche. Tous d’un coup, ou dans l’ordre : les plus bas d’abord, les plus hauts d’abord, ou les plus proches du centre d’abord.</td><td></td></tr>
+      <tr><td><span class="ui">Lâcher</span></td><td>Quand chaque morceau lâche. Tous d&#x27;un coup, ou dans l&#x27;ordre : les plus bas d&#x27;abord, les plus hauts d&#x27;abord, ou les plus proches du centre d&#x27;abord.</td><td></td></tr>
       <tr><td><span class="ui">Rayon</span></td><td>Jusqu&#x27;où va le souffle. La poignée sur sa sphère dans la vue le règle aussi.</td><td></td></tr>
-      <tr><td><span class="ui">Desserrer</span></td><td>De combien l’enveloppe de collision de chaque morceau est plus petite que le morceau. À 0, les morceaux s’emboîtent : sans poussée, seul ce que rien ne soutient tombe. Au-delà, une masse empilée s’affaisse en tas, et les morceaux s’enfoncent d’autant les uns dans les autres.</td><td></td></tr>
+      <tr><td><span class="ui">Desserrer</span></td><td>De combien l&#x27;enveloppe de collision de chaque morceau est plus petite que le morceau. À 0, les morceaux s&#x27;emboîtent : sans poussée, seul ce que rien ne soutient tombe. Au-delà, une masse empilée s&#x27;affaisse en tas, et les morceaux s&#x27;enfoncent d&#x27;autant les uns dans les autres.</td><td></td></tr>
       <tr><td><span class="ui">Simuler</span></td><td>Lit le souffle depuis un enregistrement du brouillon : ce qui joue est ce qui sera pré-calculé</td><td></td></tr>
       <tr><td><span class="ui">Garder les maillages entiers, pour Mettre à jour et Retirer</span></td><td>Activé, les maillages intacts restent cachés dans le fichier : Mettre à jour les brise à nouveau et Retirer les restaure. Désactivé, les morceaux portent de quoi les rassembler.</td><td></td></tr>
       <tr><td><span class="ui">Créer la fracture</span></td><td>Écrire la fracture dans le modèle en une seule étape d&#x27;annulation</td><td></td></tr>
@@ -733,9 +733,9 @@
   <table>
     <thead><tr><th>Démarrage rapide</th><th>Ce qu'il règle</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Explosion</span></td><td>Un souffle, et tous les morceaux lâchés d’un coup</td></tr>
-      <tr><td><span class="ui">Effondrement</span></td><td>Aucune poussée ; les morceaux sont desserrés et lâchés du bas vers le haut en 1 s, la masse s’affaissant par sa base</td></tr>
-      <tr><td><span class="ui">Implosion</span></td><td>Une traction vers le centre, les morceaux lâchés du centre vers l’extérieur en 0,5 s</td></tr>
+      <tr><td><span class="ui">Explosion</span></td><td>Un souffle, et tous les morceaux lâchés d&#x27;un coup</td></tr>
+      <tr><td><span class="ui">Effondrement</span></td><td>Aucune poussée ; les morceaux sont desserrés et lâchés du bas vers le haut en 1 s, la masse s&#x27;affaissant par sa base</td></tr>
+      <tr><td><span class="ui">Implosion</span></td><td>Une traction vers le centre, les morceaux lâchés du centre vers l&#x27;extérieur en 0,5 s</td></tr>
       <tr><td><span class="ui">Effritement</span></td><td>Aucune poussée ; les morceaux sont desserrés et lâchés du haut vers le bas en 2 s</td></tr>
     </tbody>
   </table>

@@ -332,7 +332,7 @@
     <thead><tr><th>Ferramenta</th><th>Onde</th><th>O que o programa diz dela</th><th>Tecla</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Adicionar restrição</span></td><td>A aba <span class="ui">Editar</span> do painel <span class="ui">Nó</span>, em <span class="ui">Nós</span></td><td>Uma restrição que conduz este nó a partir de outros nós; adicione suas fontes abaixo</td><td></td></tr>
-      <tr><td>A marca ao lado de uma fonte</td><td>Uma linha em <span class="ui">Fontes</span>, na mesma aba</td><td>As fontes carregam o nó misturadas pelos seus valores, que somam no máximo 1 na ordem da lista; o pai próprio carrega o resto. Cada animação anima Ativado no Editor de curvas</td><td></td></tr>
+      <tr><td>A marca ao lado de uma fonte</td><td>Uma linha em <span class="ui">Fontes</span>, na mesma aba</td><td>As fontes carregam o nó misturadas pelos seus valores, que somam no máximo 1 na ordem da lista; o próprio pai carrega o resto. Cada animação anima Ativada no Editor de curvas</td><td></td></tr>
       <tr><td><span class="ui">Definir chave</span></td><td>A linha do tempo abaixo da vista, em <span class="ui">Animações</span></td><td>Cria chaves dos nós selecionados onde estão agora, nos canais que o filtro mostra</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Copiar chave</span></td><td>A linha do tempo abaixo da vista, em <span class="ui">Animações</span></td><td>Copia a pose dos nós selecionados de outro momento ou de outra animação para uma chave no cursor. A janela abre na última origem de que se copiou.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Multicopiar chaves</span></td><td>A linha do tempo abaixo da vista, em <span class="ui">Animações</span></td><td>Copia a pose dos nós selecionados de um momento para vários de uma vez: o início, o fim ou um momento à sua escolha em cada animação marcada.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
@@ -389,7 +389,7 @@
 </div>
 <ul>
   <li><strong><span class="ui">Ativada</span> e <span class="ui">Remover</span></strong> valem para a restrição inteira: o primeiro a desliga sem perdê-la, e o segundo a retira.</li>
-  <li><strong>A marca</strong> antes do nome de uma fonte é o que ela carrega onde nenhuma chave diz outra coisa. A dica dela: “As fontes carregam o nó misturadas pelos seus valores, que somam no máximo 1 na ordem da lista; o pai próprio carrega o resto. Cada animação anima Ativado no Editor de curvas”.</li>
+  <li><strong>A marca</strong> antes do nome de uma fonte é o que ela carrega onde nenhuma chave diz outra coisa. A dica dela: “As fontes carregam o nó misturadas pelos seus valores, que somam no máximo 1 na ordem da lista; o próprio pai carrega o resto. Cada animação anima Ativada no Editor de curvas”.</li>
   <li><strong>O xis e a seta</strong> antes da marca. O xis: “Parar de ler esta fonte e apagar as chaves do seu peso”. A seta: “Abrir este nó, selecionado, no espaço de trabalho que o edita”.</li>
 </ul>
 <div class="note"><p><strong>Não é o <span class="ui">Vincular</span> da faixa de opções.</strong> Aquele botão, no grupo <span class="ui">Hierarquia</span> da faixa de opções, dá a um nó um novo pai, uma única vez e para todas as animações. A restrição deixa o osso da espada sem pender de nada, como estava, e é isso que permite que a espada troque de mão e seja solta mais tarde.</p></div>
@@ -548,7 +548,7 @@
   </figure>
 </div>
 <ul>
-  <li><strong>Em laranja:</strong> “Wep01_L0_0_jnt é Dinâmico fora de um ragdoll: só se move no Teste e onde um clipe o define.” O corpo da espada não pertence a nenhum ragdoll, então nada o solta por si só. Ele cai onde uma animação o liga, e o passo 12 mostra a que faz isso.</li>
+  <li><strong>Em laranja:</strong> “Wep01_L0_0_jnt é Dinâmico fora de um ragdoll: só se move no Teste e onde um clipe o define por chaves.” O corpo da espada não pertence a nenhum ragdoll, então nada o solta por si só. Ele cai onde uma animação o liga, e o passo 12 mostra a que faz isso.</li>
   <li><strong>Em cinza, e nova desde o passo 3:</strong> “Wep01_L0_0_jnt é movido por um corpo e guiado por uma restrição: um assado zera o peso da restrição onde o corpo se move.” É uma informação, e é o plano: onde a física controla a espada, o assado vai desligar o vínculo.</li>
   <li><strong><span class="ui">Clipes assados desatualizados</span> (22).</strong> O exemplo já foi assado antes, e vem com esses assados desatualizados. O passo 13 os assa de novo, com o vínculo neles. As seções recolhíveis acima desta tratam de como o ragdoll é construído. Elas já estavam ali quando o arquivo foi aberto, e podem ficar.</li>
 </ul>
@@ -592,7 +592,7 @@
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/sword-baked.webp" width="324" height="715" loading="lazy" alt="A aba Clipe depois do assado: Death 1, 3.33 s; Assar de novo e a palavra Assado; Clipes assados: 23, nós 115, chaves 7811, erro máx. 0.124; os ajustes Toca, Emenda, Precisão e Mundo como estavam; e, em Resultado, 19 nós, 2831 chaves, erro máx. 0.122.">
+    <img src="../img/sword-baked.webp" width="324" height="715" loading="lazy" alt="A aba Clipe depois do assado: Death 1, 3.33 s; Assar de novo e a palavra Assado; Clipes assados: 23, nós 115, chaves 7811, erro máx. 0.124; os ajustes Reproduz, Emenda, Precisão e Mundo como estavam; e, em Resultado, 19 nós, 2831 chaves, erro máx. 0.122.">
     <figcaption>O painel quando termina.</figcaption>
   </figure>
   <div>

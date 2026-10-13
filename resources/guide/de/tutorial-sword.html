@@ -334,7 +334,7 @@
       <tr><td><span class="ui">Constraint hinzufügen</span></td><td>Der Tab <span class="ui">Bearbeiten</span> des Panels <span class="ui">Knoten</span>, in <span class="ui">Knoten</span></td><td>Ein Constraint, der diesen Knoten von anderen Knoten aus steuert; füge unten seine Quellen hinzu</td><td></td></tr>
       <tr><td>Das Häkchen neben einer Quelle</td><td>Eine Zeile unter <span class="ui">Quellen</span>, im selben Tab</td><td>Die Quellen tragen den Knoten, gemischt nach ihren Werten, die in Listenreihenfolge höchstens 1 ergeben; den Rest trägt der eigene Elternknoten. Jede Animation keyt Aktiv im Kurveneditor</td><td></td></tr>
       <tr><td><span class="ui">Key setzen</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die ausgewählten Knoten an ihrer jetzigen Stelle keyen, auf den Kanälen, die der Filter zeigt</td><td class="keys"><kbd>K</kbd></td></tr>
-      <tr><td><span class="ui">Key kopieren</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet mit der Quelle, von der zuletzt kopiert wurde.</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Key kopieren</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet sich mit der Quelle, von der zuletzt kopiert wurde.</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Keys mehrfach kopieren</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die Pose der ausgewählten Knoten von einer Zeit an mehrere zugleich kopieren: an den Anfang, das Ende oder eine frei gewählte Zeit jeder angehakten Animation.</td><td class="keys"><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Liste</span></td><td>Gruppe <span class="ui">Auswahl</span> des Menübands</td><td>Aus einer Liste aller Knoten des Modells auswählen: Zeilen im Baum anklicken (Strg und Umschalt fügen hinzu), dann Auswählen.</td><td class="keys"><kbd>L</kbd></td></tr>
       <tr><td><span class="ui">Simulieren</span></td><td>Gruppe <span class="ui">Modus</span> des Menübands, in <span class="ui">Physik</span></td><td>Einen Clip mit seiner Physik abspielen und sehen, wann die Simulation welche Körper führt.</td><td></td></tr>
@@ -425,12 +425,12 @@
   <a href="../img/sword-rotate-play.webp"><img src="../img/sword-rotate.webp" width="1280" height="785" loading="lazy" alt="Der Ritter von vorn in der ersten Pose von Stand 1: Der Griff des Schwerts steckt in der linken Faust, die Klinge läuft über die linke Schulter nach oben, und um den Knochen liegen die Ringe des Gizmos Drehen."></a>
   <figcaption><span class="ui">Drehen</span>, zwei kleine Drehungen und ein Blick von allen Seiten.</figcaption>
 </figure>
-<div class="note"><p><strong>Nach Augenmaß oder nach Zahlen.</strong> Die Zahlen sind die der Aufnahme, durch Ziehen gefunden. Um denselben Griff zu bekommen, tippe sie ein: Doppelklicke auf ein Feld im Panel und gib den Wert ein. Es sind -3.935, -15.618 und 1.773 für <span class="ui">Position</span> und 0.37°, 4.54° und -4.70° für <span class="ui">Rotation</span>, und so zeigt das Panel diesen Key ab Schritt 6. Gleich nach dem Ziehen zeigt es 0.34° und 4.17°. Die Felder keyen wie das Gizmo. Der Tooltip dazu: „Eine Änderung dieses Werts setzt an der Abspielposition einen Key“. Und ein Key genügt für eine ganze Animation. Eine Spur mit einem einzigen Key hält diesen Wert vom ersten Frame bis zum letzten, also sitzt das Schwert durch ganz <code>Stand 1</code> hindurch so.</p></div>
+<div class="note"><p><strong>Nach Augenmaß oder nach Zahlen.</strong> Die Zahlen sind die der Aufnahme, durch Ziehen gefunden. Um denselben Griff zu bekommen, tippe sie ein: Doppelklicke auf ein Feld im Panel und gib den Wert ein. Es sind -3.935, -15.618 und 1.773 für <span class="ui">Position</span> und 0.37°, 4.54° und -4.70° für <span class="ui">Rotation</span>, und so zeigt das Panel diesen Key ab Schritt 6. Gleich nach dem Ziehen zeigt es 0.34° und 4.17°. Die Felder keyen wie das Gizmo. Der Tooltip dazu: „Eine Änderung dieses Werts keyt die Spur am Abspielkopf“. Und ein Key genügt für eine ganze Animation. Eine Spur mit einem einzigen Key hält diesen Wert vom ersten Frame bis zum letzten, also sitzt das Schwert durch ganz <code>Stand 1</code> hindurch so.</p></div>
 
 <h2 id="copy">6. Die nächste Animation: <span class="ui">Key kopieren</span></h2>
 <ol>
   <li>Öffne das Auswahlfeld links auf der Zeitleiste, in dem <code>Stand 1</code> steht, und wähle <code>Stand 2</code>. Die Anzeige sagt „0 / 148“. Das Schwert ist wieder außerhalb der Faust, und <span class="ui">Position</span> im Panel steht wieder auf 0. Der Griff aus Schritt 5 ist ein Key, und ein Key gehört zu einer Animation.</li>
-  <li>Drücke <span class="ui">Key kopieren</span>, die erste Schaltfläche rechts von <span class="ui">Key setzen</span> (<kbd>Umschalt</kbd>+<kbd>K</kbd>): „Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet mit der Quelle, von der zuletzt kopiert wurde.“</li>
+  <li>Drücke <span class="ui">Key kopieren</span>, die erste Schaltfläche rechts von <span class="ui">Key setzen</span> (<kbd>Umschalt</kbd>+<kbd>K</kbd>): „Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet sich mit der Quelle, von der zuletzt kopiert wurde.“</li>
 </ol>
 <div class="cols">
   <figure class="cut">
@@ -479,12 +479,12 @@
 <div class="cols">
   <figure class="clip">
     <a href="../img/sword-tracks-play.webp"><img src="../img/sword-tracks.webp" width="524" height="700" loading="lazy" alt="Das Panel Animation mit dem Knochen des Schwerts in Stand 1: Position und Rotation mit ihren Werten, und unter Constraints die Zeilen Verknüpfung 1 · Gewicht, Verknüpfung 1 · arm_L0_en und Verknüpfung 1 · arm_R0_en, jede mit einem Auswahlfeld, in dem Nicht interpolieren steht, und den Werten 1.000, 1.000 und 0.000."></a>
-    <figcaption>Drei Auswahlfelder, von <span class="ui">Keiner</span> auf <span class="ui">Nicht interpolieren</span>.</figcaption>
+    <figcaption>Drei Auswahlfelder, von <span class="ui">Keine</span> auf <span class="ui">Nicht interpolieren</span>.</figcaption>
   </figure>
   <div>
     <ol>
       <li>Wähle im Auswahlfeld der Zeitleiste wieder <code>Stand 1</code>.</li>
-      <li>Im Panel, unter <span class="ui">Constraints</span>, hat die Zeile <code>Verknüpfung 1 · Gewicht</code> ein Auswahlfeld, in dem <span class="ui">Keiner</span> steht, und darunter einen abgeblendeten Wert. Öffne das Auswahlfeld und wähle <span class="ui">Nicht interpolieren</span>. Der Tooltip des Auswahlfelds sagt, wie weit die Wahl reicht („Ändert dieses Attribut in jeder Animation“), und der der Wahl selbst sagt, was sie hier tut: „Animiert diese Spur: setzt in dieser Animation bei 0 einen Key mit ihrem aktuellen Wert“.</li>
+      <li>Im Panel, unter <span class="ui">Constraints</span>, hat die Zeile <code>Verknüpfung 1 · Gewicht</code> ein Auswahlfeld, in dem <span class="ui">Keine</span> steht, und darunter einen abgeblendeten Wert. Öffne das Auswahlfeld und wähle <span class="ui">Nicht interpolieren</span>. Der Tooltip des Auswahlfelds sagt, wie weit die Wahl reicht („Ändert dieses Attribut in jeder Animation“), und der der Wahl selbst sagt, was sie hier tut: „Animiert diese Spur: setzt in dieser Animation bei 0 einen Key mit ihrem aktuellen Wert“.</li>
       <li>Tue dasselbe in den zwei Zeilen darunter. Sie sind nach den Quellen benannt, von der Breite des Panels abgeschnitten: <code>Verknüpfung 1 · arm_L0_en</code> und <code>Verknüpfung 1 · arm_R0_en</code>. Alle drei Werte lassen sich nun eintippen, und sie lauten 1.000, 1.000 und 0.000: die Verknüpfung mit vollem Gewicht, die linke Hand hält, die rechte nicht.</li>
     </ol>
   </div>
@@ -494,7 +494,7 @@
 <h2 id="ready">9. Zwei Hände in <code>Stand Ready 1</code></h2>
 <ol>
   <li>Öffne das Auswahlfeld der Zeitleiste und wähle <code>Stand Ready 1</code>, kurz vor dem Ende der Liste. Der Ritter steht gerade da, das Schwert aufrecht vor der Brust und beide Fäuste am Griff. Nur die linke trägt es.</li>
-  <li>Doppelklicke auf den Wert unter <code>Verknüpfung 1 · arm_L0_en</code>, tippe 0.5 und drücke <kbd>Eingabe</kbd>. Der Tooltip des Felds sagt, was das bewirkt: „Eine Änderung dieses Werts setzt an der Abspielposition einen Key“.</li>
+  <li>Doppelklicke auf den Wert unter <code>Verknüpfung 1 · arm_L0_en</code>, tippe 0.5 und drücke <kbd>Eingabe</kbd>. Der Tooltip des Felds sagt, was das bewirkt: „Eine Änderung dieses Werts keyt die Spur am Abspielkopf“.</li>
   <li>Tue dasselbe unter <code>Verknüpfung 1 · arm_R0_en</code>, wo 0 stand. Beide Hände tragen nun je die Hälfte des Schwerts.</li>
   <li>Ziehe den Abspielkopf die Zeitleiste entlang, drücke dann <span class="ui">Abspielen</span> (<kbd>/</kbd>) und drehe die Ansicht, während es spielt. Die Fäuste bewegen sich ein wenig gegeneinander, während der Ritter atmet, und das Schwert bleibt zwischen ihnen.</li>
 </ol>
@@ -548,8 +548,8 @@
   </figure>
 </div>
 <ul>
-  <li><strong>In Orange:</strong> „Wep01_L0_0_jnt ist dynamisch in keinem Ragdoll: er bewegt sich nur im Test und wo ein Clip ihn setzt.“ Der Körper des Schwerts gehört zu keinem Ragdoll, also lässt ihn nichts von selbst fallen. Er fällt dort, wo eine Animation ihn einschaltet, und Schritt 12 zeigt die, die das tut.</li>
-  <li><strong>In Grau, und neu seit Schritt 3:</strong> „Wep01_L0_0_jnt wird von einem Körper bewegt und von einer Beschränkung gesteuert: ein Backen setzt deren Gewicht dort auf aus, wo der Körper sich bewegt.“ Das ist eine Information, und es ist der Plan: Wo die Physik das Schwert hat, wird das Backen die Verknüpfung ausschalten.</li>
+  <li><strong>In Orange:</strong> „Wep01_L0_0_jnt ist Dynamisch, aber in keinem Ragdoll: er bewegt sich nur im Test und dort, wo ein Clip ihn keyt.“ Der Körper des Schwerts gehört zu keinem Ragdoll, also lässt ihn nichts von selbst fallen. Er fällt dort, wo eine Animation ihn einschaltet, und Schritt 12 zeigt die, die das tut.</li>
+  <li><strong>In Grau, und neu seit Schritt 3:</strong> „Wep01_L0_0_jnt wird von einem Körper bewegt und von einem Constraint gesteuert: ein Backen keyt dessen Gewicht dort aus, wo sich der Körper bewegt.“ Das ist eine Information, und es ist der Plan: Wo die Physik das Schwert hat, wird das Backen die Verknüpfung ausschalten.</li>
   <li><strong><span class="ui">Veraltete gebackene Clips</span> (22).</strong> Die Beispieldatei wurde schon einmal gebacken, und was damals gebacken wurde, ist in ihr veraltet. Schritt 13 backt es neu, mit der Verknüpfung darin. Die Abschnitte über diesem handeln davon, wie der Ragdoll gebaut ist. Sie waren da, als die Datei geöffnet wurde, und können bleiben.</li>
 </ul>
 <div class="note"><p><strong>Sie zu erstellen ist eine andere Seite.</strong> <a href="physics.html">Physik</a> sagt, wie ein Ragdoll für eine ganze Figur mit einem Druck entsteht, wie ein Körper auf einen einzelnen Knochen kommt und was seine Zustände bedeuten.</p></div>
@@ -584,7 +584,7 @@
 <p>Was in <span class="ui">Simulieren</span> spielt, wird ausgerechnet, während du zusiehst. Ein Spiel ohne Physik spielt Keys ab, also ist das letzte Stück Arbeit ein Backen: Es lässt jede Animation mit ihren Körpern laufen und schreibt nieder, was sie getan haben.</p>
 <ol>
   <li>Drücke <span class="ui">Alle backen</span> in der Gruppe <span class="ui">Backen</span> des Menübands, zwischen <span class="ui">Neu backen</span> und <span class="ui">Backen aufheben</span>: „Backt jeden eingerichteten Clip, jeden nach den Clips, von denen er kommt und zu denen er geht.“</li>
-  <li>Die Gruppe wird abgeblendet, und die erste Zeile des Panels wird zu einem Balken, der mitzählt, „Backt 4%“, mit <span class="ui">Abbrechen</span> daneben. In der Aufnahme dauert es 17 Sekunden. Die Ansicht lässt sich währenddessen drehen.</li>
+  <li>Die Gruppe wird abgeblendet, und die erste Zeile des Panels wird zu einem Balken, der mitzählt, „Backt 4 %“, mit <span class="ui">Abbrechen</span> daneben. In der Aufnahme dauert es 17 Sekunden. Die Ansicht lässt sich währenddessen drehen.</li>
 </ol>
 <figure class="clip">
   <a href="../img/sword-bake-play.webp"><img src="../img/sword-bake.webp" width="1280" height="785" loading="lazy" alt="Der Modus Simulieren nach dem Backen: der Ritter am Anfang von Death 1 mit dem Schwert in der Faust, seine Körper über ihn gezeichnet, die Spuren unter der Ansicht, und im Panel steht Gebacken."></a>

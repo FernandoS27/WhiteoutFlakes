@@ -332,12 +332,12 @@
   <table>
     <thead><tr><th>도구</th><th>위치</th><th>프로그램의 설명</th><th>키</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">애니메이션 전송</span></td><td><span class="ui">작업장</span>의 패널 맨 위에 있는 <span class="ui">도구</span> 상자</td><td>다른 모델에서 요소를 가져옵니다. 애니메이션 전송은 다른 모델의 애니메이션을 이 모델의 골격에서 재생합니다. 모델과 가져올 내용을 고르고, 아래에서 어느 노드가 어느 노드를 움직이는지 확인하세요.</td><td></td></tr>
+      <tr><td><span class="ui">애니메이션 전송</span></td><td><span class="ui">작업장</span>의 패널 맨 위에 있는 <span class="ui">도구</span> 상자</td><td>다른 모델에서 요소를 가져옵니다. 애니메이션 전송은 다른 모델의 애니메이션을 이 모델의 스켈레톤에서 재생합니다. 모델과 가져올 내용을 고르고, 아래에서 어느 노드가 어느 노드를 움직이는지 확인하세요.</td><td></td></tr>
       <tr><td><span class="ui">애니메이션 레이어</span></td><td><span class="ui">작업장</span>의 패널 맨 위에 있는 <span class="ui">도구</span> 상자</td><td>메인 애니메이션 위에 다른 애니메이션을 겹칩니다. 각각 트랙 일부에, 시간에 따라 키를 준 가중치로 겹친 뒤 뷰포트에 보이는 것을 새 애니메이션으로 굽습니다.</td><td></td></tr>
       <tr><td><span class="ui">키 줄이기</span></td><td><span class="ui">작업장</span>의 패널 맨 위에 있는 <span class="ui">도구</span> 상자</td><td>어떤 프레임에서도 모델이 그리는 것을 허용 오차보다 멀리 움직이지 않는 키를 제거합니다. 뷰포트에 결과가 표시되며, 모델은 적용할 때만 바뀝니다.</td><td></td></tr>
       <tr><td><span class="ui">목록</span></td><td><span class="ui">애니메이션</span> 작업 공간의 리본에 있는 <span class="ui">선택</span> 그룹</td><td>모델의 모든 노드 목록에서 선택합니다. 트리에서 행을 고른 뒤 (Ctrl과 Shift로 추가) 선택을 누르세요.</td><td class="keys"><kbd>L</kbd></td></tr>
       <tr><td><span class="ui">키 설정</span></td><td><span class="ui">애니메이션</span> 작업 공간의 뷰 아래에 있는 타임라인</td><td>선택한 노드를 현재 위치에서 키로 설정합니다. 필터에 표시된 채널이 대상입니다</td><td class="keys"><kbd>K</kbd></td></tr>
-      <tr><td><span class="ui">키 복사</span></td><td><span class="ui">애니메이션</span> 작업 공간의 뷰 아래에 있는 타임라인</td><td>선택한 노드의 포즈를 다른 시간이나 다른 애니메이션에서 재생 헤드 위치의 키로 복사합니다. 창은 마지막으로 복사한 소스로 열립니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">키 복사</span></td><td><span class="ui">애니메이션</span> 작업 공간의 뷰 아래에 있는 타임라인</td><td>선택한 노드의 포즈를 다른 시간이나 다른 애니메이션에서 재생 헤드 위치의 키로 복사합니다. 창은 마지막으로 복사한 원본으로 열립니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">자동 IK</span></td><td><span class="ui">애니메이션</span> 작업 공간의 리본에 있는 <span class="ui">변환</span> 그룹</td><td>자동 IK: 이동은 손이나 발로 뻗고, 무릎이나 팔꿈치를 돌리며, 디딘 발을 그대로 둔 채 몸을 움직입니다. 회전은 몸을 돌립니다. 그 밖의 것은 체인으로 뻗으며, PgUp과 PgDn으로 길이를 정합니다.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">시퀀스</span></td><td><span class="ui">애니메이션</span> 작업 공간의 리본에 있는 <span class="ui">애니메이션</span> 그룹</td><td>모델의 애니메이션과 전역 루프를 만들고 복제, 반전, 삭제하며 이름, 길이, 옵션을 편집합니다</td><td></td></tr>
     </tbody>
@@ -381,7 +381,7 @@
 <p>애니메이션은 다른 모델, 곧 원본에서 옵니다. 여기서는 오크 영웅인 블레이드마스터입니다. 그 스켈레톤은 기사의 스켈레톤과 같은 계통이어서, 본 대부분의 이름이 같습니다.</p>
 <ol>
   <li>레일에서 <span class="ui">작업장</span>을 고릅니다. 패널은 <span class="ui">도구</span> 상자의 첫 번째 도구인 <span class="ui">애니메이션 전송</span>으로 열리고, 이렇게 나옵니다: “선택한 모델이 없습니다.” 패널이 전에 쓰던 다른 도구로 되어 있다면, 그 상자에서 <span class="ui">애니메이션 전송</span>을 고릅니다.</li>
-  <li><span class="ui">저장소에서</span>를 누릅니다: “저장소 탐색기를 열고 모델(.mdx, .mdl, .m2 또는 .m3)을 두 번 클릭해 그 애니메이션을 가져옵니다. 텍스처와 애니메이션 파일은 같은 저장소에서 읽습니다.” 뷰 위에 <span class="ui">스토리지 탐색기</span>가 열리고, 패널의 한 줄이 무엇을 기다리는지 알려 줍니다: “저장소 탐색기에서 모델을 두 번 클릭하면 원본으로 사용합니다.”</li>
+  <li><span class="ui">저장소에서</span>를 누릅니다: “스토리지 탐색기를 열고 모델(.mdx, .mdl, .m2 또는 .m3)을 두 번 클릭해 그 애니메이션을 가져옵니다. 텍스처와 애니메이션 파일은 같은 저장소에서 읽습니다.” 뷰 위에 <span class="ui">스토리지 탐색기</span>가 열리고, 패널의 한 줄이 무엇을 기다리는지 알려 줍니다: “스토리지 탐색기에서 모델을 두 번 클릭하면 원본으로 사용합니다.”</li>
   <li>블레이드마스터의 파일을 찾습니다. 녹화에서는 탐색기가 마지막으로 쓰던 곳, 곧 그 파일에서 바로 열립니다. 맨 위에서부터 찾아가려면 Game이라는 라벨이 붙은 상자에서 Warcraft III를 고르고, Filter라고 적힌 상자에 <code>heroblademaster</code>를 입력합니다. 트리에는 일치하는 것이 들어 있는 폴더만 남습니다. <code>_de.w3mod</code>, 그다음 <code>units</code>, <code>orc</code>, <code>heroblademaster</code>를 펼치고 <code>heroblademaster.mdx</code>를 클릭합니다. 탐색기의 오른쪽에 경로와 모델이 나옵니다.</li>
 </ol>
 <figure class="cut">
@@ -390,13 +390,13 @@
 </figure>
 <ol start="4">
   <li>파일을 더블 클릭합니다. 1~2초 뒤 패널에 원본의 이름 <code>heroblademaster</code>와 그 수가 나옵니다: “노드 167개, 애니메이션 16개”. 오른쪽 위의 X로 탐색기를 닫습니다.</li>
-  <li>기사는 벌써 새로운 동작을 하고 있습니다. 도구가 처음 열릴 때부터 <span class="ui">미리 보기</span>에 체크되어 있어서, 원본 목록의 첫 번째 애니메이션인 <code>Stand 2</code>가 기사의 스켈레톤에서 재생됩니다. 모델에서는 아직 아무것도 바뀌지 않았습니다.</li>
+  <li>기사는 벌써 새로운 동작을 하고 있습니다. 도구가 처음 열릴 때부터 <span class="ui">미리보기</span>에 체크되어 있어서, 원본 목록의 첫 번째 애니메이션인 <code>Stand 2</code>가 기사의 스켈레톤에서 재생됩니다. 모델에서는 아직 아무것도 바뀌지 않았습니다.</li>
 </ol>
 <figure class="clip">
   <a href="../img/attack-donor-play.webp"><img src="../img/attack-donor.webp" width="1280" height="740" loading="lazy" alt="원본을 고른 작업장: 뷰의 기사는 자기 것이 아닌 포즈로, 두 발을 벌리고 검을 허리 높이에서 수평으로 내밀었으며 오른손은 머리 옆으로 들어 올렸습니다. 패널에는 heroblademaster, 노드 167개, 애니메이션 16개라고 나오고, 그 아래에 모두 체크된 애니메이션 목록이 있습니다."></a>
   <figcaption><span class="ui">작업장</span>, <span class="ui">저장소에서</span>, 더블 클릭, 그리고 패널에 나온 원본.</figcaption>
 </figure>
-<div class="note"><p><strong>나머지 두 입구.</strong> <span class="ui">모델 선택</span>은 디스크의 모델 파일을 받습니다: “애니메이션을 가져올 .wem, .mdx, .mdl, .m3, .m2, 디아블로 III .acr 또는 .app, 또는 glTF 파일.” <span class="ui">열린 탭에서</span>는 프로그램의 다른 탭에 열려 있는 모델을 받습니다. 게임이 없을 때는 어느 쪽이든 쓸 수 있습니다.</p></div>
+<div class="note"><p><strong>나머지 두 입구.</strong> <span class="ui">모델 선택</span>은 디스크의 모델 파일을 받습니다: “애니메이션을 가져올 .wem, .mdx, .mdl, .m3, .m2, Diablo III .acr 또는 .app, 또는 glTF 파일.” <span class="ui">열린 탭에서</span>는 프로그램의 다른 탭에 열려 있는 모델을 받습니다. 게임이 없을 때는 어느 쪽이든 쓸 수 있습니다.</p></div>
 
 <h2 id="transfer">3. 시험하고, 고르고, 전송하기</h2>
 <ol>
@@ -409,7 +409,7 @@
 </figure>
 <ol start="3">
   <li><code>Attack 1</code> 앞의 상자에 체크합니다. 목록 위에서 마우스 휠을 돌려 몇 행 아래에 있는 <code>Attack 2</code>가 보일 때까지 내려가고, 그 상자에도 체크합니다. 녹화에서는 두 번째 것을 보지 않고 체크합니다. 먼저 그 이름을 클릭하면 2초가 들지만, 무엇을 가져오는지 볼 수 있습니다.</li>
-  <li>나머지는 나온 그대로 둡니다. <span class="ui">추가</span>, 그리고 <span class="ui">루트 모션</span>, <span class="ui">바인드 포즈 맞추기</span>, <span class="ui">크기 키</span>의 체크입니다.</li>
+  <li>나머지는 나온 그대로 둡니다. <span class="ui">추가</span>, 그리고 <span class="ui">루트 모션</span>, <span class="ui">바인드 포즈 맞추기</span>, <span class="ui">스케일 키</span>의 체크입니다.</li>
   <li><span class="ui">전송</span>을 누릅니다: “애니메이션을 가져옵니다(실행 취소 한 단계).” 버튼 아래의 줄이 답하고, 탭의 이름에는 저장하지 않은 변경을 뜻하는 점이 붙으며, 리본의 <span class="ui">실행 취소</span>에 불이 들어옵니다.</li>
 </ol>
 <figure class="clip">
@@ -418,13 +418,13 @@
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="누른 뒤의 애니메이션 전송 패널: heroblademaster, 노드 167개, 애니메이션 16개. 선택한 항목. Attack 2에 체크된 목록. 추가. 루트 모션, 바인드 포즈 맞추기, 크기 키, 미리 보기에는 체크되어 있고 Stand 기준에는 체크되어 있지 않습니다. 전송 버튼. 그리고 그 아래에 이런 줄이 있습니다: 전송함: 추가 2개, 교체 0개, 제거 0개, 키 2924개. 원본을 이쪽을 향하도록 2도 돌리고 이동을 x0.83로 조정했습니다. 대응 관계 아래에는 66 / 82개 대응됨이라고 나오고, 그 아래에 이 모델의 본마다 원본의 본이 옆에 있는 표가 있습니다.">
+    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="누른 뒤의 애니메이션 전송 패널: heroblademaster, 노드 167개, 애니메이션 16개. 선택한 항목. Attack 2에 체크된 목록. 추가. 루트 모션, 바인드 포즈 맞추기, 스케일 키, 미리보기에는 체크되어 있고 Stand 기준에는 체크되어 있지 않습니다. 전송 버튼. 그리고 그 아래에 이런 줄이 있습니다: 전송함: 추가 2개, 교체 0개, 제거 0개, 키 2924개. 원본을 이쪽을 향하도록 2도 돌렸고, 이동 배율은 x0.83입니다. 대응 관계 아래에는 66 / 82개 대응됨이라고 나오고, 그 아래에 이 모델의 본마다 원본의 본이 옆에 있는 표가 있습니다.">
     <figcaption>전송이 끝났을 때의 패널.</figcaption>
   </figure>
   <div>
     <ul>
       <li><strong>“전송함: 추가 2개, 교체 0개, 제거 0개, 키 2924개.”</strong> 이제 기사에게는 애니메이션이 25개 있고, <code>Attack 1</code>과 <code>Attack 2</code>는 어느 목록에서나 마지막 둘입니다. 키를 하나하나 복사한 것은 아닙니다. 각 공격을 블레이드마스터에서 재생하고, 그 본이 한 일을 기사의 본의 키로 기록했습니다.</li>
-      <li><strong>“원본을 이쪽을 향하도록 2도 돌리고 이동을 x0.83로 조정했습니다.”</strong> 두 모델은 완전히 같은 쪽을 보고 있지 않고, 둘 가운데 기사가 더 작으므로, 블레이드마스터가 내딛는 걸음을 기사의 크기에 맞춰 줄였습니다. 이것이 <span class="ui">루트 모션</span>이 하는 일입니다: “몸체가 원본의 이동을 두 인물의 키에 맞춰 크기를 조정해 이어받습니다.”</li>
+      <li><strong>“원본을 이쪽을 향하도록 2도 돌렸고, 이동 배율은 x0.83입니다.”</strong> 두 모델은 완전히 같은 쪽을 보고 있지 않고, 둘 가운데 기사가 더 작으므로, 블레이드마스터가 내딛는 걸음을 기사의 크기에 맞춰 줄였습니다. 이것이 <span class="ui">루트 모션</span>이 하는 일입니다: “몸체가 원본의 이동을 두 인물의 높이에 맞춰 크기를 조정해 이어받습니다.”</li>
       <li><strong>“66 / 82개 대응됨”</strong>은 <span class="ui">대응 관계</span> 표 위에 있으며, 기사의 본 가운데 몇 개가 따라갈 원본의 본을 찾았는지를 나타냅니다. 어느 본인지는 표가 알려 줍니다. 짝이 지어진 곳에는 녹색 점과 이름이 있고, 투구와 그 깃 장식의 행처럼 원본에 내줄 것이 없는 곳에는 <span class="ui">(없음)</span>이라고 나옵니다. 녹화에서는 도구가 지은 짝을 그대로 받아들입니다.</li>
       <li><strong>검.</strong> 전송은 검의 본에 원본의 키를 주지 않습니다. 전송은 새 애니메이션에서 키 없이 남겨 두는 것을 이 모델 자신의 <code>Stand 1</code>에서 채워 넣습니다. 여기서는 왼손에 건 링크와 쥔 자세의 키이며, 지난 튜토리얼이 남긴 그대로입니다. 그래서 아무것도 누르지 않아도 검은 두 공격 내내 손을 따라갑니다.</li>
     </ul>
@@ -449,10 +449,10 @@
 <ol>
   <li><span class="ui">도구</span> 상자를 열고 <span class="ui">애니메이션 레이어</span>를 고릅니다. 패널에는 도구의 용도가 나오고 상자가 하나, <span class="ui">메인 애니메이션</span>이 있습니다. 뷰 아래에 시간 눈금자가 있는 스트립이 열립니다.</li>
   <li><span class="ui">애니메이션 선택</span>이라고 적힌 그 상자를 열고, 마우스 휠을 돌려 목록 끝까지 내려가 <code>Attack 1</code>을 고릅니다.</li>
-  <li>패널이 채워집니다. <span class="ui">길이</span>는 1167 ms이고, 레이어 목록에는 아무것도 없으며, 맨 아래의 <span class="ui">굽기</span> 아래에는 결과가 받을 이름인 <code>Attack 1 레이어</code>가 있습니다. 스트립에는 막대가 둘 있는데, 빨간색의 새 애니메이션이 보라색의 메인 애니메이션 위에 있습니다. 기사는 공격만을 되풀이해 재생합니다.</li>
+  <li>패널이 채워집니다. <span class="ui">길이</span>는 1167 ms이고, 레이어 목록에는 아무것도 없으며, 맨 아래의 <span class="ui">굽기</span> 아래에는 결과가 받을 이름인 <code>Attack 1 레이어드</code>가 있습니다. 스트립에는 막대가 둘 있는데, 빨간색의 새 애니메이션이 보라색의 메인 애니메이션 위에 있습니다. 기사는 공격만을 되풀이해 재생합니다.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="메인 애니메이션을 고른 애니메이션 레이어: 기사는 공격의 끝에서 몸을 낮게 숙이고 있고, 패널에는 Attack 1, 길이 1167 ms, 아직 레이어가 없습니다라고 나오며, 뷰 아래의 스트립에는 Attack 1 레이어라는 이름의 빨간 막대가 Attack 1이라는 이름의 보라색 막대 위에 있습니다."></a>
+  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="메인 애니메이션을 고른 애니메이션 레이어: 기사는 공격의 끝에서 몸을 낮게 숙이고 있고, 패널에는 Attack 1, 길이 1167 ms, 아직 레이어가 없습니다라고 나오며, 뷰 아래의 스트립에는 Attack 1 레이어드라는 이름의 빨간 막대가 Attack 1이라는 이름의 보라색 막대 위에 있습니다."></a>
   <figcaption><span class="ui">애니메이션 레이어</span>, 그리고 <span class="ui">메인 애니메이션</span>으로 고른 <code>Attack 1</code>.</figcaption>
 </figure>
 <div class="note"><p><strong>스트립은 10분의 1초 범위로 열립니다.</strong> 눈금자가 0에서 .1까지여서, 두 막대 모두 오른쪽으로 스트립 밖까지 뻗어 나갑니다. 5단계에서 스트립 안에 맞춥니다.</p></div>
@@ -517,7 +517,7 @@
 <h2 id="bake">8. 이름을 주고 굽기</h2>
 <p>뷰에서 재생되는 것은 보는 동안 그때그때 계산됩니다. 굽기는 그것을 모델에, 다른 애니메이션들 옆의 새 애니메이션으로 기록합니다.</p>
 <ol>
-  <li>패널 맨 아래의 <span class="ui">굽기</span> 아래에 있는 필드에 새 애니메이션이 받을 이름이 들어 있습니다: <code>Attack 1 레이어</code>. 그 안에서 <code>Attack 1</code> 뒤에 오는 부분을 드래그해 선택하고 <code>New</code>를 입력해 <code>Attack 1 New</code>가 되게 합니다.</li>
+  <li>패널 맨 아래의 <span class="ui">굽기</span> 아래에 있는 필드에 새 애니메이션이 받을 이름이 들어 있습니다: <code>Attack 1 레이어드</code>. 그 안에서 <code>Attack 1</code> 뒤에 오는 부분을 드래그해 선택하고 <code>New</code>를 입력해 <code>Attack 1 New</code>가 되게 합니다.</li>
   <li><span class="ui">새 애니메이션으로 굽기</span>를 누릅니다: “뷰포트가 전체 길이에 걸쳐 보여 주는 것을 실행 취소 한 번으로 새 애니메이션에 씁니다. 레이어는 남아 다시 구울 수 있습니다”.</li>
   <li>버튼 아래의 줄이 답합니다: “'Attack 1 New' 구움: 트랙 181개, 키 6444개”.</li>
 </ol>

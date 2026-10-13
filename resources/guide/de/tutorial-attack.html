@@ -337,7 +337,7 @@
       <tr><td><span class="ui">Keys reduzieren</span></td><td>Das Auswahlfeld <span class="ui">Werkzeug</span> oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Entfernt die Keys, ohne die sich nichts, was das Modell zeichnet, in irgendeinem Frame weiter als die Toleranz bewegt. Das Ansichtsfenster zeigt das Ergebnis; das Modell ändert sich erst mit Übernehmen.</td><td></td></tr>
       <tr><td><span class="ui">Liste</span></td><td>Gruppe <span class="ui">Auswahl</span> des Menübands, in <span class="ui">Animationen</span></td><td>Aus einer Liste aller Knoten des Modells auswählen: Zeilen im Baum anklicken (Strg und Umschalt fügen hinzu), dann Auswählen.</td><td class="keys"><kbd>L</kbd></td></tr>
       <tr><td><span class="ui">Key setzen</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die ausgewählten Knoten an ihrer jetzigen Stelle keyen, auf den Kanälen, die der Filter zeigt</td><td class="keys"><kbd>K</kbd></td></tr>
-      <tr><td><span class="ui">Key kopieren</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet mit der Quelle, von der zuletzt kopiert wurde.</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td><span class="ui">Key kopieren</span></td><td>Die Zeitleiste unter der Ansicht, in <span class="ui">Animationen</span></td><td>Die Pose der ausgewählten Knoten von einer anderen Zeit oder Animation als Key an den Abspielkopf kopieren. Das Fenster öffnet sich mit der Quelle, von der zuletzt kopiert wurde.</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Auto-IK</span></td><td>Gruppe <span class="ui">Transformieren</span> des Menübands, in <span class="ui">Animationen</span></td><td>Auto-IK: Verschieben greift mit Hand oder Fuß, schwenkt Knie oder Ellbogen und bewegt den Körper, während aufgesetzte Füße stehen bleiben; Drehen dreht den Körper. Alles andere greift mit einer Kette: Bild auf und Bild ab stellen ihre Länge ein.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Sequenzen</span></td><td>Gruppe <span class="ui">Animation</span> des Menübands, in <span class="ui">Animationen</span></td><td>Animationen und globale Schleifen des Modells anlegen, duplizieren, umkehren und löschen und ihre Namen, Längen und Optionen bearbeiten</td><td></td></tr>
     </tbody>
@@ -409,8 +409,8 @@
 </figure>
 <ol start="3">
   <li>Hake das Kästchen vor <code>Attack 1</code> an. Drehe das Mausrad über der Liste, bis <code>Attack 2</code> in Sicht kommt, ein paar Zeilen weiter unten, und hake auch sein Kästchen an. Die Aufnahme hakt den zweiten ungesehen an. Ein Klick auf seinen Namen davor kostet zwei Sekunden und zeigt, was genommen wird.</li>
-  <li>Lass den Rest, wie er kommt: <span class="ui">Hinzufügen</span> und die Häkchen bei <span class="ui">Wurzelbewegung</span>, <span class="ui">Bindepose angleichen</span> und <span class="ui">Skalierungsschlüssel</span>.</li>
-  <li>Drücke <span class="ui">Übertragen</span>: „Übernimmt die Animationen als ein Rückgängig-Schritt.“ Eine Zeile unter der Schaltfläche antwortet, der Name des Tabs bekommt einen Punkt für eine Änderung, die nicht gespeichert ist, und <span class="ui">Rückgängig</span> leuchtet im Menüband auf.</li>
+  <li>Lass den Rest, wie er kommt: <span class="ui">Hinzufügen</span> und die Häkchen bei <span class="ui">Wurzelbewegung</span>, <span class="ui">Bindepose angleichen</span> und <span class="ui">Skalierungs-Keys</span>.</li>
+  <li>Drücke <span class="ui">Übertragen</span>: „Übernimmt die Animationen in einem Rückgängig-Schritt.“ Eine Zeile unter der Schaltfläche antwortet, der Name des Tabs bekommt einen Punkt für eine Änderung, die nicht gespeichert ist, und <span class="ui">Rückgängig</span> leuchtet im Menüband auf.</li>
 </ol>
 <figure class="clip">
   <a href="../img/attack-transfer-play.webp"><img src="../img/attack-transfer.webp" width="1280" height="785" loading="lazy" alt="Die Werkstatt nach der Übertragung: der Ritter tief im geliehenen Angriff, ein Punkt neben dem Namen des Tabs, Rückgängig leuchtet im Menüband, und im Panel ist Attack 2 in der Liste angehakt, und unter der Schaltfläche Übertragen stehen zwei graue Ergebniszeilen."></a>
@@ -418,12 +418,12 @@
 </figure>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="Das Panel der Animationsübertragung nach dem Druck: heroblademaster, 167 Knoten, 16 Animationen; Ausgewählte; die Liste mit angehaktem Attack 2; Hinzufügen; Häkchen bei Wurzelbewegung, Bindepose angleichen, Skalierungsschlüssel und Vorschau und keines bei Ab Stand; die Schaltfläche Übertragen; und darunter die Zeile Übertragen: 2 hinzugefügt, 0 ersetzt, 0 entfernt, 2924 Schlüssel. Der Spender wurde um 2 Grad in diese Richtung gedreht und seine Fortbewegung x0.83 skaliert. Unter Entsprechung: 66 von 82 zugeordnet, über einer Tabelle der Knochen dieses Modells, neben jedem der Knochen des Spenders.">
+    <img src="../img/attack-transferred.webp" width="560" height="935" loading="lazy" alt="Das Panel der Animationsübertragung nach dem Druck: heroblademaster, 167 Knoten, 16 Animationen; Ausgewählte; die Liste mit angehaktem Attack 2; Hinzufügen; Häkchen bei Wurzelbewegung, Bindepose angleichen, Skalierungs-Keys und Vorschau und keines bei Ab Stand; die Schaltfläche Übertragen; und darunter die Zeile Übertragen: 2 hinzugefügt, 0 ersetzt, 0 entfernt, 2924 Keys. Der Spender wurde um 2 Grad in diese Richtung gedreht und seine Fortbewegung x0.83 skaliert. Unter Entsprechung: 66 von 82 zugeordnet, über einer Tabelle der Knochen dieses Modells, neben jedem der Knochen des Spenders.">
     <figcaption>Das Panel, wenn es fertig ist.</figcaption>
   </figure>
   <div>
     <ul>
-      <li><strong>„Übertragen: 2 hinzugefügt, 0 ersetzt, 0 entfernt, 2924 Schlüssel.“</strong> Der Ritter hat nun 25 Animationen, und <code>Attack 1</code> und <code>Attack 2</code> sind in jeder Liste die letzten zwei. Nichts wurde Key für Key kopiert: Jeder Angriff wurde auf dem Klingenmeister abgespielt, und was dessen Knochen taten, wurde als Keys für die des Ritters geschrieben.</li>
+      <li><strong>„Übertragen: 2 hinzugefügt, 0 ersetzt, 0 entfernt, 2924 Keys.“</strong> Der Ritter hat nun 25 Animationen, und <code>Attack 1</code> und <code>Attack 2</code> sind in jeder Liste die letzten zwei. Nichts wurde Key für Key kopiert: Jeder Angriff wurde auf dem Klingenmeister abgespielt, und was dessen Knochen taten, wurde als Keys für die des Ritters geschrieben.</li>
       <li><strong>„Der Spender wurde um 2 Grad in diese Richtung gedreht und seine Fortbewegung x0.83 skaliert.“</strong> Die zwei Modelle blicken nicht ganz in dieselbe Richtung, und der Ritter ist der kleinere von beiden, also werden die Schritte, die der Klingenmeister macht, auf die Größe des Ritters gekürzt. Das ist die <span class="ui">Wurzelbewegung</span> bei der Arbeit: „Der Körper übernimmt die Fortbewegung des Spenders, skaliert mit den Höhen der beiden Figuren.“</li>
       <li><strong>„66 von 82 zugeordnet“</strong>, über der Tabelle <span class="ui">Entsprechung</span>, sagt, wie viele Knochen des Ritters einen Knochen des Spenders gefunden haben, dem sie folgen. Die Tabelle sagt, welche: ein grüner Punkt und ein Name, wo ein Paar gebildet wurde, <span class="ui">(keiner)</span>, wo der Spender nichts zu bieten hat, wie in den Zeilen des Helms und seines Helmbuschs. Die Aufnahme nimmt die Paare, wie das Werkzeug sie gebildet hat.</li>
       <li><strong>Das Schwert.</strong> Die Übertragung gibt dem Knochen des Schwerts keine Keys des Spenders. Was eine Übertragung in einer neuen Animation ohne Keys lässt, füllt sie aus dem eigenen <code>Stand 1</code> dieses Modells auf: hier die Verknüpfung mit der linken Hand und den Key des Griffs, wie das letzte Tutorial sie hinterlassen hat. Also geht das Schwert durch beide Angriffe mit der Hand mit, ohne einen einzigen Druck.</li>
@@ -449,10 +449,10 @@
 <ol>
   <li>Öffne das Auswahlfeld <span class="ui">Werkzeug</span> und wähle <span class="ui">Animationsebenen</span>. Das Panel sagt, wofür das Werkzeug da ist, und bietet ein Auswahlfeld an, <span class="ui">Hauptanimation</span>. Unter der Ansicht öffnet sich eine Leiste mit einem Zeitlineal.</li>
   <li>Öffne das Auswahlfeld, in dem <span class="ui">Animation wählen</span> steht, drehe das Mausrad bis ans Ende seiner Liste und wähle <code>Attack 1</code>.</li>
-  <li>Das Panel füllt sich: eine <span class="ui">Länge</span> von 1167 ms, eine Liste von Ebenen, in der nichts steht, und am Fuß, unter <span class="ui">Backen</span>, der Name, den das Ergebnis bekommen wird, <code>Attack 1 Geschichtet</code>. Die Leiste hat zwei Balken, die neue Animation in Rot über der Hauptanimation in Violett. Der Ritter spielt den Angriff allein, immer wieder.</li>
+  <li>Das Panel füllt sich: eine <span class="ui">Länge</span> von 1167 ms, eine Liste von Ebenen, in der nichts steht, und am Fuß, unter <span class="ui">Backen</span>, der Name, den das Ergebnis bekommen wird, <code>Attack 1 Überlagert</code>. Die Leiste hat zwei Balken, die neue Animation in Rot über der Hauptanimation in Violett. Der Ritter spielt den Angriff allein, immer wieder.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="Animationsebenen mit einer Hauptanimation: der Ritter tief gebeugt am Ende des Angriffs, im Panel stehen Attack 1, eine Länge von 1167 ms und Noch keine Ebenen, und unter der Ansicht eine Leiste mit einem roten Balken namens Attack 1 Geschichtet über einem violetten namens Attack 1."></a>
+  <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="Animationsebenen mit einer Hauptanimation: der Ritter tief gebeugt am Ende des Angriffs, im Panel stehen Attack 1, eine Länge von 1167 ms und Noch keine Ebenen, und unter der Ansicht eine Leiste mit einem roten Balken namens Attack 1 Überlagert über einem violetten namens Attack 1."></a>
   <figcaption><span class="ui">Animationsebenen</span>, und <code>Attack 1</code> als <span class="ui">Hauptanimation</span>.</figcaption>
 </figure>
 <div class="note"><p><strong>Die Leiste öffnet sich mit einer Zehntelsekunde.</strong> Ihr Lineal läuft von 0 bis .1, also laufen beide Balken rechts aus ihr hinaus. Schritt 5 passt sie ein.</p></div>
@@ -460,7 +460,7 @@
 <h2 id="layer">5. Die Kampfstellung darüberlegen</h2>
 <ol>
   <li>Öffne <span class="ui">Ebene hinzufügen</span> und wähle <code>Stand Ready 1</code>, kurz vor dem Ende der Liste. Der Angriff ist weg, und der Ritter steht in seiner Kampfstellung und atmet. Eine Ebene kommt mit einem Gewicht von 1, über jeder Spur, für ihre ganze Länge: Sie verdeckt die Hauptanimation vollständig.</li>
-  <li>Drücke die quadratische Schaltfläche neben der Anzeige der Leiste, <span class="ui">Einpassen</span>: „Alle Balken in den Streifen einpassen. Das Mausrad zoomt; Umschalt+Mausrad oder die mittlere Taste verschiebt“. Das Lineal läuft nun bis 1.5 s, und die drei Balken sind ganz zu sehen. Der Hauptbalken endet bei 1.167 s. Die Ebene und die neue Animation enden bei 1.5 s, und so lang ist <code>Stand Ready 1</code>.</li>
+  <li>Drücke die quadratische Schaltfläche neben der Anzeige der Leiste, <span class="ui">Einpassen</span>: „Alle Balken in die Leiste einpassen. Das Mausrad zoomt; Umschalt+Mausrad oder die mittlere Taste schwenkt“. Das Lineal läuft nun bis 1.5 s, und die drei Balken sind ganz zu sehen. Der Hauptbalken endet bei 1.167 s. Die Ebene und die neue Animation enden bei 1.5 s, und so lang ist <code>Stand Ready 1</code>.</li>
   <li>Ziehe das rechte Ende des Balkens der Ebene nach links, bis zum Ende des Hauptbalkens. Eine Beschriftung am Zeiger zählt die Länge des Balkens mit, während du ziehst. Lass los, wenn dort 1.167 s steht. Bei <span class="ui">Länge</span> steht wieder 1167 ms, oben im Panel und in den eigenen Zeilen der Ebene.</li>
 </ol>
 <figure class="clip">
@@ -469,7 +469,7 @@
 </figure>
 <ul>
   <li><strong><span class="ui">Animation</span> und <span class="ui">Spuren</span></strong>: die Animation, die die Ebene abspielt, und welche ihrer Spuren sie legt. Das zweite bleibt auf <span class="ui">Alle Spuren</span>.</li>
-  <li><strong><span class="ui">Start</span>, <span class="ui">Länge</span> und <span class="ui">Tempo</span></strong>: der Balken auf der Leiste, als Zahlen. <span class="ui">Wiederholen</span> ist angehakt, wenn die Ebene entsteht: „Nach einem Zyklus beginnt die Animation von vorn; aus, hält sie ihr letztes Bild“.</li>
+  <li><strong><span class="ui">Start</span>, <span class="ui">Länge</span> und <span class="ui">Tempo</span></strong>: der Balken auf der Leiste, als Zahlen. <span class="ui">Wiederholen</span> ist angehakt, wenn die Ebene entsteht: „Nach einem Zyklus beginnt die Animation von vorn; aus, hält sie ihren letzten Frame“.</li>
   <li><strong><span class="ui">Einblenden</span> und <span class="ui">Ausblenden</span></strong>: „Wie lange die Ebene am Anfang ihres Balkens ein- und am Ende ausblendet, zusätzlich zu ihrem Gewicht“. Beide bleiben bei 0. Sie blenden eine Ebene ein, wo sie beginnt, und aus, wo sie endet, und diese Ebene wird andersherum gebraucht: an ihren zwei Enden, und nicht dazwischen.</li>
   <li><strong><span class="ui">Gewicht</span></strong>: ein Graph des Gewichts der Ebene über die Länge der neuen Animation. So, wie die Ebene kommt, ist er eine flache Linie bei 1.0 mit einem Key, am Anfang. Schritt 6 formt sie.</li>
 </ul>
@@ -517,8 +517,8 @@
 <h2 id="bake">8. Benennen und backen</h2>
 <p>Was in der Ansicht spielt, wird ausgerechnet, während du zusiehst. Ein Backen schreibt es ins Modell, als neue Animation neben den anderen.</p>
 <ol>
-  <li>Unter <span class="ui">Backen</span>, am Fuß des Panels, enthält ein Feld den Namen, den die neue Animation bekommen wird: <code>Attack 1 Geschichtet</code>. Ziehe darin über das, was auf <code>Attack 1</code> folgt, und tippe <code>New</code>, sodass dort <code>Attack 1 New</code> steht.</li>
-  <li>Drücke <span class="ui">Als neue Animation backen</span>: „Das, was das Ansichtsfenster über die ganze Länge zeigt, in eine neue Animation schreiben, als ein Rückgängig-Schritt. Die Ebenen bleiben, um erneut zu backen“.</li>
+  <li>Unter <span class="ui">Backen</span>, am Fuß des Panels, enthält ein Feld den Namen, den die neue Animation bekommen wird: <code>Attack 1 Überlagert</code>. Ziehe darin über das, was auf <code>Attack 1</code> folgt, und tippe <code>New</code>, sodass dort <code>Attack 1 New</code> steht.</li>
+  <li>Drücke <span class="ui">Als neue Animation backen</span>: „Das, was das Ansichtsfenster über die ganze Länge zeigt, in eine neue Animation schreiben, in einem Rückgängig-Schritt. Die Ebenen bleiben, um erneut zu backen“.</li>
   <li>Eine Zeile unter der Schaltfläche antwortet: „'Attack 1 New' gebacken: 181 Spuren, 6444 Keys“.</li>
 </ol>
 <figure class="clip">
@@ -586,7 +586,7 @@
     <figcaption>Das erste Ergebnis.</figcaption>
   </figure>
   <div>
-    <div class="note"><p><strong>Die Toleranz.</strong> Bei <span class="ui">Toleranz</span> steht in der Aufnahme 0.411 %, mit „= 0.512 Einheiten“ daneben: eine halbe Einheit, bei einem Ritter von etwa 125 Einheiten Höhe. Das Programm hatte diese Zahl von früherer Arbeit behalten. Wo das Werkzeug noch nie benutzt wurde, öffnet es sich mit 0.1 %: „Wie weit sich etwas, das das Modell zeichnet, bewegen darf, als Anteil seiner Höhe. 0,1 Prozent sind der Standard: etwa ein Zehntel Einheit bei einem Warcraft-III-Helden.“ Bei 0.1 % fallen weniger Keys weg, und jede Zahl von hier bis zum Ende der Seite fällt höher aus. Stelle sie auf 0.4 %, um Zahlen nahe an denen der Aufnahme zu bekommen.</p></div>
+    <div class="note"><p><strong>Die Toleranz.</strong> Bei <span class="ui">Toleranz</span> steht in der Aufnahme 0.411 %, mit „= 0.512 Einheiten“ daneben: eine halbe Einheit, bei einem Ritter von etwa 125 Einheiten Höhe. Das Programm hatte diese Zahl von früherer Arbeit behalten. Wo das Werkzeug noch nie benutzt wurde, öffnet es sich mit 0.1 %: „Wie weit sich etwas, das das Modell zeichnet, bewegen darf, als Anteil seiner Höhe. 0.1 Prozent sind der Standard: etwa ein Zehntel Einheit bei einem Warcraft-III-Helden.“ Bei 0.1 % fallen weniger Keys weg, und jede Zahl von hier bis zum Ende der Seite fällt höher aus. Stelle sie auf 0.4 %, um Zahlen nahe an denen der Aufnahme zu bekommen.</p></div>
     <div class="note"><p><strong>Jedes <span class="ui">Übernehmen</span> geht von den Keys aus, wie sie gerade sind.</strong> Das Werkzeug misst gegen das Modell, das es vorfindet. Ein zweiter Druck ist deshalb eine zweite Reduktion derselben Weite, zusätzlich zur ersten, und keine feinere. Ein Druck gibt, was die Zahl sagt. Jeder weitere Druck gibt für ein paar hundert Keys noch etwas mehr Genauigkeit auf.</p></div>
   </div>
 </div>
@@ -880,8 +880,8 @@
 <p>Das Modell hat nun vier Angriffe: die zwei, die geliehen wurden, und die zwei, die aus ihnen gemacht wurden. Die zwei geliehenen haben ihre Arbeit getan.</p>
 <ol>
   <li>Drücke <span class="ui">Sequenzen</span> in der Gruppe <span class="ui">Animation</span> des Menübands. Das Fenster dazu listet jede Animation auf, mit ihrer Länge, ob sie in einer Schleife spielt und wie viele Keys sie hat. Ziehe an der Ecke des Fensters, um es höher zu machen, und drehe das Mausrad bis ans Ende der Tabelle.</li>
-  <li>Klicke auf die Zeile <code>Attack 1</code> und drücke <span class="ui">Löschen</span> unter der Tabelle. Ein Dialog fragt: „'Attack 1' und seine 1182 Key(s) löschen?“ Drücke <span class="ui">Löschen</span> im Dialog.</li>
-  <li>Die Auswahl geht auf die Zeile über, die ihren Platz einnimmt, <code>Attack 2</code>. Drücke noch einmal <span class="ui">Löschen</span> und stimme noch einmal zu: „'Attack 2' und seine 1156 Key(s) löschen?“</li>
+  <li>Klicke auf die Zeile <code>Attack 1</code> und drücke <span class="ui">Löschen</span> unter der Tabelle. Ein Dialog fragt: „'Attack 1' und ihre 1182 Key(s) löschen?“ Drücke <span class="ui">Löschen</span> im Dialog.</li>
+  <li>Die Auswahl geht auf die Zeile über, die ihren Platz einnimmt, <code>Attack 2</code>. Drücke noch einmal <span class="ui">Löschen</span> und stimme noch einmal zu: „'Attack 2' und ihre 1156 Key(s) löschen?“</li>
 </ol>
 <figure class="clip">
   <a href="../img/attack-delete-play.webp"><img src="../img/attack-delete.webp" width="900" height="1000" loading="lazy" alt="Das Fenster Sequenzen nach beiden Löschungen: eine Tabelle der Animationen mit den Spalten Name, Dauer, Schleife, Laufgeschw., Seltenheit und Keys, die mit Attack 1 New, ausgewählt, und Attack 2 New endet, und darunter die Schaltflächen Neu, Duplizieren, Umkehren, Spiegeln und Löschen und die Felder Name, Dauer, Schleife, Laufgeschwindigkeit und Seltenheit."></a>

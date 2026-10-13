@@ -174,7 +174,7 @@
   "blob.5": "{{UI:soft.kind.blobify}}를 추가합니다. 처음 그대로, 곧 {{UI:soft.effect.amount}}이 100 %이고 {{UI:soft.blobify.roundness}}가 80 %일 때는 정령을 팔이 안으로 말려 들어간 매끈한 자루 하나로 만듭니다. 양의 툴팁: “{{UIT:soft.blobify.amount.tip}}”",
   "blob.6": "그 막대를 흔들림의 막대에 맞춥니다. 왼쪽 끝을 흔들림 2의 막대가 시작하는 곳까지 드래그하고, 오른쪽 끝은 흔들림 2 막대의 끝에 달라붙을 때까지 왼쪽으로 드래그합니다. 달라붙으면 점선이 나타납니다.",
   "blob.7": "재생 헤드를 막대 안에 둔 채로, 형체가 둥글면서도 여전히 정령으로 읽힐 때까지 효과를 낮춥니다. {{UI:soft.effect.amount}}은 40 %로, {{UI:soft.blobify.swell}}은 5 %에서 23 %로 올리고(“{{UIT:soft.blobify.swell.tip}}”), {{UI:soft.blobify.roundness}}는 80 %에서 13 %로 내립니다: “{{UIT:soft.blobify.roundness.tip}}”",
-  "alt.blob": "효과가 여덟 있는 Stand 3의 도구. 흔들림 2와 덩어리화의 막대가 애니메이션의 가운데에 위아래로 나란히 놓여 있고, 패널에는 덩어리화의 양식이 있습니다: 양 40 %, 둥글기 13 %, 부풀림 23 %.",
+  "alt.blob": "효과가 여덟 있는 Stand 3의 도구. 흔들림 2와 둥글리기의 막대가 애니메이션의 가운데에 위아래로 나란히 놓여 있고, 패널에는 둥글리기의 양식이 있습니다: 양 40 %, 둥글기 13 %, 부풀림 23 %.",
   "fig.blob": "{{UI:soft.kind.blobify}} 추가, 막대 맞추기, 그리고 슬라이더 세 개.",
   "alt.stand3": "도구의 뷰에서 Stand 3의 정령. 굵고 둥글게 위로 솟아 있고, 주름이 메워져 있습니다.",
   "fig.stand3": "모두 들어간 <code>Stand 3</code>.",

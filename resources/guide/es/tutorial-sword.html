@@ -332,7 +332,7 @@
     <thead><tr><th>Herramienta</th><th>Dónde</th><th>Qué dice de ella el programa</th><th>Tecla</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Añadir restricción</span></td><td>La pestaña <span class="ui">Editar</span> del panel <span class="ui">Nodo</span>, en <span class="ui">Nodos</span></td><td>Una restricción que mueve este nodo a partir de otros; añade sus fuentes abajo</td><td></td></tr>
-      <tr><td>La casilla que hay junto a una fuente</td><td>Una fila bajo <span class="ui">Fuentes</span>, en la misma pestaña</td><td>Las fuentes llevan el nodo mezcladas según sus valores, que suman como máximo 1 en el orden de la lista; el padre propio lleva el resto. Cada animación anima Activado en el Editor de curvas</td><td></td></tr>
+      <tr><td>La casilla que hay junto a una fuente</td><td>Una fila bajo <span class="ui">Fuentes</span>, en la misma pestaña</td><td>Las fuentes llevan el nodo mezcladas según sus valores, que suman como máximo 1 en el orden de la lista; el padre propio lleva el resto. Cada animación anima Activada en el Editor de curvas</td><td></td></tr>
       <tr><td><span class="ui">Fijar clave</span></td><td>La línea de tiempo que hay bajo la vista, en <span class="ui">Animaciones</span></td><td>Crea claves de los nodos seleccionados donde están ahora, en los canales que muestra el filtro</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Copiar clave</span></td><td>La línea de tiempo que hay bajo la vista, en <span class="ui">Animaciones</span></td><td>Copia la pose de los nodos seleccionados desde otro momento u otra animación a una clave en el cabezal. La ventana se abre con el último origen del que se copió.</td><td class="keys"><kbd>Mayús</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Multicopiar claves</span></td><td>La línea de tiempo que hay bajo la vista, en <span class="ui">Animaciones</span></td><td>Copia la pose de los nodos seleccionados desde un momento a varios a la vez: el inicio, el final o un momento a tu elección en cada animación que marques.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>K</kbd></td></tr>
@@ -389,7 +389,7 @@
 </div>
 <ul>
   <li><strong><span class="ui">Activada</span> y <span class="ui">Quitar</span></strong> son para la restricción entera: lo primero la desactiva sin perderla, y lo segundo la quita.</li>
-  <li><strong>La casilla</strong> que hay antes del nombre de una fuente es lo que esta lleva donde ninguna clave dice otra cosa. Su descripción emergente: «Las fuentes llevan el nodo mezcladas según sus valores, que suman como máximo 1 en el orden de la lista; el padre propio lleva el resto. Cada animación anima Activado en el Editor de curvas».</li>
+  <li><strong>La casilla</strong> que hay antes del nombre de una fuente es lo que esta lleva donde ninguna clave dice otra cosa. Su descripción emergente: «Las fuentes llevan el nodo mezcladas según sus valores, que suman como máximo 1 en el orden de la lista; el padre propio lleva el resto. Cada animación anima Activada en el Editor de curvas».</li>
   <li><strong>El aspa y la flecha</strong> que hay antes de la casilla. El aspa: «Deja de leer esta fuente y borra las claves de su peso». La flecha: «Abrir este nodo, seleccionado, en el espacio de trabajo que lo edita».</li>
 </ul>
 <div class="note"><p><strong>No es el botón <span class="ui">Vincular</span> de la cinta de opciones.</strong> Ese botón, del grupo <span class="ui">Jerarquía</span> de la cinta de opciones, da a un nodo un nuevo padre, una sola vez y para todas las animaciones. La restricción deja el hueso de la espada sin colgar de nada, como estaba, y eso es lo que permite que la espada cambie de mano y que más tarde la suelten.</p></div>
@@ -548,7 +548,7 @@
   </figure>
 </div>
 <ul>
-  <li><strong>En naranja:</strong> «Wep01_L0_0_jnt es Dinámico fuera de un ragdoll: solo se mueve en la Prueba y donde un clip lo marca.» El cuerpo de la espada no pertenece a ningún ragdoll, así que nada lo suelta por sí solo. Cae donde una animación lo activa, y el paso 12 muestra la que lo hace.</li>
+  <li><strong>En naranja:</strong> «Wep01_L0_0_jnt es Dinámico fuera de un ragdoll: solo se mueve en la Prueba y donde un clip le pone claves.» El cuerpo de la espada no pertenece a ningún ragdoll, así que nada lo suelta por sí solo. Cae donde una animación lo activa, y el paso 12 muestra la que lo hace.</li>
   <li><strong>En gris, y nueva desde el paso 3:</strong> «Wep01_L0_0_jnt lo mueve un cuerpo y lo controla una restricción: un horneado pone a cero el peso de la restricción donde el cuerpo se mueve.» Eso es información, y es el plan: donde la física tiene la espada, el horneado desactivará el vínculo.</li>
   <li><strong><span class="ui">Clips horneados desactualizados</span> (22).</strong> El ejemplo ya se había horneado, y viene con esos horneados desactualizados. El paso 13 los hornea de nuevo, con el vínculo dentro. Los apartados que hay por encima de este tratan de cómo está construido el ragdoll. Estaban ahí cuando se abrió el archivo, y pueden quedarse.</li>
 </ul>

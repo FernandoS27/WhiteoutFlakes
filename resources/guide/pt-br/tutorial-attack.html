@@ -333,8 +333,8 @@
     <thead><tr><th>Ferramenta</th><th>Onde</th><th>O que o programa diz dela</th><th>Tecla</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Transferir animações</span></td><td>A caixa <span class="ui">Ferramenta</span> no topo do painel, na <span class="ui">Oficina</span></td><td>Traga coisas de outros modelos. Transferir animações reproduz as animações de outro modelo no esqueleto deste: escolha o modelo, o que vem e confira abaixo qual nó move qual.</td><td></td></tr>
-      <tr><td><span class="ui">Camadas de animação</span></td><td>A caixa <span class="ui">Ferramenta</span> no topo do painel, na <span class="ui">Oficina</span></td><td>Sobreponha outras animações a uma principal, cada uma sobre parte de suas trilhas e com um peso animado por chaves ao longo do tempo, e depois cozinhe o que a vista mostra em uma nova animação.</td><td></td></tr>
-      <tr><td><span class="ui">Reduzir chaves</span></td><td>A caixa <span class="ui">Ferramenta</span> no topo do painel, na <span class="ui">Oficina</span></td><td>Remove as chaves cuja ausência não move nada do que o modelo desenha além da tolerância, em nenhum quadro. A janela mostra o resultado; o modelo só muda ao Aplicar.</td><td></td></tr>
+      <tr><td><span class="ui">Camadas de animação</span></td><td>A caixa <span class="ui">Ferramenta</span> no topo do painel, na <span class="ui">Oficina</span></td><td>Sobreponha outras animações a uma principal, cada uma sobre parte de suas trilhas e com um peso animado por chaves ao longo do tempo, e depois asse o que a vista mostra em uma nova animação.</td><td></td></tr>
+      <tr><td><span class="ui">Reduzir chaves</span></td><td>A caixa <span class="ui">Ferramenta</span> no topo do painel, na <span class="ui">Oficina</span></td><td>Remove as chaves cuja ausência não move nada do que o modelo desenha além da tolerância, em nenhum quadro. A vista mostra o resultado; o modelo só muda ao Aplicar.</td><td></td></tr>
       <tr><td><span class="ui">Lista</span></td><td>O grupo <span class="ui">Seleção</span> da faixa de opções, em <span class="ui">Animações</span></td><td>Selecionar de uma lista com todos os nós do modelo: escolha linhas na árvore (Ctrl e Shift adicionam) e depois Selecionar.</td><td class="keys"><kbd>L</kbd></td></tr>
       <tr><td><span class="ui">Definir chave</span></td><td>A linha do tempo abaixo da vista, em <span class="ui">Animações</span></td><td>Cria chaves dos nós selecionados onde estão agora, nos canais que o filtro mostra</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Copiar chave</span></td><td>A linha do tempo abaixo da vista, em <span class="ui">Animações</span></td><td>Copia a pose dos nós selecionados de outro momento ou de outra animação para uma chave no cursor. A janela abre na última origem de que se copiou.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
@@ -381,7 +381,7 @@
 <p>As animações vêm de outro modelo, o doador. Aqui ele é o Blademaster, o herói orc. O esqueleto dele é da mesma família que o do cavaleiro: a maioria dos ossos dos dois tem os mesmos nomes.</p>
 <ol>
   <li>Na barra lateral, escolha <span class="ui">Oficina</span>. O painel dela abre na primeira ferramenta da caixa <span class="ui">Ferramenta</span>, <span class="ui">Transferir animações</span>, e diz “Nenhum modelo escolhido.” Se o painel estiver em outra ferramenta, uma que foi usada antes, escolha <span class="ui">Transferir animações</span> nessa caixa.</li>
-  <li>Pressione <span class="ui">Do armazenamento</span>: “Abre o Explorador de armazenamento; clique duas vezes em um modelo (.mdx, .mdl, .m2 ou .m3) para usar suas animações. Texturas e arquivos de animação são lidos do mesmo armazenamento.” O <span class="ui">Explorador de Armazenamento</span> abre sobre a vista, e uma linha no painel diz o que a ferramenta espera: “Clique duas vezes em um modelo no Explorador de armazenamento para usá-lo como doador.”</li>
+  <li>Pressione <span class="ui">Do armazenamento</span>: “Abre o Explorador de Armazenamento; clique duas vezes em um modelo (.mdx, .mdl, .m2 ou .m3) para usar suas animações. Texturas e arquivos de animação são lidos do mesmo armazenamento.” O <span class="ui">Explorador de Armazenamento</span> abre sobre a vista, e uma linha no painel diz o que a ferramenta espera: “Clique duas vezes em um modelo no Explorador de Armazenamento para usá-lo como doador.”</li>
   <li>Encontre o arquivo do Blademaster. Na gravação, o explorador abre onde foi usado pela última vez, no próprio arquivo. Para chegar lá a partir do topo, escolha Warcraft III na caixa com o rótulo “Game” e digite <code>heroblademaster</code> na caixa em que se lê “Filter”. A árvore fica só com as pastas que contêm algum resultado. Abra <code>_de.w3mod</code>, depois <code>units</code>, <code>orc</code> e <code>heroblademaster</code>, e clique em <code>heroblademaster.mdx</code>: o lado direito do explorador mostra o caminho e o modelo.</li>
 </ol>
 <figure class="cut">
@@ -449,7 +449,7 @@
 <ol>
   <li>Abra a caixa <span class="ui">Ferramenta</span> e escolha <span class="ui">Camadas de animação</span>. O painel diz para que serve a ferramenta e oferece uma caixa, <span class="ui">Animação principal</span>. Uma faixa com uma régua de tempo se abre abaixo da vista.</li>
   <li>Abra a caixa, que mostra <span class="ui">Escolha uma animação</span>, gire a roda do mouse até o fim da lista dela, e escolha <code>Attack 1</code>.</li>
-  <li>O painel é preenchido: uma <span class="ui">Duração</span> de 1167 ms, uma lista de camadas sem nada dentro e, no pé, em <span class="ui">Cozinhar</span>, o nome que o resultado vai receber, <code>Attack 1 Em camadas</code>. A faixa tem duas barras, a nova animação em vermelho acima da principal em roxo. O cavaleiro reproduz só o ataque, de novo e de novo.</li>
+  <li>O painel é preenchido: uma <span class="ui">Duração</span> de 1167 ms, uma lista de camadas sem nada dentro e, no pé, em <span class="ui">Assar</span>, o nome que o resultado vai receber, <code>Attack 1 Em camadas</code>. A faixa tem duas barras, a nova animação em vermelho acima da principal em roxo. O cavaleiro reproduz só o ataque, de novo e de novo.</li>
 </ol>
 <figure class="clip">
   <a href="../img/attack-main-play.webp"><img src="../img/attack-main.webp" width="1280" height="785" loading="lazy" alt="Camadas de animação com uma animação principal: o cavaleiro curvado e abaixado no fim do ataque, o painel mostrando Attack 1, uma duração de 1167 ms e Ainda não há camadas, e abaixo da vista uma faixa com uma barra vermelha chamada Attack 1 Em camadas acima de uma roxa chamada Attack 1."></a>
@@ -517,12 +517,12 @@
 <h2 id="bake">8. Dê um nome e asse</h2>
 <p>O que é reproduzido na vista é calculado enquanto você assiste. Um assado grava isso no modelo, como uma nova animação ao lado das outras.</p>
 <ol>
-  <li>Em <span class="ui">Cozinhar</span>, no pé do painel, um campo traz o nome que a nova animação vai receber: <code>Attack 1 Em camadas</code>. Arraste sobre o que vem depois de <code>Attack 1</code> nele e digite <code>New</code>, para que fique <code>Attack 1 New</code>.</li>
-  <li>Pressione <span class="ui">Cozinhar como nova animação</span>: “Gravar o que a vista mostra em toda a duração em uma nova animação, como um único passo de desfazer. As camadas continuam, para cozinhar de novo”.</li>
-  <li>Uma linha abaixo do botão responde: “'Attack 1 New' cozida: 181 trilhas, 6444 chaves”.</li>
+  <li>Em <span class="ui">Assar</span>, no pé do painel, um campo traz o nome que a nova animação vai receber: <code>Attack 1 Em camadas</code>. Arraste sobre o que vem depois de <code>Attack 1</code> nele e digite <code>New</code>, para que fique <code>Attack 1 New</code>.</li>
+  <li>Pressione <span class="ui">Assar como nova animação</span>: “Gravar o que a vista mostra em toda a duração em uma nova animação, como um único passo de desfazer. As camadas continuam, para assar de novo”.</li>
+  <li>Uma linha abaixo do botão responde: “'Attack 1 New' assada: 181 trilhas, 6444 chaves”.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/attack-bake-play.webp"><img src="../img/attack-bake.webp" width="555" height="180" loading="lazy" alt="O pé do painel de Camadas de animação depois do assado: o nome Attack 1 New, uma linha em âmbar sobre outra animação ter este nome, o botão Cozinhar como nova animação, e a linha 'Attack 1 New' cozida: 181 trilhas, 6444 chaves."></a>
+  <a href="../img/attack-bake-play.webp"><img src="../img/attack-bake.webp" width="555" height="180" loading="lazy" alt="O pé do painel de Camadas de animação depois do assado: o nome Attack 1 New, uma linha em âmbar sobre outra animação ter este nome, o botão Assar como nova animação, e a linha 'Attack 1 New' assada: 181 trilhas, 6444 chaves."></a>
   <figcaption>O nome, o botão, e a resposta.</figcaption>
 </figure>
 <div class="note"><p><strong>A linha em âmbar.</strong> No instante em que o assado termina, uma linha aparece acima do botão: “Outra animação tem este nome; o jogo escolhe entre elas pela raridade”. O campo ainda traz o nome que acabou de ser usado, e agora existe uma animação com esse nome. É uma observação sobre assar uma segunda vez com o mesmo nome, e não impede nada. Ela some assim que o campo traz um nome que está livre.</p></div>
@@ -553,7 +553,7 @@
 </div>
 <ol start="5">
   <li>Reproduza. Este ataque é um afundo: o cavaleiro se vira para o outro lado para preparar o golpe, e depois avança com um passo fundo, com a espada estendida à frente.</li>
-  <li>Ponha o nome <code>Attack 2 New</code> e pressione <span class="ui">Cozinhar como nova animação</span>: “'Attack 2 New' cozida: 187 trilhas, 6155 chaves”. A gravação digita o nome antes de trocar a animação principal, e é por isso que o clipe acima já o mostra no campo.</li>
+  <li>Ponha o nome <code>Attack 2 New</code> e pressione <span class="ui">Assar como nova animação</span>: “'Attack 2 New' assada: 187 trilhas, 6155 chaves”. A gravação digita o nome antes de trocar a animação principal, e é por isso que o clipe acima já o mostra no campo.</li>
 </ol>
 <div class="pair">
   <figure class="clip">
@@ -561,7 +561,7 @@
     <figcaption><code>Attack 2</code> com a postura nas duas pontas.</figcaption>
   </figure>
   <figure class="clip">
-    <a href="../img/attack-second-bake-play.webp"><img src="../img/attack-second-bake.webp" width="555" height="180" loading="lazy" alt="O pé do painel depois do segundo assado: o nome Attack 2 New, a linha em âmbar, o botão, e a linha 'Attack 2 New' cozida: 187 trilhas, 6155 chaves."></a>
+    <a href="../img/attack-second-bake-play.webp"><img src="../img/attack-second-bake.webp" width="555" height="180" loading="lazy" alt="O pé do painel depois do segundo assado: o nome Attack 2 New, a linha em âmbar, o botão, e a linha 'Attack 2 New' assada: 187 trilhas, 6155 chaves."></a>
     <figcaption>O segundo nome, e o segundo assado.</figcaption>
   </figure>
 </div>
@@ -586,7 +586,7 @@
     <figcaption>O primeiro resultado.</figcaption>
   </figure>
   <div>
-    <div class="note"><p><strong>A tolerância.</strong> <span class="ui">Tolerância</span> mostra 0.411% na gravação, com “= 0.512 unidades” ao lado: meia unidade, em um cavaleiro de umas 125 unidades de altura. O programa tinha guardado esse número de um trabalho anterior. Onde a ferramenta nunca foi usada, ela abre em 0.1%: “Quanto o que o modelo desenha pode se mover, como fração da sua altura. 0,1 por cento é o padrão: cerca de um décimo de unidade num herói de Warcraft III.” Com 0.1% saem menos chaves, e todas as contagens daqui até o fim da página saem mais altas. Ponha 0.4% para ter números próximos dos da gravação.</p></div>
+    <div class="note"><p><strong>A tolerância.</strong> <span class="ui">Tolerância</span> mostra 0.411% na gravação, com “= 0.512 unidades” ao lado: meia unidade, em um cavaleiro de umas 125 unidades de altura. O programa tinha guardado esse número de um trabalho anterior. Onde a ferramenta nunca foi usada, ela abre em 0.1%: “Quanto o que o modelo desenha pode se mover, como fração da sua altura. 0.1 por cento é o padrão: cerca de um décimo de unidade num herói de Warcraft III.” Com 0.1% saem menos chaves, e todas as contagens daqui até o fim da página saem mais altas. Ponha 0.4% para ter números próximos dos da gravação.</p></div>
     <div class="note"><p><strong>Cada <span class="ui">Aplicar</span> parte das chaves como elas estão.</strong> A ferramenta mede em relação ao modelo que encontra. Um segundo clique é, portanto, uma segunda redução da mesma largura por cima da primeira, e não uma redução mais fina. Um clique dá o que o número diz. Cada clique a mais abre mão de mais um pouco de exatidão em troca de algumas centenas de chaves.</p></div>
   </div>
 </div>
