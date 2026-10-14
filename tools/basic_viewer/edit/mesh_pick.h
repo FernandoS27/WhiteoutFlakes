@@ -45,7 +45,7 @@ struct MeshHit {
 MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
                  const Vector3f& direction, std::span<const u8> pickable);
 
-/// The marquee, crossing as 3ds Max's is: every pickable mesh with a vertex
+/// The marquee, crossing as 3ds Max's is: every pickable mesh with any part
 /// that @p documentToRender then @p viewProjection (row vectors) put inside
 /// [@p ndcMin, @p ndcMax], in front of the near plane. Ascending.
 std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& documentToRender,

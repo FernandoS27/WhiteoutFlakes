@@ -121,12 +121,18 @@ TEST_CASE("uv pick: the marquee at every level", "[edit][uv][pick]") {
 
     const std::vector<edit::UvPickResult> edges = edit::PickUvInPolygon(targets, box, edit::UvLevel::Edge);
     REQUIRE(edges.size() == 1u);
-    // The left quad's four, and the right side of the marked middle edge.
-    CHECK(edges[0].elements.size() == 5u);
+    // Crossing: the left quad's four, the right side of the marked middle
+    // edge, and the right quad's top and bottom, which the box reaches into.
+    CHECK(edges[0].elements.size() == 7u);
 
     const std::vector<edit::UvPickResult> faces = edit::PickUvInPolygon(targets, box, edit::UvLevel::Face);
     REQUIRE(faces.size() == 1u);
-    CHECK(faces[0].elements == std::vector<u32>{0});
+    CHECK(faces[0].elements == std::vector<u32>{0, 1});
+    // A box inside the left quad, holding no corner of it, still takes it.
+    const Vector2f within[] = {{0.2f, 0.2f}, {0.8f, 0.2f}, {0.8f, 0.8f}, {0.2f, 0.8f}};
+    const std::vector<edit::UvPickResult> inner = edit::PickUvInPolygon(targets, within, edit::UvLevel::Face);
+    REQUIRE(inner.size() == 1u);
+    CHECK(inner[0].elements == std::vector<u32>{0});
 
     const std::vector<edit::UvPickResult> islands = edit::PickUvInPolygon(targets, box, edit::UvLevel::Island);
     REQUIRE(islands.size() == 1u);
@@ -371,9 +377,10 @@ TEST_CASE("uv pick: the 3D double-click is the Mesh levels' loop and part", "[ed
 
 TEST_CASE("uv pick: the 3D marquee takes faces, and whole islands at the Island level", "[edit][uv][pick]") {
     const Sheet3 sheet;
-    // Round the middle quad: pixels to NDC by hand, the camera's.
+    // Inside the middle quad, which a crossing marquee takes alone: pixels to
+    // NDC by hand, the camera's.
     const auto ndc = [](f32 x, f32 y) { return Vector2f{(x - kCx) * kScale, (y - kCy) * kScale}; };
-    const Vector2f box[] = {ndc(0.9f, 0.9f), ndc(2.1f, 0.9f), ndc(2.1f, 2.1f), ndc(0.9f, 2.1f)};
+    const Vector2f box[] = {ndc(1.1f, 1.1f), ndc(1.9f, 1.1f), ndc(1.9f, 1.9f), ndc(1.1f, 1.9f)};
     const std::vector<edit::UvPickResult> faces =
         edit::PickUvInViewPolygon(sheet.targets, ViewAt(1.5f, 1.5f), sheet.meshes, edit::UvLevel::Face, box);
     REQUIRE(faces.size() == 1u);

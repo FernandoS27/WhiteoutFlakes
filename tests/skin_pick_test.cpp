@@ -426,6 +426,20 @@ TEST_CASE("the marquee catches what projects inside it", "[skin_pick]") {
         edit::SkinPickMode::Island, /*visibleOnly=*/false, Vector3f{0.5f, 0.5f, 40.0f});
     REQUIRE(island.size() == 1u);
     CHECK(island.front().points.size() == 4u);
+
+    // Face mode crosses: a box inside the first quad, holding no corner of it,
+    // takes its face, unless only what is seen counts.
+    const std::vector<Vector2f> within = {Vector2f{0.02f, 0.02f}, Vector2f{0.04f, 0.02f},
+                                          Vector2f{0.04f, 0.04f}, Vector2f{0.02f, 0.04f}};
+    const std::vector<edit::SkinRegionPick> face = edit::PickSkinInPolygon(
+        model, cast, tables, Matrix44f::identity(), viewProj, within, pickable,
+        edit::SkinPickMode::Face, /*visibleOnly=*/false, Vector3f{0.5f, 0.5f, 40.0f});
+    REQUIRE(face.size() == 1u);
+    CHECK(face.front().mesh == 0u);
+    CHECK(face.front().points.size() == 4u);
+    CHECK(edit::PickSkinInPolygon(model, cast, tables, Matrix44f::identity(), viewProj, within, pickable,
+                                  edit::SkinPickMode::Face, /*visibleOnly=*/true, Vector3f{0.5f, 0.5f, 40.0f})
+              .empty());
 }
 
 TEST_CASE("the selection's vertices and points are each other's inverse", "[skin_pick]") {

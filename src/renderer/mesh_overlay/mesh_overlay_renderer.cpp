@@ -10,6 +10,7 @@
 #include "compiled_shaders.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 namespace whiteout::flakes::renderer::mesh_overlay {
@@ -247,9 +248,15 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
     // upload draws its polygons as polygons from its first frame.
     const u32 triangleCount = static_cast<u32>(source->indices.size() / 3);
     std::span<const u32> faceIds;
-    if (auto it = state.faceIds.find(geo.geosetId);
-        it != state.faceIds.end() && it->second.size() == triangleCount)
-        faceIds = it->second;
+    if (auto it = state.faceIds.find(geo.geosetId); it != state.faceIds.end()) {
+        if (it->second.size() == triangleCount)
+            faceIds = it->second;
+        else if (!it->second.empty())
+            // Its faces then draw by triangle number, which is wrong for any
+            // polygon: said, since nothing else would show it.
+            std::fprintf(stderr, "[overlay] geoset %d: face ids for %zu triangle(s), it draws %u\n",
+                         geo.geosetId, it->second.size(), triangleCount);
+    }
     std::span<const u32> faceGroups;
     if (auto it = state.faceGroups.find(geo.geosetId);
         it != state.faceGroups.end() && it->second.size() == triangleCount)

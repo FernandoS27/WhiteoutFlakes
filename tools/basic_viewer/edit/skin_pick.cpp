@@ -1,5 +1,7 @@
 #include "edit/skin_pick.h"
 
+#include "edit/drag_region.h"
+
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
 #include <whiteout/models/wem/skinning/deform.h>
@@ -57,24 +59,6 @@ std::vector<Vector3f> PosedPositions(const wem::Mesh& mesh, const SkinPose& pose
             ? std::span<const std::vector<geom::Influence>>(pose.written[index])
             : std::span<const std::vector<geom::Influence>>{};
     return skinning::DeformMesh(mesh, pose.skin, written);
-}
-
-/// The polygon's crossing test, in NDC. A marquee is four corners, so this
-/// serves both it and the lasso (§3.3).
-bool InPolygon(std::span<const Vector2f> polygon, f32 x, f32 y) {
-    if (polygon.size() < 3)
-        return false;
-    bool inside = false;
-    for (usize i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
-        const Vector2f& a = polygon[i];
-        const Vector2f& b = polygon[j];
-        if ((a.y > y) == (b.y > y))
-            continue;
-        const f32 at = (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x;
-        if (x < at)
-            inside = !inside;
-    }
-    return inside;
 }
 
 /// Every point of @p face, through the point table.
@@ -320,10 +304,13 @@ std::vector<SkinRegionPick> PickSkinInPolygon(const wem::Model& model, const Ski
                                               std::span<const u8> pickable, SkinPickMode mode,
                                               bool visibleOnly, const Vector3f& eye, const Vector3f& along) {
     std::vector<SkinRegionPick> caught;
-    if (polygon.size() < 3)
+    const DragRegion area(polygon);
+    if (area.Empty())
         return caught;
     const Matrix44f toClip = documentToRender * viewProjection;
     const auto& c = toClip.data;
+    std::vector<ClipPoint> clipRing;
+    std::vector<Vector2f> ring;
     for (u32 m = 0; m < model.meshes.size(); ++m) {
         if (!Pickable(pickable, m) || !cast.Ready(m) || m >= points.size())
             continue;
@@ -333,15 +320,9 @@ std::vector<SkinRegionPick> PickSkinInPolygon(const wem::Model& model, const Ski
         for (u32 p = 0; p < table.pointCount; ++p) {
             bool in = false;
             for (const u32 vertex : table.membersOf(p)) {
-                if (vertex >= posed.posed.size())
-                    continue;
-                const Vector3f& v = posed.posed[vertex];
-                const f32 x = v.x * c[0][0] + v.y * c[1][0] + v.z * c[2][0] + c[3][0];
-                const f32 y = v.x * c[0][1] + v.y * c[1][1] + v.z * c[2][1] + c[3][1];
-                const f32 w = v.x * c[0][3] + v.y * c[1][3] + v.z * c[2][3] + c[3][3];
-                if (!(w > 1e-6f))
-                    continue; // behind the eye, or on it
-                if (InPolygon(polygon, x / w, y / w)) {
+                Vector2f ndc;
+                if (vertex < posed.posed.size() && FrontPoint(ToClipPoint(toClip, posed.posed[vertex]), ndc) &&
+                    area.Contains(ndc)) {
                     in = true;
                     break;
                 }
@@ -366,18 +347,20 @@ std::vector<SkinRegionPick> PickSkinInPolygon(const wem::Model& model, const Ski
             }
             inside.push_back(p);
         }
-        if (inside.empty())
+        // A face the region crosses without a point inside still counts where
+        // a hidden face may (below).
+        if (inside.empty() && (mode != SkinPickMode::Face || visibleOnly))
             continue;
-        // What a caught point drags in with it (§3.3): a face whose centre is
-        // inside, the island it belongs to, or the whole mesh.
+        // What a caught point drags in with it (§3.3): its face, the island it
+        // belongs to, or the whole mesh.
         std::vector<u32> widened;
         switch (mode) {
         case SkinPickMode::Point:
             widened = std::move(inside);
             break;
         case SkinPickMode::Face: {
-            // A face counts when every one of its points is inside: that is the
-            // centre being inside, for a convex face, without a second cast.
+            // Crossing, as the element levels' marquee is: a face with a caught
+            // point, or, where hidden points count, any part of it inside.
             std::vector<u8> isIn(table.pointCount, 0);
             for (const u32 p : inside)
                 isIn[p] = 1;
@@ -385,15 +368,25 @@ std::vector<SkinRegionPick> PickSkinInPolygon(const wem::Model& model, const Ski
             usize corner = 0;
             for (usize f = 0; f < faces.faceCount(); ++f) {
                 const u32 valence = faces.faceValence[f];
-                bool all = valence != 0;
-                for (u32 k = 0; k < valence && all; ++k) {
-                    const u32 point = table.pointOfVertex(faces.cornerVertex[corner + k]);
-                    all = point != wem::kInvalidIndex && isIn[point] != 0;
-                }
-                if (all)
-                    for (u32 k = 0; k < valence; ++k)
-                        widened.push_back(table.pointOfVertex(faces.cornerVertex[corner + k]));
+                const std::span<const u32> loop(faces.cornerVertex.data() + corner, valence);
                 corner += valence;
+                bool any = false;
+                for (const u32 v : loop) {
+                    const u32 point = table.pointOfVertex(v);
+                    any = any || (point < isIn.size() && isIn[point] != 0);
+                }
+                if (!any && !visibleOnly &&
+                    std::all_of(loop.begin(), loop.end(), [&](u32 v) { return v < posed.posed.size(); })) {
+                    clipRing.clear();
+                    for (const u32 v : loop)
+                        clipRing.push_back(ToClipPoint(toClip, posed.posed[v]));
+                    FrontNdc(clipRing, ring);
+                    any = area.MeetsPolygon(ring);
+                }
+                if (any)
+                    for (const u32 v : loop)
+                        if (const u32 point = table.pointOfVertex(v); point < table.pointCount)
+                            widened.push_back(point);
             }
             break;
         }

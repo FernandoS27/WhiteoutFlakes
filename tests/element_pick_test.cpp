@@ -7,7 +7,8 @@
 //   - an edge across a seam is one edge, and the two drawn edges it is map to it;
 //   - a diagonal is never picked, and maps to no edge;
 //   - a twin point the weld kept apart comes with its point;
-//   - a marquee takes a face only with every point inside.
+//   - a marquee takes what it crosses, and what is behind only under Select
+//     Through.
 // The camera is an orthographic one looking down -Z at the fixture's plane.
 
 #include "core/mesh_overlay.h"
@@ -285,28 +286,72 @@ TEST_CASE("A twin point the weld kept apart comes with its point", "[elements][p
     CHECK(caught[0].elements[0] == pick.element);
 }
 
-TEST_CASE("A marquee takes a face only with every point inside", "[elements][pick]") {
+namespace {
+
+std::vector<Vector2f> Box(f32 x0, f32 y0, f32 x1, f32 y1) {
+    const Vector2f lo = Ndc(x0, y0), hi = Ndc(x1, y1);
+    return {lo, {hi.x, lo.y}, hi, {lo.x, hi.y}};
+}
+
+} // namespace
+
+TEST_CASE("A marquee takes what it crosses", "[elements][pick]") {
     wem::Document document = Import(Strip(3));
     wem::Mesh& mesh = document.models[0].meshes[0];
     for (f32 x = 0; x < 3; ++x)
         REQUIRE(DissolveBetween(mesh, {x, 0, 0}, {x + 1, 1, 0}));
     const edit::PreparedMesh view = edit::PrepareView(mesh, {});
     const std::vector<edit::PickTarget> targets = TargetsOf(view);
-    const auto box = [](f32 x0, f32 y0, f32 x1, f32 y1) {
-        const Vector2f lo = Ndc(x0, y0), hi = Ndc(x1, y1);
-        return std::vector<Vector2f>{lo, {hi.x, lo.y}, hi, {lo.x, hi.y}};
-    };
-    // Half of the first quad: no face.
-    CHECK(edit::PickElementsInPolygon(targets, ViewAt(0, 0), edit::MeshLevel::Polygon, box(-0.1f, -0.1f, 0.6f, 1.1f))
-              .empty());
-    // All of it: that face alone.
-    const std::vector<edit::ElementRegion> whole =
-        edit::PickElementsInPolygon(targets, ViewAt(0, 0), edit::MeshLevel::Polygon, box(-0.1f, -0.1f, 1.1f, 1.1f));
-    REQUIRE(whole.size() == 1);
-    CHECK(whole[0].elements.size() == 1);
-    // And the edges it holds whole: the quad's four, never a diagonal.
+    // Half of the first quad: that face.
+    const std::vector<edit::ElementRegion> half =
+        edit::PickElementsInPolygon(targets, ViewAt(0, 0), edit::MeshLevel::Polygon, Box(-0.1f, -0.1f, 0.6f, 1.1f));
+    REQUIRE(half.size() == 1);
+    CHECK(half[0].elements.size() == 1);
+    // Inside it, holding no point of it: still that face.
+    const std::vector<edit::ElementRegion> within =
+        edit::PickElementsInPolygon(targets, ViewAt(0, 0), edit::MeshLevel::Polygon, Box(0.2f, 0.2f, 0.8f, 0.8f));
+    REQUIRE(within.size() == 1);
+    CHECK(within[0].elements == half[0].elements);
+    // A little past it: the next one too.
+    const std::vector<edit::ElementRegion> past =
+        edit::PickElementsInPolygon(targets, ViewAt(0, 0), edit::MeshLevel::Polygon, Box(-0.1f, -0.1f, 1.1f, 1.1f));
+    REQUIRE(past.size() == 1);
+    CHECK(past[0].elements.size() == 2);
+    // The edges: the first quad's four and the two the box reaches into,
+    // never a diagonal.
     const std::vector<edit::ElementRegion> edges =
-        edit::PickElementsInPolygon(targets, ViewAt(0, 0), edit::MeshLevel::Edge, box(-0.1f, -0.1f, 1.1f, 1.1f));
+        edit::PickElementsInPolygon(targets, ViewAt(0, 0), edit::MeshLevel::Edge, Box(-0.1f, -0.1f, 1.1f, 1.1f));
     REQUIRE(edges.size() == 1);
-    CHECK(edges[0].elements.size() == 4);
+    CHECK(edges[0].elements.size() == 6);
+    // A box across the middle of the first quad's top edge alone, its ends out.
+    const std::vector<edit::ElementRegion> across =
+        edit::PickElementsInPolygon(targets, ViewAt(0, 0), edit::MeshLevel::Edge, Box(0.4f, 0.9f, 0.6f, 1.1f));
+    REQUIRE(across.size() == 1);
+    CHECK(across[0].elements.size() == 1);
+}
+
+TEST_CASE("A marquee leaves out the face behind unless Select Through", "[elements][pick]") {
+    // The same strip twice, the second a unit behind the first.
+    wem::Document front = Import(Strip(3));
+    mdx::Geoset lower = Strip(3);
+    for (Vector3f& p : lower.vertexPositions)
+        p.z = -1.0f;
+    wem::Document back = Import(std::move(lower));
+    const edit::PreparedMesh shell = edit::PrepareView(front.models[0].meshes[0], {});
+    const edit::PreparedMesh under = edit::PrepareView(back.models[0].meshes[0], {});
+    const std::vector<edit::PickTarget> targets = {{0, &shell.points, &shell.cast}, {1, &under.points, &under.cast}};
+    edit::PickView view = ViewAt(0, 0);
+    view.sight = {0, 0, -1};
+    // Inside the first quad's lower triangle, holding no point.
+    const std::vector<Vector2f> box = Box(0.5f, 0.1f, 0.9f, 0.3f);
+    const std::vector<edit::ElementRegion> seen =
+        edit::PickElementsInPolygon(targets, view, edit::MeshLevel::Polygon, box);
+    REQUIRE(seen.size() == 1);
+    CHECK(seen[0].mesh == 0);
+    CHECK(seen[0].elements.size() == 1);
+    view.through = true;
+    const std::vector<edit::ElementRegion> both =
+        edit::PickElementsInPolygon(targets, view, edit::MeshLevel::Polygon, box);
+    REQUIRE(both.size() == 2);
+    CHECK(both[1].mesh == 1);
 }

@@ -125,7 +125,9 @@ enum class PrimitiveTo : u8 {
 /// draws, Select Through, where Linked stops, and the tools' settings.
 struct ElementTools {
     bool lasso = false;
-    bool through = false;
+    /// On by default, as 3ds Max's Ignore Backfacing is off: a drag takes the
+    /// back of the mesh too.
+    bool through = true;
     LinkStops linkStops = 0;
     /// Snap to Vertex, and Weld on Snap beside it (§5.3).
     bool snapVertex = false;

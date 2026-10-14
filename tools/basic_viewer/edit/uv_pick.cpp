@@ -1,5 +1,7 @@
 #include "edit/uv_pick.h"
 
+#include "edit/drag_region.h"
+
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/select.h>
 #include <whiteout/models/wem/geometry/uv/layout.h>
@@ -20,18 +22,6 @@ namespace uv = ::whiteout::models::wem::geom::uv;
 /// Two candidates this close, in pixels, are the same place: the seam-vertex
 /// and stack rules decide between them.
 constexpr f32 kSamePlacePx = 0.5f;
-
-/// Even-odd, so a lasso that crosses itself reads as the eye reads it.
-bool Inside(std::span<const Vector2f> polygon, const Vector2f& p) {
-    bool in = false;
-    for (usize i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
-        const Vector2f& a = polygon[i];
-        const Vector2f& b = polygon[j];
-        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)
-            in = !in;
-    }
-    return in;
-}
 
 std::span<const u32> FaceWedges(const UvPickTarget& t, u32 face) {
     if (face + 1 >= t.faceOffsets.size())
@@ -665,8 +655,10 @@ std::vector<UvPickResult> PickUvInPolygon(std::span<const UvPickTarget* const> t
                                           std::span<const Vector2f> polygon, UvLevel level,
                                           std::span<const std::vector<u8>> shown) {
     std::vector<UvPickResult> out;
-    if (polygon.size() < 3)
+    const DragRegion area(polygon);
+    if (area.Empty())
         return out;
+    std::vector<Vector2f> ring;
     for (u32 ti = 0; ti < targets.size(); ++ti) {
         const UvPickTarget& t = *targets[ti];
         UvPickResult region;
@@ -676,16 +668,24 @@ std::vector<UvPickResult> PickUvInPolygon(std::span<const UvPickTarget* const> t
         const auto hidden = [&](u32 island) {
             return filtered && (island >= shown[ti].size() || !shown[ti][island]);
         };
-        std::vector<u8> in(t.wedgeUv.size(), 0);
-        for (u32 w = 0; w < t.wedgeUv.size(); ++w)
-            in[w] = Inside(polygon, t.wedgeUv[w]) &&
-                            !hidden(w < t.islands.wedgeIsland.size() ? t.islands.wedgeIsland[w] : wem::kInvalidIndex)
-                        ? 1
-                        : 0;
+        const auto wedgeHidden = [&](u32 w) {
+            return hidden(w < t.islands.wedgeIsland.size() ? t.islands.wedgeIsland[w] : wem::kInvalidIndex);
+        };
+        // Crossing (drag_region.h): a face with any part inside.
+        const auto faceMeets = [&](u32 f) {
+            const std::span<const u32> wedges = FaceWedges(t, f);
+            ring.clear();
+            for (const u32 w : wedges) {
+                if (w >= t.wedgeUv.size())
+                    return false;
+                ring.push_back(t.wedgeUv[w]);
+            }
+            return !hidden(t.islands.islandOf(f)) && area.MeetsPolygon(ring);
+        };
         switch (level) {
         case UvLevel::Vertex:
-            for (u32 w = 0; w < in.size(); ++w)
-                if (in[w])
+            for (u32 w = 0; w < t.wedgeUv.size(); ++w)
+                if (area.Contains(t.wedgeUv[w]) && !wedgeHidden(w))
                     for (const u32 c : WedgeCorners(t, w))
                         region.elements.push_back(c);
             break;
@@ -693,25 +693,21 @@ std::vector<UvPickResult> PickUvInPolygon(std::span<const UvPickTarget* const> t
             for (u32 e = 0; e < t.edgeHalfedge.size(); ++e) {
                 const u32 a = t.edgeWedges[e * 2];
                 const u32 b = t.edgeWedges[e * 2 + 1];
-                if (a < in.size() && b < in.size() && in[a] && in[b])
+                if (a < t.wedgeUv.size() && b < t.wedgeUv.size() && !wedgeHidden(a) &&
+                    area.MeetsSegment(t.wedgeUv[a], t.wedgeUv[b]))
                     region.elements.push_back(t.edgeHalfedge[e]);
             }
             break;
         case UvLevel::Face:
-            for (u32 f = 0; f + 1 < t.faceOffsets.size(); ++f) {
-                const std::span<const u32> wedges = FaceWedges(t, f);
-                if (!wedges.empty() && std::all_of(wedges.begin(), wedges.end(),
-                                                   [&](u32 w) { return w < in.size() && in[w]; }))
+            for (u32 f = 0; f + 1 < t.faceOffsets.size(); ++f)
+                if (faceMeets(f))
                     region.elements.push_back(f);
-            }
             break;
         case UvLevel::Island: {
             std::vector<u32> islands;
-            for (u32 f = 0; f + 1 < t.faceOffsets.size(); ++f) {
-                const std::span<const u32> wedges = FaceWedges(t, f);
-                if (std::any_of(wedges.begin(), wedges.end(), [&](u32 w) { return w < in.size() && in[w]; }))
+            for (u32 f = 0; f + 1 < t.faceOffsets.size(); ++f)
+                if (faceMeets(f))
                     islands.push_back(t.islands.islandOf(f));
-            }
             std::sort(islands.begin(), islands.end());
             islands.erase(std::unique(islands.begin(), islands.end()), islands.end());
             for (const u32 island : islands)

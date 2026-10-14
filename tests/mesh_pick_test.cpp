@@ -237,7 +237,7 @@ TEST_CASE("the filter leaves out another LOD, a mesh hidden from the view, and o
     CHECK(edit::PickMesh(model, ToRender(), down.origin, down.direction, pickable).mesh == 1u);
 }
 
-TEST_CASE("the marquee catches one vertex inside, and nothing behind the near plane", "[mesh_pick]") {
+TEST_CASE("the marquee catches what it crosses, and nothing behind the near plane", "[mesh_pick]") {
     // Mesh 0 straddles the rectangle's corner with one vertex inside; mesh 1
     // lies wholly behind the eye; mesh 2 is nowhere near.
     const wem::Document document = MakeDocument(
@@ -258,6 +258,9 @@ TEST_CASE("the marquee catches one vertex inside, and nothing behind the near pl
                                                            Vector2f{0.0f, 0.0f}, Vector2f{0.24f, 0.24f},
                                                            All(model));
     CHECK(caught == std::vector<u32>{0});
+    // Crossing: a rectangle inside mesh 0's quad, holding no vertex of it.
+    CHECK(edit::PickMeshesInRect(model, ToRender(), viewProjection, Vector2f{0.3f, 0.3f}, Vector2f{0.4f, 0.4f},
+                                 All(model)) == std::vector<u32>{0});
     // The rectangle over the whole plane still leaves out what is behind.
     const std::vector<u32> wide = edit::PickMeshesInRect(model, ToRender(), viewProjection,
                                                          Vector2f{-100.0f, -100.0f},

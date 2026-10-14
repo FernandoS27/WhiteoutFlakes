@@ -131,9 +131,9 @@ void AddUvTwins(UvPickResult& pick, const UvPickTarget& target, UvLevel level);
 /// corner of a wedge, an island's faces -- one twin, as Alt+click takes it.
 std::vector<u32> UvElementsOf(const UvPickTarget& target, UvLevel level, u32 element);
 
-/// Everything inside @p polygon (UV space), per mesh: a UV vertex inside; a UV
-/// edge whose two ends are; a face all of whose corners are; an island any of
-/// whose faces is, whole, with its stack.
+/// What @p polygon (UV space) crosses, per mesh: a UV vertex inside; a UV edge
+/// or a face with any part inside; an island any of whose faces has, whole,
+/// with its stack.
 std::vector<UvPickResult> PickUvInPolygon(std::span<const UvPickTarget* const> targets,
                                           std::span<const Vector2f> polygon, UvLevel level,
                                           std::span<const std::vector<u8>> shown = {});

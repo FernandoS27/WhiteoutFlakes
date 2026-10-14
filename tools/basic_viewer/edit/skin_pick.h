@@ -165,8 +165,9 @@ struct SkinRegionPick {
  * @p polygon is in NDC, y up, and is a rectangle's four corners for a marquee.
  * A point is caught when a member of it projects inside, in front of the near
  * plane — crossing, as 3ds Max's is. @p mode widens what a caught point drags
- * in with it: its face, its island or its whole mesh. With @p visibleOnly, a
- * point the surface hides is skipped.
+ * in with it: its face, its island or its whole mesh; at the Face mode a face
+ * with any part inside counts too, unless @p visibleOnly. With @p visibleOnly,
+ * a point the surface hides is skipped.
  *
  * @p eye is the camera position in document space, for that test.
  */

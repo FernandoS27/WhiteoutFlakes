@@ -96,7 +96,8 @@ void Visit(A& a, B& b, F&& f) {
     f("WeightContours", a.skinView.contours, b.skinView.contours, 0u);
     f("WeightOpacity", a.skinView.opacity, b.skinView.opacity, 0u);
     f("WeightPoints", a.skinView.points, b.skinView.points, 3u);
-    f("SkinVisibleOnly", a.skinView.visibleOnly, b.skinView.visibleOnly, 0u);
+    // Renamed when the default turned off: every saved ini held the old "1".
+    f("SkinSelectVisibleOnly", a.skinView.visibleOnly, b.skinView.visibleOnly, 0u);
     f("SkinBones", a.skinView.bones, b.skinView.bones, 0u);
     f("SkinDepth", a.skinView.depth, b.skinView.depth, 3u);
     f("BrushRadius", a.brush.radiusPixels, b.brush.radiusPixels, 0u);

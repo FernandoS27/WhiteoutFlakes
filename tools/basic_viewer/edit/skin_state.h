@@ -68,9 +68,9 @@ struct SkinViewOptions {
     u8 points = 0;
     /// What a click and a marquee select (§3.3).
     u8 mode = 0; ///< `SkinPickMode::Point`.
-    /// Skip a point the surface hides (§3.3). On by default; off selects both
-    /// legs at once from the side.
-    bool visibleOnly = true;
+    /// Skip a point the surface hides (§3.3). Off by default, as the element
+    /// levels' Select Through is on: a drag from the side takes both legs.
+    bool visibleOnly = false;
     /// Show ▸ Hidden Meshes, as the Mesh workspace has it (§3.5).
     bool hiddenMeshes = true;
     /// The rig as this workspace draws it (VIEWPORT_MENU_REDESIGN.md §8.7): its

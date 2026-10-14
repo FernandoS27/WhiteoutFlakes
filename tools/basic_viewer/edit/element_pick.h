@@ -119,13 +119,15 @@ struct ElementRegion {
 };
 
 /**
- * @brief The marquee and the lasso (§4.4). @p polygon is in NDC, y up.
+ * @brief The marquee and the lasso (§4.4), crossing as 3ds Max's is. @p polygon
+ * is in NDC, y up.
  *
  * - Vertex: every point with a member projecting inside;
- * - Edge and Border: every edge (border edge) whose two ends project inside;
- * - Polygon: every face all of whose points project inside.
- * Unless `through`, what the surface hides is left out: a point, an edge's
- * midpoint, a face's centre.
+ * - Edge and Border: every edge (border edge) with any part inside;
+ * - Polygon: every face with any part inside.
+ * Unless `through`, what the surface hides is left out: a point, an edge where
+ * it is inside, a face no ray through the region sees first (or, finer than
+ * the rays, whose centre is hidden).
  */
 std::vector<ElementRegion> PickElementsInPolygon(std::span<const PickTarget> targets, const PickView& view,
                                                  MeshLevel level, std::span<const Vector2f> polygon);

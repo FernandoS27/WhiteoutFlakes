@@ -1,5 +1,6 @@
 #include "edit/mesh_pick.h"
 
+#include "edit/drag_region.h"
 #include "edit/edit_scope.h"
 #include "edit/profile_mask.h"
 
@@ -162,25 +163,42 @@ std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& docu
                                   std::span<const u8> pickable) {
     std::vector<u32> caught;
     const Matrix44f toClip = documentToRender * viewProjection;
-    const auto& c = toClip.data;
+    const Vector2f corners[4] = {ndcMin, {ndcMax.x, ndcMin.y}, ndcMax, {ndcMin.x, ndcMax.y}};
+    const DragRegion area(corners);
+    std::vector<ClipPoint> clip;
+    std::vector<Vector2f> ring;
     for (u32 m = 0; m < model.meshes.size(); ++m) {
         if (!Pickable(pickable, m))
             continue;
-        const std::span<const Vector3f> positions = model.meshes[m].attributes.get<const Vector3f>(
-            wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        const wem::Mesh& mesh = model.meshes[m];
+        const std::span<const Vector3f> positions =
+            mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        bool in = false;
         for (const Vector3f& p : positions) {
-            const f32 x = p.x * c[0][0] + p.y * c[1][0] + p.z * c[2][0] + c[3][0];
-            const f32 y = p.x * c[0][1] + p.y * c[1][1] + p.z * c[2][1] + c[3][1];
-            const f32 w = p.x * c[0][3] + p.y * c[1][3] + p.z * c[2][3] + c[3][3];
-            if (!(w > 1e-6f))
-                continue; // behind the eye, or on it
-            const f32 nx = x / w;
-            const f32 ny = y / w;
-            if (nx >= ndcMin.x && nx <= ndcMax.x && ny >= ndcMin.y && ny <= ndcMax.y) {
-                caught.push_back(m);
+            Vector2f ndc;
+            if (FrontPoint(ToClipPoint(toClip, p), ndc) && area.Contains(ndc)) {
+                in = true;
                 break;
             }
         }
+        // Or a face the rectangle meets with no vertex of it inside: a drag
+        // across one large face.
+        const wem::geom::FaceSet& faces = mesh.faceSet();
+        usize corner = 0;
+        for (usize f = 0; f < faces.faceCount() && !in; ++f) {
+            const std::span<const u32> loop(faces.cornerVertex.data() + corner, faces.faceValence[f]);
+            corner += loop.size();
+            clip.clear();
+            for (const u32 v : loop)
+                if (v < positions.size())
+                    clip.push_back(ToClipPoint(toClip, positions[v]));
+            if (clip.size() != loop.size())
+                continue;
+            FrontNdc(clip, ring);
+            in = area.MeetsPolygon(ring);
+        }
+        if (in)
+            caught.push_back(m);
     }
     return caught;
 }

@@ -1,5 +1,7 @@
 #include "edit/element_pick.h"
 
+#include "edit/drag_region.h"
+
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/topology.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
@@ -19,49 +21,12 @@ bool Finite(const Vector3f& v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
-/// @p p (document space) in clip space, through document -> render -> clip.
-struct Clip {
-    f32 x = 0, y = 0, z = 0, w = 0;
-};
-Clip ToClip(const Matrix44f& toClip, const Vector3f& p) {
-    const auto& c = toClip.data;
-    return {p.x * c[0][0] + p.y * c[1][0] + p.z * c[2][0] + c[3][0],
-            p.x * c[0][1] + p.y * c[1][1] + p.z * c[2][1] + c[3][1],
-            p.x * c[0][2] + p.y * c[1][2] + p.z * c[2][2] + c[3][2],
-            p.x * c[0][3] + p.y * c[1][3] + p.z * c[2][3] + c[3][3]};
-}
-
 /// Pixels from the viewport's corner, y down; false behind the eye.
 bool ToPixels(const Matrix44f& toClip, const Vector2f& viewport, const Vector3f& p, Vector2f& out) {
-    const Clip c = ToClip(toClip, p);
-    if (!(c.w > 1e-6f))
+    Vector2f ndc;
+    if (!FrontPoint(ToClipPoint(toClip, p), ndc))
         return false;
-    out = {(c.x / c.w * 0.5f + 0.5f) * viewport.x, (0.5f - c.y / c.w * 0.5f) * viewport.y};
-    return true;
-}
-
-bool InPolygon(std::span<const Vector2f> polygon, f32 x, f32 y) {
-    if (polygon.size() < 3)
-        return false;
-    bool inside = false;
-    for (usize i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
-        const Vector2f& a = polygon[i];
-        const Vector2f& b = polygon[j];
-        if ((a.y > y) == (b.y > y))
-            continue;
-        const f32 at = (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x;
-        if (x < at)
-            inside = !inside;
-    }
-    return inside;
-}
-
-/// @p p (document space) in NDC, y up; false behind the eye.
-bool ToNdc(const Matrix44f& toClip, const Vector3f& p, Vector2f& out) {
-    const Clip c = ToClip(toClip, p);
-    if (!(c.w > 1e-6f))
-        return false;
-    out = {c.x / c.w, c.y / c.w};
+    out = {(ndc.x * 0.5f + 0.5f) * viewport.x, (0.5f - ndc.y * 0.5f) * viewport.y};
     return true;
 }
 
@@ -140,6 +105,69 @@ SurfaceHit CastSurface(std::span<const PickTarget> targets, const Frame& f) {
         best.hit = hit;
     }
     return best;
+}
+
+/// The faces a region shows with Select Through off, per target, per face
+/// slot: each the first surface a ray through some sample of the region meets,
+/// every few pixels, so a face counts by the part of it the eye sees inside.
+std::vector<std::vector<u8>> FacesSeen(std::span<const PickTarget> targets, const PickView& view, const Frame& f,
+                                       const DragRegion& area) {
+    std::vector<std::vector<u8>> seen(targets.size());
+    const Vector2f lo = area.Low(), hi = area.High();
+    const f32 wide = (hi.x - lo.x) * 0.5f * view.viewport.x;
+    const f32 tall = (hi.y - lo.y) * 0.5f * view.viewport.y;
+    if (!(wide > 0.0f) || !(tall > 0.0f))
+        return seen;
+    // No closer than two pixels, and no more than ~16k rays however big the drag.
+    const f32 step = std::max(2.0f, std::sqrt(wide * tall / 16384.0f));
+    const u32 columns = static_cast<u32>(std::ceil(wide / step));
+    const u32 rows = static_cast<u32>(std::ceil(tall / step));
+    const Matrix44f back = Matrix44f::inverse(f.toClip);
+    const auto& m = back.data;
+    const bool flat = f.sight.length_squared() > 0.0f;
+    for (u32 r = 0; r < rows; ++r) {
+        for (u32 k = 0; k < columns; ++k) {
+            const f32 x = lo.x + (hi.x - lo.x) * (static_cast<f32>(k) + 0.5f) / static_cast<f32>(columns);
+            const f32 y = lo.y + (hi.y - lo.y) * (static_cast<f32>(r) + 0.5f) / static_cast<f32>(rows);
+            if (!area.Contains({x, y}))
+                continue;
+            // A point the sample covers, at a depth every convention puts in
+            // front of the eye; the ray is the eye's through it, as `Visible`'s is.
+            constexpr f32 z = 0.5f;
+            const f32 w = x * m[0][3] + y * m[1][3] + z * m[2][3] + m[3][3];
+            if (!(std::abs(w) > 1e-20f))
+                continue;
+            const Vector3f at{(x * m[0][0] + y * m[1][0] + z * m[2][0] + m[3][0]) / w,
+                              (x * m[0][1] + y * m[1][1] + z * m[2][1] + m[3][1]) / w,
+                              (x * m[0][2] + y * m[1][2] + z * m[2][2] + m[3][2]) / w};
+            const Vector3f origin = flat ? at - f.sight * (at - f.eye).dot(f.sight) : f.eye;
+            const Vector3f direction = flat ? f.sight : at - f.eye;
+            if (!Finite(origin) || !Finite(direction))
+                continue;
+            f32 nearest = std::numeric_limits<f32>::max();
+            usize hitTarget = targets.size();
+            u32 hitTriangle = 0;
+            for (usize i = 0; i < targets.size(); ++i) {
+                const PickTarget& t = targets[i];
+                if (!t.cast || t.cast->bvh.empty())
+                    continue;
+                const geom::RayHit hit = t.cast->bvh.raycast(origin, direction, 0.0f, nearest);
+                if (!hit.hit() || hit.distance >= nearest)
+                    continue;
+                nearest = hit.distance;
+                hitTarget = i;
+                hitTriangle = hit.triangle;
+            }
+            if (hitTarget == targets.size())
+                continue;
+            const u32 face = targets[hitTarget].cast->triangleFace[hitTriangle];
+            std::vector<u8>& faces = seen[hitTarget];
+            if (face >= faces.size())
+                faces.resize(face + 1, 0);
+            faces[face] = 1;
+        }
+    }
+    return seen;
 }
 
 f32 SegmentPixels(Vector2f p, Vector2f a, Vector2f b, f32& along) {
@@ -352,38 +380,38 @@ std::vector<ElementRegion> PickElementsInPolygon(std::span<const PickTarget> tar
                                                  MeshLevel level, std::span<const Vector2f> polygon) {
     std::vector<ElementRegion> caught;
     const Frame f = FrameOf(view);
-    if (!f.ok || polygon.size() < 3)
+    const DragRegion area(polygon);
+    if (!f.ok || area.Empty())
         return caught;
-    for (const PickTarget& t : targets) {
+    const std::vector<std::vector<u8>> seen = level == MeshLevel::Polygon && !view.through
+                                                  ? FacesSeen(targets, view, f, area)
+                                                  : std::vector<std::vector<u8>>{};
+    std::vector<ClipPoint> clip;
+    std::vector<Vector2f> ring;
+    for (usize ti = 0; ti < targets.size(); ++ti) {
+        const PickTarget& t = targets[ti];
         if (!t.cast || !t.points)
             continue;
         const ElementCast& c = *t.cast;
         const skinning::PointTable& points = *t.points;
-        // Per point: inside the region, and seen.
-        std::vector<u8> inside(points.pointCount, 0);
-        for (u32 p = 0; p < points.pointCount; ++p) {
-            for (const u32 v : points.membersOf(p)) {
-                if (v >= c.positions.size())
-                    continue;
-                Vector2f ndc;
-                if (ToNdc(f.toClip, c.positions[v], ndc) && InPolygon(polygon, ndc.x, ndc.y)) {
-                    inside[p] = 1;
-                    break;
-                }
-            }
-        }
-        const auto pointOf = [&](u32 vertex) { return points.pointOfVertex(vertex); };
-        const auto in = [&](u32 vertex) {
-            const u32 p = pointOf(vertex);
-            return p < inside.size() && inside[p] != 0;
-        };
+        clip.resize(c.positions.size());
+        for (usize v = 0; v < c.positions.size(); ++v)
+            clip[v] = ToClipPoint(f.toClip, c.positions[v]);
         ElementRegion region;
         region.mesh = t.mesh;
         if (level == MeshLevel::Vertex) {
             for (u32 p = 0; p < points.pointCount; ++p) {
-                if (inside[p] == 0)
-                    continue;
                 const std::span<const u32> members = points.membersOf(p);
+                bool inside = false;
+                for (const u32 v : members) {
+                    Vector2f ndc;
+                    if (v < clip.size() && FrontPoint(clip[v], ndc) && area.Contains(ndc)) {
+                        inside = true;
+                        break;
+                    }
+                }
+                if (!inside)
+                    continue;
                 if (!view.through && (members.empty() || members.front() >= c.positions.size() ||
                                       !Visible(targets, f, t.mesh, c.positions[members.front()], members)))
                     continue;
@@ -395,55 +423,53 @@ std::vector<ElementRegion> PickElementsInPolygon(std::span<const PickTarget> tar
                 if (level == MeshLevel::Border && c.edgeBorder[e] == 0)
                     continue;
                 const u32 a = c.edgeVertex[e * 2], b = c.edgeVertex[e * 2 + 1];
-                if (a >= c.positions.size() || b >= c.positions.size() || !in(a) || !in(b))
+                FrontSegment segment;
+                if (a >= clip.size() || b >= clip.size() || !CutToFront(clip[a], clip[b], segment))
                     continue;
+                f32 s = 0.5f;
+                if (!area.MeetsSegment(segment.a, segment.b, view.through ? nullptr : &s))
+                    continue;
+                // Seen where it is inside, not at its middle, which may be out.
                 const u32 own[2] = {a, b};
-                if (!view.through && !Visible(targets, f, t.mesh, (c.positions[a] + c.positions[b]) * 0.5f, own))
+                const Vector3f at = c.positions[a] + (c.positions[b] - c.positions[a]) * segment.Along(s);
+                if (!view.through && !Visible(targets, f, t.mesh, at, own))
                     continue;
                 region.elements.push_back(e);
             }
         } else if (level == MeshLevel::Polygon) {
-            // A face is caught only with every point inside: its triangles'
-            // corners, face by face.
-            std::vector<u8> all;
-            std::vector<Vector3f> centre;
-            std::vector<u32> count;
-            // `TriangulateMesh` emits a face's triangles together: its range.
-            std::vector<u32> firstTri, endTri;
-            for (usize tri = 0; tri < c.triangleFace.size(); ++tri) {
-                const u32 face = c.triangleFace[tri];
-                if (face >= all.size()) {
-                    all.resize(face + 1, 2);
-                    centre.resize(face + 1, Vector3f{0, 0, 0});
-                    count.resize(face + 1, 0);
-                    firstTri.resize(face + 1, static_cast<u32>(tri));
-                    endTri.resize(face + 1, static_cast<u32>(tri));
-                }
-                if (count[face] == 0)
-                    firstTri[face] = static_cast<u32>(tri);
-                endTri[face] = static_cast<u32>(tri + 1);
-                for (u32 k = 0; k < 3; ++k) {
-                    const u32 v = c.triangleVertex[tri * 3 + k];
-                    const bool vin = in(v);
-                    all[face] = all[face] == 2 ? (vin ? 1 : 0) : (all[face] != 0 && vin ? 1 : 0);
-                    if (v < c.positions.size()) {
-                        centre[face] = centre[face] + c.positions[v];
-                        ++count[face];
-                    }
-                }
-            }
-            for (u32 face = 0; face < all.size(); ++face) {
-                if (all[face] != 1 || count[face] == 0)
+            // A face is caught by any of its triangles meeting the region, and,
+            // unless Select Through, seen there: a ray through the region meets
+            // it first or, for a face finer than the rays, its centre is in
+            // sight. `TriangulateMesh` emits a face's triangles together.
+            const std::vector<u8>* shown = ti < seen.size() ? &seen[ti] : nullptr;
+            for (usize first = 0; first < c.triangleFace.size();) {
+                const u32 face = c.triangleFace[first];
+                usize end = first;
+                while (end < c.triangleFace.size() && c.triangleFace[end] == face)
+                    ++end;
+                const std::span<const u32> own(c.triangleVertex.data() + first * 3, (end - first) * 3);
+                first = end;
+                if (std::any_of(own.begin(), own.end(), [&](u32 v) { return v >= clip.size(); }))
                     continue;
-                if (!view.through) {
-                    // The face's own triangles hide nothing of it.
-                    const std::span<const u32> own(c.triangleVertex.data() + firstTri[face] * 3,
-                                                   (endTri[face] - firstTri[face]) * 3);
-                    if (!Visible(targets, f, t.mesh, centre[face] * (1.0f / static_cast<f32>(count[face])), own))
+                bool meets = false;
+                for (usize k = 0; k < own.size() && !meets; k += 3) {
+                    const ClipPoint corners[3] = {clip[own[k]], clip[own[k + 1]], clip[own[k + 2]]};
+                    FrontNdc(corners, ring);
+                    meets = area.MeetsPolygon(ring);
+                }
+                if (!meets)
+                    continue;
+                if (!view.through && !(shown && face < shown->size() && (*shown)[face] != 0)) {
+                    Vector3f centre{0, 0, 0};
+                    for (const u32 v : own)
+                        centre = centre + c.positions[v];
+                    if (!Visible(targets, f, t.mesh, centre * (1.0f / static_cast<f32>(own.size())), own))
                         continue;
                 }
                 region.elements.push_back(face);
             }
+            std::sort(region.elements.begin(), region.elements.end());
+            region.elements.erase(std::unique(region.elements.begin(), region.elements.end()), region.elements.end());
         }
         if (!region.elements.empty())
             caught.push_back(std::move(region));

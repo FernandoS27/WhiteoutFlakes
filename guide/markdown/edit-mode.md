@@ -58,7 +58,7 @@ In Edit Mode the *Edit* group holds three commands about the document itself. *U
 <a id="select"></a>
 ## Selecting
 
-A click in the view selects what is under the pointer and lets go of everything else. A drag draws a box and selects what falls inside it. <kbd>Shift</kbd> adds to what is selected. <kbd>Ctrl</kbd> toggles or takes away, and exactly how differs a little from one workspace to the next. Each workspace spells its own rule out in a hint line, at the top of its panel or along the bottom of the view.
+A click in the view selects what is under the pointer and lets go of everything else. A drag draws a box and selects everything it touches, even what lies only partly inside. <kbd>Shift</kbd> adds to what is selected. <kbd>Ctrl</kbd> toggles or takes away, and exactly how differs a little from one workspace to the next. Each workspace spells its own rule out in a hint line, at the top of its panel or along the bottom of the view.
 
 When several things are selected, one of them is the **primary**, as a rule the one picked last. A command that needs a single target uses it: the mesh the others are merged into, the bone a weight is given to.
 
