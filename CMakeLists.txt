@@ -2578,6 +2578,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/ui/mesh_overlay.cpp
     # ... and its element levels' view half.
     tools/basic_viewer/ui/drag_select.cpp
+    tools/basic_viewer/ui/select_glyphs.cpp
     tools/basic_viewer/ui/element_overlay.cpp
     tools/basic_viewer/ui/mesh_panel.cpp
     tools/basic_viewer/ui/skin_panel.cpp

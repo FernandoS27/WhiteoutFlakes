@@ -141,12 +141,12 @@ NormalsWheelRing BuildNormalsSubmenu(NormalsSubmenu submenu, const NormalsWheelS
         if (AtElements(state.level)) {
             r.Command(ui::Icon::Grow, "edit.mesh.select.grow", C::Grow);
             r.Command(ui::Icon::Shrink, "edit.mesh.select.shrink", C::Shrink);
-            r.Command(ui::Icon::Link, "edit.mesh.select.linked", C::Linked);
+            r.Command(ui::Icon::Islands, "edit.mesh.select.linked", C::Linked);
         }
         if (state.level == MeshLevel::Edge || state.level == MeshLevel::Polygon)
-            r.Command(ui::Icon::Curve, "edit.mesh.select.loop", C::Loop);
+            r.Command(ui::Icon::LoopCut, "edit.mesh.select.loop", C::Loop);
         if (state.level == MeshLevel::Polygon)
-            r.Command(ui::Icon::Islands, "edit.normals.select.group", C::SelectGroup);
+            r.Command(ui::Icon::Soft, "edit.normals.select.group", C::SelectGroup);
         break;
     case NormalsSubmenu::View:
         r.Toggle(ui::Icon::Material, "edit.normals.view.clay", C::Clay, state.clay);

@@ -10,6 +10,7 @@
 #include "edit/edit_session.h"
 #include "edit/commands/command_registry.h"
 #include "edit/edit_space.h"
+#include "edit/element_selection.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/node_commands.h"
 #include "edit/node_limbs.h"
@@ -1773,8 +1774,10 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     }
 
     if (blocked) {
-        if (drag_ == Drag::Marquee)
+        if (drag_ == Drag::Marquee) {
             drag_ = Drag::None;
+            region_.Cancel();
+        }
         return;
     }
 
@@ -1923,6 +1926,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             }
         } else {
             drag_ = Drag::Marquee;
+            region_.Press(mouse);
         }
     }
 
@@ -2041,28 +2045,26 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     }
 
     if (drag_ == Drag::Marquee) {
-        const ImVec2 lo(std::min(pressAt_.x, mouse.x), std::min(pressAt_.y, mouse.y));
-        const ImVec2 hi(std::max(pressAt_.x, mouse.x), std::max(pressAt_.y, mouse.y));
-        if (moved_) {
-            dl->AddRectFilled(lo, hi, ui::MarqueeFill());
-            dl->AddRect(lo, hi, ui::MarqueeLine(), 0.0f, 0, 1.4f);
-        }
-        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            if (!moved_) {
-                // A click on empty space clears, unless it was additive.
-                if (!pressAdditive_)
-                    selection.Clear();
+        // The editor's one drag: a box or a lasso as the Selection group says,
+        // catching what it crosses as the Mesh workspace's does.
+        const ui::DragSelect::Step step = region_.Track(mouse, ImGui::IsMouseDown(ImGuiMouseButton_Left),
+                                                        session.ElementToolState().lasso, dl);
+        if (step == ui::DragSelect::Step::Click) {
+            // A click on empty space clears, unless it was additive.
+            if (!pressAdditive_)
+                selection.Clear();
+        } else if (step == ui::DragSelect::Step::Drag) {
+            const std::vector<u32> inside = edit::PickInRegion(picks_, bodyPicks_, region_.Polygon());
+            if (pressRemove_) {
+                for (const u32 node : inside)
+                    selection.Remove(node);
+            } else if (pressAdditive_) {
+                selection.AddAll(inside);
             } else {
-                const std::vector<u32> inside = edit::PickInRect(picks_, lo, hi);
-                if (pressRemove_) {
-                    for (const u32 node : inside)
-                        selection.Remove(node);
-                } else if (pressAdditive_) {
-                    selection.AddAll(inside);
-                } else {
-                    selection.SetAll(inside);
-                }
+                selection.SetAll(inside);
             }
+        }
+        if (step == ui::DragSelect::Step::Click || step == ui::DragSelect::Step::Drag) {
             drag_ = Drag::None;
             moved_ = false;
         }

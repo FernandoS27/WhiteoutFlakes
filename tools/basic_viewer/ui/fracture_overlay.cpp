@@ -7,6 +7,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/element_selection.h"
 #include "edit/fracture_draft.h"
 #include "edit/fracture_edits.h"
 #include "edit/mesh_pick.h"
@@ -155,8 +156,7 @@ void FractureOverlay::Build() {
     model::Actor* actor = app.Playback().FocusActor();
     if (!InFracture(state) || !session || !actor) {
         hovered_ = kNone;
-        pressing_ = false;
-        marquee_ = false;
+        region_.Cancel();
         wantsMouse_ = false;
         EndDrag();
         Publish(false);
@@ -222,40 +222,24 @@ void FractureOverlay::Build() {
             hovered_ = hit.mesh;
     }
     f.hovered = pieces && hovered_ != kNone ? f.draft->pieceOfMesh[hovered_] : kNone;
-    wantsMouse_ = !blocked || pressing_ || drag_ != Drag::None;
+    wantsMouse_ = !blocked || region_.Pressing() || drag_ != Drag::None;
 
-    if (!pressing_ && !blocked && !handled && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        pressing_ = true;
-        marquee_ = false;
-        pressAt_ = mouse;
-    }
-    if (pressing_) {
-        const f32 dx = mouse.x - pressAt_.x;
-        const f32 dy = mouse.y - pressAt_.y;
-        if (!marquee_ && std::sqrt(dx * dx + dy * dy) > ui::kMarqueeThreshold)
-            marquee_ = true;
-        const ImVec2 lo(std::min(pressAt_.x, mouse.x), std::min(pressAt_.y, mouse.y));
-        const ImVec2 hi(std::max(pressAt_.x, mouse.x), std::max(pressAt_.y, mouse.y));
-        if (marquee_) {
-            ImDrawList* dl = ImGui::GetBackgroundDrawList();
-            dl->AddRectFilled(lo, hi, ui::MarqueeFill());
-            dl->AddRect(lo, hi, ui::MarqueeLine(), 0.0f, 0, 1.4f);
-        }
-        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            pressing_ = false;
+    if (!region_.Pressing() && !blocked && !handled && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        region_.Press(mouse);
+    if (region_.Pressing()) {
+        // A box or a lasso, as every workspace's drag (select_glyphs.h).
+        const ui::DragSelect::Step step =
+            region_.Track(mouse, ImGui::IsMouseDown(ImGuiMouseButton_Left), session->ElementToolState().lasso,
+                          ImGui::GetBackgroundDrawList());
+        if (step == ui::DragSelect::Step::Click || step == ui::DragSelect::Step::Drag) {
             std::vector<u32> caught;
             edit::SelectGesture gesture = edit::SelectGesture::Click;
-            if (marquee_) {
-                marquee_ = false;
+            if (step == ui::DragSelect::Step::Drag) {
                 gesture = edit::SelectGesture::Drag;
-                const auto ndc = [&](ImVec2 p) {
-                    return Vector2f{((p.x - camera_.origin.x) / camera_.size.x) * 2.0f - 1.0f,
-                                    1.0f - ((p.y - camera_.origin.y) / camera_.size.y) * 2.0f};
-                };
-                const Vector2f a = ndc(lo);
-                const Vector2f b = ndc(hi);
-                caught = edit::PickMeshesInRect(model, toRender, camera_.viewProj, Vector2f{a.x, b.y},
-                                                Vector2f{b.x, a.y}, pickable);
+                const std::vector<Vector2f> outline =
+                    ui::PixelsToNdc(region_.Polygon(), ImVec2(camera_.origin.x, camera_.origin.y),
+                                    ImVec2(camera_.size.x, camera_.size.y));
+                caught = edit::PickMeshesInPolygon(model, toRender, camera_.viewProj, outline, pickable);
             } else if (hovered_ != kNone) {
                 caught = {hovered_};
             }

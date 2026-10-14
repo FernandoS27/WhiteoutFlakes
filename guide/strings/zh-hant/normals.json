@@ -5,7 +5,7 @@
 
   "alt.shot": "「法線」工作區：一個以平塗的粉彩色塊繪製的英雄，每個平滑群組一種顏色；右側的「法線」面板列出四類問題，各有「選取」和「修復」按鈕；另有八個編號標記。",
   "fig.shot": "{{UI:ribbon.mode.normals}}，以{{UI:viewport.shading.clay}}繪製並開啟{{UI:edit.normals.view.groups}}：每個平滑群組各有自己的顏色。",
-  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}。</strong>層級、三個工具（{{UI:edit.normals.tool.select}}、{{UI:edit.normals.aim}}與{{UI:edit.normals.rotate}}），以及依環、依平滑群組或依硬邊的選取。",
+  "leg.select": "<strong>{{UI:ribbon.group.selection}}。</strong>層級、三個工具（{{UI:edit.normals.tool.select}}、{{UI:edit.normals.aim}}與{{UI:edit.normals.rotate}}），以及依環、依平滑群組或依硬邊的選取。",
   "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}。</strong>{{UI:edit.normals.auto_smooth}}、{{UI:edit.mesh.tool.hard}}、{{UI:edit.mesh.tool.soft}}與{{UI:edit.normals.group}}。",
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}。</strong>對法線逐一進行的操作：{{UI:edit.normals.favor}}、{{UI:edit.normals.keep}}、{{UI:edit.normals.reset}}、複製與貼上、{{UI:edit.mesh.tool.flip}}。",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}。</strong>{{UI:edit.normals.tangents.rebuild}}，依據法線和 UV 重新產生切線。",

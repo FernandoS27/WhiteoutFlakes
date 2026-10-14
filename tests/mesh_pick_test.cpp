@@ -266,6 +266,9 @@ TEST_CASE("the marquee catches what it crosses, and nothing behind the near plan
                                                          Vector2f{-100.0f, -100.0f},
                                                          Vector2f{100.0f, 100.0f}, All(model));
     CHECK(wide == std::vector<u32>{0, 2});
+    // A lasso is asked the same way: a triangle inside mesh 0's quad.
+    const Vector2f lasso[] = {{0.3f, 0.3f}, {0.4f, 0.3f}, {0.35f, 0.4f}};
+    CHECK(edit::PickMeshesInPolygon(model, ToRender(), viewProjection, lasso, All(model)) == std::vector<u32>{0});
 }
 
 TEST_CASE("a grazing ray neither hits nor produces NaN", "[mesh_pick]") {

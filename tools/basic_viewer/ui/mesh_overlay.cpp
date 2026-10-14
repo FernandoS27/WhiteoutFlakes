@@ -74,7 +74,7 @@ void MeshOverlay::Build(bool grabbed) {
     ctx_.liveTint.Tick(app, session, InMesh(state));
     if (!shown) {
         hovered_ = kNoMesh;
-        pressing_ = marquee_ = false;
+        region_.Cancel();
         wantsMouse_ = false;
         absent_.clear();
         modelHidden_.clear();
@@ -114,7 +114,7 @@ void MeshOverlay::Build(bool grabbed) {
     const bool meshLevel = uvMeshLevel || session->Level() == edit::MeshLevel::Mesh;
     if (!meshLevel || (grabbed && !uvMeshLevel)) {
         hovered_ = kNoMesh;
-        pressing_ = marquee_ = false;
+        region_.Cancel();
         wantsMouse_ = false;
         Publish(true, meshLevel);
         listHover_ = kNoMesh;
@@ -149,50 +149,31 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
             castGeneration_ = session.Generation();
             castNumbering_ = session.MeshNumbering();
         }
-    } else if (!pressing_) {
+    } else if (!region_.Pressing()) {
         hovered_ = kNoMesh;
         castAt_ = ImVec2(-1.0f, -1.0f);
     }
-    wantsMouse_ = !blocked || pressing_;
+    wantsMouse_ = !blocked || region_.Pressing();
 
     edit::MeshSelection& picks = session.MeshPicks();
-    if (!pressing_ && !blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        pressing_ = true;
-        marquee_ = false;
-        pressAt_ = mouse;
-    }
-    if (!pressing_)
-        return;
-
+    if (!region_.Pressing() && !blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        region_.Press(mouse);
     // A press that moves is a marquee, from anywhere: nothing here moves, so a
-    // drag that starts on a mesh has nothing else to mean (§3.2).
-    const f32 dx = mouse.x - pressAt_.x;
-    const f32 dy = mouse.y - pressAt_.y;
-    if (!marquee_ && std::sqrt(dx * dx + dy * dy) > ui::kMarqueeThreshold)
-        marquee_ = true;
-    const ImVec2 lo(std::min(pressAt_.x, mouse.x), std::min(pressAt_.y, mouse.y));
-    const ImVec2 hi(std::max(pressAt_.x, mouse.x), std::max(pressAt_.y, mouse.y));
-    if (marquee_) {
-        ImDrawList* dl = ImGui::GetBackgroundDrawList();
-        dl->AddRectFilled(lo, hi, ui::MarqueeFill());
-        dl->AddRect(lo, hi, ui::MarqueeLine(), 0.0f, 0, 1.4f);
-    }
-    if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+    // drag that starts on a mesh has nothing else to mean (§3.2). A box or a
+    // lasso, as the Selection group says.
+    const ui::DragSelect::Step step =
+        region_.Track(mouse, ImGui::IsMouseDown(ImGuiMouseButton_Left), session.ElementToolState().lasso,
+                      ImGui::GetBackgroundDrawList());
+    if (step == ui::DragSelect::Step::Idle || step == ui::DragSelect::Step::Held)
         return;
 
-    pressing_ = false;
-    if (marquee_) {
-        marquee_ = false;
-        // Pixels to NDC, y up; the crossing rule is the pick's.
-        const auto ndc = [&](ImVec2 p) {
-            return Vector2f{((p.x - camera_.origin.x) / camera_.size.x) * 2.0f - 1.0f,
-                            1.0f - ((p.y - camera_.origin.y) / camera_.size.y) * 2.0f};
-        };
-        const Vector2f a = ndc(lo);
-        const Vector2f b = ndc(hi);
+    if (step == ui::DragSelect::Step::Drag) {
+        // The crossing rule is the pick's.
+        const std::vector<Vector2f> outline =
+            ui::PixelsToNdc(region_.Polygon(), ImVec2(camera_.origin.x, camera_.origin.y),
+                            ImVec2(camera_.size.x, camera_.size.y));
         const std::vector<u32> caught =
-            edit::PickMeshesInRect(model, toRender, camera_.viewProj, Vector2f{a.x, b.y},
-                                   Vector2f{b.x, a.y}, pickable_);
+            edit::PickMeshesInPolygon(model, toRender, camera_.viewProj, outline, pickable_);
         // The editor's one selection rule (EDIT_MODE_SKIN_UX_DESIGN.md §5.1):
         // Shift or Ctrl adds, both take away.
         const edit::SelectCombine combine =
@@ -285,6 +266,38 @@ void MeshOverlay::IsolateSelected() {
 
 void MeshOverlay::ShowAll() {
     ctx_.app.Documents().ActiveState().hiddenGeosets.clear();
+}
+
+void MeshOverlay::SelectAll() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const u32 count = static_cast<u32>(session->Document().models[session->ModelIndex()].meshes.size());
+    // Before a first Build has said which can be picked, all of them.
+    const bool known = pickable_.size() == count;
+    std::vector<u32> meshes;
+    for (u32 m = 0; m < count; ++m)
+        if (!known || pickable_[m])
+            meshes.push_back(m);
+    session->MeshPicks().SetAll(meshes);
+}
+
+void MeshOverlay::SelectNone() {
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        session->MeshPicks().Clear();
+}
+
+void MeshOverlay::SelectInvert() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const u32 count = static_cast<u32>(session->Document().models[session->ModelIndex()].meshes.size());
+    const bool known = pickable_.size() == count;
+    std::vector<u32> flipped;
+    for (u32 m = 0; m < count; ++m)
+        if ((!known || pickable_[m]) && !session->MeshPicks().Contains(m))
+            flipped.push_back(m);
+    session->MeshPicks().SetAll(flipped);
 }
 
 void MeshOverlay::FrameSelection() {

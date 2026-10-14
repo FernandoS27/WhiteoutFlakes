@@ -22,8 +22,8 @@
 
   "s.view": "<strong>The weight view</strong>, in the row at the top of the panel: {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} or {{UI:viewport.weights.off}}, and how strongly it covers the model's own texture. The second plate of the <a href=\"navigation.html#menu-modes\">view bar</a> has the same six.",
   "s.brush": "<strong>The brush</strong>, under {{UI:skin.brush}} in the panel: whether it adds, subtracts, sets, smooths or sharpens; its radius, strength and falloff; and {{UI:skin.brush.frontfaces}}, which keeps a stroke from reaching the far side of the model.",
-  "s.pick": "<strong>What a click and a drag select</strong>, in the {{UI:ribbon.group.selection}} group. The tooltips name them. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
-  "s.visible": "<strong>Visible only.</strong> {{UIT:skin.tip.visible}}.",
+  "s.pick": "<strong>What a click and a drag select</strong>, in the {{UI:ribbon.group.selection}} group. The tooltips name them. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UI:edit.select.box}}: {{UIT:edit.select.box.tip}}. {{UI:edit.select.lasso}}: {{UIT:edit.select.lasso.tip}}.",
+  "s.visible": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}.",
   "s.lock": "<strong>Locks.</strong> {{UIT:skin.tip.lockpoints}}. A bone can be locked too, from its right-click menu in the list.",
   "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>, a section of the panel for a model that is written as a classic Warcraft III file. That format stores skin as groups of bones, at most 256 to a geoset, and the section shows how the model fits.",
 

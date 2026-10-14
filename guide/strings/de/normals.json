@@ -5,7 +5,7 @@
 
   "alt.shot": "Der Arbeitsbereich Normalen: ein Held, in flachen Pastellflecken gezeichnet, eine Farbe für jede Glättungsgruppe, rechts das Normalen-Panel, das vier Arten von Problemen mit den Schaltflächen Auswählen und Beheben auflistet, und acht nummerierte Markierungen.",
   "fig.shot": "{{UI:ribbon.mode.normals}}, als {{UI:viewport.shading.clay}} gezeichnet, mit {{UI:edit.normals.view.groups}} an: jede Glättungsgruppe in einer eigenen Farbe.",
-  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> Die Ebene, die drei Werkzeuge ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} und {{UI:edit.normals.rotate}}) und die Auswahl nach Schleife, nach Glättungsgruppe oder nach harter Kante.",
+  "leg.select": "<strong>{{UI:ribbon.group.selection}}.</strong> Die Ebene, die drei Werkzeuge ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} und {{UI:edit.normals.rotate}}) und die Auswahl nach Schleife, nach Glättungsgruppe oder nach harter Kante.",
   "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} und {{UI:edit.normals.group}}.",
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Was mit Normalen einzeln gemacht wird: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, Kopieren und Einfügen, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}} erzeugt sie neu aus den Normalen und den UVs.",

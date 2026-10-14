@@ -22,8 +22,8 @@
 
   "s.view": "<strong>Die Gewichtsansicht</strong>, in der Zeile oben im Panel: {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} oder {{UI:viewport.weights.off}}, und wie stark sie die eigene Textur des Modells überdeckt. Die zweite Plakette der <a href=\"navigation.html#menu-modes\">Ansichtsleiste</a> hat dieselben sechs.",
   "s.brush": "<strong>Der Pinsel</strong>, unter {{UI:skin.brush}} im Panel: ob er hinzufügt, abzieht, setzt, glättet oder schärft; sein Radius, seine Stärke und sein Abfall; und {{UI:skin.brush.frontfaces}}, damit ein Strich nicht bis auf die abgewandte Seite des Modells reicht.",
-  "s.pick": "<strong>Was ein Klick und ein Ziehen auswählen</strong>, in der Gruppe {{UI:ribbon.group.selection}}. Die Tooltips benennen es. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
-  "s.visible": "<strong>Nur sichtbare.</strong> {{UIT:skin.tip.visible}}.",
+  "s.pick": "<strong>Was ein Klick und ein Ziehen auswählen</strong>, in der Gruppe {{UI:ribbon.group.selection}}. Die Tooltips benennen es. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UI:edit.select.box}}: {{UIT:edit.select.box.tip}}. {{UI:edit.select.lasso}}: {{UIT:edit.select.lasso.tip}}.",
+  "s.visible": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}.",
   "s.lock": "<strong>Sperren.</strong> {{UIT:skin.tip.lockpoints}}. Auch ein Knochen lässt sich sperren, über sein Rechtsklick-Menü in der Liste.",
   "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>, ein Abschnitt des Panels für ein Modell, das als klassische Warcraft-III-Datei geschrieben wird. Dieses Format speichert die Skin als Gruppen von Knochen, höchstens 256 pro Geoset, und der Abschnitt zeigt, wie das Modell hineinpasst.",
 

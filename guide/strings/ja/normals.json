@@ -5,7 +5,7 @@
 
   "alt.shot": "「法線」ワークスペース。スムージンググループごとに 1 色の、平坦なパステルカラーの区画で描かれたヒーロー。右側の「法線」パネルには、4 種類の問題が「選択」と「修正」のボタン付きで並んでいる。8 つの番号付きマークがある。",
   "fig.shot": "{{UI:ribbon.mode.normals}}。{{UI:viewport.shading.clay}}で描き、{{UI:edit.normals.view.groups}}をオンにしています。スムージンググループごとに、それぞれの色が付きます。",
-  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}。</strong>レベル、3 つのツール（{{UI:edit.normals.tool.select}}、{{UI:edit.normals.aim}}、{{UI:edit.normals.rotate}}）、そしてループ、スムージンググループ、ハードエッジによる選択。",
+  "leg.select": "<strong>{{UI:ribbon.group.selection}}。</strong>レベル、3 つのツール（{{UI:edit.normals.tool.select}}、{{UI:edit.normals.aim}}、{{UI:edit.normals.rotate}}）、そしてループ、スムージンググループ、ハードエッジによる選択。",
   "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}。</strong>{{UI:edit.normals.auto_smooth}}、{{UI:edit.mesh.tool.hard}}、{{UI:edit.mesh.tool.soft}}、{{UI:edit.normals.group}}。",
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}。</strong>法線の 1 つ 1 つに対して行う操作：{{UI:edit.normals.favor}}、{{UI:edit.normals.keep}}、{{UI:edit.normals.reset}}、コピーと貼り付け、{{UI:edit.mesh.tool.flip}}。",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}。</strong>{{UI:edit.normals.tangents.rebuild}}。法線と UV から、タンジェントを作り直します。",

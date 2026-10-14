@@ -17,7 +17,7 @@
 //   * a body — a collider's wireframe, an emitter's plane — is picked by the
 //     lines that are drawn for it, and a line nearer the pointer beats a link
 //     farther from it;
-//   * the marquee.
+//   * the marquee, and the box or lasso that crosses as the Mesh workspace's.
 // ============================================================================
 
 #include "edit/node_pick.h"
@@ -277,4 +277,40 @@ TEST_CASE("the marquee takes what is inside it, ascending", "[edit]") {
     CHECK(edit::PickInRect(points, ImVec2(50.0f, 50.0f), ImVec2(50.0f, 50.0f)) ==
           std::vector<u32>{1});
     CHECK(edit::PickInRect(points, ImVec2(200.0f, 200.0f), ImVec2(300.0f, 300.0f)).empty());
+}
+
+namespace {
+
+std::vector<ImVec2> Box(f32 x0, f32 y0, f32 x1, f32 y1) {
+    return {ImVec2(x0, y0), ImVec2(x1, y0), ImVec2(x1, y1), ImVec2(x0, y1)};
+}
+
+} // namespace
+
+TEST_CASE("a box or a lasso takes a node it crosses: its marker, its link or its body", "[edit]") {
+    std::vector<edit::PickPoint> points = {
+        At(0, 0.0f, 0.0f),
+        At(1, 200.0f, 0.0f, 0, 100.0f, true, 0),
+        At(2, 500.0f, 500.0f),
+    };
+    const std::vector<edit::PickSegment> bodies = {Edge(2, 400.0f, 400.0f, 600.0f, 400.0f)};
+    // Across the middle of the link: the child it is drawn for.
+    CHECK(edit::PickInRegion(points, bodies, Box(90.0f, -10.0f, 110.0f, 10.0f)) == std::vector<u32>{1});
+    // A link that is the parent's body gives the parent, as a click on it does.
+    points[1].linkOwner = 0;
+    CHECK(edit::PickInRegion(points, bodies, Box(90.0f, -10.0f, 110.0f, 10.0f)) == std::vector<u32>{0});
+    // A link to a parent that cannot be picked is not one.
+    points[1].linkOwner = edit::kNoPick;
+    points[0].pickable = false;
+    CHECK(edit::PickInRegion(points, bodies, Box(90.0f, -10.0f, 110.0f, 10.0f)).empty());
+    points[0].pickable = true;
+    // Across a drawn body, nowhere near its marker.
+    CHECK(edit::PickInRegion(points, bodies, Box(490.0f, 390.0f, 510.0f, 410.0f)) == std::vector<u32>{2});
+    // A lasso round the marker, and round the whole rig, each node once.
+    const std::vector<ImVec2> lasso = {ImVec2(480.0f, 480.0f), ImVec2(520.0f, 480.0f), ImVec2(500.0f, 520.0f)};
+    CHECK(edit::PickInRegion(points, bodies, lasso) == std::vector<u32>{2});
+    CHECK(edit::PickInRegion(points, bodies, Box(-50.0f, -50.0f, 650.0f, 650.0f)) == std::vector<u32>{0, 1, 2});
+    CHECK(edit::PickInRegion(points, bodies, Box(250.0f, 100.0f, 300.0f, 150.0f)).empty());
+    // Fewer than three corners is no region.
+    CHECK(edit::PickInRegion(points, bodies, std::vector<ImVec2>{ImVec2(0.0f, 0.0f), ImVec2(9.0f, 9.0f)}).empty());
 }

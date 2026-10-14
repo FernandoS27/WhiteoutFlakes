@@ -5,7 +5,7 @@
 
   "alt.shot": "Рабочая область «Нормали»: герой нарисован плоскими пастельными пятнами, по одному цвету на каждую группу сглаживания, справа панель «Нормали» перечисляет четыре вида проблем с кнопками «Выбрать» и «Исправить», и восемь нумерованных меток.",
   "fig.shot": "Рабочая область {{UI:ribbon.mode.normals}}, нарисованная в варианте {{UI:viewport.shading.clay}} с включённым переключателем {{UI:edit.normals.view.groups}}: каждая группа сглаживания своего цвета.",
-  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> Уровень, три инструмента ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} и {{UI:edit.normals.rotate}}) и выделение по петле, по группе сглаживания или по жёсткому ребру.",
+  "leg.select": "<strong>{{UI:ribbon.group.selection}}.</strong> Уровень, три инструмента ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} и {{UI:edit.normals.rotate}}) и выделение по петле, по группе сглаживания или по жёсткому ребру.",
   "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} и {{UI:edit.normals.group}}.",
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> То, что делается с нормалями по одной: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, копирование и вставка, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> Команда {{UI:edit.normals.tangents.rebuild}}, которая строит их заново по нормалям и UV.",

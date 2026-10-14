@@ -22,8 +22,8 @@
 
   "s.view": "<strong>A visualização de pesos</strong>, na linha do topo do painel: {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} ou {{UI:viewport.weights.off}}, e com que força ela cobre a textura do próprio modelo. A segunda placa da <a href=\"navigation.html#menu-modes\">barra da vista</a> tem as mesmas seis.",
   "s.brush": "<strong>O pincel</strong>, em {{UI:skin.brush}}, no painel: se ele soma, subtrai, define, suaviza ou realça; o raio, a força e a queda dele; e {{UI:skin.brush.frontfaces}}, que impede um traço de alcançar o lado de trás do modelo.",
-  "s.pick": "<strong>O que um clique e um arrasto selecionam</strong>, no grupo {{UI:ribbon.group.selection}}. As dicas os nomeiam. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
-  "s.visible": "<strong>Somente visíveis.</strong> {{UIT:skin.tip.visible}}.",
+  "s.pick": "<strong>O que um clique e um arrasto selecionam</strong>, no grupo {{UI:ribbon.group.selection}}. As dicas os nomeiam. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UI:edit.select.box}}: {{UIT:edit.select.box.tip}}. {{UI:edit.select.lasso}}: {{UIT:edit.select.lasso.tip}}.",
+  "s.visible": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}.",
   "s.lock": "<strong>Travas.</strong> {{UIT:skin.tip.lockpoints}}. Um osso também pode ser travado, pelo menu de clique direito dele na lista.",
   "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>, uma seção do painel para um modelo que é gravado como um arquivo clássico do Warcraft III. Esse formato guarda a pele como grupos de ossos, no máximo 256 por geoset, e a seção mostra como o modelo cabe nisso.",
 

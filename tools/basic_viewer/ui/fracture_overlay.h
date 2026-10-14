@@ -16,6 +16,7 @@
 
 #include "camera_project.h"
 #include "edit/fracture_settings.h"
+#include "ui/drag_select.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -75,10 +76,9 @@ private:
     /// The mesh under the pointer: the session's while picking meshes, the
     /// draft's display copy's otherwise.
     u32 hovered_ = ~0u;
-    bool pressing_ = false;
-    bool marquee_ = false;
+    /// A click, or a marquee or a lasso over the meshes.
+    ui::DragSelect region_;
     bool wantsMouse_ = false;
-    ImVec2 pressAt_{0.0f, 0.0f};
     u32 markedActor_ = 0;
     /// What a held button moves; the live values stand in for the settings'
     /// until it is let go, which is when the draft is asked again.

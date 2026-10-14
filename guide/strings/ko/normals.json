@@ -5,7 +5,7 @@
 
   "alt.shot": "노멀 작업 공간: 스무딩 그룹마다 한 가지 색으로, 평평한 파스텔 조각들로 그려진 영웅, 오른쪽에는 네 종류의 문제를 선택 버튼과 고치기 버튼과 함께 나열한 노멀 패널, 그리고 번호 표시 여덟 개.",
   "fig.shot": "{{UI:edit.normals.view.groups}}을 켜고 {{UI:viewport.shading.clay}}로 그린 {{UI:ribbon.mode.normals}} 작업 공간. 스무딩 그룹마다 자기 색으로 보입니다.",
-  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> 수준, 세 가지 도구({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}}, {{UI:edit.normals.rotate}}), 그리고 루프, 스무딩 그룹, 하드 모서리를 기준으로 하는 선택.",
+  "leg.select": "<strong>{{UI:ribbon.group.selection}}.</strong> 수준, 세 가지 도구({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}}, {{UI:edit.normals.rotate}}), 그리고 루프, 스무딩 그룹, 하드 모서리를 기준으로 하는 선택.",
   "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}}, {{UI:edit.normals.group}}.",
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> 노멀 하나하나에 하는 일: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, 복사와 붙여넣기, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}: 노멀과 UV로부터 탄젠트를 다시 만듭니다.",

@@ -22,8 +22,8 @@
 
   "s.view": "<strong>La vue des poids</strong>, dans la rangée en haut du panneau : {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} ou {{UI:viewport.weights.off}}, et la force avec laquelle elle couvre la texture du modèle. La deuxième plaque de la <a href=\"navigation.html#menu-modes\">barre de vue</a> a les six mêmes.",
   "s.brush": "<strong>Le pinceau</strong>, sous {{UI:skin.brush}} dans le panneau : s'il ajoute, soustrait, définit, lisse ou accentue ; son rayon, sa force et son atténuation ; et {{UI:skin.brush.frontfaces}}, qui empêche un trait d'atteindre le côté opposé du modèle.",
-  "s.pick": "<strong>Ce que sélectionnent un clic et un glissement</strong>, dans le groupe {{UI:ribbon.group.selection}}. Les infobulles les nomment. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
-  "s.visible": "<strong>Visibles seulement.</strong> {{UIT:skin.tip.visible}}.",
+  "s.pick": "<strong>Ce que sélectionnent un clic et un glissement</strong>, dans le groupe {{UI:ribbon.group.selection}}. Les infobulles les nomment. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UI:edit.select.box}} : {{UIT:edit.select.box.tip}}. {{UI:edit.select.lasso}} : {{UIT:edit.select.lasso.tip}}.",
+  "s.visible": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}.",
   "s.lock": "<strong>Les verrous.</strong> {{UIT:skin.tip.lockpoints}}. Un os peut être verrouillé aussi, depuis son menu du clic droit dans la liste.",
   "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>, une section du panneau pour un modèle qui est écrit comme un fichier Warcraft III classique. Ce format stocke la peau sous forme de groupes d'os, 256 au plus par geoset, et la section montre comment le modèle y tient.",
 

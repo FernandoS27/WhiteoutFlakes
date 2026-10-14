@@ -48,8 +48,6 @@ inline constexpr Rgba kViewportLabelPlate = {0.07f, 0.09f, 0.11f, 0.72f};
 inline constexpr f32 kGeosetMenuRows = 20.0f;
 
 // ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
-/// The Selection group's two-by-two block of commands.
-inline constexpr f32 kEditSelectButtonWidth = 62.0f;
 inline constexpr f32 kEditSpaceComboWidth = 96.0f;
 inline constexpr f32 kEditSnapStepWidth = 76.0f;
 /// The node inspector down the right edge; §11 pins it rather than letting a

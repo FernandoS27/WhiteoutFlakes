@@ -5,6 +5,7 @@
 #include "documents/workshop_state.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/element_selection.h"
 #include "edit/fracture_draft.h"
 #include "edit/fracture_edits.h"
 #include "edit/mesh_stats.h"
@@ -14,6 +15,7 @@
 #include "localization.h"
 #include "ui/fracture_overlay.h"
 #include "ui/hotkeys.h"
+#include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
 
@@ -282,6 +284,9 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
     int pick = f.picking ? 0 : 1;
     if (Switch(kPicks, pick))
         f.picking = pick == 0;
+    // And how a drag picks, the glyphs every Selection group has.
+    ImGui::SameLine();
+    ui::DragGlyphs(true, session.ElementToolState().lasso, nullptr);
     ImGui::SameLine();
     const edit::MeshSelection& picks = session.MeshPicks();
     ImGui::BeginDisabled(picks.Count() == 0);

@@ -56,6 +56,7 @@
 #include "ui/fracture_overlay.h"
 #include "ui/profile_panel.h"
 #include "ui/scene_merge_editor.h"
+#include "ui/select_glyphs.h"
 #include "ui/workshop_panel.h"
 #include "ui/setting_rows.h"
 #include "ui/settings_window.h"
@@ -670,7 +671,7 @@ void Ribbon::BuildWorkshopGroup() {
         // The Fracture's view picks meshes, or the draft's pieces.
         if (tool == WorkshopState::Tool::Fracture) {
             WorkshopState::Fracture& fracture = app.Edit().Workshop().fracture;
-            if (ui::RibbonButton("##workshop.fracture.meshes", ui::Icon::PickMesh, i18n::tr("fracture.pick.meshes"),
+            if (ui::RibbonButton("##workshop.fracture.meshes", ui::Icon::MeshLevel, i18n::tr("fracture.pick.meshes"),
                                  true, fracture.picking))
                 fracture.picking = true;
             if (ImGui::IsItemHovered())
@@ -835,32 +836,31 @@ void Ribbon::BuildProfilesGroup() {
 
 // ---- The Nodes workspace ----------------------------------------------------
 
-// Four commands in a two-by-two block rather than four large buttons: they are
-// a set, and a row of four would push the Transform group off the strip on a
-// laptop. List and Delete are the large ones beside them.
+// The rows every workspace's Selection group has (select_glyphs.h): All, None
+// and Invert, then Subtree, then the drag's Box and Lasso. List and Delete are
+// the large ones beside them.
 void Ribbon::BuildSelectionGroup(bool withDelete) {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Nodes, [&] {
+    ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Pointer, [&] {
         wem::NodeTree* tree = session ? session->Nodes() : nullptr;
-        ImGui::BeginDisabled(tree == nullptr);
-        const f32 w = ui::kEditSelectButtonWidth;
-        ui::BeginRibbonRows(2, 0.0f);
-        ui::RibbonRow("");
+        const bool live = tree != nullptr;
+        using Press = ui::RibbonPress;
+        using V = ui::SelectVerb;
+        ui::BeginRibbonRows(3, 0.0f);
         // Through edit::node_commands, which the wheel, the keys and the
         // viewport menu also run: "All" has to mean the same selectable set in
         // all four once a node can be hidden or frozen
         // (EDIT_MODE_WHEEL_PLAN.md §5).
-        if (ImGui::Button(i18n::tr("edit.select_all"), ImVec2(w, 0.0f)) && tree)
+        if (ui::SelectGlyph(true, V::All, live) == Press::Main && tree)
             edit::SelectAll(*tree, session->View(), session->Selection());
-        ImGui::SameLine();
-        if (ImGui::Button(i18n::tr("edit.select_invert"), ImVec2(w, 0.0f)) && tree)
-            edit::SelectInverse(*tree, session->View(), session->Selection());
-        ui::RibbonRow("");
-        if (ImGui::Button(i18n::tr("edit.select_none"), ImVec2(w, 0.0f)) && session)
+        if (ui::SelectGlyph(false, V::None, live) == Press::Main && tree)
             edit::SelectNone(session->Selection());
-        ImGui::SameLine();
-        if (ImGui::Button(i18n::tr("edit.select_subtree"), ImVec2(w, 0.0f)) && tree)
+        if (ui::SelectGlyph(false, V::Invert, live) == Press::Main && tree)
+            edit::SelectInverse(*tree, session->View(), session->Selection());
+        if (ui::SelectGlyph(true, V::Subtree, live) == Press::Main && tree)
             edit::SelectSubtree(*tree, session->View(), session->Selection());
+        edit::ElementTools fallback;
+        ui::DragGlyphs(true, session ? session->ElementToolState().lasso : fallback.lasso, nullptr, live);
         ui::EndRibbonRows();
 
         // Every node by name, for the ones a click cannot reach: inside the
@@ -882,41 +882,33 @@ void Ribbon::BuildSelectionGroup(bool withDelete) {
                 session->RemoveSelected();
             Tip("edit.delete.tip", Hotkey::Delete);
         }
-        ImGui::EndDisabled();
     });
 }
 
 // The Mesh workspace's selection (EDIT_MODE_MESH_DESIGN.md §2.3): the Nodes
-// group's look over meshes, with By Material in place of Subtree and no List —
+// group's rows over meshes, with By Material in place of Subtree and no List —
 // the list is the panel's — and no Delete, which was not asked for (§13).
 void Ribbon::BuildMeshSelectionGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Mesh, [&] {
+    ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Pointer, [&] {
         const wem::Model* model =
             session ? &session->Document().models[session->ModelIndex()] : nullptr;
         const u32 count = model ? static_cast<u32>(model->meshes.size()) : 0u;
-        ImGui::BeginDisabled(model == nullptr);
-        const f32 w = ui::kEditSelectButtonWidth;
-        ui::BeginRibbonRows(2, 0.0f);
-        ui::RibbonRow("");
-        if (ImGui::Button(i18n::tr("edit.select_all"), ImVec2(w, 0.0f)) && model) {
-            std::vector<u32> all(count);
-            for (u32 i = 0; i < count; ++i)
-                all[i] = i;
-            session->MeshPicks().SetAll(all);
-        }
-        ImGui::SameLine();
-        if (ImGui::Button(i18n::tr("edit.select_invert"), ImVec2(w, 0.0f)) && model)
-            session->MeshPicks().Invert(count);
-        ui::RibbonRow("");
-        if (ImGui::Button(i18n::tr("edit.select_none"), ImVec2(w, 0.0f)) && session)
-            session->MeshPicks().Clear();
-        ImGui::SameLine();
+        const bool live = model != nullptr;
+        using Press = ui::RibbonPress;
+        using V = ui::SelectVerb;
+        ui::BeginRibbonRows(3, 0.0f);
+        // Over what a click could pick, as the keys' are.
+        if (ui::SelectGlyph(true, V::All, live) == Press::Main && live)
+            meshOverlay_.SelectAll();
+        if (ui::SelectGlyph(false, V::None, live) == Press::Main && live)
+            meshOverlay_.SelectNone();
+        if (ui::SelectGlyph(false, V::Invert, live) == Press::Main && live)
+            meshOverlay_.SelectInvert();
         // 3ds Max's Select By Material: every mesh wearing the primary's.
         const u32 primary = session ? session->MeshPicks().Primary() : wem::kInvalidIndex;
         const bool byMaterial = model && primary < count && !model->meshes[primary].sections.empty();
-        ImGui::BeginDisabled(!byMaterial);
-        if (ImGui::Button(i18n::tr("edit.mesh.select_by_material"), ImVec2(w, 0.0f)) && byMaterial) {
+        if (ui::SelectGlyph(true, V::ByMaterial, byMaterial) == Press::Main && byMaterial) {
             const u32 slot = model->meshes[primary].sections.front().materialSlot;
             std::vector<u32> wearing;
             for (u32 i = 0; i < count; ++i)
@@ -926,10 +918,9 @@ void Ribbon::BuildMeshSelectionGroup() {
             session->MeshPicks().SetAll(wearing);
             session->MeshPicks().Add(primary);
         }
-        ImGui::EndDisabled();
-        Tip("edit.mesh.select_by_material.tip");
+        edit::ElementTools fallback;
+        ui::DragGlyphs(true, session ? session->ElementToolState().lasso : fallback.lasso, nullptr, live);
         ui::EndRibbonRows();
-        ImGui::EndDisabled();
     });
 }
 
@@ -1317,32 +1308,27 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                 text = text + "\n" + i18n::tr(tipKey);
             ui::Tooltip(TipText(text.c_str(), hotkey).c_str());
         };
-        ui::BeginRibbonRows(2, 0.0f);
+        // The rows every Selection group has (select_glyphs.h): the set
+        // commands, then what connects, then how a drag picks.
+        ui::BeginRibbonRows(3, 0.0f);
+        using V = ui::SelectVerb;
         struct Command {
-            const char* id;
-            ui::Icon icon;
-            const char* nameKey;
+            V verb;
             edit::ElementCommand command;
-            Hotkey hotkey;
         };
         static constexpr std::array<Command, 5> kCommon = {{
-            {"##sel.all", ui::Icon::SelectAll, "edit.select_all", edit::ElementCommand::All, Hotkey::SelectAll},
-            {"##sel.none", ui::Icon::SelectNone, "edit.select_none", edit::ElementCommand::None, Hotkey::SelectNone},
-            {"##sel.invert", ui::Icon::SelectInvert, "edit.select_invert", edit::ElementCommand::Invert,
-             Hotkey::SelectInvert},
-            {"##sel.grow", ui::Icon::Grow, "edit.mesh.select.grow", edit::ElementCommand::Grow, Hotkey::SelectGrow},
-            {"##sel.shrink", ui::Icon::Shrink, "edit.mesh.select.shrink", edit::ElementCommand::Shrink,
-             Hotkey::SelectShrink},
+            {V::All, edit::ElementCommand::All},
+            {V::None, edit::ElementCommand::None},
+            {V::Invert, edit::ElementCommand::Invert},
+            {V::Grow, edit::ElementCommand::Grow},
+            {V::Shrink, edit::ElementCommand::Shrink},
         }};
-        for (usize i = 0; i < kCommon.size(); ++i) {
-            if (Pressed(i == 0, kCommon[i].id, kCommon[i].icon, live) == Press::Main)
+        for (usize i = 0; i < kCommon.size(); ++i)
+            if (ui::SelectGlyph(i == 0, kCommon[i].verb, live) == Press::Main)
                 elementOverlay_.Run(kCommon[i].command);
-            named(kCommon[i].nameKey, nullptr, kCommon[i].hotkey);
-        }
         // Linked ▾: the glyph runs it, the arrow says where it stops.
-        const Press linked = Pressed(true, "##sel.linked", ui::Icon::Islands, live, false, true);
+        const Press linked = ui::SelectGlyph(true, V::Linked, live, false, true);
         const ui::PopupAnchor linkedAnchor = ui::RibbonIconAnchor();
-        named("edit.mesh.select.linked", nullptr, Hotkey::SelectLinked);
         if (linked == Press::Main)
             elementOverlay_.Run(edit::ElementCommand::Linked);
         if (linked == Press::Menu)
@@ -1363,6 +1349,18 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                     tools.linkStops = static_cast<u8>(on ? tools.linkStops | stop.bit : tools.linkStops & ~stop.bit);
             }
             ImGui::EndPopup();
+        }
+        if (level == L::Edge || level == L::Polygon)
+            if (ui::SelectGlyph(false, V::Loop, live) == Press::Main)
+                elementOverlay_.Run(edit::ElementCommand::Loop);
+        if (level == L::Edge) {
+            if (ui::SelectGlyph(false, V::Ring, live) == Press::Main)
+                elementOverlay_.Run(edit::ElementCommand::Ring);
+            static constexpr LevelCommand kSharp[] = {
+                {"##sel.sharp", ui::Icon::Hard, "edit.mesh.select.sharp", "edit.mesh.select.sharp.tip"}};
+            ImGui::SameLine(0.0f, ui::RibbonIconGap());
+            if (Live(true, kSharp[0], live) == ui::RibbonPress::Main)
+                elementOverlay_.Run(edit::ElementCommand::Sharp);
         }
         // Convert ▾: to another level's elements, touching, or with Ctrl+Shift
         // enclosed (3ds Max's rule).
@@ -1387,31 +1385,7 @@ void Ribbon::BuildElementLevelGroups(edit::MeshLevel level) {
                     elementOverlay_.Convert(to.level, io.KeyCtrl && io.KeyShift);
             ImGui::EndPopup();
         }
-        if (Pressed(false, "##sel.through", ui::Icon::Through, live, tools.through) == Press::Main)
-            tools.through = !tools.through;
-        named("edit.mesh.select.through", "edit.mesh.select.through.tip");
-        // What a drag draws: a box or a lasso, as Skin's region is.
-        if (Pressed(false, "##sel.box", ui::Icon::RegionBox, live, !tools.lasso) == Press::Main)
-            tools.lasso = false;
-        named("skin.tip.region.box", nullptr);
-        if (Pressed(false, "##sel.lasso", ui::Icon::RegionLasso, live, tools.lasso) == Press::Main)
-            tools.lasso = true;
-        named("skin.tip.region.lasso", nullptr);
-        if (level == L::Edge || level == L::Polygon) {
-            if (Pressed(false, "##sel.loop", ui::Icon::LoopCut, live) == Press::Main)
-                elementOverlay_.Run(edit::ElementCommand::Loop);
-            named("edit.mesh.select.loop", nullptr, Hotkey::SelectLoop);
-        }
-        if (level == L::Edge) {
-            if (Pressed(false, "##sel.ring", ui::Icon::Connect, live) == Press::Main)
-                elementOverlay_.Run(edit::ElementCommand::Ring);
-            named("edit.mesh.select.ring", nullptr, Hotkey::SelectRing);
-            static constexpr LevelCommand kSharp[] = {
-                {"##sel.sharp", ui::Icon::Hard, "edit.mesh.select.sharp", "edit.mesh.select.sharp.tip"}};
-            ImGui::SameLine(0.0f, ui::RibbonIconGap());
-            if (Live(true, kSharp[0], live) == ui::RibbonPress::Main)
-                elementOverlay_.Run(edit::ElementCommand::Sharp);
-        }
+        ui::DragGlyphs(true, tools.lasso, &tools.through, live);
         ui::EndRibbonRows();
     });
 
@@ -1892,10 +1866,12 @@ void Ribbon::BuildSkinToolGroup() {
     });
 }
 
-// What a click picks and what a drag draws, as lit glyphs, then the commands
-// over points (EDIT_MODE_SKIN_UX_DESIGN.md §3.3). Glyphs alone: the group is
-// the same width in every language, and at 1280 it must not collapse — the
-// pick mode is state the user has to be able to see.
+// What a click picks and how a drag picks, as lit glyphs, then the commands
+// over points (EDIT_MODE_SKIN_UX_DESIGN.md §3.3), all of them the glyphs every
+// workspace's Selection group wears (select_glyphs.h). The drag's row sits
+// under the pick modes rather than last: glyphs alone, the group is the same
+// width in every language, and at 1280 it must not collapse — the pick mode
+// is state the user has to be able to see.
 void Ribbon::BuildSkinSelectionGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Pointer, [&] {
@@ -1907,6 +1883,7 @@ void Ribbon::BuildSkinSelectionGroup() {
         const bool any = session && !session->SkinPicks().Empty();
         const bool bone = session && session->PrimaryBone() != wem::kInvalidNode;
         using Press = ui::RibbonPress;
+        using V = ui::SelectVerb;
 
         ui::BeginRibbonRows(3, 0.0f);
         struct Pick {
@@ -1914,30 +1891,30 @@ void Ribbon::BuildSkinSelectionGroup() {
             ui::Icon icon;
             const char* tip;
         };
+        // The Mesh workspace's level glyphs: a point is a vertex, a face a polygon.
         static constexpr std::array<Pick, 4> kPicks = {{
-            {"##skin.pick.point", ui::Icon::PickPoint, "skin.tip.pick.point"},
-            {"##skin.pick.face", ui::Icon::PickFace, "skin.tip.pick.face"},
+            {"##skin.pick.point", ui::Icon::Vertex, "skin.tip.pick.point"},
+            {"##skin.pick.face", ui::Icon::Polygon, "skin.tip.pick.face"},
             {"##skin.pick.island", ui::Icon::PickIsland, "skin.tip.pick.island"},
-            {"##skin.pick.mesh", ui::Icon::PickMesh, "skin.tip.pick.mesh"},
+            {"##skin.pick.mesh", ui::Icon::MeshLevel, "skin.tip.pick.mesh"},
         }};
         constexpr Hotkey kPickKeys[] = {Hotkey::Level1, Hotkey::Level2, Hotkey::Level3, Hotkey::Level4};
         for (u8 m = 0; m < kPicks.size(); ++m)
             if (Glyph(m == 0, kPicks[m].id, kPicks[m].icon, kPicks[m].tip, live, view.mode == m, false, kPickKeys[m]) ==
                 Press::Main)
                 view.mode = m;
-        static constexpr std::array<Pick, 3> kRegions = {{
-            {"##skin.region.box", ui::Icon::RegionBox, "skin.tip.region.box"},
-            {"##skin.region.lasso", ui::Icon::RegionLasso, "skin.tip.region.lasso"},
-            {"##skin.region.brush", ui::Icon::RegionBrush, "skin.tip.region.brush"},
-        }};
-        for (u8 r = 0; r < kRegions.size(); ++r) {
-            const edit::SkinRegion region = static_cast<edit::SkinRegion>(r);
-            if (Glyph(r == 0, kRegions[r].id, kRegions[r].icon, kRegions[r].tip, live, tools.region == region) ==
-                Press::Main)
-                tools.region = region;
-        }
-        if (Glyph(false, "##skin.visible", ui::Icon::Visible, "skin.tip.visible", live, view.visibleOnly) ==
-            Press::Main)
+        // Skin keeps its own shape, for the brush beside the two, and Visible
+        // Only is Select Through the other way round.
+        using R = edit::SkinRegion;
+        if (ui::SelectGlyph(true, V::Box, live, tools.region == R::Box) == Press::Main)
+            tools.region = R::Box;
+        if (ui::SelectGlyphWith(false, V::Lasso, ui::SelectTip(V::Lasso, nullptr, nullptr, Hotkey::SkinLasso), live,
+                                tools.region == R::Lasso) == Press::Main)
+            tools.region = R::Lasso;
+        if (Glyph(false, "##skin.region.brush", ui::Icon::RegionBrush, "skin.tip.region.brush", live,
+                  tools.region == R::Brush) == Press::Main)
+            tools.region = R::Brush;
+        if (ui::SelectGlyph(false, V::Through, live, !view.visibleOnly) == Press::Main)
             view.visibleOnly = !view.visibleOnly;
         // Hide ▾: the glyph hides, the arrow offers the other two.
         const Press hide =
@@ -1965,22 +1942,19 @@ void Ribbon::BuildSkinSelectionGroup() {
         // The commands, a column apart from the state they sit beside.
         ImGui::SameLine(0.0f, ui::RibbonIconGap() * 4.0f);
         ui::BeginRibbonRows(3, 0.0f);
-        if (Glyph(true, "##skin.all", ui::Icon::SelectAll, "skin.tip.all", live, false, false, Hotkey::SelectAll) ==
-            Press::Main)
+        if (ui::SelectGlyph(true, V::All, live) == Press::Main)
             skinOverlay_.SelectAll();
-        if (Glyph(false, "##skin.none", ui::Icon::SelectNone, "skin.tip.none", any, false, false, Hotkey::SelectNone) ==
-            Press::Main)
+        if (ui::SelectGlyph(false, V::None, any) == Press::Main)
             skinOverlay_.SelectNone();
-        if (Glyph(false, "##skin.invert", ui::Icon::SelectInvert, "skin.tip.invert", live, false, false,
-                  Hotkey::SelectInvert) == Press::Main)
+        if (ui::SelectGlyph(false, V::Invert, live) == Press::Main)
             skinOverlay_.SelectInvert();
-        if (Glyph(true, "##skin.grow", ui::Icon::Grow, "skin.tip.grow", any, false, false, Hotkey::SelectGrow) ==
-            Press::Main)
+        if (ui::SelectGlyph(true, V::Grow, any) == Press::Main)
             skinOverlay_.Grow();
-        if (Glyph(false, "##skin.shrink", ui::Icon::Shrink, "skin.tip.shrink", any, false, false,
-                  Hotkey::SelectShrink) == Press::Main)
+        if (ui::SelectGlyph(false, V::Shrink, any) == Press::Main)
             skinOverlay_.Shrink();
-        if (Glyph(false, "##skin.islands", ui::Icon::Islands, "skin.tip.islands", any) == Press::Main)
+        // Linked is whole islands here; L is the lasso's, so it names no key.
+        if (ui::SelectGlyphWith(false, V::Linked, ui::SelectTip(V::Linked, "skin.tip.islands", nullptr, Hotkey::Count),
+                                any) == Press::Main)
             skinOverlay_.GrowToIslands();
         // By Bone ▾: the glyph selects, the arrow holds the least weight that
         // counts, which had no control at all before.

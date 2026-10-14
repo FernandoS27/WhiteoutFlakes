@@ -22,8 +22,8 @@
 
   "s.view": "<strong>权重视图</strong>，在面板顶部的那一行里：{{UI:viewport.weights.bone}}、{{UI:viewport.weights.influences}}、{{UI:viewport.weights.count}}、{{UI:viewport.weights.problems}}、{{UI:viewport.weights.stretch}}或{{UI:viewport.weights.off}}，以及它以多大的强度盖住模型自己的纹理。<a href=\"navigation.html#menu-modes\">视图栏</a>的第二块标牌上有同样的六项。",
   "s.brush": "<strong>笔刷</strong>，在面板的{{UI:skin.brush}}下面：它是增加、减少、设定、平滑还是锐化；它的半径、强度和衰减；以及{{UI:skin.brush.frontfaces}}，它让一笔不会画到模型的背面去。",
-  "s.pick": "<strong>单击和拖动选中什么</strong>，在{{UI:ribbon.group.selection}}组里。工具提示写明了它们。{{UIT:skin.tip.pick.point}}。{{UIT:skin.tip.pick.face}}。{{UIT:skin.tip.pick.island}}。{{UIT:skin.tip.pick.mesh}}。{{UIT:skin.tip.region.box}}。{{UIT:skin.tip.region.lasso}}。",
-  "s.visible": "<strong>仅限可见。</strong>{{UIT:skin.tip.visible}}。",
+  "s.pick": "<strong>单击和拖动选中什么</strong>，在{{UI:ribbon.group.selection}}组里。工具提示写明了它们。{{UIT:skin.tip.pick.point}}。{{UIT:skin.tip.pick.face}}。{{UIT:skin.tip.pick.island}}。{{UIT:skin.tip.pick.mesh}}。{{UI:edit.select.box}}：{{UIT:edit.select.box.tip}}。{{UI:edit.select.lasso}}：{{UIT:edit.select.lasso.tip}}。",
+  "s.visible": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。",
   "s.lock": "<strong>锁定。</strong>{{UIT:skin.tip.lockpoints}}。骨骼也可以锁定，在列表中它的右键菜单里。",
   "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>，面板里的一节，针对写成经典版 Warcraft III 文件的模型。这种格式把蒙皮存成骨骼组，每个几何体最多 256 组，这一节显示模型符合得怎么样。",
 

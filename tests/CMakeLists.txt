@@ -212,7 +212,8 @@ wdx_add_test(wheel_geometry_test wheel_geometry_test.cpp
 target_include_directories(wheel_geometry_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 # G3 — §7's picking rules, over points somebody else projected.
 wdx_add_test(node_pick_test node_pick_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_pick.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/node_pick.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/edit/drag_region.cpp")
 # G7 — §5.2's node bodies: the world-space geometry the scene is handed, which
 # is what the depth buffer then hides half of.
 wdx_add_edit_test(node_shapes_test node_shapes_test.cpp)

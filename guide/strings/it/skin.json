@@ -22,8 +22,8 @@
 
   "s.view": "<strong>La vista dei pesi</strong>, nella riga in cima al pannello: {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} o {{UI:viewport.weights.off}}, e con quanta forza copre la texture propria del modello. La seconda targhetta della <a href=\"navigation.html#menu-modes\">barra della vista</a> ha le stesse sei.",
   "s.brush": "<strong>Il pennello</strong>, sotto {{UI:skin.brush}} nel pannello: se aggiunge, sottrae, imposta, leviga o accentua; il suo raggio, la sua intensità e la sua ricaduta; e {{UI:skin.brush.frontfaces}}, che impedisce a una pennellata di raggiungere il lato opposto del modello.",
-  "s.pick": "<strong>Che cosa selezionano un clic e un trascinamento</strong>, nel gruppo {{UI:ribbon.group.selection}}. I suggerimenti li nominano. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
-  "s.visible": "<strong>Solo visibili.</strong> {{UIT:skin.tip.visible}}.",
+  "s.pick": "<strong>Che cosa selezionano un clic e un trascinamento</strong>, nel gruppo {{UI:ribbon.group.selection}}. I suggerimenti li nominano. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UI:edit.select.box}}: {{UIT:edit.select.box.tip}}. {{UI:edit.select.lasso}}: {{UIT:edit.select.lasso.tip}}.",
+  "s.visible": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}.",
   "s.lock": "<strong>Blocchi.</strong> {{UIT:skin.tip.lockpoints}}. Anche un osso si può bloccare, dal suo menu del clic destro nell'elenco.",
   "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>, una sezione del pannello per un modello che viene scritto come file classico di Warcraft III. Quel formato memorizza la pelle come gruppi di ossa, al massimo 256 per geoset, e la sezione mostra come ci sta il modello.",
 

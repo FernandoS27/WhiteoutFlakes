@@ -91,4 +91,11 @@ u32 PickAt(std::span<const PickPoint> points, std::span<const PickSegment> bodie
 /// Every pickable node whose projected point is inside the rectangle, ascending.
 std::vector<u32> PickInRect(std::span<const PickPoint> points, ImVec2 lo, ImVec2 hi);
 
+/// Every node a marquee's or a lasso's @p outline (pixels) catches, crossing as
+/// the element levels' drag is (drag_region.h): its marker inside, or any part
+/// of the link that @ref PickNearestLink would give it, or of its drawn body.
+/// Ascending.
+std::vector<u32> PickInRegion(std::span<const PickPoint> points, std::span<const PickSegment> bodies,
+                              std::span<const ImVec2> outline);
+
 } // namespace whiteout::flakes::edit

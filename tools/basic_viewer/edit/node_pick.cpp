@@ -1,5 +1,7 @@
 #include "edit/node_pick.h"
 
+#include "edit/drag_region.h"
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -157,6 +159,35 @@ std::vector<u32> PickInRect(std::span<const PickPoint> points, ImVec2 lo, ImVec2
     }
     std::sort(inside.begin(), inside.end());
     return inside;
+}
+
+std::vector<u32> PickInRegion(std::span<const PickPoint> points, std::span<const PickSegment> bodies,
+                              std::span<const ImVec2> outline) {
+    std::vector<Vector2f> corners;
+    corners.reserve(outline.size());
+    for (const ImVec2& p : outline)
+        corners.push_back(Vector2f{p.x, p.y});
+    const DragRegion region(corners);
+    std::vector<u32> caught;
+    if (region.Empty())
+        return caught;
+    const auto at = [](ImVec2 p) { return Vector2f{p.x, p.y}; };
+    for (const PickPoint& point : points) {
+        if (!point.pickable)
+            continue;
+        if (region.Contains(at(point.screen)))
+            caught.push_back(point.node);
+        if (point.parentSlot >= points.size() || !points[point.parentSlot].pickable)
+            continue;
+        if (region.MeetsSegment(at(points[point.parentSlot].screen), at(point.screen)))
+            caught.push_back(point.linkOwner != kNoPick ? point.linkOwner : point.node);
+    }
+    for (const PickSegment& edge : bodies)
+        if (region.MeetsSegment(at(edge.a), at(edge.b)))
+            caught.push_back(edge.node);
+    std::sort(caught.begin(), caught.end());
+    caught.erase(std::unique(caught.begin(), caught.end()), caught.end());
+    return caught;
 }
 
 } // namespace whiteout::flakes::edit

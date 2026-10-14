@@ -227,9 +227,9 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
             const char* key;
         };
         static constexpr Level kLevels[] = {
-            {UvLevel::Vertex, ui::Icon::PickPoint, "uv.level.vertex"},
-            {UvLevel::Edge, ui::Icon::Curve, "uv.level.edge"},
-            {UvLevel::Face, ui::Icon::PickFace, "uv.level.face"},
+            {UvLevel::Vertex, ui::Icon::Vertex, "uv.level.vertex"},
+            {UvLevel::Edge, ui::Icon::Edge, "uv.level.edge"},
+            {UvLevel::Face, ui::Icon::Polygon, "uv.level.face"},
             {UvLevel::Island, ui::Icon::PickIsland, "uv.level.island"},
         };
         for (const Level& l : kLevels) {
@@ -251,8 +251,8 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
         r.Command(ui::Icon::SelectInvert, "edit.select_invert", C::SelectInvert);
         r.EndSectors();
         if (state.kind == UvRingKind::Edges) {
-            r.Command(ui::Icon::Curve, "edit.mesh.select.loop", C::Loop);
-            r.Command(ui::Icon::Curve, "edit.mesh.select.ring", C::Ring);
+            r.Command(ui::Icon::LoopCut, "edit.mesh.select.loop", C::Loop);
+            r.Command(ui::Icon::Connect, "edit.mesh.select.ring", C::Ring);
         }
         r.Opens(ui::Icon::Heat, "uv.wheel.select_problem", UvSubmenu::Problems);
         break;

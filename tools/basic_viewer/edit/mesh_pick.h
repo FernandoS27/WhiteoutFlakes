@@ -51,6 +51,10 @@ MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, con
 std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& documentToRender,
                                   const Matrix44f& viewProjection, Vector2f ndcMin, Vector2f ndcMax,
                                   std::span<const u8> pickable);
+/// The same for any outline in NDC: a lasso's.
+std::vector<u32> PickMeshesInPolygon(const wem::Model& model, const Matrix44f& documentToRender,
+                                     const Matrix44f& viewProjection, std::span<const Vector2f> polygon,
+                                     std::span<const u8> pickable);
 
 /// The box of @p mesh's rest positions in document space: what the pick
 /// rejects with and Z frames. Min past max for a mesh with no vertices.

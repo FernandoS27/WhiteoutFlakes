@@ -10,7 +10,7 @@ Normals decides how the surface catches the light: which edges shade smooth and 
 
 *Normals*, drawn as *Clay* with *Groups* on: each smooth group in a colour of its own.
 
-1. ***Select*.** The level, the three tools (*Select*, *Aim* and *Rotate*), and selection by loop, by smooth group or by hard edge.
+1. ***Selection*.** The level, the three tools (*Select*, *Aim* and *Rotate*), and selection by loop, by smooth group or by hard edge.
 2. ***Smooth*.** *Auto smooth*, *Hard*, *Soft* and *Group*.
 3. ***Normals*.** What is done to normals one by one: *Favor*, *Keep*, *Reset*, copy and paste, *Flip*.
 4. ***Tangents*.** *Rebuild*, which makes them again from the normals and the UVs.

@@ -15,6 +15,7 @@
 
 #include "camera_project.h"
 #include "edit/mesh_pick.h"
+#include "ui/drag_select.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -81,6 +82,13 @@ public:
     /// The same, for one mesh (a list row's double-click).
     void FrameMesh(u32 mesh);
 
+    // ---- The Selection group's set commands, and their keys ----
+    /// Every mesh a click could pick, as Nodes' All takes what it could.
+    void SelectAll();
+    void SelectNone();
+    /// What a click could pick and is not picked.
+    void SelectInvert();
+
     /// The harness has no pointer: hold @p mesh as hovered.
     void HoverForShot(u32 mesh) {
         shotHover_ = mesh;
@@ -103,9 +111,7 @@ private:
     ImVec2 castAt_{-1.0f, -1.0f};
     u32 castGeneration_ = ~0u;
     u32 castNumbering_ = ~0u;
-    bool pressing_ = false;
-    bool marquee_ = false;
-    ImVec2 pressAt_{0.0f, 0.0f};
+    ui::DragSelect region_;
     bool wantsMouse_ = false;
     /// The actor last given marks, so leaving the workspace, or switching to a
     /// tab with another actor, clears them where they were set.

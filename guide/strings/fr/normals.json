@@ -5,7 +5,7 @@
 
   "alt.shot": "L'espace de travail Normales : un héros dessiné en aplats pastel, une couleur par groupe de lissage, le panneau Normales à droite qui liste quatre types de problème avec des boutons Sélectionner et Corriger, et huit repères numérotés.",
   "fig.shot": "{{UI:ribbon.mode.normals}}, dessiné en {{UI:viewport.shading.clay}} avec {{UI:edit.normals.view.groups}} activé : chaque groupe de lissage dans une couleur à lui.",
-  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> Le niveau, les trois outils ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} et {{UI:edit.normals.rotate}}), et la sélection par boucle, par groupe de lissage ou par arête vive.",
+  "leg.select": "<strong>{{UI:ribbon.group.selection}}.</strong> Le niveau, les trois outils ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} et {{UI:edit.normals.rotate}}), et la sélection par boucle, par groupe de lissage ou par arête vive.",
   "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} et {{UI:edit.normals.group}}.",
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Ce qui se fait aux normales une par une : {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copier et coller, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, qui les refait à partir des normales et des UV.",

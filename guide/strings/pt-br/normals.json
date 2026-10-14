@@ -5,7 +5,7 @@
 
   "alt.shot": "O espaço de trabalho Normais: um herói desenhado em manchas chapadas de tons pastel, uma cor para cada grupo de suavização, o painel Normais à direita listando quatro tipos de problema com os botões Selecionar e Corrigir, e oito marcas numeradas.",
   "fig.shot": "{{UI:ribbon.mode.normals}}, desenhado como {{UI:viewport.shading.clay}} com {{UI:edit.normals.view.groups}} ligado: cada grupo de suavização em uma cor própria.",
-  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> O nível, as três ferramentas ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} e {{UI:edit.normals.rotate}}) e a seleção por laço, por grupo de suavização ou por aresta dura.",
+  "leg.select": "<strong>{{UI:ribbon.group.selection}}.</strong> O nível, as três ferramentas ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} e {{UI:edit.normals.rotate}}) e a seleção por laço, por grupo de suavização ou por aresta dura.",
   "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} e {{UI:edit.normals.group}}.",
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> O que se faz com as normais uma a uma: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copiar e colar, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, que as refaz a partir das normais e das UVs.",

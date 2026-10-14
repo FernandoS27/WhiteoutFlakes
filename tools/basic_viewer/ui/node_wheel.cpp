@@ -141,7 +141,7 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
                        kExpandChain});
         out.push_back({Sector(ui::Icon::Nodes, "edit.wheel.select_subtree", true), Submenu::None,
                        kSelectSubtree});
-        out.push_back({Sector(ui::Icon::Pointer, "edit.wheel.select_inverse", true), Submenu::None,
+        out.push_back({Sector(ui::Icon::SelectInvert, "edit.wheel.select_inverse", true), Submenu::None,
                        kSelectInverse});
         out.push_back({Sector(ui::Icon::Hidden, "edit.wheel.hide", true), Submenu::None, kHide});
         out.push_back({Sector(ui::Icon::Frozen, "edit.wheel.freeze", true), Submenu::None, kFreeze});
@@ -151,9 +151,9 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
                        kFrameSelection});
         sectors = static_cast<i32>(out.size());
 
-        out.push_back({Sector(ui::Icon::None, "edit.wheel.select_all", true), Submenu::None,
+        out.push_back({Sector(ui::Icon::SelectAll, "edit.wheel.select_all", true), Submenu::None,
                        kSelectAll});
-        out.push_back({Sector(ui::Icon::None, "edit.wheel.clear", true), Submenu::None,
+        out.push_back({Sector(ui::Icon::SelectNone, "edit.wheel.clear", true), Submenu::None,
                        kSelectNone});
         // The pick-walk, for the hand that is already on the mouse
         // (§10.1). Rows rather than sectors: the eight directions are learnt
@@ -182,7 +182,7 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
         return;
     }
 
-    out.push_back({Sector(ui::Icon::Pointer, "edit.wheel.select_all", true), Submenu::None,
+    out.push_back({Sector(ui::Icon::SelectAll, "edit.wheel.select_all", true), Submenu::None,
                    kSelectAll});
     out.push_back({Opens(ui::Icon::Nodes, "edit.wheel.select_by_kind", true),
                    Submenu::SelectByKind, 0});

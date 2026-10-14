@@ -47,8 +47,8 @@ There are three ways to set weights, and they are best used in this order. Gener
 
 - **The weight view**, in the row at the top of the panel: *Bone*, *Influences*, *Count*, *Problems*, *Stretch* or *Off*, and how strongly it covers the model's own texture. The second plate of the [view bar](navigation.md#menu-modes) has the same six.
 - **The brush**, under *Brush* in the panel: whether it adds, subtracts, sets, smooths or sharpens; its radius, strength and falloff; and *Front faces only*, which keeps a stroke from reaching the far side of the model.
-- **What a click and a drag select**, in the *Selection* group. The tooltips name them. Point: a click picks one point. Face: a click picks a face's points. Island: a click picks a whole connected part. Mesh: a click picks a whole mesh. Box: a drag selects inside a rectangle. Lasso: a drag selects inside a free loop (or hold L).
-- **Visible only.** Visible only: skip points the surface hides; off selects through the model.
+- **What a click and a drag select**, in the *Selection* group. The tooltips name them. Point: a click picks one point. Face: a click picks a face's points. Island: a click picks a whole connected part. Mesh: a click picks a whole mesh. *Box*: A drag selects everything a rectangle touches. *Lasso*: A drag selects everything a free loop touches.
+- ***Select Through*.** Pick elements behind the surface too.
 - **Locks.** Lock the selected points: no command changes their weights. A bone can be locked too, from its right-click menu in the list.
 - ***Classic***, a section of the panel for a model that is written as a classic Warcraft III file. That format stores skin as groups of bones, at most 256 to a geoset, and the section shows how the model fits.
 

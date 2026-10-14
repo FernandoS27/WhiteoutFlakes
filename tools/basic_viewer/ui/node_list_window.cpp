@@ -13,6 +13,7 @@
 #include "localization.h"
 #include "ui/node_filter_bar.h"
 #include "ui/node_glyphs.h"
+#include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 
@@ -122,21 +123,23 @@ void NodeListWindow::Build() {
     for (u32 n = 0; n < count; ++n)
         if (filtered_[n] == edit::FilterRow::Match && session->PresenceOf(n) != wem::NodePresence::Absent)
             matches.push_back(n);
-    ImGui::BeginDisabled(matches.empty());
-    if (ImGui::SmallButton(i18n::tr("edit.list.pick_shown"))) {
+    // The selection's own glyphs (select_glyphs.h), in the list's words.
+    if (ui::SelectButton(ui::SelectVerb::All, {.label = i18n::tr("edit.list.pick_shown"),
+                                               .tipKey = "edit.list.pick_shown.tip",
+                                               .keys = hotkeys::Hotkey::Count,
+                                               .enabled = !matches.empty(),
+                                               .compact = true})) {
         picks_.AddAll(matches);
         anchor_ = picks_.Primary();
     }
-    ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", i18n::tr("edit.list.pick_shown.tip"));
     ImGui::SameLine();
-    ImGui::BeginDisabled(picks_.Empty());
-    if (ImGui::SmallButton(i18n::tr("edit.list.pick_none"))) {
+    if (ui::SelectButton(ui::SelectVerb::None, {.label = i18n::tr("edit.list.pick_none"),
+                                                .keys = hotkeys::Hotkey::Count,
+                                                .enabled = !picks_.Empty(),
+                                                .compact = true})) {
         picks_.Clear();
         anchor_ = wem::kInvalidNode;
     }
-    ImGui::EndDisabled();
     ImGui::SameLine();
     char line[96];
     std::snprintf(line, sizeof(line), i18n::tr("edit.list.counts"), static_cast<unsigned>(picks_.Nodes().size()),

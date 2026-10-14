@@ -5,7 +5,7 @@
 
   "alt.shot": "The Normals workspace: a hero drawn in flat pastel patches, one colour for each smooth group, the Normals panel on the right listing four kinds of problem with Select and Fix buttons, and eight numbered marks.",
   "fig.shot": "{{UI:ribbon.mode.normals}}, drawn as {{UI:viewport.shading.clay}} with {{UI:edit.normals.view.groups}} on: each smooth group in a colour of its own.",
-  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> The level, the three tools ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} and {{UI:edit.normals.rotate}}), and selection by loop, by smooth group or by hard edge.",
+  "leg.select": "<strong>{{UI:ribbon.group.selection}}.</strong> The level, the three tools ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} and {{UI:edit.normals.rotate}}), and selection by loop, by smooth group or by hard edge.",
   "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} and {{UI:edit.normals.group}}.",
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> What is done to normals one by one: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copy and paste, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, which makes them again from the normals and the UVs.",

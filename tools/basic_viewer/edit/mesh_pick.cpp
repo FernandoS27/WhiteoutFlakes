@@ -161,10 +161,18 @@ MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, con
 std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& documentToRender,
                                   const Matrix44f& viewProjection, Vector2f ndcMin, Vector2f ndcMax,
                                   std::span<const u8> pickable) {
+    const Vector2f corners[4] = {ndcMin, {ndcMax.x, ndcMin.y}, ndcMax, {ndcMin.x, ndcMax.y}};
+    return PickMeshesInPolygon(model, documentToRender, viewProjection, corners, pickable);
+}
+
+std::vector<u32> PickMeshesInPolygon(const wem::Model& model, const Matrix44f& documentToRender,
+                                     const Matrix44f& viewProjection, std::span<const Vector2f> polygon,
+                                     std::span<const u8> pickable) {
     std::vector<u32> caught;
     const Matrix44f toClip = documentToRender * viewProjection;
-    const Vector2f corners[4] = {ndcMin, {ndcMax.x, ndcMin.y}, ndcMax, {ndcMin.x, ndcMax.y}};
-    const DragRegion area(corners);
+    const DragRegion area(polygon);
+    if (area.Empty())
+        return caught;
     std::vector<ClipPoint> clip;
     std::vector<Vector2f> ring;
     for (u32 m = 0; m < model.meshes.size(); ++m) {

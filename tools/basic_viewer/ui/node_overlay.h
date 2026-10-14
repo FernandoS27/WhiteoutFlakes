@@ -32,6 +32,7 @@
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
 #include "edit/node_view.h"
+#include "ui/drag_select.h"
 #include "ui/node_create_tool.h"
 #include "whiteout/flakes/types.h"
 
@@ -486,6 +487,8 @@ private:
     /// selection rule, EDIT_MODE_SKIN_UX_DESIGN.md §5.1).
     bool pressRemove_ = false;
     bool moved_ = false;
+    /// The marquee's shape: a box or a lasso, as every workspace's drag is.
+    ui::DragSelect region_;
 
     /// Captured once at the press, so a camera orbited mid-drag (Alt is still
     /// live) cannot change what the drag has already meant.

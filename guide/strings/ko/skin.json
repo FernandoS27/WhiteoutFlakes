@@ -22,8 +22,8 @@
 
   "s.view": "<strong>가중치 뷰</strong>는 패널 맨 위의 줄에 있습니다. {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} 또는 {{UI:viewport.weights.off}}, 그리고 모델 자체의 텍스처를 얼마나 강하게 덮을지입니다. <a href=\"navigation.html#menu-modes\">뷰 바</a>의 두 번째 플레이트에도 같은 여섯 가지가 있습니다.",
   "s.brush": "<strong>브러시</strong>는 패널의 {{UI:skin.brush}} 아래에 있습니다. 더하는지, 빼는지, 설정하는지, 부드럽게 하는지, 날카롭게 하는지, 그리고 반지름, 강도, 감쇠가 있으며, {{UI:skin.brush.frontfaces}}은 획이 모델의 반대쪽까지 닿지 않게 합니다.",
-  "s.pick": "<strong>클릭과 드래그가 선택하는 것</strong>은 {{UI:ribbon.group.selection}} 그룹에서 정합니다. 툴팁이 각각의 이름을 알려 줍니다. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
-  "s.visible": "<strong>보이는 것만.</strong> {{UIT:skin.tip.visible}}.",
+  "s.pick": "<strong>클릭과 드래그가 선택하는 것</strong>은 {{UI:ribbon.group.selection}} 그룹에서 정합니다. 툴팁이 각각의 이름을 알려 줍니다. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UI:edit.select.box}}: {{UIT:edit.select.box.tip}}. {{UI:edit.select.lasso}}: {{UIT:edit.select.lasso.tip}}.",
+  "s.visible": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}.",
   "s.lock": "<strong>잠금.</strong> {{UIT:skin.tip.lockpoints}}. 본도 잠글 수 있으며, 목록에서 그 본의 오른쪽 클릭 메뉴를 씁니다.",
   "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>은 클래식 Warcraft III 파일로 기록되는 모델을 위한 패널의 섹션입니다. 이 포맷은 스킨을 본의 그룹으로 저장하며, 지오셋 하나에 최대 256개까지입니다. 이 섹션은 모델이 그 안에 어떻게 들어맞는지 보여 줍니다.",
 

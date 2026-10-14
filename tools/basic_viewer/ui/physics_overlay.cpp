@@ -6,6 +6,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/element_selection.h"
 #include "edit/node_edits.h"
 #include "edit/node_shapes.h"
 #include "edit/physics_forces.h"
@@ -1289,7 +1290,8 @@ void PhysicsOverlay::RunPick(edit::EditSession& session, bool blocked) {
     edit::PhysicsSelection& picks = session.PhysicsPicks();
     // A marquee in flight runs to its release, whatever the pointer crosses.
     if (drag_.Pressing()) {
-        const ui::DragSelect::Step step = drag_.Track(mouse, down, false, ImGui::GetForegroundDrawList());
+        const ui::DragSelect::Step step =
+            drag_.Track(mouse, down, session.ElementToolState().lasso, ImGui::GetForegroundDrawList());
         if (step == ui::DragSelect::Step::Drag) {
             const std::vector<edit::PhysicsPick> caught = InMarquee(session, drag_.Polygon());
             edit::Apply(picks, edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Drag), caught);

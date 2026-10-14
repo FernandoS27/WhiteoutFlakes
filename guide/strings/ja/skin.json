@@ -22,8 +22,8 @@
 
   "s.view": "<strong>ウェイト表示</strong>。パネルの最上部の行で選びます。{{UI:viewport.weights.bone}}、{{UI:viewport.weights.influences}}、{{UI:viewport.weights.count}}、{{UI:viewport.weights.problems}}、{{UI:viewport.weights.stretch}}、{{UI:viewport.weights.off}}のいずれかと、それがモデル自身のテクスチャをどれだけ強く覆うかです。<a href=\"navigation.html#menu-modes\">ビューバー</a>の 2 つ目のプレートにも、同じ 6 つがあります。",
   "s.brush": "<strong>ブラシ</strong>。パネルの{{UI:skin.brush}}の下で設定します。加算、減算、設定、スムーズ、シャープのどれを行うか、その半径、強さ、減衰、そして、ストロークがモデルの裏側に届かないようにする{{UI:skin.brush.frontfaces}}です。",
-  "s.pick": "<strong>クリックとドラッグで何を選択するか</strong>。{{UI:ribbon.group.selection}}グループで選びます。それぞれの名前は、ツールチップにあります。{{UIT:skin.tip.pick.point}}。{{UIT:skin.tip.pick.face}}。{{UIT:skin.tip.pick.island}}。{{UIT:skin.tip.pick.mesh}}。{{UIT:skin.tip.region.box}}。{{UIT:skin.tip.region.lasso}}。",
-  "s.visible": "<strong>表示中のみ。</strong>{{UIT:skin.tip.visible}}。",
+  "s.pick": "<strong>クリックとドラッグで何を選択するか</strong>。{{UI:ribbon.group.selection}}グループで選びます。それぞれの名前は、ツールチップにあります。{{UIT:skin.tip.pick.point}}。{{UIT:skin.tip.pick.face}}。{{UIT:skin.tip.pick.island}}。{{UIT:skin.tip.pick.mesh}}。{{UI:edit.select.box}}: {{UIT:edit.select.box.tip}}。{{UI:edit.select.lasso}}: {{UIT:edit.select.lasso.tip}}。",
+  "s.visible": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。",
   "s.lock": "<strong>ロック。</strong>{{UIT:skin.tip.lockpoints}}。ボーンも、リストの右クリックメニューからロックできます。",
   "s.classic": "<strong>{{UI:skin.panel.classic}}</strong>。クラシックの Warcraft III ファイルとして書き込まれるモデルのための、パネルのセクションです。この形式は、スキンをボーンのグループとして保存し、グループは 1 つのジオセットにつき最大 256 個です。このセクションには、モデルがそこにどう収まるかが表示されます。",
 

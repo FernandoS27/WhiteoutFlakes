@@ -7,6 +7,7 @@
 #include "edit/bake_status.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/element_selection.h"
 #include "edit/physics_problems.h"
 #include "edit/physics_simulate.h"
 #include "edit/pose_stage_edits.h"
@@ -16,6 +17,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/hotkeys.h"
+#include "ui/select_glyphs.h"
 #include "ui/soft_overlay.h"
 #include "ui/ui_context.h"
 
@@ -591,12 +593,20 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
         soft.pickMeshes = pick == 0;
         soft.choosing = true;
     }
+    // And how a drag picks, the glyphs every Selection group has; whole meshes
+    // are always taken through.
+    ImGui::SameLine();
+    edit::ElementTools& tools = session.ElementToolState();
+    ui::DragGlyphs(true, tools.lasso, soft.pickMeshes ? nullptr : &tools.through);
     const bool add = ImGui::GetIO().KeyShift;
-    if (ImGui::Button(Id("soft.choose.model").c_str())) {
+    // The selection's own glyphs in the tool's words (select_glyphs.h); no key
+    // runs them here.
+    using V = ui::SelectVerb;
+    constexpr hotkeys::Hotkey kNoKeys = hotkeys::Hotkey::Count;
+    if (ui::SelectButton(V::All, {.label = T("soft.choose.model"), .tipKey = "soft.choose.model.tip", .keys = kNoKeys})) {
         overlay_.ChooseModel(session);
         soft.choosing = true;
     }
-    Tip("soft.choose.model.tip");
     Flow(T("soft.choose.material"));
     if (ImGui::Button(Id("soft.choose.material").c_str()))
         ImGui::OpenPopup("##softmaterials");
@@ -639,17 +649,23 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
         }
     }
     // What the selection's own commands do to the choice.
-    if (ImGui::SmallButton(Id("soft.choose.grow").c_str()))
-        overlay_.Command(session, edit::ElementCommand::Grow);
-    ImGui::SameLine();
-    if (ImGui::SmallButton(Id("soft.choose.shrink").c_str()))
-        overlay_.Command(session, edit::ElementCommand::Shrink);
-    ImGui::SameLine();
-    if (ImGui::SmallButton(Id("soft.choose.linked").c_str()))
-        overlay_.Command(session, edit::ElementCommand::Linked);
-    ImGui::SameLine();
-    if (ImGui::SmallButton(Id("soft.choose.none").c_str()))
-        overlay_.Command(session, edit::ElementCommand::None);
+    struct Command {
+        V verb;
+        const char* key;
+        edit::ElementCommand command;
+    };
+    static constexpr Command kCommands[] = {
+        {V::Grow, "soft.choose.grow", edit::ElementCommand::Grow},
+        {V::Shrink, "soft.choose.shrink", edit::ElementCommand::Shrink},
+        {V::Linked, "soft.choose.linked", edit::ElementCommand::Linked},
+        {V::None, "soft.choose.none", edit::ElementCommand::None},
+    };
+    for (usize i = 0; i < std::size(kCommands); ++i) {
+        if (i != 0)
+            ImGui::SameLine();
+        if (ui::SelectButton(kCommands[i].verb, {.label = T(kCommands[i].key), .keys = kNoKeys, .compact = true}))
+            overlay_.Command(session, kCommands[i].command);
+    }
     // The brush paints faces: whole meshes have none.
     if (!soft.pickMeshes) {
         ImGui::SameLine();

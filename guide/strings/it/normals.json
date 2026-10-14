@@ -5,7 +5,7 @@
 
   "alt.shot": "L'area di lavoro Normali: un eroe disegnato a chiazze piatte color pastello, un colore per ogni gruppo di levigatura, il pannello Normali a destra che elenca quattro tipi di problema con i pulsanti Seleziona e Correggi, e otto segni numerati.",
   "fig.shot": "{{UI:ribbon.mode.normals}}, in {{UI:viewport.shading.clay}} con {{UI:edit.normals.view.groups}} attivo: ogni gruppo di levigatura in un colore proprio.",
-  "leg.select": "<strong>{{UI:ribbon.group.normals_select}}.</strong> Il livello, i tre strumenti ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} e {{UI:edit.normals.rotate}}) e la selezione per anello, per gruppo di levigatura o per spigolo netto.",
+  "leg.select": "<strong>{{UI:ribbon.group.selection}}.</strong> Il livello, i tre strumenti ({{UI:edit.normals.tool.select}}, {{UI:edit.normals.aim}} e {{UI:edit.normals.rotate}}) e la selezione per anello, per gruppo di levigatura o per spigolo netto.",
   "leg.smooth": "<strong>{{UI:ribbon.group.normals_smooth}}.</strong> {{UI:edit.normals.auto_smooth}}, {{UI:edit.mesh.tool.hard}}, {{UI:edit.mesh.tool.soft}} e {{UI:edit.normals.group}}.",
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Ciò che si fa alle normali una per una: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copia e incolla, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, che le crea di nuovo dalle normali e dalle UV.",

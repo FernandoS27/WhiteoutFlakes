@@ -3,6 +3,7 @@
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/element_selection.h"
 #include "edit/physics_create.h"
 #include "edit/physics_edits.h"
 #include "edit/physics_ragdoll.h"
@@ -15,6 +16,7 @@
 #include "ui/physics_list_window.h"
 #include "ui/physics_overlay.h"
 #include "ui/physics_wheel.h"
+#include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 
@@ -624,21 +626,19 @@ void PhysicsRibbon::BuildSelection() {
     };
     struct Verb {
         edit::PhysicsSelectVerb verb;
-        ui::Icon icon;
-        const char* id;
-        const char* key;
-        Hotkey hotkey;
+        ui::SelectVerb look;
     };
     using S = edit::PhysicsSelectVerb;
     static constexpr Verb kVerbs[] = {
-        {S::All, ui::Icon::SelectAll, "##physics.all", "edit.select_all", Hotkey::SelectAll},
-        {S::None, ui::Icon::SelectNone, "##physics.none", "edit.select_none", Hotkey::SelectNone},
-        {S::Invert, ui::Icon::SelectInvert, "##physics.invert", "edit.select_invert", Hotkey::SelectInvert},
-        {S::Chain, ui::Icon::BodyChain, "##physics.chain", "physics.select.chain", Hotkey::Count},
+        {S::All, ui::SelectVerb::All},
+        {S::None, ui::SelectVerb::None},
+        {S::Invert, ui::SelectVerb::Invert},
     };
-    // One row each, so the group is as narrow as its glyphs: the list, lit
-    // while it is open and counting the problems (R§15); keys 1-4's filter,
-    // one kind lit or none when everything is; and the selection's verbs.
+    // One column, so the group is as narrow as its glyphs: the list, lit while
+    // it is open and counting the problems (R§15), with how a drag picks
+    // beside it; keys 1-4's filter, one kind lit or none when everything is;
+    // and the set commands with Chain, in the glyphs every Selection group
+    // wears (select_glyphs.h).
     ui::RibbonGroup(T("ribbon.group.selection"), ui::Icon::Pointer, [&] {
         std::string label = T("physics.ribbon.list");
         if (problems > 0)
@@ -651,6 +651,8 @@ void PhysicsRibbon::BuildSelection() {
                 list_.Open();
         }
         TipOr(nullptr, "physics.list.open.tip", Hotkey::SelectList);
+        ImGui::SameLine(0.0f, ui::RibbonIconGap());
+        ui::DragGlyphs(true, session->ElementToolState().lasso, nullptr);
         for (usize i = 0; i < std::size(kFilters); ++i) {
             const Filter& f = kFilters[i];
             const bool on = view.filter == f.filter;
@@ -660,11 +662,15 @@ void PhysicsRibbon::BuildSelection() {
         for (usize i = 0; i < std::size(kVerbs); ++i) {
             const Verb& v = kVerbs[i];
             const auto chosen = edit::SelectedBy(model, picks, view.filter, v.verb);
-            if (Glyph(i == 0, v.id, v.icon, v.key, chosen ? nullptr : "physics.wheel.select.nothing", false, false,
-                      v.hotkey) == ui::RibbonPress::Main &&
-                chosen)
+            const std::string tip = ui::SelectTip(v.look, nullptr, chosen ? nullptr : "physics.wheel.select.nothing");
+            if (ui::SelectGlyphWith(i == 0, v.look, tip, chosen.has_value()) == ui::RibbonPress::Main && chosen)
                 picks.SetAll(*chosen);
         }
+        const auto chain = edit::SelectedBy(model, picks, view.filter, S::Chain);
+        if (Glyph(false, "##physics.chain", ui::Icon::BodyChain, "physics.select.chain",
+                  chain ? nullptr : "physics.wheel.select.nothing") == ui::RibbonPress::Main &&
+            chain)
+            picks.SetAll(*chain);
         ui::EndRibbonRows();
     });
 }

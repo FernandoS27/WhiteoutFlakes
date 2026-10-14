@@ -10,6 +10,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/hotkeys.h"
+#include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
 #include "ui/uv_overlay.h"
 #include "ui/uv_panel.h"
@@ -20,6 +21,7 @@
 #include <array>
 #include <cstdio>
 #include <functional>
+#include <span>
 #include <string>
 
 namespace whiteout::flakes {
@@ -127,9 +129,9 @@ void UvRibbon::BuildSelect() {
         static constexpr std::array<Level, 6> kLevels = {{
             {"##uvlevel.mesh", ui::Icon::MeshLevel, "uv.level.mesh.tip", -2, Hotkey::LevelMesh},
             {"##uvlevel.auto", ui::Icon::Auto, "uv.level.auto.tip", -1, Hotkey::LevelNone},
-            {"##uvlevel.vertex", ui::Icon::PickPoint, "uv.level.vertex.tip", 0, Hotkey::Level1},
-            {"##uvlevel.edge", ui::Icon::Curve, "uv.level.edge.tip", 1, Hotkey::Level2},
-            {"##uvlevel.face", ui::Icon::PickFace, "uv.level.face.tip", 2, Hotkey::Level3},
+            {"##uvlevel.vertex", ui::Icon::Vertex, "uv.level.vertex.tip", 0, Hotkey::Level1},
+            {"##uvlevel.edge", ui::Icon::Edge, "uv.level.edge.tip", 1, Hotkey::Level2},
+            {"##uvlevel.face", ui::Icon::Polygon, "uv.level.face.tip", 2, Hotkey::Level3},
             {"##uvlevel.island", ui::Icon::PickIsland, "uv.level.island.tip", 3, Hotkey::Level4},
         }};
         ui::BeginRibbonRows(3, 0.0f);
@@ -174,24 +176,43 @@ void UvRibbon::BuildSelect() {
             session)
             edit::ToggleCutBrush(session->UvView());
         ui::EndRibbonRows();
-        ImGui::SameLine();
-        const auto select_ = [this](edit::ElementCommand command) { return [this, command] { overlay_.Select(command); }; };
-        Columns(
-            {
-                {"##uvsel.linked", ui::Icon::Islands, "edit.mesh.select.linked", "uv.select.linked.tip",
-                 select_(edit::ElementCommand::Linked), false, Hotkey::SelectLinked},
-                {"##uvsel.loop", ui::Icon::Curve, "edit.mesh.select.loop", nullptr, select_(edit::ElementCommand::Loop),
-                 false, Hotkey::SelectLoop},
-                {"##uvsel.ring", ui::Icon::Curve, "edit.mesh.select.ring", nullptr, select_(edit::ElementCommand::Ring),
-                 false, Hotkey::SelectRing},
-                {"##uvsel.grow", ui::Icon::Grow, "edit.mesh.select.grow", "uv.select.grow.tip",
-                 select_(edit::ElementCommand::Grow), false, Hotkey::SelectGrow},
-                {"##uvsel.shrink", ui::Icon::Shrink, "edit.mesh.select.shrink", "uv.select.shrink.tip",
-                 select_(edit::ElementCommand::Shrink), false, Hotkey::SelectShrink},
-                {"##uvsel.all", ui::Icon::SelectAll, "edit.select_all", "uv.select.all.tip",
-                 select_(edit::ElementCommand::All), false, Hotkey::SelectAll},
-            },
-            session != nullptr);
+        // Then the rows every Selection group has (select_glyphs.h), a column
+        // apart: the set commands, what connects, and how a drag picks.
+        ImGui::SameLine(0.0f, ui::RibbonIconGap() * 4.0f);
+        using V = ui::SelectVerb;
+        struct Verb {
+            V verb;
+            edit::ElementCommand command;
+            const char* tip;
+        };
+        static constexpr Verb kSet[] = {
+            {V::All, edit::ElementCommand::All, "uv.select.all.tip"},
+            {V::None, edit::ElementCommand::None, nullptr},
+            {V::Invert, edit::ElementCommand::Invert, nullptr},
+            {V::Grow, edit::ElementCommand::Grow, "uv.select.grow.tip"},
+            {V::Shrink, edit::ElementCommand::Shrink, "uv.select.shrink.tip"},
+        };
+        static constexpr Verb kBy[] = {
+            {V::Linked, edit::ElementCommand::Linked, "uv.select.linked.tip"},
+            {V::Loop, edit::ElementCommand::Loop, nullptr},
+            {V::Ring, edit::ElementCommand::Ring, nullptr},
+        };
+        const bool live = session != nullptr;
+        ui::BeginRibbonRows(3, 0.0f);
+        const auto row = [&](std::span<const Verb> verbs) {
+            for (usize i = 0; i < verbs.size(); ++i)
+                if (ui::SelectGlyphWith(i == 0, verbs[i].verb, ui::SelectTip(verbs[i].verb, verbs[i].tip), live) ==
+                        ui::RibbonPress::Main &&
+                    live)
+                    overlay_.Select(verbs[i].command);
+        };
+        row(kSet);
+        row(kBy);
+        // The 3D view's drag; the window's is a box or a lasso as well.
+        edit::ElementTools fallback;
+        edit::ElementTools& tools = session ? session->ElementToolState() : fallback;
+        ui::DragGlyphs(true, tools.lasso, &tools.through, live);
+        ui::EndRibbonRows();
     });
 }
 

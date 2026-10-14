@@ -22,8 +22,8 @@
 
   "s.view": "<strong>Вид весов</strong> — в ряду вверху панели: {{UI:viewport.weights.bone}}, {{UI:viewport.weights.influences}}, {{UI:viewport.weights.count}}, {{UI:viewport.weights.problems}}, {{UI:viewport.weights.stretch}} или {{UI:viewport.weights.off}}, а также то, насколько плотно он закрывает собственную текстуру модели. На второй плашке <a href=\"navigation.html#menu-modes\">панели вида</a> те же шесть вариантов.",
   "s.brush": "<strong>Кисть</strong> — в разделе {{UI:skin.brush}} панели: добавляет ли она, вычитает, задаёт, сглаживает или заостряет; её радиус, сила и спад; и флажок {{UI:skin.brush.frontfaces}}, который не даёт мазку достать до дальней стороны модели.",
-  "s.pick": "<strong>Что выделяют щелчок и перетаскивание</strong> — в группе {{UI:ribbon.group.selection}}. Их называют подсказки. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UIT:skin.tip.region.box}}. {{UIT:skin.tip.region.lasso}}.",
-  "s.visible": "<strong>Только видимые.</strong> {{UIT:skin.tip.visible}}.",
+  "s.pick": "<strong>Что выделяют щелчок и перетаскивание</strong> — в группе {{UI:ribbon.group.selection}}. Их называют подсказки. {{UIT:skin.tip.pick.point}}. {{UIT:skin.tip.pick.face}}. {{UIT:skin.tip.pick.island}}. {{UIT:skin.tip.pick.mesh}}. {{UI:edit.select.box}}: {{UIT:edit.select.box.tip}}. {{UI:edit.select.lasso}}: {{UIT:edit.select.lasso.tip}}.",
+  "s.visible": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}.",
   "s.lock": "<strong>Блокировки.</strong> {{UIT:skin.tip.lockpoints}}. Кость тоже можно заблокировать — из её меню правого щелчка в списке.",
   "s.classic": "<strong>{{UI:skin.panel.classic}}</strong> — раздел панели для модели, которая записывается как классический файл Warcraft III. Этот формат хранит скин как группы костей, не больше 256 на геосет, и раздел показывает, как модель в это укладывается.",
 

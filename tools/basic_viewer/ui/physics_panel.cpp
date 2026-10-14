@@ -6,6 +6,7 @@
 #include "edit/bake_status.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/element_selection.h"
 #include "edit/element_view.h"
 #include "edit/physics_create.h"
 #include "edit/node_edits.h"
@@ -26,6 +27,7 @@
 #include "ui/physics_list_window.h"
 #include "ui/physics_overlay.h"
 #include "ui/physics_ribbon.h"
+#include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -1242,28 +1244,45 @@ void PhysicsPanel::BuildClothForm(edit::EditSession& session) {
     tip("physics.cloth.choose.tip");
     // The ways to choose (§4.2): the Mesh workspace's, and the bones'.
     const std::vector<u32> bones = edit::Resolve(model, session.PhysicsPicks(), edit::PhysicsNeed::Bones).ids;
+    const f32 third = (full - style.ItemSpacing.x * 2.0f) / 3.0f;
     ImGui::BeginDisabled(bones.empty());
-    if (GlyphButton(Id("physics.cloth.by_bone").c_str(), ui::Icon::ByBone, false, ImVec2(half, 0.0f))) {
+    if (GlyphButton(Id("physics.cloth.by_bone").c_str(), ui::Icon::ByBone, false, ImVec2(third, 0.0f))) {
         arm();
         faces.ByBone(session, bones, ImGui::GetIO().KeyShift);
     }
     ImGui::EndDisabled();
     tip(bones.empty() ? "physics.cloth.why.no_bones" : "physics.cloth.by_bone.tip");
     ImGui::SameLine();
-    if (GlyphButton(Id("physics.cloth.brush").c_str(), ui::Icon::RegionBrush, view.faceBrush, ImVec2(half, 0.0f))) {
+    if (GlyphButton(Id("physics.cloth.brush").c_str(), ui::Icon::RegionBrush, view.faceBrush, ImVec2(third, 0.0f))) {
         arm();
         view.faceBrush = !view.faceBrush;
     }
     tip("physics.cloth.brush.tip");
-    const f32 third = (full - style.ItemSpacing.x * 2.0f) / 3.0f;
-    if (GlyphButton(Id("physics.cloth.grow").c_str(), ui::Icon::Grow, false, ImVec2(third, 0.0f)))
-        faces.Command(session, edit::ElementCommand::Grow);
+    // The selection's own glyphs (select_glyphs.h), the Through the Mesh
+    // workspace's levels share; no key runs them here.
+    using V = ui::SelectVerb;
+    constexpr hotkeys::Hotkey kNoKeys = hotkeys::Hotkey::Count;
     ImGui::SameLine();
-    if (GlyphButton(Id("physics.cloth.shrink").c_str(), ui::Icon::Shrink, false, ImVec2(third, 0.0f)))
-        faces.Command(session, edit::ElementCommand::Shrink);
-    ImGui::SameLine();
-    if (GlyphButton(Id("physics.cloth.clear").c_str(), ui::Icon::SelectNone, false, ImVec2(third, 0.0f)))
-        faces.Command(session, edit::ElementCommand::None);
+    bool& through = session.ElementToolState().through;
+    if (ui::SelectButton(V::Through, {.keys = kNoKeys, .size = ImVec2(third, 0.0f), .active = through}))
+        through = !through;
+    struct Command {
+        V verb;
+        const char* key;
+        edit::ElementCommand command;
+    };
+    static constexpr Command kCommands[] = {
+        {V::Grow, "physics.cloth.grow", edit::ElementCommand::Grow},
+        {V::Shrink, "physics.cloth.shrink", edit::ElementCommand::Shrink},
+        {V::None, "physics.cloth.clear", edit::ElementCommand::None},
+    };
+    for (usize i = 0; i < std::size(kCommands); ++i) {
+        if (i != 0)
+            ImGui::SameLine();
+        if (ui::SelectButton(kCommands[i].verb,
+                             {.label = T(kCommands[i].key), .keys = kNoKeys, .size = ImVec2(third, 0.0f)}))
+            faces.Command(session, kCommands[i].command);
+    }
     Note("physics.cloth.choose.note");
 
     // The readout: what the faces would make (§4.2).

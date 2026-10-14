@@ -1093,6 +1093,20 @@ void ViewerUI::HandleShortcuts() {
                 nodeList_.Open();
             return;
         }
+        // All, None and Invert, the keys every workspace's selection has, over
+        // the set the Selection group's glyphs take.
+        if (Pressed(Hotkey::SelectAll)) {
+            edit::SelectAll(*nodeTree, session->View(), session->Selection());
+            return;
+        }
+        if (Pressed(Hotkey::SelectNone)) {
+            edit::SelectNone(session->Selection());
+            return;
+        }
+        if (Pressed(Hotkey::SelectInvert)) {
+            edit::SelectInverse(*nodeTree, session->View(), session->Selection());
+            return;
+        }
         // Occlude, Ghost, X-Ray, round again — in the order of how much rig is
         // on screen, so the key reads as a dial and not a shuffle (§6). Isolate
         // Hold, the other half of this pair, is held and is handled above.
@@ -1253,6 +1267,21 @@ void ViewerUI::HandleShortcuts() {
                 elementOverlay_.Run(command);
                 return;
             }
+        }
+    }
+    // At the Mesh level the same three keys take whole meshes.
+    if (meshes && !atLevel) {
+        if (Pressed(Hotkey::SelectAll)) {
+            meshOverlay_.SelectAll();
+            return;
+        }
+        if (Pressed(Hotkey::SelectNone)) {
+            meshOverlay_.SelectNone();
+            return;
+        }
+        if (Pressed(Hotkey::SelectInvert)) {
+            meshOverlay_.SelectInvert();
+            return;
         }
     }
     // The levels (EDIT_MODE_MODELLING_DESIGN.md §4.1): 1-4 are Vertex, Edge,

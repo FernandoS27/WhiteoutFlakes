@@ -9,6 +9,7 @@
 #include "localization.h"
 #include "ui/hotkeys.h"
 #include "ui/normals_overlay.h"
+#include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
 
 #include <imgui.h>
@@ -88,7 +89,7 @@ void NormalsRibbon::Build() {
 
 void NormalsRibbon::BuildSelect() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    ui::RibbonGroup(T("ribbon.group.normals_select"), ui::Icon::Pointer, [&] {
+    ui::RibbonGroup(T("ribbon.group.selection"), ui::Icon::Pointer, [&] {
         // Mesh, Auto and the three levels; then the three tools.
         struct Level {
             const char* id;
@@ -150,24 +151,49 @@ void NormalsRibbon::BuildSelect() {
                 overlay_.SetTool(kTools[i].tool);
         }
         ui::EndRibbonRows();
-        ImGui::SameLine();
-        const auto select = [this](edit::ElementCommand command) { return [this, command] { overlay_.Select(command); }; };
-        Columns(
-            {
-                {"##nsel.loop", ui::Icon::Curve, "edit.mesh.select.loop", nullptr, select(edit::ElementCommand::Loop),
-                 false, Hotkey::SelectLoop},
-                {"##nsel.group", ui::Icon::Islands, "edit.normals.select.group", "edit.normals.select.group.tip",
-                 [this] { overlay_.SelectGroups(); }},
-                {"##nsel.hard", ui::Icon::Hard, "edit.normals.select.hard", "edit.normals.select.hard.tip",
-                 [this] { overlay_.SelectHardEdges(); }},
-                {"##nsel.linked", ui::Icon::Link, "edit.mesh.select.linked", nullptr,
-                 select(edit::ElementCommand::Linked), false, Hotkey::SelectLinked},
-                {"##nsel.grow", ui::Icon::Grow, "edit.mesh.select.grow", nullptr, select(edit::ElementCommand::Grow),
-                 false, Hotkey::SelectGrow},
-                {"##nsel.shrink", ui::Icon::Shrink, "edit.mesh.select.shrink", nullptr,
-                 select(edit::ElementCommand::Shrink), false, Hotkey::SelectShrink},
-            },
-            session != nullptr);
+        // Then the rows every Selection group has (select_glyphs.h), a column
+        // apart: the set commands, what connects with the smooth groups' own
+        // two, and how a drag picks.
+        ImGui::SameLine(0.0f, ui::RibbonIconGap() * 4.0f);
+        using V = ui::SelectVerb;
+        using Press = ui::RibbonPress;
+        const bool live = session != nullptr;
+        ui::BeginRibbonRows(3, 0.0f);
+        struct Verb {
+            V verb;
+            edit::ElementCommand command;
+        };
+        static constexpr Verb kSet[] = {
+            {V::All, edit::ElementCommand::All},       {V::None, edit::ElementCommand::None},
+            {V::Invert, edit::ElementCommand::Invert}, {V::Grow, edit::ElementCommand::Grow},
+            {V::Shrink, edit::ElementCommand::Shrink},
+        };
+        for (usize i = 0; i < std::size(kSet); ++i)
+            if (ui::SelectGlyph(i == 0, kSet[i].verb, live) == Press::Main && live)
+                overlay_.Select(kSet[i].command);
+        if (ui::SelectGlyph(true, V::Linked, live) == Press::Main && live)
+            overlay_.Select(edit::ElementCommand::Linked);
+        if (ui::SelectGlyph(false, V::Loop, live) == Press::Main && live)
+            overlay_.Select(edit::ElementCommand::Loop);
+        // A smooth group shades soft and a hard edge is where it breaks.
+        ImGui::SameLine(0.0f, ui::RibbonIconGap());
+        if (ui::RibbonIconButton("##nsel.group", ui::Icon::Soft,
+                                 (std::string(T("edit.normals.select.group")) + "\n" + Tip("edit.normals.select.group.tip"))
+                                     .c_str(),
+                                 live) == Press::Main &&
+            live)
+            overlay_.SelectGroups();
+        ImGui::SameLine(0.0f, ui::RibbonIconGap());
+        if (ui::RibbonIconButton("##nsel.hard", ui::Icon::Hard,
+                                 (std::string(T("edit.normals.select.hard")) + "\n" + Tip("edit.normals.select.hard.tip"))
+                                     .c_str(),
+                                 live) == Press::Main &&
+            live)
+            overlay_.SelectHardEdges();
+        edit::ElementTools fallback;
+        edit::ElementTools& tools = session ? session->ElementToolState() : fallback;
+        ui::DragGlyphs(true, tools.lasso, &tools.through, live);
+        ui::EndRibbonRows();
     });
 }
 

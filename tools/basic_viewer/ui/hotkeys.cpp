@@ -75,10 +75,12 @@ constexpr Command kCommands[] = {
     {H::CycleDepth, "cycle_depth", G::View, kRig, {K(ImGuiKey_X)}},
     {H::ReposeCompare, "repose_compare", G::View, kNodes, {K(ImGuiKey_Space)}, kMods, true},
 
-    {H::SelectAll, "select_all", G::Selection, kAnimations | kMesh | kUv | kSkin | kPhysics | kNormals,
+    // Wherever there is a selection to take them (select_glyphs.h).
+    {H::SelectAll, "select_all", G::Selection, kRig | kMesh | kUv | kSkin | kPhysics | kNormals,
      {K(kCtrl | ImGuiKey_A)}},
-    {H::SelectNone, "select_none", G::Selection, kMesh | kUv | kSkin | kPhysics | kNormals, {K(kCtrl | ImGuiKey_D)}},
-    {H::SelectInvert, "select_invert", G::Selection, kMesh | kUv | kSkin | kPhysics | kNormals,
+    {H::SelectNone, "select_none", G::Selection, kRig | kMesh | kUv | kSkin | kPhysics | kNormals,
+     {K(kCtrl | ImGuiKey_D)}},
+    {H::SelectInvert, "select_invert", G::Selection, kRig | kMesh | kUv | kSkin | kPhysics | kNormals,
      {K(kCtrl | ImGuiKey_I)}},
     {H::SelectGrow, "select_grow", G::Selection, kMesh | kUv | kSkin | kNormals, {K(kCtrl | ImGuiKey_PageUp)}},
     {H::SelectShrink, "select_shrink", G::Selection, kMesh | kUv | kSkin | kNormals, {K(kCtrl | ImGuiKey_PageDown)}},
