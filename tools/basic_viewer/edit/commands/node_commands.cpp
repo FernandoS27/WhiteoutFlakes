@@ -3,6 +3,7 @@
 // selections, hidden sets and handles follow.
 
 #include "edit/commands/command_args.h"
+#include "edit/bone_display.h"
 
 #include "edit/effect_edits.h"
 #include "edit/node_create.h"
@@ -239,6 +240,7 @@ CommandResult NodeSetLocal(CommandContext& context, const json::Value& json) {
     const std::optional<Quaternion> rotate = args.Rotation("rotate");
     const std::optional<Vector3f> scale = args.Vec3("scale");
     const bool world = args.String("space", "local") == "world";
+    const bool stay = args.String("children", "follow") == "stay";
     if (!args.Ok())
         return args.Failed();
     if (!translate && !rotate && !scale)
@@ -256,7 +258,16 @@ CommandResult NodeSetLocal(CommandContext& context, const json::Value& json) {
         local.rotation = rotate.value_or(local.rotation);
         local.scale = scale.value_or(local.scale);
     }
-    NodeRestEdit edit = SetNodeLocal(tree, node, local);
+    NodeRestEdit edit;
+    if (stay) {
+        // Rigging (EDIT_MODE_RIGGING_DESIGN.md §1): the children keep where
+        // they stand.
+        const RigMove move = BeginRigMove(tree, std::span<const u32>(&node, 1));
+        const Matrix44f target = wem::ToMatrix(local) * wem::ToMatrix(EffectiveParentBind(tree, node));
+        edit = MakeRestEdit(ApplyRigMove(tree, move, std::span<const Matrix44f>(&target, 1)).before, tree);
+    } else {
+        edit = SetNodeLocal(tree, node, local);
+    }
     CommandResult result;
     if (!edit.empty())
         session.Commit(std::move(edit));
@@ -376,13 +387,17 @@ CommandResult TransformNodes(CommandContext& context, const json::Value& json) {
     const std::optional<Vector3f> scale = args.Vec3("scale");
     std::optional<Vector3f> point = args.Vec3("pivot_point");
     const std::string pivot = args.String("pivot", point ? "point" : "centre");
+    const bool stay = args.String("children", "follow") == "stay";
     if (!args.Ok())
         return args.Failed();
     if (!translate && !rotate && !scale)
         return CommandResult::Fail("Give translate, rotate or scale.");
     std::sort(nodes.begin(), nodes.end());
+    nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
     wem::NodeTree& tree = *session.Nodes();
-    const std::vector<u32> roots = Roots(tree, nodes);
+    // With the children staying every node moves alone, one under another
+    // included (EDIT_MODE_RIGGING_DESIGN.md §1).
+    const std::vector<u32> roots = stay ? nodes : Roots(tree, nodes);
     Vector3f centre{0, 0, 0};
     for (const u32 n : roots)
         centre = centre + tree.worldBind(n).translation;
@@ -408,7 +423,16 @@ CommandResult TransformNodes(CommandContext& context, const json::Value& json) {
             world.translation = world.translation + *translate;
         locals.push_back(LocalFor(tree, n, world));
     }
-    NodeRestEdit edit = SetNodeLocals(tree, roots, locals);
+    NodeRestEdit edit;
+    if (stay) {
+        const RigMove move = BeginRigMove(tree, roots);
+        std::vector<Matrix44f> targets;
+        for (usize i = 0; i < roots.size(); ++i)
+            targets.push_back(wem::ToMatrix(locals[i]) * wem::ToMatrix(EffectiveParentBind(tree, roots[i])));
+        edit = MakeRestEdit(ApplyRigMove(tree, move, targets).before, tree);
+    } else {
+        edit = SetNodeLocals(tree, roots, locals);
+    }
     CommandResult result;
     if (edit.empty()) {
         result.text = "Nothing moved.";
@@ -419,7 +443,8 @@ CommandResult TransformNodes(CommandContext& context, const json::Value& json) {
     for (const u32 n : nodes)
         list.push(NodeSummary(session, n));
     result.data.set("nodes", std::move(list));
-    result.text = "Transformed " + std::to_string(roots.size()) + " node(s) (their children move with them), "
+    result.text = "Transformed " + std::to_string(roots.size()) +
+                  (stay ? " node(s) (their children stay where they stand), " : " node(s) (their children move with them), ") +
                   "about " + (pivot == "each" ? std::string("each one's own position") : pivot) + ".";
     return result;
 }
@@ -503,6 +528,236 @@ CommandResult IkAddFromRig(CommandContext& context, const json::Value&) {
     return result;
 }
 
+constexpr std::pair<std::string_view, wem::BoneShape> kShapes[] = {
+    {"fin", wem::BoneShape::Fin}, {"box", wem::BoneShape::Box}, {"stick", wem::BoneShape::Stick}};
+constexpr std::pair<std::string_view, u8> kFins[] = {
+    {"side", wem::kBoneFinSide}, {"front", wem::kBoneFinFront}, {"back", wem::kBoneFinBack}};
+
+/// A display record's own colour as the commands take it, or "kind".
+json::Value ColorJson(u32 rgba) {
+    if (rgba == 0)
+        return Str("kind");
+    json::Value color = json::Value::array();
+    for (const u32 shift : {0u, 8u, 16u})
+        color.push(Approx(static_cast<f32>((rgba >> shift) & 0xFFu) / 255.0f));
+    return color;
+}
+
+/// How @p node is drawn (EDIT_MODE_RIGGING_DESIGN.md §2), as `bone_display` takes it.
+json::Value DisplaySummary(const EditSession& session, u32 node) {
+    const wem::NodeDisplay& d = session.Nodes()->nodes[node].display;
+    json::Value out = json::Value::object();
+    out.set("handle", Str(session.Handles().HandleOf(HandleKind::Node, node)));
+    out.set("shape", Str(NameOf(kShapes, d.shape)));
+    out.set("color", ColorJson(d.color));
+    out.set("width", Approx(d.width));
+    out.set("height", Approx(d.height));
+    out.set("taper", Approx(d.taper));
+    json::Value fins = json::Value::array();
+    for (const auto& [name, bit] : kFins)
+        if (d.fins & bit)
+            fins.push(Str(name));
+    out.set("fins", std::move(fins));
+    out.set("fin_size", Approx(d.finSize));
+    out.set("length", Approx(d.tip.length()));
+    out.set("linked", json::Value::boolean(d.linked));
+    return out;
+}
+
+/// The `color` a display command takes: `[r, g, b]` (or with alpha) from 0 to 1,
+/// or "kind" for the kind's own, which is 0.
+std::optional<u32> ColorArg(Args& args) {
+    const json::Value* given = args.Raw("color");
+    if (!given || given->isNull())
+        return std::nullopt;
+    if (given->isString() && given->asString() == "kind")
+        return 0u;
+    if (given->isArray() && (given->size() == 3 || given->size() == 4)) {
+        const auto channel = [&](usize i) {
+            return static_cast<u32>(std::clamp(given->at(i).asF32(), 0.0f, 1.0f) * 255.0f + 0.5f);
+        };
+        return channel(0) | (channel(1) << 8) | (channel(2) << 16) | ((given->size() == 4 ? channel(3) : 235u) << 24);
+    }
+    args.Fail("color must be [r, g, b] from 0 to 1, or \"kind\" for the kind's own");
+    return std::nullopt;
+}
+
+CommandResult BoneDisplaySet(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
+    std::optional<wem::BoneShape> shape;
+    if (args.Has("shape"))
+        shape = args.Enum("shape", {kShapes[0], kShapes[1], kShapes[2]}, wem::BoneShape::Fin);
+    const std::optional<u32> color = ColorArg(args);
+    std::optional<u8> fins;
+    if (const json::Value* given = args.Raw("fins"); given && given->isArray()) {
+        u8 bits = 0;
+        for (usize i = 0; i < given->size(); ++i) {
+            const std::string name = given->at(i).isString() ? given->at(i).asString() : std::string();
+            const auto at = std::find_if(std::begin(kFins), std::end(kFins),
+                                         [&](const auto& one) { return one.first == name; });
+            if (at == std::end(kFins))
+                args.Fail("fins takes side, front and back; '" + name + "' is none of them");
+            else
+                bits |= at->second;
+        }
+        fins = bits;
+    }
+    if (!args.Ok())
+        return args.Failed();
+    wem::NodeTree& tree = *session.Nodes();
+    const DisplayRecords before = CaptureDisplays(tree, nodes);
+    for (const u32 node : nodes) {
+        wem::NodeDisplay& d = tree.nodes[node].display;
+        if (shape)
+            d.shape = *shape;
+        if (color)
+            d.color = *color;
+        if (args.Has("width"))
+            d.width = (std::max)(args.Number("width", 0.0f), 0.0f);
+        if (args.Has("height"))
+            d.height = (std::max)(args.Number("height", 0.0f), 0.0f);
+        if (args.Has("taper"))
+            d.taper = std::clamp(args.Number("taper", 0.9f), 0.0f, 1.0f);
+        if (fins)
+            d.fins = *fins;
+        if (args.Has("fin_size"))
+            d.finSize = (std::max)(args.Number("fin_size", 0.0f), 0.0f);
+        if (args.Has("length"))
+            d.tip = TipAtLength(tree, node, (std::max)(args.Number("length", 0.0f), 0.0f));
+        if (args.Has("linked"))
+            d.linked = args.Bool("linked", true);
+        d.source = wem::DisplaySource::You;
+    }
+    DisplayEdit edit = MakeDisplayEdit(tree, before);
+    CommandResult result;
+    const bool changed = !edit.empty();
+    if (changed)
+        session.Commit(std::move(edit));
+    result.text = changed ? "Set how " + std::to_string(nodes.size()) + " node(s) are drawn."
+                          : "They were already drawn that way.";
+    json::Value list = json::Value::array();
+    for (const u32 n : nodes)
+        list.push(DisplaySummary(session, n));
+    result.data.set("nodes", std::move(list));
+    return result;
+}
+
+constexpr std::pair<std::string_view, wem::HelperShape> kHelperShapes[] = {
+    {"box", wem::HelperShape::Box},       {"square", wem::HelperShape::Square}, {"circle", wem::HelperShape::Circle},
+    {"sphere", wem::HelperShape::Sphere}, {"star", wem::HelperShape::Star},     {"cross", wem::HelperShape::Cross},
+    {"diamond", wem::HelperShape::Diamond}};
+constexpr std::pair<std::string_view, u8> kAxes[] = {{"x", 0}, {"y", 1}, {"z", 2}};
+
+/// How @p node is drawn as a helper (EDIT_MODE_RIGGING_DESIGN.md §8), as
+/// `helper_display` takes it.
+json::Value HelperSummary(const EditSession& session, u32 node) {
+    const wem::NodeDisplay& d = session.Nodes()->nodes[node].display;
+    json::Value out = json::Value::object();
+    out.set("handle", Str(session.Handles().HandleOf(HandleKind::Node, node)));
+    out.set("shape", Str(NameOf(kHelperShapes, d.helper.shape)));
+    out.set("color", ColorJson(d.color));
+    out.set("width", Approx(d.helper.width));
+    out.set("length", Approx(d.helper.length));
+    out.set("height", Approx(d.helper.height));
+    out.set("facing", Str(NameOf(kAxes, std::min<u8>(d.helper.facing, 2))));
+    out.set("points", Num(static_cast<u32>(d.helper.points)));
+    out.set("inner", Approx(d.helper.inner));
+    out.set("linked", json::Value::boolean(d.linked));
+    return out;
+}
+
+CommandResult HelperDisplaySet(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
+    std::optional<wem::HelperShape> shape;
+    if (args.Has("shape"))
+        shape = args.Enum("shape",
+                          {kHelperShapes[0], kHelperShapes[1], kHelperShapes[2], kHelperShapes[3], kHelperShapes[4],
+                           kHelperShapes[5], kHelperShapes[6]},
+                          wem::HelperShape::Box);
+    std::optional<u8> facing;
+    if (args.Has("facing"))
+        facing = args.Enum("facing", {kAxes[0], kAxes[1], kAxes[2]}, u8{2});
+    const std::optional<u32> color = ColorArg(args);
+    if (!args.Ok())
+        return args.Failed();
+    wem::NodeTree& tree = *session.Nodes();
+    const DisplayRecords before = CaptureDisplays(tree, nodes);
+    for (const u32 node : nodes) {
+        wem::NodeDisplay& d = tree.nodes[node].display;
+        if (shape)
+            d.helper.shape = *shape;
+        if (color)
+            d.color = *color;
+        if (args.Has("width"))
+            d.helper.width = (std::max)(args.Number("width", 0.0f), 0.0f);
+        if (args.Has("length"))
+            d.helper.length = (std::max)(args.Number("length", 0.0f), 0.0f);
+        if (args.Has("height"))
+            d.helper.height = (std::max)(args.Number("height", 0.0f), 0.0f);
+        if (facing)
+            d.helper.facing = *facing;
+        if (args.Has("points"))
+            d.helper.points = static_cast<u8>(std::clamp(args.Number("points", 5.0f), 3.0f, 32.0f));
+        if (args.Has("inner"))
+            d.helper.inner = std::clamp(args.Number("inner", 0.5f), 0.05f, 1.0f);
+        if (args.Has("linked"))
+            d.linked = args.Bool("linked", true);
+        d.source = wem::DisplaySource::You;
+    }
+    DisplayEdit edit = MakeDisplayEdit(tree, before);
+    CommandResult result;
+    const bool changed = !edit.empty();
+    if (changed)
+        session.Commit(std::move(edit));
+    usize helpers = 0;
+    for (const u32 node : nodes)
+        helpers += tree.nodes[node].kind == wem::NodeKind::Helper ||
+                   session.PresenceOf(node) == wem::NodePresence::Placement;
+    result.text = changed ? "Set how " + std::to_string(nodes.size()) + " node(s) are drawn as helpers."
+                          : "They were already drawn that way.";
+    if (helpers < nodes.size())
+        result.text += " " + std::to_string(nodes.size() - helpers) +
+                       " of them are not drawn as helpers, so it shows once they are.";
+    json::Value list = json::Value::array();
+    for (const u32 n : nodes)
+        list.push(HelperSummary(session, n));
+    result.data.set("nodes", std::move(list));
+    return result;
+}
+
+CommandResult BoneDisplayFit(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    std::vector<u32> nodes;
+    if (args.Has("nodes"))
+        nodes = args.Handles(HandleKind::Node, "nodes");
+    if (!args.Ok())
+        return args.Failed();
+    wem::Model& model = session.Document().models[session.ModelIndex()];
+    if (nodes.empty())
+        for (u32 n = 0; n < model.nodes.size(); ++n)
+            nodes.push_back(n);
+    DisplayEdit edit = FitDisplayToSkin(model, nodes);
+    CommandResult result;
+    const bool changed = !edit.empty();
+    json::Value list = json::Value::array();
+    for (const auto& [node, display] : edit.after)
+        list.push(DisplaySummary(session, node));
+    const usize fitted = edit.after.size();
+    if (changed)
+        session.Commit(std::move(edit));
+    result.text = changed ? "Fitted " + std::to_string(fitted) +
+                                " bone(s) to their skin: linked where they share a vertex with their parent, sized "
+                                "by the vertices they move."
+                          : "The bones already fit their skin.";
+    result.data.set("nodes", std::move(list));
+    return result;
+}
+
 } // namespace
 
 void RegisterNodeCommands(CommandRegistry& r) {
@@ -546,12 +801,14 @@ void RegisterNodeCommands(CommandRegistry& r) {
             "required":["node"],"additionalProperties":false})",
           {false, false, true, false}, NodeFlags);
     r.Add("node_set_local", "Set a node's rest translate, rotate or scale, in its parent's space (local) or the "
-                            "document's (world). Its subtree moves with it.",
+                            "document's (world). Its subtree moves with it, or with children: stay (Rigging) its "
+                            "children keep where they stand.",
           R"({"type":"object","properties":{"node":{"type":"string"},
             "translate":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
             "rotate":{"description":"[x,y,z] degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}."},
             "scale":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
-            "space":{"type":"string","enum":["local","world"],"default":"local"}},
+            "space":{"type":"string","enum":["local","world"],"default":"local"},
+            "children":{"type":"string","enum":["follow","stay"],"default":"follow"}},
             "required":["node"],"additionalProperties":false})",
           {false, false, true, false}, NodeSetLocal);
     r.Add("node_link", "Reparent nodes under a parent, or to the root when parent is omitted. They keep their "
@@ -570,13 +827,15 @@ void RegisterNodeCommands(CommandRegistry& r) {
             "required":["nodes"],"additionalProperties":false})",
           {}, NodeMirror);
     r.Add("transform_nodes", "Move, turn or scale nodes in document space, about their centre, each one, the "
-                             "origin or a point; children move with their parents. One undo step.",
+                             "origin or a point; children move with their parents, or with children: stay "
+                             "(Rigging) every node moves alone and the rest keep where they stand. One undo step.",
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."},
             "translate":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
             "rotate":{"description":"[x,y,z] degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}."},
             "scale":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
             "pivot":{"type":"string","enum":["centre","each","origin","point"],"default":"centre"},
-            "pivot_point":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3}},
+            "pivot_point":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
+            "children":{"type":"string","enum":["follow","stay"],"default":"follow"}},
             "required":["nodes"],"additionalProperties":false})",
           {}, TransformNodes);
     r.Add("rig_detect", "Detect the rig again: every role, side and limb nobody set by hand.",
@@ -589,6 +848,43 @@ void RegisterNodeCommands(CommandRegistry& r) {
             "limb":{"type":"string","enum":["other","arm","leg"]}},
             "required":["nodes"],"additionalProperties":false})",
           {false, false, true, false}, RigSet);
+    r.Add("bone_display", "Set how bones are drawn in the editor, as 3ds Max's bone objects: shape (fin, box, "
+                          "stick), own colour, width and height across, a box's taper, fins, the length of a body "
+                          "no linked child ends, and whether a link joins each to its parent. Saved in the .wem; "
+                          "no export writes it.",
+          R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."},
+            "shape":{"type":"string","enum":["fin","box","stick"]},
+            "color":{"description":"[r,g,b] from 0 to 1, or \"kind\" for the kind's own colour."},
+            "width":{"type":"number","minimum":0,"description":"Model units across; 0 takes it from the length."},
+            "height":{"type":"number","minimum":0,"description":"Model units the other way; 0 is the width."},
+            "taper":{"type":"number","minimum":0,"maximum":1},
+            "fins":{"type":"array","items":{"type":"string","enum":["side","front","back"]}},
+            "fin_size":{"type":"number","minimum":0},
+            "length":{"type":"number","minimum":0,"description":"Of a body no linked child ends; 0 has none."},
+            "linked":{"type":"boolean","description":"The connection gizmo to the parent."}},
+            "required":["nodes"],"additionalProperties":false})",
+          {false, false, true, false}, BoneDisplaySet);
+    r.Add("helper_display", "Set how helpers are drawn in the editor: the gizmo's shape (box, square, circle, sphere, "
+                            "star, cross, diamond), own colour, its size end to end, the axis a flat shape faces, a "
+                            "star's points, and whether a link joins each to its parent. Saved in the .wem; no export "
+                            "writes it.",
+          R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."},
+            "shape":{"type":"string","enum":["box","square","circle","sphere","star","cross","diamond"]},
+            "color":{"description":"[r,g,b] from 0 to 1, or \"kind\" for the kind's own colour."},
+            "width":{"type":"number","minimum":0,"description":"Model units end to end; 0 keeps one size on screen."},
+            "length":{"type":"number","minimum":0,"description":"Model units; 0 is the width."},
+            "height":{"type":"number","minimum":0,"description":"Model units; 0 is the width. Not for flat shapes."},
+            "facing":{"type":"string","enum":["x","y","z"],"description":"The axis a square, circle or star faces."},
+            "points":{"type":"integer","minimum":3,"maximum":32},
+            "inner":{"type":"number","minimum":0.05,"maximum":1,"description":"A star's inner radius, a share of its outer."},
+            "linked":{"type":"boolean","description":"The link to the parent."}},
+            "required":["nodes"],"additionalProperties":false})",
+          {false, false, true, false}, HelperDisplaySet);
+    r.Add("bone_display_fit", "Fit bones to their skin as an import does: each linked to its parent where the two "
+                              "share a vertex, then sized by the vertices it moves. Every bone when nodes is omitted.",
+          R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."}},
+            "additionalProperties":false})",
+          {false, false, true, false}, BoneDisplayFit);
     r.Add("ik_add_from_rig", "Add an IK stage for every Upper-Lower-End limb the rig names, each with a goal helper.",
           R"({"type":"object","properties":{},"additionalProperties":false})", {}, IkAddFromRig);
     r.Add("node_copy", "Copy nodes where they stand, with their animation; only the named ones, not their children.",

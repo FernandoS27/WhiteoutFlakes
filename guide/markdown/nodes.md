@@ -21,7 +21,7 @@ Nodes is the skeleton, and everything else in a model that is a point rather tha
 
 The view draws every node over the model. A click picks one, and the panel's *Edit* tab then shows what it is: its name, its kind and its parent under *Identity*, where it rests under *Rest Transform*, its *Flags*, and after those the form of its kind. A light, a camera, an emitter, an event and a collision shape each have fields of their own there.
 
-What this workspace sets is the **rest**: where each node is when no animation moves it. *Move* and *Rotate* shift the skeleton under the skin, and the mesh stays where it is. To move a joint and have the mesh come with it, turn on *Reposing*. To move it over time, go to [Animations](animations.md), where the same gizmo writes keys instead.
+What this workspace sets is the **rest**: where each node is when no animation moves it. *Move* and *Rotate* shift the skeleton under the skin, and the mesh stays where it is. To move a joint and have the mesh come with it, turn on *Reposing*. To move it over time, go to [Animations](animations.md), where the same gizmo writes keys instead. To move a joint alone, with its children left where they stand, turn on *Rigging* (<kbd>B</kbd>). It works with *Reposing* on too, where it moves the joint in the pose and leaves the posed mesh as it is.
 
 <a id="controls"></a>
 ## The controls that matter most
@@ -36,6 +36,7 @@ What this workspace sets is the **rest**: where each node is when no animation m
 | *Subtree* | Adds everything that hangs under the selected nodes. A <kbd>Shift</kbd> click on a node does the same for that node. |  |
 | The arrow keys | Step the selection to the parent, to the first child, or to the sibling before or after. With <kbd>Ctrl</kbd> the node stepped to is added instead. | <kbd>Up</kbd> <kbd>Down</kbd> <kbd>Left</kbd> <kbd>Right</kbd> |
 | *Reposing* | Reposing: move or turn any node and the mesh follows; when the pose is right, make it the rest. The T-Pose tool is inside. |  |
+| *Rigging* | Rigging: Move moves the selected nodes alone; their children keep where they stand and the mesh stays where it is. With Reposing on, it moves where a posed joint stands while the posed mesh and its children stay. | <kbd>B</kbd> |
 | *Depth* | How the skeleton shows through the model: *Occlude*, *Ghost* or *X-Ray*. The key steps through the three. | <kbd>X</kbd> |
 | *Isolate while held* | Shows the selected nodes alone for as long as the key is down. | <kbd>Q</kbd> |
 
@@ -45,6 +46,8 @@ What this workspace sets is the **rest**: where each node is when no animation m
 - **Which kinds are drawn.** A full rig is a crowd. The third plate of the [view bar](navigation.md#menu-modes) turns each kind of node on and off, with their names and *Depth*, so the bones are not buried under attachment points. The wheel's *Show* menu has those and a few more, *Dim Unrelated* and *Focus Selection* among them.
 - ***Space*.** *Local* moves a node along its own axes, *Parent* along its parent's, *World* along the model's.
 - ***Hidden* and *Frozen***, two ticks under *Identity*. A hidden node is not drawn. A frozen one is drawn grey and cannot be picked, which keeps it out of the way of a click meant for its neighbour. Both are about the view and are not written to the model.
+- ***Bone display*.** A bone's *Edit* tab has a section for how it is drawn, as a bone object has in 3ds Max: its *Shape*, a colour of its own, its *Width*, *Height* and *Taper*, fins, and whether it is *Linked to parent*. Each field changes every selected bone. When a model is opened, a bone that shares no vertex with its parent stands on its own, and every bone takes the size of the vertices it moves, so a tongue's bones are as big as the tongue. *Fit to skin* does both again for the selected bones. A .wem keeps all of it; no exported file has any of it.
+- ***Helper display*.** A helper's *Edit* tab has the same kind of section for the gizmo it is drawn as: a *Box* like 3ds Max's dummy, a *Square*, *Circle*, *Sphere*, *Star*, *Cross* or *Diamond*, in a colour of its own. At *Auto* it keeps one size on screen; a *Width*, *Length* and *Height* give it a size in the model. A square, circle or star lies flat across the axis set in *Facing*. As with a bone, a .wem keeps it and no exported file has it.
 - ***Profiles*.** In a document that carries more than one profile, this section of the *Edit* tab says which of them the node is written for. See [Profiles](profiles.md).
 
 <a id="work"></a>

@@ -32,6 +32,7 @@
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
 #include "edit/node_view.h"
+#include "edit/rig_repose.h"
 #include "ui/drag_select.h"
 #include "ui/node_create_tool.h"
 #include "whiteout/flakes/types.h"
@@ -256,6 +257,18 @@ private:
     /// The document the live gesture was pressed in, wherever the tabs are now.
     Document* ReposeDocument();
 
+    // ---- Rigging (EDIT_MODE_RIGGING_DESIGN.md §1) ----
+    /// Whether a Move moves the selection alone: the switch on, in Nodes.
+    bool Rigging(const edit::EditSession& session) const;
+    /// Why Rigging cannot take this press, as a catalog key, or null: a turn
+    /// on a rig with no rest turns, or a repose on a rig it does not hold.
+    const char* RiggingRefusal(const edit::EditSession& session) const;
+    /// The plate over the gizmo naming what a Rigging press does, or why not.
+    void DrawRiggingPlate(ImDrawList* dl, const edit::EditSession& session, ImVec2 at) const;
+    /// Under Reposing: the posed joints moved, the posed mesh and children
+    /// kept. False, and nothing begun, when nothing picked is in the pose.
+    bool BeginRigReposeDrag(edit::EditSession& session, std::span<const u32> nodes);
+
     /// The document's pose at the Animations workspace's playhead, recomputed
     /// only when what it was taken at moved (§4.3).
     const edit::NodePose& PoseAtPlayhead(const edit::EditSession& session,
@@ -374,6 +387,13 @@ private:
 
     // ---- Reposing's drag ----
     bool reposeDragging_ = false;
+    /// The drag is Rigging's under the pose (`rigRepose_`), not the pose's.
+    bool rigReposing_ = false;
+    edit::RigReposeMove rigRepose_;
+    std::vector<edit::NodeRestState> rigReposeBefore_;
+    /// Rigging's rest drag: the move taken at the press; empty when the drag
+    /// is the plain one.
+    edit::RigMove rigMove_;
     /// `EditSession::Serial` of the buffer it was pressed in.
     u64 reposeSerial_ = 0;
     /// The plan and the capture, taken at the press: every frame writes the

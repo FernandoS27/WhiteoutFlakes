@@ -112,6 +112,35 @@ NodeRestEdit SetNodeLocal(wem::NodeTree& tree, u32 node, const wem::Transform& l
 NodeRestEdit SetNodeLocals(wem::NodeTree& tree, const std::vector<u32>& nodes,
                            const std::vector<wem::Transform>& locals);
 
+// ---- Rigging (EDIT_MODE_RIGGING_DESIGN.md §1) ---------------------------------
+
+/// What a Rigging move places, taken at the press: the nodes moved, and every
+/// child of one that is not moved itself, which keeps where it stands. Each
+/// with its world bind then. Both ascending.
+struct RigMove {
+    std::vector<u32> moved;
+    std::vector<Matrix44f> movedWorld;
+    std::vector<u32> kept;
+    std::vector<Matrix44f> keptWorld;
+
+    bool empty() const {
+        return moved.empty();
+    }
+};
+
+/// @p nodes as a Rigging move takes them. Every one moves, a node under
+/// another selected one included: each moves by the drag alone.
+RigMove BeginRigMove(const wem::NodeTree& tree, std::span<const u32> nodes);
+
+/// Each moved node's world bind set to @p targets (parallel to `moved`), and
+/// each kept child put back where it stood, its local re-solved under its
+/// parent's new place, with §9.2's poses and §9.3's pivots carried as every
+/// rest edit carries them. Replayed from the press every frame.
+NodeRestEdit ApplyRigMove(wem::NodeTree& tree, const RigMove& move, std::span<const Matrix44f> targets);
+
+/// The same, every moved node by one world @p delta (row convention).
+NodeRestEdit ApplyRigMove(wem::NodeTree& tree, const RigMove& move, const Matrix44f& delta);
+
 /// Re-derive `Node::pivot` from the composed rest chain. What makes `toMdx`
 /// write what the overlay drew (§9.3).
 ///

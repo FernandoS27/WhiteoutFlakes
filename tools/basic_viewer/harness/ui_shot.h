@@ -46,7 +46,11 @@
 // (that with its Which list open, WDX_EVENT_SEARCH typed), edit-nodes-mask (a node
 // with children left out of the drawn profile: the helper it stands in as, and
 // its Edit tab's Profiles boxes), edit-nodes-mask-list (that and a leaf left
-// out, listed greyed),
+// out, listed greyed), edit-nodes-display (Rigging on and a bone selected in the
+// Edit tab, its Bone display section up: WDX_NODE names it, else the first bone
+// that stands on its own), edit-nodes-helpers (every helper in a different gizmo,
+// from WDX_HELPER_SHAPE's on and WDX_HELPER_WIDTH wide when given, and the one
+// WDX_NODE names, else the first, in its Helper display section),
 // edit-mesh-mask (a mesh left out of the drawn profile, and the picked one's
 // Profiles boxes), edit-mesh-mask-off (the same, for a --ui-shot-drag/--ui-shot-drop
 // click on the drawn profile's box: the picked mesh greyed too, and no form),

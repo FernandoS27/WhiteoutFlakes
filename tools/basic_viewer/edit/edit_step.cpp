@@ -80,6 +80,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const NewPartEdit&) { return false; },
                           [](const ProfileEdit&) { return false; },
                           [](const RigEdit&) { return false; },
+                          [](const DisplayEdit&) { return false; },
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
                           // A re-bind turns the rig: no node, mesh, material or clip
@@ -134,6 +135,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           // rows name.
                           [](const ProfileEdit&) { return true; },
                           [](const RigEdit&) { return false; },
+                          [](const DisplayEdit&) { return false; },
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
                           [](const RebindEdit&) { return false; },
@@ -184,6 +186,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const NewPartEdit&) { return false; },
                           [](const ProfileEdit&) { return false; },
                           [](const RigEdit&) { return false; },
+                          [](const DisplayEdit&) { return false; },
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
                           [](const RebindEdit&) { return false; },
@@ -233,6 +236,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const NewPartEdit&) { return false; },
                           [](const ProfileEdit&) { return false; },
                           [](const RigEdit&) { return false; },
+                          [](const DisplayEdit&) { return false; },
                           [](const LodExportEdit&) { return false; },
                           [](const MeshGeometryEdit&) { return false; },
                           [](const RebindEdit&) { return false; },
@@ -298,6 +302,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const NewPartEdit& part) { return MeshesOf(part.skin); },
                           [](const ProfileEdit&) { return std::vector<u32>{}; },
                           [](const RigEdit&) { return std::vector<u32>{}; },
+                          [](const DisplayEdit&) { return std::vector<u32>{}; },
                           [](const LodExportEdit&) { return std::vector<u32>{}; },
                           // The reshaped meshes have other vertices once the rebuild
                           // lands, and live skin sent before it would reach an actor
@@ -352,6 +357,7 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const ProfileEdit&) { return std::vector<u32>{}; },
                           // A rig edit moves nodes, never a mesh's vertices.
                           [](const RigEdit&) { return std::vector<u32>{}; },
+                          [](const DisplayEdit&) { return std::vector<u32>{}; },
                           [](const LodExportEdit&) { return std::vector<u32>{}; },
                           [](const MeshGeometryEdit& geometry) { return MeshesOf(geometry); },
                           [](const RebindEdit& rebind) {
@@ -516,6 +522,11 @@ StepTouch Summarize(const EditStep& step, const wem::Document& document, u32 mod
             [&](const RigEdit& e) {
                 touch.kind = "rig labels";
                 for (const auto& [node, rig] : e.after)
+                    AddUnique(touch.nodes, node);
+            },
+            [&](const DisplayEdit& e) {
+                touch.kind = "bone display";
+                for (const auto& [node, display] : e.after)
                     AddUnique(touch.nodes, node);
             },
             [&](const LodExportEdit&) { touch.kind = "levels of detail"; },

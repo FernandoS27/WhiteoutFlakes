@@ -1,6 +1,7 @@
 #include "edit/edit_session.h"
 
 #include "edit/anim_sample.h"
+#include "edit/bone_display.h"
 #include "edit/edit_journal.h"
 #include "edit/edit_step.h"
 #include "edit/effect_view.h"
@@ -105,6 +106,9 @@ EditSession::EditSession(wem::Document document, wem::ProfileId profile)
         wem::RigDetectOptions options;
         options.poses = RigPosesOf(document_, m);
         wem::EnsureRig(document_.models[m], options);
+        // EDIT_MODE_RIGGING_DESIGN.md §3-§4: how each bone is drawn, read off
+        // the skin once, here for the same reason.
+        EnsureDisplay(document_.models[m]);
     }
 }
 
@@ -1510,7 +1514,7 @@ bool EditSession::Commit(Kind edit) {
     return Commit(EditStep(std::move(edit)));
 }
 
-static_assert(std::variant_size_v<EditStep::Kinds> == 41, "a kind added to EditStep needs its Commit line below");
+static_assert(std::variant_size_v<EditStep::Kinds> == 42, "a kind added to EditStep needs its Commit line below");
 template bool EditSession::Commit<NodeRestEdit>(NodeRestEdit);
 template bool EditSession::Commit<NodePropsEdit>(NodePropsEdit);
 template bool EditSession::Commit<NodeAddEdit>(NodeAddEdit);
@@ -1538,6 +1542,7 @@ template bool EditSession::Commit<SkinSetupEdit>(SkinSetupEdit);
 template bool EditSession::Commit<NewPartEdit>(NewPartEdit);
 template bool EditSession::Commit<ProfileEdit>(ProfileEdit);
 template bool EditSession::Commit<RigEdit>(RigEdit);
+template bool EditSession::Commit<DisplayEdit>(DisplayEdit);
 template bool EditSession::Commit<LodExportEdit>(LodExportEdit);
 template bool EditSession::Commit<MeshGeometryEdit>(MeshGeometryEdit);
 template bool EditSession::Commit<RebindEdit>(RebindEdit);

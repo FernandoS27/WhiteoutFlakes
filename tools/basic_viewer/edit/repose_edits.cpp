@@ -1,5 +1,7 @@
 #include "edit/repose_edits.h"
 
+#include "edit/rig_repose.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -114,6 +116,68 @@ bool StepReposeJoint(wem::Model& model, u32 node, const NodePose& press, const w
     delta.translation =
         base.translation + StepInBasis(SolveFrameOf(model.nodes, press, node), Matrix44f::translation(step));
     return WriteReposeDelta(model, node, delta);
+}
+
+namespace {
+
+/// @p m's 3x3, with no translation.
+Matrix44f LinearOf(const Matrix44f& m) {
+    Matrix44f out = Matrix44f::identity();
+    for (i32 r = 0; r < 3; ++r)
+        for (i32 c = 0; c < 3; ++c)
+            out.data[r][c] = m.data[r][c];
+    return out;
+}
+
+} // namespace
+
+const char* RigReposeRefusal(const wem::Model& model) {
+    // The repose writes a pivot rig's rest alone (`Rebind`), and only there is
+    // a node's skin the pivot form the move keeps.
+    return model.nodes.rig == wem::RigConvention::PivotRelative ? nullptr : "edit.rigging.repose_pivot";
+}
+
+RigReposeMove BeginRigReposeMove(const wem::Model& model, const NodePose& press, std::span<const u32> nodes) {
+    RigReposeMove move;
+    const wem::NodeTree& tree = model.nodes;
+    if (RigReposeRefusal(model) || press.skin.size() != tree.size())
+        return move;
+    std::vector<u32> held;
+    for (const u32 node : nodes)
+        if (node < tree.size() && ReposeHolds(model, node))
+            held.push_back(node);
+    move.rest = BeginRigMove(tree, held);
+    for (const u32 node : move.rest.moved) {
+        const Matrix44f& skin = press.skin[node];
+        const u32 parent = tree.nodes[node].parent;
+        const Matrix44f above = parent < tree.size() && parent != node ? press.skin[parent] : Matrix44f::identity();
+        move.inverseLinear.push_back(Matrix44f::inverse(LinearOf(skin)));
+        move.turn.push_back(LinearOf(skin * Matrix44f::inverse(above)));
+        move.base.push_back(ReposeDeltaOf(model, node));
+        move.sources.push_back(ReposeSourceOf(model, node));
+    }
+    CaptureSkinNodes(move.capture, model, move.rest.moved);
+    return move;
+}
+
+void ApplyRigReposeMove(wem::Model& model, const RigReposeMove& move, const Vector3f& step) {
+    const RigMove& rest = move.rest;
+    if (rest.empty() || move.turn.size() != rest.moved.size())
+        return;
+    // No slot is a pose at the rest, where every turn is the identity and no
+    // delta has anything to take up.
+    const bool posed = ReposeSlotOf(model) != wem::kInvalidIndex;
+    std::vector<Matrix44f> targets(rest.moved.size());
+    for (usize i = 0; i < rest.moved.size(); ++i) {
+        const Vector3f shift = whiteout::transform_point(step, move.inverseLinear[i]);
+        targets[i] = rest.movedWorld[i] * Matrix44f::translation(shift);
+        if (!posed)
+            continue;
+        wem::PoseDelta delta = move.base[i];
+        delta.translation = move.base[i].translation + whiteout::transform_point(shift, move.turn[i]) - shift;
+        WriteReposeDelta(model, rest.moved[i], delta, delta == move.base[i] ? move.sources[i] : wem::TPoseSource::You);
+    }
+    ApplyRigMove(model.nodes, rest, targets);
 }
 
 SkinSetupEdit ResetReposeJoint(wem::Model& model, u32 node) {

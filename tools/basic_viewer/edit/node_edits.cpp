@@ -314,6 +314,57 @@ NodeRestEdit SetNodeLocals(NodeTree& tree, const std::vector<u32>& nodes,
     });
 }
 
+RigMove BeginRigMove(const NodeTree& tree, std::span<const u32> nodes) {
+    RigMove move;
+    std::vector<u8> in(tree.size(), 0);
+    for (const u32 node : nodes)
+        if (node < tree.size())
+            in[node] = 1;
+    for (u32 node = 0; node < tree.size(); ++node)
+        if (in[node]) {
+            move.moved.push_back(node);
+            move.movedWorld.push_back(wem::ToMatrix(tree.worldBind(node)));
+        }
+    for (const u32 node : move.moved)
+        for (const u32 child : tree.children(node))
+            if (!in[child])
+                move.kept.push_back(child);
+    std::sort(move.kept.begin(), move.kept.end());
+    for (const u32 child : move.kept)
+        move.keptWorld.push_back(wem::ToMatrix(tree.worldBind(child)));
+    return move;
+}
+
+NodeRestEdit ApplyRigMove(NodeTree& tree, const RigMove& move, std::span<const Matrix44f> targets) {
+    if (move.empty() || targets.size() != move.moved.size())
+        return {};
+    // Ascending, so a parent stands where it goes before a child is solved
+    // against it: parents precede children (tree.h).
+    std::vector<std::pair<u32, Matrix44f>> places;
+    for (usize i = 0; i < move.moved.size(); ++i)
+        places.emplace_back(move.moved[i], targets[i]);
+    for (usize i = 0; i < move.kept.size(); ++i)
+        places.emplace_back(move.kept[i], move.keptWorld[i]);
+    std::sort(places.begin(), places.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<u32> edited;
+    edited.reserve(places.size());
+    for (const auto& [node, world] : places)
+        edited.push_back(node);
+    return ApplyToSubtrees(tree, move.moved, edited, [&] {
+        for (const auto& [node, world] : places)
+            tree.nodes[node].local =
+                wem::FromMatrix(world * Matrix44f::inverse(wem::ToMatrix(EffectiveParentBind(tree, node))));
+    });
+}
+
+NodeRestEdit ApplyRigMove(NodeTree& tree, const RigMove& move, const Matrix44f& delta) {
+    std::vector<Matrix44f> targets;
+    targets.reserve(move.movedWorld.size());
+    for (const Matrix44f& world : move.movedWorld)
+        targets.push_back(world * delta);
+    return ApplyRigMove(tree, move, targets);
+}
+
 // ---- Properties -------------------------------------------------------------
 
 NodeProps CaptureNodeProps(const NodeTree& tree, u32 node) {
@@ -776,8 +827,12 @@ NodeCopyEdit CopyNodes(NodeTree& tree, const std::vector<u32>& nodes,
         if (parent < copyOf.size() && copyOf[parent] != wem::kInvalidNode)
             copy.parent = copyOf[parent];
         copy.name = CopyName(tree, copy, mirror.has_value());
-        if (mirror)
+        if (mirror) {
             MirrorPayload(copy.payload, *mirror);
+            // A tip in the node's frame mirrors as a point does: the copy's
+            // turn is the source's conjugated by the same reflection.
+            copy.display.tip = MirroredPoint(copy.display.tip, *mirror);
+        }
         // The rig record comes along (EDIT_MODE_AUTO_IK_PLAN.md A2): a rider
         // copied with what it rides rides the copy, and a copy mirrored across
         // the figure's left-right plane is the other side.

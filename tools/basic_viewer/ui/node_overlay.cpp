@@ -318,7 +318,10 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
         // hidden one is already out through `visible`.
         pick.pickable = point.onScreen && point.visible && !view.frozen.Contains(point.node);
         const u32 parent = tree.nodes[point.node].parent;
-        pick.parentSlot = parent < tree.size() ? byNode_[parent] : edit::kNoPick;
+        // A node no link joins to its parent has no segment to click
+        // (EDIT_MODE_RIGGING_DESIGN.md §3).
+        pick.parentSlot = parent < tree.size() && tree.nodes[point.node].display.linked ? byNode_[parent]
+                                                                                         : edit::kNoPick;
         // The link is clicked as whoever node_shapes draws it for — the parent
         // when it is the parent's body — and a body is clickable across the
         // fin drawn for it: the same owner, the same width, asked for rather
@@ -333,8 +336,11 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
             const Vector3f from = points_[pick.parentSlot].world;
             const f32 length = (point.world - from).length();
             const Vector3f mid = (from + point.world) * 0.5f;
-            const f32 unit = points_[byNode_[segment.owner]].unit;
-            pick.linkRadius = edit::BoneFinWidth(length, unit) * tools::PixelsPerUnit(camera_, mid);
+            const NodePoint& owner = points_[byNode_[segment.owner]];
+            const f32 pixel = tools::WorldSizeForPixels(camera_, mid, 1.0f);
+            pick.linkRadius = edit::BoneBodyWidth(tree.nodes[segment.owner], length, owner.unit,
+                                                  edit::FrameScale(owner.frame), pixel) *
+                              tools::PixelsPerUnit(camera_, mid);
         }
         picks_.push_back(pick);
     }
@@ -866,6 +872,13 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
                     i18n::tr("edit.node.no_rest_rotation"));
         return false;
     }
+    // Rigging (EDIT_MODE_RIGGING_DESIGN.md §1): the plate says the children
+    // stay, or why the press would do nothing.
+    if (Rigging(session) && drag_ == Drag::None) {
+        DrawRiggingPlate(dl, session, ImVec2(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f));
+        if (RiggingRefusal(session))
+            return false;
+    }
 
     tools::GizmoFrame frame;
     frame.origin = aim ? aim->world : anchor.world;
@@ -968,10 +981,18 @@ bool NodeOverlay::RunReposeGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::Edit
     // nothing (a camera, or a tool Reposing has no gesture for), and the gizmo
     // is dimmed there, as a refused key drag's is.
     const bool idle = !reposeDragging_ && drag_ == Drag::None;
-    const edit::ReposeDrag plan =
-        idle ? PlanRepose(session, session.Selection().Nodes(), primary, false) : edit::ReposeDrag{};
-    options.dimmed = idle && !plan.active();
+    // Rigging under the pose moves the joint alone (RIGGING §1), and takes no
+    // plan: its plate is its own.
+    const bool rigging = Rigging(session);
+    const char* refusal = rigging ? RiggingRefusal(session) : nullptr;
+    const edit::ReposeDrag plan = idle && !rigging ? PlanRepose(session, session.Selection().Nodes(), primary, false)
+                                                   : edit::ReposeDrag{};
+    options.dimmed = idle && (rigging ? refusal != nullptr : !plan.active());
+    if (rigging && refusal)
+        options.inputEnabled = false;
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, frame, options);
+    if (rigging && idle)
+        DrawRiggingPlate(dl, session, ImVec2(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f));
     if (plan.active()) {
         static constexpr const char* kPlates[] = {"edit.repose.plate.reach", "edit.repose.plate.swivel",
                                                   "edit.repose.plate.body",  "edit.repose.plate.chain",
@@ -983,7 +1004,8 @@ bool NodeOverlay::RunReposeGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::Edit
                           kHintPlate, 3.0f);
         dl->AddText(at, ui::PointerWaiting(), what);
     }
-    if (result.began && BeginReposeDrag(session, session.Selection().Nodes(), primary)) {
+    if (result.began && (rigging ? BeginRigReposeDrag(session, session.Selection().Nodes())
+                                 : BeginReposeDrag(session, session.Selection().Nodes(), primary))) {
         drag_ = Drag::Gizmo;
         moved_ = false;
     }
@@ -1040,6 +1062,20 @@ void NodeOverlay::BeginDrag(const wem::NodeTree& tree, const edit::EditSession& 
         }
     }
 
+    // Rigging moves every node picked, each alone, and keeps every child that
+    // is not (RIGGING §1): the roots are the whole pick, a camera picked by its
+    // target alone left out as above.
+    rigMove_ = {};
+    if (Rigging(session)) {
+        std::vector<u32> picked = session.Selection().Nodes();
+        if (part == edit::CameraPart::Target)
+            std::erase_if(picked, [&](u32 node) {
+                return std::find(dragTargets_.begin(), dragTargets_.end(), node) != dragTargets_.end();
+            });
+        rigMove_ = edit::BeginRigMove(tree, picked);
+        dragRoots_ = rigMove_.moved;
+    }
+
     dragWorld_.clear();
     dragParentInv_.clear();
     for (const u32 node : dragRoots_) {
@@ -1060,7 +1096,9 @@ void NodeOverlay::ApplyDrag(wem::NodeTree& tree, const Matrix44f& delta) {
     // The drag is a world-space delta in RENDER space; bring it back into the
     // document's before asking what it implies there.
     const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
-    if (!dragRoots_.empty()) {
+    if (!rigMove_.empty()) {
+        edit::ApplyRigMove(tree, rigMove_, inDocument);
+    } else if (!dragRoots_.empty()) {
         std::vector<wem::Transform> locals;
         locals.reserve(dragRoots_.size());
         for (usize i = 0; i < dragRoots_.size(); ++i)
@@ -1094,6 +1132,7 @@ void NodeOverlay::EndDrag(wem::NodeTree& tree, edit::EditSession& session) {
 }
 
 void NodeOverlay::CancelDrag() {
+    rigMove_ = {};
     dragRoots_.clear();
     dragWorld_.clear();
     dragParentInv_.clear();
@@ -1390,6 +1429,56 @@ bool NodeOverlay::BeginReposeDrag(edit::EditSession& session, std::span<const u3
     return true;
 }
 
+bool NodeOverlay::Rigging(const edit::EditSession& session) const {
+    return !animating_ && !skinning_ && session.Gizmo().rigging;
+}
+
+const char* NodeOverlay::RiggingRefusal(const edit::EditSession& session) const {
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree)
+        return nullptr;
+    // A pivot rig's joint has no rest turn of its own to give it.
+    if (session.Gizmo().tool == edit::TransformTool::Rotate && tree->rig == wem::RigConvention::PivotRelative)
+        return "edit.rigging.no_turn";
+    if (Reposing(session)) {
+        if (session.Gizmo().tool == edit::TransformTool::Rotate)
+            return "edit.rigging.no_turn";
+        return edit::RigReposeRefusal(session.Document().models[session.ModelIndex()]);
+    }
+    return nullptr;
+}
+
+void NodeOverlay::DrawRiggingPlate(ImDrawList* dl, const edit::EditSession& session, ImVec2 at) const {
+    const char* refusal = RiggingRefusal(session);
+    const char* what = i18n::tr(refusal ? refusal : "edit.rigging.plate");
+    const ImVec2 size = ImGui::CalcTextSize(what);
+    dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f), kHintPlate,
+                      3.0f);
+    dl->AddText(at, refusal ? kRefused : ui::PointerWaiting(), what);
+}
+
+bool NodeOverlay::BeginRigReposeDrag(edit::EditSession& session, std::span<const u32> nodes) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (model >= document.models.size() || RiggingRefusal(session))
+        return false;
+    const edit::NodePose press = edit::PoseRepose(document, model);
+    rigRepose_ = edit::BeginRigReposeMove(document.models[model], press, nodes);
+    if (rigRepose_.rest.empty())
+        return false;
+    const wem::NodeTree& tree = document.models[model].nodes;
+    rigReposeBefore_ = edit::CaptureNodeRests(tree, edit::NodesTouchedBy(tree, rigRepose_.rest.moved));
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    docToRender_ = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale, document.space)
+                         : Matrix44f::identity();
+    renderToDoc_ = Matrix44f::inverse(docToRender_);
+    reposeDragging_ = true;
+    rigReposing_ = true;
+    reposeSerial_ = session.Serial();
+    ctx_.app.Edit().Repose().gesturing = true;
+    return true;
+}
+
 void NodeOverlay::ApplyReposeDrag(edit::EditSession& session, const Matrix44f& delta) {
     if (!reposeDragging_)
         return;
@@ -1397,6 +1486,15 @@ void NodeOverlay::ApplyReposeDrag(edit::EditSession& session, const Matrix44f& d
     const u32 model = session.ModelIndex();
     if (model >= document.models.size())
         return;
+    if (rigReposing_) {
+        // The drag's own step, in the document: Rigging under the pose moves
+        // and never turns.
+        const Matrix44f inDocument = docToRender_ * delta * renderToDoc_;
+        edit::ApplyRigReposeMove(document.models[model], rigRepose_,
+                                 Vector3f{inDocument.data[3][0], inDocument.data[3][1], inDocument.data[3][2]});
+        session.MarkWritten();
+        return;
+    }
     // PageUp and PageDown change a chain's length mid-drag, as in Animations:
     // planned again over the same press, which took the longest chain's joints.
     edit::AutoIkDrag& plan = reposeGesture_.drag.plan;
@@ -1420,6 +1518,22 @@ void NodeOverlay::EndReposeDrag(edit::EditSession& session) {
         CancelReposeDrag();
         return;
     }
+    if (rigReposing_) {
+        // The rest and the pose moved together, and undo together.
+        wem::Model& owner = session.Document().models[model];
+        edit::NodeRestEdit rest = edit::MakeRestEdit(std::move(rigReposeBefore_), owner.nodes);
+        edit::SkinSetupEdit pose = edit::MakeSkinSetupEdit(owner, std::move(rigRepose_.capture));
+        if (!rest.empty() || !pose.empty()) {
+            session.BeginGroup(i18n::tr("edit.rigging"));
+            session.Commit(std::move(rest));
+            session.Commit(std::move(pose));
+            session.EndGroup();
+        }
+        ctx_.app.Edit().ScoreTPose();
+        session.MarkWritten();
+        ForgetReposeDrag();
+        return;
+    }
     edit::SkinSetupEdit step = edit::EndReposeGesture(session.Document(), model, reposeGesture_);
     if (!step.empty())
         session.Commit(std::move(step));
@@ -1434,7 +1548,15 @@ void NodeOverlay::CancelReposeDrag() {
     if (Document* doc = ReposeDocument()) {
         edit::EditSession& session = *doc->state.edit;
         const u32 model = session.ModelIndex();
-        if (model < session.Document().models.size()) {
+        if (model < session.Document().models.size() && rigReposing_) {
+            // Rigging's: the rest and the deltas as the press found them.
+            wem::Model& owner = session.Document().models[model];
+            edit::RestoreNodeRest(owner.nodes, rigReposeBefore_);
+            const edit::SkinSetupEdit pose = edit::MakeSkinSetupEdit(owner, std::move(rigRepose_.capture));
+            if (!pose.empty())
+                edit::Undo(session.Document(), pose, model);
+            session.MarkWritten();
+        } else if (model < session.Document().models.size()) {
             // Back to the press by the entry the gesture would have made,
             // undone: the capture is what was there, the slot a first
             // gesture made included.
@@ -1453,6 +1575,9 @@ void NodeOverlay::ForgetReposeDrag() {
             doc->state.repose->gesturing = false;
     reposeDragging_ = false;
     reposeGesture_ = {};
+    rigReposing_ = false;
+    rigRepose_ = {};
+    rigReposeBefore_.clear();
     moved_ = false;
 }
 
@@ -1874,8 +1999,11 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             // Armed, a press on a selected marker under Move is a gesture on
             // the pending pose; under Rotate it only selects.
             if (reposeHeld) {
+                // Rigging moves the posed joint alone (RIGGING §1).
                 if (reposeArmed && session.Gizmo().tool == edit::TransformTool::Move && !pressRemove_ &&
-                    selection.Contains(hovered_) && BeginReposeDrag(session, selection.Nodes(), hovered_)) {
+                    selection.Contains(hovered_) &&
+                    (Rigging(session) ? BeginRigReposeDrag(session, selection.Nodes())
+                                      : BeginReposeDrag(session, selection.Nodes(), hovered_))) {
                     drag_ = Drag::Repose;
                     lastScreenDelta_ = Vector3f{0, 0, 0};
                     grabOrigin_ = points_[byNode_[hovered_]].world;

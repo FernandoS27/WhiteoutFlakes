@@ -9,6 +9,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_create.h"
+#include "edit/node_limbs.h"
 #include "edit/node_shapes.h"
 #include "edit/profile_edits.h"
 #include "edit/profile_mask.h"
@@ -915,6 +916,7 @@ void NodeInspector::BuildKindForm(edit::EditSession& session, wem::NodeTree& tre
 
 void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree, u32 node) {
     GuardGesture(session, tree, node);
+    EndDisplayGesture(session, tree);
 
     ImGui::Spacing();
     ImGui::PushItemWidth(-kLabelWidth);
@@ -936,6 +938,7 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
         BuildFlags(session, tree, node);
     if (!leads)
         kindForm();
+    BuildDisplay(session, tree, node);
     BuildConstraints(session, tree, node);
     ImGui::PopItemWidth();
 }
@@ -1094,7 +1097,15 @@ void NodeInspector::BuildTransform(edit::EditSession& session, wem::NodeTree& tr
     TrackGesture(session, tree, node, Gesture::Rest);
 
     if (write) {
-        edit::SetNodeLocal(tree, node, local);
+        if (session.Gizmo().rigging) {
+            // Rigging (EDIT_MODE_RIGGING_DESIGN.md §1): the children keep
+            // where they stand.
+            const edit::RigMove move = edit::BeginRigMove(tree, std::span<const u32>(&node, 1));
+            const Matrix44f target = wem::ToMatrix(local) * wem::ToMatrix(edit::EffectiveParentBind(tree, node));
+            edit::ApplyRigMove(tree, move, std::span<const Matrix44f>(&target, 1));
+        } else {
+            edit::SetNodeLocal(tree, node, local);
+        }
         session.MarkWritten();
     }
 
@@ -1133,6 +1144,202 @@ void NodeInspector::BuildFlags(edit::EditSession& session, wem::NodeTree& tree, 
     edit::NodeProps props = edit::CaptureNodeProps(tree, node);
     props.flags = flags;
     CommitProps(session, tree, node, std::move(props));
+}
+
+namespace {
+
+/// A bone's own fields of the display section: its size, a box's taper, the
+/// fins and the length of a body no linked child ends. @p write sets one
+/// field over the selection.
+template <class Write>
+void BoneDisplayFields(const wem::NodeTree& tree, u32 node, const wem::NodeDisplay& shown, Write&& write) {
+    // Model units; 0 is the length's own, as an untouched bone has it.
+    f32 width = shown.width;
+    if (ImGui::DragFloat(T("edit.display.width"), &width, 0.01f, 0.0f, FLT_MAX, width > 0.0f ? "%.3f" : T("edit.display.auto")))
+        write([&](wem::NodeDisplay& d, u32) { d.width = std::max(width, 0.0f); });
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.display.width.tip"));
+    f32 height = shown.height;
+    if (ImGui::DragFloat(T("edit.display.height"), &height, 0.01f, 0.0f, FLT_MAX,
+                         height > 0.0f ? "%.3f" : T("edit.display.as_width")))
+        write([&](wem::NodeDisplay& d, u32) { d.height = std::max(height, 0.0f); });
+    ImGui::BeginDisabled(shown.shape != wem::BoneShape::Box);
+    f32 taper = shown.taper * 100.0f;
+    if (ImGui::SliderFloat(T("edit.display.taper"), &taper, 0.0f, 100.0f, "%.0f %%"))
+        write([&](wem::NodeDisplay& d, u32) { d.taper = std::clamp(taper / 100.0f, 0.0f, 1.0f); });
+    ImGui::EndDisabled();
+
+    // Max's fins: side, front and back, and how far they stand off.
+    static constexpr std::pair<const char*, u8> kFins[] = {{"edit.display.fin.side", wem::kBoneFinSide},
+                                                           {"edit.display.fin.front", wem::kBoneFinFront},
+                                                           {"edit.display.fin.back", wem::kBoneFinBack}};
+    for (usize i = 0; i < std::size(kFins); ++i) {
+        if (i > 0)
+            ImGui::SameLine();
+        bool on = (shown.fins & kFins[i].second) != 0;
+        if (ImGui::Checkbox(T(kFins[i].first), &on)) {
+            const u8 bit = kFins[i].second;
+            write([&](wem::NodeDisplay& d, u32) {
+                d.fins = static_cast<u8>(on ? d.fins | bit : d.fins & ~bit);
+                // A fin switched on with no size stands out a quarter of the
+                // width, so it is seen.
+                if (on && d.finSize <= 0.0f)
+                    d.finSize = std::max(d.width, 0.01f) * 0.25f;
+            });
+        }
+    }
+    ImGui::BeginDisabled(shown.fins == 0);
+    f32 finSize = shown.finSize;
+    if (ImGui::DragFloat(T("edit.display.fin_size"), &finSize, 0.01f, 0.0f, FLT_MAX, "%.3f"))
+        write([&](wem::NodeDisplay& d, u32) { d.finSize = std::max(finSize, 0.0f); });
+    ImGui::EndDisabled();
+
+    // The length of a body no linked child ends; one that has a child runs
+    // to it.
+    const bool toChild = edit::BodyChildOf(tree, node) < tree.size();
+    ImGui::BeginDisabled(toChild);
+    f32 length = shown.tip.length();
+    if (ImGui::DragFloat(T("edit.display.length"), &length, 0.05f, 0.0f, FLT_MAX, length > 0.0f ? "%.3f" : T("edit.display.none")))
+        write([&](wem::NodeDisplay& d, u32 bone) { d.tip = edit::TipAtLength(tree, bone, std::max(length, 0.0f)); });
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T(toChild ? "edit.display.length.child" : "edit.display.length.tip"));
+}
+
+/// A helper's own fields (EDIT_MODE_RIGGING_DESIGN.md §8): its size end to
+/// end, the axis a flat shape faces, and a star's points.
+template <class Write>
+void HelperDisplayFields(const wem::HelperDisplay& shown, Write&& write) {
+    const bool flat = shown.shape == wem::HelperShape::Square || shown.shape == wem::HelperShape::Circle ||
+                      shown.shape == wem::HelperShape::Star;
+    const auto size = [&](const char* key, f32 value, const char* zero, f32 wem::HelperDisplay::*field) {
+        if (ImGui::DragFloat(T(key), &value, 0.01f, 0.0f, FLT_MAX, value > 0.0f ? "%.3f" : T(zero)))
+            write([&](wem::NodeDisplay& d, u32) { d.helper.*field = std::max(value, 0.0f); });
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", T("edit.display.size.tip"));
+    };
+    size("edit.display.width", shown.width, "edit.display.auto", &wem::HelperDisplay::width);
+    size("edit.display.length", shown.length, "edit.display.as_width", &wem::HelperDisplay::length);
+    ImGui::BeginDisabled(flat);
+    size("edit.display.height", shown.height, "edit.display.as_width", &wem::HelperDisplay::height);
+    ImGui::EndDisabled();
+
+    ImGui::BeginDisabled(!flat);
+    i32 facing = std::min<i32>(shown.facing, 2);
+    if (ImGui::Combo(T("edit.display.facing"), &facing, "X\0Y\0Z\0"))
+        write([&](wem::NodeDisplay& d, u32) { d.helper.facing = static_cast<u8>(facing); });
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("edit.display.facing.tip"));
+
+    ImGui::BeginDisabled(shown.shape != wem::HelperShape::Star);
+    i32 points = std::clamp<i32>(shown.points, 3, 32);
+    if (ImGui::SliderInt(T("edit.display.points"), &points, 3, 32))
+        write([&](wem::NodeDisplay& d, u32) { d.helper.points = static_cast<u8>(std::clamp(points, 3, 32)); });
+    f32 inner = shown.inner * 100.0f;
+    if (ImGui::SliderFloat(T("edit.display.inner"), &inner, 5.0f, 100.0f, "%.0f %%"))
+        write([&](wem::NodeDisplay& d, u32) { d.helper.inner = std::clamp(inner / 100.0f, 0.05f, 1.0f); });
+    ImGui::EndDisabled();
+}
+
+} // namespace
+
+void NodeInspector::EndDisplayGesture(edit::EditSession& session, const wem::NodeTree& tree) {
+    if (!displayGesture_ || ImGui::IsAnyItemActive())
+        return;
+    displayGesture_ = false;
+    if (displaySession_ == session.Serial())
+        session.Commit(edit::MakeDisplayEdit(tree, displayBefore_));
+    displayBefore_.clear();
+}
+
+void NodeInspector::BuildDisplay(edit::EditSession& session, wem::NodeTree& tree, u32 node) {
+    const wem::NodeKind kind = tree.nodes[node].kind;
+    if (kind != wem::NodeKind::Bone && kind != wem::NodeKind::Helper)
+        return;
+    const bool helper = kind == wem::NodeKind::Helper;
+    std::vector<u32> nodes;
+    for (const u32 picked : session.Selection().Nodes())
+        if (picked < tree.size() && tree.nodes[picked].kind == kind)
+            nodes.push_back(picked);
+    if (nodes.empty())
+        return;
+    ImGui::SeparatorText(T(helper ? "edit.display.helper_section" : "edit.display.section"));
+    const wem::NodeDisplay shown = tree.nodes[node].display;
+    // One field, written to every selected node of the kind, the rest of each
+    // one's record left as it was. The first write of a gesture captures them all.
+    const auto write = [&](auto&& set) {
+        if (!displayGesture_) {
+            displayBefore_ = edit::CaptureDisplays(tree, nodes);
+            displayGesture_ = true;
+            displaySession_ = session.Serial();
+        }
+        for (const u32 one : nodes) {
+            wem::NodeDisplay& display = tree.nodes[one].display;
+            set(display, one);
+            display.source = wem::DisplaySource::You;
+        }
+        session.MarkWritten();
+    };
+
+    if (helper) {
+        static constexpr const char* kHelperKeys[] = {
+            "edit.display.shape.box",  "edit.display.shape.square", "edit.display.shape.circle",
+            "edit.display.shape.sphere", "edit.display.shape.star", "edit.display.shape.cross",
+            "edit.display.shape.diamond"};
+        i32 shape = static_cast<i32>(shown.helper.shape);
+        if (ui::KeyCombo(T("edit.display.shape"), shape, kHelperKeys))
+            write([&](wem::NodeDisplay& d, u32) { d.helper.shape = static_cast<wem::HelperShape>(shape); });
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.display.helper.tip"));
+    } else {
+        static constexpr const char* kShapeKeys[] = {"edit.display.shape.fin", "edit.display.shape.box",
+                                                     "edit.display.shape.stick"};
+        i32 shape = static_cast<i32>(shown.shape);
+        if (ui::KeyCombo(T("edit.display.shape"), shape, kShapeKeys))
+            write([&](wem::NodeDisplay& d, u32) { d.shape = static_cast<wem::BoneShape>(shape); });
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.display.shape.tip"));
+    }
+
+    // The kind's ink, or one of the node's own.
+    bool own = shown.color != 0;
+    if (ImGui::Checkbox(T("edit.display.own_color"), &own))
+        write([&](wem::NodeDisplay& d, u32) { d.color = own ? edit::NodeKindColorRgba(tree.nodes[node]) | 0xFF000000u : 0u; });
+    if (own) {
+        ImGui::SameLine();
+        f32 rgb[3] = {static_cast<f32>(shown.color & 0xFFu) / 255.0f,
+                      static_cast<f32>((shown.color >> 8) & 0xFFu) / 255.0f,
+                      static_cast<f32>((shown.color >> 16) & 0xFFu) / 255.0f};
+        if (ImGui::ColorEdit3("##displaycolor", rgb, ImGuiColorEditFlags_NoInputs))
+            write([&](wem::NodeDisplay& d, u32) {
+                const auto byte = [](f32 v) { return static_cast<u32>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+                d.color = byte(rgb[0]) | (byte(rgb[1]) << 8) | (byte(rgb[2]) << 16) | 0xFF000000u;
+            });
+    }
+
+    if (helper)
+        HelperDisplayFields(shown.helper, write);
+    else
+        BoneDisplayFields(tree, node, shown, write);
+
+    const bool rooted = tree.nodes[node].parent < tree.size();
+    ImGui::BeginDisabled(!rooted);
+    bool linked = shown.linked;
+    if (ImGui::Checkbox(T("edit.display.linked"), &linked))
+        write([&](wem::NodeDisplay& d, u32) { d.linked = linked; });
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", T("edit.display.linked.tip"));
+
+    if (helper)
+        return;
+    if (ImGui::Button(T("edit.display.fit"))) {
+        EndDisplayGesture(session, tree);
+        session.Commit(edit::FitDisplayToSkin(session.Document().models[session.ModelIndex()], nodes));
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.display.fit.tip"));
 }
 
 // ---- Gestures ---------------------------------------------------------------

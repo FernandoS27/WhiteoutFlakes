@@ -46,6 +46,7 @@ enum class Hotkey : u16 {
     Move,
     Rotate,
     Scale,
+    Rigging,
     // View
     Hide,
     Isolate,

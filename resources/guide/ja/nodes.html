@@ -342,7 +342,7 @@
 
 <h2 id="for">用途</h2>
 <p>ビューは、すべてのノードをモデルの上に重ねて描きます。クリックするとノードが 1 つ選ばれ、パネルの<span class="ui">編集</span>タブに、それが何であるかが表示されます。<span class="ui">識別</span>の下に名前、種類、親があり、<span class="ui">レスト変換</span>の下に静止時の位置、続いて<span class="ui">フラグ</span>、そのあとにその種類のフォームがあります。ライト、カメラ、エミッター、イベント、コリジョン形状には、それぞれ固有のフィールドがそこにあります。</p>
-<p>このワークスペースで設定するのは、<strong>静止ポーズ</strong>です。つまり、アニメーションが動かしていないときに、各ノードがどこにあるかです。<span class="ui">移動</span>と<span class="ui">回転</span>は、スキンの下でスケルトンをずらし、メッシュは元の位置に留まります。関節を動かして、メッシュも一緒に動かすには、<span class="ui">ポーズ付け</span>をオンにします。時間に沿って動かすには、<a href="animations.html">アニメーション</a>に移ります。そこでは、同じギズモが代わりにキーを書き込みます。</p>
+<p>このワークスペースで設定するのは、<strong>静止ポーズ</strong>です。つまり、アニメーションが動かしていないときに、各ノードがどこにあるかです。<span class="ui">移動</span>と<span class="ui">回転</span>は、スキンの下でスケルトンをずらし、メッシュは元の位置に留まります。関節を動かして、メッシュも一緒に動かすには、<span class="ui">ポーズ付け</span>をオンにします。時間に沿って動かすには、<a href="animations.html">アニメーション</a>に移ります。そこでは、同じギズモが代わりにキーを書き込みます。関節だけを動かし、子を元の位置に残すには、<span class="ui">リギング</span>（<kbd>B</kbd>）をオンにします。<span class="ui">ポーズ付け</span>がオンのときにも使え、その場合はポーズの中の関節を動かし、ポーズを付けたメッシュはそのまま残します。</p>
 
 <h2 id="controls">特に重要なコントロール</h2>
 <div class="tw">
@@ -357,6 +357,7 @@
       <tr><td><span class="ui">サブツリー</span></td><td>選択したノードの下にぶら下がっているものを、すべて追加します。ノードを <kbd>Shift</kbd> クリックすると、そのノードについて同じことをします。</td><td></td></tr>
       <tr><td>矢印キー</td><td>選択を、親、最初の子、または前後の兄弟へ移します。<kbd>Ctrl</kbd> を押していると、移った先のノードが、代わりに選択へ追加されます。</td><td class="keys"><kbd>上矢印</kbd> <kbd>下矢印</kbd><br><kbd>左矢印</kbd> <kbd>右矢印</kbd></td></tr>
       <tr><td><span class="ui">ポーズ付け</span></td><td>ポーズ付け：任意のノードを移動・回転するとメッシュが追従します。ポーズが整ったら静止ポーズにします。Tポーズツールはこの中にあります。</td><td></td></tr>
+      <tr><td><span class="ui">リギング</span></td><td>リギング: 移動は選択したノードだけを動かします。子は元の位置に残り、メッシュも動きません。ポーズ付けがオンのときは、ポーズを付けた関節の位置を動かし、ポーズを付けたメッシュとその子はそのまま残ります。</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">深度</span></td><td>スケルトンがモデル越しにどう見えるか。<span class="ui">遮蔽</span>、<span class="ui">ゴースト</span>、<span class="ui">透視</span>のいずれかです。キーを押すたびに、この 3 つが順に切り替わります。</td><td class="keys"><kbd>X</kbd></td></tr>
       <tr><td><span class="ui">押している間だけ分離</span></td><td>キーを押している間、選択したノードだけを表示します。</td><td class="keys"><kbd>Q</kbd></td></tr>
     </tbody>
@@ -368,6 +369,8 @@
   <li><strong>どの種類を描くか。</strong>リグ全体を表示すると、ノードでごった返します。<a href="navigation.html#menu-modes">ビューバー</a>の 3 つ目のプレートで、ノードの種類ごとのオンとオフ、名前、<span class="ui">深度</span>を切り替えられるので、ボーンがアタッチメントポイントに埋もれることはありません。ホイールの<span class="ui">表示</span>メニューには、それらに加えて、<span class="ui">無関係を暗く</span>や<span class="ui">選択をフォーカス</span>など、さらにいくつかの項目があります。</li>
   <li><strong><span class="ui">座標系</span>。</strong><span class="ui">ローカル</span>はノードを自身の軸に沿って、<span class="ui">親</span>は親の軸に沿って、<span class="ui">ワールド</span>はモデルの軸に沿って動かします。</li>
   <li><strong><span class="ui">非表示</span>と<span class="ui">フリーズ</span></strong>。<span class="ui">識別</span>の下にある 2 つのチェックです。非表示のノードは描かれません。フリーズしたノードはグレーで描かれ、選べなくなるので、隣のノードを狙ったクリックの邪魔になりません。どちらもビューに関するもので、モデルには書き込まれません。</li>
+  <li><strong><span class="ui">ボーンの表示</span>。</strong>ボーンの<span class="ui">編集</span>タブには、3ds Max のボーンオブジェクトのように、描き方のセクションがあります。<span class="ui">形状</span>、独自の色、<span class="ui">幅</span>、<span class="ui">高さ</span>、<span class="ui">テーパー</span>、フィン、そして<span class="ui">親につなぐ</span>かどうかです。どのフィールドも、選択したすべてのボーンを変えます。モデルを開くと、親と頂点を共有しないボーンは独立し、各ボーンは動かす頂点の大きさになります。そのため、舌のボーンは舌と同じ大きさです。<span class="ui">スキンに合わせる</span>は、選択したボーンにこの 2 つをもう一度行います。.wem にはすべて保存されますが、書き出したファイルには何も含まれません。</li>
+  <li><strong><span class="ui">ヘルパーの表示</span>。</strong>ヘルパーの<span class="ui">編集</span>タブにも、描かれるギズモを決める同じようなセクションがあります。3ds Max のダミーのような<span class="ui">ボックス</span>、<span class="ui">正方形</span>、<span class="ui">円</span>、<span class="ui">球</span>、<span class="ui">星</span>、<span class="ui">クロス</span>、<span class="ui">ダイヤモンド</span>から選び、独自の色も付けられます。<span class="ui">自動</span>では画面上の大きさが一定です。<span class="ui">幅</span>、<span class="ui">長さ</span>、<span class="ui">高さ</span>を入れると、モデル内の大きさになります。正方形・円・星は、<span class="ui">向き</span>で選んだ軸に垂直に平らに置かれます。ボーンと同じく、.wem にはすべて保存されますが、書き出したファイルには何も含まれません。</li>
   <li><strong><span class="ui">プロファイル</span>。</strong>複数のプロファイルを持つドキュメントでは、<span class="ui">編集</span>タブのこのセクションに、そのノードがどのプロファイル向けに書き込まれるかが示されます。<a href="profiles.html">プロファイル</a>を参照してください。</li>
 </ul>
 

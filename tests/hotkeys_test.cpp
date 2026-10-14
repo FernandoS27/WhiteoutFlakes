@@ -81,6 +81,7 @@ constexpr const char* kShippedDefaults =
     "move=W\n"
     "rotate=E\n"
     "scale=R\n"
+    "rigging=B\n"
     "hide=H\n"
     "isolate=Shift+H\n"
     "show_all=Ctrl+H\n"

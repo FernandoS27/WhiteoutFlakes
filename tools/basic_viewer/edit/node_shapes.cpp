@@ -117,43 +117,111 @@ struct Pen {
     }
 };
 
+/// The two directions a bone's body is squared against, across @p axis: its
+/// height along the node's own Z, or its Y where the bone runs within a
+/// dozen degrees of Z, so the body turns with the bone (RIGGING §5).
+void BodyBasis(const Matrix44f& frame, const Vector3f& axis, Vector3f* across, Vector3f* up) {
+    Vector3f height = AxisOf(frame, 2);
+    height = height - axis * height.dot(axis);
+    if (height.length_squared() < 0.04f) {
+        height = AxisOf(frame, 1);
+        height = height - axis * height.dot(axis);
+    }
+    if (height.length_squared() < 1e-8f) {
+        PerpendicularBasis(axis, across, up);
+        return;
+    }
+    *up = height.normalized();
+    *across = ::whiteout::cross(*up, axis).normalized();
+}
+
+/// One bone body's frame and size: from the joint along @p axis for @p length,
+/// @p width across, @p height up.
+struct BoneBody {
+    Vector3f from{0, 0, 0};
+    Vector3f to{0, 0, 0};
+    Vector3f axis{1, 0, 0};
+    Vector3f across{0, 1, 0};
+    Vector3f up{0, 0, 1};
+    f32 length = 0.0f;
+    f32 width = 0.0f;
+    f32 height = 0.0f;
+};
+
 /// A bone, as 3ds Max draws one: four faces from the joint out to a ring a fifth
 /// of the way along, and back in to the child.
-void Octahedron(const Pen& pen, const Vector3f& from, const Vector3f& to, f32 unit) {
-    const Vector3f delta = to - from;
-    const f32 length = delta.length();
-    if (length < 1e-5f)
-        return;
-    const Vector3f axis = delta / length;
-    Vector3f u, v;
-    PerpendicularBasis(axis, &u, &v);
-    const f32 width = BoneFinWidth(length, unit);
-    const Vector3f mid = from + axis * (length * 0.2f);
-    const Vector3f ring[4] = {mid + u * width, mid + v * width, mid - u * width, mid - v * width};
+void Octahedron(const Pen& pen, const BoneBody& body) {
+    const Vector3f mid = body.from + body.axis * (body.length * 0.2f);
+    const Vector3f u = body.across * body.width;
+    const Vector3f v = body.up * body.height;
+    const Vector3f ring[4] = {mid + u, mid + v, mid - u, mid - v};
     for (i32 i = 0; i < 4; ++i) {
-        pen.Line(from, ring[i]);
-        pen.Line(ring[i], to);
+        pen.Line(body.from, ring[i]);
+        pen.Line(ring[i], body.to);
         pen.Line(ring[i], ring[(i + 1) % 4]);
     }
+}
+
+/// Max's bone object: a box full size at the joint, narrowed by @p taper at
+/// its end — a pyramid at a taper of one.
+void BoneBox(const Pen& pen, const BoneBody& body, f32 taper) {
+    const f32 end = 1.0f - std::clamp(taper, 0.0f, 1.0f);
+    const Vector3f u = body.across * body.width;
+    const Vector3f v = body.up * body.height;
+    const Vector3f root[4] = {body.from + u + v, body.from - u + v, body.from - u - v, body.from + u - v};
+    for (i32 i = 0; i < 4; ++i)
+        pen.Line(root[i], root[(i + 1) % 4]);
+    if (end < 1e-3f) {
+        for (const Vector3f& corner : root)
+            pen.Line(corner, body.to);
+        return;
+    }
+    Vector3f tip[4];
+    for (i32 i = 0; i < 4; ++i)
+        tip[i] = body.to + (root[i] - body.from) * end;
+    for (i32 i = 0; i < 4; ++i) {
+        pen.Line(tip[i], tip[(i + 1) % 4]);
+        pen.Line(root[i], tip[i]);
+    }
+}
+
+/// Max's fins: thin plates standing @p size off the body's sides, front and
+/// back, from near the joint to near the end. @p profile is how far out the
+/// body's own surface is at a share of its length, toward the fin.
+template <class Profile>
+void BoneFins(const Pen& pen, const BoneBody& body, u8 fins, f32 size, Profile profile) {
+    if (fins == 0 || size <= 0.0f)
+        return;
+    const auto fin = [&](const Vector3f& out, bool side) {
+        constexpr f32 kAt[4] = {0.1f, 0.3f, 0.75f, 0.95f};
+        constexpr f32 kOut[4] = {0.0f, 1.0f, 0.5f, 0.0f};
+        Vector3f points[4];
+        for (i32 i = 0; i < 4; ++i)
+            points[i] = body.from + body.axis * (body.length * kAt[i]) + out * (profile(kAt[i], side) + size * kOut[i]);
+        for (i32 i = 0; i < 3; ++i)
+            pen.Line(points[i], points[i + 1]);
+    };
+    if (fins & wem::kBoneFinSide) {
+        fin(body.across, true);
+        fin(body.across * -1.0f, true);
+    }
+    if (fins & wem::kBoneFinFront)
+        fin(body.up, false);
+    if (fins & wem::kBoneFinBack)
+        fin(body.up * -1.0f, false);
 }
 
 /// A short cross across the axis at each end of a bone. The fin's four faces
 /// taper to a point at both ends and the eye reads the taper rather than the
 /// vertex, so where a bone actually begins and stops is guesswork without this.
-void EndCross(const Pen& pen, const Vector3f& from, const Vector3f& to, f32 unit) {
-    const Vector3f delta = to - from;
-    const f32 length = delta.length();
-    if (length < 1e-5f)
-        return;
-    const Vector3f axis = delta / length;
-    Vector3f u, v;
-    PerpendicularBasis(axis, &u, &v);
+void EndCross(const Pen& pen, const BoneBody& body) {
     // Narrower than the fin and capped against the bone's own length, so a
     // short bone's two crosses cannot meet in the middle and read as one mark.
-    const f32 arm = std::min(BoneFinWidth(length, unit) * 0.8f, length * 0.18f);
-    for (const Vector3f& at : {from, to}) {
-        pen.Line(at - u * arm, at + u * arm);
-        pen.Line(at - v * arm, at + v * arm);
+    const f32 arm = std::min(body.width * 0.8f, body.length * 0.18f);
+    const f32 rise = std::min(body.height * 0.8f, body.length * 0.18f);
+    for (const Vector3f& at : {body.from, body.to}) {
+        pen.Line(at - body.across * arm, at + body.across * arm);
+        pen.Line(at - body.up * rise, at + body.up * rise);
     }
 }
 
@@ -167,6 +235,80 @@ void WireBox(const Pen& pen, const Matrix44f& frame, const Vector3f& lo, const V
                                    {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
     for (const auto& e : kEdges)
         pen.Line(c[e[0]], c[e[1]]);
+}
+
+/// A helper's gizmo (RIGGING §8), in @p frame's own space: @p automatic is the
+/// half size a zero width stands for, @p floor the least half size an own one
+/// is drawn at, so a helper sized in the model never shrinks to nothing.
+void HelperGizmo(const Pen& pen, const Matrix44f& frame, const wem::HelperDisplay& helper, f32 automatic,
+                 f32 floor) {
+    const f32 w = helper.width > 0.0f ? std::max(helper.width * 0.5f, floor) : automatic;
+    const f32 l = helper.length > 0.0f ? std::max(helper.length * 0.5f, floor) : w;
+    const f32 h = helper.height > 0.0f ? std::max(helper.height * 0.5f, floor) : w;
+    const Vector3f x{w, 0, 0};
+    const Vector3f y{0, l, 0};
+    const Vector3f z{0, 0, h};
+    const auto at = [&](const Vector3f& p) { return whiteout::transform_point(p, frame); };
+    // A flat shape lies across its facing axis: its width along the first of
+    // the other two and its length along the second.
+    const Vector3f kUnit[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    const i32 facing = std::min<i32>(helper.facing, 2);
+    const Vector3f u = kUnit[facing == 0 ? 1 : 0] * w;
+    const Vector3f v = kUnit[facing == 2 ? 1 : 2] * l;
+    const auto loop = [&](const Vector3f& a, const Vector3f& b, i32 segments) {
+        Vector3f previous = at(a);
+        for (i32 i = 1; i <= segments; ++i) {
+            const f32 t = (static_cast<f32>(i) / static_cast<f32>(segments)) * 2.0f * kPi;
+            const Vector3f p = at(a * std::cos(t) + b * std::sin(t));
+            pen.Line(previous, p);
+            previous = p;
+        }
+    };
+    switch (helper.shape) {
+    case wem::HelperShape::Square: {
+        const Vector3f corner[4] = {u + v, v - u, (u + v) * -1.0f, u - v};
+        for (i32 i = 0; i < 4; ++i)
+            pen.Line(at(corner[i]), at(corner[(i + 1) % 4]));
+        break;
+    }
+    case wem::HelperShape::Circle:
+        loop(u, v, 32);
+        break;
+    case wem::HelperShape::Sphere:
+        loop(x, y, 24);
+        loop(y, z, 24);
+        loop(z, x, 24);
+        break;
+    case wem::HelperShape::Star: {
+        // Its first point up the length, as Max's star stands.
+        const i32 points = std::clamp<i32>(helper.points, 3, 32);
+        const f32 inner = std::clamp(helper.inner, 0.05f, 1.0f);
+        const i32 corners = points * 2;
+        const auto corner = [&](i32 i) {
+            const f32 t = kPi * 0.5f + static_cast<f32>(i) * kPi / static_cast<f32>(points);
+            return at((u * std::cos(t) + v * std::sin(t)) * ((i & 1) ? inner : 1.0f));
+        };
+        for (i32 i = 0; i < corners; ++i)
+            pen.Line(corner(i), corner((i + 1) % corners));
+        break;
+    }
+    case wem::HelperShape::Cross:
+        pen.Line(at(x * -1.0f), at(x));
+        pen.Line(at(y * -1.0f), at(y));
+        pen.Line(at(z * -1.0f), at(z));
+        break;
+    case wem::HelperShape::Diamond: {
+        const Vector3f tips[6] = {at(x), at(y), at(x * -1.0f), at(y * -1.0f), at(z), at(z * -1.0f)};
+        constexpr i32 kEdges[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {0, 4}, {1, 4},
+                                       {2, 4}, {3, 4}, {0, 5}, {1, 5}, {2, 5}, {3, 5}};
+        for (const auto& e : kEdges)
+            pen.Line(tips[e[0]], tips[e[1]]);
+        break;
+    }
+    default:
+        WireBox(pen, frame, Vector3f{-w, -l, -h}, Vector3f{w, l, h});
+        break;
+    }
 }
 
 void Ring(const Pen& pen, const Vector3f& centre, const Vector3f& u, const Vector3f& v, f32 radius,
@@ -797,6 +939,22 @@ f32 BoneFinWidth(f32 length, f32 unit) {
     return std::min(std::max(length * 0.12f, unit * 0.22f), length * 0.4f);
 }
 
+f32 FrameScale(const Matrix44f& frame) {
+    f32 sum = 0.0f;
+    for (i32 row = 0; row < 3; ++row)
+        sum += Vector3f{frame.data[row][0], frame.data[row][1], frame.data[row][2]}.length();
+    return sum / 3.0f;
+}
+
+f32 BoneBodyWidth(const wem::Node& node, f32 length, f32 unit, f32 scale, f32 pixel) {
+    // An own width is a size in the model, so a tongue's bone is the tongue's
+    // size at any zoom: no floor in marker units, only the one pixel that
+    // keeps it a shape.
+    if (node.display.width > 0.0f)
+        return std::max(node.display.width * scale, pixel);
+    return BoneFinWidth(length, unit);
+}
+
 const NodeInks& Inks() {
     return s_inks;
 }
@@ -809,6 +967,9 @@ void SetNodeInks(const NodeInks& inks) {
 /// share the bone's 229° hue and differ only in value, so the two families
 /// read as one at any distance; 30° puts it on the other side of neutral (§1).
 u32 NodeKindColorRgba(const wem::Node& node) {
+    // The node's own (RIGGING §2), which stands where the kind's ink stood.
+    if (node.display.color != 0)
+        return node.display.color;
     const NodeInks& inks = s_inks;
     switch (node.kind) {
     case wem::NodeKind::Bone:
@@ -919,7 +1080,8 @@ void BuildGhostLinks(const wem::NodeTree& tree, std::span<const Matrix44f> frame
         if (node >= tree.size() || node >= frames.size())
             continue;
         const u32 parent = tree.nodes[node].parent;
-        if (tree.nodes[node].kind != wem::NodeKind::Bone || parent >= frames.size())
+        if (tree.nodes[node].kind != wem::NodeKind::Bone || parent >= frames.size() ||
+            !tree.nodes[node].display.linked)
             continue;
         pen.Line(OriginOf(frames[parent]), OriginOf(frames[node]));
     }
@@ -1014,19 +1176,66 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         // leads to rather than the one it hangs off (§7). This node draws its
         // own body here, and the segment in from its parent below when that
         // one is its own.
+        // The body in this node's shape, size and fins (RIGGING §2, §5); the
+        // half width it was drawn at, or 0 for none.
+        const wem::NodeDisplay& display = node.display;
+        const f32 scale = FrameScale(here.frame);
         const auto bone = [&](const Vector3f& from, const Vector3f& to) {
-            Octahedron(pen, from, to, unit);
+            BoneBody body;
+            body.from = from;
+            body.to = to;
+            body.length = (to - from).length();
+            if (body.length < 1e-5f)
+                return 0.0f;
+            body.axis = (to - from) / body.length;
+            BodyBasis(here.frame, body.axis, &body.across, &body.up);
+            body.width = BoneBodyWidth(node, body.length, unit, scale, here.pixel);
+            body.height = display.height > 0.0f ? std::max(display.height * scale, here.pixel) : body.width;
+            switch (display.shape) {
+            case wem::BoneShape::Box:
+                BoneBox(pen, body, display.taper);
+                break;
+            case wem::BoneShape::Stick:
+                pen.Line(from, to);
+                break;
+            default:
+                Octahedron(pen, body);
+                break;
+            }
+            BoneFins(pen, body, display.fins, display.finSize * scale, [&](f32 t, bool side) {
+                const f32 half = side ? body.width : body.height;
+                switch (display.shape) {
+                case wem::BoneShape::Box:
+                    return half * (1.0f - std::clamp(display.taper, 0.0f, 1.0f) * t);
+                case wem::BoneShape::Stick:
+                    return 0.0f;
+                default:
+                    return t < 0.2f ? half * t / 0.2f : half * (1.0f - t) / 0.8f;
+                }
+            });
             // Where the bone starts and where it ends, which the fin alone does
             // not say: four faces taper to a point at each end and the eye
             // reads the taper, not the vertex (§1). A cross at each end is the
-            // cheapest mark that says "here, exactly".
-            EndCross(pen, from, to, unit);
+            // cheapest mark that says "here, exactly". A box's ends are its own.
+            if (display.shape != wem::BoneShape::Box)
+                EndCross(pen, body);
+            return body.width;
         };
         // A node standing in as a helper is no bone: no body runs to or from
         // it, and the segment is a link, its child's (`SegmentOwner`).
         if (const u32 child = BodyChildOf(tree, i);
-            child < count && frames[child].visible && !here.placement && !frames[child].placement)
+            child < count && frames[child].visible && !here.placement && !frames[child].placement) {
             bone(OriginOf(here.frame), OriginOf(frames[child].frame));
+        } else if (child >= tree.size() && HasOwnTip(node) && !here.placement) {
+            // A bone no linked child gives an end runs out along its own tip
+            // (RIGGING §5). There is no link to pick it by, so its body is
+            // its hit area, at the width it is drawn.
+            const Vector3f from = OriginOf(here.frame);
+            const Vector3f to = whiteout::transform_point(display.tip, here.frame);
+            const f32 width = bone(from, to);
+            if (edges && !here.hoverPromoted && width > 0.0f)
+                edges->push_back({i, from, to, here.pixel > 0.0f ? std::max(width / here.pixel, 1.0f) : 0.0f});
+        }
         const NodeSegment segment = SegmentOf(tree, i);
         const u32 parent = node.parent;
         const bool helperEnd = here.placement || (parent < count && frames[parent].placement);
@@ -1054,16 +1263,21 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
 
         switch (ShownKind(node, here.placement)) {
         case wem::NodeKind::Bone:
-            Diamond(pen, here.frame, unit * 0.32f);
+            // A bone sized in the model keeps its joint to its own size, so a
+            // face's bones are not a cloud of joints larger than the face.
+            Diamond(pen, here.frame,
+                    display.width > 0.0f
+                        ? std::min(unit * 0.32f, std::max(display.width * scale * 1.25f, here.pixel * 3.0f))
+                        : unit * 0.32f);
             break;
-        case wem::NodeKind::Helper: {
-            // A dummy's box, the one shape 3ds Max gives a helper. Smaller when
-            // it is not what the user is working on: still a box, still where
-            // it is, less of the viewport (§3).
-            const f32 half = unit * (reduced ? 0.3f : 0.5f);
-            WireBox(body, here.frame, Vector3f{-half, -half, -half}, Vector3f{half, half, half});
+        case wem::NodeKind::Helper:
+            // The gizmo its record names (RIGGING §8), a dummy's box unless
+            // set. One kept on screen is smaller when it is not what the user
+            // is working on: still its shape, still where it is, less of the
+            // viewport (§3). One sized in the model keeps its size.
+            HelperGizmo(body, here.frame, display.helper, unit * (reduced ? 0.3f : 0.5f),
+                        here.pixel * 2.0f / std::max(scale, 1e-6f));
             break;
-        }
         case wem::NodeKind::Attachment:
             Pyramid(body, here.frame, unit * (reduced ? 1.08f : 1.8f),
                     unit * (reduced ? 0.27f : 0.45f));

@@ -39,6 +39,10 @@ struct TransformOptions {
     /// How many joints a node that is not a limb reaches with (§4): 1 to 8,
     /// PageUp and PageDown wherever Auto IK is.
     u32 chainLength = 2;
+    /// Rigging (EDIT_MODE_RIGGING_DESIGN.md §1): in Nodes, Move moves the
+    /// selected nodes alone and their children keep where they stand, at rest
+    /// and under Reposing alike. `B` toggles it; off until asked for.
+    bool rigging = false;
 };
 
 } // namespace whiteout::flakes::edit

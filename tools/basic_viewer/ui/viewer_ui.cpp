@@ -841,6 +841,8 @@ void ViewerUI::HandleShortcuts() {
             tools.tool = edit::TransformTool::Scale;
         else if ((animations || reposing) && Pressed(Hotkey::AutoIk))
             autoIk = !autoIk;
+        else if (nodes && Pressed(Hotkey::Rigging))
+            tools.rigging = !tools.rigging;
         // The chain a node that is not a limb reaches with, during a drag or
         // between, wherever Auto IK is. The mouse wheel is the camera's zoom
         // and stays so.
@@ -2288,7 +2290,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         panel == "edit-nodes-constraint" || panel == "edit-nodes-gizmos" || panel == "edit-nodes-kinds" ||
         panel == "edit-nodes-facefx" || panel == "edit-nodes-facefx-pick" ||
         panel == "edit-nodes-event" || panel == "edit-nodes-event-pick" ||
-        panel == "edit-nodes-list-filter" || panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list") {
+        panel == "edit-nodes-list-filter" || panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list" ||
+        panel == "edit-nodes-display" || panel == "edit-nodes-helpers") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -2309,7 +2312,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
                                     : edit::SkeletonDepth::Ghost;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel == "edit-nodes-collision" || panel == "edit-nodes-constraint" ||
-                             panel == "edit-nodes-mask" || panel.rfind("edit-nodes-facefx", 0) == 0 ||
+                             panel == "edit-nodes-mask" || panel == "edit-nodes-display" ||
+                             panel == "edit-nodes-helpers" ||
+                             panel.rfind("edit-nodes-facefx", 0) == 0 ||
                              panel.rfind("edit-nodes-event", 0) == 0;
         const bool posing = panel.rfind("edit-nodes-repose", 0) == 0;
         nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
@@ -2338,6 +2343,61 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (panel == "edit-nodes-constraint")
             return ConstrainForShot(*session);
+        // EDIT_MODE_RIGGING_DESIGN.md: Rigging on and a bone selected, its
+        // Bone display section up: the bone named by WDX_NODE, else the first
+        // that stands on its own (§3), else the first bone.
+        if (panel == "edit-nodes-display") {
+            session->Gizmo().rigging = true;
+            const wem::NodeTree& tree = *session->Nodes();
+            const char* named = std::getenv("WDX_NODE");
+            u32 pick = wem::kInvalidNode;
+            for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
+                if (named && *named && tree.nodes[i].name == named)
+                    pick = i;
+            for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
+                if (tree.nodes[i].kind == wem::NodeKind::Bone && !tree.nodes[i].display.linked &&
+                    tree.nodes[i].display.tip.length_squared() > 0.0f)
+                    pick = i;
+            for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
+                if (tree.nodes[i].kind == wem::NodeKind::Bone)
+                    pick = i;
+            if (pick == wem::kInvalidNode)
+                return false;
+            session->Selection().Set(pick);
+            std::fprintf(stderr, "[uishot] edit-nodes-display: %s\n", tree.nodes[pick].name.c_str());
+            return true;
+        }
+        // RIGGING §8: every helper in a gizmo of its own, in turn through the
+        // shapes from WDX_HELPER_SHAPE's (0 Box to 6 Diamond), every other one
+        // in an own colour and each WDX_HELPER_WIDTH model units wide when
+        // given; the one WDX_NODE names, else the first, selected with its
+        // Helper display section up.
+        if (panel == "edit-nodes-helpers") {
+            wem::NodeTree& tree = *session->Nodes();
+            const char* named = std::getenv("WDX_NODE");
+            const char* first = std::getenv("WDX_HELPER_SHAPE");
+            const char* width = std::getenv("WDX_HELPER_WIDTH");
+            u32 pick = wem::kInvalidNode;
+            u32 helpers = first && *first ? static_cast<u32>(std::atoi(first)) : 0u;
+            for (u32 i = 0; i < tree.size(); ++i) {
+                if (tree.nodes[i].kind != wem::NodeKind::Helper)
+                    continue;
+                wem::NodeDisplay& display = tree.nodes[i].display;
+                display.helper.shape = static_cast<wem::HelperShape>(helpers % 7);
+                if (width && *width)
+                    display.helper.width = static_cast<f32>(std::atof(width));
+                if (helpers % 2 == 1)
+                    display.color = 0xFF40B4FFu;
+                ++helpers;
+                if (pick == wem::kInvalidNode || (named && *named && tree.nodes[i].name == named))
+                    pick = i;
+            }
+            if (pick == wem::kInvalidNode)
+                return false;
+            session->Selection().Set(pick);
+            std::fprintf(stderr, "[uishot] edit-nodes-helpers: %s\n", tree.nodes[pick].name.c_str());
+            return true;
+        }
         if (panel == "edit-nodes-emitter" || panel == "edit-nodes-collision") {
             // The first Warcraft III emitter system — its form is the longest in
             // the panel, and its body is the one shape a bone never draws — or

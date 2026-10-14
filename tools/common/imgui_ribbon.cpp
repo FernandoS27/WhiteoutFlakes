@@ -944,6 +944,24 @@ void DrawTPose(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     dl->AddLine(ImVec2(c.x, c.y + r * 0.18f), ImVec2(c.x + r * 0.42f, c.y + r * 0.88f), col, th);
 }
 
+/// Rigging: a joint lifted off its place, the bone above following it, the
+/// bone below left where it was, faint, and an arrow from the old place.
+void DrawRigging(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
+    const f32 th = Stroke(s);
+    const f32 r = s * kUnit;
+    const ImVec2 parent(c.x - r * 0.82f, c.y + r * 0.62f);
+    const ImVec2 was(c.x - r * 0.02f, c.y + r * 0.2f);
+    const ImVec2 now(c.x + r * 0.04f, c.y - r * 0.62f);
+    const ImVec2 child(c.x + r * 0.82f, c.y + r * 0.56f);
+    DrawBoneShape(dl, was, child, r * 0.16f, th, Fade(col, 0.5f));
+    DrawBoneShape(dl, parent, now, r * 0.18f, th, col);
+    // The step the joint took, its head at the new place.
+    const ImVec2 tip(now.x, now.y + r * 0.3f);
+    dl->AddLine(ImVec2(was.x, was.y - r * 0.2f), tip, col, th);
+    dl->AddTriangleFilled(ImVec2(tip.x - r * 0.14f, tip.y + r * 0.04f), ImVec2(tip.x + r * 0.14f, tip.y + r * 0.04f),
+                          ImVec2(tip.x, tip.y - r * 0.12f), col);
+}
+
 void DrawRigid(ImDrawList* dl, ImVec2 c, f32 s, ImU32 col) {
     const f32 th = Stroke(s);
     const f32 r = s * kUnit;
@@ -2986,6 +3004,9 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col) {
     case Icon::TPose:
         DrawTPose(dl, centre, size, col);
         break;
+    case Icon::Rigging:
+        DrawRigging(dl, centre, size, col);
+        break;
     case Icon::Auto:
         DrawAuto(dl, centre, size, col);
         break;
@@ -3225,8 +3246,9 @@ constexpr const char* kIconNames[] = {
     "Loop", "Magnet", "Gamepad", "More",
     "SoftBody",
     "CopyKey", "MulticopyKeys",
+    "Rigging",
 };
-static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::MulticopyKeys) + 1,
+static_assert(sizeof(kIconNames) / sizeof(kIconNames[0]) == static_cast<usize>(Icon::Rigging) + 1,
               "every Icon needs its name in kIconNames");
 
 } // namespace

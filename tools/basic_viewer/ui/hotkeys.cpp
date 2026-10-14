@@ -65,6 +65,8 @@ constexpr Command kCommands[] = {
     {H::Move, "move", G::Transform, kEditing | kWorkshop, {K(ImGuiKey_W)}},
     {H::Rotate, "rotate", G::Transform, kEditing | kWorkshop, {K(ImGuiKey_E)}},
     {H::Scale, "scale", G::Transform, kAnimations | kMesh | kUv | kPhysics | kWorkshop, {K(ImGuiKey_R)}},
+    // Bone Edit, 3ds Max's name for the same move (EDIT_MODE_RIGGING_DESIGN.md §1).
+    {H::Rigging, "rigging", G::Transform, kNodes, {K(ImGuiKey_B)}},
 
     {H::Hide, "hide", G::View, kRig | kMesh | kSkin | kPhysics, {K(ImGuiKey_H)}},
     {H::Isolate, "isolate", G::View, kRig | kMesh | kSkin | kPhysics, {K(kShift | ImGuiKey_H)}},

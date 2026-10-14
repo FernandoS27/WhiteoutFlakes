@@ -32,6 +32,7 @@
 // view cube knows to stay out of this panel's corner.
 // ============================================================================
 
+#include "edit/bone_display.h"
 #include "edit/node_edits.h"
 #include "io/facefx_archive.h"
 #include "io/facefx_fit.h"
@@ -140,6 +141,12 @@ private:
     void BuildIdentity(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildTransform(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildFlags(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// How the selected bones or helpers are drawn (EDIT_MODE_RIGGING_DESIGN.md
+    /// §6, §8): the primary's record shown, each field written to every
+    /// selected node of its kind.
+    void BuildDisplay(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// The display gesture's entry, once nothing is held any more.
+    void EndDisplayGesture(edit::EditSession& session, const edit::wem::NodeTree& tree);
     /// Which of the document's profiles hold the selected nodes
     /// (edit/profile_mask.h), one box per profile, mixed where they differ.
     void BuildProfiles(edit::EditSession& session, const edit::wem::NodeTree& tree);
@@ -209,6 +216,13 @@ private:
     u32 gestureNode_ = edit::wem::kInvalidNode;
     std::vector<edit::NodeRestState> gestureRest_;
     edit::NodeProps gestureProps_;
+
+    // ---- The Bone display section's gesture ----
+    /// The records before the first write, open until nothing is held: a
+    /// drag, a combo's click, or a colour picker's popup alike.
+    edit::DisplayRecords displayBefore_;
+    bool displayGesture_ = false;
+    u64 displaySession_ = 0;
 
     // ---- A file being browsed for (node_payload_forms.cpp) ----
     /// The Browse buttons: a file from disk, relative to the model's folder,

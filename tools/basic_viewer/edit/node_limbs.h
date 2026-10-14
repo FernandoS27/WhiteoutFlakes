@@ -57,8 +57,10 @@ inline bool BranchesAway(const ::whiteout::models::wem::NodeTree& tree, u32 join
 
 /// @p node's one limb child, or `kInvalidNode` when it has none or several.
 /// Pads never count; a twist bone counts only when nothing that bends is
-/// beside it, which is when it is the way the limb goes on.
-inline u32 SoleLimbChild(const ::whiteout::models::wem::NodeTree& tree, u32 node) {
+/// beside it, which is when it is the way the limb goes on. @p linkedOnly
+/// counts only the children a link joins to it (`NodeDisplay::linked`): the
+/// drawn rig's question, never a chain's.
+inline u32 SoleLimbChild(const ::whiteout::models::wem::NodeTree& tree, u32 node, bool linkedOnly = false) {
     constexpr u32 kNone = ::whiteout::models::wem::kInvalidNode;
     if (node >= tree.size())
         return kNone;
@@ -67,7 +69,7 @@ inline u32 SoleLimbChild(const ::whiteout::models::wem::NodeTree& tree, u32 node
     u32 twists = 0;
     for (const u32 child : tree.children(node)) {
         const ::whiteout::models::wem::Node& one = tree.nodes[child];
-        if (!IsLimbKind(one.kind) || IsPad(one))
+        if (!IsLimbKind(one.kind) || IsPad(one) || (linkedOnly && !one.display.linked))
             continue;
         if (IsTwist(one)) {
             twist = child;
@@ -84,14 +86,22 @@ inline u32 SoleLimbChild(const ::whiteout::models::wem::NodeTree& tree, u32 node
 }
 
 /// The child whose segment @p node's BODY is: a bone's body runs from the bone
-/// to its one limb child, the way 3ds Max draws one, so selecting a forearm
-/// lights the forearm and not the upper arm's end of it. `kInvalidNode` for a
-/// node that is not a bone, and for a bone that ends or branches — the segment
-/// into each of ITS children then belongs to that child, as a link always did.
+/// to its one linked limb child, the way 3ds Max draws one, so selecting a
+/// forearm lights the forearm and not the upper arm's end of it. `kInvalidNode`
+/// for a node that is not a bone, and for a bone that ends or branches — the
+/// segment into each of ITS children then belongs to that child, as a link
+/// always did. A child no link joins to it (EDIT_MODE_RIGGING_DESIGN.md §3)
+/// is never its body.
 inline u32 BodyChildOf(const ::whiteout::models::wem::NodeTree& tree, u32 node) {
     if (node >= tree.size() || tree.nodes[node].kind != ::whiteout::models::wem::NodeKind::Bone)
         return ::whiteout::models::wem::kInvalidNode;
-    return SoleLimbChild(tree, node);
+    return SoleLimbChild(tree, node, /*linkedOnly=*/true);
+}
+
+/// A bone with a body of its own beyond its joint where no linked child gives
+/// it one (`NodeDisplay::tip`).
+inline bool HasOwnTip(const ::whiteout::models::wem::Node& node) {
+    return node.kind == ::whiteout::models::wem::NodeKind::Bone && node.display.tip.length_squared() > 0.0f;
 }
 
 /// The segment from a node's parent to the node: whose it is — its colour, and
@@ -105,18 +115,20 @@ struct NodeSegment {
 /// @p node's segment up to its parent. The PARENT's body when the parent is a
 /// bone and @p node its one limb child. Otherwise @p node's own: a body when
 /// it is a bone that has no body of its own to draw — one that ends or
-/// branches, so the segment in is the only length it has — and a link when it
-/// already has one, so no bone is ever two bodies. No owner for a root.
+/// branches with no tip, so the segment in is the only length it has — and a
+/// link when it already has one, so no bone is ever two bodies. No owner for a
+/// root, nor for a node no link joins to its parent: there is no segment.
 inline NodeSegment SegmentOf(const ::whiteout::models::wem::NodeTree& tree, u32 node) {
     if (node >= tree.size())
         return {};
     const u32 parent = tree.nodes[node].parent;
-    if (parent >= tree.size())
+    if (parent >= tree.size() || !tree.nodes[node].display.linked)
         return {};
     if (BodyChildOf(tree, parent) == node)
         return {parent, true};
     const bool bone = tree.nodes[node].kind == ::whiteout::models::wem::NodeKind::Bone;
-    return {node, bone && BodyChildOf(tree, node) == ::whiteout::models::wem::kInvalidNode};
+    return {node, bone && BodyChildOf(tree, node) == ::whiteout::models::wem::kInvalidNode &&
+                      !HasOwnTip(tree.nodes[node])};
 }
 
 /// Who owns @p node's segment when an end of it stands in as a helper for the

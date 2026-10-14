@@ -12,7 +12,7 @@
   "leg.strip": "<strong>横条。</strong>选中的节点在哪里，用三个可以输入的数值表示。",
 
   "for.p1": "视图把每个节点都绘制在模型之上。单击选中一个，面板的{{UI:edit.panel.tab.edit}}选项卡随即显示它是什么：{{UI:edit.panel.section.identity}}下是它的名称、种类和父级，{{UI:edit.panel.section.transform}}下是它静止时的位置，然后是它的{{UI:edit.panel.section.flags}}，再往后是它那个种类的表单。灯光、摄像机、发射器、事件和碰撞形状在那里各有自己的字段。",
-  "for.p2": "这个工作区设定的是<strong>静止姿势</strong>：没有动画移动节点时，每个节点所在的位置。{{UI:edit.move}}和{{UI:edit.rotate}}挪动的是蒙皮之下的骨架，网格留在原地不动。要移动一个关节并让网格跟着走，就打开{{UI:edit.repose}}。要让它随时间移动，就去<a href=\"animations.html\">动画</a>，在那里同一个操控器写入的是关键帧。",
+  "for.p2": "这个工作区设定的是<strong>静止姿势</strong>：没有动画移动节点时，每个节点所在的位置。{{UI:edit.move}}和{{UI:edit.rotate}}挪动的是蒙皮之下的骨架，网格留在原地不动。要移动一个关节并让网格跟着走，就打开{{UI:edit.repose}}。要让它随时间移动，就去<a href=\"animations.html\">动画</a>，在那里同一个操控器写入的是关键帧。要单独移动一个关节，让它的子节点留在原处，就打开{{UI:edit.rigging}}（{{KEY:rigging}}）。开启{{UI:edit.repose}}时它同样可用：这时它移动姿势中的关节，摆好姿势的网格保持原样。",
 
   "c.create": "{{UIT:edit.create.pick}}类型分为五组：{{UI:edit.create.category.skeleton}}、{{UI:edit.create.category.ingame}}、{{UI:edit.create.category.scene}}、{{UI:edit.create.category.collision}}和{{UI:edit.create.category.effects}}。骨骼会不断要你给出它下面的下一个关节，直到右键单击结束这条链。",
   "c.subtree": "把挂在选中节点下面的一切加入选择。按住 <kbd>Shift</kbd> 单击一个节点，对那个节点做同样的事。",
@@ -24,6 +24,8 @@
   "s.kinds": "<strong>绘制哪些种类。</strong>一套完整的骨架非常拥挤。<a href=\"navigation.html#menu-modes\">视图栏</a>的第三块标牌可以打开和关闭每一种节点，还有它们的名称和{{UI:edit.show.depth}}，这样骨骼就不会被埋在挂点下面。轮盘的{{UI:edit.wheel.show}}菜单里有这些，还多几项，其中包括{{UI:edit.show.dim_unrelated}}和{{UI:edit.show.focus}}。",
   "s.space": "<strong>{{UI:edit.space}}。</strong>{{UI:edit.space.local}}沿节点自己的轴移动它，{{UI:edit.space.parent}}沿它父级的轴，{{UI:edit.space.world}}沿模型的轴。",
   "s.frozen": "<strong>{{UI:edit.node.hidden}}和{{UI:edit.node.frozen}}</strong>，{{UI:edit.panel.section.identity}}下的两个勾选项。隐藏的节点不绘制。冻结的节点绘制成灰色，并且无法选中，这样本想点它旁边那个节点时，它就不会碍事。两者都只关乎视图，不写入模型。",
+  "s.display": "<strong>{{UI:edit.display.section}}。</strong>骨骼的{{UI:edit.panel.tab.edit}}选项卡有一节讲它怎么绘制，就像 3ds Max 的骨骼对象：它的{{UI:edit.display.shape}}、自己的颜色、{{UI:edit.display.width}}、{{UI:edit.display.height}}和{{UI:edit.display.taper}}、鳍，以及是否{{UI:edit.display.linked}}。每个字段都会改动所有选中的骨骼。打开模型时，与父级没有共享顶点的骨骼独立存在，每根骨骼按它移动的顶点取大小，所以舌头的骨骼和舌头一样大。{{UI:edit.display.fit}}会为选中的骨骼把这两件事再做一遍。.wem 会保存这一切；导出的文件里都没有这些。",
+  "s.helper": "<strong>{{UI:edit.display.helper_section}}。</strong>辅助体的{{UI:edit.panel.tab.edit}}选项卡也有同样的一节，决定它画成什么操控器：像 3ds Max 虚拟对象那样的{{UI:edit.display.shape.box}}、{{UI:edit.display.shape.square}}、{{UI:edit.display.shape.circle}}、{{UI:edit.display.shape.sphere}}、{{UI:edit.display.shape.star}}、{{UI:edit.display.shape.cross}}或{{UI:edit.display.shape.diamond}}，还可以用自己的颜色。设为{{UI:edit.display.auto}}时，它在屏幕上保持同样大小；填入{{UI:edit.display.width}}、{{UI:edit.display.length}}和{{UI:edit.display.height}}，它就有了模型中的大小。正方形、圆或星形平放并垂直于{{UI:edit.display.facing}}中选的轴。和骨骼一样，.wem 会保存这一切；导出的文件里都没有这些。",
   "s.masks": "<strong>{{UI:edit.mask.section}}。</strong>在带有不止一个配置的文档里，{{UI:edit.panel.tab.edit}}选项卡的这一节写明节点是为其中哪些配置写出的。见<a href=\"profiles.html\">配置</a>。",
 
   "w.1": "在视图中选一个节点。想要的那个被埋住时，打开{{UI:edit.select_list}}（{{KEY:select_list}}），按名称选它。",

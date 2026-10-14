@@ -7,8 +7,8 @@
 // A marker used to be a glyph in screen space, drawn over the model whatever
 // stood in front of it. A bone that is inside the mesh it drives then reads the
 // same as one in front of it, and a rig is a picture of depth. So the bodies
-// are real 3D shapes now — an octahedral fin per bone, a dummy's box per
-// helper, the collider's own wireframe, a Warcraft III emitter's plane, a
+// are real 3D shapes now — an octahedral fin per bone, the gizmo its record
+// names per helper, the collider's own wireframe, a Warcraft III emitter's plane, a
 // ribbon's span and a camera with its frustum — submitted to the scene and
 // tested against its depth buffer, the way 3ds Max draws the same things.
 //
@@ -178,8 +178,20 @@ std::optional<Vector3f> CameraTargetOf(const wem::NodeTree& tree, u32 node, cons
 /// not respond where it looks like it should.
 f32 BoneFinWidth(f32 length, f32 unit);
 
+/// How large one model unit is in @p frame's space: the mean length of its
+/// three axes, so a body sized in model units follows the view's scale and
+/// the node's own.
+f32 FrameScale(const Matrix44f& frame);
+
+/// Half the width @p node's bone body is drawn at, in the frames' space: its
+/// own width (EDIT_MODE_RIGGING_DESIGN.md §2) times @p scale, never under a
+/// pixel (@p pixel, the world size of one); from its @p length as
+/// `BoneFinWidth` has it where it has none. The picker reads it too.
+f32 BoneBodyWidth(const wem::Node& node, f32 length, f32 unit, f32 scale, f32 pixel);
+
 /// The kind's colour, packed the way `IM_COL32` packs one (0xAABBGGRR), so the
-/// 3D body and the label beside it cannot drift apart.
+/// 3D body and the label beside it cannot drift apart. A node given a colour
+/// of its own (`NodeDisplay::color`) wears that instead.
 u32 NodeKindColorRgba(const wem::Node& node);
 
 /// What one node is drawn in. A state takes the whole colour — selected is

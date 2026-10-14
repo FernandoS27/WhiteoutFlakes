@@ -117,6 +117,16 @@ TEST_CASE("A five-bone chain built and posed by commands, each call one Undo", "
     UndoesWhole(session, "node_rename", R"({"node":"B4","name":"Tip"})");
     UndoesWhole(session, "transform_nodes", R"({"nodes":["B0"],"translate":[0,0,5]})");
     UndoesWhole(session, "node_mirror", R"({"nodes":"B1","axis":"x"})");
+    UndoesWhole(session, "bone_display", R"({"nodes":"B1","shape":"box","width":1.5,"fins":["side"]})");
+    UndoesWhole(session, "node_add", R"({"kind":"helper","name":"H0","parent":"B2","position":[0,0,22]})");
+    UndoesWhole(session, "helper_display",
+                R"({"nodes":"H0","shape":"star","width":2,"facing":"x","points":6,"color":[1,0.5,0]})");
+    const wem::NodeDisplay& helper = session.Nodes()->nodes[NodeOf(session, "H0")].display;
+    CHECK(helper.helper.shape == wem::HelperShape::Star);
+    CHECK(helper.helper.width == 2.0f);
+    CHECK(helper.helper.facing == 0);
+    CHECK(helper.helper.points == 6);
+    CHECK(helper.color != 0);
     UndoesWhole(session, "node_remove", R"({"nodes":["B3"]})");
 }
 

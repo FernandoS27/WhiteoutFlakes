@@ -282,6 +282,8 @@ enum class Icon {
     CopyKey, ///< A key's outline, and the key copied from it in front.
     // Its Multicopy Keys, likewise.
     MulticopyKeys, ///< A key's outline, and two keys copied from it in a row.
+    // The Nodes workspace's Rigging, after the rest so no value moves.
+    Rigging, ///< A joint lifted off its place, the bone below it left where it was.
 };
 
 /// @p size is the box the glyph is drawn to fit, centred on @p centre.

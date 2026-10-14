@@ -2381,6 +2381,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/basic_viewer/edit/commands/scene_edit_commands.cpp
     tools/basic_viewer/edit/commands/soft_commands.cpp
     tools/basic_viewer/edit/rig_edits.cpp
+    tools/basic_viewer/edit/bone_display.cpp
     tools/basic_viewer/edit/tpose_edits.cpp
     tools/basic_viewer/edit/repose_edits.cpp
     tools/basic_viewer/edit/geometry_edits.cpp

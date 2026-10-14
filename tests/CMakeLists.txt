@@ -221,6 +221,7 @@ wdx_add_test(node_pick_test node_pick_test.cpp
 # G7 — §5.2's node bodies: the world-space geometry the scene is handed, which
 # is what the depth buffer then hides half of.
 wdx_add_edit_test(node_shapes_test node_shapes_test.cpp)
+wdx_add_edit_test(bone_display_test bone_display_test.cpp)
 # G11 — the Materials workspace (EDIT_MODE_MATERIALS_DESIGN.md §14): make, copy,
 # name and delete materials and textures, each undone to byte-identical
 # reflection, and every value read back where the exporter writes it.
@@ -626,7 +627,7 @@ wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/basic_viewer/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
                    node_commands_test node_copy_test facefx_archive_test
-                   node_link_test node_pick_test node_shapes_test node_emphasis_test
+                   node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test
                    anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test merge_plan_test portrait_test profile_mask_test effect_stage_test effect_gizmo_test
